@@ -1,0 +1,39 @@
+# @generated
+﻿superdex.recorder.frame\_bank
+=============================
+
+.. automodule:: superdex.recorder.frame_bank
+
+   
+   
+   
+
+   
+   
+   .. rubric:: Functions
+
+   .. autosummary::
+   
+      info
+      main
+      pack
+   
+   
+
+   
+   
+   .. rubric:: Classes
+
+   .. autosummary::
+   
+      Path
+      Sequence
+   
+   
+
+   
+   
+   
+
+
+

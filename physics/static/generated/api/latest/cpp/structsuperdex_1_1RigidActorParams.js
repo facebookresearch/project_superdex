@@ -16,6 +16,7 @@ var structsuperdex_1_1RigidActorParams =
     [ "mass", "structsuperdex_1_1RigidActorParams.html#a47020b23ea29d745e1d249e6b6e37477", null ],
     [ "momentOfInertia", "structsuperdex_1_1RigidActorParams.html#a92fdb8da1f65f41355344ad12e9316f4", null ],
     [ "name", "structsuperdex_1_1RigidActorParams.html#afe058d83d5d1860bdb1337f66632f5b3", null ],
+    [ "renderModel", "structsuperdex_1_1RigidActorParams.html#a3773d985a37072a507ac0c2a331b5fb8", null ],
     [ "sdf", "structsuperdex_1_1RigidActorParams.html#a7e95d56b4c046016b64441b834130cea", null ],
     [ "shape", "structsuperdex_1_1RigidActorParams.html#a3ef57f681e2d4ef4d8cba358bd0fa686", null ],
     [ "worldFromLocal", "structsuperdex_1_1RigidActorParams.html#aa328db9298cefcab08f3cc0182a8bab2", null ]

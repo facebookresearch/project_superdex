@@ -209,6 +209,8 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Prefab parameters for a <a class="el" href="structsuperdex_1_1JointRotationTrackingConstraintParams.html" title="superdex::JointRotationTrackingConstraintParams">JointRotationTrackingConstraintParams</a>.  <a href="structsuperdex_1_1prefab_1_1JointRotationTrackingConstraintPrefab.html#details">More...</a><br /></td></tr>
 <tr class="memitem:LayerContactEntry" id="r_LayerContactEntry"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1LayerContactEntry.html">LayerContactEntry</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Used by <a class="el" href="structsuperdex_1_1prefab_1_1ContactFilter.html" title="superdex::prefab::ContactFilter">ContactFilter</a> to enable or disable contact for a pair of layers.  <a href="structsuperdex_1_1prefab_1_1LayerContactEntry.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ModelPlacement" id="r_ModelPlacement"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Where a model sits in its actor's frame: a model point p lands at <a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html#ae1f7fdc7dcf0ac3ad2b1047b4274f960" title="superdex::prefab::ModelPlacement::transform">transform</a> applied to (<a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html#af1b0f0b720e9897ef048bac270eb166c" title="superdex::prefab::ModelPlacement::scale">scale</a> * p).  <a href="structsuperdex_1_1prefab_1_1ModelPlacement.html#details">More...</a><br /></td></tr>
 <tr class="memitem:PoseControllerPrefab" id="r_PoseControllerPrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1PoseControllerPrefab.html">PoseControllerPrefab</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Prefab parameters for an articulated pose controller.  <a href="structsuperdex_1_1prefab_1_1PoseControllerPrefab.html#details">More...</a><br /></td></tr>
 <tr class="memitem:PrefabParams" id="r_PrefabParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html">PrefabParams</a></td></tr>
@@ -239,6 +241,8 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters that are global to the <a class="el" href="classsuperdex_1_1Scene.html" title="superdex::Scene">Scene</a> in which this prefab will be instantiated.  <a href="structsuperdex_1_1prefab_1_1SceneParams.html#details">More...</a><br /></td></tr>
 <tr class="memitem:ScenePrefab" id="r_ScenePrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1ScenePrefab.html">ScenePrefab</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Top-level prefab describing a complete or partial physics scene (possibly just one actor).  <a href="structsuperdex_1_1prefab_1_1ScenePrefab.html#details">More...</a><br /></td></tr>
+<tr class="memitem:ShellActorPrefab" id="r_ShellActorPrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1ShellActorPrefab.html">ShellActorPrefab</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Prefab parameters for a shell actor.  <a href="structsuperdex_1_1prefab_1_1ShellActorPrefab.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SoftActorPrefab" id="r_SoftActorPrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html">SoftActorPrefab</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Prefab parameters for a soft actor.  <a href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html#details">More...</a><br /></td></tr>
 <tr class="memitem:SoftSkinnedActorPrefab" id="r_SoftSkinnedActorPrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html">SoftSkinnedActorPrefab</a></td></tr>
@@ -263,9 +267,29 @@ Functions</h2></td></tr>
 <tr class="memitem:acad2fa0dba4f3a546e64911eeb7aa38d" id="r_acad2fa0dba4f3a546e64911eeb7aa38d"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#acad2fa0dba4f3a546e64911eeb7aa38d">ExportScene</a> (<a class="el" href="classsuperdex_1_1Scene.html">Scene</a> const *scene, std::string_view exportName, std::string_view outputDir, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memdesc:acad2fa0dba4f3a546e64911eeb7aa38d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Overload of <a class="el" href="#af2a5267dfb7adb0052a1db59dd7cc535" title="superdex::prefab::ExportScene">ExportScene</a> that uses default <a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html" title="superdex::prefab::ExportParams">ExportParams</a>.  <br /></td></tr>
 <tr class="memitem:af2a5267dfb7adb0052a1db59dd7cc535" id="r_af2a5267dfb7adb0052a1db59dd7cc535"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#af2a5267dfb7adb0052a1db59dd7cc535">ExportScene</a> (<a class="el" href="classsuperdex_1_1Scene.html">Scene</a> const *scene, std::string_view exportName, std::string_view outputDir, <a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html">ExportParams</a> const &amp;params, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
-<tr class="memdesc:af2a5267dfb7adb0052a1db59dd7cc535"><td class="mdescLeft">&#160;</td><td class="mdescRight">Export a <a class="el" href="classsuperdex_1_1Scene.html" title="superdex::Scene">Scene</a> to a folder containing a prefab file and all generated mesh files.  <br /></td></tr>
+<tr class="memdesc:af2a5267dfb7adb0052a1db59dd7cc535"><td class="mdescLeft">&#160;</td><td class="mdescRight">Export a <a class="el" href="classsuperdex_1_1Scene.html" title="superdex::Scene">Scene</a> to a folder containing a prefab file and all generated shape files.  <br /></td></tr>
 <tr class="memitem:a5e34f772a11d44c56bbdc633453533bf" id="r_a5e34f772a11d44c56bbdc633453533bf"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&#160;</td><td class="memItemRight"><a class="el" href="#a5e34f772a11d44c56bbdc633453533bf">GetPrefabFullPath</a> (std::string_view inputPath, std::string_view rootForRelativePath, std::string_view prefabFilePath)</td></tr>
 <tr class="memdesc:a5e34f772a11d44c56bbdc633453533bf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a path referenced inside a prefab to a full path.  <br /></td></tr>
+<tr class="memitem:a8a29b448f715b27e538338a5a1275682" id="r_a8a29b448f715b27e538338a5a1275682"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a8a29b448f715b27e538338a5a1275682">GetRenderModelPlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1ArticulatedLinkPrefab.html">ArticulatedLinkPrefab</a> const &amp;link, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> actorScale)</td></tr>
+<tr class="memdesc:a8a29b448f715b27e538338a5a1275682"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where an articulated link's render model sits in the link's frame: placed the way its shape is baked.  <br /></td></tr>
+<tr class="memitem:aa1c3d15abfad53b675f86b2db05825e6" id="r_aa1c3d15abfad53b675f86b2db05825e6"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6">GetRenderModelPlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1RigidActorPrefab.html">RigidActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:aa1c3d15abfad53b675f86b2db05825e6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where an actor's render model sits in its frame: placed the way its shape is baked.  <br /></td></tr>
+<tr class="memitem:af9f33e6082065c340ff40cb388300aa0" id="r_af9f33e6082065c340ff40cb388300aa0"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#af9f33e6082065c340ff40cb388300aa0">GetRenderModelPlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html">RodActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:af9f33e6082065c340ff40cb388300aa0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where a rod actor's render model sits in its frame, like <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> for a rigid actor.  <br /></td></tr>
+<tr class="memitem:a8bf6774b94461a0e7f13b3b6e4347b9c" id="r_a8bf6774b94461a0e7f13b3b6e4347b9c"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a8bf6774b94461a0e7f13b3b6e4347b9c">GetRenderModelPlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1ShellActorPrefab.html">ShellActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:a8bf6774b94461a0e7f13b3b6e4347b9c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where a shell actor's render model sits in its frame, like <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> for a rigid actor.  <br /></td></tr>
+<tr class="memitem:a06f1a53b980cac4e020028239fa300f3" id="r_a06f1a53b980cac4e020028239fa300f3"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a06f1a53b980cac4e020028239fa300f3">GetRenderModelPlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html">SoftActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:a06f1a53b980cac4e020028239fa300f3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where a soft actor's render model sits in its frame, like <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> for a rigid actor.  <br /></td></tr>
+<tr class="memitem:a7332b55ee4f7af909edf1cd6ec1fd3ca" id="r_a7332b55ee4f7af909edf1cd6ec1fd3ca"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a7332b55ee4f7af909edf1cd6ec1fd3ca">GetShapePlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1ArticulatedLinkPrefab.html">ArticulatedLinkPrefab</a> const &amp;link, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> actorScale)</td></tr>
+<tr class="memdesc:a7332b55ee4f7af909edf1cd6ec1fd3ca"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where an articulated link's shape sits in the link's frame, as instantiating the prefab bakes it.  <br /></td></tr>
+<tr class="memitem:a62425ef1ff67a3ce7fa5596d7ea8ca67" id="r_a62425ef1ff67a3ce7fa5596d7ea8ca67"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67">GetShapePlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1RigidActorPrefab.html">RigidActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:a62425ef1ff67a3ce7fa5596d7ea8ca67"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where an actor's shape sits in its frame, as instantiating the prefab bakes it.  <br /></td></tr>
+<tr class="memitem:a8f4d4d30318ef1b94e2cef6b1ae042a6" id="r_a8f4d4d30318ef1b94e2cef6b1ae042a6"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a8f4d4d30318ef1b94e2cef6b1ae042a6">GetShapePlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html">RodActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:a8f4d4d30318ef1b94e2cef6b1ae042a6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where a rod actor's shape sits in its frame, like <a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67" title="superdex::prefab::GetShapePlacement">GetShapePlacement</a> for a rigid actor.  <br /></td></tr>
+<tr class="memitem:a5a3cf0adfdab1975cb227c23869df7c7" id="r_a5a3cf0adfdab1975cb227c23869df7c7"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a5a3cf0adfdab1975cb227c23869df7c7">GetShapePlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1ShellActorPrefab.html">ShellActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:a5a3cf0adfdab1975cb227c23869df7c7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where a shell actor's shape sits in its frame, like <a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67" title="superdex::prefab::GetShapePlacement">GetShapePlacement</a> for a rigid actor.  <br /></td></tr>
+<tr class="memitem:a3d1928f36f59af1cc75fee7fc01b7b34" id="r_a3d1928f36f59af1cc75fee7fc01b7b34"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a>&#160;</td><td class="memItemRight"><a class="el" href="#a3d1928f36f59af1cc75fee7fc01b7b34">GetShapePlacement</a> (<a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html">SoftActorPrefab</a> const &amp;actor, <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> prefabScale)</td></tr>
+<tr class="memdesc:a3d1928f36f59af1cc75fee7fc01b7b34"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get where a soft actor's shape sits in its frame, like <a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67" title="superdex::prefab::GetShapePlacement">GetShapePlacement</a> for a rigid actor.  <br /></td></tr>
 <tr class="memitem:aacd760f09c6d2e8085f2fa9d1fc8a5a9" id="r_aacd760f09c6d2e8085f2fa9d1fc8a5a9"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ScenePrefab.html">ScenePrefab</a>&#160;</td><td class="memItemRight"><a class="el" href="#aacd760f09c6d2e8085f2fa9d1fc8a5a9">LoadFromFile</a> (std::string_view prefabPath, std::string_view rootPath, <a class="el" href="classsuperdex_1_1Context.html">Context</a> *context, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
 <tr class="memdesc:aacd760f09c6d2e8085f2fa9d1fc8a5a9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Fully load a <a class="el" href="structsuperdex_1_1prefab_1_1ScenePrefab.html" title="superdex::prefab::ScenePrefab">ScenePrefab</a> from a file, including all nested prefabs and shapes.  <br /></td></tr>
 <tr class="memitem:ac0335ab1b884df0bb1bd183f069c8415" id="r_ac0335ab1b884df0bb1bd183f069c8415"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1prefab_1_1ScenePrefab.html">ScenePrefab</a>&#160;</td><td class="memItemRight"><a class="el" href="#ac0335ab1b884df0bb1bd183f069c8415">LoadFromJsonString</a> (std::string_view json, std::string_view rootPath, <a class="el" href="classsuperdex_1_1Context.html">Context</a> *context, <a class="el" href="classsuperdex_1_1Error.html">Error</a> &amp;error)</td></tr>
@@ -633,7 +657,7 @@ If a reference already contains a loaded prefab, this function does not reload i
 </div><div class="memdoc">
 
 <p>Export a single actor to a prefab file under <span class="tt">outputDir/exportName/&lt;exportName&gt;.mochi_scene</span>. </p>
-<p>Extracts creation parameters from the actor and writes the prefab plus any generated mesh assets to disk.</p>
+<p>Extracts creation parameters from the actor and writes the prefab plus any generated shape assets to disk.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">actor</td><td>The actor to export. Must not be null. </td></tr>
@@ -648,8 +672,8 @@ If a reference already contains a loaded prefab, this function does not reload i
 <dd>
 When exporting an articulated actor, pass the articulated actor itself (the one returned by <a class="el" href="classsuperdex_1_1Scene.html#af295465382495ad78390697b8ecdb111" title="superdex::Scene::CreateArticulatedActor">Scene::CreateArticulatedActor</a> or by <a class="el" href="classsuperdex_1_1Actor.html#a15c9cfd5d49dab85aff344e31a42da7b" title="superdex::Actor::GetArticulatedActor">Actor::GetArticulatedActor</a> on a nested link), not a nested actor. </dd>
 <dd>
-Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.</dd></dl>
-<dl class="section warning"><dt>Warning</dt><dd>Only supported for standalone rigid actors, standalone soft actors, articulated actors, and rod actors. Soft-skinned actors are not supported. </dd>
+Generated shape files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths.</dd></dl>
+<dl class="section warning"><dt>Warning</dt><dd>Not supported for soft-skinned actors or for nested link and soft actors. </dd>
 <dd>
 Scene-level contact-filter settings and contact-pair parameter overrides are not exported. Adding an exported articulated actor to a scene applies automatic contact filtering (e.g. adjacent links), even if contact for such a pair was explicitly enabled before export. To preserve this behavior, add an equivalent enabling entry to the exported prefab or re-enable the pair after adding the prefab to a scene.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html" title="superdex::prefab::ExportParams">ExportParams</a>, <a class="el" href="#af2a5267dfb7adb0052a1db59dd7cc535" title="superdex::prefab::ExportScene">ExportScene</a> </dd></dl>
@@ -743,7 +767,7 @@ Scene-level contact-filter settings and contact-pair parameter overrides are not
       </table>
 </div><div class="memdoc">
 
-<p>Export a <a class="el" href="classsuperdex_1_1Scene.html" title="superdex::Scene">Scene</a> to a folder containing a prefab file and all generated mesh files. </p>
+<p>Export a <a class="el" href="classsuperdex_1_1Scene.html" title="superdex::Scene">Scene</a> to a folder containing a prefab file and all generated shape files. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname"><a class="el" href="group__scene.html" title="Simulation scenes.">Scene</a></td><td>The <a class="el" href="classsuperdex_1_1Scene.html" title="superdex::Scene">Scene</a> to export. </td></tr>
@@ -754,16 +778,18 @@ Scene-level contact-filter settings and contact-pair parameter overrides are not
   </table>
   </dd>
 </dl>
-<dl class="section note"><dt>Note</dt><dd>Generated mesh files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths. </dd>
+<dl class="section note"><dt>Note</dt><dd>Generated shape files (.mochi.h5) are written under generated_assets/ and referenced from the prefab using "./generated_assets/" paths. </dd>
 <dd>
-The actor contact filter omits the pairs whose contact is disabled when an articulated or soft-skinned actor is created, as adding the prefab to a scene disables them again. Such pairs whose contact was enabled after creation are exported as enabling entries. </dd>
+Rigid actors and articulated links created with a render model (<a class="el" href="classsuperdex_1_1Actor.html#a1c2a612d5444992628411e19f8c6f164" title="superdex::Actor::GetRenderModel">Actor::GetRenderModel</a>) export it in their render model fields. Its file is not copied, and its path is written as the actor stores it. </dd>
+<dd>
+The actor contact filter omits the pairs whose contact is disabled by default when the exported articulated and soft-skinned actors are created, as adding the prefab to a scene disables them again. Such pairs whose contact is enabled in the scene are exported as enabling entries. </dd>
 <dd>
 Exported actor names are made unique: when two actors share a name, later ones receive a numeric suffix (e.g. "box", "box1"), so an exported name may differ from the runtime name. </dd>
 <dd>
 <a class="el" href="classsuperdex_1_1Scene.html" title="Represents a simulation scene.">Scene</a> export reconstructs supported creation and configuration data from effective runtime state. It is not a lossless or structure-preserving round trip of any prefab used to create the scene.</dd></dl>
-<dl class="section warning"><dt>Warning</dt><dd>Currently exports only rigid, soft, articulated, soft-skinned, and rod actors. Constraints, pose controllers, shell actors, and implicit (non-mesh) shapes are NOT exported. A link with an implicit shape is exported without a shape, so its articulated actor may get different default contact filtering when the prefab is added to a scene. </dd>
+<dl class="section warning"><dt>Warning</dt><dd>Constraints and pose controllers are NOT exported. </dd>
 <dd>
-Velocities are NOT exported. Soft actor displacements, articulated joint poses, and rod poses are exported only when <a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html#ac894d93e723a92687703b955a3f2c6f7" title="superdex::prefab::ExportParams::exportCurrentPose">ExportParams::exportCurrentPose</a> is true.</dd></dl>
+Velocities are NOT exported. The current poses of deformable and articulated actors are exported only when <a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html#ac894d93e723a92687703b955a3f2c6f7" title="superdex::prefab::ExportParams::exportCurrentPose">ExportParams::exportCurrentPose</a> is true.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1prefab_1_1ExportParams.html" title="superdex::prefab::ExportParams">ExportParams</a>, <a class="el" href="#ad7b596413f7e797040f1d6faf3584164" title="superdex::prefab::ExportActor">ExportActor</a> </dd></dl>
 
 </div>
@@ -803,6 +829,268 @@ Velocities are NOT exported. Soft actor displacements, articulated joint poses, 
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>The resolved full path.</dd></dl>
 <dl class="section note"><dt>Note</dt><dd>Absolute paths are returned unchanged. Paths starting with "./" are resolved relative to the directory containing <code class="param">prefabFilePath</code> when provided. Other relative paths are resolved against <code class="param">rootForRelativePath</code>. </dd></dl>
+
+</div>
+</div>
+<a id="a8a29b448f715b27e538338a5a1275682" name="a8a29b448f715b27e538338a5a1275682"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8a29b448f715b27e538338a5a1275682">&#9670;&#160;</a></span>GetRenderModelPlacement() <span class="overload">[1/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetRenderModelPlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1ArticulatedLinkPrefab.html">ArticulatedLinkPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>link</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>actorScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where an articulated link's render model sits in the link's frame: placed the way its shape is baked. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">link</td><td>The link. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">actorScale</td><td>The articulated actor's <a class="el" href="structsuperdex_1_1prefab_1_1ArticulatedActorPrefab.html#a0f7636215225c5abed699e145399ff28" title="superdex::prefab::ArticulatedActorPrefab::scale">ArticulatedActorPrefab::scale</a> times the cumulative scale of the prefabs enclosing it. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The placement: <code class="param">actorScale</code> scales the render model and its offset. </dd></dl>
+
+</div>
+</div>
+<a id="aa1c3d15abfad53b675f86b2db05825e6" name="aa1c3d15abfad53b675f86b2db05825e6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa1c3d15abfad53b675f86b2db05825e6">&#9670;&#160;</a></span>GetRenderModelPlacement() <span class="overload">[2/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetRenderModelPlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1RigidActorPrefab.html">RigidActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where an actor's render model sits in its frame: placed the way its shape is baked. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">actor</td><td>The actor. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">prefabScale</td><td>The cumulative scale of the prefabs enclosing the actor. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The placement: <a class="el" href="structsuperdex_1_1prefab_1_1RigidActorPrefab.html#ac23d3975a531102aa95057ca34837fdb" title="superdex::prefab::RigidActorPrefab::scale">RigidActorPrefab::scale</a> and <code class="param">prefabScale</code> scale the render model, and only <code class="param">prefabScale</code> its offset. </dd></dl>
+
+</div>
+</div>
+<a id="af9f33e6082065c340ff40cb388300aa0" name="af9f33e6082065c340ff40cb388300aa0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af9f33e6082065c340ff40cb388300aa0">&#9670;&#160;</a></span>GetRenderModelPlacement() <span class="overload">[3/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetRenderModelPlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html">RodActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where a rod actor's render model sits in its frame, like <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> for a rigid actor. </p>
+
+</div>
+</div>
+<a id="a8bf6774b94461a0e7f13b3b6e4347b9c" name="a8bf6774b94461a0e7f13b3b6e4347b9c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8bf6774b94461a0e7f13b3b6e4347b9c">&#9670;&#160;</a></span>GetRenderModelPlacement() <span class="overload">[4/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetRenderModelPlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1ShellActorPrefab.html">ShellActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where a shell actor's render model sits in its frame, like <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> for a rigid actor. </p>
+
+</div>
+</div>
+<a id="a06f1a53b980cac4e020028239fa300f3" name="a06f1a53b980cac4e020028239fa300f3"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a06f1a53b980cac4e020028239fa300f3">&#9670;&#160;</a></span>GetRenderModelPlacement() <span class="overload">[5/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetRenderModelPlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html">SoftActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where a soft actor's render model sits in its frame, like <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> for a rigid actor. </p>
+
+</div>
+</div>
+<a id="a7332b55ee4f7af909edf1cd6ec1fd3ca" name="a7332b55ee4f7af909edf1cd6ec1fd3ca"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7332b55ee4f7af909edf1cd6ec1fd3ca">&#9670;&#160;</a></span>GetShapePlacement() <span class="overload">[1/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetShapePlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1ArticulatedLinkPrefab.html">ArticulatedLinkPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>link</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>actorScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where an articulated link's shape sits in the link's frame, as instantiating the prefab bakes it. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">link</td><td>The link. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">actorScale</td><td>The articulated actor's <a class="el" href="structsuperdex_1_1prefab_1_1ArticulatedActorPrefab.html#a0f7636215225c5abed699e145399ff28" title="superdex::prefab::ArticulatedActorPrefab::scale">ArticulatedActorPrefab::scale</a> times the cumulative scale of the prefabs enclosing it. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The placement: <code class="param">actorScale</code> scales the shape and its offset. </dd></dl>
+
+</div>
+</div>
+<a id="a62425ef1ff67a3ce7fa5596d7ea8ca67" name="a62425ef1ff67a3ce7fa5596d7ea8ca67"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a62425ef1ff67a3ce7fa5596d7ea8ca67">&#9670;&#160;</a></span>GetShapePlacement() <span class="overload">[2/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetShapePlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1RigidActorPrefab.html">RigidActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where an actor's shape sits in its frame, as instantiating the prefab bakes it. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">actor</td><td>The actor. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">prefabScale</td><td>The cumulative scale of the prefabs enclosing the actor. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>The placement: <a class="el" href="structsuperdex_1_1prefab_1_1RigidActorPrefab.html#ac23d3975a531102aa95057ca34837fdb" title="superdex::prefab::RigidActorPrefab::scale">RigidActorPrefab::scale</a> and <code class="param">prefabScale</code> scale the shape, and only <code class="param">prefabScale</code> its offset. </dd></dl>
+
+</div>
+</div>
+<a id="a8f4d4d30318ef1b94e2cef6b1ae042a6" name="a8f4d4d30318ef1b94e2cef6b1ae042a6"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a8f4d4d30318ef1b94e2cef6b1ae042a6">&#9670;&#160;</a></span>GetShapePlacement() <span class="overload">[3/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetShapePlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html">RodActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where a rod actor's shape sits in its frame, like <a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67" title="superdex::prefab::GetShapePlacement">GetShapePlacement</a> for a rigid actor. </p>
+
+</div>
+</div>
+<a id="a5a3cf0adfdab1975cb227c23869df7c7" name="a5a3cf0adfdab1975cb227c23869df7c7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a5a3cf0adfdab1975cb227c23869df7c7">&#9670;&#160;</a></span>GetShapePlacement() <span class="overload">[4/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetShapePlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1ShellActorPrefab.html">ShellActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where a shell actor's shape sits in its frame, like <a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67" title="superdex::prefab::GetShapePlacement">GetShapePlacement</a> for a rigid actor. </p>
+
+</div>
+</div>
+<a id="a3d1928f36f59af1cc75fee7fc01b7b34" name="a3d1928f36f59af1cc75fee7fc01b7b34"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3d1928f36f59af1cc75fee7fc01b7b34">&#9670;&#160;</a></span>GetShapePlacement() <span class="overload">[5/5]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname"><a class="el" href="structsuperdex_1_1prefab_1_1ModelPlacement.html">ModelPlacement</a> superdex::prefab::GetShapePlacement </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html">SoftActorPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>actor</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a></td>          <td class="paramname"><span class="paramname"><em>prefabScale</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Get where a soft actor's shape sits in its frame, like <a class="el" href="#a62425ef1ff67a3ce7fa5596d7ea8ca67" title="superdex::prefab::GetShapePlacement">GetShapePlacement</a> for a rigid actor. </p>
 
 </div>
 </div>
@@ -990,7 +1278,9 @@ Use this if the file was loaded via <a class="el" href="#aa880abc96718e240ee240c
 <dd>
 You do not need to call this after <a class="el" href="#aacd760f09c6d2e8085f2fa9d1fc8a5a9" title="superdex::prefab::LoadFromFile">LoadFromFile</a> or <a class="el" href="#ac0335ab1b884df0bb1bd183f069c8415" title="superdex::prefab::LoadFromJsonString">LoadFromJsonString</a> because they load all nested content for you. </dd>
 <dd>
-Calling this function again reloads previously loaded shapes to reflect changes to shape file paths or transforms. Use <a class="el" href="#af4b044e11a7c6a9806817ac29e626b81" title="superdex::prefab::EnsureFullyLoaded">EnsureFullyLoaded</a> to avoid reloading them.</dd></dl>
+Calling this function again reloads previously loaded shapes to reflect changes to shape file paths or transforms. Use <a class="el" href="#af4b044e11a7c6a9806817ac29e626b81" title="superdex::prefab::EnsureFullyLoaded">EnsureFullyLoaded</a> to avoid reloading them. </dd>
+<dd>
+It also sets the render model of each rigid actor and articulated link that names a render model file (<a class="el" href="structsuperdex_1_1RigidActorParams.html#a3773d985a37072a507ac0c2a331b5fb8" title="superdex::RigidActorParams::renderModel">RigidActorParams::renderModel</a>, <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#a33c83f7658bf03f6dc9697ea29549f72" title="superdex::ArticulatedLinkParams::renderModel">ArticulatedLinkParams::renderModel</a>), placed by <a class="el" href="#aa1c3d15abfad53b675f86b2db05825e6" title="superdex::prefab::GetRenderModelPlacement">GetRenderModelPlacement</a> with the actor and prefab scales its shape is baked with.</dd></dl>
 <dl class="section warning"><dt>Warning</dt><dd>Shapes are loaded from nested prefabs only if those prefabs are already loaded. Use <a class="el" href="#af4b044e11a7c6a9806817ac29e626b81" title="superdex::prefab::EnsureFullyLoaded">EnsureFullyLoaded</a> if any nested prefabs may be unloaded.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#af4b044e11a7c6a9806817ac29e626b81" title="superdex::prefab::EnsureFullyLoaded">EnsureFullyLoaded</a>, <a class="el" href="#a38e1e4b5b0d78a5b7a6e88f4579c0281" title="superdex::prefab::LoadNestedPrefabs">LoadNestedPrefabs</a>, <a class="el" href="#a4d9b7d18b6e1a0fe549bd1b37d1a2b37" title="superdex::prefab::AddToScene">AddToScene</a> </dd></dl>
 

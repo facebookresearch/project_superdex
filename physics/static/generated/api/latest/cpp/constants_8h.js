@@ -26,6 +26,7 @@ var constants_8h =
     [ "superdex::kSentinelIndex", "namespacesuperdex.html#a3606d772dd6f5e4329df7cf9d649ebfc", null ],
     [ "superdex::kSqrt2", "namespacesuperdex.html#ada96fa373e3ccfe31f05e747d86784db", null ],
     [ "superdex::kSqrt3Over2", "namespacesuperdex.html#a6e8caaf3c71fc1eb32b204a2dc2850e5", null ],
+    [ "superdex::kSqrtMinNormal", "namespacesuperdex.html#adbce2b2e0d4eaa89b0938c671e15a801", null ],
     [ "superdex::kSqrtPi", "namespacesuperdex.html#ab7cdc492ce86780066c64a7d7bf07fd8", null ],
     [ "superdex::kUnitInterval", "namespacesuperdex.html#aa36df29445bfe017027fd7a99151ffb1", null ]
 ];

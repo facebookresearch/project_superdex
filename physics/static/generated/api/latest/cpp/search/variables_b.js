@@ -70,9 +70,10 @@ var searchData=
   ['ksizesecond_66',['kSizeSecond',['../classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#a358307cde2d60666581416288bb6f072',1,'superdex::Simd&lt; T, N, std::enable_if_t&lt;(details::kCompositeFirstSize&lt; T, N &gt; &gt; 0), SimdConcept &gt; &gt;']]],
   ['ksqrt2_67',['kSqrt2',['../namespacesuperdex.html#ada96fa373e3ccfe31f05e747d86784db',1,'superdex']]],
   ['ksqrt3over2_68',['kSqrt3Over2',['../namespacesuperdex.html#a6e8caaf3c71fc1eb32b204a2dc2850e5',1,'superdex']]],
-  ['ksqrtpi_69',['kSqrtPi',['../namespacesuperdex.html#ab7cdc492ce86780066c64a7d7bf07fd8',1,'superdex']]],
-  ['kteal_70',['kTeal',['../namespacesuperdex_1_1colors.html#a3c4f4670f3ec5198a32f0aa2a6e9c7f7',1,'superdex::colors']]],
-  ['kunitinterval_71',['kUnitInterval',['../namespacesuperdex.html#aa36df29445bfe017027fd7a99151ffb1',1,'superdex']]],
-  ['kwhite_72',['kWhite',['../namespacesuperdex_1_1colors.html#aa9cc22033bcd4eaaba08c17c6a1ad2af',1,'superdex::colors']]],
-  ['kyellow_73',['kYellow',['../namespacesuperdex_1_1colors.html#a72507968c170dad3d7f70715b72f06c8',1,'superdex::colors']]]
+  ['ksqrtminnormal_69',['kSqrtMinNormal',['../namespacesuperdex.html#adbce2b2e0d4eaa89b0938c671e15a801',1,'superdex']]],
+  ['ksqrtpi_70',['kSqrtPi',['../namespacesuperdex.html#ab7cdc492ce86780066c64a7d7bf07fd8',1,'superdex']]],
+  ['kteal_71',['kTeal',['../namespacesuperdex_1_1colors.html#a3c4f4670f3ec5198a32f0aa2a6e9c7f7',1,'superdex::colors']]],
+  ['kunitinterval_72',['kUnitInterval',['../namespacesuperdex.html#aa36df29445bfe017027fd7a99151ffb1',1,'superdex']]],
+  ['kwhite_73',['kWhite',['../namespacesuperdex_1_1colors.html#aa9cc22033bcd4eaaba08c17c6a1ad2af',1,'superdex::colors']]],
+  ['kyellow_74',['kYellow',['../namespacesuperdex_1_1colors.html#a72507968c170dad3d7f70715b72f06c8',1,'superdex::colors']]]
 ];

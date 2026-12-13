@@ -211,6 +211,8 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:a17389a089f6d8a8d3a3bfa09cf8153ff"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rotation and translation of the link with respect to the parent joint.  <br /></td></tr>
 <tr class="memitem:a463f1a99f6d36fd62378b177b7b5a92f" id="r_a463f1a99f6d36fd62378b177b7b5a92f"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="#a463f1a99f6d36fd62378b177b7b5a92f">parentLink</a> = -1</td></tr>
 <tr class="memdesc:a463f1a99f6d36fd62378b177b7b5a92f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Index of the parent link in <a class="el" href="structsuperdex_1_1ArticulatedActorParams.html#a01961709373b79e3f6575aa0766082f3" title="superdex::ArticulatedActorParams::links">ArticulatedActorParams::links</a>, or -1 for the root.  <br /></td></tr>
+<tr class="memitem:a33c83f7658bf03f6dc9697ea29549f72" id="r_a33c83f7658bf03f6dc9697ea29549f72"><td class="memItemLeft">std::optional&lt; <a class="el" href="structsuperdex_1_1RenderModelParams.html">RenderModelParams</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a33c83f7658bf03f6dc9697ea29549f72">renderModel</a></td></tr>
+<tr class="memdesc:a33c83f7658bf03f6dc9697ea29549f72"><td class="mdescLeft">&#160;</td><td class="mdescRight">Optional render model that draws the link, in the link actor's frame.  <br /></td></tr>
 <tr class="memitem:a264046585e0a56f29e67f6865126cfd3" id="r_a264046585e0a56f29e67f6865126cfd3"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1ShapeHandle.html">ShapeHandle</a>&#160;</td><td class="memItemRight"><a class="el" href="#a264046585e0a56f29e67f6865126cfd3">shape</a></td></tr>
 <tr class="memdesc:a264046585e0a56f29e67f6865126cfd3"><td class="mdescLeft">&#160;</td><td class="mdescRight">Shape handle defining the actor's geometry and other metadata.  <br /></td></tr>
 </table>
@@ -219,7 +221,7 @@ Public Attributes</h2></td></tr>
 <p>Each link is a rigid body in the articulation's kinematic tree. Mirrors <a class="el" href="structsuperdex_1_1RigidActorParams.html" title="superdex::RigidActorParams">RigidActorParams</a> for the per-link rigid-body properties (shape, mass, inertia, contact), and adds tree-structure fields (<a class="el" href="#a463f1a99f6d36fd62378b177b7b5a92f" title="superdex::ArticulatedLinkParams::parentLink">parentLink</a>, <a class="el" href="#a17389a089f6d8a8d3a3bfa09cf8153ff" title="superdex::ArticulatedLinkParams::parentJointFromLink">parentJointFromLink</a>). Pose and velocity at creation time come from the articulated body, not from per-link fields.</p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1ArticulatedActorParams.html" title="superdex::ArticulatedActorParams">ArticulatedActorParams</a>, <a class="el" href="structsuperdex_1_1ArticulatedJointParams.html" title="superdex::ArticulatedJointParams">ArticulatedJointParams</a>, <a class="el" href="structsuperdex_1_1RigidActorParams.html" title="superdex::RigidActorParams">RigidActorParams</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00297">297</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00375">375</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="acfdcbcbb2439ea18e24c83dfece1903f" name="acfdcbcbb2439ea18e24c83dfece1903f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#acfdcbcbb2439ea18e24c83dfece1903f">&#9670;&#160;</a></span>operator==()</h2>
@@ -262,7 +264,7 @@ Public Attributes</h2></td></tr>
 <p>Finite element type for boundary discretization. </p>
 <dl class="section note"><dt>Note</dt><dd>Affects accuracy and performance of contact and boundary integrals. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00310">310</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00388">388</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -283,7 +285,7 @@ Public Attributes</h2></td></tr>
 <dd>
 For best performance, combine subsampling with <a class="el" href="#a7d6da5a1c79d5e462bd799fff4efac8f" title="superdex::ArticulatedLinkParams::boundaryElementType">boundaryElementType</a> = <a class="el" href="namespacesuperdex.html#a7ff767caee9a23cb97b864fd2ebb8fa4a34c54e53c7144d38a048f4a75e4f4272" title="superdex::ActorBoundaryElementType::P1Q1">ActorBoundaryElementType::P1Q1</a>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00311">311</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00389">389</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -305,7 +307,7 @@ For best performance, combine subsampling with <a class="el" href="#a7d6da5a1c79
 Usually combined with explicit momentOfInertia.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ae986c5bd97fc33d4b13eaac17a28d0f1" title="superdex::ArticulatedLinkParams::momentOfInertia">momentOfInertia</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00308">308</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00386">386</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -324,7 +326,7 @@ Usually combined with explicit momentOfInertia.</dd></dl>
 <p>Collision detection geometry. </p>
 <dl class="section note"><dt>Note</dt><dd>Determines how OTHER actors detect contact with this actor. It does not affect how this actor detects contact with other actors. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00303">303</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00381">381</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -342,7 +344,7 @@ Usually combined with explicit momentOfInertia.</dd></dl>
 
 <p>Contact mechanics parameters. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00304">304</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00382">382</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -369,7 +371,7 @@ If neither is set, <a class="el" href="namespacesuperdex.html#a8e99edad0be4d2ec5
 Ignored for links without a <a class="el" href="#a264046585e0a56f29e67f6865126cfd3" title="superdex::ArticulatedLinkParams::shape">shape</a>, which have no volume. Use <a class="el" href="#ad4caa77847dd4bbb8e9111749c61cdc0" title="superdex::ArticulatedLinkParams::mass">mass</a> instead.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ad4caa77847dd4bbb8e9111749c61cdc0" title="superdex::ArticulatedLinkParams::mass">mass</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00306">306</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00384">384</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -388,7 +390,7 @@ Ignored for links without a <a class="el" href="#a264046585e0a56f29e67f6865126cf
 <p>If true, the link actor will be affected by gravity. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Scene.html#a8f9f303817187294235f7fefa3db3158" title="superdex::Scene::SetGravity">Scene::SetGravity</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00305">305</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00383">383</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -407,7 +409,7 @@ Ignored for links without a <a class="el" href="#a264046585e0a56f29e67f6865126cf
 <p>Contact layer name for filtering contacts between actors. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Scene.html#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">Scene::EnableLayerContactAsymmetric</a>, <a class="el" href="classsuperdex_1_1Scene.html#af4f387a0fe7dbd46e2fde2056b815478" title="superdex::Scene::EnableLayerContactSymmetric">Scene::EnableLayerContactSymmetric</a>, <a class="el" href="classsuperdex_1_1Scene.html#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">Scene::EnableActorContactAsymmetric</a>, <a class="el" href="classsuperdex_1_1Scene.html#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">Scene::EnableActorContactSymmetric</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00302">302</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00380">380</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -432,7 +434,7 @@ If mass is set, density is computed automatically from volume (and vice versa). 
 A link without a <a class="el" href="#a264046585e0a56f29e67f6865126cfd3" title="superdex::ArticulatedLinkParams::shape">shape</a> is massless unless it sets a positive mass together with <a class="el" href="#ab9159d2cbc976791fcf78fa4a00f7a9c" title="superdex::ArticulatedLinkParams::centerOfMass">centerOfMass</a> and <a class="el" href="#ae986c5bd97fc33d4b13eaac17a28d0f1" title="superdex::ArticulatedLinkParams::momentOfInertia">momentOfInertia</a>. Otherwise its mass properties are ignored.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a07fe53d403133994c0de5bfb6d27ef46" title="superdex::ArticulatedLinkParams::density">density</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00307">307</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00385">385</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -464,7 +466,7 @@ If not set, computed automatically from geometry and density. </dd>
 Usually combined with explicit centerOfMass.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ab9159d2cbc976791fcf78fa4a00f7a9c" title="superdex::ArticulatedLinkParams::centerOfMass">centerOfMass</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00309">309</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00387">387</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -489,7 +491,7 @@ If left empty, a unique default name (e.g., "link_0", "link_1", ...) is assigned
 <dd>
 In the scene the corresponding actor is named "articulatedActorName/linkLocalName". If the articulated actor name is empty, link actors use "unnamed_articulation/linkLocalName". </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00298">298</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00376">376</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -508,7 +510,7 @@ In the scene the corresponding actor is named "articulatedActorName/linkLocalNam
 <p>Rotation and translation of the link with respect to the parent joint. </p>
 <dl class="section warning"><dt>Warning</dt><dd>The rotation must be identity. Non-identity rotations are not supported yet. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00300">300</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00378">378</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -529,7 +531,26 @@ In the scene the corresponding actor is named "articulatedActorName/linkLocalNam
 <dd>
 The root link (index 0) must have <span class="tt"><a class="el" href="#a463f1a99f6d36fd62378b177b7b5a92f" title="Index of the parent link in ArticulatedActorParams::links, or -1 for the root.">parentLink</a> == -1</span>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00299">299</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00377">377</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+
+</div>
+</div>
+<a id="a33c83f7658bf03f6dc9697ea29549f72" name="a33c83f7658bf03f6dc9697ea29549f72"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a33c83f7658bf03f6dc9697ea29549f72">&#9670;&#160;</a></span>renderModel</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt;<a class="el" href="structsuperdex_1_1RenderModelParams.html">RenderModelParams</a>&gt; superdex::ArticulatedLinkParams::renderModel</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Optional render model that draws the link, in the link actor's frame. </p>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1RenderModelParams.html" title="superdex::RenderModelParams">RenderModelParams</a>, <a class="el" href="classsuperdex_1_1Actor.html#a1c2a612d5444992628411e19f8c6f164" title="superdex::Actor::GetRenderModel">Actor::GetRenderModel</a> </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00390">390</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -555,7 +576,7 @@ A tetrahedral or triangular mesh shape may have nodes that no element references
 May be left empty. A link without a shape has no contact and is massless unless it specifies an explicit <a class="el" href="#ad4caa77847dd4bbb8e9111749c61cdc0" title="superdex::ArticulatedLinkParams::mass">mass</a>, <a class="el" href="#ab9159d2cbc976791fcf78fa4a00f7a9c" title="superdex::ArticulatedLinkParams::centerOfMass">centerOfMass</a>, and <a class="el" href="#ae986c5bd97fc33d4b13eaac17a28d0f1" title="superdex::ArticulatedLinkParams::momentOfInertia">momentOfInertia</a>.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1ShapeHandle.html" title="superdex::ShapeHandle">ShapeHandle</a>, <a class="el" href="classsuperdex_1_1Context.html#afe47833d9b34791e5af8e689f5059aa6" title="superdex::Context::LoadShapeFromFile">Context::LoadShapeFromFile</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00301">301</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00379">379</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>

@@ -440,8 +440,8 @@ useful for transferring state between processes or caching state outside the
 scene.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>out_data</strong> (<em>ArrayLikeUint8</em>) – Output byte buffer. Capture data is appended to
-the buffer.</p>
+<dd class="field-odd"><p><strong>out_data</strong> (<a class="reference internal" href="#superdex.physics.DynamicArrayUint8" title="superdex.physics.DynamicArrayUint8"><em>DynamicArrayUint8</em></a>) – Output byte buffer. Capture data is appended
+to the buffer.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
@@ -689,8 +689,19 @@ error.</p>
 </dl>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Not supported on nested soft actors (see
-<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>) or ROM actors.</p>
+<p>On a nested soft actor (see
+<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>), only supported if
+it is attached to a link with
+<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.soft_attach_links" title="superdex.physics.SoftSkinnedActorParams.soft_attach_links"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_attach_links</span></code></a>. The
+constraint then also acts on that link, but
+<a class="reference internal" href="#superdex.physics.Constraint.get_actor" title="superdex.physics.Constraint.get_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_actor()</span></code></a>,
+<a class="reference internal" href="#superdex.physics.Constraint.get_dof_indices_for_actor" title="superdex.physics.Constraint.get_dof_indices_for_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_dof_indices_for_actor()</span></code></a> and
+<a class="reference internal" href="#superdex.physics.Constraint.get_force" title="superdex.physics.Constraint.get_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_force()</span></code></a> report only the nested soft
+actor, the node DoFs and the generalized force on them.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Not supported on ROM actors.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -1027,6 +1038,28 @@ error.</p>
 <p><a class="reference internal" href="#superdex.physics.ConstraintType" title="superdex.physics.ConstraintType"><code class="xref py py-class docutils literal notranslate"><span class="pre">ROD_ELEMENT_ROTATION_TO_RIGID</span></code></a>,
 <a class="reference internal" href="#superdex.physics.RodElementRotationToRigidConstraintParams" title="superdex.physics.RodElementRotationToRigidConstraintParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">RodElementRotationToRigidConstraintParams</span></code></a>,
 <a class="reference internal" href="#superdex.physics.Scene.destroy_constraint" title="superdex.physics.Scene.destroy_constraint"><code class="xref py py-meth docutils literal notranslate"><span class="pre">destroy_constraint()</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.Scene.create_shell_actor">
+<span class="sig-name descname"><span class="pre">create_shell_actor</span></span><a class="headerlink" href="#superdex.physics.Scene.create_shell_actor" title="Permalink to this definition"></a></dt>
+<dd><p>Create a shell actor.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>params</strong> (<a class="reference internal" href="#superdex.physics.ShellActorParams" title="superdex.physics.ShellActorParams"><em>ShellActorParams</em></a>) – Parameters defining the shell actor.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>Pointer to the created <a class="reference internal" href="#superdex.physics.Actor" title="superdex.physics.Actor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Actor</span></code></a>, or None on error.</p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.ShellActorParams" title="superdex.physics.ShellActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellActorParams</span></code></a>,
+<a class="reference internal" href="#superdex.physics.Scene.destroy_actor" title="superdex.physics.Scene.destroy_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">destroy_actor()</span></code></a></p>
 </div>
 </dd></dl>
 
@@ -1745,6 +1778,22 @@ step.</p>
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.Scene.get_sleep_params">
+<span class="sig-name descname"><span class="pre">get_sleep_params</span></span><a class="headerlink" href="#superdex.physics.Scene.get_sleep_params" title="Permalink to this definition"></a></dt>
+<dd><p>Get the island sleeping parameters.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Current sleep parameters.</p>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.Scene.set_sleep_params" title="superdex.physics.Scene.set_sleep_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_sleep_params()</span></code></a>,
+<a class="reference internal" href="#superdex.physics.SleepParams" title="superdex.physics.SleepParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SleepParams</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.physics.Scene.get_solver_params">
 <span class="sig-name descname"><span class="pre">get_solver_params</span></span><a class="headerlink" href="#superdex.physics.Scene.get_solver_params" title="Permalink to this definition"></a></dt>
 <dd><p>Get the solver parameters.</p>
@@ -1768,6 +1817,13 @@ step.</p>
 <dd class="field-odd"><p>The <a class="reference internal" href="#superdex.physics.SolverStats" title="superdex.physics.SolverStats"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolverStats</span></code></a> from the last simulation step.</p>
 </dd>
 </dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><a class="reference internal" href="#superdex.physics.SolverStats.residual_norm" title="superdex.physics.SolverStats.residual_norm"><code class="xref py py-attr docutils literal notranslate"><span class="pre">residual_norm</span></code></a> sums the islands in an
+order that depends on the scene’s history, so replaying from a restored
+state (e.g. <a class="reference internal" href="#superdex.physics.Scene.restore_state" title="superdex.physics.Scene.restore_state"><code class="xref py py-meth docutils literal notranslate"><span class="pre">restore_state()</span></code></a>) can give a value
+that differs in the last bits.</p>
+</div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.SolverStats" title="superdex.physics.SolverStats"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolverStats</span></code></a>,
@@ -2209,6 +2265,29 @@ simulation island.</p>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.Scene.get_gravity" title="superdex.physics.Scene.get_gravity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_gravity()</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.Scene.set_sleep_params">
+<span class="sig-name descname"><span class="pre">set_sleep_params</span></span><a class="headerlink" href="#superdex.physics.Scene.set_sleep_params" title="Permalink to this definition"></a></dt>
+<dd><p>Set the island sleeping parameters.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>params</strong> (<a class="reference internal" href="#superdex.physics.SleepParams" title="superdex.physics.SleepParams"><em>SleepParams</em></a>) – Sleep parameters to set.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
+</dd>
+</dl>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Wakes all islands if the parameters change.</p>
+</div>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.Scene.get_sleep_params" title="superdex.physics.Scene.get_sleep_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_sleep_params()</span></code></a>,
+<a class="reference internal" href="#superdex.physics.SleepParams" title="superdex.physics.SleepParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SleepParams</span></code></a></p>
 </div>
 </dd></dl>
 
@@ -5312,6 +5391,12 @@ be specified.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
+<p>Articulated DoFs are laid out and measured as in
+<a class="reference internal" href="#superdex.physics.Actor.get_articulated_pose" title="superdex.physics.Actor.get_articulated_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_articulated_pose()</span></code></a>: the root joint’s DoFs
+are measured from the actor’s root transform, not from the world.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
 <p>Boundary condition APIs add to existing boundary conditions; they do not
 replace existing entries. If a DoF has more than one entry, getter APIs
 return all entries in the order they were added, and the most recently added
@@ -6123,6 +6208,15 @@ size <a class="reference internal" href="#superdex.physics.Actor.get_num_dofs" t
 <p class="admonition-title">Note</p>
 <p>Only applicable to articulated actors.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The root joint’s DoFs come first: translation [m] then rotation vector [rad]
+for a Free root. They are measured from the actor’s root transform
+(<a class="reference internal" href="#superdex.physics.Actor.get_root_transform" title="superdex.physics.Actor.get_root_transform"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_root_transform()</span></code></a>) through the root
+joint’s frames, not from the world. For a Free root,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">get_articulated_root_dofs_from_link_transform()</span></code>
+converts a root link world transform to them.</p>
+</div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.Actor.set_articulated_pose_from_joints" title="superdex.physics.Actor.set_articulated_pose_from_joints"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_articulated_pose_from_joints()</span></code></a></p>
@@ -6300,6 +6394,11 @@ Must be of size <a class="reference internal" href="#superdex.physics.Actor.get_
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Only applicable to articulated actors with a pose controller.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Root joint DoFs are laid out and measured as in
+<a class="reference internal" href="#superdex.physics.Actor.get_articulated_pose" title="superdex.physics.Actor.get_articulated_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_articulated_pose()</span></code></a>.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -6739,7 +6838,7 @@ available or may be stale.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Actors in sleeping islands are not solved and return <a class="reference internal" href="#superdex.physics.ConvergenceStatus" title="superdex.physics.ConvergenceStatus"><code class="xref py py-class docutils literal notranslate"><span class="pre">NONE</span></code></a>. See
-<code class="xref py py-class docutils literal notranslate"><span class="pre">SleepParams</span></code>.</p>
+<a class="reference internal" href="#superdex.physics.SleepParams" title="superdex.physics.SleepParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SleepParams</span></code></a>.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -7366,6 +7465,26 @@ done with the handle to avoid leaks.</p>
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.release_shape" title="superdex.physics.release_shape"><code class="xref py py-func docutils literal notranslate"><span class="pre">release_shape()</span></code></a>,
 <a class="reference internal" href="#superdex.physics.load_shape_from_file" title="superdex.physics.load_shape_from_file"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_shape_from_file()</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.Actor.get_render_model">
+<span class="sig-name descname"><span class="pre">get_render_model</span></span><a class="headerlink" href="#superdex.physics.Actor.get_render_model" title="Permalink to this definition"></a></dt>
+<dd><p>Get the render model the actor was created with.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Returns<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The render model. Errors if the actor was created without one.</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
+</dd>
+</dl>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.RenderModelParams" title="superdex.physics.RenderModelParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">RenderModelParams</span></code></a>,
+<a class="reference internal" href="#superdex.physics.RigidActorParams.render_model" title="superdex.physics.RigidActorParams.render_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model</span></code></a>,
+<a class="reference internal" href="#superdex.physics.ArticulatedLinkParams.render_model" title="superdex.physics.ArticulatedLinkParams.render_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model</span></code></a></p>
 </div>
 </dd></dl>
 
@@ -8215,6 +8334,11 @@ velocity kick is introduced.</p>
 <a class="reference internal" href="#superdex.physics.Actor.set_articulated_target_velocity" title="superdex.physics.Actor.set_articulated_target_velocity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_articulated_target_velocity()</span></code></a> after this
 function.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Root joint DoFs are laid out and measured as in
+<a class="reference internal" href="#superdex.physics.Actor.get_articulated_pose" title="superdex.physics.Actor.get_articulated_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_articulated_pose()</span></code></a>.</p>
+</div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.Actor.set_articulated_target_pose" title="superdex.physics.Actor.set_articulated_target_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_articulated_target_pose()</span></code></a>,
@@ -8377,6 +8501,15 @@ use a non-zero target velocity.</p>
 <p class="admonition-title">Note</p>
 <p>Invalidates the actor history (see <a class="reference internal" href="#superdex.physics.Actor" title="superdex.physics.Actor"><code class="xref py py-class docutils literal notranslate"><span class="pre">Actor</span></code></a>).</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The root joint’s DoFs come first: translation [m] then rotation vector [rad]
+for a Free root. They are measured from the actor’s root transform
+(<a class="reference internal" href="#superdex.physics.Actor.get_root_transform" title="superdex.physics.Actor.get_root_transform"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_root_transform()</span></code></a>) through the root
+joint’s frames, not from the world. For a Free root,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">get_articulated_root_dofs_from_link_transform()</span></code>
+converts a root link world transform to them.</p>
+</div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Round-trip error:
@@ -8491,6 +8624,11 @@ between simulation steps (see <a class="reference internal" href="#superdex.phys
 <p class="admonition-title">Note</p>
 <p>Also affects target velocity, which depends on how the target changes
 between simulation steps (see <a class="reference internal" href="#superdex.physics.Constraint" title="superdex.physics.Constraint"><code class="xref py py-class docutils literal notranslate"><span class="pre">Constraint</span></code></a>).</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Root joint DoFs are laid out and measured as in
+<a class="reference internal" href="#superdex.physics.Actor.get_articulated_pose" title="superdex.physics.Actor.get_articulated_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_articulated_pose()</span></code></a>.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -10040,6 +10178,17 @@ link.</p>
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ArticulatedLinkParams.render_model">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model</span></span><a class="headerlink" href="#superdex.physics.ArticulatedLinkParams.render_model" title="Permalink to this definition"></a></dt>
+<dd><p>Optional render model that draws the link, in the link actor’s frame.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.RenderModelParams" title="superdex.physics.RenderModelParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">RenderModelParams</span></code></a>,
+<a class="reference internal" href="#superdex.physics.Actor.get_render_model" title="superdex.physics.Actor.get_render_model"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_render_model()</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.ArticulatedLinkParams.shape">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape</span></span><a class="headerlink" href="#superdex.physics.ArticulatedLinkParams.shape" title="Permalink to this definition"></a></dt>
 <dd><p>Shape handle defining the actor’s geometry and other metadata.</p>
@@ -10601,6 +10750,13 @@ reduces floating-point roundoff and loss of precision.</p>
 typically near the center of mass. Shell and rod actors use a pivot node near
 the centroid of the reference mesh. Because that pivot carries no rotation, they
 recenter translation only and <a class="reference internal" href="#superdex.physics.RecenteringParams.rotation_epsilon_deg" title="superdex.physics.RecenteringParams.rotation_epsilon_deg"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation_epsilon_deg</span></code></a> has no effect.</p>
+<p>Recentering re-rounds the actor’s positions, so it is skipped until the pivot
+moves more than a few rounding steps of the actor’s largest world-space
+coordinate, even if both thresholds are zero. In single precision, this noise
+floor is about 1 mm at 1 km from the origin. It is negligible in double
+precision. Soft actors with a linear elastic material still recenter any
+rotation, since their material would see a rotation left in the local frame as
+strain.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>World-space boundary condition targets remain valid under recentering.
@@ -10620,9 +10776,9 @@ problematic due to finite-precision arithmetic.</p>
 <p>When recentering is enabled, the root transform follows the actor, and
 local-space data (displacements, DoF values, and node positions) are
 expressed relative to it. For soft actors it rotates and translates, so
-local-space displacements reflect only deformation. For shell and rod actors
-it only translates, so local-space displacements still include global
-rotation.</p>
+local-space displacements reflect deformation and any rigid motion below the
+thresholds or the noise floor. For shell and rod actors it only translates,
+so local-space displacements still include global rotation.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -10904,6 +11060,17 @@ warning, not rejected.</p>
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.RigidActorParams.render_model">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model</span></span><a class="headerlink" href="#superdex.physics.RigidActorParams.render_model" title="Permalink to this definition"></a></dt>
+<dd><p>Optional render model that draws the actor.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.RenderModelParams" title="superdex.physics.RenderModelParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">RenderModelParams</span></code></a>,
+<a class="reference internal" href="#superdex.physics.Actor.get_render_model" title="superdex.physics.Actor.get_render_model"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_render_model()</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.RigidActorParams.sdf">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">sdf</span></span><a class="headerlink" href="#superdex.physics.RigidActorParams.sdf" title="Permalink to this definition"></a></dt>
 <dd><p>Parameters used to construct a grid-based Signed Distance Field (SDF) if the
@@ -11039,7 +11206,12 @@ centerline sampling instead.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.RodActorParams.point_cloud_collider">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">point_cloud_collider</span></span><a class="headerlink" href="#superdex.physics.RodActorParams.point_cloud_collider" title="Permalink to this definition"></a></dt>
-<dd><p>Geometric and logical properties of the point-cloud collider.</p>
+<dd><p>[Experimental] Geometric and logical properties of the point-cloud collider.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>This is an experimental feature. It may be changed or removed in the future.
+Use at your own risk.</p>
+</div>
 </dd></dl>
 
 <dl class="py property">
@@ -11191,6 +11363,234 @@ inertia for circular cross sections, and depends on solving for a Prandtl
 stress function in the general case (values for common shapes are available
 in engineering handbooks).</p>
 </div>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ShellActorParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.ShellActorParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Parameters to create a shell actor.</p>
+<p>A shell actor is a 2D deformable body whose geometry is a triangle mesh, for
+modeling cloth, membranes, and other thin-walled objects.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.Scene.create_shell_actor" title="superdex.physics.Scene.create_shell_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">create_shell_actor()</span></code></a></p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.collider_type">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">collider_type</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.collider_type" title="Permalink to this definition"></a></dt>
+<dd><p>Collider type used to represent the shell for contact.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Only <a class="reference internal" href="#superdex.physics.ColliderType" title="superdex.physics.ColliderType"><code class="xref py py-class docutils literal notranslate"><span class="pre">NONE</span></code></a>, <a class="reference internal" href="#superdex.physics.ColliderType" title="superdex.physics.ColliderType"><code class="xref py py-class docutils literal notranslate"><span class="pre">POINT_CLOUD</span></code></a>, and <a class="reference internal" href="#superdex.physics.ColliderType" title="superdex.physics.ColliderType"><code class="xref py py-class docutils literal notranslate"><span class="pre">AUTO</span></code></a> (equivalent to <a class="reference internal" href="#superdex.physics.ColliderType" title="superdex.physics.ColliderType"><code class="xref py py-class docutils literal notranslate"><span class="pre">POINT_CLOUD</span></code></a>) are supported.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.contact">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">contact</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.contact" title="Permalink to this definition"></a></dt>
+<dd><p>Contact mechanics properties.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.contact_element_type">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">contact_element_type</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.contact_element_type" title="Permalink to this definition"></a></dt>
+<dd><p>Element type controlling the number of contact samples per triangle on the
+selected contact mesh.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.has_gravity">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_gravity</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.has_gravity" title="Permalink to this definition"></a></dt>
+<dd><p>Enables gravity.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.layer">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">layer</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.layer" title="Permalink to this definition"></a></dt>
+<dd><p>Contact layer name.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.material">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">material</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.material" title="Permalink to this definition"></a></dt>
+<dd><p>Shell material properties.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.name">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.name" title="Permalink to this definition"></a></dt>
+<dd><p>Actor name.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.point_cloud_collider">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">point_cloud_collider</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.point_cloud_collider" title="Permalink to this definition"></a></dt>
+<dd><p>[Experimental] Geometric and logical properties of the point-cloud collider.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>This is an experimental feature. It may be changed or removed in the future.
+Use at your own risk.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.shape">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.shape" title="Permalink to this definition"></a></dt>
+<dd><p>Shape handle defining the shell geometry.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Actor creation fails if the shape is not a triangular mesh shape or has a
+node that no element references.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>A shell actor uses a visual mesh only when the shape has embedding data.
+Without it, the visual mesh is ignored with a warning.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Setting <a class="reference internal" href="#superdex.physics.ShellActorParams.use_contact_skin" title="superdex.physics.ShellActorParams.use_contact_skin"><code class="xref py py-attr docutils literal notranslate"><span class="pre">use_contact_skin</span></code></a> to true
+requires <a class="reference internal" href="#superdex.physics.ModelData.contact_skin_mesh" title="superdex.physics.ModelData.contact_skin_mesh"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact_skin_mesh</span></code></a>.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.use_contact_skin">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">use_contact_skin</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.use_contact_skin" title="Permalink to this definition"></a></dt>
+<dd><p>Use the shape’s authored contact skin for colliding contact samples.</p>
+<p>Actor creation fails unless the shape has a contact skin. This changes the
+shell’s colliding contact samples. The point-cloud collider, when enabled,
+remains discretized on the physics mesh.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The contact skin is exposed through
+<a class="reference internal" href="#superdex.physics.Actor.get_contact_skin_mesh" title="superdex.physics.Actor.get_contact_skin_mesh"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_contact_skin_mesh()</span></code></a> and
+<a class="reference internal" href="#superdex.physics.QueryType" title="superdex.physics.QueryType"><code class="xref py py-class docutils literal notranslate"><span class="pre">CONTACT_SKIN_NODE_POSITIONS</span></code></a> /
+<a class="reference internal" href="#superdex.physics.QueryType" title="superdex.physics.QueryType"><code class="xref py py-class docutils literal notranslate"><span class="pre">CONTACT_SKIN_NODE_NORMALS</span></code></a>
+independently of this flag.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellActorParams.world_from_local">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">world_from_local</span></span><a class="headerlink" href="#superdex.physics.ShellActorParams.world_from_local" title="Permalink to this definition"></a></dt>
+<dd><p>World-from-local transform applied to the shape.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ShellMaterialParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.ShellMaterialParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Material properties of a shell actor.</p>
+<p>The membrane and bending responses are modeled independently, as is common in
+cloth modeling for graphics, rather than derived jointly from a 3D constitutive
+model and a thickness. All stiffnesses are integrated through the thickness.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.ShellActorParams" title="superdex.physics.ShellActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellActorParams</span></code></a>,
+<code class="xref py py-func docutils literal notranslate"><span class="pre">shell_material_params_from3d_isotropic()</span></code></p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.areal_density">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">areal_density</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.areal_density" title="Permalink to this definition"></a></dt>
+<dd><p>Mass per unit undeformed area [kg/m^2]. Must be positive.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For a shell made of homogeneous material, this is the 3D mass density (per
+unit volume) times the thickness.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.bending_alpha">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">bending_alpha</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.bending_alpha" title="Permalink to this definition"></a></dt>
+<dd><p>Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy <cite>bendingAlpha
+&gt; -bendingBeta / 2</cite>.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For a plate of homogeneous isotropic material, this is <cite>D·ν</cite>, where <cite>D =
+E·h³/(12·(1 - ν²))</cite> is the flexural rigidity for Young’s modulus <cite>E</cite>,
+Poisson’s ratio <cite>ν</cite>, and thickness <cite>h</cite>.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.bending_beta">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">bending_beta</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.bending_beta" title="Permalink to this definition"></a></dt>
+<dd><p>Isotropic bending stiffness second parameter [Pa*m^3]. Must be positive.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For a plate of homogeneous isotropic material, this is <cite>D·(1 - ν)</cite>, with <cite>D</cite>
+and <cite>ν</cite> as in <a class="reference internal" href="#superdex.physics.ShellMaterialParams.bending_alpha" title="superdex.physics.ShellMaterialParams.bending_alpha"><code class="xref py py-attr docutils literal notranslate"><span class="pre">bending_alpha</span></code></a>.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.mass_damping_coefficient">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">mass_damping_coefficient</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.mass_damping_coefficient" title="Permalink to this definition"></a></dt>
+<dd><p>Mass-proportional damping coefficient [1/s]. Must be non-negative.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">membrane_collapse_barrier_scale</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale" title="Permalink to this definition"></a></dt>
+<dd><p>Dimensionless scale of an optional barrier against membrane collapse. Must be
+non-negative.</p>
+<p>The barrier energy per unit undeformed area is <cite>2·η·μ·max(tr(C⁻¹) - 2, 0)³</cite>,
+where <cite>η</cite> is
+<a class="reference internal" href="#superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale" title="superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">membrane_collapse_barrier_scale</span></code></a>,
+<cite>μ</cite> is <a class="reference internal" href="#superdex.physics.ShellMaterialParams.membrane_mu" title="superdex.physics.ShellMaterialParams.membrane_mu"><code class="xref py py-attr docutils literal notranslate"><span class="pre">membrane_mu</span></code></a>, and <cite>C</cite> is the
+in-plane right Cauchy-Green tensor. It vanishes unless some in-plane direction
+is compressed, adds no stiffness at rest, and resists membrane collapse under
+large compression. Increase it if elements still collapse under in-plane
+compression; <cite>membraneLambda / membraneMu &gt; 2</cite> may need more. Zero disables it,
+leaving the plain St. Venant-Kirchhoff membrane response.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.membrane_lambda">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">membrane_lambda</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.membrane_lambda" title="Permalink to this definition"></a></dt>
+<dd><p>Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy <cite>membraneLambda &gt;
+-membraneMu</cite>.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The plane-stress reduction of any valid isotropic 3D material gives
+<cite>membraneLambda / membraneMu &lt; 2</cite>, approaching 2 in the incompressible
+limit. Larger ratios are still well-posed, but do not correspond to any
+valid isotropic 3D material, so shell actor creation logs a warning for
+them.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.membrane_mu">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">membrane_mu</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.membrane_mu" title="Permalink to this definition"></a></dt>
+<dd><p>Membrane (in-plane) second Lamé parameter (shear modulus) [Pa*m]. Must be
+positive.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">membrane_strain_stiffening_scale</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale" title="Permalink to this definition"></a></dt>
+<dd><p>Dimensionless scale of an optional strain-stiffening energy. Must be
+non-negative.</p>
+<p>The energy per unit undeformed area is <cite>η·μ·Σᵢ max(eᵢ, 0)³</cite>, where <cite>η</cite> is
+<a class="reference internal" href="#superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale" title="superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">membrane_strain_stiffening_scale</span></code></a>,
+<cite>μ</cite> is <a class="reference internal" href="#superdex.physics.ShellMaterialParams.membrane_mu" title="superdex.physics.ShellMaterialParams.membrane_mu"><code class="xref py py-attr docutils literal notranslate"><span class="pre">membrane_mu</span></code></a>, and <cite>eᵢ</cite> are
+the in-plane principal Green-Lagrange strains. It vanishes unless some in-plane
+direction is stretched, adds no stiffness at rest, and stiffens the membrane
+progressively under tension. Zero disables it.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ShellMaterialParams.stiffness_damping_coefficient">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">stiffness_damping_coefficient</span></span><a class="headerlink" href="#superdex.physics.ShellMaterialParams.stiffness_damping_coefficient" title="Permalink to this definition"></a></dt>
+<dd><p>Stiffness-proportional damping coefficient [s]. Must be non-negative.</p>
 </dd></dl>
 
 </dd></dl>
@@ -14931,11 +15331,16 @@ contact skin.</p>
 <dt class="sig sig-object py" id="superdex.physics.PointCloudColliderParams">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PointCloudColliderParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.PointCloudColliderParams" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Geometric and logical properties of a point-cloud collider.</p>
+<p>[Experimental] Geometric and logical properties of a point-cloud collider.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>This is an experimental feature. It may be changed or removed in the future.
+Use at your own risk.</p>
+</div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.RodActorParams.point_cloud_collider" title="superdex.physics.RodActorParams.point_cloud_collider"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_collider</span></code></a>,
-<code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_collider</span></code></p>
+<a class="reference internal" href="#superdex.physics.ShellActorParams.point_cloud_collider" title="superdex.physics.ShellActorParams.point_cloud_collider"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_collider</span></code></a></p>
 </div>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.PointCloudColliderParams.collider_segment_element_type">
@@ -15007,7 +15412,7 @@ padding” refers to any extra padding associated with the contact penalty
 formulation.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Must be &gt; 1 when
+<p>Must be finite and &gt; 1 when
 <a class="reference internal" href="#superdex.physics.PointCloudColliderParams.self_contact" title="superdex.physics.PointCloudColliderParams.self_contact"><code class="xref py py-attr docutils literal notranslate"><span class="pre">self_contact</span></code></a> is enabled.</p>
 </div>
 </dd></dl>
@@ -15015,8 +15420,11 @@ formulation.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.PointCloudColliderParams.spatial_hash_load_factor">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">spatial_hash_load_factor</span></span><a class="headerlink" href="#superdex.physics.PointCloudColliderParams.spatial_hash_load_factor" title="Permalink to this definition"></a></dt>
-<dd><p>Load factor for the spatial hash table used in collision detection. Must be
-positive, and should be &lt;&lt; 1.</p>
+<dd><p>Load factor for the spatial hash table used in collision detection.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Must be finite and positive, and should be &lt;&lt; 1.</p>
+</div>
 </dd></dl>
 
 </dd></dl>
@@ -16237,6 +16645,10 @@ Use at your own risk.</p>
 <dt class="sig sig-object py" id="superdex.physics.SolverParams.integration_method">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">integration_method</span></span><a class="headerlink" href="#superdex.physics.SolverParams.integration_method" title="Permalink to this definition"></a></dt>
 <dd><p>Time integration method.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Differentiable scenes require <a class="reference internal" href="#superdex.physics.IntegrationMethod" title="superdex.physics.IntegrationMethod"><code class="xref py py-class docutils literal notranslate"><span class="pre">BACKWARD_EULER</span></code></a> while differentiability is on.</p>
+</div>
 </dd></dl>
 
 <dl class="py property">
@@ -18307,11 +18719,6 @@ external synchronization if any access mutates the array or its exported storage
 external synchronization if any access mutates the array or its exported storage.</p>
 </div>
 <dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArrayBlendingDataView.append">
-<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayBlendingDataView.append" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.physics.DynamicArrayBlendingDataView.capacity">
 <span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayBlendingDataView.capacity" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
@@ -18327,11 +18734,6 @@ external synchronization if any access mutates the array or its exported storage
 <dd></dd></dl>
 
 <dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArrayBlendingDataView.extend">
-<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayBlendingDataView.extend" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.physics.DynamicArrayBlendingDataView.reserve">
 <span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayBlendingDataView.reserve" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
@@ -18344,11 +18746,6 @@ external synchronization if any access mutates the array or its exported storage
 <dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.physics.DynamicArrayBlendingDataView.size">
 <span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayBlendingDataView.size" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArrayBlendingDataView.tolist">
-<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayBlendingDataView.tolist" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -19751,6 +20148,53 @@ external synchronization if any access mutates the array or its exported storage
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.RenderModelParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RenderModelParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.RenderModelParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A render model that draws an actor, such as a glTF file: a model point p lands
+at <a class="reference internal" href="#superdex.physics.RenderModelParams.actor_from_model" title="superdex.physics.RenderModelParams.actor_from_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">actor_from_model</span></code></a> applied to (<a class="reference internal" href="#superdex.physics.RenderModelParams.scale" title="superdex.physics.RenderModelParams.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> * p): scale along the
+model’s own axes first, then rotation, then translation.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>SuperDex Physics does not use it for simulation; it keeps it for tools that
+draw the actor.</p>
+</div>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.RigidActorParams.render_model" title="superdex.physics.RigidActorParams.render_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model</span></code></a>,
+<a class="reference internal" href="#superdex.physics.ArticulatedLinkParams.render_model" title="superdex.physics.ArticulatedLinkParams.render_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model</span></code></a>,
+<a class="reference internal" href="#superdex.physics.Actor.get_render_model" title="superdex.physics.Actor.get_render_model"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_render_model()</span></code></a></p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.RenderModelParams.actor_from_model">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">actor_from_model</span></span><a class="headerlink" href="#superdex.physics.RenderModelParams.actor_from_model" title="Permalink to this definition"></a></dt>
+<dd><p>Rotation and translation of the model in the actor’s frame, applied after
+<a class="reference internal" href="#superdex.physics.RenderModelParams.scale" title="superdex.physics.RenderModelParams.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.RenderModelParams.file">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">file</span></span><a class="headerlink" href="#superdex.physics.RenderModelParams.file" title="Permalink to this definition"></a></dt>
+<dd><p>Path of the render model file, kept as given. SuperDex Physics does not open it.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>For a prefab’s rigid actors and articulated links,
+<a class="reference internal" href="prefab.html#superdex.physics.prefab.load_shapes" title="superdex.physics.prefab.load_shapes"><code class="xref py py-func docutils literal notranslate"><span class="pre">load_shapes()</span></code></a> sets it to their model file
+resolved like their shape files
+(<a class="reference internal" href="prefab.html#superdex.physics.prefab.get_prefab_full_path" title="superdex.physics.prefab.get_prefab_full_path"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_prefab_full_path()</span></code></a>), without
+normalizing, so on Windows it can mix separators.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.RenderModelParams.scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">scale</span></span><a class="headerlink" href="#superdex.physics.RenderModelParams.scale" title="Permalink to this definition"></a></dt>
+<dd><p>Scale [x, y, z] along the model’s own axes, applied first.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.physics.RoutingElement">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RoutingElement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.RoutingElement" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -19804,6 +20248,114 @@ spatial tendon.</p>
 <dt class="sig sig-object py" id="superdex.physics.RoutingElementType.WAYPOINT">
 <span class="sig-name descname"><span class="pre">WAYPOINT</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></em><a class="headerlink" href="#superdex.physics.RoutingElementType.WAYPOINT" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.SleepParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SleepParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.SleepParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Parameters controlling island sleeping.</p>
+<p>Actors that interact (through contact or constraints) are grouped into islands,
+which are solved together. An island at rest can be put to sleep: it keeps its
+state unchanged and is skipped by <a class="reference internal" href="#superdex.physics.Scene.step" title="superdex.physics.Scene.step"><code class="xref py py-meth docutils literal notranslate"><span class="pre">step()</span></code></a> until
+something wakes it (e.g. an actor, constraint or scene setting changes through
+the API, or an awake actor comes into contact with it).</p>
+<p>An island goes to sleep once it has been at rest for both <a class="reference internal" href="#superdex.physics.SleepParams.min_rest_steps" title="superdex.physics.SleepParams.min_rest_steps"><code class="xref py py-attr docutils literal notranslate"><span class="pre">min_rest_steps</span></code></a>
+consecutive steps and <a class="reference internal" href="#superdex.physics.SleepParams.min_rest_time" title="superdex.physics.SleepParams.min_rest_time"><code class="xref py py-attr docutils literal notranslate"><span class="pre">min_rest_time</span></code></a>. Two heuristics judge rest. A
+velocity-based heuristic requires that the geometry of every actor in the island
+is barely moving at the end of each step. A second heuristic prevents drift by
+comparing the actors’ positions over the rest window, so motion too slow to
+notice in any single step, but that adds up over time, keeps the island awake.
+Both allow for floating-point rounding, which makes resting geometry jitter more
+the farther it is from the origin, especially in single precision. Steps in
+which the solver diverged never count. Quasistatic steps do not count because
+they have no finite duration.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Sleeping is enabled by default. The rest heuristics may be tuned in future
+releases, which can change when islands fall asleep.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Changing the sleep parameters wakes all islands.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Quasistatic (infinite-timestep) scene steps wake all islands when sleeping
+is enabled.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Sleeping islands are excluded from <a class="reference internal" href="#superdex.physics.SolverStats" title="superdex.physics.SolverStats"><code class="xref py py-class docutils literal notranslate"><span class="pre">SolverStats</span></code></a>
+and <code class="xref py py-class docutils literal notranslate"><span class="pre">DebugStats</span></code>, and their actors
+report <a class="reference internal" href="#superdex.physics.ConvergenceStatus" title="superdex.physics.ConvergenceStatus"><code class="xref py py-class docutils literal notranslate"><span class="pre">NONE</span></code></a> from
+<a class="reference internal" href="#superdex.physics.Actor.get_convergence_status" title="superdex.physics.Actor.get_convergence_status"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_convergence_status()</span></code></a>.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Islands do not sleep while the scene is recording, so recording can change
+the simulation results.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Sleeping is not supported in differentiable scenes or in scenes owned by an
+<code class="xref py py-class docutils literal notranslate"><span class="pre">IKSolver</span></code>, so
+<code class="xref py py-func docutils literal notranslate"><span class="pre">make_scene_differentiable()</span></code> and
+<code class="xref py py-func docutils literal notranslate"><span class="pre">create_ik_solver()</span></code> disable it.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>With <a class="reference internal" href="#superdex.physics.IntegrationMethod" title="superdex.physics.IntegrationMethod"><code class="xref py py-class docutils literal notranslate"><span class="pre">SYMPLECTIC_DIRK12</span></code></a> and
+<a class="reference internal" href="#superdex.physics.IntegrationMethod" title="superdex.physics.IntegrationMethod"><code class="xref py py-class docutils literal notranslate"><span class="pre">SYMPLECTIC_DIRK22</span></code></a>, the
+end-of-step velocity can greatly exceed the actual motion, so islands sleep
+late or not at all.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Islands with an articulated link that has mass but no shape do not sleep,
+because the motion of its mass cannot be judged.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Rest is judged from the geometry represented by collision bounds, and may
+miss motion of other visual geometry.</p>
+</div>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.Scene.get_sleep_params" title="superdex.physics.Scene.get_sleep_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_sleep_params()</span></code></a>,
+<a class="reference internal" href="#superdex.physics.Scene.set_sleep_params" title="superdex.physics.Scene.set_sleep_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_sleep_params()</span></code></a></p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.SleepParams.can_sleep">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">can_sleep</span></span><a class="headerlink" href="#superdex.physics.SleepParams.can_sleep" title="Permalink to this definition"></a></dt>
+<dd><p>Whether islands are allowed to sleep.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.SleepParams.min_rest_steps">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">min_rest_steps</span></span><a class="headerlink" href="#superdex.physics.SleepParams.min_rest_steps" title="Permalink to this definition"></a></dt>
+<dd><p>Number of consecutive rest steps required before an island goes to sleep.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Must be at least 2.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.SleepParams.min_rest_time">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">min_rest_time</span></span><a class="headerlink" href="#superdex.physics.SleepParams.min_rest_time" title="Permalink to this definition"></a></dt>
+<dd><p>Minimum simulated time [s] spent in consecutive rest steps before sleeping.</p>
+<p>Both this duration and <a class="reference internal" href="#superdex.physics.SleepParams.min_rest_steps" title="superdex.physics.SleepParams.min_rest_steps"><code class="xref py py-attr docutils literal notranslate"><span class="pre">min_rest_steps</span></code></a> must
+be satisfied. The duration sums the time steps of the rest steps after the
+first, which records the positions that the last one is compared to. Any
+non-rest step or wake-up resets both the duration and step count.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Must be finite and non-negative. Zero disables the minimum-duration
+requirement.</p>
+</div>
+</dd></dl>
 
 </dd></dl>
 

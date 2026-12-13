@@ -286,7 +286,8 @@
 <span class="sd">    &quot;&quot;&quot;</span>
 
     <span class="c1"># Initialize the plane shape.</span>
-    <span class="n">normal</span> <span class="o">=</span> <span class="n">normal</span> <span class="ow">or</span> <span class="n">sdp</span><span class="o">.</span><span class="n">Real3</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">normal</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">normal</span> <span class="o">=</span> <span class="n">sdp</span><span class="o">.</span><span class="n">Real3</span><span class="p">(</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">)</span>
     <span class="n">shape</span> <span class="o">=</span> <span class="n">sdp</span><span class="o">.</span><span class="n">create_plane_shape</span><span class="p">(</span><span class="n">normal</span><span class="p">,</span> <span class="n">offset</span><span class="p">)</span>
 
     <span class="c1"># Create the ground plane actor.</span>

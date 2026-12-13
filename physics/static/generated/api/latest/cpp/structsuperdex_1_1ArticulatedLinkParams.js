@@ -15,5 +15,6 @@ var structsuperdex_1_1ArticulatedLinkParams =
     [ "name", "structsuperdex_1_1ArticulatedLinkParams.html#a3412bf5d7fb30dcd98f26769a5b82dae", null ],
     [ "parentJointFromLink", "structsuperdex_1_1ArticulatedLinkParams.html#a17389a089f6d8a8d3a3bfa09cf8153ff", null ],
     [ "parentLink", "structsuperdex_1_1ArticulatedLinkParams.html#a463f1a99f6d36fd62378b177b7b5a92f", null ],
+    [ "renderModel", "structsuperdex_1_1ArticulatedLinkParams.html#a33c83f7658bf03f6dc9697ea29549f72", null ],
     [ "shape", "structsuperdex_1_1ArticulatedLinkParams.html#a264046585e0a56f29e67f6865126cfd3", null ]
 ];

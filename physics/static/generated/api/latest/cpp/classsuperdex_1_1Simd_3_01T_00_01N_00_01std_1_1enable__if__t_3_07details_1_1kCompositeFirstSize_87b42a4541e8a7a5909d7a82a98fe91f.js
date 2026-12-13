@@ -45,6 +45,7 @@ var classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1
     [ "Load", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#a4105709cdfa81490ec2118c9971ac90a", null ],
     [ "Load", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#afd8f344d9b0317d173bd85918dd8e273", null ],
     [ "LoadIndexed", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#a4ec9299495f72fc4511dc34b7c8377c2", null ],
+    [ "LoadIndexedPairs", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#a1d8ff69c69ee813a57116655b93c2f14", null ],
     [ "LoadTransposed", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#abd58b873fbf98b6daf5c8fb790ec5967", null ],
     [ "LoadTransposed", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#a90b6189c42a98d399dd223584ced6979", null ],
     [ "Max", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html#a7fddfed9dab2d9bd068b49fec114af9c", null ],

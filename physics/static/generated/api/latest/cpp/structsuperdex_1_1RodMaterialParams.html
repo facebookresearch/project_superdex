@@ -197,7 +197,7 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Material properties of a rod actor. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1RodActorParams.html" title="superdex::RodActorParams">RodActorParams</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00210">210</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00236">236</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a53567ab35eafd46ee4f82e511f7cd6e7" name="a53567ab35eafd46ee4f82e511f7cd6e7"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a53567ab35eafd46ee4f82e511f7cd6e7">&#9670;&#160;</a></span>operator==()</h2>
@@ -241,7 +241,7 @@ Public Attributes</h2></td></tr>
 <p>Must be non-negative.</p>
 <p>The barrier energy per unit undeformed length is <span class="tt">η·kₐ·max(1/λ² - 1, 0)³</span>, where <span class="tt">η</span> is <a class="el" href="#ad0ff783a70e01e48134188b90b345db0" title="superdex::RodMaterialParams::axialCollapseBarrierScale">axialCollapseBarrierScale</a>, <span class="tt">kₐ</span> is <a class="el" href="#a93156429caa7bcd0f99cc592617f2035" title="superdex::RodMaterialParams::axialStiffness">axialStiffness</a>, and <span class="tt">λ</span> is the axial stretch of the centerline. It is active only under compression, adds no stiffness at rest, and diverges as the rod collapses. Zero disables it, leaving the plain St. Venant-Kirchhoff axial response. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00225">225</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00251">251</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -261,7 +261,7 @@ Public Attributes</h2></td></tr>
 <p>Must be positive.</p>
 <dl class="section note"><dt>Note</dt><dd>For a rod made of homogeneous elastic material, this is Young's modulus times the cross-sectional area. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00215">215</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00241">241</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -282,7 +282,7 @@ Public Attributes</h2></td></tr>
 <dl class="section note"><dt>Note</dt><dd>For a rod made of homogeneous elastic material, these are Young's modulus times the cross section's area moments of inertia about the respective axes.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1RodActorParams.html#afb43b75d740649575f0831c97b2c3ef6" title="superdex::RodActorParams::shape">RodActorParams::shape</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00219">219</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00245">245</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -302,7 +302,7 @@ Public Attributes</h2></td></tr>
 <p>Must be positive.</p>
 <dl class="section note"><dt>Note</dt><dd>For a rod made of homogeneous material, this is the 3D mass density (per unit volume) times the cross-sectional area. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00211">211</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00237">237</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -322,7 +322,7 @@ Public Attributes</h2></td></tr>
 <p>Must be positive.</p>
 <dl class="section note"><dt>Note</dt><dd>For a rod made of homogeneous material, this is the 3D mass density (per unit volume) times the cross section's polar area moment of inertia. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00213">213</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00239">239</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -341,7 +341,7 @@ Public Attributes</h2></td></tr>
 <p>Mass-proportional damping coefficient. </p>
 <p>Must be non-negative. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00221">221</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00247">247</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -360,7 +360,7 @@ Public Attributes</h2></td></tr>
 <p>Stiffness-proportional damping coefficient. </p>
 <p>Must be non-negative. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00223">223</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00249">249</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -380,7 +380,7 @@ Public Attributes</h2></td></tr>
 <p>Must be non-negative.</p>
 <dl class="section note"><dt>Note</dt><dd>For a rod made of homogeneous elastic material, this is the shear modulus times a torsion constant. The torsion constant is the polar area moment of inertia for circular cross sections, and depends on solving for a Prandtl stress function in the general case (values for common shapes are available in engineering handbooks). </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00217">217</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00243">243</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>

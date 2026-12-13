@@ -137,6 +137,7 @@ var hierarchy =
     [ "superdex::MeshDataView", "structsuperdex_1_1MeshDataView.html", null ],
     [ "superdex::ModelData", "structsuperdex_1_1ModelData.html", null ],
     [ "superdex::ModelDataView", "structsuperdex_1_1ModelDataView.html", null ],
+    [ "superdex::prefab::ModelPlacement", "structsuperdex_1_1prefab_1_1ModelPlacement.html", null ],
     [ "superdex::NdArray&lt; T, D0, DIMS &gt;", "classsuperdex_1_1NdArray.html", null ],
     [ "superdex::NodeContactForce", "structsuperdex_1_1NodeContactForce.html", null ],
     [ "superdex::NonLinearSolverParams", "structsuperdex_1_1NonLinearSolverParams.html", null ],
@@ -156,6 +157,7 @@ var hierarchy =
     [ "superdex::prefab::PrefabReference", "structsuperdex_1_1prefab_1_1PrefabReference.html", null ],
     [ "superdex::Quaternion", "classsuperdex_1_1Quaternion.html", null ],
     [ "superdex::RecenteringParams", "structsuperdex_1_1RecenteringParams.html", null ],
+    [ "superdex::RenderModelParams", "structsuperdex_1_1RenderModelParams.html", null ],
     [ "superdex::RigidActorParams", "structsuperdex_1_1RigidActorParams.html", [
       [ "superdex::prefab::RigidActorPrefab", "structsuperdex_1_1prefab_1_1RigidActorPrefab.html", null ]
     ] ],
@@ -173,12 +175,17 @@ var hierarchy =
     [ "std::shared_ptr&lt; T &gt;", null, [
       [ "superdex::PrefabHandle", "structsuperdex_1_1PrefabHandle.html", null ]
     ] ],
+    [ "superdex::ShellActorParams", "structsuperdex_1_1ShellActorParams.html", [
+      [ "superdex::prefab::ShellActorPrefab", "structsuperdex_1_1prefab_1_1ShellActorPrefab.html", null ]
+    ] ],
+    [ "superdex::ShellMaterialParams", "structsuperdex_1_1ShellMaterialParams.html", null ],
     [ "superdex::Simd&lt; T, N, Concept &gt;", "classsuperdex_1_1Simd.html", null ],
     [ "superdex::Simd&lt; T, N &gt;", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html", null ],
     [ "superdex::Simd&lt; T, N, std::enable_if_t&lt;(details::kCompositeFirstSize&lt; T, N &gt; &gt; 0), SimdConcept &gt; &gt;", "classsuperdex_1_1Simd_3_01T_00_01N_00_01std_1_1enable__if__t_3_07details_1_1kCompositeFirstSize_87b42a4541e8a7a5909d7a82a98fe91f.html", null ],
     [ "superdex::SimdConcept", "structsuperdex_1_1SimdConcept.html", null ],
     [ "superdex::SkinningData", "structsuperdex_1_1SkinningData.html", null ],
     [ "superdex::SkinningDataView", "structsuperdex_1_1SkinningDataView.html", null ],
+    [ "superdex::SleepParams", "structsuperdex_1_1SleepParams.html", null ],
     [ "superdex::SmithNeoHookeanMaterialParams", "structsuperdex_1_1SmithNeoHookeanMaterialParams.html", null ],
     [ "superdex::SoftActorParams", "structsuperdex_1_1SoftActorParams.html", [
       [ "superdex::prefab::SoftActorPrefab", "structsuperdex_1_1prefab_1_1SoftActorPrefab.html", null ]

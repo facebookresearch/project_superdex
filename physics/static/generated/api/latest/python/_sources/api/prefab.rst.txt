@@ -58,6 +58,10 @@ Actor descriptions.
    :members:
    :show-inheritance:
 
+.. autoclass:: superdex.physics.prefab.ShellActorPrefab
+   :members:
+   :show-inheritance:
+
 .. autoclass:: superdex.physics.prefab.SoftActorPrefab
    :members:
    :show-inheritance:
@@ -339,6 +343,10 @@ Owning array containers that carry prefab records across the native API.
    :members:
    :show-inheritance:
 
+.. autoclass:: superdex.physics.prefab.DynamicArrayShellActorPrefab
+   :members:
+   :show-inheritance:
+
 .. autoclass:: superdex.physics.prefab.DynamicArraySoftActorPrefab
    :members:
    :show-inheritance:
@@ -351,6 +359,14 @@ Not Yet Categorized
 -------------------
 
 Public symbols that are not yet grouped into a section above.
+
+.. autoclass:: superdex.physics.prefab.ModelPlacement
+   :members:
+   :show-inheritance:
+
+.. autofunction:: superdex.physics.prefab.get_render_model_placement
+
+.. autofunction:: superdex.physics.prefab.get_shape_placement
 
 .. autofunction:: superdex.physics.prefab.scale_articulated_actor_params
 

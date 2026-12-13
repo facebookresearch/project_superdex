@@ -57,11 +57,12 @@ var searchData=
   ['createrodelementrotationconstraint_53',['CreateRodElementRotationConstraint',['../classsuperdex_1_1Scene.html#ae1738e3236d3fada0311dd56e14ee049',1,'superdex::Scene']]],
   ['createrodelementrotationtorigidconstraint_54',['CreateRodElementRotationToRigidConstraint',['../classsuperdex_1_1Scene.html#a19dc600ae42e38b5d015081016c5b14a',1,'superdex::Scene']]],
   ['createscene_55',['CreateScene',['../classsuperdex_1_1Context.html#acf78a7aa80b62c1c5faf687acd8a18f2',1,'superdex::Context']]],
-  ['createsoftactor_56',['CreateSoftActor',['../classsuperdex_1_1Scene.html#ae9b87e33f5df12295ffda916d846f4e3',1,'superdex::Scene']]],
-  ['createsoftskinnedactor_57',['CreateSoftSkinnedActor',['../classsuperdex_1_1Scene.html#a739c302d8b5d9f90f7ad98f46eab6791',1,'superdex::Scene']]],
-  ['createsphereshape_58',['CreateSphereShape',['../classsuperdex_1_1Context.html#a81b9359a3845a0330ec4dcd2612fd91e',1,'superdex::Context']]],
-  ['createtetmeshshape_59',['CreateTetMeshShape',['../classsuperdex_1_1Context.html#ac5828dd2ee3fe278d9cc2ac6f2068bd3',1,'superdex::Context']]],
-  ['createtrimeshshape_60',['CreateTriMeshShape',['../classsuperdex_1_1Context.html#acebffd98f12c8cc32a2c501f0ac2e7ed',1,'superdex::Context']]],
-  ['cross_61',['Cross',['../namespacesuperdex.html#af8c3a8f8761bcd3745f27016be651e8b',1,'superdex']]],
-  ['cross3_62',['Cross3',['../namespacesuperdex.html#a200be53a54e8675859be98c133c3dbb9',1,'superdex']]]
+  ['createshellactor_56',['CreateShellActor',['../classsuperdex_1_1Scene.html#af0b9b07d6ec5f106e8c21a5f250be262',1,'superdex::Scene']]],
+  ['createsoftactor_57',['CreateSoftActor',['../classsuperdex_1_1Scene.html#ae9b87e33f5df12295ffda916d846f4e3',1,'superdex::Scene']]],
+  ['createsoftskinnedactor_58',['CreateSoftSkinnedActor',['../classsuperdex_1_1Scene.html#a739c302d8b5d9f90f7ad98f46eab6791',1,'superdex::Scene']]],
+  ['createsphereshape_59',['CreateSphereShape',['../classsuperdex_1_1Context.html#a81b9359a3845a0330ec4dcd2612fd91e',1,'superdex::Context']]],
+  ['createtetmeshshape_60',['CreateTetMeshShape',['../classsuperdex_1_1Context.html#ac5828dd2ee3fe278d9cc2ac6f2068bd3',1,'superdex::Context']]],
+  ['createtrimeshshape_61',['CreateTriMeshShape',['../classsuperdex_1_1Context.html#acebffd98f12c8cc32a2c501f0ac2e7ed',1,'superdex::Context']]],
+  ['cross_62',['Cross',['../namespacesuperdex.html#af8c3a8f8761bcd3745f27016be651e8b',1,'superdex']]],
+  ['cross3_63',['Cross3',['../namespacesuperdex.html#a200be53a54e8675859be98c133c3dbb9',1,'superdex']]]
 ];

@@ -228,21 +228,24 @@ $(function(){initNavTree('simd__specializations__inl_8h_source.html','',''); });
 <div class="line"><a id="l00067" name="l00067"></a><span class="lineno">   67</span><span class="preprocessor">#include &quot;<a class="code" href="arm__simd__inl_8h.html">arm/arm_simd_inl.h</a>&quot;</span></div>
 <div class="line"><a id="l00068" name="l00068"></a><span class="lineno">   68</span><span class="preprocessor">#elif MOCHI_ARCH_X64</span></div>
 <div class="line"><a id="l00069" name="l00069"></a><span class="lineno">   69</span><span class="preprocessor">#include &quot;<a class="code" href="x64__simd__inl_8h.html">x64/x64_simd_inl.h</a>&quot;</span></div>
-<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="preprocessor">#else</span></div>
-<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="preprocessor">#error No supported SIMD architecture was detected. MOCHI_USE_SIMD should be zero.</span></div>
-<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="preprocessor">#endif</span></div>
-<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="comment">// Partial specialization supporting Simd&lt;T, N&gt; for larger values of N</span></div>
-<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="preprocessor">#include &quot;<a class="code" href="simd__composite__inl_8h.html">simd_composite_inl.h</a>&quot;</span></div>
-<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="preprocessor">#else</span></div>
-<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="comment">// Use scalar fallback when !MOCHI_USE_SIMD</span></div>
-<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span><span class="preprocessor">#include &quot;<a class="code" href="simd__arch__emulator__inl_8h.html">simd_arch_emulator_inl.h</a>&quot;</span></div>
-<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00070" name="l00070"></a><span class="lineno">   70</span><span class="preprocessor">#elif MOCHI_ARCH_WASM</span></div>
+<div class="line"><a id="l00071" name="l00071"></a><span class="lineno">   71</span><span class="preprocessor">#include &quot;<a class="code" href="wasm__simd__inl_8h.html">wasm/wasm_simd_inl.h</a>&quot;</span></div>
+<div class="line"><a id="l00072" name="l00072"></a><span class="lineno">   72</span><span class="preprocessor">#else</span></div>
+<div class="line"><a id="l00073" name="l00073"></a><span class="lineno">   73</span><span class="preprocessor">#error No supported SIMD architecture was detected. MOCHI_USE_SIMD should be zero.</span></div>
+<div class="line"><a id="l00074" name="l00074"></a><span class="lineno">   74</span><span class="preprocessor">#endif</span></div>
+<div class="line"><a id="l00075" name="l00075"></a><span class="lineno">   75</span><span class="comment">// Partial specialization supporting Simd&lt;T, N&gt; for larger values of N</span></div>
+<div class="line"><a id="l00076" name="l00076"></a><span class="lineno">   76</span><span class="preprocessor">#include &quot;<a class="code" href="simd__composite__inl_8h.html">simd_composite_inl.h</a>&quot;</span></div>
+<div class="line"><a id="l00077" name="l00077"></a><span class="lineno">   77</span><span class="preprocessor">#else</span></div>
+<div class="line"><a id="l00078" name="l00078"></a><span class="lineno">   78</span><span class="comment">// Use scalar fallback when !MOCHI_USE_SIMD</span></div>
+<div class="line"><a id="l00079" name="l00079"></a><span class="lineno">   79</span><span class="preprocessor">#include &quot;<a class="code" href="simd__arch__emulator__inl_8h.html">simd_arch_emulator_inl.h</a>&quot;</span></div>
+<div class="line"><a id="l00080" name="l00080"></a><span class="lineno">   80</span><span class="preprocessor">#endif</span></div>
 <div class="ttc" id="aarm__simd__inl_8h_html"><div class="ttname"><a href="arm__simd__inl_8h.html">arm_simd_inl.h</a></div></div>
 <div class="ttc" id="adebug_8h_html"><div class="ttname"><a href="debug_8h.html">debug.h</a></div></div>
 <div class="ttc" id="anamespacesuperdex_html"><div class="ttname"><a href="namespacesuperdex.html">superdex</a></div><div class="ttdef"><b>Definition</b> <a href="mochi__prefab_8h_source.html#l00033">mochi_prefab.h:33</a></div></div>
 <div class="ttc" id="asimd_8h_html"><div class="ttname"><a href="simd_8h.html">simd.h</a></div></div>
 <div class="ttc" id="asimd__arch__emulator__inl_8h_html"><div class="ttname"><a href="simd__arch__emulator__inl_8h.html">simd_arch_emulator_inl.h</a></div></div>
 <div class="ttc" id="asimd__composite__inl_8h_html"><div class="ttname"><a href="simd__composite__inl_8h.html">simd_composite_inl.h</a></div></div>
+<div class="ttc" id="awasm__simd__inl_8h_html"><div class="ttname"><a href="wasm__simd__inl_8h.html">wasm_simd_inl.h</a></div></div>
 <div class="ttc" id="ax64__simd__inl_8h_html"><div class="ttname"><a href="x64__simd__inl_8h.html">x64_simd_inl.h</a></div></div>
 </div><!-- fragment --></div><!-- contents -->
 </div><!-- doc-content -->

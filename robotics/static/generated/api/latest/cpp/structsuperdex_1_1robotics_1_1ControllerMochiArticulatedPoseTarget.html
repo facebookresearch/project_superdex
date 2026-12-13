@@ -175,7 +175,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a9a3c6ece9e77d1d1d86074a890dd253e" id="r_a9a3c6ece9e77d1d1d86074a890dd253e"><td class="memItemLeft">DynamicArray&lt; TransformRT &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a9a3c6ece9e77d1d1d86074a890dd253e">localToParentTransforms</a></td></tr>
 <tr class="memdesc:a9a3c6ece9e77d1d1d86074a890dd253e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Per-link LocalToParent transforms.  <br /></td></tr>
 <tr class="memitem:ae5ac3089b2cbd6457f3252f5f68cca71" id="r_ae5ac3089b2cbd6457f3252f5f68cca71"><td class="memItemLeft">DynamicArray&lt; real &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ae5ac3089b2cbd6457f3252f5f68cca71">poseDofs</a></td></tr>
-<tr class="memdesc:ae5ac3089b2cbd6457f3252f5f68cca71"><td class="mdescLeft">&#160;</td><td class="mdescRight">Non-root joint DOFs; root DOFs are derived from worldFromRoot.  <br /></td></tr>
+<tr class="memdesc:ae5ac3089b2cbd6457f3252f5f68cca71"><td class="mdescLeft">&#160;</td><td class="mdescRight">Non-root joint DOFs; root DOFs are derived from worldFromRoot, which requires a Free or Hard root joint.  <br /></td></tr>
 <tr class="memitem:ac2d97c23dcab2c7804c124cbfd162a0a" id="r_ac2d97c23dcab2c7804c124cbfd162a0a"><td class="memItemLeft">TransformRT&#160;</td><td class="memItemRight"><a class="el" href="#ac2d97c23dcab2c7804c124cbfd162a0a">worldFromRoot</a> = TransformRT::Identity()</td></tr>
 <tr class="memdesc:ac2d97c23dcab2c7804c124cbfd162a0a"><td class="mdescLeft">&#160;</td><td class="mdescRight">Root link pose in world frame.  <br /></td></tr>
 </table>
@@ -215,7 +215,7 @@ Public Attributes</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Non-root joint DOFs; root DOFs are derived from worldFromRoot. </p>
+<p>Non-root joint DOFs; root DOFs are derived from worldFromRoot, which requires a Free or Hard root joint. </p>
 
 <p class="definition">Definition at line <a class="el" href="controller__mochi__articulated__pose_8h_source.html#l00064">64</a> of file <a class="el" href="controller__mochi__articulated__pose_8h_source.html">controller_mochi_articulated_pose.h</a>.</p>
 

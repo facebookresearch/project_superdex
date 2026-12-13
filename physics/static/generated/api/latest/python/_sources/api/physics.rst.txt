@@ -299,6 +299,14 @@ Runtime physical bodies.
    :members:
    :show-inheritance:
 
+.. autoclass:: superdex.physics.ShellActorParams
+   :members:
+   :show-inheritance:
+
+.. autoclass:: superdex.physics.ShellMaterialParams
+   :members:
+   :show-inheritance:
+
 .. autoclass:: superdex.physics.SoftActorParams
    :members:
    :show-inheritance:
@@ -941,11 +949,19 @@ Public symbols that are not yet grouped into a section above.
 .. autodata:: superdex.physics.REAL3_ZEROS
    :no-value:
 
+.. autoclass:: superdex.physics.RenderModelParams
+   :members:
+   :show-inheritance:
+
 .. autoclass:: superdex.physics.RoutingElement
    :members:
    :show-inheritance:
 
 .. autoclass:: superdex.physics.RoutingElementType
+   :members:
+   :show-inheritance:
+
+.. autoclass:: superdex.physics.SleepParams
    :members:
    :show-inheritance:
 

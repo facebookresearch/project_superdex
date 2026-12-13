@@ -30,6 +30,7 @@ var classsuperdex_1_1Simd_3_01T_00_01N_01_4 =
     [ "Load", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#ac99dc457775f5825e42870965d4fe585", null ],
     [ "Load", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a68bdc3d2bfa9c24ac338b41e12f15e1e", null ],
     [ "LoadIndexed", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#adccb511aeea02d7e37f49b1a54aac85d", null ],
+    [ "LoadIndexedPairs", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a063993ed16b451eb8b17c165f45a772d", null ],
     [ "LoadTransposed", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a2ec8a106d73d8210b9cdaa17041e25a1", null ],
     [ "LoadTransposed", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a81c7e6ac5288db2478da9a16d959b538", null ],
     [ "NotEqual", "classsuperdex_1_1Simd_3_01T_00_01N_01_4.html#a60b780aaba5c4b95638aae923ae19a4b", null ],

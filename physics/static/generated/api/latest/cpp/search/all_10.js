@@ -34,7 +34,7 @@ var searchData=
   ['plane_2eh_30',['plane.h',['../plane_8h.html',1,'']]],
   ['ply_31',['PLY',['../namespacesuperdex.html#a7d2ed7f5d2a22c0f2e66f1dda95c4db2a4a3c9b033e217d93b5841938bc23e3a2',1,'superdex']]],
   ['pointcloud_32',['PointCloud',['../namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dbaaee9349b5cdfd717c7e1234edce6b72fa',1,'superdex']]],
-  ['pointcloudcollider_33',['pointCloudCollider',['../structsuperdex_1_1RodActorParams.html#abb186f866e31d8b15d5893e04aef64a5',1,'superdex::RodActorParams']]],
+  ['pointcloudcollider_33',['pointCloudCollider',['../structsuperdex_1_1RodActorParams.html#abb186f866e31d8b15d5893e04aef64a5',1,'superdex::RodActorParams::pointCloudCollider'],['../structsuperdex_1_1ShellActorParams.html#a8520281eab91ad4bead06274907425b0',1,'superdex::ShellActorParams::pointCloudCollider']]],
   ['pointcloudcolliderparams_34',['PointCloudColliderParams',['../structsuperdex_1_1PointCloudColliderParams.html',1,'superdex']]],
   ['pointvelocitya_35',['pointVelocityA',['../structsuperdex_1_1ContactPoint.html#add7eae27e6ebc77fef1b530b765bcd69',1,'superdex::ContactPoint']]],
   ['pointvelocityb_36',['pointVelocityB',['../structsuperdex_1_1ContactPoint.html#a3820399f902da3eb1d5e55483f8a6dfa',1,'superdex::ContactPoint']]],

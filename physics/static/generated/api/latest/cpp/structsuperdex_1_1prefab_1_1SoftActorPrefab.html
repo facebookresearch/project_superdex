@@ -202,7 +202,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a669f5bf1e31bccedfe58f30a2ae42a77" id="r_a669f5bf1e31bccedfe58f30a2ae42a77"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1Quaternion.html">Quaternion</a>&#160;</td><td class="memItemRight"><a class="el" href="#a669f5bf1e31bccedfe58f30a2ae42a77">renderModelRotation</a></td></tr>
 <tr class="memdesc:a669f5bf1e31bccedfe58f30a2ae42a77"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rotation quaternion [x, y, z, w] to apply to the render model.  <br /></td></tr>
 <tr class="memitem:af277aadf40b144195d750501d7c9231b" id="r_af277aadf40b144195d750501d7c9231b"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#a9577ed9f0b93b82ce29a8ab5f4985b32">Real3</a>&#160;</td><td class="memItemRight"><a class="el" href="#af277aadf40b144195d750501d7c9231b">renderModelScale</a> = {1_r, 1_r, 1_r}</td></tr>
-<tr class="memdesc:af277aadf40b144195d750501d7c9231b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Scale [x, y, z] to apply to the render model.  <br /></td></tr>
+<tr class="memdesc:af277aadf40b144195d750501d7c9231b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Scale [x, y, z] to apply to the render model along its own axes.  <br /></td></tr>
 <tr class="memitem:a951e509eb3106fd07ff5af9fda97b629" id="r_a951e509eb3106fd07ff5af9fda97b629"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#a9577ed9f0b93b82ce29a8ab5f4985b32">Real3</a>&#160;</td><td class="memItemRight"><a class="el" href="#a951e509eb3106fd07ff5af9fda97b629">renderModelTranslation</a> = {}</td></tr>
 <tr class="memdesc:a951e509eb3106fd07ff5af9fda97b629"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translation [x, y, z] to apply to the render model.  <br /></td></tr>
 <tr class="memitem:ae02ed4fb8cc90b52d2e27b81d1c78e45" id="r_ae02ed4fb8cc90b52d2e27b81d1c78e45"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1Quaternion.html">Quaternion</a>&#160;</td><td class="memItemRight"><a class="el" href="#ae02ed4fb8cc90b52d2e27b81d1c78e45">rotation</a> {}</td></tr>
@@ -216,7 +216,7 @@ Public Attributes</h2></td></tr>
 <tr class="memitem:a2433c93a4d380538ddd13637fee4d830" id="r_a2433c93a4d380538ddd13637fee4d830"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1Quaternion.html">Quaternion</a>&#160;</td><td class="memItemRight"><a class="el" href="#a2433c93a4d380538ddd13637fee4d830">shapeRotation</a> {}</td></tr>
 <tr class="memdesc:a2433c93a4d380538ddd13637fee4d830"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rotation quaternion [x, y, z, w] to bake into the shape file.  <br /></td></tr>
 <tr class="memitem:a4b46b241b6ab94d3e33eec490e760c54" id="r_a4b46b241b6ab94d3e33eec490e760c54"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#a9577ed9f0b93b82ce29a8ab5f4985b32">Real3</a>&#160;</td><td class="memItemRight"><a class="el" href="#a4b46b241b6ab94d3e33eec490e760c54">shapeTranslation</a> {}</td></tr>
-<tr class="memdesc:a4b46b241b6ab94d3e33eec490e760c54"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translation [x, y, z] to bake into the shape file.  <br /></td></tr>
+<tr class="memdesc:a4b46b241b6ab94d3e33eec490e760c54"><td class="mdescLeft">&#160;</td><td class="mdescRight">Translation [x, y, z] to bake into the shape file, in the actor frame.  <br /></td></tr>
 <tr class="memitem:a2b9415e0fd7c749749bd4762af2e1f0b" id="r_a2b9415e0fd7c749749bd4762af2e1f0b"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#a9577ed9f0b93b82ce29a8ab5f4985b32">Real3</a>&#160;</td><td class="memItemRight"><a class="el" href="#a2b9415e0fd7c749749bd4762af2e1f0b">translation</a> {}</td></tr>
 <tr class="memdesc:a2b9415e0fd7c749749bd4762af2e1f0b"><td class="mdescLeft">&#160;</td><td class="mdescRight"><a class="el" href="classsuperdex_1_1Actor.html" title="Represents a simulated body (actor) in a scene.">Actor</a> translation [x, y, z] relative to the prefab's local frame (i.e., the prefab-from-local translation).  <br /></td></tr>
 <tr class="memitem:a721db1d14add3dccdd121a09391a8c5e" id="r_a721db1d14add3dccdd121a09391a8c5e"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a721db1d14add3dccdd121a09391a8c5e">useRecentering</a> = true</td></tr>
@@ -429,7 +429,8 @@ For nested soft actors in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSk
       </table>
 </div><div class="memdoc">
 
-<p>Scale [x, y, z] to apply to the render model. </p>
+<p>Scale [x, y, z] to apply to the render model along its own axes. </p>
+<p><a class="el" href="#a7528ad038de3d3ced75b1ccd29a6ff1f" title="superdex::prefab::SoftActorPrefab::scale">scale</a> and the enclosing prefab's scale multiply it, as they scale the shape.</p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a05a5960e16b15ead0fb6719b003dceb4" title="superdex::prefab::SoftActorPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00122">122</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
@@ -449,6 +450,7 @@ For nested soft actors in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSk
 </div><div class="memdoc">
 
 <p>Translation [x, y, z] to apply to the render model. </p>
+<p>In the actor frame, like <a class="el" href="#a4b46b241b6ab94d3e33eec490e760c54" title="superdex::prefab::SoftActorPrefab::shapeTranslation">shapeTranslation</a>: <a class="el" href="#a7528ad038de3d3ced75b1ccd29a6ff1f" title="superdex::prefab::SoftActorPrefab::scale">scale</a> does not scale it; the enclosing prefab's scale does.</p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a05a5960e16b15ead0fb6719b003dceb4" title="superdex::prefab::SoftActorPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00124">124</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
@@ -572,7 +574,8 @@ The SDF is computed when the actor is created, even if the shape already has one
       </table>
 </div><div class="memdoc">
 
-<p>Translation [x, y, z] to bake into the shape file. </p>
+<p>Translation [x, y, z] to bake into the shape file, in the actor frame. </p>
+<p><a class="el" href="#a7528ad038de3d3ced75b1ccd29a6ff1f" title="superdex::prefab::SoftActorPrefab::scale">scale</a> does not scale it; the enclosing prefab's scale does. </p>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00118">118</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 

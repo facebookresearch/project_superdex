@@ -244,6 +244,12 @@
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ActorLists.shell">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shell</span></span><a class="headerlink" href="#superdex.physics.prefab.ActorLists.shell" title="Permalink to this definition"></a></dt>
+<dd><p>Shell actors.</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.ActorLists.soft">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">soft</span></span><a class="headerlink" href="#superdex.physics.prefab.ActorLists.soft" title="Permalink to this definition"></a></dt>
 <dd><p>Soft actors.</p>
@@ -613,6 +619,11 @@ actor is created, see
 <p>Ignored if unset or empty. Otherwise, must contain
 <a class="reference internal" href="physics.html#superdex.physics.Actor.get_num_dofs" title="superdex.physics.Actor.get_num_dofs"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_num_dofs()</span></code></a> finite values.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Root joint DoFs are laid out and measured as in
+<a class="reference internal" href="physics.html#superdex.physics.Actor.get_articulated_pose" title="superdex.physics.Actor.get_articulated_pose"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_articulated_pose()</span></code></a>.</p>
+</div>
 </dd></dl>
 
 <dl class="py property">
@@ -770,7 +781,9 @@ empty.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.RigidActorPrefab.render_model_scale">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_scale</span></span><a class="headerlink" href="#superdex.physics.prefab.RigidActorPrefab.render_model_scale" title="Permalink to this definition"></a></dt>
-<dd><p>Scale [x, y, z] to apply to the render model.</p>
+<dd><p>Scale [x, y, z] to apply to the render model along its own axes.
+<a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab.scale" title="superdex.physics.prefab.RigidActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> and the enclosing
+prefab’s scale multiply it, as they scale the shape.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Ignored if
@@ -783,6 +796,10 @@ empty.</p>
 <dt class="sig sig-object py" id="superdex.physics.prefab.RigidActorPrefab.render_model_translation">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.RigidActorPrefab.render_model_translation" title="Permalink to this definition"></a></dt>
 <dd><p>Translation [x, y, z] to apply to the render model.</p>
+<p>In the actor frame, like
+<a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab.shape_translation" title="superdex.physics.prefab.RigidActorPrefab.shape_translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_translation</span></code></a>:
+<a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab.scale" title="superdex.physics.prefab.RigidActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Ignored if
@@ -844,7 +861,9 @@ the transformed mesh at runtime, which may be expensive.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.RigidActorPrefab.shape_translation">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.RigidActorPrefab.shape_translation" title="Permalink to this definition"></a></dt>
-<dd><p>Translation [x, y, z] to bake into the shape file.</p>
+<dd><p>Translation [x, y, z] to bake into the shape file, in the actor frame.
+<a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab.scale" title="superdex.physics.prefab.RigidActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -925,7 +944,9 @@ is empty.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.RodActorPrefab.render_model_scale">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_scale</span></span><a class="headerlink" href="#superdex.physics.prefab.RodActorPrefab.render_model_scale" title="Permalink to this definition"></a></dt>
-<dd><p>Scale [x, y, z] to apply to the render model.</p>
+<dd><p>Scale [x, y, z] to apply to the render model along its own axes.
+<a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.scale" title="superdex.physics.prefab.RodActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> and the enclosing prefab’s
+scale multiply it, as they scale the shape.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Ignored if <a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.render_model_file" title="superdex.physics.prefab.RodActorPrefab.render_model_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model_file</span></code></a>
@@ -937,6 +958,10 @@ is empty.</p>
 <dt class="sig sig-object py" id="superdex.physics.prefab.RodActorPrefab.render_model_translation">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.RodActorPrefab.render_model_translation" title="Permalink to this definition"></a></dt>
 <dd><p>Translation [x, y, z] to apply to the render model.</p>
+<p>In the actor frame, like
+<a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.shape_translation" title="superdex.physics.prefab.RodActorPrefab.shape_translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_translation</span></code></a>:
+<a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.scale" title="superdex.physics.prefab.RodActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Ignored if <a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.render_model_file" title="superdex.physics.prefab.RodActorPrefab.render_model_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model_file</span></code></a>
@@ -1001,7 +1026,9 @@ corresponding model-space axes.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.RodActorPrefab.shape_translation">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.RodActorPrefab.shape_translation" title="Permalink to this definition"></a></dt>
-<dd><p>Translation [x, y, z] to bake into the shape file.</p>
+<dd><p>Translation [x, y, z] to bake into the shape file, in the actor frame.
+<a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.scale" title="superdex.physics.prefab.RodActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1058,6 +1085,190 @@ applied.</p>
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">node_displacements</span></span><a class="headerlink" href="#superdex.physics.prefab.RodPose.node_displacements" title="Permalink to this definition"></a></dt>
 <dd><p>Node displacements relative to the rest node positions, flattened as [x0, y0,
 z0, x1, y1, z1, …]. Must contain 3 finite values per node.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ShellActorPrefab</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="physics.html#superdex.physics.ShellActorParams" title="superdex.physics.ShellActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellActorParams</span></code></a></p>
+<p>Prefab parameters for a shell actor.</p>
+<p>Extends <a class="reference internal" href="physics.html#superdex.physics.ShellActorParams" title="superdex.physics.ShellActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShellActorParams</span></code></a>. The inherited
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.world_from_local" title="superdex.physics.ShellActorParams.world_from_local"><code class="xref py py-attr docutils literal notranslate"><span class="pre">world_from_local</span></code></a> is replaced by the
+prefab-relative <a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.rotation" title="superdex.physics.prefab.ShellActorPrefab.rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation</span></code></a> and <a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.translation" title="superdex.physics.prefab.ShellActorPrefab.translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">translation</span></code></a> fields, and the
+inherited <a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.shape" title="superdex.physics.ShellActorParams.shape"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape</span></code></a> (a runtime
+<a class="reference internal" href="physics.html#superdex.physics.ShapeHandle" title="superdex.physics.ShapeHandle"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShapeHandle</span></code></a>) is replaced by <a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.shape_file" title="superdex.physics.prefab.ShellActorPrefab.shape_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_file</span></code></a> (a
+path serialized to JSON. The shape is loaded at instantiation time).</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The shell is created in its rest configuration, then
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.node_displacements" title="superdex.physics.prefab.ShellActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a> are applied if set. Use
+<a class="reference internal" href="physics.html#superdex.physics.Actor.set_recentering_params" title="superdex.physics.Actor.set_recentering_params"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_recentering_params()</span></code></a> after instantiation
+to change recentering.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The inherited <a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.name" title="superdex.physics.ShellActorParams.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> field need not
+be unique, but a name shared by more than one actor cannot be used by
+name-based prefab references.</p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.comment">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">comment</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.comment" title="Permalink to this definition"></a></dt>
+<dd><p>Optional serialized comment.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.node_displacements">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">node_displacements</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.node_displacements" title="Permalink to this definition"></a></dt>
+<dd><p>Optional initial nodal displacements in model space, flattened as [x0, y0, z0,
+x1, y1, z1, …].</p>
+<p>Values are expressed in the model frame of
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.shape_file" title="superdex.physics.prefab.ShellActorPrefab.shape_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_file</span></code></a>, the same frame as
+its node positions. The model transform baked into the shape
+(<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.scale" title="superdex.physics.prefab.ShellActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a>,
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.shape_rotation" title="superdex.physics.prefab.ShellActorPrefab.shape_rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_rotation</span></code></a>, and the
+effective prefab scale) is applied to the displacements too.
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.shape_translation" title="superdex.physics.prefab.ShellActorPrefab.shape_translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_translation</span></code></a> does not
+affect them. Displacements for a preset
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.shape" title="superdex.physics.ShellActorParams.shape"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape</span></code></a> are applied unchanged, like its
+geometry. Applied right after the actor is created, see
+<a class="reference internal" href="physics.html#superdex.physics.Actor.set_displacements" title="superdex.physics.Actor.set_displacements"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_displacements()</span></code></a>.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Ignored if unset or empty. Otherwise, must contain 3 finite values per node.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.render_model_file">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_file</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.render_model_file" title="Permalink to this definition"></a></dt>
+<dd><p>Optional path to a render model file (e.g. .glb) for visualization.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Reserved visualization metadata. SuperDex Physics does not use it for
+simulation. Ignored if empty.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.render_model_rotation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_rotation</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.render_model_rotation" title="Permalink to this definition"></a></dt>
+<dd><p>Rotation quaternion [x, y, z, w] to apply to the render model.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Ignored if
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.render_model_file" title="superdex.physics.prefab.ShellActorPrefab.render_model_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model_file</span></code></a> is
+empty.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.render_model_scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_scale</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.render_model_scale" title="Permalink to this definition"></a></dt>
+<dd><p>Scale [x, y, z] to apply to the render model along its own axes.
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.scale" title="superdex.physics.prefab.ShellActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> and the enclosing
+prefab’s scale multiply it, as they scale the shape.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Ignored if
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.render_model_file" title="superdex.physics.prefab.ShellActorPrefab.render_model_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model_file</span></code></a> is
+empty.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.render_model_translation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.render_model_translation" title="Permalink to this definition"></a></dt>
+<dd><p>Translation [x, y, z] to apply to the render model.</p>
+<p>In the actor frame, like
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.shape_translation" title="superdex.physics.prefab.ShellActorPrefab.shape_translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_translation</span></code></a>:
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.scale" title="superdex.physics.prefab.ShellActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Ignored if
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.render_model_file" title="superdex.physics.prefab.ShellActorPrefab.render_model_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model_file</span></code></a> is
+empty.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.rotation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">rotation</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.rotation" title="Permalink to this definition"></a></dt>
+<dd><p>Actor rotation quaternion [x, y, z, w] relative to the prefab’s local frame
+(i.e., the prefab-from-local rotation). Composes with
+<a class="reference internal" href="#superdex.physics.prefab.PrefabParams.rotation" title="superdex.physics.prefab.PrefabParams.rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation</span></code></a> to produce the final
+world-from-local rotation.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Must be finite and non-zero.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">scale</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.scale" title="Permalink to this definition"></a></dt>
+<dd><p>Scale [x, y, z] to bake into the shape file.</p>
+<p>Applies to the shell geometry, including its visual and contact-skin meshes, and
+to <a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.node_displacements" title="superdex.physics.prefab.ShellActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a>. Also
+applies to <a class="reference internal" href="physics.html#superdex.physics.PointCloudColliderParams.radius" title="superdex.physics.PointCloudColliderParams.radius"><code class="xref py py-attr docutils literal notranslate"><span class="pre">radius</span></code></a>, which is
+authored for the unscaled shape and is multiplied by the absolute value of the
+uniform scale. Does not apply to
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.material" title="superdex.physics.ShellActorParams.material"><code class="xref py py-attr docutils literal notranslate"><span class="pre">material</span></code></a>,
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.contact" title="superdex.physics.ShellActorParams.contact"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact</span></code></a>, or the other
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.point_cloud_collider" title="superdex.physics.ShellActorParams.point_cloud_collider"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_collider</span></code></a> parameters.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>All components must be non-zero and finite. Negative components mirror the
+corresponding model-space axes.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Must be uniform by absolute value when the shell has a point-cloud collider
+(see <a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.collider_type" title="superdex.physics.ShellActorParams.collider_type"><code class="xref py py-attr docutils literal notranslate"><span class="pre">collider_type</span></code></a>).</p>
+</div>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.prefab.PrefabParams.scale" title="superdex.physics.prefab.PrefabParams.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.shape_file">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape_file</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.shape_file" title="Permalink to this definition"></a></dt>
+<dd><p>Path to a triangle mesh model file that will be loaded and referenced via
+<a class="reference internal" href="physics.html#superdex.physics.ShapeHandle" title="superdex.physics.ShapeHandle"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShapeHandle</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.shape_rotation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape_rotation</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.shape_rotation" title="Permalink to this definition"></a></dt>
+<dd><p>Rotation quaternion [x, y, z, w] to bake into the shape file.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.shape_translation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.shape_translation" title="Permalink to this definition"></a></dt>
+<dd><p>Translation [x, y, z] to bake into the shape file, in the actor frame.
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.scale" title="superdex.physics.prefab.ShellActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ShellActorPrefab.translation">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">translation</span></span><a class="headerlink" href="#superdex.physics.prefab.ShellActorPrefab.translation" title="Permalink to this definition"></a></dt>
+<dd><p>Actor translation [x, y, z] relative to the prefab’s local frame (i.e., the
+prefab-from-local translation). Composes with
+<a class="reference internal" href="#superdex.physics.prefab.PrefabParams.scale" title="superdex.physics.prefab.PrefabParams.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a>,
+<a class="reference internal" href="#superdex.physics.prefab.PrefabParams.rotation" title="superdex.physics.prefab.PrefabParams.rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation</span></code></a>, and
+<a class="reference internal" href="#superdex.physics.prefab.PrefabParams.translation" title="superdex.physics.prefab.PrefabParams.translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">translation</span></code></a> to produce the final
+world-from-local translation.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Must be finite.</p>
+</div>
 </dd></dl>
 
 </dd></dl>
@@ -1186,7 +1397,9 @@ additional metadata for visualization in supported tools. Ignored if empty.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.SoftActorPrefab.render_model_scale">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_scale</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftActorPrefab.render_model_scale" title="Permalink to this definition"></a></dt>
-<dd><p>Scale [x, y, z] to apply to the render model.</p>
+<dd><p>Scale [x, y, z] to apply to the render model along its own axes.
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.scale" title="superdex.physics.prefab.SoftActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> and the enclosing
+prefab’s scale multiply it, as they scale the shape.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Ignored if
@@ -1198,6 +1411,10 @@ additional metadata for visualization in supported tools. Ignored if empty.</p>
 <dt class="sig sig-object py" id="superdex.physics.prefab.SoftActorPrefab.render_model_translation">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftActorPrefab.render_model_translation" title="Permalink to this definition"></a></dt>
 <dd><p>Translation [x, y, z] to apply to the render model.</p>
+<p>In the actor frame, like
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.shape_translation" title="superdex.physics.prefab.SoftActorPrefab.shape_translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_translation</span></code></a>:
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.scale" title="superdex.physics.prefab.SoftActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Ignored if
@@ -1292,7 +1509,9 @@ Use at your own risk.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.SoftActorPrefab.shape_translation">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">shape_translation</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftActorPrefab.shape_translation" title="Permalink to this definition"></a></dt>
-<dd><p>Translation [x, y, z] to bake into the shape file.</p>
+<dd><p>Translation [x, y, z] to bake into the shape file, in the actor frame.
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.scale" title="superdex.physics.prefab.SoftActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> does not scale it; the
+enclosing prefab’s scale does.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -2828,6 +3047,15 @@ changes to shape file paths or transforms. Use
 <a class="reference internal" href="#superdex.physics.prefab.ensure_fully_loaded" title="superdex.physics.prefab.ensure_fully_loaded"><code class="xref py py-func docutils literal notranslate"><span class="pre">ensure_fully_loaded()</span></code></a> to avoid reloading
 them.</p>
 </div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>It also sets the render model of each rigid actor and articulated link that
+names a render model file
+(<a class="reference internal" href="physics.html#superdex.physics.RigidActorParams.render_model" title="superdex.physics.RigidActorParams.render_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model</span></code></a>,
+<a class="reference internal" href="physics.html#superdex.physics.ArticulatedLinkParams.render_model" title="superdex.physics.ArticulatedLinkParams.render_model"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model</span></code></a>), placed by
+<a class="reference internal" href="#superdex.physics.prefab.get_render_model_placement" title="superdex.physics.prefab.get_render_model_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_render_model_placement()</span></code></a> with the actor
+and prefab scales its shape is baked with.</p>
+</div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>Shapes are loaded from nested prefabs only if those prefabs are already
@@ -3078,15 +3306,16 @@ instantiated.</p>
 <li><p>Mesh geometry (link / actor shapes are loaded at the cumulative scale),
 including rod nodes, element frame axes (inverse transpose, then
 renormalized), and rod visual and contact-skin meshes</p></li>
-<li><p>The rod point-cloud collider
+<li><p>The rod and shell point-cloud collider
 <a class="reference internal" href="physics.html#superdex.physics.PointCloudColliderParams.radius" title="superdex.physics.PointCloudColliderParams.radius"><code class="xref py py-attr docutils literal notranslate"><span class="pre">radius</span></code></a>, by the absolute
-value of the effective scale, which must be uniform for rods with a
+value of the effective scale, which must be uniform for rods and shells with a
 point-cloud collider</p></li>
 <li><p>Joint and link translations, cycle joint anchors</p></li>
 <li><p>Prismatic joint position limits (Real3, in meters)</p></li>
 <li><p>Soft actor
-<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.node_displacements" title="superdex.physics.prefab.SoftActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a>, rod actor
-<a class="reference internal" href="#superdex.physics.prefab.RodPose.node_displacements" title="superdex.physics.prefab.RodPose.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a> (with
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.node_displacements" title="superdex.physics.prefab.SoftActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a>, shell
+actor <a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.node_displacements" title="superdex.physics.prefab.ShellActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a>,
+rod actor <a class="reference internal" href="#superdex.physics.prefab.RodPose.node_displacements" title="superdex.physics.prefab.RodPose.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a> (with
 <a class="reference internal" href="#superdex.physics.prefab.RodPose.element_frame_axes" title="superdex.physics.prefab.RodPose.element_frame_axes"><code class="xref py py-attr docutils literal notranslate"><span class="pre">element_frame_axes</span></code></a> transformed like
 the rest frame axes), and translational DoFs of
 <a class="reference internal" href="#superdex.physics.prefab.ArticulatedActorPrefab.joint_pose" title="superdex.physics.prefab.ArticulatedActorPrefab.joint_pose"><code class="xref py py-attr docutils literal notranslate"><span class="pre">joint_pose</span></code></a></p></li>
@@ -3133,6 +3362,11 @@ different scale laws, so prefab scaling preserves authored values.</p></li>
 <a class="reference internal" href="physics.html#superdex.physics.RodActorParams.contact" title="superdex.physics.RodActorParams.contact"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact</span></code></a>), and the other point-cloud
 collider parameters in
 <a class="reference internal" href="physics.html#superdex.physics.RodActorParams.point_cloud_collider" title="superdex.physics.RodActorParams.point_cloud_collider"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_collider</span></code></a></p></li>
+<li><p>Shell material and contact parameters
+(<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.material" title="superdex.physics.ShellActorParams.material"><code class="xref py py-attr docutils literal notranslate"><span class="pre">material</span></code></a> and
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.contact" title="superdex.physics.ShellActorParams.contact"><code class="xref py py-attr docutils literal notranslate"><span class="pre">contact</span></code></a>), and the other point-cloud
+collider parameters in
+<a class="reference internal" href="physics.html#superdex.physics.ShellActorParams.point_cloud_collider" title="superdex.physics.ShellActorParams.point_cloud_collider"><code class="xref py py-attr docutils literal notranslate"><span class="pre">point_cloud_collider</span></code></a></p></li>
 <li><p>Joint inertia, friction, limit stiffness/damping, cycle joint stiffness
 (characterized actuator / tuned-penalty parameters; bring your own actuator
 model when scaling a robot)</p></li>
@@ -3392,20 +3626,22 @@ articulated or soft-skinned actor handle instead.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.ExportParams.export_current_pose">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">export_current_pose</span></span><a class="headerlink" href="#superdex.physics.prefab.ExportParams.export_current_pose" title="Permalink to this definition"></a></dt>
-<dd><p>Whether to export the current pose of soft, articulated, and rod actors.</p>
+<dd><p>Whether to export the current pose of deformable and articulated actors.</p>
 <p>When true, the current elastic displacements of soft actors (including nested
 soft actors of soft-skinned actors) are written to
 <a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.node_displacements" title="superdex.physics.prefab.SoftActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a>, the current
 joint pose of articulated actors (including soft-skinned skeletons) is written
-to <a class="reference internal" href="#superdex.physics.prefab.ArticulatedActorPrefab.joint_pose" title="superdex.physics.prefab.ArticulatedActorPrefab.joint_pose"><code class="xref py py-attr docutils literal notranslate"><span class="pre">joint_pose</span></code></a>, and the
+to <a class="reference internal" href="#superdex.physics.prefab.ArticulatedActorPrefab.joint_pose" title="superdex.physics.prefab.ArticulatedActorPrefab.joint_pose"><code class="xref py py-attr docutils literal notranslate"><span class="pre">joint_pose</span></code></a>, the
 current node displacements and element frame axes of rod actors are written to
-<a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.pose" title="superdex.physics.prefab.RodActorPrefab.pose"><code class="xref py py-attr docutils literal notranslate"><span class="pre">pose</span></code></a>. Adding the exported prefab
-to a scene then restores that pose. Actors exactly at rest omit these fields.</p>
+<a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab.pose" title="superdex.physics.prefab.RodActorPrefab.pose"><code class="xref py py-attr docutils literal notranslate"><span class="pre">pose</span></code></a>, and the current node
+displacements of shell actors are written to
+<a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab.node_displacements" title="superdex.physics.prefab.ShellActorPrefab.node_displacements"><code class="xref py py-attr docutils literal notranslate"><span class="pre">node_displacements</span></code></a>. Adding the
+exported prefab to a scene then restores that pose. Actors exactly at rest omit
+these fields.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>When false (the default), soft displacement, articulated joint pose, and rod
-pose fields are omitted. Actor transforms are exported regardless of this
-option.</p>
+<p>When false (the default), these fields are omitted. Actor transforms are
+exported regardless of this option.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -3413,7 +3649,7 @@ option.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Velocities (soft nodal, articulated joint, and rod) are never exported.</p>
+<p>Velocities are never exported.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -3442,7 +3678,7 @@ in Python: <code class="docutils literal notranslate"><span class="pre">superdex
 <p>Export a single actor to a prefab file under
 <code class="docutils literal notranslate"><span class="pre">outputDir/exportName/&lt;exportName&gt;.mochi_scene</span></code>.</p>
 <p>Extracts creation parameters from the actor and writes the prefab plus any
-generated mesh assets to disk.</p>
+generated shape assets to disk.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -3475,13 +3711,12 @@ not a nested actor.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Generated mesh files (.mochi.h5) are written under generated_assets/ and
+<p>Generated shape files (.mochi.h5) are written under generated_assets/ and
 referenced from the prefab using “./generated_assets/” paths.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>Only supported for standalone rigid actors, standalone soft actors,
-articulated actors, and rod actors. Soft-skinned actors are not supported.</p>
+<p>Not supported for soft-skinned actors or for nested link and soft actors.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
@@ -3531,7 +3766,7 @@ and the prefab filename.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">export_scene(scene:</span> <span class="pre">superdex.physics.Scene</span> <span class="pre">|</span> <span class="pre">None,</span> <span class="pre">export_name:</span> <span class="pre">str,</span> <span class="pre">output_dir:</span> <span class="pre">str,</span> <span class="pre">params:</span> <span class="pre">superdex.physics.prefab.ExportParams)</span> <span class="pre">-&gt;</span> <span class="pre">None</span></code></p></li>
 </ol>
 <p>Export a <a class="reference internal" href="physics.html#superdex.physics.Scene" title="superdex.physics.Scene"><code class="xref py py-class docutils literal notranslate"><span class="pre">Scene</span></code></a> to a folder containing a prefab file
-and all generated mesh files.</p>
+and all generated shape files.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
@@ -3552,15 +3787,22 @@ omitted in Python.</p></li>
 </dl>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Generated mesh files (.mochi.h5) are written under generated_assets/ and
+<p>Generated shape files (.mochi.h5) are written under generated_assets/ and
 referenced from the prefab using “./generated_assets/” paths.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The actor contact filter omits the pairs whose contact is disabled when an
-articulated or soft-skinned actor is created, as adding the prefab to a
-scene disables them again. Such pairs whose contact was enabled after
-creation are exported as enabling entries.</p>
+<p>Rigid actors and articulated links created with a render model
+(<a class="reference internal" href="physics.html#superdex.physics.Actor.get_render_model" title="superdex.physics.Actor.get_render_model"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_render_model()</span></code></a>) export it in their render
+model fields. Its file is not copied, and its path is written as the actor
+stores it.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The actor contact filter omits the pairs whose contact is disabled by
+default when the exported articulated and soft-skinned actors are created,
+as adding the prefab to a scene disables them again. Such pairs whose
+contact is enabled in the scene are exported as enabling entries.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -3576,16 +3818,12 @@ trip of any prefab used to create the scene.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>Currently exports only rigid, soft, articulated, soft-skinned, and rod
-actors. Constraints, pose controllers, shell actors, and implicit (non-mesh)
-shapes are NOT exported. A link with an implicit shape is exported without a
-shape, so its articulated actor may get different default contact filtering
-when the prefab is added to a scene.</p>
+<p>Constraints and pose controllers are NOT exported.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
-<p>Velocities are NOT exported. Soft actor displacements, articulated joint
-poses, and rod poses are exported only when
+<p>Velocities are NOT exported. The current poses of deformable and articulated
+actors are exported only when
 <a class="reference internal" href="#superdex.physics.prefab.ExportParams.export_current_pose" title="superdex.physics.prefab.ExportParams.export_current_pose"><code class="xref py py-attr docutils literal notranslate"><span class="pre">export_current_pose</span></code></a> is true.</p>
 </div>
 <div class="admonition seealso">
@@ -5161,6 +5399,63 @@ external synchronization if any access mutates the array or its exported storage
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArrayShellActorPrefab</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A resizable array with contiguous storage.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Instances are not thread-safe. Concurrent access to the same instance requires
+external synchronization if any access mutates the array or its exported storage.</p>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.append">
+<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.append" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.capacity">
+<span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.capacity" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.clear">
+<span class="sig-name descname"><span class="pre">clear</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.clear" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.empty">
+<span class="sig-name descname"><span class="pre">empty</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.empty" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.extend">
+<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.extend" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.reserve">
+<span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.reserve" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.resize">
+<span class="sig-name descname"><span class="pre">resize</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.resize" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.size">
+<span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.size" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayShellActorPrefab.tolist">
+<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayShellActorPrefab.tolist" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArraySoftActorPrefab">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArraySoftActorPrefab</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.DynamicArraySoftActorPrefab" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -5278,6 +5573,170 @@ external synchronization if any access mutates the array or its exported storage
 <section id="not-yet-categorized">
 <h2>Not Yet Categorized<a class="headerlink" href="#not-yet-categorized" title="Permalink to this heading"></a></h2>
 <p>Public symbols that are not yet grouped into a section above.</p>
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ModelPlacement">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ModelPlacement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.ModelPlacement" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Where a model sits in its actor’s frame: a model point p lands at
+<a class="reference internal" href="#superdex.physics.prefab.ModelPlacement.transform" title="superdex.physics.prefab.ModelPlacement.transform"><code class="xref py py-attr docutils literal notranslate"><span class="pre">transform</span></code></a> applied to (<a class="reference internal" href="#superdex.physics.prefab.ModelPlacement.scale" title="superdex.physics.prefab.ModelPlacement.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> * p).</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ModelPlacement.scale">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">scale</span></span><a class="headerlink" href="#superdex.physics.prefab.ModelPlacement.scale" title="Permalink to this definition"></a></dt>
+<dd><p>Scale [x, y, z] along the model’s own axes, applied first.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ModelPlacement.transform">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">transform</span></span><a class="headerlink" href="#superdex.physics.prefab.ModelPlacement.transform" title="Permalink to this definition"></a></dt>
+<dd><p>Rotation and translation, applied after
+<a class="reference internal" href="#superdex.physics.prefab.ModelPlacement.scale" title="superdex.physics.prefab.ModelPlacement.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a>.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="superdex.physics.prefab.get_render_model_placement">
+<span class="sig-name descname"><span class="pre">get_render_model_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab" title="superdex.physics.prefab.RigidActorPrefab"><span class="pre">RigidActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span><a class="headerlink" href="#superdex.physics.prefab.get_render_model_placement" title="Permalink to this definition"></a></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_render_model_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab" title="superdex.physics.prefab.SoftActorPrefab"><span class="pre">SoftActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_render_model_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab" title="superdex.physics.prefab.RodActorPrefab"><span class="pre">RodActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_render_model_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab" title="superdex.physics.prefab.ShellActorPrefab"><span class="pre">ShellActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_render_model_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">link</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.ArticulatedLinkPrefab" title="superdex.physics.prefab.ArticulatedLinkPrefab"><span class="pre">ArticulatedLinkPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">actor_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dd><p>Overloaded function.</p>
+<ol class="arabic simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_render_model_placement(actor:</span> <span class="pre">superdex.physics.prefab.RigidActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where an actor’s render model sits in its frame: placed the way its shape is
+baked.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>actor</strong> (<a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab" title="superdex.physics.prefab.RigidActorPrefab"><em>RigidActorPrefab</em></a>) – The actor.</p></li>
+<li><p><strong>prefab_scale</strong> (<em>float</em>) – The cumulative scale of the prefabs enclosing the
+actor.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab.scale" title="superdex.physics.prefab.RigidActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> and
+<code class="docutils literal notranslate"><span class="pre">prefab_scale</span></code> scale the render model, and only <code class="docutils literal notranslate"><span class="pre">prefab_scale</span></code> its
+offset.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The placement</p>
+</dd>
+</dl>
+<ol class="arabic simple" start="2">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_render_model_placement(actor:</span> <span class="pre">superdex.physics.prefab.SoftActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where a soft actor’s render model sits in its frame, like
+<a class="reference internal" href="#superdex.physics.prefab.get_render_model_placement" title="superdex.physics.prefab.get_render_model_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_render_model_placement()</span></code></a> for a rigid actor.</p>
+<ol class="arabic simple" start="3">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_render_model_placement(actor:</span> <span class="pre">superdex.physics.prefab.RodActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where a rod actor’s render model sits in its frame, like
+<a class="reference internal" href="#superdex.physics.prefab.get_render_model_placement" title="superdex.physics.prefab.get_render_model_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_render_model_placement()</span></code></a> for a rigid actor.</p>
+<ol class="arabic simple" start="4">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_render_model_placement(actor:</span> <span class="pre">superdex.physics.prefab.ShellActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where a shell actor’s render model sits in its frame, like
+<a class="reference internal" href="#superdex.physics.prefab.get_render_model_placement" title="superdex.physics.prefab.get_render_model_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_render_model_placement()</span></code></a> for a rigid actor.</p>
+<ol class="arabic simple" start="5">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_render_model_placement(link:</span> <span class="pre">superdex.physics.prefab.ArticulatedLinkPrefab,</span> <span class="pre">actor_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where an articulated link’s render model sits in the link’s frame: placed
+the way its shape is baked.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>link</strong> (<a class="reference internal" href="#superdex.physics.prefab.ArticulatedLinkPrefab" title="superdex.physics.prefab.ArticulatedLinkPrefab"><em>ArticulatedLinkPrefab</em></a>) – The link.</p></li>
+<li><p><strong>actor_scale</strong> (<em>float</em>) – The articulated actor’s
+<a class="reference internal" href="#superdex.physics.prefab.ArticulatedActorPrefab.scale" title="superdex.physics.prefab.ArticulatedActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> times the
+cumulative scale of the prefabs enclosing it.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">actor_scale</span></code> scales the render model and its offset.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The placement</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="superdex.physics.prefab.get_shape_placement">
+<span class="sig-name descname"><span class="pre">get_shape_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab" title="superdex.physics.prefab.RigidActorPrefab"><span class="pre">RigidActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span><a class="headerlink" href="#superdex.physics.prefab.get_shape_placement" title="Permalink to this definition"></a></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_shape_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab" title="superdex.physics.prefab.SoftActorPrefab"><span class="pre">SoftActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_shape_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.RodActorPrefab" title="superdex.physics.prefab.RodActorPrefab"><span class="pre">RodActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_shape_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.ShellActorPrefab" title="superdex.physics.prefab.ShellActorPrefab"><span class="pre">ShellActorPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">prefab_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dt class="sig sig-object py">
+<span class="sig-name descname"><span class="pre">get_shape_placement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">link</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.physics.prefab.ArticulatedLinkPrefab" title="superdex.physics.prefab.ArticulatedLinkPrefab"><span class="pre">ArticulatedLinkPrefab</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">actor_scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.physics.prefab.ModelPlacement" title="superdex.physics.prefab.ModelPlacement"><span class="pre">ModelPlacement</span></a></span></span></dt>
+<dd><p>Overloaded function.</p>
+<ol class="arabic simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_shape_placement(actor:</span> <span class="pre">superdex.physics.prefab.RigidActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where an actor’s shape sits in its frame, as instantiating the prefab bakes
+it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>actor</strong> (<a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab" title="superdex.physics.prefab.RigidActorPrefab"><em>RigidActorPrefab</em></a>) – The actor.</p></li>
+<li><p><strong>prefab_scale</strong> (<em>float</em>) – The cumulative scale of the prefabs enclosing the
+actor.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#superdex.physics.prefab.RigidActorPrefab.scale" title="superdex.physics.prefab.RigidActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> and
+<code class="docutils literal notranslate"><span class="pre">prefab_scale</span></code> scale the shape, and only <code class="docutils literal notranslate"><span class="pre">prefab_scale</span></code> its offset.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The placement</p>
+</dd>
+</dl>
+<ol class="arabic simple" start="2">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_shape_placement(actor:</span> <span class="pre">superdex.physics.prefab.SoftActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where a soft actor’s shape sits in its frame, like
+<a class="reference internal" href="#superdex.physics.prefab.get_shape_placement" title="superdex.physics.prefab.get_shape_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_shape_placement()</span></code></a> for a rigid actor.</p>
+<ol class="arabic simple" start="3">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_shape_placement(actor:</span> <span class="pre">superdex.physics.prefab.RodActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where a rod actor’s shape sits in its frame, like
+<a class="reference internal" href="#superdex.physics.prefab.get_shape_placement" title="superdex.physics.prefab.get_shape_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_shape_placement()</span></code></a> for a rigid actor.</p>
+<ol class="arabic simple" start="4">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_shape_placement(actor:</span> <span class="pre">superdex.physics.prefab.ShellActorPrefab,</span> <span class="pre">prefab_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where a shell actor’s shape sits in its frame, like
+<a class="reference internal" href="#superdex.physics.prefab.get_shape_placement" title="superdex.physics.prefab.get_shape_placement"><code class="xref py py-func docutils literal notranslate"><span class="pre">get_shape_placement()</span></code></a> for a rigid actor.</p>
+<ol class="arabic simple" start="5">
+<li><p><code class="docutils literal notranslate"><span class="pre">get_shape_placement(link:</span> <span class="pre">superdex.physics.prefab.ArticulatedLinkPrefab,</span> <span class="pre">actor_scale:</span> <span class="pre">float)</span> <span class="pre">-&gt;</span> <span class="pre">superdex.physics.prefab.ModelPlacement</span></code></p></li>
+</ol>
+<p>Get where an articulated link’s shape sits in the link’s frame, as instantiating
+the prefab bakes it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>link</strong> (<a class="reference internal" href="#superdex.physics.prefab.ArticulatedLinkPrefab" title="superdex.physics.prefab.ArticulatedLinkPrefab"><em>ArticulatedLinkPrefab</em></a>) – The link.</p></li>
+<li><p><strong>actor_scale</strong> (<em>float</em>) – The articulated actor’s
+<a class="reference internal" href="#superdex.physics.prefab.ArticulatedActorPrefab.scale" title="superdex.physics.prefab.ArticulatedActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> times the
+cumulative scale of the prefabs enclosing it.</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p><code class="docutils literal notranslate"><span class="pre">actor_scale</span></code> scales the shape and its offset.</p>
+</dd>
+<dt class="field-odd">Return type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>The placement</p>
+</dd>
+</dl>
+</dd></dl>
+
 <dl class="py function">
 <dt class="sig sig-object py" id="superdex.physics.prefab.scale_articulated_actor_params">
 <span class="sig-name descname"><span class="pre">scale_articulated_actor_params</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">params</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="physics.html#superdex.physics.ArticulatedActorParams" title="superdex.physics.ArticulatedActorParams"><span class="pre">ArticulatedActorParams</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">scale</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.physics.prefab.scale_articulated_actor_params" title="Permalink to this definition"></a></dt>

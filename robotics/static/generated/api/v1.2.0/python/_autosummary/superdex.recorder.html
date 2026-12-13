@@ -1,0 +1,615 @@
+<!-- @generated -->
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" >
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>superdex.recorder &mdash; SuperDex Robotics Python API  documentation</title>
+      <link rel="stylesheet" href="../_static/pygments.css" type="text/css" />
+      <link rel="stylesheet" href="../_static/css/theme.css" type="text/css" />
+  <!--[if lt IE 9]>
+    <script src="../_static/js/html5shiv.min.js"></script>
+  <![endif]-->
+  
+        <script data-url_root="../" id="documentation_options" src="../_static/documentation_options.js"></script>
+        <script src="../_static/doctools.js"></script>
+        <script src="../_static/sphinx_highlight.js"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../genindex.html" />
+    <link rel="search" title="Search" href="../search.html" />
+    <link rel="next" title="superdex.recorder.frame_bank" href="superdex.recorder.frame_bank.html" />
+    <link rel="prev" title="superdex.robotics" href="superdex.robotics.html" />
+ 
+<!-- Theme synchronization with parent Docusaurus site -->
+<script type="text/javascript">
+    // jQuery shim — Sphinx 7.x removed jQuery but RTD theme search.html
+    // still uses jQuery(fn) for DOM-ready initialization.
+    if (typeof jQuery === 'undefined') {
+        window.jQuery = window.$ = function(fn) {
+            if (typeof fn === 'function') {
+                if (document.readyState !== 'loading') { fn(); }
+                else { document.addEventListener('DOMContentLoaded', fn); }
+            }
+        };
+    }
+
+    (function() {
+        var theme = localStorage.getItem('theme') || 'light';
+        if (theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        }
+    })();
+
+    function setSphinxTheme(theme) {
+        if (theme === 'dark') {
+            document.documentElement.setAttribute('data-theme', 'dark');
+        } else {
+            document.documentElement.removeAttribute('data-theme');
+        }
+    }
+
+    window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'setTheme') {
+            setSphinxTheme(event.data.theme);
+        }
+    });
+
+    window.addEventListener('DOMContentLoaded', function() {
+        if (window.parent && window.parent !== window) {
+            window.parent.postMessage({ type: 'getTheme' }, '*');
+        }
+    });
+</script>
+<!-- Shared SuperDex Physics theme (single source of truth:
+     website/static/api-embed.css). Baked in as a render-blocking stylesheet so
+     the page's FIRST paint is already themed — in lockstep with the pre-paint
+     data-theme script above — with no flash of the stock Sphinx/RTD theme and no
+     need for the embedding iframe to hide/reveal. pathto(..., 1) resolves the
+     path from this page up to the staticdocs site root where api-embed.css lives. -->
+<link rel="stylesheet" type="text/css" href="../../../../../api-embed.css"/>
+<style>
+    /* Sidebar font size — larger for readability. All light/dark theming is
+       owned by static/api-embed.css (single source of truth), baked in above as
+       a render-blocking <link>; no theme colors are set here, so the embedded
+       Python API reference matches the site background in both light and dark. */
+    .wy-menu-vertical a,
+    .wy-menu-vertical li,
+    .wy-menu-vertical code,
+    .wy-menu-vertical code.docutils,
+    .wy-menu-vertical .pre,
+    .wy-menu-vertical span.pre,
+    .wy-menu-vertical li span.toctree-expand,
+    .wy-side-nav-search input[type="text"] {
+        font-size: 14px !important;
+    }
+</style>
+
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+            <a href="../index.html" class="icon icon-home"> SuperDex Robotics Python API
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="superdex.robotics.html">superdex.robotics</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">superdex.recorder</a></li>
+<li class="toctree-l1"><a class="reference internal" href="superdex.recorder.frame_bank.html">superdex.recorder.frame_bank</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">SuperDex Robotics Python API</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home"></a> &raquo;</li>
+      <li>superdex.recorder</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/_autosummary/superdex.recorder.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="module-superdex.recorder">
+<span id="superdex-recorder"></span><h1>superdex.recorder<a class="headerlink" href="#module-superdex.recorder" title="Permalink to this heading"></a></h1>
+<p>Transactional, RRD-backed SuperDex episode recording.</p>
+<p class="rubric">Functions</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.apply_recorded_physics" title="superdex.recorder.apply_recorded_physics"><code class="xref py py-obj docutils literal notranslate"><span class="pre">apply_recorded_physics</span></code></a>(recording, scene)</p></td>
+<td><p>Give every recorded body its recorded contact parameters and mass properties.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.rebuild_scene" title="superdex.recorder.rebuild_scene"><code class="xref py py-obj docutils literal notranslate"><span class="pre">rebuild_scene</span></code></a>(recording, bot_scene_path, ...)</p></td>
+<td><p>Load a SuperDex scene and optional task, then apply the recorded setup.</p></td>
+</tr>
+</tbody>
+</table>
+<p class="rubric">Classes</p>
+<table class="autosummary longtable docutils align-default">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.RecorderConfig" title="superdex.recorder.RecorderConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RecorderConfig</span></code></a>(output_directory[, ...])</p></td>
+<td><p>Output directory and per-series buffering limits for recordings.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.EpisodeMetadata" title="superdex.recorder.EpisodeMetadata"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EpisodeMetadata</span></code></a>([properties])</p></td>
+<td><p>Application-provided string properties stored with an episode.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.Episode" title="superdex.recorder.Episode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Episode</span></code></a></p></td>
+<td><p>A transactional recording that owns its sample series.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.Recorder" title="superdex.recorder.Recorder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Recorder</span></code></a>(config)</p></td>
+<td><p>Starts independent transactional episodes in one directory.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.PhysicsRecorderConfig" title="superdex.recorder.PhysicsRecorderConfig"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PhysicsRecorderConfig</span></code></a>()</p></td>
+<td><p>Optional contact channels and scene actor binding names.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.PhysicsRecorder" title="superdex.recorder.PhysicsRecorder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">PhysicsRecorder</span></code></a>(episode, scene, config)</p></td>
+<td><p>Records the scene actors present at construction: rigid, articulated, soft and rod states, plus geometry and physical parameters.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.RoboticsRecorder" title="superdex.recorder.RoboticsRecorder"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RoboticsRecorder</span></code></a>(episode, robot)</p></td>
+<td><p>Records the robot's current controllers and applied joint effort alongside physics.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.RobotShadow" title="superdex.recorder.RobotShadow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RobotShadow</span></code></a>(episode, robot, id[, ...])</p></td>
+<td><p>A named visualization pose copied from a robot's geometry and articulation.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.SkeletonShadow" title="superdex.recorder.SkeletonShadow"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SkeletonShadow</span></code></a>(episode, robot, id, ...[, ...])</p></td>
+<td><p>A named keypoint visualization attached to a robot's recording identity.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.ComponentSample" title="superdex.recorder.ComponentSample"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ComponentSample</span></code></a>(entity_path, timelines, ...)</p></td>
+<td><p>One component value and the Rerun timelines attached to its row.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.EpisodeReader" title="superdex.recorder.EpisodeReader"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EpisodeReader</span></code></a>(path)</p></td>
+<td><p>Read and validate SuperDex episode components without exposing Rerun internals.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.EpisodeRestorer" title="superdex.recorder.EpisodeRestorer"><code class="xref py py-obj docutils literal notranslate"><span class="pre">EpisodeRestorer</span></code></a>(recording, scene)</p></td>
+<td><p>Restores a scene to the state recorded at any frame of an episode.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.recorder.RebuiltScene" title="superdex.recorder.RebuiltScene"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RebuiltScene</span></code></a>(bot_scene, spawned_actors)</p></td>
+<td><p>A SuperDex scene rebuilt for a recorded episode.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.recorder.RecordedActor" title="superdex.recorder.RecordedActor"><code class="xref py py-obj docutils literal notranslate"><span class="pre">RecordedActor</span></code></a>(path, actor, is_articulated, ...)</p></td>
+<td><p>A recorded actor and the scene actor that it is restored to.</p></td>
+</tr>
+</tbody>
+</table>
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.ComponentSample">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ComponentSample</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">entity_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">timelines</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">value</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Any</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_static</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.ComponentSample" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>One component value and the Rerun timelines attached to its row.</p>
+<p><code class="docutils literal notranslate"><span class="pre">frame</span></code> is the frame number and <code class="docutils literal notranslate"><span class="pre">sim_time</span></code> the simulation time in nanoseconds.
+<code class="docutils literal notranslate"><span class="pre">wall_time</span></code>, when the episode recorded it, is the wall-clock time since the episode
+began in nanoseconds, from a monotonic clock.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.ComponentSample.entity_path">
+<span class="sig-name descname"><span class="pre">entity_path</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#superdex.recorder.ComponentSample.entity_path" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.ComponentSample.is_static">
+<span class="sig-name descname"><span class="pre">is_static</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#superdex.recorder.ComponentSample.is_static" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.ComponentSample.timelines">
+<span class="sig-name descname"><span class="pre">timelines</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#superdex.recorder.ComponentSample.timelines" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.ComponentSample.value">
+<span class="sig-name descname"><span class="pre">value</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Any</span></em><a class="headerlink" href="#superdex.recorder.ComponentSample.value" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.Episode">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">Episode</span></span><a class="headerlink" href="#superdex.recorder.Episode" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A transactional recording that owns its sample series. Commit explicitly to publish the file; leaving a context without committing discards it. Recording failures raise superdex.physics.Error.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.abort">
+<span class="sig-name descname"><span class="pre">abort</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">reason</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.Episode.abort" title="Permalink to this definition"></a></dt>
+<dd><p>Discard the temporary recording and log the reason. A committed or discarded episode cannot be aborted; stop recording before calling.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.commit_async">
+<span class="sig-name descname"><span class="pre">commit_async</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.Episode.commit_async" title="Permalink to this definition"></a></dt>
+<dd><p>Start publication in the background after recording has stopped. Use wait_for_commit to report background failures; releasing the episode waits for completion.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.commit_sync">
+<span class="sig-name descname"><span class="pre">commit_sync</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.Episode.commit_sync" title="Permalink to this definition"></a></dt>
+<dd><p>Finish buffered writes and publish the .rrd file before returning. Stop recording first.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.get_wall_time_sec">
+<span class="sig-name descname"><span class="pre">get_wall_time_sec</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">float</span></span></span><a class="headerlink" href="#superdex.recorder.Episode.get_wall_time_sec" title="Permalink to this definition"></a></dt>
+<dd><p>Monotonic time [s] since this episode began, for record’s optional wall_time_sec.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.wait_for_commit">
+<span class="sig-name descname"><span class="pre">wait_for_commit</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.Episode.wait_for_commit" title="Permalink to this definition"></a></dt>
+<dd><p>Wait for a started commit and raise any background error. Call from the committing thread; waiting before commit is an error.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.episode_id">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">episode_id</span></span><a class="headerlink" href="#superdex.recorder.Episode.episode_id" title="Permalink to this definition"></a></dt>
+<dd><p>The episode UUID used in its filename.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.is_active">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_active</span></span><a class="headerlink" href="#superdex.recorder.Episode.is_active" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the episode still accepts writes.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.is_commit_finished">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_commit_finished</span></span><a class="headerlink" href="#superdex.recorder.Episode.is_commit_finished" title="Permalink to this definition"></a></dt>
+<dd><p>True after successful synchronous commit or finished asynchronous commit, even if publication failed. Use wait_for_commit to check the result.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.Episode.output_path">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">output_path</span></span><a class="headerlink" href="#superdex.recorder.Episode.output_path" title="Permalink to this definition"></a></dt>
+<dd><p>Final .rrd path; the file appears only after successful commit.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeMetadata">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">EpisodeMetadata</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">properties</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">collections.abc.Mapping</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">{}</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.EpisodeMetadata" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Application-provided string properties stored with an episode.</p>
+<p>Copy string properties; begin_episode rejects empty keys and stores values unchanged.</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeReader">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">EpisodeReader</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Path" title="pathlib.Path"><span class="pre">Path</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.EpisodeReader" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Read and validate SuperDex episode components without exposing Rerun internals.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeReader.component_samples">
+<span class="sig-name descname"><span class="pre">component_samples</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">component</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frames</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Collection</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#superdex.recorder.ComponentSample" title="superdex.recorder.reader.ComponentSample"><span class="pre">ComponentSample</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#superdex.recorder.EpisodeReader.component_samples" title="Permalink to this definition"></a></dt>
+<dd><p>Return all rows containing <code class="docutils literal notranslate"><span class="pre">component</span></code>, ordered by frame when present.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeReader.component_samples_many">
+<span class="sig-name descname"><span class="pre">component_samples_many</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">components</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Sequence</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">entity_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">frames</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Collection</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#superdex.recorder.ComponentSample" title="superdex.recorder.reader.ComponentSample"><span class="pre">ComponentSample</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></span><a class="headerlink" href="#superdex.recorder.EpisodeReader.component_samples_many" title="Permalink to this definition"></a></dt>
+<dd><p>Return several components while decoding each matching chunk once.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">frames</span></code>, return only rows at those frames. Static rows have no frame and
+are excluded. Other rows are dropped before they are converted to Python, which
+makes reading a few frames of a large component much faster.</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeReader.read_static_value">
+<span class="sig-name descname"><span class="pre">read_static_value</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">component</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">Any</span></span></span><a class="headerlink" href="#superdex.recorder.EpisodeReader.read_static_value" title="Permalink to this definition"></a></dt>
+<dd><p>Read the sole static value for <code class="docutils literal notranslate"><span class="pre">component</span></code>.</p>
+<p>Single-element values are returned unwrapped; longer arrays are returned as lists.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeRestorer">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">EpisodeRestorer</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recording</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.EpisodeReader" title="superdex.recorder.reader.EpisodeReader"><span class="pre">EpisodeReader</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">scene</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Scene</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.EpisodeRestorer" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Restores a scene to the state recorded at any frame of an episode.</p>
+<p>The scene must contain the recorded actors, with static actors at their first
+recorded poses. Restore sets each static actor to its pose at the selected frame,
+at rest. An actor recorded with a spawn name binds to the scene actor named
+<code class="docutils literal notranslate"><span class="pre">&lt;spawn</span> <span class="pre">name&gt;/&lt;runtime</span> <span class="pre">name&gt;</span></code>, or else <code class="docutils literal notranslate"><span class="pre">&lt;spawn</span> <span class="pre">name&gt;</span></code>, or else its runtime
+name, and other actors bind by runtime name. No two recorded actors may bind to
+the same scene actor, and scene actors that were not recorded must be static or
+nested, such as robot links. A scene that does not match raises <code class="docutils literal notranslate"><span class="pre">sdp.Error</span></code>.</p>
+<p>Restoring a frame sets the scene clock, each dynamic actor’s pose, velocity and
+pose-controller target, each soft actor’s node displacements and velocities, and
+each rod’s pose and velocities through the public setters, then takes a zero step
+to refresh actor queries. A positive step then continues the episode. The
+integrator starts afresh from the restored state, as at the start of a simulation,
+so a resumed run stays close to the original but may not match it bit for bit.
+Friction preload is not recorded either: resumed contacts with elasto-plastic
+friction start without friction anchors, so they may slip by up to the presliding
+displacement before they hold again.</p>
+<p>Restoring a frame also sets each recorded robot’s external forces to the joint
+effort recorded for the step after the frame, and clears other dynamic actors’
+external forces. At frames without a recorded effort, such as the last frame, a
+robot keeps its latest earlier effort, because Mochi applies an external force
+until it is replaced. Before its first recorded effort, a robot has none.</p>
+<p>Actors that were spawned or destroyed during the episode are not
+supported.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeRestorer.restore_frame">
+<span class="sig-name descname"><span class="pre">restore_frame</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.EpisodeRestorer.restore_frame" title="Permalink to this definition"></a></dt>
+<dd><p>Restore the scene to the end of the step recorded at <code class="docutils literal notranslate"><span class="pre">frame</span></code>.</p>
+<p>Recorded robots get the joint efforts recorded for the next step.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeRestorer.actors">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">actors</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><a class="reference internal" href="#superdex.recorder.RecordedActor" title="superdex.recorder.restore.RecordedActor"><span class="pre">RecordedActor</span></a><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#superdex.recorder.EpisodeRestorer.actors" title="Permalink to this definition"></a></dt>
+<dd><p>Recorded actors, sorted by path.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.EpisodeRestorer.frames">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">frames</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#superdex.recorder.EpisodeRestorer.frames" title="Permalink to this definition"></a></dt>
+<dd><p>Recorded frame numbers, in recording order.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.PhysicsRecorder">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PhysicsRecorder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">episode:</span> <span class="pre">superdex.recorder.Episode</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">scene:</span> <span class="pre">superdex.physics.Scene</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">config:</span> <span class="pre">superdex.recorder.PhysicsRecorderConfig</span> <span class="pre">=</span> <span class="pre">&lt;superdex.recorder.PhysicsRecorderConfig</span> <span class="pre">object&gt;</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.PhysicsRecorder" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Records the scene actors present at construction: rigid, articulated, soft and rod states, plus geometry and physical parameters. Static poses are sampled initially and when they change; nested soft deformation and actors added later are not recorded. Keep the scene alive while in use.</p>
+<p>Register current actors and configured channels, retaining Python references to the episode and scene. Initialization failures raise superdex.physics.Error.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.PhysicsRecorder.record">
+<span class="sig-name descname"><span class="pre">record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">simulation_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wall_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.PhysicsRecorder.record" title="Permalink to this definition"></a></dt>
+<dd><p>Sample current state after a step, using its frame and total simulation time [s]. An initial pre-step sample is allowed; contact samples start after time advances past construction. Frames must increase and times must not decrease. wall_time_sec is optional elapsed episode time [s]; use it consistently. Destroyed actors raise superdex.physics.Error.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.PhysicsRecorderConfig">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">PhysicsRecorderConfig</span></span><a class="headerlink" href="#superdex.recorder.PhysicsRecorderConfig" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Optional contact channels and scene actor binding names.</p>
+<p>Use default channels: contact forces are not recorded.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.PhysicsRecorderConfig.contact_force_visualization_scale_meters_per_newton">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">contact_force_visualization_scale_meters_per_newton</span></span><a class="headerlink" href="#superdex.recorder.PhysicsRecorderConfig.contact_force_visualization_scale_meters_per_newton" title="Permalink to this definition"></a></dt>
+<dd><p>Viewer arrow length per force [m/N]. Must be finite and positive when contact recording is enabled; does not scale stored forces.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.PhysicsRecorderConfig.record_contact_forces">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">record_contact_forces</span></span><a class="headerlink" href="#superdex.recorder.PhysicsRecorderConfig.record_contact_forces" title="Permalink to this definition"></a></dt>
+<dd><p>Record contact forces [N] and viewer arrows. Only rigid, articulated and rod contact bodies are supported; enabling this with other bodies is an error.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.PhysicsRecorderConfig.spawn_names">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">spawn_names</span></span><a class="headerlink" href="#superdex.recorder.PhysicsRecorderConfig.spawn_names" title="Permalink to this definition"></a></dt>
+<dd><p>Pairs of actor handles and non-empty task spawn names, stored for binding actors in rebuilt scenes. Original runtime names are also retained.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.RebuiltScene">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RebuiltScene</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">bot_scene</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">sdr.BotScene</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">spawned_actors</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.RebuiltScene" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A SuperDex scene rebuilt for a recorded episode.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.RebuiltScene.bot_scene">
+<span class="sig-name descname"><span class="pre">bot_scene</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">sdr.BotScene</span></em><a class="headerlink" href="#superdex.recorder.RebuiltScene.bot_scene" title="Permalink to this definition"></a></dt>
+<dd><p>The loaded SuperDex scene, which owns the physics scene.</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.RebuiltScene.spawned_actors">
+<span class="sig-name descname"><span class="pre">spawned_actors</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">dict</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">,</span></span><span class="w"> </span><span class="pre">list</span><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">]</span></span></em><a class="headerlink" href="#superdex.recorder.RebuiltScene.spawned_actors" title="Permalink to this definition"></a></dt>
+<dd><p>Runtime actor names for each task spawn, keyed by spawn name.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.RecordedActor">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RecordedActor</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">actor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Actor</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_articulated</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">is_static</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">bool</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.RecordedActor" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A recorded actor and the scene actor that it is restored to.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.RecordedActor.actor">
+<span class="sig-name descname"><span class="pre">actor</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">Actor</span></em><a class="headerlink" href="#superdex.recorder.RecordedActor.actor" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.RecordedActor.is_articulated">
+<span class="sig-name descname"><span class="pre">is_articulated</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#superdex.recorder.RecordedActor.is_articulated" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.RecordedActor.is_static">
+<span class="sig-name descname"><span class="pre">is_static</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">bool</span></em><a class="headerlink" href="#superdex.recorder.RecordedActor.is_static" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.recorder.RecordedActor.path">
+<span class="sig-name descname"><span class="pre">path</span></span><em class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="pre">str</span></em><a class="headerlink" href="#superdex.recorder.RecordedActor.path" title="Permalink to this definition"></a></dt>
+<dd><p>Recorded data path, such as <code class="docutils literal notranslate"><span class="pre">data/physics/actors/cube</span></code>.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.Recorder">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">Recorder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">config</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.RecorderConfig" title="superdex.recorder.RecorderConfig"><span class="pre">RecorderConfig</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.Recorder" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Starts independent transactional episodes in one directory. Reuse a recorder across episodes to reuse chunk buffers; episodes can outlive it.</p>
+<p>Copy the configuration; validation occurs when begin_episode opens a recording.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.Recorder.begin_episode">
+<span class="sig-name descname"><span class="pre">begin_episode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">metadata:</span> <span class="pre">superdex.recorder.EpisodeMetadata</span> <span class="pre">=</span> <span class="pre">&lt;superdex.recorder.EpisodeMetadata</span> <span class="pre">object&gt;</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.recorder.Episode" title="superdex.recorder.Episode"><span class="pre">Episode</span></a></span></span><a class="headerlink" href="#superdex.recorder.Recorder.begin_episode" title="Permalink to this definition"></a></dt>
+<dd><p>Create the output directory if needed and return a new episode. Invalid settings, empty property keys and file-opening failures raise superdex.physics.Error.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.RecorderConfig">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RecorderConfig</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">output_directory</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">os.PathLike</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chunk_max_bytes</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">8000000</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">chunk_max_duration_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">10.0</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.RecorderConfig" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Output directory and per-series buffering limits for recordings.</p>
+<p>Set the output directory and chunk limits; begin_episode validates the settings.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.RecorderConfig.chunk_max_bytes">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">chunk_max_bytes</span></span><a class="headerlink" href="#superdex.recorder.RecorderConfig.chunk_max_bytes" title="Permalink to this definition"></a></dt>
+<dd><p>Buffered-byte threshold per series, at most 1 GB; a chunk can exceed it by one sample. Zero disables this limit and buffer reuse.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.RecorderConfig.chunk_max_duration_sec">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">chunk_max_duration_sec</span></span><a class="headerlink" href="#superdex.recorder.RecorderConfig.chunk_max_duration_sec" title="Permalink to this definition"></a></dt>
+<dd><p>Chunk span in simulation time [s], finite and non-negative. Zero disables this limit; with both limits disabled, rows are written at commit.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.recorder.RecorderConfig.output_directory">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">output_directory</span></span><a class="headerlink" href="#superdex.recorder.RecorderConfig.output_directory" title="Permalink to this definition"></a></dt>
+<dd><p>Directory created when an episode begins, containing committed .rrd files.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.RobotShadow">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RobotShadow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">episode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.Episode" title="superdex.recorder.Episode"><span class="pre">Episode</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">robot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.robotics.html#superdex.robotics.Bot" title="superdex.robotics.Bot"><span class="pre">Bot</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">subtree_root_link_index</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">color_rgba</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Sequence" title="collections.abc.Sequence"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[77,</span> <span class="pre">191,</span> <span class="pre">242,</span> <span class="pre">115]</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.RobotShadow" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A named visualization pose copied from a robot’s geometry and articulation. Recording a shadow does not change the simulated robot or create restorable actor state.</p>
+<p>Create a full-robot or subtree shadow. id must be non-empty and unique among this robot’s shadows; color_rgba uses four 0-to-255 channels. Retains the episode and robot.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.RobotShadow.record">
+<span class="sig-name descname"><span class="pre">record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">simulation_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">world_from_anchor</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">superdex.physics.TransformRT</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">joint_positions</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">numpy.ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wall_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.RobotShadow.record" title="Permalink to this definition"></a></dt>
+<dd><p>Record all robot DOFs in actor order, even for a subtree. world_from_anchor places the robot root or selected subtree root in world space, with translation [m]. joint_positions is a contiguous 1D CPU array at the active physics precision. A frame can repeat at a later simulation time; frame numbers and times must not decrease. simulation_time_sec and optional wall_time_sec are times [s].</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.RoboticsRecorder">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">RoboticsRecorder</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">episode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.Episode" title="superdex.recorder.Episode"><span class="pre">Episode</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">robot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.robotics.html#superdex.robotics.Bot" title="superdex.robotics.Bot"><span class="pre">Bot</span></a></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.RoboticsRecorder" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Records the robot’s current controllers and applied joint effort alongside physics. The robot and its robotics context must remain alive; controllers added later are not registered.</p>
+<p>Register controller constants and streams, retaining the episode and robot. Another recorder with the same articulated actor name in this episode is an error.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.RoboticsRecorder.record">
+<span class="sig-name descname"><span class="pre">record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">simulation_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wall_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.RoboticsRecorder.record" title="Permalink to this definition"></a></dt>
+<dd><p>Record controller outputs and the effort applied for the next step, using the current physics frame and simulation time [s]. Frames must increase; optional wall_time_sec is elapsed episode time [s]. Destroyed robots or registered controllers raise superdex.physics.Error.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.recorder.SkeletonShadow">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">SkeletonShadow</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">episode</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.Episode" title="superdex.recorder.Episode"><span class="pre">Episode</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">robot</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.robotics.html#superdex.robotics.Bot" title="superdex.robotics.Bot"><span class="pre">Bot</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">id</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keypoint_names</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Sequence" title="collections.abc.Sequence"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><span class="pre">str</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parent_indices</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Sequence" title="collections.abc.Sequence"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span></em>, <em class="sig-param"><span class="n"><span class="pre">label</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">''</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">color_rgba</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Sequence" title="collections.abc.Sequence"><span class="pre">Sequence</span></a><span class="p"><span class="pre">[</span></span><span class="pre">int</span><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">[242,</span> <span class="pre">140,</span> <span class="pre">38,</span> <span class="pre">255]</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">keypoint_radius_meters</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">0.004000000189989805</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.recorder.SkeletonShadow" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A named keypoint visualization attached to a robot’s recording identity. It is not simulated or restored; points and parent connections are drawn in the viewer.</p>
+<p>Create a shadow with non-empty unique keypoint names and one parent per point (a preceding index or -1). id must be non-empty and unique among this robot’s shadows. An empty label uses id; RGBA channels are 0 to 255. Radius [m] must be positive and finite. Retains the episode; the robot is used only at construction.</p>
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.SkeletonShadow.record">
+<span class="sig-name descname"><span class="pre">record</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">simulation_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">world_keypoints_xyz</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">numpy.ndarray</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wall_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.SkeletonShadow.record" title="Permalink to this definition"></a></dt>
+<dd><p>Record finite world-space XYZ positions [m], in keypoint-name order. Supply a contiguous CPU array at the active physics precision, flat or shaped (N, 3). Supply one position per keypoint. Unchanged samples are omitted. A frame can repeat at a later simulation time; frame numbers and times must not decrease. simulation_time_sec and optional wall_time_sec are times [s].</p>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="superdex.recorder.SkeletonShadow.record_untracked">
+<span class="sig-name descname"><span class="pre">record_untracked</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">frame</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">simulation_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wall_time_sec</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">float</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.SkeletonShadow.record_untracked" title="Permalink to this definition"></a></dt>
+<dd><p>Hide the skeleton until the next tracked sample. A frame can repeat at a later simulation time; frame numbers and times must not decrease. simulation_time_sec and optional wall_time_sec are times [s].</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="superdex.recorder.apply_recorded_physics">
+<span class="sig-name descname"><span class="pre">apply_recorded_physics</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recording</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.EpisodeReader" title="superdex.recorder.reader.EpisodeReader"><span class="pre">EpisodeReader</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">scene</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">Scene</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><span class="pre">None</span></span></span><a class="headerlink" href="#superdex.recorder.apply_recorded_physics" title="Permalink to this definition"></a></dt>
+<dd><p>Give every recorded body its recorded contact parameters and mass properties.</p>
+<p>Each body gets its recorded density, and its mass must then match the recording,
+which catches a scene whose geometry differs from the one that was recorded. A free
+dynamic body then gets its recorded mass, center of mass and moment of inertia, which
+domain randomization may have changed at run time; a link’s come from its prefab. Each
+recorded center of mass must then match, which catches a link built without its
+recorded prefab edit.</p>
+<p>Each body keeps its friction-model preference: the <code class="docutils literal notranslate"><span class="pre">prefer_elasto_plastic_friction</span></code>
+value that some recordings hold is ignored.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="superdex.recorder.rebuild_scene">
+<span class="sig-name descname"><span class="pre">rebuild_scene</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">recording</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#superdex.recorder.EpisodeReader" title="superdex.recorder.EpisodeReader"><span class="pre">EpisodeReader</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">bot_scene_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Path" title="superdex.recorder.frame_bank.Path"><span class="pre">Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">robotics_context</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">sdr.RoboticsContext</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">bot_task_path</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><a class="reference internal" href="superdex.recorder.frame_bank.html#superdex.recorder.frame_bank.Path" title="superdex.recorder.frame_bank.Path"><span class="pre">Path</span></a><span class="w"> </span><span class="p"><span class="pre">|</span></span><span class="w"> </span><span class="pre">None</span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#superdex.recorder.RebuiltScene" title="superdex.recorder.RebuiltScene"><span class="pre">RebuiltScene</span></a></span></span><a class="headerlink" href="#superdex.recorder.rebuild_scene" title="Permalink to this definition"></a></dt>
+<dd><p>Load a SuperDex scene and optional task, then apply the recorded setup.</p>
+<p>Only the bots the recording’s slot choices name are built, as in Unreal (see
+<code class="xref py py-func docutils literal notranslate"><span class="pre">_recorded_bots()</span></code>), and every bot and task spawn whose prefab was edited before
+it was created (gravity off, domain randomization of its mass properties or size) is
+built with its recorded edit (<code class="docutils literal notranslate"><span class="pre">superdex.scene.bot_edits</span></code> and
+<code class="docutils literal notranslate"><span class="pre">superdex.scene.spawn_edits</span></code>). Static actors move to their first recorded poses.
+The scene gets its recorded gravity, and every recorded body its recorded contact
+parameters and mass properties (see <a class="reference internal" href="#superdex.recorder.apply_recorded_physics" title="superdex.recorder.apply_recorded_physics"><code class="xref py py-func docutils literal notranslate"><span class="pre">apply_recorded_physics()</span></code></a>). This reproduces
+domain randomization applied when the episode was recorded. Dynamic state is left to
+<a class="reference internal" href="#superdex.recorder.EpisodeRestorer" title="superdex.recorder.EpisodeRestorer"><code class="xref py py-class docutils literal notranslate"><span class="pre">EpisodeRestorer</span></code></a>.</p>
+<p>When the recording names the scene archive or task file it was recorded with, as
+Unreal recordings do, the given files must have the same content hash. A spawn whose
+prefab the recording names, in a <code class="docutils literal notranslate"><span class="pre">scene.prefab.&lt;spawn&gt;</span></code> property, is rebuilt from
+that prefab rather than its nominal one.</p>
+</dd></dl>
+
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="superdex.robotics.html" class="btn btn-neutral float-left" title="superdex.robotics" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="superdex.recorder.frame_bank.html" class="btn btn-neutral float-right" title="superdex.recorder.frame_bank" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, Meta Platforms, Inc.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

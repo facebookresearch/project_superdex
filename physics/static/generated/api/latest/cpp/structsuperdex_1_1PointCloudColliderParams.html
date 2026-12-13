@@ -165,7 +165,7 @@ $(function(){initNavTree('structsuperdex_1_1PointCloudColliderParams.html','','s
 </div><!--header-->
 <div class="contents">
 
-<p>Geometric and logical properties of a point-cloud collider.  
+<p>[Experimental] Geometric and logical properties of a point-cloud collider.  
  <a href="#details">More...</a></p>
 
 <p><code>#include &lt;<a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>&gt;</code></p>
@@ -190,10 +190,11 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:a7edb1622d0b33047e692bcec193abb12"><td class="mdescLeft">&#160;</td><td class="mdescRight">Load factor for the spatial hash table used in collision detection.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
-<div class="textblock"><p>Geometric and logical properties of a point-cloud collider. </p>
-<dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1RodActorParams.html#abb186f866e31d8b15d5893e04aef64a5" title="superdex::RodActorParams::pointCloudCollider">RodActorParams::pointCloudCollider</a>, <span class="tt">experimental::ShellActorParams::pointCloudCollider</span> </dd></dl>
+<div class="textblock"><p>[Experimental] Geometric and logical properties of a point-cloud collider. </p>
+<dl class="section warning"><dt>Warning</dt><dd>This is an experimental feature. It may be changed or removed in the future. Use at your own risk.</dd></dl>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1RodActorParams.html#abb186f866e31d8b15d5893e04aef64a5" title="superdex::RodActorParams::pointCloudCollider">RodActorParams::pointCloudCollider</a>, <a class="el" href="structsuperdex_1_1ShellActorParams.html#a8520281eab91ad4bead06274907425b0" title="superdex::ShellActorParams::pointCloudCollider">ShellActorParams::pointCloudCollider</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00232">232</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00258">258</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a16cff68395971c6ecbe5e3f7da61515a" name="a16cff68395971c6ecbe5e3f7da61515a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a16cff68395971c6ecbe5e3f7da61515a">&#9670;&#160;</a></span>operator==()</h2>
@@ -236,7 +237,7 @@ Public Attributes</h2></td></tr>
 <p>Segment element type for collider discretization on a curve. </p>
 <p>When unset, uses nodal collider placement. When set, uses quadrature-based placement with the specified segment element type. Only used for curve collider geometries (e.g., rods). </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00243">243</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00269">269</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -255,7 +256,7 @@ Public Attributes</h2></td></tr>
 <p>Triangle element type for collider discretization on a surface. </p>
 <p>When unset, uses nodal collider placement (one collider point per mesh node, weighted by assembled nodal measure — cheapest option). When set, uses quadrature-based collider placement with the specified element type (denser and more accurate, but more expensive). Only used for surface collider geometries (e.g., shells). </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00241">241</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00267">267</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -277,7 +278,7 @@ Public Attributes</h2></td></tr>
 <dd>
 This value also serves as the length scale for dimensional correction of the contact penalty coefficient on the collider side. The effective penalty stiffness is scaled by <span class="tt">pow(<a class="el" href="#a5ea511fee26e0f39498a7cb6997cfef0" title="Range of interaction of the contact penalty potential evaluated between pairs of points.">radius</a>, -integralDim)</span>, where <span class="tt">integralDim</span> is the dimension of the collider-side contact integral. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00233">233</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00259">259</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -296,7 +297,7 @@ This value also serves as the length scale for dimensional correction of the con
 <p>Whether to enable self-contact for this actor. </p>
 <dl class="section note"><dt>Note</dt><dd>Disabled by default because it may degrade performance in scenarios where it isn't needed. Has no effect if the actor's colliderType is set to <a class="el" href="namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dbaa6adf97f83acf6453d4a6a4b1070f3754" title="superdex::ColliderType::None">ColliderType::None</a>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00239">239</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00265">265</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -313,9 +314,9 @@ This value also serves as the length scale for dimensional correction of the con
 </div><div class="memdoc">
 
 <p>Contact samples whose reference-configuration positions are within a radius of (radius * selfContactExclusionRatio) + (additional padding) of a node are excluded from self-contact force computation for that node, where "additional padding" refers to any extra padding associated with the contact penalty formulation. </p>
-<dl class="section note"><dt>Note</dt><dd>Must be &gt; 1 when <a class="el" href="#a9d09e12b3bcb70ed318f16a0918c53ff" title="superdex::PointCloudColliderParams::selfContact">selfContact</a> is enabled. </dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Must be finite and &gt; 1 when <a class="el" href="#a9d09e12b3bcb70ed318f16a0918c53ff" title="superdex::PointCloudColliderParams::selfContact">selfContact</a> is enabled. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00235">235</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00261">261</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -332,9 +333,9 @@ This value also serves as the length scale for dimensional correction of the con
 </div><div class="memdoc">
 
 <p>Load factor for the spatial hash table used in collision detection. </p>
-<p>Must be positive, and should be &lt;&lt; 1. </p>
+<dl class="section note"><dt>Note</dt><dd>Must be finite and positive, and should be &lt;&lt; 1. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00237">237</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00263">263</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>

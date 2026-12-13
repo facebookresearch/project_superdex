@@ -37,6 +37,7 @@ var simd__inl_8h =
     [ "superdex::Load", "namespacesuperdex.html#ae515b66c5f6a7e99a2309fc43c916867", null ],
     [ "superdex::Load", "namespacesuperdex.html#a45dcf4c6a029fa20344c339814bcbf11", null ],
     [ "superdex::LoadIndexed", "namespacesuperdex.html#a12ec126b9155438be31515d703894364", null ],
+    [ "superdex::LoadIndexedPairs", "namespacesuperdex.html#a0f490ff6ec6d7ef596e919f3899ffdd1", null ],
     [ "superdex::LoadTransposed", "namespacesuperdex.html#ac5191915f7df86746898af73f3bee1dc", null ],
     [ "superdex::LoadTransposed", "namespacesuperdex.html#a2b72bdb23244529f4266aecc79218580", null ],
     [ "superdex::Max", "namespacesuperdex.html#ab641333fa22518824f99d92856e1ebf5", null ],

@@ -1,0 +1,11 @@
+# @generated
+API Reference
+=============
+
+.. autosummary::
+   :toctree: _autosummary
+   :recursive:
+
+   superdex.robotics
+   superdex.recorder
+   superdex.recorder.frame_bank

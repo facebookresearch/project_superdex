@@ -130,10 +130,11 @@ var searchData=
   ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3arodactorprefab_20_3e_126',['DynamicArray&lt; superdex::prefab::RodActorPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
   ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3arodelementrotationconstraintprefab_20_3e_127',['DynamicArray&lt; superdex::prefab::RodElementRotationConstraintPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
   ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3arodelementrotationtorigidconstraintprefab_20_3e_128',['DynamicArray&lt; superdex::prefab::RodElementRotationToRigidConstraintPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
-  ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3asoftactorprefab_20_3e_129',['DynamicArray&lt; superdex::prefab::SoftActorPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
-  ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3asoftskinnedactorprefab_20_3e_130',['DynamicArray&lt; superdex::prefab::SoftSkinnedActorPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
-  ['dynamicarray_3c_20superdex_3a_3asoftactorparams_20_3e_131',['DynamicArray&lt; superdex::SoftActorParams &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
-  ['dynamicstring_132',['DynamicString',['../namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe',1,'superdex']]],
-  ['dynamictimestepmaxseconds_133',['dynamicTimeStepMaxSeconds',['../structsuperdex_1_1AsyncStepParams.html#a358efcc745ebc8239c04b67c22ef4d20',1,'superdex::AsyncStepParams']]],
-  ['dynamictimestepminseconds_134',['dynamicTimeStepMinSeconds',['../structsuperdex_1_1AsyncStepParams.html#a5d0a7447cbdbb9ad06af0bf3046065fe',1,'superdex::AsyncStepParams']]]
+  ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3ashellactorprefab_20_3e_129',['DynamicArray&lt; superdex::prefab::ShellActorPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
+  ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3asoftactorprefab_20_3e_130',['DynamicArray&lt; superdex::prefab::SoftActorPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
+  ['dynamicarray_3c_20superdex_3a_3aprefab_3a_3asoftskinnedactorprefab_20_3e_131',['DynamicArray&lt; superdex::prefab::SoftSkinnedActorPrefab &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
+  ['dynamicarray_3c_20superdex_3a_3asoftactorparams_20_3e_132',['DynamicArray&lt; superdex::SoftActorParams &gt;',['../classsuperdex_1_1DynamicArray.html',1,'superdex']]],
+  ['dynamicstring_133',['DynamicString',['../namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe',1,'superdex']]],
+  ['dynamictimestepmaxseconds_134',['dynamicTimeStepMaxSeconds',['../structsuperdex_1_1AsyncStepParams.html#a358efcc745ebc8239c04b67c22ef4d20',1,'superdex::AsyncStepParams']]],
+  ['dynamictimestepminseconds_135',['dynamicTimeStepMinSeconds',['../structsuperdex_1_1AsyncStepParams.html#a5d0a7447cbdbb9ad06af0bf3046065fe',1,'superdex::AsyncStepParams']]]
 ];
