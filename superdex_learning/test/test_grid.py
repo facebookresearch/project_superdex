@@ -16,7 +16,7 @@ import unittest
 
 import numpy as np
 from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, RUNNING, TIME_LIMIT
-from superdex.learning.common.episodes import EpisodeLog
+from superdex.learning.common.episodes import EpisodeLog, lab_failure_terminations
 from superdex.learning.common.grid import Grid
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import nonfinite_causes
@@ -295,6 +295,78 @@ class EpisodeLogTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     log.summary()["Metrics/clearance"], logged, places=6
                 )
+
+    def test_expected_terminations_log_from_the_first_ended_episode(self) -> None:
+        """Expected terms read 0 until an episode ends there; every other log is unchanged."""
+        logs = []
+        for expected in ([], ["arm_fault", "block_dropped"]):
+            log = EpisodeLog(envs=2, episode_length_s=2.0)
+            log.expect(expected, {"arm_fault"} if expected else ())
+            window = grid()
+            window.add(event(100, 0, [0.0, 1.0], TIME_LIMIT))
+            window.add(event(102, 0, [0.0, 1.0, 2.0]))
+            window.add(event(101, 0, [0.0, 1.0, 2.0, 3.0]))
+            window.finish(3)
+            ones = np.ones((3, 2), np.float32)
+            log.add(window, {"r": ones}, {}, ones)
+            logs.append(log.summary())
+        lazy, expected = logs
+        self.assertNotIn("Episode_Termination/arm_fault", lazy)
+        self.assertEqual(
+            expected,
+            {
+                **lazy,
+                "Episode_Termination/arm_fault": 0.0,
+                "Episode_Termination/block_dropped": 0.0,
+                "Episode_Fault/any": 0.0,
+            },
+        )
+
+    def test_the_fault_share_counts_episodes_that_end_on_a_fault(self) -> None:
+        log = EpisodeLog(envs=2, episode_length_s=2.0)
+        ones = np.ones((3, 2), np.float32)
+        first = grid()
+        first.add(event(100, 0, [0.0, 1.0], TIME_LIMIT))
+        first.add(event(102, 0, [0.0, 1.0, 2.0]))
+        first.add(event(101, 0, [0.0, 1.0, 2.0, 3.0]))
+        first.finish(3)
+        log.add(first, {}, {}, ones)
+        # Expected after an episode ended: that episode counts 0 for the new keys.
+        log.expect(["fault", "block_dropped"], {"fault"})
+        second = grid()
+        failed = event(102, 2, [2.0, 3.0], FAILURE)
+        failed["failure"] = "fault"
+        second.add(failed)
+        second.add(event(104, 0, [0.0, 1.0, 2.0]))
+        second.add(event(101, 3, [3.0, 4.0, 5.0, 6.0]))
+        second.finish(3)
+        log.add(second, {}, {}, ones)
+
+        summary = log.summary()
+        self.assertEqual(summary["Episode_Fault/any"], 0.5)
+        self.assertEqual(summary["Episode_Termination/fault"], 0.5)
+        self.assertEqual(summary["Episode_Termination/block_dropped"], 0.0)
+
+    def test_a_labs_failure_terminations_and_their_faults(self) -> None:
+        lab = {
+            "commands": [{"name": "goal", "kind": "pose_command"}],
+            "terminations": [
+                {"name": "dropped", "feature": "task.object_height"},
+                {"name": "fault", "feature": "end_effector.fault"},
+                {"name": "diff_ik_fault", "feature": "arm.filter.fault"},
+                {"name": "right_fault", "feature": "right.arm.fault"},
+                {"name": "wrong_move", "feature": "goal.fault"},
+                {"name": "done", "feature": "task.goal_reached", "success": True},
+                {"name": "ran_out", "feature": "plan.left", "timeOut": True},
+            ],
+        }
+        self.assertEqual(
+            lab_failure_terminations(lab),
+            (
+                ["dropped", "fault", "diff_ik_fault", "right_fault", "wrong_move"],
+                frozenset({"fault", "diff_ik_fault", "right_fault"}),
+            ),
+        )
 
     def test_termination_terms_follow_failure_reasons(self) -> None:
         log = EpisodeLog(envs=2, episode_length_s=2.0)

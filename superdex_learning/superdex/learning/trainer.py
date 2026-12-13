@@ -116,6 +116,7 @@ from superdex.learning.common.checkpoints import (
     synced,
     trim_log,
 )
+from superdex.learning.common.episodes import lab_failure_terminations
 from superdex.learning.common.hang import (
     dump_stacks_on_sigusr1,
     flush_logs,
@@ -894,6 +895,9 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             if args.dist_timeout_s:
                 runner.eval_setup_timeout_s = args.dist_timeout_s
             runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])
+            runner.episodes.expect(
+                *lab_failure_terminations(json.loads(collector.resolved_lab))
+            )
             runner.success_sources = [
                 success_source(training.lab_path(n)) for n in unique_labs
             ]

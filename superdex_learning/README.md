@@ -61,6 +61,13 @@ layout), `model_<it>.json` and `model_<it>.superdex_policy`,
 the deterministic policy for `superdex_eval --policy` (an app of the Lab CMake build, see
 [superdex_lab](../superdex_lab)) and Lab's recorders.
 
+From the first ended episode, `log.jsonl` has `Episode_Termination/<name>` (the share of the recent
+ended episodes that ended there) for every failure termination of the lab, including the
+`arm_fault` the runtime binds for an arm, so a missing key means that the lab has no such
+termination. `Episode_Fault/any` is the share that ended on any of them that reads a controller's
+or action filter's `fault` output (`fault`, `arm_fault`, `diff_ik_fault` and the like): the same
+key on every lab with an arm that can fault.
+
 ## Evaluate and record
 
 - With `eval_every` N, every N iterations (and at the last) the deterministic policy plays

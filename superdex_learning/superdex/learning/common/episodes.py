@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -87,6 +87,26 @@ def solver_logs(solver: Mapping[str, Any]) -> dict[str, float]:
     }
 
 
+def lab_failure_terminations(
+    lab: Mapping[str, Any],
+) -> tuple[list[str], frozenset[str]]:
+    """A resolved lab's (``Collector.resolved_lab``) failure terminations, its own and those its
+    env bound (e.g. an arm's ``arm_fault``), but not the ones with ``success`` or ``timeOut``,
+    which log as ``success`` and ``time_out``; and those of them that read a fault output: a
+    feature ``<component>.fault`` of a controller or action filter, not of a command."""
+    commands = {command.get("name") for command in lab.get("commands", [])}
+    names: list[str] = []
+    faults: set[str] = set()
+    for term in lab.get("terminations", []):
+        if term.get("success") or term.get("timeOut"):
+            continue
+        names.append(term["name"])
+        component, _, output = str(term.get("feature", "")).rpartition(".")
+        if output == "fault" and component.split(".")[0] not in commands:
+            faults.add(term["name"])
+    return names, frozenset(faults)
+
+
 def termination(outcome: str, failure: str) -> str:
     """The Episode_Termination term of an episode that ended with `outcome` (an OUTCOME_NAMES
     value) and the engine's failure reason: the failing criterion or termination's name."""
@@ -105,12 +125,13 @@ class EpisodeLog:
     An episode's termination term is its failure reason, or its outcome's (``termination``). An
     episode the runtime ended as non-finite also flags what went non-finite,
     ``Episode_NonFinite/<action|targets|state|effect|termination>``. A term or source first seen after some episodes
-    ended counts as 0 for them."""
+    ended counts as 0 for them. `expect` names terms to log from the first ended episode."""
 
     def __init__(self, envs: int, episode_length_s: float) -> None:
         self._envs = envs
         self._episode_length_s = episode_length_s
         self._terminations: list[str] = []
+        self._faults: frozenset[str] = frozenset()
         self._non_finite: list[str] = []
         self._ended = 0
         self._sums: dict[str, np.ndarray] = {}
@@ -178,6 +199,8 @@ class EpisodeLog:
         }
         reason = termination(outcome, failure)
         self._flag("Episode_Termination", self._terminations, reason, logs)
+        if self._faults:
+            logs["Episode_Fault/any"] = float(reason in self._faults)
         if outcome == "nonfinite":
             source = non_finite_source(non_finite, failure)
             self._flag("Episode_NonFinite", self._non_finite, source, logs)
@@ -208,6 +231,28 @@ class EpisodeLog:
             values[s] = np.inf
         self._total[s] = 0.0
         self._length[s] = 0
+
+    def expect(self, terminations: Sequence[str], faults: Collection[str] = ()) -> None:
+        """Logs each of `terminations` (e.g. `lab_failure_terminations`) as
+        ``Episode_Termination/<name>`` from the first ended episode, 0 until an episode ends
+        there, so a missing key means that the lab has no such termination, not that it has not
+        fired yet; and, when `faults` names some of them, ``Episode_Fault/any``, the share of the
+        ended episodes whose term is one of `faults`. Episodes that ended before count 0."""
+        for name in terminations:
+            if name not in self._terminations:
+                self._terminations.append(name)
+                self._zeros(f"Episode_Termination/{name}")
+        self._faults = frozenset(faults)
+        if self._faults:
+            self._zeros("Episode_Fault/any")
+
+    def _zeros(self, key: str) -> None:
+        """Counts 0 for `key` over the episodes that already ended (none: it starts with the
+        next one)."""
+        if self._ended and key not in self._history:
+            self._history[key] = deque(
+                [0.0] * min(self._ended, HISTORY), maxlen=HISTORY
+            )
 
     def _flag(
         self, prefix: str, names: list[str], name: str, logs: dict[str, float]
