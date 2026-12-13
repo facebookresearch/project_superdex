@@ -13,17 +13,24 @@
 # limitations under the License.
 
 import json
-import types
 import unittest
+from collections.abc import Callable
 from typing import Any
 
-from superdex.learning.common.run import Runner
+from superdex.learning.common.run import eval_scores
+
+
+class _StubCollector:
+    def __init__(self, fn: Callable[[], tuple[str, list[str]]]) -> None:
+        self._fn = fn
+
+    def eval_summary(self) -> tuple[str, list[str]]:
+        return self._fn()
 
 
 def scores(summary: dict[str, Any]) -> dict[str, float]:
-    collector = types.SimpleNamespace(eval_summary=lambda: (json.dumps(summary), []))
-    runner = types.SimpleNamespace(collector=collector)
-    return Runner._eval_scores(runner)  # pyrefly: ignore[bad-argument-type]
+    collector = _StubCollector(lambda: (json.dumps(summary), []))
+    return eval_scores(collector)
 
 
 class EvalScoresTest(unittest.TestCase):
@@ -63,13 +70,8 @@ class EvalScoresTest(unittest.TestCase):
         def refuse() -> tuple[str, list[str]]:
             raise OverflowError("json: !finite")
 
-        runner = types.SimpleNamespace(
-            collector=types.SimpleNamespace(eval_summary=refuse)
-        )
-        self.assertEqual(
-            Runner._eval_scores(runner),  # pyrefly: ignore[bad-argument-type]
-            {},
-        )
+        collector = _StubCollector(refuse)
+        self.assertEqual(eval_scores(collector), {})
 
     def test_no_metrics_gives_no_keys(self) -> None:
         self.assertEqual(scores({"episodes": 4, "successRate": 0.0}), {})

@@ -211,6 +211,33 @@ def evaluation_plan(
         return contexts, first, count
 
 
+class EvalSummaryCollector(Protocol):
+    def eval_summary(self) -> tuple[str, list[str]]: ...
+
+
+def eval_scores(collector: EvalSummaryCollector) -> dict[str, float]:
+    """The evaluation episodes scored as superdex_eval scores them (`Collector.eval_summary`):
+    ``eval/<metric>``, each metric's mean over the episodes, reduced per episode as the lab
+    says, and ``eval/success_metric_rate``, the share of episodes whose lab ``successMetric``
+    is above 0.5, for labs that set one (none for the others). A metric whose mean is not
+    finite is left out, so the log gains no NaN or inf; the native scorer refuses to write a
+    non-finite mean at all (OverflowError), and then this evaluation logs none of these keys
+    rather than stopping the run. Used when one rank evaluates the whole manifest."""
+    try:
+        summary = json.loads(collector.eval_summary()[0])
+    except (OverflowError, sdl.Error) as e:
+        logger.warning("evaluation scores not logged: %s", e)
+        return {}
+    out = {
+        f"eval/{name}": float(mean)
+        for name, mean in summary.get("metrics", {}).items()
+        if isinstance(mean, (int, float)) and math.isfinite(mean)
+    }
+    if str(summary.get("successSource", "")).startswith("metric:"):
+        out["eval/success_metric_rate"] = float(summary["successRate"])
+    return out
+
+
 @dataclass
 class Policy:
     """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, or an
@@ -914,26 +941,7 @@ class Runner:
         return int(event["outcome_counts"][sdl.SUCCESS]), count
 
     def _eval_scores(self) -> dict[str, float]:
-        """The evaluation episodes scored as superdex_eval scores them (`Collector.eval_summary`):
-        ``eval/<metric>``, each metric's mean over the episodes, reduced per episode as the lab
-        says, and ``eval/success_metric_rate``, the share of episodes whose lab ``successMetric``
-        is above 0.5, for labs that set one (none for the others). A metric whose mean is not
-        finite is left out, so the log gains no NaN or inf; the native scorer refuses to write a
-        non-finite mean at all (OverflowError), and then this evaluation logs none of these keys
-        rather than stopping the run. Used when one rank evaluates the whole manifest."""
-        try:
-            summary = json.loads(self.collector.eval_summary()[0])
-        except (OverflowError, sdl.Error) as e:
-            logger.warning("evaluation scores not logged: %s", e)
-            return {}
-        out = {
-            f"eval/{name}": float(mean)
-            for name, mean in summary.get("metrics", {}).items()
-            if isinstance(mean, (int, float)) and math.isfinite(mean)
-        }
-        if str(summary.get("successSource", "")).startswith("metric:"):
-            out["eval/success_metric_rate"] = float(summary["successRate"])
-        return out
+        return eval_scores(self.collector)
 
     def evaluate_episodes(self, zero: bool = False) -> dict[str, Any]:
         """Runs the fixed evaluation episodes with the deterministic policy (with `zero`, zero

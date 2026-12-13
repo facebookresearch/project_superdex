@@ -38,10 +38,12 @@ _ACTIVATIONS: dict[type[nn.Module], str] = {
 }
 
 
-def _validate_obs_clip(obs_clip: float | None) -> float:
+def _validate_obs_clip(obs_clip: object) -> float:
     if obs_clip is None:
         return 0.0
-    if isinstance(obs_clip, (bool, str, bytes)):
+    if isinstance(obs_clip, (bool, np.bool_)) or not isinstance(
+        obs_clip, (int, float, np.integer, np.floating)
+    ):
         raise ValueError(
             f"obs_clip must be a finite non-negative float32, got {obs_clip!r}."
         )

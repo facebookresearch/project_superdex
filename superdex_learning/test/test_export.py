@@ -20,7 +20,11 @@ import unittest
 import numpy as np
 import torch
 from superdex.lab.artifacts.export_mlp import dense, group, write_policy
-from superdex.learning.common.export import build_mlp_policy, extract_mlp_layers
+from superdex.learning.common.export import (
+    _validate_obs_clip,
+    build_mlp_policy,
+    extract_mlp_layers,
+)
 from superdex.learning.common.grid import EVAL_FIRST
 from superdex.learning.common.run import EVAL_FIRST as RUN_EVAL_FIRST
 from superdex.learning.dagger.dagger_ppo import ExpertStd
@@ -91,8 +95,6 @@ class CommonExportTest(unittest.TestCase):
             float("nan"),
             float("inf"),
             float("-inf"),
-            True,
-            False,
             1e40,
             1e-50,
         ):
@@ -104,8 +106,12 @@ class CommonExportTest(unittest.TestCase):
                         [("act", 2)],
                         obs_mean=[0.0] * 4,
                         obs_std=[1.0] * 4,
-                        obs_clip=bad_clip,  # pyrefly: ignore[bad-argument-type]
+                        obs_clip=bad_clip,
                     )
+        for bad_type in (True, False, "2.0", b"2.0"):
+            with self.subTest(bad_type=bad_type):
+                with self.assertRaisesRegex(ValueError, "obs_clip"):
+                    _validate_obs_clip(bad_type)
 
     def test_export_mlp_obs_clip_validation(self) -> None:
         g_pos = group(4, obs_mean=[0.0] * 4, obs_std=[1.0] * 4, obs_clip=5.0)
