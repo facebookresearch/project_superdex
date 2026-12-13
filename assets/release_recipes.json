@@ -1,0 +1,2182 @@
+{
+  "format_version": 1,
+  "description": "Per-lab training recipes of the release labs: what trains each lab from scratch on the release, and how its policy is read. Keys are lab paths under assets/, as in superdex_lab/release_labs.txt. 'train' is the trainer's arguments; 'train_from' names the entry whose policy this lab reads; 'read' gives the checkpoint, the labs the policy is read on, the superdex_eval settings and the bar. Bars with machine_checkable true are fully given by 'all_of' over superdex_eval rows (row['metrics'][row_metric]); the others carry text only. Pace is one seed's seconds per iteration on the reference machine.",
+  "release": "v1.2.0-rc3",
+  "shared_stops": [
+    "a non-finite counter in a training row",
+    "a NaN reward after finite ones",
+    "a NaN or infinite loss"
+  ],
+  "labs": {
+    "tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 8,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 27.42,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 76.2
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "play_release"
+        },
+        "bar": {
+          "text": "mean goals per episode >= 29.1",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 8,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 29.45,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 81.8
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "play"
+        },
+        "bar": {
+          "text": "mean goals per episode >= 21.13",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 8,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 17.12,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 47.6
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab"
+        ],
+        "eval": {
+          "variant": "play"
+        },
+        "bar": {
+          "text": "mean goals per episode >= 21.13",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 8,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 33.7,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 93.6
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null
+        },
+        "bar": {
+          "text": "mean goals per episode >= 25.26 - 2*sqrt(0.16^2 + SE^2)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 8,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 33.13,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 92.0
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null
+        },
+        "bar": {
+          "text": "mean goals per episode >= 24.65 - 2*sqrt(0.19^2 + SE^2)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 12000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 12000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 33.93,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 113.1
+      },
+      "read": {
+        "checkpoint": "model_11999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null
+        },
+        "bar": {
+          "text": "mean goals per episode >= 27.965 - 2*sqrt(0.183^2 + SE^2)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/reach/reach_fr3.superdex_lab": {
+      "train": {
+        "lab": "tasks/reach/reach_fr3.superdex_lab",
+        "learn": "tasks/reach/reach.ppo.superdex_learn",
+        "hosts": 1,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 1500,
+        "stop": "quota",
+        "set": [],
+        "command": "superdex-train ppo --lab assets/tasks/reach/reach_fr3.superdex_lab --learn assets/tasks/reach/reach.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 1500 --stop quota --seed SEED --device cuda --log_dir LOG_DIR"
+      },
+      "pace": {
+        "s_per_iteration": 0.75,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 0.3
+      },
+      "read": {
+        "checkpoint": "model_1499",
+        "labs": [
+          "tasks/reach/reach_fr3.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 256 --first 0 --seed 0 --threads 8 --variant eval --out eval.jsonl"
+        },
+        "bar": {
+          "text": "at least 254 of 256 episodes reach the goal",
+          "all_of": [
+            {
+              "row_metric": "reach/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.9921875,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/reach/reach_fr3_2f85.superdex_lab": {
+      "train": {
+        "lab": "tasks/reach/reach_fr3_2f85.superdex_lab",
+        "learn": "tasks/reach/reach.ppo.superdex_learn",
+        "hosts": 1,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 1500,
+        "stop": "quota",
+        "set": [],
+        "command": "superdex-train ppo --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab --learn assets/tasks/reach/reach.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 1500 --stop quota --seed SEED --device cuda --log_dir LOG_DIR"
+      },
+      "pace": {
+        "s_per_iteration": 1.14,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 0.5
+      },
+      "read": {
+        "checkpoint": "model_1499",
+        "labs": [
+          "tasks/reach/reach_fr3_2f85.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 256 --first 0 --seed 0 --threads 8 --variant eval --out eval.jsonl"
+        },
+        "bar": {
+          "text": "at least 254 of 256 episodes reach the goal",
+          "all_of": [
+            {
+              "row_metric": "reach/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.9921875,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/reach/reach.ppo.superdex_learn",
+        "hosts": 1,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 1500,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "command": "superdex-train ppo --lab assets/tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/reach/reach.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 1500 --stop quota --seed SEED --device cuda --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR"
+      },
+      "pace": {
+        "s_per_iteration": 4.54,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 1.9
+      },
+      "read": {
+        "checkpoint": "model_1499",
+        "labs": [
+          "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 256 --first 0 --seed 0 --threads 8 --variant eval --out eval.jsonl"
+        },
+        "bar": {
+          "text": "at least 254 of 256 episodes reach the goal, and no arm faults",
+          "all_of": [
+            {
+              "row_metric": "reach/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.9921875,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "arm faults",
+              "op": "==",
+              "value": 0,
+              "how": "no episode ends in an arm fault"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/reach/reach.ppo.superdex_learn",
+        "hosts": 1,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 1500,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "command": "superdex-train ppo --lab assets/tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/reach/reach.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 1500 --stop quota --seed SEED --device cuda --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR"
+      },
+      "pace": {
+        "s_per_iteration": 4.86,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 2.0
+      },
+      "read": {
+        "checkpoint": "model_1499",
+        "labs": [
+          "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 256 --first 0 --seed 0 --threads 8 --variant eval --out eval.jsonl"
+        },
+        "bar": {
+          "text": "at least 254 of 256 episodes reach the goal, and no arm faults",
+          "all_of": [
+            {
+              "row_metric": "reach/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.9921875,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "arm faults",
+              "op": "==",
+              "value": 0,
+              "how": "no episode ends in an arm fault"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/reach/reach.ppo.superdex_learn",
+        "hosts": 1,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cuda",
+        "iterations": 1500,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "command": "superdex-train ppo --lab assets/tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/reach/reach.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 1500 --stop quota --seed SEED --device cuda --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR"
+      },
+      "pace": {
+        "s_per_iteration": 3.92,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 1.6
+      },
+      "read": {
+        "checkpoint": "model_1499",
+        "labs": [
+          "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {},
+          "env_unset": [
+            "MOCHI_PRECISION",
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 256 --first 0 --seed 0 --threads 8 --variant eval --out eval.jsonl"
+        },
+        "bar": {
+          "text": "at least 254 of 256 episodes reach the goal, and no episode ends in an arm fault",
+          "all_of": [
+            {
+              "row_metric": "reach/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.9921875,
+              "episode_test": "> 0"
+            },
+            {
+              "row_field": "failure",
+              "reduce": "count_of_episodes",
+              "episode_test": "in [fault, diff_ik_fault, arm_fault]",
+              "op": "==",
+              "value": 0
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab": {
+      "train": {
+        "lab": "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab",
+        "learn": "tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 352,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10001,
+        "stop": "global_budget",
+        "set": [],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab --learn assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn --num_envs 352 --threads 56 --torch_threads 16 --iterations 10001 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.36,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 3.8
+      },
+      "read": {
+        "checkpoint": "model_10000",
+        "labs": [
+          "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab",
+          "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision_eval_full_range.superdex_lab",
+          "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision_clip_release.superdex_lab"
+        ],
+        "bar": null
+      }
+    },
+    "tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_walk/wuji_walk_mr_wuji22.superdex_lab",
+        "learn": "tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 352,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_walk/wuji_walk_mr_wuji22.superdex_lab --learn assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn --num_envs 352 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.05,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 2.9
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab",
+          "tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0
+        },
+        "bar": {
+          "text": "W1: survival (time-limit share) >= 90%, median tracking kernel k005 >= 0.368, median gait-clock match >= 0.75, median touchdown balance (min/max) >= 0.8, on the main evaluation lab and on the abd02 lab (finger abduction effort capped at 0.2 N m)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab": {
+      "train_from": "tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab",
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0
+        },
+        "bar": {
+          "text": "W1: survival (time-limit share) >= 90%, median tracking kernel k005 >= 0.368, median gait-clock match >= 0.75, median touchdown balance (min/max) >= 0.8, on the main evaluation lab and on the abd02 lab (finger abduction effort capped at 0.2 N m)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab",
+        "learn": "tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 352,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 14000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab --learn assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn --num_envs 352 --threads 56 --torch_threads 16 --iterations 14000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.14,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 4.4
+      },
+      "read": {
+        "checkpoint": "model_13999",
+        "labs": [
+          "tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_eval_rigidtips.superdex_lab",
+          "tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_eval_abd02_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0
+        },
+        "bar": {
+          "text": "W1: survival (time-limit share) >= 90%, median tracking kernel k005 >= 0.368, median gait-clock match >= 0.75, median touchdown balance (min/max) >= 0.8, on the main evaluation lab and on the abd02 lab (finger abduction effort capped at 0.2 N m)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/sharpa_walk/sharpa_walk_mr.superdex_lab": {
+      "train": {
+        "lab": "tasks/sharpa_walk/sharpa_walk_mr.superdex_lab",
+        "learn": "tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 352,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/sharpa_walk/sharpa_walk_mr.superdex_lab --learn assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn --num_envs 352 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 0.8,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 2.2
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/sharpa_walk/sharpa_walk_mr.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0
+        },
+        "bar": {
+          "text": "W1: survival (time-limit share) >= 90%, median tracking kernel k005 >= 0.368, median gait-clock match >= 0.75, median touchdown balance (min/max) >= 0.8 on the main lab (abd02 is reported only)",
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab",
+        "learn": "tasks/baoding/baoding.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 18000,
+        "stop": "quota",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 18000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.26,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 11.3
+      },
+      "read": {
+        "checkpoint": "model_17999",
+        "labs": [
+          "tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab"
+        ],
+        "bar": null
+      },
+      "early_checks": [
+        {
+          "at_iteration": 1000,
+          "window_rows": 100,
+          "weighted_by": "train/episodes",
+          "pass_if": "mean Train/mean_episode_length >= 125 OR mean Episode_Termination/dropped <= 0.8 (a missing 'dropped' counts as 0)",
+          "action": "stop",
+          "recommended": false
+        },
+        {
+          "at_iteration": 2500,
+          "window_rows": 100,
+          "weighted_by": "train/episodes",
+          "pass_if": "mean Train/mean_episode_length >= 250 AND mean Metrics/spin/rate >= 0.3 rad/s",
+          "action": "stop",
+          "recommended": false
+        }
+      ],
+      "early_checks_note": "A window with missing rows never stops the run. A healthy run reads about: length 500, dropped 0.000, spin 5.99."
+    },
+    "tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 12000,
+        "stop": "global_budget",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 12000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.82,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 9.4
+      },
+      "read": {
+        "checkpoint": "model_11999",
+        "labs": [
+          "tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 30% of episodes and drops in at most 30%",
+          "all_of": [
+            {
+              "row_metric": "rotation/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": "> 0"
+            },
+            {
+              "row_field": "outcome or failure",
+              "reduce": "share_of_episodes",
+              "episode_test": "contains 'drop'",
+              "op": "<=",
+              "value": 0.3
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
+        "learn": "tasks/grasp/grasp.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 24000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 24000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.65,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 17.7
+      },
+      "read": {
+        "checkpoint": "model_23999",
+        "labs": [
+          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 40% and lifted in at least 70% of episodes, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "grasp/success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.4,
+              "episode_test": "> 0"
+            },
+            {
+              "row_metric": "grasp/lifted",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab": {
+      "train_from": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
+      "read": {
+        "checkpoint": "model_23999",
+        "labs": [
+          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 40% and lifted in at least 70% of episodes, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "grasp/success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.4,
+              "episode_test": "> 0"
+            },
+            {
+              "row_metric": "grasp/lifted",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/regrasp/regrasp.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/regrasp/regrasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.82,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 5.1
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 3 successes per episode and a first goal in at least 70% of episodes",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 3
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
+        "learn": "tasks/throw/throw.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 12000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 12000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.95,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 6.5
+      },
+      "read": {
+        "checkpoint": "model_11999",
+        "labs": [
+          "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab": {
+      "train_from": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
+      "read": {
+        "checkpoint": "model_11999",
+        "labs": [
+          "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/throw/throw.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 17000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 17000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.93,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 9.1
+      },
+      "read": {
+        "checkpoint": "model_16999",
+        "labs": [
+          "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/object_reorientation/object_reorientation.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 16000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 16000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.02,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 9.0
+      },
+      "read": {
+        "checkpoint": "model_15999",
+        "labs": [
+          "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 goal in at least 20% of episodes",
+          "all_of": [
+            {
+              "row_metric": "reorient/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.2,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "at_iteration": 400,
+          "action": "report",
+          "pass_if": "Curriculum/tolerance_scale reads 2.5 at the start, 2.25 from about iteration 165 and 2.025 from about iteration 331"
+        }
+      ]
+    },
+    "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab": {
+      "train_from": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab",
+      "read": {
+        "checkpoint": "model_15999",
+        "labs": [
+          "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 goal in at least 20% of episodes",
+          "all_of": [
+            {
+              "row_metric": "reorient/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.2,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab": {
+      "train_from": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab",
+      "read": {
+        "checkpoint": "model_15999",
+        "labs": [
+          "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 goal in at least 20% of episodes",
+          "all_of": [
+            {
+              "row_metric": "reorient/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.2,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22.superdex_lab": {
+      "train": {
+        "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22.superdex_lab",
+        "learn": "tasks/throw/throw.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cpu",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.18,
+        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 6.1
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab": {
+      "train": {
+        "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab",
+        "learn": "tasks/regrasp/regrasp.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cpu",
+        "iterations": 10000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab --learn assets/tasks/regrasp/regrasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.1,
+        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 5.8
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 3 successes per episode and a first goal in at least 70% of episodes",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 3
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab": {
+      "train": {
+        "lab": "tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab",
+        "learn": "tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cpu",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 3.05,
+        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 8.5
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 30% of episodes and drops in at most 30%",
+          "all_of": [
+            {
+              "row_metric": "rotation/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": "> 0"
+            },
+            {
+              "row_field": "outcome or failure",
+              "reduce": "share_of_episodes",
+              "episode_test": "contains 'drop'",
+              "op": "<=",
+              "value": 0.3
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab": {
+      "train": {
+        "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab",
+        "learn": "tasks/grasp/grasp.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cpu",
+        "iterations": 20000,
+        "stop": "quota",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 3.28,
+        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 18.2
+      },
+      "read": {
+        "checkpoint": "model_19999",
+        "labs": [
+          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 40% and lifted in at least 70% of episodes, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "grasp/success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.4,
+              "episode_test": "> 0"
+            },
+            {
+              "row_metric": "grasp/lifted",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
+      }
+    },
+    "tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab": {
+      "train": {
+        "lab": "tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab",
+        "learn": "tasks/baoding/baoding.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.59,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 4.4
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab"
+        ],
+        "bar": null
+      },
+      "early_checks": [
+        {
+          "at_iteration": 1000,
+          "window_rows": 100,
+          "weighted_by": "train/episodes",
+          "pass_if": "mean Train/mean_episode_length >= 125 OR mean Episode_Termination/dropped <= 0.8 (a missing 'dropped' counts as 0)",
+          "action": "stop",
+          "recommended": false
+        },
+        {
+          "at_iteration": 2500,
+          "window_rows": 100,
+          "weighted_by": "train/episodes",
+          "pass_if": "mean Train/mean_episode_length >= 250 AND mean Metrics/spin/rate >= 0.3 rad/s",
+          "action": "stop",
+          "recommended": false
+        }
+      ],
+      "early_checks_note": "A window with missing rows never stops the run. A healthy run reads about: length 500, dropped 0.000, spin 5.99."
+    },
+    "tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab": {
+      "train": {
+        "lab": "tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab",
+        "learn": "tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cpu",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [
+          "timeout_bootstrap=current_state"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 3.21,
+        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 8.9
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 30% of episodes and drops in at most 30%",
+          "all_of": [
+            {
+              "row_metric": "rotation/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": "> 0"
+            },
+            {
+              "row_field": "outcome or failure",
+              "reduce": "share_of_episodes",
+              "episode_test": "contains 'drop'",
+              "op": "<=",
+              "value": 0.3
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    },
+    "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab": {
+      "train": {
+        "lab": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab",
+        "learn": "tasks/baoding/baoding.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 20000,
+        "stop": "global_budget",
+        "set": [],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 3.11,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 17.3
+      },
+      "read": {
+        "checkpoint": "model_19999",
+        "labs": [
+          "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab"
+        ],
+        "bar": {
+          "text": "drops in at most 20% of episodes, mean spin rate >= 1.5 rad/s, and >= 1.0 rad/s in each spin direction",
+          "all_of": [
+            {
+              "row_field": "failure",
+              "reduce": "share_of_episodes",
+              "episode_test": "in [dropped, object_dropped, object_fallen, cage_drop]",
+              "op": "<=",
+              "value": 0.2
+            },
+            {
+              "row_metric": "spin/rate",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 1.5
+            },
+            {
+              "row_metric": "spin/rate",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 1.0,
+              "group_by": "spin/direction"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        },
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 500,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 5.07,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 14.1
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {},
+          "env_unset": [
+            "MOCHI_PRECISION",
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 30% of episodes and drops in at most 30%",
+          "all_of": [
+            {
+              "row_metric": "rotation/episode_success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": "> 0"
+            },
+            {
+              "row_field": "failure",
+              "reduce": "share_of_episodes",
+              "episode_test": "in [dropped, object_dropped, object_fallen, cage_drop]",
+              "op": "<=",
+              "value": 0.3
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 500,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab": {
+      "train": {
+        "lab": "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab",
+        "learn": "tasks/grasp/grasp.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 25000,
+        "stop": "global_budget",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 25000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 3.44,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 23.9
+      },
+      "read": {
+        "checkpoint": "model_24999",
+        "labs": [
+          "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab"
+        ],
+        "eval": {
+          "variant": "train",
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --variant train --out eval.jsonl"
+        },
+        "bar": {
+          "text": "success in at least 40% and lifted in at least 70% of episodes",
+          "all_of": [
+            {
+              "row_metric": "grasp/success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.4,
+              "episode_test": "> 0"
+            },
+            {
+              "row_metric": "grasp/lifted",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 500,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab": {
+      "train": {
+        "lab": "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab",
+        "learn": "tasks/regrasp/regrasp.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab --learn assets/tasks/regrasp/regrasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.95,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 8.2
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab"
+        ],
+        "eval": {
+          "variant": "play",
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {},
+          "env_unset": [
+            "MOCHI_PRECISION",
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --variant play --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 3 successes per episode and a first goal in at least 70% of episodes",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 3
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 2000,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab": {
+      "train": {
+        "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab",
+        "learn": "tasks/throw/throw.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 10000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.01,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 5.6
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 500,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt.superdex_lab": {
+      "train": {
+        "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt.superdex_lab",
+        "learn": "tasks/throw/throw.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 15000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 15000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.4,
+        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 10.0
+      },
+      "read": {
+        "checkpoint": "model_14999",
+        "labs": [
+          "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 500,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab": {
+      "train_from": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt.superdex_lab",
+      "read": {
+        "checkpoint": "model_14999",
+        "labs": [
+          "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 landing in at least 30% of episodes and >= 0.5 landings per episode",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      }
+    }
+  }
+}
