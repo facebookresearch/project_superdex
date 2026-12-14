@@ -2314,6 +2314,53 @@
           "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
         }
       ]
+    },
+    "tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab": {
+      "train": {
+        "lab": "tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab",
+        "learn": "tasks/policyik/policyik.ppo.superdex_learn",
+        "hosts": 1,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 1024,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cpu",
+        "iterations": 10000,
+        "stop": "quota",
+        "set": [],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab --learn assets/tasks/policyik/policyik.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --log_dir LOG_DIR"
+      },
+      "pace": {
+        "s_per_iteration": 1.95,
+        "basis": "measured: the run that trained the current obstacle reach policy, before this lab was published, CPU learner, mean over its 10000 iterations",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 5.4
+      },
+      "read": {
+        "checkpoint": "model_9999",
+        "labs": [
+          "tasks/policyik/policyik_fr3_2f85_obstacles_jqp_eval.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 512,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 512 --first 0 --seed 0 --threads 8 --variant eval --out eval.jsonl"
+        },
+        "bar": {
+          "text": "over the 512 episodes, every episode that ends in a fault counting as a failure: sphere or table contact in at most 0.5%, predicted-overlap faults in at most 3%, brake faults in at most 36%, other filter faults in at most 1%, coarse success in at least 41.02% and strict success in at least 21.25% (tasks/policyik/README.md, Obstacle reach)",
+          "machine_checkable": false
+        }
+      }
     }
   }
 }

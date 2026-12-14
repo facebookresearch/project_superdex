@@ -69,6 +69,7 @@ tasks/cube2x2/wuji_speed_cube_turn_y_pos90_be100_wuji22_skinned_rigidtips.superd
 tasks/cube2x2/wuji_speed_cube_turn_y_neg90_be100_wuji22_skinned_rigidtips.superdex_lab tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn
 tasks/cube2x2/wuji_speed_cube_turn_z_pos90_be100_wuji22_skinned_rigidtips.superdex_lab tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn
 tasks/cube2x2/wuji_speed_cube_turn_z_neg90_be100_wuji22_skinned_rigidtips.superdex_lab tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn
+tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab tasks/policyik/policyik.ppo.superdex_learn
 
 # Retired: the Wuji Hand 2 (beta1) environments. Every released Wuji environment is a Wuji Hand 2.2
 # environment that trains from scratch; the Wuji Hand 2.2 twins are listed above. Kept as a record.
