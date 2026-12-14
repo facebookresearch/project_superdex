@@ -216,6 +216,18 @@ class SUPERDEX_RECORDER_API Episode final {
       std::array<uint8_t, 4> const& color,
       mochi::Error& error);
 
+  /** @brief Buffers a static 3D model file (such as a binary glTF, media type
+   * "model/gltf-binary") drawn at each of @p instancePoses (relative to the entity's transform)
+   * at the matching @p instanceScales, for render-only scenery that is not simulated.
+   * Both spans are non-empty and the same length; the file is stored in the recording. */
+  void WriteAsset3D(
+      std::string_view entityPath,
+      mochi::Span<uint8_t const> bytes,
+      std::string_view mediaType,
+      mochi::Span<mochi::TransformRT const> instancePoses,
+      mochi::Span<std::array<float, 3> const> instanceScales,
+      mochi::Error& error);
+
   /** @brief Labels a @ref Points3DSeries as a skeleton with fixed connections and color.
    * Point i is keypointNames[i]; each connection joins two valid keypoint indices. The radius [m]
    * must be finite and positive. */

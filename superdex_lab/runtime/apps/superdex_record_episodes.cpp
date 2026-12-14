@@ -45,7 +45,7 @@
 //   superdex_record_episodes --lab LAB.superdex_lab --out DIR --policy POLICY [--variant train]
 //       [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]
 //       [--revision REV] [--viz]
-//       [--seconds S]
+//       [--seconds S] [--scene auto|none]
 //
 //   superdex_record_episodes --list-kinds
 //     Prints the registered kind names as JSON, without loading a lab.
@@ -58,6 +58,12 @@
 // (arm or end effector) and the goal end effector, as robot shadows. It adds the records they read
 // to the lab (AddVizRecords; resolved.superdex_lab lists them), which do not change the episodes.
 // --seconds S sets the episodes' length (maxSteps).
+//
+// --scene auto (the default) writes, beside each episode of a lab staged in the replay scene table
+// (superdex_web/replay/README.md, "Scenes"; the table is in the SuperDex folder above the lab), the
+// lab's render-only room as replays draw it: its models and props as static Asset3D entities under
+// render_scene/<name>/ in the recorded world, so that a Rerun viewer shows the room. The physics,
+// robotics and world/ streams do not change. --scene none writes no room.
 //
 // DIR also gets the config the episodes ran, resolved.superdex_lab, and its run file, run.json
 // (see WriteRunConfig), REV the revision the caller gives.
@@ -103,10 +109,12 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <locale>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -121,6 +129,7 @@
 
 using namespace superdex::lab;
 namespace rec = superdex::recorder;
+using mochi::operator""_r;
 
 namespace {
 
@@ -202,6 +211,8 @@ struct Options {
   std::string policy;
   /// The revision the program was built from, as the caller gives it; empty for none.
   std::string revision;
+  /// The render-only room written beside the episode (see PlanRoom): "auto" or "none".
+  std::string scene = "auto";
 };
 
 bool ParseOptions(int argc, char** argv, Options& o) {
@@ -248,6 +259,9 @@ bool ParseOptions(int argc, char** argv, Options& o) {
       o.policy = value;
     } else if (arg == "--revision") {
       o.revision = value;
+    } else if (arg == "--scene") {
+      o.scene = value;
+      parsed = o.scene == "auto" || o.scene == "none";
     } else if (arg == "--seconds") {
       // Read as std::from_chars reads it, in the classic locale (libc++ has the floating-point
       // from_chars from macOS 26 only). At most a million seconds, so that the episode's steps
@@ -697,6 +711,258 @@ class GoalGhost {
 /* One episode being recorded: its file, the recorders that write the scene and the robot, and with
    series the env's features, component outputs and step beside them. The recorders and series
    refer to the episode, so they are declared after it and destroyed first. */
+/* The render-only room a staged lab is drawn in (superdex_web/replay/README.md, "Scenes"), as
+   superdex_replay_export draws it in replays (exporter.cpp AddScene): the scene table's room prefab
+   (fixed actors of one link that only draw) at the lab's room origin and floor, and the lab's
+   props, in the lab's world turned Z up. Each model file once, with its instances. */
+struct RoomModel {
+  std::string file;
+  std::vector<char> bytes;
+  std::vector<mochi::TransformRT> stagePoses; // Z up, the glTF model already stood up
+  std::vector<std::array<float, 3>> scales;
+};
+
+struct RoomPlan {
+  std::string name; // empty: no room
+  std::vector<RoomModel> models;
+  std::vector<std::string> hide; // recorded body id prefixes the room's props replace
+  std::string note;
+};
+
+constexpr char const* kSceneTable = "assets/prefabs/internal/r3_lab_dressing/render_scenes.json";
+
+bool IsTableLab(std::string const& lab, std::string const& tableLab) {
+  std::string const path = std::filesystem::path(lab).lexically_normal().generic_string();
+  return !tableLab.empty() &&
+      (path == tableLab ||
+       (path.size() > tableLab.size() && path.ends_with(tableLab) &&
+        path[path.size() - tableLab.size() - 1] == '/'));
+}
+
+/* `v[key]` when `v` is an object that has it, else null (picojson's const lookup does not check).
+ */
+picojson::value const& Field(picojson::value const& v, std::string const& key) {
+  static picojson::value const kNull;
+  return v.is<picojson::object>() && v.contains(key) ? v[key] : kNull;
+}
+
+bool Has(picojson::value const& v, std::string const& key) {
+  return v.is<picojson::object>() && v.contains(key);
+}
+
+std::optional<picojson::value> ReadJson(std::filesystem::path const& path) {
+  std::ifstream in{path, std::ios::binary};
+  picojson::value value;
+  std::string const error = in ? picojson::parse(value, in) : "unreadable";
+  return error.empty() ? std::optional{value} : std::nullopt;
+}
+
+double Number(picojson::value const& v, char const* key, double fallback) {
+  return Has(v, key) && Field(v, key).is<double>() ? Field(v, key).get<double>() : fallback;
+}
+
+/* Up to 4 numbers of `v[key]`; empty when it is not an array of numbers. */
+std::vector<double> Numbers(picojson::value const& v, char const* key) {
+  std::vector<double> out;
+  if (!Has(v, key) || !Field(v, key).is<picojson::array>()) {
+    return out;
+  }
+  for (picojson::value const& x : Field(v, key).get<picojson::array>()) {
+    if (!x.is<double>()) {
+      return {};
+    }
+    out.push_back(x.get<double>());
+  }
+  return out;
+}
+
+mochi::TransformRT Pose(std::vector<double> const& t, std::vector<double> const& q) {
+  // glTF models are Y up: a quarter turn about +X stands them up, as the replay viewers do.
+  double const half = 0.5 * std::numbers::sqrt2;
+  mochi::TransformRT const zUpFromGltf{
+      mochi::Quaternion{static_cast<mochi::real>(half), 0_r, 0_r, static_cast<mochi::real>(half)},
+      mochi::Real3{0_r, 0_r, 0_r}};
+  return mochi::TransformRT{
+             mochi::Quaternion{
+                 static_cast<mochi::real>(q[0]),
+                 static_cast<mochi::real>(q[1]),
+                 static_cast<mochi::real>(q[2]),
+                 static_cast<mochi::real>(q[3])},
+             mochi::Real3{
+                 static_cast<mochi::real>(t[0]),
+                 static_cast<mochi::real>(t[1]),
+                 static_cast<mochi::real>(t[2])}} *
+      zUpFromGltf;
+}
+
+void AddRoomModel(
+    RoomPlan& plan,
+    std::filesystem::path const& file,
+    mochi::TransformRT const& pose,
+    std::array<float, 3> const& scale) {
+  std::string const key = file.lexically_normal().generic_string();
+  auto found = std::find_if(
+      plan.models.begin(), plan.models.end(), [&](RoomModel const& m) { return m.file == key; });
+  if (found == plan.models.end()) {
+    std::ifstream in{file, std::ios::binary};
+    plan.models.push_back({key, {std::istreambuf_iterator<char>(in), {}}, {}, {}});
+    found = std::prev(plan.models.end());
+  }
+  found->stagePoses.push_back(pose);
+  found->scales.push_back(scale);
+}
+
+/* The room `scene` ("auto": the table's, "none": no room) of the lab at `lab`: the scene table is
+   in the SuperDex folder above the lab file. Only staged labs get a room. */
+RoomPlan PlanRoom(std::string const& lab, std::string const& scene) {
+  RoomPlan plan;
+  std::error_code ignored;
+  std::filesystem::path table;
+  for (std::filesystem::path dir = std::filesystem::absolute(lab, ignored).parent_path();
+       table.empty() && dir.has_relative_path();
+       dir = dir.parent_path()) {
+    if (std::filesystem::is_regular_file(dir / kSceneTable, ignored)) {
+      table = dir / kSceneTable;
+    }
+  }
+  std::optional<picojson::value> const json =
+      scene == "none" || table.empty() ? std::nullopt : ReadJson(table);
+  if (!json || !Field(*json, "labs").is<picojson::array>() ||
+      !Field(*json, "scenes").is<picojson::array>()) {
+    plan.note = scene == "none" ? "scene none" : "no scene table above the lab";
+    return plan;
+  }
+  picojson::value const* entry = nullptr;
+  for (picojson::value const& e : Field(*json, "labs").get<picojson::array>()) {
+    if (Has(e, "lab") && Field(e, "lab").is<std::string>() &&
+        IsTableLab(lab, Field(e, "lab").get<std::string>())) {
+      entry = &e;
+      break;
+    }
+  }
+  std::vector<double> const origin = entry ? Numbers(*entry, "roomOrigin") : std::vector<double>{};
+  if (entry == nullptr || !Has(*entry, "floorZ") || origin.size() != 2) {
+    plan.note = entry == nullptr ? "the lab is not in the scene table" : "the lab is not staged";
+    return plan;
+  }
+  std::string const name = Field(*entry, "scene").to_str();
+  picojson::value const* spec = nullptr;
+  for (picojson::value const& s : Field(*json, "scenes").get<picojson::array>()) {
+    if (Has(s, "name") && Field(s, "name").to_str() == name) {
+      spec = &s;
+    }
+  }
+  std::filesystem::path const prefabPath =
+      spec ? table.parent_path() / Field(*spec, "prefab").to_str() : std::filesystem::path{};
+  std::optional<picojson::value> const prefab =
+      spec ? ReadJson(prefabPath) : std::optional<picojson::value>{};
+  if (!prefab) {
+    plan.note = "scene " + name + ": no prefab";
+    return plan;
+  }
+  double const floor = Number(*entry, "floorZ", 0.0) + Number(*spec, "floorAboveGround", 0.001);
+  if (Has(*entry, "props") && Field(*entry, "props").is<picojson::array>()) {
+    for (picojson::value const& prop : Field(*entry, "props").get<picojson::array>()) {
+      auto const s = static_cast<float>(Number(prop, "scale", 1.0));
+      AddRoomModel(
+          plan,
+          table.parent_path() / Field(prop, "model").to_str(),
+          Pose(Numbers(prop, "translation"), Numbers(prop, "rotation")),
+          {s, s, s});
+    }
+  }
+  picojson::value const actors =
+      Has(*prefab, "actors") ? Field(*prefab, "actors") : picojson::value{};
+  if (Has(actors, "articulated") && Field(actors, "articulated").is<picojson::array>()) {
+    for (picojson::value const& actor : Field(actors, "articulated").get<picojson::array>()) {
+      picojson::array const links = Field(actor, "links").is<picojson::array>()
+          ? Field(actor, "links").get<picojson::array>()
+          : picojson::array{};
+      std::vector<double> t = Numbers(actor, "translation");
+      std::vector<double> const q = Numbers(actor, "rotation");
+      if (links.size() != 1 || Field(links[0], "colliderType").to_str() != "None" ||
+          t.size() != 3 || q.size() != 4) {
+        plan = RoomPlan{.note = "scene " + name + ": an actor does not only draw: no room"};
+        return plan;
+      }
+      std::vector<double> const s = Numbers(links[0], "renderModelScale");
+      t = {origin[0] + t[0], origin[1] + t[1], floor + t[2]};
+      AddRoomModel(
+          plan,
+          prefabPath.parent_path() / Field(links[0], "renderModel").to_str(),
+          Pose(t, q),
+          s.size() == 3
+              ? std::array<
+                    float,
+                    3>{static_cast<float>(s[0]), static_cast<float>(s[1]), static_cast<float>(s[2])}
+              : std::array<float, 3>{1.0F, 1.0F, 1.0F});
+    }
+  }
+  if (Has(*entry, "hide") && Field(*entry, "hide").is<picojson::array>()) {
+    for (picojson::value const& h : Field(*entry, "hide").get<picojson::array>()) {
+      plan.hide.push_back(h.to_str());
+    }
+  }
+  plan.name = name;
+  plan.note = "scene " + name + ": " + std::to_string(plan.models.size()) + " model files";
+  return plan;
+}
+
+/* The rotation taking the world axis against `gravity` (+Z, -Y, ...) to +Z, as the exporter's
+   UpAxis and RotationToZUp. */
+mochi::Quaternion StageFromWorld(mochi::Real3 const& gravity) {
+  if (std::hypot(gravity[0], gravity[1], gravity[2]) < 1e-6) {
+    return mochi::Quaternion{0_r, 0_r, 0_r, 1_r};
+  }
+  int axis = 0;
+  for (int i = 1; i < 3; ++i) {
+    axis = std::abs(gravity[i]) > std::abs(gravity[axis]) ? i : axis;
+  }
+  mochi::Real3 up{0_r, 0_r, 0_r};
+  up[axis] = gravity[axis] > 0_r ? -1_r : 1_r;
+  if (up[2] != 0_r) {
+    return up[2] > 0_r ? mochi::Quaternion{0_r, 0_r, 0_r, 1_r}
+                       : mochi::Quaternion{1_r, 0_r, 0_r, 0_r};
+  }
+  auto const half = static_cast<mochi::real>(0.5 * std::numbers::sqrt2);
+  return mochi::Quaternion{up[1] * half, -up[0] * half, 0_r, half};
+}
+
+/* Writes `plan`'s room on render_scene/<name>/ (outside world/, which replays read as bodies):
+   each model file once with its instances in the recorded world, and the body ids it hides. */
+void WriteRoom(
+    rec::Episode& episode,
+    RoomPlan const& plan,
+    mochi::Real3 const& gravity,
+    mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (plan.name.empty()) {
+    return;
+  }
+  mochi::TransformRT const worldFromStage =
+      mochi::Invert(mochi::TransformRT{StageFromWorld(gravity), mochi::Real3{0_r, 0_r, 0_r}});
+  std::string const root = "render_scene/" + plan.name;
+  for (size_t i = 0; i < plan.models.size(); ++i) {
+    RoomModel const& model = plan.models[i];
+    std::vector<mochi::TransformRT> poses;
+    poses.reserve(model.stagePoses.size());
+    for (mochi::TransformRT const& pose : model.stagePoses) {
+      poses.push_back(worldFromStage * pose);
+    }
+    std::span<uint8_t const> const bytes{
+        reinterpret_cast<uint8_t const*>(model.bytes.data()), model.bytes.size()};
+    episode.WriteAsset3D(
+        root + "/" + std::to_string(i) + "_" + std::filesystem::path(model.file).stem().string(),
+        bytes,
+        "model/gltf-binary",
+        poses,
+        model.scales,
+        error);
+  }
+  episode.WriteConstantTexts(
+      root, {"superdex.archetypes.RenderScene", "superdex.render.hide_bodies"}, plan.hide, error);
+}
+
 class Recording {
  public:
   Recording(
@@ -707,6 +973,7 @@ class Recording {
       std::vector<CommandSpec> const& commands,
       bool series,
       bool viz,
+      RoomPlan const& room,
       mochi::Error& error)
       : _env{env},
         _controlHz{controlHz},
@@ -721,6 +988,7 @@ class Recording {
     _robotics = std::make_unique<rec::RoboticsRecorder>(*_episode, env.Robot(), error);
     MOCHI_ERROR_RETURN(error);
     _goal = std::make_unique<GoalGhost>(*_episode, env, commands, _physics->GetBodies(), error);
+    WriteRoom(*_episode, room, env.PhysicsScene().GetGravity(), error);
     _physicsDt = 1.0 / spec.physicsHz;
     _decisionSteps = std::max<int64_t>(1, std::llround(spec.controlDt * spec.physicsHz));
     _callback = env.PhysicsScene().RegisterPostStepCallback(
@@ -1060,6 +1328,7 @@ void RecordEpisodes(
     CollectorPolicy const& policy,
     Options const& opts,
     std::map<std::string, std::string> const& files,
+    RoomPlan const& room,
     int worker,
     Counts& counts) {
   rec::Recorder const recorder{{.outputDirectory = opts.out}};
@@ -1098,6 +1367,7 @@ void RecordEpisodes(
         config.commands,
         opts.series,
         opts.viz,
+        room,
         status};
     recording.Record(e, env->Result().steps, {}, status);
     // With a successMetric, each decision's metrics, reduced at the episode's end as the eval does.
@@ -1165,7 +1435,7 @@ int main(int argc, char** argv) {
     MOCHI_LOG_ERROR(
         "usage: %s --lab LAB.superdex_lab --out DIR --policy (POLICY.superdex_policy | SCRIPTED.json)\n"
         "          [--variant train] [--globals eval|default] [--episodes N] [--first E] [--threads T] [--all] [--series]\n"
-        "          [--revision REV] [--viz] [--seconds S]\n"
+        "          [--revision REV] [--viz] [--seconds S] [--scene auto|none]\n"
         "   or: %s --list-kinds",
         argv[0],
         argv[0]);
@@ -1232,12 +1502,14 @@ int main(int argc, char** argv) {
     MOCHI_LOG_ERROR("%s: %s", opts.out.c_str(), status.GetDescription());
     return 1;
   }
+  RoomPlan const room = PlanRoom(opts.lab, opts.scene);
+  MOCHI_LOG("superdex_record_episodes: %s", room.note.c_str());
   Counts counts;
   std::vector<std::thread> workers;
   workers.reserve(opts.threads);
   for (int t = 0; t < opts.threads; ++t) {
     workers.emplace_back(
-        [&, t] { RecordEpisodes(context, config, policy, opts, files, t, counts); });
+        [&, t] { RecordEpisodes(context, config, policy, opts, files, room, t, counts); });
   }
   for (std::thread& worker : workers) {
     worker.join();

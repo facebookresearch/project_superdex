@@ -245,6 +245,32 @@ TEST(EpisodeReaderTest, ReadsConstants) {
   EXPECT_EQ(readValues, values);
 }
 
+// A render-only model: the file and one pose and scale per instance, as static components.
+TEST(EpisodeReaderTest, ReadsAnAssetsInstances) {
+  TemporaryDirectory directory;
+  std::vector<uint8_t> const file{'g', 'l', 'T', 'F', 2, 0, 0, 0};
+  std::array<mochi::TransformRT, 2> const poses{
+      mochi::TransformRT(mochi::Quaternion{0_r, 0_r, 0_r, 1_r}, mochi::Real3{1_r, 2_r, 3_r}),
+      mochi::TransformRT(mochi::Quaternion{0_r, 0_r, 1_r, 0_r}, mochi::Real3{-1_r, 0_r, 0.5_r})};
+  std::array<std::array<float, 3>, 2> const scales{{{1.0F, 1.0F, 1.0F}, {2.0F, 2.0F, 2.0F}}};
+  auto const path = RecordEpisode(directory, [&](Episode& episode, mochi::Error& error) {
+    episode.WriteAsset3D("render_scene/room/box", file, "model/gltf-binary", poses, scales, error);
+  });
+  auto const reader = OpenEpisode(path);
+  ASSERT_NE(reader, nullptr);
+  mochi::Error error;
+
+  auto const translations =
+      reader->ReadStaticScalars("render_scene/room/box", "InstancePoses3D:translations", error);
+  auto const sizes =
+      reader->ReadStaticScalars("render_scene/room/box", "InstancePoses3D:scales", error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_TRUE(reader->HasComponent("render_scene/room/box", "Asset3D:blob", /*isStatic=*/true));
+  EXPECT_EQ(translations, (std::vector<double>{1, 2, 3, -1, 0, 0.5}));
+  EXPECT_EQ(sizes, (std::vector<double>{1, 1, 1, 2, 2, 2}));
+}
+
 // Indices read back as 32-bit unsigned integers: constants, and a deforming mesh's triangles
 // (Mesh3D:triangle_indices, a fixed-size list per triangle); neither reads as numbers.
 TEST(EpisodeReaderTest, ReadsIndices) {

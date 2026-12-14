@@ -490,6 +490,63 @@ void Episode::WriteMesh(
   row.insert(row.end(), batches.value.begin(), batches.value.end());
 }
 
+void Episode::WriteAsset3D(
+    std::string_view entityPath,
+    mochi::Span<uint8_t const> bytes,
+    std::string_view mediaType,
+    mochi::Span<mochi::TransformRT const> instancePoses,
+    mochi::Span<std::array<float, 3> const> instanceScales,
+    mochi::Error& error) {
+  ValidateWrite(error);
+  MOCHI_ERROR_IF(entityPath.empty(), error, "Asset entity path must not be empty.");
+  MOCHI_ERROR_IF(bytes.empty(), error, "Asset file must not be empty.");
+  MOCHI_ERROR_IF(instancePoses.empty(), error, "Asset must be drawn at least once.");
+  MOCHI_ERROR_IF(
+      instanceScales.size() != instancePoses.size(),
+      error,
+      "Asset instance scales must match its instance poses.");
+  MOCHI_ERROR_RETURN(error);
+
+  std::vector<rerun::components::Translation3D> translations;
+  std::vector<rerun::components::RotationQuat> rotations;
+  std::vector<rerun::components::Scale3D> scales;
+  translations.reserve(instancePoses.size());
+  rotations.reserve(instancePoses.size());
+  scales.reserve(instancePoses.size());
+  for (size_t i = 0; i < instancePoses.size(); ++i) {
+    auto const t = instancePoses[i].GetTranslation();
+    auto const& q = instancePoses[i].GetRotation();
+    translations.emplace_back(
+        static_cast<float>(t[0]), static_cast<float>(t[1]), static_cast<float>(t[2]));
+    rotations.emplace_back(
+        rerun::Quaternion::from_xyzw(
+            static_cast<float>(q.data[0]),
+            static_cast<float>(q.data[1]),
+            static_cast<float>(q.data[2]),
+            static_cast<float>(q.data[3])));
+    scales.emplace_back(instanceScales[i][0], instanceScales[i][1], instanceScales[i][2]);
+  }
+  auto const asset = rerun::archetypes::Asset3D::from_file_contents(
+      rerun::Collection<uint8_t>::borrow(bytes.data(), bytes.size()),
+      rerun::components::MediaType(std::string{mediaType}));
+  auto const poses = rerun::archetypes::InstancePoses3D()
+                         .with_translations(std::move(translations))
+                         .with_quaternions(std::move(rotations))
+                         .with_scales(std::move(scales));
+  auto assetBatches = rerun::AsComponents<rerun::archetypes::Asset3D>::as_batches(asset);
+  auto poseBatches = rerun::AsComponents<rerun::archetypes::InstancePoses3D>::as_batches(poses);
+  if (assetBatches.is_err() || poseBatches.is_err()) {
+    SetRerunError(
+        assetBatches.is_err() ? assetBatches.error : poseBatches.error,
+        error,
+        "Failed to encode constant asset data.");
+    return;
+  }
+  auto& row = _staticRows->batchesByEntity[std::string{entityPath}];
+  row.insert(row.end(), assetBatches.value.begin(), assetBatches.value.end());
+  row.insert(row.end(), poseBatches.value.begin(), poseBatches.value.end());
+}
+
 void Episode::WriteKeypointSkeleton(
     std::string_view entityPath,
     std::string_view label,

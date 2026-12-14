@@ -793,6 +793,22 @@ TEST(SuperDexRecorderTest, WriteMeshRejectsOutOfRangeIndices) {
   EXPECT_FALSE(error.IsOK());
 }
 
+TEST(SuperDexRecorderTest, WriteAsset3DRejectsScalesThatDoNotMatchThePoses) {
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  mochi::Error error;
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ASSERT_NE(episode, nullptr);
+  std::array<uint8_t, 4> const file{'g', 'l', 'T', 'F'};
+  std::array<mochi::TransformRT, 2> const poses{};
+  std::array<std::array<float, 3>, 1> const scales{{{1.0F, 1.0F, 1.0F}}};
+
+  episode->WriteAsset3D("render_scene/test", file, "model/gltf-binary", poses, scales, error);
+
+  EXPECT_FALSE(error.IsOK());
+}
+
 TEST(SuperDexRecorderTest, Points3DSeriesStoresOnlyChangedBatches) {
   TemporaryDirectory directory;
   Recorder recorder{{.outputDirectory = directory.Path()}};
