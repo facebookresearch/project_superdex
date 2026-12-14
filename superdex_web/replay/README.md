@@ -119,6 +119,27 @@ bodies', standing on their bottom) complete the stand-ins.
 Viewers draw no ground grid in a scene, since the room has its own floor. `superdex_replay_render`
 lights a scene as Studio, with exposure +0.5 EV.
 
+### Barebones: the scene option
+
+Every render path takes the same option, `scene`, so that a render can always leave the room out:
+
+- `auto`, the default, draws the full scene.
+- `none` draws barebones: no room, props or stand-ins, the bodies a scene hides drawn as recorded,
+  the recorded ground and pedestals, the ground grid and Studio light.
+- `NAME` draws only the scene of that name.
+
+| Path | Option |
+|---|---|
+| Export a bundle | `superdex_replay_export --scene auto\|none\|NAME` |
+| Video of a bundle | `superdex_replay_render --scene auto\|none\|NAME` |
+| Web replay (viewer load command) | `{"replay": ..., "scene": "none"}` |
+| Video of a recording (W&B eval clips) | `rrd_video render --scene auto\|none\|NAME` (superdex_recorder/tools/rrd_video) |
+
+A bundle with a scene also records the stage without it (`stage.sceneBase`: the ground, the
+pedestals and what each hidden body drew). So a viewer draws it barebones without exporting it again
+(`StripScene` in bundle.h). A bundle exported before `sceneBase` loses only its room bodies, so
+export it again with `--scene none` for a full barebones view.
+
 ## Videos
 
 ```sh

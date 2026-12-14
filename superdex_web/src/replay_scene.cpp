@@ -155,9 +155,10 @@ mochi_renderer::SceneObject* AddSeeThroughModel(
 
 std::unique_ptr<ReplayScene> ReplayScene::Load(
     std::string const& manifestPath,
-    std::string& outError) {
-  std::unique_ptr<ReplayScene> scene(new ReplayScene());
-  return scene->Open(manifestPath, outError) ? std::move(scene) : nullptr;
+    std::string& outError,
+    std::string const& scene) {
+  std::unique_ptr<ReplayScene> replay(new ReplayScene());
+  return replay->Open(manifestPath, outError, scene) ? std::move(replay) : nullptr;
 }
 
 ReplayScene::~ReplayScene() = default;

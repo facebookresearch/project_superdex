@@ -1374,6 +1374,15 @@ void AddScene(
     }
     bodies.push_back(std::move(body));
   }
+  // The stage without the scene, for a barebones view (StripScene): its ground and pedestals, and
+  // what each recorded body drew before stand-ins and staging hide it.
+  SceneBase withoutScene{
+      .groundHeight = bundle.stage.groundHeight, .pedestals = bundle.stage.pedestals};
+  std::vector<Visual> drawnBefore;
+  drawnBefore.reserve(numWorldBodies);
+  for (size_t b = 0; b < numWorldBodies; ++b) {
+    drawnBefore.push_back(bundle.bodies[b].visual);
+  }
   for (SceneStandIn const& standIn : spec->standIns) {
     std::string note;
     std::string tail = standIn.bodies;
@@ -1418,7 +1427,15 @@ void AddScene(
     bundle.stage.groundHeight = ground;
     bundle.stage.pedestals.clear();
   }
+  for (size_t b = 0; b < numWorldBodies; ++b) {
+    Visual const& before = drawnBefore[b];
+    Visual const& now = bundle.bodies[b].visual;
+    if (now.tier != before.tier || now.asset != before.asset || now.source != before.source) {
+      withoutScene.hidden.push_back({.body = bundle.bodies[b].id, .visual = before});
+    }
+  }
   bundle.stage.renderScene = name;
+  bundle.stage.sceneBase = std::move(withoutScene);
   bundle.bodies.insert(
       bundle.bodies.end(),
       std::make_move_iterator(bodies.begin()),

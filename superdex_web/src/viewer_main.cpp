@@ -51,7 +51,12 @@ std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std:
     return it == fields.end() ? nullptr : &it->second;
   };
   if (auto const* replay = field("replay"); replay != nullptr && replay->is<std::string>()) {
-    std::unique_ptr<ReplayScene> scene = ReplayScene::Load(replay->get<std::string>(), outError);
+    auto const* sceneOption = field("scene");
+    std::unique_ptr<ReplayScene> scene = ReplayScene::Load(
+        replay->get<std::string>(),
+        outError,
+        sceneOption != nullptr && sceneOption->is<std::string>() ? sceneOption->get<std::string>()
+                                                                 : std::string{"auto"});
     if (scene != nullptr) {
       auto const* loop = field("loop");
       scene->SetLoop(

@@ -38,8 +38,10 @@ namespace superdex::web {
  * see-through over them. Overlays (bodies with a layer) are see-through. */
 class ReplayScene final : public ReplayPlayer {
  public:
-  /* @brief The bundle whose manifest is at @p manifestPath, or null with @p outError set. */
-  static std::unique_ptr<ReplayScene> Load(std::string const& manifestPath, std::string& outError);
+  /* @brief The bundle whose manifest is at @p manifestPath, or null with @p outError set; @p scene
+   * as ReplayPlayer::Open's. */
+  static std::unique_ptr<ReplayScene>
+  Load(std::string const& manifestPath, std::string& outError, std::string const& scene = "auto");
   ~ReplayScene() override;
 
   bool SetUpRendering(RenderContext const& render) override;

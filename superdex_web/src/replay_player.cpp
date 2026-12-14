@@ -97,10 +97,14 @@ std::vector<GridLine> GetGridLines(GroundGrid const& grid, float spacing) {
   return lines;
 }
 
-bool ReplayPlayer::Open(std::string const& manifestPath, std::string& outError) {
+bool ReplayPlayer::Open(
+    std::string const& manifestPath,
+    std::string& outError,
+    std::string const& scene) {
   if (!replay::ReadBundle(manifestPath, _bundle, outError)) {
     return false;
   }
+  replay::ApplySceneOption(_bundle, scene);
   replay::Stage const& stage = _bundle.stage;
   float const lo[2] = {static_cast<float>(stage.lo[0]), static_cast<float>(stage.lo[1])};
   float const hi[2] = {static_cast<float>(stage.hi[0]), static_cast<float>(stage.hi[1])};

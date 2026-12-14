@@ -243,6 +243,32 @@ struct Pedestal {
   MOCHI_STRUCT_END()
 };
 
+/* A recorded body a render-only scene hid (a lab table a prop replaces, a bin a stand-in draws),
+ * with what it drew before. */
+struct SceneHidden {
+  std::string body;
+  Visual visual;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneHidden)
+  MOCHI_FIELD(body)
+  MOCHI_FIELD(visual)
+  MOCHI_STRUCT_END()
+};
+
+/* The stage as it was before its render-only scene was added (README.md, Scenes), so that a viewer
+ * can draw the replay barebones (see StripScene). */
+struct SceneBase {
+  double groundHeight = 0.0;
+  std::vector<Pedestal> pedestals;
+  std::vector<SceneHidden> hidden;
+
+  MOCHI_STRUCT_BEGIN(superdex::replay::SceneBase)
+  MOCHI_FIELD(groundHeight)
+  MOCHI_FIELD(pedestals)
+  MOCHI_FIELD(hidden)
+  MOCHI_STRUCT_END()
+};
+
 struct Stage {
   /* The ground, where shadows fall [m]. */
   double groundHeight = 0.0;
@@ -253,6 +279,8 @@ struct Stage {
   /* The render-only scene the bodies "render_scene.<name>/..." draw (a room with its own floor, so
    * no ground grid is drawn), or empty for none (README.md, Scenes). */
   std::string renderScene;
+  /* With a render-only scene: the stage without it. */
+  std::optional<SceneBase> sceneBase;
 
   MOCHI_STRUCT_BEGIN(superdex::replay::Stage)
   MOCHI_FIELD(groundHeight)
@@ -260,6 +288,7 @@ struct Stage {
   MOCHI_FIELD(hi)
   MOCHI_FIELD(pedestals)
   MOCHI_FIELD(renderScene)
+  MOCHI_FIELD(sceneBase)
   MOCHI_STRUCT_END()
 };
 
@@ -293,6 +322,19 @@ bool ReadBundle(std::string const& manifestPath, Bundle& outBundle, std::string&
 /* @brief Writes the manifest and the sample files into @p directory (the assets are the
  * exporter's), or returns false with @p outError set. */
 bool WriteBundle(Bundle const& bundle, std::string const& directory, std::string& outError);
+
+/* @brief Draws @p bundle barebones (the "scene none" option, README.md Scenes): drops its
+ * render-only scene's bodies ("render_scene." ids) and, from Stage::sceneBase, draws the bodies the
+ * scene hid as before and restores the ground and pedestals, so that no room is drawn and the
+ * ground grid is. Returns whether the bundle had a scene. A bundle exported before sceneBase keeps
+ * its hidden bodies hidden and its room floor's ground; export it again with --scene none for
+ * those. */
+bool StripScene(Bundle& bundle);
+
+/* @brief For a viewer's "scene" option: auto (the bundle's scene, the default) or a scene name draw
+ * the bundle as it is (a name that is not the bundle's scene draws it barebones); none draws it
+ * barebones. Returns whether the scene was stripped. */
+bool ApplySceneOption(Bundle& bundle, std::string const& scene);
 
 /* @brief The playlist's length [s]: the episodes, with a hold between each two. */
 [[nodiscard]] double GetDuration(Bundle const& bundle);

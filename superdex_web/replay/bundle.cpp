@@ -158,6 +158,34 @@ bool WriteBundle(Bundle const& bundle, std::string const& directory, std::string
   return true;
 }
 
+bool StripScene(Bundle& bundle) {
+  Stage& stage = bundle.stage;
+  if (stage.renderScene.empty() && !stage.sceneBase.has_value()) {
+    return false;
+  }
+  std::erase_if(
+      bundle.bodies, [](Body const& body) { return body.id.starts_with("render_scene."); });
+  if (stage.sceneBase.has_value()) {
+    for (SceneHidden const& hidden : stage.sceneBase->hidden) {
+      for (Body& body : bundle.bodies) {
+        if (body.id == hidden.body) {
+          body.visual = hidden.visual;
+        }
+      }
+    }
+    stage.groundHeight = stage.sceneBase->groundHeight;
+    stage.pedestals = stage.sceneBase->pedestals;
+  }
+  stage.renderScene.clear();
+  stage.sceneBase.reset();
+  return true;
+}
+
+bool ApplySceneOption(Bundle& bundle, std::string const& scene) {
+  bool const keep = scene.empty() || scene == "auto" || scene == bundle.stage.renderScene;
+  return !keep && StripScene(bundle);
+}
+
 double GetDuration(Bundle const& bundle) {
   if (bundle.episodes.empty()) {
     return 0.0;

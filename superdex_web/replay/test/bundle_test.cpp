@@ -18,6 +18,9 @@
 
 #include <gtest/gtest.h>
 
+#include <fstream>
+#include <iterator>
+
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -233,6 +236,72 @@ TEST(ReplayBundleTest, ABundleReadsBackAsWritten) {
   EXPECT_FLOAT_EQ(read.stage.hi[2], 1.5f);
   ASSERT_EQ(read.stage.pedestals.size(), 1u);
   EXPECT_FLOAT_EQ(read.stage.pedestals[0].size[2], 0.7f);
+}
+
+// A bundle drawn in a room: the room adds a body, hides the table and moves the ground; the
+// "scene" option none undoes all three from the stage's sceneBase.
+TEST(ReplayBundleTest, TheSceneOptionNoneDrawsARoomBundleAsItWasWithoutTheRoom) {
+  Bundle const plain = MakeBundle();
+  Bundle room = plain;
+  Body wall;
+  wall.id = "render_scene.room/wall";
+  wall.isStatic = true;
+  wall.visual.tier = Tier::Model;
+  wall.visual.asset = "assets/1111111111111111.glb";
+  room.bodies.push_back(wall);
+  room.bodies[1].visual = Visual{}; // the table, which a prop replaces
+  room.stage.groundHeight = -0.9;
+  room.stage.pedestals.clear();
+  room.stage.renderScene = "room";
+  room.stage.sceneBase = SceneBase{
+      .groundHeight = plain.stage.groundHeight,
+      .pedestals = plain.stage.pedestals,
+      .hidden = {{.body = "table", .visual = plain.bodies[1].visual}}};
+  Bundle kept = room;
+  Bundle bare = room;
+
+  bool const keptStripped = ApplySceneOption(kept, "auto") || ApplySceneOption(kept, "room");
+  bool const bareStripped = ApplySceneOption(bare, "none");
+
+  EXPECT_FALSE(keptStripped);
+  EXPECT_EQ(kept.bodies.size(), room.bodies.size());
+  EXPECT_TRUE(bareStripped);
+  ASSERT_EQ(bare.bodies.size(), plain.bodies.size());
+  for (size_t i = 0; i < plain.bodies.size(); ++i) {
+    EXPECT_EQ(bare.bodies[i].id, plain.bodies[i].id);
+    EXPECT_EQ(bare.bodies[i].visual.tier, plain.bodies[i].visual.tier);
+    EXPECT_EQ(bare.bodies[i].visual.asset, plain.bodies[i].visual.asset);
+  }
+  EXPECT_DOUBLE_EQ(bare.stage.groundHeight, plain.stage.groundHeight);
+  EXPECT_EQ(bare.stage.pedestals.size(), plain.stage.pedestals.size());
+  EXPECT_EQ(bare.stage.renderScene, "");
+  EXPECT_FALSE(bare.stage.sceneBase.has_value());
+}
+
+// A bundle without a scene writes no sceneBase, so its manifest is unchanged, and one with a scene
+// reads its sceneBase back.
+TEST(ReplayBundleTest, OnlyARoomBundlesManifestHoldsASceneBase) {
+  Bundle plain = MakeBundle();
+  Bundle room = MakeBundle();
+  room.stage.renderScene = "room";
+  room.stage.sceneBase = SceneBase{.groundHeight = 0.5, .hidden = {{.body = "table"}}};
+  TestFolder plainFolder;
+  TestFolder roomFolder;
+  std::string error;
+  ASSERT_TRUE(WriteBundle(plain, plainFolder.Path(), error)) << error;
+  ASSERT_TRUE(WriteBundle(room, roomFolder.Path(), error)) << error;
+  std::ifstream in(plainFolder.Path() + "/" + kManifestFile);
+  std::string const manifest(
+      (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  Bundle read;
+
+  ASSERT_TRUE(ReadBundle(roomFolder.Path() + "/" + kManifestFile, read, error)) << error;
+
+  EXPECT_EQ(manifest.find("sceneBase"), std::string::npos);
+  ASSERT_TRUE(read.stage.sceneBase.has_value());
+  EXPECT_DOUBLE_EQ(read.stage.sceneBase->groundHeight, 0.5);
+  ASSERT_EQ(read.stage.sceneBase->hidden.size(), 1u);
+  EXPECT_EQ(read.stage.sceneBase->hidden[0].body, "table");
 }
 
 TEST(ReplayBundleTest, ASkinnedMeshReadsBackAsWritten) {

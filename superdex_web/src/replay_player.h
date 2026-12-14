@@ -70,8 +70,11 @@ struct GridLine {
  * "loop", "layers" and "show". */
 class ReplayPlayer : public ViewerScene {
  public:
-  /* @brief Plays the bundle whose manifest is at @p manifestPath; false with @p outError set. */
-  bool Open(std::string const& manifestPath, std::string& outError);
+  /* @brief Plays the bundle whose manifest is at @p manifestPath; false with @p outError set.
+   * @p scene is the "scene" option (replay README.md, Scenes): "auto" draws the bundle's
+   * render-only scene, "none" draws it barebones (replay::ApplySceneOption). */
+  bool
+  Open(std::string const& manifestPath, std::string& outError, std::string const& scene = "auto");
 
   [[nodiscard]] double GetTimeStep() const override;
   bool SetTimeStep(double timeStep) override;

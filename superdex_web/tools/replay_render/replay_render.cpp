@@ -89,6 +89,8 @@ struct Options {
   std::string show = "render";
   std::string superdexRoot;
   std::string ffmpeg = "ffmpeg";
+  /* The "scene" option (replay README.md, Scenes): auto, none or a scene name. */
+  std::string scene = "auto";
 };
 
 // @p text as one shell word: single-quoted for sh, double-quoted for cmd.exe (a Windows path
@@ -129,7 +131,7 @@ int ClosePipe(FILE* pipe) {
 class Host {
  public:
   bool SetUp(Options const& o, std::string const& ibl, std::string& error) {
-    _scene = ReplayScene::Load(o.manifest, error);
+    _scene = ReplayScene::Load(o.manifest, error, o.scene);
     if (_scene == nullptr) {
       return false;
     }
@@ -341,6 +343,7 @@ int Render(Options const& o) {
     std::fprintf(stderr, "FAILED: %s\n", error.c_str());
     return 1;
   }
+  superdex::replay::ApplySceneOption(bundle, o.scene);
   for (std::string const& wanted : o.shots) {
     if (std::none_of(bundle.shots.begin(), bundle.shots.end(), [&wanted](auto const& shot) {
           return shot.name == wanted;
@@ -423,6 +426,8 @@ int main(int argc, char** argv) {
       o.show = argv[++i];
     } else if (arg == "--superdex-root" && hasValue) {
       o.superdexRoot = argv[++i];
+    } else if (arg == "--scene" && hasValue) {
+      o.scene = argv[++i];
     } else if (arg == "--ffmpeg" && hasValue) {
       o.ffmpeg = argv[++i];
     } else if (arg.starts_with("--") || !o.manifest.empty()) {
@@ -440,7 +445,9 @@ int main(int argc, char** argv) {
         "usage: superdex_replay_render BUNDLE/manifest.json [--out DIR] [--name NAME] "
         "[--shot NAME]... [--size WxH, both even] [--fps N] [--start S] [--end S] "
         "[--hide-layer LAYER]... [--show render|collision|both] [--superdex-root DIR] "
-        "[--ffmpeg FFMPEG]\n"
+        "[--scene auto|none|NAME] [--ffmpeg FFMPEG]\n"
+        "  --scene: auto (default) draws the bundle's render-only room; none draws it barebones\n"
+        "    (no room, ground grid, studio light; README.md, Scenes)\n"
         "  --superdex-root DIR: the SuperDex folder, for its environment light (default: the\n"
         "    outermost one above the working directory whose assets/ holds a .superdex_root\n"
         "    marker, else, from the monorepo root, its SuperDex folder)\n");

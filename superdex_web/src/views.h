@@ -44,7 +44,8 @@ struct TunerViewOptions {
  * JSON object with the file and options: {"file": <path>, "rate": <Hz>, "loop": <bool>, "camera":
  * {"target": [x, y, z], "yaw": <deg>, "pitch": <deg>, "distance": <m>}, "overrides": [[<JSON
  * path>, <value>], ...]}, or a replay bundle: {"replay": <manifest path>, "loop": <bool, true by
- * default>} (see replay_scene.h), or a SuperDex Lab file played by its policy: {"lab": <path>,
+ * default>, "scene": <"auto" by default, or "none" for a barebones view without the render-only
+ * room>} (see replay_scene.h), or a SuperDex Lab file played by its policy: {"lab": <path>,
  * "policy": <path, empty for zero actions>, "variant": <name, "train" by default>, "camera": ...}
  * (see lab_scene.h). A camera's missing fields keep the default orbit. Paths are in the module's
  * file system. */

@@ -954,6 +954,52 @@ TEST(ReplayExporterTest, ALabsStagingPlacesTheRoomFloorOriginAndPropsAndHidesAnd
   EXPECT_EQ(can->track, Find(bundle, "bucket.floor")->track);
 }
 
+// The staged scene above, exported with the scene and without (--scene none): the scene bundle
+// drawn barebones (StripScene) is the bundle without it.
+TEST(ReplayExporterTest, ASceneBundleDrawnBarebonesIsTheBundleExportedWithoutTheScene) {
+  TestFolder folder;
+  WriteSceneWithStandIns(folder.Path(), R"([{"bodies": "table", "fit": "hide"},
+      {"bodies": "bucket.", "fit": "rim", "model": "render/bench.glb", "modelLo": [-0.1, -0.1, 0], "modelHi": [0.1, 0.1, 0.2]}])");
+  fs::path const table = folder.Path() / kSceneTable;
+  std::ifstream in(table);
+  std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  in.close();
+  std::string const entry = R"("scene": "room", "floorBelowGround": 0.000000)";
+  text.replace(text.find(entry), entry.size(), entry + R"(, "floorZ": -0.5, "roomOrigin": [2, 3],
+      "props": [{"name": "bench", "model": "render/bench.glb", "translation": [0.5, 0, -0.5], "rotation": [0, 0, 0, 1]}])");
+  std::ofstream(table) << text;
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  scene.push_back(
+      Entity("world/table", {At(0.5f, 0, 0.4f)}, Box({-0.3f, -0.2f, -0.02f}, {0.3f, 0.2f, 0.02f})));
+  scene.push_back(Entity(
+      "world/bucket.floor",
+      {At(1, 0, 0), At(1.5f, 0, 0)},
+      Box({-0.2f, -0.2f, 0}, {0.2f, 0.2f, 0.01f})));
+  fs::path const rrd = Record(folder.Path(), scene, {0.0, 0.0, -9.81}, {{"lab", kSceneLab}});
+  ExportOptions withScene = Options(folder.Path(), {rrd});
+  ExportOptions withoutScene = withScene;
+  withoutScene.scene = "none";
+  withoutScene.out = (folder.Path() / "bare").string();
+  Bundle room;
+  Bundle bare;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(withScene, room, error)) << error;
+  ASSERT_TRUE(ExportAndRead(withoutScene, bare, error)) << error;
+
+  bool const stripped = StripScene(room);
+
+  EXPECT_TRUE(stripped);
+  ASSERT_EQ(room.bodies.size(), bare.bodies.size());
+  for (size_t i = 0; i < bare.bodies.size(); ++i) {
+    EXPECT_EQ(room.bodies[i].id, bare.bodies[i].id);
+    EXPECT_EQ(room.bodies[i].visual.tier, bare.bodies[i].visual.tier) << bare.bodies[i].id;
+    EXPECT_EQ(room.bodies[i].visual.asset, bare.bodies[i].visual.asset) << bare.bodies[i].id;
+  }
+  EXPECT_DOUBLE_EQ(room.stage.groundHeight, bare.stage.groundHeight);
+  EXPECT_EQ(room.stage.pedestals.size(), bare.stage.pedestals.size());
+  EXPECT_EQ(room.stage.renderScene, "");
+}
+
 TEST(ReplayExporterTest, AStandInGroupWhosePartTurnsOnItsCarrierGetsNoStandIn) {
   TestFolder folder;
   WriteSceneWithStandIns(
