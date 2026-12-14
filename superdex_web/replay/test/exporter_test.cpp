@@ -529,6 +529,29 @@ TEST(ReplayExporterTest, AStaticTableWhoseLegsGoThroughTheFloorStillLetsItBeTheG
   EXPECT_NEAR(bundle.stage.hi[0], 1.35, 1e-5);
 }
 
+TEST(ReplayExporterTest, AnObstacleTheLabParksFarBelowPlacesNoGroundAndIsNotFramed) {
+  TestFolder folder;
+  // An arm on a small table whose feet are at -0.5 m; an unused obstacle parked at -5 m.
+  std::vector<FakeEntity> scene = {
+      Entity("world/arm", {At(0, 0, 0)}),
+      Entity(
+          "world/arm/links/base",
+          {At(0, 0, 0), At(0, 0, 0.1f)},
+          Box({-0.1f, -0.1f, 0}, {0.1f, 0.1f, 0.5f})),
+      Entity("world/table", {At(0.2f, -0.35f, -0.5f)}, Box({0, 0, 0}, {0.7f, 0.7f, 0.5f})),
+      Entity("world/parked", {At(0, 0, -5)}, Box({-0.1f, -0.1f, -0.1f}, {0.1f, 0.1f, 0.1f}))};
+  scene[0].runtimeName = "arm";
+  scene[1].linkName = "base";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_NEAR(bundle.stage.groundHeight, -0.5, 1e-6);
+  EXPECT_NEAR(bundle.stage.lo[2], -0.5, 1e-5);
+  // It is still drawn where the lab keeps it.
+  EXPECT_NE(Find(bundle, "parked"), nullptr);
+}
+
 TEST(ReplayExporterTest, WithoutAFloorTheGroundGoesUnderTheArticulatedBodiesWhereverTheyGo) {
   TestFolder folder;
   // A palm that dips to -0.3 m; a cube that falls off it to -2 m.

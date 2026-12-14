@@ -657,18 +657,22 @@ std::vector<int> SpreadSamples(Bundle const& bundle, int perEpisode) {
   return samples;
 }
 
-// Every drawn body's points over @p samples, and every corner of @p corners (per body, in its
-// frame: a surface's bounds over its whole motion).
+// Every drawn body's points over @p samples but the parked ones (see ParkedBodies), and every
+// corner of @p corners (per body, in its frame: a surface's bounds over its whole motion).
 std::vector<mochi::Real3> FramedPoints(
     Bundle const& bundle,
     std::vector<std::vector<float>> const& meshes,
     std::vector<std::vector<mochi::Real3>> const& corners,
-    std::vector<int> const& samples) {
+    std::vector<int> const& samples,
+    std::vector<bool> const& parked) {
   std::vector<mochi::Real3> points;
   std::vector<mochi::TransformRT> poses;
   for (int const sample : samples) {
-    for (Placed const& p : PlaceBodies(bundle, meshes, sample)) {
-      points.insert(points.end(), p.points.begin(), p.points.end());
+    std::vector<Placed> const placed = PlaceBodies(bundle, meshes, sample);
+    for (size_t b = 0; b < placed.size(); ++b) {
+      if (!parked[b]) {
+        points.insert(points.end(), placed[b].points.begin(), placed[b].points.end());
+      }
     }
     Cursor cursor;
     cursor.sampleA = cursor.sampleB = sample;
@@ -682,7 +686,7 @@ std::vector<mochi::Real3> FramedPoints(
     // humanoid whose feet alone collide, is framed by its origin.
     for (size_t b = 0; b < meshes.size(); ++b) {
       Body const& body = bundle.bodies[b];
-      if (body.layer.empty() && meshes[b].empty() &&
+      if (body.layer.empty() && meshes[b].empty() && !parked[b] &&
           (body.visual.tier == Tier::Model || body.visual.tier == Tier::Skin)) {
         points.push_back(poses[b].GetTranslation());
       }
@@ -1248,11 +1252,50 @@ void AddScene(
            : std::string{}));
 }
 
+// A static body this far below every articulated body and every moving body is parked [m].
+constexpr double kParkedBelow = 2.0;
+
+// Per body: whether the lab parks it out of the way, such as an unused obstacle it keeps at -5 m: a
+// static body, not a robot's, whose top stays more than kParkedBelow under the lowest point of the
+// articulated bodies wherever they go and of every moving body as the playlist starts. A parked
+// body places no ground and is not framed.
+std::vector<bool> ParkedBodies(
+    Bundle const& bundle,
+    std::vector<std::vector<float>> const& meshes) {
+  std::set<std::string> const articulated = ArticulatedActors(bundle);
+  int const numSamples = static_cast<int>(bundle.times.size());
+  std::optional<double> lowest;
+  for (int s = 0; s < numSamples; s += std::max(1, numSamples / kGroundSamples)) {
+    std::vector<Placed> const placed = PlaceBodies(bundle, meshes, s);
+    for (size_t b = 0; b < placed.size(); ++b) {
+      bool const counts = articulated.contains(SplitId(bundle.bodies[b].id).first) ||
+          (s == 0 && !bundle.bodies[b].isStatic);
+      if (!placed[b].points.empty() && counts) {
+        lowest = std::min(lowest.value_or(placed[b].lo[2]), double{placed[b].lo[2]});
+      }
+    }
+  }
+  std::vector<bool> parked(bundle.bodies.size(), false);
+  if (!lowest.has_value()) {
+    return parked;
+  }
+  std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0);
+  for (size_t b = 0; b < start.size(); ++b) {
+    Body const& body = bundle.bodies[b];
+    parked[b] = body.isStatic && !articulated.contains(SplitId(body.id).first) &&
+        !start[b].points.empty() && start[b].hi[2] < *lowest - kParkedBelow;
+  }
+  return parked;
+}
+
 // The stage's ground: the top of a floor (a static body at least 1 m wide whose top everything
 // else drawn is above as the playlist starts, or rises through), which is then not drawn. Else
 // under the articulated bodies wherever they go and under everything else as it starts (an object
 // that falls off a floating hand may go through it), at 0 or lower.
-double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
+double PlaceGround(
+    Bundle& bundle,
+    std::vector<std::vector<float>>& meshes,
+    std::vector<bool> const& parked) {
   constexpr double kMinFloor = 1.0; // [m]
   std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0);
   int floor = -1;
@@ -1260,14 +1303,14 @@ double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
     Placed const& p = start[f];
     // A soft body (a mat) deforms though its root stays put: it is no floor.
     bool isFloor = bundle.bodies[f].isStatic && bundle.bodies[f].visual.tier != Tier::Surface &&
-        !p.points.empty() && p.hi[0] - p.lo[0] >= kMinFloor && p.hi[1] - p.lo[1] >= kMinFloor &&
-        (floor < 0 || p.hi[2] < start[floor].hi[2]);
+        !parked[f] && !p.points.empty() && p.hi[0] - p.lo[0] >= kMinFloor &&
+        p.hi[1] - p.lo[1] >= kMinFloor && (floor < 0 || p.hi[2] < start[floor].hi[2]);
     for (size_t b = 0; isFloor && b < start.size(); ++b) {
       // A static body that rises through the floor, such as a table whose legs a lab sinks into
       // it, stands on it too.
       bool const risesThrough = bundle.bodies[b].isStatic && start[b].hi[2] > p.hi[2] + kGap;
-      isFloor =
-          b == f || start[b].points.empty() || start[b].lo[2] >= p.hi[2] - kGap || risesThrough;
+      isFloor = b == f || start[b].points.empty() || parked[b] ||
+          start[b].lo[2] >= p.hi[2] - kGap || risesThrough;
     }
     floor = isFloor ? static_cast<int>(f) : floor;
   }
@@ -1284,7 +1327,7 @@ double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
   for (int s = 0; s < numSamples; s += std::max(1, numSamples / kGroundSamples)) {
     std::vector<Placed> const placed = PlaceBodies(bundle, meshes, s);
     for (size_t b = 0; b < placed.size(); ++b) {
-      if (!placed[b].points.empty() &&
+      if (!placed[b].points.empty() && !parked[b] &&
           (s == 0 || articulated.contains(SplitId(bundle.bodies[b].id).first))) {
         ground = std::min(ground, static_cast<double>(placed[b].lo[2]));
       }
@@ -1769,11 +1812,12 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
   // The stage: the ground, pedestals, and every drawn body over the playlist, a surface's whole
   // motion included, which framing shots frame and the ground grid covers. A surface's first row
   // places the ground.
-  bundle.stage.groundHeight = PlaceGround(bundle, meshes);
+  std::vector<bool> const parked = ParkedBodies(bundle, meshes);
+  bundle.stage.groundHeight = PlaceGround(bundle, meshes, parked);
   bundle.stage.pedestals = MakePedestals(bundle, meshes, bundle.stage.groundHeight);
   constexpr int kFramedSamples = 60; // per episode
   std::vector<mochi::Real3> const framed =
-      FramedPoints(bundle, meshes, corners, SpreadSamples(bundle, kFramedSamples));
+      FramedPoints(bundle, meshes, corners, SpreadSamples(bundle, kFramedSamples), parked);
   if (!framed.empty()) {
     GetBounds(framed, bundle.stage.lo, bundle.stage.hi);
   }
