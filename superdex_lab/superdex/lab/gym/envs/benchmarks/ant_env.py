@@ -78,8 +78,10 @@ class AntEnvCfg(MochiEnvCfg):
     """If True, the ground plane has low friction."""
     use_high_friction: bool = False
     """If True, the ground plane has high friction."""
-    init_dist_from_ground: float = 0.55
-    """Initial distance from the ground."""
+    init_dist_from_ground: float = 0.75
+    """Initial torso height above the ground [m]. It leaves room for the reset noise,
+    which also moves the height and the ankle joints, so the feet start clear of the
+    ground."""
     init_ankle_angle: float = np.radians(57.30)
     """Initial angle of the ankle joints."""
 
@@ -128,7 +130,10 @@ class AntEnv(MochiEnv):
     ## Starting State
 
     The scene is restored to its captured initial state, then uniform reset noise scaled
-    by `reset_noise_scale` (default `0.1`) is added to the pose and velocity.
+    by `reset_noise_scale` (default `0.1`) is added to the pose and velocity. The torso
+    starts `init_dist_from_ground` (default `0.75`) m above the ground, high enough
+    that the noise cannot push the feet into the ground, and the ant then drops onto
+    its legs.
 
     ## Episode End
 
