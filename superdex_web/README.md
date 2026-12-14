@@ -43,7 +43,8 @@ its scenes' settings
   - `viewer.*`: the runtime. It creates the WebGL2 context on its module's canvas, steps a
     `ViewerScene` in animation frames, orbits the camera, forwards pointer drags to the scene, and
     takes JSON commands from its host (see `viewer.h`). It runs in a worker on an `OffscreenCanvas`,
-    or on a page's thread.
+    or on a page's thread. A tuner file, prefab or lab simulates in a second instance, in a worker
+    of its own, which streams its frames to the instance that draws (see `viewer_main.cpp`).
   - `tuner_view.cpp`: a tuner file's, prefab's or lab's rendering, from its description and
     frames, interaction and commands;
     `viewer_main.cpp` makes the scene a `load` command names: a built-in scene, a file, or a JSON

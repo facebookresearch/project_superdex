@@ -27,7 +27,8 @@
 // bundle: the index.json next to this script, which pack_embeds.py writes, or the bundle a page
 // carries inline (window.SUPERDEX_BUNDLE). Each running scene has its own runtime instance, in a
 // worker drawing to an OffscreenCanvas, or on the page's thread where workers cannot draw with
-// WebGL.
+// WebGL. A tuner file, prefab or lab simulates in a second instance, in a worker of its own, which
+// streams its frames to the one that draws, so that a lab's decision never holds up a frame.
 
 (function () {
   'use strict';
@@ -224,11 +225,59 @@
   function hostMain(scope, loadGlue) {
     let M = null;
     const post = message => scope.postMessage(message);
+    // A scene simulated in one instance and drawn in another (see viewer_main.cpp): whether this one
+    // simulates, the port between the two, and the load whose frames and inputs it carries.
+    let simulates = false;
+    let stream = null;
+    let generation = 0;
+    // The instance that simulates: the time the view wants frames until, whether it simulates
+    // toward it, and the description and first frames of the scene it loads.
+    const SIMULATE_BUDGET = 8; // [ms] of simulation between the view's messages
+    let until = 0;
+    let simulating = false;
+    let loaded = null;
+    // A yield to the view's messages that, unlike setTimeout, waits for nothing else.
+    const tick = new MessageChannel();
+    tick.port1.onmessage = () => {
+      const time = M ? M._superdex_sim_advance(until, SIMULATE_BUDGET) : until;
+      simulating = time + 1e-9 < until;
+      if (simulating) {
+        tick.port2.postMessage(0);
+      }
+    };
+    // The instance that draws takes frames; the one that simulates, inputs and requests for frames.
+    const onFrames = event => {
+      const data = event.data;
+      if (M && data.generation === generation) {
+        M.streamBytes = data.frames;
+        M._superdex_stream_frames();
+      }
+    };
+    const onRequest = event => {
+      const data = event.data;
+      if (!M || data.generation !== generation) {
+        return;
+      }
+      if (data.input) {
+        M.streamBytes = data.input;
+        M._superdex_sim_input();
+      }
+      if (data.until !== undefined) {
+        until = data.until;
+        if (!simulating) {
+          simulating = true;
+          tick.port2.postMessage(0);
+        }
+      }
+    };
 
     async function init(message) {
       loadGlue(message.glueURL);
       const lines = [];
-      message.canvas.addEventListener('webglcontextlost', () => post({type: 'contextlost'}));
+      simulates = !!message.simulation;
+      if (message.canvas) {
+        message.canvas.addEventListener('webglcontextlost', () => post({type: 'contextlost'}));
+      }
       const log = error => text => {
         lines.push(text);
         post({type: 'log', text, error});
@@ -238,12 +287,17 @@
       const failed = new Promise((resolve, reject) => (instantiateFailed = reject));
       const module = createSuperDexViewer({
         canvas: message.canvas,
+        simulationOnly: !!message.simulation,
         running: false,
         print: log(false),
         printErr: log(true),
         onEvent: json => post({type: 'event', event: JSON.parse(json)}),
         onStatus: json => post({type: 'status', status: JSON.parse(json)}),
         onFrame: simTime => post({type: 'frame', simTime}),
+        onDescription: (description, frames) => (loaded = {description, frames}),
+        onFrames: bytes => stream && stream.postMessage({generation, frames: bytes}, [bytes.buffer]),
+        onStreamUntil: time => stream && stream.postMessage({generation, until: time}),
+        onStreamInput: bytes => stream && stream.postMessage({generation, input: bytes}, [bytes.buffer]),
         onAbort: what => post({type: 'error', message: 'the runtime stopped: ' + what}),
         instantiateWasm(imports, done) {
           WebAssembly.instantiate(message.module, imports).then(
@@ -280,6 +334,36 @@
       wheel: message => M._superdex_wheel(message.deltaY),
       resize: message =>
         M._superdex_resize(message.width, message.height, message.cssWidth, message.cssHeight),
+      stream: message => {
+        stream = message.port;
+        stream.onmessage = simulates ? onRequest : onFrames;
+        return {ok: true};
+      },
+      // A scene that fails to load leaves the one before it simulating.
+      simulate: message => {
+        loaded = null;
+        const result = JSON.parse(
+          M.ccall('superdex_sim_load', 'string', ['string'], [JSON.stringify(message.scene)]),
+        );
+        if (result.ok) {
+          generation = message.generation;
+          until = 0;
+        }
+        return Object.assign({result}, loaded);
+      },
+      // Loads the view of the scene the simulation's worker loaded, its description and first
+      // frames at once: from then on the stream carries that load's frames, and drops the ones
+      // before.
+      streamLoad: message => {
+        generation = message.generation;
+        M.streamBytes = message.description;
+        const result = handlers.command(message);
+        if (result.ok) {
+          M.streamBytes = message.frames;
+          M._superdex_stream_frames();
+        }
+        return result;
+      },
       shutdown: () => {
         if (M) {
           M._superdex_shutdown();
@@ -464,6 +548,14 @@
       this.logs = [];
       this._listeners = {};
       this._runtime = null;
+      // The worker a streamed scene simulates in (see _load), the packs it has, the last load it
+      // simulates, and whether a worker of its own failed to start here. A scene the page steps,
+      // `paused` from the start, simulates where it is drawn: step() steps it at once.
+      this._simulation = null;
+      this._simulationPacks = new Set();
+      this._streamGeneration = 0;
+      this._simulationFailed = false;
+      this._pageSteps = !!this.options.paused;
       this._pending = new Map();
       this._nextId = 1;
       this._sentPacks = new Set();
@@ -714,8 +806,11 @@
           return info;
         }
       }
-      await this._sendPacks(src);
-      const info = await this.command({op: 'load', scene: this._sceneSpec(src)});
+      await this.start();
+      const info = await this._load(src);
+      if (!info.ok) {
+        throw new Error(info.error);
+      }
       this._targets = [];
       await this._applySceneOptions(info);
       this.src = src;
@@ -1350,8 +1445,7 @@
       let result;
       do {
         src = this.src;
-        await this._sendPacks(src, check);
-        result = await this._send({type: 'command', command: {op: 'load', scene: this._sceneSpec(src)}});
+        result = await this._load(src, check);
         check();
         if (!result.ok) {
           throw new Error(result.error);
@@ -1394,6 +1488,7 @@
         port = createPageHost();
       }
       this._runtime = port;
+      this._runtimeCode = runtime;
       this._sentPacks = new Set();
       // A stopped runtime's last messages go nowhere.
       port.onmessage = event => this._runtime === port && this._onMessage(event.data);
@@ -1415,6 +1510,7 @@
         this._runtime.terminate();
         this._runtime = null;
       }
+      this._stopSimulation();
       for (const {reject} of this._pending.values()) {
         reject(new Error('the scene stopped'));
       }
@@ -1490,25 +1586,117 @@
       return !!(scene && scene.lab);
     }
 
-    // `check` throws if the scene stopped while its packs were fetched.
-    async _sendPacks(src, check = () => {}) {
-      const keys = this._bundle.packKeys(src).filter(key => !this._sentPacks.has(key));
-      const packs = await Promise.all(keys.map(key => this._bundle.pack(key)));
+    // Loads `src` into the runtime: its packs first, and for a scene that streams, its simulation in
+    // the simulation's worker, whose description the runtime then draws it with. Resolves with the
+    // runtime's result.
+    async _load(src, check = () => {}) {
+      const spec = this._sceneSpec(src);
+      if (this._streams(src)) {
+        try {
+          await this._startSimulation(check);
+        } catch (error) {
+          check();
+          // Where a second worker cannot run (a Content-Security-Policy, memory), the scene
+          // simulates where it is drawn.
+          console.warn('superdex-scene: simulating where the scene is drawn: ' + error.message);
+          this._stopSimulation();
+          this._simulationFailed = true;
+        }
+      }
+      if (!this._streams(src)) {
+        // A replay or built-in scene needs no simulation's worker: it goes, and its memory with it.
+        this._stopSimulation();
+        await this._sendPacks(src, check);
+        return this._send({type: 'command', command: {op: 'load', scene: spec}});
+      }
+      await Promise.all([this._sendPacks(src, check), this._sendPacks(src, check, this._simulation)]);
+      const generation = ++this._streamGeneration;
+      const simulated = await this._send({type: 'simulate', scene: spec, generation}, [], this._simulation);
       check();
-      if (packs.length > 0) {
-        await this._send({type: 'files', files: packs.flat()});
-        keys.forEach(key => this._sentPacks.add(key));
+      if (!simulated.result.ok) {
+        return simulated.result;
+      }
+      return this._send({
+        type: 'streamLoad',
+        generation,
+        description: simulated.description,
+        frames: simulated.frames,
+        command: {op: 'load', scene: Object.assign({stream: true}, spec)},
+      });
+    }
+
+    // Whether `src` simulates in a worker of its own: a tuner file, prefab or lab, unless the scene
+    // says `sim-worker="off"`, the page steps it, or a worker of its own failed to start.
+    _streams(src) {
+      return this.options.simWorker !== false && !this._pageSteps && !this._simulationFailed &&
+        !this._isBuiltIn(src) && !this._isReplay(src);
+    }
+
+    // The simulation's worker, once a scene streams, with a port to the runtime's.
+    async _startSimulation(check) {
+      if (this._simulation) {
+        return;
+      }
+      const worker = createWorker();
+      this._simulation = worker;
+      this._simulationPacks = new Set();
+      worker.onmessage = event => {
+        if (this._simulation !== worker) {
+          return;
+        }
+        const message = event.data;
+        if (message.type === 'log') {
+          message.text = '[sim] ' + message.text;
+        }
+        this._onMessage(message);
+      };
+      // A worker that fails to start fails the start; once it runs, its failure is the scene's.
+      const failed = new Promise((resolve, reject) => {
+        worker.onerror = event => reject(new Error(event.message || 'the simulation failed'));
+      });
+      await Promise.race([
+        this._send(
+          {type: 'init', simulation: true, module: this._runtimeCode.module, glueURL: this._runtimeCode.glueURL},
+          [],
+          worker,
+        ),
+        failed,
+      ]);
+      check();
+      worker.onerror = event =>
+        this._simulation === worker && this._runtimeFailed(new Error(event.message || 'the simulation failed'));
+      const channel = new MessageChannel();
+      await this._send({type: 'stream', port: channel.port1}, [channel.port1], worker);
+      await this._send({type: 'stream', port: channel.port2}, [channel.port2]);
+    }
+
+    _stopSimulation() {
+      if (this._simulation) {
+        this._simulation.terminate();
+        this._simulation = null;
       }
     }
 
-    _send(message, transfer) {
-      if (!this._runtime) {
+    // `check` throws if the scene stopped while its packs were fetched.
+    async _sendPacks(src, check = () => {}, port = this._runtime) {
+      const sent = port === this._simulation ? this._simulationPacks : this._sentPacks;
+      const keys = this._bundle.packKeys(src).filter(key => !sent.has(key));
+      const packs = await Promise.all(keys.map(key => this._bundle.pack(key)));
+      check();
+      if (packs.length > 0) {
+        await this._send({type: 'files', files: packs.flat()}, [], port);
+        keys.forEach(key => sent.add(key));
+      }
+    }
+
+    _send(message, transfer, port = this._runtime) {
+      if (!port) {
         return Promise.reject(new Error('the scene is not running'));
       }
       const id = this._nextId++;
       return new Promise((resolve, reject) => {
         this._pending.set(id, {resolve, reject});
-        this._runtime.postMessage(Object.assign({id}, message), transfer || []);
+        port.postMessage(Object.assign({id}, message), transfer || []);
       });
     }
 
@@ -1686,7 +1874,8 @@
 
   // ---------------------------------------------------------------------------------------------
   // <superdex-scene src=... [bundle] [rate] [loop] [script=off] [show] [camera='{...}'] [autoplay] [paused]
-  //                 [controls=none|minimal|full] [status] [label] [poster] [start-label] [worker=off]>
+  //                 [controls=none|minimal|full] [status] [label] [poster] [start-label] [worker=off]
+  //                 [sim-worker=off]>
 
   function optionsFromAttributes(node) {
     const has = name => node.hasAttribute(name);
@@ -1702,6 +1891,7 @@
       poster: get('poster') || undefined,
       startLabel: get('start-label') || undefined,
       worker: get('worker') === 'off' ? false : undefined,
+      simWorker: get('sim-worker') === 'off' ? false : undefined,
       scene: get('scene') || undefined,
     };
     if (has('rate')) {

@@ -495,9 +495,12 @@ void Viewer::StepToWallClock(double now, bool stepping) {
   _simBudget += _speed * std::min(now - _lastWallTime, kMaxFrameInterval);
   _lastWallTime = now;
   while (_simBudget >= timeStep) {
+    // As far as the scene moved: one simulated elsewhere waits for its frames, and a loop starts
+    // its time over.
+    double const before = _scene->GetSimulationTime();
     _scene->Step();
     _simBudget -= timeStep;
-    _simTimeSinceStatus += timeStep;
+    _simTimeSinceStatus += std::max(0.0, _scene->GetSimulationTime() - before);
     if (emscripten_get_now() * 1e-3 > now + kPhysicsTimePerFrame) {
       _simBudget = 0.0;
     }

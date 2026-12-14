@@ -1,7 +1,10 @@
 # SuperDex embeds
 
 Live SuperDex scenes in web pages. Mochi steps the physics in WebAssembly and Filament draws it with
-WebGL2, in a worker for each scene so the page stays responsive.
+WebGL2, in a worker for each scene so the page stays responsive. A tuner file, prefab or lab
+simulates in a second worker, ahead of what is drawn, and streams its frames to the one that draws:
+a lab's policy decision, which simulates many physics steps at once, never holds up a frame. A drag
+or a driven load reaches the simulation that far behind: a decision and two physics steps.
 
 ```html
 <script src="https://projectsuperdex.com/embed/v1/superdex-embed.js"></script>
@@ -87,11 +90,12 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 | `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies (a replay starts on its first shot) |
 | `scene` | a lab's render-only room (`../replay/README.md`, "Scenes"): `auto` (the default, also its spec's `"scene"`) draws the room replays of the lab are drawn in, with Studio's room lighting, when the page carries it; `none` draws no room, a barebones render; a scene's name draws that scene if the table stages the lab in it. Nothing simulated changes |
 | `autoplay` | start when visible, without a click |
-| `paused` | load with the physics paused (the page steps it) |
+| `paused` | load with the physics paused (the page steps it); such a scene simulates where it is drawn, so that `step(n)` steps it at once |
 | `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (and the physics rate), or `none` |
 | `status` | show the simulation time and speed |
 | `label`, `poster`, `start-label` | replace the title shown over the scene, its poster image, and the start button's text |
-| `worker` | `off` runs the scene on the page's thread |
+| `worker` | `off` draws the scene on the page's thread |
+| `sim-worker` | `off` simulates the scene where it is drawn, as replays and built-in scenes are. Both workers get the scene's assets. Where a second worker cannot start, the scene simulates where it is drawn |
 
 Size the element with CSS; it is 16:10 and as wide as its container by default, and at most 85% of
 the window's height, so it fits a phone held sideways.
