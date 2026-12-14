@@ -84,6 +84,8 @@ static MOCHI_FORCE_INLINE int BlockCol(IndexGroup group) {
 // column indices of a block row (a sparse matrix row is a block row with kBlockSize = 1). The
 // groups are sorted too, so each search starts where the previous one stopped, and a forward scan
 // finds them all in one pass over the row.
+// TODO: Optimize this search if it becomes a bottleneck: it has substantial room for improvement
+// (e.g. D138161050).
 template <int kBlockSize>
 static MOCHI_FORCE_INLINE void
 FindColGroupOffsets(Span<int const> indices, Span<IndexGroup const> cols, Span<int> offsets) {
