@@ -65,6 +65,10 @@ size_t FrameQueue::GetSize() const {
   return _frames.size();
 }
 
+std::deque<SceneFrame> FrameQueue::Take() {
+  return std::exchange(_frames, {});
+}
+
 SceneSimulation::SceneSimulation(
     std::unique_ptr<TunerScene> scene,
     SimulationOptions options,

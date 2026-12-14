@@ -272,6 +272,9 @@ class TunerView final : public ViewerScene {
     if (!_description.deformables.empty()) {
       status += ", " + std::to_string(_description.deformables.size()) + " deformable";
     }
+    if (std::string const source = _source->GetStatus(); !source.empty()) {
+      status += "   |   " + source;
+    }
     return status;
   }
 

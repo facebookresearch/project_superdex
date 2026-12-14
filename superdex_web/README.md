@@ -38,6 +38,8 @@ its scenes' settings
     description, which does not change once it loads, and the frames it records after its physics
     steps. `SceneSimulation` plays a scene for a view; `SceneSource` is where the view takes them
     from, and where its inputs go.
+  - `scene_stream.*`: descriptions, frames and a view's inputs as bytes, and `StreamSource`, a view's
+    source for a scene simulated in another runtime instance.
   - `viewer.*`: the runtime. It creates the WebGL2 context on its module's canvas, steps a
     `ViewerScene` in animation frames, orbits the camera, forwards pointer drags to the scene, and
     takes JSON commands from its host (see `viewer.h`). It runs in a worker on an `OffscreenCanvas`,

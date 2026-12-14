@@ -872,6 +872,7 @@ SceneDescription TunerScene::Describe() const {
   description.goalBody = _goalBody;
   description.followBody = _followBody;
   description.timeStep = _timeStep;
+  description.stepAhead = _stepAhead;
   description.timeStepChanges = !_attached;
   description.duration = GetDuration();
   description.hasHands = HasHands();
@@ -962,6 +963,10 @@ std::vector<TunerRoomModel> const& TunerScene::GetRoom() const {
 
 void TunerScene::SetFollowBody(int body) {
   _followBody = body;
+}
+
+void TunerScene::SetStepAhead(double time) {
+  _stepAhead = time;
 }
 
 int TunerScene::GetFollowBody() const {

@@ -23,6 +23,7 @@ add_library(superdex_web_scenes STATIC
     src/hand_motion.cpp
     src/proxy_hands.cpp
     src/scene_simulation.cpp
+    src/scene_stream.cpp
     src/tuner_scene.cpp
 )
 target_include_directories(superdex_web_scenes PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")

@@ -163,6 +163,9 @@ struct SceneDescription {
   int goalBody = -1;
   int followBody = -1;
   double timeStep = 0.0; // [s]
+  /* @brief How far a step can simulate ahead of the scene's time, such as a lab's decision (see
+   * @ref TunerScene::SetStepAhead), or 0 for a scene that steps a time step at a time [s]. */
+  double stepAhead = 0.0;
   /* @brief False for an attached scene, which steps at its owner's rate (see @ref
    * TunerScene::Attach). */
   bool timeStepChanges = true;
@@ -308,6 +311,10 @@ class TunerScene {
   [[nodiscard]] int GetGoalBody() const;
   /* @brief The body the camera follows across the ground, such as a walking robot's root, or -1. */
   void SetFollowBody(int body);
+  /* @brief How far ahead of its simulation time a step can simulate, such as an attached lab's,
+   * which takes a decision at a time [s]: a view simulated elsewhere asks for frames that far
+   * ahead (see StreamSource). */
+  void SetStepAhead(double time);
   [[nodiscard]] int GetFollowBody() const;
   /* @brief A render-only room to draw around the scene, such as the one replays of its lab are
    * drawn in, and the bodies it hides (by index); nothing simulated changes. */
@@ -428,6 +435,7 @@ class TunerScene {
   std::function<bool(mochi::TransformRT&)> _goal;
   int _goalBody = -1;
   int _followBody = -1;
+  double _stepAhead = 0.0;
   mochi::Context* _context = nullptr;
   mochi::Scene* _scene = nullptr;
   // A bot scene's robots and controllers, or null.

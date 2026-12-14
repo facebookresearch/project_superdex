@@ -299,6 +299,7 @@ std::unique_ptr<TunerScene> LoadLabScene(
   }
   std::unique_ptr<TunerScene> scene = TunerScene::Attach(
       session->env->Bots(), kTimeStep, [session](TunerScene& scene) { session->Advance(scene); });
+  scene->SetStepAhead(session->env->Spec().controlDt);
   SetGoal(session, config.commands, *scene);
   SetRoom(lab, room, *session->env, *scene);
   // The camera follows the robot's root, which moves only when the robot walks.

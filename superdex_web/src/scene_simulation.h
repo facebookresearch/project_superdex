@@ -44,6 +44,8 @@ class FrameQueue {
   void ForgetBefore(double time);
   [[nodiscard]] SceneFrame const* GetNewest() const;
   [[nodiscard]] size_t GetSize() const;
+  /* @brief The frames, oldest first, which the queue no longer holds. */
+  [[nodiscard]] std::deque<SceneFrame> Take();
 
  private:
   std::deque<SceneFrame> _frames;
@@ -150,6 +152,10 @@ class SceneSource {
   /* @brief The frame nearest @p time (see @ref FrameQueue::Find), or null. */
   [[nodiscard]] virtual SceneFrame const* FindFrame(double time) const = 0;
   virtual void Send(SceneInput const& input) = 0;
+  /* @brief The source's part of the view's status, or empty. */
+  [[nodiscard]] virtual std::string GetStatus() const {
+    return {};
+  }
 };
 
 /* @brief A view's scene simulated beside it: each step steps the simulation. */
