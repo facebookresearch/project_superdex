@@ -18,6 +18,7 @@ import json
 import math
 import os
 import pickle
+import socket
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -25,18 +26,26 @@ from typing import Any, cast
 from unittest import mock
 
 import numpy as np
+import superdex.lab as sdl
 import torch
+import torch.distributed as dist
 from superdex.learning import trainer
+from superdex.learning.common import run as run_module
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import (
     _episode_offset_from_words,
     _episode_offset_words,
+    CollectiveCheckpointing,
     EnvSpec,
+    parameters_sha256,
     Policy,
+    RunConfig,
     Runner,
+    write_zero_policy,
 )
 from superdex.learning.lab_files import copy_lab, find_up, read_lab, write_run_lab
 from superdex.learning.ppo.ppo import default_config, Ppo
+from torch.distributed.tensor import DTensor, init_device_mesh, Replicate, Shard
 
 LAB = "tasks/wuji_reorient/wuji_reorient.superdex_lab"
 """The public lab the tests run, the Wuji hand turning a cube to goal orientations (a public bot,
@@ -466,3 +475,257 @@ class SetPolicyTest(unittest.TestCase):
         batched = object()
         Runner._set_policy(cast(Runner, batched_runner), Policy("", batched=batched), 0)
         self.assertIs(batched_runner.collector.batched, batched)
+
+
+class StubAlgorithm:
+    """Minimal algorithm that records each ``state_dict()`` call's iteration."""
+
+    def __init__(self, spec: EnvSpec) -> None:
+        self.spec = spec
+        self.iteration = -1
+        self.state_dict_calls: list[int] = []
+
+    def begin_iteration(self, iteration: int) -> None:
+        self.iteration = iteration
+
+    def policy(self, path: str, explore: bool) -> Policy:
+        return Policy(write_zero_policy(path, self.spec))
+
+    def learn(self, w: Window) -> dict[str, float]:
+        return {}
+
+    def state_dict(self) -> dict[str, Any]:
+        self.state_dict_calls.append(self.iteration)
+        return {"step": self.iteration}
+
+    def load_state_dict(self, state: dict[str, Any]) -> None:
+        pass
+
+
+class CollectiveStubAlgorithm(StubAlgorithm):
+    """Stub algorithm implementing ``CollectiveCheckpointing``."""
+
+    def __init__(self, spec: EnvSpec, collective: bool) -> None:
+        super().__init__(spec)
+        self._collective = collective
+
+    def uses_collective_checkpoint(self) -> bool:
+        return self._collective
+
+
+class StopOnIteration:
+    """Stop flag that fires once the algorithm reaches `target`."""
+
+    def __init__(self, alg: StubAlgorithm, target: int) -> None:
+        self._alg = alg
+        self._target = target
+
+    @property
+    def requested(self) -> bool:
+        return self._alg.iteration >= self._target
+
+
+class CollectiveCheckpointingTest(unittest.TestCase):
+    def _run_rank(
+        self,
+        make_alg: Any,
+        *,
+        rank: int,
+        world_size: int,
+        iterations: range,
+        save_interval: int,
+        stop_on: int | None = None,
+        peer_stop_on: int | None = None,
+    ) -> tuple[bool, list[int], list[str], dict[str, int]]:
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            alg = make_alg(EnvSpec.of(collector))
+
+            def fake_gather(values: list[float], ws: int) -> list[list[float]]:
+                rows = [list(values) for _ in range(ws)]
+                if (
+                    peer_stop_on is not None
+                    and len(values) > 5
+                    and alg.iteration >= peer_stop_on
+                ):
+                    rows[1 - rank][5] = 1.0
+                return rows
+
+            stop = StopOnIteration(alg, stop_on) if stop_on is not None else None
+            with (
+                mock.patch.object(run_module, "gather", side_effect=fake_gather),
+                mock.patch.object(dist, "barrier"),
+                mock.patch.object(dist, "all_reduce"),
+            ):
+                runner = Runner(
+                    "wuji_reorient",
+                    RunConfig(),
+                    collector,
+                    alg,
+                    num_envs=2,
+                    steps_per_env=2,
+                    out_dir=d,
+                    rank=rank,
+                    world_size=world_size,
+                )
+                early = runner.run(iterations, save_interval=save_interval, stop=stop)
+            model_files = sorted(f for f in os.listdir(d) if f.startswith("model_"))
+            saved_steps = {
+                f: int(torch.load(os.path.join(d, f), weights_only=True)["step"])
+                for f in model_files
+                if f.endswith(".pt")
+            }
+            return early, list(alg.state_dict_calls), model_files, saved_steps
+
+    def test_collective_algorithm_gathers_on_all_ranks_and_writes_on_rank_0_only(
+        self,
+    ) -> None:
+        early0, calls0, files0, saved0 = self._run_rank(
+            lambda spec: CollectiveStubAlgorithm(spec, collective=True),
+            rank=0,
+            world_size=2,
+            iterations=range(5),
+            save_interval=2,
+        )
+        early1, calls1, files1, saved1 = self._run_rank(
+            lambda spec: CollectiveStubAlgorithm(spec, collective=True),
+            rank=1,
+            world_size=2,
+            iterations=range(5),
+            save_interval=2,
+        )
+        self.assertFalse(early0)
+        self.assertFalse(early1)
+        self.assertEqual(calls0, [0, 2, 4])
+        self.assertEqual(calls1, [0, 2, 4])
+        self.assertEqual(saved0, {"model_0.pt": 0, "model_2.pt": 2, "model_4.pt": 4})
+        self.assertEqual(files1, [])
+        self.assertEqual(saved1, {})
+        self.assertNotIn("model_1.pt", files0)
+        self.assertNotIn("model_3.pt", files0)
+
+    def test_non_collective_and_opt_out_algorithms_skip_state_dict_on_non_rank_0(
+        self,
+    ) -> None:
+        spec = EnvSpec([("x", 3)], [("a", 2)], [])
+        self.assertNotIsInstance(StubAlgorithm(spec), CollectiveCheckpointing)
+        self.assertIsInstance(
+            CollectiveStubAlgorithm(spec, collective=False), CollectiveCheckpointing
+        )
+        for make_alg in (
+            StubAlgorithm,
+            lambda s: CollectiveStubAlgorithm(s, collective=False),
+        ):
+            _, calls0, _, saved0 = self._run_rank(
+                make_alg,
+                rank=0,
+                world_size=2,
+                iterations=range(5),
+                save_interval=2,
+            )
+            _, calls1, files1, _ = self._run_rank(
+                make_alg,
+                rank=1,
+                world_size=2,
+                iterations=range(5),
+                save_interval=2,
+            )
+            self.assertEqual(calls0, [0, 2, 4])
+            self.assertEqual(
+                saved0, {"model_0.pt": 0, "model_2.pt": 2, "model_4.pt": 4}
+            )
+            self.assertEqual(calls1, [])
+            self.assertEqual(files1, [])
+
+    def test_collective_checkpoint_matches_cadence_on_early_stop(self) -> None:
+        early0, calls0, _, saved0 = self._run_rank(
+            lambda spec: CollectiveStubAlgorithm(spec, collective=True),
+            rank=0,
+            world_size=2,
+            iterations=range(5),
+            save_interval=10,
+            peer_stop_on=1,
+        )
+        early1, calls1, files1, _ = self._run_rank(
+            lambda spec: CollectiveStubAlgorithm(spec, collective=True),
+            rank=1,
+            world_size=2,
+            iterations=range(5),
+            save_interval=10,
+            stop_on=1,
+        )
+        self.assertTrue(early0)
+        self.assertTrue(early1)
+        self.assertEqual(calls0, [0, 1])
+        self.assertEqual(calls1, [0, 1])
+        self.assertEqual(saved0, {"model_0.pt": 0, "model_1.pt": 1})
+        self.assertEqual(files1, [])
+
+
+class ParametersSha256Test(unittest.TestCase):
+    def test_regular_tensors_and_optional_dtensor_fallback(self) -> None:
+        torch.manual_seed(0)
+        model = torch.nn.Linear(4, 2)
+        other = torch.nn.Linear(4, 2)
+        other.load_state_dict(model.state_dict())
+        digest = parameters_sha256((model,))
+        self.assertEqual(len(digest), 64)
+        self.assertEqual(digest, parameters_sha256((other,)))
+        with mock.patch.object(run_module, "_DTensor", None):
+            self.assertEqual(digest, parameters_sha256((model,)))
+        with torch.no_grad():
+            other.weight[0, 0] += 1.0
+        self.assertNotEqual(digest, parameters_sha256((other,)))
+
+    def test_dtensor_parameters_and_buffers_hash_local_shards(self) -> None:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        sock.close()
+        dist.init_process_group(
+            backend="gloo",
+            init_method=f"tcp://127.0.0.1:{port}",
+            rank=0,
+            world_size=1,
+        )
+        try:
+            mesh = init_device_mesh("cpu", (1,))
+            torch.manual_seed(0)
+            local_weight = torch.randn(4, 2)
+            local_scale = torch.randn(2)
+
+            plain = torch.nn.Module()
+            plain.weight = torch.nn.Parameter(local_weight.clone())
+            plain.register_buffer("scale", local_scale.clone())
+
+            sharded = torch.nn.Module()
+            sharded.weight = torch.nn.Parameter(
+                DTensor.from_local(local_weight.clone(), mesh, [Shard(0)])
+            )
+            sharded.register_buffer(
+                "scale", DTensor.from_local(local_scale.clone(), mesh, [Replicate()])
+            )
+            self.assertIsInstance(sharded.state_dict()["weight"], DTensor)
+            self.assertIsInstance(sharded.state_dict()["scale"], DTensor)
+
+            digest = parameters_sha256((sharded,))
+            self.assertEqual(len(digest), 64)
+            self.assertEqual(digest, parameters_sha256((plain,)))
+
+            with torch.no_grad():
+                sharded.weight.to_local()[0, 0] += 1.0
+            self.assertNotEqual(digest, parameters_sha256((sharded,)))
+
+            other_shard = torch.nn.Module()
+            other_shard.weight = torch.nn.Parameter(
+                DTensor.from_local(local_weight.clone() + 2.0, mesh, [Shard(0)])
+            )
+            other_shard.register_buffer(
+                "scale", DTensor.from_local(local_scale.clone(), mesh, [Replicate()])
+            )
+            self.assertIsInstance(other_shard.state_dict()["weight"], DTensor)
+            self.assertNotEqual(digest, parameters_sha256((other_shard,)))
+        finally:
+            dist.destroy_process_group()

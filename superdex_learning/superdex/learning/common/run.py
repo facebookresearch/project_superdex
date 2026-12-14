@@ -87,6 +87,12 @@ from superdex.learning.lab_files import find_up
 if sys.platform != "win32":
     import resource
 
+_DTensor: type[Any] | None
+try:
+    from torch.distributed.tensor import DTensor as _DTensor
+except ImportError:
+    _DTensor = None
+
 logger: logging.Logger = logging.getLogger(__name__)
 
 EPISODE_STRIDE: int = 1 << 40
@@ -308,6 +314,15 @@ class KeepsReplay(Protocol):
 
     def save_replay(self, path: str, iteration: int) -> None: ...
     def load_replay(self, path: str, iteration: int) -> bool: ...
+
+
+@runtime_checkable
+class CollectiveCheckpointing(Protocol):
+    """An algorithm whose ``state_dict()`` runs collectives across all ranks."""
+
+    def uses_collective_checkpoint(self) -> bool:
+        """Whether ``state_dict()`` requires every rank to participate."""
+        ...
 
 
 def input_features(
@@ -1037,8 +1052,42 @@ class Runner:
             raise RuntimeError(f"evaluation {event['status']}: {event['failure']}")
         return success_rate(pieces)
 
+    def _uses_collective_checkpoint(self) -> bool:
+        return (
+            self.world_size > 1
+            and isinstance(self.algorithm, CollectiveCheckpointing)
+            and self.algorithm.uses_collective_checkpoint()
+        )
+
+    def _checkpoint(
+        self,
+        it: int,
+        ranks: list[list[float]],
+        log: RunLog | None,
+        watchdog: HangWatchdog,
+    ) -> None:
+        collective = self._uses_collective_checkpoint()
+        if log is None and not collective:
+            return
+        watchdog.beat(f"iteration {it}'s checkpoint")
+        with self.timings.phase("checkpoint"):
+            algorithm_state = self.algorithm.state_dict() if collective else None
+            if log is not None:
+                offset = max(_episode_offset_from_words(*r[-2:]) for r in ranks)
+                self.save(
+                    os.path.join(self.out, f"model_{it}.pt"),
+                    it,
+                    offset,
+                    algorithm_state=algorithm_state,
+                )
+
     def save(
-        self, path: str, iteration: int, episode_offset: int | None = None
+        self,
+        path: str,
+        iteration: int,
+        episode_offset: int | None = None,
+        *,
+        algorithm_state: Mapping[str, Any] | None = None,
     ) -> None:
         """A checkpoint: the algorithm's state (RSL-RL's layout for PPO) with ``iter`` and
         ``infos``, whose env state carries the common step counter and the curriculum as
@@ -1046,7 +1095,9 @@ class Runner:
         (`episode_offset`: global high-water in stable mode) and the recipe's state. Beside it go its env state
         as JSON (``.json``), the deterministic policy (``.superdex_policy``) and, for an algorithm
         that keeps its replay apart, the replay (``checkpoints.REPLAY``). Each file is replaced
-        atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint."""
+        atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint. Pass a
+        pre-gathered `algorithm_state` when ``algorithm.state_dict()`` was already collected
+        collectively across ranks."""
         env_state = self._curriculum_tracker.state_dict()
         offset = self.allocated_episodes if episode_offset is None else episode_offset
         infos = {
@@ -1071,7 +1122,10 @@ class Runner:
                 {"iteration": iteration, "env_state": env_state}, f, sort_keys=True
             )
         os.replace(f"{stem}.json.tmp", f"{stem}.json")
-        state = {**self.algorithm.state_dict(), "iter": iteration, "infos": infos}
+        alg_state = (
+            self.algorithm.state_dict() if algorithm_state is None else algorithm_state
+        )
+        state = {**alg_state, "iter": iteration, "infos": infos}
         torch.save(state, f"{path}.tmp")
         os.replace(f"{path}.tmp", path)
 
@@ -1274,15 +1328,8 @@ class Runner:
                                 row["collect_s"],
                                 row["straggler_x"],
                             )
-                        if it % save_interval == 0 or it == iterations[-1] or stopped:
-                            watchdog.beat(f"iteration {it}'s checkpoint")
-                            offset = max(
-                                _episode_offset_from_words(*r[-2:]) for r in ranks
-                            )
-                            with timings.phase("checkpoint"):
-                                self.save(
-                                    os.path.join(self.out, f"model_{it}.pt"), it, offset
-                                )
+                    if it % save_interval == 0 or it == iterations[-1] or stopped:
+                        self._checkpoint(it, ranks, log, watchdog)
                     if stopped:
                         self.preempted = True
                         early = it != iterations[-1]
@@ -1321,11 +1368,18 @@ class Runner:
 
 
 def parameters_sha256(models: tuple[torch.nn.Module, ...]) -> str:
-    """The SHA-256 of the models' parameters and buffers, in order: equal on every rank when
-    the ranks hold the same policy."""
+    """The SHA-256 of each model's local parameters and buffers, in ``state_dict()`` order.
+
+    For replicated regular tensors (DDP) or ``Replicate`` ``DTensor``s, every rank produces the
+    same digest when ranks hold the same policy. For sharded ``DTensor`` entries (e.g. FSDP2
+    ``Shard`` placements), this hashes each rank's local shard via ``DTensor.to_local()`` without
+    a cross-rank collective gather, so digests are per-rank local shard hashes and are expected to
+    differ across ranks holding distinct shards."""
     digest = hashlib.sha256()
     for model in models:
         for tensor in model.state_dict().values():
+            if _DTensor is not None and isinstance(tensor, _DTensor):
+                tensor = tensor.to_local()
             digest.update(tensor.detach().cpu().contiguous().numpy().tobytes())
     return digest.hexdigest()
 
