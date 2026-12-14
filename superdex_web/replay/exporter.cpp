@@ -35,6 +35,7 @@
 #include <limits>
 #include <map>
 #include <numbers>
+#include <numeric>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -55,6 +56,9 @@ struct ShotSpec {
   double elevationDeg = 25.0;
   double margin = 1.15;
   double fovDeg = 55.0;
+  // The least width the shot shows at what it frames [m], so that a small subject such as a hand
+  // is seen with the table and room around it.
+  double minWidth = 1.0;
   std::optional<Follow> follow;
 
   MOCHI_STRUCT_BEGIN(superdex::replay::ShotSpec)
@@ -63,6 +67,7 @@ struct ShotSpec {
   MOCHI_FIELD(elevationDeg)
   MOCHI_FIELD(margin)
   MOCHI_FIELD(fovDeg)
+  MOCHI_FIELD(minWidth)
   MOCHI_FIELD(follow)
   MOCHI_STRUCT_END()
 };
@@ -96,6 +101,8 @@ constexpr char const* kSkinBones = "superdex.render.skin_bones";
 constexpr char const* kSkinBoneTranslations = "superdex.render.skin_bone_translations_xyz";
 constexpr char const* kSkinBoneQuaternions = "superdex.render.skin_bone_quaternions_xyzw";
 constexpr char const* kOverlayBody = "superdex.render.body";
+// The layer of the lab's goal ghosts (superdex_record_episodes' GoalGhost).
+constexpr std::string_view kGoalLayer = "lab/goals";
 // An articulated actor's skinned collision mesh (superdex_recorder's ArticulatedSkin).
 constexpr char const* kSkinRestPositions = "superdex.physics.skin_rest_positions_xyz";
 constexpr char const* kSkinTriangles = "superdex.physics.skin_triangle_indices";
@@ -657,14 +664,16 @@ std::vector<int> SpreadSamples(Bundle const& bundle, int perEpisode) {
   return samples;
 }
 
-// Every drawn body's points over @p samples but the parked ones (see ParkedBodies), and every
-// corner of @p corners (per body, in its frame: a surface's bounds over its whole motion).
+// Every drawn body's points over @p samples but the parked ones (see ParkedBodies), the lab's goal
+// ghosts' (an overlay draws the mesh of @p meshOf), and every corner of @p corners (per body, in
+// its frame: a surface's bounds over its whole motion).
 std::vector<mochi::Real3> FramedPoints(
     Bundle const& bundle,
     std::vector<std::vector<float>> const& meshes,
     std::vector<std::vector<mochi::Real3>> const& corners,
     std::vector<int> const& samples,
-    std::vector<bool> const& parked) {
+    std::vector<bool> const& parked,
+    std::vector<size_t> const& meshOf) {
   std::vector<mochi::Real3> points;
   std::vector<mochi::TransformRT> poses;
   for (int const sample : samples) {
@@ -677,6 +686,13 @@ std::vector<mochi::Real3> FramedPoints(
     Cursor cursor;
     cursor.sampleA = cursor.sampleB = sample;
     GetBodyPoses(bundle, cursor, poses);
+    // The lab's goal ghosts (lab/goals) are framed too, so that the goal shows; other overlays,
+    // such as robot shadows, are not.
+    for (size_t b = 0; b < meshOf.size(); ++b) {
+      if (bundle.bodies[b].layer.starts_with(kGoalLayer)) {
+        AddBodyPoints(meshes[meshOf[b]], poses[b], points);
+      }
+    }
     for (size_t b = 0; b < corners.size(); ++b) {
       for (mochi::Real3 const& corner : corners[b]) {
         points.push_back(poses[b].TransformPoint(corner));
@@ -732,6 +748,7 @@ Shot FrameShot(ShotSpec const& spec, std::vector<mochi::Real3> points) {
     distance = std::max(distance, depth + std::abs(mochi::Dot(p, right)) / tanH);
     distance = std::max(distance, depth + std::abs(mochi::Dot(p, up)) / tanV);
   }
+  distance = std::max(distance, 0.5 * spec.minWidth / tanH);
   shot.eye = shot.target + static_cast<mochi::real>(distance) * back;
   return shot;
 }
@@ -1679,6 +1696,9 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
   // in the layer of the overlay's parent path.
   size_t const numWorldBodies = bundle.bodies.size();
   std::vector<std::string> overlayOf(numWorldBodies);
+  // Per body, the body whose collision mesh it draws: its own, or for an overlay the one it copies.
+  std::vector<size_t> meshOf(numWorldBodies);
+  std::iota(meshOf.begin(), meshOf.end(), size_t{0});
   for (auto const& [overlay, drawn] : first.overlays) {
     if (!first.tracks.contains(drawn)) {
       undrawn.push_back(overlay + ": its body " + drawn + " is not recorded: not drawn");
@@ -1703,6 +1723,7 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
       body.collision = bundle.bodies[b].collision;
       entities.push_back(entity);
       meshes.emplace_back();
+      meshOf.push_back(b);
       overlayOf.push_back(overlay);
       bundle.bodies.push_back(std::move(body));
     }
@@ -1817,7 +1838,7 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
   bundle.stage.pedestals = MakePedestals(bundle, meshes, bundle.stage.groundHeight);
   constexpr int kFramedSamples = 60; // per episode
   std::vector<mochi::Real3> const framed =
-      FramedPoints(bundle, meshes, corners, SpreadSamples(bundle, kFramedSamples), parked);
+      FramedPoints(bundle, meshes, corners, SpreadSamples(bundle, kFramedSamples), parked, meshOf);
   if (!framed.empty()) {
     GetBounds(framed, bundle.stage.lo, bundle.stage.hi);
   }

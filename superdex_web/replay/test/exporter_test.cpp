@@ -552,6 +552,26 @@ TEST(ReplayExporterTest, AnObstacleTheLabParksFarBelowPlacesNoGroundAndIsNotFram
   EXPECT_NE(Find(bundle, "parked"), nullptr);
 }
 
+TEST(ReplayExporterTest, TheWideShotShowsAtLeastItsMinWidthAndTheLabsGoal) {
+  TestFolder folder;
+  // A 5 cm cube, and the lab's goal ghost of it 0.3 m above.
+  std::vector<FakeEntity> scene = {
+      Entity("world/cube", {At(0, 0, 0)}, Box({0, 0, 0}, {0.05f, 0.05f, 0.05f})),
+      Entity("lab/goals/goal", {At(0, 0, 0.3f)})};
+  scene[1].overlayOf = "world/cube";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  // The goal is framed: the stage reaches its top.
+  EXPECT_NEAR(bundle.stage.hi[2], 0.35, 1e-5);
+  // The default shot (55 degrees, margin 1.15, 16:9) is 1 m wide at what it frames.
+  Shot const& shot = bundle.shots.at(0);
+  double const tanH = std::tan(0.5 * 55.0 * M_PI / 180.0) / 1.15 * 16.0 / 9.0;
+  mochi::Real3 const toEye = shot.eye - shot.target;
+  EXPECT_GE(std::sqrt(mochi::Dot(toEye, toEye)), 0.5 * 1.0 / tanH - 1e-4);
+}
+
 TEST(ReplayExporterTest, WithoutAFloorTheGroundGoesUnderTheArticulatedBodiesWhereverTheyGo) {
   TestFolder folder;
   // A palm that dips to -0.3 m; a cube that falls off it to -2 m.
