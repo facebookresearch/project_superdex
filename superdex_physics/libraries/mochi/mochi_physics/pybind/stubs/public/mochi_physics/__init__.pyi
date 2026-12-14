@@ -5484,8 +5484,8 @@ class SleepParams:
         late or not at all.
 
     Note:
-        Islands with an articulated link that has mass but no shape do not sleep,
-        because the motion of its mass cannot be judged.
+        Articulated links with mass but no shape are judged from the motion of their
+        mass.
 
     Warning:
         Rest is judged from the geometry represented by collision bounds, and may

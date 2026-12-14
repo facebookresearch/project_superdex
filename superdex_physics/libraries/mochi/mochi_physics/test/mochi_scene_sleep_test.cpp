@@ -711,6 +711,42 @@ TEST_F(SceneSleep, RestSpeedIncludesRoundingNoiseFarFromOrigin) {
   }
 }
 
+TEST_F(SceneSleep, ShapelessLinkRestSpeedIncludesRoundingNoiseOfItsMass) {
+  // Like the geometry of other actors, the mass of a link without a shape sets its rounding noise.
+  // Its origin is at the world origin, and its center of mass is far from it.
+  UseShortRestWindow();
+  _scene->SetGravity(Real3{});
+  real const threshold = StaticCast<real>(GetSleepParamsInternal(_scene).maxRestSpeed);
+  real const roundingSpeedPerMeter =
+      StaticCast<real>(GetSleepParamsInternal(_scene).roundingNoiseSteps) *
+      std::numeric_limits<real>::epsilon() / StaticCast<real>(kDt);
+  // Far enough that the rounding noise is about 20 times the threshold, in either precision.
+  real const farCoordinate = 20_r * threshold / roundingSpeedPerMeter;
+  ArticulatedActorParams params;
+  params.joints = {
+      {.type = ArticulatedJointType::Hard},
+      {.type = ArticulatedJointType::Revolute, .axis = Real3{0_r, 0_r, 1_r}}};
+  // The radius of gyration is negligible next to the distance of the center of mass.
+  params.links = {
+      {.parentLink = -1},
+      {.parentLink = 0,
+       .mass = 1_r,
+       .centerOfMass = Real3{farCoordinate, 0_r, 0_r},
+       .momentOfInertia = Real6{1e-6_r, 0_r, 0_r, 1e-6_r, 0_r, 1e-6_r}}};
+  Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  Actor const* link = _scene->GetActor(actor->GetNestedLinkActors(test::ExpectOK{})[1]);
+  Step();
+  entt::entity const island = GetIsland(link);
+  auto& vel = GetRegistry().get<CRigidVel<TimeStep::Previous>>(GetEntity(link->GetHandle())).value;
+  real const roundingSpeed = roundingSpeedPerMeter * farCoordinate;
+
+  for (real const speedFactor : {0.9_r, 1.1_r}) {
+    SCOPED_TRACE(speedFactor);
+    vel.SetVCom(Vec4r{speedFactor * roundingSpeed, 0_r, 0_r, 0_r});
+    EXPECT_EQ(speedFactor < 1_r, SleepsAfterRestWindow(island));
+  }
+}
+
 TEST_F(SceneSleep, SoftActorRestingFarFromOriginSleeps) {
   // Single-precision rounding at 100 m makes the resting nodes jitter faster than the threshold.
   CreateStaticBox(Real3{99_r, -1_r, -1_r}, 2_r);
@@ -1253,6 +1289,185 @@ TEST_F(SceneSleep, ShapelessLinkWithMassStaysAwake) {
   Actor const* bob = _scene->GetActor(actor->GetNestedLinkActors(test::ExpectOK{})[1]);
   StepExpectAwake(bob, 100);
 }
+
+TEST_F(SceneSleep, ShapelessLinkSwingingFromStillLinkSettlesThenSleeps) {
+  // A shapeless link with mass, like a sensor mount, hangs from a cube held in place by boundary
+  // conditions, so the cube is a still dynamic link judged in the same island. The mount starts
+  // away from equilibrium and swings until its joint damping stops it.
+  constexpr real kCubeSize = 0.1_r; // [m]
+  constexpr real kInitialAngle = 0.5_r; // [rad]
+  constexpr int kSwingDof = 6; // After the root free joint's 6 DoFs
+  ArticulatedActorParams params;
+  params.worldFromRoot.SetTranslation(Real3{0_r, 1_r, 0_r});
+  params.joints = {
+      {.type = ArticulatedJointType::Free},
+      {.type = ArticulatedJointType::Revolute,
+       .parentLinkFromJoint = TransformRT{Real3{0.5_r * kCubeSize, 0_r, 0.5_r * kCubeSize}},
+       .axis = Real3{0_r, 0_r, 1_r},
+       .friction = {.viscous = 1e-3_r}}};
+  params.links = {
+      {.parentLink = -1, .shape = CreateCubeShape(kCubeSize), .colliderType = ColliderType::Box},
+      {.parentLink = 0,
+       .mass = 0.05_r,
+       .centerOfMass = Real3{0_r, -0.05_r, 0_r},
+       .momentOfInertia = Real6{1e-5_r, 0_r, 0_r, 1e-5_r, 0_r, 1e-5_r}}};
+  Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  Actor const* mount = _scene->GetActor(actor->GetNestedLinkActors(test::ExpectOK{})[1]);
+  DynamicArray<real> pose(actor->GetNumDofs(), 0_r);
+  pose[kSwingDof] = kInitialAngle;
+  actor->SetArticulatedPoseFromJoints(MakeConstSpan(pose), test::ExpectOK{});
+  DynamicArray<int> heldDofs(kSwingDof);
+  std::iota(heldDofs.begin(), heldDofs.end(), 0);
+  actor->AddBoundaryConditionDofsWorld(
+      MakeConstSpan(heldDofs), MakeConstSpan(pose).subspan(0, kSwingDof), test::ExpectOK{});
+
+  DynamicArray<real> angles = {kInitialAngle};
+  while (IsAwake(mount)) {
+    ASSERT_LT(isize(angles), kMaxStepsToSleep);
+    Step();
+    angles.push_back(GetAllDofValues(actor)[kSwingDof]);
+  }
+
+  EXPECT_LT(std::ranges::min(angles), 0_r) << "It should have swung past equilibrium.";
+  // The solver stops it once gravity's torque falls below its tolerance, slightly off equilibrium.
+  // The island fell asleep during the step after its last rest solve, which did not move it. The
+  // link must have stopped for its last minRestSteps solves.
+  int const windowSteps = _scene->GetSleepParams().minRestSteps;
+  ASSERT_GT(isize(angles), windowSteps + 1);
+  auto const [minAngle, maxAngle] = std::ranges::minmax(
+      MakeConstSpan(angles).subspan(angles.size() - windowSteps - 1, windowSteps));
+  EXPECT_LT(maxAngle - minAngle, 1e-4_r)
+      << "It should have stopped swinging before it fell asleep.";
+}
+
+namespace {
+
+struct ShapelessLinkParam {
+  std::string name;
+  Real3 centerOfMass; // [m] in the link frame, whose origin is on the joint axis
+  real radiusOfGyration; // [m] about the joint axis through the center of mass
+};
+
+// A shapeless link with mass on a revolute joint about its local x axis, attached to a static root
+// link that is rotated, so that local and world axes differ. As it turns, its center of mass moves
+// at its distance from the axis and its rotation moves its mass at its radius of gyration, so the
+// judged motion is their sum times the angle or angular speed. The larger moments about the other
+// axes would give larger radii.
+class SceneSleepShapelessLink : public SceneSleep,
+                                public testing::WithParamInterface<ShapelessLinkParam> {
+ public:
+  void SetUp() override {
+    SceneSleep::SetUp();
+    _scene->SetGravity(Real3{});
+    constexpr real kMass = 2_r; // [kg]
+    real const moment = kMass * Sqr(GetParam().radiusOfGyration); // [kg m^2]
+    ArticulatedActorParams params;
+    params.worldFromRoot = TransformRT{Quaternion::RotationZ(kPI / 3_r), Real3{0_r, 1_r, 0_r}};
+    params.joints = {
+        {.type = ArticulatedJointType::Hard},
+        {.type = ArticulatedJointType::Revolute, .axis = Real3{1_r, 0_r, 0_r}}};
+    params.links = {
+        {.parentLink = -1},
+        {.parentLink = 0,
+         .mass = kMass,
+         .centerOfMass = GetParam().centerOfMass,
+         .momentOfInertia = Real6{moment, 0_r, 0_r, 5_r * moment, 0_r, 5_r * moment}}};
+    _articulation = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+    _link = _scene->GetActor(_articulation->GetNestedLinkActors(test::ExpectOK{})[1]);
+  }
+
+  // Judged motion of the link's mass [m] per unit angle [rad] about the joint axis.
+  static real GetJudgedRadius() {
+    Real3 const& com = GetParam().centerOfMass;
+    return Sqrt(Sqr(com[1]) + Sqr(com[2])) + GetParam().radiusOfGyration;
+  }
+
+ protected:
+  Actor* _articulation = nullptr;
+  Actor const* _link = nullptr;
+};
+
+} // namespace
+
+TEST_P(SceneSleepShapelessLink, SpeedOfMassIsJudged) {
+  // Far above the rounding noise allowance of the link's coordinates. The displacement threshold is
+  // far above the rotation over a rest window, so only the speed check can keep it awake.
+  constexpr real kThreshold = 1e-3_r; // [m/s]
+  SetSleepParamsInternal(
+      _scene,
+      {.canSleep = true,
+       .maxRestSpeed = kThreshold,
+       .maxRestDisplacement = 1_r,
+       .minRestSteps = 2,
+       .minRestTime = 0.0},
+      test::ExpectOK{});
+  constexpr int kNumSteps = 20;
+
+  // Setting the velocity wakes the island.
+  for (real const speedFactor : {0.9_r, 1.1_r}) {
+    SCOPED_TRACE(speedFactor);
+    DynamicArray<real> const velocity = {speedFactor * kThreshold / GetJudgedRadius()};
+    _articulation->SetArticulatedJointVelocities(MakeConstSpan(velocity), test::ExpectOK{});
+    if (speedFactor < 1_r) {
+      ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(_link, kNumSteps));
+    } else {
+      StepExpectAwake(_link, kNumSteps);
+    }
+  }
+}
+
+TEST_P(SceneSleepShapelessLink, HalfTurnPerStepStaysAwake) {
+  // A half turn has almost zero skew velocity, while its symmetric velocity moves the mass.
+  SetSleepParamsInternal(
+      _scene,
+      {.canSleep = true, .maxRestSpeed = 1e-2_r, .maxRestDisplacement = 1_r},
+      test::ExpectOK{});
+  // Dominant joint inertia maintains half-turn steps despite the link's finite-step inertia.
+  DynamicArray<real> const jointInertias = {0_r, 1e8_r};
+  _articulation->SetArticulatedJointInertiaParams(MakeConstSpan(jointInertias), test::ExpectOK{});
+
+  real const angularSpeed = kPI / StaticCast<real>(kDt);
+  DynamicArray<real> jointVelocities = {angularSpeed};
+  _articulation->SetArticulatedJointVelocities(MakeConstSpan(jointVelocities), test::ExpectOK{});
+  ASSERT_NO_FATAL_FAILURE(StepExpectAwake(_link, 60));
+  _articulation->GetArticulatedJointVelocities(MakeSpan(jointVelocities), test::ExpectOK{});
+  EXPECT_GT(jointVelocities[0], 0.99_r * angularSpeed);
+
+  jointVelocities[0] = 0_r;
+  _articulation->SetArticulatedJointVelocities(MakeConstSpan(jointVelocities), test::ExpectOK{});
+  StepUntilAsleep(_link);
+}
+
+TEST_P(SceneSleepShapelessLink, DisplacementOfMassIsJudged) {
+  // Far above the rounding noise allowance of the link's coordinates.
+  constexpr real kThreshold = 1e-4_r; // [m]
+  SetSleepParamsInternal(
+      _scene, {.canSleep = true, .maxRestDisplacement = kThreshold}, test::ExpectOK{});
+  Step();
+  auto& reg = GetRegistry();
+  entt::entity const island = GetIsland(_link);
+  auto& root = reg.get<CRootTransform>(GetEntity(_link->GetHandle())).worldFromLocal;
+
+  for (real const angleFactor : {0.9_r, 1.1_r}) {
+    SCOPED_TRACE(angleFactor);
+    sleep::WakeUp(reg, island);
+    ApplyWakeRequests();
+    ASSERT_NO_FATAL_FAILURE(FillRestWindow(island));
+    // Turn about the joint axis without waking, as rotation slower than the speed threshold would.
+    real const angle = angleFactor * kThreshold / GetJudgedRadius(); // [rad]
+    root.SetRotation(root.GetRotation() * Quaternion::RotationX(angle));
+    sleep::PreStep(reg);
+    EXPECT_EQ(angleFactor < 1_r, !IsAwake(_link));
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    CenterOfMass,
+    SceneSleepShapelessLink,
+    testing::Values(
+        ShapelessLinkParam{"OnAxis", Real3{}, 0.1_r},
+        ShapelessLinkParam{"OffAxis", Real3{0_r, 0.1_r, 0_r}, 0.1_r}),
+    [](testing::TestParamInfo<ShapelessLinkParam> const& info) { return info.param.name; });
 
 TEST_F(SceneSleep, OpenRodPaddingTwistDoesNotPreventSleep) {
   _scene->SetGravity(Real3{});

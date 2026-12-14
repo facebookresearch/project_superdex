@@ -715,7 +715,7 @@
 /// @note Islands do not sleep while the scene is recording, so recording can change the simulation results.
 /// @note Sleeping is not supported in differentiable scenes or in scenes owned by an `experimental::IKSolver`, so `diffsim::MakeSceneDifferentiable` and `experimental::CreateIKSolver` disable it.
 /// @note With @ref mochi::IntegrationMethod::SymplecticDIRK12 "IntegrationMethod::SymplecticDIRK12" and @ref mochi::IntegrationMethod::SymplecticDIRK22 "IntegrationMethod::SymplecticDIRK22", the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at all.
-/// @note Islands with an articulated link that has mass but no shape do not sleep, because the motion of its mass cannot be judged.
+/// @note Articulated links with mass but no shape are judged from the motion of their mass.
 ///
 /// @warning Rest is judged from the geometry represented by collision bounds, and may miss motion of other visual geometry.
 ///

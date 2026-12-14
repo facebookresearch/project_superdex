@@ -37,6 +37,7 @@
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/span.h>
@@ -312,12 +313,35 @@ static void CheckActorAwakeTags(entt::registry const& reg) {
   return HMax<3>(Max(Abs(lo), Abs(hi)));
 }
 
-// Tight world-space bounds of the actor's current geometry. Unlike CConservativeStepBounds, they
-// are not padded for the next step, so the rounding noise allowance does not grow with it.
+// The inertia of an actor with mass but no shape, or null for any other actor. Such an articulated
+// link has a point at its origin for bounds, which can stay still while its mass moves, e.g. on the
+// axis of a revolute joint, so the rest checks judge the motion of its mass instead. Massless links
+// without a shape, such as intermediate joint frames, cannot move anything on their own, so they
+// are judged by their bounds.
+[[nodiscard]] static RigidBodyInertia const* TryGetShapelessInertia(
+    entt::registry const& reg,
+    entt::entity e) {
+  if (ecs::Has<CShape>(reg, e)) {
+    return nullptr;
+  }
+  auto const* inertia = ecs::TryGet<CRigidBodyInertia const>(reg, e);
+  return inertia && inertia->GetMass() > 0_r ? inertia : nullptr;
+}
+
+// World-space box whose coordinates set the actor's rounding noise: tight bounds of its current
+// geometry, not padded for the next step like CConservativeStepBounds, so the rounding noise
+// allowance does not grow with it. For an actor with mass but no shape, the box is centered on its
+// center of mass with half-extents of the root-mean-square distance of its mass from it, which is
+// at least its radius of gyration about any axis. Invalid inertia can make its square negative.
 [[nodiscard]] static Aabb GetGeometryWorldAabb(entt::registry const& reg, entt::entity e) {
-  return GetAabb(TransformShape(
-      reg.get<CRootTransform const>(e).worldFromLocal,
-      reg.get<CBoundingVolume const>(e).localShape));
+  TransformRT const& worldFromLocal = reg.get<CRootTransform const>(e).worldFromLocal;
+  if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
+    Vec4r const com = worldFromLocal.TransformPoint(inertia->GetCenterOfMassLocal());
+    auto const radius =
+        Broadcast<Vec4r>(Sqrt(Abs(Trace3x3(inertia->GetSecondMomentLocal())) / inertia->GetMass()));
+    return Aabb{com - radius, com + radius};
+  }
+  return GetAabb(TransformShape(worldFromLocal, reg.get<CBoundingVolume const>(e).localShape));
 }
 
 // Distance [m] that rounding noise can move the actor's geometry.
@@ -470,13 +494,56 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 
 namespace mochi::rigid {
 
+// Magnitude of a local rotation vector [rad] times the radius of gyration about its axis: an
+// upper bound on the root-mean-square distance [m] that the rotation moves the mass. Invalid
+// inertia, which is accepted with a warning, can make the quadratic form negative, and so can
+// rounding for singular inertia. Its magnitude still measures the motion.
+[[nodiscard]] static real GetRotationAtRadiusOfGyration(
+    RigidBodyInertia const& inertia,
+    Vec4r localRotation) {
+  real const moment =
+      Dot<3>(localRotation, DotVecMat3x3(localRotation, inertia.GetMomentOfInertiaLocal()));
+  return Sqrt(Abs(moment) / inertia.GetMass());
+}
+
+// Speed [m/s] of the mass of an actor with mass but no shape.
+[[nodiscard]] static real ComputeMassSpeed(
+    RigidBodyInertia const& inertia,
+    TransformRT const& worldFromLocal,
+    RigidBodyVel const& vel) {
+  // gradientT = (G R)^T, so its second-moment contraction includes the symmetric finite-step
+  // rotation velocity as well as omega.
+  VMatrix3x3r const gradientT = Dot3x3(
+      ToVMatrix3x3(Conjugate(worldFromLocal.GetRotation())),
+      vel.GetFiniteRotationVelocityGradientT());
+  real const rotationSpeedSqr =
+      Colon3x3(gradientT, Dot3x3(inertia.GetSecondMomentLocal(), gradientT)) / inertia.GetMass();
+  return Norm<3>(vel.GetVCom()) + Sqrt(Abs(rotationSpeedSqr));
+}
+
+// Distance [m] that the mass of an actor with mass but no shape moved since its rest root
+// transform.
+[[nodiscard]] static real ComputeMassDisplacement(
+    RigidBodyInertia const& inertia,
+    TransformRT const& restRoot,
+    TransformRT const& currentRoot) {
+  Vec4r const com = inertia.GetCenterOfMassLocal();
+  real const comDistance = Norm<3>(currentRoot.TransformPoint(com) - restRoot.TransformPoint(com));
+  Quaternion const rotation = Conjugate(restRoot.GetRotation()) * currentRoot.GetRotation();
+  return comDistance + GetRotationAtRadiusOfGyration(inertia, rotation.VToRotationVector());
+}
+
 // Largest distance [m] that a point of the actor's local bounds moved since its rest root
-// transform. Rigid bodies and articulated links need nothing else in their rest pose.
+// transform, or the distance its mass moved if it has mass but no shape. Rigid bodies and
+// articulated links need nothing else in their rest pose.
 [[nodiscard]] static real ComputeMaxGeometryDisplacement(
     entt::registry const& reg,
     entt::entity e,
     TransformRT const& restRoot,
     TransformRT const& currentRoot) {
+  if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
+    return ComputeMassDisplacement(*inertia, restRoot, currentRoot);
+  }
   Aabb const localBounds = GetAabb(reg.get<CBoundingVolume const>(e).localShape);
   Real3 const lo = localBounds.GetMin();
   Real3 const hi = localBounds.GetMax();
@@ -605,12 +672,20 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
 
 // Speed [m/s] of the actor's geometry judged by the speed check: its maxGeometrySpeed, plus the
 // twist speed of rods without a contact skin. Twist moves a rod's material without moving its
-// centerline, while a contact skin's speed already includes it. This is the only part of the speed
-// check that depends on actor types.
+// centerline, while a contact skin's speed already includes it. Actors with mass but no shape are
+// judged by the speed of their mass instead. This is the only part of the speed check that depends
+// on actor types.
 [[nodiscard]] static real GetJudgedSpeed(
     entt::registry const& reg,
     entt::entity e,
     CConservativeStepBounds const& conservativeStepBounds) {
+  if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
+    // The state shift has already moved the solve's final velocities to the previous step.
+    return rigid::ComputeMassSpeed(
+        *inertia,
+        ecs::Get<CRootTransform const>(reg, e).worldFromLocal,
+        ecs::Get<CRigidVel<TimeStep::Previous> const>(reg, e).value);
+  }
   real speed = conservativeStepBounds.maxGeometrySpeed;
   if (reg.all_of<TagRodActor>(e) && !reg.all_of<TagUseDeformableContactSkin>(e)) {
     // The state shift has already moved the solve's final velocities to the previous step.
@@ -644,15 +719,6 @@ static void ForEachJudgedActor(
   }
 }
 
-// Whether the actor has mass but no shape, like an articulated link with explicit inertia. Its
-// bounds are a point at its origin, which can stay still while its mass moves, e.g. on the axis of
-// a revolute joint, so the rest checks cannot see its motion. Massless links without a shape, such
-// as intermediate joint frames, cannot move anything on their own.
-[[nodiscard]] static bool HasMassWithoutShape(entt::registry const& reg, entt::entity e) {
-  auto const* inertia = ecs::TryGet<CRigidBodyInertia const>(reg, e);
-  return inertia && inertia->GetMass() > 0_r && !ecs::Has<CShape>(reg, e);
-}
-
 [[nodiscard]] static bool AreAllActorsAtRest(
     entt::registry const& reg,
     CIslandDescendants const& descendants,
@@ -667,12 +733,11 @@ static void ForEachJudgedActor(
   bool atRest = true;
   ForEachJudgedActor(
       reg, descendants, [&](entt::entity e, CConservativeStepBounds const& conservativeStepBounds) {
-        // Only the output of a solve that did not diverge can be at rest, and only for an actor
-        // whose motion can be judged. The threshold is raised to the rounding noise of the actor's
-        // coordinates over one time step. NaN fails every comparison.
+        // Only the output of a solve that did not diverge can be at rest. The threshold is raised
+        // to the rounding noise of the actor's coordinates over one time step. NaN fails every
+        // comparison.
         real const speed = GetJudgedSpeed(reg, e, conservativeStepBounds);
-        atRest = !HasMassWithoutShape(reg, e) && WasSolved(convergenceStatusStorage.get(e)) &&
-            speed >= 0_r &&
+        atRest = WasSolved(convergenceStatusStorage.get(e)) && speed >= 0_r &&
             (speed <= threshold ||
              speed <= roundingSpeedPerMeter * MaxAbsCoordinate(GetGeometryWorldAabb(reg, e)));
         return atRest;

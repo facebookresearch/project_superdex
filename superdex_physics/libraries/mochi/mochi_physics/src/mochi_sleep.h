@@ -50,6 +50,11 @@
   new window with the current solve as its first. Nothing is recorded or compared while the island
   is moving.
 
+  Articulated links with mass but no shape have a point at their origin for bounds, so both checks
+  judge the motion of their mass instead: the motion of their center of mass plus their rotation at
+  their radius of gyration about the rotation axis. The coordinates of their mass set their rounding
+  noise.
+
   Everything the judgment reads (velocities, convergence status and scene time) is captured state,
   so a restored scene judges its last solve exactly as the original would.
 
