@@ -44,6 +44,16 @@
 			"Enabled": true
 		},
 		{
+			"Name": "GLTFExporter",
+			"Enabled": true,
+			"PlatformAllowList": [
+				"Win64"
+			],
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
 			"Name": "Interchange",
 			"Enabled": true,
 			"PlatformAllowList": [
