@@ -1437,7 +1437,7 @@ std::unique_ptr<TaskEnv> TaskEnv::Create(
   s.spec.controlDt = s.ControlDt();
   s.spec.physicsHz = s.physicsHz;
   s.spec.maxSteps = s.maxSteps;
-  s.spec.carriesEpisodeState = config.randomInitialStep || s.randomizer->HasStartup();
+  s.spec.carriesEpisodeState = config.randomInitialStep || s.randomizer->HasRandomStartup();
   for (GlobalSpec const& global : config.globals) {
     s.spec.globalNames.push_back(global.name);
     s.spec.globalDefaults.push_back(global.defaultValue);

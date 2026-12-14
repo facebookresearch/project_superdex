@@ -973,6 +973,25 @@ TEST_F(DrSceneTest, EnvFileEntriesBindAndApply) {
   EXPECT_EQ(friction, world->randomizer->Startup().values[0].value[0]);
 }
 
+// Only a startup entry that draws can make an env differ from one built for another episode.
+TEST_F(DrSceneTest, ConstantStartupEntriesAreNotRandom) {
+  Entry const constant = Make(
+      "dr/robot/fingertip_friction",
+      R"(["constant", 0.8])",
+      Temporal::Startup,
+      "bot/robot/links/fr3_link7");
+  Entry const uniform = Make(
+      "dr/robot/fingertip_friction",
+      R"(["uniform", 0.3, 1.5])",
+      Temporal::Startup,
+      "bot/robot/links/fr3_link6");
+  std::unique_ptr<World> const constantOnly = Build({constant}, /*startupSeed*/ 1);
+  EXPECT_TRUE(constantOnly->randomizer->HasStartup());
+  EXPECT_FALSE(constantOnly->randomizer->HasRandomStartup());
+  std::unique_ptr<World> const both = Build({constant, uniform}, /*startupSeed*/ 1);
+  EXPECT_TRUE(both->randomizer->HasRandomStartup());
+}
+
 TEST_F(DrSceneTest, BindRefusesTwoEntriesWritingOneField) {
   auto const quiet = SuppressLogWarning();
   std::vector<Entry> const entries{

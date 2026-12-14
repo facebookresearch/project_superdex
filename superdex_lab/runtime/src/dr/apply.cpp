@@ -389,6 +389,10 @@ bool Distribution::SameDraws(Distribution const& other) const {
       std::ranges::equal(_b, other._b);
 }
 
+bool Distribution::IsConstant() const {
+  return _kind == Kind::Constant;
+}
+
 double Distribution::Largest(int32_t component) const {
   auto const c = static_cast<std::size_t>(component);
   double low = _a[c];
@@ -830,6 +834,7 @@ struct Randomizer::Impl {
   DynamicArray<Bound> bound;
   uint64_t episodeSeed = 0;
   bool hasStartup = false;
+  bool hasRandomStartup = false;
   bool bindDone = false;
   bool startupDone = false;
   DREpisode startup;
@@ -894,6 +899,8 @@ std::unique_ptr<Randomizer> Randomizer::Create(
       return nullptr;
     }
     impl->hasStartup = impl->hasStartup || entry.temporal == Temporal::Startup;
+    impl->hasRandomStartup = impl->hasRandomStartup ||
+        (entry.temporal == Temporal::Startup && !entry.distribution.IsConstant());
     if (entry.field.empty()) {
       auto const matches = std::ranges::count_if(keys, [&](KeyAlias const& alias) {
         return GlobMatch(alias.keyPattern, View(entry.key));
@@ -1217,6 +1224,10 @@ bool Randomizer::EditsObject(std::string_view object) const {
 
 bool Randomizer::HasStartup() const {
   return _impl->hasStartup;
+}
+
+bool Randomizer::HasRandomStartup() const {
+  return _impl->hasRandomStartup;
 }
 
 DREpisode const& Randomizer::Startup() const {

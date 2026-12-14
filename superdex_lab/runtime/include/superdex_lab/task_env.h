@@ -217,8 +217,8 @@ class TaskEnv final : public Env {
   /// Create for episode `startupEpisode`: its startup DR values are drawn from the episode's seed
   /// (the overload above builds for episode 0); those of keys that edit prefabs (a link's inertia
   /// or shape scale, an object's size) are written into the prefabs before the scene loads. An env
-  /// with startup entries carries episode state (EnvSpec::carriesEpisodeState), so an evaluation
-  /// builds one for each episode.
+  /// with startup entries that are not constant carries episode state
+  /// (EnvSpec::carriesEpisodeState), so an evaluation builds one for each episode.
   [[nodiscard]] static std::unique_ptr<TaskEnv> Create(
       mochi::Context* context,
       LabConfig const& config,

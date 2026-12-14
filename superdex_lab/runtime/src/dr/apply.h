@@ -96,6 +96,9 @@ class Distribution {
   /* @brief Whether @p other draws exactly the values this does from every stream seed. */
   [[nodiscard]] bool SameDraws(Distribution const& other) const;
 
+  /* @brief Whether every draw is the same value, whatever the stream seed. */
+  [[nodiscard]] bool IsConstant() const;
+
   /* @brief The largest value component @p component can draw: infinite for a Gaussian of nonzero
    * std. */
   [[nodiscard]] double Largest(int32_t component) const;
@@ -613,9 +616,13 @@ class Randomizer {
    * @return The values drawn now, in entry order (empty when none fired). */
   DynamicArray<robotics::DREpisodeEntry> Advance(double dt, superdex::Error& error);
 
-  /* @brief Whether any entry is drawn at startup: such an env's physics depend on the episode it
-   * was built for, so evaluation must build a fresh env per episode (`carriesEpisodeState`). */
+  /* @brief Whether any entry is drawn at startup. */
   [[nodiscard]] bool HasStartup() const;
+
+  /* @brief Whether a startup entry draws from a distribution that is not constant: such an env's
+   * physics depend on the episode it was built for, so evaluation must build a fresh env per
+   * episode (`carriesEpisodeState`). */
+  [[nodiscard]] bool HasRandomStartup() const;
 
   /* @brief The startup values applied by @ref ApplyStartup. */
   [[nodiscard]] robotics::DREpisode const& Startup() const;
