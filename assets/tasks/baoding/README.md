@@ -8,8 +8,9 @@ C++ in `superdex_lab/tasks/dexhand/` (`dexhand_components.cpp`).
 | Lab | Robot | What it is |
 | :---- | :---- | :---- |
 | `baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab` | `assets/tasks/wuji22/bots/wuji_hand2_2_right_parity_skinned_rigid_tips.superdex_bot`, fixed palm up | Wuji Hand 2.2 with its skin and five rigid fingertips. Absolute joint targets, damped ball-ball contact, and both balls starting at their settled rest in the hand |
+| `baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab` | `assets/tasks/wuji22/bots/tianji_m6_wuji22_parity_right_skinned_rigid_tips.superdex_bot`, side-mounted on the Tianji PRO stand | `baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab` with 25 control steps of zero action after each reset (`resetSettleSteps`). That lab's balls start near their rest in the hand, not at it, and fall and roll into it over about 20 control steps; here the episode starts once they are at rest |
 
-The lab names `baoding.base.superdex_lab` as its `base` (the hand-agnostic task) and adds its scene,
+Each lab names `baoding.base.superdex_lab` as its `base` (the hand-agnostic task) and adds its scene,
 task, hand slot, action map and contact events. `baoding.ppo.superdex_learn` holds PPO's settings.
 
 | File | What it is |
