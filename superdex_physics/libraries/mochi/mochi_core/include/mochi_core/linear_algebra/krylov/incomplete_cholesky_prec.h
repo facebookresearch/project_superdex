@@ -34,6 +34,7 @@
 #include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <type_traits>
@@ -54,6 +55,11 @@ struct IncompleteCholeskyPrec {
 /// @ref BlockSparseMatrix input.
 ///
 /// @pre The input matrix must be symmetric positive definite (SPD).
+/// @pre The block sparsity is square and structurally symmetric, with strictly increasing column
+/// indices in each block row and a diagonal block in every row.
+///
+/// @note Only the values of the input's diagonal and upper-triangular blocks are used. The values
+/// of its strictly lower-triangular blocks are ignored.
 ///
 /// @warning Factorization breakdown is not reported to the caller. Block pivots must remain finite,
 /// positive definite, and numerically safe to invert.
@@ -90,11 +96,8 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
    * @param[in] completion Selects symbolic completion without dropped fill.
    * @param[in] alphaShift Scaling factor for the diagonal shift.
    *
-   * @pre The block sparsity is square and structurally symmetric, with sorted unique rows and a
-   * diagonal block in every row.
    * @pre @p alphaShift must be nonnegative.
    *
-   * @note Only the diagonal and upper-triangular numerical blocks are used.
    * @note Completion currently requires `int` block indices and pointers.
    * @note In exact arithmetic, the preconditioner exactly factors the shifted matrix A +
    * alphaShift * (trace(A) / N) * I, where N is the dimension of A.
@@ -154,8 +157,6 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
   struct NaturalOrderData {
     /// Global block positions in the completed factor.
     DynamicArray<NonConstPtr> upperFillPositions;
-    /// Row-local source offsets for transposed factor blocks.
-    DynamicArray<NonConstPtr> transposeOffsets;
     /// Row-local target offsets for Schur products.
     DynamicArray<NonConstPtr> productTargets;
   };
@@ -169,23 +170,22 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
       template <typename, typename...> typename StorageA>
   void UpdateNaturalOrder(BlockSparseMatrix<ScalarA, kBlockSize, CRIdxA, PtrA, StorageA> const& A);
 
-  void FactorizeNaturalOrder(
-      NonConstScalar alpha,
-      Span<NonConstPtr const> transposeOffsets,
-      Span<NonConstPtr const> productTargets);
+  void FactorizeNaturalOrder(NonConstScalar alpha, Span<NonConstPtr const> productTargets);
 
   /// @brief Cache data that depends only on the factor sparsity pattern.
   void InitializeFactorData();
 
   /// @brief Perform the incomplete Cholesky factorization.
   /// @param[in] alpha Scalar diagonal shift.
-  /// @warning Assumes that _factorization has already been initialized with the matrix values.
+  /// @warning Assumes that the diagonal and upper blocks of _factorization have already been
+  /// initialized with the matrix values.
   void Factorize(NonConstScalar alpha);
 
   /// @brief In-place block LDLT factorization and numerical workspace.
   /// - The strict lower part stores L; its unit diagonal is implicit.
   /// - The diagonal stores D.
-  /// - The strict upper part stores W = D * L^T.
+  /// - The strict upper part stores L^T. During factorization, block (k, i) holds W_ki = D_k L_ik^T
+  ///   until row i computes L_ik from it.
   BlockSparseMatrix<NonConstScalar, kBlockSize, NonConstIdx, NonConstPtr> _factorization;
 
   /// @brief Inverses of the diagonal D blocks.
@@ -197,6 +197,10 @@ struct IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, 
   /// @brief Column map for ordinary factorization, or source-to-factor map for natural-order
   /// completion.
   DynamicArray<NonConstPtr> _factorizationWorkspace;
+
+  /// @brief Factorization workspace: row-local position of each block row's next upper block to
+  /// transpose. Later rows consume a row's upper blocks in column order.
+  DynamicArray<NonConstPtr> _nextUpperOffsets;
 
   /// @brief Original shift factor passed to the constructor.
   NonConstScalar _alphaShift;
@@ -521,19 +525,14 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
     InitializeNaturalOrderData(MatrixType const& A) {
   auto const sourceCount = static_cast<size_t>(A.NumNonZeroBlocks());
   auto const factorCount = static_cast<size_t>(_factorization.NumNonZeroBlocks());
-  auto const rowCount = static_cast<size_t>(_factorization.BlockRows());
   MOCHI_ASSERT_VERBOSE(
       factorCount >= sourceCount && (factorCount - sourceCount) % 2 == 0,
       "Invalid source and completed factor patterns.");
-  MOCHI_ASSERT_VERBOSE(
-      factorCount >= rowCount && (factorCount - rowCount) % 2 == 0,
-      "Invalid completed factor pattern.");
   MOCHI_ASSERT_VERBOSE(_naturalOrderData != nullptr, "Missing natural-order data.");
 
   auto& data = *_naturalOrderData;
   _factorizationWorkspace.resize_noinit(sourceCount);
   data.upperFillPositions.reserve((factorCount - sourceCount) / 2);
-  data.transposeOffsets.reserve((factorCount - rowCount) / 2);
 
   auto const srcPtr = A.Pointers();
   auto const srcIdx = A.Indices();
@@ -564,7 +563,7 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
       "Incomplete upper-fill positions.");
   data.productTargets.reserve(productCount);
 
-  // Flatten transpose and product positions in (i, k, j) left-looking LDLT order:
+  // Flatten product positions in (i, k, j) left-looking LDLT order:
   // L_ik = W_ki^T D_k^-1 and S_ij -= L_ik W_kj.
   for (NonConstIdx row = 0; row < _factorization.BlockRows(); ++row) {
     auto const rowIndices = _factorization.Indices(row);
@@ -578,7 +577,6 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
       MOCHI_ASSERT_VERBOSE(
           source != sourceIndices.end() && *source == row,
           "Completed factor pattern must be symmetric.");
-      data.transposeOffsets.push_back(static_cast<NonConstPtr>(source - sourceIndices.begin()));
 
       auto target = rowIndices.begin() + localDiag;
       for (; source != sourceIndices.end(); ++source) {
@@ -591,9 +589,6 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
       }
     }
   }
-  MOCHI_ASSERT_VERBOSE(
-      data.transposeOffsets.size() == (factorCount - rowCount) / 2,
-      "Incomplete transpose offsets.");
 }
 
 template <
@@ -645,8 +640,7 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
 
   auto const alpha =
       _alphaShift > Scalar{0} && A.Rows() > 0 ? _alphaShift * (Trace(A) / A.Rows()) : Scalar{0};
-  FactorizeNaturalOrder(
-      alpha, MakeConstSpan(data.transposeOffsets), MakeConstSpan(data.productTargets));
+  FactorizeNaturalOrder(alpha, MakeConstSpan(data.productTargets));
 }
 
 template <
@@ -656,10 +650,7 @@ template <
     typename Ptr,
     template <typename, typename...> typename Storage>
 void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, Storage>>::
-    FactorizeNaturalOrder(
-        NonConstScalar alpha,
-        Span<NonConstPtr const> transposeOffsets,
-        Span<NonConstPtr const> productTargets) {
+    FactorizeNaturalOrder(NonConstScalar alpha, Span<NonConstPtr const> productTargets) {
   auto const pointers = _factorization.Pointers();
   if (alpha > Scalar{0}) {
     for (NonConstIdx row = 0; row < _factorization.BlockRows(); ++row) {
@@ -670,20 +661,20 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
     }
   }
 
-  size_t scheduleIndex = 0;
   size_t productIndex = 0;
   for (NonConstIdx row = 0; row < _factorization.BlockRows(); ++row) {
     auto const rowIndices = _factorization.Indices(row);
     auto values = _factorization.Values(row);
     auto const localDiag = _uStart[row] - pointers[row];
-    for (NonConstPtr p = 0; p < localDiag; ++p, ++scheduleIndex) {
+    _nextUpperOffsets[row] = localDiag + 1;
+    for (NonConstPtr p = 0; p < localDiag; ++p) {
       auto const sourceRow = rowIndices[p];
-      auto const sourceValues = _factorization.Values(sourceRow);
-      MOCHI_ASSERT_VERBOSE(scheduleIndex < transposeOffsets.size(), "Invalid transpose schedule.");
-      auto const sourceOffset = transposeOffsets[scheduleIndex];
+      auto sourceValues = _factorization.Values(sourceRow);
+      auto const sourceOffset = _nextUpperOffsets[sourceRow]++;
       RowMatrix<NonConstScalar, kBlockSize, kBlockSize> const left =
           sourceValues[sourceOffset].Transpose() * _inverseDiagBlocks[sourceRow];
       values[p] = left;
+
       for (NonConstPtr source = sourceOffset; source < sourceValues.NumBlocks(); ++source) {
         MOCHI_ASSERT_VERBOSE(productIndex < productTargets.size(), "Invalid product schedule.");
         if constexpr (kBlockSize <= 4) {
@@ -698,11 +689,11 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
         }
         ++productIndex;
       }
+      sourceValues[sourceOffset] = left.Transpose();
     }
     _inverseDiagBlocks[row] = SymInverse(values[localDiag]);
   }
   MOCHI_ASSERT_VERBOSE(productIndex == productTargets.size(), "Incomplete product schedule.");
-  MOCHI_ASSERT_VERBOSE(scheduleIndex == transposeOffsets.size(), "Incomplete transpose schedule.");
 }
 
 template <
@@ -718,14 +709,29 @@ void IncompleteCholeskyPrec<
   _factorizationWorkspace.clear();
   _factorizationWorkspace.resize(_factorization.BlockRows(), kInvalidPosition);
   _inverseDiagBlocks.resize(_factorization.BlockRows());
+  _nextUpperOffsets.resize_noinit(_factorization.BlockRows());
   for (NonConstIdx i = 0; i < _factorization.BlockRows(); ++i) {
     auto const cIdx = _factorization.Indices(i);
     MOCHI_ASSERT_VERBOSE(
-        std::is_sorted(cIdx.begin(), cIdx.end()), "Column entries need to be sorted");
+        std::ranges::adjacent_find(cIdx, std::ranges::greater_equal{}) == cIdx.end(),
+        "Column entries need to be sorted and unique");
     auto const diagonal = std::lower_bound(cIdx.begin(), cIdx.end(), i);
     MOCHI_ASSERT_VERBOSE(diagonal != cIdx.end() && *diagonal == i, "Missing diagonal block");
+    MOCHI_ASSERT_VERBOSE(
+        cIdx.front() >= 0 && cIdx.back() < _factorization.BlockRows(),
+        "Column entries out of range");
     _uStart[i] = rPtr[i] + static_cast<NonConstPtr>(diagonal - cIdx.begin());
   }
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  for (NonConstIdx i = 0; i < _factorization.BlockRows(); ++i) {
+    for (auto const j : _factorization.Indices(i)) {
+      MOCHI_ASSERT_VERBOSE(
+          std::ranges::binary_search(_factorization.Indices(j), i),
+          "Sparsity pattern must be symmetric.");
+    }
+  }
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
 template <
@@ -743,7 +749,6 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
           [](NonConstPtr position) { return position == kInvalidPosition; }),
       "Factorization workspace is not clear.");
   auto const rPtr = _factorization.Pointers();
-  RowMatrix<NonConstScalar, kBlockSize, kBlockSize> scaling;
   if (alpha > NonConstScalar{0}) {
     for (NonConstIdx i = 0; i < _factorization.BlockRows(); ++i) {
       auto diagonal = _factorization.Values(i)[_uStart[i] - rPtr[i]];
@@ -753,50 +758,38 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
     }
   }
 
-  // For the current Schur row S, store L_ik = S_ik D_k^-1 and update S_ij -= L_ik W_kj.
+  // For each lower block (i, k) of the current Schur row S, store L_ik = W_ki^T D_k^-1 and update
+  // S_ij -= L_ik W_kj for j >= i. No later row reads W_ki, so it is overwritten with L_ik^T.
   // Intended for bounded-degree FEM sparsity and small fixed fill. High-degree rows may be
   // superlinear.
   for (NonConstIdx i = 0; i < _factorization.BlockRows(); ++i) {
     auto const colIdx = _factorization.Indices(i);
     auto values = _factorization.Values(i);
-    for (NonConstPtr p = 0; p < colIdx.size(); ++p) {
+    auto const localDiag = _uStart[i] - rPtr[i];
+    _nextUpperOffsets[i] = localDiag + 1;
+    for (NonConstPtr p = localDiag + 1; p < colIdx.size(); ++p) {
       columnToLocal[colIdx[p]] = p;
     }
-    auto const localDiag = _uStart[i] - rPtr[i];
     for (NonConstPtr p = 0; p < localDiag; ++p) {
       auto const k = colIdx[p];
       auto const sourceIdx = _factorization.Indices(k);
-      auto const sourceValues = _factorization.Values(k);
-      scaling = values[p] * _inverseDiagBlocks[k];
-      values[p] = scaling;
-      auto const sourceDiag = _uStart[k] - rPtr[k];
-      NonConstPtr q = sourceDiag + 1;
-      if (q == sourceIdx.size()) {
-        continue;
-      }
+      auto sourceValues = _factorization.Values(k);
+      auto const sourceOffset = _nextUpperOffsets[k]++;
+      RowMatrix<NonConstScalar, kBlockSize, kBlockSize> const left =
+          sourceValues[sourceOffset].Transpose() * _inverseDiagBlocks[k];
+      values[p] = left;
+      values[localDiag] -= left * sourceValues[sourceOffset];
 
-      // The next pivot or the diagonal step reads block p + 1 after these updates. If the first
-      // update writes it, take its position directly instead of from the column map, so the
-      // store's address is known early and the CPU doesn't speculate that read past the store and
-      // flush the pipeline.
-      // TODO: Explore a more principled fix, e.g. precomputing the update destinations once per
-      // factor sparsity pattern, as FactorizeNaturalOrder does with productTargets.
-      NonConstPtr targetPosition = p + 1;
-      if (sourceIdx[q] != colIdx[targetPosition]) {
-        targetPosition = columnToLocal[sourceIdx[q]];
-      }
-      while (true) {
-        if (targetPosition != kInvalidPosition) {
-          values[targetPosition] -= scaling * sourceValues[q];
+      for (NonConstPtr source = sourceOffset + 1; source < sourceIdx.size(); ++source) {
+        auto const target = columnToLocal[sourceIdx[source]];
+        if (target != kInvalidPosition) {
+          values[target] -= left * sourceValues[source];
         }
-        if (++q == sourceIdx.size()) {
-          break;
-        }
-        targetPosition = columnToLocal[sourceIdx[q]];
       }
+      sourceValues[sourceOffset] = left.Transpose();
     }
     _inverseDiagBlocks[i] = SymInverse(values[localDiag]);
-    for (NonConstPtr p = 0; p < colIdx.size(); ++p) {
+    for (NonConstPtr p = localDiag + 1; p < colIdx.size(); ++p) {
       columnToLocal[colIdx[p]] = kInvalidPosition;
     }
   }
@@ -835,7 +828,7 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
   y = x;
 
   [[maybe_unused]] ColumnVector<NonConstScalar> xTmp;
-  ColumnVector<NonConstScalar, kBlockSize> product;
+  ColumnVector<NonConstScalar, kBlockSize> product, solution;
   [[maybe_unused]] auto productAccessor = mochi::details::GetAccessor(product);
   auto const rPtr = _factorization.Pointers();
   for (int c = 0; c < y.Cols(); ++c) {
@@ -866,11 +859,13 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
       }
     }
 
+    // y_i = D_i^-1 z_i - sum_{j > i} L^T_ij y_j
     for (int i = _factorization.BlockRows(); i-- > 0;) {
       auto const colIdx = _factorization.Indices(i);
       auto const values = _factorization.Values(i);
       auto yi = yc.template MiddleRows<kBlockSize>(i * kBlockSize, kBlockSize);
       auto const localDiag = _uStart[i] - rPtr[i];
+      solution = _inverseDiagBlocks[i] * yi;
       if constexpr (mochi::details::MatTraits<Output>::kMajorDir == krylov::Direction::ColMajor) {
         mochi::details::RowMultiplier<NonConstScalar, kBlockSize>::ApplyToColVector(
             colIdx.data() + localDiag + 1,
@@ -882,15 +877,15 @@ void IncompleteCholeskyPrec<BlockSparseMatrix<Scalar, kBlockSize, CRIdx, Ptr, St
             /*br*/ 0,
             /*c*/ 0,
             xTmp);
-        yi -= product;
+        solution -= product;
       } else {
         static_assert(mochi::details::MatTraits<Output>::kMajorDir == krylov::Direction::RowMajor);
         for (int p = localDiag + 1; p < isize(colIdx); ++p) {
-          yi -= values[p] * yc.template MiddleRows<kBlockSize>(colIdx[p] * kBlockSize, kBlockSize);
+          solution -=
+              values[p] * yc.template MiddleRows<kBlockSize>(colIdx[p] * kBlockSize, kBlockSize);
         }
       }
-      product = _inverseDiagBlocks[i] * yi;
-      yi = product;
+      yi = solution;
     }
   }
 }

@@ -140,6 +140,30 @@ static RowMatrix<real, 5, 5> U{
   return MakeSparsityGraph(std::move(rows), numVertices);
 }
 
+// A symmetric matrix with the block pattern of MakeClosedDistanceTwoGraph. For block sizes above 1,
+// its off-diagonal blocks aren't symmetric themselves.
+template <int kBlockSize, int kBlocks>
+[[nodiscard]] static auto MakeClosedDistanceTwoMatrix(real diagonal, real diagonalStep) {
+  constexpr int kSize = kBlockSize * kBlocks;
+  auto dense = RowMatrix<real, kSize, kSize>::Zero();
+  for (int i = 0; i < kSize; ++i) {
+    dense(i, i) = diagonal + real(i) * diagonalStep;
+  }
+  for (int block = 0; block < kBlocks; ++block) {
+    for (int distance = 1; distance <= 2; ++distance) {
+      int const neighbor = (block + distance) % kBlocks;
+      for (int i = 0; i < kBlockSize; ++i) {
+        for (int j = 0; j < kBlockSize; ++j) {
+          real const value = -0.01_r * real(1 + i + kBlockSize * j);
+          dense(block * kBlockSize + i, neighbor * kBlockSize + j) = value;
+          dense(neighbor * kBlockSize + j, block * kBlockSize + i) = value;
+        }
+      }
+    }
+  }
+  return dense;
+}
+
 template <typename Preconditioner, typename MatrixType>
 void CheckNaturalOrderSolve(
     Preconditioner const& preconditioner,
@@ -158,23 +182,8 @@ template <int kBlockSize>
 void CheckNaturalOrderCompletionConstructAndUpdate() {
   int constexpr kBlocks = 8;
   int constexpr kSize = kBlockSize * kBlocks;
-  auto dense = RowMatrix<real, kSize, kSize>::Zero();
-  for (int i = 0; i < kSize; ++i) {
-    dense(i, i) = 8_r + real(i) * 0.01_r;
-  }
-  for (int block = 0; block < kBlocks; ++block) {
-    for (int distance = 1; distance <= 2; ++distance) {
-      int const neighbor = (block + distance) % kBlocks;
-      for (int i = 0; i < kBlockSize; ++i) {
-        for (int j = 0; j < kBlockSize; ++j) {
-          real const value = -0.01_r * real(1 + i + kBlockSize * j);
-          dense(block * kBlockSize + i, neighbor * kBlockSize + j) = value;
-          dense(neighbor * kBlockSize + j, block * kBlockSize + i) = value;
-        }
-      }
-    }
-  }
-
+  auto dense =
+      MakeClosedDistanceTwoMatrix<kBlockSize, kBlocks>(/*diagonal*/ 8_r, /*diagonalStep*/ 0.01_r);
   auto sparse = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
   using Prec = IncompleteCholeskyPrec<decltype(sparse)>;
   Prec prec(sparse, NaturalOrderCompletion{}, /*alphaShift*/ 0_r);
@@ -266,40 +275,65 @@ void CheckMultiRhsMatchesColumnSolves(
 }
 
 template <int kBlockSize>
-void CheckBlockPrecMultiRhs() {
-  constexpr int kBlocks = 4;
+void CheckBlockPrecDroppedFillAndMultiRhs() {
+  constexpr int kBlocks = 6;
   constexpr int kSize = kBlocks * kBlockSize;
-  auto dense = RowMatrix<real, kSize, kSize>::Zero();
-  for (int i = 0; i < kSize; ++i) {
-    dense(i, i) = 4.0_r + real(i) * 0.05_r;
-  }
-  for (int block = 0; block < kBlocks; ++block) {
-    int const next = (block + 1) % kBlocks;
-    for (int i = 0; i < kBlockSize; ++i) {
-      dense(block * kBlockSize + i, next * kBlockSize + i) = -0.2_r;
-      dense(next * kBlockSize + i, block * kBlockSize + i) = -0.2_r;
-    }
-  }
-
+  auto dense =
+      MakeClosedDistanceTwoMatrix<kBlockSize, kBlocks>(/*diagonal*/ 4_r, /*diagonalStep*/ 0.05_r);
   auto physical = ToBlockSparseMatrix<kBlockSize>(dense, /*pruneZeros*/ true);
   auto const tolerance = real(256 * kSize) * std::numeric_limits<real>::epsilon();
   BlockPrec<kBlockSize> prec(physical, /*fillInLevel*/ 0, /*alphaShift*/ 0_r);
+
+  // Coupling each block to the next two around the ring keeps the updates within triangles and
+  // drops the fill between blocks three apart. IC0 reproduces A on its block pattern:
+  // (L D L^T)_ij = A_ij for every stored block (i, j).
+  auto checkFactorMatchesPattern = [&] {
+    auto const factorTolerance = real(16 * kSize) * std::numeric_limits<real>::epsilon();
+    RowMatrix<real> identity(kSize, kSize), inverseLdlt(kSize, kSize);
+    identity.SetIdentity();
+    prec(identity, inverseLdlt);
+    auto const ldlt = Inverse(inverseLdlt);
+    for (int i = 0; i < kBlocks; ++i) {
+      for (auto const j : physical.Indices(i)) {
+        EXPECT_TRUE(
+            test::NearEqualMatrices(
+                ldlt.template Block<kBlockSize, kBlockSize>(
+                    i * kBlockSize, j * kBlockSize, kBlockSize, kBlockSize),
+                dense.template Block<kBlockSize, kBlockSize>(
+                    i * kBlockSize, j * kBlockSize, kBlockSize, kBlockSize),
+                factorTolerance));
+      }
+    }
+  };
+
+  checkFactorMatchesPattern();
   CheckMultiRhsMatchesColumnSolves<Matrix<real>>(prec, kSize, 123, tolerance);
   CheckMultiRhsMatchesColumnSolves<RowMatrix<real>>(prec, kSize, 124, tolerance);
 
+  // The factor doesn't depend on the values of the strictly lower blocks.
+  for (int i = 0; i < kBlocks; ++i) {
+    auto const indices = physical.Indices(i);
+    auto values = physical.Values(i);
+    for (int p = 0; indices[p] < i; ++p) {
+      values[p].SetZero();
+    }
+  }
+
   for (int i = 0; i < kSize; ++i) {
-    physical.SetValue(i, i, dense(i, i) + 0.5_r);
+    dense(i, i) += 0.5_r;
+    physical.SetValue(i, i, dense(i, i));
   }
   prec.Update(physical);
+  checkFactorMatchesPattern();
   CheckMultiRhsMatchesColumnSolves<Matrix<real>>(prec, kSize, 125, tolerance);
   CheckMultiRhsMatchesColumnSolves<RowMatrix<real>>(prec, kSize, 126, tolerance);
 }
 
-TEST(IncompleteCholeskyPrec, BlockMultiRhs) {
-  CheckBlockPrecMultiRhs<1>();
-  CheckBlockPrecMultiRhs<2>();
-  CheckBlockPrecMultiRhs<3>();
-  CheckBlockPrecMultiRhs<4>();
+TEST(IncompleteCholeskyPrec, BlockDroppedFillAndMultiRhs) {
+  CheckBlockPrecDroppedFillAndMultiRhs<1>();
+  CheckBlockPrecDroppedFillAndMultiRhs<2>();
+  CheckBlockPrecDroppedFillAndMultiRhs<3>();
+  CheckBlockPrecDroppedFillAndMultiRhs<4>();
 }
 
 TEST(IncompleteCholeskyPrec, BlockFillAndUpdateAreExact) {
@@ -367,29 +401,6 @@ TEST(IC0B1SpMTest, Example1) {
   Matrix<real> shiftedY = Transpose(U) * uPx;
   shiftedY -= shiftedX;
   EXPECT_LT(shiftedY.Norm(), shiftedX.Norm() * tol);
-}
-
-template <typename MatrixType, int kBlockSize>
-void CheckExactBlockPrec() {
-  auto ABSp = ToBlockSparseMatrix<kBlockSize>(A, /*pruneZeros*/ true);
-  BlockPrec<kBlockSize> prec(ABSp, /*fillInLevel*/ 0, /*alphaShift*/ 0_r);
-  auto const tol = real(8 * A.Rows()) * std::numeric_limits<real>::epsilon();
-  MatrixType X(A.Rows(), 3), Y(A.Rows(), 3), result(A.Rows(), 3);
-  X.SetRandom(123);
-  Y = A * X;
-  prec(Y, result);
-  result -= X;
-  EXPECT_LT(result.Norm(), X.Norm() * tol);
-}
-
-TEST(IC0B2SpMTest, Example1) {
-  CheckExactBlockPrec<Matrix<real>, 2>();
-  CheckExactBlockPrec<RowMatrix<real>, 2>();
-}
-
-TEST(IC0B3SpMTest, Example1) {
-  CheckExactBlockPrec<Matrix<real>, 3>();
-  CheckExactBlockPrec<RowMatrix<real>, 3>();
 }
 
 class IC0MatAccess : public mochi::krylov::IncompleteCholeskyPrec<Matrix<real>> {
