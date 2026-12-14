@@ -227,9 +227,9 @@ TEST(ContactCorrespondence, WithFeaturesMultipleFeaturesPerSample) {
   // Sample 2 has features 5, 6, 7 (consecutive in src)
   DynamicArray<int> srcSamples = {2, 2, 2, 3};
   DynamicArray<int> srcFeatures = {5, 6, 7, 9};
-  // Sample 2 has features 5, 7 in dst (consecutive)
-  DynamicArray<int> dstSamples = {2, 2, 3};
-  DynamicArray<int> dstFeatures = {5, 7, 9};
+  // Sample 2 has features 5, 7 in dst (not consecutive)
+  DynamicArray<int> dstSamples = {2, 3, 2};
+  DynamicArray<int> dstFeatures = {5, 9, 7};
 
   Span<ContactCorrespondence::Pair const> missing =
       correspondence.GetMissingSamples(srcSamples, srcFeatures, dstSamples, dstFeatures);

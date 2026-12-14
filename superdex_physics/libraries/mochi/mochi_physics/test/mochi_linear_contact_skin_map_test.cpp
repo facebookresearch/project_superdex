@@ -23,8 +23,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
+#include <tuple>
 #include <utility>
 
 using namespace mochi;
@@ -203,15 +205,89 @@ TEST(CLinearContactSkinElementMap, CouplesEachSyncContactWithItsColliderDofs) {
   }
 }
 
-TEST(LinearContactSkin, SortContactsBySample) {
-  ContactDetectionResult query;
-  query.sampleIndices = {7, 4, 2, 4, 9, 1};
-  // Contacts 1 to 4 are out of sample order and contacts 1 and 3 share a sample, so contact order
-  // breaks the tie. Contacts 2 to 4 are already in order.
-  DynamicArray<int> const unsorted = linear_contact_skin::details::SortContactsBySample(
-      Interval<int>{1, 5}, query, GetDefaultAllocator());
-  DynamicArray<int> const sorted = linear_contact_skin::details::SortContactsBySample(
-      Interval<int>{2, 5}, query, GetDefaultAllocator());
-  EXPECT_SPAN_EQ(MakeConstSpan(std::array{2, 1, 3, 4}), MakeConstSpan(unsorted));
-  EXPECT_SPAN_EQ(MakeConstSpan(std::array{2, 3, 4}), MakeConstSpan(sorted));
+// Elements 1 and 2 have the same physics nodes, and element 0 as many but other ones. The contacts
+// lie on elements 0, 0, 0, 1, 2, 1, 0, with collider DoFs A, A, B, B, B, A, B: in one range, a run
+// continues within element 0 and from element 1 into element 2, and stops where the collider DoFs,
+// the physics nodes, or both change. Ranges ending at 1, 4 and 7 also cut a run within an element
+// and one across elements. Either way, the contacts match each contact assembled alone.
+TEST(LinearContactSkin, AssemblesContactRunsLikeSingleContacts) {
+  LinearMapFixture fixture;
+  // Skin node 0 maps to physics nodes 0 and 3 instead of 0 and 1, so that element 0 has as many
+  // physics nodes as elements 1 and 2, but other ones.
+  fixture.embedding = LinearMeshEmbedding(
+      /*entriesPerValue=*/2,
+      MakeConstSpan(std::array{0, 3, 1, 0, 2, 2, 3, 4, 1, 4}),
+      fixture.embedding.GetWeights());
+  int constexpr kNumDofs = 21;
+  int constexpr kNumContacts = 7;
+  std::array<real, 9> const sampleWeights{
+      0.5_r, 2_r, 1.5_r, 0.75_r, 1.25_r, 1_r, 0.8_r, 1.2_r, 0.6_r};
+  std::array<int, 3> const dofsA{15, 16, 17};
+  std::array<int, 3> const dofsB{18, 19, 20};
+  std::array const colliderDofs{dofsA, dofsA, dofsB, dofsB, dofsB, dofsA, dofsB};
+  std::array<Matrix<real, 3, 3>, kNumContacts> responses;
+  std::array<Matrix<real, 3, 3>, kNumContacts> colliderJacs;
+  for (int c = 0; c < kNumContacts; ++c) {
+    responses[c].SetRandom(c + 1, -1_r, 1_r);
+    colliderJacs[c].SetRandom(c + kNumContacts + 1, -1_r, 1_r);
+  }
+
+  for (auto const& [elementType, contactSamples] :
+       {std::pair{ActorBoundaryElementType::P1Q1, std::array{0, 0, 0, 1, 2, 1, 0}},
+        std::pair{ActorBoundaryElementType::P1Q3, std::array{0, 2, 1, 3, 8, 5, 1}}}) {
+    CLinearContactSkinElementMap const elementMap = fixture.Build(elementType);
+    CFemSurfaceDiscretization const surfaceDisc =
+        CFemSurfaceDiscretization::Create(elementType, fixture.mesh);
+    ContactDetectionResult query;
+    query.jacColliderFromWorld = {
+        ToVMatrix3x3(Quaternion::FromRotationVector(Real3{0.1_r, 0_r, 0_r}))};
+    CollisionResponseResult response;
+    ContactJac colliderJac;
+    colliderJac.Resize(/*sharedDoFs*/ false, /*sharedJacs*/ false, 3, kNumContacts);
+    for (int c = 0; c < kNumContacts; ++c) {
+      Matrix<real, 3, 3> const& mat = responses[c];
+      query.sampleIndices.push_back(contactSamples[c]);
+      response.energy.push_back(static_cast<real>(c + 1));
+      response.force.push_back(Real3{mat(0, 0), mat(1, 1), mat(2, 2)});
+      AsMatrixView(response.dforce.push_back()) = mat + mat.Transpose();
+      colliderJac.Jac(c) = colliderJacs[c];
+      std::ranges::copy(colliderDofs[c], colliderJac.Inds(c).begin());
+    }
+    colliderJac.CompressIndices();
+    ContactJac const* jac = &colliderJac;
+
+    // Assembles the contacts by consecutive ranges that end at rangeEnds.
+    auto const assemble = [&](std::initializer_list<int> rangeEnds) {
+      double obj = 0.0;
+      auto res = ColumnVector<real>::Zero(kNumDofs);
+      auto dres = Matrix<real>::Zero(kNumDofs, kNumDofs);
+      int first = 0;
+      for (int end : rangeEnds) {
+        linear_contact_skin::AssembleContactResponseRange(
+            query,
+            elementMap,
+            surfaceDisc,
+            CRootTransform{},
+            sampleWeights,
+            /*dofOffset*/ 0,
+            Interval<int>{first, end},
+            response,
+            MakeSingletonSpan(jac),
+            GetDefaultAllocator(),
+            AssemblyResults<real>{.outObj = &obj, .outRes = AsView(res), .outDRes = AsView(dres)});
+        first = end;
+      }
+      return std::tuple{obj, std::move(res), std::move(dres)};
+    };
+    auto const singles = assemble({1, 2, 3, 4, 5, 6, 7});
+    auto const expectNear = [&](auto const& runs) {
+      auto const& [obj, res, dres] = singles;
+      auto const& [runsObj, runsRes, runsDRes] = runs;
+      EXPECT_NEAR(runsObj, obj, 1e-12 * Abs(obj));
+      EXPECT_TRUE(test::NearEqualMatrices(runsRes, res));
+      EXPECT_TRUE(test::NearEqualMatrices(runsDRes, dres));
+    };
+    expectNear(assemble({7}));
+    expectNear(assemble({1, 4, 7}));
+  }
 }

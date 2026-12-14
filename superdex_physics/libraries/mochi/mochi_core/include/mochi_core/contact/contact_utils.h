@@ -278,6 +278,10 @@ struct ContactJac {
 /**
  * @brief Results returned by a contact detection query.
  * @note Reused to avoid repeated memory allocations.
+ * @note Contact i is entry i of @ref sampleIndices and of each array 1-to-1 with it. The contacts
+ * may come in any deterministic order; contact assembly merges runs of consecutive contacts that
+ * share their DoFs (e.g. one dresidual scatter per run), so detection should list such contacts
+ * consecutively where that's cheap.
  */
 struct ContactDetectionResult {
   // PERFORMANCE: All arrays should contain POD types for fast resize and clear.

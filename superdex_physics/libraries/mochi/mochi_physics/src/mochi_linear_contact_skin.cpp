@@ -375,34 +375,31 @@ void MakeOffsetElementIndexGroups(
   }
 }
 
-// Calls fn(elementIndex, contactIndices) for each element with contacts, given contact indices
-// sorted by sample index.
+// Calls fn(elementIndex, elementContacts) for each run of consecutive contacts on one element.
 template <int kSamplesPerElement, class Fn>
 void ForEachElementContacts(
-    Span<int const> sortedContactIndices,
+    Interval<int> contacts,
     ContactDetectionResult const& query,
     Fn const& fn) {
-  int const numContacts = isize(sortedContactIndices);
-  int begin = 0;
-  while (begin < numContacts) {
-    int const elementIndex = query.sampleIndices[sortedContactIndices[begin]] / kSamplesPerElement;
+  int begin = contacts.Min();
+  while (contacts.Within(begin)) {
+    int const elementIndex = query.sampleIndices[begin] / kSamplesPerElement;
     int end = begin + 1;
-    while (end < numContacts &&
-           query.sampleIndices[sortedContactIndices[end]] / kSamplesPerElement == elementIndex) {
+    while (contacts.Within(end) && query.sampleIndices[end] / kSamplesPerElement == elementIndex) {
       ++end;
     }
-    fn(elementIndex, sortedContactIndices.subspan(begin, end - begin));
+    fn(elementIndex, Interval<int>{begin, end});
     begin = end;
   }
 }
 
-// Returns the largest number of physics nodes among the elements of contactIndices.
+// Returns the largest number of physics nodes among the elements of contacts.
 int MaxPhysicsNodes(
     CLinearContactSkinElementMap const& elementMap,
     ContactDetectionResult const& query,
-    Span<int const> contactIndices) {
+    Interval<int> contacts) {
   int maxPhysicsNodes = 0;
-  for (int contactIndex : contactIndices) {
+  for (int contactIndex : contacts) {
     int const elementIndex = query.sampleIndices[contactIndex] / elementMap.samplesPerElement;
     maxPhysicsNodes = Max(maxPhysicsNodes, isize(elementMap.PhysicsNodeIndices(elementIndex)));
   }
@@ -418,7 +415,7 @@ class NodeSetSums {
   template <class NumValuesFn>
   NodeSetSums(
       CLinearContactSkinElementMap const& elementMap,
-      Span<int const> sortedContactIndices,
+      Interval<int> contacts,
       ContactDetectionResult const& query,
       NumValuesFn const& numValues,
       Allocator* filoAllocator)
@@ -430,10 +427,10 @@ class NodeSetSums {
         isize(elementMap.nodeSetIndices) == elementMap.NumElements(),
         "Every element must have a physics-node set.");
 
-    _firstElements.reserve(Min(elementMap.numNodeSets, isize(sortedContactIndices)));
+    _firstElements.reserve(Min(elementMap.numNodeSets, contacts.Size()));
     int numValuesTotal = 0;
     ForEachElementContacts<kSamplesPerElement>(
-        sortedContactIndices, query, [&](int elementIndex, Span<int const> /*contactIndices*/) {
+        contacts, query, [&](int elementIndex, Interval<int> /*elementContacts*/) {
           int& valueOffset = _setValueOffsets[elementMap.nodeSetIndices[elementIndex]];
           if (valueOffset < 0) {
             valueOffset = numValuesTotal;
@@ -476,7 +473,7 @@ template <class ElementT>
 void AssembleElementContactResponses(
     Span<ElementT const> elements,
     CLinearContactSkinElementMap const& elementMap,
-    Span<int const> sortedContactIndices,
+    Interval<int> contacts,
     ContactDetectionResult const& query,
     CollisionResponseResult const& response,
     Span<real const> sampleWeights,
@@ -495,15 +492,14 @@ void AssembleElementContactResponses(
           elementMap.samplesPerElement == kSamplesPerElement,
       "Linear contact-skin map does not match the surface discretization.");
 
-  int const maxPhysicsNodes =
-      assemDRes ? MaxPhysicsNodes(elementMap, query, sortedContactIndices) : 0;
+  int const maxPhysicsNodes = assemDRes ? MaxPhysicsNodes(elementMap, query, contacts) : 0;
   DynamicArray<real> mappedBasis(filoAllocator);
   std::optional<NodeSetSums<VMatrix3x3r, kSamplesPerElement>> dresSums;
   if (assemDRes) {
     mappedBasis.reserve(maxPhysicsNodes);
     dresSums.emplace(
         elementMap,
-        sortedContactIndices,
+        contacts,
         query,
         [](int numNodes) { return numNodes * (numNodes + 1) / 2; },
         filoAllocator);
@@ -512,7 +508,7 @@ void AssembleElementContactResponses(
   auto const colliderFromCollidingRotation =
       MakeColliderFromCollidingRotation(query, worldFromCollidingRotation);
   ForEachElementContacts<kSamplesPerElement>(
-      sortedContactIndices, query, [&](int elementIndex, Span<int const> contactIndices) {
+      contacts, query, [&](int elementIndex, Interval<int> elementContacts) {
         auto const physicsNodes = elementMap.PhysicsNodeIndices(elementIndex);
         auto const weights = elementMap.SkinNodeWeights(elementIndex);
         MOCHI_ASSERT_VERBOSE(physicsNodes.size() == weights.size());
@@ -525,7 +521,7 @@ void AssembleElementContactResponses(
           blocks = dresSums->ElementValues(elementIndex);
         }
 
-        for (int contactIndex : contactIndices) {
+        for (int contactIndex : elementContacts) {
           int const sampleIndex = query.sampleIndices[contactIndex];
           real const sampleWeight = sampleWeights[sampleIndex];
           auto const& basis = element.basisEvaluated[sampleIndex % kSamplesPerElement];
@@ -611,15 +607,16 @@ void AssembleElementContactResponses(
   }
 }
 
-// Assembles the sync dresidual blocks that couple the mapped skin DoFs with the collider DoFs. For
-// a collider whose contacts share DoFs, the blocks of the contacts of a physics-node set share
-// their destination, so they are summed per set (see NodeSetSums) and scattered once.
+// Assembles the sync dresidual blocks that couple the mapped skin DoFs with the collider DoFs. The
+// blocks of contacts with the same physics-node set and collider DoFs share their destination, so
+// they can share a sum and one scatter: per physics-node set for a collider whose contacts share
+// DoFs (see NodeSetSums), and per run of consecutive contacts otherwise.
 template <class ElementT>
 void AssembleLinearContactSkinMixedBlocks(
     CLinearContactSkinElementMap const& elementMap,
     Span<ElementT const> elements,
     int dofOffset,
-    Span<int const> sortedContactIndices,
+    Interval<int> contacts,
     ContactDetectionResult const& query,
     CollisionResponseResult const& response,
     Span<real const> sampleWeights,
@@ -630,7 +627,7 @@ void AssembleLinearContactSkinMixedBlocks(
   static_assert(ElementT::kNumNodes == 3, "Linear contact-skin assembly requires triangles.");
   constexpr int kSamplesPerElement = ElementT::kNumQuadPoints;
   MOCHI_ASSERT_VERBOSE(elementMap.samplesPerElement == kSamplesPerElement);
-  int const maxPhysicsNodes = MaxPhysicsNodes(elementMap, query, sortedContactIndices);
+  int const maxPhysicsNodes = MaxPhysicsNodes(elementMap, query, contacts);
   int maxStateDofs = 0;
   for (ContactJac const* colliderJac : colliderJacs) {
     maxStateDofs = Max(maxStateDofs, colliderJac->nDoFsState);
@@ -644,7 +641,8 @@ void AssembleLinearContactSkinMixedBlocks(
   skinGroups.reserve(maxPhysicsNodes);
   mappedBasis.reserve(maxPhysicsNodes);
   contactToStateValues.reserve(kSpaceDim3 * maxStateDofs);
-  mixedValues.reserve(kSpaceDim3 * maxPhysicsNodes * maxStateDofs);
+  // Sized once, for a run's mixed block to keep its partial sum as the run crosses elements.
+  mixedValues.resize_noinit(kSpaceDim3 * maxPhysicsNodes * maxStateDofs);
   transposeValues.reserve(kSpaceDim3 * maxPhysicsNodes * maxStateDofs);
 
   auto const scatterMixedAndTranspose = [&](RowMatrixView<real const> mixed,
@@ -659,6 +657,9 @@ void AssembleLinearContactSkinMixedBlocks(
 
   auto const colliderFromCollidingRotation =
       MakeColliderFromCollidingRotation(query, worldFromCollidingRotation);
+  auto const nodeSetOf = [&](int contactIndex) MOCHI_FORCE_INLINE_LAMBDA {
+    return elementMap.nodeSetIndices[query.sampleIndices[contactIndex] / kSamplesPerElement];
+  };
   for (ContactJac const* colliderJac : colliderJacs) {
     MOCHI_ASSERT_VERBOSE(colliderJac && colliderJac->groupsInitialized);
     int const colliderDofs = colliderJac->nDoFsState;
@@ -670,17 +671,22 @@ void AssembleLinearContactSkinMixedBlocks(
     if (colliderJac->hasSharedDoFs) {
       mixedSums.emplace(
           elementMap,
-          sortedContactIndices,
+          contacts,
           query,
           [&](int numNodes) { return kSpaceDim3 * numNodes * colliderDofs; },
           filoAllocator);
     }
 
+    // Whether the current contact adds to the run's mixed block rather than starting one. Elements
+    // with the same physics-node set have the same skin groups, and so the same mixed-block layout
+    // and row destinations: a run may continue into the next element.
+    bool continuesRun = false;
     ForEachElementContacts<kSamplesPerElement>(
-        sortedContactIndices, query, [&](int elementIndex, Span<int const> contactIndices) {
+        contacts, query, [&](int elementIndex, Interval<int> elementContacts) {
           auto const physicsNodes = elementMap.PhysicsNodeIndices(elementIndex);
           auto const skinWeights = elementMap.SkinNodeWeights(elementIndex);
           auto const& element = elements[elementIndex];
+          int const nodeSet = elementMap.nodeSetIndices[elementIndex];
           int const numNodes = isize(physicsNodes);
           int const skinDofs = kSpaceDim3 * numNodes;
           mappedBasis.resize_noinit(numNodes);
@@ -688,13 +694,12 @@ void AssembleLinearContactSkinMixedBlocks(
           if (mixedSums) {
             mixedData = mixedSums->ElementValues(elementIndex);
           } else {
-            mixedValues.resize_noinit(skinDofs * colliderDofs);
             mixedData = mixedValues.data();
             MakeOffsetElementIndexGroups(elementMap, elementIndex, dofOffset, skinGroups);
           }
           RowMatrixView<real> mixed(mixedData, skinDofs, colliderDofs);
 
-          for (int contactIndex : contactIndices) {
+          for (int contactIndex : elementContacts) {
             int const sampleIndex = query.sampleIndices[contactIndex];
             int const quadIndex = sampleIndex % kSamplesPerElement;
             for (int physicsNode = 0; physicsNode < numNodes; ++physicsNode) {
@@ -719,7 +724,7 @@ void AssembleLinearContactSkinMixedBlocks(
 
             for (int physicsNode = 0; physicsNode < numNodes; ++physicsNode) {
               auto mixedBlock = mixed.MiddleRows<kSpaceDim3>(kSpaceDim3 * physicsNode, kSpaceDim3);
-              if (mixedSums) {
+              if (mixedSums || continuesRun) {
                 mixedBlock += mappedBasis[physicsNode] * contactToState;
               } else {
                 mixedBlock = mappedBasis[physicsNode] * contactToState;
@@ -727,10 +732,15 @@ void AssembleLinearContactSkinMixedBlocks(
             }
 
             if (!mixedSums) {
-              scatterMixedAndTranspose(
-                  RowMatrixView<real const>(mixed),
-                  MakeConstSpan(skinGroups),
-                  colliderJac->IndGroups(contactIndex));
+              continuesRun = contacts.Within(contactIndex + 1) &&
+                  nodeSetOf(contactIndex + 1) == nodeSet &&
+                  colliderJac->Inds(contactIndex + 1) == colliderJac->Inds(contactIndex);
+              if (!continuesRun) {
+                scatterMixedAndTranspose(
+                    RowMatrixView<real const>(mixed),
+                    MakeConstSpan(skinGroups),
+                    colliderJac->IndGroups(contactIndex));
+              }
             }
           }
         });
@@ -752,24 +762,6 @@ void AssembleLinearContactSkinMixedBlocks(
 
 } // namespace
 
-// Returns the contact indices of pointRange sorted by sample index, so that the contacts of each
-// element are contiguous.
-DynamicArray<int> mochi::linear_contact_skin::details::SortContactsBySample(
-    Interval<int> pointRange,
-    ContactDetectionResult const& query,
-    Allocator* filoAllocator) {
-  DynamicArray<int> sortedContactIndices(pointRange, filoAllocator);
-  // Contacts usually arrive in sample order, so sort only when they don't. Having producers sort
-  // all their per-contact arrays instead would cost more than sorting these indices.
-  auto const sampleThenContact = [&](int contactIndex) {
-    return std::pair{query.sampleIndices[contactIndex], contactIndex};
-  };
-  if (!std::ranges::is_sorted(sortedContactIndices, {}, sampleThenContact)) {
-    std::ranges::sort(sortedContactIndices, {}, sampleThenContact);
-  }
-  return sortedContactIndices;
-}
-
 // Assembles the contact response of pointRange through the linear element map.
 void mochi::linear_contact_skin::AssembleContactResponseRange(
     ContactDetectionResult const& query,
@@ -789,13 +781,12 @@ void mochi::linear_contact_skin::AssembleContactResponseRange(
   bool const assemDRes = GetNumValues(results.outDRes) > 0;
   auto const worldFromCollidingRotation = ToVMatrix3x3(rootTransform.worldFromLocal.GetRotation());
 
-  auto const sortedContactIndices = details::SortContactsBySample(pointRange, query, filoAllocator);
   surfaceDisc.Visit([&](auto const& disc) {
     auto const elements = MakeConstSpan(disc.femElements);
     AssembleElementContactResponses(
         elements,
         elementMap,
-        MakeConstSpan(sortedContactIndices),
+        pointRange,
         query,
         response,
         sampleWeights,
@@ -808,7 +799,7 @@ void mochi::linear_contact_skin::AssembleContactResponseRange(
           elementMap,
           elements,
           dofOffset,
-          MakeConstSpan(sortedContactIndices),
+          pointRange,
           query,
           response,
           sampleWeights,

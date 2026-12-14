@@ -172,11 +172,21 @@ SpatialHashTable CreateSpatialHashTable(
     CColliderPointCloudDiscretization const& colliderDiscretization,
     real contactThreshold);
 
+// ComputePointCloudContactIndices processes the colliding points in ranges of this many
+// consecutive points, which ParallelForN runs independently.
+inline int constexpr kPointCloudCollidingPointsPerRange = 256;
+
+// ComputePointCloudContactIndices sorts a call's pairs in one pass, with a counter per collider
+// element on the stack, if they span at most this many elements.
+inline int constexpr kPointCloudMaxStackAllocatedElements = 4096;
+
 // Finds point pairs within the contact range, at the collider point positions colliderHashTable
-// was filled with. Corresponding output entries identify each pair, and outPointIndices is
-// nondecreasing. For self-contact, collidingPointSampleIndices maps input points to reference
-// samples; an empty span denotes identity. Pairs within the self-contact exclusion distance in the
-// reference configuration are omitted.
+// was filled with. Corresponding output entries identify each pair, and the pairs come by the
+// collider point's element, then by colliding point, so that consecutive colliding points with the
+// same DoFs, e.g. the samples of one element, make runs of pairs with the same DoFs on both sides
+// (see ContactDetectionResult). For self-contact, collidingPointSampleIndices maps input points to
+// reference samples; an empty span denotes identity. Pairs within the self-contact exclusion
+// distance in the reference configuration are omitted.
 void ComputePointCloudContactIndices(
     PointCloudColliderParams const& pointCloudColliderParams,
     CColliderPointCloudDiscretization const& colliderDiscretization,

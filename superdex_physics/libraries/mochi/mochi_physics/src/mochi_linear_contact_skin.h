@@ -95,7 +95,9 @@ void UpdateBounds(
 
 // Assembles the contact response of pointRange through the linear element map, into each output
 // that results provides. Given the collider Jacobians of sync contact, it also assembles the
-// skin-collider coupling blocks of the dresidual, but not the collider terms themselves.
+// skin-collider coupling blocks of the dresidual, but not the collider terms themselves. Any
+// contact order is correct; consecutive contacts with the same physics-node set and collider DoFs
+// share one mixed-block scatter.
 void AssembleContactResponseRange(
     ContactDetectionResult const& query,
     CLinearContactSkinElementMap const& elementMap,
@@ -108,14 +110,5 @@ void AssembleContactResponseRange(
     Span<ContactJac const*> colliderJacs,
     Allocator* filoAllocator,
     AssemblyResults<real> results);
-
-namespace details {
-// Returns the contact indices of pointRange sorted by (sample index, contact index), so that the
-// contacts of each element are contiguous.
-DynamicArray<int> SortContactsBySample(
-    Interval<int> pointRange,
-    ContactDetectionResult const& query,
-    Allocator* filoAllocator);
-} // namespace details
 
 } // namespace mochi::linear_contact_skin

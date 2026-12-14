@@ -30,8 +30,7 @@ namespace mochi {
  *
  * @details @ref GetMissingSamples provides a unified entry point that dispatches based on whether
  * feature arrays are provided. When feature arrays are empty, it matches by sample index only. When
- * feature arrays are provided, it matches by (sample, feature) pairs. All instances of the
- * same sample must appear consecutively in the input arrays.
+ * feature arrays are provided, it matches by (sample, feature) pairs.
  */
 class ContactCorrespondence : public NoCopy {
  public:
@@ -77,13 +76,13 @@ class ContactCorrespondence : public NoCopy {
   // Array containing the missing samples for the last call to GetMissingSamples.
   DynamicArray<Pair> _missing;
 
-  // [Colliders with feature indices only] Array containing, for each colliding sample, the start
-  // index in dst arrays.
-  DynamicArray<int> _startIdx;
+  // [Colliders with feature indices only] Array containing, for each colliding sample, its last
+  // contact in dst arrays.
+  DynamicArray<int> _lastContact;
 
-  // [Colliders with feature indices only] Array containing, for each colliding sample, the number
-  // of contacts in dst.
-  DynamicArray<int> _count;
+  // [Colliders with feature indices only] Array containing, for each contact in dst arrays, the
+  // previous contact of its sample, or kSentinelIndex.
+  DynamicArray<int> _previousContact;
 
   // Last epoch executed.
   int _epoch = 0;

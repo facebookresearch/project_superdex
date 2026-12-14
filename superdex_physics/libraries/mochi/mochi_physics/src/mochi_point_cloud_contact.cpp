@@ -19,8 +19,10 @@
 #include <mochi_core/contact/contact_utils.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/memory/filo_allocator.h>
+#include <mochi_core/utils/array_utils.h>
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <limits>
 #include <numeric>
@@ -131,15 +133,23 @@ template void UpdateSpatialHashTable<TimeStep::StageStart>(
     CFinalDisplacementRef<TimeStep::StageStart> const&,
     CSpatialHashTable&);
 
-// Stable counting sort of `items` by `key(item)` in [0, kNumKeys): calls `place(index, item)` on
-// each item, in input order, with its index in the sorted order.
-template <int kNumKeys, typename T, typename KeyFunction, typename PlaceFunction>
-static void
-StableCountingSort(Span<T const> items, KeyFunction const& key, PlaceFunction const& place) {
+// Stable counting sort of `items` by `key(item)` in [0, numKeys), with numKeys at most kMaxKeys:
+// calls `place(index, item)` on each item, in input order, with its index in the sorted order.
+template <int kMaxKeys, typename T, typename KeyFunction, typename PlaceFunction>
+static void StableCountingSort(
+    Span<T const> items,
+    int numKeys,
+    KeyFunction const& key,
+    PlaceFunction const& place) {
+  MOCHI_ASSERT_VERBOSE(numKeys > 0 && numKeys <= kMaxKeys, "Invalid number of keys.");
+
   // Entry k + 1 counts the items of key k, so the prefix sum makes entry k the first output slot of
   // key k.
-  std::array<int, kNumKeys + 1> keyBegins{};
+  std::array<int, kMaxKeys + 1> keyBeginsStorage MOCHI_NO_INIT;
+  auto const keyBegins = MakeSpan(keyBeginsStorage).subspan(0, numKeys + 1);
+  Fill(keyBegins, 0);
   for (T const& item : items) {
+    MOCHI_ASSERT_VERBOSE(key(item) >= 0 && key(item) < numKeys, "Sort key out of range.");
     ++keyBegins[key(item) + 1];
   }
   std::partial_sum(keyBegins.begin(), keyBegins.end(), keyBegins.begin());
@@ -171,12 +181,11 @@ static void ComputePointCloudContactIndicesImpl(
     int collidingPointIndex;
     int colliderPointIndex;
   };
-  // The colliding points are processed in ranges: blocks of consecutive points that ParallelForN
-  // runs independently. (The contact and exclusion ranges below are distances.)
-  int constexpr kCollidingPointsPerRange = 256;
+  // The colliding points are processed in ranges of kPointCloudCollidingPointsPerRange points.
+  // (The contact and exclusion ranges below are distances.)
   int constexpr kMaxStackAllocatedRanges = 256;
-  int const numRanges =
-      (numCollidingPoints + kCollidingPointsPerRange - 1) / kCollidingPointsPerRange;
+  int const numRanges = (numCollidingPoints + kPointCloudCollidingPointsPerRange - 1) /
+      kPointCloudCollidingPointsPerRange;
   MOCHI_FILO_STACK_ALLOCATOR(
       allocator, kMaxStackAllocatedRanges * sizeof(DynamicArray<ContactPair>));
   DynamicArray<DynamicArray<ContactPair>> contactPairsPerRange(numRanges, &allocator);
@@ -221,8 +230,8 @@ static void ComputePointCloudContactIndicesImpl(
 
   // Each range writes to a distinct output buffer. All shared inputs are read-only.
   ParallelForN("PointCloudCollisionDetection", numRanges, 1, [&](int rangeIndex) {
-    int const begin = rangeIndex * kCollidingPointsPerRange;
-    int const end = Min(begin + kCollidingPointsPerRange, numCollidingPoints);
+    int const begin = rangeIndex * kPointCloudCollidingPointsPerRange;
+    int const end = Min(begin + kPointCloudCollidingPointsPerRange, numCollidingPoints);
 
     using V = Simd<real>;
     using I = std::conditional_t<sizeof(real) == 8, int64_t, int>; // Same size as real
@@ -245,10 +254,10 @@ static void ComputePointCloudContactIndicesImpl(
     }
 
     // A whole vector is stored at each offset, and the offsets append whole vectors too.
-    static_assert(kCollidingPointsPerRange % V::kSize == 0);
-    real positionsByOffset[kSpaceDim3][kCollidingPointsPerRange] MOCHI_NO_INIT;
-    int binsByOffset[kCollidingPointsPerRange] MOCHI_NO_INIT;
-    I queryPointOffsets[kCollidingPointsPerRange] MOCHI_NO_INIT;
+    static_assert(kPointCloudCollidingPointsPerRange % V::kSize == 0);
+    real positionsByOffset[kSpaceDim3][kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
+    int binsByOffset[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
+    I queryPointOffsets[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
     Span<real const> const collidingPointCoordinates = Flatten(collidingPointPositions);
     int numQueryPoints = 0;
     for (int first = begin; first < end; first += V::kSize) {
@@ -315,8 +324,8 @@ static void ComputePointCloudContactIndicesImpl(
     }
 
     // Against another actor, a range often has no point inside the query bounds, and so no pairs:
-    // skip the sorts below, which zero-fill and prefix-sum kCollidingPointsPerRange + 1 counters
-    // each even without points.
+    // skip the rest, whose padding copies the first query point, and whose bin sort zero-fills and
+    // prefix-sums kPointCloudCollidingPointsPerRange + 1 counters even without points.
     if (numQueryPoints == 0) {
       return;
     }
@@ -324,11 +333,11 @@ static void ComputePointCloudContactIndicesImpl(
     // The points of one bin share their candidates, in the same order (see IteratePointsNearBin).
     // Grouping the points by bin lets each run of a bin's points gather its candidates once, and
     // test each against a vector of the run's points at a time. The sort key is the bin index
-    // modulo kCollidingPointsPerRange (a power of two, so a mask): bins with the same key may
-    // interleave, and then split into several runs. The sort scatters the points to arrays for
+    // modulo kPointCloudCollidingPointsPerRange (a power of two, so a mask): bins with the same key
+    // may interleave, and then split into several runs. The sort scatters the points to arrays for
     // vector loads.
-    static_assert(IsPowerOfTwo(kCollidingPointsPerRange));
-    int constexpr kMaxPaddedQueryPoints = kCollidingPointsPerRange + V::kSize - 1;
+    static_assert(IsPowerOfTwo(kPointCloudCollidingPointsPerRange));
+    int constexpr kMaxPaddedQueryPoints = kPointCloudCollidingPointsPerRange + V::kSize - 1;
     real queryCoordinates[kSpaceDim3][kMaxPaddedQueryPoints] MOCHI_NO_INIT;
     [[maybe_unused]]
     real queryReferenceCoordinates[kSpaceDim3][kMaxPaddedQueryPoints] MOCHI_NO_INIT;
@@ -343,10 +352,11 @@ static void ComputePointCloudContactIndicesImpl(
       queryBins[index] = binsByOffset[offset];
     };
 
-    StableCountingSort<kCollidingPointsPerRange>(
+    StableCountingSort<kPointCloudCollidingPointsPerRange>(
         Span<I const>(queryPointOffsets, numQueryPoints),
+        kPointCloudCollidingPointsPerRange,
         [&](I offset) MOCHI_FORCE_INLINE_LAMBDA {
-          return binsByOffset[offset] & (kCollidingPointsPerRange - 1);
+          return binsByOffset[offset] & (kPointCloudCollidingPointsPerRange - 1);
         },
         storeQueryPoint);
 
@@ -449,20 +459,31 @@ static void ComputePointCloudContactIndicesImpl(
     }
 
     // Sort the pairs back into colliding-point order. A point's pairs were appended in candidate
-    // order, which the stable sort keeps: the order of querying the points one by one.
+    // order, which the stable sort keeps: the order of querying the points one by one. The keys
+    // span the query points, whose offsets ascend.
     DynamicArray<ContactPair>& orderedContactPairs = contactPairsPerRange[rangeIndex];
     orderedContactPairs.resize_noinit(isize(groupedContactPairs));
-    StableCountingSort<kCollidingPointsPerRange>(
+    int const firstQueryPoint = begin + static_cast<int>(queryPointOffsets[0]);
+    StableCountingSort<kPointCloudCollidingPointsPerRange>(
         MakeConstSpan(groupedContactPairs),
+        static_cast<int>(queryPointOffsets[numQueryPoints - 1] - queryPointOffsets[0]) + 1,
         [&](ContactPair const& contactPair)
-            MOCHI_FORCE_INLINE_LAMBDA { return contactPair.collidingPointIndex - begin; },
+            MOCHI_FORCE_INLINE_LAMBDA { return contactPair.collidingPointIndex - firstQueryPoint; },
         [&](int index, ContactPair const& contactPair)
             MOCHI_FORCE_INLINE_LAMBDA { orderedContactPairs[index] = contactPair; });
   });
 
+  // The ranges' pairs, in range order, come by colliding point, so a stable counting sort by
+  // collider element orders them by element, then by colliding point.
   int totalContacts = 0;
+  int firstColliderPoint = std::numeric_limits<int>::max();
+  int lastColliderPoint = std::numeric_limits<int>::min();
   for (auto const& contactPairs : contactPairsPerRange) {
     totalContacts += isize(contactPairs);
+    for (auto const& contactPair : contactPairs) {
+      firstColliderPoint = Min(firstColliderPoint, contactPair.colliderPointIndex);
+      lastColliderPoint = Max(lastColliderPoint, contactPair.colliderPointIndex);
+    }
   }
   outPointIndices.resize_noinit(totalContacts);
   outColliderPointIndices.resize_noinit(totalContacts);
@@ -471,14 +492,95 @@ static void ComputePointCloudContactIndicesImpl(
     return;
   }
 
-  int contactIndex = 0;
-  for (auto const& contactPairs : contactPairsPerRange) {
-    for (auto const& contactPair : contactPairs) {
-      outPointIndices[contactIndex] = contactPair.collidingPointIndex;
-      outColliderPointIndices[contactIndex] = contactPair.colliderPointIndex;
-      ++contactIndex;
+  auto const elementOf = [](int colliderPointIndex) MOCHI_FORCE_INLINE_LAMBDA {
+    return colliderPointIndex / ColliderDiscretizationT::kNumQuads;
+  };
+
+  int const firstElement = elementOf(firstColliderPoint);
+  int const lastElement = elementOf(lastColliderPoint);
+
+  auto const forEachPair = [&](auto const& visit) MOCHI_FORCE_INLINE_LAMBDA {
+    for (auto const& contactPairs : contactPairsPerRange) {
+      for (auto const& contactPair : contactPairs) {
+        visit(contactPair);
+      }
     }
+  };
+
+  auto const writePair = [&](int contactIndex,
+                             ContactPair const& contactPair) MOCHI_FORCE_INLINE_LAMBDA {
+    outPointIndices[contactIndex] = contactPair.collidingPointIndex;
+    outColliderPointIndices[contactIndex] = contactPair.colliderPointIndex;
+  };
+
+  // The pairs of a single element are already in order.
+  if (firstElement == lastElement) {
+    int contactIndex = 0;
+    forEachPair([&](ContactPair const& contactPair)
+                    MOCHI_FORCE_INLINE_LAMBDA { writePair(contactIndex++, contactPair); });
+    return;
   }
+
+  MOCHI_FILO_STACK_ALLOCATOR(
+      elementAllocator, (kPointCloudMaxStackAllocatedElements + 1) * sizeof(int));
+
+  // A pass is a stable counting sort, by digit(pair), of the pairs that visitPairs visits: entry
+  // d + 1 counts the pairs of digit d, so the prefix sum makes entry d the first slot of digit d.
+  // place(slot, pair) receives each pair, in visiting order, with its slot.
+  DynamicArray<int> digitBegins(&elementAllocator);
+  auto const sortPass =
+      [&](auto const& visitPairs, auto const& digit, auto const& place) MOCHI_FORCE_INLINE_LAMBDA {
+        Fill(MakeSpan(digitBegins), 0);
+        visitPairs([&](ContactPair const& contactPair) MOCHI_FORCE_INLINE_LAMBDA {
+          MOCHI_ASSERT_VERBOSE(
+              digit(contactPair) >= 0 && digit(contactPair) + 1 < isize(digitBegins),
+              "Sort digit outside the counters.");
+          ++digitBegins[digit(contactPair) + 1];
+        });
+        std::partial_sum(digitBegins.begin(), digitBegins.end(), digitBegins.begin());
+        visitPairs([&](ContactPair const& contactPair) MOCHI_FORCE_INLINE_LAMBDA {
+          place(digitBegins[digit(contactPair)]++, contactPair);
+        });
+      };
+
+  auto const elementOffset = [&](ContactPair const& contactPair) MOCHI_FORCE_INLINE_LAMBDA {
+    return elementOf(contactPair.colliderPointIndex) - firstElement;
+  };
+
+  // One pass, with a counter per element, takes spans of up to kPointCloudMaxStackAllocatedElements
+  // elements, whose counters fit on the stack, and spans of no more elements than pairs, where it
+  // costs O(pairs) like two passes, without the second pass and its pair buffer.
+  int const elementSpan = lastElement - firstElement + 1;
+  if (elementSpan <= Max(kPointCloudMaxStackAllocatedElements, totalContacts)) {
+    digitBegins.resize_noinit(elementSpan + 1);
+    sortPass(forEachPair, elementOffset, writePair);
+    return;
+  }
+
+  // Wider spans take two passes, by the low and then the high half of the element offset's bits,
+  // with O(√span) counters: as kPointCloudMaxStackAllocatedElements is a power of two, they fit on
+  // the stack for spans of up to its square.
+  static_assert(IsPowerOfTwo(kPointCloudMaxStackAllocatedElements));
+  int const numLowBits = (std::bit_width(static_cast<unsigned>(elementSpan - 1)) + 1) / 2;
+  digitBegins.resize_noinit((1 << numLowBits) + 1);
+  DynamicArray<ContactPair> pairsByLowBits(&elementAllocator);
+  pairsByLowBits.resize_noinit(totalContacts);
+  sortPass(
+      forEachPair,
+      [&](ContactPair const& contactPair) MOCHI_FORCE_INLINE_LAMBDA {
+        return elementOffset(contactPair) & ((1 << numLowBits) - 1);
+      },
+      [&](int index, ContactPair const& contactPair)
+          MOCHI_FORCE_INLINE_LAMBDA { pairsByLowBits[index] = contactPair; });
+  sortPass(
+      [&](auto const& visit) MOCHI_FORCE_INLINE_LAMBDA {
+        for (ContactPair const& contactPair : pairsByLowBits) {
+          visit(contactPair);
+        }
+      },
+      [&](ContactPair const& contactPair)
+          MOCHI_FORCE_INLINE_LAMBDA { return elementOffset(contactPair) >> numLowBits; },
+      writePair);
 }
 
 void ComputePointCloudContactIndices(

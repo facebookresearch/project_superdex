@@ -16,6 +16,8 @@
 
 #include <mochi_core/contact/contact_correspondence.h>
 
+#include <mochi_core/utils/constants.h>
+
 #include <algorithm>
 #include <limits>
 
@@ -69,23 +71,19 @@ Span<ContactCorrespondence::Pair const> ContactCorrespondence::GetMissingSamples
   Clear();
 
   // If needed, allocate memory for arrays used by colliders with feature indices.
-  _startIdx.resize_noinit(_numSamples);
-  _count.resize_noinit(_numSamples);
+  _lastContact.resize_noinit(_numSamples);
+  _previousContact.resize_noinit(dstSamples.size());
 
-  // Registration phase: record start index and count for each sample in dst.
+  // Registration phase: chain the contacts of each sample in dst, from its last one.
   for (int i = 0; i < isize(dstSamples); ++i) {
     int const sample = dstSamples[i];
     MOCHI_ASSERT_VERBOSE(sample >= 0 && sample < isize(_stamp), "Invalid sample index");
     if (_stamp[sample] != _epoch) {
       _stamp[sample] = _epoch;
-      _startIdx[sample] = i;
-      _count[sample] = 1;
-    } else {
-      MOCHI_ASSERT_VERBOSE(
-          i == _startIdx[sample] + _count[sample],
-          "Same sample must appear consecutively in dst arrays");
-      ++_count[sample];
+      _lastContact[sample] = kSentinelIndex;
     }
+    _previousContact[i] = _lastContact[sample];
+    _lastContact[sample] = i;
   }
 
   // Matching phase: find missing (sample, feature) pairs.
@@ -98,11 +96,9 @@ Span<ContactCorrespondence::Pair const> ContactCorrespondence::GetMissingSamples
       // Sample not in dst.
       _missing.emplace_back(sample, contactIdx);
     } else {
-      // Sample in dst — linear scan for matching feature.
-      int const start = _startIdx[sample];
-      int const end = start + _count[sample];
+      // Sample in dst — scan its contacts for a matching feature.
       bool found = false;
-      for (int j = start; j < end; ++j) {
+      for (int j = _lastContact[sample]; j != kSentinelIndex; j = _previousContact[j]) {
         if (dstFeatures[j] == feature) {
           found = true;
           break;

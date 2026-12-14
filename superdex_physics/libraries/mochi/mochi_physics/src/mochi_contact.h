@@ -1115,7 +1115,8 @@ void UpdateQueryActorContactForces(
 // projected to joint space later. outLinkRes holds 6 values per slice in jacs, at 6 * a for slice
 // a, but only those of the slices with internal DoF offsets are written. outRes may be empty if no
 // slice assembles into it. To assemble outDRes, each dforce of collisionResponse must be symmetric,
-// and at most two slices, one per collision role, may have per-point DoFs.
+// and at most two slices, one per collision role, may have per-point DoFs. Consecutive points with
+// the same per-point DoFs share one dresidual scatter.
 void AssembleCollisionResponse(
     ContactDetectionResult const& contactQuery,
     CollisionResponseResult const& collisionResponse,
