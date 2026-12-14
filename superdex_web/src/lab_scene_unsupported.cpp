@@ -24,7 +24,8 @@ std::unique_ptr<TunerScene> LoadLabScene(
     std::string const& /*lab*/,
     std::string const& /*policy*/,
     std::string const& /*variant*/,
-    std::string& outError) {
+    std::string& outError,
+    std::string const& /*room*/) {
   outError = "this build has no SuperDex Lab";
   return nullptr;
 }

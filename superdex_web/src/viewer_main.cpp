@@ -99,8 +99,12 @@ std::unique_ptr<ViewerScene> CreateTunerViewFromJson(std::string_view json, std:
     };
     options.path = lab->get<std::string>();
     options.collisionStandIns = true;
-    std::unique_ptr<TunerScene> scene =
-        LoadLabScene(options.path, text("policy", ""), text("variant", "train"), outError);
+    std::unique_ptr<TunerScene> scene = LoadLabScene(
+        options.path,
+        text("policy", ""),
+        text("variant", "train"),
+        outError,
+        text("scene", "auto"));
     return scene != nullptr ? CreateTunerView(std::move(scene), options) : nullptr;
   }
   return CreateTunerView(options, outError);

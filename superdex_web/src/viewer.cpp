@@ -333,10 +333,11 @@ void Viewer::Load(picojson::object const& args, picojson::object& result) {
     SetError(result, "the scene's time step is fixed at more than 1/60 s");
     return;
   }
-  // The scene's lighting: the viewer's own unless it draws like Studio. The host writes the
-  // environment light with the first scene's files.
-  LightingPreset const* lighting =
-      scene->UsesStudioLighting() ? &StudioLighting() : &ViewerLighting();
+  // The scene's lighting: the viewer's own unless it draws like Studio, or in a room. The host
+  // writes the environment light with the first scene's files.
+  LightingPreset const* lighting = scene->UsesRoomLighting() ? &RoomLighting()
+      : scene->UsesStudioLighting()                          ? &StudioLighting()
+                                                             : &ViewerLighting();
   if (lighting != _lighting) {
     SetUpLighting(*lighting, *_render.scene);
     bool const loaded =

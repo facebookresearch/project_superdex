@@ -29,6 +29,11 @@ namespace superdex::web {
  * physics steps to draw (see @ref TunerScene::RecordSteps), and the next episode starts when one
  * ends. The scene is the env's (see @ref TunerScene::Attach), with the goal replays draw (see
  * @ref TunerScene::SetGoal), and the camera follows the robot's root.
+ * @p room chooses the render-only room drawn around it, as superdex_replay_export's --scene does
+ * for replays (replay/README.md, "Scenes"): "auto" (the default) the room the scene table stages
+ * the lab in, "none" no room (a barebones render), or a scene of the table by name, if the table
+ * stages the lab in it. The room needs the table and all its models in the module's file system;
+ * without them the lab plays without a room. Nothing simulated changes.
  * @return The scene, or null with @p outError set when the lab or the policy does not load, the
  * policy does not fit the lab, or the variant's episodes depend on earlier ones
  * (`EnvSpec::carriesEpisodeState`), as training variants' do. */
@@ -36,6 +41,7 @@ std::unique_ptr<TunerScene> LoadLabScene(
     std::string const& lab,
     std::string const& policy,
     std::string const& variant,
-    std::string& outError);
+    std::string& outError,
+    std::string const& room = "auto");
 
 } // namespace superdex::web

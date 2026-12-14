@@ -83,6 +83,10 @@ folder, or `--scene-table FILE`. `make_render_scenes.py`, next to it, writes the
 draws (`colliderType` `None`). Anything else, a missing table entry or a missing file leaves the
 scene out, and the summary says why: no export fails over its scene.
 
+The browser viewer draws the same room around a lab it plays live (`../src/lab_scene.h`), from the
+same table and placement (`include/superdex_replay/scene_table.h`), with the `scene` option below:
+staged labs only (`floorZ` and `roomOrigin`), with their props and `hide`, but no stand-ins.
+
 The room is placed as follows:
 
 - Its origin is on the base of the first robot's actor (else the first articulated actor) as the
@@ -134,6 +138,8 @@ Every render path takes the same option, `scene`, so that a render can always le
 | Video of a bundle | `superdex_replay_render --scene auto\|none\|NAME` |
 | Web replay (viewer load command) | `{"replay": ..., "scene": "none"}` |
 | Video of a recording (W&B eval clips) | `rrd_video render --scene auto\|none\|NAME` (superdex_recorder/tools/rrd_video) |
+| Live lab scene (viewer load command) | `{"lab": ..., "scene": "none"}` (`../src/lab_scene.h`); `none` plays the lab with its own bodies and the viewer's own light |
+| Embeds (`superdex-embed.js`) | the `scene` attribute, for replays and live labs; a lab's pack spec `"scene"` sets its page's default (`../embed/README.md`) |
 
 A bundle with a scene also records the stage without it (`stage.sceneBase`: the ground, the
 pedestals and what each hidden body drew). So a viewer draws it barebones without exporting it again

@@ -66,6 +66,18 @@ struct TunerBody {
   /* @brief False for a link whose collision a skin stands in for: a collision view leaves it out.
    */
   bool collides = true;
+  /* @brief Draws no render model, such as a lab table a room's prop replaces (see @ref
+   * TunerScene::SetRoom); its collision surface stays for a collision view. */
+  bool hidden = false;
+};
+
+/* @brief A render-only model of a room around the scene: never simulated, at a fixed pose in the
+ * view's frame (the scene's world turned Z up, see @ref TunerScene::GetZUpFromWorld). */
+struct TunerRoomModel {
+  std::string name;
+  std::string renderModelFile;
+  mochi::TransformRT viewPose = mochi::TransformRT::Identity();
+  mochi::Real3 scale = {1_r, 1_r, 1_r};
 };
 
 /* @brief An articulated actor's skin: a render model skinned over its links, and the surface it
@@ -177,7 +189,8 @@ class TunerScene {
       int body,
       std::vector<mochi::real>& outPositions,
       std::vector<int>& outTriangles) const;
-  /* @brief World bounds of the bodies, static ones included, and of the deformable actors. */
+  /* @brief World bounds of the bodies, static ones included but not hidden ones, and of the
+   * deformable actors. */
   [[nodiscard]] mochi::Aabb GetBounds() const;
   /* @brief The rotation that turns the scene's world Z up, as the viewer draws: a quarter turn
    * about X when its gravity points down its Y axis, as in SuperDex Lab's hand tasks, else none. */
@@ -202,6 +215,10 @@ class TunerScene {
   /* @brief The body the camera follows across the ground, such as a walking robot's root, or -1. */
   void SetFollowBody(int body);
   [[nodiscard]] int GetFollowBody() const;
+  /* @brief A render-only room to draw around the scene, such as the one replays of its lab are
+   * drawn in, and the bodies it hides (by index); nothing simulated changes. */
+  void SetRoom(std::vector<TunerRoomModel> models, std::vector<int> const& hiddenBodies);
+  [[nodiscard]] std::vector<TunerRoomModel> const& GetRoom() const;
 
   [[nodiscard]] std::vector<TunerDeformable> const& GetDeformables() const;
   /* @brief A soft or rod actor's world bounds. */
@@ -346,6 +363,7 @@ class TunerScene {
   double _timeStep = 0.0;
   double _duration = 0.0;
   std::vector<TunerBody> _bodies;
+  std::vector<TunerRoomModel> _room;
   std::vector<TunerDeformable> _deformables;
   std::vector<TunerSkin> _skins;
   Drag _drag;

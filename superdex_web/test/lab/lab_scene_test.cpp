@@ -144,6 +144,57 @@ TEST(LabScene, FollowsTheRobotsRoot) {
       << cube->GetBodies()[body].name;
 }
 
+// A release lab is drawn in the room its replays are drawn in (replay/README.md, "Scenes"): the
+// room's 13 models and the lab's one prop, a table that stands in for the lab's own, which draws
+// nothing. The room's assets are internal: without them a lab draws no room.
+TEST(LabScene, DrawsTheRoomItsReplaysAreDrawnIn) {
+  std::string error;
+  std::unique_ptr<TunerScene> reach = LoadLabScene(ReachLab(), "", "play", error);
+  ASSERT_NE(reach, nullptr) << error;
+  if (!MOCHI_INTERNAL) {
+    EXPECT_TRUE(reach->GetRoom().empty());
+    return;
+  }
+  EXPECT_EQ(reach->GetRoom().size(), 14u);
+  int hidden = 0;
+  for (TunerBody const& body : reach->GetBodies()) {
+    if (body.hidden) {
+      ++hidden;
+      EXPECT_NE(body.name.find("table"), std::string::npos) << body.name;
+    }
+  }
+  EXPECT_GT(hidden, 0);
+  int const link = FindBody(*reach, "/fr3_link5");
+  ASSERT_GE(link, 0);
+  EXPECT_FALSE(reach->GetBodies()[link].hidden);
+}
+
+// "none" asks for a barebones render: no room, and the lab's own table.
+TEST(LabScene, DrawsNoRoomWhenAskedForNone) {
+  std::string error;
+  std::unique_ptr<TunerScene> reach = LoadLabScene(ReachLab(), "", "play", error, "none");
+  ASSERT_NE(reach, nullptr) << error;
+  EXPECT_TRUE(reach->GetRoom().empty());
+  for (TunerBody const& body : reach->GetBodies()) {
+    EXPECT_FALSE(body.hidden) << body.name;
+  }
+}
+
+// A lab the table does not stage (its room would stand on the robot's base) draws no room.
+TEST(LabScene, DrawsNoRoomForALabTheTableDoesNotStage) {
+  // Lift's gripper has registry actuator rows its width controller leaves out, which Lab warns
+  // about.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::string error;
+  std::unique_ptr<TunerScene> lift = LoadLabScene(
+      mochi::test::GetAssetPath("tasks/lift/lift_fr3_2f85.superdex_lab"), "", "play", error);
+  ASSERT_NE(lift, nullptr) << error;
+  EXPECT_TRUE(lift->GetRoom().empty());
+  for (TunerBody const& body : lift->GetBodies()) {
+    EXPECT_FALSE(body.hidden) << body.name;
+  }
+}
+
 TEST(LabScene, RefusesAMissingLabOrPolicy) {
   std::string error;
   EXPECT_EQ(LoadLabScene("/missing.superdex_lab", "", "train", error), nullptr);

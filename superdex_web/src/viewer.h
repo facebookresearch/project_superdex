@@ -208,6 +208,11 @@ class ViewerScene {
   [[nodiscard]] virtual bool UsesStudioLighting() const {
     return false;
   }
+  /* @brief Whether to draw in RoomLighting (see lighting.h), as a scene in a render-only room
+   * does; it takes precedence over UsesStudioLighting. */
+  [[nodiscard]] virtual bool UsesRoomLighting() const {
+    return false;
+  }
 
   /* @brief The world corners of each body's bounds that OnPointerDown can grab, for hosts that
    * decide where a finger grabs before the runtime sees it. */

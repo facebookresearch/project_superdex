@@ -807,6 +807,92 @@ class PackEmbedsTest(unittest.TestCase):
             "Policy: run lift_s1, model_9999",
         )
 
+    def _scene_table(self, staged: bool) -> list[str]:
+        """A scene table (replay/README.md, "Scenes") with lift's entry, staged or not, a room
+        prefab of one model and a prop; returns the room's files under the assets."""
+        room = "prefabs/internal/r3_lab_dressing/"
+        _write(self.assets, room + "README.md", "# R3 lab dressing\n")
+        _write(self.assets, room + "render/room.glb", b"room")
+        _write(self.assets, "prefabs/internal/lab_fixtures/table.glb", b"table")
+        actor = {
+            "name": "room",
+            "translation": [0, 0, 0],
+            "rotation": [0, 0, 0, 1],
+            "joints": [{"type": "Hard"}],
+            "links": [{"colliderType": "None", "renderModel": "render/room.glb"}],
+        }
+        _write(
+            self.assets,
+            room + "r3_lab_dressing.superdex_prefab",
+            {"actors": {"articulated": [actor]}},
+        )
+        lab = {"lab": "tasks/lift/lift.superdex_lab", "scene": "r3_lab"}
+        if staged:
+            lab |= {
+                "floorZ": -1.0,
+                "roomOrigin": [0.1, 0.2],
+                "props": [{"name": "table", "model": "../lab_fixtures/table.glb"}],
+            }
+        table = {
+            "scenes": [{"name": "r3_lab", "prefab": "r3_lab_dressing.superdex_prefab"}],
+            "labs": [lab],
+        }
+        _write(self.assets, room + "render_scenes.json", table)
+        return [
+            "/assets/" + room + "render_scenes.json",
+            "/assets/" + room + "r3_lab_dressing.superdex_prefab",
+            "/assets/prefabs/internal/lab_fixtures/table.glb",
+            "/assets/" + room + "render/room.glb",
+        ]
+
+    def _packed_files(
+        self, index: dict[str, object], packed: dict[str, bytes]
+    ) -> set[str]:
+        lift = index["scenes"]["tasks/lift/lift.superdex_lab"]
+        return {
+            name
+            for key in lift["packs"]
+            for name in _unpack(packed[index["packs"][key]["file"]])
+        }
+
+    def test_a_lab_the_scene_table_stages_brings_its_room_unless_public(self) -> None:
+        room = self._scene_table(staged=True)
+        files = self._lab_files()
+        self.assertLessEqual(set(room), self._packed_files(*self._pack_lab(files)))
+        _write(self.assets, "tasks/lift/policies/lift.superdex_policy", "{}")
+        policy = os.path.join(self.assets, "tasks/lift/policies/lift.superdex_policy")
+        public = self._packed_files(*self._pack_lab(files, policy, public=True))
+        self.assertFalse(set(room) & public)
+
+    def test_a_lab_spec_with_scene_none_brings_no_room_and_says_so(self) -> None:
+        room = self._scene_table(staged=True)
+        files = self._lab_files()
+        _write(self.root, "lift.files", "\n".join(files) + "\n")
+        _write(self.root, "model_9999.superdex_policy", "{}")
+        spec = {
+            "lab": "tasks/lift/lift.superdex_lab",
+            "variant": "play",
+            "policy": "model_9999.superdex_policy",
+            "files": "lift.files",
+            "source": "run lift_s1, model_9999",
+            "scene": "none",
+        }
+        _write(self.root, "lift.json", spec)
+        packer = pack_embeds.Packer(
+            self.assets, False, self.ibl, labs=[os.path.join(self.root, "lift.json")]
+        )
+        packer.add("tasks/lift/lift.superdex_lab")
+        index, packed = packer.files(self.runtime, None, None)
+        self.assertFalse(set(room) & self._packed_files(index, packed))
+        self.assertEqual(
+            index["scenes"]["tasks/lift/lift.superdex_lab"]["lab"]["scene"], "none"
+        )
+
+    def test_a_lab_the_scene_table_does_not_stage_brings_no_room(self) -> None:
+        room = self._scene_table(staged=False)
+        packed = self._packed_files(*self._pack_lab(self._lab_files()))
+        self.assertFalse(set(room) & packed)
+
     def test_a_labs_files_must_be_its_lab_and_files_in_the_assets(self) -> None:
         files = self._lab_files()
         for listed in (files + [os.path.join(self.root, "outside.webp")], files[1:]):

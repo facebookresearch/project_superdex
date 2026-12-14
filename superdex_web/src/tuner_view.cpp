@@ -177,6 +177,11 @@ class TunerView final : public ViewerScene {
     return _scene->GetSimulationTime();
   }
 
+  // A room is drawn as its replays are (RoomLighting).
+  bool UsesRoomLighting() const override {
+    return !_scene->GetRoom().empty();
+  }
+
   OrbitCamera GetInitialCamera() const override {
     if (_options.camera.has_value()) {
       return *_options.camera;
@@ -196,7 +201,17 @@ class TunerView final : public ViewerScene {
   bool SetUpRendering(RenderContext const& render) override {
     for (TunerBody const& body : _scene->GetBodies()) {
       _objects.push_back(
-          body.renderModelFile.empty() ? nullptr : AddRenderModel(render, body.renderModelFile));
+          body.renderModelFile.empty() || body.hidden
+              ? nullptr
+              : AddRenderModel(render, body.renderModelFile));
+    }
+    // The room stands still in the view's frame.
+    for (TunerRoomModel const& model : _scene->GetRoom()) {
+      mochi_renderer::SceneObject* const object = AddRenderModel(render, model.renderModelFile);
+      if (object != nullptr) {
+        object->SetLocalTransform(model.viewPose, model.scale, render.toRender);
+        _roomObjects.push_back(object);
+      }
     }
     auto const& deformables = _scene->GetDeformables();
     _deformableObjects.resize(deformables.size());
@@ -249,7 +264,7 @@ class TunerView final : public ViewerScene {
         collision->SetLocalTransform(_poses[i], render.toRender);
       }
       bool const drawn = ShowsCollision(i) ? collision != nullptr : _objects[i] != nullptr;
-      if (!drawn && bodies[i].link < 0) {
+      if (!drawn && bodies[i].link < 0 && !bodies[i].hidden) {
         DrawBounds(render, static_cast<int>(i));
       }
     }
@@ -560,7 +575,8 @@ class TunerView final : public ViewerScene {
   // rigid body, as the stand-in for a render model it lacks (TunerViewOptions::collisionStandIns).
   bool ShowsCollision(size_t i) const {
     return _show != Show::Render ||
-        (_options.collisionStandIns && _objects[i] == nullptr && _scene->GetBodies()[i].link < 0);
+        (_options.collisionStandIns && _objects[i] == nullptr && _scene->GetBodies()[i].link < 0 &&
+         !_scene->GetBodies()[i].hidden);
   }
 
   // Shows the render models, the collision meshes or both, creating what is shown the first time.
@@ -602,8 +618,9 @@ class TunerView final : public ViewerScene {
     }
     if (ghosts && _ghosts.empty()) {
       for (TunerBody const& body : bodies) {
-        mochi_renderer::SceneObject* ghost =
-            body.renderModelFile.empty() ? nullptr : AddRenderModel(render, body.renderModelFile);
+        mochi_renderer::SceneObject* ghost = body.renderModelFile.empty() || body.hidden
+            ? nullptr
+            : AddRenderModel(render, body.renderModelFile);
         if (ghost != nullptr) {
           ghost->SetMaterial(
               render.resources->CreateLitSeeThroughMaterial(kGhostColor, kGhostAlpha));
@@ -630,6 +647,10 @@ class TunerView final : public ViewerScene {
       if (mochi_renderer::WireframeMesh* mesh = Get(_collisionMeshes, i)) {
         mesh->SetVisible(ShowsCollision(i));
       }
+    }
+    // The room frames the render models; the collision view leaves it out.
+    for (mochi_renderer::SceneObject* room : _roomObjects) {
+      room->SetVisible(_show != Show::Collision);
     }
     for (SkinObject const& skin : _skinObjects) {
       if (skin.model != nullptr) {
@@ -834,6 +855,8 @@ class TunerView final : public ViewerScene {
   bool _scripted = false;
   bool _ended = false;
   std::vector<mochi_renderer::SceneObject*> _objects;
+  // The room's models that loaded (see TunerScene::SetRoom).
+  std::vector<mochi_renderer::SceneObject*> _roomObjects;
   // Created the first time they are shown.
   std::vector<mochi_renderer::WireframeMesh*> _collisionMeshes;
   std::vector<mochi_renderer::SceneObject*> _ghosts;

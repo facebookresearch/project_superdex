@@ -33,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace superdex::web {
 
@@ -815,6 +816,19 @@ int TunerScene::GetGoalBody() const {
   return _goalBody;
 }
 
+void TunerScene::SetRoom(std::vector<TunerRoomModel> models, std::vector<int> const& hiddenBodies) {
+  _room = std::move(models);
+  for (int const body : hiddenBodies) {
+    if (body >= 0 && body < static_cast<int>(_bodies.size())) {
+      _bodies[body].hidden = true;
+    }
+  }
+}
+
+std::vector<TunerRoomModel> const& TunerScene::GetRoom() const {
+  return _room;
+}
+
 void TunerScene::SetFollowBody(int body) {
   _followBody = body;
 }
@@ -831,6 +845,10 @@ mochi::Aabb TunerScene::GetBounds() const {
   std::vector<mochi::TransformRT> poses;
   GetBodyPoses(poses);
   for (size_t i = 0; i < _bodies.size(); ++i) {
+    // A body that draws nothing, such as a lab table a room's prop replaces, is not framed.
+    if (_bodies[i].hidden) {
+      continue;
+    }
     Real3 bodyLo = poses[i].GetTranslation() - Real3{kLinkHalfSize, kLinkHalfSize, kLinkHalfSize};
     Real3 bodyHi = poses[i].GetTranslation() + Real3{kLinkHalfSize, kLinkHalfSize, kLinkHalfSize};
     if (_bodies[i].link < 0) {

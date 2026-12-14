@@ -22,8 +22,10 @@ SuperDex Lab file played live by its policy, given with --lab SPEC, as the scene
 is a JSON file {"lab": <the lab file, under the assets>, "variant": <its variant, such as play>,
 "policy": <a .superdex_policy file>, "files": <a file of the paths `superdex_lab_cli files
 --lab LAB --variant VARIANT` prints>, "source": <where the policy comes from, e.g. its training run
-and checkpoint, for the credits>}, its paths relative to it. Playing labs needs a runtime built with
-SuperDex Lab (the Buck viewer).
+and checkpoint, for the credits>, optionally "scene": <"auto", the default: the render-only room
+replays of the lab are drawn in (replay/README.md, "Scenes"), packed with it; "none": no room, a
+barebones render; or a scene's name>}, its paths relative to it. A page's `scene` attribute
+overrides it. Playing labs needs a runtime built with SuperDex Lab (the Buck viewer).
 
   bundle: index.json, superdex-embed.js, the runtime, the asset packs and posters, to host anywhere:
     pack_embeds.py bundle --runtime <viewer output dir> --out <dir> [--site <dir>] [--public] [SCENE ...]
@@ -101,6 +103,8 @@ _REPLAY_SAMPLES = ("times.f64", "poses.f32")
 # A lab's policy pack: its key's prefix before the lab's scene, and where its policy goes in the
 # runtime's file system.
 _POLICY_PACK = "policy/"
+# The render-only scene table under the assets (replay/README.md, "Scenes"), internal assets.
+_SCENE_TABLE = "prefabs/internal/r3_lab_dressing/render_scenes.json"
 _POLICY_ROOT = "/assets/policies/"
 _LICENSE_NAMES = (
     ("Attribution 4.0 International", "CC BY 4.0"),
@@ -363,6 +367,9 @@ class Packer:
                     f"{spec['files']}: {file} is not a file under {self.assets}"
                 )
             keys.add(self._add_asset(file))
+        room = spec.get("scene", "auto")
+        for file in self._room_files(scene, room) if room != "none" else []:
+            keys.add(self._add_asset(file))
         policy = spec["policy"]
         # Outside the assets folder, the public checks (licenses, no internal or experimental
         # files) cannot vouch for a policy.
@@ -382,9 +389,64 @@ class Packer:
             "packs": sorted(keys),
             "lab": {"policy": destination, "variant": spec["variant"]},
         }
+        if "scene" in spec:
+            entry["lab"]["scene"] = room
         self.scenes[scene] = entry
         if scene in self.settings:
             self._apply_settings(scene, entry)
+
+    def _room_files(self, lab: str, room: str = "auto") -> list[str]:
+        """The files of the render-only room the scene table stages `lab` in (replay/README.md,
+        "Scenes"): the table, its scene's prefab and every model, which the runtime draws around
+        the lab when they are all there: the table's own room for `room` "auto", else the scene
+        of that name (its spec's "scene"; "none" packs none). A lab the table
+        does not stage, a room missing a file, or an internal room in a public bundle, brings
+        nothing."""
+        table = os.path.join(self.assets, _SCENE_TABLE)
+        if not os.path.isfile(table):
+            return []
+        data = self._json(table)
+        entry = next(
+            (
+                e
+                for e in data.get("labs", [])
+                if e.get("lab") == lab and room in ("auto", e.get("scene"))
+            ),
+            None,
+        )
+        if not entry or "floorZ" not in entry or len(entry.get("roomOrigin", [])) != 2:
+            return []
+        scene = next(
+            (s for s in data.get("scenes", []) if s.get("name") == entry.get("scene")),
+            None,
+        )
+        if not scene:
+            return []
+        folder = os.path.dirname(table)
+        prefab = os.path.normpath(os.path.join(folder, scene["prefab"]))
+        if not os.path.isfile(prefab):
+            return []
+        files = [table, prefab] + [
+            os.path.normpath(os.path.join(folder, prop["model"]))
+            for prop in entry.get("props", [])
+        ]
+        for actor in self._json(prefab).get("actors", {}).get("articulated", []):
+            for link in actor.get("links", []):
+                if link.get("renderModel"):
+                    files.append(
+                        os.path.normpath(
+                            os.path.join(os.path.dirname(prefab), link["renderModel"])
+                        )
+                    )
+        if not all(self._asset_file(file) for file in files):
+            return []
+        # A public bundle takes no internal file: while the room is internal, its labs go without.
+        private = any(
+            part in _PRIVATE_FOLDERS
+            for file in files
+            for part in self._id(file).split("/")
+        )
+        return [] if self.public and private else files
 
     def _replay_asset(
         self,

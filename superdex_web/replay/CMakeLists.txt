@@ -15,7 +15,7 @@
 # Replay bundles (see README.md): their format, reading and sampling, for the browser runtime too, and
 # the exporter that writes them from recorded episodes, natively where the recorder is built.
 
-add_library(superdex_replay_bundle STATIC bundle.cpp)
+add_library(superdex_replay_bundle STATIC bundle.cpp scene_table.cpp)
 target_include_directories(superdex_replay_bundle
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"

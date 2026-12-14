@@ -85,6 +85,7 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 | `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
 | `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead; `both` draws both, the render models see-through |
 | `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies (a replay starts on its first shot) |
+| `scene` | a lab's render-only room (`../replay/README.md`, "Scenes"): `auto` (the default, also its spec's `"scene"`) draws the room replays of the lab are drawn in, with Studio's room lighting, when the page carries it; `none` draws no room, a barebones render; a scene's name draws that scene if the table stages the lab in it. Nothing simulated changes |
 | `autoplay` | start when visible, without a click |
 | `paused` | load with the physics paused (the page steps it) |
 | `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (and the physics rate), or `none` |

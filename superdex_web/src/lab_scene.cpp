@@ -25,10 +25,13 @@
 #include <superdex_lab/standard_kinds.h>
 #include <superdex_lab/task_env.h>
 #include <superdex_lab/task_env_config.h>
+#include <superdex_replay/scene_table.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -129,13 +132,137 @@ void SetGoal(
       static_cast<int>(body - bodies.begin()));
 }
 
+// A mochi actor's id in recordings (superdex_recorder's UniqueActorId), which the scene table's
+// hide prefixes name: its name with each '/' a '.', or for a task object its spawn's name, followed
+// by that for a spawn of several actors.
+std::string RecordedActorId(
+    std::string name,
+    std::string const& spawn,
+    std::map<std::string, int> const& spawnActors) {
+  std::replace(name.begin(), name.end(), '/', '.');
+  if (spawn.empty()) {
+    return name;
+  }
+  auto const count = spawnActors.find(spawn);
+  return count != spawnActors.end() && count->second == 1 ? spawn : spawn + "." + name;
+}
+
+// Draws the render-only room that the scene table gives @p lab around the scene, as its replays are
+// drawn (superdex_web/replay/README.md, "Scenes"; staged labs only): the table's own for @p name
+// "auto", the scene of that name if the table stages the lab in it, none for "none". Hides the
+// bodies the table says the room replaces. A page that does not carry the table and all its models
+// draws no room, and says nothing.
+void SetRoom(
+    std::string const& lab,
+    std::string const& name,
+    lab::TaskEnv& env,
+    TunerScene& scene) {
+  namespace fs = std::filesystem;
+  if (name == "none") {
+    return;
+  }
+  std::string const path = fs::path(lab).lexically_normal().generic_string();
+  // The assets folder: the lab's path up to its tasks/ folder.
+  size_t const tasks = path.starts_with("tasks/") ? 0 : path.rfind("/tasks/");
+  if (tasks == std::string::npos) {
+    return;
+  }
+  fs::path const table =
+      fs::path(path.substr(0, tasks == 0 ? 0 : tasks + 1)) / replay::kSceneTableInAssets;
+  std::error_code ignored;
+  if (!fs::is_regular_file(table, ignored)) {
+    return;
+  }
+  replay::SceneTable entries;
+  std::string error;
+  if (!replay::LoadSceneTable(table.string(), entries, error)) {
+    std::printf("[viewer] no room: %s\n", error.c_str());
+    return;
+  }
+  auto const entry = std::find_if(entries.labs.begin(), entries.labs.end(), [&](auto const& e) {
+    return replay::IsSceneLab(path, e.lab) && (name == "auto" || e.scene == name);
+  });
+  replay::SceneLab const* staging = entry != entries.labs.end() ? &*entry : nullptr;
+  if (staging == nullptr || !staging->floorZ.has_value() || staging->roomOrigin.size() != 2) {
+    if (name != "auto") {
+      std::printf("[viewer] no room: the scene table does not stage the lab in %s\n", name.c_str());
+    }
+    return;
+  }
+  auto const spec =
+      std::find_if(entries.scenes.begin(), entries.scenes.end(), [&](replay::SceneSpec const& s) {
+        return s.name == staging->scene;
+      });
+  if (spec == entries.scenes.end()) {
+    return;
+  }
+  fs::path const prefabPath = (table.parent_path() / spec->prefab).lexically_normal();
+  replay::ScenePrefab prefab;
+  if (!replay::LoadScenePrefab(prefabPath.string(), prefab, error)) {
+    std::printf("[viewer] no room: %s\n", error.c_str());
+    return;
+  }
+  mochi::Real3 const origin{
+      static_cast<mochi::real>(staging->roomOrigin[0]),
+      static_cast<mochi::real>(staging->roomOrigin[1]),
+      static_cast<mochi::real>(*staging->floorZ + spec->floorAboveGround)};
+  std::vector<replay::SceneModel> placed;
+  if (!replay::PlaceSceneModels(
+          spec->name,
+          staging,
+          prefab,
+          table.parent_path().string(),
+          prefabPath.parent_path().string(),
+          origin,
+          [](std::string const& file) {
+            std::error_code ec;
+            return fs::is_regular_file(file, ec);
+          },
+          placed,
+          error)) {
+    std::printf("[viewer] no room: %s\n", error.c_str());
+    return;
+  }
+  std::vector<TunerRoomModel> models;
+  models.reserve(placed.size());
+  for (replay::SceneModel const& model : placed) {
+    models.push_back(
+        {model.id, model.file, model.pose, model.scale.value_or(mochi::Real3{1_r, 1_r, 1_r})});
+  }
+  auto const spawns = env.TaskObjectActors();
+  std::map<std::string, int> spawnActors;
+  for (auto const& spawned : spawns) {
+    ++spawnActors[spawned.second];
+  }
+  std::vector<int> hidden;
+  auto const& bodies = scene.GetBodies();
+  for (int i = 0; i < static_cast<int>(bodies.size()); ++i) {
+    mochi::Actor const* actor = env.PhysicsScene().GetActor(bodies[i].actor);
+    if (actor == nullptr) {
+      continue;
+    }
+    auto const spawn = std::find_if(spawns.begin(), spawns.end(), [&](auto const& entry) {
+      return entry.first == bodies[i].actor;
+    });
+    std::string const id = RecordedActorId(
+        actor->GetName(), spawn != spawns.end() ? spawn->second : std::string(), spawnActors);
+    if (std::any_of(staging->hide.begin(), staging->hide.end(), [&id](std::string const& prefix) {
+          return !prefix.empty() && id.starts_with(prefix);
+        })) {
+      hidden.push_back(i);
+    }
+  }
+  scene.SetRoom(std::move(models), hidden);
+}
+
 } // namespace
 
 std::unique_ptr<TunerScene> LoadLabScene(
     std::string const& lab,
     std::string const& policy,
     std::string const& variant,
-    std::string& outError) {
+    std::string& outError,
+    std::string const& room) {
   lab::LabConfig config;
   if (!lab::LoadLabFile(lab, variant, config, outError)) {
     return nullptr;
@@ -173,6 +300,7 @@ std::unique_ptr<TunerScene> LoadLabScene(
   std::unique_ptr<TunerScene> scene = TunerScene::Attach(
       session->env->Bots(), kTimeStep, [session](TunerScene& scene) { session->Advance(scene); });
   SetGoal(session, config.commands, *scene);
+  SetRoom(lab, room, *session->env, *scene);
   // The camera follows the robot's root, which moves only when the robot walks.
   mochi::ActorHandle const robot = session->env->Robot().GetArticulatedActor()->GetHandle();
   auto const& bodies = scene->GetBodies();

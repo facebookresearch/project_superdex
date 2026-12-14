@@ -1436,6 +1436,11 @@
         if (loop === false) {
           spec.loop = false;
         }
+        // The render-only room the replay was exported in: "auto" (the default) or "none".
+        const room = this.options.scene ?? (scene.view || {}).scene;
+        if (room && room !== 'auto') {
+          spec.scene = room;
+        }
         return spec;
       }
       // A lab plays by its policy at its own rate, without looping or overrides.
@@ -1444,6 +1449,11 @@
         const spec = {lab: '/assets/' + src, policy: scene.lab.policy, variant: scene.lab.variant};
         if (camera) {
           spec.camera = camera;
+        }
+        // The render-only room around the lab: "auto" (the runtime's default), "none" or a name.
+        const room = this.options.scene || scene.lab.scene;
+        if (room) {
+          spec.scene = room;
         }
         return spec;
       }
@@ -1691,6 +1701,7 @@
       poster: get('poster') || undefined,
       startLabel: get('start-label') || undefined,
       worker: get('worker') === 'off' ? false : undefined,
+      scene: get('scene') || undefined,
     };
     if (has('rate')) {
       options.rate = Number(get('rate'));
