@@ -1,0 +1,21 @@
+{
+  "_comment": "Studio visual review only. Fixture placements are illustrative; no robot or task is loaded.",
+  "prefabs": [
+    {
+      "name": "bench",
+      "path": "./../lab_fixtures/lab_workbench/lab_workbench.superdex_prefab",
+      "translation": [0.275, -0.3, 0],
+      "rotation": [0, 0, 0.7071067812, 0.7071067812]
+    },
+    {
+      "name": "bin",
+      "path": "./../lab_fixtures/lab_trash_can/lab_trash_can.superdex_prefab",
+      "translation": [0.15, 1.09, 0]
+    },
+    {
+      "name": "room_dressing",
+      "path": "./r3_lab_dressing.superdex_prefab",
+      "translation": [0, 0, 0.001]
+    }
+  ]
+}

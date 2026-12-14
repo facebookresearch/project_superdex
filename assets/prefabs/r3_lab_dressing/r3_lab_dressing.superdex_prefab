@@ -1,0 +1,398 @@
+{
+  "_comment": "Opt-in visual room dressing. Mount at the existing floor height. Fixed, shapeless links have no mass, degrees of freedom, or contacts.",
+  "actors": {
+    "articulated": [
+      {
+        "name": "room_shell",
+        "translation": [
+          0,
+          0,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0.0,
+          1.0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/room.glb"
+          }
+        ]
+      },
+      {
+        "name": "rack_left",
+        "translation": [
+          -3.02,
+          -0.15,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0.0,
+          1.0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/rack.glb"
+          }
+        ]
+      },
+      {
+        "name": "rack_back_right",
+        "translation": [
+          1.27,
+          2.38,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0.7071067812,
+          0.7071067812
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/rack.glb"
+          }
+        ]
+      },
+      {
+        "name": "utility_bench",
+        "translation": [
+          -1.85,
+          2.31,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/utility_bench.glb"
+          }
+        ]
+      },
+      {
+        "name": "desk_chair",
+        "translation": [
+          -2.92,
+          1.94,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0.1305261922,
+          0.9914448614
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/chair.glb"
+          }
+        ]
+      },
+      {
+        "name": "carton_left_middle",
+        "translation": [
+          -2.733,
+          0.301,
+          1.2080003
+        ],
+        "rotation": [
+          0,
+          0,
+          0.043619387365,
+          0.999048221582
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.77,
+              0.99,
+              1.14
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_left_lower",
+        "translation": [
+          -2.747,
+          -0.356,
+          0.4570002
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.052335956243,
+          0.998629534755
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.82,
+              0.79,
+              0.84
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_right_middle_1",
+        "translation": [
+          0.641,
+          2.097,
+          1.2080003
+        ],
+        "rotation": [
+          0,
+          0,
+          0.681998360062,
+          0.731353701619
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.85,
+              1.05,
+              0.99
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_right_middle_2",
+        "translation": [
+          1.119,
+          2.095,
+          1.2080002
+        ],
+        "rotation": [
+          0,
+          0,
+          0.73727733681,
+          0.675590207616
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.65,
+              0.71,
+              0.68
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_right_middle_3",
+        "translation": [
+          1.73,
+          2.105,
+          1.2080003
+        ],
+        "rotation": [
+          0,
+          0,
+          0.681998360062,
+          0.731353701619
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.9,
+              1.13,
+              1.2
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_right_lower_1",
+        "translation": [
+          0.61,
+          2.107,
+          0.4570002
+        ],
+        "rotation": [
+          0,
+          0,
+          0.731353701619,
+          0.681998360062
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.84,
+              0.78,
+              0.71
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_right_lower_2",
+        "translation": [
+          1.051,
+          2.093,
+          0.4570002
+        ],
+        "rotation": [
+          0,
+          0,
+          0.675590207616,
+          0.73727733681
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.88,
+              1.11,
+              1.15
+            ]
+          }
+        ]
+      },
+      {
+        "name": "carton_right_lower_3",
+        "translation": [
+          1.758,
+          2.099,
+          0.4570002
+        ],
+        "rotation": [
+          0,
+          0,
+          0.73727733681,
+          0.675590207616
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/carton.glb",
+            "renderModelScale": [
+              0.7,
+              0.9,
+              0.91
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
