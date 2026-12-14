@@ -37,7 +37,6 @@
 
   const FORMAT = 1;
   const SCRIPT = document.currentScript;
-  const DEFAULT_BUNDLE = new URL('index.json', (SCRIPT && SCRIPT.src) || location.href).href;
   const MAX_PIXEL_RATIO = 2;
   const MOBILE =
     /Android|iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -198,7 +197,9 @@
       }
       return bundles.get(url);
     }
-    url = new URL(url || DEFAULT_BUNDLE, location.href).href;
+    url = url
+      ? new URL(url, location.href).href
+      : new URL('index.json', (SCRIPT && SCRIPT.src) || location.href).href;
     if (!bundles.has(url)) {
       bundles.set(
         url,
