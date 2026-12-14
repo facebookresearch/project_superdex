@@ -2580,6 +2580,8 @@ class SharedDResWriter {
 // slice's rows hold its blocks with itself and later slices. The rows of the per-point slices are
 // assembled at the end of each run of points with the same per-point DoFs, and those of the shared
 // slices, summed over the range, at the end. Blocks of shared slices go to SharedDResWriter.
+// TODO: Explore reducing repeated scatters to the same dresidual block across runs in a range,
+// e.g. an element's diagonal block across its contact partners.
 class ContactDResAssembler {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(ContactDResAssembler);
 
