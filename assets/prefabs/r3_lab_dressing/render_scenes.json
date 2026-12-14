@@ -191,7 +191,30 @@
     },
     {
       "lab": "tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab",
-      "scene": "r3_lab"
+      "scene": "r3_lab",
+      "floorZ": -0.30865,
+      "roomOrigin": [
+        0.7054,
+        0.9531
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.98038,
+            -0.02125,
+            -0.30865
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": []
     },
     {
       "lab": "tasks/yam_lift_cube/yam_lift_cube.superdex_lab",
@@ -351,7 +374,30 @@
     },
     {
       "lab": "tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab",
-      "scene": "r3_lab"
+      "scene": "r3_lab",
+      "floorZ": -0.90114,
+      "roomOrigin": [
+        -0.5701,
+        0.2547
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.9694,
+            -0.04535,
+            -0.90114
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        }
+      ],
+      "hide": []
     },
     {
       "lab": "tasks/sharpa_walk/sharpa_walk_mr.superdex_lab",
