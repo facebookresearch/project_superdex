@@ -36,6 +36,10 @@ episodes, and writes its final policy. One line per lab: PASS or FAIL, the run's
 and the last iteration's env steps per hour, over the whole iteration (collection and update) and
 over collection alone. The runs stay in `--log-dir`. Exit status 1 when any lab fails.
 
+A learn file named `<name>.dagger_ppo.superdex_learn` trains with `superdex-train dagger_ppo`. The
+release ships no DAgger experts: when its teacher's experts are missing, the lab trains with PPO on
+the learn file without its section `dagger`, and its line says so.
+
 A lab whose pose pools are missing trains on small ones, which superdex-lab's `superdex_pose_pools`
 builds into its run's folder with the command README.md in the pools' folder gives and a few draws
 (`SMALL_POSE_POOLS`); pools that are there are used as they are.
@@ -72,6 +76,14 @@ class ReleaseLab:
     lab: str
     learn: str | None
 
+    @property
+    def algorithm(self) -> str:
+        """`superdex-train`'s algorithm: `dagger_ppo` for a `*.dagger_ppo.superdex_learn`, else
+        `ppo`."""
+        if self.learn and Path(self.learn).name.endswith(".dagger_ppo.superdex_learn"):
+            return "dagger_ppo"
+        return "ppo"
+
 
 @dataclass
 class Result:
@@ -82,6 +94,7 @@ class Result:
     collect_env_steps_per_hour: float = 0.0
     problems: list[str] = field(default_factory=list)
     log: str = ""  # superdex-train's output, once it ran
+    note: str = ""  # what the run left out, e.g. DAgger without its experts
 
 
 def read_release_labs(path: Path) -> list[ReleaseLab]:
@@ -250,6 +263,35 @@ def lab_with_small_pose_pools(  # noqa: C901
     return copy
 
 
+def missing_experts(learn: Path) -> list[str]:
+    """The experts a dagger_ppo learn file's teacher names that are not beside the teacher. The
+    release ships the teacher, so a learn file naming no teacher, or one that is not there, is an
+    error rather than a missing expert."""
+
+    dagger = json.loads(learn.read_text(encoding="utf-8")).get("dagger", {})
+    if not dagger.get("teacher_policy"):
+        raise ValueError(f"{learn} names no dagger.teacher_policy")
+    teacher = learn.parent / dagger["teacher_policy"]
+    if not teacher.is_file():
+        raise ValueError(f"{learn} names a teacher that is not there: {teacher}")
+    named = json.loads(teacher.read_text(encoding="utf-8")).get("params", {})
+    return [
+        name
+        for name in named.get("experts", [])
+        if name and not (teacher.parent / name).is_file()
+    ]
+
+
+def without_dagger(learn: Path, out: Path) -> Path:
+    """A copy of `learn` in `out` without its section `dagger`: its PPO settings."""
+
+    data = json.loads(learn.read_text(encoding="utf-8"))
+    data.pop("dagger", None)
+    copy = out / learn.name.replace(".dagger_ppo.", ".ppo.")
+    copy.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return copy
+
+
 def _run(command: list[str]) -> None:
     print(f"[smoke_release_labs] $ {' '.join(command)}", flush=True)
     subprocess.run(command, check=True)
@@ -258,7 +300,10 @@ def _run(command: list[str]) -> None:
 def train_command(
     trainer: Path, lab: ReleaseLab, run_dir: Path, args: argparse.Namespace
 ) -> list[str]:
-    command = [str(trainer), "--lab", str(args.assets / lab.lab)]
+    command = [str(trainer)]
+    if lab.algorithm != "ppo":
+        command.append(lab.algorithm)
+    command += ["--lab", str(args.assets / lab.lab)]
     if lab.learn:
         command += ["--learn", str(args.assets / lab.learn)]
     return command + [
@@ -344,13 +389,21 @@ def smoke(
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
         result.problems.append(f"pose pools: {error}")
         return result
+    learn = lab.learn
+    if lab.algorithm == "dagger_ppo":
+        try:
+            missing = missing_experts(args.assets / lab.learn)
+            if missing:
+                learn = str(without_dagger(args.assets / lab.learn, run_dir))
+                result.note = f"PPO only: the release ships no DAgger experts ({len(missing)} missing)"
+        except (OSError, ValueError) as error:
+            result.problems.append(f"dagger: {error}")
+            return result
     result.log = str(output)
     with output.open("w", encoding="utf-8") as stream:
         try:
             completed = subprocess.run(
-                train_command(
-                    trainer, ReleaseLab(str(lab_file), lab.learn), run_dir, args
-                ),
+                train_command(trainer, ReleaseLab(str(lab_file), learn), run_dir, args),
                 stdout=stream,
                 stderr=subprocess.STDOUT,
                 timeout=args.timeout,
@@ -374,6 +427,8 @@ def report(result: Result, args: argparse.Namespace) -> None:
         f"{args.num_envs} envs x {args.threads} threads",
         flush=True,
     )
+    if result.note:
+        print(f"    {result.note}", flush=True)
     for problem in result.problems:
         print(f"    {problem}", flush=True)
     if not result.passed and result.log:

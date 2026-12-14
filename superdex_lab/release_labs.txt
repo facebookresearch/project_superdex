@@ -4,6 +4,12 @@
 # with, both relative to assets/ and outside any internal/ directory. Without a learn file the
 # trainer's defaults apply. Lines starting with # are comments.
 #
+# A learn file named `<name>.dagger_ppo.superdex_learn` trains with `superdex-train dagger_ppo`:
+# DAgger from the scripted teacher its section `dagger` names, then PPO. The teacher's experts are
+# policies trained from this file's own labs, placed beside the teacher under the names it gives;
+# the release ships none. The 2x2 speed-cube student distills from the seven cube2x2 skill labs
+# listed below it.
+#
 # What checks each lab:
 #   - superdex_lab_test (ReleaseLabsTest) loads it and steps it with the standard kinds.
 #   - tools/smoke_release_labs.py trains it for two iterations with superdex-train, from installed
@@ -47,7 +53,7 @@ tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_ind
 tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab tasks/throw/throw.ppo.superdex_learn
 tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab tasks/baoding/baoding.ppo.superdex_learn
 tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn
-tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips.superdex_lab
+tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.dagger_ppo.superdex_learn
 tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab tasks/baoding/baoding.ppo.superdex_learn
 tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn
 tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt_industrial.superdex_lab tasks/grasp/grasp.ppo.superdex_learn
