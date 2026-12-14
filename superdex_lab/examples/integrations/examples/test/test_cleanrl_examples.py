@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""End-to-end smoke tests for the CleanRL-style PPO and SAC Reach examples."""
+"""End-to-end smoke tests for the CleanRL-style PPO and SAC examples."""
 
 from __future__ import annotations
 
@@ -26,15 +26,15 @@ from examples.integrations.cleanrl import (
     DEFAULT_SAC_LOG_STD_MAX,
     DEFAULT_SAC_LOG_STD_MIN,
 )
-from examples.integrations.examples.cleanrl_reach_ppo import (
+from examples.integrations.examples.cleanrl_ppo import (
     main as ppo_main,
     PpoAgent,
     PpoConfig,
-    run_cleanrl_reach_ppo,
+    run_cleanrl_ppo,
 )
-from examples.integrations.examples.cleanrl_reach_sac import (
+from examples.integrations.examples.cleanrl_sac import (
     main as sac_main,
-    run_cleanrl_reach_sac,
+    run_cleanrl_sac,
     sac_update,
     SacActor,
     SacQNet,
@@ -44,9 +44,9 @@ from examples.integrations.examples.common import RunningMeanStd
 from torch.distributions.normal import Normal
 
 
-class CleanRlReachExamplesTest(unittest.TestCase):
-    def test_cleanrl_reach_ppo_example_runs_and_evaluates(self) -> None:
-        history = run_cleanrl_reach_ppo(
+class CleanRlExamplesTest(unittest.TestCase):
+    def test_cleanrl_ppo_example_runs_and_evaluates(self) -> None:
+        history = run_cleanrl_ppo(
             iterations=3,
             num_envs=4,
             steps_per_env=24,
@@ -67,7 +67,7 @@ class CleanRlReachExamplesTest(unittest.TestCase):
         self.assertIn("eval/success_rate", history[-1])
         self.assertTrue(math.isfinite(history[-1]["eval/mean_return"]))
 
-        norm_history = run_cleanrl_reach_ppo(
+        norm_history = run_cleanrl_ppo(
             iterations=3,
             num_envs=4,
             steps_per_env=24,
@@ -86,7 +86,7 @@ class CleanRlReachExamplesTest(unittest.TestCase):
         self.assertGreaterEqual(norm_history[-1]["iter_s"], norm_history[-1]["eval_s"])
 
         # With lr=0, ratio stays 1.0 (approx_kl == 0) across obs_norm updates.
-        on_policy_history = run_cleanrl_reach_ppo(
+        on_policy_history = run_cleanrl_ppo(
             iterations=2,
             num_envs=4,
             steps_per_env=16,
@@ -122,8 +122,8 @@ class CleanRlReachExamplesTest(unittest.TestCase):
             ]
         )
 
-    def test_cleanrl_reach_sac_example_runs_and_evaluates(self) -> None:
-        history = run_cleanrl_reach_sac(
+    def test_cleanrl_sac_example_runs_and_evaluates(self) -> None:
+        history = run_cleanrl_sac(
             iterations=3,
             num_envs=4,
             steps_per_env=20,
@@ -221,7 +221,7 @@ class CleanRlReachExamplesTest(unittest.TestCase):
         torch.testing.assert_close(lp_fast, lp_ref, atol=1e-6, rtol=1e-6)
         torch.testing.assert_close(mean_fast, mean_ref, atol=1e-6, rtol=1e-6)
 
-    def test_cleanrl_reach_sac_obs_norm_update_and_end_to_end(self) -> None:
+    def test_cleanrl_sac_obs_norm_update_and_end_to_end(self) -> None:
         # Direct sac_update verification with RunningMeanStd on large-scale observations.
         torch.manual_seed(23)
         obs_dim, act_dim = 6, 3
@@ -278,8 +278,8 @@ class CleanRlReachExamplesTest(unittest.TestCase):
             )
         )
 
-        # End-to-end SAC Reach run + CLI with --obs-norm.
-        norm_history = run_cleanrl_reach_sac(
+        # End-to-end SAC run + CLI with --obs-norm.
+        norm_history = run_cleanrl_sac(
             iterations=3,
             num_envs=4,
             steps_per_env=20,

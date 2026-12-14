@@ -19,7 +19,7 @@ These integrations live under `superdex_lab/examples/integrations/` (outside the
                                                 • cleanrl.py (CleanRlPpoAdapter, CleanRlSacAdapter)
                                                 • rllib.py (NativeSingleAgentEnvRunner, NativePPOTorchLearner)
                                                 • labs.py (public .superdex_lab path resolver)
-                                                • examples/ (cleanrl_reach_{ppo,sac}.py, rllib_reach_ppo.py)
+                                                • examples/ (cleanrl_{ppo,sac}.py, rllib_ppo.py)
 ```
 
 ## Choosing between the two SuperDex RLlib runners
@@ -33,8 +33,8 @@ SuperDex ships two complementary RLlib 2.55 runners:
 | **Inference location** | Python `RLModule.forward_exploration` on CPU/GPU | C++ `MlpPolicy` inside `Collector` worker threads |
 | **Supported RLModules** | Any RLlib `RLModule` (custom, recurrent, stateful, multi-modal) | Ray 2.55 `DefaultPPOTorchRLModule(free_log_std=True)` (feed-forward MLP) |
 | **Connectors & callbacks** | Full RLlib `EnvToModule` / `ModuleToEnv` + custom callbacks | Built-in `MeanStdFilter` obs-norm fused into C++ `MlpPolicy` + `FixBootstrapTerminateds` |
-| **Entrypoints** | `superdex_lab/apps/rllib/train_samples.py` + `superdex/lab/rllib/recipes/manifest.json` | `superdex_lab/examples/integrations/examples/rllib_reach_ppo.py` + `build_native_ppo_config()` |
-| **Buck targets** | `//arvr/projects/superdex/superdex_lab:superdex_lab_rllib_hybrid_runner_lib`, `:test_rllib_hybrid_runner` | `//arvr/projects/superdex/superdex_lab/examples/integrations:rllib`, `:test_rllib`, `.../examples:rllib_reach_ppo`, `.../examples:test_rllib_examples` |
+| **Entrypoints** | `superdex_lab/apps/rllib/train_samples.py` + `superdex/lab/rllib/recipes/manifest.json` | `superdex_lab/examples/integrations/examples/rllib_ppo.py` + `build_native_ppo_config()` |
+| **Buck targets** | `//arvr/projects/superdex/superdex_lab:superdex_lab_rllib_hybrid_runner_lib`, `:test_rllib_hybrid_runner` | `//arvr/projects/superdex/superdex_lab/examples/integrations:rllib`, `:test_rllib`, `.../examples:rllib_ppo`, `.../examples:test_rllib_examples` |
 
 - Training a **Python Gymnasium env**, using **custom connectors**, **custom/stateful RLModules**, or **interactive video callbacks** → use `superdex_lab/apps/rllib/` (`SingleAgentHybridVectorEnvRunner`).
 - Training a **`.superdex_lab` C++ task** at C++ `Collector` throughput → use `NativeSingleAgentEnvRunner` (`build_native_ppo_config()` in `superdex_lab/examples/integrations/rllib.py`).
@@ -57,10 +57,14 @@ Run an example binary:
 
 ```bash
 buck2 run @fbcode//mode/opt \
-  //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_reach_ppo -- \
+  //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_ppo -- \
   --lab reach_fr3_2f85 --iterations 50 --num-envs 128 --workers 16 --obs-norm --use-critic-obs --device cuda
 
 buck2 run @fbcode//mode/opt \
-  //arvr/projects/superdex/superdex_lab/examples/integrations/examples:rllib_reach_ppo -- \
+  //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_sac -- \
+  --lab reach_fr3_2f85 --iterations 50 --num-envs 128 --steps-per-env 24 --workers 16 --obs-norm --device cuda
+
+buck2 run @fbcode//mode/opt \
+  //arvr/projects/superdex/superdex_lab/examples/integrations/examples:rllib_ppo -- \
   --lab reach_fr3_2f85 --iterations 50 --num-envs-per-runner 128 --workers-per-runner 16 --obs-norm --device cuda
 ```

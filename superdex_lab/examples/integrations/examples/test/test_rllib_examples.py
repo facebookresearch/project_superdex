@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""End-to-end smoke tests for the RLlib 2.55 Reach PPO example."""
+"""End-to-end smoke tests for the RLlib 2.55 PPO example."""
 
 from __future__ import annotations
 
@@ -24,10 +24,10 @@ from pathlib import Path
 from typing import Any
 
 import torch
-from examples.integrations.examples.rllib_reach_ppo import (
-    build_rllib_reach_ppo_config,
+from examples.integrations.examples.rllib_ppo import (
+    build_rllib_ppo_config,
     main as rllib_main,
-    run_rllib_reach_ppo,
+    run_rllib_ppo,
 )
 from examples.integrations.labs import lab_path
 from examples.integrations.rllib import (
@@ -40,11 +40,11 @@ from ray.rllib.connectors.env_to_module import EnvToModulePipeline, MeanStdFilte
 from ray.rllib.core import COMPONENT_ENV_TO_MODULE_CONNECTOR, DEFAULT_MODULE_ID
 
 
-class RllibReachExampleTest(unittest.TestCase):
-    def test_rllib_reach_ppo_single_runner_example(self) -> None:
+class RllibExamplesTest(unittest.TestCase):
+    def test_rllib_ppo_single_runner_example(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ckpt_root = Path(tmp) / "ckpts"
-            history = run_rllib_reach_ppo(
+            history = run_rllib_ppo(
                 iterations=3,
                 num_runners=1,
                 num_envs_per_runner=4,
@@ -106,8 +106,8 @@ class RllibReachExampleTest(unittest.TestCase):
             ]
         )
 
-    def test_rllib_reach_ppo_multi_runner_example(self) -> None:
-        history = run_rllib_reach_ppo(
+    def test_rllib_ppo_multi_runner_example(self) -> None:
+        history = run_rllib_ppo(
             iterations=2,
             num_runners=2,
             num_envs_per_runner=2,
@@ -129,7 +129,7 @@ class RllibReachExampleTest(unittest.TestCase):
         self.assertIn("eval/success_rate", history[-1])
         self.assertTrue(math.isfinite(history[-1]["eval/mean_return"]))
 
-    def test_rllib_reach_ppo_obs_norm_single_and_multi_runner(self) -> None:
+    def test_rllib_ppo_obs_norm_single_and_multi_runner(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             ckpt_root = Path(tmp) / "obs_norm_ckpts"
             rllib_main(
@@ -168,7 +168,7 @@ class RllibReachExampleTest(unittest.TestCase):
             self.assertEqual(policy_json["obsNorm"]["clip"], 8.0)
 
             multi_ckpt_root = Path(tmp) / "obs_norm_multi_ckpts"
-            history = run_rllib_reach_ppo(
+            history = run_rllib_ppo(
                 iterations=2,
                 num_runners=2,
                 num_envs_per_runner=2,
@@ -212,7 +212,7 @@ class RllibReachExampleTest(unittest.TestCase):
             self.assertEqual(multi_policy["obsNorm"]["clip"], 10.0)
 
     def test_cuda_learner_respects_requested_device_index(self) -> None:
-        cfg_gpu1 = build_rllib_reach_ppo_config(
+        cfg_gpu1 = build_rllib_ppo_config(
             lab_path("reach_fr3_2f85"),
             num_envs_per_runner=2,
             rollout_fragment_length=4,
@@ -222,7 +222,7 @@ class RllibReachExampleTest(unittest.TestCase):
         learner_cls_1: Any = cfg_gpu1.learner_class
         self.assertIsNotNone(learner_cls_1)
         self.assertEqual(learner_cls_1._target_device, torch.device("cuda:1"))
-        cfg_gpu0 = build_rllib_reach_ppo_config(
+        cfg_gpu0 = build_rllib_ppo_config(
             lab_path("reach_fr3_2f85"),
             num_envs_per_runner=2,
             rollout_fragment_length=4,

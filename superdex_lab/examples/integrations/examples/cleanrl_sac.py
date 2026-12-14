@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""CleanRL-style continuous-action SAC example on ``reach_fr3_2f85.superdex_lab``.
+"""CleanRL-style continuous-action SAC example for ``.superdex_lab`` tasks.
 
 Run::
 
     buck2 run @fbcode//mode/opt \\
-      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_reach_sac \\
-      -- --iterations 30 --num-envs 16 --steps-per-env 16 --workers 4
+      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_sac \\
+      -- --lab reach_fr3_2f85 --iterations 30 --num-envs 16 --steps-per-env 16 --workers 4
 
 This is a self-contained CleanRL-style recipe: the squashed-Gaussian actor, twin Q
 networks, on-device PyTorch replay ring buffer, entropy-alpha autotuning, and update
@@ -44,10 +44,7 @@ from examples.integrations.cleanrl import (
     DEFAULT_SAC_LOG_STD_MAX,
     DEFAULT_SAC_LOG_STD_MIN,
 )
-from examples.integrations.examples.cleanrl_reach_ppo import (
-    DEFAULT_LAB,
-    evaluate_reach_policy,
-)
+from examples.integrations.examples.cleanrl_ppo import DEFAULT_LAB, evaluate_policy
 from examples.integrations.examples.common import (
     jsonl_writer,
     peak_rss_gb,
@@ -340,7 +337,7 @@ def sac_update(
     return qf_loss.detach(), actor_loss_t, alpha_t.reshape(())
 
 
-def run_cleanrl_reach_sac(  # noqa: C901
+def run_cleanrl_sac(  # noqa: C901
     *,
     lab: str = DEFAULT_LAB,
     iterations: int = 20,
@@ -367,7 +364,7 @@ def run_cleanrl_reach_sac(  # noqa: C901
     eval_episodes: int = 8,
     log_jsonl: str | None = None,
 ) -> list[dict[str, float]]:
-    """Train a CleanRL-style continuous SAC agent on Reach via ``RolloutSampler``."""
+    """Train a CleanRL-style continuous SAC agent via ``RolloutSampler``."""
     resolved_lab = lab_path(lab)
     torch.manual_seed(seed)
     dev = torch.device(device)
@@ -521,9 +518,7 @@ def run_cleanrl_reach_sac(  # noqa: C901
                         explore=False,
                         version=iteration,
                     )
-                    eval_metrics = evaluate_reach_policy(
-                        sampler, eval_policy, eval_episodes
-                    )
+                    eval_metrics = evaluate_policy(sampler, eval_policy, eval_episodes)
                     eval_s = time.perf_counter() - t_eval
 
                 iter_s = time.perf_counter() - iter_t0
@@ -570,7 +565,7 @@ def run_cleanrl_reach_sac(  # noqa: C901
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="CleanRL-style continuous-action SAC on SuperDex Reach via RolloutSampler."
+        description="CleanRL-style continuous-action SAC on a SuperDex Lab task via RolloutSampler."
     )
     parser.add_argument(
         "--lab",
@@ -615,7 +610,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = _parse_args(argv)
     hidden_dims = tuple(int(x) for x in args.hidden_dims.split(",") if x.strip())
-    run_cleanrl_reach_sac(
+    run_cleanrl_sac(
         lab=args.lab,
         iterations=args.iterations,
         num_envs=args.num_envs,

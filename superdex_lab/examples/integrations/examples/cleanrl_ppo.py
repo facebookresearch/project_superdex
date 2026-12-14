@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""CleanRL-style continuous-action PPO example on ``reach_fr3_2f85.superdex_lab``.
+"""CleanRL-style continuous-action PPO example for ``.superdex_lab`` tasks.
 
 Run::
 
     buck2 run @fbcode//mode/opt \\
-      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_reach_ppo \\
-      -- --iterations 30 --num-envs 32 --workers 8
+      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:cleanrl_ppo \\
+      -- --lab reach_fr3_2f85 --iterations 30 --num-envs 32 --workers 8
 
 This is a self-contained CleanRL-style recipe: the actor-critic network, GAE, clipped
 PPO update, and optimizer live directly in this script (unlike upstream CleanRL 1.2.0,
@@ -308,7 +308,7 @@ def ppo_update(  # noqa: C901
     }
 
 
-def evaluate_reach_policy(
+def evaluate_policy(
     sampler: RolloutSampler,
     policy: NativePolicy,
     eval_episodes: int,
@@ -333,7 +333,7 @@ def evaluate_reach_policy(
     return out
 
 
-def run_cleanrl_reach_ppo(  # noqa: C901
+def run_cleanrl_ppo(  # noqa: C901
     *,
     lab: str = DEFAULT_LAB,
     iterations: int = 20,
@@ -353,7 +353,7 @@ def run_cleanrl_reach_ppo(  # noqa: C901
     ppo_cfg: PpoConfig | None = None,
     log_jsonl: str | None = None,
 ) -> list[dict[str, float]]:
-    """Train a synchronous CleanRL-style continuous PPO agent on Reach via ``RolloutSampler``."""
+    """Train a synchronous CleanRL-style continuous PPO agent via ``RolloutSampler``."""
     resolved_lab = lab_path(lab)
     cfg = ppo_cfg or PpoConfig()
 
@@ -446,9 +446,7 @@ def run_cleanrl_reach_ppo(  # noqa: C901
                         explore=False,
                         version=iteration,
                     )
-                    eval_metrics = evaluate_reach_policy(
-                        sampler, eval_policy, eval_episodes
-                    )
+                    eval_metrics = evaluate_policy(sampler, eval_policy, eval_episodes)
                     eval_s = time.perf_counter() - t_eval
 
                 # Update stats after PPO update so rollout and update share one snapshot.
@@ -516,7 +514,7 @@ def run_cleanrl_reach_ppo(  # noqa: C901
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="CleanRL-style continuous-action PPO on SuperDex Reach via RolloutSampler."
+        description="CleanRL-style continuous-action PPO on a SuperDex Lab task via RolloutSampler."
     )
     parser.add_argument(
         "--lab",
@@ -572,7 +570,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = _parse_args(argv)
     hidden_dims = tuple(int(x) for x in args.hidden_dims.split(",") if x.strip())
-    run_cleanrl_reach_ppo(
+    run_cleanrl_ppo(
         lab=args.lab,
         iterations=args.iterations,
         num_envs=args.num_envs,

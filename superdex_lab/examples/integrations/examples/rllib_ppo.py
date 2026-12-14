@@ -12,19 +12,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""RLlib 2.55 PPO example on ``reach_fr3_2f85.superdex_lab`` via ``NativeSingleAgentEnvRunner``.
+"""RLlib 2.55 PPO example for ``.superdex_lab`` tasks via ``NativeSingleAgentEnvRunner``.
 
 Run (single runner)::
 
     buck2 run @fbcode//mode/opt \\
-      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:rllib_reach_ppo \\
-      -- --iterations 20 --num-runners 1 --num-envs-per-runner 16 --workers-per-runner 4
+      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:rllib_ppo \\
+      -- --lab reach_fr3_2f85 --iterations 20 --num-runners 1 --num-envs-per-runner 16 --workers-per-runner 4
 
 Run (multi-runner, one isolated C++ ``Collector`` per worker process)::
 
     buck2 run @fbcode//mode/opt \\
-      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:rllib_reach_ppo \\
-      -- --iterations 20 --num-runners 2 --num-envs-per-runner 8 --workers-per-runner 2
+      //arvr/projects/superdex/superdex_lab/examples/integrations/examples:rllib_ppo \\
+      -- --lab reach_fr3_2f85 --iterations 20 --num-runners 2 --num-envs-per-runner 8 --workers-per-runner 2
 
 Exercises RLlib's new API stack (``PPOConfig``, ``NativeSingleAgentEnvRunner``,
 ``SingleAgentEpisode``, ``PPOTorchLearner``, and ``WEIGHTS_SEQ_NO`` version verification)
@@ -86,7 +86,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 DEFAULT_LAB: str = "reach_fr3_2f85"
 
 
-def build_rllib_reach_ppo_config(
+def build_rllib_ppo_config(
     lab_path: str,
     *,
     num_envs_per_runner: int = 16,
@@ -211,7 +211,7 @@ def _multi_runner_worker(
 ) -> None:
     runner: NativeSingleAgentEnvRunner | None = None
     try:
-        cfg = build_rllib_reach_ppo_config(
+        cfg = build_rllib_ppo_config(
             lab_path,
             num_envs_per_runner=num_envs_per_runner,
             rollout_fragment_length=rollout_fragment_length,
@@ -679,7 +679,7 @@ def _log_row(iteration: int, iterations: int, row: dict[str, float]) -> None:
     )
 
 
-def run_rllib_reach_ppo(
+def run_rllib_ppo(
     *,
     lab: str = DEFAULT_LAB,
     iterations: int = 10,
@@ -709,7 +709,7 @@ def run_rllib_reach_ppo(
     checkpoint_every: int = 0,
     log_jsonl: str | None = None,
 ) -> list[dict[str, float]]:
-    """Train RLlib 2.55 PPO on Reach using one or more ``NativeSingleAgentEnvRunner``s."""
+    """Train RLlib 2.55 PPO using one or more ``NativeSingleAgentEnvRunner``s."""
     if num_runners < 1:
         raise ValueError("`num_runners` must be at least 1.")
     # Seed torch/numpy directly (Ray 2.55's debugging(seed=...) fails on CUDA '13.3.0').
@@ -721,7 +721,7 @@ def run_rllib_reach_ppo(
     train_batch = num_runners * num_envs_per_runner * rollout_fragment_length
     mb_size = default_minibatch_size(train_batch, minibatch_size)
     ckpt_path = Path(checkpoint_dir) if checkpoint_dir is not None else None
-    cfg = build_rllib_reach_ppo_config(
+    cfg = build_rllib_ppo_config(
         resolved_lab,
         num_envs_per_runner=num_envs_per_runner,
         rollout_fragment_length=rollout_fragment_length,
@@ -789,7 +789,7 @@ def run_rllib_reach_ppo(
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="RLlib 2.55 PPO on SuperDex Reach via NativeSingleAgentEnvRunner."
+        description="RLlib 2.55 PPO on a SuperDex Lab task via NativeSingleAgentEnvRunner."
     )
     parser.add_argument(
         "--lab",
@@ -851,7 +851,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = _parse_args(argv)
     hidden_dims = tuple(int(x) for x in args.hidden_dims.split(",") if x.strip())
-    run_rllib_reach_ppo(
+    run_rllib_ppo(
         lab=args.lab,
         iterations=args.iterations,
         num_runners=args.num_runners,
