@@ -33,6 +33,8 @@ from examples.integrations.examples.cleanrl_ppo import (
     run_cleanrl_ppo,
 )
 from examples.integrations.examples.cleanrl_sac import (
+    _GraphedSacStepper,
+    _sac_step_body,
     main as sac_main,
     run_cleanrl_sac,
     sac_update,
@@ -221,6 +223,26 @@ class CleanRlExamplesTest(unittest.TestCase):
         torch.testing.assert_close(lp_fast, lp_ref, atol=1e-6, rtol=1e-6)
         torch.testing.assert_close(mean_fast, mean_ref, atol=1e-6, rtol=1e-6)
 
+        with torch.no_grad():
+            eps = torch.randn(obs.shape[0], 4)
+            act_n, lp_n, mean_n = sac_actor.get_action(obs, noise=eps)
+            m_ref, ls_ref = sac_actor(obs)
+            x_t = m_ref + ls_ref.exp() * eps
+            y_t = torch.tanh(x_t)
+            dist_ref = Normal(m_ref, ls_ref.exp(), validate_args=True)
+            lp_n_ref = (
+                dist_ref.log_prob(x_t)
+                - torch.log(sac_actor.action_scale * (1.0 - y_t.pow(2)) + 1e-6)
+            ).sum(1, keepdim=True)
+        torch.testing.assert_close(
+            act_n,
+            y_t * sac_actor.action_scale + sac_actor.action_bias,
+            atol=1e-6,
+            rtol=1e-6,
+        )
+        torch.testing.assert_close(lp_n, lp_n_ref, atol=1e-6, rtol=1e-6)
+        torch.testing.assert_close(mean_n, mean_ref, atol=1e-6, rtol=1e-6)
+
     def test_cleanrl_sac_obs_norm_update_and_end_to_end(self) -> None:
         # Direct sac_update verification with RunningMeanStd on large-scale observations.
         torch.manual_seed(23)
@@ -317,6 +339,7 @@ class CleanRlExamplesTest(unittest.TestCase):
                 "--hidden-dims",
                 "16",
                 "--obs-norm",
+                "--no-cuda-graphs",
                 "--learning-starts",
                 "16",
                 "--batch-size",
@@ -329,3 +352,142 @@ class CleanRlExamplesTest(unittest.TestCase):
                 "1",
             ]
         )
+
+    def test_sac_sample_into_and_validation_and_cuda_graph_parity(self) -> None:
+        torch.manual_seed(31)
+        obs_dim, act_dim = 6, 3
+        replay = TorchReplayBuffer(64, obs_dim, act_dim)
+        rng = np.random.default_rng(31)
+        replay.add_batch(
+            rng.standard_normal((32, obs_dim)).astype(np.float32),
+            rng.standard_normal((32, obs_dim)).astype(np.float32),
+            rng.uniform(-1.0, 1.0, size=(32, act_dim)).astype(np.float32),
+            rng.standard_normal(32).astype(np.float32),
+            np.zeros(32, dtype=np.bool_),
+        )
+        g1 = torch.Generator().manual_seed(77)
+        g2 = torch.Generator().manual_seed(77)
+        ref = replay.sample(16, generator=g1)
+        out = tuple(torch.empty_like(t) for t in ref)
+        replay.sample_into(out, generator=g2)
+        for t_out, t_ref in zip(out, ref):
+            torch.testing.assert_close(t_out, t_ref, atol=0.0, rtol=0.0)
+
+        with self.assertRaises(ValueError):
+            run_cleanrl_sac(iterations=1, device="cpu", cuda_graphs=True)
+        with self.assertRaises(ValueError):
+            run_cleanrl_sac(iterations=1, policy_frequency=0)
+
+        if not torch.cuda.is_available():
+            return
+        dev = torch.device("cuda")
+        try:
+            torch.zeros(1, device=dev).add_(1.0)
+            torch.cuda.synchronize(dev)
+        except RuntimeError:
+            # Unittest binaries without keep_gpu_sections strip CUDA kernels.
+            return
+        torch.manual_seed(41)
+        gpu_replay = TorchReplayBuffer(64, obs_dim, act_dim, device=dev)
+        gpu_replay.add_batch(
+            rng.standard_normal((32, obs_dim)).astype(np.float32),
+            rng.standard_normal((32, obs_dim)).astype(np.float32),
+            rng.uniform(-1.0, 1.0, size=(32, act_dim)).astype(np.float32),
+            rng.standard_normal(32).astype(np.float32),
+            np.zeros(32, dtype=np.bool_),
+        )
+        norm_g = RunningMeanStd(obs_dim).to(dev)
+        norm_g.update(gpu_replay.obs[:32])
+        norm_e = copy.deepcopy(norm_g)
+
+        actor_g = SacActor(obs_dim, act_dim, hidden_dims=(16, 16)).to(dev)
+        q1_g = SacQNet(obs_dim, act_dim, hidden_dims=(16, 16)).to(dev)
+        q2_g = SacQNet(obs_dim, act_dim, hidden_dims=(16, 16)).to(dev)
+        q1t_g, q2t_g = copy.deepcopy(q1_g), copy.deepcopy(q2_g)
+        log_a_g = torch.zeros(1, requires_grad=True, device=dev)
+
+        actor_e = copy.deepcopy(actor_g)
+        q1_e, q2_e = copy.deepcopy(q1_g), copy.deepcopy(q2_g)
+        q1t_e, q2t_e = copy.deepcopy(q1t_g), copy.deepcopy(q2t_g)
+        log_a_e = log_a_g.detach().clone().requires_grad_(True)
+
+        a_opt_g = torch.optim.Adam(
+            actor_g.parameters(), lr=3e-4, fused=True, capturable=True
+        )
+        q_opt_g = torch.optim.Adam(
+            list(q1_g.parameters()) + list(q2_g.parameters()),
+            lr=1e-3,
+            fused=True,
+            capturable=True,
+        )
+        al_opt_g = torch.optim.Adam([log_a_g], lr=1e-3, fused=True, capturable=True)
+
+        a_opt_e = torch.optim.Adam(actor_e.parameters(), lr=3e-4, fused=True)
+        q_opt_e = torch.optim.Adam(
+            list(q1_e.parameters()) + list(q2_e.parameters()), lr=1e-3, fused=True
+        )
+        al_opt_e = torch.optim.Adam([log_a_e], lr=1e-3, fused=True)
+
+        gen_g = torch.Generator(device=dev).manual_seed(99)
+        sample_init = gpu_replay.sample(16, generator=gen_g)
+        stepper = _GraphedSacStepper(
+            sample_batch=sample_init,
+            actor=actor_g,
+            qf1=q1_g,
+            qf2=q2_g,
+            qf1_target=q1t_g,
+            qf2_target=q2t_g,
+            actor_optimizer=a_opt_g,
+            q_optimizer=q_opt_g,
+            obs_norm=norm_g,
+            generator=gen_g,
+            gamma=0.99,
+            alpha=0.2,
+            log_alpha=log_a_g,
+            alpha_optimizer=al_opt_g,
+            tau=0.005,
+            policy_frequency=2,
+            q_target_params=list(q1t_g.parameters()) + list(q2t_g.parameters()),
+            q_params=list(q1_g.parameters()) + list(q2_g.parameters()),
+        )
+        # Warmup must leave initial weights identical to eager copy.
+        for pg, pe in zip(actor_g.parameters(), actor_e.parameters()):
+            torch.testing.assert_close(pg, pe, atol=0.0, rtol=0.0)
+
+        # Replay 2 steps (critic-only then critic+actor) and match eager with same draws.
+        gen_e = torch.Generator(device=dev)
+        gen_e.set_state(gen_g.get_state())
+        qt_e = list(q1t_e.parameters()) + list(q2t_e.parameters())
+        qp_e = list(q1_e.parameters()) + list(q2_e.parameters())
+        noise_e = torch.empty((5, 16, act_dim), dtype=torch.float32, device=dev)
+        for with_actor in (False, True):
+            qf_g, pi_g, al_g = stepper.step(gpu_replay, with_actor=with_actor)
+            batch_e = gpu_replay.sample(16, generator=gen_e)
+            noise_e.normal_(generator=gen_e)
+            qf_e, pi_e, al_e = _sac_step_body(
+                *batch_e,
+                actor_e,
+                q1_e,
+                q2_e,
+                q1t_e,
+                q2t_e,
+                a_opt_e,
+                q_opt_e,
+                obs_norm=norm_e,
+                gamma=0.99,
+                log_alpha=log_a_e,
+                alpha_optimizer=al_opt_e,
+                tau=0.005,
+                actor_updates=2 if with_actor else 0,
+                q_target_params=qt_e,
+                q_params=qp_e,
+                noise=noise_e,
+                zero_grad_set_to_none=False,
+            )
+            torch.testing.assert_close(qf_g, qf_e, atol=1e-4, rtol=1e-4)
+            torch.testing.assert_close(pi_g, pi_e, atol=1e-4, rtol=1e-4)
+            torch.testing.assert_close(al_g, al_e, atol=1e-4, rtol=1e-4)
+        for pg, pe in zip(actor_g.parameters(), actor_e.parameters()):
+            torch.testing.assert_close(pg, pe, atol=1e-4, rtol=1e-4)
+        for pg, pe in zip(q1_g.parameters(), q1_e.parameters()):
+            torch.testing.assert_close(pg, pe, atol=1e-4, rtol=1e-4)
