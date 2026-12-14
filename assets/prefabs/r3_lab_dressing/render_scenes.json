@@ -908,7 +908,7 @@
       "dropPedestals": true
     },
     {
-      "lab": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab",
+      "lab": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -1.20002,
       "roomOrigin": [

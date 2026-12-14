@@ -1730,9 +1730,9 @@
         }
       }
     },
-    "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab": {
+    "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab": {
       "train": {
-        "lab": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab",
+        "lab": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab",
         "learn": "tasks/baoding/baoding.ppo.superdex_learn",
         "hosts": 12,
         "ranks_per_host": 1,
@@ -1744,7 +1744,8 @@
         "stop": "global_budget",
         "set": [],
         "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
+        "measured_on": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab"
       },
       "pace": {
         "s_per_iteration": 3.11,
@@ -1755,7 +1756,7 @@
       "read": {
         "checkpoint": "model_19999",
         "labs": [
-          "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab"
+          "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab"
         ],
         "bar": {
           "text": "drops in at most 20% of episodes, mean spin rate >= 1.5 rad/s, and >= 1.0 rad/s in each spin direction",
@@ -1797,7 +1798,10 @@
             "SUPERDEX_PRECISION"
           ],
           "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
-        }
+        },
+        "measured_on": [
+          "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab"
+        ]
       },
       "early_checks": [
         {
