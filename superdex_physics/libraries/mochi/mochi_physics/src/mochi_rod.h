@@ -405,6 +405,8 @@ void InitializeContactSkinningJacobian(
 
 // Computes contact-skin Jacobian values using the current rod frame axes. The sparsity pattern must
 // already be initialized by InitializeContactSkinningJacobian.
+// TODO: Explore reducing this work. It resolves every skin node's row at each Jacobian update, even
+// when the skin has no contacts, and only the colliding Jacobians of the skin's contacts read them.
 void ResolveContactSkinningJacobian(
     ecs::RequiredTag<TagUseDeformableContactSkin>,
     CContactSkinMesh const& contactSkin,
