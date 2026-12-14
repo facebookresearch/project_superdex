@@ -225,33 +225,28 @@ namespace {
 class DexpbtGoal final : public Component {
  public:
   static std::unique_ptr<Component> Make(BindContext& ctx) {
-    auto const p = ctx.Params<dexhand::DexpbtGoalParams>();
-    if (ctx.Failed()) {
-      return nullptr;
-    }
-    std::string const missing = MissingKeys({
-        {p.objectSize.has_value(), "objectSize"},
-        {p.keypoints.has_value(), "keypoints"},
-        {p.keypointScale.has_value(), "keypointScale"},
-        {p.contactDistance.has_value(), "contactDistance"},
-        {p.thumb.has_value(), "thumb"},
-        {p.tableTop.has_value(), "tableTop"},
-        {p.dropBelow.has_value(), "dropBelow"},
-        {p.goalBox.has_value(), "goalBox"},
-        {p.goalOrientation.has_value(), "goalOrientation"},
-        {p.posTolerance.has_value(), "posTolerance"},
-        {p.angTolerance.has_value(), "angTolerance"},
-        {p.angTolExponent.has_value(), "angTolExponent"},
-        {p.holdS.has_value(), "holdS"},
-        {p.liftClearance.has_value(), "liftClearance"},
-        {p.liftShapingMax.has_value(), "liftShapingMax"},
-        {p.tipProgressMax.has_value(), "tipProgressMax"},
-        {p.keypointProgressMax.has_value(), "keypointProgressMax"},
-        {p.liftRequiresGrasp.has_value(), "liftRequiresGrasp"},
-        {p.holdRequiresGrasp.has_value(), "holdRequiresGrasp"},
+    auto const p = ctx.Params<dexhand::DexpbtGoalParams>({
+        "objectSize",
+        "keypoints",
+        "keypointScale",
+        "contactDistance",
+        "thumb",
+        "tableTop",
+        "dropBelow",
+        "goalBox",
+        "goalOrientation",
+        "posTolerance",
+        "angTolerance",
+        "angTolExponent",
+        "holdS",
+        "liftClearance",
+        "liftShapingMax",
+        "tipProgressMax",
+        "keypointProgressMax",
+        "liftRequiresGrasp",
+        "holdRequiresGrasp",
     });
-    if (!missing.empty()) {
-      ctx.Fail(missing);
+    if (ctx.Failed()) {
       return nullptr;
     }
     bool const sizes =

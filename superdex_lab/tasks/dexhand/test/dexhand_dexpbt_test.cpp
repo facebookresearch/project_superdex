@@ -14,13 +14,25 @@
  * limitations under the License.
  */
 
+#include "component_test_bed.h"
+#include "superdex_assets.h"
+
 #include <superdex_lab/lab_kinds.h>
+#include <superdex_lab/task_env_config.h>
 #include <superdex_lab/tasks/dexhand.h>
 #include <superdex_lab/term.h>
 
+#include <mochi_core/utils/error.h>
+
+#include <picojson/picojson.h>
+
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -31,6 +43,83 @@ using namespace superdex::lab;
 namespace {
 
 constexpr int64_t kWindowSteps = 24;
+
+/* The kinds the Regrasp lab binds: the core's terms and the dexhand family's. */
+LabKinds Kinds() {
+  LabKinds kinds;
+  RegisterCoreKinds(kinds);
+  RegisterDexhandKinds(kinds);
+  return kinds;
+}
+
+/* dexpbt_goal's required constants, each refused by name when missing. */
+constexpr std::array<std::string_view, 19> kRequiredGoalKeys = {
+    "objectSize",
+    "keypoints",
+    "keypointScale",
+    "contactDistance",
+    "thumb",
+    "tableTop",
+    "dropBelow",
+    "goalBox",
+    "goalOrientation",
+    "posTolerance",
+    "angTolerance",
+    "angTolExponent",
+    "holdS",
+    "liftClearance",
+    "liftShapingMax",
+    "tipProgressMax",
+    "keypointProgressMax",
+    "liftRequiresGrasp",
+    "holdRequiresGrasp",
+};
+
+/* The shipped Regrasp-Wuji lab (its dexpbt_goal command "goal"), loaded from its file, so that
+   TaskEnv's errors name the file; a lab that fails to load has no `source`. */
+LabConfig RegraspLab() {
+  mochi::Error status;
+  std::filesystem::path const assets = test::SuperdexAssets(status);
+  EXPECT_TRUE(status.IsOK()) << status.ToString();
+  LabConfig config;
+  std::string error;
+  if (!status.IsOK() ||
+      !LoadLabFile(
+          (assets / "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab").string(),
+          config,
+          error)) {
+    ADD_FAILURE() << error;
+    return {};
+  }
+  return config;
+}
+
+/* `config`'s dexpbt_goal command, or null. */
+CommandSpec* GoalCommand(LabConfig& config) {
+  auto const goal = std::ranges::find(config.commands, "dexpbt_goal", &CommandSpec::kind);
+  return goal == config.commands.end() ? nullptr : &*goal;
+}
+
+/* `params`, a JSON object as text, as an object. */
+picojson::object ParseObject(std::string const& params) {
+  picojson::value json;
+  std::string error;
+  picojson::parse(json, params.begin(), params.end(), &error);
+  if (!error.empty() || !json.is<picojson::object>()) {
+    ADD_FAILURE() << "params are no JSON object: " << error << params;
+    return {};
+  }
+  return json.get<picojson::object>();
+}
+
+/* `config`, which has a dexpbt_goal command, with `key` removed from that command's params. */
+LabConfig WithoutGoalKey(LabConfig config, std::string const& key) {
+  CommandSpec& goal = *GoalCommand(config);
+  picojson::object params = ParseObject(goal.params);
+  EXPECT_EQ(params.erase(key), 1u) << key;
+  goal.params = picojson::value{params}.serialize();
+  return config;
+}
 
 /* dexpbt_tolerance_curriculum's pooled scale after one window of kWindowSteps decisions per env
    that ended at common step `step`, from `scale`, its ended episodes summing `sum` (successes
@@ -94,4 +183,48 @@ TEST(DexpbtToleranceCurriculumTest, RefusesMissingConstants) {
 TEST(DexpbtToleranceCurriculumTest, StopsAtMin) {
   EXPECT_DOUBLE_EQ(PoolOnce(1.05, 3000, 5.0), 1.0);
   EXPECT_DOUBLE_EQ(PoolOnce(1.0, 6000, 5.0), 1.0);
+}
+
+// A dexpbt_goal missing any one of its required constants refuses the lab when the env binds it,
+// naming the lab file, the command and the key.
+TEST(DexpbtGoalTest, RefusesAMissingRequiredKeyNamingTheLabCommandAndKey) {
+  LabConfig lab = RegraspLab();
+  ASSERT_FALSE(lab.source.empty());
+  ASSERT_NE(GoalCommand(lab), nullptr);
+  LabKinds const kinds = Kinds();
+
+  for (std::string_view const name : kRequiredGoalKeys) {
+    std::string const key{name};
+    ComponentTestBed const bed{WithoutGoalKey(lab, key), kinds};
+
+    EXPECT_FALSE(bed.Built()) << key;
+    std::string const expected =
+        "command goal (dexpbt_goal): params: missing key '" + key + "' (" + lab.source + ")";
+    EXPECT_NE(bed.BuildError().find(expected), std::string::npos)
+        << key << ": " << bed.BuildError();
+  }
+}
+
+// The shipped lab, which gives every required key, binds, and draws its goal inside its goalBox.
+TEST(DexpbtGoalTest, BindsTheShippedLab) {
+  LabConfig config = RegraspLab();
+  ASSERT_FALSE(config.source.empty());
+  CommandSpec const* const command = GoalCommand(config);
+  ASSERT_NE(command, nullptr);
+  picojson::object const params = ParseObject(command->params);
+  ASSERT_EQ(params.count("goalBox"), 1u);
+  picojson::array const goalBox = params.at("goalBox").get<picojson::array>();
+  ASSERT_EQ(goalBox.size(), 3u);
+
+  ComponentTestBed bed{config, Kinds()};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+  std::vector<float> const goal = bed.Output("goal.goal");
+  ASSERT_EQ(goal.size(), 7u);
+
+  for (std::size_t i = 0; i < 3; ++i) {
+    picojson::array const& range = goalBox[i].get<picojson::array>();
+    EXPECT_GE(goal[i], static_cast<float>(range.at(0).get<double>())) << i;
+    EXPECT_LE(goal[i], static_cast<float>(range.at(1).get<double>())) << i;
+  }
 }

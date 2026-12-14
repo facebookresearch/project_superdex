@@ -37,7 +37,8 @@ class LabKinds;
 ///   "angTolExponent", "toleranceScale" (a global scaling both tolerances, the angle's to the power
 ///   angTolExponent; none: 1), "holdS", "liftClearance" (m), "liftShapingMax" (m), "tipProgressMax"
 ///   (m), "keypointProgressMax" (m), "liftRequiresGrasp", "holdRequiresGrasp". Every key named so
-///   far is required (a lab that omits one is refused, naming each missing key); mjlab_hand's
+///   far but tipDistances and toleranceScale is required (a lab that omits one is refused, naming
+///   the first missing key in this order, with object, tips and handDistance last); mjlab_hand's
 ///   tracker values are keypointScale 1.5, posTolerance 0.03, angTolerance 0.2, angTolExponent 1,
 ///   holdS 0.5, liftClearance 0.05, liftShapingMax 0.5, tipProgressMax 10, keypointProgressMax 100,
 ///   both grasp gates false (contactDistance 0.002 and dropBelow 0.1 are this port's). Optional:
