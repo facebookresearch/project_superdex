@@ -1,5 +1,5 @@
 # When making changes, check the enabled checks from a directory under this one:
-# ~/fbsource/tools/lint/clangtidy/clang-tidy-platform010-clang-21 -list-checks
+# ~/fbsource/tools/lint/clangtidy/clang-tidy -list-checks
 #
 # Mochi's disabled checks (arvr/libraries/mochi/.clang-tidy gives each one's reason), and:
 #
