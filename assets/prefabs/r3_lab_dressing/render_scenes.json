@@ -190,161 +190,75 @@
       "hide": []
     },
     {
+      "lab": "tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
       "lab": "tasks/yam_lift_cube/yam_lift_cube.superdex_lab",
       "scene": "r3_lab"
     },
     {
-      "lab": "tasks/lift/lift_fr3_2f85.superdex_lab",
-      "scene": "r3_lab"
-    },
-    {
-      "lab": "tasks/reach/reach_fr3.superdex_lab",
+      "lab": "tasks/lift/lift_fr3_2f85_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            0.5,
-            -0.6743,
-            -0.9
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_2f85.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            0.5,
-            -0.6743,
-            -0.9
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_2f85_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            0.5,
-            -0.6743,
-            -0.9
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            0.5,
-            -0.6743,
-            -0.9
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.9,
+      "roomOrigin": [
+        0.225,
+        0.3
+      ]
+    },
+    {
+      "lab": "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.78902,
       "roomOrigin": [
         0.225,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            0.5,
-            -0.6743,
-            -0.9
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.superdex_lab",
-      "scene": "r3_lab"
+      "lab": "tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.9,
+      "roomOrigin": [
+        0.225,
+        0.3
+      ]
     },
     {
       "lab": "tasks/g1_velocity_flat/g1_velocity_flat.superdex_lab",
@@ -523,239 +437,84 @@
       "dropPedestals": true
     },
     {
-      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.325,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.05,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.005,
       "roomOrigin": [
         -0.3212,
         0.3191
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.04619,
-            -0.65517,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab",
-      "scene": "r3_lab"
-    },
-    {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22.superdex_lab",
+      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
+      ]
+    },
+    {
+      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.275,
+        0.3
       ]
     },
     {
@@ -787,41 +546,31 @@
       "dropPedestals": true
     },
     {
-      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab",
+      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
-      "scene": "r3_lab"
+      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.275,
+        0.3
+      ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
-      "scene": "r3_lab"
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.325,
+        0.276
+      ]
     },
     {
       "lab": "tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab",
@@ -880,7 +629,7 @@
       "dropPedestals": true
     },
     {
-      "lab": "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "lab": "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -1.08446,
       "roomOrigin": [
@@ -962,124 +711,49 @@
       "hide": []
     },
     {
-      "lab": "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab",
+      "lab": "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab",
+      "lab": "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.275,
         0.3
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.0,
-            -0.6743,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.3104,
         0.3354
-      ],
-      "props": [
-        {
-          "name": "industrial_table",
-          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
-          "translation": [
-            -0.03536,
-            -0.63894,
-            -0.48
-          ],
-          "rotation": [
-            0.0,
-            0.0,
-            0.7071068,
-            0.7071068
-          ]
-        }
-      ],
-      "hide": [
-        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt.superdex_lab",
-      "scene": "r3_lab"
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.325,
+        0.276
+      ]
     },
     {
       "lab": "tasks/cube2x2/wuji_speed_cube_reorient_be100_wuji22_skinned_rigidtips.superdex_lab",
@@ -1164,6 +838,85 @@
       "hide": []
     },
     {
+      "lab": "tasks/lift/lift_fr3_2f85.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -1.20002,
+      "roomOrigin": [
+        0.4704,
+        0.1539
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.74538,
+            -0.82036,
+            -1.20002
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": []
+    },
+    {
+      "lab": "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -1.08446,
+      "roomOrigin": [
+        -0.2553,
+        0.4129
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.01974,
+            -0.56137,
+            -1.08446
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [],
+      "dropPedestals": true
+    },
+    {
       "lab": "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision_clip_release.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.00385,
@@ -1218,219 +971,525 @@
       "hide": []
     },
     {
-      "lab": "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt_industrial.superdex_lab",
+      "lab": "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab",
+      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/lift/lift_fr3_2f85_industrial.superdex_lab",
-      "scene": "r3_lab",
-      "floorZ": -0.9,
-      "roomOrigin": [
-        0.225,
-        0.3
-      ]
-    },
-    {
-      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab",
-      "scene": "r3_lab",
-      "floorZ": -0.48,
-      "roomOrigin": [
-        -0.275,
-        0.3
-      ]
-    },
-    {
-      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab",
-      "scene": "r3_lab",
-      "floorZ": -0.48,
-      "roomOrigin": [
-        -0.275,
-        0.3
-      ]
-    },
-    {
-      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip_industrial.superdex_lab",
+      "lab": "tasks/reach/reach_fr3.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.5,
+            -0.6743,
+            -0.9
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_2f85_industrial.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_2f85.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.5,
+            -0.6743,
+            -0.9
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_industrial.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.5,
+            -0.6743,
+            -0.9
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.9,
       "roomOrigin": [
         0.225,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.5,
+            -0.6743,
+            -0.9
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips_industrial.superdex_lab",
-      "scene": "r3_lab",
-      "floorZ": -0.9,
-      "roomOrigin": [
-        0.225,
-        0.3
-      ]
-    },
-    {
-      "lab": "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.78902,
       "roomOrigin": [
         0.225,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            0.5,
+            -0.6743,
+            -0.9
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt_industrial.superdex_lab",
+      "lab": "tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_industrial.superdex_lab",
+      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab",
-      "scene": "r3_lab",
-      "floorZ": -0.48,
-      "roomOrigin": [
-        -0.325,
-        0.276
-      ]
-    },
-    {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.3104,
         0.3354
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.03536,
+            -0.63894,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.005,
       "roomOrigin": [
         -0.3212,
         0.3191
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.04619,
+            -0.65517,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.275,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.0,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
-      "scene": "r3_lab",
-      "floorZ": -0.48,
-      "roomOrigin": [
-        -0.325,
-        0.276
-      ]
-    },
-    {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
         -0.325,
         0.3
+      ],
+      "props": [
+        {
+          "name": "industrial_table",
+          "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+          "translation": [
+            -0.05,
+            -0.6743,
+            -0.48
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.7071068,
+            0.7071068
+          ]
+        }
+      ],
+      "hide": [
+        "scene.table"
       ]
     },
     {

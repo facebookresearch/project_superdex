@@ -77,9 +77,9 @@ chooses the scene:
 - `none`: no scene.
 - `NAME`: the table's scene of that name.
 
-The scene table is `assets/prefabs/internal/r3_lab_dressing/render_scenes.json` under the SuperDex
-folder, or `--scene-table FILE`. `make_render_scenes.py`, next to it, writes the table from
-`superdex_lab/release_labs.txt`. A scene's prefab may hold only fixed actors of one link that only
+The scene table is `assets/prefabs/r3_lab_dressing/render_scenes.json` under the SuperDex
+folder, or `--scene-table FILE`. It is generated from `superdex_lab/release_labs.txt` and the labs'
+placements in `render_staging.json` beside it, and is public with the room. A scene's prefab may hold only fixed actors of one link that only
 draws (`colliderType` `None`). Anything else, a missing table entry or a missing file leaves the
 scene out, and the summary says why: no export fails over its scene.
 
@@ -138,6 +138,7 @@ Every render path takes the same option, `scene`, so that a render can always le
 | Video of a bundle | `superdex_replay_render --scene auto\|none\|NAME` |
 | Web replay (viewer load command) | `{"replay": ..., "scene": "none"}` |
 | Video of a recording (W&B eval clips) | `rrd_video render --scene auto\|none\|NAME` (superdex_recorder/tools/rrd_video) |
+| Recorded episodes (Rerun) | `superdex_record_episodes --scene auto\|none`: `auto` writes the room into each episode under `render_scene/<name>/` |
 | Live lab scene (viewer load command) | `{"lab": ..., "scene": "none"}` (`../src/lab_scene.h`); `none` plays the lab with its own bodies and the viewer's own light |
 | Embeds (`superdex-embed.js`) | the `scene` attribute, for replays and live labs; a lab's pack spec `"scene"` sets its page's default (`../embed/README.md`) |
 

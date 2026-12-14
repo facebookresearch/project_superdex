@@ -104,7 +104,7 @@ _REPLAY_SAMPLES = ("times.f64", "poses.f32")
 # runtime's file system.
 _POLICY_PACK = "policy/"
 # The render-only scene table under the assets (replay/README.md, "Scenes"), internal assets.
-_SCENE_TABLE = "prefabs/internal/r3_lab_dressing/render_scenes.json"
+_SCENE_TABLE = "prefabs/r3_lab_dressing/render_scenes.json"
 _POLICY_ROOT = "/assets/policies/"
 _LICENSE_NAMES = (
     ("Attribution 4.0 International", "CC BY 4.0"),
@@ -440,7 +440,7 @@ class Packer:
                     )
         if not all(self._asset_file(file) for file in files):
             return []
-        # A public bundle takes no internal file: while the room is internal, its labs go without.
+        # A public bundle takes no internal or experimental file (the room itself is public).
         private = any(
             part in _PRIVATE_FOLDERS
             for file in files

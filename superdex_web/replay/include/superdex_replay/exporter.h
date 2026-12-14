@@ -47,8 +47,7 @@ struct ExportOptions {
 };
 
 /* The scene table under the SuperDex folder: render_scenes.json beside the R3 lab room's prefab. */
-inline constexpr char const* kSceneTable =
-    "assets/prefabs/internal/r3_lab_dressing/render_scenes.json";
+inline constexpr char const* kSceneTable = "assets/prefabs/r3_lab_dressing/render_scenes.json";
 
 /* @brief Writes the bundle of @p options' recordings into options.out, and in @p outSummary its
  * size and a line per body it cannot draw. Fails on a recording with no transforms under world/,

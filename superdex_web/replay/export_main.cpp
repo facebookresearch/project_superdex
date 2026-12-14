@@ -38,7 +38,7 @@ constexpr char const* kUsage =
     "  --scene auto|none|NAME: the render-only scene to draw in: auto (default) the one the scene\n"
     "    table gives the recorded lab, none, or the table's scene NAME (README.md, Scenes)\n"
     "  --scene-table FILE: the scene table (default: the SuperDex folder's\n"
-    "    assets/prefabs/internal/r3_lab_dressing/render_scenes.json)\n";
+    "    assets/prefabs/r3_lab_dressing/render_scenes.json)\n";
 
 } // namespace
 

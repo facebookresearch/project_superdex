@@ -729,7 +729,7 @@ struct RoomPlan {
   std::string note;
 };
 
-constexpr char const* kSceneTable = "assets/prefabs/internal/r3_lab_dressing/render_scenes.json";
+constexpr char const* kSceneTable = "assets/prefabs/r3_lab_dressing/render_scenes.json";
 
 bool IsTableLab(std::string const& lab, std::string const& tableLab) {
   std::string const path = std::filesystem::path(lab).lexically_normal().generic_string();

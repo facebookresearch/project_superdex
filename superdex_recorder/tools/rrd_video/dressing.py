@@ -35,7 +35,7 @@ import numpy as np
 import rerun as rr  # @manual
 from rrd_video.recording import read_chunks
 
-SCENE_TABLE = Path("assets/prefabs/internal/r3_lab_dressing/render_scenes.json")
+SCENE_TABLE = Path("assets/prefabs/r3_lab_dressing/render_scenes.json")
 ENTITY_ROOT = "/world/render_scene."
 LAB_PROPERTY = "lab"
 # The view's background around a room, which has no ceiling: its walls' dark grey.

@@ -32,8 +32,7 @@ namespace superdex::replay {
 
 /* @brief The scene table under the assets folder (the exporter's kSceneTable is under the SuperDex
  * folder). */
-inline constexpr char const* kSceneTableInAssets =
-    "prefabs/internal/r3_lab_dressing/render_scenes.json";
+inline constexpr char const* kSceneTableInAssets = "prefabs/r3_lab_dressing/render_scenes.json";
 
 /* @brief A render-only stand-in (README.md, "Scenes"): the recorded bodies whose ids start with
  * `bodies` (one rigid fixture a lab draws from its collision meshes) draw nothing, and a stand-in

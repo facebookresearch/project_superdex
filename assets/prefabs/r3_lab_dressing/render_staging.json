@@ -1236,5 +1236,56 @@
       -0.325,
       0.276
     ]
+  },
+  "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab": {
+    "floorZ": -1.20002,
+    "roomOrigin": [
+      0.4704,
+      0.1539
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.74538,
+          -0.82036,
+          -1.20002
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": []
+  },
+  "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
   }
 }

@@ -807,13 +807,16 @@ class PackEmbedsTest(unittest.TestCase):
             "Policy: run lift_s1, model_9999",
         )
 
-    def _scene_table(self, staged: bool) -> list[str]:
-        """A scene table (replay/README.md, "Scenes") with lift's entry, staged or not, a room
-        prefab of one model and a prop; returns the room's files under the assets."""
-        room = "prefabs/internal/r3_lab_dressing/"
+    def _scene_table(
+        self, staged: bool, prop: str = "prefabs/lab_fixtures/table.glb"
+    ) -> list[str]:
+        """A scene table (replay/README.md, "Scenes") at the public room's path with lift's entry,
+        staged or not, a room prefab of one model and a prop at `prop`; returns the room's files
+        under the assets."""
+        room = "prefabs/r3_lab_dressing/"
         _write(self.assets, room + "README.md", "# R3 lab dressing\n")
         _write(self.assets, room + "render/room.glb", b"room")
-        _write(self.assets, "prefabs/internal/lab_fixtures/table.glb", b"table")
+        _write(self.assets, prop, b"table")
         actor = {
             "name": "room",
             "translation": [0, 0, 0],
@@ -831,7 +834,7 @@ class PackEmbedsTest(unittest.TestCase):
             lab |= {
                 "floorZ": -1.0,
                 "roomOrigin": [0.1, 0.2],
-                "props": [{"name": "table", "model": "../lab_fixtures/table.glb"}],
+                "props": [{"name": "table", "model": os.path.relpath(prop, room)}],
             }
         table = {
             "scenes": [{"name": "r3_lab", "prefab": "r3_lab_dressing.superdex_prefab"}],
@@ -841,7 +844,7 @@ class PackEmbedsTest(unittest.TestCase):
         return [
             "/assets/" + room + "render_scenes.json",
             "/assets/" + room + "r3_lab_dressing.superdex_prefab",
-            "/assets/prefabs/internal/lab_fixtures/table.glb",
+            "/assets/" + prop,
             "/assets/" + room + "render/room.glb",
         ]
 
@@ -855,13 +858,30 @@ class PackEmbedsTest(unittest.TestCase):
             for name in _unpack(packed[index["packs"][key]["file"]])
         }
 
-    def test_a_lab_the_scene_table_stages_brings_its_room_unless_public(self) -> None:
+    def test_a_lab_the_scene_table_stages_brings_its_public_room_public_bundle_or_not(
+        self,
+    ) -> None:
         room = self._scene_table(staged=True)
         files = self._lab_files()
-        self.assertLessEqual(set(room), self._packed_files(*self._pack_lab(files)))
         _write(self.assets, "tasks/lift/policies/lift.superdex_policy", "{}")
         policy = os.path.join(self.assets, "tasks/lift/policies/lift.superdex_policy")
+
+        packed = self._packed_files(*self._pack_lab(files))
         public = self._packed_files(*self._pack_lab(files, policy, public=True))
+
+        self.assertLessEqual(set(room), packed)
+        self.assertLessEqual(set(room), public)
+
+    def test_a_room_with_an_internal_file_stays_out_of_a_public_bundle(self) -> None:
+        room = self._scene_table(
+            staged=True, prop="prefabs/internal/lab_fixtures/table.glb"
+        )
+        files = self._lab_files()
+        _write(self.assets, "tasks/lift/policies/lift.superdex_policy", "{}")
+        policy = os.path.join(self.assets, "tasks/lift/policies/lift.superdex_policy")
+
+        public = self._packed_files(*self._pack_lab(files, policy, public=True))
+
         self.assertFalse(set(room) & public)
 
     def test_a_lab_spec_with_scene_none_brings_no_room_and_says_so(self) -> None:
