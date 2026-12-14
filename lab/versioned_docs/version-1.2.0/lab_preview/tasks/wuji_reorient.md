@@ -22,7 +22,7 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 Every lab builds on `wuji_reorient.base.superdex_lab`, the task they share, and trains with
 `wuji_reorient.ppo.superdex_learn` (5000 iterations, sized for 8,192 environments in all). The
 palm-down, skinned and arm labs use the robots' own contact and joint settings. The files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc3/assets/tasks/wuji_reorient).
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/wuji_reorient).
 
 :::note[Hand model]
 
@@ -57,9 +57,9 @@ The palm-up hand lab adds a `play_release` variant with the `play` settings of
 startup, no pushes and no encoder offset. Its own `play` variant keeps the pushes. The three arm labs
 check starts more strictly: a start with a cube corner inside any rigid hand link is redrawn (up to
 100 times). The lab files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc3/assets/tasks/wuji_reorient);
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/wuji_reorient);
 the shared robot files are in
-[`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc3/assets/tasks/wuji22).
+[`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/wuji22).
 
 ## What the Policy Does
 

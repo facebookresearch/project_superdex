@@ -16,7 +16,7 @@ into worked examples, see the [examples](./examples/overview.mdx).
 ## Quick Start
 
 SuperDex Robotics can be installed as part of Project SuperDex. Follow the
-[quick-start instructions (Python)](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc3/README.md#quick-start-python) or [build it from source (C++, Python)](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc3/README.md#building-from-source).
+[quick-start instructions (Python)](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc4/README.md#quick-start-python) or [build it from source (C++, Python)](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc4/README.md#building-from-source).
 
 ## Example Code
 
@@ -59,12 +59,15 @@ wheels do not include them. `resolve_asset` looks for them in this order:
 3. The `assets/` directory of the checkout SuperDex was built from, for an editable
    source install.
 
-If you run the script from outside the checkout with a wheel install, set the variable
-first:
+If you run the script from outside the checkout with a wheel install, set the path
+for that command. For example, in Bash:
 
 ```bash
-export SUPERDEX_ASSETS_PATH=<path-to-project_superdex>/assets
+SUPERDEX_ASSETS_PATH=/path/to/project_superdex/assets python my_script.py
 ```
+
+Avoid setting this for your whole shell session; other examples may need a
+different asset directory.
 :::
 
 Running the OSC control example opens the SuperDex Physics Debugger, where you can

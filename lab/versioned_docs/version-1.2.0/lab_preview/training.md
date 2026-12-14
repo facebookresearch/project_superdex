@@ -71,5 +71,5 @@ Pass `--stop quota` to make every simulated robot take the same number of steps 
 
 `superdex.learning.trainer.Training` holds the trainer's choices. Subclass it to add short names
 for your labs, your own checkpoint storage, hooks into each PPO update, or other algorithms, and
-pass it to `trainer.main`. The [package README](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc3/superdex_learning/README.md) lists its
+pass it to `trainer.main`. The [package README](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc4/superdex_learning/README.md) lists its
 modules.

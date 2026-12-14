@@ -26,7 +26,7 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 The hand holds its start pose under its own joint controller. All three labs use `reach.superdex_task`
 and `reach.ppo.superdex_learn`. The files are in
-[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc3/assets/tasks/reach).
+[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/reach).
 
 ![Reach on the Tianji M6 + Wuji hand, side-mounted on the Tianji PRO stand](./media/reach_tianji_wuji_side_stationy_wide.jpg)
 
@@ -47,7 +47,7 @@ random palm tilt, because the arm tilts the hand. Every lab builds on `wuji_reor
 and trains with `wuji_reorient.ppo.superdex_learn`. The three palm-up labs use
 `wuji_arm_reorient_tianji.superdex_task`; the palm-down lab uses
 `wuji_arm_reorient_palm_down.superdex_task`. The files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc3/assets/tasks/wuji_reorient).
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/wuji_reorient).
 
 ![Wuji in-hand reorientation on the Tianji M6 (lab wuji_arm_reorient_tianji)](./media/wuji_arm_reorient_tianji_wide.jpg)
 

@@ -22,7 +22,7 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 All six labs share one task file (`reach.superdex_task`) and one learn file
 (`reach.ppo.superdex_learn`). They differ only in the robot. The files are in
-[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc3/assets/tasks/reach).
+[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/reach).
 
 ![Reach on the FR3 + 2F-85](./media/reach_fr3_2f85_wide.jpg)
 ![Reach on the FR3 + Wuji hand](./media/reach_fr3_wuji_wide.jpg)

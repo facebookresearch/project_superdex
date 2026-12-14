@@ -67,4 +67,4 @@ at the goal at the last decision only. Each task page says what its metrics mean
 | `superdex_lab_cli` | `dump` and `engine-defaults` show a lab's settings; `step` prints the observed values after each decision; `collect` measures collection speed |
 | `superdex_record_episodes` | Records a policy's episodes as `.rrd` files for the Rerun viewer, one per episode. Without `--all`, only the episodes that end with the task's success ending (see the warning above) |
 
-The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc3/superdex_lab/runtime/README.md#tools) lists every option.
+The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc4/superdex_lab/runtime/README.md#tools) lists every option.
