@@ -44,7 +44,7 @@ from rsl_rl.modules import (
     HeteroscedasticGaussianDistribution,
 )
 from superdex.lab.artifacts.export_mlp import dense, write_policy
-from superdex.learning.common.export import build_mlp_policy, extract_mlp_layers
+from superdex.lab.rollout.torch_export import build_mlp_policy, extract_mlp_layers
 from superdex.learning.common.run import input_features
 from torch import nn
 

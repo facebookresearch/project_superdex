@@ -25,7 +25,7 @@ from types import TracebackType
 
 import torch.distributed as dist
 from superdex.lab import SUCCESS
-from superdex.learning.common.grid import EVAL_FIRST as EVAL_FIRST
+from superdex.lab.rollout.grid import EVAL_FIRST as EVAL_FIRST
 
 logger: logging.Logger = logging.getLogger(__name__)
 

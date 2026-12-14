@@ -27,7 +27,7 @@ from typing import Any
 
 import numpy as np
 from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, SUCCESS
-from superdex.learning.common.grid import Grid, Piece
+from superdex.lab.rollout.grid import Grid, Piece
 
 
 @dataclass

@@ -22,7 +22,7 @@ from typing import Any
 
 import numpy as np
 from superdex.lab import CAPPED_RESIDUAL_EDGES, RUNNING
-from superdex.learning.common.grid import Grid, OUTCOME_NAMES
+from superdex.lab.rollout.grid import Grid, OUTCOME_NAMES
 
 HISTORY = 100
 

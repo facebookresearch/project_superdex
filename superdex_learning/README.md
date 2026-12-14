@@ -170,7 +170,7 @@ The modules are `superdex.learning.<module>`, under `superdex/learning/`:
 | `common/record_worker.py` | Recordings of a run's checkpoints, beside the run (`record_every`) |
 | `common/timings.py` | The trainer's phases, each timed once: a log row's seconds and its `time/<phase>_s` |
 | `common/episodes.py`, `common/evaluation.py`, `common/log.py` | Episode logs across windows, a fixed evaluation's success rate with its Wilson interval, metrics to `log.jsonl` and TensorBoard |
-| `common/grid.py`, `common/records.py` | A window as RSL-RL's [T, N] grid and as episode pieces |
+| `common/records.py` (with `superdex.lab.rollout.grid`) | A window as RSL-RL's [T, N] grid and as episode pieces |
 | `common/distributed.py`, `common/allreduce.py`, `common/budget.py` | Row-weighted PPO over ranks, a few-step all-reduce, a global decision budget |
 | `ppo/ppo.py`, `ppo/export.py`, `ppo/kl_penalty.py`, `ppo/std_schedule.py`, `ppo/warm_start.py` | PPO on a window, the policy export, the KL-penalty update, a std schedule, the warm start |
 | `dagger/dagger_ppo.py` | DAgger from a scripted teacher into PPO |

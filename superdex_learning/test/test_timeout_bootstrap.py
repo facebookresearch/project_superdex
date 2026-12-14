@@ -24,8 +24,8 @@ import numpy as np
 import torch
 from rsl_rl.modules import EmpiricalNormalization
 from superdex.lab import DRIVER_POLICY, FAILURE, RUNNING, SUCCESS, TIME_LIMIT
+from superdex.lab.rollout.grid import Grid
 from superdex.learning import trainer
-from superdex.learning.common.grid import Grid
 from superdex.learning.common.run import EnvSpec
 from superdex.learning.ppo.ppo import (
     default_config,

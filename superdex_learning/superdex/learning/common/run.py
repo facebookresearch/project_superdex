@@ -62,9 +62,10 @@ import numpy as np
 import superdex.lab as sdl
 import torch
 import torch.distributed as dist
+from superdex.lab.rollout.curriculum import CurriculumTracker
+from superdex.lab.rollout.grid import Grid
 from superdex.learning.common.budget import GlobalBudget
 from superdex.learning.common.checkpoints import REPLAY
-from superdex.learning.common.curriculum import CurriculumTracker
 from superdex.learning.common.distributed import gather
 from superdex.learning.common.episodes import EpisodeLog
 from superdex.learning.common.evaluation import (
@@ -77,7 +78,6 @@ from superdex.learning.common.evaluation import (
     periodic_metrics,
     success_rate,
 )
-from superdex.learning.common.grid import Grid
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
 from superdex.learning.common.records import Window, WindowBuilder

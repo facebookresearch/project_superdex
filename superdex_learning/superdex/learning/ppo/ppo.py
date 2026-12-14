@@ -59,9 +59,9 @@ import torch
 from rsl_rl.storage import RolloutStorage
 from rsl_rl.utils import resolve_callable
 from superdex.lab import DRIVER_POLICY, MlpPolicy, TIME_LIMIT
+from superdex.lab.rollout.grid import Grid
 from superdex.learning.common.allreduce import RadixAllReduce
 from superdex.learning.common.distributed import RowWeightedPPO, update_normalization
-from superdex.learning.common.grid import Grid
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
 from superdex.learning.common.timings import shared

@@ -15,7 +15,7 @@
 import unittest
 
 import numpy as np
-from superdex.learning.common.curriculum import CurriculumTracker
+from superdex.lab.rollout.curriculum import CurriculumTracker
 
 
 class _FakeCurriculumCollector:
