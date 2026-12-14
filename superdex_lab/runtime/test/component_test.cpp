@@ -1302,4 +1302,79 @@ TEST_F(ComponentTest, ADrFeatureOfNoEntryRefusesTheLab) {
   EXPECT_NE(bed.BuildError().find("event size (dr_reader)"), std::string::npos) << bed.BuildError();
 }
 
+// A reset event's replayed actions (StepContext::ReplayActions) replace the policy's at the
+// episode's first decisions, one row each, and the observed actions follow them; then the policy's
+// actions apply again. Each reset replays from the first row.
+TEST_F(ComponentTest, ReplayedActionsReplaceThePolicysFirstActionsAfterEachReset) {
+  int width = 0;
+  {
+    ComponentTestBed probe{config, kTestKinds};
+    ASSERT_TRUE(probe.Built()) << probe.BuildError();
+    width = probe.Env().Spec().action.Dim();
+  }
+  ASSERT_GT(width, 0);
+  config.observation.push_back(FeatureSpec{"action"});
+  config.observation.push_back(FeatureSpec{"action.previous"});
+  config.events = {Spec("replay", "replayer", "{\"width\": " + std::to_string(width) + "}")};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  std::vector<float> const policy(width, 0.75f);
+  auto const all = [width](float v) { return std::vector<float>(width, v); };
+
+  for (int episode = 0; episode < 2; ++episode) {
+    bed.Reset(episode);
+    EXPECT_EQ(bed.Observation("action"), all(0.0f));
+    bed.Step(policy);
+    EXPECT_EQ(bed.Observation("action"), all(0.25f));
+    EXPECT_EQ(bed.Observation("action.previous"), all(0.0f));
+    bed.Step(policy);
+    EXPECT_EQ(bed.Observation("action"), all(0.5f));
+    EXPECT_EQ(bed.Observation("action.previous"), all(0.25f));
+    bed.Step(policy);
+    EXPECT_EQ(bed.Observation("action"), all(0.75f));
+    EXPECT_EQ(bed.Observation("action.previous"), all(0.5f));
+  }
+}
+
+// Without a replaying event the policy's actions apply from the first decision.
+TEST_F(ComponentTest, WithoutReplayedActionsThePolicysFirstActionApplies) {
+  config.observation.push_back(FeatureSpec{"action"});
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  int const width = bed.Env().Spec().action.Dim();
+  bed.Reset();
+  bed.Step(std::vector<float>(width, 0.75f));
+  EXPECT_EQ(bed.Observation("action"), std::vector<float>(width, 0.75f));
+}
+
+// Replayed actions that are not whole rows of the action's width fail the reset; a command (not a
+// reset event) cannot replay.
+TEST_F(ComponentTest, ReplayedActionsMustBeWholeRowsAndComeFromAResetEvent) {
+  int width = 0;
+  {
+    ComponentTestBed probe{config, kTestKinds};
+    ASSERT_TRUE(probe.Built()) << probe.BuildError();
+    width = probe.Env().Spec().action.Dim();
+  }
+  {
+    LabConfig lab = config;
+    lab.events = {Spec("replay", "replayer", "{\"width\": " + std::to_string(width + 1) + "}")};
+    ComponentTestBed bed{lab, kTestKinds};
+    ASSERT_TRUE(bed.Built()) << bed.BuildError();
+    mochi::Error error;
+    bed.Env().Reset(0, error);
+    EXPECT_FALSE(error.IsOK());
+  }
+  {
+    LabConfig lab = config;
+    lab.commands = {
+        Spec("replay", "replaying_command", "{\"width\": " + std::to_string(width) + "}")};
+    ComponentTestBed bed{lab, kTestKinds};
+    ASSERT_TRUE(bed.Built()) << bed.BuildError();
+    mochi::Error error;
+    bed.Env().Reset(0, error);
+    EXPECT_FALSE(error.IsOK());
+  }
+}
+
 } // namespace

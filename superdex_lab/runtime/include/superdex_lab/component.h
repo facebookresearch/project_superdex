@@ -267,6 +267,13 @@ class StepContext {
   /// the robot carries the bank's recorded efforts. The objects' reset poses and the task's
   /// termination progress start afresh there.
   void Restore(int bank, int64_t episode, int64_t frame);
+  /// In a reset event's Reset only: the env applies `actions` (whole rows of the action's width,
+  /// oldest first) in place of the policy's at this episode's first decisions, one row per
+  /// decision, then the policy's again. The rows pass through the action pipeline as a policy's
+  /// action does, so the observed last action and the joint targets follow them: after a Restore
+  /// a few frames before a recorded hand-over, replaying the recorded actions up to it starts the
+  /// policy with the observation history the recording had there. A later reset drops the rest.
+  void ReplayActions(mochi::Span<float const> actions);
   /// Controller `id` (BindContext::Controller), the same object for the env's life, for a kind
   /// that drives a controller type of its own (it casts it). It steps toward the input the lab's
   /// action gives it at every physics step, as any controller. A reset resets it (its Reset) when

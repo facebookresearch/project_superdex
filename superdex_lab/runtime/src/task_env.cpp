@@ -1296,6 +1296,12 @@ int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error
 
 void TaskEnv::Impl::Decide(Span<float const> action, Error& error) {
   MOCHI_ERROR_RETURN(error);
+  // A reset event's replayed actions (StepContext::ReplayActions) replace the policy's first.
+  if (std::size_t const width = lastAction.size();
+      width > 0 && (replayNext + 1) * width <= replayActions.size()) {
+    action = Span<float const>{replayActions.data() + replayNext * width, width};
+    ++replayNext;
+  }
   std::swap(previousAction, lastAction);
   std::copy(action.begin(), action.end(), lastAction.begin());
   if (!rejectedEffect.empty()) {

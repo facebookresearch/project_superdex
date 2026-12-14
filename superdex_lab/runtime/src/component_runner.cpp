@@ -363,6 +363,18 @@ void StepContext::ClearContactPair(int a, int b) {
   _runner._host.ClearContactPair(a, b, *_runner._error);
 }
 
+void StepContext::ReplayActions(mochi::Span<float const> actions) {
+  if (!_runner._eventReset) {
+    Fail("ReplayActions runs only in a reset event's Reset");
+    return;
+  }
+  bool const finite =
+      std::all_of(actions.begin(), actions.end(), [](float v) { return std::isfinite(v); });
+  if (Finite(finite, "replay_actions")) {
+    _runner._host.ReplayActions(actions, *_runner._error);
+  }
+}
+
 void StepContext::Fail(std::string const& message) {
   mochi::Error& error = *_runner._error;
   if (error.IsOK()) {

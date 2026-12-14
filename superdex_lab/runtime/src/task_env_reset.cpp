@@ -1938,6 +1938,8 @@ void TaskEnv::Impl::BeginEpisode(
   restoredSkipPoseDr = false;
   std::fill(lastAction.begin(), lastAction.end(), 0.0f);
   std::fill(previousAction.begin(), previousAction.end(), 0.0f);
+  replayActions.clear();
+  replayNext = 0;
   step = 0;
   if (gravityChanged) {
     scene->SetGravity(gravity);

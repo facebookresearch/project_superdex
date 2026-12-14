@@ -142,6 +142,11 @@ class ComponentHost {
     MOCHI_ERROR_SET(error, "this env has no articulated objects");
   }
   virtual void Restore(int bank, int64_t episode, int64_t frame, mochi::Error& error) = 0;
+  /// Queues `actions` (whole rows of the action's width, oldest first) to replace the policy's
+  /// actions at the episode's first decisions (see StepContext::ReplayActions).
+  virtual void ReplayActions(mochi::Span<float const> /*actions*/, mochi::Error& error) {
+    MOCHI_ERROR_SET(error, "this env cannot replay actions");
+  }
   /// A joint controller's id and joint count (see BindContext::JointGroup), or -1 with `error`
   /// set.
   [[nodiscard]] virtual int JointGroup(std::string_view name, int& width, std::string& error) {

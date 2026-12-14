@@ -343,6 +343,16 @@ void TaskEnv::Impl::Restore(int bank, int64_t episode, int64_t frame, Error& err
   RestoreFrame(frameBanks[bank], episode, frame, error);
 }
 
+void TaskEnv::Impl::ReplayActions(Span<float const> actions, Error& error) {
+  std::size_t const width = lastAction.size();
+  if (width == 0 || actions.size() % width != 0) {
+    MOCHI_ERROR_SET(error, "replayed actions are not whole rows of the action's width");
+    return;
+  }
+  replayActions.assign(actions.begin(), actions.end());
+  replayNext = 0;
+}
+
 bool TaskEnv::Impl::Restored() const {
   return bankRestored;
 }

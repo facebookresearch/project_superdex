@@ -38,7 +38,7 @@
 /* The component kinds the component tests bind ("lifter", "outcome", "nan", "clock", "poison",
    "idle", "objectless", "aim", "height_sensor", "decision_counter", "restorer",
    "restoring_command", "restore_probe", "controller_probe", "pair_switch", "dr_reader",
-   "sense_reader", "slider", "tilt") and their params. */
+   "sense_reader", "slider", "tilt", "replayer", "replaying_command") and their params. */
 namespace superdex::lab::test {
 
 /* Lifter's params. */
@@ -286,6 +286,38 @@ class NanWriter final : public Component {
 
  private:
   int _value = -1;
+};
+
+/* Replayer's params. */
+struct ReplayerParams {
+  int width = 0;
+  int rows = 2;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::test::ReplayerParams)
+  MOCHI_FIELD(width)
+  MOCHI_FIELD(rows)
+  MOCHI_STRUCT_END()
+};
+
+/* A test component: at each reset, queues `rows` replayed actions of `width` values each, row r
+   holding 0.25 * (r + 1) everywhere (StepContext::ReplayActions). */
+class Replayer final : public Component {
+ public:
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto const p = ctx.Params<test::ReplayerParams>();
+    auto replayer = std::make_unique<Replayer>();
+    for (int r = 0; r < p.rows; ++r) {
+      replayer->_rows.insert(replayer->_rows.end(), p.width, 0.25f * static_cast<float>(r + 1));
+    }
+    return ctx.Failed() ? nullptr : std::move(replayer);
+  }
+
+  void Reset(StepContext& ctx) override {
+    ctx.ReplayActions({_rows.data(), _rows.size()});
+  }
+
+ private:
+  std::vector<float> _rows;
 };
 
 /* The bank Restorer binds, set before an env is built. */
@@ -638,6 +670,9 @@ inline LabKinds const kTestKinds = [] {
   kinds.Register(ComponentKind{.name = "sense_reader", .make = &SenseReader::Make});
   kinds.Register(ComponentKind{.name = "slider", .make = &Slider::Make});
   kinds.Register(ComponentKind{.name = "tilt", .make = &Tilt::Make});
+  kinds.Register(
+      ComponentKind{.name = "replayer", .make = &Replayer::Make, /*event*/ .event = true});
+  kinds.Register(ComponentKind{.name = "replaying_command", .make = &Replayer::Make});
   return kinds;
 }();
 

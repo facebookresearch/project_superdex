@@ -818,6 +818,10 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// `action.previous` features).
   std::vector<float> lastAction;
   std::vector<float> previousAction;
+  /// Actions a reset event queued to replace the policy's at the episode's first decisions
+  /// (StepContext::ReplayActions), whole rows of the action's width, and the next row's index.
+  std::vector<float> replayActions;
+  std::size_t replayNext = 0;
   /// A feature as written: `history` frames one control step apart, each value multiplied by its
   /// scale.
   struct Feature {
@@ -1787,6 +1791,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       bool skipPoseDr,
       std::string& error) override;
   void Restore(int bank, int64_t episode, int64_t frame, Error& error) override;
+  void ReplayActions(Span<float const> actions, Error& error) override;
   bool Restored() const override;
   std::optional<Real3> RestoredGravity() const override;
   int JointGroup(std::string_view name, int& width, std::string& error) override;
