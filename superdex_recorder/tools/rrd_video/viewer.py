@@ -45,7 +45,8 @@ BACKGROUND: tuple[int, int, int] = (235, 237, 241)
 HIDPI = 2
 RENDER_TIMEOUT_S = 120.0
 RENDER_ATTEMPTS = 3
-WORLD_CONTENTS = ["/world/**"]
+# The world and the lab's goal ghosts (recording.GOALS_ENTITY).
+WORLD_CONTENTS = ["/world/**", "/lab/goals/**"]
 VIEWER_THREADS = 2
 VIEWER_MEMORY_BYTES = 1_500_000_000  # 1.5 GB, a headless viewer's peak on large scenes
 # A worker holds the recording in memory, about this many times its file size.

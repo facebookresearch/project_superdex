@@ -78,9 +78,18 @@ class _Latest:
     rows: np.ndarray
 
 
+# The lab's goal ghosts (superdex_record_episodes' GoalGhost): a transform series and the goal
+# object's model, drawn with the world.
+GOALS_ENTITY = "/lab/goals"
+
+
 def renderable(path: str) -> bool:
-    """Entities a 3D view of /world draws, plus the frame clock."""
-    return path in ("/", "/world", FRAMES_ENTITY) or path.startswith("/world/")
+    """Entities a 3D view of /world draws, the lab's goal ghosts, and the frame clock."""
+    return (
+        path in ("/", "/world", "/lab", GOALS_ENTITY, FRAMES_ENTITY)
+        or path.startswith("/world/")
+        or path.startswith(GOALS_ENTITY + "/")
+    )
 
 
 class Recording:

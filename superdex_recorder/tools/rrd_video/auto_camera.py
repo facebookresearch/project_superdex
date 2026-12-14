@@ -37,6 +37,9 @@ VERTICAL_FOV_DEG = 55.0  # Rerun's fixed 3D view field of view.
 AZIMUTHS_DEG: tuple[float, ...] = tuple(range(0, 360, 15))
 ELEVATIONS_DEG: tuple[float, ...] = (15.0, 30.0, 45.0, 60.0)
 FILL = 0.75  # Subject points stay inside this fraction of the half field of view.
+# The least width the view shows at its subject [m], so that a hand is seen with the table and room
+# around it (as superdex_replay_export's default shot, ShotSpec.minWidth).
+MIN_WIDTH = 1.0
 GRAVITY = "superdex.physics.gravity_xyz"
 # Recorder entities that are not scene geometry.
 EXCLUDED_ENTITIES = ("/world/shadows", "/world/cameras")
@@ -462,7 +465,8 @@ def _norm(a: np.ndarray) -> float:
 def fit_distance(
     points: np.ndarray, target: np.ndarray, axes: np.ndarray, aspect: float
 ) -> float:
-    """Smallest distance that keeps every point within FILL of the field of view."""
+    """Smallest distance that keeps every point within FILL of the field of view and shows at least
+    MIN_WIDTH across the image at the target."""
     tan_v = math.tan(math.radians(VERTICAL_FOV_DEG / 2)) * FILL
     tan_h = tan_v * aspect
     local = _project(points, target, axes)
@@ -471,7 +475,8 @@ def fit_distance(
         np.abs(local[:, 1]) / tan_v - local[:, 2],
     )
     radius = float(np.linalg.norm(local, axis=1).max())
-    return max(float(needed.max()), 1.2 * radius, 1e-3)
+    least = 0.5 * MIN_WIDTH / (math.tan(math.radians(VERTICAL_FOV_DEG / 2)) * aspect)
+    return max(float(needed.max()), 1.2 * radius, least, 1e-3)
 
 
 @dataclass
