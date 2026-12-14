@@ -58,7 +58,7 @@ class Indexer {
   int _referenceSlot = 0;
 };
 
-/// The tables for one solved state, built once per process (about 25 s) and shared read-only:
+/// The tables for one solved state, built once per process (about 2 s) and shared read-only:
 /// `halfTurns` is each state's half-turn-metric distance to solved, `primitives` each (state,
 /// vertical axis)'s primitives to solved at index state * 3 + axis (kUnseen: unreachable).
 struct Tables {

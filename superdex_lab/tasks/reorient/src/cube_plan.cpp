@@ -54,6 +54,8 @@ std::vector<uint8_t> PrimitiveTable(Indexer const& indexer, int solved, bool neg
     dist[static_cast<std::size_t>(solved) * 3 + u] = 0;
     queue.push_back(solved * 3 + u);
   }
+  std::vector<int> previous;
+  previous.reserve(4);
   while (!queue.empty()) {
     int const node = queue.front();
     queue.pop_front();
@@ -61,7 +63,7 @@ std::vector<uint8_t> PrimitiveTable(Indexer const& indexer, int solved, bool neg
     int const u = node % 3;
     uint8_t const d = dist[node];
     // Predecessors: the inverse turn about u, and the other vertical axes.
-    std::vector<int> previous{Turn(indexer, s, u * 3 + 1) * 3 + u};
+    previous.assign(1, Turn(indexer, s, u * 3 + 1) * 3 + u);
     if (neg) {
       previous.push_back(Turn(indexer, s, u * 3 + 0) * 3 + u);
     }
@@ -108,14 +110,15 @@ PermPlanTable(Indexer const& indexer, int solved, std::vector<Arm> const& arms) 
     dist[static_cast<std::size_t>(solved) * 6 + p] = 0;
     queue.push_back(solved * 6 + p);
   }
+  std::vector<int> previous;
+  previous.reserve(arms.size() + std::size(kSwaps));
   while (!queue.empty()) {
     int const node = queue.front();
     queue.pop_front();
     int const s = node / 6;
     int const p = node % 6;
     uint8_t const d = dist[node];
-    std::vector<int> previous;
-    previous.reserve(arms.size() + std::size(kSwaps));
+    previous.clear();
     for (Arm const& arm : arms) {
       previous.push_back(Turn(indexer, s, kRolePerms[p][arm.role] * 3 + (1 - arm.sign)) * 6 + p);
     }
@@ -237,8 +240,73 @@ State Indexer::Decode(int index) const {
   return state;
 }
 
+namespace {
+
+/* Turn by lookups: a turn moves each corner to a slot that depends only on the turn and the
+   corner's slot, and gives it a twist that depends only on the turn, its slot and its twist. */
+class TurnTable {
+ public:
+  explicit TurnTable(Indexer const& indexer) {
+    // Each corner's slot in each slot order, and each order turned (twists do not move corners).
+    std::array<std::array<int, 3>, kCorners> orientationOf{};
+    std::array<int, kRotations> twistOf{};
+    for (int p = 0; p < kPerms; ++p) {
+      State const state = indexer.Decode(p * kTwists);
+      for (int k = 0; k < 7; ++k) {
+        _slots[static_cast<std::size_t>(p) * 7 + k] =
+            static_cast<uint8_t>(SlotOf(state.orientation[k + 1], kDiagonal));
+      }
+      for (int t = 0; t < kTurns; ++t) {
+        State const turned = Turned(state, 0, t / 3, TurnAngle(t), kDiagonal);
+        _perms[static_cast<std::size_t>(p) * kTurns + t] =
+            static_cast<int16_t>(indexer.Encode(turned) / kTwists);
+      }
+      // The orientation of each (slot, twist), and the twist of each orientation.
+      for (int k = 0, power = 1; k < 7; ++k, power *= 3) {
+        for (int twist = 0; twist < 3; ++twist) {
+          int const o = indexer.Decode(p * kTwists + twist * power).orientation[k + 1];
+          orientationOf[SlotOf(o, kDiagonal)][twist] = o;
+          twistOf[o] = twist;
+        }
+      }
+    }
+    // A turn moves each corner on its own; corner 0, the reference, never moves.
+    State one = indexer.Decode(0);
+    for (int t = 0; t < kTurns; ++t) {
+      for (int slot = 0; slot < kCorners; ++slot) {
+        for (int twist = 0; twist < 3; ++twist) {
+          one.orientation[1] = orientationOf[slot][twist];
+          int const turned = Turned(one, 0, t / 3, TurnAngle(t), kDiagonal).orientation[1];
+          _twists[t][slot][twist] = static_cast<uint8_t>(twistOf[turned]);
+        }
+      }
+    }
+  }
+
+  [[nodiscard]] int Turn(int index, int turn) const {
+    int const p = index / kTwists;
+    int twists = index % kTwists;
+    uint8_t const* slots = &_slots[static_cast<std::size_t>(p) * 7];
+    int turned = 0;
+    for (int k = 0, power = 1; k < 7; ++k, power *= 3) {
+      turned += _twists[turn][slots[k]][twists % 3] * power;
+      twists /= 3;
+    }
+    return _perms[static_cast<std::size_t>(p) * kTurns + turn] * kTwists + turned;
+  }
+
+ private:
+  std::vector<uint8_t> _slots = std::vector<uint8_t>(static_cast<std::size_t>(kPerms) * 7);
+  std::vector<int16_t> _perms = std::vector<int16_t>(static_cast<std::size_t>(kPerms) * kTurns);
+  std::array<std::array<std::array<uint8_t, 3>, kCorners>, kTurns> _twists{};
+};
+
+} // namespace
+
 int Turn(Indexer const& indexer, int index, int turn) {
-  return indexer.Encode(Turned(indexer.Decode(index), 0, turn / 3, TurnAngle(turn), kDiagonal));
+  // Every Indexer encodes alike.
+  static TurnTable const table{indexer};
+  return table.Turn(index, turn);
 }
 
 std::shared_ptr<Tables const> SharedTables(int solved, bool neg) {
