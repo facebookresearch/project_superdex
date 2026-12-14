@@ -678,6 +678,15 @@ std::vector<mochi::Real3> FramedPoints(
         points.push_back(poses[b].TransformPoint(corner));
       }
     }
+    // A body that draws a model or skin but has no collision mesh, such as most links of a
+    // humanoid whose feet alone collide, is framed by its origin.
+    for (size_t b = 0; b < meshes.size(); ++b) {
+      Body const& body = bundle.bodies[b];
+      if (body.layer.empty() && meshes[b].empty() &&
+          (body.visual.tier == Tier::Model || body.visual.tier == Tier::Skin)) {
+        points.push_back(poses[b].GetTranslation());
+      }
+    }
   }
   return points;
 }

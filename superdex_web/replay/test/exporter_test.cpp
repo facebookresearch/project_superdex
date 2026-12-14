@@ -486,6 +486,28 @@ TEST(ReplayExporterTest, TheGroundIsTheTopOfAFloorThatIsThenNotDrawn) {
   EXPECT_NEAR(bundle.stage.hi[0], 1.5, 1e-5);
 }
 
+TEST(ReplayExporterTest, ALinkThatDrawsAModelButDoesNotCollideIsFramedByItsOrigin) {
+  TestFolder folder;
+  // A humanoid whose feet alone collide: its head draws a model 1.5 m up and has no mesh.
+  std::vector<FakeEntity> scene = {
+      Entity("world/robot", {At(0, 0, 0)}),
+      Entity("world/robot/links/foot", {At(0, 0, 0)}, Box({0, 0, 0}, {0.2f, 0.1f, 0.05f})),
+      Entity("world/robot/links/foot/head", {At(0, 0, 1.5f)}),
+      Entity("world/floor", {At(0, 0, 0)}, Box({-2, -2, -0.1f}, {2, 2, 0}))};
+  scene[0].runtimeName = "robot";
+  scene[1].linkName = "foot";
+  scene[2].linkName = "head";
+  scene[2].model = Model(folder.Path());
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_EQ(Find(bundle, "robot/links/foot/head")->visual.tier, Tier::Model);
+  EXPECT_NEAR(bundle.stage.hi[2], 1.5, 1e-5);
+  // The wide shot looks at the robot's middle, not at its feet.
+  EXPECT_GT(bundle.shots.at(0).target[2], 0.5);
+}
+
 TEST(ReplayExporterTest, WithoutAFloorTheGroundGoesUnderTheArticulatedBodiesWhereverTheyGo) {
   TestFolder folder;
   // A palm that dips to -0.3 m; a cube that falls off it to -2 m.
