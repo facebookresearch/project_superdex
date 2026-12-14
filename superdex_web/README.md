@@ -34,11 +34,16 @@ its scenes' settings
     one and reports its speed and how closely its pose loads track their targets, natively or in
     WebAssembly under node. `proxy_hands.*` adds hands that follow tracked hand motion
     (`hand_motion.*`) to a tuner scene.
+  - `scene_simulation.*`: what a view draws a scene from, apart from its simulation: the scene's
+    description, which does not change once it loads, and the frames it records after its physics
+    steps. `SceneSimulation` plays a scene for a view; `SceneSource` is where the view takes them
+    from, and where its inputs go.
   - `viewer.*`: the runtime. It creates the WebGL2 context on its module's canvas, steps a
     `ViewerScene` in animation frames, orbits the camera, forwards pointer drags to the scene, and
     takes JSON commands from its host (see `viewer.h`). It runs in a worker on an `OffscreenCanvas`,
     or on a page's thread.
-  - `tuner_view.cpp`: a tuner file's or prefab's rendering, interaction and commands;
+  - `tuner_view.cpp`: a tuner file's, prefab's or lab's rendering, from its description and
+    frames, interaction and commands;
     `viewer_main.cpp` makes the scene a `load` command names: a built-in scene, a file, or a JSON
     object with a file and options (physics rate, looping, camera).
 - `examples/`: what is built on it. `proxy_hands/` defines the proxy hand scenes, which

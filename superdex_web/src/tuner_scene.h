@@ -22,7 +22,6 @@
 #include <superdex_asset_tuner/tuner_spec.h>
 #include <superdex_physics.h>
 
-#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -100,17 +99,6 @@ struct TunerSkin {
   std::vector<int> triangles;
 };
 
-/* @brief The bodies' and skins' poses after a physics step, recorded for drawing (see
- * @ref TunerScene::RecordSteps). */
-struct TunerStep {
-  double time = 0.0; // [s]
-  /* @brief As @ref TunerScene::GetBodyPoses gives them. */
-  std::vector<mochi::TransformRT> bodies;
-  /* @brief Per skin, its root's pose and its bones, as @ref TunerScene::GetSkinPose gives them. */
-  std::vector<mochi::TransformRT> skinRoots;
-  std::vector<std::vector<mochi::TransformRT>> skinBones;
-};
-
 /* @brief Which of a deformable actor's meshes is drawn. */
 enum class DeformableSurface {
   /* @brief Its visual mesh, which Mochi deforms with the simulation mesh. */
@@ -139,6 +127,103 @@ struct TunerDeformable {
   /* @brief The centerline's radius [m]: its point-cloud collider's. */
   mochi::real radius = 0.005_r;
 };
+
+/* @brief One of a tuner file's loads, as a host can drive it (see @ref TunerScene::DriveLoad). */
+struct TunerLoad {
+  std::string name;
+  tuner::LoadType type = tuner::LoadType::Force;
+  std::string target;
+  /* @brief The largest magnitude its script applies: what a host's control for it presses with. */
+  double magnitude = 0.0;
+};
+
+/* @brief A surface in a body's frame: node positions (3 per node) and triangles (3 node indices
+ * each). */
+struct TunerMesh {
+  std::vector<mochi::real> positions;
+  std::vector<int> triangles;
+};
+
+/* @brief What a scene is drawn with that stays as it loaded: everything a view reads of it but its
+ * frames (see @ref TunerScene::Describe). */
+struct SceneDescription {
+  std::vector<TunerBody> bodies;
+  /* @brief Per body: whether it can be dragged (see @ref TunerScene::IsDraggable), its bounds in
+   * its frame, and the surface it collides with (see @ref TunerScene::GetBodyCollisionMesh). */
+  std::vector<bool> draggable;
+  std::vector<mochi::Aabb> boundsLocal;
+  std::vector<TunerMesh> collisionMeshes;
+  std::vector<TunerRoomModel> room;
+  std::vector<TunerDeformable> deformables;
+  std::vector<TunerSkin> skins;
+  std::vector<TunerLoad> loads;
+  mochi::TransformRT zUpFromWorld = mochi::TransformRT::Identity();
+  /* @brief The world bounds of what is drawn, as it loaded (see @ref TunerScene::GetBounds). */
+  mochi::Aabb bounds;
+  int goalBody = -1;
+  int followBody = -1;
+  double timeStep = 0.0; // [s]
+  /* @brief False for an attached scene, which steps at its owner's rate (see @ref
+   * TunerScene::Attach). */
+  bool timeStepChanges = true;
+  double duration = 0.0; // [s]
+  bool hasHands = false;
+};
+
+/* @brief A scene's state after a physics step: what a view draws of it then, in the scene's world
+ * (see @ref TunerScene::SetFrameSink). */
+struct SceneFrame {
+  double time = 0.0; // [s]
+  /* @brief The scene's own simulation time, which starts over when a loop loads the scene again
+   * (see SceneSimulation); @ref time runs on. */
+  double sceneTime = 0.0; // [s]
+  /* @brief As @ref TunerScene::GetBodyPoses gives them. */
+  std::vector<mochi::TransformRT> bodies;
+  /* @brief Per skin: its root's pose and its bones, as @ref TunerScene::GetSkinPose gives them, and
+   * its collision surface's nodes while they are recorded (see @ref
+   * TunerScene::SetRecordSkinCollision), else none. */
+  std::vector<mochi::TransformRT> skinRoots;
+  std::vector<std::vector<mochi::TransformRT>> skinBones;
+  std::vector<std::vector<mochi::real>> skinNodes;
+  /* @brief Per soft or rod actor, its drawn nodes and their normals, as @ref
+   * TunerScene::GetDeformableNodes gives them. */
+  std::vector<std::vector<mochi::real>> deformableNodes;
+  std::vector<std::vector<mochi::real>> deformableNormals;
+  /* @brief The goal copy's pose, if there is a goal (see @ref TunerScene::GetGoal). */
+  bool hasGoal = false;
+  mochi::TransformRT goal = mochi::TransformRT::Identity();
+  /* @brief As @ref TunerScene::GetTrackedHandBones gives them. */
+  std::vector<std::pair<mochi::Real3, mochi::Real3>> trackedBones;
+  /* @brief Where a drag holds its body and where its hand is, if there is a drag (see @ref
+   * TunerScene::GetDrag). */
+  bool hasDrag = false;
+  mochi::Real3 dragAttachment = {};
+  mochi::Real3 dragHand = {};
+};
+
+/* @brief The load named @p name in @p loads, or -1 with @p outError set. */
+[[nodiscard]] int
+FindLoad(std::vector<TunerLoad> const& loads, std::string_view name, std::string& outError);
+
+/* @brief The load @p name in @p loads that a host can drive with a magnitude, or to a position for
+ * @p toPosition (a pose path's), or -1 with @p outError set. */
+[[nodiscard]] int FindDrivableLoad(
+    std::vector<TunerLoad> const& loads,
+    std::string_view name,
+    bool toPosition,
+    std::string& outError);
+
+/* @brief The body whose bounds a ray hits first, among those that can be dragged, with the bodies'
+ * bounds in their frames and their poses (one each), or -1. Returns how far along the unit
+ * @p direction it hit and where, in the body's frame. */
+[[nodiscard]] int PickBody(
+    std::vector<bool> const& draggable,
+    std::vector<mochi::Aabb> const& boundsLocal,
+    std::vector<mochi::TransformRT> const& poses,
+    mochi::Real3 const& origin,
+    mochi::Real3 const& direction,
+    mochi::real& outDistance,
+    mochi::Real3& outLocalPoint);
 
 /* @brief A `.superdex_tuner` file, a prefab or a SuperDex scene (`.superdex_scene`), simulated step
  * by step the way SuperDex Studio and `superdex_asset_tuner` set it up: the prefab, or the
@@ -196,14 +281,23 @@ class TunerScene {
    * about X when its gravity points down its Y axis, as in SuperDex Lab's hand tasks, else none. */
   [[nodiscard]] mochi::TransformRT GetZUpFromWorld() const;
 
-  /* @brief Records the poses after each physics step, for a scene that steps ahead of the time it
-   * is drawn at, such as a lab's, which steps a decision at a time: the poses now, at @p time, and
-   * after each physics step from then on, at @p time plus the steps' durations. Forgets the steps
-   * recorded after @p time, such as an episode reset's own. Call it as each decision starts. */
+  /* @brief What a view draws the scene with, as it is now. */
+  [[nodiscard]] SceneDescription Describe() const;
+  /* @brief Hands @p sink the scene's frame now, and one after each physics step from then on; null
+   * stops it. A loaded scene's frames are at its simulation time; an attached scene's keep the
+   * clock @ref RecordSteps sets. */
+  void SetFrameSink(std::function<void(SceneFrame&&)> sink);
+  /* @brief For an attached scene that steps ahead of the time it is drawn at, such as a lab's,
+   * which steps a decision at a time: the frames' clock is @p time now, and the frame of the state
+   * now follows at that time. Call it as each decision starts; a frame earlier than the last ones
+   * replaces them, such as the steps of an episode reset (see FrameQueue). */
   void RecordSteps(double time);
-  /* @brief The recorded step nearest @p time, the later of two as near, or null when none is (see
-   * @ref RecordSteps). Steps before the last one at or before the simulation time are forgotten. */
-  [[nodiscard]] TunerStep const* FindStep(double time) const;
+  /* @brief Records each skin's collision surface in the frames too, which only a collision view
+   * draws. */
+  void SetRecordSkinCollision(bool record);
+  /* @brief Hands the sink a frame of the scene now, at the frames' clock, as after an input that
+   * changes what is drawn without a step, such as a drag (see @ref SetFrameSink). */
+  void RecordFrame();
 
   /* @brief A goal to draw as a see-through copy of body @p body, such as a lab's: @p pose gives the
    * copy's world pose, or false when there is none. */
@@ -233,21 +327,9 @@ class TunerScene {
   /* @brief Whether @p body can be picked and dragged: a dynamic rigid body, or a link not welded to
    * the world. */
   [[nodiscard]] bool IsDraggable(int body) const;
-  /* @brief The draggable body whose bounds a ray hits first, or -1. Returns how far along the
-   * unit @p direction it hit and where, in the body's frame. */
-  [[nodiscard]] int PickBody(
-      mochi::Real3 const& origin,
-      mochi::Real3 const& direction,
-      mochi::real& outDistance,
-      mochi::Real3& outLocalPoint) const;
-
-  /* @brief The soft or rod actor whose simulation node a ray passes nearest, within a centimeter of
-   * its surface, or -1. Returns how far along the unit @p direction that node is, and the node. */
-  [[nodiscard]] int PickDeformable(
-      mochi::Real3 const& origin,
-      mochi::Real3 const& direction,
-      mochi::real& outDistance,
-      int& outNode) const;
+  /* @brief The simulation node of soft or rod actor @p deformable nearest the world @p point, or
+   * -1: the node a drag grabbed there holds it by. */
+  [[nodiscard]] int FindNearestNode(int deformable, mochi::Real3 const& point) const;
 
   /* @brief Drags @p body by @p localPoint toward the world point @p target, until @ref ClearDrag.
    * Like Studio's Physics Drag, a hand chases the target and pulls the body with a stiff, damped
@@ -337,8 +419,6 @@ class TunerScene {
   [[nodiscard]] mochi::Actor* GetLinkActor(int body) const;
   // The world positions of a soft actor's simulation nodes or a rod's centerline nodes.
   void GetSimulationNodes(int deformable, std::vector<mochi::Real3>& outNodes) const;
-  [[nodiscard]] int FindLoad(std::string_view name, std::string& outError) const;
-  void RecordStep();
 
   // What steps an attached scene (see Attach), declared first so that what it holds goes last, the
   // attached scene's time, and whether the scene is attached.
@@ -356,10 +436,12 @@ class TunerScene {
   std::unique_ptr<ProxyHands> _hands;
   mochi::CallbackHandle _preStep;
   mochi::CallbackHandle _postStep;
-  // The physics steps recorded since RecordSteps, oldest first, and the clock they keep to.
-  std::deque<TunerStep> _steps;
-  double _stepClock = 0.0;
-  mochi::CallbackHandle _recordStep;
+  // Where the frames go (see SetFrameSink), the clock they keep to, and whether they carry the
+  // skins' collision surfaces.
+  std::function<void(SceneFrame&&)> _frameSink;
+  double _frameClock = 0.0;
+  mochi::CallbackHandle _recordFrame;
+  bool _recordSkinCollision = false;
   double _timeStep = 0.0;
   double _duration = 0.0;
   std::vector<TunerBody> _bodies;
@@ -368,6 +450,7 @@ class TunerScene {
   std::vector<TunerSkin> _skins;
   Drag _drag;
   mochi::DynamicArray<tuner::LoadSpec> _scriptedLoads;
+  std::vector<TunerLoad> _loadInfo;
   // The loads as applied: scripted, or driven.
   mochi::DynamicArray<tuner::LoadSpec> _loads;
   // Whether each load is being driven.

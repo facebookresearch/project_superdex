@@ -59,8 +59,6 @@ constexpr real kDragMaxStretch = 0.25_r; // [m]
 // node, so that one node doesn't pinch its mesh. A rod takes a point load fine.
 constexpr int kSoftGrabMaxNodes = 32;
 constexpr real kSoftGrabRadiusFraction = 0.15_r;
-// A ray picks a deformable when it passes this close to a node of its surface.
-constexpr real kDeformablePickRadius = 0.01_r; // [m]
 
 Real3 ClampNorm(Real3 const& v, real maxNorm) {
   real const norm = mochi::Norm(v);
@@ -422,6 +420,18 @@ TunerSkin MakeSkin(mochi::Actor& actor, HandSkin const& hand) {
   return skin;
 }
 
+// The largest magnitude a load's script applies.
+double GetScriptedMagnitude(tuner::LoadSpec const& load) {
+  if (load.profile.kind != tuner::ProfileKind::Keyframes) {
+    return std::abs(load.profile.offset) + std::abs(load.profile.magnitude);
+  }
+  double magnitude = 0.0;
+  for (tuner::ProfileKey const& key : load.profile.keys) {
+    magnitude = std::max(magnitude, static_cast<double>(std::abs(key.value)));
+  }
+  return magnitude;
+}
+
 // The prefab files Mochi loads.
 bool IsPrefabPath(std::string_view path) {
   return path.ends_with(robotics::kPrefabExtension) || path.ends_with(".mochi_prefab") ||
@@ -470,6 +480,90 @@ void AddActors(
 
 } // namespace
 
+int FindLoad(std::vector<TunerLoad> const& loads, std::string_view name, std::string& outError) {
+  for (size_t i = 0; i < loads.size(); ++i) {
+    if (loads[i].name == name) {
+      return static_cast<int>(i);
+    }
+  }
+  outError = "no load named '" + std::string(name) + "'";
+  return -1;
+}
+
+int FindDrivableLoad(
+    std::vector<TunerLoad> const& loads,
+    std::string_view name,
+    bool toPosition,
+    std::string& outError) {
+  int const index = FindLoad(loads, name, outError);
+  if (index < 0) {
+    return -1;
+  }
+  tuner::LoadType const type = loads[index].type;
+  if (type == tuner::LoadType::ControllerInput) {
+    outError = "'" + std::string(name) + "' drives a controller: it plays only as scripted";
+    return -1;
+  }
+  if (toPosition && type != tuner::LoadType::PosePath) {
+    outError = "'" + std::string(name) + "' is not a pose path: drive it with a magnitude";
+    return -1;
+  }
+  if (!toPosition && type == tuner::LoadType::PosePath) {
+    outError = "'" + std::string(name) + "' is a pose path: drive it to a position";
+    return -1;
+  }
+  return index;
+}
+
+int PickBody(
+    std::vector<bool> const& draggable,
+    std::vector<mochi::Aabb> const& boundsLocal,
+    std::vector<mochi::TransformRT> const& poses,
+    Real3 const& origin,
+    Real3 const& direction,
+    real& outDistance,
+    Real3& outLocalPoint) {
+  int best = -1;
+  real bestDistance = 0_r;
+  for (int i = 0; i < static_cast<int>(poses.size()); ++i) {
+    if (!draggable[i]) {
+      continue;
+    }
+    // Slab test against the body's bounds, in its frame.
+    mochi::Aabb const& bounds = boundsLocal[i];
+    mochi::TransformRT const& pose = poses[i];
+    Real3 const o = pose.TransformPointInverse(origin);
+    Real3 const d = pose.TransformDirectionInverse(direction);
+    real tNear = -1e30_r;
+    real tFar = 1e30_r;
+    bool hit = true;
+    for (int axis = 0; axis < 3 && hit; ++axis) {
+      real const lo = bounds.GetMin()[axis];
+      real const hi = bounds.GetMax()[axis];
+      if (std::abs(d[axis]) < 1e-9_r) {
+        hit = o[axis] >= lo && o[axis] <= hi;
+        continue;
+      }
+      real const t0 = (lo - o[axis]) / d[axis];
+      real const t1 = (hi - o[axis]) / d[axis];
+      tNear = std::max(tNear, std::min(t0, t1));
+      tFar = std::min(tFar, std::max(t0, t1));
+      hit = tNear <= tFar;
+    }
+    // Where the ray enters the bounds, or leaves them if it starts inside.
+    real const distance = tNear >= 0_r ? tNear : tFar;
+    if (hit && tFar > 0_r && (best < 0 || distance < bestDistance)) {
+      best = i;
+      bestDistance = distance;
+    }
+  }
+  if (best >= 0) {
+    outDistance = bestDistance;
+    outLocalPoint = poses[best].TransformPointInverse(origin + bestDistance * direction);
+  }
+  return best;
+}
+
 TunerScene::TunerScene() = default;
 
 std::unique_ptr<TunerScene>
@@ -511,6 +605,10 @@ TunerScene::Load(std::string const& path, TunerSceneOptions const& options, std:
   result->_duration = spec.run.duration;
   result->_scriptedLoads = spec.loads;
   result->_loads = spec.loads;
+  for (tuner::LoadSpec const& load : spec.loads) {
+    result->_loadInfo.push_back(
+        {load.name.c_str(), load.type, load.target.c_str(), GetScriptedMagnitude(load)});
+  }
   result->_driven.resize(spec.loads.size());
   result->_context = GetSceneContext();
   result->_scene = result->_context->CreateScene(std::filesystem::path(path).stem().string());
@@ -627,8 +725,8 @@ std::unique_ptr<TunerScene> TunerScene::Attach(
 }
 
 TunerScene::~TunerScene() {
-  if (_recordStep.IsValid()) {
-    _scene->CancelCallback(_recordStep);
+  if (_recordFrame.IsValid()) {
+    _scene->CancelCallback(_recordFrame);
   }
   if (_attached) {
     ClearDrag();
@@ -754,53 +852,86 @@ mochi::TransformRT TunerScene::GetZUpFromWorld() const {
   return mochi::TransformRT(mochi::Quaternion(half, 0_r, 0_r, half), Real3{0_r, 0_r, 0_r});
 }
 
-void TunerScene::RecordSteps(double time) {
-  if (!_recordStep.IsValid()) {
-    _recordStep = _scene->RegisterPostStepCallback(
-        "superdex_web::Steps", [this](mochi::StepInfo const& info) {
-          _stepClock += info.timeStepSec;
-          RecordStep();
+SceneDescription TunerScene::Describe() const {
+  SceneDescription description;
+  description.bodies = _bodies;
+  for (int i = 0; i < static_cast<int>(_bodies.size()); ++i) {
+    description.draggable.push_back(IsDraggable(i));
+    description.boundsLocal.push_back(GetBodyBoundsLocal(i));
+    TunerMesh& mesh = description.collisionMeshes.emplace_back();
+    if (_bodies[i].collides) {
+      GetBodyCollisionMesh(i, mesh.positions, mesh.triangles);
+    }
+  }
+  description.room = _room;
+  description.deformables = _deformables;
+  description.skins = _skins;
+  description.loads = _loadInfo;
+  description.zUpFromWorld = GetZUpFromWorld();
+  description.bounds = GetBounds();
+  description.goalBody = _goalBody;
+  description.followBody = _followBody;
+  description.timeStep = _timeStep;
+  description.timeStepChanges = !_attached;
+  description.duration = GetDuration();
+  description.hasHands = HasHands();
+  return description;
+}
+
+void TunerScene::SetFrameSink(std::function<void(SceneFrame&&)> sink) {
+  _frameSink = std::move(sink);
+  if (!_frameSink) {
+    return;
+  }
+  if (!_recordFrame.IsValid()) {
+    _recordFrame = _scene->RegisterPostStepCallback(
+        "superdex_web::Frames", [this](mochi::StepInfo const& info) {
+          _frameClock += info.timeStepSec;
+          RecordFrame();
         });
   }
-  while (!_steps.empty() && _steps.back().time > time) {
-    _steps.pop_back();
+  if (!_attached) {
+    _frameClock = GetSimulationTime();
   }
-  _stepClock = time;
-  RecordStep();
+  RecordFrame();
 }
 
-void TunerScene::RecordStep() {
-  // Frames are drawn at the simulation time or later.
-  double const now = GetSimulationTime();
-  while (_steps.size() > 1 && _steps[1].time <= now) {
-    _steps.pop_front();
+void TunerScene::RecordSteps(double time) {
+  _frameClock = time;
+  RecordFrame();
+}
+
+void TunerScene::SetRecordSkinCollision(bool record) {
+  _recordSkinCollision = record;
+}
+
+void TunerScene::RecordFrame() {
+  if (!_frameSink) {
+    return;
   }
-  TunerStep& step = _steps.emplace_back();
-  step.time = _stepClock;
-  GetBodyPoses(step.bodies);
-  step.skinRoots.resize(_skins.size());
-  step.skinBones.resize(_skins.size());
+  SceneFrame frame;
+  frame.time = _frameClock;
+  frame.sceneTime = _frameClock;
+  GetBodyPoses(frame.bodies);
+  frame.skinRoots.resize(_skins.size());
+  frame.skinBones.resize(_skins.size());
+  frame.skinNodes.resize(_skins.size());
+  std::vector<real> normals;
   for (int i = 0; i < static_cast<int>(_skins.size()); ++i) {
-    GetSkinPose(i, step.skinRoots[i], step.skinBones[i]);
+    GetSkinPose(i, frame.skinRoots[i], frame.skinBones[i]);
+    if (_recordSkinCollision && !_skins[i].triangles.empty()) {
+      GetSkinCollisionNodes(i, frame.skinNodes[i], normals);
+    }
   }
-}
-
-TunerStep const* TunerScene::FindStep(double time) const {
-  if (_steps.empty()) {
-    return nullptr;
+  frame.deformableNodes.resize(_deformables.size());
+  frame.deformableNormals.resize(_deformables.size());
+  for (int i = 0; i < static_cast<int>(_deformables.size()); ++i) {
+    GetDeformableNodes(i, frame.deformableNodes[i], frame.deformableNormals[i]);
   }
-  auto const after =
-      std::upper_bound(_steps.begin(), _steps.end(), time, [](double t, TunerStep const& step) {
-        return t < step.time;
-      });
-  if (after == _steps.begin()) {
-    return &_steps.front();
-  }
-  if (after == _steps.end()) {
-    return &_steps.back();
-  }
-  auto const before = std::prev(after);
-  return time - before->time < after->time - time ? &*before : &*after;
+  frame.hasGoal = GetGoal(frame.goal);
+  GetTrackedHandBones(frame.trackedBones);
+  frame.hasDrag = GetDrag(frame.dragAttachment, frame.dragHand);
+  _frameSink(std::move(frame));
 }
 
 void TunerScene::SetGoal(std::function<bool(mochi::TransformRT&)> pose, int body) {
@@ -891,54 +1022,6 @@ bool TunerScene::IsDraggable(int body) const {
   return false;
 }
 
-int TunerScene::PickBody(
-    Real3 const& origin,
-    Real3 const& direction,
-    real& outDistance,
-    Real3& outLocalPoint) const {
-  int best = -1;
-  real bestDistance = 0_r;
-  std::vector<mochi::TransformRT> poses;
-  GetBodyPoses(poses);
-  for (int i = 0; i < static_cast<int>(_bodies.size()); ++i) {
-    if (!IsDraggable(i)) {
-      continue;
-    }
-    // Slab test against the body's bounds, in its frame.
-    mochi::Aabb const bounds = GetBodyBoundsLocal(i);
-    mochi::TransformRT const& pose = poses[i];
-    Real3 const o = pose.TransformPointInverse(origin);
-    Real3 const d = pose.TransformDirectionInverse(direction);
-    real tNear = -1e30_r;
-    real tFar = 1e30_r;
-    bool hit = true;
-    for (int axis = 0; axis < 3 && hit; ++axis) {
-      real const lo = bounds.GetMin()[axis];
-      real const hi = bounds.GetMax()[axis];
-      if (std::abs(d[axis]) < 1e-9_r) {
-        hit = o[axis] >= lo && o[axis] <= hi;
-        continue;
-      }
-      real const t0 = (lo - o[axis]) / d[axis];
-      real const t1 = (hi - o[axis]) / d[axis];
-      tNear = std::max(tNear, std::min(t0, t1));
-      tFar = std::min(tFar, std::max(t0, t1));
-      hit = tNear <= tFar;
-    }
-    // Where the ray enters the bounds, or leaves them if it starts inside.
-    real const distance = tNear >= 0_r ? tNear : tFar;
-    if (hit && tFar > 0_r && (best < 0 || distance < bestDistance)) {
-      best = i;
-      bestDistance = distance;
-    }
-  }
-  if (best >= 0) {
-    outDistance = bestDistance;
-    outLocalPoint = poses[best].TransformPointInverse(origin + bestDistance * direction);
-  }
-  return best;
-}
-
 void TunerScene::GetSimulationNodes(int deformable, std::vector<Real3>& outNodes) const {
   mochi::Actor const& actor = *_scene->GetActor(_deformables[deformable].actor);
   mochi::Error error;
@@ -962,27 +1045,16 @@ void TunerScene::GetSimulationNodes(int deformable, std::vector<Real3>& outNodes
   }
 }
 
-int TunerScene::PickDeformable(
-    Real3 const& origin,
-    Real3 const& direction,
-    real& outDistance,
-    int& outNode) const {
-  int best = -1;
+int TunerScene::FindNearestNode(int deformable, Real3 const& point) const {
+  if (deformable < 0 || deformable >= static_cast<int>(_deformables.size())) {
+    return -1;
+  }
   std::vector<Real3> nodes;
-  for (int i = 0; i < static_cast<int>(_deformables.size()); ++i) {
-    // A rod's nodes are on its centerline.
-    real const radius =
-        kDeformablePickRadius + (_deformables[i].isRod ? _deformables[i].radius : 0_r);
-    GetSimulationNodes(i, nodes);
-    for (int node = 0; node < static_cast<int>(nodes.size()); ++node) {
-      real const along = mochi::Dot(nodes[node] - origin, direction);
-      if (along <= 0_r || (best >= 0 && along >= outDistance) ||
-          mochi::Norm(nodes[node] - (origin + along * direction)) > radius) {
-        continue;
-      }
-      best = i;
-      outDistance = along;
-      outNode = node;
+  GetSimulationNodes(deformable, nodes);
+  int best = -1;
+  for (int node = 0; node < static_cast<int>(nodes.size()); ++node) {
+    if (best < 0 || mochi::Norm(nodes[node] - point) < mochi::Norm(nodes[best] - point)) {
+      best = node;
     }
   }
   return best;
@@ -1226,30 +1298,12 @@ mochi::real TunerScene::GetLoadTrackingError(int load) const {
   return _trackingErrors[load];
 }
 
-int TunerScene::FindLoad(std::string_view name, std::string& outError) const {
-  for (size_t i = 0; i < _loads.size(); ++i) {
-    if (std::string_view(_loads[i].name.c_str()) == name) {
-      return static_cast<int>(i);
-    }
-  }
-  outError = "no load named '" + std::string(name) + "'";
-  return -1;
-}
-
 bool TunerScene::DriveLoad(std::string_view name, mochi::real magnitude, std::string& outError) {
-  int const index = FindLoad(name, outError);
+  int const index = FindDrivableLoad(_loadInfo, name, /*toPosition=*/false, outError);
   if (index < 0) {
     return false;
   }
   tuner::LoadSpec& load = _loads[index];
-  if (load.type == tuner::LoadType::PosePath) {
-    outError = "'" + std::string(name) + "' is a pose path: drive it to a position";
-    return false;
-  }
-  if (load.type == tuner::LoadType::ControllerInput) {
-    outError = "'" + std::string(name) + "' drives a controller: it plays only as scripted";
-    return false;
-  }
   load.enabled = true;
   load.profile = {};
   load.profile.magnitude = magnitude;
@@ -1261,15 +1315,11 @@ bool TunerScene::DriveLoadTo(
     std::string_view name,
     mochi::Real3 const& position,
     std::string& outError) {
-  int const index = FindLoad(name, outError);
+  int const index = FindDrivableLoad(_loadInfo, name, /*toPosition=*/true, outError);
   if (index < 0) {
     return false;
   }
   tuner::LoadSpec& load = _loads[index];
-  if (load.type != tuner::LoadType::PosePath) {
-    outError = "'" + std::string(name) + "' is not a pose path: drive it with a magnitude";
-    return false;
-  }
   tuner::PoseWaypoint waypoint;
   waypoint.position = position;
   waypoint.interpolation = tuner::Interpolation::Step;
@@ -1282,7 +1332,7 @@ bool TunerScene::DriveLoadTo(
 }
 
 bool TunerScene::ReleaseLoad(std::string_view name, std::string& outError) {
-  int const index = FindLoad(name, outError);
+  int const index = FindLoad(_loadInfo, name, outError);
   if (index < 0) {
     return false;
   }

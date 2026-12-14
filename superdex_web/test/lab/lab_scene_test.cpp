@@ -16,6 +16,8 @@
 
 #include "lab_scene.h"
 
+#include "scene_simulation.h"
+
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 
@@ -62,14 +64,17 @@ TEST(LabScene, RecordsThePhysicsStepsAroundEachFrame) {
   std::string error;
   std::unique_ptr<TunerScene> scene = LoadLabScene(ReachLab(), "", "play", error);
   ASSERT_NE(scene, nullptr) << error;
+  FrameQueue frames;
+  scene->SetFrameSink([&frames](SceneFrame&& frame) { frames.Push(std::move(frame)); });
   double const timeStep = scene->GetTimeStep();
   while (scene->GetSimulationTime() < 1.5) {
     scene->Step();
+    frames.ForgetBefore(scene->GetSimulationTime());
     for (double const sinceStep : {0.0, 0.5 * timeStep, 0.99 * timeStep}) {
       double const time = scene->GetSimulationTime() + sinceStep;
-      TunerStep const* step = scene->FindStep(time);
-      ASSERT_NE(step, nullptr);
-      EXPECT_NEAR(step->time, time, 0.001 + 1e-9);
+      SceneFrame const* frame = frames.Find(time);
+      ASSERT_NE(frame, nullptr);
+      EXPECT_NEAR(frame->time, time, 0.001 + 1e-9);
     }
   }
 }

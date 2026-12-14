@@ -26,7 +26,7 @@ namespace superdex::web {
 /* @brief A SuperDex Lab file's env, in its @p variant ("train" is the file as written), played live
  * by a `.superdex_policy`, or with zero actions when @p policy is empty: each @ref TunerScene::Step
  * takes the decisions that start before the scene's new time plus a time step, recording their
- * physics steps to draw (see @ref TunerScene::RecordSteps), and the next episode starts when one
+ * physics steps' frames (see @ref TunerScene::RecordSteps), and the next episode starts when one
  * ends. The scene is the env's (see @ref TunerScene::Attach), with the goal replays draw (see
  * @ref TunerScene::SetGoal), and the camera follows the robot's root.
  * @p room chooses the render-only room drawn around it, as superdex_replay_export's --scene does

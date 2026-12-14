@@ -16,6 +16,7 @@
 
 #pragma once
 
+#include "scene_simulation.h"
 #include "tuner_scene.h"
 #include "viewer.h"
 
@@ -56,10 +57,21 @@ std::unique_ptr<ViewerScene> CreateTunerView(
     TunerViewOptions const& options,
     std::string& outError);
 
-/* @brief A view of @p scene, such as a lab's (see lab_scene.h). @p options' path names the scene
- * in its status; its scene options are not used. */
+/* @brief A view of the scene @p source gives (see scene_simulation.h), such as a lab's (see
+ * lab_scene.h). @p options' path names the scene in its status; its scene options are not used. */
 std::unique_ptr<ViewerScene> CreateTunerView(
-    std::unique_ptr<TunerScene> scene,
+    std::unique_ptr<SceneSource> source,
     TunerViewOptions const& options);
+
+/* @brief The tuner file, prefab or SuperDex scene @p options name, simulated as they say, or null
+ * with @p outError set. */
+std::unique_ptr<SceneSimulation> LoadSimulation(
+    TunerViewOptions const& options,
+    std::string& outError);
+
+/* @brief @p scene simulated for a view, its events posted to the host (see PostEvent). */
+std::unique_ptr<SceneSimulation> CreateSimulation(
+    std::unique_ptr<TunerScene> scene,
+    SimulationOptions options);
 
 } // namespace superdex::web

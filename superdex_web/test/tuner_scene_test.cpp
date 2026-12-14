@@ -17,6 +17,7 @@
 #include "tuner_scene.h"
 
 #include "scene_context.h"
+#include "scene_simulation.h"
 
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
@@ -210,12 +211,24 @@ TEST(TunerScene, PicksTheBodyUnderARay) {
   // Straight down onto the top of the pyramid: its top cup.
   mochi::Aabb const bounds = scene->GetBounds();
   Real3 const origin{bounds.GetCenter()[0], bounds.GetCenter()[1], bounds.GetMax()[2] + 0.5_r};
+  SceneDescription const description = scene->Describe();
+  std::vector<mochi::TransformRT> poses;
+  scene->GetBodyPoses(poses);
+  auto const pick = [&](Real3 const& from, real& outDistance) {
+    Real3 localPoint;
+    return PickBody(
+        description.draggable,
+        description.boundsLocal,
+        poses,
+        from,
+        Real3{0_r, 0_r, -1_r},
+        outDistance,
+        localPoint);
+  };
   real distance = 0_r;
-  Real3 localPoint;
-  int const picked = scene->PickBody(origin, Real3{0_r, 0_r, -1_r}, distance, localPoint);
-  EXPECT_EQ(picked, Highest(*scene));
+  EXPECT_EQ(pick(origin, distance), Highest(*scene));
   EXPECT_NEAR(distance, 0.5_r, 0.01_r);
-  EXPECT_EQ(scene->PickBody(Real3{1_r, 1_r, 1_r}, Real3{0_r, 0_r, -1_r}, distance, localPoint), -1);
+  EXPECT_EQ(pick(Real3{1_r, 1_r, 1_r}, distance), -1);
 }
 
 TEST(TunerScene, DragLiftsACupAndHoldsItsOrientation) {
@@ -403,13 +416,11 @@ TEST(TunerScene, DragPullsASoftActorByTheNodesAroundTheGrabbedOne) {
   std::string error;
   ASSERT_TRUE(scene->SetScriptEnabled(false, error)) << error;
   StepFor(*scene, 0.2);
-  // A ray down through the pad's middle, below the grip, from the side.
+  // The pad's side, below the grip, at its middle.
   mochi::Aabb const pad = scene->GetDeformableBounds(0);
-  Real3 const origin{pad.GetCenter()[0], pad.GetMin()[1] - 0.1_r, pad.GetCenter()[2]};
-  real distance = 0_r;
-  int node = -1;
-  ASSERT_EQ(scene->PickDeformable(origin, Real3{0_r, 1_r, 0_r}, distance, node), 0);
-  Real3 const grabbed = origin + distance * Real3{0_r, 1_r, 0_r};
+  Real3 const grabbed{pad.GetCenter()[0], pad.GetMin()[1], pad.GetCenter()[2]};
+  int const node = scene->FindNearestNode(0, grabbed);
+  ASSERT_GE(node, 0);
   scene->SetDeformableDrag(0, node, grabbed + Real3{0_r, 0_r, 0.08_r});
   StepFor(*scene, 1.0);
   Real3 attachment;
@@ -590,32 +601,57 @@ TEST(TunerScene, AttachesToASceneThatSomethingElseSteps) {
 }
 
 // A lab steps a decision of several physics steps at a time, ahead of the time it is drawn at.
-TEST(TunerScene, FindsTheRecordedStepNearestATime) {
+TEST(TunerScene, RecordsAFrameAfterEachPhysicsStep) {
   OwnedSuperDexScene owned(
       mochi::test::GetAssetPath("tasks/box_and_blocks/box_and_blocks.superdex_scene"));
   std::unique_ptr<TunerScene> scene = TunerScene::Attach(*owned.bots, 0.01, [](TunerScene&) {});
-  EXPECT_EQ(scene->FindStep(0.0), nullptr);
+  FrameQueue frames;
+  EXPECT_EQ(frames.Find(0.0), nullptr);
+  scene->SetFrameSink([&frames](SceneFrame&& frame) { frames.Push(std::move(frame)); });
+  EXPECT_EQ(frames.GetSize(), 1u); // the frame now
   scene->RecordSteps(0.0);
   for (int i = 0; i < 4; ++i) {
     owned.scene->Step(0.0025);
   }
-  ASSERT_NE(scene->FindStep(0.0), nullptr);
-  EXPECT_EQ(scene->FindStep(0.0)->time, 0.0);
-  EXPECT_NEAR(scene->FindStep(0.0049)->time, 0.005, 1e-12);
-  EXPECT_NEAR(scene->FindStep(1.0)->time, 0.01, 1e-12);
-  EXPECT_EQ(scene->FindStep(1.0)->bodies.size(), scene->GetBodies().size());
-  // A decision that starts at 0.005 s, as after a reset that stepped on its own, takes the steps
+  ASSERT_NE(frames.Find(0.0), nullptr);
+  EXPECT_EQ(frames.Find(0.0)->time, 0.0);
+  EXPECT_NEAR(frames.Find(0.0049)->time, 0.005, 1e-12);
+  EXPECT_NEAR(frames.Find(1.0)->time, 0.01, 1e-12);
+  EXPECT_EQ(frames.Find(1.0)->bodies.size(), scene->GetBodies().size());
+  // A decision that starts at 0.005 s, as after a reset that stepped on its own, takes the frames
   // after it over.
   scene->RecordSteps(0.005);
-  EXPECT_EQ(scene->FindStep(1.0)->time, 0.005);
+  EXPECT_EQ(frames.Find(1.0)->time, 0.005);
   owned.scene->Step(0.0025);
-  EXPECT_NEAR(scene->FindStep(1.0)->time, 0.0075, 1e-12);
-  EXPECT_NEAR(scene->FindStep(0.0025)->time, 0.0025, 1e-12);
-  // Frames are drawn at the simulation time or later: the steps before the last one at or before
-  // it go.
-  scene->Step();
+  EXPECT_NEAR(frames.Find(1.0)->time, 0.0075, 1e-12);
+  EXPECT_NEAR(frames.Find(0.0025)->time, 0.0025, 1e-12);
+  // Views draw at their time or later: the frames before the last one at or before it go.
+  frames.ForgetBefore(0.006);
+  EXPECT_NEAR(frames.Find(0.0)->time, 0.005, 1e-12);
+  scene->SetFrameSink(nullptr);
   owned.scene->Step(0.0025);
-  EXPECT_NEAR(scene->FindStep(0.0)->time, 0.0075, 1e-12);
+  EXPECT_NEAR(frames.GetNewest()->time, 0.0075, 1e-12);
+}
+
+// What a view draws with: the bodies, which can be dragged, their bounds and collision surfaces.
+TEST(TunerScene, DescribesWhatAViewDrawsItWith) {
+  std::unique_ptr<TunerScene> scene = LoadScene(PaperCups("tuning/stack.superdex_tuner"));
+  ASSERT_NE(scene, nullptr);
+  SceneDescription const description = scene->Describe();
+  ASSERT_EQ(description.bodies.size(), scene->GetBodies().size());
+  ASSERT_EQ(description.draggable.size(), description.bodies.size());
+  ASSERT_EQ(description.collisionMeshes.size(), description.bodies.size());
+  int const cup = FindBody(*scene, "cup_3/Paper_Cup");
+  ASSERT_GE(cup, 0);
+  EXPECT_TRUE(description.draggable[cup]);
+  EXPECT_FALSE(description.collisionMeshes[cup].triangles.empty());
+  EXPECT_GT(description.boundsLocal[cup].GetSize()[2], 0.05_r);
+  EXPECT_EQ(description.timeStep, scene->GetTimeStep());
+  EXPECT_EQ(description.duration, scene->GetDuration());
+  ASSERT_EQ(description.loads.size(), scene->GetLoads().size());
+  EXPECT_EQ(description.loads[0].name, scene->GetLoads()[0].name.c_str());
+  EXPECT_GT(description.loads[0].magnitude, 0.0);
+  EXPECT_TRUE(description.timeStepChanges);
 }
 
 TEST(TunerScene, RefusesAFileThatIsNoTunerFilePrefabOrScene) {
@@ -676,12 +712,10 @@ TEST_IF(MOCHI_INTERNAL, TunerScene, DrawsARodsContactSkin) {
   real const startHeight = MeanNodeHeight(*scene, 0);
   StepFor(*scene, 0.3);
   EXPECT_NEAR(MeanNodeHeight(*scene, 0), startHeight, 0.001_r);
-  // Picked from above by its middle and lifted by that node.
-  real distance = 0_r;
-  int node = -1;
-  Real3 const origin{0_r, 0_r, 0.5_r};
-  ASSERT_EQ(scene->PickDeformable(origin, Real3{0_r, 0_r, -1_r}, distance, node), 0);
-  scene->SetDeformableDrag(0, node, origin + Real3{0_r, 0_r, -distance + 0.1_r});
+  // Grabbed by its middle and lifted by that node.
+  int const node = scene->FindNearestNode(0, Real3{0_r, 0_r, 0_r});
+  ASSERT_GE(node, 0);
+  scene->SetDeformableDrag(0, node, Real3{0_r, 0_r, 0.1_r});
   StepFor(*scene, 1.0);
   Real3 attachment;
   Real3 hand;

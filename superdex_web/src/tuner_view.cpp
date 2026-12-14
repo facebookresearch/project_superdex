@@ -14,14 +14,16 @@
  * limitations under the License.
  */
 
-// A tuner file, prefab or SuperDex scene in the viewer: each body's render model, placed from its
-// pose, and each soft or rod actor's surface, deformed as simulated (its render model when that is
-// the surface's mesh, a rod without a surface as a tube along its centerline). Drag a rigid body to
-// pull it; a scripted tuner file can loop. Its loads can be driven live with the "drive" and
-// "release" commands, and its script turned off with "script". "show" draws the render models, what
-// the bodies collide with, or both, with the render models see-through.
+// A tuner file, prefab or SuperDex scene in the viewer, drawn from its description and its frames
+// (see scene_simulation.h): each body's render model, placed from its pose, and each soft or rod
+// actor's surface, deformed as simulated (its render model when that is the surface's mesh, a rod
+// without a surface as a tube along its centerline). Drag a body, soft or rod actor to pull it; a
+// scripted tuner file can loop. Its loads can be driven live with the "drive" and "release"
+// commands, and its script turned off with "script". "show" draws the render models, what the
+// bodies collide with, or both, with the render models see-through.
 
 #include "collision_style.h"
+#include "scene_simulation.h"
 #include "tuner_scene.h"
 #include "views.h"
 
@@ -40,7 +42,10 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace superdex::web {
@@ -58,6 +63,8 @@ constexpr float kGhostAlpha = 0.25f;
 // A goal, see-through, as replays draw overlays (replay_scene.cpp's kGhostColor).
 constexpr filament::math::float3 kGoalColor{0.55f, 0.85f, 0.6f};
 constexpr float kGoalAlpha = 0.35f;
+// A ray picks a soft or rod actor when it passes this close to a node of its drawn surface.
+constexpr mochi::real kDeformablePickRadius = 0.01_r; // [m]
 
 // What the scene draws: its render models, what its bodies collide with, or both, the render models
 // see-through.
@@ -106,18 +113,6 @@ char const* LoadTypeName(tuner::LoadType type) {
   return "";
 }
 
-// The largest magnitude the script applies: what a host's control for the load should press with.
-double GetScriptedMagnitude(tuner::LoadSpec const& load) {
-  if (load.profile.kind != tuner::ProfileKind::Keyframes) {
-    return std::abs(load.profile.offset) + std::abs(load.profile.magnitude);
-  }
-  double magnitude = 0.0;
-  for (tuner::ProfileKey const& key : load.profile.keys) {
-    magnitude = std::max(magnitude, static_cast<double>(std::abs(key.value)));
-  }
-  return magnitude;
-}
-
 picojson::value ToJson(mochi::Real3 const& v) {
   return picojson::value(
       picojson::array{
@@ -126,60 +121,51 @@ picojson::value ToJson(mochi::Real3 const& v) {
           picojson::value(static_cast<double>(v[2]))});
 }
 
+std::array<mochi::Real3, 8> Corners(mochi::Aabb const& bounds) {
+  std::array<mochi::Real3, 8> corners;
+  for (int c = 0; c < 8; ++c) {
+    corners[c] = mochi::Real3{
+        (c & 1) ? bounds.GetMax()[0] : bounds.GetMin()[0],
+        (c & 2) ? bounds.GetMax()[1] : bounds.GetMin()[1],
+        (c & 4) ? bounds.GetMax()[2] : bounds.GetMin()[2]};
+  }
+  return corners;
+}
+
 class TunerView final : public ViewerScene {
  public:
-  TunerView(std::unique_ptr<TunerScene> scene, TunerViewOptions options)
-      : _scene(std::move(scene)),
+  TunerView(std::unique_ptr<SceneSource> source, TunerViewOptions options)
+      : _source(std::move(source)),
+        _description(_source->GetDescription()),
         _options(std::move(options)),
-        _viewFromScene(_scene->GetZUpFromWorld()) {
-    _loop = _options.loop.value_or(false);
-    _scripted =
-        std::string_view(_options.path).ends_with(tuner::kTunerFileExtension) || _scene->HasHands();
-  }
+        _viewFromScene(_description.zUpFromWorld) {}
 
   double GetTimeStep() const override {
-    return _scene->GetTimeStep();
+    return _source->GetTimeStep();
   }
 
   bool SetTimeStep(double timeStep) override {
-    if (!_scene->SetTimeStep(timeStep)) {
+    if (!_description.timeStepChanges) {
       return false;
     }
-    _options.scene.timeStep = timeStep; // for replays
+    SceneInput input;
+    input.kind = SceneInput::Kind::TimeStep;
+    input.value = timeStep;
+    _source->Send(input);
     return true;
   }
 
   void Step() override {
-    // With the script off the scene runs on past the script's end.
-    if (_scripted && _scene->IsScriptEnabled() &&
-        _scene->GetSimulationTime() >= _scene->GetDuration()) {
-      if (_loop) {
-        // Replay the script from the start; the same file gives the same bodies.
-        std::string error;
-        if (auto scene = TunerScene::Load(_options.path, _options.scene, error)) {
-          _scene = std::move(scene);
-          PostEvent("looped");
-        } else {
-          // Stop looping rather than retry every step.
-          _loop = false;
-          _ended = true;
-          PostEvent("ended", {{"error", picojson::value(error)}});
-        }
-      } else if (!_ended) {
-        _ended = true;
-        PostEvent("ended");
-      }
-    }
-    _scene->Step();
+    _source->Step();
   }
 
   double GetSimulationTime() const override {
-    return _scene->GetSimulationTime();
+    return _source->GetSceneTime();
   }
 
   // A room is drawn as its replays are (RoomLighting).
   bool UsesRoomLighting() const override {
-    return !_scene->GetRoom().empty();
+    return !_description.room.empty();
   }
 
   OrbitCamera GetInitialCamera() const override {
@@ -187,40 +173,33 @@ class TunerView final : public ViewerScene {
       return *_options.camera;
     }
     // Frame the bodies' bounds.
-    mochi::Aabb const bounds = _scene->GetBounds();
     OrbitCamera camera;
     camera.yaw = 0.45;
     camera.pitch = 0.3;
-    camera.target = _viewFromScene.TransformPoint(bounds.GetCenter());
-    double const radius = 0.5 * mochi::Norm(bounds.GetSize());
+    camera.target = _viewFromScene.TransformPoint(_description.bounds.GetCenter());
+    double const radius = 0.5 * mochi::Norm(_description.bounds.GetSize());
     camera.distance =
         std::max(0.2, 1.4 * radius / std::sin(0.5 * kFieldOfViewDegrees * M_PI / 180.0));
     return camera;
   }
 
   bool SetUpRendering(RenderContext const& render) override {
-    for (TunerBody const& body : _scene->GetBodies()) {
+    for (TunerBody const& body : _description.bodies) {
       _objects.push_back(
           body.renderModelFile.empty() || body.hidden
               ? nullptr
               : AddRenderModel(render, body.renderModelFile));
     }
     // The room stands still in the view's frame.
-    for (TunerRoomModel const& model : _scene->GetRoom()) {
+    for (TunerRoomModel const& model : _description.room) {
       mochi_renderer::SceneObject* const object = AddRenderModel(render, model.renderModelFile);
       if (object != nullptr) {
         object->SetLocalTransform(model.viewPose, model.scale, render.toRender);
         _roomObjects.push_back(object);
       }
     }
-    auto const& deformables = _scene->GetDeformables();
-    _deformableObjects.resize(deformables.size());
-    for (int i = 0; i < static_cast<int>(deformables.size()); ++i) {
-      if (deformables[i].surface != DeformableSurface::Centerline) {
-        SetUpDeformable(render, i);
-      }
-    }
-    for (TunerSkin const& skin : _scene->GetSkins()) {
+    _deformableObjects.resize(_description.deformables.size());
+    for (TunerSkin const& skin : _description.skins) {
       SkinObject object;
       object.model = AddRenderModel(render, skin.renderModelFile);
       object.rest = {skin.rootFromModel, skin.renderModelScale, skin.rootFromBoneRest};
@@ -238,25 +217,22 @@ class TunerView final : public ViewerScene {
     if (_show != _shown) {
       ApplyShow(render);
     }
-    auto const& bodies = _scene->GetBodies();
-    // A scene that steps ahead of the time it is drawn at, such as a lab's, draws its recorded
-    // physics step nearest the frame's time (see TunerScene::RecordSteps).
-    TunerStep const* step = _scene->FindStep(_scene->GetSimulationTime() + render.timeSinceStep);
-    if (step != nullptr) {
-      _poses = step->bodies;
-    } else {
-      _scene->GetBodyPoses(_poses);
+    // A scene that steps ahead of the time it is drawn at, such as a lab's, which steps a decision
+    // at a time, draws its frame nearest the frame's time.
+    SceneFrame const* frame = _source->FindFrame(_source->GetTime() + render.timeSinceStep);
+    if (frame == nullptr) {
+      return;
     }
+    _poses = frame->bodies;
     for (mochi::TransformRT& pose : _poses) {
       pose = _viewFromScene * pose;
     }
-    for (size_t i = 0; i < bodies.size(); ++i) {
+    for (size_t i = 0; i < _description.bodies.size(); ++i) {
+      TunerBody const& body = _description.bodies[i];
       for (mochi_renderer::SceneObject* object : {_objects[i], Get(_ghosts, i)}) {
         if (object != nullptr) {
           object->SetLocalTransform(
-              _poses[i] * bodies[i].actorFromRenderModel,
-              bodies[i].renderModelScale,
-              render.toRender);
+              _poses[i] * body.actorFromRenderModel, body.renderModelScale, render.toRender);
         }
       }
       mochi_renderer::WireframeMesh* const collision = Get(_collisionMeshes, i);
@@ -264,97 +240,99 @@ class TunerView final : public ViewerScene {
         collision->SetLocalTransform(_poses[i], render.toRender);
       }
       bool const drawn = ShowsCollision(i) ? collision != nullptr : _objects[i] != nullptr;
-      if (!drawn && bodies[i].link < 0 && !bodies[i].hidden) {
+      if (!drawn && body.link < 0 && !body.hidden) {
         DrawBounds(render, static_cast<int>(i));
       }
     }
-    UpdateDeformables(render);
-    UpdateSkins(render, step);
-    UpdateGoal(render);
+    UpdateDeformables(render, *frame);
+    UpdateSkins(render, *frame);
+    UpdateGoal(render, *frame);
     // Where the tracked hands are, which the hands follow as far as nothing stops them: drawn over
     // everything, so it shows where it passes through what stops the hands.
-    _scene->GetTrackedHandBones(_trackedBones);
-    for (auto const& [from, to] : _trackedBones) {
+    for (auto const& [from, to] : frame->trackedBones) {
       filament::math::float3 const a = ToRender(render, _viewFromScene.TransformPoint(from));
       filament::math::float3 const b = ToRender(render, _viewFromScene.TransformPoint(to));
       render.debugDraw->DrawSolidCylinder(a, b - a, 0.0015f, kTrackedHandColor, 6, false, true);
       render.debugDraw->DrawSolidSphere(b, 0.003f, kTrackedHandColor, 6, 8, true);
     }
-    mochi::Real3 attachment;
-    mochi::Real3 hand;
-    if (_scene->GetDrag(attachment, hand)) {
-      attachment = _viewFromScene.TransformPoint(attachment);
-      hand = _viewFromScene.TransformPoint(hand);
-      render.debugDraw->DrawLine(
-          ToRender(render, attachment), ToRender(render, hand), kHighlightColor);
-      render.debugDraw->DrawSolidSphere(ToRender(render, attachment), 0.003f, kHighlightColor);
-      render.debugDraw->DrawSolidSphere(ToRender(render, hand), 0.005f, kHighlightColor);
+    if (frame->hasDrag) {
+      filament::math::float3 const attachment =
+          ToRender(render, _viewFromScene.TransformPoint(frame->dragAttachment));
+      filament::math::float3 const hand =
+          ToRender(render, _viewFromScene.TransformPoint(frame->dragHand));
+      render.debugDraw->DrawLine(attachment, hand, kHighlightColor);
+      render.debugDraw->DrawSolidSphere(attachment, 0.003f, kHighlightColor);
+      render.debugDraw->DrawSolidSphere(hand, 0.005f, kHighlightColor);
     }
   }
 
   std::string GetStatus() const override {
     std::string status = std::filesystem::path(_options.path).filename().string() + "   |   " +
-        std::to_string(_scene->GetBodies().size()) + " bodies";
-    if (!_scene->GetDeformables().empty()) {
-      status += ", " + std::to_string(_scene->GetDeformables().size()) + " deformable";
+        std::to_string(_description.bodies.size()) + " bodies";
+    if (!_description.deformables.empty()) {
+      status += ", " + std::to_string(_description.deformables.size()) + " deformable";
     }
     return status;
   }
 
   void GetGrabTargets(std::vector<std::array<mochi::Real3, 8>>& outCorners) const override {
-    for (int body = 0; body < static_cast<int>(_scene->GetBodies().size()); ++body) {
-      if (!_scene->IsDraggable(body)) {
+    SceneFrame const* frame = _source->FindFrame(_source->GetTime());
+    if (frame == nullptr) {
+      return;
+    }
+    for (size_t body = 0; body < _description.bodies.size(); ++body) {
+      if (!_description.draggable[body]) {
         continue;
       }
-      mochi::Aabb const bounds = _scene->GetBodyBoundsLocal(body);
       // Where the body was last drawn.
-      mochi::TransformRT const pose = body < static_cast<int>(_poses.size())
-          ? _poses[body]
-          : _viewFromScene * _scene->GetBodyPose(body);
-      std::array<mochi::Real3, 8>& corners = outCorners.emplace_back();
-      for (int c = 0; c < 8; ++c) {
-        corners[c] = pose.TransformPoint(
-            mochi::Real3{
-                (c & 1) ? bounds.GetMax()[0] : bounds.GetMin()[0],
-                (c & 2) ? bounds.GetMax()[1] : bounds.GetMin()[1],
-                (c & 4) ? bounds.GetMax()[2] : bounds.GetMin()[2]});
+      mochi::TransformRT const pose =
+          body < _poses.size() ? _poses[body] : _viewFromScene * frame->bodies[body];
+      std::array<mochi::Real3, 8>& corners =
+          outCorners.emplace_back(Corners(_description.boundsLocal[body]));
+      for (mochi::Real3& corner : corners) {
+        corner = pose.TransformPoint(corner);
       }
     }
-    for (int deformable = 0; deformable < static_cast<int>(_scene->GetDeformables().size());
-         ++deformable) {
-      mochi::Aabb const bounds = _scene->GetDeformableBounds(deformable);
-      std::array<mochi::Real3, 8>& corners = outCorners.emplace_back();
-      for (int c = 0; c < 8; ++c) {
-        corners[c] = _viewFromScene.TransformPoint(
-            mochi::Real3{
-                (c & 1) ? bounds.GetMax()[0] : bounds.GetMin()[0],
-                (c & 2) ? bounds.GetMax()[1] : bounds.GetMin()[1],
-                (c & 4) ? bounds.GetMax()[2] : bounds.GetMin()[2]});
+    for (std::vector<mochi::real> const& nodes : frame->deformableNodes) {
+      if (nodes.empty()) {
+        continue;
+      }
+      mochi::Real3 lo{nodes[0], nodes[1], nodes[2]};
+      mochi::Real3 hi = lo;
+      for (size_t i = 0; i + 2 < nodes.size(); i += 3) {
+        mochi::Real3 const node{nodes[i], nodes[i + 1], nodes[i + 2]};
+        lo = mochi::Min(lo, node);
+        hi = mochi::Max(hi, node);
+      }
+      std::array<mochi::Real3, 8>& corners = outCorners.emplace_back(Corners(mochi::Aabb(lo, hi)));
+      for (mochi::Real3& corner : corners) {
+        corner = _viewFromScene.TransformPoint(corner);
       }
     }
   }
 
   void Describe(picojson::object& outResult) const override {
     picojson::array loads;
-    for (tuner::LoadSpec const& load : _scene->GetLoads()) {
+    for (TunerLoad const& load : _description.loads) {
       loads.emplace_back(
           picojson::object{
-              {"name", picojson::value(load.name.c_str())},
+              {"name", picojson::value(load.name)},
               {"type", picojson::value(LoadTypeName(load.type))},
-              {"target", picojson::value(load.target.c_str())},
-              {"magnitude", picojson::value(GetScriptedMagnitude(load))}});
+              {"target", picojson::value(load.target)},
+              {"magnitude", picojson::value(load.magnitude)}});
     }
     picojson::array bodies;
-    for (TunerBody const& body : _scene->GetBodies()) {
+    for (TunerBody const& body : _description.bodies) {
       bodies.emplace_back(body.name);
     }
     outResult["loads"] = picojson::value(loads);
     outResult["bodies"] = picojson::value(bodies);
-    outResult["duration"] = picojson::value(_scene->GetDuration());
+    outResult["duration"] = picojson::value(_description.duration);
     outResult["show"] = picojson::value(ShowName(_show));
-    outResult["loop"] = picojson::value(_loop);
-    outResult["script"] = picojson::value(_scene->IsScriptEnabled());
-    outResult["hands"] = picojson::value(_scene->HasHands());
+    outResult["loop"] = picojson::value(_options.loop.value_or(false));
+    // A scene loads with its script on.
+    outResult["script"] = picojson::value(true);
+    outResult["hands"] = picojson::value(_description.hasHands);
   }
 
   bool RunCommand(std::string const& op, picojson::object const& args, picojson::object& outResult)
@@ -365,43 +343,38 @@ class TunerView final : public ViewerScene {
       return it == args.end() ? s_null : it->second;
     };
     std::string error;
+    SceneInput input;
+    input.load = arg("load").to_str();
     if (op == "drive") {
       picojson::value const& value = arg("value");
-      bool driven = false;
-      if (value.is<double>()) {
-        driven = _scene->DriveLoad(
-            arg("load").to_str(), static_cast<mochi::real>(value.get<double>()), error);
-      } else if (mochi::Real3 position; ToPoint(value, position)) {
-        driven = _scene->DriveLoadTo(arg("load").to_str(), position, error);
-      } else {
+      bool const toPosition = ToPoint(value, input.point);
+      input.kind = toPosition ? SceneInput::Kind::DriveLoadTo : SceneInput::Kind::DriveLoad;
+      input.value = value.is<double>() ? value.get<double>() : 0.0;
+      if (!value.is<double>() && !toPosition) {
         error = "drive needs a value: a magnitude, or a position [x, y, z] for a pose path";
+      } else if (FindDrivableLoad(_description.loads, input.load, toPosition, error) >= 0) {
+        _source->Send(input);
       }
-      if (!driven) {
+      if (!error.empty()) {
         outResult["error"] = picojson::value(error);
       }
       return true;
     }
     if (op == "release") {
-      if (!_scene->ReleaseLoad(arg("load").to_str(), error)) {
+      input.kind = SceneInput::Kind::ReleaseLoad;
+      if (FindLoad(_description.loads, input.load, error) >= 0) {
+        _source->Send(input);
+      } else {
         outResult["error"] = picojson::value(error);
       }
       return true;
     }
     if (op == "script") {
       // Turning it back on replays it from the start.
-      if (!arg("on").evaluate_as_boolean()) {
-        if (!_scene->SetScriptEnabled(false, error)) {
-          outResult["error"] = picojson::value(error);
-        }
-      } else if (!_scene->IsScriptEnabled()) {
-        if (auto scene = TunerScene::Load(_options.path, _options.scene, error)) {
-          _scene = std::move(scene);
-          _ended = false;
-        } else {
-          outResult["error"] = picojson::value(error);
-        }
-      }
-      outResult["script"] = picojson::value(_scene->IsScriptEnabled());
+      input.kind = SceneInput::Kind::Script;
+      input.on = arg("on").evaluate_as_boolean();
+      _source->Send(input);
+      outResult["script"] = picojson::value(input.on);
       return true;
     }
     if (op == "show") {
@@ -419,16 +392,14 @@ class TunerView final : public ViewerScene {
       return true;
     }
     if (op == "poses") {
-      // In the viewer's world, where the camera and projections are.
-      auto const& bodies = _scene->GetBodies();
-      std::vector<mochi::TransformRT> scenePoses;
-      _scene->GetBodyPoses(scenePoses);
+      // As drawn now, in the viewer's world, where the camera and projections are.
+      SceneFrame const* frame = _source->FindFrame(_source->GetTime());
       picojson::array poses;
-      for (size_t i = 0; i < bodies.size(); ++i) {
-        mochi::TransformRT const pose = _viewFromScene * scenePoses[i];
+      for (size_t i = 0; frame != nullptr && i < _description.bodies.size(); ++i) {
+        mochi::TransformRT const pose = _viewFromScene * frame->bodies[i];
         poses.emplace_back(
             picojson::object{
-                {"name", picojson::value(bodies[i].name)},
+                {"name", picojson::value(_description.bodies[i].name)},
                 {"position", ToJson(pose.GetTranslation())},
                 {"rotation", ToJson(pose.GetRotation().ToRotationVector())}});
       }
@@ -439,15 +410,24 @@ class TunerView final : public ViewerScene {
   }
 
   bool OnPointerDown(PointerRay const& viewerRay) override {
+    SceneFrame const* frame = _source->FindFrame(_source->GetTime());
+    if (frame == nullptr) {
+      return false;
+    }
     PointerRay const ray = ToScene(viewerRay);
-    // The nearer of the body and the soft or rod actor under the pointer.
+    // The nearer of the body and the soft or rod actor under the pointer, as drawn.
     mochi::Real3 localPoint;
     mochi::real bodyDistance = 0_r;
-    int const body = _scene->PickBody(ray.origin, ray.direction, bodyDistance, localPoint);
+    int const body = PickBody(
+        _description.draggable,
+        _description.boundsLocal,
+        frame->bodies,
+        ray.origin,
+        ray.direction,
+        bodyDistance,
+        localPoint);
     mochi::real deformableDistance = 0_r;
-    int node = -1;
-    int const deformable =
-        _scene->PickDeformable(ray.origin, ray.direction, deformableDistance, node);
+    int const deformable = PickDeformable(*frame, ray, deformableDistance);
     if (body < 0 && deformable < 0) {
       return false;
     }
@@ -455,8 +435,8 @@ class TunerView final : public ViewerScene {
     _dragBody = grabsBody ? body : -1;
     _dragLocalPoint = localPoint;
     _dragDeformable = grabsBody ? -1 : deformable;
-    _dragNode = node;
     _dragDistance = grabsBody ? bodyDistance : deformableDistance;
+    _dragPoint = ray.origin + _dragDistance * ray.direction;
     OnPointerMove(viewerRay);
     return true;
   }
@@ -464,20 +444,32 @@ class TunerView final : public ViewerScene {
   void OnPointerMove(PointerRay const& viewerRay) override {
     PointerRay const ray = ToScene(viewerRay);
     // The target moves on the sphere around the camera where the body was grabbed.
-    mochi::Real3 const target = ray.origin + _dragDistance * ray.direction;
+    SceneInput input;
+    input.target = ray.origin + _dragDistance * ray.direction;
     if (_dragBody >= 0) {
-      _scene->SetDrag(_dragBody, _dragLocalPoint, target);
+      input.kind = SceneInput::Kind::Drag;
+      input.index = _dragBody;
+      input.point = _dragLocalPoint;
     } else if (_dragDeformable >= 0) {
-      _scene->SetDeformableDrag(_dragDeformable, _dragNode, target);
+      input.kind = SceneInput::Kind::DragDeformable;
+      input.index = _dragDeformable;
+      input.point = _dragPoint;
+    } else {
+      return;
     }
+    _source->Send(input);
   }
 
   void OnPointerUp() override {
-    _scene->ClearDrag();
+    _dragBody = -1;
+    _dragDeformable = -1;
+    SceneInput input;
+    input.kind = SceneInput::Kind::ClearDrag;
+    _source->Send(input);
   }
 
   bool GetFollowPoint(mochi::Real3& outPoint) const override {
-    int const body = _scene->GetFollowBody();
+    int const body = _description.followBody;
     if (body < 0 || body >= static_cast<int>(_poses.size())) {
       return false;
     }
@@ -486,14 +478,39 @@ class TunerView final : public ViewerScene {
   }
 
  private:
+  // The soft or rod actor whose drawn surface a ray (in the scene's world) passes nearest a node
+  // of, within kDeformablePickRadius, or -1, and how far along the ray that node is.
+  int PickDeformable(SceneFrame const& frame, PointerRay const& ray, mochi::real& outDistance)
+      const {
+    int best = -1;
+    for (size_t i = 0; i < _description.deformables.size(); ++i) {
+      // A rod's centerline is inside its tube.
+      TunerDeformable const& deformable = _description.deformables[i];
+      mochi::real const radius = kDeformablePickRadius +
+          (deformable.surface == DeformableSurface::Centerline ? deformable.radius : 0_r);
+      std::vector<mochi::real> const& nodes = frame.deformableNodes[i];
+      for (size_t n = 0; n + 2 < nodes.size(); n += 3) {
+        mochi::Real3 const node{nodes[n], nodes[n + 1], nodes[n + 2]};
+        mochi::real const along = mochi::Dot(node - ray.origin, ray.direction);
+        if (along <= 0_r || (best >= 0 && along >= outDistance) ||
+            mochi::Norm(node - (ray.origin + along * ray.direction)) > radius) {
+          continue;
+        }
+        best = static_cast<int>(i);
+        outDistance = along;
+      }
+    }
+    return best;
+  }
+
   // The goal's see-through copy of its body (see TunerScene::SetGoal): its render model, else its
   // collision surface.
   void SetUpGoal(RenderContext const& render) {
-    int const body = _scene->GetGoalBody();
+    int const body = _description.goalBody;
     if (body < 0) {
       return;
     }
-    TunerBody const& goalBody = _scene->GetBodies()[body];
+    TunerBody const& goalBody = _description.bodies[body];
     auto material = render.resources->CreateLitSeeThroughMaterial(kGoalColor, kGoalAlpha);
     if (!goalBody.renderModelFile.empty()) {
       _goal = AddRenderModel(render, goalBody.renderModelFile);
@@ -503,32 +520,31 @@ class TunerView final : public ViewerScene {
         _goal->SetMaterial(std::move(material));
       }
     } else {
-      std::vector<int> triangles;
-      _scene->GetBodyCollisionMesh(body, _nodePositions, triangles);
-      ToRenderVertices(render, _nodePositions, {}, triangles, _vertexPositions, _vertexNormals);
-      _goal = triangles.empty() ? nullptr
-                                : render.scene->AddSceneObjectToScene(
-                                      mochi_renderer::Mesh::CreateMesh(
-                                          render.resources->GetEngine(),
-                                          mochi::MakeConstSpan(_vertexPositions),
-                                          mochi::MakeConstSpan(_vertexNormals),
-                                          mochi::MakeConstSpan(triangles),
-                                          std::move(material)));
+      TunerMesh const& mesh = _description.collisionMeshes[body];
+      ToRenderVertices(
+          render, mesh.positions, {}, mesh.triangles, _vertexPositions, _vertexNormals);
+      _goal = mesh.triangles.empty() ? nullptr
+                                     : render.scene->AddSceneObjectToScene(
+                                           mochi_renderer::Mesh::CreateMesh(
+                                               render.resources->GetEngine(),
+                                               mochi::MakeConstSpan(_vertexPositions),
+                                               mochi::MakeConstSpan(_vertexNormals),
+                                               mochi::MakeConstSpan(mesh.triangles),
+                                               std::move(material)));
     }
     if (_goal != nullptr) {
       _goal->SetShadows(false, false);
     }
   }
 
-  void UpdateGoal(RenderContext const& render) {
+  void UpdateGoal(RenderContext const& render, SceneFrame const& frame) {
     if (_goal == nullptr) {
       return;
     }
-    mochi::TransformRT pose;
-    bool const shown = _scene->GetGoal(pose);
-    _goal->SetVisible(shown);
-    if (shown) {
-      _goal->SetLocalTransform(_viewFromScene * pose * _goalFromModel, _goalScale, render.toRender);
+    _goal->SetVisible(frame.hasGoal);
+    if (frame.hasGoal) {
+      _goal->SetLocalTransform(
+          _viewFromScene * frame.goal * _goalFromModel, _goalScale, render.toRender);
     }
   }
 
@@ -538,15 +554,29 @@ class TunerView final : public ViewerScene {
         _viewFromScene.TransformDirectionInverse(viewerRay.direction)};
   }
 
-  // Turns positions or normals (x, y, z each) from the scene's world into the viewer's.
-  void ToView(std::vector<mochi::real>& values) const {
+  // Positions or normals (x, y, z each) from the scene's world in the viewer's.
+  void ToView(std::vector<mochi::real> const& values, std::vector<mochi::real>& outValues) const {
+    outValues.resize(values.size());
     for (size_t i = 0; i + 2 < values.size(); i += 3) {
       mochi::Real3 const v =
           _viewFromScene.TransformDirection(mochi::Real3{values[i], values[i + 1], values[i + 2]});
-      values[i] = v[0];
-      values[i + 1] = v[1];
-      values[i + 2] = v[2];
+      outValues[i] = v[0];
+      outValues[i + 1] = v[1];
+      outValues[i + 2] = v[2];
     }
+  }
+
+  // A surface's nodes and normals in a frame as render vertices, in `_vertexPositions` and
+  // `_vertexNormals`.
+  void ToVertices(
+      RenderContext const& render,
+      std::vector<mochi::real> const& nodes,
+      std::vector<mochi::real> const& normals,
+      std::vector<int> const& triangles) {
+    ToView(nodes, _nodePositions);
+    ToView(normals, _nodeNormals);
+    ToRenderVertices(
+        render, _nodePositions, _nodeNormals, triangles, _vertexPositions, _vertexNormals);
   }
 
   template <typename T>
@@ -575,46 +605,32 @@ class TunerView final : public ViewerScene {
   // rigid body, as the stand-in for a render model it lacks (TunerViewOptions::collisionStandIns).
   bool ShowsCollision(size_t i) const {
     return _show != Show::Render ||
-        (_options.collisionStandIns && _objects[i] == nullptr && _scene->GetBodies()[i].link < 0 &&
-         !_scene->GetBodies()[i].hidden);
+        (_options.collisionStandIns && _objects[i] == nullptr && _description.bodies[i].link < 0 &&
+         !_description.bodies[i].hidden);
   }
 
   // Shows the render models, the collision meshes or both, creating what is shown the first time.
+  // The skins' collision surfaces come with the frames once the scene records them.
   void ApplyShow(RenderContext const& render) {
     bool const collision = _show != Show::Render;
     bool const ghosts = _show == Show::Both;
-    auto const& bodies = _scene->GetBodies();
-    auto const& skins = _scene->GetSkins();
+    auto const& bodies = _description.bodies;
     _collisionMeshes.resize(bodies.size(), nullptr);
-    std::vector<int> triangles;
     for (size_t i = 0; i < bodies.size(); ++i) {
-      if (!ShowsCollision(i) || _collisionMeshes[i] != nullptr || !bodies[i].collides) {
+      TunerMesh const& mesh = _description.collisionMeshes[i];
+      if (!ShowsCollision(i) || _collisionMeshes[i] != nullptr || mesh.triangles.empty()) {
         continue;
       }
-      _scene->GetBodyCollisionMesh(static_cast<int>(i), _nodePositions, triangles);
-      if (!triangles.empty()) {
-        ToRenderVertices(render, _nodePositions, {}, triangles, _vertexPositions, _vertexNormals);
-        _collisionMeshes[i] = AddCollisionMesh(render, triangles, bodies[i].name);
-      }
+      ToRenderVertices(
+          render, mesh.positions, {}, mesh.triangles, _vertexPositions, _vertexNormals);
+      _collisionMeshes[i] = AddCollisionMesh(render, mesh.triangles, bodies[i].name);
     }
-    if (collision) {
-      for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
-        if (skins[i].triangles.empty() || _skinObjects[i].collision != nullptr) {
-          continue;
-        }
-        _scene->GetSkinCollisionNodes(i, _nodePositions, _nodeNormals);
-        ToView(_nodePositions);
-        ToView(_nodeNormals);
-        ToRenderVertices(
-            render,
-            _nodePositions,
-            _nodeNormals,
-            skins[i].triangles,
-            _vertexPositions,
-            _vertexNormals);
-        _skinObjects[i].collision =
-            AddCollisionMesh(render, skins[i].triangles, skins[i].name, /*isDynamic=*/true);
-      }
+    if (collision != _recordsSkinCollision && !_description.skins.empty()) {
+      SceneInput input;
+      input.kind = SceneInput::Kind::SkinCollision;
+      input.on = collision;
+      _source->Send(input);
+      _recordsSkinCollision = collision;
     }
     if (ghosts && _ghosts.empty()) {
       for (TunerBody const& body : bodies) {
@@ -628,8 +644,8 @@ class TunerView final : public ViewerScene {
         }
         _ghosts.push_back(ghost);
       }
-      for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
-        _skinObjects[i].ghost = AddRenderModel(render, skins[i].renderModelFile);
+      for (size_t i = 0; i < _description.skins.size(); ++i) {
+        _skinObjects[i].ghost = AddRenderModel(render, _description.skins[i].renderModelFile);
         if (_skinObjects[i].ghost != nullptr) {
           _skinObjects[i].ghost->SetMaterial(
               render.resources->CreateLitSeeThroughMaterial(kGhostColor, kGhostAlpha));
@@ -666,37 +682,27 @@ class TunerView final : public ViewerScene {
     _shown = _show;
   }
 
-  // Poses each skin's render models by its bones, as in @p step if any, and moves its collision
-  // surface.
-  void UpdateSkins(RenderContext const& render, TunerStep const* step) {
-    auto const& skins = _scene->GetSkins();
-    for (int i = 0; i < static_cast<int>(skins.size()); ++i) {
-      SkinObject const& object = _skinObjects[i];
-      mochi::TransformRT worldFromRoot;
-      if (step != nullptr) {
-        worldFromRoot = step->skinRoots[i];
-        _rootFromBones = step->skinBones[i];
-      } else {
-        _scene->GetSkinPose(i, worldFromRoot, _rootFromBones);
-      }
-      worldFromRoot = _viewFromScene * worldFromRoot;
-      GetSkinBoneMatrices(render, object.rest, object.restInverse, _rootFromBones, _boneMatrices);
+  // Poses each skin's render models by its bones in @p frame, and moves its collision surface.
+  void UpdateSkins(RenderContext const& render, SceneFrame const& frame) {
+    for (size_t i = 0; i < _description.skins.size(); ++i) {
+      SkinObject& object = _skinObjects[i];
+      mochi::TransformRT const worldFromRoot = _viewFromScene * frame.skinRoots[i];
+      GetSkinBoneMatrices(
+          render, object.rest, object.restInverse, frame.skinBones[i], _boneMatrices);
       for (mochi_renderer::SceneObject* model : {object.model, object.ghost}) {
         if (model != nullptr) {
           PlaceSkin(render, object.rest, worldFromRoot, _boneMatrices, *model);
         }
       }
-      if (object.collision != nullptr && _show != Show::Render) {
-        _scene->GetSkinCollisionNodes(i, _nodePositions, _nodeNormals);
-        ToView(_nodePositions);
-        ToView(_nodeNormals);
-        ToRenderVertices(
-            render,
-            _nodePositions,
-            _nodeNormals,
-            skins[i].triangles,
-            _vertexPositions,
-            _vertexNormals);
+      std::vector<mochi::real> const& nodes = frame.skinNodes[i];
+      if (_show == Show::Render || nodes.empty()) {
+        continue;
+      }
+      TunerSkin const& skin = _description.skins[i];
+      ToVertices(render, nodes, {}, skin.triangles);
+      if (object.collision == nullptr) {
+        object.collision = AddCollisionMesh(render, skin.triangles, skin.name, /*isDynamic=*/true);
+      } else {
         object.collision->Update(
             mochi::MakeConstSpan(_vertexPositions), mochi::MakeConstSpan(_vertexNormals));
       }
@@ -715,31 +721,12 @@ class TunerView final : public ViewerScene {
   };
 
   // A deformable actor's drawn surface: its render model when that is the surface's mesh (same
-  // vertices and triangles), else a mesh of the surface itself.
+  // vertices and triangles), else a mesh of the surface itself; made with its first frame.
   struct DeformableObject {
+    bool made = false;
     mochi_renderer::DeformableModelInstance* renderModel = nullptr;
     mochi_renderer::Mesh* mesh = nullptr;
   };
-
-  void SetUpDeformable(RenderContext const& render, int index) {
-    TunerDeformable const& deformable = _scene->GetDeformables()[index];
-    _scene->GetDeformableNodes(index, _nodePositions, _nodeNormals);
-    ToView(_nodePositions);
-    ToView(_nodeNormals);
-    ToRenderVertices(
-        render, _nodePositions, _nodeNormals, deformable.indices, _vertexPositions, _vertexNormals);
-    DeformableObject& object = _deformableObjects[index];
-    if (!deformable.renderModelFile.empty()) {
-      object.renderModel = AddDeformableRenderModel(render, deformable);
-      if (object.renderModel != nullptr) {
-        object.renderModel->SetVertices(
-            mochi::MakeConstSpan(_vertexPositions), mochi::MakeConstSpan(_vertexNormals));
-        return;
-      }
-    }
-    object.mesh =
-        AddSurfaceMesh(render, _vertexPositions, _vertexNormals, deformable.indices, kSoftColor);
-  }
 
   // The deformable's render model, if its vertices and triangles are the surface's, or null after
   // printing why not.
@@ -776,24 +763,26 @@ class TunerView final : public ViewerScene {
     return render.scene->AddSceneObjectToScene(std::move(instance));
   }
 
-  void UpdateDeformables(RenderContext const& render) {
-    auto const& deformables = _scene->GetDeformables();
-    for (int i = 0; i < static_cast<int>(deformables.size()); ++i) {
-      _scene->GetDeformableNodes(i, _nodePositions, _nodeNormals);
-      ToView(_nodePositions);
-      ToView(_nodeNormals);
-      if (deformables[i].surface == DeformableSurface::Centerline) {
-        DrawCenterline(render, deformables[i]);
+  void UpdateDeformables(RenderContext const& render, SceneFrame const& frame) {
+    for (size_t i = 0; i < _description.deformables.size(); ++i) {
+      TunerDeformable const& deformable = _description.deformables[i];
+      if (deformable.surface == DeformableSurface::Centerline) {
+        ToView(frame.deformableNodes[i], _nodePositions);
+        DrawCenterline(render, deformable);
         continue;
       }
-      DeformableObject const& object = _deformableObjects[i];
-      ToRenderVertices(
-          render,
-          _nodePositions,
-          _nodeNormals,
-          deformables[i].indices,
-          _vertexPositions,
-          _vertexNormals);
+      ToVertices(render, frame.deformableNodes[i], frame.deformableNormals[i], deformable.indices);
+      DeformableObject& object = _deformableObjects[i];
+      if (!object.made) {
+        object.made = true;
+        object.renderModel = deformable.renderModelFile.empty()
+            ? nullptr
+            : AddDeformableRenderModel(render, deformable);
+        if (object.renderModel == nullptr) {
+          object.mesh = AddSurfaceMesh(
+              render, _vertexPositions, _vertexNormals, deformable.indices, kSoftColor);
+        }
+      }
       if (object.renderModel != nullptr) {
         object.renderModel->SetVertices(
             mochi::MakeConstSpan(_vertexPositions), mochi::MakeConstSpan(_vertexNormals));
@@ -824,24 +813,21 @@ class TunerView final : public ViewerScene {
 
   // A body without a render model, such as a tuner's pusher: the edges of its bounds.
   void DrawBounds(RenderContext const& render, int body) const {
-    mochi::Aabb const bounds = _scene->GetBodyBoundsLocal(body);
-    mochi::Real3 const lo = bounds.GetMin();
-    mochi::Real3 const hi = bounds.GetMax();
-    auto const corner = [&](int c) {
-      mochi::Real3 const local{
-          (c & 1) ? hi[0] : lo[0], (c & 2) ? hi[1] : lo[1], (c & 4) ? hi[2] : lo[2]};
-      return ToRender(render, _poses[body].TransformPoint(local));
-    };
+    std::array<mochi::Real3, 8> const corners = Corners(_description.boundsLocal[body]);
     for (int c = 0; c < 8; ++c) {
       for (int axis = 0; axis < 3; ++axis) {
         if ((c & (1 << axis)) == 0) {
-          render.debugDraw->DrawLine(corner(c), corner(c | (1 << axis)), kGray);
+          render.debugDraw->DrawLine(
+              ToRender(render, _poses[body].TransformPoint(corners[c])),
+              ToRender(render, _poses[body].TransformPoint(corners[c | (1 << axis)])),
+              kGray);
         }
       }
     }
   }
 
-  std::unique_ptr<TunerScene> _scene;
+  std::unique_ptr<SceneSource> _source;
+  SceneDescription const& _description;
   TunerViewOptions _options;
   // The viewer draws Z up: a rotation of the scene's world (TunerScene::GetZUpFromWorld), which
   // leaves render models' own geometry as it is.
@@ -850,10 +836,6 @@ class TunerView final : public ViewerScene {
   mochi_renderer::SceneObject* _goal = nullptr;
   mochi::TransformRT _goalFromModel = mochi::TransformRT::Identity();
   mochi::Real3 _goalScale = {1_r, 1_r, 1_r};
-  bool _loop = false;
-  // A tuner file, or a scene with hands, plays a script to its end.
-  bool _scripted = false;
-  bool _ended = false;
   std::vector<mochi_renderer::SceneObject*> _objects;
   // The room's models that loaded (see TunerScene::SetRoom).
   std::vector<mochi_renderer::SceneObject*> _roomObjects;
@@ -862,13 +844,14 @@ class TunerView final : public ViewerScene {
   std::vector<mochi_renderer::SceneObject*> _ghosts;
   Show _show = Show::Render;
   Show _shown = Show::Render;
+  // Whether the scene was asked to record the skins' collision surfaces.
+  bool _recordsSkinCollision = false;
   std::vector<DeformableObject> _deformableObjects;
   std::vector<SkinObject> _skinObjects;
-  std::vector<mochi::TransformRT> _rootFromBones;
   std::vector<filament::math::mat4f> _boneMatrices;
+  // The bodies' poses this frame, in the viewer's world.
   std::vector<mochi::TransformRT> _poses;
-  std::vector<std::pair<mochi::Real3, mochi::Real3>> _trackedBones;
-  // Scratch buffers for deformable actors' nodes and vertices.
+  // Scratch buffers for surfaces' nodes and vertices.
   std::vector<mochi::real> _nodePositions;
   std::vector<mochi::real> _nodeNormals;
   std::vector<float> _vertexPositions;
@@ -876,7 +859,8 @@ class TunerView final : public ViewerScene {
   int _dragBody = -1;
   mochi::Real3 _dragLocalPoint = {};
   int _dragDeformable = -1;
-  int _dragNode = -1;
+  // Where it was grabbed, in the scene's world.
+  mochi::Real3 _dragPoint = {};
   mochi::real _dragDistance = 0_r; // along the pointer ray, from where it was grabbed
 };
 
@@ -885,19 +869,41 @@ class TunerView final : public ViewerScene {
 std::unique_ptr<ViewerScene> CreateTunerView(
     TunerViewOptions const& options,
     std::string& outError) {
+  std::unique_ptr<SceneSimulation> simulation = LoadSimulation(options, outError);
+  return simulation != nullptr ? CreateTunerView(CreateLocalSource(std::move(simulation)), options)
+                               : nullptr;
+}
+
+std::unique_ptr<ViewerScene> CreateTunerView(
+    std::unique_ptr<SceneSource> source,
+    TunerViewOptions const& options) {
+  return std::make_unique<TunerView>(std::move(source), options);
+}
+
+std::unique_ptr<SceneSimulation> LoadSimulation(
+    TunerViewOptions const& options,
+    std::string& outError) {
   std::string error;
   std::unique_ptr<TunerScene> scene = TunerScene::Load(options.path, options.scene, error);
   if (scene == nullptr) {
     outError = "could not load " + options.path + ": " + error;
     return nullptr;
   }
-  return std::make_unique<TunerView>(std::move(scene), options);
+  return CreateSimulation(
+      std::move(scene), {options.path, options.scene, options.loop.value_or(false)});
 }
 
-std::unique_ptr<ViewerScene> CreateTunerView(
+std::unique_ptr<SceneSimulation> CreateSimulation(
     std::unique_ptr<TunerScene> scene,
-    TunerViewOptions const& options) {
-  return std::make_unique<TunerView>(std::move(scene), options);
+    SimulationOptions options) {
+  return std::make_unique<SceneSimulation>(
+      std::move(scene), std::move(options), [](std::string const& type, std::string const& error) {
+        picojson::object event;
+        if (!error.empty()) {
+          event["error"] = picojson::value(error);
+        }
+        PostEvent(type, event);
+      });
 }
 
 } // namespace superdex::web
