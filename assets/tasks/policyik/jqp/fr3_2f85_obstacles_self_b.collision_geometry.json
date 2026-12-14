@@ -1,0 +1,705 @@
+{
+  "description": "The FR3 + 2F-85's collision capsules and the table plane of fr3_2f85_table.collision_geometry.json, unchanged, plus the obstacle reach scene's four spheres (obstacle_0 to obstacle_3, radius 4, 6, 8 and 10 cm) against every arm and 2F-85 capsule, and self pairs: 20 pairs of full capsules between the 2F-85 and fr3_link5-7 and fr3_link0-3, and five inset capsules that do NOT enclose their meshes with the 4 arm-arm pairs that use only them: fr3_link5 x fr3_link0, fr3_link6 x fr3_link0, fr3_link5 x fr3_link1 and fr3_link6 x fr3_link2, each as their _inset_capsule. Each inset capsule (fr3_link0, fr3_link1, fr3_link2, fr3_link5 and fr3_link6 _inset_capsule) is its link's capsule (same frame, start and end) with the radius 14 mm smaller, so each mesh's farthest vertices sit 14 mm outside it (18 to 48% of a mesh's vertices are outside), and two meshes can touch while such a pair still reads up to 28 mm: these pairs react only to deeper folds, a limitation. 14 mm is the least whole-mm inset that keeps each of the 4 pairs at least 5 mm apart at every train start, eval start and eval goal of the obstacle_spheres_v1 pools, where the full capsules overlap at collision-free starts (down to -21.9 mm). The full capsules stay in every other pair (the spheres, the table and the 20 self pairs).",
+  "provenance": {
+    "base": "fr3_2f85_table.collision_geometry.json",
+    "base_sha256": "22eb0ee0d04a06eaaff231a7ff7ca28a0099d87814796c011d28922ec16469a4",
+    "inset_m": 0.014
+  },
+  "bodies": [
+    {
+      "name": "fr3_link1_capsule",
+      "frame": "fr3_link1",
+      "type": "capsule",
+      "start": [
+        0.00142,
+        -0.000371,
+        -0.14069
+      ],
+      "end": [
+        4.2e-05,
+        -0.05369,
+        0.000699
+      ],
+      "radius": 0.076297,
+      "provenance": {
+        "mesh_vertices": 662,
+        "capsule_volume_m3": 0.004623982
+      }
+    },
+    {
+      "name": "fr3_link2_capsule",
+      "frame": "fr3_link2",
+      "type": "capsule",
+      "start": [
+        -1e-06,
+        5e-06,
+        0.053567
+      ],
+      "end": [
+        0.001354,
+        -0.140379,
+        -0.00011
+      ],
+      "radius": 0.076426,
+      "provenance": {
+        "mesh_vertices": 663,
+        "capsule_volume_m3": 0.004627883
+      }
+    },
+    {
+      "name": "fr3_link3_capsule",
+      "frame": "fr3_link3",
+      "type": "capsule",
+      "start": [
+        3.3e-05,
+        -7e-06,
+        -0.078601
+      ],
+      "end": [
+        0.083478,
+        0.04305,
+        -0.001311
+      ],
+      "radius": 0.070803,
+      "provenance": {
+        "mesh_vertices": 606,
+        "capsule_volume_m3": 0.003402063
+      }
+    },
+    {
+      "name": "fr3_link4_capsule",
+      "frame": "fr3_link4",
+      "type": "capsule",
+      "start": [
+        -0.001445,
+        -9.5e-05,
+        0.042515
+      ],
+      "end": [
+        -0.081985,
+        0.080073,
+        -0.001224
+      ],
+      "radius": 0.070842,
+      "provenance": {
+        "mesh_vertices": 585,
+        "capsule_volume_m3": 0.003409066
+      }
+    },
+    {
+      "name": "fr3_link5_capsule",
+      "frame": "fr3_link5",
+      "type": "capsule",
+      "start": [
+        0.000832,
+        0.008594,
+        -0.241607
+      ],
+      "end": [
+        -0.000212,
+        0.063967,
+        0.001744
+      ],
+      "radius": 0.066256,
+      "provenance": {
+        "mesh_vertices": 662,
+        "capsule_volume_m3": 0.004660299
+      }
+    },
+    {
+      "name": "fr3_link6_capsule",
+      "frame": "fr3_link6",
+      "type": "capsule",
+      "start": [
+        0.021612,
+        0.002371,
+        0.005437
+      ],
+      "end": [
+        0.088,
+        0.0098,
+        -1e-06
+      ],
+      "radius": 0.073863,
+      "provenance": {
+        "mesh_vertices": 422,
+        "capsule_volume_m3": 0.002836786
+      }
+    },
+    {
+      "name": "fr3_link7_capsule",
+      "frame": "fr3_link7",
+      "type": "capsule",
+      "start": [
+        -3e-05,
+        -5.7e-05,
+        0.073349
+      ],
+      "end": [
+        0.032854,
+        0.03241,
+        0.079172
+      ],
+      "radius": 0.049748,
+      "provenance": {
+        "mesh_vertices": 1891,
+        "capsule_volume_m3": 0.000877858
+      }
+    },
+    {
+      "name": "2f_85_body_capsule",
+      "frame": "2f_85_base_link",
+      "type": "capsule",
+      "start": [
+        -1.1e-05,
+        -1.9e-05,
+        0.050009
+      ],
+      "end": [
+        0.000238,
+        1.6e-05,
+        0.02399
+      ],
+      "radius": 0.043213,
+      "provenance": {
+        "mesh_vertices": 2104,
+        "capsule_volume_m3": 0.000490672
+      }
+    },
+    {
+      "name": "2f_85_left_capsule",
+      "frame": "2f_85_base_link",
+      "type": "capsule",
+      "start": [
+        0.035601,
+        -0.000833,
+        0.126874
+      ],
+      "end": [
+        0.037153,
+        -0.000642,
+        0.065067
+      ],
+      "radius": 0.034969,
+      "provenance": {
+        "mesh_vertices": 7527,
+        "capsule_volume_m3": 0.000416648
+      }
+    },
+    {
+      "name": "2f_85_right_capsule",
+      "frame": "2f_85_base_link",
+      "type": "capsule",
+      "start": [
+        -0.037158,
+        2.4e-05,
+        0.127574
+      ],
+      "end": [
+        -0.037361,
+        6.7e-05,
+        0.064999
+      ],
+      "radius": 0.034805,
+      "provenance": {
+        "mesh_vertices": 7529,
+        "capsule_volume_m3": 0.000414753
+      }
+    },
+    {
+      "name": "table",
+      "frame": "world",
+      "type": "box",
+      "center": [
+        0.5,
+        0.0,
+        -0.25
+      ],
+      "half_extents": [
+        0.35,
+        0.35,
+        0.25
+      ],
+      "provenance": {
+        "source": "lab_table.mochi_prefab box collider (0.7 x 0.7 x 0.5 m), in the arm's base frame"
+      }
+    },
+    {
+      "name": "obstacle_0",
+      "frame": "world",
+      "type": "sphere",
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radius": 0.04
+    },
+    {
+      "name": "obstacle_1",
+      "frame": "world",
+      "type": "sphere",
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radius": 0.06
+    },
+    {
+      "name": "obstacle_2",
+      "frame": "world",
+      "type": "sphere",
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radius": 0.08
+    },
+    {
+      "name": "obstacle_3",
+      "frame": "world",
+      "type": "sphere",
+      "center": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "radius": 0.1
+    },
+    {
+      "name": "fr3_link0_capsule",
+      "frame": "fr3_link0",
+      "type": "capsule",
+      "start": [
+        -0.000458,
+        -0.000453,
+        0.051629
+      ],
+      "end": [
+        -0.05672,
+        -0.00024,
+        0.014655
+      ],
+      "radius": 0.104571,
+      "provenance": {
+        "mesh_vertices": 1677,
+        "capsule_volume_m3": 0.007102729
+      }
+    },
+    {
+      "name": "fr3_link0_inset_capsule",
+      "frame": "fr3_link0",
+      "type": "capsule",
+      "start": [
+        -0.000458,
+        -0.000453,
+        0.051629
+      ],
+      "end": [
+        -0.05672,
+        -0.00024,
+        0.014655
+      ],
+      "radius": 0.090571,
+      "provenance": {
+        "inset_of": "fr3_link0_capsule",
+        "radius_reduction_m": 0.014,
+        "mesh_vertices": 1677,
+        "mesh_vertices_outside": 309,
+        "uncovered_depth_m": 0.014001
+      }
+    },
+    {
+      "name": "fr3_link1_inset_capsule",
+      "frame": "fr3_link1",
+      "type": "capsule",
+      "start": [
+        0.00142,
+        -0.000371,
+        -0.14069
+      ],
+      "end": [
+        4.2e-05,
+        -0.05369,
+        0.000699
+      ],
+      "radius": 0.062297,
+      "provenance": {
+        "inset_of": "fr3_link1_capsule",
+        "radius_reduction_m": 0.014,
+        "mesh_vertices": 662,
+        "mesh_vertices_outside": 232,
+        "uncovered_depth_m": 0.014
+      }
+    },
+    {
+      "name": "fr3_link2_inset_capsule",
+      "frame": "fr3_link2",
+      "type": "capsule",
+      "start": [
+        -1e-06,
+        5e-06,
+        0.053567
+      ],
+      "end": [
+        0.001354,
+        -0.140379,
+        -0.00011
+      ],
+      "radius": 0.062426,
+      "provenance": {
+        "inset_of": "fr3_link2_capsule",
+        "radius_reduction_m": 0.014,
+        "mesh_vertices": 663,
+        "mesh_vertices_outside": 234,
+        "uncovered_depth_m": 0.014
+      }
+    },
+    {
+      "name": "fr3_link5_inset_capsule",
+      "frame": "fr3_link5",
+      "type": "capsule",
+      "start": [
+        0.000832,
+        0.008594,
+        -0.241607
+      ],
+      "end": [
+        -0.000212,
+        0.063967,
+        0.001744
+      ],
+      "radius": 0.052256,
+      "provenance": {
+        "inset_of": "fr3_link5_capsule",
+        "radius_reduction_m": 0.014,
+        "mesh_vertices": 662,
+        "mesh_vertices_outside": 316,
+        "uncovered_depth_m": 0.014001
+      }
+    },
+    {
+      "name": "fr3_link6_inset_capsule",
+      "frame": "fr3_link6",
+      "type": "capsule",
+      "start": [
+        0.021612,
+        0.002371,
+        0.005437
+      ],
+      "end": [
+        0.088,
+        0.0098,
+        -1e-06
+      ],
+      "radius": 0.059863,
+      "provenance": {
+        "inset_of": "fr3_link6_capsule",
+        "radius_reduction_m": 0.014,
+        "mesh_vertices": 422,
+        "mesh_vertices_outside": 158,
+        "uncovered_depth_m": 0.014001
+      }
+    }
+  ],
+  "pairs": [
+    {
+      "first": "fr3_link1_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link2_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link3_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link4_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "table"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "table"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "table"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "table"
+    },
+    {
+      "first": "fr3_link1_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link2_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link3_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link4_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "obstacle_0"
+    },
+    {
+      "first": "fr3_link1_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link2_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link3_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link4_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "obstacle_1"
+    },
+    {
+      "first": "fr3_link1_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link2_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link3_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link4_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "obstacle_2"
+    },
+    {
+      "first": "fr3_link1_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link2_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link3_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link4_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "obstacle_3"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "fr3_link0_capsule"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "fr3_link0_capsule"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "fr3_link0_capsule"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "fr3_link0_capsule"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "fr3_link1_capsule"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "fr3_link1_capsule"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "fr3_link1_capsule"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "fr3_link1_capsule"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "fr3_link1_capsule"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "fr3_link2_capsule"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "fr3_link2_capsule"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "fr3_link2_capsule"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "fr3_link2_capsule"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "fr3_link2_capsule"
+    },
+    {
+      "first": "fr3_link5_capsule",
+      "second": "fr3_link3_capsule"
+    },
+    {
+      "first": "fr3_link6_capsule",
+      "second": "fr3_link3_capsule"
+    },
+    {
+      "first": "fr3_link7_capsule",
+      "second": "fr3_link3_capsule"
+    },
+    {
+      "first": "2f_85_body_capsule",
+      "second": "fr3_link3_capsule"
+    },
+    {
+      "first": "2f_85_left_capsule",
+      "second": "fr3_link3_capsule"
+    },
+    {
+      "first": "2f_85_right_capsule",
+      "second": "fr3_link3_capsule"
+    },
+    {
+      "first": "fr3_link5_inset_capsule",
+      "second": "fr3_link0_inset_capsule"
+    },
+    {
+      "first": "fr3_link6_inset_capsule",
+      "second": "fr3_link0_inset_capsule"
+    },
+    {
+      "first": "fr3_link5_inset_capsule",
+      "second": "fr3_link1_inset_capsule"
+    },
+    {
+      "first": "fr3_link6_inset_capsule",
+      "second": "fr3_link2_inset_capsule"
+    }
+  ]
+}

@@ -22,4 +22,20 @@ On Linux the command rebuilds the four files bit for bit. On Windows and macOS t
 the same, but the train goals and their joints can differ in their last digits, because those platforms' math
 libraries can differ from glibc's in the last bit; the lab then refuses them, so train on the shipped files.
 
+## Obstacle reach
+
+The obstacle reach labs (`../policyik_fr3_2f85_obstacles_jqp*.superdex_lab`) read the `obstacle_spheres_v1` bank. Each
+lab pins the files' FNV-1a 64 hashes:
+
+| File | Rows | FNV-1a 64 |
+| :---- | :---- | :---- |
+| `reach_fr3_2f85_obstacles_o1_v1_train.pose_pool` | 2,000 train tasks: start joints, goal TCP pose, and each sphere's centre and whether it is active | `e31a65d9e19b0da4` |
+| `reach_fr3_2f85_obstacles_o1_v1_eval.pose_pool` | 512 held-out eval tasks, the same columns | `098625087e6c329d` |
+| `reach_fr3_2f85_obstacles_o1_v1_train_paths.jsonl` | A collision-free joint-space planner path per train task | `68e6aad65cdaa07c` |
+
+A pre-release build of `superdex_pose_pools`' `obstacle_spheres_v1` bank built them: each start and goal is at least 2 cm
+from the active spheres and 5 mm above the table, and an RRT-Connect planner found a joint-space path between them that
+keeps 5 mm from the spheres. They hold the rows the release's run trained and was evaluated on, and ship as built; the
+current tool is not promised to rebuild them bit for bit.
+
 See `../README.md`.

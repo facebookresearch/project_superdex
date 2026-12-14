@@ -1,0 +1,83 @@
+{
+  "bots": [
+    {
+      "name": "fr3_2f85",
+      "path": "//arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot",
+      "initialPose": [
+        0.0,
+        -0.785398,
+        0.0,
+        -2.356194,
+        0.0,
+        1.570796,
+        1.570796,
+        0.349066,
+        0.349066,
+        -0.349066,
+        -0.349066,
+        -0.349066,
+        0.349066
+      ],
+      "parentFromBot": {
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "translation": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "metadata": {
+    "name": "FR3 tabletop with obstacle spheres",
+    "description": "fr3_tabletop's FR3 v2 + Robotiq 2F-85 entry (same bot, base and start pose) alone, on the same table and task root, with four static obstacle spheres to spawn: prefabs/obstacle_sphere_r40mm, r60mm, r80mm and r100mm, of radius 4, 6, 8 and 10 cm, each an implicit sphere centred on its origin, on the table's contact layer. They are the obstacle reach tasks' obstacle_0 to obstacle_3, the bodies of the same names in the joint_qp collision geometry tasks/policyik/jqp/fr3_2f85_obstacles_self_b.collision_geometry.json.",
+    "version": "1.0"
+  },
+  "scene": {
+    "baseScene": "//lab_scenes/prefabs/tabletop.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "obstacle_sphere_r40mm",
+        "path": "//lab_scenes/prefabs/obstacle_sphere_r40mm.superdex_prefab"
+      },
+      {
+        "name": "obstacle_sphere_r60mm",
+        "path": "//lab_scenes/prefabs/obstacle_sphere_r60mm.superdex_prefab"
+      },
+      {
+        "name": "obstacle_sphere_r80mm",
+        "path": "//lab_scenes/prefabs/obstacle_sphere_r80mm.superdex_prefab"
+      },
+      {
+        "name": "obstacle_sphere_r100mm",
+        "path": "//lab_scenes/prefabs/obstacle_sphere_r100mm.superdex_prefab"
+      }
+    ],
+    "taskRoot": {
+      "rotation": [
+        0,
+        0,
+        0,
+        1
+      ],
+      "translation": [
+        0.5,
+        0,
+        0
+      ]
+    }
+  },
+  "slots": [
+    {
+      "name": "right",
+      "controlledBots": [
+        "fr3_2f85"
+      ]
+    }
+  ]
+}

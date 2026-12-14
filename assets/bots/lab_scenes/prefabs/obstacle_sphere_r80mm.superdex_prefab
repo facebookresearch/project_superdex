@@ -1,0 +1,16 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "sphere",
+        "shape": "./obstacle_sphere_r80mm.mochi.json",
+        "colliderType": "Sphere",
+        "isStatic": true,
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 1.0
+        }
+      }
+    ]
+  }
+}

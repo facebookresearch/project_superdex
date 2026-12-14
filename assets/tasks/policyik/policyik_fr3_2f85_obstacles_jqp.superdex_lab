@@ -1,0 +1,1047 @@
+{
+  "base": "policyik.base.superdex_lab",
+  "metadata": {
+    "name": "Obstacle reach (joint_qp brake mode), FR3 + 2F-85",
+    "description": "FR3 + 2F-85 on bots/lab_scenes/fr3_tabletop_obstacles reaching a full goal pose past up to four static spheres (the obstacle_spheres_v1 bank: pools/reach_fr3_2f85_obstacles_o1_v1_{train,eval}.pose_pool; slots obstacle_0..3 with radii 0.04/0.06/0.08/0.10 m, inactive ones parked 5 m below the base), 6 s episodes with one goal each. A joint_qp filter in brake mode keeps every arm and 2F-85 capsule 5 mm off the table and the spheres: collision rows never relax, a step whose braking certificate goes unmet plays back the stored, collision-checked braking tail, and 200 brake steps in a row (or a predicted overlap) fault the filter, which ends the episode (filter_fault). solveFailure brake_and_fault, effortInfeasible drop and startInsideSafety hold_gap are written out. The filter also keeps the 2F-85 and arm links 5-7 off links 0-3 (collisionGeometry jqp/fr3_2f85_obstacles_self_b.collision_geometry.json: 20 self pairs with the same certified braking as the spheres, plus the 4 arm-arm pairs fr3_link5 x fr3_link0, fr3_link6 x fr3_link0, fr3_link5 x fr3_link1 and fr3_link6 x fr3_link2, whose full capsules overlap at some train starts, on capsules inset by 14 mm: a stopgap that does not enclose the meshes). Success is pose/strict_success. Known gap: a brake fault ends an episode at rest on the 4.5 mm floor that a policy still commanding into a sphere reaches (see README.md). Training lab: train pool rows in random order. Rewards are the PolicyIK reach terms plus a planner-path progress reward (path_progress, weight 20: the decision's decrease of the arm joints' remaining length along the row's stored collision-free planner path, pools/reach_fr3_2f85_obstacles_o1_v1_train_paths.jsonl, via the pose_pool_path command; not observed) and a brake-share penalty (brake_share, weight -0.2 on arm.filter.brake_share). Its eval lab is policyik_fr3_2f85_obstacles_jqp_eval."
+  },
+  "lineSearchType": "ResidualNorm",
+  "lineSearchMaxIter": 4,
+  "newtonMaxIter": 16,
+  "scene": "../../bots/lab_scenes/fr3_tabletop_obstacles/fr3_tabletop_obstacles.superdex_scene",
+  "episodeS": 6.0,
+  "taskCriteriaAt": "substep",
+  "task": "policyik_obstacle_spheres.superdex_task",
+  "successMetric": "pose/strict_success",
+  "slots": {
+    "right": {
+      "bot": "fr3_2f85",
+      "gravityCompensated": false,
+      "controllers": {
+        "arm": "idc_jsc"
+      },
+      "requires": [
+        "tcp",
+        "collision_links"
+      ],
+      "actuators": [
+        {
+          "joints": [
+            "fr3_joint[1-7]"
+          ],
+          "type": "idc_jsc",
+          "kp": [
+            900,
+            900,
+            900,
+            900,
+            1600,
+            1600,
+            1600
+          ],
+          "kd": [
+            30,
+            30,
+            30,
+            30,
+            80,
+            80,
+            80
+          ],
+          "velocityFeedForward": true,
+          "accelerationFeedForward": true
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "name": "start",
+      "kind": "joint_pool_reset",
+      "params": {
+        "joints": "arm",
+        "pool": "pools/reach_fr3_2f85_obstacles_o1_v1_train.pose_pool",
+        "poolFnv1a64": "e31a65d9e19b0da4",
+        "order": "random",
+        "rowKey": "scene",
+        "firstColumn": 0
+      }
+    },
+    {
+      "name": "obstacles",
+      "kind": "pose_pool_objects",
+      "params": {
+        "pool": "pools/reach_fr3_2f85_obstacles_o1_v1_train.pose_pool",
+        "poolFnv1a64": "e31a65d9e19b0da4",
+        "order": "random",
+        "rowKey": "scene",
+        "firstColumn": 14,
+        "objects": [
+          "obstacle_0",
+          "obstacle_1",
+          "obstacle_2",
+          "obstacle_3"
+        ],
+        "park": [
+          0.0,
+          0.0,
+          -5.0
+        ]
+      }
+    }
+  ],
+  "commands": [
+    {
+      "name": "goal",
+      "kind": "pose_command",
+      "params": {
+        "frame": "arm.tcp",
+        "periodS": [
+          6.0,
+          6.0
+        ],
+        "strictM": 0.001,
+        "strictDeg": 0.2,
+        "coarseM": 0.01,
+        "coarseDeg": 2.0,
+        "windowS": 1.0,
+        "keypointSize": 0.3,
+        "historyScale": 20.0,
+        "pool": "pools/reach_fr3_2f85_obstacles_o1_v1_train.pose_pool",
+        "poolFnv1a64": "e31a65d9e19b0da4",
+        "order": "random",
+        "rowKey": "scene",
+        "firstColumn": 7
+      }
+    },
+    {
+      "name": "path",
+      "kind": "pose_pool_path",
+      "params": {
+        "joints": "arm",
+        "paths": "pools/reach_fr3_2f85_obstacles_o1_v1_train_paths.jsonl",
+        "pathsFnv1a64": "68e6aad65cdaa07c",
+        "order": "random",
+        "rowKey": "scene"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities",
+      "noise": "Uniform",
+      "noiseLow": -0.01,
+      "noiseHigh": 0.01
+    },
+    {
+      "name": "goal_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "keypoint_offsets",
+      "feature": "goal.keypoint_offsets"
+    },
+    {
+      "name": "position_coarse",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.01,
+        0.01
+      ],
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "orientation_coarse",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.3490658503988659,
+        0.3490658503988659
+      ],
+      "scale": [
+        2.864788975654116
+      ]
+    },
+    {
+      "name": "position_fine",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.0005,
+        0.0005
+      ],
+      "scale": [
+        2000.0
+      ]
+    },
+    {
+      "name": "orientation_fine",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.004363323129985824,
+        0.004363323129985824
+      ],
+      "scale": [
+        229.1831180523293
+      ]
+    },
+    {
+      "name": "error_history",
+      "feature": "goal.error_history"
+    },
+    {
+      "name": "command_state",
+      "feature": "arm.target_offset"
+    },
+    {
+      "name": "action",
+      "feature": "action"
+    },
+    {
+      "name": "filter_pos",
+      "feature": "arm.filter.position.from_initial"
+    },
+    {
+      "name": "filter_vel",
+      "feature": "arm.filter.velocity"
+    },
+    {
+      "name": "filter_acc",
+      "feature": "arm.filter.acceleration"
+    },
+    {
+      "name": "filter_stop",
+      "feature": "arm.filter.stop.from_initial"
+    },
+    {
+      "name": "obstacle_0_position",
+      "feature": "obstacle_0.translation_from_base"
+    },
+    {
+      "name": "obstacle_1_position",
+      "feature": "obstacle_1.translation_from_base"
+    },
+    {
+      "name": "obstacle_2_position",
+      "feature": "obstacle_2.translation_from_base"
+    },
+    {
+      "name": "obstacle_3_position",
+      "feature": "obstacle_3.translation_from_base"
+    }
+  ],
+  "critic": [
+    {
+      "name": "joint_pos",
+      "feature": "arm.joints.from_initial"
+    },
+    {
+      "name": "joint_vel",
+      "feature": "arm.joint_velocities"
+    },
+    {
+      "name": "goal_position",
+      "feature": "goal.target.translation_from_base"
+    },
+    {
+      "name": "keypoint_offsets",
+      "feature": "goal.keypoint_offsets"
+    },
+    {
+      "name": "position_coarse",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.01,
+        0.01
+      ],
+      "scale": [
+        100.0
+      ]
+    },
+    {
+      "name": "orientation_coarse",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.3490658503988659,
+        0.3490658503988659
+      ],
+      "scale": [
+        2.864788975654116
+      ]
+    },
+    {
+      "name": "position_fine",
+      "feature": "goal.position_error_in_frame",
+      "clip": [
+        -0.0005,
+        0.0005
+      ],
+      "scale": [
+        2000.0
+      ]
+    },
+    {
+      "name": "orientation_fine",
+      "feature": "goal.rotation_error_in_frame",
+      "clip": [
+        -0.004363323129985824,
+        0.004363323129985824
+      ],
+      "scale": [
+        229.1831180523293
+      ]
+    },
+    {
+      "name": "error_history",
+      "feature": "goal.error_history"
+    },
+    {
+      "name": "command_state",
+      "feature": "arm.target_offset"
+    },
+    {
+      "name": "action",
+      "feature": "action"
+    },
+    {
+      "name": "filter_pos",
+      "feature": "arm.filter.position.from_initial"
+    },
+    {
+      "name": "filter_vel",
+      "feature": "arm.filter.velocity"
+    },
+    {
+      "name": "filter_acc",
+      "feature": "arm.filter.acceleration"
+    },
+    {
+      "name": "filter_stop",
+      "feature": "arm.filter.stop.from_initial"
+    },
+    {
+      "name": "obstacle_0_position",
+      "feature": "obstacle_0.translation_from_base"
+    },
+    {
+      "name": "obstacle_1_position",
+      "feature": "obstacle_1.translation_from_base"
+    },
+    {
+      "name": "obstacle_2_position",
+      "feature": "obstacle_2.translation_from_base"
+    },
+    {
+      "name": "obstacle_3_position",
+      "feature": "obstacle_3.translation_from_base"
+    }
+  ],
+  "actionFilters": [
+    {
+      "kind": "joint_qp",
+      "controller": "arm",
+      "maxVelocity": [
+        2.358,
+        2.358,
+        2.358,
+        2.358,
+        4.734,
+        3.762,
+        4.734
+      ],
+      "maxAcceleration": [
+        9.0,
+        9.0,
+        9.0,
+        9.0,
+        9.0,
+        9.0,
+        9.0
+      ],
+      "maxJerk": [
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0,
+        4500.0
+      ],
+      "positionMargin": [
+        0.08
+      ],
+      "collisionGeometry": "jqp/fr3_2f85_obstacles_self_b.collision_geometry.json",
+      "collisionObjects": {
+        "obstacle_0": "obstacle_0",
+        "obstacle_1": "obstacle_1",
+        "obstacle_2": "obstacle_2",
+        "obstacle_3": "obstacle_3"
+      },
+      "faultOnPredictedOverlap": true,
+      "obstacleInfeasible": "brake",
+      "obstacleMaxBrakes": 200,
+      "obstacleFloorSlackM": 0.0005,
+      "solveFailure": "brake_and_fault",
+      "effortInfeasible": "drop",
+      "startInsideSafety": "hold_gap"
+    }
+  ],
+  "actions": [
+    {
+      "controller": "arm",
+      "jointTargetClamp": "limits",
+      "deltaFrom": "stop",
+      "scale": [
+        0.075
+      ],
+      "gainCommand": "goal",
+      "gainMin": 0.1,
+      "gainPositionRamp": [
+        0.0005,
+        0.00931
+      ],
+      "gainRotationRampDeg": [
+        0.415,
+        2.328
+      ],
+      "actionMap": "square"
+    }
+  ],
+  "globals": [
+    {
+      "name": "tolerance_scale",
+      "default": 50.0,
+      "eval": 1.0
+    },
+    {
+      "name": "action_rate_weight",
+      "default": -0.0005,
+      "eval": -0.0005
+    },
+    {
+      "name": "joint_vel_weight",
+      "default": -0.0005,
+      "eval": -0.0005
+    }
+  ],
+  "curricula": [
+    {
+      "name": "action_rate_weight",
+      "kind": "reward_curriculum",
+      "global": "action_rate_weight",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.0005
+          },
+          {
+            "step": 7800,
+            "weight": -0.025
+          }
+        ]
+      }
+    },
+    {
+      "name": "joint_vel_weight",
+      "kind": "reward_curriculum",
+      "global": "joint_vel_weight",
+      "params": {
+        "stages": [
+          {
+            "step": 0,
+            "weight": -0.0005
+          },
+          {
+            "step": 7800,
+            "weight": -0.005
+          }
+        ]
+      }
+    },
+    {
+      "name": "tolerance",
+      "kind": "tolerance_curriculum",
+      "global": "tolerance_scale",
+      "params": {
+        "command": "goal",
+        "toleranceScale": "tolerance_scale",
+        "threshold": 0.5,
+        "shrink": 0.7,
+        "min": 1.0
+      }
+    }
+  ],
+  "rewards": [
+    {
+      "name": "position_tracking",
+      "kind": "feature",
+      "weight": -0.2,
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "position_tracking_fine",
+      "kind": "bring_object_reward",
+      "weight": 0.1,
+      "params": {
+        "command": "goal",
+        "object": "arm.tcp",
+        "std": 0.1,
+        "kernel": "tanh"
+      }
+    },
+    {
+      "name": "keypoint_tracking",
+      "kind": "pose_keypoint_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "frame": "arm.tcp",
+        "std": 0.2,
+        "size": 0.45,
+        "centred": true
+      }
+    },
+    {
+      "name": "keypoint_tracking_sharp",
+      "kind": "pose_keypoint_reward",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "frame": "arm.tcp",
+        "std": 0.05,
+        "size": 0.45,
+        "centred": true
+      }
+    },
+    {
+      "name": "backslide",
+      "kind": "tolerance_backslide",
+      "weight": 0.2,
+      "params": {
+        "command": "goal",
+        "cap": 3,
+        "toleranceScale": "tolerance_scale"
+      }
+    },
+    {
+      "name": "potential_shaping",
+      "kind": "tolerance_potential",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "gamma": 0.994,
+        "cap": 50
+      }
+    },
+    {
+      "name": "dwell",
+      "kind": "tolerance_dwell",
+      "weight": 1.0,
+      "params": {
+        "command": "goal",
+        "rhoMax": 1,
+        "toleranceScale": "tolerance_scale"
+      }
+    },
+    {
+      "name": "joint_margin",
+      "kind": "joint_margin",
+      "weight": -1.0,
+      "params": {
+        "joints": "arm",
+        "command": "goal",
+        "epsilon": 0.05,
+        "rhoGate": 10
+      }
+    },
+    {
+      "name": "improvement",
+      "kind": "tolerance_improvement",
+      "weight": 26.831,
+      "params": {
+        "command": "goal",
+        "beta": 0.5,
+        "toleranceScale": "tolerance_scale"
+      }
+    },
+    {
+      "name": "action_rate",
+      "kind": "action_rate_l2",
+      "weightGlobal": "action_rate_weight"
+    },
+    {
+      "name": "joint_vel",
+      "kind": "squared_norm",
+      "params": {
+        "feature": "arm.joint_velocities"
+      },
+      "weightGlobal": "joint_vel_weight"
+    },
+    {
+      "name": "path_progress",
+      "kind": "feature",
+      "weight": 20.0,
+      "params": {
+        "feature": "path.progress_delta"
+      }
+    },
+    {
+      "name": "brake_share",
+      "kind": "feature",
+      "weight": -0.2,
+      "params": {
+        "feature": "arm.filter.brake_share"
+      }
+    }
+  ],
+  "terminations": [
+    {
+      "name": "arm_fault",
+      "feature": "arm.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "filter_fault",
+      "feature": "arm.filter.fault",
+      "compare": "Above",
+      "threshold": 0.5
+    },
+    {
+      "name": "obstacle_0_arm_contact",
+      "feature": "collision_links.contact_force.obstacle_0/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_0_ee_contact",
+      "feature": "links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_0/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_1_arm_contact",
+      "feature": "collision_links.contact_force.obstacle_1/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_1_ee_contact",
+      "feature": "links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_1/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_2_arm_contact",
+      "feature": "collision_links.contact_force.obstacle_2/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_2_ee_contact",
+      "feature": "links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_2/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_3_arm_contact",
+      "feature": "collision_links.contact_force.obstacle_3/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    },
+    {
+      "name": "obstacle_3_ee_contact",
+      "feature": "links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_3/sphere",
+      "compare": "Above",
+      "threshold": 50.0,
+      "substeps": true
+    }
+  ],
+  "metrics": [
+    {
+      "name": "pose/position_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.error"
+      }
+    },
+    {
+      "name": "pose/rotation_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.rotation_error"
+      }
+    },
+    {
+      "name": "pose/strict_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.strict_success"
+      }
+    },
+    {
+      "name": "pose/coarse_success",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.coarse_success"
+      }
+    },
+    {
+      "name": "pose/window_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.window_error"
+      }
+    },
+    {
+      "name": "pose/window_rotation_error",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.window_rotation_error"
+      }
+    },
+    {
+      "name": "pose/entered",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.entered"
+      }
+    },
+    {
+      "name": "pose/entered_fraction",
+      "kind": "feature",
+      "reduce": "Mean",
+      "params": {
+        "feature": "goal.entered"
+      }
+    },
+    {
+      "name": "pose/contained",
+      "kind": "feature",
+      "reduce": "Last",
+      "params": {
+        "feature": "goal.contained"
+      }
+    },
+    {
+      "name": "contact/table_force_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "collision_links.contact_force.scene/table/table"
+      }
+    },
+    {
+      "name": "drive/arm_fault",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.fault"
+      }
+    },
+    {
+      "name": "drive/filter_fault",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.fault"
+      }
+    },
+    {
+      "name": "drive/reference_jerk_max",
+      "kind": "feature_abs_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.jerk"
+      }
+    },
+    {
+      "name": "drive/reference_jerk_mean",
+      "kind": "feature_abs_max",
+      "reduce": "Mean",
+      "params": {
+        "feature": "arm.filter.jerk"
+      }
+    },
+    {
+      "name": "drive/limit_excess_max",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.limit_excess"
+      }
+    },
+    {
+      "name": "drive/unsafe_pair_solves",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.unsafe_pairs"
+      }
+    },
+    {
+      "name": "drive/relaxed_solves",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "arm.filter.relaxed"
+      }
+    },
+    {
+      "name": "drive/min_distance",
+      "kind": "feature",
+      "reduce": "Min",
+      "params": {
+        "feature": "arm.filter.min_distance"
+      }
+    },
+    {
+      "name": "contact/obstacle_0_arm_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:collision_links.contact_force.obstacle_0/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_0_ee_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_0/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_1_arm_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:collision_links.contact_force.obstacle_1/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_1_ee_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_1/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_2_arm_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:collision_links.contact_force.obstacle_2/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_2_ee_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_2/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_3_arm_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:collision_links.contact_force.obstacle_3/sphere"
+      }
+    },
+    {
+      "name": "contact/obstacle_3_ee_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.obstacle_3/sphere"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link0_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link0"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link1_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link1"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link2_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link2"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link3_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link3"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link4_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link4"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link5_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link5"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link6_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link6"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link7_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link7"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_fr3_link8_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.fr3_v2_2f_85/fr3_link8"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link0_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link0"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link1_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link1"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link2_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link2"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link3_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link3"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link4_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link4"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link5_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link5"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link6_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link6"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link7_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link7"
+      }
+    },
+    {
+      "name": "selfcontact/arm_fr3_link8_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.fr3_v2_2f_85/fr3_link8"
+      }
+    },
+    {
+      "name": "selfcontact/gripper_table_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:2f_85_{base_link,left_*,right_*}.contact_force.scene/table/table"
+      }
+    },
+    {
+      "name": "selfcontact/arm_table_force_peak",
+      "kind": "feature_max",
+      "reduce": "Max",
+      "params": {
+        "feature": "peak:links:fr3_link{1,2,3,4,5,6,7}.contact_force.scene/table/table"
+      }
+    }
+  ]
+}
