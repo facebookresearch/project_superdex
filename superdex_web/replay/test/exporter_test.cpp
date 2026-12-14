@@ -508,6 +508,27 @@ TEST(ReplayExporterTest, ALinkThatDrawsAModelButDoesNotCollideIsFramedByItsOrigi
   EXPECT_GT(bundle.shots.at(0).target[2], 0.5);
 }
 
+TEST(ReplayExporterTest, AStaticTableWhoseLegsGoThroughTheFloorStillLetsItBeTheGround) {
+  TestFolder folder;
+  // A floor whose top is at -0.5 m and a table whose legs reach -0.9 m and whose top is at 0.
+  std::vector<FakeEntity> const scene = {
+      Entity("world/floor", {At(0, 0, -0.5f)}, Box({-2, -2, -0.1f}, {2, 2, 0})),
+      Entity("world/table", {At(0, 0, -0.9f)}, Box({0, -0.35f, 0}, {1.35f, 0.35f, 0.9f})),
+      Entity(
+          "world/cube",
+          {At(0.5f, 0, 0.1f), At(0.5f, 0, 0.3f)},
+          Box({0, 0, 0}, {0.05f, 0.05f, 0.05f}))};
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_NEAR(bundle.stage.groundHeight, -0.5, 1e-6);
+  EXPECT_EQ(Find(bundle, "floor")->visual.tier, Tier::Frame);
+  // The 4 m floor is not framed: the stage spans the table and the cube.
+  EXPECT_NEAR(bundle.stage.lo[0], 0.0, 1e-5);
+  EXPECT_NEAR(bundle.stage.hi[0], 1.35, 1e-5);
+}
+
 TEST(ReplayExporterTest, WithoutAFloorTheGroundGoesUnderTheArticulatedBodiesWhereverTheyGo) {
   TestFolder folder;
   // A palm that dips to -0.3 m; a cube that falls off it to -2 m.

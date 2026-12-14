@@ -223,7 +223,7 @@
     {
       "lab": "tasks/lift/lift_fr3_2f85_industrial.superdex_lab",
       "scene": "r3_lab",
-      "floorZ": -0.9,
+      "floorZ": -0.5,
       "roomOrigin": [
         0.225,
         0.3

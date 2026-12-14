@@ -1249,9 +1249,9 @@ void AddScene(
 }
 
 // The stage's ground: the top of a floor (a static body at least 1 m wide whose top everything
-// else drawn is above as the playlist starts), which is then not drawn. Else under the articulated
-// bodies wherever they go and under everything else as it starts (an object that falls off a
-// floating hand may go through it), at 0 or lower.
+// else drawn is above as the playlist starts, or rises through), which is then not drawn. Else
+// under the articulated bodies wherever they go and under everything else as it starts (an object
+// that falls off a floating hand may go through it), at 0 or lower.
 double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
   constexpr double kMinFloor = 1.0; // [m]
   std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0);
@@ -1263,7 +1263,11 @@ double PlaceGround(Bundle& bundle, std::vector<std::vector<float>>& meshes) {
         !p.points.empty() && p.hi[0] - p.lo[0] >= kMinFloor && p.hi[1] - p.lo[1] >= kMinFloor &&
         (floor < 0 || p.hi[2] < start[floor].hi[2]);
     for (size_t b = 0; isFloor && b < start.size(); ++b) {
-      isFloor = b == f || start[b].points.empty() || start[b].lo[2] >= p.hi[2] - kGap;
+      // A static body that rises through the floor, such as a table whose legs a lab sinks into
+      // it, stands on it too.
+      bool const risesThrough = bundle.bodies[b].isStatic && start[b].hi[2] > p.hi[2] + kGap;
+      isFloor =
+          b == f || start[b].points.empty() || start[b].lo[2] >= p.hi[2] - kGap || risesThrough;
     }
     floor = isFloor ? static_cast<int>(f) : floor;
   }
