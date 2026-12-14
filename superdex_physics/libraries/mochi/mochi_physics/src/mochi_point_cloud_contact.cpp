@@ -88,7 +88,6 @@ void UpdateSpatialHashTable(
   colliderDiscretization.VisitCollider([&](auto const& disc) {
     using DiscretizationT = std::decay_t<decltype(disc)>;
     static_assert(DiscretizationT::kSpaceDim == kSpaceDim3, "Invalid spatial dimension");
-    int constexpr kNumEleNodes = DiscretizationT::kNumEleNodes;
     int const numElements = isize(disc.femElements);
     MOCHI_ASSERT(numElements > 0, "Collider discretization must have at least one element");
     ColumnVectorView<real const> colliderDisplacements = colliderDisplacementsRef.value;
@@ -100,23 +99,15 @@ void UpdateSpatialHashTable(
 
     for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
       auto const& element = disc.femElements[elementIndex];
-      Real3 nodeDisplacements[kNumEleNodes];
-      for (int k = 0; k < kNumEleNodes; ++k) {
-        int const globalNodeIndex = element.connectivity[elementIndex][k];
-        int const dofOffset = globalNodeIndex * dofsPerNode;
-        nodeDisplacements[k] = {
-            colliderDisplacements[dofOffset],
-            colliderDisplacements[dofOffset + 1],
-            colliderDisplacements[dofOffset + 2]};
-      }
+      auto const nodeDisplacements = details::LoadColliderNodeDisplacements<DiscretizationT>(
+          element, elementIndex, colliderDisplacements, dofsPerNode);
       for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
         int const colliderPointIndex = elementIndex * DiscretizationT::kNumQuads + q;
-        Real3 position = element.mapEvaluated[q];
-        for (int k = 0; k < kNumEleNodes; ++k) {
-          real const basisVal = DiscretizationT::ElementT::kBasisEvaluated[q][k];
-          position += basisVal * nodeDisplacements[k];
-        }
-        outHashTable.AddPoint(colliderPointIndex, position);
+        outHashTable.AddPoint(
+            colliderPointIndex,
+            ToReal3(
+                details::InterpolateColliderPointPosition<DiscretizationT>(
+                    element, q, nodeDisplacements)));
       }
     }
   });
@@ -710,9 +701,9 @@ void ComputePointCloudContactDetectionFields(
               Load<kSpaceDim3, Vec4r>(&(collidingPointPositions[collidingPointIndex][0]));
 
           // Interpolate collider point position from element nodes.
-          Real3 const colliderPointPos = details::InterpolateColliderPointPosition<DiscretizationT>(
-              element, elementIndex, localQuadIndex, colliderDisplacements, dofsPerNode);
-          Vec4r const colliderPointPosition = Load<kSpaceDim3, Vec4r>(&colliderPointPos[0]);
+          Vec4r const colliderPointPosition =
+              details::InterpolateColliderPointPosition<DiscretizationT>(
+                  element, elementIndex, localQuadIndex, colliderDisplacements, dofsPerNode);
 
           // Transform the colliding point to the collider's local frame.
           Vec4r const collidingPositionInCollider =

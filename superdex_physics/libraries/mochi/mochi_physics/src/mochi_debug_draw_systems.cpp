@@ -1370,9 +1370,12 @@ static void RegisterDebugDrawSystem_PointCloudCollider(DebugDrawInternal& debugD
           int const numElements = isize(discretization.femElements);
           for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
             auto const& element = discretization.femElements[elementIndex];
+            auto const nodeDisplacements = details::LoadColliderNodeDisplacements<DiscretizationT>(
+                element, elementIndex, disp, dofsPerNode);
             for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
-              Real3 const pos = details::InterpolateColliderPointPosition<DiscretizationT>(
-                  element, elementIndex, q, disp, dofsPerNode);
+              Real3 const pos = ToReal3(
+                  details::InterpolateColliderPointPosition<DiscretizationT>(
+                      element, q, nodeDisplacements));
               out.AddSphere({pos, radius, color});
             }
           }

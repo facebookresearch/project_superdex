@@ -119,25 +119,50 @@ struct CColliderPointCloudDiscretization {
 };
 
 namespace details {
-// Interpolates the current position of a collider point from the element's reference-configuration
-// map and the nodal displacements.
+// Loads the displacements of a collider element's nodes.
 template <typename DiscretizationT, typename ElementT>
-MOCHI_FORCE_INLINE Real3 InterpolateColliderPointPosition(
+[[nodiscard]] MOCHI_FORCE_INLINE NdArray<Vec4r, DiscretizationT::kNumEleNodes>
+LoadColliderNodeDisplacements(
+    ElementT const& element,
+    int elementIndex,
+    ColumnVectorView<real const> displacements,
+    int dofsPerNode) {
+  NdArray<Vec4r, DiscretizationT::kNumEleNodes> nodeDisplacements MOCHI_NO_INIT;
+  for (int k = 0; k < DiscretizationT::kNumEleNodes; ++k) {
+    int const dofOffset = element.connectivity[elementIndex][k] * dofsPerNode;
+    nodeDisplacements[k] = Load<kSpaceDim3, Vec4r>(&displacements[dofOffset]);
+  }
+  return nodeDisplacements;
+}
+
+// Interpolates the current position of a collider point from the element's reference-configuration
+// map and its nodes' displacements.
+template <typename DiscretizationT, typename ElementT>
+[[nodiscard]] MOCHI_FORCE_INLINE Vec4r InterpolateColliderPointPosition(
+    ElementT const& element,
+    int localQuadIndex,
+    NdArray<Vec4r, DiscretizationT::kNumEleNodes> const& nodeDisplacements) {
+  Vec4r position = ToSimd(element.mapEvaluated[localQuadIndex]);
+  for (int k = 0; k < DiscretizationT::kNumEleNodes; ++k) {
+    real const basisVal = DiscretizationT::ElementT::kBasisEvaluated[localQuadIndex][k];
+    position += basisVal * nodeDisplacements[k];
+  }
+  return position;
+}
+
+// Interpolates the current position of a collider point, loading its element's node displacements.
+template <typename DiscretizationT, typename ElementT>
+[[nodiscard]] MOCHI_FORCE_INLINE Vec4r InterpolateColliderPointPosition(
     ElementT const& element,
     int elementIndex,
     int localQuadIndex,
     ColumnVectorView<real const> displacements,
     int dofsPerNode) {
-  int constexpr kNumEleNodes = DiscretizationT::kNumEleNodes;
-  Real3 position = element.mapEvaluated[localQuadIndex];
-  for (int k = 0; k < kNumEleNodes; ++k) {
-    int const globalNodeIndex = element.connectivity[elementIndex][k];
-    int const dofOffset = globalNodeIndex * dofsPerNode;
-    real const basisVal = DiscretizationT::ElementT::kBasisEvaluated[localQuadIndex][k];
-    position += basisVal *
-        Real3{displacements[dofOffset], displacements[dofOffset + 1], displacements[dofOffset + 2]};
-  }
-  return position;
+  return InterpolateColliderPointPosition<DiscretizationT>(
+      element,
+      localQuadIndex,
+      LoadColliderNodeDisplacements<DiscretizationT>(
+          element, elementIndex, displacements, dofsPerNode));
 }
 } // namespace details
 

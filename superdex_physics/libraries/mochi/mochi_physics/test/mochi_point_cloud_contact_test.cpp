@@ -113,9 +113,9 @@ DynamicArray<Real3> InterpolateQuadPointPositions(
     using DiscretizationT = std::decay_t<decltype(typedDisc)>;
     for (int elementIndex = 0; elementIndex < isize(typedDisc.femElements); ++elementIndex) {
       for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
-        positions.push_back(
+        positions.push_back(ToReal3(
             details::InterpolateColliderPointPosition<DiscretizationT>(
-                typedDisc.femElements[elementIndex], elementIndex, q, displacements, kSpaceDim3));
+                typedDisc.femElements[elementIndex], elementIndex, q, displacements, kSpaceDim3)));
       }
     }
   });
@@ -272,11 +272,39 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   EXPECT_EQ(numColliderPoints, hashTable.GetCapacity());
   EXPECT_EQ(0, hashTable.GetNumPoints());
 
+  // A displacement affine in the reference position, which linear elements interpolate exactly,
+  // moves each collider point x to x + u(x).
+  auto const affineDisplacement = [](Real3 const& x) {
+    return Real3{
+        0.01_r + 0.1_r * x[0] - 0.2_r * x[1] + 0.3_r * x[2],
+        -0.02_r + 0.2_r * x[0] + 0.1_r * x[1] - 0.1_r * x[2],
+        0.03_r - 0.3_r * x[0] + 0.2_r * x[1] + 0.1_r * x[2]};
+  };
+
+  ColumnVector<real> affineDisplacements(kSpaceDim3 * isize(_coordinates));
+  for (int node = 0; node < isize(_coordinates); ++node) {
+    Real3 const displacement = affineDisplacement(_coordinates[node]);
+    for (int d = 0; d < kSpaceDim3; ++d) {
+      affineDisplacements[kSpaceDim3 * node + d] = displacement[d];
+    }
+  }
+
+  CFinalDisplacementRef<TimeStep::Current> const affineRef(AsConstView(affineDisplacements));
+  UpdateSpatialHashTable(
+      ecs::Included<TagUsePointCloudContact>{}, colliderDisc, affineRef, hashTable);
+  ASSERT_EQ(numColliderPoints, hashTable.GetNumPoints());
+  colliderDisc.VisitCollider([&](auto const& disc) {
+    using DiscretizationT = std::decay_t<decltype(disc)>;
+    for (int point = 0; point < numColliderPoints; ++point) {
+      Real3 const& x = disc.femElements[point / DiscretizationT::kNumQuads]
+                           .mapEvaluated[point % DiscretizationT::kNumQuads];
+      EXPECT_NEAR_EQ(x + affineDisplacement(x), hashTable.GetPointPositions()[point]);
+    }
+  });
+
+  // Repopulating the table at zero displacement puts the points back at their reference positions.
   CDisplacementSlice<real, TimeStep::Current> dispSlice(isize(_coordinates) * kSpaceDim3);
   CFinalDisplacementRef<TimeStep::Current> dispRef(dispSlice.value);
-  UpdateSpatialHashTable(
-      ecs::Included<TagUsePointCloudContact>{}, colliderDisc, dispRef, hashTable);
-  EXPECT_EQ(numColliderPoints, hashTable.GetNumPoints());
   UpdateSpatialHashTable(
       ecs::Included<TagUsePointCloudContact>{}, colliderDisc, dispRef, hashTable);
   EXPECT_EQ(numColliderPoints, hashTable.GetNumPoints());
@@ -437,12 +465,13 @@ static void ExpectContactIndicesMatchPerPointQueries(
     for (int colliderPoint = 0; colliderPoint < hashTable.GetNumPoints(); ++colliderPoint) {
       int const elementIndex = colliderPoint / DiscretizationT::kNumQuads;
       EXPECT_NEAR_EQ(
-          details::InterpolateColliderPointPosition<DiscretizationT>(
-              disc.femElements[elementIndex],
-              elementIndex,
-              colliderPoint % DiscretizationT::kNumQuads,
-              AsConstView(displacements),
-              kSpaceDim3),
+          ToReal3(
+              details::InterpolateColliderPointPosition<DiscretizationT>(
+                  disc.femElements[elementIndex],
+                  elementIndex,
+                  colliderPoint % DiscretizationT::kNumQuads,
+                  AsConstView(displacements),
+                  kSpaceDim3)),
           hashTable.GetPointPositions()[colliderPoint]);
     }
   });
