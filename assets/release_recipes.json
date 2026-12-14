@@ -160,7 +160,10 @@
           "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab"
         ],
         "eval": {
-          "variant": null
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0
         },
         "bar": {
           "text": "mean goals per episode >= 25.26 - 2*sqrt(0.16^2 + SE^2)",
@@ -200,7 +203,10 @@
           "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab"
         ],
         "eval": {
-          "variant": null
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0
         },
         "bar": {
           "text": "mean goals per episode >= 24.65 - 2*sqrt(0.19^2 + SE^2)",
@@ -240,7 +246,15 @@
           "tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab"
         ],
         "eval": {
-          "variant": null
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env_unset": [
+            "MOCHI_PRECISION",
+            "SUPERDEX_PRECISION"
+          ]
         },
         "bar": {
           "text": "mean goals per episode >= 27.965 - 2*sqrt(0.183^2 + SE^2)",
