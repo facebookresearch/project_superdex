@@ -28,6 +28,7 @@
 #include <superdex_replay/scene_table.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -92,9 +93,45 @@ struct LabSession {
   }
 };
 
-// Draws the lab's goal as superdex_record_episodes' GoalGhost records it for replays: a see-through
-// copy of the goal's object (DefaultGoalPoses), placed so that the object's pose is on the goal,
-// for an object that is a rigid body.
+// The goal's lift for one episode (GoalLift).
+struct GoalLift {
+  int64_t episode = -1;
+  mochi::Real3 offset{0_r, 0_r, 0_r};
+};
+
+// The offset superdex_record_episodes' GoalGhost draws a goal at for an episode, from its first
+// pose, @p worldFromGhost, there: kGhostLift object sizes against gravity when the ghost starts
+// within kGhostOverlap sizes of its object @p actor (a goal on the object itself, such as an
+// in-hand reorientation's target orientation, which would hide inside it), else none.
+mochi::Real3 GoalLiftOffset(
+    mochi::Actor const& actor,
+    mochi::TransformRT const& worldFromGhost,
+    mochi::Real3 const& gravity) {
+  constexpr mochi::real kGhostOverlap = 1;
+  constexpr mochi::real kGhostLift = 2.5_r;
+  mochi::Error error;
+  mochi::Aabb const box = actor.GetAabbLocal(error);
+  mochi::Real3 const extent = box.GetMax() - box.GetMin();
+  mochi::real const size = std::max({extent[0], extent[1], extent[2]});
+  mochi::Real3 const apart =
+      worldFromGhost.GetTranslation() - actor.GetRootTransform().GetTranslation();
+  if (!error.IsOK() || !(size > 0_r) ||
+      std::sqrt(mochi::Dot(apart, apart)) >= kGhostOverlap * size) {
+    return mochi::Real3{0_r, 0_r, 0_r};
+  }
+  int axis = 2;
+  for (int i = 0; i < 3; ++i) {
+    axis = std::abs(gravity[i]) > std::abs(gravity[axis]) ? i : axis;
+  }
+  mochi::Real3 up{0_r, 0_r, 0_r};
+  up[axis] = gravity[axis] > 0_r ? -1_r : 1_r;
+  return kGhostLift * size * up;
+}
+
+// Draws the lab's goal as superdex_record_episodes' GoalGhost records it for replays: a copy of the
+// goal's object (DefaultGoalPoses), placed so that the object's pose is on the goal, lifted beside
+// the object for an episode that starts with the goal on it (GoalLiftOffset, decided again when the
+// lab starts the next episode), for an object that is a rigid body.
 void SetGoal(
     std::shared_ptr<LabSession> const& session,
     std::vector<lab::CommandSpec> const& commands,
@@ -116,7 +153,8 @@ void SetGoal(
     return;
   }
   scene.SetGoal(
-      [session, goal, object, handle = actor->first](mochi::TransformRT& outPose) {
+      [session, goal, object, handle = actor->first, lift = std::make_shared<GoalLift>()](
+          mochi::TransformRT& outPose) {
         lab::TaskEnv& env = *session->env;
         mochi::Actor const* objectActor = env.PhysicsScene().GetActor(handle);
         if (objectActor == nullptr) {
@@ -124,10 +162,20 @@ void SetGoal(
         }
         mochi::Error error;
         mochi::TransformRT const worldFromBase = env.WorldFromBase();
-        outPose = worldFromBase * env.PoseFromBase(goal, error) *
+        mochi::TransformRT const worldFromGhost = worldFromBase * env.PoseFromBase(goal, error) *
             mochi::Invert(worldFromBase * env.PoseFromBase(object, error)) *
             objectActor->GetRootTransform();
-        return error.IsOK();
+        if (!error.IsOK()) {
+          return false;
+        }
+        if (lift->episode != session->episode) {
+          lift->episode = session->episode;
+          lift->offset =
+              GoalLiftOffset(*objectActor, worldFromGhost, env.PhysicsScene().GetGravity());
+        }
+        outPose = mochi::TransformRT(
+            worldFromGhost.GetRotation(), worldFromGhost.GetTranslation() + lift->offset);
+        return true;
       },
       static_cast<int>(body - bodies.begin()));
 }

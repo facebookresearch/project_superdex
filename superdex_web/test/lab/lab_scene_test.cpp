@@ -23,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -120,6 +121,38 @@ TEST(LabScene, DrawsTheLabsGoal) {
   EXPECT_GT(
       mochi::Norm(pose.GetTranslation() - lift->GetBodyPose(lift->GetGoalBody()).GetTranslation()),
       0.05_r);
+}
+
+// An in-hand reorientation's goal is a target orientation at the cube itself, where its copy would
+// hide inside the cube: as replays draw it, the copy is lifted 2.5 cube sizes against gravity (this
+// lab's is along -Y, so up is +Y), and framed with the bodies.
+TEST(LabScene, DrawsAGoalOnItsObjectBesideIt) {
+  std::string error;
+  // Lab warns once about the hand's controller as it builds it.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  std::unique_ptr<TunerScene> scene = LoadLabScene(
+      mochi::test::GetAssetPath("tasks/wuji_reorient/wuji_reorient_skinned.superdex_lab"),
+      "",
+      "play",
+      error);
+  ASSERT_NE(scene, nullptr) << error;
+  int const cube = scene->GetGoalBody();
+  ASSERT_GE(cube, 0);
+  mochi::TransformRT goal;
+  ASSERT_TRUE(scene->GetGoal(goal));
+  mochi::Aabb const box = scene->GetBodyBoundsLocal(cube);
+  mochi::Real3 const extent = box.GetMax() - box.GetMin();
+  mochi::real const size = std::max({extent[0], extent[1], extent[2]});
+  ASSERT_GT(size, 0_r);
+  mochi::Real3 const apart = goal.GetTranslation() - scene->GetBodyPose(cube).GetTranslation();
+  EXPECT_NEAR(apart[0], 0_r, 1e-4_r);
+  EXPECT_NEAR(apart[1], 2.5_r * size, 1e-4_r);
+  EXPECT_NEAR(apart[2], 0_r, 1e-4_r);
+  mochi::Aabb const bounds = scene->GetBounds();
+  for (int axis = 0; axis < 3; ++axis) {
+    EXPECT_LE(bounds.GetMin()[axis], goal.GetTranslation()[axis]);
+    EXPECT_GE(bounds.GetMax()[axis], goal.GetTranslation()[axis]);
+  }
 }
 
 // The robot's root, not a task object's, such as the speed cube labs' articulated cube, which comes

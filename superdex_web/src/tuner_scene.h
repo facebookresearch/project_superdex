@@ -277,8 +277,8 @@ class TunerScene {
       int body,
       std::vector<mochi::real>& outPositions,
       std::vector<int>& outTriangles) const;
-  /* @brief World bounds of the bodies, static ones included but not hidden ones, and of the
-   * deformable actors. */
+  /* @brief World bounds of the bodies, static ones included but not hidden ones, of the goal's copy
+   * (see @ref SetGoal), and of the deformable actors. */
   [[nodiscard]] mochi::Aabb GetBounds() const;
   /* @brief The rotation that turns the scene's world Z up, as the viewer draws: a quarter turn
    * about X when its gravity points down its Y axis, as in SuperDex Lab's hand tasks, else none. */
@@ -302,8 +302,8 @@ class TunerScene {
    * changes what is drawn without a step, such as a drag (see @ref SetFrameSink). */
   void RecordFrame();
 
-  /* @brief A goal to draw as a see-through copy of body @p body, such as a lab's: @p pose gives the
-   * copy's world pose, or false when there is none. */
+  /* @brief A goal to draw as a copy of body @p body, such as a lab's: @p pose gives the copy's
+   * world pose, or false when there is none. */
   void SetGoal(std::function<bool(mochi::TransformRT&)> pose, int body);
   /* @brief The goal copy's pose (see @ref SetGoal), or false when there is none. */
   [[nodiscard]] bool GetGoal(mochi::TransformRT& outPose) const;

@@ -60,9 +60,11 @@ constexpr filament::math::float4 kTrackedHandColor{0.2f, 0.8f, 1.0f, 1.0f};
 // See-through render models over the collision meshes.
 constexpr filament::math::float3 kGhostColor{0.85f, 0.87f, 0.9f};
 constexpr float kGhostAlpha = 0.25f;
-// A goal, see-through, as replays draw overlays (replay_scene.cpp's kGhostColor).
-constexpr filament::math::float3 kGoalColor{0.55f, 0.85f, 0.6f};
-constexpr float kGoalAlpha = 0.35f;
+// The least width the start camera shows at what it frames, on a 16:9 canvas with the margin
+// superdex_replay_export's shots keep, as those shots do (ShotSpec::minWidth) [m].
+constexpr double kStartMinWidth = 1.0;
+constexpr double kStartMargin = 1.15;
+constexpr double kStartAspect = 16.0 / 9.0;
 // A ray picks a soft or rod actor when it passes this close to a node of its drawn surface.
 constexpr mochi::real kDeformablePickRadius = 0.01_r; // [m]
 
@@ -172,14 +174,17 @@ class TunerView final : public ViewerScene {
     if (_options.camera.has_value()) {
       return *_options.camera;
     }
-    // Frame the bodies' bounds.
+    // Frame the bodies' bounds (the goal's copy too), at least kStartMinWidth wide.
     OrbitCamera camera;
     camera.yaw = 0.45;
     camera.pitch = 0.3;
     camera.target = _viewFromScene.TransformPoint(_description.bounds.GetCenter());
     double const radius = 0.5 * mochi::Norm(_description.bounds.GetSize());
-    camera.distance =
-        std::max(0.2, 1.4 * radius / std::sin(0.5 * kFieldOfViewDegrees * M_PI / 180.0));
+    double const tanHalfFov = std::tan(0.5 * kFieldOfViewDegrees * M_PI / 180.0);
+    camera.distance = std::max(
+        {0.2,
+         1.4 * radius / std::sin(0.5 * kFieldOfViewDegrees * M_PI / 180.0),
+         0.5 * kStartMinWidth / (tanHalfFov / kStartMargin * kStartAspect)});
     return camera;
   }
 
@@ -506,7 +511,8 @@ class TunerView final : public ViewerScene {
     return best;
   }
 
-  // The goal's see-through copy of its body (see TunerScene::SetGoal): its render model, else its
+  // The goal's copy of its body (see TunerScene::SetGoal), in the body's own colors as replays draw
+  // the lab's goal ghosts, so that the target orientation shows: its render model, else its
   // collision surface.
   void SetUpGoal(RenderContext const& render) {
     int const body = _description.goalBody;
@@ -514,26 +520,16 @@ class TunerView final : public ViewerScene {
       return;
     }
     TunerBody const& goalBody = _description.bodies[body];
-    auto material = render.resources->CreateLitSeeThroughMaterial(kGoalColor, kGoalAlpha);
     if (!goalBody.renderModelFile.empty()) {
       _goal = AddRenderModel(render, goalBody.renderModelFile);
       _goalFromModel = goalBody.actorFromRenderModel;
       _goalScale = goalBody.renderModelScale;
-      if (_goal != nullptr) {
-        _goal->SetMaterial(std::move(material));
-      }
     } else {
       TunerMesh const& mesh = _description.collisionMeshes[body];
       ToRenderVertices(
           render, mesh.positions, {}, mesh.triangles, _vertexPositions, _vertexNormals);
       _goal = mesh.triangles.empty() ? nullptr
-                                     : render.scene->AddSceneObjectToScene(
-                                           mochi_renderer::Mesh::CreateMesh(
-                                               render.resources->GetEngine(),
-                                               mochi::MakeConstSpan(_vertexPositions),
-                                               mochi::MakeConstSpan(_vertexNormals),
-                                               mochi::MakeConstSpan(mesh.triangles),
-                                               std::move(material)));
+                                     : AddCollisionMesh(render, mesh.triangles, goalBody.name);
     }
     if (_goal != nullptr) {
       _goal->SetShadows(false, false);

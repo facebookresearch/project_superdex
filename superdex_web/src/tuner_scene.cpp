@@ -998,6 +998,21 @@ mochi::Aabb TunerScene::GetBounds() const {
       hi[axis] = std::max(hi[axis], bodyHi[axis]);
     }
   }
+  // The goal's copy, as replays frame the lab's goal ghosts, so that the goal shows.
+  if (mochi::TransformRT worldFromGoal; _goalBody >= 0 && GetGoal(worldFromGoal)) {
+    mochi::Aabb const local = GetBodyBoundsLocal(_goalBody);
+    for (int corner = 0; corner < 8; ++corner) {
+      Real3 const point = worldFromGoal.TransformPoint(
+          Real3{
+              (corner & 1) != 0 ? local.GetMax()[0] : local.GetMin()[0],
+              (corner & 2) != 0 ? local.GetMax()[1] : local.GetMin()[1],
+              (corner & 4) != 0 ? local.GetMax()[2] : local.GetMin()[2]});
+      for (int axis = 0; axis < 3; ++axis) {
+        lo[axis] = std::min(lo[axis], point[axis]);
+        hi[axis] = std::max(hi[axis], point[axis]);
+      }
+    }
+  }
   for (int i = 0; i < static_cast<int>(_deformables.size()); ++i) {
     mochi::Aabb const bounds = GetDeformableBounds(i);
     for (int axis = 0; axis < 3; ++axis) {

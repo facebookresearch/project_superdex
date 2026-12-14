@@ -63,8 +63,9 @@ A lab plays a SuperDex Lab file live, its trained policy deciding in the page:
 `<superdex-scene src="tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab">`
 once the bundle has it (`pack_embeds.py ... --lab g1.json`, see below) and its runtime is the Buck
 viewer, which has SuperDex Lab. Episodes follow one another, the lab's goal shows as replays show
-it, a walking robot keeps the camera, and visitors can drag its objects and robots. Its controls are
-those of a tuner file without a script, at the lab's own physics rate.
+it (in its object's colors, lifted beside the object for an episode that starts with it there), a
+walking robot keeps the camera, and visitors can drag its objects and robots. Its controls are those
+of a tuner file without a script, at the lab's own physics rate.
 
 ## Three ways to use a scene
 
@@ -87,7 +88,7 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 | `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |
 | `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
 | `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead; `both` draws both, the render models see-through |
-| `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies (a replay starts on its first shot) |
+| `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies and a lab's goal, at least 1 m wide as replays' shots are (a replay starts on its first shot) |
 | `scene` | a lab's render-only room (`../replay/README.md`, "Scenes"): `auto` (the default, also its spec's `"scene"`) draws the room replays of the lab are drawn in, with Studio's room lighting, when the page carries it; `none` draws no room, a barebones render; a scene's name draws that scene if the table stages the lab in it. Nothing simulated changes |
 | `autoplay` | start when visible, without a click |
 | `paused` | load with the physics paused (the page steps it); such a scene simulates where it is drawn, so that `step(n)` steps it at once |
