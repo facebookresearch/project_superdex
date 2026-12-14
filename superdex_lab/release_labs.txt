@@ -7,8 +7,9 @@
 # A learn file named `<name>.dagger_ppo.superdex_learn` trains with `superdex-train dagger_ppo`:
 # DAgger from the scripted teacher its section `dagger` names, then PPO. The teacher's experts are
 # policies trained from this file's own labs, placed beside the teacher under the names it gives;
-# the release ships none. The 2x2 speed-cube student distills from the seven cube2x2 skill labs
-# listed below it.
+# the release ships none. The trainer finds the teacher and its experts from the working directory
+# up, so run it from their directory with absolute lab and learn paths. The 2x2 speed-cube student
+# distills from the seven cube2x2 skill labs listed below it.
 #
 # What checks each lab:
 #   - superdex_lab_test (ReleaseLabsTest) loads it and steps it with the standard kinds.
