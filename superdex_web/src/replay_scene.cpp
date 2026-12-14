@@ -57,6 +57,10 @@ constexpr filament::math::float4 kPedestalColor{0.25f, 0.26f, 0.28f, 1.0f};
 constexpr float kGridSpacing = 0.1f; // [m]
 constexpr filament::math::float4 kGridColor{0.3f, 0.3f, 0.3f, 0.25f};
 constexpr filament::math::float4 kGridMetreColor{0.3f, 0.3f, 0.3f, 0.5f};
+// The layer of the lab's goal ghosts (superdex_record_episodes' GoalGhost), drawn in their object's
+// own colors so that the target orientation shows; other overlays are see-through.
+constexpr std::string_view kGoalLayer = "lab/goals";
+
 // An overlay's see-through color.
 constexpr filament::math::float3 kGhostColor{0.55f, 0.85f, 0.6f};
 constexpr float kGhostAlpha = 0.35f;
@@ -172,9 +176,16 @@ bool ReplayScene::SetUpRendering(RenderContext const& render) {
     BodyObject& object = _objects[i];
     if (visual.tier == Tier::Model || visual.tier == Tier::Skin) {
       std::string const path = InBundle(visual.asset);
-      object.model = body.layer.empty()
-          ? AddRenderModel(render, path)
-          : AddSeeThroughModel(render, path, kGhostColor, kGhostAlpha);
+      if (body.layer.empty()) {
+        object.model = AddRenderModel(render, path);
+      } else if (body.layer.starts_with(kGoalLayer)) {
+        object.model = AddRenderModel(render, path);
+        if (object.model != nullptr) {
+          object.model->SetShadows(false, false);
+        }
+      } else {
+        object.model = AddSeeThroughModel(render, path, kGhostColor, kGhostAlpha);
+      }
       ok = ok && object.model != nullptr;
     } else if (visual.tier == Tier::Mesh) {
       object.collision = AddCollisionMesh(render, InBundle(body.collision), body);

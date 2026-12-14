@@ -35,7 +35,8 @@ namespace superdex::web {
  * recorded poses, blended between samples, lit and gridded like Studio's viewport. Show "render"
  * draws render models and skins, else collision meshes; "collision" draws collision meshes as
  * Studio does (collision_style.h), a glove posed by its links; "both" draws the render models
- * see-through over them. Overlays (bodies with a layer) are see-through. */
+ * see-through over them. Overlays (bodies with a layer) are see-through, but the lab's goal ghosts
+ * (lab/goals) draw in their object's own colors. */
 class ReplayScene final : public ReplayPlayer {
  public:
   /* @brief The bundle whose manifest is at @p manifestPath, or null with @p outError set; @p scene
