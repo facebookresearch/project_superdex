@@ -23,6 +23,11 @@
 // Internal to the simple_reflection library. Not installed with the public headers.
 namespace SReflect::detail {
 
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(gnu::format)
+[[gnu::format(printf, 1, 2)]]
+#endif
+#endif
 std::string Format(char const* format, ...);
 
 // Keep scopes after template arguments, such as vector<int>::iterator.
