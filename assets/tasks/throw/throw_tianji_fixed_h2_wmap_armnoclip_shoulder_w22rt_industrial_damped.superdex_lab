@@ -2,9 +2,9 @@
   "base": "throw_post_audit.base.superdex_lab",
   "metadata": {
     "name": "Throw, Tianji M6 + Wuji (fixed-H2 + W map; beyond upstream) (arm action unclipped, station shoulder mount), Wuji Hand 2.2 skinned, rigid tips (industrial), cube contacts damped",
-    "description": "throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab with the cube's contacts with the bucket and the floor damped: contactPairs sets Mochi's normalViscousDampingCoefficient to 2.5 s/m on pair/spawn/cube|spawn/bucket and pair/spawn/cube|scene/ground (that lab leaves them at 0, undamped). Everything else is that lab's."
+    "description": "throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab with the cube's contacts with the bucket and the floor damped: contactPairs sets Mochi's normalViscousDampingCoefficient to 2.5 s/m on pair/spawn/cube|spawn/bucket and pair/spawn/cube|scene/ground (that lab leaves them at 0, undamped). Its scene is throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial_canstand.superdex_scene, whose can stands on a render-only stand. Everything else is that lab's."
   },
-  "scene": "./throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial.superdex_scene",
+  "scene": "./throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial_canstand.superdex_scene",
   "task": "throw_wuji.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",

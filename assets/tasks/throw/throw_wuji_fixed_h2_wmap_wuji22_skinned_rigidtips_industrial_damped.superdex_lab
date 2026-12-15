@@ -2,9 +2,9 @@
   "base": "throw_post_audit.base.superdex_lab",
   "metadata": {
     "name": "Throw, floating Wuji (fixed-H2 + W map; beyond upstream), Wuji Hand 2.2 SKINNED (Hand 2 beta1 layout), rigid tips (industrial), cube contacts damped",
-    "description": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab with the cube's contacts with the bucket and the floor damped: contactPairs sets Mochi's normalViscousDampingCoefficient to 2.5 s/m on pair/spawn/cube|spawn/bucket and pair/spawn/cube|scene/ground (that lab leaves them at 0, undamped). Everything else is that lab's."
+    "description": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab with the cube's contacts with the bucket and the floor damped: contactPairs sets Mochi's normalViscousDampingCoefficient to 2.5 s/m on pair/spawn/cube|spawn/bucket and pair/spawn/cube|scene/ground (that lab leaves them at 0, undamped). Its scene is throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_canstand.superdex_scene, whose can stands on a render-only stand. Everything else is that lab's."
   },
-  "scene": "./throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_scene",
+  "scene": "./throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_canstand.superdex_scene",
   "task": "throw_wuji.superdex_task",
   "slots": {
     "hand": {
