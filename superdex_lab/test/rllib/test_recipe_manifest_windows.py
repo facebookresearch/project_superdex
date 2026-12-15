@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -39,6 +40,7 @@ def _write_manifest(
     return manifest_path
 
 
+@unittest.skipUnless(sys.platform == "win32", "Requires Windows directory junctions")
 class RecipeManifestWindowsTest(unittest.TestCase):
     def test_manifest_rejects_directory_junction_escape(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
