@@ -128,15 +128,14 @@ static bool ResolveIblPath(std::string const& relativePath, std::filesystem::pat
     return false;
   }
 
+  // Lexical, not canonical: a build may install the IBL folder's files as links into the source
+  // tree, and resolving them would put an IBL "outside" the folder it is in.
   std::error_code error;
-  fs::path const root = fs::weakly_canonical(GetIblRootDir(), error);
+  fs::path const root = fs::absolute(GetIblRootDir(), error).lexically_normal();
   if (error) {
     return false;
   }
-  resolvedPath = fs::weakly_canonical(root / path, error);
-  if (error) {
-    return false;
-  }
+  resolvedPath = (root / path).lexically_normal();
   auto rootPart = root.begin();
   auto resolvedPart = resolvedPath.begin();
   for (; rootPart != root.end() && resolvedPart != resolvedPath.end(); ++rootPart, ++resolvedPart) {
@@ -424,7 +423,8 @@ void SuperDexStudio::OnInitialize() {
   // console for `AttachParentConsole` to attach to, so anything written to stdout or stderr is
   // discarded. Absence of the helper is a supported configuration -- it is GPL-licensed and ships
   // separately -- so this warns and carries on.
-  if (mochi::mesh::ResolveMeshCliPath().empty()) {
+  _meshCliAvailable = !mochi::mesh::ResolveMeshCliPath().empty();
+  if (!_meshCliAvailable) {
     MOCHI_LOG_WARNING(
         "superdex_mesh_cli helper not found, so mesh operations are unavailable. It ships "
         "separately because it is GPL-licensed: install the superdex-mesh-cli distribution, or "
@@ -793,6 +793,14 @@ std::filesystem::path SuperDexStudio::GetExecutableDir() {
 
 mochi_renderer::IBL* SuperDexStudio::GetCurrentIbl() const {
   return _currentIbl;
+}
+
+std::string const& SuperDexStudio::GetIblLoadProblem() const {
+  return _iblLoadProblem;
+}
+
+bool SuperDexStudio::IsMeshCliAvailable() const {
+  return _meshCliAvailable;
 }
 
 mochi_renderer::SceneViewSettings const& SuperDexStudio::GetViewSettings() const {
@@ -2085,15 +2093,25 @@ void SuperDexStudio::SetCurrentIbl(std::string const& relativePath, bool forceRe
   }
 
   _currentIbl = nullptr;
+  _iblLoadProblem.clear();
   if (!normalizedPath.empty()) {
     std::filesystem::path absolutePath;
+    std::error_code existsError;
     if (!ResolveIblPath(normalizedPath, absolutePath)) {
-      MOCHI_LOG_WARNING("Ignoring IBL path outside the IBL folder: %s", normalizedPath.c_str());
+      _iblLoadProblem = "The environment map '" + normalizedPath + "' is outside " +
+          GetIblRootDir().string() + ".";
+    } else if (!std::filesystem::exists(absolutePath, existsError)) {
+      _iblLoadProblem = "The environment map " + absolutePath.string() + " does not exist.";
     } else {
       _currentIbl = GetResourceManager().LoadIbl(absolutePath.string());
       if (!_currentIbl) {
-        MOCHI_LOG_WARNING("Failed to load selected IBL: %s", absolutePath.string().c_str());
+        _iblLoadProblem = "The environment map " + absolutePath.string() + " failed to load.";
       }
+    }
+    if (!_iblLoadProblem.empty()) {
+      MOCHI_LOG_ERROR(
+          "%s Without an environment map, metallic materials render black.",
+          _iblLoadProblem.c_str());
     }
   }
   _currentIblRelativePath = normalizedPath;

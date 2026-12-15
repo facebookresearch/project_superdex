@@ -79,6 +79,12 @@ class SuperDexStudio : public ImGuios::Application {
   AssetEditor* GetActiveAssetEditor() const;
   bool& GetWindowVisible(std::string const& name);
   mochi_renderer::IBL* GetCurrentIbl() const;
+  // Why the selected environment map (Settings > Graphics > IBL) did not load, or empty when it
+  // loaded or none is selected.
+  std::string const& GetIblLoadProblem() const;
+  // Whether the superdex_mesh_cli helper (remeshing, SDF baking, STEP import) was found at startup.
+  // It ships separately, so its absence is supported; editors that need it say so.
+  bool IsMeshCliAvailable() const;
   mochi_renderer::SceneViewSettings const& GetViewSettings() const;
 
   //------------------------------------------------------------------------------------------------
@@ -232,6 +238,8 @@ class SuperDexStudio : public ImGuios::Application {
   mochi_renderer::IBL* _currentIbl =
       nullptr; // owned by the ResourceManager (inside _mochiRenderer)
   std::string _currentIblRelativePath;
+  std::string _iblLoadProblem;
+  bool _meshCliAvailable = true;
   std::unique_ptr<Renderer> _renderer;
   std::unique_ptr<SuperDexStudioBotLoader> _botLoader;
   std::vector<std::unique_ptr<AssetEditor>> _assetEditors;

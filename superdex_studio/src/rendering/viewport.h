@@ -20,6 +20,7 @@
 #include "rendering/debug_text.h"
 #include "rendering/render_target.h"
 #include "rendering/stats.h"
+#include "ui/imgui_widgets.h"
 
 #include <mochi_core/utils/error.h>
 
@@ -250,6 +251,10 @@ class Viewport {
   // the error color. The on/off state and the color are persisted (ViewportStatsSettings).
   // @p provider runs each frame the overlay shows.
   void SetStatsProvider(std::function<StatsText()> provider);
+  // Adds a source of warning notices (WarningNotice pills), drawn centred under the top toolbar,
+  // one row per source that returns one this frame. @p source runs each frame. Every viewport has
+  // the environment map's source (Studio's runtime files); editors add their own.
+  void AddNoticeSource(std::function<std::optional<WarningNoticeText>()> source);
   // How far up from the bottom edge the viewport's own bottom-right overlay (the hidden-actors
   // button) reaches this frame, or 0 without one, so an editor's corner status can sit above it.
   // Valid after ShowViewportContents.
@@ -311,6 +316,8 @@ class Viewport {
   // While any actor is hidden, a button in the bottom-right corner that counts them and shows them
   // all again.
   void ShowHiddenBadge();
+  // Draws the notices of the sources AddNoticeSource added, centred under the top toolbar.
+  void ShowNotices() const;
   // Feeds the Measure tool the cursor ray for this frame (hover preview, and a pick on click), and
   // switches the tool off if the editor has withdrawn it. Called every frame the viewport is drawn.
   // @p renderHeight is the framebuffer height, needed for the bottom-origin pixel convention
@@ -387,6 +394,7 @@ class Viewport {
   std::vector<ShowCommand> _showCommands;
   // Builds the Stats overlay rows; empty when the editor offers none (see SetStatsProvider).
   std::function<StatsText()> _statsProvider;
+  std::vector<std::function<std::optional<WarningNoticeText>()>> _noticeSources;
   // Modal vertex/face measurement tool, owned per viewport so its selection and recorded
   // measurements are per-editor. Created in the constructor and never null.
   std::unique_ptr<MeasureTool> _measureTool;

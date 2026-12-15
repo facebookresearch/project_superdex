@@ -807,6 +807,20 @@ void ModelEditor::Initialize() {
   _viewport->GetMeasureTool()->SetTargetProvider(
       [this](std::vector<MeasureTarget>& out) { CollectMeasureTargets(out); });
   _viewport->SetStatsProvider([this] { return BuildStats(); });
+  // Processing (remeshing, SDF baking) and STEP tessellation run in the mesh helper.
+  _viewport->AddNoticeSource([studio = _studio]() -> std::optional<WarningNoticeText> {
+    if (studio->IsMeshCliAvailable()) {
+      return std::nullopt;
+    }
+    return WarningNoticeText{
+        .text = "Mesh helper not loaded or missing",
+        .detail =
+            "superdex_mesh_cli was not found next to Studio or at SUPERDEX_MESH_CLI_PATH, so "
+            "processing (remeshing, SDF baking) and STEP import are unavailable. It ships "
+            "separately because it is GPL-licensed: install the superdex-mesh-cli distribution, "
+            "or set SUPERDEX_MESH_CLI_PATH to the executable.",
+    };
+  });
   _viewport->GetSectionTool()->SetTargetProvider(
       [this](std::vector<SectionTarget>& out) { CollectSectionTargets(out); });
   if (_cadModelAsset) {
@@ -2333,9 +2347,11 @@ void ModelEditor::ShowMeshModifierStack() {
   // Populate Default Processing: replace the stack with a shipped preset pipeline (from
   // processing_presets/ next to the studio exe). Selecting a preset loads it (confirmed first when
   // the stack is non-empty). Saving still targets this model's own _intermediates JSON.
+  std::vector<ProcessingPreset> const presets =
+      DiscoverProcessingPresets(SuperDexStudio::GetExecutableDir());
+  ImGui::BeginDisabled(presets.empty());
   if (ImGui::BeginCombo("##populatepreset", "Select Preset", ImGuiComboFlags_HeightLarge)) {
-    for (ProcessingPreset const& preset :
-         DiscoverProcessingPresets(SuperDexStudio::GetExecutableDir())) {
+    for (ProcessingPreset const& preset : presets) {
       if (ImGui::Selectable(preset.name.c_str())) {
         PopulateFromPreset(preset.path);
       }
@@ -2345,9 +2361,18 @@ void ModelEditor::ShowMeshModifierStack() {
     }
     ImGui::EndCombo();
   }
+  ImGui::EndDisabled();
   tooltip(
       "Replace the modifier stack with a shipped preset pipeline (from the processing_presets folder "
       "next to the studio exe).");
+  if (presets.empty()) {
+    WarningNotice(
+        {.text = "Processing presets not loaded or missing",
+         .detail = "No preset pipelines were found in " +
+             (SuperDexStudio::GetExecutableDir() / "processing_presets").string() +
+             " (or MOCHI_STUDIO_PRESETS_DIR). Reinstall or rebuild Studio so that folder is "
+             "present."});
+  }
 
   ImGui::Separator();
 

@@ -89,6 +89,20 @@ inline ImVec4 const kNameConflictColor(0.5f, 0.0f, 0.0f, 1.0f);
 // Text color for an error message shown in a panel.
 inline ImVec4 const kErrorTextColor(1.0f, 0.45f, 0.35f, 1.0f);
 
+// A problem the user should notice, such as a runtime file Studio could not find: a short label
+// for the pill WarningNotice draws, and the reason and remedy for its tooltip.
+struct WarningNoticeText {
+  std::string text;
+  std::string detail;
+};
+
+// The size of the pill WarningNotice draws for @p text.
+ImVec2 CalcWarningNoticeSize(std::string_view text);
+// Draws a warning pill (a warning icon and @p notice's text in the error color, on a dark rounded
+// background) at the cursor as one item, with its detail as the hover tooltip. Works inline in a
+// panel and, after ImGui::SetCursorScreenPos, as an overlay (Viewport::AddNoticeSource uses it).
+void WarningNotice(WarningNoticeText const& notice);
+
 // Unit format enum for type-safe unit display in UI widgets.
 enum class UnitFormat {
   // Joint-dependent units (vary by joint type)

@@ -113,6 +113,33 @@ ImVec4 superdex::studio::HashStringToColor(std::string_view str) {
   return color;
 }
 
+static std::string WarningNoticeLabel(std::string_view text) {
+  return std::string(ICON_FA_EXCLAMATION_TRIANGLE " ") + std::string(text);
+}
+
+ImVec2 superdex::studio::CalcWarningNoticeSize(std::string_view text) {
+  ImVec2 const framePadding = ImGui::GetStyle().FramePadding;
+  ImVec2 const textSize = ImGui::CalcTextSize(WarningNoticeLabel(text).c_str());
+  return {textSize.x + 2.0f * framePadding.x, textSize.y + 2.0f * framePadding.y};
+}
+
+void superdex::studio::WarningNotice(WarningNoticeText const& notice) {
+  std::string const label = WarningNoticeLabel(notice.text);
+  ImVec2 const size = CalcWarningNoticeSize(notice.text);
+  ImVec2 const min = ImGui::GetCursorScreenPos();
+  ImVec2 const max = {min.x + size.x, min.y + size.y};
+  ImU32 const color = ImGui::GetColorU32(kErrorTextColor);
+  ImDrawList* const drawList = ImGui::GetWindowDrawList();
+  drawList->AddRectFilled(min, max, IM_COL32(40, 12, 8, 230), size.y * 0.5f);
+  drawList->AddRect(min, max, color, size.y * 0.5f);
+  ImVec2 const framePadding = ImGui::GetStyle().FramePadding;
+  drawList->AddText({min.x + framePadding.x, min.y + framePadding.y}, color, label.c_str());
+  ImGui::Dummy(size);
+  if (!notice.detail.empty()) {
+    ImGui::SetItemTooltip("%s", notice.detail.c_str());
+  }
+}
+
 filament::math::float3 superdex::studio::WireframeColorForSurface(
     filament::math::float3 surfaceColor) {
   float h = 0.0f, s = 0.0f, v = 0.0f;

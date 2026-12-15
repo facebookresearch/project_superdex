@@ -273,6 +273,20 @@ Viewport::Viewport(SuperDexStudio* studio, mochi_renderer::SceneViewSettings con
   _renderScene->SetIbl(_studio->GetCurrentIbl());
   _renderScene->SetSkyboxVisible(false);
   _renderScene->CreateDebugDraw();
+  // Without the environment map, metallic materials have nothing to reflect and render black.
+  AddNoticeSource([studio = _studio]() -> std::optional<WarningNoticeText> {
+    std::string const& problem = studio->GetIblLoadProblem();
+    if (problem.empty()) {
+      return std::nullopt;
+    }
+    return WarningNoticeText{
+        .text = "Environment map not loaded or missing",
+        .detail = problem +
+            "\nStudio looks for its environment maps in assets/ibl next to its executable. "
+            "Reinstall or rebuild Studio so that folder is present, or choose another map under "
+            "Settings > Graphics > IBL.",
+    };
+  });
   auto const& converter = _studio->GetEditorToRendererSpaceConverter();
   auto const from = mochi_renderer::ToFilament<double>(
       converter.TranslationToOutput(mochi::Real3{1_r, 1_r, 0.5_r}));
@@ -1311,6 +1325,7 @@ void Viewport::ShowViewportContents(bool showCameraOrientationGizmo) {
   // image and gizmos.
   ShowShowMenu();
   ShowHiddenBadge();
+  ShowNotices();
 }
 
 void Viewport::ShowStatsOverlay(
@@ -2177,6 +2192,30 @@ void Viewport::ShowHiddenBadge() {
   ImGui::PopStyleVar();
   ImGui::SetItemTooltip("Show all (Alt+H)");
   _bottomRightOverlayHeight = kButtonPadding + textSize.y + 2.0f * framePadding.y;
+}
+
+void Viewport::AddNoticeSource(std::function<std::optional<WarningNoticeText>()> source) {
+  _noticeSources.push_back(std::move(source));
+}
+
+void Viewport::ShowNotices() const {
+  ImVec2 const windowPos = ImGui::GetWindowPos();
+  ImVec2 const windowSize = ImGui::GetWindowSize();
+  ImGuiStyle const& style = ImGui::GetStyle();
+  // Under the top toolbar row (the play/step controls sit at the top centre).
+  float y = windowPos.y + kButtonPadding + ToolbarButtonSize() + 2.0f * style.ItemSpacing.y;
+  for (auto const& source : _noticeSources) {
+    std::optional<WarningNoticeText> const notice = source();
+    if (!notice) {
+      continue;
+    }
+    ImVec2 const size = CalcWarningNoticeSize(notice->text);
+    ImGui::SetCursorScreenPos({windowPos.x + 0.5f * (windowSize.x - size.x), y});
+    ImGui::PushID(&source);
+    WarningNotice(*notice);
+    ImGui::PopID();
+    y += size.y + style.ItemSpacing.y;
+  }
 }
 
 void Viewport::HandleShowCommandShortcuts() {
