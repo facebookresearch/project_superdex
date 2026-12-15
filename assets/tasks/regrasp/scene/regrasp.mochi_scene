@@ -34,6 +34,17 @@
           -0.3,
           -0.3,
           -0.02
+        ],
+        "renderModel": "./../../../prefabs/workbench/render/workbench.glb",
+        "renderModelScale": [
+          1.666667,
+          0.666667,
+          11.666667
+        ],
+        "renderModelTranslation": [
+          0.0,
+          0.0,
+          -0.4
         ]
       }
     ]
@@ -50,7 +61,7 @@
     ]
   },
   "scene": {
-    "description": "The DexPBT single-hand tabletop (mjlab_hand tasks_common/layouts.py TABLE): Z-up with MuJoCo's gravity, a ground plane at z = 0, and a static 0.6 x 0.6 x 0.04 m table centered at (0, 0, 0.40), its top at z = 0.42; each Wuji finger's link1 (layer WujiLink1) kept from touching the object (layer Object), as in the Wuji Hand 2 beta1 scenes",
+    "description": "The DexPBT single-hand tabletop (mjlab_hand tasks_common/layouts.py TABLE): Z-up with MuJoCo's gravity, a ground plane at z = 0, and a static 0.6 x 0.6 x 0.04 m table centered at (0, 0, 0.40), its top at z = 0.42; each Wuji finger's link1 (layer WujiLink1) kept from touching the object (layer Object), as in the Wuji Hand 2 beta1 scenes; the table is drawn with the workbench render (prefabs/workbench), its top on the table's top and its legs on the ground, as in dexpbt_tianji_shoulder.mochi_scene",
     "gravity": [
       0,
       0,

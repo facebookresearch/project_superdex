@@ -25,5 +25,6 @@ the 5 cm cube the tasks spawn. Both scale the unit cube mesh in `assets/prefabs/
 frame is the box's corner. The cube renders with the multi-colour cube
 (`prefabs/cube_faces.glb`, a copy of `assets/tasks/wuji_reorient/scene/render/wuji_cube_faces.glb`,
 one colour per face) moved onto the collider; render only. Each `obstacle_sphere_r*mm.superdex_prefab` is one static sphere collider centred on its
-origin (its radius in the matching `.mochi.json`), on the table's contact layer. The bots' own terms are in their
-READMEs and LICENSEs.
+origin (its radius in the matching `.mochi.json`), on the table's contact layer, drawn with
+`assets/prefabs/simple_shapes/sphere`'s render scaled to its radius. The bots' own terms are in their READMEs and
+LICENSEs.

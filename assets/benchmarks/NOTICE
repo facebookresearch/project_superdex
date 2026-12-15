@@ -14,7 +14,7 @@ reproduced in LICENSE-MIT and are published at
 https://github.com/openai/gym/tree/master?tab=License-1-ov-file
 
 MODIFICATIONS: Meta Platforms, Inc. re-authored the link geometry as simple primitives, generated
-collision and render geometry, adjusted kinematic and dynamics parameters, and assembled the
+collision geometry, adjusted kinematic and dynamics parameters, and assembled the
 bodies into scene and prefab manifests for the SuperDex Physics engine. That Meta-authored content
 is additionally licensed under the CC-BY-4.0 terms in LICENSE.
 

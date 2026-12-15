@@ -6,7 +6,7 @@ The single-hand tabletop shared by the Regrasp, Object-Reorientation and Throw p
 
 | File | What |
 |---|---|
-| `regrasp.mochi_scene` | Z-up, gravity -9.81 m/s²; a ground plane at z = 0 and a static 0.6 x 0.6 x 0.04 m table centred at (0, 0, 0.40), top at z = 0.42; Wuji finger link1 (layer `WujiLink1`) kept from touching the object (layer `Object`), as in the Wuji Hand 2 beta1 scenes |
+| `regrasp.mochi_scene` | Z-up, gravity -9.81 m/s²; a ground plane at z = 0 and a static 0.6 x 0.6 x 0.04 m table centred at (0, 0, 0.40), top at z = 0.42 (drawn with `assets/prefabs/workbench`, its top on the table's top and its legs on the ground); Wuji finger link1 (layer `WujiLink1`) kept from touching the object (layer `Object`), as in the Wuji Hand 2 beta1 scenes |
 | `cube_50mm.superdex_prefab` | The object: a 5 cm cube, density 400 kg/m³ (50 g, DexPBT's), on a `Box` collider |
 
 The table and the cube use the Wuji Hand 2 beta1 hand's contact settings (Coulomb friction 0.7, penalty stiffness 4e9, 1 mm

@@ -30,7 +30,9 @@ environment's behavior, not to a transcribed model file.
 One or more of the following modifications were made to adapt the reference models:
 
 - Re-authored the link geometry as simple primitives in the SuperDex Physics format.
-- Generated collision and render geometry for compatibility with SuperDex Physics.
+- Generated collision geometry for compatibility with SuperDex Physics. The bodies have no render
+  models: they are physics and reinforcement-learning benchmarks, and viewers draw their collision
+  geometry.
 - Adjusted kinematic parameters (relative joint/link transforms, axes, and limits) for SuperDex
   Physics conventions.
 - Adjusted dynamics parameters (mass, inertia, friction, damping, joint stiffness) for stable
@@ -50,9 +52,9 @@ License, Copyright (c) 2016 OpenAI
 in [LICENSE-MIT](./LICENSE-MIT)). The MIT copyright notice and permission notice must be
 retained when you redistribute these files.
 
-The Meta-authored content layered on top - the primitive geometry, the collision and render
-meshes, the tuned dynamics parameters, and the scene, prefab, and controller manifests - is
-additionally licensed under CC-BY-4.0 ([LICENSE](./LICENSE)).
+The Meta-authored content layered on top - the primitive geometry, the collision meshes, the
+tuned dynamics parameters, and the scene, prefab, and controller manifests - is additionally
+licensed under CC-BY-4.0 ([LICENSE](./LICENSE)).
 
 **`cart_pole/`** - original work of Meta Platforms, Inc. and affiliates, licensed under
 CC-BY-4.0 ([LICENSE](./LICENSE)) only. No upstream asset is incorporated.

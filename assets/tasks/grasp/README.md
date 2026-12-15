@@ -18,7 +18,7 @@ config), from mjlab_hand's `Grasp-Wuji` (`config/wuji/rl_cfg.py`).
 | `grasp.base.superdex_lab` | The shared task with no hand in it: rates, actions, observations, the `goal` and `progress` commands, rewards, terminations, metrics, the object's spawn pose class and the `play` variant |
 | `grasp.superdex_task` | The cylinder on the table's centre, 200 Hz physics, 10 s |
 | `grasp_wuji_fixed_h2_wmap_wuji22.superdex_scene`, `grasp_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene` | The floating hand, its two joint PD controllers and the start pose; one spawnable cylinder |
-| `scene/grasp_fixed.mochi_scene` | Z-up, gravity -9.81 m/s², the table as a scene actor, and the filter that keeps each finger's proximal link (layer `WujiLink1`) from touching the object (layer `Object`) |
+| `scene/grasp_fixed.mochi_scene` | Z-up, gravity -9.81 m/s², the table as a scene actor (drawn with `assets/prefabs/workbench`, its top on the table's top, as in `scene/grasp_tianji_shoulder.mochi_scene`), and the filter that keeps each finger's proximal link (layer `WujiLink1`) from touching the object (layer `Object`) |
 | `scene/cylinder.superdex_prefab` | The cylinder: 8 cm across, 8 cm tall, 50 g |
 | `grasp.ppo.superdex_learn` | PPO's settings: 24 steps per environment, actor and critic MLPs of 512, 256, 128 (ELU), 20,000 iterations |
 | `LICENSE`, `NOTICE` | Apache-2.0 for the mjlab_hand-derived files, with mjlab_hand's notice and the other origins |

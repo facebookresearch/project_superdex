@@ -16,6 +16,12 @@
           -0.084,
           -0.005
         ],
+        "renderModel": "./bucket_floor_render.glb",
+        "renderModelScale": [
+          5.952380952,
+          5.952380952,
+          100.0
+        ],
         "translation": [
           0,
           0,
@@ -49,6 +55,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           0.093395,
@@ -84,6 +96,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           0.090212,
           0.024172,
@@ -117,6 +135,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           0.080882,
@@ -152,6 +176,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           0.06604,
           0.06604,
@@ -185,6 +215,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           0.046697,
@@ -220,6 +256,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           0.024172,
           0.090212,
@@ -253,6 +295,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           0.0,
@@ -288,6 +336,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           -0.024172,
           0.090212,
@@ -321,6 +375,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           -0.046697,
@@ -356,6 +416,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           -0.06604,
           0.06604,
@@ -389,6 +455,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           -0.080882,
@@ -424,6 +496,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           -0.090212,
           0.024172,
@@ -457,6 +535,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           -0.093395,
@@ -492,6 +576,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           -0.090212,
           -0.024172,
@@ -525,6 +615,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           -0.080882,
@@ -560,6 +656,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           -0.06604,
           -0.06604,
@@ -593,6 +695,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           -0.046697,
@@ -628,6 +736,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           -0.024172,
           -0.090212,
@@ -661,6 +775,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           -0.0,
@@ -696,6 +816,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           0.024172,
           -0.090212,
@@ -729,6 +855,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           0.046697,
@@ -764,6 +896,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           0.06604,
           -0.06604,
@@ -798,6 +936,12 @@
           -0.016081,
           -0.095437
         ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
+        ],
         "translation": [
           0.080882,
           -0.046697,
@@ -831,6 +975,12 @@
           -0.007,
           -0.016081,
           -0.095437
+        ],
+        "renderModel": "./bucket_wall_render.glb",
+        "renderModelScale": [
+          71.428571429,
+          31.092593744,
+          5.239058227
         ],
         "translation": [
           0.090212,

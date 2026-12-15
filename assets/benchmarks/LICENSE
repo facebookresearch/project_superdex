@@ -2,7 +2,7 @@ SCOPE OF THIS LICENSE
 =====================
 
 The following CC-BY-4.0 terms apply to the Meta-authored content in this directory - the geometry
-construction, collision and render meshes, dynamics parameters, and the scene, prefab, and
+construction, collision meshes, dynamics parameters, and the scene, prefab, and
 controller manifests - including all of cart_pole/, which incorporates no upstream asset.
 
 ant/ and half_cheetah/ additionally incorporate upstream models licensed under the MIT License,

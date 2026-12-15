@@ -4,6 +4,12 @@
       {
         "name": "sphere",
         "shape": "./obstacle_sphere_r60mm.mochi.json",
+        "renderModel": "./../../../prefabs/simple_shapes/sphere/render/sphere.glb",
+        "renderModelScale": [
+          4.0,
+          4.0,
+          4.0
+        ],
         "colliderType": "Sphere",
         "isStatic": true,
         "layer": "Environment",

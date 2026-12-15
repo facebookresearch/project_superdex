@@ -12,7 +12,8 @@ allegro_kuka_throw.py, BSD-3-Clause). That logic is re-implemented here and in t
 copied.
 
 The cube is the regrasp task's (regrasp/scene/cube_50mm.superdex_prefab) and the table its scene's;
-scene/bucket.superdex_prefab is built from box shapes here.
+scene/bucket.superdex_prefab is built from box shapes here, and its render
+models (scene/bucket_floor_render.glb, scene/bucket_wall_render.glb) are the union of those boxes.
 
 The Wuji hand model used by the labs is from wuji-technology/wuji-description (MIT), referenced from
 the wuji_floating task (its LICENSE).
