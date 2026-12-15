@@ -101,11 +101,15 @@ void RenameTaskObjectReferences(
       renameLeaf(c);
     }
   };
-  for (auto& criterion : criteria.success.criteria) {
-    std::visit(renameReferences, criterion);
-  }
-  for (auto& criterion : criteria.failure.criteria) {
-    std::visit(renameReferences, criterion);
+  auto const renameGroup = [&](superdex::robotics::CriteriaGroup& group) {
+    for (auto& criterion : group.criteria) {
+      std::visit(renameReferences, criterion);
+    }
+  };
+  renameGroup(criteria.success);
+  renameGroup(criteria.failure);
+  for (auto& [key, group] : criteria.interimCriteria) {
+    renameGroup(group);
   }
 }
 

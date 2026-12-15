@@ -2722,9 +2722,10 @@ class bots::BotScene [no_init, no_reflection] {
   fn RestartTerminationProgress() -> void;
 
   // @brief The outcome of the criteria begun by StartTermination. Sticky: the first step on which
-  // either outcome is reached is frozen until the next start or stop.
+  // either outcome is reached is frozen, with the interim criteria's statuses, until the next start
+  // or stop.
   //
-  // @return Both outcomes.
+  // @return Both outcomes and every authored interim criteria group's status.
   fn GetTerminationOutcome() -> bots::TerminationOutcome [const];
 };
 
@@ -2864,17 +2865,30 @@ struct bots::BotTaskPrefab [no_reflection] {
 // @return Loaded @ref BotTaskPrefab, or default-constructed on failure.
 fn bots::LoadBotTaskPrefabFromFile(StringView path) -> bots::BotTaskPrefab [export, mochi_error];
 
-// @brief Both outcomes of a task.
+// @brief Whether one authored interim criteria group of a task is satisfied.
+struct bots::CriteriaGroupStatus [no_reflection] {
+  // @brief The group's key in the task's terminationCriteria.interimCriteria.
+  String name;
+  // @brief Whether the group is satisfied.
+  bool met = false;
+};
+
+// @brief Both outcomes of a task, and the state of its interim criteria.
 struct bots::TerminationOutcome [no_reflection] {
-  // @brief Whether the task file declares a success outcome at all. When false, the consumer keeps
-  // whatever predicate it already implements, and @ref success is meaningless.
+  // @brief Whether the task file declares a success outcome at all: criteria or prerequisite
+  // criteria. When false, the consumer keeps whatever predicate it already implements, and
+  // @ref success is meaningless.
   bool successAuthored = false;
-  // @brief Whether the success criteria have held for their validation time.
+  // @brief Whether the success criteria have held for their validation time, after their
+  // prerequisite criteria.
   bool success = false;
   // @brief Whether the task file declares a failure outcome at all.
   bool failureAuthored = false;
-  // @brief Whether the failure criteria have held for their validation time.
+  // @brief Whether the failure criteria have held for their validation time, after their
+  // prerequisite criteria.
   bool failure = false;
+  // @brief Every authored interim criteria group, sorted by name.
+  DynamicArray<bots::CriteriaGroupStatus> interimCriteria;
 };
 
 # ---------------------------------------------------------------------------

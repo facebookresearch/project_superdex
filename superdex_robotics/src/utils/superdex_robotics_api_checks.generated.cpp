@@ -925,11 +925,16 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::BotTaskPrefab::timeLi
 // free function superdex::robotics::LoadBotTaskPrefabFromFile
 static_assert(std::is_same_v<decltype(&superdex::robotics::LoadBotTaskPrefabFromFile), superdex::robotics::BotTaskPrefab (*)(std::string_view, mochi::Error&)>, "\n  ERROR: Function superdex::robotics::LoadBotTaskPrefabFromFile is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// struct superdex::robotics::CriteriaGroupStatus
+static_assert(std::is_same_v<decltype(&superdex::robotics::CriteriaGroupStatus::name), mochi::DynamicString superdex::robotics::CriteriaGroupStatus::*>, "\n  ERROR: Field superdex::robotics::CriteriaGroupStatus::name is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::CriteriaGroupStatus::met), bool superdex::robotics::CriteriaGroupStatus::*>, "\n  ERROR: Field superdex::robotics::CriteriaGroupStatus::met is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // struct superdex::robotics::TerminationOutcome
 static_assert(std::is_same_v<decltype(&superdex::robotics::TerminationOutcome::successAuthored), bool superdex::robotics::TerminationOutcome::*>, "\n  ERROR: Field superdex::robotics::TerminationOutcome::successAuthored is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::TerminationOutcome::success), bool superdex::robotics::TerminationOutcome::*>, "\n  ERROR: Field superdex::robotics::TerminationOutcome::success is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::TerminationOutcome::failureAuthored), bool superdex::robotics::TerminationOutcome::*>, "\n  ERROR: Field superdex::robotics::TerminationOutcome::failureAuthored is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::TerminationOutcome::failure), bool superdex::robotics::TerminationOutcome::*>, "\n  ERROR: Field superdex::robotics::TerminationOutcome::failure is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&superdex::robotics::TerminationOutcome::interimCriteria), mochi::DynamicArray<superdex::robotics::CriteriaGroupStatus> superdex::robotics::TerminationOutcome::*>, "\n  ERROR: Field superdex::robotics::TerminationOutcome::interimCriteria is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct superdex::robotics::DREpisodeEntry
 static_assert(std::is_same_v<decltype(&superdex::robotics::DREpisodeEntry::key), mochi::DynamicString superdex::robotics::DREpisodeEntry::*>, "\n  ERROR: Field superdex::robotics::DREpisodeEntry::key is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");

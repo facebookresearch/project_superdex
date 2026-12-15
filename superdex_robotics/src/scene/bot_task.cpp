@@ -27,6 +27,8 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <numeric>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -234,21 +236,54 @@ void ValidateCriterion(
   ValidateEvaluationRate("Group", c.evaluationRateS, error);
 }
 
+/* @brief Validate one criteria group. @p path names it in messages (`success`,
+ * `interimCriteria.lid_open`); @p interimKey is its key in @p interim, empty for an outcome. */
 void ValidateCriteriaGroup(
+    std::string_view path,
+    std::string_view interimKey,
     CriteriaGroup const& group,
-    std::string_view outcome,
+    CriteriaGroupMap const& interim,
     std::unordered_set<std::string> const& spawnNames,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  if (group.criteria.empty()) {
-    return; // Outcome not authored.
+  if (!IsAuthored(group)) {
+    return;
+  }
+  std::string const pathStr(path);
+  if (!group.latchGroup && interimKey.empty()) {
+    MOCHI_LOG_ERROR(
+        "BotTaskPrefab: terminationCriteria.%s ends the episode, so it cannot set latchGroup false",
+        pathStr.c_str());
+    MOCHI_ERROR_IF(true, error, "BotTaskPrefab: success and failure must latch");
+    return;
   }
   if (!(group.validationTimeS >= 0.0_r)) {
     MOCHI_LOG_ERROR(
-        "BotTaskPrefab: terminationCriteria.%s.validationTimeS must be >= 0",
-        std::string(outcome).c_str());
+        "BotTaskPrefab: terminationCriteria.%s.validationTimeS must be >= 0", pathStr.c_str());
     MOCHI_ERROR_IF(true, error, "BotTaskPrefab: validationTimeS must be >= 0");
     return;
+  }
+  std::unordered_set<std::string_view> seen;
+  for (DynamicString const& prerequisite : group.prerequisiteCriteria) {
+    std::string_view const prerequisiteKey = prerequisite;
+    auto const it = interim.find(prerequisite);
+    char const* problem = nullptr;
+    if (prerequisiteKey == interimKey) {
+      problem = "names its own group";
+    } else if (!seen.insert(prerequisiteKey).second) {
+      problem = "is listed twice";
+    } else if (it == interim.end() || !IsAuthored(it->second)) {
+      problem = "names no authored interim criteria";
+    }
+    if (problem != nullptr) {
+      MOCHI_LOG_ERROR(
+          "BotTaskPrefab: terminationCriteria.%s prerequisite criteria '%s' %s",
+          pathStr.c_str(),
+          prerequisite.c_str(),
+          problem);
+      MOCHI_ERROR_IF(true, error, "BotTaskPrefab: invalid prerequisite criteria");
+      return;
+    }
   }
   real slowestRateS = 0.0_r;
   for (auto const& criterion : group.criteria) {
@@ -261,10 +296,79 @@ void ValidateCriteriaGroup(
         "BotTaskPrefab: terminationCriteria.%s.validationTimeS (%g s) is shorter than a "
         "criterion's evaluationRateS (%g s), so the dwell elapses before that criterion is "
         "evaluated again",
-        std::string(outcome).c_str(),
+        pathStr.c_str(),
         static_cast<double>(group.validationTimeS),
         static_cast<double>(slowestRateS));
   }
+}
+
+/* @brief The keys of the authored groups of @p interim, ordered so that every group follows its
+ * prerequisites; ties are broken by key. Groups on a prerequisite cycle, or gated by one, are left
+ * out, so a result shorter than the number of authored groups means there is a cycle. Prerequisites
+ * that name unauthored or unknown groups are ignored here; @ref ValidateCriteriaGroup rejects them.
+ */
+std::vector<std::string_view> OrderInterimCriteria(CriteriaGroupMap const& interim) {
+  std::vector<std::string_view> keys;
+  for (auto const& [key, group] : interim) {
+    if (IsAuthored(group)) {
+      keys.push_back(key);
+    }
+  }
+  std::ranges::sort(keys);
+
+  // Kahn's algorithm: repeatedly take the first group, by key, whose prerequisites are all placed.
+  std::vector<std::string_view> ordered;
+  std::unordered_set<std::string_view> placed;
+  std::vector<bool> done(keys.size(), false);
+  bool progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (size_t i = 0; i < keys.size(); ++i) {
+      if (done[i]) {
+        continue;
+      }
+      auto const& prerequisites = interim.find(DynamicString(keys[i]))->second.prerequisiteCriteria;
+      bool const ready = std::ranges::all_of(prerequisites, [&](DynamicString const& p) {
+        auto const it = interim.find(p);
+        return placed.contains(std::string_view(p)) || it == interim.end() ||
+            !IsAuthored(it->second);
+      });
+      if (ready) {
+        ordered.push_back(keys[i]);
+        placed.insert(keys[i]);
+        done[i] = true;
+        progressed = true;
+        break;
+      }
+    }
+  }
+  return ordered;
+}
+
+void ValidateTerminationCriteria(
+    TerminationCriteria const& criteria,
+    std::unordered_set<std::string> const& spawnNames,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  CriteriaGroupMap const& interim = criteria.interimCriteria;
+  ValidateCriteriaGroup("success", {}, criteria.success, interim, spawnNames, error);
+  ValidateCriteriaGroup("failure", {}, criteria.failure, interim, spawnNames, error);
+  size_t authored = 0;
+  for (auto const& [key, group] : interim) {
+    std::string_view const keyView = key;
+    MOCHI_ERROR_IF(
+        keyView.empty() || keyView == "success" || keyView == "failure",
+        error,
+        "BotTaskPrefab: an interim criteria key is empty, `success` or `failure`");
+    ValidateCriteriaGroup(
+        "interimCriteria." + std::string(keyView), keyView, group, interim, spawnNames, error);
+    MOCHI_ERROR_RETURN(error);
+    authored += IsAuthored(group) ? 1 : 0;
+  }
+  MOCHI_ERROR_IF(
+      OrderInterimCriteria(interim).size() != authored,
+      error,
+      "BotTaskPrefab: terminationCriteria prerequisite criteria form a cycle");
 }
 
 void ValidateRandomization(SpawnEntry const& spawn, Error& error) {
@@ -380,9 +484,7 @@ void ValidateBotTaskPrefab(BotTaskPrefab const& params, Error& error) {
     }
   }
 
-  ValidateCriteriaGroup(params.terminationCriteria.success, "success", spawnNames, error);
-  MOCHI_ERROR_RETURN(error);
-  ValidateCriteriaGroup(params.terminationCriteria.failure, "failure", spawnNames, error);
+  ValidateTerminationCriteria(params.terminationCriteria, spawnNames, error);
 }
 
 /* LEGACY ONLY: older tasks named the reset-state entries `spawns` (captured by
@@ -1050,23 +1152,70 @@ bool Held(CriteriaGroup const& group, bool satisfied, std::optional<real>& heldS
 
 } // namespace
 
-TerminationMonitor::TerminationMonitor(TerminationCriteria criteria)
-    : _criteria(std::move(criteria)) {
-  _success.criteria.assign(_criteria.success.criteria.size(), CriterionState{});
-  _failure.criteria.assign(_criteria.failure.criteria.size(), CriterionState{});
+TerminationMonitor::TerminationMonitor(TerminationCriteria const& criteria)
+    : _successAuthored(IsAuthored(criteria.success)),
+      _failureAuthored(IsAuthored(criteria.failure)) {
+  CriteriaGroupMap const& interim = criteria.interimCriteria;
+  // Keys point into `interim`, which outlives the construction.
+  std::unordered_map<std::string_view, size_t> indexByKey;
+  // Appends a group, unless one of its prerequisites is an authored group left out on a cycle.
+  auto const add = [&](std::string_view key, CriteriaGroup const& group) -> std::optional<size_t> {
+    GroupState state;
+    for (DynamicString const& prerequisite : group.prerequisiteCriteria) {
+      if (auto const it = indexByKey.find(std::string_view(prerequisite)); it != indexByKey.end()) {
+        state.prerequisites.push_back(it->second);
+      } else if (auto const known = interim.find(prerequisite);
+                 known != interim.end() && IsAuthored(known->second)) {
+        return std::nullopt;
+      }
+    }
+    state.name = DynamicString(key);
+    state.group = group;
+    state.criteria.assign(group.criteria.size(), CriterionState{});
+    _groups.push_back(std::move(state));
+    return _groups.size() - 1;
+  };
+  for (std::string_view const key : OrderInterimCriteria(interim)) {
+    // Ordered after its prerequisites, so always added.
+    indexByKey.emplace(key, *add(key, interim.find(DynamicString(key))->second));
+  }
+  _interimReportOrder.resize(_groups.size());
+  std::iota(_interimReportOrder.begin(), _interimReportOrder.end(), size_t{0});
+  std::ranges::sort(_interimReportOrder, {}, [&](size_t const index) {
+    return std::string_view(_groups[index].name);
+  });
+  if (_successAuthored) {
+    _success = add({}, criteria.success);
+  }
+  if (_failureAuthored) {
+    _failure = add({}, criteria.failure);
+  }
+  size_t const authored =
+      static_cast<size_t>(std::ranges::count_if(
+          interim, [](auto const& entry) { return IsAuthored(entry.second); })) +
+      (_successAuthored ? 1 : 0) + (_failureAuthored ? 1 : 0);
+  if (_groups.size() != authored) {
+    MOCHI_LOG_ERROR(
+        "TerminationMonitor: %zu criteria group(s) on or gated by a prerequisite cycle are never "
+        "evaluated",
+        authored - _groups.size());
+  }
 }
 
 bool TerminationMonitor::UpdateGroup(
-    CriteriaGroup const& group,
     GroupState& state,
     TaskObjectPoseLookup const& poseLookup,
     real timeS) {
+  // A group with only prerequisites is satisfied once its gate opens.
+  if (state.group.criteria.empty()) {
+    return Held(state.group, true, state.heldSince, timeS);
+  }
   // No short-circuit: under `All`, a stage listed after a criterion that does not hold yet must
   // still get its evaluation, or it could never latch.
   bool anyPassed = false;
   bool allPassed = true;
-  for (size_t i = 0; i < group.criteria.size(); ++i) {
-    TerminationCriterion const& criterion = group.criteria[i];
+  for (size_t i = 0; i < state.group.criteria.size(); ++i) {
+    TerminationCriterion const& criterion = state.group.criteria[i];
     CriterionState& criterionState = state.criteria[i];
     if (!criterionState.latched && timeS + kScheduleToleranceS >= criterionState.nextEvaluationS) {
       criterionState.held = EvaluateTerminationCriterion(criterion, poseLookup);
@@ -1077,8 +1226,17 @@ bool TerminationMonitor::UpdateGroup(
     anyPassed = anyPassed || passes;
     allPassed = allPassed && passes;
   }
-  bool const satisfied = group.combinator == CriteriaCombinator::Any ? anyPassed : allPassed;
-  return Held(group, satisfied, state.heldSince, timeS);
+  bool const satisfied = state.group.combinator == CriteriaCombinator::Any ? anyPassed : allPassed;
+  return Held(state.group, satisfied, state.heldSince, timeS);
+}
+
+void TerminationMonitor::Gate(GroupState& state) {
+  for (CriterionState& criterionState : state.criteria) {
+    criterionState.held = false;
+    // Due again as soon as the gate reopens.
+    criterionState.nextEvaluationS = 0.0_r;
+  }
+  state.heldSince.reset();
 }
 
 TerminationOutcome TerminationMonitor::Update(TaskObjectPoseLookup const& poseLookup, real timeS) {
@@ -1087,23 +1245,55 @@ TerminationOutcome TerminationMonitor::Update(TaskObjectPoseLookup const& poseLo
   }
   _timeS = timeS;
 
-  TerminationOutcome outcome;
-  outcome.successAuthored = !_criteria.success.criteria.empty();
-  outcome.failureAuthored = !_criteria.failure.criteria.empty();
-  if (outcome.successAuthored) {
-    outcome.success = UpdateGroup(_criteria.success, _success, poseLookup, timeS);
+  // Prerequisites precede their dependents, so each gate reads this update's results.
+  for (GroupState& state : _groups) {
+    if (state.latched) {
+      continue;
+    }
+    bool const gateOpen = std::ranges::all_of(
+        state.prerequisites, [&](size_t const index) { return _groups[index].met; });
+    if (!gateOpen) {
+      Gate(state);
+      state.met = false;
+      continue;
+    }
+    state.met = UpdateGroup(state, poseLookup, timeS);
+    state.latched = state.met && state.group.latchGroup;
   }
-  if (outcome.failureAuthored) {
-    outcome.failure = UpdateGroup(_criteria.failure, _failure, poseLookup, timeS);
+  return GetOutcome();
+}
+
+TerminationOutcome TerminationMonitor::GetOutcome() const {
+  TerminationOutcome outcome;
+  outcome.successAuthored = _successAuthored;
+  outcome.success = _success.has_value() && _groups[*_success].met;
+  outcome.failureAuthored = _failureAuthored;
+  outcome.failure = _failure.has_value() && _groups[*_failure].met;
+  outcome.interimCriteria.reserve(_interimReportOrder.size());
+  for (size_t const index : _interimReportOrder) {
+    GroupState const& state = _groups[index];
+    outcome.interimCriteria.push_back(CriteriaGroupStatus{.name = state.name, .met = state.met});
   }
   return outcome;
 }
 
 void TerminationMonitor::Reset() {
-  for (GroupState* state : {&_success, &_failure}) {
-    std::ranges::fill(state->criteria, CriterionState{});
-    state->heldSince.reset();
+  for (GroupState& state : _groups) {
+    std::ranges::fill(state.criteria, CriterionState{});
+    state.heldSince.reset();
+    state.met = false;
+    state.latched = false;
   }
+}
+
+bool IsAuthored(CriteriaGroup const& group) {
+  return !group.criteria.empty() || !group.prerequisiteCriteria.empty();
+}
+
+bool IsAuthored(TerminationCriteria const& criteria) {
+  return IsAuthored(criteria.success) || IsAuthored(criteria.failure) ||
+      std::ranges::any_of(
+             criteria.interimCriteria, [](auto const& entry) { return IsAuthored(entry.second); });
 }
 
 } // namespace superdex::robotics

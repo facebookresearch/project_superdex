@@ -269,6 +269,25 @@ type ArrayLikeControllerHandle = (
     Sequence[ControllerHandle] | DynamicArrayControllerHandle | npt.NDArray[Any]
 )
 
+class DynamicArrayCriteriaGroupStatus:
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, size: int, value: CriteriaGroupStatus = ...) -> None: ...
+    @overload
+    def __init__(self, sequence: Sequence[CriteriaGroupStatus]) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> CriteriaGroupStatus: ...
+    def __setitem__(self, index: int, value: CriteriaGroupStatus) -> None: ...
+    def __iter__(self) -> Iterator[CriteriaGroupStatus]: ...
+    def append(self, value: CriteriaGroupStatus) -> None: ...
+    def clear(self) -> None: ...
+    def resize(self, size: int) -> None: ...
+
+type ArrayLikeCriteriaGroupStatus = (
+    Sequence[CriteriaGroupStatus] | DynamicArrayCriteriaGroupStatus | npt.NDArray[Any]
+)
+
 class DynamicArrayDREpisode:
     @overload
     def __init__(self) -> None: ...
@@ -5345,10 +5364,11 @@ class BotScene:
     def get_termination_outcome(self) -> TerminationOutcome:
         """The outcome of the criteria begun by StartTermination. Sticky: the first step
         on
-        which either outcome is reached is frozen until the next start or stop.
+        which either outcome is reached is frozen, with the interim criteria's statuses,
+        until the next start or stop.
 
         Returns:
-            Both outcomes.
+            Both outcomes and every authored interim criteria group's status.
         """
 
 @overload
@@ -5571,19 +5591,40 @@ def load_bot_task_prefab_from_file(path: str) -> BotTaskPrefab:
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+class CriteriaGroupStatus:
+    """Whether one authored interim criteria group of a task is satisfied."""
+    name: str
+    """The group's key in the task's terminationCriteria.interimCriteria."""
+    met: bool
+    """Whether the group is satisfied."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, name: str = ..., met: bool = ...) -> None: ...
+
 class TerminationOutcome:
-    """Both outcomes of a task."""
+    """Both outcomes of a task, and the state of its interim criteria."""
     success_authored: bool
-    """Whether the task file declares a success outcome at all. When false, the
-    consumer keeps whatever predicate it already implements, and
-    :attr:`~superdex.robotics.TerminationOutcome.success` is meaningless.
+    """Whether the task file declares a success outcome at all: criteria or
+    prerequisite criteria. When false, the consumer keeps whatever predicate it
+    already implements, and :attr:`~superdex.robotics.TerminationOutcome.success` is
+    meaningless.
     """
     success: bool
-    """Whether the success criteria have held for their validation time."""
+    """Whether the success criteria have held for their validation time, after their
+    prerequisite criteria.
+    """
     failure_authored: bool
     """Whether the task file declares a failure outcome at all."""
     failure: bool
-    """Whether the failure criteria have held for their validation time."""
+    """Whether the failure criteria have held for their validation time, after their
+    prerequisite criteria.
+    """
+    @property
+    def interim_criteria(self) -> DynamicArrayCriteriaGroupStatus:
+        """Every authored interim criteria group, sorted by name."""
+    @interim_criteria.setter
+    def interim_criteria(self, value: ArrayLikeCriteriaGroupStatus) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -5594,6 +5635,7 @@ class TerminationOutcome:
         success: bool = ...,
         failure_authored: bool = ...,
         failure: bool = ...,
+        interim_criteria: ArrayLikeCriteriaGroupStatus = ...,
     ) -> None: ...
 
 class DREpisodeEntry:

@@ -23,6 +23,7 @@ using robotics::BoundsComparator;
 using robotics::CriteriaCombinator;
 using robotics::CriteriaGroup;
 using robotics::Group;
+using robotics::IsAuthored;
 using robotics::LeafCriterion;
 using robotics::RelativeBounds;
 using robotics::RingAround;
@@ -136,8 +137,12 @@ bool TaskEnv::Impl::CheckGlobalsRead(std::string& error) const {
 }
 
 bool TaskEnv::Impl::CheckCriteria(std::string& error) const {
-  for (CriteriaGroup const* group :
-       {&task.terminationCriteria.success, &task.terminationCriteria.failure}) {
+  TerminationCriteria const& criteria = task.terminationCriteria;
+  std::vector<CriteriaGroup const*> groups{&criteria.success, &criteria.failure};
+  for (auto const& [key, group] : criteria.interimCriteria) {
+    groups.push_back(&group);
+  }
+  for (CriteriaGroup const* group : groups) {
     for (TerminationCriterion const& criterion : group->criteria) {
       for (std::string const& ref : References(criterion)) {
         if (!botScene->ResolveTaskObjectPose(ref)) {
@@ -213,11 +218,10 @@ void TaskEnv::Impl::StartCriteria() {
   }
   TerminationCriteria const& criteria = task.terminationCriteria;
   decisionOutcome = {};
-  decisionOutcome.successAuthored = !criteria.success.criteria.empty();
-  decisionOutcome.failureAuthored = !criteria.failure.criteria.empty();
   decisionCriteria.reset();
-  if (decisionOutcome.successAuthored || decisionOutcome.failureAuthored) {
+  if (IsAuthored(criteria)) {
     decisionCriteria.emplace(criteria);
+    decisionOutcome = decisionCriteria->GetOutcome();
   }
 }
 
@@ -232,10 +236,8 @@ void TaskEnv::Impl::EvaluateCriteriaAtDecision() {
   if (!decisionCriteria || decisionOutcome.success || decisionOutcome.failure) {
     return;
   }
-  TerminationOutcome const now =
+  decisionOutcome =
       decisionCriteria->Update(PoseLookup(), static_cast<real>(result.advancedSeconds));
-  decisionOutcome.success = now.success;
-  decisionOutcome.failure = now.failure;
 }
 
 std::string TaskEnv::Impl::NonFiniteState() const {

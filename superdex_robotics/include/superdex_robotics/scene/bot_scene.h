@@ -654,11 +654,11 @@ class MOCHI_API BotScene {
 
   /* @brief The outcome of the criteria begun by @ref StartTermination.
    *
-   * Sticky: the first step on which either outcome is reached is frozen until the next start or
-   * stop, so a consumer reading less often than the scene steps cannot miss an outcome that held
-   * only briefly. With no criteria in progress, neither outcome is authored. Safe to call from any
-   * thread.
-   * @return Both outcomes. */
+   * Sticky: the first step on which success or failure is reached is frozen, with the interim
+   * criteria's statuses, until the next start or stop, so a consumer reading less often than the
+   * scene steps cannot miss an outcome that held only briefly. With no criteria in progress,
+   * nothing is authored. Safe to call from any thread.
+   * @return Both outcomes and every authored interim criteria group's status. */
   [[nodiscard]] TerminationOutcome GetTerminationOutcome() const;
 
   /* @brief Get the render model of an actor this BotScene created: a base-scene or prefab-instance

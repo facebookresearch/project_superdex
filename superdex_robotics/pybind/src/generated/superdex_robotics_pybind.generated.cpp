@@ -197,7 +197,8 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::BotScene>(m_bots, "BotScene", "Runtime representation of a loaded .superdex_scene.\n\nOwns the physics scene and provides named lookup for bots, controllers, sensors,\nactuators, and spawnable prefabs. This is NOT a prefab — it composes data from\nboth mochi_physics and mochi_bots."));
   registry.StoreClass(nb::class_<superdex::robotics::SpawnEntry>(m_bots, "SpawnEntry", "A single named object instance to spawn on top of a .superdex_scene.\n\nDeclares which spawnable prefab to instantiate (by name) and where. The instance\n:attr:`name` is the key used everywhere downstream — it becomes the recorded\nobject id (HDF5 group), the dataset/replay feature key, and the Unreal actor\nlabel — so a task can spawn multiple instances of the same :attr:`prefab_name`\nunder distinct names."));
   registry.StoreClass(nb::class_<superdex::robotics::BotTaskPrefab>(m_bots, "BotTaskPrefab", "Complete parameter set for a .superdex_task file.\n\nA .superdex_task is a JSON config that declares which spawnable-prefab instances\nto place (and where) on top of a .superdex_scene. It is a declarative, swappable\ntask definition: one base scene can host many tasks."));
-  registry.StoreClass(nb::class_<superdex::robotics::TerminationOutcome>(m_bots, "TerminationOutcome", "Both outcomes of a task."));
+  registry.StoreClass(nb::class_<superdex::robotics::CriteriaGroupStatus>(m_bots, "CriteriaGroupStatus", "Whether one authored interim criteria group of a task is satisfied."));
+  registry.StoreClass(nb::class_<superdex::robotics::TerminationOutcome>(m_bots, "TerminationOutcome", "Both outcomes of a task, and the state of its interim criteria."));
   registry.StoreClass(nb::class_<superdex::robotics::DREpisodeEntry>(m_bots, "DREpisodeEntry", "One DR draw: a stable key and its sampled value as a uniform array.\n\n`value` is always a list so it maps to a ``DynamicArray<real>``; a scalar draw\nrides as a length-1 list flagged by `scalar`. The flag lets a reader recover the\nexact scalar-vs-vector shape with no registry."));
   registry.StoreClass(nb::class_<superdex::robotics::DREpisode>(m_bots, "DREpisode", "One episode's sampled DR: seed and the flat keyed values.\n\nPer-spawn pose DR is not a separate field — it rides in `values` under\n``dr/spawn/<name>/<dr_class>/pose`` keys, so a reader consumes it through the\nsame generic `{key -> value}` path. `episodeSeed` is a decimal string to\npreserve all uint64 bits across JSON consumers; parse it with ParseSeed."));
   registry.StoreClass(nb::class_<superdex::robotics::DREpisodeList>(m_bots, "DREpisodeList", "Resolved schema-2 episodes with opaque producer metadata.\n\nValues use the native real precision: float32 or float64. This transport carries\nresolved values; it does not sample or apply them to a scene."));
@@ -3492,7 +3493,7 @@ MOCHI_NO_INLINE void Define_bots_BotScene(PybindRegistry& registry) {
       , "Clear progress toward the criteria (held results, latches, dwell) without\nrestarting the episode clock, for task objects that were just re-placed."
     )
     .def("get_termination_outcome", &superdex::robotics::BotScene::GetTerminationOutcome
-      , "The outcome of the criteria begun by StartTermination. Sticky: the first step on\nwhich either outcome is reached is frozen until the next start or stop.\n\nReturns:\n    Both outcomes."
+      , "The outcome of the criteria begun by StartTermination. Sticky: the first step on\nwhich either outcome is reached is frozen, with the interim criteria's statuses,\nuntil the next start or stop.\n\nReturns:\n    Both outcomes and every authored interim criteria group's status."
     )
   ;
 
@@ -3555,14 +3556,36 @@ MOCHI_NO_INLINE void Define_bots_BotTaskPrefab(PybindRegistry& registry) {
 
 }
 
+MOCHI_NO_INLINE void Define_bots_CriteriaGroupStatus(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::CriteriaGroupStatus>()
+    .def("__init__", [](superdex::robotics::CriteriaGroupStatus* self, nb::object name, nb::object met) {
+      superdex::robotics::CriteriaGroupStatus result{};
+      result.name = nb::cast<mochi::DynamicString>(name);
+      result.met = nb::cast<bool>(met);
+      new (self) superdex::robotics::CriteriaGroupStatus(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("name") = superdex::robotics::CriteriaGroupStatus{}.name
+      , nb::arg("met") = superdex::robotics::CriteriaGroupStatus{}.met
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::CriteriaGroupStatus const& self) { return superdex::robotics::CriteriaGroupStatus(self); })
+    .def("__deepcopy__", [](superdex::robotics::CriteriaGroupStatus const& self, nb::dict) { return superdex::robotics::CriteriaGroupStatus(self); })
+    .def_rw("name", &superdex::robotics::CriteriaGroupStatus::name, "The group's key in the task's terminationCriteria.interimCriteria.")
+    .def_rw("met", &superdex::robotics::CriteriaGroupStatus::met, "Whether the group is satisfied.")
+  ;
+
+}
+
 MOCHI_NO_INLINE void Define_bots_TerminationOutcome(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::TerminationOutcome>()
-    .def("__init__", [](superdex::robotics::TerminationOutcome* self, nb::object success_authored, nb::object success, nb::object failure_authored, nb::object failure) {
+    .def("__init__", [](superdex::robotics::TerminationOutcome* self, nb::object success_authored, nb::object success, nb::object failure_authored, nb::object failure, nb::object interim_criteria) {
       superdex::robotics::TerminationOutcome result{};
       result.successAuthored = nb::cast<bool>(success_authored);
       result.success = nb::cast<bool>(success);
       result.failureAuthored = nb::cast<bool>(failure_authored);
       result.failure = nb::cast<bool>(failure);
+      result.interimCriteria = nb::cast<mochi::DynamicArray<superdex::robotics::CriteriaGroupStatus>>(interim_criteria);
       new (self) superdex::robotics::TerminationOutcome(std::move(result));
     }
       , nb::kw_only()
@@ -3570,14 +3593,16 @@ MOCHI_NO_INLINE void Define_bots_TerminationOutcome(PybindRegistry& registry) {
       , nb::arg("success") = superdex::robotics::TerminationOutcome{}.success
       , nb::arg("failure_authored") = superdex::robotics::TerminationOutcome{}.failureAuthored
       , nb::arg("failure") = superdex::robotics::TerminationOutcome{}.failure
+      , nb::arg("interim_criteria").sig("...") = superdex::robotics::TerminationOutcome{}.interimCriteria
     )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::TerminationOutcome const& self) { return superdex::robotics::TerminationOutcome(self); })
     .def("__deepcopy__", [](superdex::robotics::TerminationOutcome const& self, nb::dict) { return superdex::robotics::TerminationOutcome(self); })
-    .def_rw("success_authored", &superdex::robotics::TerminationOutcome::successAuthored, "Whether the task file declares a success outcome at all. When false, the\nconsumer keeps whatever predicate it already implements, and\n:attr:`~superdex.robotics.TerminationOutcome.success` is meaningless.")
-    .def_rw("success", &superdex::robotics::TerminationOutcome::success, "Whether the success criteria have held for their validation time.")
+    .def_rw("success_authored", &superdex::robotics::TerminationOutcome::successAuthored, "Whether the task file declares a success outcome at all: criteria or\nprerequisite criteria. When false, the consumer keeps whatever predicate it\nalready implements, and :attr:`~superdex.robotics.TerminationOutcome.success` is\nmeaningless.")
+    .def_rw("success", &superdex::robotics::TerminationOutcome::success, "Whether the success criteria have held for their validation time, after their\nprerequisite criteria.")
     .def_rw("failure_authored", &superdex::robotics::TerminationOutcome::failureAuthored, "Whether the task file declares a failure outcome at all.")
-    .def_rw("failure", &superdex::robotics::TerminationOutcome::failure, "Whether the failure criteria have held for their validation time.")
+    .def_rw("failure", &superdex::robotics::TerminationOutcome::failure, "Whether the failure criteria have held for their validation time, after their\nprerequisite criteria.")
+    .def_prop_rw("interim_criteria", [](superdex::robotics::TerminationOutcome& self) -> mochi::DynamicArray<superdex::robotics::CriteriaGroupStatus>& { return self.interimCriteria; }, [](superdex::robotics::TerminationOutcome& self, nb::object val) { self.interimCriteria = nb::cast<mochi::DynamicArray<superdex::robotics::CriteriaGroupStatus>>(val); }, "Every authored interim criteria group, sorted by name.")
   ;
 
 }
@@ -4158,6 +4183,7 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
     , "Load task parameters from a .superdex_task JSON file.\n\nDeserializes the file and validates that spawn names are non-empty, unique, and\nnot equal to kTaskRootParentName; that each spawn references a non-empty prefab\nname; and that :attr:`~superdex.robotics.SpawnEntry.parent` references either\nkTaskRootParentName or the name of another spawn in this task. Parent graphs\nmust be acyclic. Existence of :attr:`~superdex.robotics.SpawnEntry.prefab_name`\nin any scene is intentionally NOT validated here (loose binding) — that is\nchecked at apply time against the loaded scene.\n\nArgs:\n    path (str): File path to the .superdex_task file.\n\nReturns:\n    Loaded :class:`~superdex.robotics.BotTaskPrefab`, or default-constructed on\n    failure.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  Define_bots_CriteriaGroupStatus(registry);
   Define_bots_TerminationOutcome(registry);
   Define_bots_DREpisodeEntry(registry);
   Define_bots_DREpisode(registry);

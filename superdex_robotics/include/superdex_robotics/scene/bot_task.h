@@ -20,10 +20,14 @@
 #include <superdex_robotics/domain_randomization/domain_randomization_episode.h>
 #include <superdex_robotics/scene/bot_scene.h>
 
+#include <mochi_core/memory/stl_allocator.h>
+
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -390,33 +394,63 @@ using TerminationCriterion =
     std::variant<SphericalProximity, RelativeBounds, AxisAlignment, RingAround, Group>;
 
 /*
- * @brief One outcome's criteria, how they combine, and how long they must hold.
+ * @brief One group of criteria, how they combine, how long they must hold, and which interim
+ * criteria must hold before it is evaluated.
  *
- * An empty @ref criteria means the outcome is not authored — distinct from authored criteria that
- * currently evaluate false. Consumers fall back to their own predicate in the former case.
+ * A group with neither criteria nor prerequisite criteria is not authored — distinct from authored
+ * criteria that currently evaluate false. Consumers fall back to their own predicate in the former
+ * case.
  */
 struct CriteriaGroup {
   CriteriaCombinator combinator = CriteriaCombinator::All;
   DynamicArray<TerminationCriterion> criteria;
 
-  /* @brief Seconds the combined result must hold CONTINUOUSLY before the outcome is reported.
+  /* @brief Seconds the combined result must hold CONTINUOUSLY before the group is satisfied.
    * 0 reports on the first satisfied frame. Debounces a gate that a single frame of contact
    * jitter, or an object bouncing through the goal region, would otherwise trip. */
   real validationTimeS = 0.0_r;
+
+  /* @brief Keys of @ref TerminationCriteria::interimCriteria that must all be satisfied before this
+   * group is evaluated. Until then this group is gated: it reports false, its criteria are not
+   * evaluated and its dwell does not run. When a prerequisite stops holding, the group is gated
+   * again and its held results and dwell are cleared; its latches, and its own latched result, are
+   * kept. With no criteria of its own, the group is satisfied once its prerequisites are. */
+  DynamicArray<DynamicString> prerequisiteCriteria;
+
+  /* @brief Once satisfied, the group stays satisfied for the rest of the episode, even if its
+   * criteria or prerequisites stop holding. Must stay true for @ref TerminationCriteria::success
+   * and @ref TerminationCriteria::failure, whose outcomes end the episode. */
+  bool latchGroup = true;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::CriteriaGroup)
   MOCHI_FIELD(combinator)
   MOCHI_FIELD(criteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(validationTimeS) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("s"));
+  MOCHI_FIELD(prerequisiteCriteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(latchGroup) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
+
+/* @brief Whether @p group declares anything to evaluate: criteria or prerequisite criteria. */
+[[nodiscard]] MOCHI_API bool IsAuthored(CriteriaGroup const& group);
+
+/* @brief Criteria groups keyed by name. Allocates through Mochi's allocator, like
+ * @ref DynamicString, so a map built in one module can be freed in another. */
+using CriteriaGroupMap = std::unordered_map<
+    DynamicString,
+    CriteriaGroup,
+    std::hash<DynamicString>,
+    std::equal_to<>,
+    mochi::StlAllocator<std::pair<DynamicString const, CriteriaGroup>>>;
 
 /*
  * @brief When an episode ends and with what outcome.
  *
  * Success and failure are separate groups so each carries its own combinator: success is normally
  * `All` of several gates, failure `Any` of several disqualifying conditions, which one shared
- * combinator could not express. Either may be absent (empty criteria).
+ * combinator could not express. Either may be absent (not authored). @ref interimCriteria are
+ * stages that the outcomes, and each other, can require through
+ * @ref CriteriaGroup::prerequisiteCriteria; their results are reported alongside the outcomes.
  */
 struct TerminationCriteria {
   CriteriaGroup success;
@@ -427,11 +461,19 @@ struct TerminationCriteria {
    * disqualifying condition ends the episode. */
   CriteriaGroup failure{.combinator = CriteriaCombinator::Any};
 
+  /* @brief Named stages, which end nothing themselves. Their prerequisites name each other and
+   * may not form a cycle. */
+  CriteriaGroupMap interimCriteria;
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::TerminationCriteria)
   MOCHI_FIELD(success) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(failure) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(interimCriteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
+
+/* @brief Whether @p criteria declares any group: an outcome or an interim criteria group. */
+[[nodiscard]] MOCHI_API bool IsAuthored(TerminationCriteria const& criteria);
 
 /*
  * @brief Resolve a criterion's task-object reference to its world pose.
@@ -501,19 +543,32 @@ struct BotTaskPrefab {
   MOCHI_STRUCT_END()
 };
 
-/* @brief Both outcomes of a task. */
+/* @brief Whether one authored interim criteria group is satisfied. */
+struct CriteriaGroupStatus {
+  DynamicString name;
+  bool met = false;
+};
+
+/* @brief Both outcomes of a task, and the state of its interim criteria. */
 struct TerminationOutcome {
-  /* @brief Whether the task file declares this outcome at all. When false, the consumer keeps
-   * whatever predicate it already implements; the matching flag below is then meaningless. */
+  /* @brief Whether the task file declares this outcome at all (@ref IsAuthored). When false, the
+   * consumer keeps whatever predicate it already implements; the matching flag below is then
+   * meaningless. */
   bool successAuthored = false;
   bool success = false;
   bool failureAuthored = false;
   bool failure = false;
+  /* @brief Every authored interim criteria group, sorted by name. */
+  DynamicArray<CriteriaGroupStatus> interimCriteria;
 };
 
 /*
  * @brief Decides a task's termination criteria step by step, carrying the state they need across
- * steps: each criterion's evaluation schedule, held result and latch, and each group's dwell.
+ * steps: each criterion's evaluation schedule, held result and latch, and each group's dwell and
+ * latch.
+ *
+ * Groups are evaluated in dependency order, so a group whose prerequisites become satisfied on a
+ * step is evaluated on that same step.
  *
  * @ref BotScene drives one of these from its own step callback; this class is the evaluator it
  * drives, kept free of the scene so its behaviour can be tested directly.
@@ -525,13 +580,19 @@ struct TerminationOutcome {
 class MOCHI_API TerminationMonitor {
  public:
   TerminationMonitor() = default;
-  explicit TerminationMonitor(TerminationCriteria criteria);
+
+  /* @brief Monitor @p criteria, which @ref ValidateBotTaskPrefab should already have accepted.
+   * Groups caught in a prerequisite cycle, or gated by one, are logged and never evaluated. */
+  explicit TerminationMonitor(TerminationCriteria const& criteria);
 
   /* @brief Evaluate at episode time @p timeS.
    *
    * Only criteria whose evaluation is due are evaluated; the rest hold their last result. Time
    * going backwards is taken as a new episode and clears all carried state. */
   TerminationOutcome Update(TaskObjectPoseLookup const& poseLookup, real timeS);
+
+  /* @brief The outcome of the last update; every authored group unmet before the first. */
+  [[nodiscard]] TerminationOutcome GetOutcome() const;
 
   /* @brief Clear held results, latches and dwell clocks; every criterion is evaluated again on the
    * next update. The evaluation schedule stays aligned to the episode's start. */
@@ -544,21 +605,34 @@ class MOCHI_API TerminationMonitor {
     real nextEvaluationS = 0.0_r;
   };
   struct GroupState {
+    /* The interim criteria key; empty for an outcome. */
+    DynamicString name;
+    CriteriaGroup group;
+    /* Indices into _groups of the prerequisites, all of which precede this group. */
+    std::vector<size_t> prerequisites;
     std::vector<CriterionState> criteria;
     std::optional<real> heldSince;
+    bool met = false;
+    bool latched = false;
   };
 
-  /* @brief Evaluate whichever of @p group's criteria are due, combine, and apply the dwell. */
-  static bool UpdateGroup(
-      CriteriaGroup const& group,
-      GroupState& state,
-      TaskObjectPoseLookup const& poseLookup,
-      real timeS);
+  /* @brief Evaluate whichever of @p state's criteria are due, combine, and apply the dwell. */
+  static bool UpdateGroup(GroupState& state, TaskObjectPoseLookup const& poseLookup, real timeS);
 
-  TerminationCriteria _criteria;
+  /* @brief Clear @p state's held results and dwell for a group whose gate closed, keeping its
+   * latches. */
+  static void Gate(GroupState& state);
+
   real _timeS = 0.0_r;
-  GroupState _success;
-  GroupState _failure;
+  /* Authored groups in dependency order: interim criteria, then the outcomes. */
+  std::vector<GroupState> _groups;
+  /* Indices into _groups of the interim criteria sorted by name, the order outcomes report them. */
+  std::vector<size_t> _interimReportOrder;
+  bool _successAuthored = false;
+  bool _failureAuthored = false;
+  /* Indices into _groups of the outcomes, when authored and not gated by a cycle. */
+  std::optional<size_t> _success;
+  std::optional<size_t> _failure;
 };
 
 /// Reserved @ref SpawnEntry::parent value referring to the task actor's own

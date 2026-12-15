@@ -53,6 +53,7 @@ namespace mochi {
     DefDynamicArray<superdex::robotics::BotSpatialTendonPrefab>(m_bots, "DynamicArrayBotSpatialTendonPrefab");
     DefDynamicArray<superdex::robotics::ControllerEntry>(m_bots, "DynamicArrayControllerEntry");
     DefDynamicArray<superdex::robotics::ControllerHandle>(m_bots, "DynamicArrayControllerHandle");
+    DefDynamicArray<superdex::robotics::CriteriaGroupStatus>(m_bots, "DynamicArrayCriteriaGroupStatus");
     DefDynamicArray<superdex::robotics::DREpisode>(m_bots, "DynamicArrayDREpisode");
     DefDynamicArray<superdex::robotics::DREpisodeEntry>(m_bots, "DynamicArrayDREpisodeEntry");
     DefDynamicArray<superdex::robotics::PrefabEntry>(m_bots, "DynamicArrayPrefabEntry");

@@ -983,11 +983,9 @@ struct BotScene::Impl {
         return;
       }
       state.timeS += timeStepS;
-      TerminationOutcome const now = state.monitor->Update(
+      state.outcome = state.monitor->Update(
           [&](std::string_view ref) { return PoseOf(ResolveTerminationActor(state, *scene, ref)); },
           static_cast<real>(state.timeS));
-      state.outcome.success = now.success;
-      state.outcome.failure = now.failure;
     });
     // Outside the lock: a controller may read the scene back.
     if (episodeSeed.has_value() && botsCtx != nullptr) {
@@ -1803,17 +1801,14 @@ void BotScene::StartTermination(BotTaskPrefab const& task) {
   }
   uint64_t const episodeSeed = ComputeTaskEpisodeSeed(task);
   impl_->termination.Mutate([&](Impl::Termination& state) {
-    TerminationCriteria const& criteria = task.terminationCriteria;
     state.pendingEpisodeSeed = episodeSeed;
-    state.outcome = TerminationOutcome{};
-    state.outcome.successAuthored = !criteria.success.criteria.empty();
-    state.outcome.failureAuthored = !criteria.failure.criteria.empty();
     state.timeS = 0.0;
     state.resolved.clear();
-    if (state.outcome.successAuthored || state.outcome.failureAuthored) {
-      state.monitor.emplace(criteria);
-    } else {
-      state.monitor.reset();
+    state.monitor.reset();
+    state.outcome = TerminationOutcome{};
+    if (IsAuthored(task.terminationCriteria)) {
+      state.monitor.emplace(task.terminationCriteria);
+      state.outcome = state.monitor->GetOutcome();
     }
   });
 }

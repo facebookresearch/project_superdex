@@ -3217,9 +3217,9 @@
 
 /// @fn TerminationOutcome superdex::robotics::BotScene::GetTerminationOutcome() const
 ///
-/// @brief The outcome of the criteria begun by StartTermination. Sticky: the first step on which either outcome is reached is frozen until the next start or stop.
+/// @brief The outcome of the criteria begun by StartTermination. Sticky: the first step on which either outcome is reached is frozen, with the interim criteria's statuses, until the next start or stop.
 ///
-/// @return Both outcomes.
+/// @return Both outcomes and every authored interim criteria group's status.
 ///
 
 /// @fn BotScene superdex::robotics::LoadBotScene(std::string_view path, Context* context, RoboticsContext* botsCtx, superdex::Error& error)
@@ -3359,19 +3359,34 @@
 /// @return Loaded @ref superdex::robotics::BotTaskPrefab "BotTaskPrefab", or default-constructed on failure.
 ///
 
+/// @struct superdex::robotics::CriteriaGroupStatus
+///
+/// @brief Whether one authored interim criteria group of a task is satisfied.
+///
+
+/// @var superdex::robotics::CriteriaGroupStatus::name
+///
+/// @brief The group's key in the task's terminationCriteria.interimCriteria.
+///
+
+/// @var superdex::robotics::CriteriaGroupStatus::met
+///
+/// @brief Whether the group is satisfied.
+///
+
 /// @struct superdex::robotics::TerminationOutcome
 ///
-/// @brief Both outcomes of a task.
+/// @brief Both outcomes of a task, and the state of its interim criteria.
 ///
 
 /// @var superdex::robotics::TerminationOutcome::successAuthored
 ///
-/// @brief Whether the task file declares a success outcome at all. When false, the consumer keeps whatever predicate it already implements, and @ref superdex::robotics::TerminationOutcome::success "success" is meaningless.
+/// @brief Whether the task file declares a success outcome at all: criteria or prerequisite criteria. When false, the consumer keeps whatever predicate it already implements, and @ref superdex::robotics::TerminationOutcome::success "success" is meaningless.
 ///
 
 /// @var superdex::robotics::TerminationOutcome::success
 ///
-/// @brief Whether the success criteria have held for their validation time.
+/// @brief Whether the success criteria have held for their validation time, after their prerequisite criteria.
 ///
 
 /// @var superdex::robotics::TerminationOutcome::failureAuthored
@@ -3381,7 +3396,12 @@
 
 /// @var superdex::robotics::TerminationOutcome::failure
 ///
-/// @brief Whether the failure criteria have held for their validation time.
+/// @brief Whether the failure criteria have held for their validation time, after their prerequisite criteria.
+///
+
+/// @var superdex::robotics::TerminationOutcome::interimCriteria
+///
+/// @brief Every authored interim criteria group, sorted by name.
 ///
 
 /// @struct superdex::robotics::DREpisodeEntry
