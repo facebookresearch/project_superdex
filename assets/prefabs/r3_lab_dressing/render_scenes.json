@@ -501,7 +501,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
@@ -510,7 +510,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.005,
       "roomOrigin": [
@@ -546,7 +546,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
@@ -610,7 +610,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
@@ -775,7 +775,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
@@ -784,7 +784,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
       "roomOrigin": [
@@ -793,7 +793,7 @@
       ]
     },
     {
-      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab",
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
       "roomOrigin": [
@@ -827,6 +827,10 @@
     },
     {
       "lab": "tasks/cube2x2/wuji_speed_cube_turn_z_neg90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "scene": "r3_lab"
+    },
+    {
+      "lab": "tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab",
       "scene": "r3_lab"
     },
     {
@@ -1394,6 +1398,15 @@
       ]
     },
     {
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.325,
+        0.276
+      ]
+    },
+    {
       "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.36902,
@@ -1420,6 +1433,24 @@
       ],
       "hide": [
         "scene.table"
+      ]
+    },
+    {
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.36902,
+      "roomOrigin": [
+        -0.3104,
+        0.3354
+      ]
+    },
+    {
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": 0.0,
+      "roomOrigin": [
+        -0.325,
+        0.276
       ]
     },
     {
@@ -1452,6 +1483,15 @@
       ]
     },
     {
+      "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.36902,
+      "roomOrigin": [
+        -0.275,
+        0.3
+      ]
+    },
+    {
       "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.005,
@@ -1478,6 +1518,15 @@
       ],
       "hide": [
         "scene.table"
+      ]
+    },
+    {
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.005,
+      "roomOrigin": [
+        -0.3212,
+        0.3191
       ]
     },
     {
@@ -1510,6 +1559,24 @@
       ]
     },
     {
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.275,
+        0.3
+      ]
+    },
+    {
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.325,
+        0.276
+      ]
+    },
+    {
       "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab",
       "scene": "r3_lab",
       "floorZ": -0.48,
@@ -1536,6 +1603,15 @@
       ],
       "hide": [
         "scene.table"
+      ]
+    },
+    {
+      "lab": "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "scene": "r3_lab",
+      "floorZ": -0.48,
+      "roomOrigin": [
+        -0.325,
+        0.3
       ]
     },
     {

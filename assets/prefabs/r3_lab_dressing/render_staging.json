@@ -1139,7 +1139,21 @@
       0.3
     ]
   },
+  "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_damped.superdex_lab": {
+    "floorZ": -0.48,
+    "roomOrigin": [
+      -0.325,
+      0.3
+    ]
+  },
   "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial.superdex_lab": {
+    "floorZ": -0.005,
+    "roomOrigin": [
+      -0.3212,
+      0.3191
+    ]
+  },
+  "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab": {
     "floorZ": -0.005,
     "roomOrigin": [
       -0.3212,
@@ -1174,6 +1188,13 @@
       0.3
     ]
   },
+  "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab": {
+    "floorZ": -0.48,
+    "roomOrigin": [
+      -0.275,
+      0.3
+    ]
+  },
   "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_industrial.superdex_lab": {
     "floorZ": -0.48,
     "roomOrigin": [
@@ -1202,6 +1223,13 @@
       0.276
     ]
   },
+  "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial_damped.superdex_lab": {
+    "floorZ": -0.48,
+    "roomOrigin": [
+      -0.325,
+      0.276
+    ]
+  },
   "tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt_industrial.superdex_lab": {
     "floorZ": -0.36902,
     "roomOrigin": [
@@ -1223,7 +1251,21 @@
       0.3
     ]
   },
+  "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab": {
+    "floorZ": -0.36902,
+    "roomOrigin": [
+      -0.275,
+      0.3
+    ]
+  },
   "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial.superdex_lab": {
+    "floorZ": -0.36902,
+    "roomOrigin": [
+      -0.3104,
+      0.3354
+    ]
+  },
+  "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab": {
     "floorZ": -0.36902,
     "roomOrigin": [
       -0.3104,
@@ -1232,6 +1274,20 @@
   },
   "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab": {
     "floorZ": -0.48,
+    "roomOrigin": [
+      -0.325,
+      0.276
+    ]
+  },
+  "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped.superdex_lab": {
+    "floorZ": -0.48,
+    "roomOrigin": [
+      -0.325,
+      0.276
+    ]
+  },
+  "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab": {
+    "floorZ": 0.0,
     "roomOrigin": [
       -0.325,
       0.276
