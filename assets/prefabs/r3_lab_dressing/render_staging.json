@@ -1393,5 +1393,12 @@
       }
     ],
     "hide": []
+  },
+  "tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab": {
+    "floorZ": -0.5,
+    "roomOrigin": [
+      0.225,
+      0.3
+    ]
   }
 }

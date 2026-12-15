@@ -831,7 +831,12 @@
     },
     {
       "lab": "tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab",
-      "scene": "r3_lab"
+      "scene": "r3_lab",
+      "floorZ": -0.5,
+      "roomOrigin": [
+        0.225,
+        0.3
+      ]
     },
     {
       "lab": "tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_eval_rigidtips.superdex_lab",
