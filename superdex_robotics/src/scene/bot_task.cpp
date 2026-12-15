@@ -574,6 +574,24 @@ BotTaskPrefab LoadBotTaskPrefabFromFile(std::string_view requestedPath, Error& e
   return params;
 }
 
+BotTask::BotTask() : _prefab(std::make_unique<BotTaskPrefab>()) {}
+BotTask::BotTask(BotTaskPrefab prefab)
+    : _prefab(std::make_unique<BotTaskPrefab>(std::move(prefab))) {}
+BotTask::~BotTask() = default;
+BotTask::BotTask(BotTask&&) noexcept = default;
+BotTask& BotTask::operator=(BotTask&&) noexcept = default;
+
+BotTaskPrefab const& BotTask::GetPrefab() const {
+  return *_prefab;
+}
+
+BotTask LoadBotTask(std::string_view path, Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  BotTaskPrefab prefab = LoadBotTaskPrefabFromFile(path, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return BotTask(std::move(prefab));
+}
+
 DynamicString SpawnPoseDRKey(
     std::string_view spawnName,
     std::string_view domainRandomizationClass) {

@@ -23,6 +23,7 @@
 #include <mochi_core/memory/stl_allocator.h>
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -656,6 +657,43 @@ constexpr std::string_view kTaskRootParentName = "task_root";
  * @return Loaded @ref BotTaskPrefab, or default-constructed on failure.
  */
 MOCHI_API BotTaskPrefab LoadBotTaskPrefabFromFile(std::string_view path, superdex::Error& error);
+
+/**
+ * @brief A loaded @ref BotTaskPrefab that this library allocates, owns and frees.
+ *
+ * Hold this rather than a @ref BotTaskPrefab returned by value when the task outlives the load in
+ * a module with its own allocator, such as an Unreal plugin: the prefab is then only ever created,
+ * moved and destroyed here. Movable, not copyable.
+ */
+class MOCHI_API BotTask {
+ public:
+  /* @brief An empty task, as @ref LoadBotTask returns on failure. */
+  BotTask();
+  ~BotTask();
+
+  BotTask(BotTask const&) = delete;
+  BotTask& operator=(BotTask const&) = delete;
+  BotTask(BotTask&&) noexcept;
+  BotTask& operator=(BotTask&&) noexcept;
+
+  /* @brief The loaded task. Must not be called on a moved-from BotTask. */
+  [[nodiscard]] BotTaskPrefab const& GetPrefab() const;
+
+ private:
+  friend MOCHI_API BotTask LoadBotTask(std::string_view path, superdex::Error& error);
+  explicit BotTask(BotTaskPrefab prefab);
+
+  std::unique_ptr<BotTaskPrefab> _prefab;
+};
+
+/**
+ * @brief Load a .superdex_task file into a @ref BotTask, as @ref LoadBotTaskPrefabFromFile does.
+ *
+ * @param[in] path File path to the .superdex_task file.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ * @return The loaded task, or an empty one on failure.
+ */
+MOCHI_API BotTask LoadBotTask(std::string_view path, superdex::Error& error);
 
 /**
  * @brief Validate a @ref BotTaskPrefab in isolation (no scene binding).

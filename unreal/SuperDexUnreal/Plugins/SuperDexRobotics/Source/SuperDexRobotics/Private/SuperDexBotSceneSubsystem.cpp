@@ -82,7 +82,7 @@ FString NormalizePath(const FString& InPath) {
 
 struct USuperDexBotSceneSubsystem::Impl {
   std::optional<superdex::robotics::BotScene> BotScene;
-  std::optional<superdex::robotics::BotTaskPrefab> BotTask;
+  std::optional<superdex::robotics::BotTask> BotTask;
 
   /**
    * Resolve the Mochi scene object. Every load and mutation is marshalled through it, because
@@ -183,8 +183,7 @@ void USuperDexBotSceneSubsystem::SetFailed(const FString& InError) {
 bool USuperDexBotSceneSubsystem::ParseTaskFile(const FString& InTaskPath, FString& OutError) {
   superdex::Error TaskError;
   std::string StdTaskPath(TCHAR_TO_UTF8(*InTaskPath));
-  superdex::robotics::BotTaskPrefab Task =
-      superdex::robotics::LoadBotTaskPrefabFromFile(StdTaskPath, TaskError);
+  superdex::robotics::BotTask Task = superdex::robotics::LoadBotTask(StdTaskPath, TaskError);
   if (!TaskError.IsOK()) {
     OutError = FString::Printf(
         TEXT("Bot task '%s': %s"), *InTaskPath, UTF8_TO_TCHAR(TaskError.ToString().c_str()));
@@ -384,7 +383,8 @@ bool USuperDexBotSceneSubsystem::LoadScene(const FString& InScenePath, const FSt
       NumActors,
       static_cast<int32>(Prefab.bots.size()),
       NumControllers,
-      Pimpl->BotTask.has_value() ? static_cast<int32>(Pimpl->BotTask->resetState.size()) : 0);
+      Pimpl->BotTask.has_value() ? static_cast<int32>(Pimpl->BotTask->GetPrefab().resetState.size())
+                                 : 0);
 
   SceneLoadedDelegate.Broadcast();
   return true;
@@ -506,5 +506,5 @@ superdex::robotics::BotScene* USuperDexBotSceneSubsystem::GetBotScene() {
 }
 
 const superdex::robotics::BotTaskPrefab* USuperDexBotSceneSubsystem::GetBotTask() const {
-  return Pimpl && Pimpl->BotTask.has_value() ? &*Pimpl->BotTask : nullptr;
+  return Pimpl && Pimpl->BotTask.has_value() ? &Pimpl->BotTask->GetPrefab() : nullptr;
 }
