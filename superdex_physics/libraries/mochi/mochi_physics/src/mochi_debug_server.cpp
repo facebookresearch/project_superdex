@@ -37,6 +37,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cinttypes>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -386,7 +387,7 @@ static void ListScenes(
     DynamicArray<SReflect::ConsoleListEntry>& outEntries) {
   for (auto const& info : state.scenes) {
     auto entry = MakeDirectoryEntry(info.debugName);
-    entry._value = Format("(handle=%llu)", info.scene->GetHandle().value);
+    entry._value = Format("(handle=%" PRIu64 ")", info.scene->GetHandle().value);
     outEntries.push_back(std::move(entry));
   }
   std::ranges::sort(outEntries, {}, &SReflect::ConsoleListEntry::_name);

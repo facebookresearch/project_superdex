@@ -27,6 +27,7 @@
 
 #include <array>
 #include <atomic>
+#include <cinttypes>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -469,7 +470,7 @@ void TaskScheduler::AddTaskVerboseProfile(
     MOCHI_PROFILE_SCOPE();
     uint64_t id = ++_profileTaskCounter; // Give each task a unique identifier
     std::string zoneName =
-        Format("AddTask %s (%llx)", std::string(debugNameStringLiteral).c_str(), id);
+        Format("AddTask %s (%" PRIx64 ")", std::string(debugNameStringLiteral).c_str(), id);
     MOCHI_PROFILE_LABEL(zoneName);
     // "Replace "Add" with "Run"
     memcpy(zoneName.data(), "Run", 3);

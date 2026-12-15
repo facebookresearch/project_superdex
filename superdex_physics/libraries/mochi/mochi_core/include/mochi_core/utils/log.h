@@ -59,6 +59,11 @@ enum class LogChannel { Verbose, Info, Warning, Error, Count };
 #define MOCHI_LOG_ERROR_ONCE(...) MOCHI_LOG_ONCE_HELPER(::mochi::LogChannel::Error, __VA_ARGS__)
 
 // Return a std::string initialized with printf-style formatting
+#if defined(__has_cpp_attribute)
+#if __has_cpp_attribute(gnu::format)
+[[gnu::format(printf, 1, 2)]]
+#endif
+#endif
 [[nodiscard]] std::string Format(char const* format, ...);
 
 // Signature of a logging callback function

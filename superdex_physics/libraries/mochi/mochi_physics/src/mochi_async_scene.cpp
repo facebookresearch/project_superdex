@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cinttypes>
 #include <functional>
 #include <string_view>
 #include <thread>
@@ -250,7 +251,7 @@ void AsyncSceneImpl::QueueActorCommand(
         callback(actor);
       } else {
         MOCHI_LOG_WARNING(
-            "QueueActorCommand called with invalid ActorHandle (%llu).", actorHandle.value);
+            "QueueActorCommand called with invalid ActorHandle (%" PRIu64 ").", actorHandle.value);
       }
     });
   }

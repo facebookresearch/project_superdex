@@ -39,6 +39,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cinttypes>
 #include <exception>
 #include <filesystem>
 #include <functional>
@@ -191,7 +192,7 @@ static std::pair<DynamicString, std::filesystem::path> GenerateShapeFilePaths(
       static_cast<int>(ActorType::Count) == 6,
       "If you add a new ActorType, consider adding it to the switch statement above");
 
-  DynamicString generatedName(Format("%s_%u", typeString.c_str(), handle.value));
+  DynamicString generatedName(Format("%s_%" PRIu64, typeString.c_str(), handle.value));
   return generatedName;
 }
 
