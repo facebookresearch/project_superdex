@@ -420,7 +420,7 @@
     ]
   },
   "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab": {
-    "floorZ": -0.00017,
+    "floorZ": -0.90017,
     "roomOrigin": [
       0.0825,
       1.1038
@@ -430,22 +430,22 @@
         "name": "industrial_table",
         "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
         "translation": [
-          0.3575,
-          0.12954,
-          -0.00017
+          -0.25,
+          -0.165,
+          -0.90017
         ],
         "rotation": [
           0.0,
           0.0,
-          0.7071068,
-          0.7071068
+          0.0,
+          1.0
         ]
       }
     ],
     "hide": []
   },
   "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab": {
-    "floorZ": -0.00017,
+    "floorZ": -0.90017,
     "roomOrigin": [
       0.6415,
       1.1492
@@ -455,15 +455,15 @@
         "name": "industrial_table",
         "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
         "translation": [
-          0.91653,
-          0.17487,
-          -0.00017
+          -0.25,
+          0.09,
+          -0.90017
         ],
         "rotation": [
           0.0,
           0.0,
-          0.7071068,
-          0.7071068
+          0.0,
+          1.0
         ]
       }
     ],
@@ -1151,6 +1151,26 @@
     "roomOrigin": [
       -0.3212,
       0.3191
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench_h0425.glb",
+        "translation": [
+          -0.05,
+          -0.6983,
+          -0.005
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [
+      "scene.table"
     ]
   },
   "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab": {
@@ -1158,6 +1178,26 @@
     "roomOrigin": [
       -0.3212,
       0.3191
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench_h0425.glb",
+        "translation": [
+          -0.05,
+          -0.6983,
+          -0.005
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [
+      "scene.table"
     ]
   },
   "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1263,6 +1303,26 @@
     "roomOrigin": [
       -0.3104,
       0.3354
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench_h0789.glb",
+        "translation": [
+          -0.05,
+          -0.6983,
+          -0.36902
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [
+      "scene.table"
     ]
   },
   "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab": {
@@ -1270,6 +1330,26 @@
     "roomOrigin": [
       -0.3104,
       0.3354
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench_h0789.glb",
+        "translation": [
+          -0.05,
+          -0.6983,
+          -0.36902
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [
+      "scene.table"
     ]
   },
   "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab": {
@@ -1370,7 +1450,7 @@
     "hide": []
   },
   "tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab": {
-    "floorZ": -0.30865,
+    "floorZ": -1.20865,
     "roomOrigin": [
       0.7054,
       0.9531
@@ -1380,15 +1460,45 @@
         "name": "industrial_table",
         "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
         "translation": [
-          0.98038,
-          -0.02125,
-          -0.30865
+          0.4,
+          -0.14,
+          -1.20865
         ],
         "rotation": [
           0.0,
           0.0,
-          0.7071068,
-          0.7071068
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "tianji_stand_stand_base_center",
+        "model": "../../bots/torsos/tianji_pro_stand/render/stand_base_center_render.glb",
+        "translation": [
+          0.0,
+          0.047,
+          -1.20002
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      {
+        "name": "tianji_stand_shoulder_shoulder_base_center",
+        "model": "../../bots/torsos/tianji_pro_shoulder/render/shoulder_base_center_render.glb",
+        "translation": [
+          3e-05,
+          0.04713,
+          -0.142
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
         ]
       }
     ],
@@ -1400,5 +1510,187 @@
       0.225,
       0.3
     ]
+  },
+  "tasks/cube2x2/wuji_speed_cube_reorient_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
+  },
+  "tasks/cube2x2/wuji_speed_cube_turn_x_pos90_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
+  },
+  "tasks/cube2x2/wuji_speed_cube_turn_x_neg90_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
+  },
+  "tasks/cube2x2/wuji_speed_cube_turn_y_pos90_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
+  },
+  "tasks/cube2x2/wuji_speed_cube_turn_y_neg90_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
+  },
+  "tasks/cube2x2/wuji_speed_cube_turn_z_pos90_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
+  },
+  "tasks/cube2x2/wuji_speed_cube_turn_z_neg90_be100_wuji22_skinned_rigidtips.superdex_lab": {
+    "floorZ": -1.08446,
+    "roomOrigin": [
+      -0.2553,
+      0.4129
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          0.01974,
+          -0.56137,
+          -1.08446
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.7071068,
+          0.7071068
+        ]
+      }
+    ],
+    "hide": [],
+    "dropPedestals": true
   }
 }
