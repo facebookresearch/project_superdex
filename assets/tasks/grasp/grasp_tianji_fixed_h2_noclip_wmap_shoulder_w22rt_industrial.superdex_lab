@@ -2,7 +2,7 @@
   "base": "grasp.base.superdex_lab",
   "metadata": {
     "name": "Grasp, Tianji M6 + Wuji (fixed-H2 without the action clip + W map; beyond upstream) (station shoulder mount, start 10 cm toward the table), Wuji Hand 2.2 skinned, rigid tips (industrial)",
-    "description": "Industrial variant of grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab: scene -> grasp_tianji_fixed_h2_wmap_shoulder_w22rt_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. Everything else is that lab's."
+    "description": "Industrial variant of grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt.superdex_lab: scene -> grasp_tianji_fixed_h2_wmap_shoulder_w22rt_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. The DiffIK collision rows model the industrial table's top: ../mjh_arm/collision/dexpbt_shoulder_industrial_table.collision_geometry.json. Everything else is that lab's."
   },
   "scene": "./grasp_tianji_fixed_h2_wmap_shoulder_w22rt_industrial.superdex_scene",
   "task": "grasp.superdex_task",
@@ -13,7 +13,7 @@
       "kind": "diff_ik",
       "controller": "arm",
       "specOverrides": {
-        "collision_geometry": "../../../../tasks/mjh_arm/collision/dexpbt_shoulder_table.collision_geometry.json",
+        "collision_geometry": "../../../../tasks/mjh_arm/collision/dexpbt_shoulder_industrial_table.collision_geometry.json",
         "jsc": {
           "ik": {
             "solve_rate": "sim",
