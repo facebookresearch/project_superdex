@@ -1,0 +1,2 @@
+# Labs check the exact bytes of these joint-path files.
+assets/tasks/policyik/pools/*_paths.jsonl text eol=lf
