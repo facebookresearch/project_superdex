@@ -220,22 +220,6 @@ TEST(SReflect, Example2) {
 // Systematic Tests
 ///////////////////////////////////////////////////////////////////////////////////////////////
 
-// Short hand
-template <typename T>
-static std::string ToJson(const T& obj) {
-  return SReflect::ToJsonString(obj, false);
-}
-
-// Short hand
-template <typename T>
-static T FromJson(std::string const& jsonStr) {
-  T obj{};
-  SReflect::IssueList issues;
-  SReflect::FromJsonString(obj, jsonStr, SReflect::DeserializeFlags::MaximumWarnings, &issues);
-  EXPECT_TRUE(issues.empty());
-  return obj;
-}
-
 // Utility for comparing equality of various types.
 template <typename A, typename B>
 static bool IsEqual(A const& a, B const& b) {

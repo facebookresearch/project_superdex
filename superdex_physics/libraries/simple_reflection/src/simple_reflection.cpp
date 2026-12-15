@@ -394,18 +394,6 @@ inline static bool Serialize(Span<const T> src, StreamWriter& dst) {
   return dst.Write(src.data(), numBytesToCopy);
 }
 
-template <typename T, size_t N>
-static bool Serialize(std::array<T, N> const& src, StreamWriter& dst) {
-  static_assert(std::is_arithmetic_v<T>, "Can not serialize non-arithmetic types via memcpy");
-  return dst.Write(src.data(), sizeof(T) * src.size());
-}
-
-template <typename T, size_t N>
-static bool Serialize(T const src[N], StreamWriter& dst) {
-  static_assert(std::is_arithmetic_v<T>, "Can not serialize non-arithmetic types via memcpy");
-  return dst.Write(src, sizeof(T) * N);
-}
-
 static bool Serialize(std::string const& src, StreamWriter& dst) {
   return Serialize(Span{src.data(), src.size()}, dst);
 }
@@ -427,13 +415,6 @@ static bool DeserializeLength(StreamReader& src, size_t& length) {
 #endif
   length = static_cast<size_t>(value);
   return true;
-}
-
-template <typename T>
-inline static bool Deserialize(StreamReader& src, Span<T> dst) {
-  static_assert(std::is_arithmetic_v<T>, "Can not serialize non-arithmetic types via memcpy");
-
-  return src.Read(dst.data(), sizeof(T) * dst.size());
 }
 
 // TODO: can maybe rename just Deserialize
