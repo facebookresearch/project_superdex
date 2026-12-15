@@ -176,6 +176,15 @@ MOCHI_ENUM_END()
 namespace superdex::robotics {
 
 /*
+ * @brief Prefix of a task-object reference that names something already in the scene rather than
+ * one of the task's spawns: `external.NIST_Board.m8_screw` for link `m8_screw` of scene bot
+ * `NIST_Board`, `external.scene.Foam2___Actor` for an actor of the base scene. The rest resolves
+ * by actor name in the live scene (see BotScene::ResolveTaskObjectPose), so whether it exists is
+ * only known once the task is applied to a scene. A spawn may not be named `external`.
+ */
+constexpr std::string_view kExternalTaskObjectPrefix = "external.";
+
+/*
  * @brief Criterion: world-space center-to-center distance between two task objects, compared
  * against a threshold.
  */
@@ -418,16 +427,9 @@ struct TerminationCriteria {
    * disqualifying condition ends the episode. */
   CriteriaGroup failure{.combinator = CriteriaCombinator::Any};
 
-  /* @brief What the criteria may name besides the task's spawns: scene bots (`NIST_Board` for
-   * `NIST_Board.m8_screw`, one of its links) and base scenes (`scene` for `scene.Foam2___Actor`,
-   * one of its actors). A reference resolves by actor name in the live scene, as a spawn's does
-   * (see BotScene::ResolveTaskObjectPose). */
-  DynamicArray<DynamicString> sceneObjects;
-
   MOCHI_STRUCT_BEGIN(superdex::robotics::TerminationCriteria)
   MOCHI_FIELD(success) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(failure) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(sceneObjects) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 

@@ -50,7 +50,7 @@
         {
           "SphericalProximity": {
             "taskObjectA": "box_and_blocks.Block_red/Block_red",
-            "taskObjectB": "fr3_v2_2f_85.2f_85_base_link",
+            "taskObjectB": "external.fr3_v2_2f_85.2f_85_base_link",
             "comparator": "GreaterThan",
             "thresholdM": 0.2
           }
@@ -81,9 +81,6 @@
           }
         }
       ]
-    },
-    "sceneObjects": [
-      "fr3_v2_2f_85"
-    ]
+    }
   }
 }

@@ -626,8 +626,9 @@ class MOCHI_API BotScene {
    * `<spawn>.<sub>` is the actor named exactly `<spawn>/<sub>` (a prefab companion, or a bot's
    * link); a bare `<spawn>` is the actor named `<spawn>` (a bot's articulated actor) or else the
    * spawn's first `<spawn>/...` actor. A spawn registered through @ref SpawnPrefabInstance is
-   * looked up in that registry first. An articulated actor's pose is its root frame where link 0
-   * has carried it, not where the actor was placed.
+   * looked up in that registry first. A reference starting with @ref kExternalTaskObjectPrefix
+   * resolves the rest by actor name alone, skipping the registry. An articulated actor's pose is
+   * its root frame where link 0 has carried it, not where the actor was placed.
    * @param ref Task-object reference as written in a criterion.
    * @return World pose, or nullopt if the reference does not resolve. */
   [[nodiscard]] std::optional<TaskObjectPose> ResolveTaskObjectPose(std::string_view ref) const;

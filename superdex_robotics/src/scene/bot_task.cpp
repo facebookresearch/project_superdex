@@ -57,6 +57,11 @@ std::string_view SpawnOfTaskObjectRef(std::string_view ref) {
   return dot == std::string_view::npos ? ref : ref.substr(0, dot);
 }
 
+/* @brief The spawn name @ref kExternalTaskObjectPrefix reserves: the prefix without its dot. */
+constexpr std::string_view ExternalSpawnName() {
+  return kExternalTaskObjectPrefix.substr(0, kExternalTaskObjectPrefix.size() - 1);
+}
+
 void ValidateTaskObjectRef(
     std::unordered_set<std::string> const& spawnNames,
     std::string_view fieldName,
@@ -69,12 +74,27 @@ void ValidateTaskObjectRef(
     MOCHI_ERROR_IF(true, error, "BotTaskPrefab: termination criterion has an empty task object");
     return;
   }
+  if (value.starts_with(kExternalTaskObjectPrefix)) {
+    // Which scene objects exist is not known until the task is applied to a scene.
+    if (SpawnOfTaskObjectRef(value.substr(kExternalTaskObjectPrefix.size())).empty()) {
+      MOCHI_LOG_ERROR(
+          "BotTaskPrefab: termination criterion %s names no scene object after '%s': '%s'",
+          std::string(fieldName).c_str(),
+          std::string(kExternalTaskObjectPrefix).c_str(),
+          std::string(value).c_str());
+      MOCHI_ERROR_IF(
+          true, error, "BotTaskPrefab: termination criterion names an empty external object");
+    }
+    return;
+  }
   auto const spawn = SpawnOfTaskObjectRef(value);
   if (spawnNames.find(std::string(spawn)) == spawnNames.end()) {
     MOCHI_LOG_ERROR(
-        "BotTaskPrefab: termination criterion %s references unknown task object '%s'",
+        "BotTaskPrefab: termination criterion %s references unknown task object '%s'; prefix an "
+        "object already in the scene with '%s'",
         std::string(fieldName).c_str(),
-        std::string(value).c_str());
+        std::string(value).c_str(),
+        std::string(kExternalTaskObjectPrefix).c_str());
     MOCHI_ERROR_IF(
         true, error, "BotTaskPrefab: termination criterion references unknown task object");
   }
@@ -318,6 +338,11 @@ void ValidateBotTaskPrefab(BotTaskPrefab const& params, Error& error) {
       return;
     }
     MOCHI_ERROR_IF(
+        std::string_view(spawn.name) == ExternalSpawnName(),
+        error,
+        "BotTaskPrefab: spawn name 'external' is reserved for references to scene objects");
+    MOCHI_ERROR_RETURN(error);
+    MOCHI_ERROR_IF(
         spawn.prefabName.empty(), error, "BotTaskPrefab: spawn entry has empty prefabName");
     MOCHI_ERROR_RETURN(error);
     MOCHI_ERROR_IF(
@@ -355,19 +380,9 @@ void ValidateBotTaskPrefab(BotTaskPrefab const& params, Error& error) {
     }
   }
 
-  // The scene objects the criteria name resolve as spawns do, by actor name in the live scene.
-  std::unordered_set<std::string> referable = spawnNames;
-  for (DynamicString const& object : params.terminationCriteria.sceneObjects) {
-    MOCHI_ERROR_IF(
-        object.empty() || spawnNames.contains(std::string(object)),
-        error,
-        "BotTaskPrefab: a scene object of the termination criteria is empty or a spawn's name");
-    MOCHI_ERROR_RETURN(error);
-    referable.insert(std::string(object));
-  }
-  ValidateCriteriaGroup(params.terminationCriteria.success, "success", referable, error);
+  ValidateCriteriaGroup(params.terminationCriteria.success, "success", spawnNames, error);
   MOCHI_ERROR_RETURN(error);
-  ValidateCriteriaGroup(params.terminationCriteria.failure, "failure", referable, error);
+  ValidateCriteriaGroup(params.terminationCriteria.failure, "failure", spawnNames, error);
 }
 
 /* LEGACY ONLY: older tasks named the reset-state entries `spawns` (captured by

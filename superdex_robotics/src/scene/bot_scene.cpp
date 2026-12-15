@@ -924,6 +924,11 @@ struct BotScene::Impl {
     if (scene == nullptr) {
       return nullptr;
     }
+    // An object already in the scene is never one of the task's registered spawns.
+    if (ref.starts_with(kExternalTaskObjectPrefix)) {
+      auto const [object, sub] = SplitTaskObjectRef(ref.substr(kExternalTaskObjectPrefix.size()));
+      return FindActorByName(*scene, object, sub);
+    }
     auto const [spawn, sub] = SplitTaskObjectRef(ref);
     // A registered prefab instance already knows its actors and its root.
     if (PrefabInstance const* const instance = FindInstance(spawn)) {
