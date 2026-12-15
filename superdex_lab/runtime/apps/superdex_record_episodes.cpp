@@ -653,11 +653,25 @@ class VizLayers {
   std::vector<EndEffector> _endEffectors;
 };
 
+mochi::Quaternion StageFromWorld(mochi::Real3 const& gravity);
+
 /* The lab's goal as an overlay (rec::WriteOverlay): a ghost of the goal's object, its first actor,
    at lab/goals/<goal>, placed so that the object's pose is on the goal. The goal and its object are
-   the lab's default goal (DefaultGoalPoses); a lab without one records nothing. */
+   the lab's default goal (DefaultGoalPoses); a lab without one records nothing. A goal on the
+   object itself as the episode starts, such as an in-hand reorientation's target orientation, would
+   hide the ghost inside the object: for that episode the ghost is drawn beside the object,
+   kGhostSide object sizes to the right as replays' default shot sees it and kGhostUp sizes up, so
+   that the target orientation shows next to the object. */
 class GoalGhost {
  public:
+  // A ghost closer than this many object sizes to its object at the start is moved ...
+  static constexpr mochi::real kGhostOverlap = 1;
+  // ... this many object sizes to the right (superdex_replay_export's default shot looks from
+  // azimuth -45 degrees in the Z-up stage, so its right is the stage's (1, 1, 0) / sqrt 2) ...
+  static constexpr mochi::real kGhostSide = 2;
+  // ... and this many up, against gravity, clear of the fingers.
+  static constexpr mochi::real kGhostUp = 0.5_r;
+
   GoalGhost(
       rec::Episode& episode,
       TaskEnv& env,
@@ -681,9 +695,15 @@ class GoalGhost {
       return;
     }
     _actor = actor->first;
+    for (rec::RecordedBody const& b : bodies) {
+      if (b.actor == _actor && b.link.IsValid()) {
+        _links.push_back(b.link);
+      }
+    }
     std::string const path = "lab/goals/" + _goal;
     _series = episode.CreateTransformSeries(path, error);
     rec::WriteOverlay(episode, path, body->entityPath, error);
+    WriteModel(episode, path + "/model", error);
   }
 
   void Record(rec::SampleTime time, mochi::Error& error) {
@@ -697,7 +717,14 @@ class GoalGhost {
     mochi::TransformRT const worldFromGhost = worldFromBase * _env.PoseFromBase(_goal, error) *
         mochi::Invert(worldFromBase * _env.PoseFromBase(_object, error)) *
         actor->GetRootTransform();
-    _series->Append(time, worldFromGhost, error);
+    MOCHI_ERROR_RETURN(error);
+    if (!_lift.has_value()) {
+      _lift = Lift(*actor, worldFromGhost);
+    }
+    _series->Append(
+        time,
+        mochi::TransformRT(worldFromGhost.GetRotation(), worldFromGhost.GetTranslation() + *_lift),
+        error);
   }
 
  private:
@@ -706,6 +733,88 @@ class GoalGhost {
   std::string _object;
   mochi::ActorHandle _actor{};
   rec::TransformSeries* _series = nullptr;
+  std::optional<mochi::Real3> _lift; // set at the episode's first record
+  std::vector<mochi::ActorHandle> _links; // an articulated object's links
+
+  // The object's size: the largest extent of its bounds, or, for an articulated object (which has
+  // none of its own), of the union of its links' bounds; 0 when neither can be read.
+  mochi::real Size(mochi::Actor const& actor) const {
+    mochi::Error error;
+    mochi::Aabb const box = actor.GetAabbLocal(error);
+    mochi::Real3 lo = box.GetMin();
+    mochi::Real3 hi = box.GetMax();
+    if (!error.IsOK()) {
+      bool any = false;
+      for (mochi::ActorHandle const link : _links) {
+        mochi::Actor const* const linkActor = _env.PhysicsScene().GetActor(link);
+        mochi::Error linkError;
+        mochi::Aabb const linkBox =
+            linkActor != nullptr ? linkActor->GetAabbWorld(linkError) : mochi::Aabb{};
+        if (linkActor == nullptr || !linkError.IsOK()) {
+          continue;
+        }
+        for (int k = 0; k < 3; ++k) {
+          lo[k] = any ? std::min(lo[k], linkBox.GetMin()[k]) : linkBox.GetMin()[k];
+          hi[k] = any ? std::max(hi[k], linkBox.GetMax()[k]) : linkBox.GetMax()[k];
+        }
+        any = true;
+      }
+      if (!any) {
+        return 0_r;
+      }
+    }
+    mochi::Real3 const extent = hi - lo;
+    return std::max({extent[0], extent[1], extent[2]});
+  }
+
+  // The object's render model on @p path, so that a viewer of the recording itself (Rerun, W&B
+  // clips) draws the ghost too: replays draw it from the overlay. A glTF stands up from Y up, as
+  // the replay viewers turn it. An object without a readable model writes nothing.
+  void WriteModel(rec::Episode& episode, std::string const& path, mochi::Error& error) const {
+    mochi::Actor const* const actor = _env.PhysicsScene().GetActor(_actor);
+    mochi::Error modelError;
+    mochi::RenderModelParams const model =
+        actor != nullptr ? actor->GetRenderModel(modelError) : mochi::RenderModelParams{};
+    std::ifstream in{std::string{model.file.c_str()}, std::ios::binary};
+    std::vector<uint8_t> const bytes{std::istreambuf_iterator<char>(in), {}};
+    if (!modelError.IsOK() || bytes.empty()) {
+      return;
+    }
+    auto const half = static_cast<mochi::real>(0.5 * std::numbers::sqrt2);
+    mochi::TransformRT const standUp{
+        mochi::Quaternion{half, 0_r, 0_r, half}, mochi::Real3{0_r, 0_r, 0_r}};
+    mochi::TransformRT const pose = model.actorFromModel * standUp;
+    std::array<float, 3> const scale{
+        static_cast<float>(model.scale[0]),
+        static_cast<float>(model.scale[1]),
+        static_cast<float>(model.scale[2])};
+    episode.WriteAsset3D(
+        path,
+        bytes,
+        "model/gltf-binary",
+        mochi::Span<mochi::TransformRT const>(&pose, 1),
+        mochi::Span<std::array<float, 3> const>(&scale, 1),
+        error);
+  }
+
+  // The offset the ghost is drawn at this episode: beside its object (kGhostSide, kGhostUp) when
+  // the ghost starts within kGhostOverlap sizes of its object, else none (also when the object's
+  // bounds cannot be read: drawing the goal never fails the recording).
+  mochi::Real3 Lift(mochi::Actor const& actor, mochi::TransformRT const& worldFromGhost) const {
+    mochi::real const size = Size(actor);
+    mochi::Real3 const apart =
+        worldFromGhost.GetTranslation() - actor.GetRootTransform().GetTranslation();
+    if (!(size > 0_r) || std::sqrt(mochi::Dot(apart, apart)) >= kGhostOverlap * size) {
+      return mochi::Real3{0_r, 0_r, 0_r};
+    }
+    // The offset in the Z-up stage replays draw in, turned back into the recording's world.
+    auto const half = static_cast<mochi::real>(0.5 * std::numbers::sqrt2);
+    mochi::Real3 const stageOffset{kGhostSide * half, kGhostSide * half, kGhostUp};
+    mochi::TransformRT const worldFromStage = mochi::Invert(
+        mochi::TransformRT{
+            StageFromWorld(_env.PhysicsScene().GetGravity()), mochi::Real3{0_r, 0_r, 0_r}});
+    return size * worldFromStage.TransformPoint(stageOffset);
+  }
 };
 
 /* One episode being recorded: its file, the recorders that write the scene and the robot, and with
