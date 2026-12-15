@@ -198,8 +198,10 @@ SpatialHashTable CreateSpatialHashTable(
     real contactThreshold);
 
 // ComputePointCloudContactIndices processes the colliding points in ranges of this many
-// consecutive points, which ParallelForN runs independently.
-inline int constexpr kPointCloudCollidingPointsPerRange = 256;
+// consecutive points, which ParallelForN runs independently. Larger ranges group more query points
+// by bin, which speeds up single-threaded calls, but make fewer tasks, which slows down calls with
+// many worker threads.
+inline int constexpr kPointCloudCollidingPointsPerRange = 512;
 
 // ComputePointCloudContactIndices sorts a call's pairs in one pass, with a counter per collider
 // element on the stack, if they span at most this many elements.

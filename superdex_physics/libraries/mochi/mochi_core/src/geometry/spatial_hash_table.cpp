@@ -17,6 +17,10 @@
 #include <mochi_core/geometry/spatial_hash_table.h>
 
 #include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/vmatrix.h>
+
+#include <algorithm>
+#include <numeric>
 
 namespace mochi {
 
@@ -25,52 +29,92 @@ namespace mochi {
   return NextPowerOfTwo(Max(minNumBins, SpatialHashTable::kMinNumBins));
 }
 
-SpatialHashTable::SpatialHashTable(real cellSize, int pointCapacity, int minNumBins)
-    : _cellSize(cellSize),
+SpatialHashTable::SpatialHashTable(real queryRange, int pointCapacity, int minNumBins)
+    : _queryRange(queryRange),
+      _inverseFineCellSize(1_r / queryRange),
       _pointCapacity(pointCapacity),
       _numPoints(0),
-      _numBins(RoundNumBins(minNumBins)),
-      _binIndexMask(_numBins - 1),
-      _binHeads(_numBins, kSentinelIndex),
-      _binLists(_pointCapacity, kSentinelIndex) {
-  _activeBins.reserve(Min(_numBins, _pointCapacity));
+      _binIndexMask(RoundNumBins(minNumBins) - 1),
+      _slotPointIndices(_pointCapacity + kCopySize, 0) {
+  int const numBins = static_cast<int>(_binIndexMask) + 1;
+  int const maxNumOccupiedBins = Min(_pointCapacity, numBins);
+  _binWords.resize_noinit(numBins / kBinsPerWord);
+  _octantSlotBegins.resize_noinit(kNumOctants * maxNumOccupiedBins + 1);
+  _binSlotBegins.resize_noinit(maxNumOccupiedBins + 1);
+  _binnedPoints.resize_noinit(_pointCapacity);
   _pointPositions.resize_noinit(_pointCapacity);
+  Fill(0, [](Span<Real3> /*positions*/) {});
 }
 
-void SpatialHashTable::Reset() {
-  // Only clear active bins, which is bounded by the total number of points, to make this
-  // efficient for small load factors.
-  for (int const binIndex : _activeBins) {
-    _binHeads[binIndex] = kSentinelIndex;
+void SpatialHashTable::SortPoints() {
+  for (BinWord& binWord : _binWords) {
+    binWord.occupancy = 0;
   }
-  _activeBins.clear();
-  _numPoints = 0;
-  _occupiedPointMin = kInf3;
-  _occupiedPointMax = -kInf3;
-}
 
-void SpatialHashTable::AddPoint(int pointIndex, Real3 const& point) {
-  MOCHI_ASSERT_VERBOSE(_numPoints < _pointCapacity, "Exceeded capcity of spatial hash table");
-  MOCHI_ASSERT_VERBOSE(pointIndex >= 0 && pointIndex < _pointCapacity, "Invalid point index");
-  Int3 const cellCoordinates = GetCellCoordinates(point);
-  int const binIndex = GetBinIndex(cellCoordinates);
-  MOCHI_ASSERT_VERBOSE(binIndex >= 0 && binIndex < _numBins, "Invalid bin index");
-  ExpandOccupiedPointBounds(point);
-  _pointPositions[pointIndex] = point;
-  AddPointToBin(pointIndex, binIndex);
-  _numPoints++;
-}
+  // Bound the points a vector at a time, and bin and mark them by their fine cells, which give both
+  // their cells and their octants. The last vector's lanes past the points repeat the last point.
+  using V = Simd<real>;
+  int const numPoints = _numPoints;
+  NdArray<V, 3> lower = BroadcastEach<V>(kInf3);
+  NdArray<V, 3> upper = BroadcastEach<V>(-kInf3);
+  for (int first = 0; first < numPoints; first += V::kSize) {
+    NdArray<V, 3> positions MOCHI_NO_INIT;
+    if (first + V::kSize <= numPoints) {
+      LoadTransposed(&_pointPositions[first][0], positions);
+    } else {
+      NdArray<real, V::kSize, 3> lastPoints MOCHI_NO_INIT;
+      for (int lane = 0; lane < V::kSize; ++lane) {
+        lastPoints[lane] = _pointPositions[Min(first + lane, numPoints - 1)];
+      }
+      LoadTransposed(&lastPoints[0][0], positions);
+    }
+    lower = Min(lower, positions);
+    upper = Max(upper, positions);
 
-void SpatialHashTable::AddPointToBin(int pointIndex, int binIndex) {
-  int const oldBinHead = _binHeads[binIndex];
-  _binHeads[binIndex] = pointIndex;
-  _binLists[pointIndex] = oldBinHead;
-  // Track active bins for efficient reset operation.
-  if (oldBinHead == kSentinelIndex) {
-    _activeBins.push_back(binIndex);
-    MOCHI_ASSERT_VERBOSE(
-        _activeBins.size() <= Min(_numBins, _pointCapacity),
-        "More active bins than possible for the table capacity.");
+    int bins[V::kSize] MOCHI_NO_INIT;
+    int octants[V::kSize] MOCHI_NO_INIT;
+    GetBins</*kShift*/ 0>(positions, bins, octants);
+    int const numLanes = Min(V::kSize, numPoints - first);
+    for (int lane = 0; lane < numLanes; ++lane) {
+      auto const bin = static_cast<unsigned int>(bins[lane]);
+      // Its bin and octant, which the counting below replaces with its key and offset.
+      _binnedPoints[first + lane] = {bins[lane], octants[lane]};
+      _binWords[bin / kBinsPerWord].occupancy |= uint64_t{1} << (bin % kBinsPerWord);
+    }
+  }
+  for (int d = 0; d < 3; ++d) {
+    _occupiedPointMin[d] = HMin(lower[d]);
+    _occupiedPointMax[d] = HMax(upper[d]);
+  }
+
+  int numOccupiedBins = 0;
+  for (BinWord& binWord : _binWords) {
+    binWord.firstRank = numOccupiedBins;
+    numOccupiedBins += std::popcount(binWord.occupancy);
+  }
+
+  // Count the points of each key, recording each point's offset among them, then give the keys
+  // consecutive slots in key order: bin order, then octant order. A point's offset is its key's
+  // count of points before it, so the scatter writes each slot independently.
+  int const numKeys = kNumOctants * numOccupiedBins;
+  int* const slotBegins = _octantSlotBegins.data();
+  std::fill_n(slotBegins, numKeys + 1, 0);
+  for (BinnedPoint& binnedPoint :
+       MakeSpan(_binnedPoints).subspan(0, static_cast<size_t>(numPoints))) {
+    auto const bin = static_cast<unsigned int>(binnedPoint.key);
+    int const octant = binnedPoint.offset;
+    binnedPoint.key =
+        kNumOctants * GetRank(_binWords[bin / kBinsPerWord], bin % kBinsPerWord) + octant;
+    binnedPoint.offset = slotBegins[binnedPoint.key + 1]++;
+  }
+  std::partial_sum(slotBegins, slotBegins + numKeys + 1, slotBegins);
+  for (int rank = 0; rank <= numOccupiedBins; ++rank) {
+    _binSlotBegins[rank] = slotBegins[kNumOctants * rank];
+  }
+
+  for (int pointIndex = 0; pointIndex < numPoints; ++pointIndex) {
+    BinnedPoint const& binnedPoint = _binnedPoints[pointIndex];
+    _slotPointIndices[slotBegins[binnedPoint.key] + binnedPoint.offset] = pointIndex;
   }
 }
 

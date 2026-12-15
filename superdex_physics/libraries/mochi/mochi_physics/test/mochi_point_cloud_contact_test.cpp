@@ -15,6 +15,7 @@
  */
 
 #include <mochi_core/utils/container_utils.h>
+#include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/src/mochi_point_cloud_contact.h>
@@ -346,10 +347,15 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
     EXPECT_SPAN_EQ(expectedColliderPoints, colliderPointIndices);
   };
 
+  // Sample 0's reference position is exactly the exclusion range above collider point 0's (the
+  // collider points lie in the z = 0 plane, and the doubled radius is exact): not closer than the
+  // range, so self-contact keeps its pair.
+  _params.selfContactExclusionRatio = 2_r;
+  real const exclusionRange = _params.radius * _params.selfContactExclusionRatio + contactThreshold;
   CFemSurfaceDiscretization surfaceDisc{std::move(_discretization)};
   surfaceDisc.Visit([&](auto& disc) {
     using DiscretizationT = std::decay_t<decltype(disc)>;
-    disc.femElements[0].mapEvaluated[0] = Real3{10_r, 10_r, 10_r};
+    disc.femElements[0].mapEvaluated[0] = contactPosition + Real3{0_r, 0_r, exclusionRange};
     disc.femElements[1 / DiscretizationT::kNumQuads].mapEvaluated[1 % DiscretizationT::kNumQuads] =
         contactPosition;
   });
@@ -412,20 +418,20 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
     disc.femElements[0].mapEvaluated[1] = contactPosition;
   });
   expectContactIndices(segmentDisc, true, selfPositions, remappedSamples, index1, index0);
-
-  hashTable.Reset();
-  EXPECT_EQ(0, hashTable.GetNumPoints());
 }
 
 // The pairs must match a per-point reference: query the hash table at each colliding point and keep
 // the candidates whose positions in the table are within the contact range (and, for self-contact,
 // whose reference positions are at least the exclusion range apart), then order them by collider
-// element. Unless sparse, the colliding points span several ranges of the parallel query.
+// element. With bruteForce, they must also match, as a set, the same tests on every collider point,
+// without the hash table. Unless sparse, the colliding points span several ranges of the parallel
+// query.
 static void ExpectContactIndicesMatchPerPointQueries(
     std::optional<ActorBoundaryElementType> colliderElementType,
     PointCloudColliderParams const& params,
     int numNodesPerSide,
-    int collidingPointStride) {
+    int collidingPointStride,
+    bool bruteForce = false) {
   TaskScheduler taskScheduler(Min(1, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
   // Two square sheets. The second is built 1 m away, and its displacements move it back to 0.6
   // radii above the first, with an x jitter so that the points of the two sheets do not line up.
@@ -447,6 +453,12 @@ static void ExpectContactIndicesMatchPerPointQueries(
     for (int d = 0; d < kSpaceDim3; ++d) {
       displacements[kSpaceDim3 * node + d] = displacement[d];
     }
+  }
+
+  // Both sheets move up 0.7 radii, into the two z halves of one cell, so that their pairs join fine
+  // cells of both z octants.
+  for (int node = 0; node < numNodes; ++node) {
+    displacements[kSpaceDim3 * node + 2] += 0.7_r * params.radius;
   }
 
   TriangularMesh const mesh(MakeConstSpan(coordinates), MakeConstSpan(connectivity));
@@ -479,7 +491,11 @@ static void ExpectContactIndicesMatchPerPointQueries(
   // The colliding points are every collidingPointStride-th quadrature point of both sheets, six per
   // triangle. With all of them, a bin holds one point to several vectors of them within a range,
   // the last vector often partial. Each colliding point maps to its quadrature point, as its
-  // sample, whose reference position is its position at zero displacement.
+  // sample, whose reference position is its position at zero displacement. Alternate blocks of the
+  // second half's colliding points, two vectors and one point long, are moved 1 m up, out of the
+  // collider's bounds, so that blocks hold whole vectors and their edges fall at every lane: the
+  // ranges of the second half mix vectors whose points are all, some or none inside the bounds,
+  // while those of the first half have all inside.
   CFemSurfaceDiscretization const collidingDisc =
       CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q6, mesh);
   DynamicArray<Real3> const quadPointPositions =
@@ -492,6 +508,14 @@ static void ExpectContactIndicesMatchPerPointQueries(
     collidingPointSampleIndices.push_back(sample);
     collidingPositions.push_back(quadPointPositions[sample]);
   }
+  int constexpr kBlockSize = 2 * Simd<real>::kSize + 1;
+  for (int collidingPoint = isize(collidingPositions) / 2;
+       collidingPoint < isize(collidingPositions);
+       ++collidingPoint) {
+    if ((collidingPoint / kBlockSize) % 2 == 0) {
+      collidingPositions[collidingPoint][2] += 1_r;
+    }
+  }
 
   real const contactRange = params.radius + contactThreshold;
   real const exclusionRange = params.radius * params.selfContactExclusionRatio + contactThreshold;
@@ -500,24 +524,43 @@ static void ExpectContactIndicesMatchPerPointQueries(
     DynamicArray<int> expectedColliderPointIndices;
     colliderDisc.VisitCollider([&](auto const& disc) {
       using DiscretizationT = std::decay_t<decltype(disc)>;
+      auto const isPair = [&](int collidingPoint, int colliderPoint) {
+        int const elementIndex = colliderPoint / DiscretizationT::kNumQuads;
+        int const q = colliderPoint % DiscretizationT::kNumQuads;
+        auto const& element = disc.femElements[elementIndex];
+        Real3 const& colliderPosition = hashTable.GetPointPositions()[colliderPoint];
+        Real3 const referenceDisplacement = element.mapEvaluated[q] -
+            quadPointReferencePositions[collidingPointSampleIndices[collidingPoint]];
+        bool const isExcluded = selfContact && NormSqr(referenceDisplacement) < Sqr(exclusionRange);
+        return !isExcluded &&
+            NormSqr(collidingPositions[collidingPoint] - colliderPosition) < Sqr(contactRange);
+      };
       DynamicArray<std::pair<int, int>> expectedPairs;
+      std::set<std::pair<int, int>> bruteForcePairs;
+      DynamicArray<int> candidateBuffer;
       for (int collidingPoint = 0; collidingPoint < isize(collidingPositions); ++collidingPoint) {
-        hashTable.IteratePointsNearPosition(
-            collidingPositions[collidingPoint], [&](int colliderPoint) {
-              int const elementIndex = colliderPoint / DiscretizationT::kNumQuads;
-              int const q = colliderPoint % DiscretizationT::kNumQuads;
-              auto const& element = disc.femElements[elementIndex];
-              Real3 const& colliderPosition = hashTable.GetPointPositions()[colliderPoint];
-              Real3 const referenceDisplacement = element.mapEvaluated[q] -
-                  quadPointReferencePositions[collidingPointSampleIndices[collidingPoint]];
-              bool const isExcluded =
-                  selfContact && NormSqr(referenceDisplacement) < Sqr(exclusionRange);
-              if (!isExcluded &&
-                  NormSqr(collidingPositions[collidingPoint] - colliderPosition) <
-                      Sqr(contactRange)) {
-                expectedPairs.push_back({collidingPoint, colliderPoint});
-              }
-            });
+        Span<int const> const candidates = hashTable.GetPointsNearQueryBin(
+            hashTable.GetQueryBinIndex(collidingPositions[collidingPoint]), candidateBuffer);
+        for (int const colliderPoint : candidates) {
+          if (isPair(collidingPoint, colliderPoint)) {
+            expectedPairs.push_back({collidingPoint, colliderPoint});
+          }
+        }
+        if (bruteForce) {
+          for (int colliderPoint = 0; colliderPoint < disc.GetNumQuadPoints(); ++colliderPoint) {
+            if (isPair(collidingPoint, colliderPoint)) {
+              bruteForcePairs.emplace(collidingPoint, colliderPoint);
+            }
+          }
+        }
+      }
+
+      // The per-point queries, which the output must match below, find every pair once.
+      if (bruteForce) {
+        EXPECT_EQ(
+            bruteForcePairs,
+            (std::set<std::pair<int, int>>(expectedPairs.begin(), expectedPairs.end())));
+        EXPECT_EQ(isize(bruteForcePairs), isize(expectedPairs));
       }
 
       // The pairs come by collider element, then in this order.
@@ -577,19 +620,27 @@ TEST_P(MochiPointCloudColliderTest, ContactIndicesMatchPerPointQueries) {
   ExpectContactIndicesMatchPerPointQueries(
       GetParam(), _params, kLargeSheetNodesPerSide, kSheetRowQuadPoints + 1);
 
-  // 8x8-node sheets in the smallest table, of SpatialHashTable::kMinNumBins bins, which are fewer
-  // than the sheets' 7x7 cells, a bit wider than the node spacing, so that cells share bins. The
-  // sort takes one pass, on the stack, over at most the sheets' triangles, two per cell, and the
-  // colliding points, all of the sheets' quadrature points, span several ranges.
+  // 8x8-node sheets in the smallest table, of SpatialHashTable::kMinNumBins bins, where some of
+  // their cells share bins at the default radius. The sort takes one pass, on the stack, over at
+  // most the sheets' triangles, two per square of the node grid, and the colliding points, all of
+  // the sheets' quadrature points, span several ranges. With 4 times the radius, the query points
+  // of a range fall in few query cells, whose groups are dense (see
+  // ComputePointCloudContactIndices).
   int constexpr kSmallSheetNodesPerSide = 8;
-  static_assert(SpatialHashTable::kMinNumBins < Sqr(kSmallSheetNodesPerSide - 1));
   static_assert(2 * 2 * Sqr(kSmallSheetNodesPerSide - 1) <= kPointCloudMaxStackAllocatedElements);
   static_assert(
       2 * 2 * Sqr(kSmallSheetNodesPerSide - 1) * CFemSurfaceDiscretizationP1Q6::kNumQuads >
       kPointCloudCollidingPointsPerRange);
   _params.spatialHashLoadFactor = std::numeric_limits<real>::max();
-  ExpectContactIndicesMatchPerPointQueries(
-      GetParam(), _params, kSmallSheetNodesPerSide, /*collidingPointStride=*/1);
+  for (real const radius : {_params.radius, 4_r * _params.radius}) {
+    _params.radius = radius;
+    ExpectContactIndicesMatchPerPointQueries(
+        GetParam(),
+        _params,
+        kSmallSheetNodesPerSide,
+        /*collidingPointStride=*/1,
+        /*bruteForce=*/true);
+  }
 }
 
 TEST_P(MochiPointCloudColliderTest, ContactFieldsAcceptNonIdentityPointIndices) {
@@ -782,7 +833,7 @@ TEST_P(MochiShellActorContactScene, SetContactParams_RejectsNonPositivePointClou
 }
 
 // Test that contact-range changes rebuild and repopulate the collider spatial hash table.
-TEST_P(MochiShellActorContactScene, SetContactParams_UpdatesPointCloudHashCellSize) {
+TEST_P(MochiShellActorContactScene, SetContactParams_UpdatesPointCloudHashQueryRange) {
   auto& reg = GetRegistry();
   entt::entity const entity = mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{});
   auto const& colliderDiscretization = reg.get<CColliderPointCloudDiscretization const>(entity);
@@ -792,7 +843,7 @@ TEST_P(MochiShellActorContactScene, SetContactParams_UpdatesPointCloudHashCellSi
       colliderDiscretization,
       reg.get<CFinalDisplacementRef<TimeStep::Current> const>(entity),
       spatialHash);
-  real const originalCellSize = spatialHash.GetCellSize();
+  real const originalQueryRange = spatialHash.GetQueryRange();
 
   ContactParams shrunkParams = _bottomActor->GetContactParams(test::ExpectOK{});
   shrunkParams.penaltyThresholdDefault = -0.5_r * kContactRadius;
@@ -800,18 +851,19 @@ TEST_P(MochiShellActorContactScene, SetContactParams_UpdatesPointCloudHashCellSi
   _bottomActor->SetContactParams(shrunkParams, test::ExpectOK{});
   auto const& shrunkSpatialHash = reg.get<CSpatialHashTable const>(entity);
   EXPECT_EQ(
-      kContactRadius + shrunkParams.GetPenaltyThresholdDist(true), shrunkSpatialHash.GetCellSize());
+      kContactRadius + shrunkParams.GetPenaltyThresholdDist(true),
+      shrunkSpatialHash.GetQueryRange());
   EXPECT_EQ(colliderDiscretization.GetNumColliderPoints(), shrunkSpatialHash.GetNumPoints());
 
   ContactParams expandedParams = shrunkParams;
-  expandedParams.penaltyThresholdDefault = originalCellSize;
+  expandedParams.penaltyThresholdDefault = originalQueryRange;
   _bottomActor->SetContactParams(expandedParams, test::ExpectOK{});
 
   auto const& rebuiltSpatialHash = reg.get<CSpatialHashTable const>(entity);
   EXPECT_EQ(colliderDiscretization.GetNumColliderPoints(), rebuiltSpatialHash.GetNumPoints());
   EXPECT_EQ(
       kContactRadius + expandedParams.GetPenaltyThresholdDist(true),
-      rebuiltSpatialHash.GetCellSize());
+      rebuiltSpatialHash.GetQueryRange());
 }
 
 // Test that stage-start collision detection finds the contacts at the stage-start positions while

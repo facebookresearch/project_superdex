@@ -19,6 +19,10 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/rand_utils.h>
 
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <limits>
 #include <set>
 
 using namespace mochi;
@@ -34,21 +38,56 @@ class SpatialHashTableTest : public ::testing::Test {
     return points;
   }
 
-  // The points that IteratePointsNearCell must iterate, in order: the 3x3x3 stencil cells, x
-  // outermost and z innermost, and in the bin of each, the last added point first.
+  static void Fill(SpatialHashTable& spatialHashTable, Span<Real3 const> points) {
+    spatialHashTable.Fill(isize(points), [&](Span<Real3> positions) {
+      std::ranges::copy(points, positions.begin());
+    });
+  }
+
+  // The fine cell, of edge the query range, that holds the given point.
+  static Int3 GetFineCell(SpatialHashTable const& spatialHashTable, Real3 const& point) {
+    return StaticCast<Int3>(Floor(point * (1_r / spatialHashTable.GetQueryRange())));
+  }
+
+  // The octant of the given fine cell: bit d is the parity of its coordinate d.
+  static int GetOctant(Int3 const& fineCell) {
+    return (fineCell[0] & 1) | ((fineCell[1] & 1) << 1) | ((fineCell[2] & 1) << 2);
+  }
+
+  // The points that GetPointsNearQueryBin must return for the given query cell, in order: the 2x2x2
+  // cells from it, x outermost and z innermost, and in the bin of each, the points by octant, then
+  // in index order. With a fine cell's octant, the points that GetPointsNearFineCell must return:
+  // those of the octants in the 3x3x3 fine cells around that fine cell.
   static DynamicArray<int> ExpectedPointsNearCell(
       SpatialHashTable const& spatialHashTable,
       DynamicArray<Real3> const& points,
-      Int3 const& cell) {
+      Int3 const& queryCell,
+      int fineCellOctant = -1) {
     DynamicArray<int> expectedPoints;
-    for (int dx = -1; dx <= 1; ++dx) {
-      for (int dy = -1; dy <= 1; ++dy) {
-        for (int dz = -1; dz <= 1; ++dz) {
-          int const binIndex = spatialHashTable.GetBinIndex(cell + Int3{dx, dy, dz});
-          for (int pointIndex = isize(points) - 1; pointIndex >= 0; --pointIndex) {
-            Int3 const pointCell = spatialHashTable.GetCellCoordinates(points[pointIndex]);
-            if (spatialHashTable.GetBinIndex(pointCell) == binIndex) {
-              expectedPoints.push_back(pointIndex);
+    for (int dx = 0; dx <= 1; ++dx) {
+      for (int dy = 0; dy <= 1; ++dy) {
+        for (int dz = 0; dz <= 1; ++dz) {
+          Int3 const offset{dx, dy, dz};
+          int const binIndex = spatialHashTable.GetBinIndex(queryCell + offset);
+          for (int octant = 0; octant < SpatialHashTable::kNumOctants; ++octant) {
+            // Along each axis, the 3x3x3 fine cells around a fine cell of octant bit b take both
+            // halves of the cell at offset 1 - b, and the half 1 - b of the other cell.
+            bool isNear = true;
+            for (int d = 0; d < 3 && fineCellOctant >= 0; ++d) {
+              int const octantBit = (fineCellOctant >> d) & 1;
+              isNear &= offset[d] != octantBit || ((octant >> d) & 1) != octantBit;
+            }
+            if (!isNear) {
+              continue;
+            }
+
+            for (int pointIndex = 0; pointIndex < isize(points); ++pointIndex) {
+              Int3 const fineCell = GetFineCell(spatialHashTable, points[pointIndex]);
+              Int3 const pointCell{fineCell[0] >> 1, fineCell[1] >> 1, fineCell[2] >> 1};
+              if (spatialHashTable.GetBinIndex(pointCell) == binIndex &&
+                  GetOctant(fineCell) == octant) {
+                expectedPoints.push_back(pointIndex);
+              }
             }
           }
         }
@@ -60,56 +99,69 @@ class SpatialHashTableTest : public ::testing::Test {
   static void CompareHashingAndBruteForce(
       SpatialHashTable& spatialHashTable,
       DynamicArray<Real3> const& points) {
-    int const numPoints = spatialHashTable.GetCapacity();
-    real const cellSize = spatialHashTable.GetCellSize();
+    int const numPoints = isize(points);
+    real const queryRange = spatialHashTable.GetQueryRange();
 
-    // This is enforcing the validity of the test case calling this function, rather than the
-    // correctness of the hash table data structure.
-    EXPECT_EQ(numPoints, isize(points));
+    Fill(spatialHashTable, points);
+    EXPECT_SPAN_EQ(points, spatialHashTable.GetPointPositions());
 
-    spatialHashTable.Reset();
-    EXPECT_TRUE(spatialHashTable.GetNumPoints() == 0);
-
-    for (int pointIndex = 0; pointIndex < numPoints; pointIndex++) {
-      spatialHashTable.AddPoint(pointIndex, points[pointIndex]);
+    // GetQueryBinIndices agrees with GetQueryBinIndex, and gives the octants of the fine cells.
+    using V = Simd<real>;
+    for (int first = 0; first + V::kSize <= numPoints; first += V::kSize) {
+      NdArray<V, 3> positions MOCHI_NO_INIT;
+      LoadTransposed(&points[first][0], positions);
+      int binIndices[V::kSize] MOCHI_NO_INIT;
+      uint8_t octants[V::kSize] MOCHI_NO_INIT;
+      spatialHashTable.GetQueryBinIndices(positions, binIndices, octants);
+      for (int lane = 0; lane < V::kSize; ++lane) {
+        EXPECT_EQ(spatialHashTable.GetQueryBinIndex(points[first + lane]), binIndices[lane]);
+        EXPECT_EQ(GetOctant(GetFineCell(spatialHashTable, points[first + lane])), octants[lane]);
+      }
     }
-    EXPECT_TRUE(spatialHashTable.GetNumPoints() == numPoints);
-    for (int pointIndex = 0; pointIndex < numPoints; pointIndex++) {
-      // Count points within cellSize of the current point using the spatial hash table.
-      int numPointsWithinCellSize = 0;
-      Real3 const& currentPoint = points[pointIndex];
-      std::set<int> nearbyPointIndices;
-      spatialHashTable.IteratePointsNearPosition(currentPoint, [&](int nearbyPointIndex) {
-        // Nearby point iteration should never repeat the same point.
-        EXPECT_TRUE(!nearbyPointIndices.contains(nearbyPointIndex));
-        nearbyPointIndices.insert(nearbyPointIndex);
-        Real3 const& nearbyPoint = points[nearbyPointIndex];
-        if (Norm(nearbyPoint - currentPoint) < cellSize) {
-          numPointsWithinCellSize++;
-        }
-      });
 
-      // Count again via brute-force search of all points.
-      int numPointsWithinCellSizeBruteForce = 0;
-      for (int otherPointIndex = 0; otherPointIndex < numPoints; otherPointIndex++) {
-        Real3 const& otherPoint = points[otherPointIndex];
-        if (Norm(otherPoint - currentPoint) < cellSize) {
-          numPointsWithinCellSizeBruteForce++;
+    DynamicArray<int> candidateBuffer;
+    for (int pointIndex = 0; pointIndex < numPoints; pointIndex++) {
+      Real3 const& currentPoint = points[pointIndex];
+
+      // The query cell, by its definition: along each axis, the point's own cell, or the cell below
+      // it if the point lies in the lower half of its own cell.
+      Real3 const scaledPoint = currentPoint * (1_r / spatialHashTable.GetCellSize());
+      Int3 queryCell = spatialHashTable.GetCellCoordinates(currentPoint);
+      for (int d = 0; d < 3; ++d) {
+        if (scaledPoint[d] - static_cast<real>(queryCell[d]) < 0.5_r) {
+          --queryCell[d];
+        }
+      }
+      int const queryBinIndex = spatialHashTable.GetQueryBinIndex(currentPoint);
+      EXPECT_EQ(spatialHashTable.GetBinIndex(queryCell), queryBinIndex);
+
+      // Count the points within the query range (in the infinity norm) of the current point by
+      // brute force.
+      int numPointsWithinQueryRangeBruteForce = 0;
+      for (Real3 const& otherPoint : points) {
+        if (Max(Abs(otherPoint - currentPoint)) <= queryRange) {
+          ++numPointsWithinQueryRangeBruteForce;
         }
       }
 
-      // Verify that the spatial hash table has the same results as a brue-force O(N^2) search for
-      // nearby points.
-      EXPECT_EQ(numPointsWithinCellSizeBruteForce, numPointsWithinCellSize);
-
-      // A point will always be within cell size of itself.
-      EXPECT_TRUE(numPointsWithinCellSize > 0);
-
-      Int3 const cell = spatialHashTable.GetCellCoordinates(currentPoint);
-      DynamicArray<int> pointsNearCell;
-      spatialHashTable.IteratePointsNearCell(
-          cell, [&](int nearbyPointIndex) { pointsNearCell.push_back(nearbyPointIndex); });
-      EXPECT_SPAN_EQ(ExpectedPointsNearCell(spatialHashTable, points, cell), pointsNearCell);
+      // Both queries return the expected points, which include every point within the query range.
+      int const octant = GetOctant(GetFineCell(spatialHashTable, currentPoint));
+      for (int const fineCellOctant : {-1, octant}) {
+        Span<int const> const nearbyPointIndices = fineCellOctant < 0
+            ? spatialHashTable.GetPointsNearQueryBin(queryBinIndex, candidateBuffer)
+            : spatialHashTable.GetPointsNearFineCell(
+                  queryBinIndex, fineCellOctant, candidateBuffer);
+        EXPECT_SPAN_EQ(
+            ExpectedPointsNearCell(spatialHashTable, points, queryCell, fineCellOctant),
+            nearbyPointIndices);
+        int numPointsWithinQueryRange = 0;
+        for (int const nearbyPointIndex : nearbyPointIndices) {
+          if (Max(Abs(points[nearbyPointIndex] - currentPoint)) <= queryRange) {
+            ++numPointsWithinQueryRange;
+          }
+        }
+        EXPECT_EQ(numPointsWithinQueryRangeBruteForce, numPointsWithinQueryRange);
+      }
     } // loop over points
   }
 };
@@ -118,19 +170,21 @@ class SpatialHashTableTest : public ::testing::Test {
 TEST_F(SpatialHashTableTest, RefillingWithRandomPoints) {
   int const numPoints = 123;
   int const minNumBins = 456;
-  real const cellSize = 2.345_r;
+  real const queryRange = 1.1725_r;
   real const minCoordinate = -4.321_r;
   real const maxCoordinate = 5.678_r;
 
   // Construct a single spatial hash table with a fixed capacity and minimum number of bins. The
   // requested bin count is intentionally not a power of two; construction rounds it internally.
-  SpatialHashTable spatialHashTable(cellSize, numPoints, minNumBins);
+  SpatialHashTable spatialHashTable(queryRange, numPoints, minNumBins);
 
-  // Repeatedly reset/repopulate the hash table with different sets of points generated from
-  // different random seeds, which reflects expected usage for contact queries.
+  // Repeatedly refill the hash table with different sets of points generated from different random
+  // seeds, which reflects expected usage for contact queries. Each set has fewer points than the
+  // last, which leaves stale points in the slots past the current ones.
   for (unsigned int seed = 0; seed < 8; seed++) {
+    int const numSeedPoints = numPoints - 10 * static_cast<int>(seed);
     CompareHashingAndBruteForce(
-        spatialHashTable, GenerateRandomPoints(seed, numPoints, minCoordinate, maxCoordinate));
+        spatialHashTable, GenerateRandomPoints(seed, numSeedPoints, minCoordinate, maxCoordinate));
   } // loop over random seeds
 } // test
 
@@ -139,14 +193,27 @@ TEST_F(SpatialHashTableTest, HighLoadFactor) {
   int const numPoints = 456;
   // Rounded up to SpatialHashTable::kMinNumBins. The points occupy far more of the 10x10x10 cells
   // than there are bins.
-  int const minNumBins = 16;
-  real const cellSize = 2.345_r;
+  int const minNumBins = 1;
+  real const queryRange = 141_r / 256_r;
+  real const cellSize = 2_r * queryRange;
   real const minCoordinate = -4.5_r * cellSize;
   real const maxCoordinate = 4.5_r * cellSize;
   unsigned int const seed = 0;
-  SpatialHashTable spatialHashTable(cellSize, numPoints, minNumBins);
-  CompareHashingAndBruteForce(
-      spatialHashTable, GenerateRandomPoints(seed, numPoints, minCoordinate, maxCoordinate));
+  SpatialHashTable spatialHashTable(queryRange, numPoints, minNumBins);
+  DynamicArray<Real3> points = GenerateRandomPoints(seed, numPoints, minCoordinate, maxCoordinate);
+
+  // At z / cellSize near 2^23, where float fine coordinates are 2 apart, the first point's fine
+  // cell rounds up into the next cell in FP32, and a query from it still finds it: the query
+  // computes the fine cell as the fill does. The cell size is dyadic, so z is exact.
+  points.front() = Real3{
+      0_r, 0_r, static_cast<real>(1 << (std::numeric_limits<float>::digits - 1)) * cellSize + 1_r};
+
+  // The last point's own cell is (0, 0, kMinNumBins), in bin 0, and its query cell takes the last
+  // bin, so its query finds it only through the column that wraps.
+  int constexpr kLastBin = SpatialHashTable::kMinNumBins - 1;
+  EXPECT_EQ(kLastBin, spatialHashTable.GetBinIndex(Int3{0, 0, kLastBin}));
+  points.back() = cellSize * Real3{0.75_r, 0.75_r, kLastBin + 1.25_r};
+  CompareHashingAndBruteForce(spatialHashTable, points);
 }
 
 // Actors are built around their origin, so the cells around it must not share bins, here in the
@@ -168,36 +235,35 @@ TEST_F(SpatialHashTableTest, CellsAroundTheOriginGetDistinctBins) {
 
 TEST_F(SpatialHashTableTest, OccupiedPointBoundsTrackRefills) {
   SpatialHashTable spatialHashTable(1_r, 3, 4);
-  spatialHashTable.AddPoint(0, Real3{0.25_r, 1.25_r, -2.25_r});
-  spatialHashTable.AddPoint(1, Real3{3.25_r, -4.25_r, 5.25_r});
+  DynamicArray<int> candidateBuffer;
+  auto const expectNoCandidates = [&] {
+    EXPECT_TRUE(
+        spatialHashTable
+            .GetPointsNearQueryBin(
+                spatialHashTable.GetQueryBinIndex(Real3{-7.25_r, 8.25_r, 9.25_r}), candidateBuffer)
+            .empty());
+  };
+
+  // A new table is empty.
+  EXPECT_EQ(0, spatialHashTable.GetNumPoints());
+  expectNoCandidates();
+
+  Fill(
+      spatialHashTable, std::array{Real3{0.25_r, 1.25_r, -2.25_r}, Real3{3.25_r, -4.25_r, 5.25_r}});
 
   Aabb occupiedPointBounds = spatialHashTable.GetOccupiedPointBounds();
   EXPECT_NEAR_EQ((Real3{0.25_r, -4.25_r, -2.25_r}), occupiedPointBounds.GetMin());
   EXPECT_NEAR_EQ((Real3{3.25_r, 1.25_r, 5.25_r}), occupiedPointBounds.GetMax());
 
-  spatialHashTable.Reset();
-  EXPECT_EQ(0, spatialHashTable.GetNumPoints());
-  spatialHashTable.AddPoint(2, Real3{-7.25_r, 8.25_r, 9.25_r});
-
+  Fill(spatialHashTable, std::array{Real3{-7.25_r, 8.25_r, 9.25_r}});
   occupiedPointBounds = spatialHashTable.GetOccupiedPointBounds();
   EXPECT_NEAR_EQ((Real3{-7.25_r, 8.25_r, 9.25_r}), occupiedPointBounds.GetMin());
   EXPECT_NEAR_EQ((Real3{-7.25_r, 8.25_r, 9.25_r}), occupiedPointBounds.GetMax());
-}
 
-// The table keeps each added point's position at its point index, also for points added out of
-// index order and after a reset.
-TEST_F(SpatialHashTableTest, PointPositionsTrackRefills) {
-  DynamicArray<Real3> const points = GenerateRandomPoints(7, 3, -5_r, 5_r);
-  SpatialHashTable spatialHashTable(1_r, 3, 4);
-  for (int const pointIndex : {2, 0, 1}) {
-    spatialHashTable.AddPoint(pointIndex, points[pointIndex]);
-  }
-  EXPECT_SPAN_EQ(points, spatialHashTable.GetPointPositions());
-
-  spatialHashTable.Reset();
-  Real3 const movedPoint = points[1] + Real3{1_r, 2_r, 3_r};
-  spatialHashTable.AddPoint(1, movedPoint);
-  EXPECT_EQ(movedPoint, spatialHashTable.GetPointPositions()[1]);
+  // A refill without points leaves no candidates.
+  Fill(spatialHashTable, {});
+  EXPECT_EQ(0, spatialHashTable.GetNumPoints());
+  expectNoCandidates();
 }
 
 // Sweep through different point distributions, from all in one bin, to all in separate bins, by
@@ -222,7 +288,7 @@ TEST_F(SpatialHashTableTest, DensitySweep) {
   real constexpr kUnitCellSize = 1_r;
   int const numPoints = isize(points);
   int const minNumBins = 128 * numPoints; // Low load factor, collisions checked in other tests.
-  SpatialHashTable spatialHashTable(kUnitCellSize, numPoints, minNumBins);
+  SpatialHashTable spatialHashTable(0.5_r * kUnitCellSize, numPoints, minNumBins);
 
   // Progressively scale up the points until they are all guaranteed to be in separate cells,
   // checking for correctness at each scale.

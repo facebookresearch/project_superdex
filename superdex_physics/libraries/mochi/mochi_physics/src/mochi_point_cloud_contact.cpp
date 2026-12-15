@@ -21,12 +21,14 @@
 #include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/array_utils.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
 #include <limits>
 #include <numeric>
 #include <type_traits>
+#include <utility>
 
 namespace mochi {
 
@@ -61,10 +63,10 @@ SpatialHashTable CreateSpatialHashTable(
     real contactThreshold) {
   int const numColliderPoints = colliderDiscretization.GetNumColliderPoints();
   MOCHI_ASSERT(numColliderPoints > 0, "Collider discretization must have at least one point");
-  real const cellSize = params.radius + contactThreshold;
+  real const queryRange = params.radius + contactThreshold;
   MOCHI_ASSERT(
-      IsFinite(cellSize) && cellSize > 0_r,
-      "Point-cloud spatial hash cell size must be finite and positive.");
+      IsFinite(queryRange) && queryRange > 0_r,
+      "Point-cloud spatial hash query range must be finite and positive.");
   auto const minNumBinsDouble = static_cast<double>(
       Ceil(static_cast<real>(numColliderPoints) / params.spatialHashLoadFactor));
   MOCHI_ASSERT(
@@ -72,7 +74,7 @@ SpatialHashTable CreateSpatialHashTable(
           minNumBinsDouble <= static_cast<double>(std::numeric_limits<int>::max()),
       "Point-cloud spatial hash load factor produced an invalid bin count.");
   auto const minNumBins = static_cast<int>(minNumBinsDouble);
-  return {cellSize, numColliderPoints, minNumBins};
+  return {queryRange, numColliderPoints, minNumBins};
 }
 
 template <TimeStep kTimeStep>
@@ -95,21 +97,20 @@ void UpdateSpatialHashTable(
     MOCHI_ASSERT_VERBOSE(
         outHashTable.GetCapacity() == numElements * DiscretizationT::kNumQuads,
         "Inconsistent hash table capacity");
-    outHashTable.Reset();
-
-    for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
-      auto const& element = disc.femElements[elementIndex];
-      auto const nodeDisplacements = details::LoadColliderNodeDisplacements<DiscretizationT>(
-          element, elementIndex, colliderDisplacements, dofsPerNode);
-      for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
-        int const colliderPointIndex = elementIndex * DiscretizationT::kNumQuads + q;
-        outHashTable.AddPoint(
-            colliderPointIndex,
-            ToReal3(
-                details::InterpolateColliderPointPosition<DiscretizationT>(
-                    element, q, nodeDisplacements)));
-      }
-    }
+    outHashTable.Fill(
+        numElements * DiscretizationT::kNumQuads, [&](Span<Real3> colliderPointPositions) {
+          for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
+            auto const& element = disc.femElements[elementIndex];
+            auto const nodeDisplacements = details::LoadColliderNodeDisplacements<DiscretizationT>(
+                element, elementIndex, colliderDisplacements, dofsPerNode);
+            for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
+              int const colliderPointIndex = elementIndex * DiscretizationT::kNumQuads + q;
+              colliderPointPositions[colliderPointIndex] = ToReal3(
+                  details::InterpolateColliderPointPosition<DiscretizationT>(
+                      element, q, nodeDisplacements));
+            }
+          }
+        });
   });
 }
 
@@ -124,31 +125,34 @@ template void UpdateSpatialHashTable<TimeStep::StageStart>(
     CFinalDisplacementRef<TimeStep::StageStart> const&,
     CSpatialHashTable&);
 
-// Stable counting sort of `items` by `key(item)` in [0, numKeys), with numKeys at most kMaxKeys:
-// calls `place(index, item)` on each item, in input order, with its index in the sorted order.
-template <int kMaxKeys, typename T, typename KeyFunction, typename PlaceFunction>
+// Stable counting sort of the items 0 to numItems - 1 by `key(item)` in [0, isize(keyEnds) - 1):
+// calls `place(index, item)` on each item, in increasing order, with its index in the sorted order,
+// and leaves keyEnds[k] at the end of key k's indices.
+template <typename KeyFunction, typename PlaceFunction>
 static void StableCountingSort(
-    Span<T const> items,
-    int numKeys,
+    int numItems,
+    Span<int> keyEnds,
     KeyFunction const& key,
     PlaceFunction const& place) {
-  MOCHI_ASSERT_VERBOSE(numKeys > 0 && numKeys <= kMaxKeys, "Invalid number of keys.");
+  [[maybe_unused]] int const numKeys = isize(keyEnds) - 1;
+  MOCHI_ASSERT_VERBOSE(numKeys > 0, "Invalid number of keys.");
 
-  // Entry k + 1 counts the items of key k, so the prefix sum makes entry k the first output slot of
-  // key k.
-  std::array<int, kMaxKeys + 1> keyBeginsStorage MOCHI_NO_INIT;
-  auto const keyBegins = MakeSpan(keyBeginsStorage).subspan(0, numKeys + 1);
-  Fill(keyBegins, 0);
-  for (T const& item : items) {
+  // Entry k + 1 counts the items of key k, so the prefix sum makes entry k the first index of key
+  // k, which the placement then advances to its end.
+  Fill(keyEnds, 0);
+  for (int item = 0; item < numItems; ++item) {
     MOCHI_ASSERT_VERBOSE(key(item) >= 0 && key(item) < numKeys, "Sort key out of range.");
-    ++keyBegins[key(item) + 1];
+    ++keyEnds[key(item) + 1];
   }
-  std::partial_sum(keyBegins.begin(), keyBegins.end(), keyBegins.begin());
-  for (T const& item : items) {
-    place(keyBegins[key(item)]++, item);
+  std::partial_sum(keyEnds.begin(), keyEnds.end(), keyEnds.begin());
+  for (int item = 0; item < numItems; ++item) {
+    place(keyEnds[key(item)]++, item);
   }
 }
 
+// In parallel, each range of colliding points keeps the points inside the query bounds, groups
+// them by query bin, tests each group against its candidates a vector of points at a time, and
+// sorts its pairs by colliding point. Then all pairs are sorted by collider element.
 template <bool kSelfContact, typename ColliderDiscretizationT>
 static void ComputePointCloudContactIndicesImpl(
     PointCloudColliderParams const& pointCloudColliderParams,
@@ -182,10 +186,10 @@ static void ComputePointCloudContactIndicesImpl(
   DynamicArray<DynamicArray<ContactPair>> contactPairsPerRange(numRanges, &allocator);
 
   real const contactRange = pointCloudColliderParams.radius + contactThreshold;
-  [[maybe_unused]] real const cellSize = colliderHashTable.GetCellSize();
+  [[maybe_unused]] real const queryRange = colliderHashTable.GetQueryRange();
   MOCHI_ASSERT_VERBOSE(
-      cellSize >= contactRange || NearEqualRel(cellSize, contactRange),
-      "Point-cloud spatial hash cell size must cover the contact range.");
+      queryRange >= contactRange || NearEqualRel(queryRange, contactRange),
+      "Point-cloud spatial hash query range must cover the contact range.");
   real const contactRangeSquared = Sqr(contactRange);
   real const selfContactExclusionRangeSquared =
       Sqr(pointCloudColliderParams.radius * pointCloudColliderParams.selfContactExclusionRatio +
@@ -219,8 +223,11 @@ static void ComputePointCloudContactIndicesImpl(
     }
   }
 
-  // Each range writes to a distinct output buffer. All shared inputs are read-only.
-  ParallelForN("PointCloudCollisionDetection", numRanges, 1, [&](int rangeIndex) {
+  // Each range writes to a distinct output buffer. All shared inputs are read-only. A range can
+  // cost as little as a bounds test or as much as a dense group's tests, so tasks take only a few
+  // ranges: 2 spares small calls most of the tasks' overhead and keeps dense calls parallel.
+  int constexpr kMinPerTask = 2;
+  ParallelForN("PointCloudCollisionDetection", numRanges, kMinPerTask, [&](int rangeIndex) {
     int const begin = rangeIndex * kPointCloudCollidingPointsPerRange;
     int const end = Min(begin + kPointCloudCollidingPointsPerRange, numCollidingPoints);
 
@@ -233,8 +240,8 @@ static void ComputePointCloudContactIndicesImpl(
 
     // Query points: the range's colliding points inside the query bounds. Each vector of colliding
     // points is moved to the collider frame and tested against the bounds. If a point is inside,
-    // the vector stores its points' positions and hash bins at their offsets in the range, and
-    // appends the offsets of the points inside.
+    // the vector stores its points' positions, query bins and octants at their offsets in the
+    // range, and appends the offsets of the points inside.
     V3 const queryBoundsMin = BroadcastEach<V>(queryBounds.GetMin());
     V3 const queryBoundsMax = BroadcastEach<V>(queryBounds.GetMax());
     [[maybe_unused]] NdArray<V, kSpaceDim3, kSpaceDim3> rotationT MOCHI_NO_INIT;
@@ -248,6 +255,7 @@ static void ComputePointCloudContactIndicesImpl(
     static_assert(kPointCloudCollidingPointsPerRange % V::kSize == 0);
     real positionsByOffset[kSpaceDim3][kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
     int binsByOffset[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
+    uint8_t octantsByOffset[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
     I queryPointOffsets[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
     Span<real const> const collidingPointCoordinates = Flatten(collidingPointPositions);
     int numQueryPoints = 0;
@@ -299,34 +307,45 @@ static void ComputePointCloudContactIndicesImpl(
         continue;
       }
 
+      int const offset = first - begin;
+      for (int d = 0; d < kSpaceDim3; ++d) {
+        Store(&positionsByOffset[d][offset], positions[d]);
+      }
+
+      // A vector whose lanes are all inside the bounds, as in self-contact, skips the selects and
+      // the compaction.
+      if (AllTrue(isQueryPoint)) {
+        colliderHashTable.GetQueryBinIndices(
+            positions, &binsByOffset[offset], &octantsByOffset[offset]);
+        Store(&queryPointOffsets[numQueryPoints], Sequence<VI>() + Broadcast<VI>(offset));
+        numQueryPoints += V::kSize;
+        continue;
+      }
+
       // The lanes outside the bounds take zero, because their positions may not convert to cells.
       V3 const insidePositions = {
           Select(isQueryPoint, positions[0], SimdZero<V>()),
           Select(isQueryPoint, positions[1], SimdZero<V>()),
           Select(isQueryPoint, positions[2], SimdZero<V>())};
-      int const offset = first - begin;
-      for (int d = 0; d < kSpaceDim3; ++d) {
-        Store(&positionsByOffset[d][offset], positions[d]);
-      }
-      colliderHashTable.GetBinIndices(insidePositions, &binsByOffset[offset]);
-
+      colliderHashTable.GetQueryBinIndices(
+          insidePositions, &binsByOffset[offset], &octantsByOffset[offset]);
       numQueryPoints += StoreSelected(
           &queryPointOffsets[numQueryPoints], isQueryPoint, Sequence<VI>() + Broadcast<VI>(offset));
     }
 
     // Against another actor, a range often has no point inside the query bounds, and so no pairs:
-    // skip the rest, whose padding copies the first query point, and whose bin sort zero-fills and
+    // skip the rest, whose padding needs a query point to copy, and whose bin sort zero-fills and
     // prefix-sums kPointCloudCollidingPointsPerRange + 1 counters even without points.
     if (numQueryPoints == 0) {
       return;
     }
 
-    // The points of one bin share their candidates, in the same order (see IteratePointsNearBin).
-    // Grouping the points by bin lets each run of a bin's points gather its candidates once, and
-    // test each against a vector of the run's points at a time. The sort key is the bin index
-    // modulo kPointCloudCollidingPointsPerRange (a power of two, so a mask): bins with the same key
-    // may interleave, and then split into several runs. The sort scatters the points to arrays for
-    // vector loads.
+    // The points of one query bin share their candidates, in the same order (see
+    // GetPointsNearQueryBin). Grouping the points by bin lets each group, a run of a bin's points,
+    // gather its candidates once, and test each against a vector of its points at a time. The sort
+    // key is the bin index modulo kPointCloudCollidingPointsPerRange (a power of two, so a mask):
+    // bins with the same key may interleave, and then split into several groups. The sort scatters
+    // the points to arrays for vector loads.
     static_assert(IsPowerOfTwo(kPointCloudCollidingPointsPerRange));
     int constexpr kMaxPaddedQueryPoints = kPointCloudCollidingPointsPerRange + V::kSize - 1;
     real queryCoordinates[kSpaceDim3][kMaxPaddedQueryPoints] MOCHI_NO_INIT;
@@ -343,13 +362,24 @@ static void ComputePointCloudContactIndicesImpl(
       queryBins[index] = binsByOffset[offset];
     };
 
-    StableCountingSort<kPointCloudCollidingPointsPerRange>(
-        Span<I const>(queryPointOffsets, numQueryPoints),
-        kPointCloudCollidingPointsPerRange,
-        [&](I offset) MOCHI_FORCE_INLINE_LAMBDA {
-          return binsByOffset[offset] & (kPointCloudCollidingPointsPerRange - 1);
-        },
-        storeQueryPoint);
+    // Sorts the query points, given the offset of the i-th one.
+    auto const sortQueryPoints = [&](auto const& offsetOf) MOCHI_FORCE_INLINE_LAMBDA {
+      std::array<int, kPointCloudCollidingPointsPerRange + 1> binKeyEnds MOCHI_NO_INIT;
+      StableCountingSort(
+          numQueryPoints,
+          binKeyEnds,
+          [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
+            return binsByOffset[offsetOf(i)] & (kPointCloudCollidingPointsPerRange - 1);
+          },
+          [&](int index, int i) MOCHI_FORCE_INLINE_LAMBDA { storeQueryPoint(index, offsetOf(i)); });
+    };
+
+    // If every point of the range is a query point, as in self-contact, the i-th one's offset is i.
+    if (numQueryPoints == end - begin) {
+      sortQueryPoints([](int i) MOCHI_FORCE_INLINE_LAMBDA { return static_cast<I>(i); });
+    } else {
+      sortQueryPoints([&](int i) MOCHI_FORCE_INLINE_LAMBDA { return queryPointOffsets[i]; });
+    }
 
     // Pad the arrays with copies of a point, so that a vector load at any point stays in bounds and
     // reads a point's values.
@@ -358,14 +388,15 @@ static void ComputePointCloudContactIndicesImpl(
       storeQueryPoint(index, queryPointOffsets[0]);
     }
 
-    // Look up each query point's reference position for the self-contact exclusion test below,
-    // which skips pairs whose reference positions are closer than the exclusion range: neighbors on
-    // the same surface or rod, not contacts. Visit dispatches through a std::visit that some
-    // standard libraries don't inline, so it runs once per range rather than once per point.
-    if constexpr (kSelfContact) {
+    // Look up the reference positions of the query points [first, last) for the self-contact
+    // exclusion test below, which skips pairs whose reference positions are closer than the
+    // exclusion range: neighbors on the same surface or rod, not contacts. Visit dispatches through
+    // a std::visit that some standard libraries don't inline, so it runs once per range, and per
+    // dense group below, rather than once per point.
+    [[maybe_unused]] auto const lookUpReferencePositions = [&](int first, int last) {
       collidingDiscretization.Visit([&](auto const& collidingDisc) {
         using CollidingDiscretizationT = std::decay_t<decltype(collidingDisc)>;
-        for (int index = 0; index < numPaddedQueryPoints; ++index) {
+        for (int index = first; index < last; ++index) {
           // A caller that queries a subset of the samples maps each colliding point to its sample;
           // otherwise colliding point i is sample i.
           auto const collidingPointIndex = static_cast<int>(queryCollidingPointIndices[index]);
@@ -380,14 +411,139 @@ static void ComputePointCloudContactIndicesImpl(
           }
         }
       });
+    };
+
+    if constexpr (kSelfContact) {
+      lookUpReferencePositions(0, numPaddedQueryPoints);
     }
 
     V const contactRangeSquaredV = Broadcast<V>(contactRangeSquared);
     [[maybe_unused]] V const selfContactExclusionRangeSquaredV =
         Broadcast<V>(selfContactExclusionRangeSquared);
 
-    DynamicArray<ContactPair> groupedContactPairs;
-    DynamicArray<int> candidates;
+    // The range's pairs, from groupedPairsBegin to groupedPairsEnd, start in stackPairs, a pair per
+    // colliding point. When a candidate's pairs don't fit, all the pairs move to heapPairs, of
+    // twice the capacity.
+    ContactPair stackPairs[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
+    DynamicArray<ContactPair> heapPairs;
+    ContactPair* groupedPairsBegin = stackPairs;
+    ContactPair* groupedPairsEnd = stackPairs;
+    ContactPair* groupedPairsCapacityEnd = stackPairs + kPointCloudCollidingPointsPerRange;
+
+    // Read these data pointers once: the compiler can't tell that the pairs' output, which may
+    // allocate, leaves them unchanged.
+    Real3 const* const candidatePositions = colliderPointPositions.data();
+    [[maybe_unused]] Real3 const* const candidateReferencePositions =
+        colliderPointReferencePositions.data();
+
+    // Tests the query points [runBegin, runEnd), a vector at a time, against each candidate.
+    auto const testRun =
+        [&](int runBegin, int runEnd, Span<int const> candidates) MOCHI_FORCE_INLINE_LAMBDA {
+          // Lanes past the run's last point get a contact range of zero, which no squared distance
+          // is below.
+          for (int first = runBegin; first < runEnd; first += V::kSize) {
+            V const laneContactRangeSquared = Select(
+                laneIndices < Broadcast<V>(static_cast<real>(runEnd - first)),
+                contactRangeSquaredV,
+                SimdZero<V>());
+            V3 const positions = {
+                Load<V>(&queryCoordinates[0][first]),
+                Load<V>(&queryCoordinates[1][first]),
+                Load<V>(&queryCoordinates[2][first])};
+            [[maybe_unused]] V3 referencePositions MOCHI_NO_INIT;
+            if constexpr (kSelfContact) {
+              referencePositions = {
+                  Load<V>(&queryReferenceCoordinates[0][first]),
+                  Load<V>(&queryReferenceCoordinates[1][first]),
+                  Load<V>(&queryReferenceCoordinates[2][first])};
+            }
+
+            for (int const colliderPointIndex : candidates) {
+              V3 const displacements =
+                  positions - BroadcastEach<V>(candidatePositions[colliderPointIndex]);
+              V isPair = NormSqr(displacements) < laneContactRangeSquared;
+              if constexpr (kSelfContact) {
+                V3 const referenceDisplacements = referencePositions -
+                    BroadcastEach<V>(candidateReferencePositions[colliderPointIndex]);
+                isPair &= NormSqr(referenceDisplacements) >= selfContactExclusionRangeSquaredV;
+              }
+
+              // In self-contact, few candidates pass both tests, so a vector of points without any
+              // pair skips the output.
+              if (!AnyTrue(isPair)) {
+                continue;
+              }
+
+              I pairCollidingPointIndices[V::kSize] MOCHI_NO_INIT;
+              int const numPairs = StoreSelected(
+                  pairCollidingPointIndices, isPair, Load<VI>(&queryCollidingPointIndices[first]));
+              if (groupedPairsCapacityEnd - groupedPairsEnd < numPairs) MOCHI_UNLIKELY {
+                auto const numGroupedPairs = groupedPairsEnd - groupedPairsBegin;
+                DynamicArray<ContactPair> grownPairs;
+                grownPairs.resize_noinit(2 * (groupedPairsCapacityEnd - groupedPairsBegin));
+                std::copy_n(groupedPairsBegin, numGroupedPairs, grownPairs.data());
+                heapPairs = std::move(grownPairs);
+                groupedPairsBegin = heapPairs.data();
+                groupedPairsEnd = groupedPairsBegin + numGroupedPairs;
+                groupedPairsCapacityEnd = groupedPairsBegin + heapPairs.size();
+              }
+
+              for (int j = 0; j < numPairs; ++j) {
+                groupedPairsEnd[j] = {
+                    static_cast<int>(pairCollidingPointIndices[j]), colliderPointIndex};
+              }
+              groupedPairsEnd += numPairs;
+            }
+          }
+        };
+
+    // A group's 2x2x2 cells hold about (4/3)^d times as many candidates as the 3x3x3 fine cells
+    // around a point's fine cell, for points spread over d dimensions. A dense group sorts its
+    // points by the octants of their fine cells, and tests each octant's run against the points of
+    // its fine cells instead: the same candidates, in the same order, minus some beyond the query
+    // range. So the path changes no pair, except by rounding at the range's edge. The split repays
+    // its sort and gathers in groups of at least 4 vectors of points and 8 vectors of candidates,
+    // measured crossovers. Vectors count at least 4 lanes: with fewer, the thresholds would shrink,
+    // but not the gathers' cost.
+    int constexpr kLanesPerVector = Max(V::kSize, 4);
+    int constexpr kMinDenseGroupPoints = 4 * kLanesPerVector;
+    int constexpr kMinDenseGroupCandidates = 8 * kLanesPerVector;
+    DynamicArray<int> candidateBuffer;
+    auto const testDenseGroup = [&](int runBegin, int runEnd, int bin) MOCHI_FORCE_INLINE_LAMBDA {
+      // The octant sort stores the group's points again from their offsets, as the bin sort did.
+      int groupPointOffsets[kPointCloudCollidingPointsPerRange] MOCHI_NO_INIT;
+      for (int index = runBegin; index < runEnd; ++index) {
+        groupPointOffsets[index - runBegin] =
+            static_cast<int>(queryCollidingPointIndices[index]) - begin;
+      }
+
+      int constexpr kNumOctants = SpatialHashTable::kNumOctants;
+      std::array<int, kNumOctants + 1> octantEnds MOCHI_NO_INIT;
+      StableCountingSort(
+          runEnd - runBegin,
+          octantEnds,
+          [&](int i) MOCHI_FORCE_INLINE_LAMBDA { return octantsByOffset[groupPointOffsets[i]]; },
+          [&](int index, int i) MOCHI_FORCE_INLINE_LAMBDA {
+            storeQueryPoint(runBegin + index, groupPointOffsets[i]);
+          });
+
+      if constexpr (kSelfContact) {
+        lookUpReferencePositions(runBegin, runEnd);
+      }
+
+      int octantBegin = runBegin;
+      for (int octant = 0; octant < kNumOctants; ++octant) {
+        int const octantEnd = runBegin + octantEnds[octant];
+        if (octantEnd > octantBegin) {
+          testRun(
+              octantBegin,
+              octantEnd,
+              colliderHashTable.GetPointsNearFineCell(bin, octant, candidateBuffer));
+        }
+        octantBegin = octantEnd;
+      }
+    };
+
     for (int runBegin = 0, runEnd = 0; runBegin < numQueryPoints; runBegin = runEnd) {
       int const bin = queryBins[runBegin];
       runEnd = runBegin + 1;
@@ -395,73 +551,43 @@ static void ComputePointCloudContactIndicesImpl(
         ++runEnd;
       }
 
-      candidates.clear();
-      colliderHashTable.IteratePointsNearBin(
-          bin, [&](int colliderPointIndex) MOCHI_FORCE_INLINE_LAMBDA {
-            candidates.push_back(colliderPointIndex);
-          });
+      Span<int const> const candidates =
+          colliderHashTable.GetPointsNearQueryBin(bin, candidateBuffer);
+      if (candidates.empty()) {
+        continue;
+      }
 
-      // Lanes past the run's last point are masked out.
-      for (int first = runBegin; first < runEnd; first += V::kSize) {
-        V const isInRun = laneIndices < Broadcast<V>(static_cast<real>(runEnd - first));
-        V3 const positions = {
-            Load<V>(&queryCoordinates[0][first]),
-            Load<V>(&queryCoordinates[1][first]),
-            Load<V>(&queryCoordinates[2][first])};
-        [[maybe_unused]] V3 referencePositions MOCHI_NO_INIT;
-        if constexpr (kSelfContact) {
-          referencePositions = {
-              Load<V>(&queryReferenceCoordinates[0][first]),
-              Load<V>(&queryReferenceCoordinates[1][first]),
-              Load<V>(&queryReferenceCoordinates[2][first])};
-        }
-
-        for (int const colliderPointIndex : candidates) {
-          V3 const displacements =
-              positions - BroadcastEach<V>(colliderPointPositions[colliderPointIndex]);
-          V isPair = isInRun & (NormSqr(displacements) < contactRangeSquaredV);
-          if constexpr (kSelfContact) {
-            V3 const referenceDisplacements = referencePositions -
-                BroadcastEach<V>(colliderPointReferencePositions[colliderPointIndex]);
-            isPair &= NormSqr(referenceDisplacements) >= selfContactExclusionRangeSquaredV;
-          }
-
-          // In self-contact, few candidates pass both tests, so a vector of points without any
-          // pair skips the output.
-          if (!AnyTrue(isPair)) {
-            continue;
-          }
-
-          I pairCollidingPointIndices[V::kSize] MOCHI_NO_INIT;
-          int const numPairs = StoreSelected(
-              pairCollidingPointIndices, isPair, Load<VI>(&queryCollidingPointIndices[first]));
-          for (int j = 0; j < numPairs; ++j) {
-            ContactPair& contactPair = groupedContactPairs.push_back();
-            contactPair.collidingPointIndex = static_cast<int>(pairCollidingPointIndices[j]);
-            contactPair.colliderPointIndex = colliderPointIndex;
-          }
-        }
+      if (runEnd - runBegin < kMinDenseGroupPoints ||
+          isize(candidates) < kMinDenseGroupCandidates) {
+        testRun(runBegin, runEnd, candidates);
+      } else {
+        testDenseGroup(runBegin, runEnd, bin);
       }
     }
 
-    // Like the sort above, the pairs' sort fills and sums its counters even without pairs.
-    if (groupedContactPairs.empty()) {
+    // Like the bin sort, the pairs' sort fills and sums its counters even without pairs.
+    if (groupedPairsEnd == groupedPairsBegin) {
       return;
     }
 
     // Sort the pairs back into colliding-point order. A point's pairs were appended in candidate
     // order, which the stable sort keeps: the order of querying the points one by one. The keys
     // span the query points, whose offsets ascend.
-    DynamicArray<ContactPair>& orderedContactPairs = contactPairsPerRange[rangeIndex];
-    orderedContactPairs.resize_noinit(isize(groupedContactPairs));
     int const firstQueryPoint = begin + static_cast<int>(queryPointOffsets[0]);
-    StableCountingSort<kPointCloudCollidingPointsPerRange>(
-        MakeConstSpan(groupedContactPairs),
-        static_cast<int>(queryPointOffsets[numQueryPoints - 1] - queryPointOffsets[0]) + 1,
-        [&](ContactPair const& contactPair)
-            MOCHI_FORCE_INLINE_LAMBDA { return contactPair.collidingPointIndex - firstQueryPoint; },
-        [&](int index, ContactPair const& contactPair)
-            MOCHI_FORCE_INLINE_LAMBDA { orderedContactPairs[index] = contactPair; });
+    int const lastQueryPoint = begin + static_cast<int>(queryPointOffsets[numQueryPoints - 1]);
+    Span<ContactPair const> const groupedPairs(groupedPairsBegin, groupedPairsEnd);
+    DynamicArray<ContactPair>& orderedContactPairs = contactPairsPerRange[rangeIndex];
+    orderedContactPairs.resize_noinit(isize(groupedPairs));
+    int const numPointKeys = lastQueryPoint - firstQueryPoint + 1;
+    std::array<int, kPointCloudCollidingPointsPerRange + 1> pointKeyEnds MOCHI_NO_INIT;
+    StableCountingSort(
+        isize(groupedPairs),
+        MakeSpan(pointKeyEnds).subspan(0, static_cast<size_t>(numPointKeys + 1)),
+        [&](int pair) MOCHI_FORCE_INLINE_LAMBDA {
+          return groupedPairs[pair].collidingPointIndex - firstQueryPoint;
+        },
+        [&](int index, int pair)
+            MOCHI_FORCE_INLINE_LAMBDA { orderedContactPairs[index] = groupedPairs[pair]; });
   });
 
   // The ranges' pairs, in range order, come by colliding point, so a stable counting sort by
@@ -515,9 +641,8 @@ static void ComputePointCloudContactIndicesImpl(
   MOCHI_FILO_STACK_ALLOCATOR(
       elementAllocator, (kPointCloudMaxStackAllocatedElements + 1) * sizeof(int));
 
-  // A pass is a stable counting sort, by digit(pair), of the pairs that visitPairs visits: entry
-  // d + 1 counts the pairs of digit d, so the prefix sum makes entry d the first slot of digit d.
-  // place(slot, pair) receives each pair, in visiting order, with its slot.
+  // A pass is StableCountingSort, by digit(pair), over the pairs that visitPairs visits instead of
+  // item indices: place(slot, pair) receives each pair, in visiting order, with its slot.
   DynamicArray<int> digitBegins(&elementAllocator);
   auto const sortPass =
       [&](auto const& visitPairs, auto const& digit, auto const& place) MOCHI_FORCE_INLINE_LAMBDA {

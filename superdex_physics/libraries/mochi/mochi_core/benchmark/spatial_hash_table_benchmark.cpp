@@ -20,43 +20,44 @@
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 
+#include <algorithm>
 #include <cstdint>
 
 using namespace mochi;
 
 namespace mochi_benchmark {
 
-// Shape of the populated grid cells within the 3x3x3 query stencil centered on cell (0, 0, 0).
-enum class OccupiedStencilCells {
-  CenterCell,
+// Shape of the populated cells within the 2x2x2 cells of a query whose query cell is (0, 0, 0).
+enum class OccupiedQueryCells {
+  OneCell,
   XAxisCells,
   XYPlaneCells,
-  Full3x3x3Stencil,
+  All2x2x2Cells,
 };
 
-static DynamicArray<Int3> MakeOccupiedCells(OccupiedStencilCells occupiedStencilCells) {
+static DynamicArray<Int3> MakeOccupiedCells(OccupiedQueryCells occupiedQueryCells) {
   DynamicArray<Int3> cells;
-  cells.reserve(3 * 3 * 3);
-  switch (occupiedStencilCells) {
-    case OccupiedStencilCells::CenterCell:
+  cells.reserve(2 * 2 * 2);
+  switch (occupiedQueryCells) {
+    case OccupiedQueryCells::OneCell:
       cells.push_back(Int3{0, 0, 0});
       break;
-    case OccupiedStencilCells::XAxisCells:
-      for (int x = -1; x <= 1; x++) {
+    case OccupiedQueryCells::XAxisCells:
+      for (int x = 0; x <= 1; ++x) {
         cells.push_back(Int3{x, 0, 0});
       }
       break;
-    case OccupiedStencilCells::XYPlaneCells:
-      for (int x = -1; x <= 1; x++) {
-        for (int y = -1; y <= 1; y++) {
+    case OccupiedQueryCells::XYPlaneCells:
+      for (int x = 0; x <= 1; ++x) {
+        for (int y = 0; y <= 1; ++y) {
           cells.push_back(Int3{x, y, 0});
         }
       }
       break;
-    case OccupiedStencilCells::Full3x3x3Stencil:
-      for (int x = -1; x <= 1; x++) {
-        for (int y = -1; y <= 1; y++) {
-          for (int z = -1; z <= 1; z++) {
+    case OccupiedQueryCells::All2x2x2Cells:
+      for (int x = 0; x <= 1; ++x) {
+        for (int y = 0; y <= 1; ++y) {
+          for (int z = 0; z <= 1; ++z) {
             cells.push_back(Int3{x, y, z});
           }
         }
@@ -73,34 +74,32 @@ static Real3 GetCellPoint(Int3 const& cell) {
       (static_cast<real>(cell[2]) + 0.25_r)};
 }
 
-static void SpatialHashTableIteratePointsNearPosition(
+static void SpatialHashTableGetPointsNearQueryBin(
     benchmark::State& state,
-    OccupiedStencilCells occupiedStencilCells,
+    OccupiedQueryCells occupiedQueryCells,
     int numBins,
     int pointsPerCell) {
-  DynamicArray<Int3> const cells = MakeOccupiedCells(occupiedStencilCells);
+  DynamicArray<Int3> const cells = MakeOccupiedCells(occupiedQueryCells);
   int const numPoints = isize(cells) * pointsPerCell;
-  SpatialHashTable spatialHashTable(1.0_r, numPoints, numBins);
-  int pointIndex = 0;
-  for (Int3 const& cell : cells) {
-    Real3 const point = GetCellPoint(cell);
-    for (int i = 0; i < pointsPerCell; i++) {
-      spatialHashTable.AddPoint(pointIndex, point);
-      pointIndex++;
+  SpatialHashTable spatialHashTable(0.5_r, numPoints, numBins); // Unit cells.
+  spatialHashTable.Fill(numPoints, [&](Span<Real3> positions) {
+    for (int pointIndex = 0; pointIndex < numPoints; ++pointIndex) {
+      positions[pointIndex] = GetCellPoint(cells[pointIndex / pointsPerCell]);
     }
-  }
+  });
 
-  Real3 const queryPosition{0.25_r, 0.25_r, 0.25_r};
+  Real3 const queryPosition{0.75_r, 0.75_r, 0.75_r}; // Its query cell is (0, 0, 0).
+  DynamicArray<int> candidateBuffer;
   std::int64_t totalPointsVisited = 0;
   std::int64_t pointIndexChecksum = 0;
   for (auto _ : state) {
-    int pointsVisited = 0;
+    Span<int const> const nearbyPointIndices = spatialHashTable.GetPointsNearQueryBin(
+        spatialHashTable.GetQueryBinIndex(queryPosition), candidateBuffer);
     int pointIndexSum = 0;
-    spatialHashTable.IteratePointsNearPosition(queryPosition, [&](int nearbyPointIndex) {
-      pointsVisited++;
+    for (int const nearbyPointIndex : nearbyPointIndices) {
       pointIndexSum += nearbyPointIndex + 1;
-    });
-    totalPointsVisited += pointsVisited;
+    }
+    totalPointsVisited += isize(nearbyPointIndices);
     pointIndexChecksum += pointIndexSum;
     benchmark::DoNotOptimize(pointIndexChecksum);
   }
@@ -111,59 +110,89 @@ static void SpatialHashTableIteratePointsNearPosition(
       benchmark::Counter(totalPointsVisited, benchmark::Counter::kAvgIterations);
 }
 
-#define MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(OccupiedCells, NumBins, PointsPerCell)                \
-  BENCHMARK_CAPTURE(                                                                             \
-      SpatialHashTableIteratePointsNearPosition,                                                 \
-      OccupiedCells##_##NumBins##Bins_##PointsPerCell##PointsPerCell,                            \
-      OccupiedStencilCells::OccupiedCells,                                                       \
-      NumBins,                                                                                   \
-      PointsPerCell)                                                                             \
-      ->Name(                                                                                    \
-          "Geometry/SpatialHashTable/IteratePointsNearPosition/" #OccupiedCells "/Bins" #NumBins \
+#define MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(OccupiedCells, NumBins, PointsPerCell)            \
+  BENCHMARK_CAPTURE(                                                                         \
+      SpatialHashTableGetPointsNearQueryBin,                                                 \
+      OccupiedCells##_##NumBins##Bins_##PointsPerCell##PointsPerCell,                        \
+      OccupiedQueryCells::OccupiedCells,                                                     \
+      NumBins,                                                                               \
+      PointsPerCell)                                                                         \
+      ->Name(                                                                                \
+          "Geometry/SpatialHashTable/GetPointsNearQueryBin/" #OccupiedCells "/Bins" #NumBins \
           "/PointsPerCell" #PointsPerCell)
 
-MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(CenterCell, 4096, 1);
+MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(OneCell, 4096, 1);
 MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(XAxisCells, 4096, 1);
 MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(XYPlaneCells, 4096, 1);
-MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(Full3x3x3Stencil, 4096, 1);
-MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(Full3x3x3Stencil, 4096, 8);
+MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(All2x2x2Cells, 4096, 1);
+MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(All2x2x2Cells, 4096, 8);
 
 #undef MOCHI_SPATIAL_HASH_TABLE_BENCHMARK
 
-// Queries every point of a sphere shell whose points are about 0.45 cells apart, like cloth
-// contact, so which stencil bins are empty changes from query to query. The cases above repeat one
-// query, so their branches always predict.
-static void SpatialHashTableIteratePointsNearSphereShell(benchmark::State& state) {
-  int constexpr kNumPoints = 4096;
-  real constexpr kShellRadius = 8_r; // [cells]
-  real constexpr kGoldenAngle = 2.4_r; // [rad], about pi * (3 - sqrt(5))
-  // 16 bins per point: the default PointCloudColliderParams::spatialHashLoadFactor is 1/16.
-  SpatialHashTable spatialHashTable(1.0_r, kNumPoints, 16 * kNumPoints);
-  // A golden-angle spiral from pole to pole: evenly spaced z gives each point the same area.
+// A sphere shell whose points are about 0.45 query ranges apart, like cloth contact, and their
+// table, with 16 bins per point: the default PointCloudColliderParams::spatialHashLoadFactor is
+// 1/16.
+struct SphereShell {
+  static int constexpr kNumPoints = 4096;
   DynamicArray<Real3> points;
-  points.reserve(kNumPoints);
-  for (int i = 0; i < kNumPoints; ++i) {
-    real const z = 1_r - 2_r * (StaticCast<real>(i) + 0.5_r) / StaticCast<real>(kNumPoints);
-    real const ringRadius = Sqrt(1_r - z * z);
-    real const angle = kGoldenAngle * StaticCast<real>(i);
-    points.push_back(kShellRadius * Real3{ringRadius * Cos(angle), ringRadius * Sin(angle), z});
-    spatialHashTable.AddPoint(i, points.back());
+  SpatialHashTable spatialHashTable{1_r, kNumPoints, 16 * kNumPoints};
+
+  SphereShell() {
+    real constexpr kShellRadius = 8_r; // [query ranges]
+    real const kGoldenAngle = kPI * (3_r - Sqrt(5_r)); // [rad]
+    // A golden-angle spiral from pole to pole: evenly spaced z gives each point the same area.
+    points.reserve(kNumPoints);
+    for (int i = 0; i < kNumPoints; ++i) {
+      real const z = 1_r - 2_r * (StaticCast<real>(i) + 0.5_r) / StaticCast<real>(kNumPoints);
+      real const ringRadius = Sqrt(1_r - z * z);
+      real const angle = kGoldenAngle * StaticCast<real>(i);
+      points.push_back(kShellRadius * Real3{ringRadius * Cos(angle), ringRadius * Sin(angle), z});
+    }
   }
 
+  void Fill() {
+    spatialHashTable.Fill(
+        kNumPoints, [&](Span<Real3> positions) { std::ranges::copy(points, positions.begin()); });
+  }
+};
+
+// Queries every point of the sphere shell, so the sizes of the slot ranges change from query to
+// query. The cases above repeat one query, so their branches always predict.
+static void SpatialHashTableGetPointsNearSphereShell(benchmark::State& state) {
+  SphereShell sphereShell;
+  sphereShell.Fill();
+  SpatialHashTable const& spatialHashTable = sphereShell.spatialHashTable;
+  DynamicArray<int> candidateBuffer;
   std::int64_t pointIndexChecksum = 0;
   for (auto _ : state) {
-    for (Real3 const& point : points) {
-      spatialHashTable.IteratePointsNearPosition(
-          point, [&](int nearbyPointIndex) { pointIndexChecksum += nearbyPointIndex + 1; });
+    for (Real3 const& point : sphereShell.points) {
+      Span<int const> const nearbyPointIndices = spatialHashTable.GetPointsNearQueryBin(
+          spatialHashTable.GetQueryBinIndex(point), candidateBuffer);
+      for (int const nearbyPointIndex : nearbyPointIndices) {
+        pointIndexChecksum += nearbyPointIndex + 1;
+      }
     }
     benchmark::DoNotOptimize(pointIndexChecksum);
   }
 
   state.counters["Queries/second"] =
-      benchmark::Counter(state.iterations() * kNumPoints, benchmark::Counter::kIsRate);
+      benchmark::Counter(state.iterations() * SphereShell::kNumPoints, benchmark::Counter::kIsRate);
 }
 
-BENCHMARK(SpatialHashTableIteratePointsNearSphereShell)
-    ->Name("Geometry/SpatialHashTable/IteratePointsNearPosition/SphereShell");
+BENCHMARK(SpatialHashTableGetPointsNearSphereShell)
+    ->Name("Geometry/SpatialHashTable/GetPointsNearQueryBin/SphereShell");
+
+static void SpatialHashTableFillSphereShell(benchmark::State& state) {
+  SphereShell sphereShell;
+  for (auto _ : state) {
+    sphereShell.Fill();
+    benchmark::ClobberMemory();
+  }
+
+  state.counters["Points/second"] =
+      benchmark::Counter(state.iterations() * SphereShell::kNumPoints, benchmark::Counter::kIsRate);
+}
+
+BENCHMARK(SpatialHashTableFillSphereShell)->Name("Geometry/SpatialHashTable/Fill/SphereShell");
 
 } // namespace mochi_benchmark
