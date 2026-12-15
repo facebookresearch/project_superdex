@@ -1172,6 +1172,38 @@ MOCHI_NO_INLINE static V3 LoadTransposedNoInline(Real3 const* points, int count)
   return pt;
 }
 
+// A flush of fewer points than a batch loads the whole first batch (see ForEachBatch), where
+// StoreSelected may leave the slots past the points unwritten.
+template <class V, size_t kRowSize>
+MOCHI_FORCE_INLINE static void ZeroFirstBatch(real (&rows)[3][kRowSize]) {
+  for (auto& row : rows) {
+    Store(&row[0], V::Zero());
+  }
+}
+
+// Calls fn(j) for the batches [j, j + V::kSize) that cover size buffered points. Batches start at
+// multiples of V::kSize, except a partial last batch, which ends at the last point and overlaps the
+// previous batch, so fn must compute each point independently of its lane. With 1 to V::kSize - 1
+// points, the only batch is the first one, which extends past them. The last batch reuses the loop,
+// so that fn is inlined once.
+template <class V, class Fn>
+MOCHI_FORCE_INLINE static void ForEachBatch(size_t size, Fn const& fn) {
+  size_t const fullBatchesEnd = size - size % V::kSize;
+  size_t end = fullBatchesEnd > 0 ? fullBatchesEnd : size;
+  size_t j = 0;
+  while (true) {
+    for (; j < end; j += V::kSize) {
+      fn(j);
+    }
+    if (j >= size) {
+      return;
+    }
+
+    j = size - V::kSize;
+    end = size;
+  }
+}
+
 /*************************************************************************************************/
 
 // Implementation of FindPointContactsT for a plane collider. Transform the collider to the space of
@@ -1213,6 +1245,7 @@ void mochi::FindPointContactsT<Plane>(
 
   int constexpr kBufferFlushSize = 64; // Flush the buffer when it grows to at least this size
   alignas(V) real bufPoints[3][kBufferFlushSize + V::kSize] MOCHI_NO_INIT; // {Xs, Ys, Zs}
+  ZeroFirstBatch<V>(bufPoints);
 
   size_t iSrc = 0; // Input index
   size_t iDst = 0; // Output index
@@ -1220,10 +1253,10 @@ void mochi::FindPointContactsT<Plane>(
 
   auto flush = [&]() {
     auto offset = iDst - iBuf;
-    for (size_t j = 0; j < iBuf; j += V::kSize) {
+    ForEachBatch<V>(iBuf, [&](size_t j) MOCHI_FORCE_INLINE_LAMBDA {
       V3 pt{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
       StoreTransposed(&outContacts[offset + j][0], TransformPointsBatch(pt, rotT, trans));
-    }
+    });
     iBuf = 0;
   };
 
@@ -1328,6 +1361,7 @@ void mochi::FindPointContactsT<Sphere>(
 
   int constexpr kBufferFlushSize = 64; // Flush the buffer when it grows to at least this size
   alignas(V) real bufPoints[3][kBufferFlushSize + V::kSize] MOCHI_NO_INIT; // {Xs, Ys, Zs}
+  ZeroFirstBatch<V>(bufPoints);
 
   size_t iSrc = 0; // Input index
   size_t iDst = 0; // Output index
@@ -1335,7 +1369,7 @@ void mochi::FindPointContactsT<Sphere>(
 
   auto flush = [&]() {
     auto offset = iDst - iBuf;
-    for (size_t j = 0; j < iBuf; j += V::kSize) {
+    ForEachBatch<V>(iBuf, [&](size_t j) MOCHI_FORCE_INLINE_LAMBDA {
       V3 pt{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
       pt = TransformPointsBatch(pt, rotT, trans); // Transform to output space
       StoreTransposed(&outContacts[offset + j][0], pt);
@@ -1353,7 +1387,7 @@ void mochi::FindPointContactsT<Sphere>(
       gsd[1] = Select(nearCenter, V{0_r}, gsd[1]);
       gsd[2] = Select(nearCenter, V{0_r}, gsd[2]);
       StoreTransposed(&outSdf.grad[offset + j][0], gsd);
-    }
+    });
     iBuf = 0;
   };
 
@@ -1458,6 +1492,7 @@ void mochi::FindPointContactsT<Obb>(
   // Buffer for temporary storage of points.
   int constexpr kBufferFlushSize = 64; // Flush the buffer when it grows to at least this size
   alignas(V) real bufPoints[3][kBufferFlushSize + V::kSize] MOCHI_NO_INIT; // {Xs, Ys, Zs}
+  ZeroFirstBatch<V>(bufPoints);
 
   // {0, 1, 2, 3, ...}
   auto const sequence = Sequence<Simd<int, N>>();
@@ -1468,7 +1503,7 @@ void mochi::FindPointContactsT<Obb>(
 
   auto flush = [&]() {
     auto offset = iDst - iBuf;
-    for (size_t j = 0; j < iBuf; j += V::kSize) {
+    ForEachBatch<V>(iBuf, [&](size_t j) MOCHI_FORCE_INLINE_LAMBDA {
       V3 localPos{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
 
       // First, assume localPos is outside the box. Clamp it to the surface.
@@ -1524,7 +1559,7 @@ void mochi::FindPointContactsT<Obb>(
       // Apply the output transform to the position
       V3 outPos = TransformPointsBatch(localPos, colliderFromBoxRotT, colliderFromBoxTrans);
       StoreTransposed(&outContacts[offset + j][0], outPos);
-    }
+    });
     iBuf = 0;
   };
 

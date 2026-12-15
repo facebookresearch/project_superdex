@@ -2257,8 +2257,10 @@ static void TestPointContactsIndependentOfBatchPosition(
   ContactDetectionParams params;
   params.tolerance = kInf;
 
-  // Enough points for several buffer and queue flushes, plus a tail.
-  constexpr int kNumPoints = 1100;
+  // Enough points for several buffer and queue flushes, plus a tail. An odd count makes the tail a
+  // partial batch for every batch size. All points are in contact, so the final buffer flush holds
+  // 1109 % 64 = 21 points, more than the widest batch: its partial batch overlaps the previous one.
+  constexpr int kNumPoints = 1109;
   std::mt19937 rng(7);
   std::uniform_real_distribution<real> unit(-1_r, 1_r);
   DynamicArray<Real3> points(kNumPoints);
