@@ -5585,10 +5585,14 @@ INSTANTIATE_TEST_SUITE_P(
     });
 
 // The minimum trust margin of the contacts of an island's actors, as ComputeCollisionResponse
-// reports them.
-static real IslandContactTrustMargin(entt::registry& reg, entt::entity island) {
+// reports them, and its tolerance for the rounding of the contact paths. A margin is 1 plus the
+// anchored slip's component along the tangential anchor offset, over the presliding displacement.
+// The slip is the tangential part of the sum of the stage displacement and anchor offset, which can
+// nearly cancel, so its rounding error can reach a few ulps of their lengths.
+static std::pair<real, real> IslandContactTrustMargin(entt::registry& reg, entt::entity island) {
   auto const& simParams = reg.ctx<CSimulationParams const>();
   real margin = kInf;
+  real maxLengthRatio = 0_r;
   auto const lowerByCollisions = [&]<bool kIsSync>(entt::entity colliding) {
     auto const* collisions =
         reg.try_get<CActiveCollisions<kIsSync, TimeStep::Current> const>(colliding);
@@ -5605,6 +5609,7 @@ static real IslandContactTrustMargin(entt::registry& reg, entt::entity island) {
           collidingConfig, reg, collision.colliderEntity, pairParams);
       CollisionResponseResult response;
       response.ResizeNoInit(isize(query.sampleIndices), true, false, false);
+      real collisionMargin = kInf;
       ComputeCollisionResponse<GradTarget::Current>(
           query,
           pairParams,
@@ -5616,14 +5621,25 @@ static real IslandContactTrustMargin(entt::registry& reg, entt::entity island) {
           /*assemDForceAnchor*/ false,
           response,
           /*outNonPotential*/ nullptr,
-          &margin);
+          &collisionMargin);
+      if (collisionMargin == kInf) {
+        continue;
+      }
+
+      margin = Min(margin, collisionMargin);
+      for (int i = 0; i < isize(query.sampleIndices); ++i) {
+        real const lengths = Norm(query.posColliding[i] - query.posCollidingStageStart[i]) +
+            Norm(query.anchorOffset[i]);
+        maxLengthRatio = Max(maxLengthRatio, lengths / pairParams.preslidingDisplacement);
+      }
     }
   };
   for (entt::entity const actor : reg.get<CIslandDescendants const>(island).actors) {
     lowerByCollisions.template operator()</*kIsSync*/ true>(actor);
     lowerByCollisions.template operator()</*kIsSync*/ false>(actor);
   }
-  return margin;
+  // A few ulps of 1 + maxLengthRatio, which also bounds the margins.
+  return {margin, 4_r * std::numeric_limits<real>::epsilon() * (1_r + maxLengthRatio)};
 }
 
 // With worker threads, so the contact pairs split into tasks whose margins are merged.
@@ -5653,12 +5669,9 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiTrustMarginScene, MinimumOverContacts) {
         auto const expectMargin = [&](AssemblyParams params) {
           params.fittedSaturationHessian.contactFriction = false;
           problem.UpdateObjResDRes(params);
-          real const expected = IslandContactTrustMargin(reg, island);
+          auto const [expected, tolerance] = IslandContactTrustMargin(reg, island);
           ASSERT_TRUE(IsFinite(expected));
-          EXPECT_NEAR(
-              problem.GetTrustMargin(),
-              expected,
-              4_r * std::numeric_limits<real>::epsilon() * Max(1_r, Abs(expected)));
+          EXPECT_NEAR(problem.GetTrustMargin(), expected, tolerance);
         };
         // With the objective and the Hessian, whose cost can split sync contact pairs into tasks.
         expectMargin({.assemObj = true, .assemDRes = true});
