@@ -1,0 +1,19 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "lab_trash_can",
+        "isStatic": true,
+        "colliderType": "Sdf",
+        "shape": "./../../../prefabs/lab_fixtures/lab_trash_can/collision/lab_trash_can.mochi.h5",
+        "renderModel": "./../../../prefabs/lab_fixtures/lab_trash_can/render/lab_trash_can_on_stand.glb",
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

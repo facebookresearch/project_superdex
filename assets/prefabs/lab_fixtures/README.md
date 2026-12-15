@@ -9,6 +9,8 @@ This folder contains two static lab fixtures as SuperDex Prefabs, with their Sup
 
 Each fixture is one static rigid actor. It has an SDF collider (`collision/*.mochi.h5`, baked from `collision/src/*_collision.glb`, using the recipe in `intermediates/`) and a render model (`render/*.glb`).
 
+`lab_trash_can/render/lab_trash_can_on_stand.glb` is the can's render model with a render-only steel stand under it: a 40 mm post 0.80 m long, a top plate and a foot. It is for labs that place the can above the floor with nothing under it (`tasks/throw/scene/bucket_trash_can_stand.superdex_prefab`). The stand has no collision, and the prefab's collider and contact values are the can's.
+
 ## Credits and Licenses
 
 - **Lined trash can:** [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) by [Yury Misiyuk](https://sketchfab.com/Tim0), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changes: the visual was retextured, resized and recentered. The collision mesh was fitted separately to the render's cross-sections and baked to an SDF.
