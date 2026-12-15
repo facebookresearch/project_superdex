@@ -179,9 +179,10 @@ bool ReplayScene::SetUpRendering(RenderContext const& render) {
       if (body.layer.empty()) {
         object.model = AddRenderModel(render, path);
       } else if (body.layer.starts_with(kGoalLayer)) {
+        // It casts a shadow, so that how high it floats over the table reads.
         object.model = AddRenderModel(render, path);
         if (object.model != nullptr) {
-          object.model->SetShadows(false, false);
+          object.model->SetShadows(true, false);
         }
       } else {
         object.model = AddSeeThroughModel(render, path, kGhostColor, kGhostAlpha);
