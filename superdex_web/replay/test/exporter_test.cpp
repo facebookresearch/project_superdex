@@ -86,6 +86,9 @@ struct FakeEntity {
   std::vector<std::string> bones;
   std::vector<std::string> hiddenLinks;
   std::string overlayOf;
+  // An entity under an overlay that poses the overlay's copy of a link
+  // (superdex.render.overlay_link).
+  bool overlayLink = false;
   // A skinned collision mesh's bones (see Record).
   std::vector<std::string> skinCollisionBones;
 };
@@ -253,6 +256,13 @@ fs::path Record(
           e.path,
           Field("superdex.archetypes.RenderOverlay", "superdex.render.body"),
           e.overlayOf,
+          error);
+    }
+    if (e.overlayLink) {
+      episode->WriteConstantText(
+          e.path,
+          Field("superdex.archetypes.RenderOverlay", "superdex.render.overlay_link"),
+          "goal",
           error);
     }
   }
@@ -762,6 +772,30 @@ TEST(ReplayExporterTest, AnOverlayIsACopyOfTheBodyItNamesAtItsOwnPose) {
   EXPECT_NEAR(palm[1], 1.0, 1e-6);
   EXPECT_NEAR(palm[2], 0.6, 1e-6);
   EXPECT_EQ(Find(bundle, "cube")->layer, "");
+}
+
+TEST(ReplayExporterTest, AnOverlaysLinkWithAPoseOfItsOwnIsDrawnThereNotWhereItsLinkIs) {
+  TestFolder folder;
+  std::vector<FakeEntity> scene = MakeScene(folder.Path());
+  FakeEntity grip = Entity("lab/grips/hand", {At(0, 1, 0.5f)});
+  grip.overlayOf = "world/hand";
+  scene.push_back(grip);
+  // The palm's copy is posed in the overlay, 0.3 m up, instead of 0.1 m up as the palm is (a goal
+  // ghost showing a goal state the body is not in).
+  FakeEntity palm = Entity("lab/grips/hand/links/mount/palm", {At(0, 0, 0.3f)});
+  palm.overlayLink = true;
+  scene.push_back(palm);
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  ASSERT_NE(Find(bundle, "lab/grips/hand/links/mount/palm"), nullptr);
+  mochi::Real3 const copy = PositionAt(bundle, "lab/grips/hand/links/mount/palm", 0);
+  EXPECT_NEAR(copy[1], 1.0, 1e-6);
+  EXPECT_NEAR(copy[2], 0.8, 1e-6);
+  // The link itself, and a link without a pose of its own, are drawn as before.
+  EXPECT_NEAR(PositionAt(bundle, "hand/links/mount/palm", 0)[2], 0.6, 1e-6);
+  EXPECT_EQ(Find(bundle, "lab/grips/hand/links/mount/palm")->layer, "lab/grips");
 }
 
 TEST(ReplayExporterTest, ARobotsSkinDrawsOnItsActorBoundByLinkNameAndItsHiddenLinksDrawNothing) {

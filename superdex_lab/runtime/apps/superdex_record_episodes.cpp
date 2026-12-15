@@ -661,7 +661,16 @@ mochi::Quaternion StageFromWorld(mochi::Real3 const& gravity);
    object itself as the episode starts, such as an in-hand reorientation's target orientation, would
    hide the ghost inside the object: for that episode the ghost is drawn beside the object,
    kGhostSide object sizes to the right as replays' default shot sees it and kGhostUp sizes up, so
-   that the target orientation shows next to the object. */
+   that the target orientation shows next to the object.
+
+   An articulated object's ghost also writes each link's pose in the ghost, at
+   lab/goals/<goal>/links/... (superdex.render.overlay_link; replays draw the overlay's copy of the
+   link there, and the link's model beside it draws it in a viewer of the recording itself). For a
+   speed cube (a goal command on the object with cube_skill_goal's `goal` output) the
+   ghost shows the goal's puzzle state, not the cube's: during a turn goal, the layer the goal turns
+   is turned by the turn still to go (the command's `goal` output) about the goal's axis, so the
+   ghost shows the cube as the goal wants it. The command's `goal` output is written beside it
+   (lab/goals/<goal>/command) for checks. */
 class GoalGhost {
  public:
   // A ghost closer than this many object sizes to its object at the start is moved ...
@@ -704,6 +713,33 @@ class GoalGhost {
     _series = episode.CreateTransformSeries(path, error);
     rec::WriteOverlay(episode, path, body->entityPath, error);
     WriteModel(episode, path + "/model", error);
+    // Each link's pose in the ghost, under the link it is recorded under (its parent's path).
+    for (rec::RecordedBody const& b : bodies) {
+      if (b.actor == _actor && b.link.IsValid() && b.entityPath.starts_with(body->entityPath)) {
+        GhostLink link;
+        link.link = b.link;
+        link.path = path + b.entityPath.substr(body->entityPath.size());
+        _ghostLinks.push_back(std::move(link));
+      }
+    }
+    // Parents before their children (a parent's path is a prefix of its children's).
+    std::stable_sort(_ghostLinks.begin(), _ghostLinks.end(), [](auto const& a, auto const& b) {
+      return a.path.size() < b.path.size();
+    });
+    for (GhostLink& link : _ghostLinks) {
+      for (size_t j = 0; j < _ghostLinks.size(); ++j) {
+        std::string const& other = _ghostLinks[j].path;
+        if (link.path.starts_with(other + "/") &&
+            (link.parent < 0 ||
+             other.size() > _ghostLinks[static_cast<size_t>(link.parent)].path.size())) {
+          link.parent = static_cast<int>(j);
+        }
+      }
+      link.series = episode.CreateTransformSeries(link.path, error);
+      episode.WriteConstantText(link.path, {kOverlayArchetype, kOverlayLink}, "goal", error);
+      WriteLinkModel(episode, link, error);
+    }
+    FindCubeGoal(episode, commands, path, error);
   }
 
   void Record(rec::SampleTime time, mochi::Error& error) {
@@ -721,20 +757,341 @@ class GoalGhost {
     if (!_lift.has_value()) {
       _lift = Lift(*actor, worldFromGhost);
     }
-    _series->Append(
-        time,
-        mochi::TransformRT(worldFromGhost.GetRotation(), worldFromGhost.GetTranslation() + *_lift),
-        error);
+    mochi::TransformRT const ghost(
+        worldFromGhost.GetRotation(), worldFromGhost.GetTranslation() + *_lift);
+    _series->Append(time, ghost, error);
+    RecordLinks(time, *actor, ghost, error);
   }
 
  private:
   TaskEnv& _env;
   std::string _goal;
   std::string _object;
+  // Overlay links (rec::WriteOverlay's superdex.render.body names the body; a link of it written
+  // here is drawn at its own pose in the overlay, see GoalGhost).
+  static constexpr char const* kOverlayArchetype = "superdex.archetypes.RenderOverlay";
+  static constexpr char const* kOverlayLink = "superdex.render.overlay_link";
+
+  struct GhostLink {
+    mochi::ActorHandle link{};
+    std::string path;
+    int parent = -1; // index in _ghostLinks, -1: the ghost itself
+    rec::TransformSeries* series = nullptr;
+    std::optional<mochi::Real3> centre; // its render model's centre in the link's frame
+  };
+
+  // A speed cube's goal command: its `goal` output (cube_skill_goal's layout: skill one-hot, the
+  // turn axis in the base frame, sin and cos of the goal angle and of the turn still to go, ...).
+  struct CubeGoal {
+    int goal = -1; // the output's slot
+    int split = -1; // a 3x3 goal's `split` slot (1: - layer turned, 2: + layer)
+    bool layers3 = false; // a 3x3 (its goal names `pieces` and has `split`), else a 2x2
+    std::string reference; // a 2x2's reference corner (its pose name), which stays
+    mochi::Real3 diagonal{1_r, 1_r, 1_r}; // a 2x2 corner's outward diagonal in its own frame
+    rec::ScalarSeries* command = nullptr;
+  };
+
   mochi::ActorHandle _actor{};
   rec::TransformSeries* _series = nullptr;
   std::optional<mochi::Real3> _lift; // set at the episode's first record
   std::vector<mochi::ActorHandle> _links; // an articulated object's links
+  std::vector<GhostLink> _ghostLinks;
+  std::optional<CubeGoal> _cube;
+  // Scratch, per link: its pose in the object's frame, then in the world as the ghost draws it.
+  std::vector<mochi::TransformRT> _inObject;
+  std::vector<mochi::TransformRT> _ghostWorld;
+  std::vector<mochi::real> _commandValues;
+  std::vector<bool> _turns; // per link, whether the shown turn turns it
+  std::vector<mochi::real> _along; // per link, its piece's distance from the centre, turning side +
+
+  void FindCubeGoal(
+      rec::Episode& episode,
+      std::vector<CommandSpec> const& commands,
+      std::string const& path,
+      mochi::Error& error) {
+    Outputs const& outputs = _env.ComponentOutputs();
+    for (CommandSpec const& command : commands) {
+      // A speed cube's goal: a 2x2's names its `corners`; a 3x3's its `pieces`, with a `split`.
+      picojson::value value;
+      std::string parseError;
+      picojson::parse(value, command.params.begin(), command.params.end(), &parseError);
+      if (!command.enabled || _ghostLinks.empty() || !parseError.empty() ||
+          !value.is<picojson::object>()) {
+        continue;
+      }
+      picojson::object const& params = value.get<picojson::object>();
+      bool const layers3 = params.contains("pieces") && outputs.Find(command.name + ".split") >= 0;
+      bool const layers2 = !layers3 && params.contains("corners");
+      if (!layers2 && !layers3) {
+        continue;
+      }
+      auto const object = params.find("object");
+      if (object == params.end() || object->second.to_str() != _object) {
+        continue;
+      }
+      CubeGoal cube;
+      cube.goal = outputs.Find(command.name + ".goal");
+      cube.layers3 = layers3;
+      if (layers3) {
+        cube.split = outputs.Find(command.name + ".split");
+      } else if (auto const corners = params.find("corners"); corners != params.end() &&
+                 corners->second.is<picojson::array>() &&
+                 !corners->second.get<picojson::array>().empty()) {
+        cube.reference = corners->second.get<picojson::array>()[0].to_str();
+        auto const diagonal = params.find("diagonal");
+        if (diagonal != params.end() && diagonal->second.is<picojson::array>() &&
+            diagonal->second.get<picojson::array>().size() == 3) {
+          picojson::array const& d = diagonal->second.get<picojson::array>();
+          for (size_t k = 0; k < 3; ++k) {
+            cube.diagonal[static_cast<int>(k)] =
+                static_cast<mochi::real>(d[k].is<double>() ? d[k].get<double>() : 1.0);
+          }
+        }
+      }
+      if (cube.goal < 0 || outputs.Read(cube.goal).size() < 10 ||
+          (!layers3 && cube.reference.empty())) {
+        continue;
+      }
+      cube.command =
+          episode.CreateScalarSeries(path + "/command", {{kScalars, kScalarsField}}, error);
+      _cube = cube;
+      return;
+    }
+  }
+
+  // The turn the ghost shows on top of the cube's state: the links on one side of the cube's
+  // core, along the goal's axis, turned by the turn still to go; none outside a turn goal. In the
+  // frame of the cube's root link, its core (see RecordLinks for which links are on a side).
+  struct Turn {
+    mochi::Real3 axis{0_r, 0_r, 1_r};
+    mochi::real angle = 0_r;
+    mochi::real side = 0_r; // +1 or -1: the side that turns
+  };
+
+  std::optional<Turn> CubeTurn(mochi::TransformRT const& worldFromCube, mochi::Error& error) {
+    if (!_cube.has_value()) {
+      return std::nullopt;
+    }
+    mochi::Span<float const> const g = _env.ComponentOutputs().Read(_cube->goal);
+    if (g[0] < 0.5f) {
+      return std::nullopt;
+    }
+    auto const rotation = [](mochi::TransformRT const& t) {
+      return mochi::TransformRT(t.GetRotation(), mochi::Real3{0_r, 0_r, 0_r});
+    };
+    mochi::TransformRT const cubeFromBase =
+        rotation(mochi::Invert(worldFromCube)) * rotation(_env.WorldFromBase());
+    Turn turn;
+    turn.axis = mochi::Normalize(cubeFromBase.TransformPoint(mochi::Real3{g[3], g[4], g[5]}));
+    mochi::real const remaining = std::atan2(g[8], g[9]);
+    if (_cube->layers3) {
+      // The - layer turned by the goal angle, or the + layer by minus it (`split`).
+      bool const plus = _cube->split >= 0 && _env.ComponentOutputs().Read(_cube->split)[0] > 1.5f;
+      turn.side = plus ? 1_r : -1_r;
+      turn.angle = plus ? -remaining : remaining;
+    } else {
+      // The half without the reference corner turns.
+      mochi::TransformRT const reference = _env.PoseFromBase(_cube->reference, error);
+      MOCHI_ERROR_RETURN(error, std::nullopt);
+      mochi::Real3 const outward =
+          (cubeFromBase * rotation(reference)).TransformPoint(_cube->diagonal);
+      turn.side = mochi::Dot(outward, turn.axis) > 0_r ? -1_r : 1_r;
+      turn.angle = remaining;
+    }
+    return turn;
+  }
+
+  // Each link's pose in the ghost: as in the object, but the layer a speed cube's turn goal turns
+  // turned by the turn still to go, written relative to its parent's ghost pose.
+  void RecordLinks(
+      rec::SampleTime time,
+      mochi::Actor const& actor,
+      mochi::TransformRT const& ghost,
+      mochi::Error& error) {
+    if (_ghostLinks.empty()) {
+      return;
+    }
+    mochi::TransformRT const worldFromObject = actor.GetRootTransform();
+    mochi::TransformRT const objectFromWorld = mochi::Invert(worldFromObject);
+    // The cube's frame: its root link (a puzzle cube's core, which its pieces turn about).
+    mochi::Actor const* const core = _env.PhysicsScene().GetActor(_ghostLinks.front().link);
+    MOCHI_ERROR_IF(core == nullptr, error, "A link of the goal's object was destroyed.");
+    MOCHI_ERROR_RETURN(error);
+    mochi::TransformRT const worldFromCube = core->GetRootTransform();
+    mochi::TransformRT const cubeFromWorld = mochi::Invert(worldFromCube);
+    std::optional<Turn> const turn = CubeTurn(worldFromCube, error);
+    MOCHI_ERROR_RETURN(error);
+    if (_cube.has_value() && _cube->command != nullptr) {
+      mochi::Span<float const> const g = _env.ComponentOutputs().Read(_cube->goal);
+      _commandValues.assign(g.begin(), g.end());
+      std::array<mochi::Span<mochi::real const>, 1> const fields{
+          mochi::Span<mochi::real const>{_commandValues.data(), _commandValues.size()}};
+      _cube->command->Append(time, {fields.data(), fields.size()}, error);
+    }
+    mochi::TransformRT turned = mochi::TransformRT::Identity();
+    if (turn.has_value()) {
+      mochi::real const half = 0.5_r * turn->angle;
+      mochi::Real3 const v = std::sin(half) * turn->axis;
+      // The turn about the core, in the object's frame.
+      turned =
+          objectFromWorld * worldFromCube *
+          mochi::TransformRT(
+              mochi::Quaternion{v[0], v[1], v[2], std::cos(half)}, mochi::Real3{0_r, 0_r, 0_r}) *
+          cubeFromWorld * worldFromObject;
+    }
+    _inObject.resize(_ghostLinks.size());
+    _ghostWorld.resize(_ghostLinks.size());
+    _turns.resize(_ghostLinks.size());
+    _along.resize(_ghostLinks.size());
+    mochi::real farthest = 0_r;
+    for (size_t i = 0; i < _ghostLinks.size(); ++i) {
+      mochi::Actor const* const link = _env.PhysicsScene().GetActor(_ghostLinks[i].link);
+      MOCHI_ERROR_IF(link == nullptr, error, "A link of the goal's object was destroyed.");
+      MOCHI_ERROR_RETURN(error);
+      _inObject[i] = objectFromWorld * link->GetRootTransform();
+      _along[i] = 0_r;
+      if (turn.has_value() && _ghostLinks[i].centre.has_value()) {
+        // Where the piece is, in the cube's frame: its render model's centre (a puzzle cube's
+        // pieces all turn about the core, where their frames are). Only recorded poses are read:
+        // drawing the goal never touches the simulation.
+        mochi::Real3 const centre = link->GetRootTransform().TransformPoint(*_ghostLinks[i].centre);
+        _along[i] = turn->side * mochi::Dot(cubeFromWorld.TransformPoint(centre), turn->axis);
+        farthest = std::max(farthest, std::abs(_along[i]));
+      }
+    }
+    // A link is on a side when its piece is at least half as far from the centre as the farthest
+    // piece: a 2x2's halves, a 3x3's outer layers (its middle layer stays with the core). A link at
+    // the centre, or one without a model, turns with its parent.
+    mochi::real const reach = 0.5_r * farthest;
+    for (size_t i = 0; i < _ghostLinks.size(); ++i) {
+      int const parent = _ghostLinks[i].parent;
+      _turns[i] = turn.has_value() &&
+          (std::abs(_along[i]) > reach && reach > 0_r
+               ? _along[i] > 0_r
+               : parent >= 0 && _turns[static_cast<size_t>(parent)]);
+      if (_turns[i]) {
+        _inObject[i] = turned * _inObject[i];
+      }
+      _ghostWorld[i] = ghost * _inObject[i];
+    }
+    for (size_t i = 0; i < _ghostLinks.size(); ++i) {
+      int const parent = _ghostLinks[i].parent;
+      mochi::TransformRT const& parentWorld =
+          parent < 0 ? ghost : _ghostWorld[static_cast<size_t>(parent)];
+      _ghostLinks[i].series->Append(time, mochi::Invert(parentWorld) * _ghostWorld[i], error);
+    }
+  }
+
+  // The centre of a binary glTF's mesh bounds (its POSITION accessors' min and max, in the file's
+  // frame), or none when it cannot be read.
+  static std::optional<mochi::Real3> GlbCentre(std::vector<uint8_t> const& bytes) {
+    auto const u32 = [&bytes](size_t at) {
+      return static_cast<uint32_t>(bytes[at]) | (static_cast<uint32_t>(bytes[at + 1]) << 8) |
+          (static_cast<uint32_t>(bytes[at + 2]) << 16) |
+          (static_cast<uint32_t>(bytes[at + 3]) << 24);
+    };
+    if (bytes.size() < 20 || u32(0) != 0x46546C67u || u32(16) != 0x4E4F534Au ||
+        20 + static_cast<size_t>(u32(12)) > bytes.size()) {
+      return std::nullopt;
+    }
+    std::string const text(bytes.begin() + 20, bytes.begin() + 20 + u32(12));
+    picojson::value gltf;
+    std::string parseError;
+    picojson::parse(gltf, text.begin(), text.end(), &parseError);
+    if (!parseError.empty() || !gltf.is<picojson::object>()) {
+      return std::nullopt;
+    }
+    picojson::object const& root = gltf.get<picojson::object>();
+    auto const meshes = root.find("meshes");
+    auto const accessors = root.find("accessors");
+    if (meshes == root.end() || accessors == root.end() || !meshes->second.is<picojson::array>() ||
+        !accessors->second.is<picojson::array>()) {
+      return std::nullopt;
+    }
+    picojson::array const& list = accessors->second.get<picojson::array>();
+    std::array<double, 3> lo{1e30, 1e30, 1e30};
+    std::array<double, 3> hi{-1e30, -1e30, -1e30};
+    bool any = false;
+    for (picojson::value const& mesh : meshes->second.get<picojson::array>()) {
+      if (!mesh.is<picojson::object>() || !mesh.contains("primitives") ||
+          !mesh["primitives"].is<picojson::array>()) {
+        continue;
+      }
+      for (picojson::value const& primitive : mesh["primitives"].get<picojson::array>()) {
+        if (!primitive.is<picojson::object>() || !primitive.contains("attributes") ||
+            !primitive["attributes"].contains("POSITION") ||
+            !primitive["attributes"]["POSITION"].is<double>()) {
+          continue;
+        }
+        auto const index = static_cast<size_t>(primitive["attributes"]["POSITION"].get<double>());
+        if (index >= list.size() || !list[index].contains("min") || !list[index].contains("max") ||
+            !list[index]["min"].is<picojson::array>() ||
+            !list[index]["max"].is<picojson::array>()) {
+          continue;
+        }
+        picojson::array const& min = list[index]["min"].get<picojson::array>();
+        picojson::array const& max = list[index]["max"].get<picojson::array>();
+        if (min.size() < 3 || max.size() < 3) {
+          continue;
+        }
+        bool numbers = true;
+        for (size_t k = 0; k < 3; ++k) {
+          numbers = numbers && min[k].is<double>() && max[k].is<double>();
+        }
+        if (!numbers) {
+          continue;
+        }
+        for (size_t k = 0; k < 3; ++k) {
+          lo[k] = std::min(lo[k], min[k].get<double>());
+          hi[k] = std::max(hi[k], max[k].get<double>());
+        }
+        any = true;
+      }
+    }
+    if (!any) {
+      return std::nullopt;
+    }
+    return mochi::Real3{
+        static_cast<mochi::real>(0.5 * (lo[0] + hi[0])),
+        static_cast<mochi::real>(0.5 * (lo[1] + hi[1])),
+        static_cast<mochi::real>(0.5 * (lo[2] + hi[2]))};
+  }
+
+  // A link's render model at its ghost link, as WriteModel writes the object's, and its centre in
+  // the link's frame (GhostLink::centre).
+  void WriteLinkModel(rec::Episode& episode, GhostLink& link, mochi::Error& error) const {
+    mochi::Actor const* const actor = _env.PhysicsScene().GetActor(link.link);
+    mochi::Error modelError;
+    mochi::RenderModelParams const model =
+        actor != nullptr ? actor->GetRenderModel(modelError) : mochi::RenderModelParams{};
+    std::ifstream in{std::string{model.file.c_str()}, std::ios::binary};
+    std::vector<uint8_t> const bytes{std::istreambuf_iterator<char>(in), {}};
+    if (!modelError.IsOK() || bytes.empty()) {
+      return;
+    }
+    auto const half = static_cast<mochi::real>(0.5 * std::numbers::sqrt2);
+    mochi::TransformRT const standUp{
+        mochi::Quaternion{half, 0_r, 0_r, half}, mochi::Real3{0_r, 0_r, 0_r}};
+    mochi::TransformRT const pose = model.actorFromModel * standUp;
+    std::array<float, 3> const scale{
+        static_cast<float>(model.scale[0]),
+        static_cast<float>(model.scale[1]),
+        static_cast<float>(model.scale[2])};
+    if (std::optional<mochi::Real3> const centre = GlbCentre(bytes)) {
+      link.centre = pose.TransformPoint(
+          mochi::Real3{
+              static_cast<mochi::real>(scale[0]) * (*centre)[0],
+              static_cast<mochi::real>(scale[1]) * (*centre)[1],
+              static_cast<mochi::real>(scale[2]) * (*centre)[2]});
+    }
+    episode.WriteAsset3D(
+        link.path + "/model",
+        bytes,
+        "model/gltf-binary",
+        mochi::Span<mochi::TransformRT const>(&pose, 1),
+        mochi::Span<std::array<float, 3> const>(&scale, 1),
+        error);
+  }
 
   // The object's size: the largest extent of its bounds, or, for an articulated object (which has
   // none of its own), of the union of its links' bounds; 0 when neither can be read.

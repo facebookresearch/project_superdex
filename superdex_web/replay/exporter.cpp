@@ -108,6 +108,10 @@ constexpr char const* kSkinBones = "superdex.render.skin_bones";
 constexpr char const* kSkinBoneTranslations = "superdex.render.skin_bone_translations_xyz";
 constexpr char const* kSkinBoneQuaternions = "superdex.render.skin_bone_quaternions_xyzw";
 constexpr char const* kOverlayBody = "superdex.render.body";
+// On an entity under an overlay: the overlay's copy of the link at the same path below the body
+// takes this entity's pose instead of following the link (superdex_record_episodes' goal ghost of a
+// speed cube shows the goal's puzzle state this way).
+constexpr char const* kOverlayLink = "superdex.render.overlay_link";
 // The layer of the lab's goal ghosts (superdex_record_episodes' GoalGhost).
 constexpr std::string_view kGoalLayer = "lab/goals";
 // An articulated actor's skinned collision mesh (superdex_recorder's ArticulatedSkin).
@@ -280,7 +284,7 @@ struct Recording {
   // When the bodies are sampled: the Records', transform rows' and surfaces' keys, thinned to at
   // most ExportOptions::maxRateHz.
   std::vector<Key> clock;
-  // Entities with a transform: world/ bodies and overlays.
+  // Entities with a transform: world/ bodies, overlays and overlays' links.
   std::map<std::string, Track> tracks;
   // Overlay entity -> the world/ entity it draws.
   std::map<std::string, std::string> overlays;
@@ -340,8 +344,9 @@ bool ReadRecording(std::string const& path, double maxRateHz, Recording& out, st
       }
       continue;
     }
+    bool const isOverlay = !isBody && reader.HasComponent(c.entityPath, kOverlayBody, true);
     if (c.component != kTranslation ||
-        (!isBody && !reader.HasComponent(c.entityPath, kOverlayBody, true)) ||
+        (!isBody && !isOverlay && !reader.HasComponent(c.entityPath, kOverlayLink, true)) ||
         out.tracks.contains(c.entityPath)) {
       continue;
     }
@@ -352,7 +357,7 @@ bool ReadRecording(std::string const& path, double maxRateHz, Recording& out, st
     }
     clock.insert(track.keys.begin(), track.keys.end());
     inWorld = inWorld || isBody;
-    if (!isBody) {
+    if (isOverlay) {
       mochi::Error bodyError;
       auto const body = reader.ReadStaticTexts(c.entityPath, kOverlayBody, bodyError);
       out.overlays[c.entityPath] = body.empty() ? "" : body[0];
@@ -2246,8 +2251,13 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
     for (size_t b = 0; b < bundle.bodies.size(); ++b) {
       body[b] = composer.Index(entities[b]);
       if (!overlayOf[b].empty()) {
-        overlay[b] = {
-            composer.Index(overlayOf[b]), composer.Index(first.overlays.at(overlayOf[b]))};
+        // An overlay's link with a pose of its own (kOverlayLink) is drawn there.
+        if (recording.tracks.contains(bundle.bodies[b].id)) {
+          body[b] = composer.Index(bundle.bodies[b].id);
+        } else {
+          overlay[b] = {
+              composer.Index(overlayOf[b]), composer.Index(first.overlays.at(overlayOf[b]))};
+        }
       }
     }
     for (Key const& key : recording.clock) {
