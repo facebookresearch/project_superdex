@@ -117,6 +117,25 @@ already fails the knuckle check. All results are in simulation.
 | Goal bonus | 500 once, on the step the landing counts | 2.0 on each step of the 0.1 s hold |
 | Joint observations | Normalized to 0.9 of the joint range | Normalized to the full range |
 
+## Damped contacts
+
+The `_damped` labs damp the cube's contacts with the bucket and with the floor. Each one is its lab
+plus `contactPairs`, which sets Mochi's `normalViscousDampingCoefficient` to 2.5 s/m on
+`pair/spawn/cube|spawn/bucket` and `pair/spawn/cube|scene/ground`. The other labs leave these
+contacts undamped. In SuperDex Asset Tuner drops at 200 Hz with BDF2, a cube dropped flat 0.41 m into
+the lab garbage can rebounds 341 mm undamped (restitution 0.91) and less than 1 mm at 2.5 s/m, and it
+stays in the can.
+
+| Lab | Its undamped lab |
+| :---- | :---- |
+| `throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_damped.superdex_lab` | `throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab` |
+| `throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab` | `throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial.superdex_lab` |
+| `throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab` | `throw_wuji_fixed_h2_wmap_wuji22_industrial.superdex_lab` |
+| `throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial_damped.superdex_lab` | `throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab` |
+| `throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab` | `throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial.superdex_lab` |
+| `throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab` | `throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial.superdex_lab` |
+| `throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped.superdex_lab` | `throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab` |
+
 ## Known limits
 
 - **Finger targets are not clamped.** The labs' finger slice sets no clamp. The policy can drive
