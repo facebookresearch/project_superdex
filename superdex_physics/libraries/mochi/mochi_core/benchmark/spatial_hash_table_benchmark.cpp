@@ -129,6 +129,8 @@ MOCHI_SPATIAL_HASH_TABLE_BENCHMARK(All2x2x2Cells, 4096, 8);
 
 #undef MOCHI_SPATIAL_HASH_TABLE_BENCHMARK
 
+namespace {
+
 // A sphere shell whose points are about 0.45 query ranges apart, like cloth contact, and their
 // table, with 16 bins per point: the default PointCloudColliderParams::spatialHashLoadFactor is
 // 1/16.
@@ -155,6 +157,8 @@ struct SphereShell {
         kNumPoints, [&](Span<Real3> positions) { std::ranges::copy(points, positions.begin()); });
   }
 };
+
+} // namespace
 
 // Queries every point of the sphere shell, so the sizes of the slot ranges change from query to
 // query. The cases above repeat one query, so their branches always predict.
