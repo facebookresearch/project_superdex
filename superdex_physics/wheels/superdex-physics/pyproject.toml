@@ -50,6 +50,7 @@ classifiers = [
 [project.optional-dependencies]
 double = ["superdex-physics-fp64==1.2.0"]
 fp64 = ["superdex-physics-fp64==1.2.0"]
+torch = ["torch"]  # superdex.physics.utils.tensors.
 
 [project.urls]
 Homepage = "https://github.com/facebookresearch/project_superdex"
