@@ -25,7 +25,6 @@ contact and joint settings are the bots' own. `wuji_reorient.ppo.superdex_learn`
 | `*.superdex_scene`, `*.superdex_task` | The hand or arm in a Y-up world, and the cube under the task root with its spawn pose class |
 | `scene/wuji_reorient.mochi_scene` | Gravity, and the layer filter that keeps the fingers' proximal links (layer `WujiLink1`) from touching the cube (layer `Object`) |
 | `scene/cube.superdex_prefab`, `scene/cube_default_contact.superdex_prefab` | The cube with the parity lab's contact settings, and with Mochi's defaults |
-| `scene/cube_fine_mesh.mochi.h5` | The cube's mesh, a copy of `assets/cube`'s |
 | `scene/render/wuji_cube_faces.glb` | Both cubes' render model: a unit cube with one colour per face and dark chamfered edges, which the prefabs scale to 5.4 cm, so viewers and clips show the cube's orientation: +X red, −X cyan, +Y green, −Y magenta, +Z blue, −Z yellow, the clip tool's goal-cube colours. Plain base colours (no textures); written by `scene/render/make_wuji_cube_faces.py` (needs numpy and trimesh) |
 | `bots/wuji_hand2_beta1_right_reorient.superdex_bot`, `controllers/wuji_hand_jsc.superdex_controller` | The parity lab's hand (fixed root, default grasp, wuji-mjlab's armature, effort limits and contact) and its joint PD, written by `generate.py` (`python3 generate.py` from this directory) |
 
@@ -80,8 +79,9 @@ Technology, Apache-2.0); `generate.py` writes them, and `superdex_lab/tasks/reor
 wuji-mjlab's code. wuji-mjlab's copyright and NOTICE are reproduced in [NOTICE](./NOTICE), and the
 Apache License text is [LICENSE-APACHE](./LICENSE-APACHE). The parity lab's hand bot is a
 modification of `@bots/hands/wuji_hand2_beta1` (Wuji Technology's Wuji Hand 2 description; see that
-package's README and MIT [LICENSE](../../bots/hands/wuji_hand2_beta1/LICENSE)). The cube mesh is the
-original work of Meta Platforms, Inc. and affiliates, distributed under the Creative Commons
-Attribution 4.0 International License ([LICENSE](./LICENSE)), as in `assets/cube`.
+package's README and MIT [LICENSE](../../bots/hands/wuji_hand2_beta1/LICENSE)). The cube mesh is
+`assets/prefabs/simple_shapes/cube`'s fine unit cube, the original work of Meta Platforms, Inc. and
+affiliates, distributed under the Creative Commons Attribution 4.0 International License (see the
+LICENSE there).
 
 **You are responsible for ensuring your use is compatible with all applicable licenses.**

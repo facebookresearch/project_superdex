@@ -1,0 +1,13 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "Plane",
+        "shape": "./ground_plane.mochi.json",
+        "colliderType": "Plane",
+        "isStatic": true,
+        "layer": "Environment"
+      }
+    ]
+  }
+}

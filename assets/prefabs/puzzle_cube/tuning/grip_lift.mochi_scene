@@ -10,7 +10,7 @@
     "rigid": [
       {
         "name": "padL",
-        "shape": "./../../../cube/cube_fine_mesh.mochi.h5",
+        "shape": "./../../simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.02,
           0.01,
@@ -34,7 +34,7 @@
       },
       {
         "name": "padR",
-        "shape": "./../../../cube/cube_fine_mesh.mochi.h5",
+        "shape": "./../../simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.02,
           0.01,

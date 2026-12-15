@@ -1149,7 +1149,8 @@ LabConfig LiftLabWithAPlate() {
                           {"@tasks", picojson::value{(assets / "tasks").string()}}}}
           .serialize());
   std::stringstream mesh;
-  mesh << std::ifstream{assets / "cube/cube_mesh.mochi.json"}.rdbuf();
+  mesh << std::ifstream{assets / "prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json"}
+              .rdbuf();
   test::WriteLabFile(dir + "cube_mesh.mochi.json", mesh.str());
   test::WriteLabFile(dir + "plate.superdex_prefab", R"({"actors": {"rigid": [{
       "name": "plate", "shape": "./cube_mesh.mochi.json", "scale": [0.2, 0.2, 0.02],

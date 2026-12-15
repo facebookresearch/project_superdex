@@ -3,7 +3,7 @@
     "rigid": [
       {
         "name": "cube",
-        "shape": "./../../../cube/cube_mesh.mochi.json",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
         "renderModel": "./cube_faces.glb",
         "renderModelTranslation": [0.025, 0.025, 0.025],
         "scale": [

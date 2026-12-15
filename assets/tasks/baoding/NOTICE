@@ -5,7 +5,7 @@ command and PPO settings) are adapted from mjlab_hand (https://github.com/ruoyiq
 commit 28427c4), licensed under the Apache License, Version 2.0 (LICENSE in this directory).
 mjlab_hand's NOTICE: "mjlab_hand, Copyright 2026 Ruoyi Qiao".
 
-scene/ball_icosphere_4subdiv.mochi.json is the icosphere of assets/prefabs/sphere (Meta Platforms,
+scene/ball_icosphere_4subdiv.mochi.json is the icosphere of assets/prefabs/simple_shapes/sphere (Meta Platforms,
 Inc.), licensed under CC-BY-4.0 (scene/LICENSE).
 
 The Wuji hand model used by the labs is from wuji-technology/wuji-description (MIT), referenced from

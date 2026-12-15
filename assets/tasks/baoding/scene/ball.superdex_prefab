@@ -6,7 +6,7 @@
         "colliderType": "Sphere",
         "boundaryElementType": "P1Q6",
         "shape": "./ball_icosphere_4subdiv.mochi.json",
-        "renderModel": "./../../../prefabs/sphere/render/sphere.glb",
+        "renderModel": "./../../../prefabs/simple_shapes/sphere/render/sphere.glb",
         "renderModelScale": [66.6667, 66.6667, 66.6667],
         "scale": [
           0.02,

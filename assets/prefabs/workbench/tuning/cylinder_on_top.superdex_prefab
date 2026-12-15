@@ -7,7 +7,7 @@
     },
     {
       "name": "cylinder",
-      "path": "./../../cylinder/cylinder.superdex_prefab",
+      "path": "./../../simple_shapes/cylinder/cylinder_50x130.superdex_prefab",
       "translation": [
         0.0,
         0.0,

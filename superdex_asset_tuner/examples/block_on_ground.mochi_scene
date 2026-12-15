@@ -3,7 +3,7 @@
     "rigid": [
       {
         "name": "block",
-        "shape": "./../../assets/cube/cube_fine_mesh.mochi.h5",
+        "shape": "./../../assets/prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [0.1, 0.1, 0.1],
         "translation": [-0.05, -0.05, 0.001],
         "colliderType": "Box",

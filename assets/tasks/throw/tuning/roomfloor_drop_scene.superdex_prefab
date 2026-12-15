@@ -5,7 +5,7 @@
         "name": "cube",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "renderModel": "./../../../prefabs/box_and_blocks/render/block_red.glb",
         "renderModelScale": [
           40,

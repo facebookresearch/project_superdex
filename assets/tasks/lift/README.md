@@ -10,8 +10,8 @@ mjlab_manipulation's Lift as a SuperDex Lab lab, with its terms in C++.
 | `lift.ppo.superdex_learn` | Upstream's Lift PPO settings (RSL-RL's runner config) |
 | `scene/fr3_tabletop_floor.superdex_scene` | The FR3 + 2F-85 at its tabletop start pose (base at the origin, Z up, X toward the table) on `scene/lift_tabletop.mochi_scene` |
 | `scene/lift_tabletop.mochi_scene` | The lab table, its top at z = 0 and its near edge 0.15 m ahead of the base, standing on a floor 0.5 m below its top, as upstream's table stands on mjlab's ground plane: a cube that leaves the table stays in reach of the observations |
-| `scene/floor.mochi_prefab` | The floor, `assets/cube`'s unit cube mesh scaled; its frame is the box's corner |
-| `@bots/lab_scenes/prefabs/lab_table.mochi_prefab`, `cube_50mm.mochi_prefab` | The 0.7 x 0.7 x 0.5 m table and the 5 cm, 0.1 kg cube, shared by the tasks' scenes: `assets/cube`'s unit cube mesh scaled, their frame the box's corner |
+| `scene/floor.mochi_prefab` | The floor, `assets/prefabs/simple_shapes/cube`'s unit cube mesh scaled; its frame is the box's corner |
+| `@bots/lab_scenes/prefabs/lab_table.mochi_prefab`, `cube_50mm.mochi_prefab` | The 0.7 x 0.7 x 0.5 m table and the 5 cm, 0.1 kg cube, shared by the tasks' scenes: `assets/prefabs/simple_shapes/cube`'s unit cube mesh scaled, their frame the box's corner |
 
 The robot (`fr3_v2_2f_85_right`) comes from `../robots/lab_robots.superdex_robots`.
 
@@ -62,7 +62,7 @@ residual of 10 or more and at the largest residual.
 
 The task, its terms and its constants follow mjlab_manipulation's Lift (`tasks/lift/env_cfgs.py`,
 `rl_cfg.py`). The robot is `@bots/arm_hand_combos/fr3_v2_2f_85` (its README points to the arm's and the gripper's licenses). The
-cube mesh the prefabs scale is `assets/cube`'s (CC-BY-4.0, Meta). The lab, scene, task and prefab
+cube mesh the prefabs scale is `assets/prefabs/simple_shapes/cube`'s (CC-BY-4.0, Meta). The lab, scene, task and prefab
 files are original SuperDex data.
 
 **You are responsible for ensuring your use is compatible with all applicable licenses.**

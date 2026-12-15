@@ -1,10 +1,9 @@
-The files in this directory (regrasp.mochi_scene, cube_50mm.superdex_prefab, ground_plane.mochi.json
-and cube_fine_mesh.mochi.h5) are the original work of Meta Platforms, Inc. and affiliates, licensed
+The files in this directory (the .mochi_scene and .superdex_prefab files) are the original work of Meta Platforms, Inc. and affiliates, licensed
 under the Creative Commons Attribution 4.0 International License (CC-BY-4.0), reproduced below. Give
 appropriate credit to Meta Platforms, Inc. when you use or redistribute them.
 
-- cube_fine_mesh.mochi.h5 is an unmodified copy of SuperDex's cube primitive
-  (assets/cube/cube_fine_mesh.mochi.h5; Meta, CC-BY-4.0).
+- The cube, table and ground geometry they use is SuperDex's own, in assets/prefabs/simple_shapes
+  (cube/collision/cube_fine_mesh.mochi.h5 and plane/ground_plane.mochi.json; Meta, CC-BY-4.0).
 - The table's size and placement and the cube's size and density follow mjlab_hand's Regrasp-Wuji
   task (https://github.com/ruoyiqiao/mjlab_hand, commit 28427c4, Apache-2.0; Copyright 2026 Ruoyi
   Qiao), itself after DexPBT; no upstream file is incorporated.

@@ -153,7 +153,7 @@ License, Version 2.0 ([LICENSE](./LICENSE)). mjlab_hand's own notice is in [NOTI
 terms are in `superdex_lab/tasks/dexhand/` (`dexhand_grasp.cpp`, kind `grasp_progress`).
 
 The cylinder uses Meta's simple-shapes cylinder (`assets/prefabs/simple_shapes/cylinder`), and the
-table uses the cube mesh of `assets/cube`. Both are the original work of Meta Platforms, Inc. and
+table uses the cube mesh of `assets/prefabs/simple_shapes/cube`. Both are the original work of Meta Platforms, Inc. and
 affiliates, distributed under the Creative Commons Attribution 4.0 International License (the LICENSE
 in each of those directories). Neither is copied here.
 

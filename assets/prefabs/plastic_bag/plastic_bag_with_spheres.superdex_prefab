@@ -35,7 +35,7 @@
     },
     {
       "name": "sphere_1",
-      "path": "./../sphere/sphere.mochi_prefab",
+      "path": "./../simple_shapes/sphere/sphere.mochi_prefab",
       "scale": 2.0,
       "translation": [
         -0.075,
@@ -45,7 +45,7 @@
     },
     {
       "name": "sphere_2",
-      "path": "./../sphere/sphere.mochi_prefab",
+      "path": "./../simple_shapes/sphere/sphere.mochi_prefab",
       "scale": 2.0,
       "translation": [
         0.0,
@@ -55,7 +55,7 @@
     },
     {
       "name": "sphere_3",
-      "path": "./../sphere/sphere.mochi_prefab",
+      "path": "./../simple_shapes/sphere/sphere.mochi_prefab",
       "scale": 2.0,
       "translation": [
         0.075,

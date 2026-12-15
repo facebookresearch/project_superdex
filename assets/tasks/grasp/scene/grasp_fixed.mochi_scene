@@ -22,7 +22,7 @@
     "rigid": [
       {
         "name": "table",
-        "shape": "./../../../cube/cube_mesh.mochi.json",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
         "scale": [
           0.6,
           0.6,

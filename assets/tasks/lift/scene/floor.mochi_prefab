@@ -3,7 +3,7 @@
   "rigid": [
    {
     "name": "floor",
-    "shape": "./../../../cube/cube_mesh.mochi.json",
+    "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
     "scale": [
      4.0,
      4.0,

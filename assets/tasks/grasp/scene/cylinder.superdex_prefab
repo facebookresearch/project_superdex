@@ -3,7 +3,7 @@
     "rigid": [
       {
         "name": "",
-        "shape": "./../../../prefabs/simple_shapes/cylinder/collision/cylinder.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cylinder/collision/cylinder_30x250.mochi.h5",
         "scale": [
           2.666666666666667,
           2.666666666666667,
@@ -14,7 +14,7 @@
           0.0,
           -0.04
         ],
-        "renderModel": "./../../../prefabs/simple_shapes/cylinder/render/cylinder.glb",
+        "renderModel": "./../../../prefabs/simple_shapes/cylinder/render/cylinder_30x250.glb",
         "renderModelTranslation": [
           0.0,
           0.0,

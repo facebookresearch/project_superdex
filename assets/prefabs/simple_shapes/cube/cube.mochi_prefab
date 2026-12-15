@@ -1,0 +1,20 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "boundaryElementType": "P1Q1",
+        "contact": {
+          "penaltyCoefficient": 999999995904,
+          "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+          "penaltyThresholdDefault": 9.9999997473787516e-05,
+          "penaltyThresholdExtraPadding": 9.9999997473787516e-05
+        },
+        "isStatic": true,
+        "mass": 0.0099999997764825821,
+        "name": "Cube",
+        "renderModel": "./render/cube_chrome.glb",
+        "shape": "./collision/cube.mochi.h5"
+      }
+    ]
+  }
+}

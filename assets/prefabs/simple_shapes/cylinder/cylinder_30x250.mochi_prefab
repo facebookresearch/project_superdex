@@ -1,0 +1,20 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "boundaryElementType": "P1Q1",
+        "contact": {
+          "coulombFrictionCoefficient": 0.10000000149011612,
+          "penaltyCoefficient": 999999995904,
+          "penaltySmoothingHalfDistance": 9.9999997473787516e-05,
+          "penaltyThresholdDefault": 9.9999997473787516e-05,
+          "penaltyThresholdExtraPadding": 9.9999997473787516e-05
+        },
+        "mass": 0.05000000074505806,
+        "name": "Cylinder",
+        "renderModel": "./render/cylinder_30x250_chrome.glb",
+        "shape": "./collision/cylinder_30x250.mochi.h5"
+      }
+    ]
+  }
+}

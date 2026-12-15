@@ -5,7 +5,7 @@
         "name": "",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "renderModel": "./render/wuji_cube_faces.glb",
         "scale": [0.054, 0.054, 0.054],
         "shapeTranslation": [-0.027, -0.027, -0.027],

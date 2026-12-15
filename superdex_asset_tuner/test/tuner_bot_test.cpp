@@ -65,8 +65,8 @@ class TunerBotTest : public TunerTest {
   // (its criteria over the cubes). Gravity is off, so the cubes stay where they spawn.
   [[nodiscard]] TunerSpec MakeTaskSpec(std::string const& fields) const {
     TunerSpec spec = MakeBotSpec(kJsc);
-    std::filesystem::path const mesh =
-        std::filesystem::path(std::string(spec.assetsRoot)) / "cube/cube_fine_mesh.mochi.h5";
+    std::filesystem::path const mesh = std::filesystem::path(std::string(spec.assetsRoot)) /
+        "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5";
     std::ofstream(Dir() / "cube.mochi_scene")
         << R"({"actors": {"rigid": [{"name": "cube", "shape": )"
         << picojson::value(mesh.string()).serialize()

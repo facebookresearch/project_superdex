@@ -53,7 +53,7 @@ only episodes that end with the outcome `success`; Reach's labs record no `succe
 The task reimplements mjlab_manipulation's Reach MDP (its goal range, rewards, terminations and PPO
 settings) as SuperDex Lab data; no code or data is copied from it. The robots are
 `@bots/arms/fr3_v2`, `@bots/arm_hand_combos/fr3_v2_2f_85` and `@bots/arm_hand_combos/fr3_v2_wuji2_beta1`
-(see their READMEs and LICENSEs). The scene's table and cube scale `assets/cube`'s unit cube mesh
+(see their READMEs and LICENSEs). The scene's table and cube scale `assets/prefabs/simple_shapes/cube`'s unit cube mesh
 (CC-BY-4.0, Meta). The lab, task and learn files are original SuperDex data.
 
 **You are responsible for ensuring your use is compatible with all applicable licenses.**

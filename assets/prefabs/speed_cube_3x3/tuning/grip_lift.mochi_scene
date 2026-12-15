@@ -7,7 +7,7 @@
     "rigid": [
       {
         "name": "padL",
-        "shape": "./../../../cube/cube_fine_mesh.mochi.h5",
+        "shape": "./../../simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [0.02, 0.01, 0.02],
         "translation": [-0.01, -0.038, 0.018000000000000002],
         "colliderType": "Box",
@@ -23,7 +23,7 @@
       },
       {
         "name": "padR",
-        "shape": "./../../../cube/cube_fine_mesh.mochi.h5",
+        "shape": "./../../simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [0.02, 0.01, 0.02],
         "translation": [-0.01, 0.028, 0.018000000000000002],
         "colliderType": "Box",

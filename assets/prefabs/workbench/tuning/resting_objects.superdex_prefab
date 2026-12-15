@@ -7,7 +7,7 @@
     },
     {
       "name": "sphere",
-      "path": "./../../sphere/sphere.mochi_prefab",
+      "path": "./../../simple_shapes/sphere/sphere.mochi_prefab",
       "translation": [
         0.0,
         -0.54,

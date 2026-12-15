@@ -343,10 +343,10 @@ TEST_F(TunerTest, AutoGroundHeightCountsArticulatedLinksAndTheActorsAfterThem) {
       "articulated": [ {
         "name": "arm", "translation": [0, 0, 0.2],
         "joints": [ { "name": "root", "type": "Free" } ],
-        "links": [ { "name": "body", "parentLink": -1, "shape": "cube/cube_fine_mesh.mochi.h5",
+        "links": [ { "name": "body", "parentLink": -1, "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
                      "shapeScale": [0.1, 0.1, 0.1], "colliderType": "Box", "density": 1000 } ] } ],
       "rigid": [ {
-        "name": "cube", "shape": "cube/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
+        "name": "cube", "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
         "translation": [1, 0, 0.5], "colliderType": "Box", "density": 1000 } ] }
   })");
   spec.run.groundPlane = true;
@@ -355,7 +355,7 @@ TEST_F(TunerTest, AutoGroundHeightCountsArticulatedLinksAndTheActorsAfterThem) {
   // Without the articulation, the lowest point is the cube's.
   TunerSpec cubeOnly = MakeSpec(R"({
     "actors": { "rigid": [ {
-      "name": "cube", "shape": "cube/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
+      "name": "cube", "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
       "translation": [1, 0, 0.5], "colliderType": "Box", "density": 1000 } ] }
   })");
   cubeOnly.run.groundPlane = true;
@@ -366,7 +366,7 @@ TEST_F(TunerTest, GroundPlaneDefaultsToPrefabLowestPointAndCanBeOverridden) {
   // A 0.1 m cube authored with its bottom at z = 0.5, under gravity.
   constexpr char kRaisedCube[] = R"({
     "actors": { "rigid": [ {
-      "name": "cube", "shape": "cube/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
+      "name": "cube", "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
       "translation": [0, 0, 0.5], "colliderType": "Box", "density": 1000 } ] }
   })";
   auto const settledHeight = [&](std::optional<real> groundHeight) {
@@ -494,7 +494,7 @@ TEST_F(TunerTest, ContactProbesOnABodyWithoutContactsFail) {
       { "name": "weld", "type": "Hard" },
       { "name": "slide", "type": "Prismatic", "axis": [1, 0, 0] } ],
     "links": [
-      { "name": "base", "parentLink": -1, "shape": "cube/cube_fine_mesh.mochi.h5",
+      { "name": "base", "parentLink": -1, "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "shapeScale": [0.1, 0.1, 0.1], "density": 1000 },
       { "name": "carriage", "parentLink": 0 } ] } ] }
 })";
@@ -828,9 +828,9 @@ TEST_F(TunerTest, RelativePoseIsTheTargetInTheFramesFrame) {
   // `frame` is 1 m along x and turned a quarter about z, so world +x is its -y.
   TunerSpec spec = MakeSpec(R"({
     "actors": { "rigid": [
-      { "name": "cube", "shape": "cube/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
+      { "name": "cube", "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
         "colliderType": "Box", "density": 1000, "translation": [3, 0, 0] },
-      { "name": "frame", "shape": "cube/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
+      { "name": "frame", "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
         "colliderType": "Box", "density": 1000, "translation": [1, 0, 0],
         "rotation": [0, 0, 0.7071068, 0.7071068], "isStatic": true } ] }
   })");

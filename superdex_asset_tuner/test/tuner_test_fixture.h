@@ -32,12 +32,12 @@
 namespace superdex::tuner::test {
 
 // Unit cube spanning [0, 1]^3 in its local frame, so its COM is offset from the actor origin.
-inline constexpr char kCubeShape[] = "cube/cube_fine_mesh.mochi.h5";
+inline constexpr char kCubeShape[] = "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5";
 
 // A 0.1 m, 1 kg rigid cube (unit cube scaled by 0.1 at density 1000).
 inline constexpr char kRigidCubePrefab[] = R"({
   "actors": { "rigid": [ {
-    "name": "cube", "shape": "cube/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
+    "name": "cube", "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5", "scale": [0.1, 0.1, 0.1],
     "colliderType": "Box", "density": 1000 } ] }
 })";
 
@@ -46,7 +46,7 @@ inline constexpr char kFreeLinkPrefab[] = R"({
   "actors": { "articulated": [ {
     "name": "arm",
     "joints": [ { "name": "root", "type": "Free" } ],
-    "links": [ { "name": "body", "parentLink": -1, "shape": "cube/cube_fine_mesh.mochi.h5",
+    "links": [ { "name": "body", "parentLink": -1, "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
                  "shapeScale": [0.1, 0.1, 0.1], "colliderType": "Box", "density": 1000 } ] } ] }
 })";
 
@@ -58,9 +58,9 @@ inline constexpr char kSliderPrefab[] = R"({
       { "name": "weld", "type": "Hard" },
       { "name": "slide", "type": "Prismatic", "axis": [1, 0, 0] } ],
     "links": [
-      { "name": "base", "parentLink": -1, "shape": "cube/cube_fine_mesh.mochi.h5",
+      { "name": "base", "parentLink": -1, "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "shapeScale": [0.1, 0.1, 0.1], "colliderType": "None", "density": 1000 },
-      { "name": "carriage", "parentLink": 0, "shape": "cube/cube_fine_mesh.mochi.h5",
+      { "name": "carriage", "parentLink": 0, "shape": "prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "shapeScale": [0.1, 0.1, 0.1], "colliderType": "None", "density": 1000 } ] } ] }
 })";
 

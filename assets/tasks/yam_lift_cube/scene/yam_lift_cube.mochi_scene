@@ -6,7 +6,7 @@
         "isStatic": true,
         "layer": "Environment",
         "name": "StaticPlane",
-        "shape": "./ground_plane.mochi.json"
+        "shape": "./../../../prefabs/simple_shapes/plane/ground_plane.mochi.json"
       }
     ]
   },

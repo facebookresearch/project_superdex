@@ -6,7 +6,7 @@
         "isStatic": true,
         "layer": "Environment",
         "name": "ground",
-        "shape": "./../../regrasp/scene/ground_plane.mochi.json"
+        "shape": "./../../../prefabs/simple_shapes/plane/ground_plane.mochi.json"
       },
       {
         "colliderType": "Box",
@@ -14,7 +14,7 @@
         "isStatic": true,
         "layer": "Environment",
         "name": "table",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.6,
           0.6,

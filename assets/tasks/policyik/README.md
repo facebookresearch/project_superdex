@@ -100,7 +100,7 @@ The scene and the sphere prefabs are in `bots/lab_scenes` (see its README); the 
 ## Provenance and license
 
 The task's terms and constants follow PolicyIK (Apache-2.0, see the NOTICE above). The robot is
-`@bots/arm_hand_combos/fr3_v2_2f_85` (see its README and LICENSE); the scene's table and cube scale `assets/cube`'s unit cube
+`@bots/arm_hand_combos/fr3_v2_2f_85` (see its README and LICENSE); the scene's table and cube scale `assets/prefabs/simple_shapes/cube`'s unit cube
 mesh (CC-BY-4.0, Meta). The lab, task, learn, collision-geometry and pool files are original SuperDex data.
 
 **You are responsible for ensuring your use is compatible with all applicable licenses.**

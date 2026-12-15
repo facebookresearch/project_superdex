@@ -1,0 +1,139 @@
+{
+  "editorState": {
+    "cadRotation": [
+      0,
+      0,
+      0,
+      1
+    ],
+    "cadScale": [
+      1,
+      1,
+      1
+    ],
+    "cadTranslation": [
+      0,
+      0,
+      0
+    ]
+  },
+  "modifiers": [
+    {
+      "collapsed": false,
+      "enabled": true,
+      "method": "From Model Viewer",
+      "modifier": "Source from CAD Model",
+      "properties": {
+        "allowPartialFailure": true,
+        "angularDeflection": 0.25,
+        "backend": "CadMesher",
+        "bodySelection": 0,
+        "edgeSampling": "Uniform",
+        "linearDeflection": 0.05,
+        "targetEdgeLength": 2.0000000000000004,
+        "targetEdgeLengthFraction": 0.02
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Make Manifold",
+      "modifier": "Refine Mesh",
+      "properties": {
+        "thenMakeWatertight": false
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Make Watertight",
+      "modifier": "Refine Mesh",
+      "properties": {}
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Alpha Wrap",
+      "modifier": "Wrap Mesh",
+      "properties": {
+        "edgeSize": 0.025,
+        "relativeAlpha": 1,
+        "relativeOffset": 0,
+        "relativeToMeshSize": true
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Incremental Isotropic Remesh",
+      "modifier": "Remesh",
+      "properties": {
+        "adaptiveSizingTolerance": 0.01,
+        "detectFeatures": true,
+        "edgeSize": 0.025,
+        "maxEdgeSizeFactor": 2,
+        "minEdgeSizeFactor": 0.25,
+        "protectConstraints": false,
+        "relativeToMeshSize": true,
+        "relaxConstraints": false,
+        "relaxationStepsPerIteration": 3,
+        "sharpFeatureAngle": 60,
+        "smoothingIterations": 3,
+        "useAdaptiveSizing": false
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Edge Flip Optimization",
+      "modifier": "Refine Mesh",
+      "properties": {
+        "referenceIndex": -1,
+        "relativeThreshold": 0.1
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Edge Collapse (Simplification)",
+      "modifier": "Refine Mesh",
+      "properties": {
+        "collapseDistanceMm": 0
+      }
+    },
+    {
+      "collapsed": true,
+      "enabled": false,
+      "method": "Tangential Relaxation (Smoothing)",
+      "modifier": "Refine Mesh",
+      "properties": {
+        "angleSmoothingIterations": 0,
+        "tangentialRelaxationIterations": 3
+      }
+    },
+    {
+      "collapsed": false,
+      "enabled": true,
+      "method": "SDF",
+      "modifier": "Export Mochi Model",
+      "properties": {
+        "sdf": {
+          "boundaryPaddingDist": 0.005000000353902578,
+          "minGridResolution": [
+            6,
+            6,
+            6
+          ],
+          "resolutionDelta": [
+            0.25,
+            0.25,
+            0.25
+          ],
+          "resolutionMode": "MeanEdge"
+        }
+      }
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

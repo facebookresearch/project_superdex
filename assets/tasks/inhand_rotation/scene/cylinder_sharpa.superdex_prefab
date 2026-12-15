@@ -4,7 +4,7 @@
       {
         "name": "",
         "boundaryElementType": "P1Q6",
-        "shape": "./cylinder.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cylinder/collision/cylinder_30x250.mochi.h5",
         "renderModel": "./cylinder.glb",
         "renderModelTranslation": [
           0.0,

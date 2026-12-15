@@ -19,7 +19,7 @@ it) and add their scene, task and hand. `inhand_rotation.ppo.superdex_learn` hol
 | `inhand_rotation_wuji.superdex_task` | The cylinder 8 cm above the goal point along the tilted gravity, with a uniformly random orientation; 200 Hz physics, 10 s |
 | `scene/inhand_rotation.mochi_scene` | Gravity (Y-up, no ground), and the layer filter that keeps each finger's link1 (layer `WujiLink1`) from touching the cylinder (layer `Object`) |
 | `scene/cylinder.superdex_prefab` | An 8 cm x 8 cm, 50 g cylinder (mjlab_hand's `cylinder_medium` size and mass) with a mesh collider: friction 0.7, contact stiffness 4e9, 1 mm smoothing |
-| `scene/cylinder.mochi.h5`, `scene/cylinder.glb` | The cylinder's mesh and render model, copies of Meta's simple-shapes cylinder, which the prefab scales |
+| `scene/cylinder.glb` | The cylinder's render model: Meta's simple-shapes cylinder with patterned sides and a half-blue top cap, so its rotation shows. Its collision mesh is the simple-shapes cylinder's (`assets/prefabs/simple_shapes/cylinder`), which the prefab scales |
 
 ## The task
 

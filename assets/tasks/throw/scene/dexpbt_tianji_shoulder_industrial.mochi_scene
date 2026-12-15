@@ -6,7 +6,7 @@
         "isStatic": true,
         "layer": "Environment",
         "name": "ground",
-        "shape": "./../../regrasp/scene/ground_plane.mochi.json"
+        "shape": "./../../../prefabs/simple_shapes/plane/ground_plane.mochi.json"
       },
       {
         "name": "table",

@@ -389,8 +389,12 @@ def main() -> None:
         (_G1 / "g1_velocity_flat_mjlab_full_collision.superdex_lab").read_text()
     )
     (_HERE / "scene").mkdir(exist_ok=True)
-    for name in ("g1_flat_full_collision.mochi_scene", "ground_plane.mochi.json"):
-        shutil.copyfile(_G1 / "scene" / name, _HERE / "scene" / name)
+    # The scene names the ground plane by its path from a tasks/<task>/scene/ folder
+    # (assets/prefabs/simple_shapes/plane), so the copy needs no ground plane beside it.
+    shutil.copyfile(
+        _G1 / "scene" / "g1_flat_full_collision.mochi_scene",
+        _HERE / "scene" / "g1_flat_full_collision.mochi_scene",
+    )
     shutil.copyfile(
         _G1 / "g1_velocity.superdex_task", _HERE / "wuji_walk.superdex_task"
     )

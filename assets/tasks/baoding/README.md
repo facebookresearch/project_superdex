@@ -108,6 +108,6 @@ Apache License, Version 2.0 ([LICENSE](./LICENSE)). mjlab_hand's copyright notic
 [wuji-description](https://github.com/wuji-technology/wuji-description), MIT; see
 `assets/bots/hands/wuji_hand2_2` for its LICENSE and NOTICE. The icosphere mesh is the original work
 of Meta Platforms, Inc. and affiliates, distributed under the Creative Commons Attribution 4.0
-International License ([scene/LICENSE](./scene/LICENSE)), as in `assets/prefabs/sphere`.
+International License ([scene/LICENSE](./scene/LICENSE)), as in `assets/prefabs/simple_shapes/sphere`.
 
 **You are responsible for ensuring your use is compatible with all applicable licenses.**

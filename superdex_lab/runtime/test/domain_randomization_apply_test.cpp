@@ -532,7 +532,7 @@ class DrSceneTest : public testing::Test {
         R"({ "scene": { "description": "a fixture" },
              "actors": { "rigid": [{ "name": "table", "isStatic": true, "translation": [-1, -1, 0],
                                      "shape": ")" +
-            canonical("prefabs/sphere/collision/sphere.mochi.h5") + R"(" }] } })",
+            canonical("prefabs/simple_shapes/sphere/collision/sphere.mochi.h5") + R"(" }] } })",
         ExpectOK{});
     std::string const gains =
         R"({\"Kp\": [40, 40, 40, 40, 20, 20, 10], \"Kd\": [4, 4, 4, 4, 2, 2, 1],)"
@@ -544,7 +544,7 @@ class DrSceneTest : public testing::Test {
   "metadata": { "name": "DR Scene", "version": "1.0" },
   "scene": {
     "baseScene": "empty.mochi_scene",
-    "spawnablePrefabs": [{ "name": "sphere", "path": "@prefabs/sphere/sphere.mochi_prefab" }]
+    "spawnablePrefabs": [{ "name": "sphere", "path": "@prefabs/simple_shapes/sphere/sphere.mochi_prefab" }]
   },
   "bots": [{
     "name": "robot",
@@ -1564,7 +1564,7 @@ TEST_F(DrSceneTest, JointFrictionKeysScaleATaskObjectsJoints) {
     "baseScene": "empty.mochi_scene",
     "spawnablePrefabs": [
       { "name": "puzzle_cube", "path": "@prefabs/puzzle_cube/puzzle_cube.mochi_prefab" },
-      { "name": "sphere", "path": "@prefabs/sphere/sphere.mochi_prefab" }]
+      { "name": "sphere", "path": "@prefabs/simple_shapes/sphere/sphere.mochi_prefab" }]
   },
   "bots": [{ "name": "robot", "path": "@bots/arms/fr3/fr3.superdex_bot" }]
 })",

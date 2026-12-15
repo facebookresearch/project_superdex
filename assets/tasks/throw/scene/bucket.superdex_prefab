@@ -5,7 +5,7 @@
         "name": "floor",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.168,
           0.168,
@@ -39,7 +39,7 @@
         "name": "wall_00",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -73,7 +73,7 @@
         "name": "wall_01",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -107,7 +107,7 @@
         "name": "wall_02",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -141,7 +141,7 @@
         "name": "wall_03",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -175,7 +175,7 @@
         "name": "wall_04",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -209,7 +209,7 @@
         "name": "wall_05",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -243,7 +243,7 @@
         "name": "wall_06",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -277,7 +277,7 @@
         "name": "wall_07",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -311,7 +311,7 @@
         "name": "wall_08",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -345,7 +345,7 @@
         "name": "wall_09",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -379,7 +379,7 @@
         "name": "wall_10",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -413,7 +413,7 @@
         "name": "wall_11",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -447,7 +447,7 @@
         "name": "wall_12",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -481,7 +481,7 @@
         "name": "wall_13",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -515,7 +515,7 @@
         "name": "wall_14",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -549,7 +549,7 @@
         "name": "wall_15",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -583,7 +583,7 @@
         "name": "wall_16",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -617,7 +617,7 @@
         "name": "wall_17",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -651,7 +651,7 @@
         "name": "wall_18",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -685,7 +685,7 @@
         "name": "wall_19",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -719,7 +719,7 @@
         "name": "wall_20",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -753,7 +753,7 @@
         "name": "wall_21",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -787,7 +787,7 @@
         "name": "wall_22",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,
@@ -821,7 +821,7 @@
         "name": "wall_23",
         "colliderType": "Box",
         "boundaryElementType": "P1Q6",
-        "shape": "./../../regrasp/scene/cube_fine_mesh.mochi.h5",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_fine_mesh.mochi.h5",
         "scale": [
           0.014,
           0.032162,

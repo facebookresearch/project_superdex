@@ -7,7 +7,7 @@ Apache License, Version 2.0 (LICENSE in this directory). mjlab_hand's NOTICE: "m
 2026 Ruoyi Qiao".
 
 scene/cylinder.superdex_prefab uses the cylinder of assets/prefabs/simple_shapes/cylinder and
-scene/table.mochi_prefab the cube of assets/cube (Meta Platforms, Inc.), both licensed under
+scene/table.mochi_prefab the cube of assets/prefabs/simple_shapes/cube (Meta Platforms, Inc.), both licensed under
 CC-BY-4.0 (the LICENSE in each of those directories); neither is copied here.
 
 The Wuji hand model used by the labs is from wuji-technology/wuji-description (MIT), referenced from
