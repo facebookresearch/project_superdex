@@ -12,6 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import importlib.metadata
+import importlib.util
 import json
 import os
 import pathlib
@@ -134,6 +136,24 @@ class CreateSceneFromPrefabTest(unittest.TestCase):
         sdp.destroy_scene(scene)
 
 
+def _has_robotics() -> bool:
+    if importlib.util.find_spec("superdex.robotics") is not None:
+        return True
+    # A wheel with metadata but no importable package is broken, not absent.
+    try:
+        importlib.metadata.distribution("superdex-robotics")
+    except importlib.metadata.PackageNotFoundError:
+        return False
+    return True
+
+
+requires_robotics = unittest.skipUnless(
+    _has_robotics(),
+    "Requires the optional superdex-robotics package",
+)
+
+
+@requires_robotics
 class LoadBotTaskPrefabTest(unittest.TestCase):
     """Tests for `load_bot_task_prefab` — parse-only, no Mochi init or scene build."""
 
@@ -227,6 +247,7 @@ class LoadBotTaskPrefabTest(unittest.TestCase):
             load_bot_task_prefab(path)
 
 
+@requires_robotics
 class AssetSnapshotTest(unittest.TestCase):
     """Tests for `apply_asset_snapshot` / `clear_asset_snapshot`: loading a scene or task under a
     snapshot reads the pinned copies, and loading without one reads the tips."""
