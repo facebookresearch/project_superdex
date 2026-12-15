@@ -182,6 +182,7 @@ class CubeSkillGoal final : public Component {
   }
 
   void Reset(StepContext& ctx) override {
+    _offAxis = 0.0;
     _goals = 0;
     _reachCount = 0;
     _wrongCount = 0;
