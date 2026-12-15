@@ -962,6 +962,29 @@ TEST(ReplayExporterTest, ALabNotInTheSceneTableGetsNoScene) {
   EXPECT_EQ(bundle.stage.renderScene, "room");
 }
 
+TEST(ReplayExporterTest, ALabThePublicTableDoesNotStageIsStagedByTheInternalTableWhenThere) {
+  TestFolder folder;
+  WriteScene(folder.Path(), {{kSceneLab, 0.0}});
+  constexpr char const* kInternalLab = "tasks/internal/grasp/grasp.superdex_lab";
+  fs::path const rrd = RecordLab(folder.Path(), kInternalLab);
+  Bundle bundle;
+  std::string error;
+  // Without the internal table, no scene.
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_TRUE(bundle.stage.renderScene.empty());
+  // The internal table names the public room by a path relative to itself.
+  fs::create_directories(folder.Path() / "assets/tasks/internal");
+  std::ofstream(folder.Path() / "assets/tasks/internal/render_scenes.json")
+      << R"({"scenes": [{"name": "room", "prefab": "../../prefabs/r3_lab_dressing/room.superdex_prefab"}],
+      "labs": [{"lab": ")"
+      << kInternalLab << R"(", "scene": "room"}]})";
+  ExportOptions options = Options(folder.Path(), {rrd});
+  options.out = (folder.Path() / "internal").string();
+  ASSERT_TRUE(ExportAndRead(options, bundle, error)) << error;
+  EXPECT_EQ(bundle.stage.renderScene, "room");
+  EXPECT_NE(Find(bundle, "render_scene.room/wall"), nullptr);
+}
+
 TEST(ReplayExporterTest, AFloatingHandsRoomFloorGoesUnderTheGroundAndItsPedestalsGo) {
   TestFolder folder;
   WriteScene(folder.Path(), {{kSceneLab, 0.9}});

@@ -1565,6 +1565,10 @@ bool AddStandIn(
   return true;
 }
 
+// The scene table for labs that stay internal, under the SuperDex folder: read only when it is
+// there and the public table (kSceneTable) does not stage the lab. Its paths are relative to it.
+constexpr char const* kInternalSceneTable = "assets/tasks/internal/render_scenes.json";
+
 // Draws the render-only scene @p options asks for (README.md, "Scenes") in @p bundle: each of its
 // prefab's actors as a static Model body "render_scene.<scene>/<actor>", the room's origin on @p
 // base facing +X and its floor floorAboveGround over the ground, which drops by the lab's
@@ -1584,10 +1588,25 @@ void AddScene(
     return;
   }
   bool const automatic = options.scene == "auto";
-  fs::path const tablePath = !options.sceneTable.empty() ? fs::path(options.sceneTable)
-      : superdexRoot.empty()                             ? fs::path()
-                                                         : fs::path(superdexRoot) / kSceneTable;
+  fs::path tablePath = !options.sceneTable.empty() ? fs::path(options.sceneTable)
+      : superdexRoot.empty()                       ? fs::path()
+                                                   : fs::path(superdexRoot) / kSceneTable;
   std::error_code ignored;
+  // A lab the public table does not stage may be in the internal one, when that is there.
+  if (options.sceneTable.empty() && !superdexRoot.empty() && !lab.empty()) {
+    fs::path const internal = fs::path(superdexRoot) / kInternalSceneTable;
+    SceneTable publicTable;
+    SceneTable internalTable;
+    std::string unread;
+    bool const inPublic = fs::exists(tablePath, ignored) &&
+        LoadSceneTable(tablePath.string(), publicTable, unread) &&
+        FindSceneLab(publicTable, lab) != nullptr;
+    if (!inPublic && fs::exists(internal, ignored) &&
+        LoadSceneTable(internal.string(), internalTable, unread) &&
+        FindSceneLab(internalTable, lab) != nullptr) {
+      tablePath = internal;
+    }
+  }
   if (tablePath.empty() || !fs::exists(tablePath, ignored)) {
     if (!automatic) {
       notes.push_back("scene " + options.scene + ": no scene table at " + tablePath.string());

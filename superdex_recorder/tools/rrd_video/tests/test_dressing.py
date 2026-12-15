@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import struct
@@ -22,7 +23,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
-from rrd_video import dressing
+from rrd_video import cli, dressing
 from rrd_video.recording import Recording
 from rrd_video.tests import synthetic_recordings as synthetic
 
@@ -179,6 +180,64 @@ class DressingTest(unittest.TestCase):
             plan = dressing.plan_for(props, [], self.root, scene)
             self.assertIsNone(plan.name, plan.note)
             self.assertEqual(plan.models, [])
+
+    def test_a_lab_the_public_table_does_not_stage_uses_the_internal_table(
+        self,
+    ) -> None:
+        internal_lab = "tasks/internal/c/c.superdex_lab"
+        props = {"lab": str(self.root / "assets" / internal_lab)}
+        self.assertIsNone(dressing.plan_for(props, [], self.root).name)
+        table = {
+            "scenes": [
+                {
+                    "name": "room",
+                    "prefab": "../../prefabs/r3_lab_dressing/room.superdex_prefab",
+                }
+            ],
+            "labs": [
+                {
+                    "lab": internal_lab,
+                    "scene": "room",
+                    "floorZ": -0.5,
+                    "roomOrigin": [0.0, 0.0],
+                    "props": [
+                        {
+                            "name": "table",
+                            "model": "../../prefabs/r3_lab_dressing/box.glb",
+                            "translation": [0.0, 0.0, -0.5],
+                            "rotation": [0.0, 0.0, 0.0, 1.0],
+                        }
+                    ],
+                }
+            ],
+        }
+        path = self.root / dressing.INTERNAL_SCENE_TABLE
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(table))
+        plan = dressing.plan_for(props, [], self.root)
+        self.assertEqual(plan.name, "room", plan.note)
+        self.assertEqual(len(poses(plan)), 2)  # the table prop and the shell
+        # A lab the public table stages keeps its public entry.
+        self.assertEqual(
+            len(
+                poses(
+                    dressing.plan_for(
+                        properties(self.root, [0, 0, -9.81]), [], self.root
+                    )
+                )
+            ),
+            2,
+        )
+
+    def test_scene_lab_stages_a_local_copy_as_the_tables_lab(self) -> None:
+        recording = Recording(
+            synthetic.write(self.root / "episode.rrd", synthetic.sliding_box_scene())
+        )
+        recording.properties["lab"] = "/somewhere/local/copy.superdex_lab"
+        args = argparse.Namespace(superdex_root=self.root, scene="auto", scene_lab=None)
+        self.assertIsNone(cli._scene(args, recording).name)
+        args.scene_lab = LAB
+        self.assertEqual(cli._scene(args, recording).name, "room")
 
     def test_root_is_found_above_a_relative_lab_path(self) -> None:
         found = dressing.find_root({"lab": f"assets/{LAB}"}, cwd=self.root)

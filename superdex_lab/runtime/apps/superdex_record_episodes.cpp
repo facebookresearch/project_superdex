@@ -839,6 +839,9 @@ struct RoomPlan {
 };
 
 constexpr char const* kSceneTable = "assets/prefabs/r3_lab_dressing/render_scenes.json";
+// The table for labs that stay internal, beside the public one's assets: read only when it is there
+// and kSceneTable does not stage the lab (as superdex_replay_export). Its paths are relative to it.
+constexpr char const* kInternalSceneTable = "assets/tasks/internal/render_scenes.json";
 
 bool IsTableLab(std::string const& lab, std::string const& tableLab) {
   std::string const path = std::filesystem::path(lab).lexically_normal().generic_string();
@@ -921,32 +924,54 @@ void AddRoomModel(
   found->scales.push_back(scale);
 }
 
+/* Whether `json` reads as a scene table: labs and scenes. */
+bool IsSceneTable(std::optional<picojson::value> const& json) {
+  return json && Field(*json, "labs").is<picojson::array>() &&
+      Field(*json, "scenes").is<picojson::array>();
+}
+
+/* The scene table's entry for the lab at `lab`, or null. */
+picojson::value const* FindTableLab(picojson::value const& json, std::string const& lab) {
+  for (picojson::value const& e : Field(json, "labs").get<picojson::array>()) {
+    if (Has(e, "lab") && Field(e, "lab").is<std::string>() &&
+        IsTableLab(lab, Field(e, "lab").get<std::string>())) {
+      return &e;
+    }
+  }
+  return nullptr;
+}
+
 /* The room `scene` ("auto": the table's, "none": no room) of the lab at `lab`: the scene table is
-   in the SuperDex folder above the lab file. Only staged labs get a room. */
+   in the SuperDex folder above the lab file (else, for a lab it does not stage, the internal table
+   there). Only staged labs get a room. */
 RoomPlan PlanRoom(std::string const& lab, std::string const& scene) {
   RoomPlan plan;
   std::error_code ignored;
+  std::filesystem::path root;
   std::filesystem::path table;
   for (std::filesystem::path dir = std::filesystem::absolute(lab, ignored).parent_path();
        table.empty() && dir.has_relative_path();
        dir = dir.parent_path()) {
     if (std::filesystem::is_regular_file(dir / kSceneTable, ignored)) {
+      root = dir;
       table = dir / kSceneTable;
     }
   }
-  std::optional<picojson::value> const json =
+  std::optional<picojson::value> const publicJson =
       scene == "none" || table.empty() ? std::nullopt : ReadJson(table);
-  if (!json || !Field(*json, "labs").is<picojson::array>() ||
-      !Field(*json, "scenes").is<picojson::array>()) {
+  if (!IsSceneTable(publicJson)) {
     plan.note = scene == "none" ? "scene none" : "no scene table above the lab";
     return plan;
   }
-  picojson::value const* entry = nullptr;
-  for (picojson::value const& e : Field(*json, "labs").get<picojson::array>()) {
-    if (Has(e, "lab") && Field(e, "lab").is<std::string>() &&
-        IsTableLab(lab, Field(e, "lab").get<std::string>())) {
-      entry = &e;
-      break;
+  picojson::value const* json = &*publicJson;
+  picojson::value const* entry = FindTableLab(*json, lab);
+  std::optional<picojson::value> internalJson;
+  if (entry == nullptr && std::filesystem::is_regular_file(root / kInternalSceneTable, ignored)) {
+    internalJson = ReadJson(root / kInternalSceneTable);
+    if (IsSceneTable(internalJson) && FindTableLab(*internalJson, lab) != nullptr) {
+      json = &*internalJson;
+      entry = FindTableLab(*json, lab);
+      table = root / kInternalSceneTable;
     }
   }
   std::vector<double> const origin = entry ? Numbers(*entry, "roomOrigin") : std::vector<double>{};

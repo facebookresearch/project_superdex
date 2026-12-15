@@ -55,7 +55,9 @@ the lab's props (such as a table) as static models under `/world/render_scene.<n
 recorded bodies the lab's staging hides (a table a prop replaces). Only staged labs (a room floor and
 origin in the table) get a room; the recording is unchanged and the camera is chosen without the
 room. `--scene none` leaves it out; `--scene NAME` draws only a lab whose table entry names that
-room. The table and its models come from `--superdex-root DIR`, else the SuperDex folder above
+room. `--scene-lab LAB` stages the room as the table stages LAB (its path under `assets/`) instead of
+the recorded lab, for a recording of a local copy of a lab in the table. The table and its models
+come from `--superdex-root DIR`, else the SuperDex folder above
 the recorded lab file, else the one this tool is in; without a table (the open-source tree has no
 room) nothing is added. The manifest's `scene` says which room was drawn, or why none was.
 

@@ -36,6 +36,9 @@ import rerun as rr  # @manual
 from rrd_video.recording import read_chunks
 
 SCENE_TABLE = Path("assets/prefabs/r3_lab_dressing/render_scenes.json")
+# The table for labs that stay internal, read only when it is there and SCENE_TABLE does not stage
+# the lab, as superdex_replay_export's kInternalSceneTable. Its paths are relative to it.
+INTERNAL_SCENE_TABLE = Path("assets/tasks/internal/render_scenes.json")
 ENTITY_ROOT = "/world/render_scene."
 LAB_PROPERTY = "lab"
 # The view's background around a room, which has no ceiling: its walls' dark grey.
@@ -125,6 +128,20 @@ def find_root(properties: dict[str, str], cwd: Path | None = None) -> Path:
     return Path(__file__).resolve().parents[3]
 
 
+def _entry(table: dict[str, Any], lab: str, scene: str) -> dict[str, Any] | None:
+    """The table's entry staging `lab` in `scene` ("auto": any), or None."""
+    return next(
+        (
+            e
+            for e in table.get("labs", [])
+            if lab
+            and is_lab(lab, e.get("lab", ""))
+            and scene in ("auto", e.get("scene"))
+        ),
+        None,
+    )
+
+
 def plan_for(
     properties: dict[str, str], entity_paths: list[str], root: Path, scene: str = "auto"
 ) -> Plan:
@@ -135,17 +152,14 @@ def plan_for(
     lab = properties.get(LAB_PROPERTY, "")
     if not table_path.is_file():
         return Plan(note=f"no scene table at {table_path}")
+
     table = json.loads(table_path.read_text())
-    entry = next(
-        (
-            e
-            for e in table.get("labs", [])
-            if lab
-            and is_lab(lab, e.get("lab", ""))
-            and scene in ("auto", e.get("scene"))
-        ),
-        None,
-    )
+    entry = _entry(table, lab, scene)
+    internal_path = root / INTERNAL_SCENE_TABLE
+    if entry is None and internal_path.is_file():
+        internal = json.loads(internal_path.read_text())
+        if (internal_entry := _entry(internal, lab, scene)) is not None:
+            table_path, table, entry = internal_path, internal, internal_entry
     if entry is None:
         return Plan(note=f"lab {lab or '(none)'} is not in the scene table")
     name = entry["scene"]

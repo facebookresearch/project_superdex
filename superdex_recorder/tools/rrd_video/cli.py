@@ -263,6 +263,11 @@ def _auto_camera(parser: argparse.ArgumentParser) -> None:
         "scene table, superdex_web/replay/README.md 'Scenes'), none, or a scene name",
     )
     parser.add_argument(
+        "--scene-lab",
+        help="Stage the room as the scene table stages this lab (its path under assets/), for a "
+        "recording of a local copy of a lab in the table (default: the recorded lab)",
+    )
+    parser.add_argument(
         "--superdex-root",
         type=Path,
         help="SuperDex folder holding assets/ with the scene table and its models "
@@ -445,12 +450,11 @@ def _render_one(
 
 def _scene(args: argparse.Namespace, recording: Recording) -> dressing.Plan:
     """The render-only room the video draws around `recording` (see dressing.py)."""
-    return dressing.plan_for(
-        recording.properties,
-        recording.entity_paths(),
-        args.superdex_root or dressing.find_root(recording.properties),
-        args.scene,
-    )
+    root = args.superdex_root or dressing.find_root(recording.properties)
+    properties = dict(recording.properties)
+    if args.scene_lab:
+        properties[dressing.LAB_PROPERTY] = args.scene_lab
+    return dressing.plan_for(properties, recording.entity_paths(), root, args.scene)
 
 
 def _contents(args: argparse.Namespace, scene: dressing.Plan) -> list[str]:
@@ -584,6 +588,7 @@ def _manifest(
             "framing": args.framing,
             "exclude": args.exclude,
             "scene": args.scene,
+            "scene_lab": args.scene_lab,
             "up": up,
             "camera": args.camera,
         },
