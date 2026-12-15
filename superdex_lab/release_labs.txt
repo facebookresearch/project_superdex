@@ -23,6 +23,7 @@ tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex
 tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
 tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn
 tasks/yam_lift_cube/yam_lift_cube.superdex_lab tasks/yam_lift_cube/yam_lift_cube.ppo.superdex_learn
+#   yam_lift_cube's release bar is read on tasks/yam_lift_cube/yam_lift_cube_eval1cmd.superdex_lab (eval only, never trained; see its README).
 tasks/lift/lift_fr3_2f85_industrial.superdex_lab tasks/lift/lift.ppo.superdex_learn
 tasks/reach/reach_fr3_industrial.superdex_lab tasks/reach/reach.ppo.superdex_learn
 tasks/reach/reach_fr3_2f85_industrial.superdex_lab tasks/reach/reach.ppo.superdex_learn

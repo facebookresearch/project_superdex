@@ -11,6 +11,7 @@ constant below against mjlab's config, and every term against mjlab's function.
 |---|---|
 | `yam_lift_cube.superdex_lab` | The lab: rates, the action, observations, the lift command, the termination, rewards, metrics and the curriculum (mjlab's term names; kinds are mjlab's functions, `superdex_lab/tasks/lift/src/lift_terms.h`), the cube's pose class, DR, the eval and play variants |
 | `yam_lift_cube_mjlab_friction.superdex_lab` | The lab with mjlab's fingertip friction: each finger link's friction drawn as U(0.3, 1.5)² / 2, so that its contact with the cube (2.0) has friction U(0.3, 1.5), as mjlab's priority fingertips give (see Not matched) |
+| `yam_lift_cube_eval1cmd.superdex_lab` | Read-only eval lab, never trained on: `yam_lift_cube.superdex_lab` byte for byte except `lift_height`'s `periodS` [30, 30], longer than the 20 s episode, so each episode keeps the command drawn at reset. On `yam_lift_cube` every new command re-places the cube and `lift_height/episode_success` is the last command's, so a command drawn in the episode's last second can't be completed and caps any policy near 78% (rc5 seed 1: 200/256 there, 256/256 here). The yam release bar is read on this lab |
 | `yam_lift_cube.ppo.superdex_learn` | mjlab's YAM PPO settings (RSL-RL's runner config, `rl_cfg.py`) |
 | `yam_lift_cube.superdex_scene` | Bot `yam` at z = 0.01 in its home pose; controllers `arm` and `right_finger`; spawnable `cube` |
 | `yam_lift_cube.superdex_task` | `cube` under `task_root` with pose class `cube_spawn`; 200 Hz, 20 s |
