@@ -1692,5 +1692,30 @@
     ],
     "hide": [],
     "dropPedestals": true
+  },
+  "tasks/yam_lift_cube/yam_lift_cube.superdex_lab": {
+    "floorZ": -0.9,
+    "roomOrigin": [
+      0.225,
+      0.3
+    ],
+    "props": [
+      {
+        "name": "industrial_table",
+        "model": "../lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          -0.4,
+          -0.06,
+          -0.9
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      }
+    ],
+    "hide": []
   }
 }
