@@ -1,0 +1,48 @@
+{
+  "comment": "Cube drop probe for the room-floor throw lab (not the throw task): regrasp's 5 cm cube (this scene's copy of cube_50mm's actor), flat, dropped at the centre of the lab garbage can, which stands on the floor at z = 0. Default drop 0.89 m: from the room-floor table top (z = 0.900) to the can's 10 mm floor, cube centre 0.925 to 0.035 at rest. Rebound: the highest cube.pos.z after the first impact, less 0.035. 200 Hz and BDF2, as the lab. Damping (normalViscousDampingCoefficient, s/m; Mochi takes the geometric mean of the two actors', so the cube's and the can's are set alike): prefabOverrides[1] and [2] for cube-can, run.groundContact for cube-floor; 0 is master's assets. The lab sets the pairs directly (contactPairs). 0.41 m drop (the _floor_ labs' table top to their can floor): --set prefabOverrides[0].value=[0,0,0.445]. Onto the floor beside the can: --set prefabOverrides[0].value=[0.5,0,0.915].",
+  "prefab": "./roomfloor_drop_scene.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "actors.rigid[name=cube].translation",
+      "value": "[0, 0, 0.925]"
+    },
+    {
+      "path": "actors.rigid[name=cube].contact.normalViscousDampingCoefficient",
+      "value": "0"
+    },
+    {
+      "path": "prefabs[name=can].actors.rigid[name=lab_trash_can].contact.normalViscousDampingCoefficient",
+      "value": "0"
+    }
+  ],
+  "solverOverrides": [
+    {
+      "path": "integrationMethod",
+      "value": "BDF2"
+    }
+  ],
+  "loads": [],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "cube"
+    },
+    {
+      "kind": "BodyVelocity",
+      "target": "cube"
+    }
+  ],
+  "run": {
+    "singleThreaded": true,
+    "dt": 0.005,
+    "duration": 3.0,
+    "groundPlane": true,
+    "groundHeight": 0.0,
+    "groundContact": {
+      "normalViscousDampingCoefficient": 0.0
+    },
+    "record": {
+      "enabled": false
+    }
+  }
+}

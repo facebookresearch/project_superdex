@@ -1,0 +1,92 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "colliderType": "Plane",
+        "isStatic": true,
+        "layer": "Environment",
+        "name": "ground",
+        "shape": "./../../regrasp/scene/ground_plane.mochi.json"
+      },
+      {
+        "name": "table",
+        "isStatic": true,
+        "colliderType": "Sdf",
+        "layer": "Environment",
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "shape": "./../../../prefabs/lab_fixtures/lab_workbench/collision/lab_workbench.mochi.h5",
+        "renderModel": "./../../../prefabs/lab_fixtures/lab_workbench/render/lab_workbench.glb",
+        "translation": [
+          -0.05,
+          -0.6983,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.707106781,
+          0.707106781
+        ]
+      },
+      {
+        "name": "pro_stand",
+        "shape": "./../../../bots/torsos/tianji_pro_stand/collision/stand_base_center_collision.mochi.h5",
+        "colliderType": "Sdf",
+        "isStatic": true,
+        "layer": "Environment",
+        "translation": [
+          -0.4678,
+          0.0092,
+          0.11098
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "renderModel": "./../../../bots/torsos/tianji_pro_stand/render/stand_base_center_render.glb"
+      },
+      {
+        "name": "pro_shoulder",
+        "shape": "./../../../bots/torsos/tianji_pro_shoulder/collision/shoulder_base_center_collision.mochi.h5",
+        "colliderType": "Sdf",
+        "isStatic": true,
+        "layer": "Environment",
+        "translation": [
+          -0.467771,
+          0.009331,
+          1.169
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.7,
+          "penaltyCoefficient": 4000000000.0,
+          "penaltySmoothingHalfDistance": 0.001
+        },
+        "renderModel": "./../../../bots/torsos/tianji_pro_shoulder/render/shoulder_base_center_render.glb"
+      }
+    ]
+  },
+  "contactFilter": {
+    "layerContactSymmetric": [
+      {
+        "enable": false,
+        "layers": [
+          "WujiLink1",
+          "Object"
+        ]
+      }
+    ]
+  },
+  "scene": {
+    "description": "dexpbt_tianji_shoulder_industrial.mochi_scene with the industrial lab table, the Tianji PRO stand and its shoulder raised 0.48 m, so that the ground plane at z = 0 is the room's floor: the table's legs stand on it and its top is at z = 0.900 (prefabs/lab_fixtures/README.md: 0.900 m above the floor). The stand keeps its place under the arm's mount, so its foot is 0.111 m above the floor: the arm's height over the table is the DexPBT task's. Everything else is that scene's.",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  }
+}

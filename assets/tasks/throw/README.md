@@ -104,6 +104,51 @@ in at least 30% of episodes, at least 0.5 landings per episode, and knuckles at 
 On the rigid-tip lab, the seed that misses the bar starts from a base checkpoint whose finger posture
 already fails the knuckle check. All results are in simulation.
 
+## The garbage can on the room's floor
+
+`throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab` is a Tianji M6 + Wuji Hand 2.2 lab. The arm throws the cube from the industrial lab table into
+the lab garbage can, which stands on the room's floor, 0.900 m below the table top. In the `_floor_`
+labs the can stands on a ground plane 0.42 m below the top, which cuts the table's legs.
+
+The lab is the industrial armlimits floor lab with its scene raised 0.48 m. The `throw_stages` command
+counts a released cube below z = 0.05 outside the bucket as a failed throw, so the floor has to be at
+z = 0 of the task frame, and raising the scene keeps it there.
+
+| File | What it is |
+| :---- | :---- |
+| `scene/dexpbt_tianji_shoulder_industrial_roomfloor.mochi_scene` | The industrial base scene with the table, the Tianji PRO stand and its shoulder raised 0.48 m. The table's legs stand on the ground plane and its top is at z = 0.900. The stand keeps its place under the arm's mount, so its foot is 0.111 m above the floor |
+| `bots/tianji_m6_wuji22_parity_dexpbt_shoulder_roomfloor_right_skinned_rigid_tips.superdex_bot` | The dexpbt shoulder bot with its `task_origin` 0.48 m lower relative to the arm, so that the task frame stays on the floor |
+| `throw_tianji_roomfloor_robots_rigidtips.superdex_robots` | A robots registry with one robot, which simulates that bot. Its arms and end effectors are those of `../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots` |
+| `throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial_roomfloor.superdex_scene` | The industrial throw scene on that base scene, with the robot mounted 0.48 m higher |
+| `throw_wuji_roomfloor.superdex_task` | The throw task with the cube 0.48 m higher and the bucket on the floor |
+| `tuning/roomfloor_drop.superdex_tuner` | A cube-drop probe for the SuperDex Asset Tuner: the cube dropped into the can or onto the floor, with or without damping |
+
+The lab sets `tableTop` to 0.90 and raises the goal box by 0.48 m. It also damps the cube's contacts
+with the can and with the floor: `contactPairs` sets Mochi's `normalViscousDampingCoefficient` to
+2.5 s/m on both pairs, where the other labs leave these contacts undamped. In the drop probe, a cube
+dropped flat from the table top into the can rebounds 516 mm undamped (restitution 0.76) and less than
+1 mm at 2.5 s/m. The arm's DiffIK collision rows are the industrial throw labs' file,
+`../mjh_arm/collision/dexpbt_shoulder_throw_industrial_table.collision_geometry.json`: it is in the arm's
+base frame, and the table and the robot rise together, so its table box is still the table top.
+Everything else is that of the armlimits floor lab.
+
+Train it from scratch on 12 hosts, with the arguments of the armlimits floor line:
+
+```bash
+superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab \
+  --learn assets/tasks/throw/throw.ppo.superdex_learn --log_dir <log_dir> \
+  --num_envs 512 --threads 56 --torch_threads 16 --device cuda --grad_all_reduce radix \
+  --iterations 15000 --stop global_budget --seed 1 --set timeout_bootstrap=current_state \
+  --set eval_every=500 --set eval_episodes=64 --set initial_eval=true
+```
+
+At about 2.4 s per iteration, as on the armlimits floor line, the run takes about 10 hours.
+
+The bar was registered on 14 Dec 2026, before the lab had any policy data. Evaluate `model_14999` with
+`MOCHI_PRECISION=single superdex_eval`, 200 episodes, `--first 0`, `--seed 0` and no `--variant`. The
+policy passes with at least one landing in at least 30% of episodes and at least 0.5 landings per
+episode.
+
 ## Differences from mjlab_hand
 
 | What | Here | mjlab_hand |
