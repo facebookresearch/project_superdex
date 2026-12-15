@@ -21,7 +21,7 @@ runner config), from mjlab_hand's PPO settings.
 | `regrasp_wuji.superdex_task` | The cube dropped onto the table, 200 Hz physics, 30 s |
 | `regrasp_wuji_restpose_wuji22.superdex_scene`, `regrasp_wuji_restpose_wuji22_skinned_rigidtips.superdex_scene` | The floating hand, its two joint PD controllers and the start pose (the Wuji rest pose); one spawnable cube |
 | `scene/regrasp.mochi_scene` | Z-up, gravity -9.81 m/s², a ground plane at z = 0, the static table, and the filter that keeps each finger's proximal link (layer `WujiLink1`) from touching the object (layer `Object`) |
-| `scene/cube_50mm.superdex_prefab` | The cube: 5 cm, density 400 kg/m³ (50 g), a `Box` collider. It renders with `assets/prefabs/box_and_blocks/render/block_red.glb` |
+| `scene/cube_50mm.superdex_prefab` | The cube: 5 cm, density 400 kg/m³ (50 g), a `Box` collider. It renders with the multi-colour cube (`scene/cube_faces.glb`, a copy of `../wuji_reorient/scene/render/wuji_cube_faces.glb`, one colour per face) at the collider's size, so its orientation shows; render only, the collider is unchanged |
 | `scene/cube_fine_mesh.mochi.h5` | Mochi's unit cube mesh, a copy of `assets/cube`'s, scaled for the table and the cube |
 | `scene/ground_plane.mochi.json` | The ground plane, normal +z through the origin |
 | `regrasp.ppo.superdex_learn` | PPO's settings: 24 steps per environment, actor and critic MLPs of 512, 256, 128 (ELU), initial std 1.0, learning rate 3e-4 with the adaptive schedule, 10,000 iterations |

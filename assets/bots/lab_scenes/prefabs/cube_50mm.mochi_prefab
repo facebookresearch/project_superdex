@@ -4,8 +4,8 @@
       {
         "name": "cube",
         "shape": "./../../../cube/cube_mesh.mochi.json",
-        "renderModel": "./../../../prefabs/box_and_blocks/render/block_red.glb",
-        "renderModelScale": [40, 40, 40],
+        "renderModel": "./cube_faces.glb",
+        "renderModelTranslation": [0.025, 0.025, 0.025],
         "scale": [
           0.05,
           0.05,

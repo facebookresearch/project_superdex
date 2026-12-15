@@ -22,6 +22,8 @@ Every upright base is at the origin, Z up, X toward the table. `prefabs/tabletop
 table (`lab_table.mochi_prefab`, 0.7 x 0.7 x 0.5 m, friction 1): its top at z = 0, the base's height,
 its near edge 0.15 m ahead of the base. Its actor is `scene/table/table`. `cube_50mm.mochi_prefab` is
 the 5 cm cube the tasks spawn. Both scale the unit cube mesh in `assets/cube` (CC-BY-4.0, Meta); their
-frame is the box's corner. Each `obstacle_sphere_r*mm.superdex_prefab` is one static sphere collider centred on its
+frame is the box's corner. The cube renders with the multi-colour cube
+(`prefabs/cube_faces.glb`, a copy of `assets/tasks/wuji_reorient/scene/render/wuji_cube_faces.glb`,
+one colour per face) moved onto the collider; render only. Each `obstacle_sphere_r*mm.superdex_prefab` is one static sphere collider centred on its
 origin (its radius in the matching `.mochi.json`), on the table's contact layer. The bots' own terms are in their
 READMEs and LICENSEs.
