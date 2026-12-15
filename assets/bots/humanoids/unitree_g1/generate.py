@@ -662,7 +662,7 @@ def _write_glb(
         gltf["materials"].append(
             {
                 "pbrMetallicRoughness": {
-                    "baseColorFactor": rgba,
+                    "baseColorFactor": _linear_rgba(rgba),
                     "metallicFactor": 0.0,
                     "roughnessFactor": 0.5,
                 }
@@ -681,6 +681,17 @@ def _write_glb(
         + struct.pack("<2I", len(binary), _GLB_BIN)
         + bytes(binary)
     )
+
+
+def _srgb_to_linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _linear_rgba(rgba: list[float]) -> list[float]:
+    """An MJCF rgba (a display colour, as MuJoCo draws it) as a glTF baseColorFactor, which is
+    linear: its RGB through the sRGB curve, alpha as is. Copied as is, the G1's black (0.2) drew as
+    mid grey."""
+    return [_srgb_to_linear(c) for c in rgba[:3]] + list(rgba[3:])
 
 
 def write_render_models(xml: Path, out: Path) -> dict[str, str]:

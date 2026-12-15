@@ -10,7 +10,7 @@ with its parallel-jaw gripper and wrist camera mount. It is derived from the `i2
 | File | What it is |
 | :---- | :---- |
 | `yam_v0.superdex_bot` | The arm (joint1..joint6), the gripper's two finger slides and the camera, grasp and TCP frames |
-| `render/` | Render models of the links |
+| `render/` | Render models of the links. Their `black` and `white` base colours are mjlab yam.xml's rgba (64/255 and 230/255, display colours) linearized for glTF (0.0513 and 0.7913) |
 | `collision/` | Collision geometry (Mochi models) |
 | `intermediates/` | SuperDex Studio's processing settings for the collision geometry |
 

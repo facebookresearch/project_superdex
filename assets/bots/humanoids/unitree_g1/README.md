@@ -15,7 +15,7 @@ python3 generate.py --xml <unpacked tarball>/unitree_rl_mjlab/src/assets/robots/
 | `unitree_g1_box_feet.superdex_bot` | The same with one box per foot in place of its 14 spheres |
 | `tasks/g1_velocity_flat/g1_velocity.superdex_scene`'s `LAB_JOINT_ACTUATORS` init args | Written by the generator: g1_constants.py's six BuiltinPositionActuatorCfg as mjlab-style `position` actuators (joint patterns, stiffness, damping, effort limit, armature) |
 | `shapes/` | Tet meshes of the 1 cm collider sphere (icosphere level 2 fanned to its center) and of the foot box |
-| `render/` | One GLB per g1.xml body (30): its `visual` geoms' STLs at their geom poses, one primitive and material (g1.xml's `silver` or `black`) per geom, vertices merged within 1 µm, normals averaged over faces within 30°; not decimated (393k triangles, 9.2 MB). All three bots name them as their links' `renderModel` |
+| `render/` | One GLB per g1.xml body (30): its `visual` geoms' STLs at their geom poses, one primitive and material (g1.xml's `silver` or `black`, its rgba taken as a display colour and linearized for glTF) per geom, vertices merged within 1 µm, normals averaged over faces within 30°; not decimated (393k triangles, 9.2 MB). All three bots name them as their links' `renderModel` |
 
 ## Where every constant comes from
 
