@@ -60,9 +60,10 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   recording whose gravity points along another axis (the Lab's hand tasks: -Y) is turned Z up.
   Episodes play one after another, each holding its last pose for 0.5 s.
 - **Shots**: `--shots FILE.json` lists framing specs, which frame every drawn body and the lab's
-  goal from a direction, at least `minWidth` metres wide at what they frame
+  goal from a direction, a small subject filling about a third of the height
   (`{"name": "wide", "azimuthDeg": -45, "elevationDeg": 25, "margin": 1.15, "fovDeg": 55,
-  "minWidth": 1}`, the default), or follow cameras
+  "minWidth": 1, "subjectFill": 3, "minHeight": 0.3}`, the default: the shot is subjectFill times
+  the subject's height, between minHeight metres and minWidth metres wide), or follow cameras
   (`{"name": "close", "follow": {"actor": "<body id>", "offset": [x, y, z], "smoothing": 0.5}}`).
   An unknown field is refused.
 

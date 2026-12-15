@@ -20,6 +20,7 @@
 #include <superdex_recorder/episode_reader.h>
 
 #define XXH_INLINE_ALL
+#include <picojson/picojson.h>
 #include <xxhash.h>
 
 #include <algorithm>
@@ -28,6 +29,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -56,9 +58,12 @@ struct ShotSpec {
   double elevationDeg = 25.0;
   double margin = 1.15;
   double fovDeg = 55.0;
-  // The least width the shot shows at what it frames [m], so that a small subject such as a hand
-  // is seen with the table and room around it.
+  // A small subject such as a hand is framed to fill 1 / subjectFill of the shot's height, so that
+  // it is seen large with the table and room around it: the shot is at least minHeight metres
+  // tall at what it frames, and need not be wider than minWidth for it.
   double minWidth = 1.0;
+  double subjectFill = 3.0;
+  double minHeight = 0.3;
   std::optional<Follow> follow;
 
   MOCHI_STRUCT_BEGIN(superdex::replay::ShotSpec)
@@ -68,6 +73,8 @@ struct ShotSpec {
   MOCHI_FIELD(margin)
   MOCHI_FIELD(fovDeg)
   MOCHI_FIELD(minWidth)
+  MOCHI_FIELD(subjectFill)
+  MOCHI_FIELD(minHeight)
   MOCHI_FIELD(follow)
   MOCHI_STRUCT_END()
 };
@@ -664,22 +671,289 @@ std::vector<int> SpreadSamples(Bundle const& bundle, int perEpisode) {
   return samples;
 }
 
+// The 8 corners of a binary glTF's bounds in the frame its body draws it in: the accessors' min and
+// max through the node hierarchy, turned from glTF's Y up to Z up as the viewers turn models, then
+// scaled and placed by @p visual. None when the file cannot be read.
+// `v[key]` when `v` is an object that has it, else null (picojson's const lookup does not check).
+picojson::value const& Field(picojson::value const& v, std::string const& key) {
+  static picojson::value const kNull;
+  return v.is<picojson::object>() && v.contains(key) ? v.get<picojson::object>().at(key) : kNull;
+}
+
+std::vector<mochi::Real3> ModelBox(std::string const& path, Visual const& visual) {
+  std::ifstream in{path, std::ios::binary};
+  std::string const bytes{std::istreambuf_iterator<char>(in), {}};
+  auto const u32 = [&bytes](size_t at) {
+    uint32_t v = 0;
+    std::memcpy(&v, bytes.data() + at, 4);
+    return v;
+  };
+  if (bytes.size() < 20 || u32(0) != 0x46546C67 || u32(16) != 0x4E4F534A ||
+      bytes.size() < 20 + static_cast<size_t>(u32(12))) {
+    return {};
+  }
+  picojson::value json;
+  std::string const text = bytes.substr(20, u32(12));
+  std::string parseError;
+  picojson::parse(json, text.begin(), text.end(), &parseError);
+  if (!parseError.empty() || !json.is<picojson::object>()) {
+    return {};
+  }
+  using Matrix = std::array<double, 16>; // column-major, as glTF
+  auto const number = [](picojson::value const& v, size_t i, double fallback) {
+    return v.is<picojson::array>() && i < v.get<picojson::array>().size() &&
+            v.get<picojson::array>()[i].is<double>()
+        ? v.get<picojson::array>()[i].get<double>()
+        : fallback;
+  };
+  auto const multiply = [](Matrix const& a, Matrix const& b) {
+    Matrix c{};
+    for (int col = 0; col < 4; ++col) {
+      for (int row = 0; row < 4; ++row) {
+        for (int k = 0; k < 4; ++k) {
+          c[col * 4 + row] += a[k * 4 + row] * b[col * 4 + k];
+        }
+      }
+    }
+    return c;
+  };
+  auto const local = [&number](picojson::value const& node) {
+    Matrix m{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    if (node.is<picojson::object>() && node.contains("matrix")) {
+      for (size_t i = 0; i < 16; ++i) {
+        m[i] = number(Field(node, "matrix"), i, m[i]);
+      }
+      return m;
+    }
+    double const x = number(Field(node, "rotation"), 0, 0),
+                 y = number(Field(node, "rotation"), 1, 0),
+                 z = number(Field(node, "rotation"), 2, 0),
+                 w = number(Field(node, "rotation"), 3, 1);
+    double const r[9] = {
+        1 - 2 * (y * y + z * z),
+        2 * (x * y + z * w),
+        2 * (x * z - y * w),
+        2 * (x * y - z * w),
+        1 - 2 * (x * x + z * z),
+        2 * (y * z + x * w),
+        2 * (x * z + y * w),
+        2 * (y * z - x * w),
+        1 - 2 * (x * x + y * y)};
+    for (int col = 0; col < 3; ++col) {
+      double const s = number(Field(node, "scale"), col, 1);
+      for (int row = 0; row < 3; ++row) {
+        m[col * 4 + row] = r[col * 3 + row] * s;
+      }
+      m[12 + col] = number(Field(node, "translation"), col, 0);
+    }
+    return m;
+  };
+  picojson::value const& nodes = Field(json, "nodes");
+  picojson::value const& meshes = Field(json, "meshes");
+  picojson::value const& accessors = Field(json, "accessors");
+  if (!nodes.is<picojson::array>() || !meshes.is<picojson::array>() ||
+      !accessors.is<picojson::array>()) {
+    return {};
+  }
+  auto const& nodeList = nodes.get<picojson::array>();
+  std::map<size_t, size_t> parent;
+  for (size_t i = 0; i < nodeList.size(); ++i) {
+    picojson::value const& children = Field(nodeList[i], "children");
+    if (children.is<picojson::array>()) {
+      for (picojson::value const& c : children.get<picojson::array>()) {
+        if (c.is<double>()) {
+          parent[static_cast<size_t>(c.get<double>())] = i;
+        }
+      }
+    }
+  }
+  double lo[3] = {1e30, 1e30, 1e30};
+  double hi[3] = {-1e30, -1e30, -1e30};
+  for (size_t i = 0; i < nodeList.size(); ++i) {
+    picojson::value const& mesh = Field(nodeList[i], "mesh");
+    if (!mesh.is<double>() ||
+        static_cast<size_t>(mesh.get<double>()) >= meshes.get<picojson::array>().size()) {
+      continue;
+    }
+    Matrix world = local(nodeList[i]);
+    // At most one step per node, so that a file whose nodes loop does not hang the export.
+    size_t steps = 0;
+    for (auto it = parent.find(i); it != parent.end() && steps < nodeList.size();
+         it = parent.find(it->second), ++steps) {
+      world = multiply(local(nodeList[it->second]), world);
+    }
+    picojson::value const& primitives =
+        Field(meshes.get<picojson::array>()[static_cast<size_t>(mesh.get<double>())], "primitives");
+    if (!primitives.is<picojson::array>()) {
+      continue;
+    }
+    for (picojson::value const& primitive : primitives.get<picojson::array>()) {
+      picojson::value const& position = Field(Field(primitive, "attributes"), "POSITION");
+      if (!position.is<double>() ||
+          static_cast<size_t>(position.get<double>()) >= accessors.get<picojson::array>().size()) {
+        continue;
+      }
+      picojson::value const& a =
+          accessors.get<picojson::array>()[static_cast<size_t>(position.get<double>())];
+      for (int c = 0; c < 8; ++c) {
+        double const v[3] = {
+            number(Field(a, c & 1 ? "max" : "min"), 0, 0),
+            number(Field(a, c & 2 ? "max" : "min"), 1, 0),
+            number(Field(a, c & 4 ? "max" : "min"), 2, 0)};
+        for (int k = 0; k < 3; ++k) {
+          double const w =
+              world[k] * v[0] + world[4 + k] * v[1] + world[8 + k] * v[2] + world[12 + k];
+          lo[k] = std::min(lo[k], w);
+          hi[k] = std::max(hi[k], w);
+        }
+      }
+    }
+  }
+  if (lo[0] > hi[0]) {
+    return {};
+  }
+  std::vector<mochi::Real3> corners;
+  for (int c = 0; c < 8; ++c) {
+    double const x = c & 1 ? hi[0] : lo[0];
+    double const y = c & 2 ? hi[1] : lo[1];
+    double const z = c & 4 ? hi[2] : lo[2];
+    // glTF Y up to Z up: (x, y, z) -> (x, -z, y), then the body's scale and placement.
+    mochi::Real3 const zUp{
+        static_cast<mochi::real>(x) * visual.scale[0],
+        static_cast<mochi::real>(-z) * visual.scale[1],
+        static_cast<mochi::real>(y) * visual.scale[2]};
+    corners.push_back(visual.bodyFromModel.TransformPoint(zUp));
+  }
+  return corners;
+}
+
+std::pair<std::string, std::string> SplitId(std::string const& id);
+std::set<std::string> ArticulatedActors(Bundle const& bundle);
+
+// Which bodies FramedPoints frames.
+enum class Framing { kAll, kRobots, kObjects };
+
+// A body under kObjectSize across, moving or static (an obstacle, a target), is one of the task's
+// objects; a larger one is the scene around them (a lab table, a bench, a bin).
+constexpr double kObjectSize = 0.25; // [m]
+
+// Whether @p p is in the box @p lo..@p hi (on its faces too, unless @p strict), in its first @p
+// dims axes (2: its footprint).
+bool InBox(
+    mochi::Real3 const& p,
+    mochi::Real3 const& lo,
+    mochi::Real3 const& hi,
+    int dims = 3,
+    bool strict = false) {
+  for (int k = 0; k < dims; ++k) {
+    bool const in = strict ? (p[k] > lo[k] && p[k] < hi[k]) : (p[k] >= lo[k] && p[k] <= hi[k]);
+    if (!in) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The scene's large bodies, by body: drawn (not parked, not an overlay), not a robot, and with a
+// collision mesh at least kObjectSize across as the playlist starts (@p start). FramedPoints leaves
+// out a task object that has landed in one; the default shot looks past them.
+std::vector<bool> SceneBodies(
+    Bundle const& bundle,
+    std::vector<Placed> const& start,
+    std::vector<bool> const& parked) {
+  std::set<std::string> const articulated = ArticulatedActors(bundle);
+  std::vector<bool> scene(bundle.bodies.size());
+  for (size_t b = 0; b < bundle.bodies.size() && b < start.size(); ++b) {
+    Body const& body = bundle.bodies[b];
+    mochi::Real3 const size = start[b].hi - start[b].lo;
+    scene[b] = !start[b].points.empty() && !parked[b] && body.layer.empty() &&
+        !articulated.contains(SplitId(body.id).first) &&
+        std::max({size[0], size[1], size[2]}) >= kObjectSize;
+  }
+  return scene;
+}
+
 // Every drawn body's points over @p samples but the parked ones (see ParkedBodies), the lab's goal
 // ghosts' (an overlay draws the mesh of @p meshOf), and every corner of @p corners (per body, in
-// its frame: a surface's bounds over its whole motion).
+// its frame: a surface's bounds over its whole motion). With @p perSample, each sample's points go
+// there instead, one list per sample, and the result is empty.
 std::vector<mochi::Real3> FramedPoints(
     Bundle const& bundle,
     std::vector<std::vector<float>> const& meshes,
     std::vector<std::vector<mochi::Real3>> const& corners,
     std::vector<int> const& samples,
     std::vector<bool> const& parked,
-    std::vector<size_t> const& meshOf) {
+    std::vector<size_t> const& meshOf,
+    std::vector<std::vector<mochi::Real3>> const& modelBoxes,
+    Framing framing,
+    std::vector<std::vector<mochi::Real3>>* perSample = nullptr) {
+  // Framing::kRobots: the robots. Framing::kObjects: the task's objects (bodies under kObjectSize
+  // across) and the lab's goal. Larger bodies are the scene around them: a lab table, a bench, a
+  // bin. Framing::kAll: every drawn body.
+  std::set<std::string> const articulated = ArticulatedActors(bundle);
+  std::vector<Placed> const start = PlaceBodies(bundle, meshes, 0);
+  auto const isRobot = [&](size_t b) {
+    return articulated.contains(SplitId(bundle.bodies[b].id).first);
+  };
+  auto const isObject = [&](size_t b) {
+    if (isRobot(b)) {
+      return false;
+    }
+    // Its size from its collision mesh, else (a model-only body) from its model's bounds.
+    std::vector<mochi::Real3> const empty;
+    std::vector<mochi::Real3> const& box = b < start.size() && !start[b].points.empty()
+        ? start[b].points
+        : (b < modelBoxes.size() ? modelBoxes[b] : empty);
+    if (box.empty()) {
+      return false;
+    }
+    mochi::Real3 lo;
+    mochi::Real3 hi;
+    GetBounds(box, lo, hi);
+    mochi::Real3 const size = hi - lo;
+    return std::max({size[0], size[1], size[2]}) < kObjectSize;
+  };
+  // Each body's kind, worked out once.
+  std::vector<bool> robots(bundle.bodies.size());
+  std::vector<bool> objects(bundle.bodies.size());
+  for (size_t b = 0; b < bundle.bodies.size(); ++b) {
+    robots[b] = isRobot(b);
+    objects[b] = isObject(b);
+  }
+  auto const robot = [&](size_t b) { return b < robots.size() && robots[b]; };
+  std::vector<bool> const sceneBodies =
+      framing == Framing::kObjects ? SceneBodies(bundle, start, parked) : std::vector<bool>{};
+  auto const object = [&](size_t b) { return b < objects.size() && objects[b]; };
+  auto const framed = [&](size_t b) {
+    return !parked[b] &&
+        (framing == Framing::kAll || (framing == Framing::kRobots ? robot(b) : object(b)));
+  };
   std::vector<mochi::Real3> points;
   std::vector<mochi::TransformRT> poses;
   for (int const sample : samples) {
+    if (perSample != nullptr) {
+      perSample->push_back(std::move(points));
+      points.clear();
+    }
     std::vector<Placed> const placed = PlaceBodies(bundle, meshes, sample);
+    // The scene's large bodies now: a task object inside one (a thrown object that has landed in
+    // the bin) is not framed then, so the shot stays on the hand and the object in flight.
+    std::vector<size_t> scenery;
+    if (framing == Framing::kObjects) {
+      for (size_t b = 0; b < placed.size(); ++b) {
+        if (b < sceneBodies.size() && sceneBodies[b]) {
+          scenery.push_back(b);
+        }
+      }
+    }
+    auto const landed = [&](size_t b) {
+      mochi::Real3 const center = 0.5_r * (placed[b].lo + placed[b].hi);
+      return std::any_of(scenery.begin(), scenery.end(), [&](size_t s) {
+        return s != b && InBox(center, placed[s].lo, placed[s].hi, 3, /*strict=*/true);
+      });
+    };
     for (size_t b = 0; b < placed.size(); ++b) {
-      if (!parked[b]) {
+      if (framed(b) && (framing != Framing::kObjects || placed[b].points.empty() || !landed(b))) {
         points.insert(points.end(), placed[b].points.begin(), placed[b].points.end());
       }
     }
@@ -688,31 +962,94 @@ std::vector<mochi::Real3> FramedPoints(
     GetBodyPoses(bundle, cursor, poses);
     // The lab's goal ghosts (lab/goals) are framed too, so that the goal shows; other overlays,
     // such as robot shadows, are not.
-    for (size_t b = 0; b < meshOf.size(); ++b) {
+    for (size_t b = 0; b < meshOf.size() && framing != Framing::kRobots; ++b) {
       if (bundle.bodies[b].layer.starts_with(kGoalLayer)) {
         AddBodyPoints(meshes[meshOf[b]], poses[b], points);
       }
     }
-    for (size_t b = 0; b < corners.size(); ++b) {
+    // A surface (a soft actor: a cloth, a dough) is what the task moves, whatever its size: it is
+    // framed as an object, over its whole motion, unless it is parked.
+    for (size_t b = 0; b < corners.size() && framing != Framing::kRobots; ++b) {
+      if (b < parked.size() && parked[b]) {
+        continue;
+      }
       for (mochi::Real3 const& corner : corners[b]) {
         points.push_back(poses[b].TransformPoint(corner));
       }
     }
-    // A body that draws a model or skin but has no collision mesh, such as most links of a
-    // humanoid whose feet alone collide, is framed by its origin.
+    // A body that draws a model but has no collision mesh, such as most links of a humanoid whose
+    // feet alone collide, is framed by its model's bounds (its origin if they cannot be read). A
+    // skin is drawn over its links, which are framed; its root (at a floating hand's actor origin,
+    // which can be far from the hand) is not.
     for (size_t b = 0; b < meshes.size(); ++b) {
       Body const& body = bundle.bodies[b];
-      if (body.layer.empty() && meshes[b].empty() && !parked[b] &&
-          (body.visual.tier == Tier::Model || body.visual.tier == Tier::Skin)) {
-        points.push_back(poses[b].GetTranslation());
+      if (body.layer.empty() && meshes[b].empty() && framed(b) && body.visual.tier == Tier::Model) {
+        if (b < modelBoxes.size() && !modelBoxes[b].empty()) {
+          for (mochi::Real3 const& corner : modelBoxes[b]) {
+            points.push_back(poses[b].TransformPoint(corner));
+          }
+        } else {
+          points.push_back(poses[b].GetTranslation());
+        }
       }
     }
+  }
+  if (perSample != nullptr) {
+    perSample->push_back(std::move(points));
+    perSample->erase(perSample->begin()); // the empty list before the first sample
+    return {};
   }
   return points;
 }
 
-// The shot a framing spec gives for @p points.
-Shot FrameShot(ShotSpec const& spec, std::vector<mochi::Real3> points) {
+// Whether the segment from @p from to @p to passes through the box @p lo..@p hi (slab test).
+bool SegmentHitsBox(
+    mochi::Real3 const& from,
+    mochi::Real3 const& to,
+    mochi::Real3 const& lo,
+    mochi::Real3 const& hi) {
+  double t0 = 0.0;
+  double t1 = 1.0;
+  for (int k = 0; k < 3; ++k) {
+    double const d = to[k] - from[k];
+    if (std::abs(d) < 1e-12) {
+      if (from[k] < lo[k] || from[k] > hi[k]) {
+        return false;
+      }
+      continue;
+    }
+    double a = (lo[k] - from[k]) / d;
+    double b = (hi[k] - from[k]) / d;
+    if (a > b) {
+      std::swap(a, b);
+    }
+    t0 = std::max(t0, a);
+    t1 = std::min(t1, b);
+    if (t0 > t1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A box the scene's large bodies (a lab table, a bin, a bench) take at one sample, which can hide
+// the subject from a camera.
+struct Blocker {
+  int sample = 0;
+  mochi::Real3 lo{0_r, 0_r, 0_r};
+  mochi::Real3 hi{0_r, 0_r, 0_r};
+};
+
+// The shot a framing spec gives for @p robots (framed whole) and the subject @p perSample (its
+// typical extent).
+Shot FrameShot(
+    ShotSpec const& spec,
+    std::vector<mochi::Real3> const& robots,
+    std::vector<std::vector<mochi::Real3>> const& perSample) {
+  std::vector<mochi::Real3> points = robots;
+  for (std::vector<mochi::Real3> const& sample : perSample) {
+    points.insert(points.end(), sample.begin(), sample.end());
+  }
   constexpr double kAspect = 16.0 / 9.0;
   Shot shot{.name = spec.name, .fovDeg = spec.fovDeg};
   double const azimuth = spec.azimuthDeg * M_PI / 180.0;
@@ -729,28 +1066,167 @@ Shot FrameShot(ShotSpec const& spec, std::vector<mochi::Real3> points) {
   mochi::Real3 const up = mochi::Cross(right, -back);
   double const tanV = std::tan(0.5 * shot.fovDeg * M_PI / 180.0) / margin;
   double const tanH = tanV * kAspect;
-  // Center the points' extent across the image and in depth, then back off until all fit.
-  double ext[3][2] = {{1e30, -1e30}, {1e30, -1e30}, {1e30, -1e30}};
-  for (mochi::Real3 const& p : points) {
-    double const along[3] = {mochi::Dot(p, right), mochi::Dot(p, up), mochi::Dot(p, back)};
-    for (int k = 0; k < 3; ++k) {
-      ext[k][0] = std::min(ext[k][0], along[k]);
-      ext[k][1] = std::max(ext[k][1], along[k]);
+  // Center the subject's typical extent across the image and in depth, then back off until the
+  // points inside it fit. Typical: along each axis, from the kEnvelope quantile of the sampled
+  // frames' lowest values to the (1 - kEnvelope) quantile of their highest, so that the whole
+  // subject is framed as it usually is, and a rare moment (a tossed object, a wrist flip) does not
+  // set the shot.
+  constexpr double kEnvelope = 0.1;
+  double ext[3][2] = {{0, 0}, {0, 0}, {0, 0}};
+  for (int k = 0; k < 3; ++k) {
+    mochi::Real3 const axis = k == 0 ? right : k == 1 ? up : back;
+    std::vector<double> lows;
+    std::vector<double> highs;
+    for (std::vector<mochi::Real3> const& sample : perSample) {
+      if (sample.empty()) {
+        continue;
+      }
+      double lo = 1e30;
+      double hi = -1e30;
+      for (mochi::Real3 const& p : sample) {
+        lo = std::min(lo, static_cast<double>(mochi::Dot(p, axis)));
+        hi = std::max(hi, static_cast<double>(mochi::Dot(p, axis)));
+      }
+      lows.push_back(lo);
+      highs.push_back(hi);
     }
+    double lo = 1e30;
+    double hi = -1e30;
+    if (!lows.empty()) {
+      std::sort(lows.begin(), lows.end());
+      std::sort(highs.begin(), highs.end());
+      auto const n = static_cast<double>(lows.size() - 1);
+      lo = lows[static_cast<size_t>(std::lround(kEnvelope * n))];
+      hi = highs[static_cast<size_t>(std::lround((1.0 - kEnvelope) * n))];
+    }
+    // The robots are framed whole, wherever they go.
+    for (mochi::Real3 const& p : robots) {
+      lo = std::min(lo, static_cast<double>(mochi::Dot(p, axis)));
+      hi = std::max(hi, static_cast<double>(mochi::Dot(p, axis)));
+    }
+    if (lo > hi) { // nothing framed: the first point (the origin stands in for none)
+      lo = hi = points.empty() ? 0.0 : static_cast<double>(mochi::Dot(points.front(), axis));
+    }
+    ext[k][0] = lo;
+    ext[k][1] = hi;
   }
   shot.target = static_cast<mochi::real>(0.5 * (ext[0][0] + ext[0][1])) * right +
       static_cast<mochi::real>(0.5 * (ext[1][0] + ext[1][1])) * up +
       static_cast<mochi::real>(0.5 * (ext[2][0] + ext[2][1])) * back;
   double distance = 0.05;
   for (mochi::Real3 const& point : points) {
+    double const along[3] = {
+        mochi::Dot(point, right), mochi::Dot(point, up), mochi::Dot(point, back)};
+    bool inside = true;
+    for (int k = 0; k < 3; ++k) {
+      inside = inside && along[k] >= ext[k][0] - 1e-9 && along[k] <= ext[k][1] + 1e-9;
+    }
+    if (!inside) {
+      continue;
+    }
     mochi::Real3 const p = point - shot.target;
     double const depth = mochi::Dot(p, back); // toward the camera
     distance = std::max(distance, depth + std::abs(mochi::Dot(p, right)) / tanH);
     distance = std::max(distance, depth + std::abs(mochi::Dot(p, up)) / tanV);
   }
-  distance = std::max(distance, 0.5 * spec.minWidth / tanH);
+  // The least height the shot shows at what it frames: subjectFill times the subject's height (its
+  // image-plane extent, the width read as a height at the aspect), between minHeight and minWidth.
+  double const subject = std::max(ext[1][1] - ext[1][0], (ext[0][1] - ext[0][0]) / kAspect);
+  // minHeight wins over minWidth when a shots file sets them the other way round.
+  double const leastHeight =
+      std::max(spec.minHeight, std::min(spec.subjectFill * subject, spec.minWidth / kAspect));
+  distance = std::max(distance, 0.5 * leastHeight / std::tan(0.5 * shot.fovDeg * M_PI / 180.0));
   shot.eye = shot.target + static_cast<mochi::real>(distance) * back;
   return shot;
+}
+
+// The default shot: from the standard direction (azimuth spec.azimuthDeg) if it suits, else from
+// the nearest direction around it (kAzimuthSteps, alternating sides) that does, else the least
+// hidden one. A direction suits when the scene's large bodies hide at most kHiddenShare of the
+// subject's points from its eye, and none of them beside the robots (a bin; not a table under
+// them, whose footprint holds the robots' middle) is nearer the eye than the robots' middle: the
+// hand reads in front, with the bin behind it.
+Shot FrameUnhidden(
+    ShotSpec const& spec,
+    std::vector<mochi::Real3> const& robots,
+    std::vector<std::vector<mochi::Real3>> const& objects,
+    std::vector<Blocker> const& blockers,
+    std::vector<int> const& samples) {
+  constexpr double kHiddenShare = 0.05;
+  constexpr double kShrink = 0.01; // [m] a point resting on a body's top is not hidden by it
+  constexpr std::array<double, 9> kAzimuthSteps = {0, 25, -25, 50, -50, 75, -75, 100, -100};
+  // Each sample's blockers, so that a point is checked only against its own sample's.
+  std::map<int, std::vector<Blocker>> bySample;
+  for (Blocker const& blocker : blockers) {
+    bySample[blocker.sample].push_back(blocker);
+  }
+  std::vector<Blocker> const none;
+  auto const blockersOf = [&](int sample) -> std::vector<Blocker> const& {
+    if (sample < 0) {
+      return blockers;
+    }
+    auto const it = bySample.find(sample);
+    return it == bySample.end() ? none : it->second;
+  };
+  mochi::Real3 middle{0_r, 0_r, 0_r};
+  for (mochi::Real3 const& p : robots) {
+    middle = middle + p;
+  }
+  if (!robots.empty()) {
+    middle = (1_r / static_cast<mochi::real>(robots.size())) * middle;
+  }
+  Shot best;
+  double bestHidden = 2.0;
+  for (double const step : kAzimuthSteps) {
+    ShotSpec turned = spec;
+    turned.azimuthDeg = spec.azimuthDeg + step;
+    Shot const shot = FrameShot(turned, robots, objects);
+    size_t checked = 0;
+    size_t hidden = 0;
+    auto const check = [&](mochi::Real3 const& p, int sample) {
+      ++checked;
+      for (Blocker const& blocker : blockersOf(sample)) {
+        auto const r = static_cast<mochi::real>(kShrink);
+        mochi::Real3 const shrink{r, r, r};
+        mochi::Real3 const lo = blocker.lo + shrink;
+        mochi::Real3 const hi = blocker.hi - shrink;
+        // A point in or on the body (resting on a table, inside a bin) is not hidden behind it.
+        if (!InBox(p, lo, hi) && SegmentHitsBox(shot.eye, p, lo, hi)) {
+          ++hidden;
+          return;
+        }
+      }
+    };
+    for (size_t i = 0; i < objects.size(); ++i) {
+      for (mochi::Real3 const& p : objects[i]) {
+        check(p, i < samples.size() ? static_cast<int>(i) : -1);
+      }
+    }
+    // The robots' points over the whole playlist, against the blockers of the first sample.
+    size_t const stride = std::max<size_t>(1, robots.size() / 4000);
+    for (size_t i = 0; i < robots.size(); i += stride) {
+      check(robots[i], blockers.empty() ? -1 : blockers.front().sample);
+    }
+    double const share =
+        checked == 0 ? 0.0 : static_cast<double>(hidden) / static_cast<double>(checked);
+    if (share < bestHidden) {
+      bestHidden = share;
+      best = shot;
+    }
+    bool moverInFront = false;
+    if (!robots.empty()) {
+      mochi::Real3 const view = mochi::Normalize(shot.target - shot.eye);
+      double const robotDepth = mochi::Dot(middle - shot.eye, view);
+      moverInFront = std::any_of(blockers.begin(), blockers.end(), [&](Blocker const& blocker) {
+        return !InBox(middle, blocker.lo, blocker.hi, 2) &&
+            mochi::Dot(0.5_r * (blocker.lo + blocker.hi) - shot.eye, view) < robotDepth;
+      });
+    }
+    if (share <= kHiddenShare && !moverInFront) {
+      return shot;
+    }
+  }
+  return best;
 }
 
 // Body @p id's actor and link: "<actor>" or "<actor>/links/<nested link path>".
@@ -1833,12 +2309,57 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
   // The stage: the ground, pedestals, and every drawn body over the playlist, a surface's whole
   // motion included, which framing shots frame and the ground grid covers. A surface's first row
   // places the ground.
+  // Model-only bodies' bounds, from the models just written to the bundle.
+  std::vector<std::vector<mochi::Real3>> modelBoxes(meshes.size());
+  for (size_t b = 0; b < meshes.size(); ++b) {
+    Body const& body = bundle.bodies[b];
+    if (body.layer.empty() && meshes[b].empty() && body.visual.tier == Tier::Model &&
+        !body.visual.asset.empty()) {
+      modelBoxes[b] = ModelBox((fs::path(options.out) / body.visual.asset).string(), body.visual);
+    }
+  }
   std::vector<bool> const parked = ParkedBodies(bundle, meshes);
   bundle.stage.groundHeight = PlaceGround(bundle, meshes, parked);
   bundle.stage.pedestals = MakePedestals(bundle, meshes, bundle.stage.groundHeight);
   constexpr int kFramedSamples = 60; // per episode
-  std::vector<mochi::Real3> const framed =
-      FramedPoints(bundle, meshes, corners, SpreadSamples(bundle, kFramedSamples), parked, meshOf);
+  std::vector<int> const framedSamples = SpreadSamples(bundle, kFramedSamples);
+  std::vector<mochi::Real3> const framed = FramedPoints(
+      bundle, meshes, corners, framedSamples, parked, meshOf, modelBoxes, Framing::kAll);
+  // The shot's subject: the robots over the playlist, and the task's objects and goal frame by
+  // frame (FrameShot frames their typical extent). A scene with neither frames everything.
+  std::vector<mochi::Real3> const robots = FramedPoints(
+      bundle, meshes, corners, framedSamples, parked, meshOf, modelBoxes, Framing::kRobots);
+  std::vector<std::vector<mochi::Real3>> objects;
+  objects.reserve(framedSamples.size());
+  FramedPoints(
+      bundle,
+      meshes,
+      corners,
+      framedSamples,
+      parked,
+      meshOf,
+      modelBoxes,
+      Framing::kObjects,
+      &objects);
+  bool const anyObject = std::any_of(
+      objects.begin(), objects.end(), [](auto const& sample) { return !sample.empty(); });
+  // A scene with neither frames everything, from the standard direction: its large bodies are then
+  // the subject, which they cannot hide.
+  bool const subjectless = robots.empty() && !anyObject;
+  if (subjectless) {
+    objects = {framed};
+  }
+  // The scene's large bodies at each framed sample, which the default shot looks past.
+  std::vector<Blocker> blockers;
+  std::vector<bool> const sceneBodies = SceneBodies(bundle, PlaceBodies(bundle, meshes, 0), parked);
+  for (size_t i = 0; i < framedSamples.size(); ++i) {
+    std::vector<Placed> const placed = PlaceBodies(bundle, meshes, framedSamples[i]);
+    for (size_t b = 0; b < placed.size() && b < sceneBodies.size(); ++b) {
+      if (sceneBodies[b] && !placed[b].points.empty()) {
+        blockers.push_back({static_cast<int>(i), placed[b].lo, placed[b].hi});
+      }
+    }
+  }
   if (!framed.empty()) {
     GetBounds(framed, bundle.stage.lo, bundle.stage.hi);
   }
@@ -1854,7 +2375,8 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
         (issues.empty() ? "" : ": " + issues[0].ToString());
     return false;
   }
-  if (specs.empty()) {
+  bool const defaultShot = specs.empty();
+  if (defaultShot) {
     specs.push_back({.name = "wide"});
   }
   for (ShotSpec const& spec : specs) {
@@ -1865,9 +2387,13 @@ bool Export(ExportOptions const& options, std::string& outSummary, std::string& 
           " needs a fovDeg between 0 and 180, a positive margin and finite angles";
       return false;
     }
+    if (spec.follow) {
+      bundle.shots.push_back(Shot{.name = spec.name, .fovDeg = spec.fovDeg, .follow = spec.follow});
+      continue;
+    }
     bundle.shots.push_back(
-        spec.follow ? Shot{.name = spec.name, .fovDeg = spec.fovDeg, .follow = spec.follow}
-                    : FrameShot(spec, framed));
+        defaultShot && !subjectless ? FrameUnhidden(spec, robots, objects, blockers, framedSamples)
+                                    : FrameShot(spec, robots, objects));
   }
 
   // The render-only scene, after framing: it is the backdrop, not the subject.

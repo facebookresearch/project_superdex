@@ -33,7 +33,7 @@ if (TARGET superdex_recorder_reader)
     )
     target_link_libraries(superdex_replay_exporter
         PUBLIC superdex_replay_bundle
-        PRIVATE superdex_recorder_reader xxhash
+        PRIVATE superdex_recorder_reader xxhash picojson
     )
     target_compile_definitions(superdex_replay_exporter PRIVATE MOCHI_USE_REFLECTION=1)
     mochi_set_compiler_options(superdex_replay_exporter)

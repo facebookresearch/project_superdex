@@ -565,11 +565,144 @@ TEST(ReplayExporterTest, TheWideShotShowsAtLeastItsMinWidthAndTheLabsGoal) {
   ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
   // The goal is framed: the stage reaches its top.
   EXPECT_NEAR(bundle.stage.hi[2], 0.35, 1e-5);
-  // The default shot (55 degrees, margin 1.15, 16:9) is 1 m wide at what it frames.
+  // The subject (cube and goal, 0.35 m tall) times 3 is taller than the default shot's 1 m width
+  // allows at 16:9, so the shot is 1 m wide (0.5625 m tall) at what it frames: 55 degrees.
   Shot const& shot = bundle.shots.at(0);
-  double const tanH = std::tan(0.5 * 55.0 * M_PI / 180.0) / 1.15 * 16.0 / 9.0;
   mochi::Real3 const toEye = shot.eye - shot.target;
-  EXPECT_GE(std::sqrt(mochi::Dot(toEye, toEye)), 0.5 * 1.0 / tanH - 1e-4);
+  EXPECT_NEAR(
+      std::sqrt(mochi::Dot(toEye, toEye)),
+      0.5 * (9.0 / 16.0) / std::tan(0.5 * 55.0 * M_PI / 180.0),
+      0.01);
+}
+
+TEST(ReplayExporterTest, TheWideShotFramesTheRobotAndWhatMovesNotAStaticTable) {
+  TestFolder folder;
+  // A hand over a 1.35 m static table (a lab fixture): the shot frames the hand and its cube, while
+  // the stage's bounds still cover the table, for the ground grid.
+  std::vector<FakeEntity> scene = {
+      Entity("world/hand", {At(0, 0, 0.5f)}),
+      Entity("world/hand/links/palm", {At(0, 0, 0)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.02f})),
+      Entity(
+          "world/cube", {At(0, 0, 0.6f), At(0, 0, 0.62f)}, Box({0, 0, 0}, {0.05f, 0.05f, 0.05f})),
+      Entity("world/table", {At(-0.6f, -0.35f, 0)}, Box({0, 0, 0}, {1.35f, 0.7f, 0.4f}))};
+  scene[0].runtimeName = "hand";
+  scene[1].linkName = "palm";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_NEAR(bundle.stage.lo[0], -0.6, 1e-5);
+  EXPECT_NEAR(bundle.stage.hi[0], 0.75, 1e-5);
+  // The hand and cube (about 0.17 m tall) times 3 is 0.5 m tall at what the shot frames.
+  Shot const& shot = bundle.shots.at(0);
+  mochi::Real3 const toEye = shot.eye - shot.target;
+  EXPECT_LT(std::sqrt(mochi::Dot(toEye, toEye)), 0.6);
+  EXPECT_GT(shot.target[2], 0.4);
+}
+
+TEST(ReplayExporterTest, AModelOnlyLinkIsFramedByItsModelsBounds) {
+  TestFolder folder;
+  // A link whose model rises 0.5 m above its origin (glTF Y up), as a humanoid's torso and head do.
+  fs::create_directories(folder.Path() / "assets/bots/robot");
+  std::string const gltf =
+      R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+      R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],)"
+      R"("accessors":[{"componentType":5126,"count":2,"type":"VEC3","min":[-0.1,0,-0.1],"max":[0.1,0.5,0.1]}]})";
+  std::string padded = gltf + std::string((4 - gltf.size() % 4) % 4, ' ');
+  std::ofstream glb(folder.Path() / "assets/bots/robot/torso.glb", std::ios::binary);
+  auto const u32 = [&glb](uint32_t v) { glb.write(reinterpret_cast<char const*>(&v), 4); };
+  u32(0x46546C67);
+  u32(2);
+  u32(static_cast<uint32_t>(20 + padded.size()));
+  u32(static_cast<uint32_t>(padded.size()));
+  u32(0x4E4F534A);
+  glb << padded;
+  glb.close();
+  std::vector<FakeEntity> scene = {
+      Entity("world/robot", {At(0, 0, 0)}),
+      Entity("world/robot/links/foot", {At(0, 0, 0)}, Box({0, 0, 0}, {0.2f, 0.1f, 0.05f})),
+      Entity("world/robot/links/foot/torso", {At(0, 0, 1.0f)})};
+  scene[0].runtimeName = "robot";
+  scene[1].linkName = "foot";
+  scene[2].linkName = "torso";
+  scene[2].model = "assets/bots/robot/torso.glb";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  // The model's top is framed, not just the link's origin at 1 m: the fixture records models 0.01 m
+  // up at scale 2, so its top is 1 + 0.01 + 2 x 0.5 m up.
+  EXPECT_NEAR(bundle.stage.hi[2], 2.01, 1e-4);
+}
+
+TEST(ReplayExporterTest, AThrownObjectIsFramedInFlightNotAfterItLandsInTheBin) {
+  TestFolder folder;
+  // A hand at the origin throws a cube into a 0.3 m bin 1 m away (a body the lab moves, so it
+  // is scene), where the cube then rests for most of the episode.
+  std::vector<Pose> cube = {At(0, 0, 0.6f), At(0.5f, 0, 0.8f)};
+  std::vector<Pose> bin = {At(1, 0, 0), At(1, 0, 0)};
+  for (int i = 0; i < 8; ++i) {
+    cube.push_back(At(1, 0, 0.1f));
+    bin.push_back(At(1, 0, i % 2 == 0 ? 0.0f : 0.001f));
+  }
+  std::vector<FakeEntity> scene = {
+      Entity("world/hand", {At(0, 0, 0.5f)}),
+      Entity("world/hand/links/palm", {At(0, 0, 0)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.02f})),
+      Entity("world/cube", cube, Box({-0.025f, -0.025f, -0.025f}, {0.025f, 0.025f, 0.025f})),
+      Entity("world/bin", bin, Box({-0.15f, -0.15f, 0}, {0.15f, 0.15f, 0.3f}))};
+  scene[0].runtimeName = "hand";
+  scene[1].linkName = "palm";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  // The shot looks at the hand's side, not between the hand and the bin.
+  EXPECT_LT(bundle.shots.at(0).target[0], 0.4);
+}
+
+TEST(ReplayExporterTest, TheDefaultShotTurnsSoABinTheLabMovesIsBehindTheHand) {
+  TestFolder folder;
+  // A hand at the origin and a 0.3 m bin the lab moves, 0.6 m toward the standard shot's side
+  // (azimuth -45: +x, -y), where it would stand between the camera and the hand.
+  std::vector<Pose> bin;
+  bin.reserve(4);
+  for (int i = 0; i < 4; ++i) {
+    bin.push_back(At(0.6f, -0.6f, i % 2 == 0 ? 0.0f : 0.001f));
+  }
+  std::vector<FakeEntity> scene = {
+      Entity("world/hand", {At(0, 0, 0.5f)}),
+      Entity("world/hand/links/palm", {At(0, 0, 0)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.02f})),
+      Entity("world/bin", bin, Box({-0.15f, -0.15f, 0}, {0.15f, 0.15f, 0.3f}))};
+  scene[0].runtimeName = "hand";
+  scene[1].linkName = "palm";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  Shot const& shot = bundle.shots.at(0);
+  mochi::Real3 const view = mochi::Normalize(shot.target - shot.eye);
+  mochi::Real3 const hand{0.05f, 0.05f, 0.51f};
+  mochi::Real3 const binMiddle{0.6f, -0.6f, 0.15f};
+  // The bin is farther from the camera than the hand.
+  EXPECT_GT(mochi::Dot(binMiddle - shot.eye, view), mochi::Dot(hand - shot.eye, view));
+}
+
+TEST(ReplayExporterTest, WithNothingTheLabMovesInFrontTheDefaultShotKeepsItsAzimuth) {
+  TestFolder folder;
+  std::vector<FakeEntity> scene = {
+      Entity("world/hand", {At(0, 0, 0.5f)}),
+      Entity("world/hand/links/palm", {At(0, 0, 0)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.02f})),
+      Entity(
+          "world/cube", {At(0, 0, 0.6f), At(0, 0, 0.62f)}, Box({0, 0, 0}, {0.05f, 0.05f, 0.05f}))};
+  scene[0].runtimeName = "hand";
+  scene[1].linkName = "palm";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  Shot const& shot = bundle.shots.at(0);
+  mochi::Real3 const back = shot.eye - shot.target;
+  EXPECT_NEAR(std::atan2(back[1], back[0]) * 180.0 / M_PI, -45.0, 0.5);
 }
 
 TEST(ReplayExporterTest, WithoutAFloorTheGroundGoesUnderTheArticulatedBodiesWhereverTheyGo) {
