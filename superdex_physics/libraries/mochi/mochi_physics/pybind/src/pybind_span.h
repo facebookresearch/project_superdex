@@ -143,6 +143,13 @@ struct type_caster<mochi::Span<T>> {
       }
     }
 
+    // A tensor that requires grad would convert without its gradient, or take writes that
+    // autograd does not track.
+    bool const isTensor = mochi::IsTorchTensor(src);
+    if (isTensor && mochi::TensorRequiresGrad(src)) {
+      return false;
+    }
+
     if constexpr (std::is_arithmetic_v<NonConstT>) {
       // bytes -> Span<char const>.
       if constexpr (std::is_same_v<NonConstT, char>) {
@@ -167,9 +174,12 @@ struct type_caster<mochi::Span<T>> {
       // The scalar type T carries constness: for a const Span this imports a read-only view; for
       // a non-const (output) Span it requires a writable array and writes through it. convert=false
       // guarantees no copy is made.
+      // The memory of a lazily negated or conjugated tensor holds other values. A const Span
+      // reads its elements below instead.
       using NdArr = nanobind::ndarray<T, nanobind::ndim<1>, nanobind::c_contig>;
       NdArr arr;
-      if (try_cast<NdArr>(src, arr, false) && arr.device_type() == nanobind::device::cpu::value) {
+      if (!(isTensor && mochi::IsLazyTensorView(src)) && try_cast<NdArr>(src, arr, false) &&
+          arr.device_type() == nanobind::device::cpu::value) {
         value = mochi::Span<T>(arr.data(), arr.shape(0));
         _source = borrow<object>(src); // Keep the numpy array (and its buffer) alive
         return true;
@@ -199,7 +209,8 @@ struct type_caster<mochi::Span<T>> {
       PyObject* item = nullptr;
       while ((item = PyIter_Next(iter)) != nullptr) {
         NonConstT converted{};
-        if (!try_cast<NonConstT>(handle(item), converted)) {
+        // An element that requires grad would convert without its gradient.
+        if (mochi::RequiresGrad(handle(item)) || !try_cast<NonConstT>(handle(item), converted)) {
           Py_DECREF(item);
           ok = false;
           break;

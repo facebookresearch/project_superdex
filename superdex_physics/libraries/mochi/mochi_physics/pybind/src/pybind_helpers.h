@@ -42,6 +42,102 @@
 
 namespace mochi {
 
+// Whether src is a torch tensor. Python numbers, lists, tuples, buffers (numpy arrays and
+// scalars, which torch tensors are not) and nanobind instances (Mochi values) return early. If
+// torch is not loaded, no object is a tensor.
+inline bool IsTorchTensor(nanobind::handle src) noexcept {
+  PyObject* const object = src.ptr();
+  if (PyFloat_Check(object) || PyLong_Check(object) || PyList_Check(object) ||
+      PyTuple_Check(object) || PyObject_CheckBuffer(object) || nanobind::inst_check(src)) {
+    return false;
+  }
+  // A new reference, which stays valid if another thread removes torch from sys.modules.
+  PyObject* torch = PyImport_GetModule(nanobind::str("torch").ptr());
+  if (!torch) {
+    PyErr_Clear();
+    return false;
+  }
+  PyObject* tensorType = PyObject_GetAttrString(torch, "Tensor");
+  Py_DECREF(torch);
+  if (!tensorType) {
+    PyErr_Clear();
+    return false;
+  }
+  bool const isTensor =
+      PyType_Check(tensorType) && PyObject_TypeCheck(object, (PyTypeObject*)tensorType);
+  Py_DECREF(tensorType);
+  return isTensor;
+}
+
+namespace details {
+
+// Whether the attribute name of tensor is True, or returns True when called with call.
+inline bool TensorFlag(nanobind::handle tensor, char const* name, bool call) noexcept {
+  PyObject* flag = call ? PyObject_CallMethod(tensor.ptr(), name, nullptr)
+                        : PyObject_GetAttrString(tensor.ptr(), name);
+  if (!flag) {
+    PyErr_Clear();
+    return false;
+  }
+  bool const result = flag == Py_True;
+  Py_DECREF(flag);
+  return result;
+}
+
+} // namespace details
+
+// Whether the torch tensor tensor requires grad, so that it converts to numbers without its
+// gradient.
+inline bool TensorRequiresGrad(nanobind::handle tensor) noexcept {
+  return details::TensorFlag(tensor, "requires_grad", false);
+}
+
+// Whether the torch tensor tensor is a lazily negated or conjugated view, whose memory holds
+// other values than the tensor.
+inline bool IsLazyTensorView(nanobind::handle tensor) noexcept {
+  return details::TensorFlag(tensor, "is_neg", true) ||
+      details::TensorFlag(tensor, "is_conj", true);
+}
+
+// Whether src is a torch tensor that requires grad.
+inline bool RequiresGrad(nanobind::handle src) noexcept {
+  return IsTorchTensor(src) && TensorRequiresGrad(src);
+}
+
+// Raises TypeError for a torch tensor that requires grad.
+inline void RejectGrad(nanobind::handle src) {
+  if (RequiresGrad(src)) {
+    throw nanobind::type_error(
+        "A tensor that requires grad converts to a number without its gradient. Pass it "
+        "detached.");
+  }
+}
+
+// Converts an element of a sequence, rejecting tensors that require grad. Elements that do not
+// convert raise TypeError.
+template <class T>
+T CastElement(nanobind::handle src) {
+  RejectGrad(src);
+  T value;
+  if (!nanobind::try_cast<T>(src, value)) {
+    throw nanobind::type_error("A sequence element has an incompatible type.");
+  }
+  return value;
+}
+
+// Converts a scalar argument. Rejects tensors that require grad before the conversion, so that
+// torch does not warn. Other values that do not convert try the next overload, as a typed
+// argument does.
+template <class T>
+T CastScalar(nanobind::handle src) {
+  RejectGrad(src);
+  T value;
+  if (!nanobind::try_cast<T>(src, value)) {
+    throw nanobind::next_overload();
+  }
+  return value;
+}
+
 namespace nb = nanobind;
 
 #define MOCHI_PHYSICS_MODULE_NAME MOCHI_PYBIND_MODULE_NAME(mochi_physics)

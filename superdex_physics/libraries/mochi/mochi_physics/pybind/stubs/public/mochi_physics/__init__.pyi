@@ -178,7 +178,7 @@ class DynamicArrayArticulatedJointType:
     @overload
     def __init__(self, size: int, value: ArticulatedJointType = ...) -> None: ...
     @overload
-    def __init__(self, sequence: Sequence[ArticulatedJointType]) -> None: ...
+    def __init__(self, sequence: Sequence[ArticulatedJointType | int]) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> ArticulatedJointType: ...
     def __setitem__(self, index: int, value: ArticulatedJointType | int) -> None: ...
@@ -290,7 +290,7 @@ class DynamicArrayColor:
     @overload
     def __init__(self, size: int, value: Color = ...) -> None: ...
     @overload
-    def __init__(self, sequence: Sequence[Color]) -> None: ...
+    def __init__(self, sequence: Sequence[ColorLike]) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> Color: ...
     def __setitem__(self, index: int, value: ColorLike) -> None: ...
@@ -466,7 +466,9 @@ class DynamicArrayReal:
     def clear(self) -> None: ...
     def resize(self, size: int) -> None: ...
 
-type ArrayLikeReal = Sequence[float] | DynamicArrayReal | npt.NDArray[np.floating]
+type ArrayLikeReal = (
+    Sequence[float] | DynamicArrayReal | npt.NDArray[np.floating] | _SupportsArray
+)
 
 class DynamicArrayReal2:
     @overload
@@ -474,7 +476,7 @@ class DynamicArrayReal2:
     @overload
     def __init__(self, size: int, value: Real2 = ...) -> None: ...
     @overload
-    def __init__(self, sequence: Sequence[Real2]) -> None: ...
+    def __init__(self, sequence: Sequence[Real2Like]) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> Real2: ...
     def __setitem__(self, index: int, value: Real2Like) -> None: ...
@@ -483,7 +485,9 @@ class DynamicArrayReal2:
     def clear(self) -> None: ...
     def resize(self, size: int) -> None: ...
 
-type ArrayLikeReal2 = Sequence[Real2Like] | DynamicArrayReal2 | npt.NDArray[np.floating]
+type ArrayLikeReal2 = (
+    Sequence[Real2Like] | DynamicArrayReal2 | npt.NDArray[np.floating] | _SupportsArray
+)
 
 class DynamicArrayReal3:
     @overload
@@ -491,7 +495,7 @@ class DynamicArrayReal3:
     @overload
     def __init__(self, size: int, value: Real3 = ...) -> None: ...
     @overload
-    def __init__(self, sequence: Sequence[Real3]) -> None: ...
+    def __init__(self, sequence: Sequence[Real3Like]) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> Real3: ...
     def __setitem__(self, index: int, value: Real3Like) -> None: ...
@@ -500,7 +504,9 @@ class DynamicArrayReal3:
     def clear(self) -> None: ...
     def resize(self, size: int) -> None: ...
 
-type ArrayLikeReal3 = Sequence[Real3Like] | DynamicArrayReal3 | npt.NDArray[np.floating]
+type ArrayLikeReal3 = (
+    Sequence[Real3Like] | DynamicArrayReal3 | npt.NDArray[np.floating] | _SupportsArray
+)
 
 class DynamicArrayRoutingElement:
     @overload
@@ -563,17 +569,17 @@ class DynamicArrayTransformRT:
     @overload
     def __init__(self, size: int, value: TransformRT = ...) -> None: ...
     @overload
-    def __init__(self, sequence: Sequence[TransformRT]) -> None: ...
+    def __init__(self, sequence: Sequence[TransformRTLike]) -> None: ...
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> TransformRT: ...
-    def __setitem__(self, index: int, value: TransformRT) -> None: ...
+    def __setitem__(self, index: int, value: TransformRTLike) -> None: ...
     def __iter__(self) -> Iterator[TransformRT]: ...
-    def append(self, value: TransformRT) -> None: ...
+    def append(self, value: TransformRTLike) -> None: ...
     def clear(self) -> None: ...
     def resize(self, size: int) -> None: ...
 
 type ArrayLikeTransformRT = (
-    Sequence[TransformRT] | DynamicArrayTransformRT | npt.NDArray[Any]
+    Sequence[TransformRTLike] | DynamicArrayTransformRT | npt.NDArray[Any]
 )
 
 class DynamicArrayUint8:
@@ -727,7 +733,7 @@ class SpanReal3:
 class SpanTransformRT:
     def __len__(self) -> int: ...
     def __getitem__(self, index: int) -> TransformRT: ...
-    def __setitem__(self, index: int, value: TransformRT) -> None: ...
+    def __setitem__(self, index: int, value: TransformRTLike) -> None: ...
     def __iter__(self) -> Iterator[TransformRT]: ...
 
 REAL3_ZEROS: Real3
@@ -5425,7 +5431,7 @@ class RenderModelParams:
         *,
         file: str = ...,
         scale: Real3Like = ...,
-        actor_from_model: TransformRT = ...,
+        actor_from_model: TransformRTLike = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -6033,7 +6039,7 @@ class RigidActorParams:
         name: str = ...,
         layer: str = ...,
         shape: ShapeHandle = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         collider_type: ColliderType | int = ...,
         is_static: bool = ...,
         contact: ContactParams = ...,
@@ -6224,7 +6230,7 @@ class SoftActorParams:
         *,
         name: str = ...,
         layer: str = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         material: SoftMaterialParams = ...,
         contact: ContactParams = ...,
@@ -6503,7 +6509,7 @@ class RodActorParams:
         *,
         name: str = ...,
         layer: str = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         contact: ContactParams = ...,
         contact_element_type: ActorSegmentElementType | int = ...,
@@ -6692,7 +6698,7 @@ class ShellActorParams:
         *,
         name: str = ...,
         layer: str = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         material: ShellMaterialParams = ...,
         collider_type: ColliderType | int = ...,
@@ -6836,7 +6842,7 @@ class ArticulatedJointParams:
         *,
         name: str = ...,
         type: ArticulatedJointType | int = ...,
-        parent_link_from_joint: TransformRT = ...,
+        parent_link_from_joint: TransformRTLike = ...,
         axis: Real3Like = ...,
         friction: ArticulatedJointFrictionParams = ...,
         inertia: Optional[float] = ...,
@@ -7077,7 +7083,7 @@ class ArticulatedLinkParams:
         *,
         name: str = ...,
         parent_link: int = ...,
-        parent_joint_from_link: TransformRT = ...,
+        parent_joint_from_link: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         layer: str = ...,
         collider_type: ColliderType | int = ...,
@@ -7249,7 +7255,7 @@ class ArticulatedCycleJointParams:
         *,
         parent_link: int = ...,
         child_link: int = ...,
-        joint_from_child_link: TransformRT = ...,
+        joint_from_child_link: TransformRTLike = ...,
         stiffness: float = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
@@ -7338,7 +7344,7 @@ class ArticulatedActorParams:
         self,
         *,
         name: str = ...,
-        world_from_root: TransformRT = ...,
+        world_from_root: TransformRTLike = ...,
         cycles: ArrayLikeArticulatedCycleJointParams = ...,
         joints: ArrayLikeArticulatedJointParams = ...,
         links: ArrayLikeArticulatedLinkParams = ...,
@@ -8059,7 +8065,7 @@ class RigidPivotToRigidTargetConstraintParams(ConstraintParams):
         stiffness: float = ...,
         damping: float = ...,
         saturation: float = ...,
-        target_transform: TransformRT = ...,
+        target_transform: TransformRTLike = ...,
         local_position: Real3Like = ...,
         actor: ActorHandle = ...,
     ) -> None: ...
@@ -9147,7 +9153,10 @@ def load_shape_from_file(file_path: str, bake_scale: Real3Like) -> ShapeHandle:
     """
 
 @overload
-def load_shape_from_file(file_path: str, bake_transform: TransformRT) -> ShapeHandle:
+def load_shape_from_file(
+    file_path: str,
+    bake_transform: TransformRTLike,
+) -> ShapeHandle:
     """Load a shape from a file of supported format, and bake in rotation and
     translation.
 
@@ -9156,7 +9165,7 @@ def load_shape_from_file(file_path: str, bake_transform: TransformRT) -> ShapeHa
 
     Args:
         file_path (str): File path to load (case sensitive on some filesystems).
-        bake_transform (TransformRT): Transform to bake into the shape, or the
+        bake_transform (TransformRTLike): Transform to bake into the shape, or the
             identity transform for no change.
 
     Returns:
@@ -9196,7 +9205,7 @@ def load_shape_from_file(file_path: str, bake_transform: TransformRT) -> ShapeHa
 def load_shape_from_file(
     file_path: str,
     bake_scale: Real3Like,
-    bake_transform: TransformRT,
+    bake_transform: TransformRTLike,
 ) -> ShapeHandle:
     """Load a shape from a file of supported format, and bake in some scale, rotation,
     and translation.
@@ -9208,7 +9217,7 @@ def load_shape_from_file(
         file_path (str): File path to load (case sensitive on some filesystems).
         bake_scale (Real3Like): Scale to bake into the shape or (1, 1, 1) for no
             change. Negative scale results in mirroring.
-        bake_transform (TransformRT): Transform to bake into the shape, or the
+        bake_transform (TransformRTLike): Transform to bake into the shape, or the
             identity transform for no change.
 
     Returns:
@@ -9352,7 +9361,7 @@ def load_shape_from_bytes(
 @overload
 def load_shape_from_bytes(
     file_data: ArrayLikeChar,
-    bake_transform: TransformRT,
+    bake_transform: TransformRTLike,
 ) -> ShapeHandle:
     """Load a shape from a file of supported format, where the file has already been
     loaded into memory, and baking in rotation and translation.
@@ -9363,7 +9372,7 @@ def load_shape_from_bytes(
 
     Args:
         file_data (ArrayLikeChar): File contents as an in-memory byte array.
-        bake_transform (TransformRT): Transform to bake into the shape, or the
+        bake_transform (TransformRTLike): Transform to bake into the shape, or the
             identity transform for no change.
 
     Returns:
@@ -9403,7 +9412,7 @@ def load_shape_from_bytes(
 def load_shape_from_bytes(
     file_data: ArrayLikeChar,
     bake_scale: Real3Like,
-    bake_transform: TransformRT,
+    bake_transform: TransformRTLike,
 ) -> ShapeHandle:
     """Load a shape from a file of supported format, where the file has already been
     loaded into memory, and baking in some scale, rotation, and translation.
@@ -9416,7 +9425,7 @@ def load_shape_from_bytes(
         file_data (ArrayLikeChar): File contents as an in-memory byte array.
         bake_scale (Real3Like): Scale to bake into the shape or (1, 1, 1) for no
             change. Negative scale results in mirroring.
-        bake_transform (TransformRT): Transform to bake into the shape, or the
+        bake_transform (TransformRTLike): Transform to bake into the shape, or the
             identity transform for no change.
 
     Returns:
@@ -9571,7 +9580,7 @@ def load_shape_from_bytes(
 def load_shape_from_bytes(
     file_data: ArrayLikeChar,
     format: MeshFileType | int,
-    bake_transform: TransformRT,
+    bake_transform: TransformRTLike,
 ) -> ShapeHandle:
     """Load a shape from a file of supported format, where the file has already been
     loaded into memory, with an explicit mesh format hint, and baking in rotation
@@ -9586,7 +9595,7 @@ def load_shape_from_bytes(
             <superdex.physics.MeshFileType>`, :class:`STL
             <superdex.physics.MeshFileType>`, :class:`OBJ
             <superdex.physics.MeshFileType>`), dispatches directly to that reader.
-        bake_transform (TransformRT): Transform to bake into the shape, or the
+        bake_transform (TransformRTLike): Transform to bake into the shape, or the
             identity transform for no change.
 
     Returns:
@@ -9627,7 +9636,7 @@ def load_shape_from_bytes(
     file_data: ArrayLikeChar,
     format: MeshFileType | int,
     bake_scale: Real3Like,
-    bake_transform: TransformRT,
+    bake_transform: TransformRTLike,
 ) -> ShapeHandle:
     """Load a shape from a file of supported format, where the file has already been
     loaded into memory, with an explicit mesh format hint, and baking in some scale,
@@ -9644,7 +9653,7 @@ def load_shape_from_bytes(
             <superdex.physics.MeshFileType>`), dispatches directly to that reader.
         bake_scale (Real3Like): Scale to bake into the shape or (1, 1, 1) for no
             change. Negative scale results in mirroring.
-        bake_transform (TransformRT): Transform to bake into the shape, or the
+        bake_transform (TransformRTLike): Transform to bake into the shape, or the
             identity transform for no change.
 
     Returns:
@@ -10589,11 +10598,11 @@ class Actor:
             frame, not the root link's frame. For a nested link actor, the local frame
             is that link's frame.
         """
-    def set_root_transform(self, world_from_local: TransformRT) -> None:
+    def set_root_transform(self, world_from_local: TransformRTLike) -> None:
         """Set the actor's world-from-local transform (root transform).
 
         Args:
-            world_from_local (TransformRT): World-space transform to set.
+            world_from_local (TransformRTLike): World-space transform to set.
 
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.
@@ -10659,12 +10668,12 @@ class Actor:
             :meth:`~superdex.physics.Actor.set_center_of_mass_transform`,
             :meth:`~superdex.physics.Actor.get_root_transform`
         """
-    def set_center_of_mass_transform(self, world_from_com: TransformRT) -> None:
+    def set_center_of_mass_transform(self, world_from_com: TransformRTLike) -> None:
         """Set the world-space transform of the actor expressed at the center of mass.
 
         Args:
-            world_from_com (TransformRT): World-space transform at the center of mass to
-                set.
+            world_from_com (TransformRTLike): World-space transform at the center of
+                mass to set.
 
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.
@@ -14733,7 +14742,7 @@ class Scene:
         name: str = ...,
         layer: str = ...,
         shape: ShapeHandle = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         collider_type: ColliderType | int = ...,
         is_static: bool = ...,
         contact: ContactParams = ...,
@@ -14772,7 +14781,7 @@ class Scene:
         *,
         name: str = ...,
         layer: str = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         material: SoftMaterialParams = ...,
         contact: ContactParams = ...,
@@ -14816,7 +14825,7 @@ class Scene:
         self,
         *,
         name: str = ...,
-        world_from_root: TransformRT = ...,
+        world_from_root: TransformRTLike = ...,
         cycles: ArrayLikeArticulatedCycleJointParams = ...,
         joints: ArrayLikeArticulatedJointParams = ...,
         links: ArrayLikeArticulatedLinkParams = ...,
@@ -14894,7 +14903,7 @@ class Scene:
         *,
         name: str = ...,
         layer: str = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         contact: ContactParams = ...,
         contact_element_type: ActorSegmentElementType | int = ...,
@@ -14928,7 +14937,7 @@ class Scene:
         *,
         name: str = ...,
         layer: str = ...,
-        world_from_local: TransformRT = ...,
+        world_from_local: TransformRTLike = ...,
         shape: ShapeHandle = ...,
         material: ShellMaterialParams = ...,
         collider_type: ColliderType | int = ...,
@@ -15400,7 +15409,7 @@ class Scene:
         stiffness: float = ...,
         damping: float = ...,
         saturation: float = ...,
-        target_transform: TransformRT = ...,
+        target_transform: TransformRTLike = ...,
         local_position: Real3Like = ...,
         actor: ActorHandle = ...,
     ) -> Optional[Constraint]: ...
@@ -16477,6 +16486,14 @@ DEFAULT_BACK_PROPAGATION_EPS_FINITE_DIFF: float
 """Default finite-difference epsilon used by back-propagation solvers."""
 
 # Core types (defined in mochi_physics_pybind.cpp)
+from typing import Protocol
+
+class _SupportsArray(Protocol):
+    '''An array with a dtype, such as a torch tensor. Mochi values have none.'''
+    @property
+    def dtype(self) -> Any: ...
+    def __array__(self) -> Any: ...
+
 class Error(RuntimeError):
     '''Exception raised when a SuperDex Physics operation fails.'''
     ...
@@ -16513,6 +16530,8 @@ class Real2:
     def __init__(self, seq: Sequence[float]) -> None: ...
     @overload
     def __init__(self, seq: npt.NDArray[np.floating]) -> None: ...
+    @overload
+    def __init__(self, array: _SupportsArray, /) -> None: ...
     def __getitem__(self, index: int) -> float: ...
     def __setitem__(self, index: int, value: float) -> None: ...
     def __len__(self) -> int: ...
@@ -16536,7 +16555,7 @@ class Real2:
     def __array__(self, dtype: Any = ..., copy: Any = ...) -> Any: ...
     def tolist(self) -> list[float]: ...
 
-type Real2Like = Real2 | Sequence[float] | npt.NDArray[np.floating]
+type Real2Like = Real2 | Sequence[float] | npt.NDArray[np.floating] | _SupportsArray
 
 class Real3:
     '''Fixed-size three-element floating-point array.'''
@@ -16548,6 +16567,8 @@ class Real3:
     def __init__(self, seq: Sequence[float]) -> None: ...
     @overload
     def __init__(self, seq: npt.NDArray[np.floating]) -> None: ...
+    @overload
+    def __init__(self, array: _SupportsArray, /) -> None: ...
     def __getitem__(self, index: int) -> float: ...
     def __setitem__(self, index: int, value: float) -> None: ...
     def __len__(self) -> int: ...
@@ -16571,7 +16592,7 @@ class Real3:
     def __array__(self, dtype: Any = ..., copy: Any = ...) -> Any: ...
     def tolist(self) -> list[float]: ...
 
-type Real3Like = Real3 | Sequence[float] | npt.NDArray[np.floating]
+type Real3Like = Real3 | Sequence[float] | npt.NDArray[np.floating] | _SupportsArray
 
 class Real6:
     '''Fixed-size six-element floating-point array.'''
@@ -16591,6 +16612,8 @@ class Real6:
     def __init__(self, seq: Sequence[float]) -> None: ...
     @overload
     def __init__(self, seq: npt.NDArray[np.floating]) -> None: ...
+    @overload
+    def __init__(self, array: _SupportsArray, /) -> None: ...
     def __getitem__(self, index: int) -> float: ...
     def __setitem__(self, index: int, value: float) -> None: ...
     def __len__(self) -> int: ...
@@ -16614,7 +16637,7 @@ class Real6:
     def __array__(self, dtype: Any = ..., copy: Any = ...) -> Any: ...
     def tolist(self) -> list[float]: ...
 
-type Real6Like = Real6 | Sequence[float] | npt.NDArray[np.floating]
+type Real6Like = Real6 | Sequence[float] | npt.NDArray[np.floating] | _SupportsArray
 
 class Color:
     '''RGBA color representation using 4 bytes (0-255 per channel) in RGBA order.'''
@@ -16658,6 +16681,8 @@ class Quaternion:
     ) -> None: ...
     @overload
     def __init__(self, seq: Sequence[float]) -> None: ...
+    @overload
+    def __init__(self, array: _SupportsArray, /) -> None: ...
     def __getitem__(self, index: int) -> float: ...
     def __setitem__(self, index: int, value: float) -> None: ...
     def __len__(self) -> int: ...
@@ -16688,7 +16713,9 @@ class Quaternion:
     @staticmethod
     def rotation_z(angle: float) -> Quaternion: ...
 
-type QuaternionLike = Quaternion | Sequence[float] | npt.NDArray[np.floating]
+type QuaternionLike = (
+    Quaternion | Sequence[float] | npt.NDArray[np.floating] | _SupportsArray
+)
 
 class TransformRT:
     '''A 3D affine transform (rotation and translation, but no scale).'''
@@ -16700,6 +16727,10 @@ class TransformRT:
     def __init__(self, translation: Real3Like) -> None: ...
     @overload
     def __init__(self, rotation: QuaternionLike, translation: Real3Like) -> None: ...
+    @overload
+    def __init__(
+        self, rotation_translation: tuple[QuaternionLike, Real3Like], /
+    ) -> None: ...
     def __repr__(self) -> str: ...
     def __str__(self) -> str: ...
     def __mul__(self, other: TransformRT) -> TransformRT: ...
@@ -16717,6 +16748,12 @@ class TransformRT:
     @staticmethod
     def identity() -> TransformRT: ...
     def inverse(self) -> TransformRT: ...
+    def transform_point(self, point: Real3Like) -> Real3: ...
+    def transform_point_inverse(self, point: Real3Like) -> Real3: ...
+    def transform_direction(self, direction: Real3Like) -> Real3: ...
+    def transform_direction_inverse(self, direction: Real3Like) -> Real3: ...
+
+type TransformRTLike = TransformRT | tuple[QuaternionLike, Real3Like]
 
 class Aabb:
     '''Axis-aligned bounding box in 3D space.'''

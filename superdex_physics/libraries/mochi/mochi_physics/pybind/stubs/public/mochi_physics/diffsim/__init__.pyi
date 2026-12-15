@@ -288,7 +288,7 @@ def back_propagate(scene: mochi_physics.Scene) -> None:
     """
 
 def convert_rigid_gradient_lie_to_quaternion(
-    state: mochi_physics.TransformRT,
+    state: mochi_physics.TransformRTLike,
     in_grad: mochi_physics.ArrayLikeReal,
     out_grad: mochi_physics.ArrayLikeReal,
 ) -> None:
@@ -300,7 +300,7 @@ def convert_rigid_gradient_lie_to_quaternion(
     translation + 4 rotation DoFs).
 
     Args:
-        state (TransformRT): The rigid-actor state transform.
+        state (TransformRTLike): The rigid-actor state transform.
         in_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.
         out_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.
 
@@ -331,7 +331,7 @@ def convert_articulated_gradient_lie_to_rotation_vector(
     """
 
 def convert_rigid_gradient_quaternion_to_lie(
-    state: mochi_physics.TransformRT,
+    state: mochi_physics.TransformRTLike,
     in_grad: mochi_physics.ArrayLikeReal,
     out_grad: mochi_physics.ArrayLikeReal,
 ) -> None:
@@ -343,7 +343,7 @@ def convert_rigid_gradient_quaternion_to_lie(
     translation + 3 rotation DoFs).
 
     Args:
-        state (TransformRT): The rigid-actor state transform.
+        state (TransformRTLike): The rigid-actor state transform.
         in_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.
         out_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.
 

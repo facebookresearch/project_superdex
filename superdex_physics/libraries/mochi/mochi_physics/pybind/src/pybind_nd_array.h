@@ -18,7 +18,119 @@
 
 #include "pybind_helpers.h"
 
+#include <initializer_list>
+#include <type_traits>
+
 namespace mochi {
+
+// An array of N elements that is not a sequence but has __array__, such as a torch tensor.
+template <int N>
+struct NonSequenceArray {
+  nanobind::handle array;
+};
+
+// A tuple or list of two elements, such as a (rotation, translation) pair of torch tensors.
+struct PairShape {
+  nanobind::handle pair;
+};
+
+} // namespace mochi
+
+namespace nanobind::detail {
+
+// Sequences, numpy arrays included, keep their own conversion. Arrays of another length, such as
+// one-element tensors, keep their meaning as numbers. Python numbers, common operator operands, are
+// rejected before the slower attribute lookup.
+template <int N>
+struct type_caster<mochi::NonSequenceArray<N>> {
+  NB_TYPE_CASTER(mochi::NonSequenceArray<N>, const_name("ArrayLike"))
+
+  bool from_python(handle src, uint8_t /*flags*/, cleanup_list* /*cleanup*/) noexcept {
+    if (PyFloat_Check(src.ptr()) || PyLong_Check(src.ptr()) || PySequence_Check(src.ptr()) ||
+        !hasattr(src, "__array__")) {
+      return false;
+    }
+    Py_ssize_t const size = PyObject_Length(src.ptr());
+    if (size < 0) {
+      PyErr_Clear();
+    }
+    value.array = src;
+    return size == N;
+  }
+
+  static handle from_cpp(mochi::NonSequenceArray<N> const&, rv_policy, cleanup_list*) noexcept {
+    return {};
+  }
+};
+
+// Only checks the shape, so that an implicit conversion converts the elements once, in the
+// constructor.
+template <>
+struct type_caster<mochi::PairShape> {
+  NB_TYPE_CASTER(mochi::PairShape, const_name("tuple"))
+
+  bool from_python(handle src, uint8_t /*flags*/, cleanup_list* /*cleanup*/) noexcept {
+    value.pair = src;
+    return (PyTuple_Check(src.ptr()) || PyList_Check(src.ptr())) && PySequence_Size(src.ptr()) == 2;
+  }
+
+  static handle from_cpp(mochi::PairShape const&, rv_policy, cleanup_list*) noexcept {
+    return {};
+  }
+};
+
+} // namespace nanobind::detail
+
+namespace mochi {
+
+// Converts an element of a sequence, rejecting tensors that require grad.
+
+// Defines the constructor and implicit conversion of c, a class of N reals, from a
+// NonSequenceArray<N>. numpy converts the array, which then converts as a sequence. torch refuses
+// tensors that require grad and lazy negated or conjugated views, which raise TypeError. Binary
+// operators return NotImplemented for these arrays, as they did before. Call it after every
+// operator of c.
+template <int N, class Class>
+void DefArrayConversion(Class& c) {
+  namespace nb = nanobind;
+  using T = typename Class::Type;
+  c.def("__init__", [](T* self, NonSequenceArray<N> src) {
+    // Also under torch.no_grad(), as for elements and scalars.
+    RejectGrad(src.array);
+    nb::object array;
+    try {
+      // A lookup in sys.modules is cheaper than importing numpy at every call.
+      PyObject* numpy = PyImport_GetModule(nb::str("numpy").ptr());
+      if (!numpy && PyErr_Occurred()) {
+        throw nb::python_error();
+      }
+      nb::object module = numpy ? nb::steal(numpy) : nb::module_::import_("numpy");
+      array = module.attr("asarray")(src.array);
+    } catch (nb::python_error& e) {
+      nb::raise_from(e, PyExc_TypeError, "The array does not convert to a numpy array.");
+    }
+    new (self) T(nb::cast<T>(nb::type<T>()(array)));
+  });
+  nb::implicitly_convertible<NonSequenceArray<N>, T>();
+  for (char const* name :
+       {"__add__",
+        "__sub__",
+        "__mul__",
+        "__truediv__",
+        "__iadd__",
+        "__isub__",
+        "__imul__",
+        "__itruediv__",
+        "__eq__",
+        "__ne__"}) {
+    if (nb::hasattr(c, name)) {
+      c.def(
+          name,
+          [](T const& /*self*/, NonSequenceArray<N> /*other*/) { return nb::not_implemented(); },
+          nb::is_operator());
+    }
+  }
+}
 
 // Clang/GCC gets worried about operators like +=, -=, *=, /=. They work correctly even if the left
 // and right sides are the same object
@@ -37,7 +149,7 @@ inline auto DefNdArray(nanobind::module_& m, char const* pyName, char const* doc
     }
     new (self) NdArrayT;
     for (int i = 0; i < N; ++i) {
-      (*self)[i] = nb::cast<T>(seq[i]);
+      (*self)[i] = CastElement<T>(seq[i]);
     }
   });
   c.def(
@@ -114,6 +226,9 @@ inline auto DefNdArray(nanobind::module_& m, char const* pyName, char const* doc
 
   // Allow implicit conversion using the nb::sequence initializer (above)
   nb::implicitly_convertible<nb::sequence, NdArrayT>();
+  if constexpr (std::is_same_v<T, real>) {
+    DefArrayConversion<N>(c);
+  }
 
   return c;
 }

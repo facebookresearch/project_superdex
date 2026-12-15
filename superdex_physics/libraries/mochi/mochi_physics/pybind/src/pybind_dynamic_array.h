@@ -19,6 +19,7 @@
 #include "pybind_helpers.h"
 
 #include <iterator>
+#include <type_traits>
 
 namespace mochi {
 
@@ -54,8 +55,24 @@ struct DynamicArrayBufferProtocol {
   };
 };
 
+// A scalar argument of a DynamicArray method. Floating values take a handle, so that a tensor that
+// requires grad can be rejected before it converts to a number.
+template <class T>
+using DynamicArrayValueArg =
+    std::conditional_t<std::is_floating_point_v<T>, nanobind::handle, T const&>;
+
+template <class T>
+T CastDynamicArrayValue(DynamicArrayValueArg<T> value) {
+  if constexpr (std::is_floating_point_v<T>) {
+    return mochi::CastScalar<T>(value);
+  } else {
+    return T(value);
+  }
+}
+
 template <class T>
 T CastDynamicArrayItem(nanobind::handle item) {
+  RejectGrad(item);
   try {
     return nanobind::cast<T>(item);
   } catch (nanobind::cast_error const&) {
@@ -94,6 +111,7 @@ template <class T, bool kElementsAreViews = false>
 inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
   namespace nb = nanobind;
   using DynamicArrayT = DynamicArray<T>;
+  using ValueArg = DynamicArrayValueArg<T>;
   auto c = [&]() {
     if constexpr (std::is_arithmetic_v<T>) {
       return nb::class_<DynamicArrayT>(
@@ -112,8 +130,8 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
   } else {
     c.def(
         "__init__",
-        [](DynamicArrayT* self, size_t size, T const& value) {
-          new (self) DynamicArrayT(size, value);
+        [](DynamicArrayT* self, size_t size, ValueArg value) {
+          new (self) DynamicArrayT(size, CastDynamicArrayValue<T>(value));
         },
         nb::arg("size"),
         nb::arg("value") = T{});
@@ -169,11 +187,11 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
         nb::rv_policy::reference_internal);
   }
   if constexpr (!kElementsAreViews) {
-    c.def("__setitem__", [](DynamicArrayT& self, size_t index, T const& value) {
+    c.def("__setitem__", [](DynamicArrayT& self, size_t index, ValueArg value) {
       if (index >= self.size()) {
         throw nb::index_error();
       }
-      self[index] = value;
+      self[index] = CastDynamicArrayValue<T>(value);
     });
   }
   if constexpr (std::is_arithmetic_v<T>) {
@@ -222,7 +240,7 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
     // extend and resize copy any input that can before the array grows.
     c.def(
         "append",
-        [](DynamicArrayT& self, T const& item) { self.push_back(T(item)); },
+        [](DynamicArrayT& self, ValueArg item) { self.push_back(CastDynamicArrayValue<T>(item)); },
         nb::arg("item"));
     c.def(
         "extend",
@@ -252,9 +270,9 @@ inline auto DefDynamicArray(nanobind::module_& m, char const* pyName) {
   if constexpr (!kElementsAreViews) {
     c.def(
         "resize",
-        [](DynamicArrayT& self, size_t size, T const& value) {
+        [](DynamicArrayT& self, size_t size, ValueArg value) {
           if (size > self.size()) {
-            self.resize(size, T(value));
+            self.resize(size, CastDynamicArrayValue<T>(value));
           } else {
             self.resize(size);
           }

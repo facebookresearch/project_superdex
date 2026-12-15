@@ -59,21 +59,50 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
       .def(nb::init<int, int, int>(), nb::arg("x") = 0, nb::arg("y") = 0, nb::arg("z") = 0);
 
   // Real2
+  // Keep the scalar constructors of Real2, Real3 and Real6 last. Their nb::handle arguments accept
+  // any object, so an earlier position changes one-argument calls: Real3(np.array([2.0])) would
+  // give (2, 0, 0) instead of a length error.
   DefNdArray<real, 2>(m, "Real2", "Fixed-size two-element floating-point array.")
-      .def(nb::init<real, real>(), nb::arg("x") = real(0), nb::arg("y") = real(0));
+      .def(
+          "__init__",
+          [](Real2* self, nb::handle x, nb::handle y) {
+            new (self) Real2{CastScalar<real>(x), CastScalar<real>(y)};
+          },
+          nb::arg("x") = real(0),
+          nb::arg("y") = real(0));
 
   // Real3
+  // Keep the scalar constructor last (see Real2).
   DefNdArray<real, 3>(m, "Real3", "Fixed-size three-element floating-point array.")
       .def(
-          nb::init<real, real, real>(),
+          "__init__",
+          [](Real3* self, nb::handle x, nb::handle y, nb::handle z) {
+            new (self) Real3{CastScalar<real>(x), CastScalar<real>(y), CastScalar<real>(z)};
+          },
           nb::arg("x") = real(0),
           nb::arg("y") = real(0),
           nb::arg("z") = real(0));
 
   // Real6
+  // Keep the scalar constructor last (see Real2).
   DefNdArray<real, 6>(m, "Real6", "Fixed-size six-element floating-point array.")
       .def(
-          nb::init<real, real, real, real, real, real>(),
+          "__init__",
+          [](Real6* self,
+             nb::handle a,
+             nb::handle b,
+             nb::handle c,
+             nb::handle d,
+             nb::handle e,
+             nb::handle f) {
+            new (self) Real6{
+                CastScalar<real>(a),
+                CastScalar<real>(b),
+                CastScalar<real>(c),
+                CastScalar<real>(d),
+                CastScalar<real>(e),
+                CastScalar<real>(f)};
+          },
           nb::arg("a") = real(0),
           nb::arg("b") = real(0),
           nb::arg("c") = real(0),
@@ -92,14 +121,10 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
           nb::arg("a") = uint8_t(0));
 
   // Quaternion
-  nb::class_<Quaternion>(m, "Quaternion", "Used for 3D rotations.")
+  nb::class_<Quaternion> quaternion(m, "Quaternion", "Used for 3D rotations.");
+  quaternion
       .def(nb::init<>())
-      .def(
-          nb::init<real, real, real, real>(),
-          nb::arg("x") = real(0),
-          nb::arg("y") = real(0),
-          nb::arg("z") = real(0),
-          nb::arg("w") = real(0))
+
       .def(
           "__init__",
           [](Quaternion* self, nb::sequence seq) {
@@ -108,10 +133,10 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
                   "Quaternion requires exactly 4 elements in order [x, y, z, w]");
             }
             new (self) Quaternion{
-                nb::cast<real>(seq[0]),
-                nb::cast<real>(seq[1]),
-                nb::cast<real>(seq[2]),
-                nb::cast<real>(seq[3])};
+                CastElement<real>(seq[0]),
+                CastElement<real>(seq[1]),
+                CastElement<real>(seq[2]),
+                CastElement<real>(seq[3])};
           })
       .def(
           "__getitem__",
@@ -193,11 +218,32 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
   // Allow implicit conversion from Python sequences (e.g., [0, 0, 0, 1]) to Quaternion,
   // consistent with how NdArray types (Real3, Real2, etc.) support this.
   nb::implicitly_convertible<nb::sequence, Quaternion>();
+  DefArrayConversion<4>(quaternion);
+  // Keep the scalar constructor last. Its nb::handle arguments accept any object, so an earlier
+  // position changes one-argument calls.
+  quaternion.def(
+      "__init__",
+      [](Quaternion* self, nb::handle x, nb::handle y, nb::handle z, nb::handle w) {
+        new (self) Quaternion{
+            CastScalar<real>(x), CastScalar<real>(y), CastScalar<real>(z), CastScalar<real>(w)};
+      },
+      nb::arg("x") = real(0),
+      nb::arg("y") = real(0),
+      nb::arg("z") = real(0),
+      nb::arg("w") = real(0));
 
   // TransformRT
-  nb::class_<TransformRT>(
-      m, "TransformRT", "A 3D affine transform (rotation and translation, but no scale).")
-      .def(nb::init<>())
+  nb::class_<TransformRT> transformRT(
+      m, "TransformRT", "A 3D affine transform (rotation and translation, but no scale).");
+  // The pair constructor comes before the one-argument constructors, so that a pair does not try
+  // to convert to a rotation or a translation first.
+  transformRT.def(nb::init<>())
+      .def(
+          "__init__",
+          [](TransformRT* self, std::pair<Quaternion, Real3> const& rotationTranslation) {
+            new (self) TransformRT(rotationTranslation.first, rotationTranslation.second);
+          },
+          nb::arg("rotation_translation"))
       .def(nb::init<Quaternion const&>(), nb::arg("rotation"))
       .def(nb::init<Real3 const&>(), nb::arg("translation"))
       .def(nb::init<Quaternion const&, Real3 const&>(), nb::arg("rotation"), nb::arg("translation"))
@@ -217,10 +263,23 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
       .def_static("identity", &TransformRT::Identity)
       .def("inverse", [](TransformRT const& self) { return Invert(self); })
       .def(
+          "transform_point",
+          static_cast<Real3 (TransformRT::*)(Real3 const&) const>(&TransformRT::TransformPoint),
+          nb::arg("point"))
+      .def(
+          "transform_direction",
+          static_cast<Real3 (TransformRT::*)(Real3 const&) const>(&TransformRT::TransformDirection),
+          nb::arg("direction"))
+      .def(
           "transform_point_inverse",
           static_cast<Real3 (TransformRT::*)(Real3 const&) const>(
               &TransformRT::TransformPointInverse),
           nb::arg("point"))
+      .def(
+          "transform_direction_inverse",
+          static_cast<Real3 (TransformRT::*)(Real3 const&) const>(
+              &TransformRT::TransformDirectionInverse),
+          nb::arg("direction"))
       .def(nb::self * nb::self)
       .def(nb::self *= nb::self)
       // NOLINTNEXTLINE(misc-redundant-expression) nb::self is a binding marker, not a value
@@ -232,6 +291,18 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
           "__deepcopy__",
           [](TransformRT const& self, nb::dict) { return TransformRT(self); },
           nb::arg("memo"));
+  // Allow implicit conversion from a (rotation, translation) pair, e.g. of torch tensors. The
+  // check only looks at the shape of the pair, so that its elements convert once, in the
+  // constructor.
+  nb::implicitly_convertible<PairShape, TransformRT>();
+  // Comparisons with a pair return NotImplemented before the implicit conversion is tried, so that
+  // comparing with an unrelated pair prints no nanobind conversion warnings.
+  for (char const* name : {"__eq__", "__ne__"}) {
+    transformRT.def(
+        name,
+        [](TransformRT const& /*self*/, PairShape /*other*/) { return nb::not_implemented(); },
+        nb::is_operator());
+  }
 
   // Aabb
   nb::class_<Aabb>(m, "Aabb", "Axis-aligned bounding box in 3D space.")

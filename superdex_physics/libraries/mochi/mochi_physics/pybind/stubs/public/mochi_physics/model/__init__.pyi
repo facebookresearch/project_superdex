@@ -276,7 +276,7 @@ def bake_transform(
 def bake_transform(
     data: mochi_physics.ModelData,
     scale: mochi_physics.Real3Like = ...,
-    transform: mochi_physics.TransformRT = ...,
+    transform: mochi_physics.TransformRTLike = ...,
 ) -> None:
     """Modify the :class:`~superdex.physics.ModelData` by applying a scale, rotation,
     and translation (in that order).
@@ -288,7 +288,7 @@ def bake_transform(
         data (ModelData): :class:`~superdex.physics.ModelData` to modify.
         scale (Real3Like): Scale to apply (possibly non-uniform, i.e., 3 unequal
             absolute values).
-        transform (TransformRT): Combined rotation and translation to apply.
+        transform (TransformRTLike): Combined rotation and translation to apply.
 
     Raises:
         :class:`~superdex.physics.Error`: If an error occurs.

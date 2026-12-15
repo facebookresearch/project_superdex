@@ -647,7 +647,7 @@ class BotJointPrefab(mochi_physics.prefab.ArticulatedJointPrefab):
         *,
         name: str = ...,
         type: mochi_physics.ArticulatedJointType | int = ...,
-        parent_link_from_joint: mochi_physics.TransformRT = ...,
+        parent_link_from_joint: mochi_physics.TransformRTLike = ...,
         axis: mochi_physics.Real3Like = ...,
         friction: mochi_physics.ArticulatedJointFrictionParams = ...,
         inertia: Optional[float] = ...,
@@ -693,7 +693,7 @@ class BotSensorPrefab:
         type: str = ...,
         name: str = ...,
         inputs: mochi_physics.ArrayLikeString = ...,
-        parent_from_sensor: mochi_physics.TransformRT = ...,
+        parent_from_sensor: mochi_physics.TransformRTLike = ...,
         params: str = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
@@ -742,7 +742,7 @@ class BotLinkPrefab(mochi_physics.prefab.ArticulatedLinkPrefab):
         *,
         name: str = ...,
         parent_link: int = ...,
-        parent_joint_from_link: mochi_physics.TransformRT = ...,
+        parent_joint_from_link: mochi_physics.TransformRTLike = ...,
         shape: mochi_physics.ShapeHandle = ...,
         layer: str = ...,
         collider_type: mochi_physics.ColliderType | int = ...,
@@ -1025,7 +1025,7 @@ class BotPrefab:
         name: str = ...,
         joints: ArrayLikeBotJointPrefab = ...,
         links: ArrayLikeBotLinkPrefab = ...,
-        world_from_root: mochi_physics.TransformRT = ...,
+        world_from_root: mochi_physics.TransformRTLike = ...,
         scale: float = ...,
         default_pose: mochi_physics.ArrayLikeReal = ...,
         linear_transmissions: ArrayLikeBotLinearTransmissionPrefab = ...,
@@ -1651,7 +1651,7 @@ class ControllerBasicOscPdParams:
         b_apply_max_error_magnitude_normalization: bool = ...,
         max_translation_error: float = ...,
         max_rotation_error: float = ...,
-        ee_link_from_ee: mochi_physics.TransformRT = ...,
+        ee_link_from_ee: mochi_physics.TransformRTLike = ...,
         b_apply_max_osc_torque_normalization: bool = ...,
     ) -> None: ...
     @staticmethod
@@ -1709,8 +1709,8 @@ class ControllerBasicOscPdObsv:
         *,
         dof_positions: mochi_physics.ArrayLikeReal = ...,
         dof_velocities: mochi_physics.ArrayLikeReal = ...,
-        world_from_root: mochi_physics.TransformRT = ...,
-        world_from_ee_link: mochi_physics.TransformRT = ...,
+        world_from_root: mochi_physics.TransformRTLike = ...,
+        world_from_ee_link: mochi_physics.TransformRTLike = ...,
         ee_jacobian: mochi_physics.ArrayLikeReal = ...,
     ) -> None: ...
 
@@ -1724,7 +1724,7 @@ class ControllerBasicOscPdTarget:
     def __init__(
         self,
         *,
-        root_from_target_ee: mochi_physics.TransformRT = ...,
+        root_from_target_ee: mochi_physics.TransformRTLike = ...,
     ) -> None: ...
 
 class ControllerBasicOscPd(ControllerBase):
@@ -1896,7 +1896,7 @@ class ControllerMochiArticulatedPoseTarget:
     def __init__(
         self,
         *,
-        world_from_root: mochi_physics.TransformRT = ...,
+        world_from_root: mochi_physics.TransformRTLike = ...,
         local_to_parent_transforms: mochi_physics.ArrayLikeTransformRT = ...,
         pose_dofs: mochi_physics.ArrayLikeReal = ...,
     ) -> None: ...
@@ -3150,7 +3150,7 @@ def make_tactile_taxel_layout(
 
 def read_tactile_taxel_forces(
     actor: mochi_physics.Actor,
-    world_from_sensor: mochi_physics.TransformRT,
+    world_from_sensor: mochi_physics.TransformRTLike,
     layout: TactileTaxelLayout,
 ) -> TactileTaxelForces:
     """Read a dense per-taxel force observation from a Mochi actor.
@@ -3160,8 +3160,8 @@ def read_tactile_taxel_forces(
 
     Args:
         actor (Actor): Actor whose node-force query is read.
-        world_from_sensor (TransformRT): Sensor-frame pose in world space. Pass the
-            actor root transform when the actor and sensor frames coincide.
+        world_from_sensor (TransformRTLike): Sensor-frame pose in world space. Pass
+            the actor root transform when the actor and sensor frames coincide.
         layout (TactileTaxelLayout): Ordered taxel layout matching the actor's node
             indices.
 
@@ -3433,12 +3433,12 @@ class SensorBase(ComponentBase):
         """
     def set_parent_from_sensor(
         self,
-        parent_from_sensor: mochi_physics.TransformRT,
+        parent_from_sensor: mochi_physics.TransformRTLike,
     ) -> None:
         """Set the sensor's pose relative to its parent frame.
 
         Args:
-            parent_from_sensor (TransformRT): The new parent-from-sensor transform
+            parent_from_sensor (TransformRTLike): The new parent-from-sensor transform
                 (aFromB convention).
         """
     def get_world_transform(self) -> mochi_physics.TransformRT:
@@ -3852,7 +3852,7 @@ class BaseSceneParams:
         *,
         base_scene: str = ...,
         spawnable_prefabs: ArrayLikePrefabEntry = ...,
-        task_root: Optional[mochi_physics.TransformRT] = ...,
+        task_root: Optional[mochi_physics.TransformRTLike] = ...,
     ) -> None: ...
 
 class ControllerOscV3Params:
@@ -3947,7 +3947,7 @@ class ControllerOscV3Params:
         load_inertia: mochi_physics.ArrayLikeReal = ...,
         emulate_actuator_gravity: bool = ...,
         world_gravity: mochi_physics.Real3Like = ...,
-        ee_link_from_ee: mochi_physics.TransformRT = ...,
+        ee_link_from_ee: mochi_physics.TransformRTLike = ...,
         control_dt: float = ...,
         fault_policy: str = ...,
     ) -> None: ...
@@ -3996,7 +3996,7 @@ class ControllerOscV3Obsv:
         *,
         dof_positions: mochi_physics.ArrayLikeReal = ...,
         dof_velocities: mochi_physics.ArrayLikeReal = ...,
-        world_from_root: mochi_physics.TransformRT = ...,
+        world_from_root: mochi_physics.TransformRTLike = ...,
     ) -> None: ...
 
 class ControllerOscV3Target:
@@ -4040,7 +4040,7 @@ class ControllerOscV3Target:
     def __init__(
         self,
         *,
-        root_from_target_ee: mochi_physics.TransformRT = ...,
+        root_from_target_ee: mochi_physics.TransformRTLike = ...,
         joint_positions: mochi_physics.ArrayLikeReal = ...,
         joint_velocities: mochi_physics.ArrayLikeReal = ...,
         joint_accelerations: mochi_physics.ArrayLikeReal = ...,
@@ -4087,12 +4087,12 @@ class ControllerOscV3FilterReference:
     def __init__(
         self,
         *,
-        pose: mochi_physics.TransformRT = ...,
+        pose: mochi_physics.TransformRTLike = ...,
         linear_velocity: mochi_physics.Real3Like = ...,
         angular_velocity: mochi_physics.Real3Like = ...,
         linear_acceleration: mochi_physics.Real3Like = ...,
         angular_acceleration: mochi_physics.Real3Like = ...,
-        goal: mochi_physics.TransformRT = ...,
+        goal: mochi_physics.TransformRTLike = ...,
         valid: bool = ...,
     ) -> None: ...
 
@@ -4532,7 +4532,7 @@ class JointSpaceIkControllerObsv:
         velocities: mochi_physics.ArrayLikeReal = ...,
         passive_positions: mochi_physics.ArrayLikeReal = ...,
         passive_velocities: mochi_physics.ArrayLikeReal = ...,
-        world_from_root: mochi_physics.TransformRT = ...,
+        world_from_root: mochi_physics.TransformRTLike = ...,
     ) -> None: ...
 
 class JointSpaceIkController:
@@ -4754,7 +4754,7 @@ class BotEntry:
         *,
         name: str = ...,
         path: str = ...,
-        parent_from_bot: mochi_physics.TransformRT = ...,
+        parent_from_bot: mochi_physics.TransformRTLike = ...,
         initial_pose: mochi_physics.ArrayLikeReal = ...,
         has_gravity: bool = ...,
         controllers: ArrayLikeControllerEntry = ...,
@@ -4833,7 +4833,7 @@ class SceneSensorEntry:
         type: str = ...,
         name: str = ...,
         inputs: mochi_physics.ArrayLikeString = ...,
-        parent_from_sensor: mochi_physics.TransformRT = ...,
+        parent_from_sensor: mochi_physics.TransformRTLike = ...,
         params: str = ...,
     ) -> None: ...
 
@@ -5093,7 +5093,7 @@ class BotScene:
         self,
         instance_name: str,
         prefab_name: str,
-        world_from_instance: mochi_physics.TransformRT,
+        world_from_instance: mochi_physics.TransformRTLike,
     ) -> mochi_physics.SpanConstActorHandle:
         """Spawn a spawnable prefab under an instance name at a world pose.
 
@@ -5110,7 +5110,7 @@ class BotScene:
             instance_name (str): Unique, non-empty instance name; must not already be
                 live.
             prefab_name (str): Spawnable-prefab name declared in this scene.
-            world_from_instance (TransformRT): Instance root pose in world space.
+            world_from_instance (TransformRTLike): Instance root pose in world space.
 
         Returns:
             Actor handles in prefab AddToScene order (for a bot, its articulated actor),
@@ -5124,7 +5124,7 @@ class BotScene:
         self,
         instance_name: str,
         prefab_name: str,
-        world_from_instance: mochi_physics.TransformRT,
+        world_from_instance: mochi_physics.TransformRTLike,
         edit: str,
     ) -> mochi_physics.SpanConstActorHandle:
         """Like the overload above, with an edit set in the prefab before its shapes
@@ -5137,7 +5137,7 @@ class BotScene:
             instance_name (str): Unique, non-empty instance name; must not already be
                 live.
             prefab_name (str): Spawnable-prefab name declared in this scene.
-            world_from_instance (TransformRT): Instance root pose in world space.
+            world_from_instance (TransformRTLike): Instance root pose in world space.
             edit (str): The fields to set in the prefab, as a JSON object (`DiffPrefab`
                 writes one).
 
@@ -5503,7 +5503,7 @@ class SpawnEntry:
         name: str = ...,
         prefab_name: str = ...,
         parent: str = ...,
-        parent_from_spawn: mochi_physics.TransformRT = ...,
+        parent_from_spawn: mochi_physics.TransformRTLike = ...,
     ) -> None: ...
 
 class BotTaskPrefab:
@@ -5544,7 +5544,7 @@ class BotTaskPrefab:
         *,
         metadata: BotSceneMetadata = ...,
         reset_state: ArrayLikeSpawnEntry = ...,
-        task_root_offset: Optional[mochi_physics.TransformRT] = ...,
+        task_root_offset: Optional[mochi_physics.TransformRTLike] = ...,
         physics_hz: int = ...,
         time_limit_s: float = ...,
     ) -> None: ...
@@ -5814,8 +5814,8 @@ class ResolvedSpawn:
         name: str = ...,
         prefab_name: str = ...,
         parent: str = ...,
-        parent_from_spawn: mochi_physics.TransformRT = ...,
-        world_from_spawn: mochi_physics.TransformRT = ...,
+        parent_from_spawn: mochi_physics.TransformRTLike = ...,
+        world_from_spawn: mochi_physics.TransformRTLike = ...,
     ) -> None: ...
 
 def compute_world_from_task(
@@ -5838,7 +5838,7 @@ def compute_world_from_task(
 def resolve_reset_state(
     task: BotTaskPrefab,
     values: ArrayLikeDREpisodeEntry,
-    world_from_task: mochi_physics.TransformRT,
+    world_from_task: mochi_physics.TransformRTLike,
 ) -> DynamicArrayResolvedSpawn:
     """Resolve a task's reset state for one episode from that episode's DR values.
 
@@ -5849,8 +5849,8 @@ def resolve_reset_state(
         task (BotTaskPrefab): The task.
         values (bots.ArrayLikeDREpisodeEntry): The episode's DR values; keys this
             does not read are ignored.
-        world_from_task (TransformRT): Where the task's root-level spawns go; see
-            ComputeWorldFromTask.
+        world_from_task (TransformRTLike): Where the task's root-level spawns go;
+            see ComputeWorldFromTask.
 
     Returns:
         One entry per reset-state entry, parents before their children.

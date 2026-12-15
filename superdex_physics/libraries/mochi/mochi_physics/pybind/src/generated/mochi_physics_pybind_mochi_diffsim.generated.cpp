@@ -223,7 +223,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::arg("state")
     , nb::arg("in_grad")
     , nb::arg("out_grad")
-    , "Convert gradient wrt rigid-actor state from local (Lie-parameterized) to\nquaternion representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 6 (3 translation + 3 rotation DoFs). outGrad must have size 7 (3\ntranslation + 4 rotation DoFs).\n\nArgs:\n    state (TransformRT): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n    out_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , "Convert gradient wrt rigid-actor state from local (Lie-parameterized) to\nquaternion representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 6 (3 translation + 3 rotation DoFs). outGrad must have size 7 (3\ntranslation + 4 rotation DoFs).\n\nArgs:\n    state (TransformRTLike): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n    out_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m_diffsim.def("convert_articulated_gradient_lie_to_rotation_vector", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::Span<mochi::real> out_grad) {
@@ -249,7 +249,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::arg("state")
     , nb::arg("in_grad")
     , nb::arg("out_grad")
-    , "Convert gradient wrt rigid-actor state from quaternion to local\n(Lie-parameterized) representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 7 (3 translation + 4 rotation DoFs). outGrad must have size 6 (3\ntranslation + 3 rotation DoFs).\n\nArgs:\n    state (TransformRT): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n    out_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , "Convert gradient wrt rigid-actor state from quaternion to local\n(Lie-parameterized) representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 7 (3 translation + 4 rotation DoFs). outGrad must have size 6 (3\ntranslation + 3 rotation DoFs).\n\nArgs:\n    state (TransformRTLike): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n    out_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m_diffsim.def("convert_articulated_gradient_rotation_vector_to_lie", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::Span<mochi::real> out_grad) {
