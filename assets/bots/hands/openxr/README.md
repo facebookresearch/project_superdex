@@ -43,7 +43,7 @@ Differences:
 - The `oculus_xr` forearm stub and trapezium (`bone_02_thumb_metacarpal`) have no OpenXR joint, so their geometry is part of the wrist link. The trapezium is held at its rest pose. The OpenXR thumb metacarpal rotates about the carpometacarpal joint, and its spherical limits bound the combined range of the `oculus_xr` trapezium and carpometacarpal joints (a per-axis rotation-vector box, from sampling both ranges).
 - The OpenXR index, middle, and ring metacarpals are shapeless Hard links. They are rigid with respect to the wrist.
 - Self-contact differs. Mochi disables contact between adjacent links, looking through Hard joints and shapeless links. Through the shapeless metacarpals, the index, middle, and ring proximal phalanges are adjacent to the wrist and everything attached to it, so contact that `oculus_xr` allowed among them, the thumb metacarpal, and the little metacarpal is off.
-- The wrist's collision mesh is the boolean union of the merged meshes, and its SDF is baked at the finest SDF resolution of the source links. The `oculus_xr` low-poly wrist SDF is much coarser.
+- The wrist's collision mesh is the boolean union of the merged meshes, with the vertices the union added along its seams removed (merged into their neighbours, keeping every source vertex in place) so no sliver triangles remain there. Its SDF is baked at the finest SDF resolution of the source links. The `oculus_xr` low-poly wrist SDF is much coarser. The wrist's render model is its high-poly collision mesh, as every other link's is.
 
 ## Proxy-hand meshes
 
