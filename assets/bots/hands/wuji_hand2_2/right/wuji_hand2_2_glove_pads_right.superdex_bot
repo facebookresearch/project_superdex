@@ -10,9 +10,9 @@
           "name": "palm_pad",
           "shape": "collision/palm_glove_collision.mochi.h5",
           "shapeTranslation": [
-            0.0030004522,
+            0.003000452,
             0.0,
-            -0.028498277
+            -0.02849828
           ],
           "shapeRotation": [
             0.0,
@@ -22,9 +22,9 @@
           ],
           "renderModel": "render/palm_glove_render.glb",
           "renderModelTranslation": [
-            0.0030004522,
+            0.003000452,
             0.0,
-            -0.028498277
+            -0.02849828
           ],
           "renderModelRotation": [
             0.0,
@@ -250,8 +250,8 @@
           "shape": "collision/thumb_middle_glove_collision.mochi.h5",
           "shapeTranslation": [
             0.06066622,
-            0.01697701,
-            -0.061904714
+            0.016977012,
+            -0.06190472
           ],
           "shapeRotation": [
             -0.22862124,
@@ -262,8 +262,8 @@
           "renderModel": "render/thumb_middle_glove_render.glb",
           "renderModelTranslation": [
             0.06066622,
-            0.01697701,
-            -0.061904714
+            0.016977012,
+            -0.06190472
           ],
           "renderModelRotation": [
             -0.22862124,
