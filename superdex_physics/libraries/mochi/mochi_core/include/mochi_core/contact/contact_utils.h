@@ -885,13 +885,31 @@ MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeBatchDissipationNormal(
 
 /**
  * @brief Projection of a batch of vectors onto the plane of a batch of unit normals,
- * v - (v . normal) normal.
+ * v - vn normal, given their normal components vn = v . normal.
+ *
+ * @details In builds with fused multiply-add, the subtraction is fused with the product, so that
+ * the rounding of a long normal component of v lands along the normal instead of in the plane.
+ */
+template <int kBatchSize>
+MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ProjectToTangentPlane(
+    BatchReal3<kBatchSize> const& v,
+    BatchReal3<kBatchSize> const& normal,
+    BatchReal<kBatchSize> const& vn) {
+  return BatchReal3<kBatchSize>{
+      NegMulAdd(vn, normal[0], v[0]),
+      NegMulAdd(vn, normal[1], v[1]),
+      NegMulAdd(vn, normal[2], v[2])};
+}
+
+/**
+ * @brief Projection of a batch of vectors onto the plane of a batch of unit normals,
+ * v - (v . normal) normal. See the overload given v . normal.
  */
 template <int kBatchSize>
 MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ProjectToTangentPlane(
     BatchReal3<kBatchSize> const& v,
     BatchReal3<kBatchSize> const& normal) {
-  return v - Dot(v, normal) * normal;
+  return ProjectToTangentPlane<kBatchSize>(v, normal, Dot(v, normal));
 }
 
 /**
@@ -994,8 +1012,7 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
 
   // Project the relative displacement
   V const pRelNScalar = Dot(pRel, normal);
-  V3 const pRelN = pRelNScalar * normal;
-  V3 const pRelT = pRel - pRelN;
+  V3 const pRelT = ProjectToTangentPlane<kBatchSize>(pRel, normal, pRelNScalar);
 
   // Eigenvalues for dforce accumulation. The dforce matrix can be decomposed as:
   // dforce = eigP * P + eigN * n ⊗ n + eigDeltaT * t ⊗ t
@@ -1024,7 +1041,7 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
     // displacement, independent of the time step.
     V3 anchorSlipT MOCHI_NO_INIT;
     if (config.elastoPlasticFriction) {
-      V3 const anchorOffsetT = anchorOffset - Dot(anchorOffset, normal) * normal;
+      V3 const anchorOffsetT = ProjectToTangentPlane<kBatchSize>(anchorOffset, normal);
       anchorSlipT = pRelT + anchorOffsetT;
       if (outTrustMargin) {
         *outTrustMargin =
@@ -1184,6 +1201,7 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
   // normal velocity.
   if (params.normalViscousDampingCoefficient > 0) {
     real const normalDampingCoefficient = params.normalViscousDampingCoefficient / dtFactor;
+    V3 const pRelN = pRelNScalar * normal;
 
     // Output energy
     if (computeEnergyFactor) {

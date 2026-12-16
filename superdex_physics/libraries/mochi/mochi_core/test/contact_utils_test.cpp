@@ -25,6 +25,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -1406,6 +1407,55 @@ TEST(ContactPenalties, TrustMargin_Eligibility) {
     distance = params.GetPenaltyThresholdDist(/*addPadding*/ false);
   }
   EXPECT_EQ(RangeTrustMargin(data.contacts, params, config, all), kInf);
+}
+
+// Single precision on builds with fused multiply-add, which WebAssembly lacks.
+#if !MOCHI_USE_DOUBLE_PRECISION && !MOCHI_ARCH_WASM
+#define MOCHI_SINGLE_PRECISION_WITH_FMA 1
+#else
+#define MOCHI_SINGLE_PRECISION_WITH_FMA 0
+#endif
+
+// The trust margin, like the anchored slip it reads, is accurate to the rounding of the tangential
+// parts of the stage displacement and anchor offset, however long their normal parts: here 1000
+// presliding displacements, along normals and tangents off the axes, so that projecting them rounds
+// in every component. The reference is computed in double, so this checks single precision, with
+// fused multiply-add for the projection to round once, in a single contact and a full batch.
+TEST_IF(MOCHI_SINGLE_PRECISION_WITH_FMA, ContactPenalties, TrustMargin_LongNormalParts) {
+  ContactParams const params;
+  ContactEvalConfig const config{.elastoPlasticFriction = true};
+  real const delta = params.preslidingDisplacement;
+  // Normal parts of the anchor offset and the stage displacement: offset only, stage only, and
+  // nearly cancelling.
+  for (auto const [offsetN, slipN] :
+       {std::pair{1000_r, 0_r}, std::pair{0_r, 1000_r}, std::pair{1000_r, -999_r}}) {
+    for (Real3 const& direction : {Real3{1_r, 2_r, 3_r}, Real3{-2_r, 5_r, 1_r}}) {
+      Real3 const normal = Normalize(direction);
+      Real3 const tangent = Normalize(Cross(normal, Real3{1_r, 1_r, 0_r}));
+      Real3 const offset = delta * (0.6_r * tangent + offsetN * normal);
+      Real3 const slip = delta * (-1.1_r * tangent + slipN * normal);
+      ContactDetectionResult contacts = MakeAnchoredContacts(
+          DynamicArray<Real3>(kCollResponseMaxBatchSize, slip),
+          DynamicArray<Real3>(kCollResponseMaxBatchSize, offset));
+      std::ranges::fill(contacts.sdfInfo.grad, normal);
+      std::ranges::fill(contacts.normalColliding, -normal);
+
+      Double3 const n = StaticCast<Double3>(normal);
+      auto const project = [&](Real3 const& v) {
+        Double3 const vd = StaticCast<Double3>(v);
+        return vd - Dot(vd, n) * n;
+      };
+      Double3 const u0 = project(offset);
+      Double3 const u = project(slip) + u0;
+      double const expected = 1.0 + Dot(u0, u) / (delta * Norm(u0));
+      for (int const numContacts : {1, kCollResponseMaxBatchSize}) {
+        EXPECT_NEAR(
+            RangeTrustMargin(contacts, params, config, {0, numContacts}),
+            expected,
+            4_r * std::numeric_limits<real>::epsilon());
+      }
+    }
+  }
 }
 
 // The rigid and skinned contact sums report the trust margin of the per-point response for every
