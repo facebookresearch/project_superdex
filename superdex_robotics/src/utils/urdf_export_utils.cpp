@@ -711,22 +711,31 @@ class SceneUrdfExporter {
       return file.empty() ? file : prefab::GetPrefabFullPath(file, _rootPath, prefabFile);
     };
 
+    // A soft-skinned actor is exported as its skeleton
+    std::vector<prefab::ArticulatedActorPrefab const*> articulated;
     for (auto const& actor : prefab.actors.articulated) {
-      MOCHI_ERROR_IF(actor.scale != 1_r, error, "Scaled actors cannot be exported to URDF");
+      articulated.push_back(&actor);
+    }
+    for (auto const& actor : prefab.actors.softSkinned) {
+      articulated.push_back(&actor.skeletonParams);
+    }
+    for (auto const* actor : articulated) {
+      MOCHI_ERROR_IF(actor->scale != 1_r, error, "Scaled actors cannot be exported to URDF");
       MOCHI_ERROR_RETURN(error);
       BotPrefab bot;
-      for (auto const& link : actor.links) {
+      for (auto const& link : actor->links) {
         bot.links.emplace_back();
         BotLinkPrefab& botLink = bot.links.back();
         static_cast<prefab::ArticulatedLinkPrefab&>(botLink) = link;
         botLink.shapeFile = fullPath(link.shapeFile);
         botLink.renderModelFile = fullPath(link.renderModelFile);
       }
-      for (auto const& joint : actor.joints) {
+      for (auto const& joint : actor->joints) {
         bot.joints.emplace_back();
         static_cast<prefab::ArticulatedJointPrefab&>(bot.joints.back()) = joint;
       }
-      AddBot(bot, prefix, worldFromPrefab * TransformRT(actor.rotation, actor.translation), error);
+      AddBot(
+          bot, prefix, worldFromPrefab * TransformRT(actor->rotation, actor->translation), error);
     }
 
     for (auto const& actor : prefab.actors.rigid) {

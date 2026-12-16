@@ -366,7 +366,7 @@ TEST(TunerScene, DrawsASoftActorsVisualMeshWithItsRenderModel) {
   ASSERT_NE(scene, nullptr);
   ASSERT_EQ(scene->GetDeformables().size(), 1u);
   TunerDeformable const& pad = scene->GetDeformables()[0];
-  EXPECT_EQ(pad.name, "sponge_pad");
+  EXPECT_EQ(pad.name, "sponge/pad");
   EXPECT_FALSE(pad.isRod);
   // The pad's tetrahedral mesh embeds its render model as its visual mesh.
   EXPECT_EQ(pad.surface, DeformableSurface::Visual);
@@ -391,7 +391,7 @@ TEST(TunerScene, WithTheScriptOffOnlyDrivenLoadsAct) {
   std::string error;
   ASSERT_TRUE(scene->SetScriptEnabled(false, error)) << error;
   EXPECT_FALSE(scene->IsScriptEnabled());
-  int const grip = FindBody(*scene, "sponge_grip");
+  int const grip = FindBody(*scene, "sponge/grip");
   ASSERT_GE(grip, 0);
   real const restHeight = scene->GetBodyPose(grip).GetTranslation()[2];
   // The script would lift the grip 10 cm by now.

@@ -104,8 +104,10 @@ void CollectRenderModels(
     outRodRadii[fullName(actor.name.c_str())] =
         scale * mochi::Abs(actor.scale[0]) * actor.pointCloudCollider.radius;
   }
-  // Links by "<actor>#<link>".
-  for (mochi::prefab::ArticulatedActorPrefab const& actor : prefab.actors.articulated) {
+  // Links by "<actor>#<link>", and a soft-skinned actor's nested soft actors by "<actor>/<soft>",
+  // their names in the scene.
+  auto const addArticulated = [&](mochi::prefab::ArticulatedActorPrefab const& actor,
+                                  mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs) {
     real const actorScale = scale * actor.scale;
     for (mochi::prefab::ArticulatedLinkPrefab const& link : actor.links) {
       TunerBody body;
@@ -113,6 +115,18 @@ void CollectRenderModels(
       renderModel(link, actorScale, body);
       outBodies[fullName(actor.name.c_str()) + "#" + link.name.c_str()] = body;
     }
+    for (mochi::prefab::NestedSoftActorPrefab const& soft : softs) {
+      TunerBody body;
+      body.name = fullName(actor.name.c_str()) + "/" + soft.name.c_str();
+      renderModel(soft, actorScale, body);
+      outBodies[body.name] = body;
+    }
+  };
+  for (mochi::prefab::ArticulatedActorPrefab const& actor : prefab.actors.articulated) {
+    addArticulated(actor, {});
+  }
+  for (mochi::prefab::SoftSkinnedActorPrefab const& actor : prefab.actors.softSkinned) {
+    addArticulated(actor.skeletonParams, mochi::MakeConstSpan(actor.softParams));
   }
   for (mochi::prefab::PrefabReference const& nested : prefab.prefabs) {
     if (nested.prefab == nullptr) {
@@ -461,6 +475,14 @@ void AddActors(
           body.link = link;
           outBodies.push_back(body);
         }
+      }
+      for (mochi::ActorHandle const handle : actor->GetNestedSoftActors(error)) {
+        mochi::Actor& soft = *actor->GetScene()->GetActor(handle);
+        auto const model = renderModels.find(soft.GetName());
+        outDeformables.push_back(MakeDeformable(
+            soft,
+            model != renderModels.end() ? model->second.renderModelFile : std::string(),
+            TunerDeformable{}.radius));
       }
     } else if (
         actor->GetType() == mochi::ActorType::Soft || actor->GetType() == mochi::ActorType::Rod) {

@@ -400,7 +400,7 @@ await attempt('script', async () => {
     const switchedOn = buttons().find(b => b.textContent === 'Script on').getAttribute('aria-pressed');
     await el.setScript(false);
     const press = buttons().find(b => b.textContent === 'press');
-    const grip = async () => (await el.poses()).find(b => b.name === 'sponge_grip').position[2];
+    const grip = async () => (await el.poses()).find(b => b.name === 'sponge/grip').position[2];
     const run = async seconds => {
       const start = await simTime(el);
       for (let i = 0; i < 160 && (await simTime(el)) < start + seconds; ++i) {

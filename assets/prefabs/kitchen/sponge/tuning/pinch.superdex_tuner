@@ -264,12 +264,12 @@
       "name": "hold",
       "enabled": true,
       "type": "PosePath",
-      "target": "sponge/sponge_grip",
+      "target": "sponge/sponge/grip",
       "frame": "World",
       "pointLocal": [
         0,
         0,
-        0
+        0.0238
       ],
       "waypoints": [
         {
@@ -318,7 +318,7 @@
     },
     {
       "kind": "BodyPose",
-      "target": "sponge/sponge_grip"
+      "target": "sponge/sponge/grip"
     }
   ],
   "stopConditions": [],

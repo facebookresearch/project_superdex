@@ -31,10 +31,10 @@ The scene stands on the floor: its origin is on the floor, centered on the back 
 
 The object prefabs are tuned on their own; see their readmes. `tuning/rest.superdex_tuner` leaves the whole scene alone to check that the props settle where they are placed and no joint drifts.
 
-- Interactions only need contact, joints and prefab constraints: the dispenser's return spring, the switch's over-center springs and the ties between the sponge's grip and pad are constraints. A loader that ignores prefab constraints loses those.
+- Interactions only need contact, joints, prefab constraints and the sponge's nested soft actor: the dispenser's return spring and the switch's over-center springs are constraints. A loader that ignores prefab constraints loses those.
 - Every actor's contact penalty coefficient is 1e11 Pa/m, like the other SuperDex prefabs. With Mochi's default (1e9), hands push through the thin moving parts.
 - There are no controllers, water, soap or electrics: the faucet, dispenser, switch and disposal move but do nothing.
-- The sponge's pad is a soft actor with a textured render model, drawn deformed where soft render models are supported (Studio) and from its simulation mesh elsewhere.
+- The sponge is a soft-skinned actor whose pad is a nested soft actor constrained to its grip. The pad's textured render model is drawn deformed where soft render models are supported (Studio) and from its simulation mesh elsewhere.
 
 ## Third-Party Material
 
