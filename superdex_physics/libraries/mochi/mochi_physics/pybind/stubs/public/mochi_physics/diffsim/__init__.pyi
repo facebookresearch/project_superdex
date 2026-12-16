@@ -415,6 +415,29 @@ def get_root_transform_backward(
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+def get_articulated_link_transforms_backward(
+    actor: mochi_physics.Actor,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for
+    :meth:`~superdex.physics.Actor.get_articulated_link_transforms`.
+
+    Accumulates the gradient w.r.t. the output of
+    :meth:`~superdex.physics.Actor.get_articulated_link_transforms` into the actor.
+    Only articulated actors are supported. Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The articulated actor.
+        grad_output (ArrayLikeReal): Gradient w.r.t. the link transforms output (3
+            translation + 4 quaternion XYZW per link, in link order). Must be of
+            size 7 times the number of links.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 def get_contact_force_world_backward(
     actor: mochi_physics.Actor,
     grad_output: mochi_physics.ArrayLikeReal,
@@ -558,6 +581,27 @@ def set_articulated_target_pose_backward(
         actor (Actor): The articulated actor with a pose controller.
         out_grad_pose (ArrayLikeReal): Gradient wrt target pose (dg/dgamma_k +
             dg/dgamma_{k-1}). Must be of size
+            :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is responsible
+            for accumulation.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def reset_articulated_target_pose_backward(
+    actor: mochi_physics.Actor,
+    out_grad_pose: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for :meth:`~superdex.physics.Actor.reset_articulated_target_pose`.
+
+    Reads the gradient wrt the reset target pose. It is zero if a later target pose
+    setter overwrote the reset target before the step. Must be called after
+    :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
+
+    Args:
+        actor (Actor): The articulated actor with a pose controller.
+        out_grad_pose (ArrayLikeReal): Gradient wrt the target pose. Must be of size
             :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is responsible
             for accumulation.
 
@@ -713,4 +757,30 @@ def set_center_of_mass_transform_backward(
 
     Raises:
         :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def set_root_transform_backward(
+    actor: mochi_physics.Actor,
+    out_grad_world_from_local: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for :meth:`~superdex.physics.Actor.set_root_transform`.
+
+    Reads the gradient wrt the root transform. Only standalone dynamic rigid actors
+    are supported. Must be called after
+    :func:`~superdex.physics.diffsim.back_propagate` and before the next
+    :func:`~superdex.physics.diffsim.prepare_back_propagate`.
+
+    Args:
+        actor (Actor): The rigid actor.
+        out_grad_world_from_local (ArrayLikeReal): Gradient wrt the root transform.
+            Must be of size 7 (translation(3) + quaternion_XYZW(4)). The caller is
+            responsible for accumulation.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+
+    Note:
+        :meth:`~superdex.physics.Actor.set_center_of_mass_transform` writes the same
+        state, and its dual reads the same gradient. If both setters were called
+        before a step, call only the dual of the last one.
     """

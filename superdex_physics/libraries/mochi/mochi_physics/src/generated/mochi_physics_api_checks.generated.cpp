@@ -1551,6 +1551,9 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::GetCenterOfMassTransformB
 // free function mochi::diffsim::GetRootTransformBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetRootTransformBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetRootTransformBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function mochi::diffsim::GetArticulatedLinkTransformsBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::GetArticulatedLinkTransformsBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetArticulatedLinkTransformsBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // free function mochi::diffsim::GetContactForceWorldBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetContactForceWorldBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetContactForceWorldBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
@@ -1572,6 +1575,9 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::GetArticulatedJointVeloci
 // free function mochi::diffsim::SetArticulatedTargetPoseBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::SetArticulatedTargetPoseBackward), void (*)(mochi::Actor const*, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::SetArticulatedTargetPoseBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function mochi::diffsim::ResetArticulatedTargetPoseBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::ResetArticulatedTargetPoseBackward), void (*)(mochi::Actor const*, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::ResetArticulatedTargetPoseBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // free function mochi::diffsim::SetArticulatedPoseFromJointsBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::SetArticulatedPoseFromJointsBackward), void (*)(mochi::Actor const*, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::SetArticulatedPoseFromJointsBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
@@ -1589,6 +1595,9 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::SetVelocityBackward), voi
 
 // free function mochi::diffsim::SetCenterOfMassTransformBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::SetCenterOfMassTransformBackward), void (*)(mochi::Actor const*, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::SetCenterOfMassTransformBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::diffsim::SetRootTransformBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::SetRootTransformBackward), void (*)(mochi::Actor const*, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::SetRootTransformBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
 MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   {

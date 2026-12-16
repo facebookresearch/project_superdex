@@ -3076,6 +3076,43 @@ bool experimental::IsNewtonEulerInertiaEnabled(Actor const* actor, Error& error)
   MOCHI_ERROR_IF(actor->IsStatic(), error, "Static actors are not supported."); \
   MOCHI_ERROR_RETURN(error)
 
+// Adds the gradient wrt the root or center-of-mass transform of a dynamic rigid actor or link, as
+// (translation, quaternion XYZW), to the state gradient of the actor or of its articulated actor.
+static void AddRigidTransformGradient(
+    entt::registry& reg,
+    entt::entity e,
+    Span<real const> gradOutput,
+    bool isRootTransform) {
+  auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+
+  // Convert gradient from (translation, quaternion) to (translation, Lie rotation). The conversion
+  // reads the rotation, which the root and center-of-mass transforms share.
+  ColumnVector<real, RigidSize::kDAll> gradLie;
+  diffsim::ConvertRigidGradientQuaternionToLie(worldFromLocal, gradOutput, gradLie, ErrorAssert{});
+
+  if (isRootTransform) {
+    // The rigid state stores the center-of-mass transform, while the root transform is
+    // x_root = x_com - R * com_local. Add the indirect rotation gradient from the root translation.
+    Vec4r const comOffsetWorld = worldFromLocal.GetRotation() *
+        ecs::Get<CRigidBodyInertia const>(reg, e).GetCenterOfMassLocal();
+    auto const gradTranslation = Load<RigidSize::kDTrans, Vec4r>(gradOutput.data());
+    Vec4r const gradRotationFromTranslation = Cross3(gradTranslation, comOffsetWorld);
+    gradLie.BottomRows<RigidSize::kDRot>(RigidSize::kDRot) +=
+        AsColumnVectorView<RigidSize::kDRot>(gradRotationFromTranslation);
+  }
+
+  if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
+    // For link actors, project through the FK Jacobian to the parent articulated actor's DoFs.
+    auto const& artEntity = ecs::Get<CArticulatedEntity const>(reg, e);
+    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, artEntity.entity).value;
+    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, artEntity.entity);
+    jacobian.AddLinkTransposeProduct(artEntity.linkIndex, gradLie, stateGrad.value);
+  } else {
+    // For standalone rigid actors, accumulate directly.
+    ecs::Get<CDiffStateGrad>(reg, e).value += gradLie;
+  }
+}
+
 static void GetRigidTransformBackward(
     Actor* actor,
     Span<real const> gradOutput,
@@ -3083,41 +3120,14 @@ static void GetRigidTransformBackward(
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF(
-      actor->GetType() != ActorType::Rigid || !ecs::Has<CRigidBodyInertia>(reg, actorImpl->e),
+      actor->GetType() != ActorType::Rigid || !ecs::Has<CRigidBodyInertia>(reg, e),
       error,
       "Only rigid actors (including links) are supported.");
   MOCHI_ERROR_IF_NOT(isize(gradOutput) == RigidSize::kAll, error, "gradOutput size must be 7.");
   MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
   MOCHI_ERROR_RETURN(error);
 
-  // Convert gradient from (translation, quaternion) to (translation, Lie rotation).
-  ColumnVector<real, RigidSize::kDAll> gradLie;
-  auto const transform =
-      isRootTransform ? actor->GetRootTransform() : actor->GetCenterOfMassTransform(ErrorAssert{});
-  diffsim::ConvertRigidGradientQuaternionToLie(transform, gradOutput, gradLie, ErrorAssert{});
-
-  if (isRootTransform) {
-    // The rigid state stores the center-of-mass transform, while GetRootTransform returns
-    // x_root = x_com - R * com_local. Add the indirect rotation gradient from the root translation.
-    auto const& rbInertia = ecs::Get<CRigidBodyInertia const>(reg, actorImpl->e);
-    Vec4r const comOffsetWorld = transform.GetRotation() * rbInertia.GetCenterOfMassLocal();
-    auto const gradTranslation = Load<Vec4r>(gradOutput.data()); // The 4th entry is not used.
-    Vec4r const gradRotationFromTranslation = Cross3(gradTranslation, comOffsetWorld);
-    gradLie.BottomRows<RigidSize::kDRot>(RigidSize::kDRot) +=
-        AsColumnVectorView<RigidSize::kDRot>(gradRotationFromTranslation);
-  }
-
-  if (actor->IsNestedLinkActor()) {
-    // For link actors, project through the FK Jacobian to the parent articulated actor's DoFs.
-    auto const& artEntity = ecs::Get<CArticulatedEntity const>(reg, actorImpl->e);
-    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, artEntity.entity).value;
-    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, artEntity.entity);
-    jacobian.AddLinkTransposeProduct(artEntity.linkIndex, gradLie, stateGrad.value);
-  } else {
-    // For standalone rigid actors, accumulate directly.
-    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, actorImpl->e);
-    stateGrad.value += gradLie;
-  }
+  AddRigidTransformGradient(reg, e, gradOutput, isRootTransform);
 }
 
 void diffsim::GetCenterOfMassTransformBackward(
@@ -3129,6 +3139,32 @@ void diffsim::GetCenterOfMassTransformBackward(
 
 void diffsim::GetRootTransformBackward(Actor* actor, Span<real const> gradOutput, Error& error) {
   GetRigidTransformBackward(actor, gradOutput, /*isRootTransform*/ true, error);
+}
+
+void diffsim::GetArticulatedLinkTransformsBackward(
+    Actor* actor,
+    Span<real const> gradOutput,
+    Error& error) {
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
+  MOCHI_ERROR_IF_NOT(
+      actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
+  MOCHI_ERROR_RETURN(error);
+  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
+  MOCHI_ERROR_IF_NOT(
+      isize(gradOutput) == RigidSize::kAll * isize(links),
+      error,
+      "gradOutput size must be 7 times the number of links.");
+  MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
+  MOCHI_ERROR_RETURN(error);
+
+  // GetArticulatedLinkTransforms returns the root transform of each link.
+  for (int i = 0; i < isize(links); ++i) {
+    AddRigidTransformGradient(
+        reg,
+        links[i],
+        gradOutput.subspan(i * RigidSize::kAll, RigidSize::kAll),
+        /*isRootTransform*/ true);
+  }
 }
 
 static void AccumulateContactForceWorldAdjoints(
@@ -3360,10 +3396,9 @@ static void AddControllerTargetVelocityGradient(
   outGrad += gradient;
 }
 
-void diffsim::SetArticulatedTargetPoseBackward(
-    Actor const* actor,
-    Span<real> outGradPose,
-    Error& error) {
+// Writes the gradient wrt the target pose set by `owner`, or zero if a later setter overwrote it.
+static void
+TargetPoseBackward(Actor const* actor, TargetOwner owner, Span<real> outGradPose, Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller.");
   MOCHI_ERROR_IF_NOT(
@@ -3371,17 +3406,31 @@ void diffsim::SetArticulatedTargetPoseBackward(
   MOCHI_ERROR_RETURN(error);
 
   // Only claim CurrentInput if this backward function's forward counterpart was the last to set it.
-  auto const& owner = ecs::Get<CTargetOwners const>(reg, e);
-  if (owner.newPoseOwner != TargetOwner::TargetPose) {
+  if (ecs::Get<CTargetOwners const>(reg, e).newPoseOwner != owner) {
     AsView(outGradPose).SetZero();
     return;
   }
 
-  // `current` already includes the old-target pullback when a velocity target was imposed.
+  // `current` already includes the old-target pullback when a velocity target was imposed,
+  // including the zero target velocity of a reset.
   AsView(outGradPose) = AsConstView(ecs::Get<CDiffTargetPoseGrad const>(reg, e).current);
 
   // Convert from Lie gradient to rotation vector gradient.
   ConvertArticulatedGradientLieToRotationVectorImpl(actor, /*useTarget*/ true, outGradPose);
+}
+
+void diffsim::SetArticulatedTargetPoseBackward(
+    Actor const* actor,
+    Span<real> outGradPose,
+    Error& error) {
+  TargetPoseBackward(actor, TargetOwner::TargetPose, outGradPose, error);
+}
+
+void diffsim::ResetArticulatedTargetPoseBackward(
+    Actor const* actor,
+    Span<real> outGradPose,
+    Error& error) {
+  TargetPoseBackward(actor, TargetOwner::ResetTargetPose, outGradPose, error);
 }
 
 static void GetArticulatedJointVelocityGradient(
@@ -3586,9 +3635,12 @@ void diffsim::SetVelocityBackward(
   ChainFiniteRotationStepGradientToOmega(velocity, dtCurrent, outGradAngularVel);
 }
 
-void diffsim::SetCenterOfMassTransformBackward(
+// Writes the gradient wrt the root or center-of-mass transform set on a standalone dynamic rigid
+// actor, as (translation, quaternion XYZW).
+static void SetRigidTransformBackward(
     Actor const* actor,
-    Span<real> outGradWorldFromCom,
+    Span<real> outGradTransform,
+    bool isRootTransform,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(const, BackPropagationPhase::Propagated);
   MOCHI_ERROR_RETURN_IF_STATIC();
@@ -3597,15 +3649,41 @@ void diffsim::SetCenterOfMassTransformBackward(
       error,
       "Only standalone rigid actors are supported.");
   MOCHI_ERROR_IF_NOT(
-      isize(outGradWorldFromCom) == RigidSize::kAll, error, "outGradWorldFromCom size must be 7.");
+      isize(outGradTransform) == RigidSize::kAll, error, "The output gradient size must be 7.");
   MOCHI_ERROR_RETURN(error);
 
-  // SetCenterOfMassTransform directly sets the rigid body's state (pose). The gradient
-  // dL/d(transform) = dL/d(state) is stored in CDiffStateGrad in Lie representation. The output
-  // is in quaternion representation.
-  auto const gradLie = AsConstView(ecs::Get<CDiffStateGrad const>(reg, e).value);
-  auto const transform = actor->GetCenterOfMassTransform(ErrorAssert{});
-  ConvertRigidGradientLieToQuaternion(transform, gradLie, outGradWorldFromCom, ErrorAssert{});
+  // The rigid state stores the center-of-mass transform. CDiffStateGrad holds dL/d(state) in Lie
+  // representation.
+  ColumnVector<real, RigidSize::kDAll> gradLie(ecs::Get<CDiffStateGrad const>(reg, e).value);
+  auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+  if (isRootTransform) {
+    // x_com = x_root + R * com_local. A rotation also moves the center of mass, which adds
+    // (R * com_local) x dL/dx_com to the rotation gradient.
+    Vec4r const comOffsetWorld = worldFromLocal.GetRotation() *
+        ecs::Get<CRigidBodyInertia const>(reg, e).GetCenterOfMassLocal();
+    Vec4r const gradTranslation = Load<RigidSize::kDTrans, Vec4r>(&gradLie[0]);
+    gradLie.BottomRows<RigidSize::kDRot>(RigidSize::kDRot) +=
+        AsColumnVectorView<RigidSize::kDRot>(Cross3(comOffsetWorld, gradTranslation));
+  }
+
+  // The output is in quaternion representation. The conversion reads the rotation, which the root
+  // and center-of-mass transforms share.
+  diffsim::ConvertRigidGradientLieToQuaternion(
+      worldFromLocal, gradLie, outGradTransform, ErrorAssert{});
+}
+
+void diffsim::SetCenterOfMassTransformBackward(
+    Actor const* actor,
+    Span<real> outGradWorldFromCom,
+    Error& error) {
+  SetRigidTransformBackward(actor, outGradWorldFromCom, /*isRootTransform*/ false, error);
+}
+
+void diffsim::SetRootTransformBackward(
+    Actor const* actor,
+    Span<real> outGradWorldFromLocal,
+    Error& error) {
+  SetRigidTransformBackward(actor, outGradWorldFromLocal, /*isRootTransform*/ true, error);
 }
 
 #undef MOCHI_ERROR_RETURN_IF_STATIC

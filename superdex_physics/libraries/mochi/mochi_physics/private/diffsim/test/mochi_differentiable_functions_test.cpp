@@ -21,6 +21,7 @@
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <array>
+#include <limits>
 
 using namespace mochi;
 using namespace mochi::diffsim;
@@ -55,6 +56,8 @@ struct TestParams {
   real epsFiniteDiff = 1e-7_r;
   StepSchedule timeSteps = kUniformDts;
   int normBlockSize = 0; // Zero compares the whole input gradient.
+  // Weight of each output value in the loss, by index.
+  std::function<real(int)> outputWeight = [](int) { return 1_r; };
 };
 
 bool IsStandaloneDynamicRigid(Actor const* actor) {
@@ -88,6 +91,13 @@ class PreparedStep {
   StateHandle _stateOld;
   StateHandle _stateNew;
 };
+
+// Weighs the translations of flat transforms by 1, 3 and 5, so their gradient is not parallel to
+// the center-of-mass offsets.
+real TranslationWeight(int index) {
+  int const entry = index % RigidSize::kAll;
+  return entry < RigidSize::kTrans ? static_cast<real>(2 * entry + 1) : 1_r;
+}
 
 /// @brief Base fixture for gradient consistency tests of differentiable I/O backward functions.
 ///
@@ -143,35 +153,45 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
   /// Called at each step (reverse) to invoke the output dual with the given gradOutput.
   using OutputBackwardFn = std::function<void(Span<real const> gradOutput)>;
 
-  /// Default input: SetArticulatedTargetPose using _defaultControl.
-  void DefaultInputFn(int step) {
+  /// Calls fn(actor, inputOffset, numDofs) for each articulated actor with a pose controller.
+  /// inputOffset is the offset of its DoFs in a column of _defaultControl.
+  template <typename Fn>
+  void ForEachControlledActor(Fn const& fn) {
     int inputOffset = 0;
     _scene->ForEachActor([&](Actor* actor) {
-      if (actor->GetType() == ActorType::Articulated &&
-          actor->HasArticulatedPoseController(ExpectOK{})) {
-        int numDofs = actor->GetNumDofs();
-        actor->SetArticulatedTargetPose(
-            _defaultControl.Col(step).MiddleRows(inputOffset, numDofs), ExpectOK{});
+      if (IsArticulated(actor) && actor->HasArticulatedPoseController(ExpectOK{})) {
+        int const numDofs = actor->GetNumDofs();
+        fn(actor, inputOffset, numDofs);
         inputOffset += numDofs;
       }
     });
   }
 
+  /// Calls fn(actor, index) for each standalone dynamic rigid actor, counting them by index.
+  template <typename Fn>
+  void ForEachStandaloneRigidActor(Fn const& fn) {
+    int index = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (IsStandaloneDynamicRigid(actor)) {
+        fn(actor, index++);
+      }
+    });
+  }
+
+  /// Default input: SetArticulatedTargetPose using _defaultControl.
+  void DefaultInputFn(int step) {
+    ForEachControlledActor([&](Actor* actor, int inputOffset, int numDofs) {
+      actor->SetArticulatedTargetPose(
+          _defaultControl.Col(step).MiddleRows(inputOffset, numDofs), ExpectOK{});
+    });
+  }
+
   /// Default input backward: SetArticulatedTargetPoseBackward.
   void DefaultInputBackwardFn(int step, ColumnVectorView<real> outGrad) {
-    int offset = step * _totalInput;
-    int inputOffset = 0;
-    _scene->ForEachActor([&](Actor const* actor) {
-      if (actor->GetType() == ActorType::Articulated &&
-          actor->HasArticulatedPoseController(ExpectOK{})) {
-        int numDofs = actor->GetNumDofs();
-        DynamicArray<real> grad(numDofs, 0_r);
-        SetArticulatedTargetPoseBackward(actor, grad, ExpectOK{});
-        for (int j = 0; j < numDofs; ++j, ++offset) {
-          outGrad[offset] += grad[j];
-        }
-        inputOffset += numDofs;
-      }
+    ForEachControlledActor([&](Actor const* actor, int inputOffset, int numDofs) {
+      DynamicArray<real> grad(numDofs, 0_r);
+      SetArticulatedTargetPoseBackward(actor, grad, ExpectOK{});
+      outGrad.MiddleRows(step * _totalInput + inputOffset, numDofs) += AsConstView(grad);
     });
   }
 
@@ -245,6 +265,11 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     bool const distinctSteps = params.timeSteps == kDistinctDts;
     ColumnVector<real> uninterrupted(distinctSteps ? inputSize : 0);
 
+    DynamicArray<real> outputWeights(outputSize);
+    for (int i = 0; i < outputSize; ++i) {
+      outputWeights[i] = params.outputWeight(i);
+    }
+
     // --- Finite differences, once: the forward is deterministic ---
     MakeSceneNotDifferentiable(_scene, ExpectOK{});
     ColumnVector<real> fdGrad = ColumnVector<real>::Zero(inputSize);
@@ -257,8 +282,8 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
           inputFn(s);
           _scene->Step(params.timeSteps[s]);
           outputFn(out);
-          for (auto v : out) {
-            loss += v;
+          for (int i = 0; i < outputSize; ++i) {
+            loss += outputWeights[i] * out[i];
           }
         }
         return loss;
@@ -296,15 +321,12 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
         statesPost[i] = _scene->CaptureState(ExpectOK{});
       }
 
-      // --- Construct gradOutput = ones ---
-      DynamicArray<real> gradOutput(outputSize, 1_r);
-
       // --- Backward: prepare each step, apply output backward, then BackPropagate ---
       ColumnVector<real> analyticalGrad = ColumnVector<real>::Zero(inputSize);
 
       for (int i = kNumSteps - 1; i >= 0; --i) {
         PrepareBackPropagate(_scene, statesPost[i], statesPre[i], ExpectOK{});
-        outputBackwardFn(MakeConstSpan(gradOutput));
+        outputBackwardFn(MakeConstSpan(outputWeights));
 
         BackPropagate(_scene, ExpectOK{});
 
@@ -479,6 +501,8 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     _scene->CreateArticulatedActor(freeParams, ExpectOK{});
     _scene->EnableLayerContactSymmetric("FreeTorque", "Object", false, ExpectOK{});
   }
+
+  void RunSetRigidTransformTest(bool isRootTransform);
 
  private:
   void BuildDefaultControl() {
@@ -794,41 +818,46 @@ TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, SetVeloci
       TestParams{.timeSteps = GetParam(), .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
 }
 
-TEST_IF_F(
-    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
-    DifferentiableFunctionsTest,
-    SetCenterOfMassTransformBackward) {
-  // Count standalone rigid actors and total transform DOFs (7 per actor: trans + quaternion).
-  int totalTransformDofs = 0;
-  _scene->ForEachActor([&](Actor* actor) {
-    if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor()) {
-      totalTransformDofs += RigidSize::kAll;
-    }
+// Sets the center-of-mass or root transform of the standalone rigid actors at step 0. The centers
+// of mass are offset from the roots, and the actors are rotated, so a rotation moves the center of
+// mass by R * com_local.
+void DifferentiableFunctionsTest::RunSetRigidTransformTest(bool isRootTransform) {
+  int numActors = 0;
+  ForEachStandaloneRigidActor([&](Actor* actor, int) {
+    actor->SetInertiaProperties(
+        actor->GetMass(ExpectOK{}),
+        Real3{0.06_r, -0.04_r, 0.08_r},
+        actor->GetRigidMomentOfInertiaLocal(ExpectOK{}),
+        ExpectOK{});
+    TransformRT transform = actor->GetRootTransform();
+    transform.SetRotation(Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, 0.2_r));
+    actor->SetRootTransform(transform, ExpectOK{});
+    ++numActors;
   });
 
-  // Build initial transforms as [trans(3), quaternion(4)] by reading current CoM transforms.
-  ColumnVector<real> transforms(totalTransformDofs);
-  int offset = 0;
-  _scene->ForEachActor([&](Actor* actor) {
-    if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor()) {
-      ColumnVectorView<real, RigidSize::kAll> transformView(&transforms[offset], RigidSize::kAll);
-      TransformToRawPose(actor->GetCenterOfMassTransform(ExpectOK{}), transformView);
-      offset += RigidSize::kAll;
-    }
+  // The input is [trans(3), quaternion(4)] per actor, from the current transforms.
+  ColumnVector<real> transforms(RigidSize::kAll * numActors);
+  auto transformRows = [&](int index) {
+    return transforms.MiddleRows<RigidSize::kAll>(RigidSize::kAll * index, RigidSize::kAll);
+  };
+  ForEachStandaloneRigidActor([&](Actor* actor, int index) {
+    TransformToRawPose(
+        isRootTransform ? actor->GetRootTransform() : actor->GetCenterOfMassTransform(ExpectOK{}),
+        transformRows(index));
   });
 
-  // Apply SetCenterOfMassTransform at step 0 only (initial pose).
-  // Apply default control at all steps.
+  // Apply the setter at step 0 only (initial pose), and default control at all steps. The
+  // normalization projects the finite differences onto the unit quaternions, which the dual
+  // differentiates.
   auto inputFn = [&](int step) {
     if (step == 0) {
-      int off = 0;
-      _scene->ForEachActor([&](Actor* actor) {
-        if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid &&
-            !actor->IsNestedLinkActor()) {
-          ColumnVectorView<real const, RigidSize::kAll> transformView(
-              &transforms[off], RigidSize::kAll);
-          actor->SetCenterOfMassTransform(TransformFromRawPose(transformView), ExpectOK{});
-          off += RigidSize::kAll;
+      ForEachStandaloneRigidActor([&](Actor* actor, int index) {
+        TransformRT transform = TransformFromRawPose(transformRows(index));
+        transform.SetRotation(Normalize(transform.GetRotation()));
+        if (isRootTransform) {
+          actor->SetRootTransform(transform, ExpectOK{});
+        } else {
+          actor->SetCenterOfMassTransform(transform, ExpectOK{});
         }
       });
     }
@@ -837,21 +866,34 @@ TEST_IF_F(
 
   auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
     if (step == 0) {
-      int off = 0;
-      _scene->ForEachActor([&](Actor const* actor) {
-        if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid &&
-            !actor->IsNestedLinkActor()) {
-          NdArray<real, RigidSize::kAll> grad = {};
+      ForEachStandaloneRigidActor([&](Actor const* actor, int index) {
+        NdArray<real, RigidSize::kAll> grad = {};
+        if (isRootTransform) {
+          SetRootTransformBackward(actor, grad, ExpectOK{});
+        } else {
           SetCenterOfMassTransformBackward(actor, grad, ExpectOK{});
-          for (int j = 0; j < RigidSize::kAll; ++j, ++off) {
-            outGrad[off] += grad[j];
-          }
         }
+        outGrad.MiddleRows(RigidSize::kAll * index, RigidSize::kAll) += AsConstView(grad);
       });
     }
   };
 
-  RunInputFunctionTest(transforms, inputFn, inputBackwardFn);
+  RunInputFunctionTest(
+      transforms, inputFn, inputBackwardFn, TestParams{.normBlockSize = RigidSize::kAll});
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    SetCenterOfMassTransformBackward) {
+  RunSetRigidTransformTest(/*isRootTransform*/ false);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    SetRootTransformBackward) {
+  RunSetRigidTransformTest(/*isRootTransform*/ true);
 }
 
 TEST_IF_P(
@@ -1162,29 +1204,19 @@ TEST_IF_F(
 /// Test mixed usage: ResetArticulatedTargetPose followed by SetArticulatedTargetVelocity at
 /// step 0. Reset assigns the velocity target to the controller (zeroing any pending velocity), so
 /// the subsequent SetArticulatedTargetVelocity must reclaim velocity ownership for its gradient to
-/// flow.
+/// flow. The velocity moves the old target back from the reset pose by dt * velocity. Tests the
+/// gradients of both the reset pose and the velocity.
 TEST_IF_F(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
     DifferentiableFunctionsTest,
     ResetArticulatedTargetPoseThenTargetVelocityBackward) {
-  // Differentiable input: target velocity at step 0.
-  ColumnVector<real> velocity(_totalInput);
+  // Layout: rows = DOFs, columns = [reset pose, velocity], both applied at step 0.
+  Matrix<real, krylov::kDynamic, 2> combinedControl(_totalInput, 2);
+  combinedControl.Col(0) = _defaultControl.Col(0);
+  auto const resetPose = combinedControl.Col(0);
+  auto velocity = combinedControl.Col(1);
   for (int j = 0; j < _totalInput; ++j) {
     velocity(j) = 1e-1_r * static_cast<real>(j + 1);
-  }
-
-  // Reset pose: the current articulated pose (constant, not differentiated).
-  ColumnVector<real> resetPose(_totalInput);
-  {
-    int inputOffset = 0;
-    _scene->ForEachActor([&](Actor* actor) {
-      if (actor->GetType() == ActorType::Articulated &&
-          actor->HasArticulatedPoseController(ExpectOK{})) {
-        int numDofs = actor->GetNumDofs();
-        actor->GetArticulatedPose(resetPose.MiddleRows(inputOffset, numDofs), ExpectOK{});
-        inputOffset += numDofs;
-      }
-    });
   }
 
   // Step 0: reset the target pose, then set the target velocity (which must reclaim velocity
@@ -1194,15 +1226,9 @@ TEST_IF_F(
       DefaultInputFn(step);
       return;
     }
-    int inputOffset = 0;
-    _scene->ForEachActor([&](Actor* actor) {
-      if (actor->GetType() == ActorType::Articulated &&
-          actor->HasArticulatedPoseController(ExpectOK{})) {
-        int numDofs = actor->GetNumDofs();
-        actor->ResetArticulatedTargetPose(resetPose.MiddleRows(inputOffset, numDofs), ExpectOK{});
-        actor->SetArticulatedTargetVelocity(velocity.MiddleRows(inputOffset, numDofs), ExpectOK{});
-        inputOffset += numDofs;
-      }
+    ForEachControlledActor([&](Actor* actor, int inputOffset, int numDofs) {
+      actor->ResetArticulatedTargetPose(resetPose.MiddleRows(inputOffset, numDofs), ExpectOK{});
+      actor->SetArticulatedTargetVelocity(velocity.MiddleRows(inputOffset, numDofs), ExpectOK{});
     });
   };
 
@@ -1210,22 +1236,81 @@ TEST_IF_F(
     if (step != 0) {
       return;
     }
-    int inputOffset = 0;
-    _scene->ForEachActor([&](Actor const* actor) {
-      if (actor->GetType() == ActorType::Articulated &&
-          actor->HasArticulatedPoseController(ExpectOK{})) {
-        int numDofs = actor->GetNumDofs();
-        DynamicArray<real> grad(numDofs, 0_r);
-        SetArticulatedTargetVelocityBackward(actor, grad, ExpectOK{});
-        for (int j = 0; j < numDofs; ++j) {
-          outGrad[inputOffset + j] += grad[j];
-        }
-        inputOffset += numDofs;
-      }
+    ForEachControlledActor([&](Actor const* actor, int inputOffset, int numDofs) {
+      DynamicArray<real> grad(numDofs, 0_r);
+      ResetArticulatedTargetPoseBackward(actor, grad, ExpectOK{});
+      outGrad.MiddleRows(inputOffset, numDofs) += AsConstView(grad);
+      SetArticulatedTargetVelocityBackward(actor, grad, ExpectOK{});
+      outGrad.MiddleRows(_totalInput + inputOffset, numDofs) += AsConstView(grad);
     });
   };
 
-  RunInputFunctionTest(velocity, inputFn, inputBackwardFn);
+  RunInputFunctionTest(
+      combinedControl, inputFn, inputBackwardFn, TestParams{.normBlockSize = _totalInput});
+}
+
+// Target pose ownership, in one call list:
+// - Step 0: a reset at the start of the rollout, after a set in the same step.
+// - Step 1: a set after a reset in the same step.
+// - Step 2: a reset after the set of step 1.
+// Each call sets the targets of the controlled actors to its own input column. The columns of the
+// overwritten calls have zero gradient. A dual claims the gradient when its setter made the last
+// target pose call of the step, so it cannot tell two calls of the same setter apart. Each setter
+// is called at most once per step.
+TEST_IF_P(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    MixedSceneStepSchedule,
+    ResetArticulatedTargetPoseBackward) {
+  struct TargetCall {
+    int step;
+    bool isReset;
+  };
+  std::array<TargetCall, 5> const calls = {
+      TargetCall{.step = 0, .isReset = false},
+      TargetCall{.step = 0, .isReset = true},
+      TargetCall{.step = 1, .isReset = true},
+      TargetCall{.step = 1, .isReset = false},
+      TargetCall{.step = 2, .isReset = true}};
+  Matrix<real, krylov::kDynamic, krylov::kDynamic> control(_totalInput, isize(calls));
+  for (int k = 0; k < isize(calls); ++k) {
+    control.Col(k) = _defaultControl.Col(calls[k].step);
+    for (int j = 0; j < _totalInput; ++j) {
+      control(j, k) += 0.02_r * static_cast<real>(k + 1);
+    }
+  }
+
+  auto inputFn = [&](int step) {
+    for (int k = 0; k < isize(calls); ++k) {
+      if (calls[k].step == step) {
+        ForEachControlledActor([&](Actor* actor, int inputOffset, int numDofs) {
+          auto const pose = control.Col(k).MiddleRows(inputOffset, numDofs);
+          if (calls[k].isReset) {
+            actor->ResetArticulatedTargetPose(pose, ExpectOK{});
+          } else {
+            actor->SetArticulatedTargetPose(pose, ExpectOK{});
+          }
+        });
+      }
+    }
+  };
+
+  auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
+    for (int k = 0; k < isize(calls); ++k) {
+      if (calls[k].step == step) {
+        ForEachControlledActor([&](Actor const* actor, int inputOffset, int numDofs) {
+          DynamicArray<real> grad(numDofs, 0_r);
+          if (calls[k].isReset) {
+            ResetArticulatedTargetPoseBackward(actor, grad, ExpectOK{});
+          } else {
+            SetArticulatedTargetPoseBackward(actor, grad, ExpectOK{});
+          }
+          outGrad.MiddleRows(k * _totalInput + inputOffset, numDofs) += AsConstView(grad);
+        });
+      }
+    }
+  };
+
+  RunInputFunctionTest(control, inputFn, inputBackwardFn, TestParams{.timeSteps = GetParam()});
 }
 
 /// Test mixed usage: SetArticulatedPoseFromJoints followed by SetArticulatedTargetVelocity at
@@ -1519,17 +1604,10 @@ TEST_IF_F(
     int offset = 0;
     _scene->ForEachActor([&](Actor* actor) {
       if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid) {
-        auto transform = actor->GetRootTransform();
-        auto pos = transform.GetTranslation();
-        for (int j = 0; j < 3; ++j) {
-          // Add a non-uniform weight to the loss, which makes the translation gradient
-          // non-parallel to the CoM offset. Otherwise, the test is not properly exercised.
-          out[offset++] = static_cast<real>(2 * j + 1) * pos[j];
-        }
-        auto rot = transform.GetRotation().ToReal4();
-        for (int j = 0; j < 4; ++j) {
-          out[offset++] = rot[j];
-        }
+        TransformToRawPose(
+            actor->GetRootTransform(),
+            ColumnVectorView<real, RigidSize::kAll>(&out[offset], RigidSize::kAll));
+        offset += RigidSize::kAll;
       }
     });
   };
@@ -1538,19 +1616,95 @@ TEST_IF_F(
     int offset = 0;
     _scene->ForEachActor([&](Actor* actor) {
       if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid) {
-        DynamicArray<real> weightedGradOutput(
-            gradOutput.begin() + offset, gradOutput.begin() + offset + RigidSize::kAll);
-        for (int j = 0; j < 3; ++j) {
-          // Add the same non-uniform weight to the gradient.
-          weightedGradOutput[j] *= static_cast<real>(2 * j + 1);
-        }
-        GetRootTransformBackward(actor, MakeConstSpan(weightedGradOutput), ExpectOK{});
+        GetRootTransformBackward(actor, gradOutput.subspan(offset, RigidSize::kAll), ExpectOK{});
         offset += RigidSize::kAll;
       }
     });
   };
 
-  RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn);
+  RunOutputFunctionTest(
+      outputSize, outputFn, outputBackwardFn, TestParams{.outputWeight = TranslationWeight});
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedLinkTransformsBackward) {
+  int outputSize = 0;
+  _scene->ForEachActor([&](Actor* actor) {
+    if (actor->GetType() == ActorType::Articulated) {
+      outputSize += RigidSize::kAll * isize(actor->GetNestedLinkActors(ExpectOK{}));
+    }
+  });
+
+  auto outputFn = [&](Span<real> out) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (actor->GetType() == ActorType::Articulated) {
+        DynamicArray<TransformRT> transforms(actor->GetNestedLinkActors(ExpectOK{}).size());
+        actor->GetArticulatedLinkTransforms(transforms, ExpectOK{});
+        for (auto const& transform : transforms) {
+          TransformToRawPose(
+              transform, ColumnVectorView<real, RigidSize::kAll>(&out[offset], RigidSize::kAll));
+          offset += RigidSize::kAll;
+        }
+      }
+    });
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (actor->GetType() == ActorType::Articulated) {
+        int const size = RigidSize::kAll * isize(actor->GetNestedLinkActors(ExpectOK{}));
+        GetArticulatedLinkTransformsBackward(actor, gradOutput.subspan(offset, size), ExpectOK{});
+        offset += size;
+      }
+    });
+  };
+
+  RunOutputFunctionTest(
+      outputSize, outputFn, outputBackwardFn, TestParams{.outputWeight = TranslationWeight});
+}
+
+// The duals of GetArticulatedLinkTransforms, SetRootTransform and ResetArticulatedTargetPose refuse
+// unsupported actors, wrong sizes and non-finite gradients.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    DualsRejectInvalidArguments) {
+  Actor* rigid = nullptr;
+  Actor* link = nullptr;
+  Actor* controlled = nullptr;
+  Actor* uncontrolled = nullptr;
+  _scene->ForEachActor([&](Actor* actor) {
+    if (IsStandaloneDynamicRigid(actor)) {
+      rigid = actor;
+    } else if (actor->IsNestedLinkActor()) {
+      link = actor;
+    } else if (IsArticulated(actor)) {
+      (actor->HasArticulatedPoseController(ExpectOK{}) ? controlled : uncontrolled) = actor;
+    }
+  });
+  ASSERT_TRUE(rigid && link && controlled && uncontrolled);
+
+  PreparedStep const step(_scene);
+
+  DynamicArray<real> linkGrad(
+      RigidSize::kAll * isize(controlled->GetNestedLinkActors(ExpectOK{})), 0_r);
+  GetArticulatedLinkTransformsBackward(rigid, MakeConstSpan(linkGrad), ExpectNotOK{});
+  GetArticulatedLinkTransformsBackward(
+      controlled, MakeConstSpan(linkGrad).subspan(1), ExpectNotOK{});
+  linkGrad[0] = std::numeric_limits<real>::quiet_NaN();
+  GetArticulatedLinkTransformsBackward(controlled, MakeConstSpan(linkGrad), ExpectNotOK{});
+  BackPropagate(_scene, ExpectOK{});
+
+  NdArray<real, RigidSize::kAll> transformGrad = {};
+  SetRootTransformBackward(rigid, transformGrad, ExpectOK{});
+  SetRootTransformBackward(link, transformGrad, ExpectNotOK{});
+  SetRootTransformBackward(controlled, transformGrad, ExpectNotOK{});
+  DynamicArray<real> poseGrad(uncontrolled->GetNumDofs(), 0_r);
+  ResetArticulatedTargetPoseBackward(uncontrolled, poseGrad, ExpectNotOK{});
 }
 
 TEST_IF_F(
