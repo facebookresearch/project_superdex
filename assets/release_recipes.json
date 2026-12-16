@@ -1250,75 +1250,8 @@
         ]
       }
     },
-    "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab": {
-      "train": {
-        "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab",
-        "learn": "tasks/object_reorientation/object_reorientation.ppo.superdex_learn",
-        "hosts": 12,
-        "ranks_per_host": 1,
-        "num_envs_per_rank": 512,
-        "threads": 56,
-        "torch_threads": 16,
-        "device": "cuda",
-        "iterations": 16000,
-        "stop": "global_budget",
-        "set": [
-          "timeout_bootstrap=current_state",
-          "eval_every=500",
-          "eval_episodes=64",
-          "initial_eval=true"
-        ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab --learn assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 16000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
-        "measured_on": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab"
-      },
-      "pace": {
-        "s_per_iteration": 2.02,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 9.0
-      },
-      "read": {
-        "checkpoint": "model_15999",
-        "labs": [
-          "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab"
-        ],
-        "eval": {
-          "variant": null,
-          "episodes": 200,
-          "first": 0,
-          "seed": 0,
-          "threads": 4,
-          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
-        },
-        "bar": {
-          "text": ">= 1 goal in at least 20% of episodes",
-          "all_of": [
-            {
-              "row_metric": "reorient/successes",
-              "reduce": "share_of_episodes",
-              "op": ">=",
-              "value": 0.2,
-              "episode_test": ">= 1"
-            }
-          ],
-          "extra_checks": [],
-          "machine_checkable": true
-        },
-        "measured_on": [
-          "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab"
-        ]
-      },
-      "early_checks": [
-        {
-          "at_iteration": 400,
-          "action": "report",
-          "pass_if": "Curriculum/tolerance_scale reads 2.5 at the start, 2.25 from about iteration 165 and 2.025 from about iteration 331"
-        }
-      ]
-    },
     "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab": {
-      "train_from": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "train_from": "tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "read": {
         "checkpoint": "model_15999",
         "labs": [
@@ -1345,14 +1278,11 @@
           ],
           "extra_checks": [],
           "machine_checkable": true
-        },
-        "measured_on": [
-          "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips.superdex_lab"
-        ]
+        }
       }
     },
     "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips_industrial.superdex_lab": {
-      "train_from": "tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "train_from": "tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab",
       "read": {
         "checkpoint": "model_15999",
         "labs": [
@@ -1379,10 +1309,7 @@
           ],
           "extra_checks": [],
           "machine_checkable": true
-        },
-        "measured_on": [
-          "tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips.superdex_lab"
-        ]
+        }
       }
     },
     "tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab": {
@@ -2594,6 +2521,76 @@
           "recommended": true,
           "stop_if": "mean over any 100 consecutive iterations, in windows starting at iteration 2001 or later, of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
           "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        }
+      ]
+    },
+    "tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab": {
+      "train": {
+        "lab": "tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab",
+        "learn": "tasks/object_reorientation/object_reorientation.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 16000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab --learn assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 16000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 1.91,
+        "basis": "measured: the three v1.2.0-rc5 seeds of this recipe (seeds 14, 15, 16), GPU learner, mean iteration time over all 16000 iterations (1.953 / 1.913 / 1.856 s)",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 8.5
+      },
+      "read": {
+        "checkpoint": "model_15999",
+        "labs": [
+          "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": ">= 1 goal in at least 20% of episodes",
+          "all_of": [
+            {
+              "row_metric": "reorient/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.2,
+              "episode_test": ">= 1"
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "at_iteration": 3000,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "a seed counts as learning when the episode-weighted mean of reorient/successes over iterations 2500-2999 is >= 0.10; if fewer than 2 of the 3 seeds are learning, stop all three"
+        },
+        {
+          "before_iteration": 500,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "Curriculum/tolerance_scale shrinks before iteration 500 (this lab's slow schedule first shrinks at about iteration 661; an earlier shrink means the run is on another lab)"
         }
       ]
     }
