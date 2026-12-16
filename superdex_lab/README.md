@@ -26,10 +26,14 @@ replays: `superdex_record_episodes` records its episodes, and superdex_web's `su
 and `superdex_replay_render` turn them into embeds and videos.
 
 ```bash
-cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_BUILD_TESTS=ON
+cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_BUILD_TESTS=ON \
+  -DMOCHI_BUILD_DEBUGGER=OFF -DMOCHI_USE_PYBIND=OFF
 cmake --build build
 ctest --test-dir build -R superdex_lab
 ```
+
+This headless build skips the Physics Debugger and Python bindings. For Studio or the debugger,
+see the [GUI build prerequisites](../README.md#install-pre-requisites).
 
 The benchmark assets are not included with `pip install superdex-lab`. Clone the
 [Project SuperDex repository](https://github.com/facebookresearch/project_superdex)
