@@ -7409,7 +7409,7 @@
 /// @brief Actor rotation quaternion [x, y, z, w] relative to the prefab's local frame (i.e., the prefab-from-local rotation). Composes with @ref mochi::prefab::PrefabParams::rotation "PrefabParams::rotation" to produce the final world-from-local rotation.
 ///
 /// @note Must be finite and non-zero when used in @ref mochi::prefab::ActorLists::soft "ActorLists::soft".
-/// @note Ignored when used in @ref mochi::prefab::SoftSkinnedActorPrefab::softParams "SoftSkinnedActorPrefab::softParams".
+/// @note Must be identity when used in @ref mochi::prefab::SoftSkinnedActorPrefab::softParams "SoftSkinnedActorPrefab::softParams".
 ///
 
 /// @var mochi::prefab::SoftActorPrefab::translation
@@ -7417,7 +7417,7 @@
 /// @brief Actor translation [x, y, z] relative to the prefab's local frame (i.e., the prefab-from-local translation). Composes with @ref mochi::prefab::PrefabParams::scale "PrefabParams::scale", @ref mochi::prefab::PrefabParams::rotation "PrefabParams::rotation", and @ref mochi::prefab::PrefabParams::translation "PrefabParams::translation" to produce the final world-from-local translation.
 ///
 /// @note Must be finite when used in @ref mochi::prefab::ActorLists::soft "ActorLists::soft".
-/// @note Ignored when used in @ref mochi::prefab::SoftSkinnedActorPrefab::softParams "SoftSkinnedActorPrefab::softParams".
+/// @note Must be zero when used in @ref mochi::prefab::SoftSkinnedActorPrefab::softParams "SoftSkinnedActorPrefab::softParams".
 ///
 
 /// @var mochi::prefab::SoftActorPrefab::renderModelFile
@@ -7919,7 +7919,7 @@
 /// @brief Parameters for each nested soft actor.
 ///
 /// @note Must contain at least one entry.
-/// @note The @ref mochi::prefab::SoftActorPrefab::rotation "SoftActorPrefab::rotation" and @ref mochi::prefab::SoftActorPrefab::translation "SoftActorPrefab::translation" fields for each nested soft actor are ignored: its shape is defined in the skeleton's reference frame.
+/// @note Each nested soft actor's shape and render model are placed in the skeleton's reference frame by its @ref mochi::prefab::SoftActorPrefab::shapeRotation "SoftActorPrefab::shapeRotation", @ref mochi::prefab::SoftActorPrefab::shapeTranslation "SoftActorPrefab::shapeTranslation" and @ref mochi::prefab::SoftActorPrefab::scale "SoftActorPrefab::scale", and its render model fields, whatever its @ref mochi::prefab::NestedSoftActorPrefab::link "NestedSoftActorPrefab::link": the link only chooses what it moves with. The skeleton's @ref mochi::prefab::ArticulatedActorPrefab::scale "ArticulatedActorPrefab::scale" scales them too. Its @ref mochi::prefab::SoftActorPrefab::rotation "SoftActorPrefab::rotation" and @ref mochi::prefab::SoftActorPrefab::translation "SoftActorPrefab::translation" must be identity.
 /// @note Each nested soft actor's @ref mochi::prefab::SoftActorPrefab::scale "SoftActorPrefab::scale" must be uniform (three equal, strictly positive, finite values). Non-uniform soft shape scale is not supported for soft-skinned prefabs.
 /// @note If a nested soft actor's @ref mochi::prefab::SoftActorPrefab::flowFile "SoftActorPrefab::flowFile" is set, that entry's @ref mochi::prefab::SoftActorPrefab::scale "SoftActorPrefab::scale" must be (1, 1, 1).
 /// @note Each entry's inherited name field is a nested soft local name. Explicit non-empty names must be unique across skeleton link local names and other nested soft local names, and must not contain forward slash, backslash, or embedded NUL characters.

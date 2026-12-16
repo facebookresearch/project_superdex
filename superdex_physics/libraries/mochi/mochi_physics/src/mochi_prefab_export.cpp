@@ -1104,6 +1104,9 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     softPrefab.stressMode = mode(softPrefab.hasStress, posed.stress);
     softPrefab.inertiaMode = mode(softPrefab.hasInertia, posed.inertia);
     softPrefab.gravityMode = mode(softPrefab.hasGravity, posed.gravity);
+    // The shape is exported baked in the skeleton's frame
+    softPrefab.rotation = Quaternion::Identity();
+    softPrefab.translation = {};
     if (auto const* link = ecs::TryGet<CNestedSoftLink const>(registry, softEntity)) {
       softPrefab.link = artInfo.linkNames[link->linkIndex];
     }

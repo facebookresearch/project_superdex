@@ -1177,7 +1177,7 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
             :attr:`~superdex.physics.prefab.ActorLists.soft`.
 
         Note:
-            Ignored when used in
+            Must be identity when used in
             :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params`.
         """
     @rotation.setter
@@ -1196,7 +1196,7 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
             :attr:`~superdex.physics.prefab.ActorLists.soft`.
 
         Note:
-            Ignored when used in
+            Must be zero when used in
             :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params`.
         """
     @translation.setter
@@ -2212,10 +2212,18 @@ class SoftSkinnedActorPrefab:
             Must contain at least one entry.
 
         Note:
-            The :attr:`~superdex.physics.prefab.SoftActorPrefab.rotation` and
-            :attr:`~superdex.physics.prefab.SoftActorPrefab.translation` fields for each
-            nested soft actor are ignored: its shape is defined in the skeleton's
-            reference frame.
+            Each nested soft actor's shape and render model are placed in the skeleton's
+            reference frame by its
+            :attr:`~superdex.physics.prefab.SoftActorPrefab.shape_rotation`,
+            :attr:`~superdex.physics.prefab.SoftActorPrefab.shape_translation` and
+            :attr:`~superdex.physics.prefab.SoftActorPrefab.scale`, and its render model
+            fields, whatever its
+            :attr:`~superdex.physics.prefab.NestedSoftActorPrefab.link`: the link only
+            chooses what it moves with. The skeleton's
+            :attr:`~superdex.physics.prefab.ArticulatedActorPrefab.scale` scales them
+            too. Its :attr:`~superdex.physics.prefab.SoftActorPrefab.rotation` and
+            :attr:`~superdex.physics.prefab.SoftActorPrefab.translation` must be
+            identity.
 
         Note:
             Each nested soft actor's

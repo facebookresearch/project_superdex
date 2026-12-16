@@ -7479,6 +7479,30 @@ TEST(Prefab, SoftSkinnedActor_Displacements) {
       *scene->GetActor(links[0]), link, skeletonScale * nestedScale, "root/models/root.glb");
 }
 
+// A nested soft actor's own rotation and translation must be identity, as near as the Scene API
+// requires: its shape placement places it.
+TEST(Prefab, SoftSkinnedActor_NestedSoftActorRotationAndTranslationMustBeIdentity) {
+  auto* context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  prefab::ScenePrefab scenePrefab;
+  scenePrefab.actors.softSkinned.push_back(MakeSoftSkinnedActor(context));
+  auto& soft = scenePrefab.actors.softSkinned[0].softParams[0];
+  auto const addToScene = [&](Error& error) {
+    auto* scene = context->CreateScene("test");
+    prefab::AddToScene(scenePrefab, scene, error);
+    context->DestroyScene(scene);
+  };
+
+  addToScene(test::ExpectOK{});
+  soft.rotation = Quaternion::RotationX(0.5_r);
+  addToScene(test::ExpectNotOK{});
+  soft.rotation = {};
+  soft.translation = {0_r, 0.5_r * kDefaultNearEqualEpsilon<real>, 0_r};
+  addToScene(test::ExpectOK{});
+  soft.translation = {0_r, 0.1_r, 0_r};
+  addToScene(test::ExpectNotOK{});
+}
+
 TEST(Prefab, InitialState_EmptyIsIgnored) {
   auto* context = mochi::CreateContext(0);
   MOCHI_DEFER(mochi::DestroyContext(context));
@@ -7569,6 +7593,22 @@ TEST(Prefab, InitialState_TransformLikeGeometry) {
   auto& art = childPrefab.actors.articulated.push_back();
   art = MakeMixedJointChain(pose);
   art.scale = articulatedScale;
+  // A soft-skinned actor whose nested soft actor is baked like the soft actor, its skeleton's scale
+  // included. A nested soft actor needs constrained nodes and a uniform scale.
+  cubeModel.constrainedNodes = DynamicArray<int>{0};
+  auto const nestedShapePath = tempDir.Path() / "nested_cube.mochi.json";
+  model::SaveToFile(cubeModel, nestedShapePath.string(), FileFormat::JSON, test::ExpectOK{});
+  auto& skinned = childPrefab.actors.softSkinned.push_back();
+  skinned.skeletonParams = MakeMixedJointChain(pose);
+  skinned.skeletonParams.name = "SkinnedChain";
+  skinned.skeletonParams.scale = articulatedScale;
+  auto& nestedSoftPrefab = skinned.softParams.push_back();
+  nestedSoftPrefab.name = "NestedSoft";
+  nestedSoftPrefab.shapeFile = nestedShapePath.string();
+  nestedSoftPrefab.link = "link0";
+  nestedSoftPrefab.shapeRotation = soft.shapeRotation;
+  nestedSoftPrefab.scale = Real3{2_r, 2_r, 2_r};
+  nestedSoftPrefab.nodeDisplacements = Scaled(mesh.coordinates, alpha);
 
   auto const childPath = tempDir.Path() / "child.mochi_scene";
   prefab::SaveToJsonFile(childPrefab, childPath.string(), test::ExpectOK{});
@@ -7602,8 +7642,25 @@ TEST(Prefab, InitialState_TransformLikeGeometry) {
     expectedPose[i] *= articulatedScale * effectiveScale;
   }
   auto const articulated = result.Filter(ActorType::Articulated);
-  ASSERT_EQ(1, isize(articulated));
+  ASSERT_EQ(2, isize(articulated));
   EXPECT_TRUE(test::NearEqualSpan(expectedPose, GetArticulatedPose(articulated[0]), 1e-5_r));
+
+  // Nested soft: baked at its scale times its skeleton's and the prefabs', displacements alike.
+  ActorHandle const nestedSoft = articulated[1]->GetNestedSoftActors(test::ExpectOK{})[0];
+  real const bakeScale = 2_r * articulatedScale * effectiveScale;
+  TransformRT const shapeFromModel{nestedSoftPrefab.shapeRotation};
+  DynamicArray<Real3> expectedRest;
+  for (Real3 const& x : coordinates) {
+    expectedRest.push_back(shapeFromModel.TransformPoint(x * bakeScale));
+  }
+  EXPECT_TRUE(
+      test::NearEqualSpan(
+          Flatten(MakeConstSpan(expectedRest)), GetRestPositions(scene, nestedSoft), 1e-5_r));
+  EXPECT_TRUE(
+      test::NearEqualSpan(
+          Scaled(GetRestPositions(scene, nestedSoft), alpha),
+          GetElasticDisplacements(scene, nestedSoft),
+          1e-5_r));
 }
 
 TEST(Prefab, Displacements_NegativeScaleMirrorsGeometry) {

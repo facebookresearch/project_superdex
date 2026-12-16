@@ -204,7 +204,7 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   // to produce the final world-from-local rotation.
   //
   // @note Must be finite and non-zero when used in @ref ActorLists::soft.
-  // @note Ignored when used in @ref SoftSkinnedActorPrefab::softParams.
+  // @note Must be identity when used in @ref SoftSkinnedActorPrefab::softParams.
   Quaternion rotation;
 
   // @brief Actor translation [x, y, z] relative to the prefab's local frame
@@ -213,7 +213,7 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   // world-from-local translation.
   //
   // @note Must be finite when used in @ref ActorLists::soft.
-  // @note Ignored when used in @ref SoftSkinnedActorPrefab::softParams.
+  // @note Must be zero when used in @ref SoftSkinnedActorPrefab::softParams.
   Real3 translation [units("m")];
 
   // @brief Optional path to a render model file (e.g. .glb) for visualization.
@@ -669,8 +669,12 @@ struct prefab::SoftSkinnedActorPrefab [equality(default)] {
   // @brief Parameters for each nested soft actor.
   //
   // @note Must contain at least one entry.
-  // @note The @ref SoftActorPrefab::rotation and @ref SoftActorPrefab::translation fields for each
-  // nested soft actor are ignored: its shape is defined in the skeleton's reference frame.
+  // @note Each nested soft actor's shape and render model are placed in the skeleton's reference
+  // frame by its @ref SoftActorPrefab::shapeRotation, @ref SoftActorPrefab::shapeTranslation and
+  // @ref SoftActorPrefab::scale, and its render model fields, whatever its
+  // @ref NestedSoftActorPrefab::link: the link only chooses what it moves with. The skeleton's
+  // @ref ArticulatedActorPrefab::scale scales them too. Its @ref SoftActorPrefab::rotation and
+  // @ref SoftActorPrefab::translation must be identity.
   // @note Each nested soft actor's @ref SoftActorPrefab::scale must be uniform (three equal,
   // strictly positive, finite values). Non-uniform soft shape scale is not supported for
   // soft-skinned prefabs.

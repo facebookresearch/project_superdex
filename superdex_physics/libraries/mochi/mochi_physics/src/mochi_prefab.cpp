@@ -541,9 +541,11 @@ static void LoadActorShapes(
       scaleModifier,
       skipLoaded,
       error);
+  // The skeleton's scale applies to its nested soft actors too
+  real const softScale = actor.skeletonParams.scale * scaleModifier;
   for (auto& soft : actor.softParams) {
     LoadActorShapes(
-        soft, context, shapeCache, rootPath, prefabFilePath, scaleModifier, skipLoaded, error);
+        soft, context, shapeCache, rootPath, prefabFilePath, softScale, skipLoaded, error);
   }
 }
 
@@ -1380,6 +1382,20 @@ prefab::ModelPlacement prefab::GetRenderModelPlacement(
       TransformRT{link.renderModelRotation, link.renderModelTranslation * actorScale}};
 }
 
+static ExperimentalSoftActorParams GetExperimentalSoftParams(
+    SoftActorPrefab const& soft,
+    RomParams const* romParams) {
+  ExperimentalSoftActorParams experimentalParams;
+  experimentalParams.colliderType = soft.colliderType;
+  experimentalParams.sdf = soft.sdf;
+  experimentalParams.flow = soft.flow;
+  if (romParams != nullptr) {
+    experimentalParams.rom = *romParams;
+  }
+  experimentalParams.useRecentering = soft.useRecentering;
+  return experimentalParams;
+}
+
 void prefab::ScaleArticulatedActorParams(ArticulatedActorParams& params, real scale, Error& error) {
   MOCHI_ERROR_RETURN(error);
   MOCHI_VALIDATE_POSITIVE_SCALE(scale, "ScaleArticulatedActorParams scale", error);
@@ -1706,6 +1722,32 @@ static void AddToSceneImpl(
           }
         }
       };
+  // Register the nested soft actors of a soft-skinned actor, created from @p actor, with their
+  // metric scale.
+  auto addNestedSoftActors = [&](Actor const* newActor,
+                                 DynamicString const& actorName,
+                                 SoftSkinnedActorPrefab const& actor,
+                                 real metricScale) {
+    auto const& softPrefabs = actor.softParams;
+    auto softActors = newActor->GetNestedSoftActors(error);
+    MOCHI_ERROR_RETURN(error);
+    MOCHI_ASSERT(
+        isize(softPrefabs) == isize(softActors), "Expected one nested soft actor per soft prefab.");
+    for (int i = 0; i < isize(softActors); ++i) {
+      recordActorPrefabMetricScale(softActors[i], metricScale);
+      Actor* softActor = scene->GetActor(softActors[i]);
+      MOCHI_ASSERT(softActor != nullptr, "GetNestedSoftActors should provide valid handles.");
+      ApplySoftDisplacements(softActor, softPrefabs[i], metricScale, error);
+      MOCHI_ERROR_RETURN(error);
+
+      // Also keep track of named nested soft actors so constraints can reference them.
+      if (!actorName.empty()) {
+        DynamicString const softName = GetNestedActorLocalName(softActor->GetName());
+        MOCHI_ASSERT(!softName.empty(), "Nested soft local name must be non-empty.");
+        RegisterActorName(outActorNames, CombineNames(actorName, softName), softActors[i]);
+      }
+    }
+  };
   for (auto const& actor : prefab.actors.articulated) {
     auto actorParams = getArticulatedActorParams(actor);
     MOCHI_ERROR_RETURN(error);
@@ -1773,16 +1815,8 @@ static void AddToSceneImpl(
     actorParams.name = CombineNames(params.name, actor.name);
     actorParams.worldFromLocal = worldFromActor.GetTransformRT();
 
-    ExperimentalSoftActorParams experimentalParams;
-    experimentalParams.colliderType = actor.colliderType;
-    experimentalParams.sdf = actor.sdf;
-    experimentalParams.flow = actor.flow;
-    if (romParams != nullptr) {
-      experimentalParams.rom = *romParams;
-    }
-    experimentalParams.useRecentering = actor.useRecentering;
-
-    Actor* newActor = CreateSoftActor(scene, actorParams, experimentalParams, error);
+    Actor* newActor =
+        CreateSoftActor(scene, actorParams, GetExperimentalSoftParams(actor, romParams), error);
     MOCHI_ERROR_RETURN(error);
     onActorCreated(newActor, actorParams.name);
     ApplySoftDisplacements(newActor, actor, params.scale, error);
@@ -1864,6 +1898,11 @@ static void AddToSceneImpl(
           error,
           "SoftSkinnedActorPrefab::softParams[].scale must be uniform.");
       MOCHI_ERROR_IF(
+          !NearEqual(TransformRT{soft.rotation, soft.translation}, TransformRT::Identity()),
+          error,
+          "SoftSkinnedActorPrefab::softParams[].rotation and translation must be identity: "
+          "shapeRotation and shapeTranslation place the shape.");
+      MOCHI_ERROR_IF(
           !soft.flowFile.empty() && !NearEqual(soft.scale, Real3{1_r, 1_r, 1_r}),
           error,
           "SoftSkinnedActorPrefab::softParams[].scale must be (1, 1, 1) when SoftSkinnedActorPrefab::softParams[].flowFile is set.");
@@ -1892,15 +1931,7 @@ static void AddToSceneImpl(
       soft.stressMode = softPrefab.stressMode;
       soft.inertiaMode = softPrefab.inertiaMode;
       soft.gravityMode = softPrefab.gravityMode;
-
-      // Copy experimental fields from prefab
-      experimentalParams.softParams[i].colliderType = actor.softParams[i].colliderType;
-      experimentalParams.softParams[i].sdf = actor.softParams[i].sdf;
-      experimentalParams.softParams[i].flow = actor.softParams[i].flow;
-      if (romParams != nullptr) {
-        experimentalParams.softParams[i].rom = *romParams;
-      }
-      experimentalParams.softParams[i].useRecentering = actor.softParams[i].useRecentering;
+      experimentalParams.softParams[i] = GetExperimentalSoftParams(softPrefab, romParams);
     }
     MOCHI_ERROR_RETURN(error);
 
@@ -1913,27 +1944,8 @@ static void AddToSceneImpl(
     MOCHI_ERROR_RETURN(error);
     recordActorPrefabMetricScale(newActor->GetHandle(), skeletonEffectiveScale);
     addNestedLinksActorsToMap(newActor, actorName, skeletonEffectiveScale);
+    addNestedSoftActors(newActor, actorName, actor, skeletonEffectiveScale);
     MOCHI_ERROR_RETURN(error);
-
-    auto softActors = newActor->GetNestedSoftActors(error);
-    MOCHI_ERROR_RETURN(error);
-    MOCHI_ASSERT(
-        numSoft == isize(softActors),
-        "Expected one nested soft actor per SoftSkinnedActorParams::softParams entry.");
-    for (int i = 0; i < numSoft; ++i) {
-      recordActorPrefabMetricScale(softActors[i], params.scale);
-      Actor* softActor = scene->GetActor(softActors[i]);
-      MOCHI_ASSERT(softActor != nullptr, "GetNestedSoftActors should provide valid handles.");
-      ApplySoftDisplacements(softActor, actor.softParams[i], params.scale, error);
-      MOCHI_ERROR_RETURN(error);
-
-      // Also keep track of named nested soft actors so constraints can reference them.
-      if (!actorName.empty()) {
-        DynamicString const softName = GetNestedActorLocalName(softActor->GetName());
-        MOCHI_ASSERT(!softName.empty(), "Nested soft local name must be non-empty.");
-        RegisterActorName(outActorNames, CombineNames(actorName, softName), softActors[i]);
-      }
-    }
   }
 
   // Constraints:

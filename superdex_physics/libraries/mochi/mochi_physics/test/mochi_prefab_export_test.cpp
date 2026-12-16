@@ -1095,6 +1095,59 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportScene_SoftSkinnedActorEffec
       roundTripCubeActor->GetHandle(), roundTripSoftActor->GetHandle(), ExpectOK{}));
 }
 
+TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportScene_SoftSkinnedActorLinkedPadRoundTrips) {
+  auto* context = CreateContext(0);
+  MOCHI_DEFER(DestroyContext(context));
+  auto* scene = context->CreateScene("linked_pad_export");
+  MOCHI_DEFER(context->DestroyScene(scene));
+
+  // A pad on the tip of an arm whose root link is off the articulation root
+  SoftSkinnedActorParams params;
+  auto& skeleton = params.skeletonParams;
+  skeleton.name = "Arm";
+  skeleton.worldFromRoot = TransformRT{Quaternion::RotationX(0.3_r), Real3{0.1_r, 0.2_r, 0.3_r}};
+  skeleton.joints = {
+      {.type = ArticulatedJointType::Free,
+       .parentLinkFromJoint = TransformRT{Real3{0_r, 0.5_r, 0_r}}},
+      {.type = ArticulatedJointType::Revolute,
+       .parentLinkFromJoint = TransformRT{Quaternion::RotationZ(0.7_r), Real3{1_r, 0_r, 0_r}},
+       .axis = {0_r, 0_r, 1_r}}};
+  skeleton.links = {
+      {.name = "root",
+       .parentLink = -1,
+       .shape = CreateUnitCubeTetMeshShape(context),
+       .colliderType = ColliderType::None},
+      {.name = "tip",
+       .parentLink = 0,
+       .shape = CreateUnitCubeTetMeshShape(context),
+       .colliderType = ColliderType::None}};
+  auto& pad = params.softParams.push_back();
+  pad.name = "pad";
+  pad.shape = CreateUnitCubeTetSoftShape(context);
+  pad.link = "tip";
+  Actor const* actor = scene->CreateSoftSkinnedActor(params, ExpectOK{});
+
+  auto tempDir = CreateTempDirectory("mochi_export_linked_pad", ExpectOK{});
+  auto const prefabFile = ExportScene(scene, "linked_pad", tempDir.Path());
+  auto const reloaded =
+      prefab::LoadFromFile(prefabFile.string(), tempDir.Path().string(), context, ExpectOK{});
+  auto* newScene = context->CreateScene("linked_pad_roundtrip");
+  MOCHI_DEFER(context->DestroyScene(newScene));
+  auto const result = prefab::AddToScene(reloaded, newScene, {}, ExpectOK{});
+
+  ASSERT_EQ(1, isize(result.actors));
+  auto const nodes = [](Scene* s, Actor const* a) {
+    return Unflatten<Real3 const>(
+        s->GetActor(a->GetNestedSoftActors(ExpectOK{})[0])->GetMesh().coordinates);
+  };
+  auto const original = nodes(scene, actor);
+  auto const roundTrip = nodes(newScene, result.actors[0]);
+  ASSERT_EQ(isize(original), isize(roundTrip));
+  for (int i = 0; i < isize(original); ++i) {
+    EXPECT_NEAR_TOL(original[i], roundTrip[i], 1e-5_r);
+  }
+}
+
 TEST_IF(
     MOCHI_HDF5_AND_INTERNAL,
     PrefabExport,
