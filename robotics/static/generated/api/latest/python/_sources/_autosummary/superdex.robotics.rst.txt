@@ -172,6 +172,7 @@
       BotScene
       SpawnEntry
       BotTaskPrefab
+      CriteriaGroupStatus
       TerminationOutcome
       DREpisodeEntry
       DREpisode
@@ -194,6 +195,7 @@
       DynamicArrayBotSpatialTendonPrefab
       DynamicArrayControllerEntry
       DynamicArrayControllerHandle
+      DynamicArrayCriteriaGroupStatus
       DynamicArrayDREpisode
       DynamicArrayDREpisodeEntry
       DynamicArrayPrefabEntry
