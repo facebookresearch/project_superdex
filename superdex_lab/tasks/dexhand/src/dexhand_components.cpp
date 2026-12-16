@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -80,6 +81,10 @@ struct PairSpinParams {
   std::optional<double> dropRadius;
   std::optional<double> dropBelow;
   std::optional<double> minPlanarSeparation;
+  std::optional<double> directionBalanceMax;
+  std::optional<double> directionBalanceDecay;
+  std::optional<double> stackedPlanar;
+  std::optional<double> stackedVertical;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::dexhand::PairSpinParams)
   MOCHI_FIELD(objects)
@@ -87,6 +92,10 @@ struct PairSpinParams {
   MOCHI_FIELD(dropRadius)
   MOCHI_FIELD(dropBelow)
   MOCHI_FIELD(minPlanarSeparation)
+  MOCHI_FIELD(directionBalanceMax)
+  MOCHI_FIELD(directionBalanceDecay)
+  MOCHI_FIELD(stackedPlanar)
+  MOCHI_FIELD(stackedVertical)
   MOCHI_STRUCT_END()
 };
 
@@ -111,11 +120,31 @@ class PairSpin final : public Component {
       ctx.Fail("minPlanarSeparation must be at least 0");
       return nullptr;
     }
+    if (p.directionBalanceMax && !(*p.directionBalanceMax >= 1.0)) {
+      ctx.Fail("directionBalanceMax must be at least 1");
+      return nullptr;
+    }
+    if (p.directionBalanceDecay &&
+        (!p.directionBalanceMax || !(*p.directionBalanceDecay >= 0.0) ||
+         !(*p.directionBalanceDecay < 1.0))) {
+      ctx.Fail("directionBalanceDecay needs directionBalanceMax and must be in [0, 1)");
+      return nullptr;
+    }
+    if (p.stackedPlanar.has_value() != p.stackedVertical.has_value() ||
+        (p.stackedPlanar && (!(*p.stackedPlanar > 0.0) || !(*p.stackedVertical >= 0.0)))) {
+      ctx.Fail("needs both stackedPlanar (above 0) and stackedVertical (at least 0), or neither");
+      return nullptr;
+    }
     auto spin = std::make_unique<PairSpin>();
     spin->_maxRate = *p.maxRate;
     spin->_dropRadius = *p.dropRadius;
     spin->_dropBelow = *p.dropBelow;
     spin->_minPlanarSeparation = p.minPlanarSeparation.value_or(0.0);
+    spin->_balanceMax = p.directionBalanceMax.value_or(1.0);
+    spin->_balanceDecay = p.directionBalanceDecay.value_or(kDefaultBalanceDecay);
+    spin->_stacked = p.stackedPlanar.has_value();
+    spin->_stackedPlanar = p.stackedPlanar.value_or(0.0);
+    spin->_stackedVertical = p.stackedVertical.value_or(0.0);
     for (std::size_t i = 0; i < 2; ++i) {
       spin->_positions[i] =
           ctx.Feature(names::FeatureOf(p.objects[i], names::kTranslationFromBase));
@@ -131,12 +160,16 @@ class PairSpin final : public Component {
     spin->_restOut = ctx.Output("rest", 7, /*isPose*/ true);
     spin->_indicatorOut = ctx.Output("indicator", 7, /*isPose*/ true);
     spin->_guardedRateOut = ctx.Output("guarded_rate", 1);
+    spin->_balancedRateOut = ctx.Output("balanced_rate", 1);
+    spin->_stackedOut = ctx.Output("stacked", 1);
     return ctx.Failed() ? nullptr : std::move(spin);
   }
 
   void Reset(StepContext& ctx) override {
+    FoldEpisodeIntoBalance();
     uint64_t state = ctx.Random(_directionKey, 0);
     _direction = robotics::Uniform(state, 0.0, 1.0) < 0.5 ? 1.0 : -1.0;
+    _balanceWeight = BalanceWeight();
 
     Vec3 const gravity = Read(ctx.Feature(_gravity));
     double const g = Norm(gravity);
@@ -171,10 +204,59 @@ class PairSpin final : public Component {
     _turns += progress / (2.0 * std::numbers::pi);
     double const dt = ctx.Dt();
     double const rate = dt > 0.0 ? std::clamp(progress / dt, -_maxRate, _maxRate) : 0.0;
+    _episodeGuardedSum += Guarded(a, b, rate);
+    ++_episodeSteps;
     Write(ctx, a, b, rate);
   }
 
  private:
+  static constexpr double kDefaultBalanceDecay = 0.9;
+  // Added to both directions' means in the balance ratio (rad/s), so a direction near 0 cannot
+  // drive the ratio up alone.
+  static constexpr double kBalanceFloor = 0.1;
+
+  [[nodiscard]] static int DirectionIndex(double direction) {
+    return direction > 0.0 ? 0 : 1;
+  }
+
+  /* Folds the ending episode's mean guarded rate into its direction's moving average. */
+  void FoldEpisodeIntoBalance() {
+    if (_episodeSteps > 0) {
+      double const mean = _episodeGuardedSum / _episodeSteps;
+      int const i = DirectionIndex(_direction);
+      _directionMean[i] = _directionSeen[i]
+          ? _balanceDecay * _directionMean[i] + (1.0 - _balanceDecay) * mean
+          : mean;
+      _directionSeen[i] = true;
+    }
+    _episodeGuardedSum = 0.0;
+    _episodeSteps = 0;
+  }
+
+  /* The episode's balanced_rate factor: the other direction's mean guarded rate over this
+     direction's (each floored at 0, plus kBalanceFloor), clamped to [1, directionBalanceMax]; 1
+     until both directions have a mean. */
+  [[nodiscard]] double BalanceWeight() const {
+    int const self = DirectionIndex(_direction);
+    int const other = 1 - self;
+    if (!(_balanceMax > 1.0) || !_directionSeen[self] || !_directionSeen[other]) {
+      return 1.0;
+    }
+    double const ratio = (std::max(_directionMean[other], 0.0) + kBalanceFloor) /
+        (std::max(_directionMean[self], 0.0) + kBalanceFloor);
+    return std::clamp(ratio, 1.0, _balanceMax);
+  }
+
+  /* The balls' separation (m) in the palm plane. */
+  [[nodiscard]] double PlanarSeparation(Vec3 const& a, Vec3 const& b) const {
+    Vec3 const apart = Sub(b, a);
+    return Norm(Sub(apart, Scaled(_up, Dot(apart, _up))));
+  }
+
+  [[nodiscard]] double Guarded(Vec3 const& a, Vec3 const& b, double rate) const {
+    return PlanarSeparation(a, b) >= _minPlanarSeparation ? rate : 0.0;
+  }
+
   [[nodiscard]] std::array<Vec3, 2> Positions(StepContext& ctx) const {
     return {Read(ctx.Feature(_positions[0])), Read(ctx.Feature(_positions[1]))};
   }
@@ -252,10 +334,13 @@ class PairSpin final : public Component {
   /* Writes every output but direction, rest and indicator. */
   void Write(StepContext& ctx, Vec3 const& a, Vec3 const& b, double rate) const {
     ctx.Output(_rateOut)[0] = static_cast<float>(rate);
+    double const guarded = Guarded(a, b, rate);
+    ctx.Output(_guardedRateOut)[0] = static_cast<float>(guarded);
+    ctx.Output(_balancedRateOut)[0] = static_cast<float>(guarded * _balanceWeight);
     Vec3 const apart = Sub(b, a);
-    double const separation = Norm(Sub(apart, Scaled(_up, Dot(apart, _up))));
-    ctx.Output(_guardedRateOut)[0] =
-        static_cast<float>(separation >= _minPlanarSeparation ? rate : 0.0);
+    bool const stacked = _stacked && PlanarSeparation(a, b) < _stackedPlanar &&
+        std::abs(Dot(apart, _up)) >= _stackedVertical;
+    ctx.Output(_stackedOut)[0] = stacked ? 1.0f : 0.0f;
     ctx.Output(_turnsOut)[0] = static_cast<float>(_turns);
     Vec3 const centroid = Scaled({a[0] + b[0], a[1] + b[1], a[2] + b[2]}, 0.5);
     ctx.Output(_centerOut)[0] = static_cast<float>(Norm(Sub(centroid, _rest)));
@@ -277,12 +362,19 @@ class PairSpin final : public Component {
   double _dropRadius = 0.0;
   double _dropBelow = 0.0;
   double _minPlanarSeparation = 0.0;
+  double _balanceMax = 1.0;
+  double _balanceDecay = kDefaultBalanceDecay;
+  bool _stacked = false;
+  double _stackedPlanar = 0.0;
+  double _stackedVertical = 0.0;
   std::array<int, 2> _positions{-1, -1};
   int _gravity = -1;
   int _directionKey = -1;
   int _directionOut = -1;
   int _rateOut = -1;
   int _guardedRateOut = -1;
+  int _balancedRateOut = -1;
+  int _stackedOut = -1;
   int _turnsOut = -1;
   int _centerOut = -1;
   int _droppedOut = -1;
@@ -297,6 +389,13 @@ class PairSpin final : public Component {
   Vec3 _rest{};
   double _heading = 0.0;
   double _turns = 0.0;
+  double _episodeGuardedSum = 0.0;
+  int64_t _episodeSteps = 0;
+  double _balanceWeight = 1.0;
+  // Across this env's episodes: each direction's moving average of the episode mean guarded rate
+  // (+1 first).
+  std::array<double, 2> _directionMean{0.0, 0.0};
+  std::array<bool, 2> _directionSeen{false, false};
 };
 
 } // namespace
