@@ -912,40 +912,16 @@ TEST_IF(MOCHI_HDF5_NOT_DEBUG_AND_INTERNAL, PrefabExport, ExportScene_SoftSkinned
   EXPECT_EQ(exportedSoftSkinned.softParams.size(), 4)
       << "Allegro soft hand should have 4 soft fingertip actors";
 
-  // Validate soft attachment links
-  EXPECT_EQ(exportedSoftSkinned.softAttachLinks.size(), exportedSoftSkinned.softParams.size())
-      << "Each soft actor should have attachment link information";
-
-  char const* const expectedSoftAttachLinks[] = {
+  // Validate the links
+  char const* const expectedLinks[] = {
       "link_15.0_digit2_sensor_base",
       "link_11.0_digit2_sensor_base",
       "link_7.0_digit2_sensor_base",
       "link_3.0_digit2_sensor_base"};
-  ASSERT_EQ(isize(expectedSoftAttachLinks), isize(exportedSoftSkinned.softAttachLinks));
-  for (int i = 0; i < isize(expectedSoftAttachLinks); ++i) {
-    EXPECT_STREQ(expectedSoftAttachLinks[i], exportedSoftSkinned.softAttachLinks[i].c_str());
+  ASSERT_EQ(isize(expectedLinks), isize(exportedSoftSkinned.softParams));
+  for (int i = 0; i < isize(expectedLinks); ++i) {
+    EXPECT_STREQ(expectedLinks[i], exportedSoftSkinned.softParams[i].link.c_str());
   }
-
-  int attachedSoftActors = 0;
-  for (size_t i = 0; i < exportedSoftSkinned.softAttachLinks.size(); ++i) {
-    auto const& attachLink = exportedSoftSkinned.softAttachLinks[i];
-    if (!attachLink.empty()) {
-      attachedSoftActors++;
-
-      // The attachment should reference a valid link name in the skeleton
-      bool foundLinkName = false;
-      for (auto const& link : exportedSoftSkinned.skeletonParams.links) {
-        if (link.name == attachLink) {
-          foundLinkName = true;
-          break;
-        }
-      }
-      EXPECT_TRUE(foundLinkName) << "Soft actor " << i << " attachment link '" << attachLink
-                                 << "' should match a valid skeleton link name";
-    }
-  }
-
-  EXPECT_GT(attachedSoftActors, 0) << "At least some soft actors should have attachment links";
 
   // Validate each soft actor properties
   for (size_t i = 0; i < exportedSoftSkinned.softParams.size(); ++i) {
@@ -1003,8 +979,8 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportScene_SoftSkinnedActorWitho
 
   ASSERT_EQ(1, isize(exportedPrefab.actors.softSkinned));
   auto const& softSkinned = exportedPrefab.actors.softSkinned[0];
-  EXPECT_TRUE(softSkinned.softAttachLinks.empty());
   ASSERT_EQ(1, isize(softSkinned.softParams));
+  EXPECT_TRUE(softSkinned.softParams[0].link.empty());
   EXPECT_EQ(EnergyPoseMode::Posed, softSkinned.softParams[0].stressMode);
   EXPECT_TRUE(softSkinned.softParams[0].hasInertia);
   TestRoundTrip(scene, context, prefabFile, tempDir.Path());
@@ -3062,7 +3038,7 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip)
   auto& soft = skinned.softParams.push_back();
   soft.name = "soft";
   soft.shape = CreateUnitCubeTetSoftShape(context);
-  skinned.softAttachLinks.push_back("child");
+  soft.link = "child";
   scene->CreateSoftSkinnedActor(skinned, ExpectOK{});
 
   // l0 - s (static, implicit shape) - l1
@@ -3104,6 +3080,7 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip)
       {"Chain/l1", "Chain/l3"},
       {"Chain/l3", "Chain/l4"},
       {"Skel/root", "Skel/child"},
+      {"Skel/root", "Skel/soft"},
       {"Skel/child", "Skel/soft"},
       {"SphereChain/s", "SphereChain/l0"},
       {"SphereChain/s", "SphereChain/l1"}};

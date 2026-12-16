@@ -63,6 +63,7 @@
 #include <mochi_core/mochi_platform.h>
 #include <mochi_core/solvers/line_search.h>
 #include <mochi_core/solvers/linear_solver.h>
+#include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/cuda_utils.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
@@ -2090,25 +2091,21 @@ static void ValidateSoftSkinnedNestedActorNames(
   }
 }
 
-// Validate SoftSkinnedActorParams::softAttachLinks against the skeleton's link local names.
-static void ValidateSoftAttachLinks(SoftSkinnedActorParams const& params, Error& error) {
+// Validate NestedSoftActorParams::link against the skeleton's link local names.
+static void ValidateNestedSoftLinks(SoftSkinnedActorParams const& params, Error& error) {
   MOCHI_ERROR_RETURN(error);
-  if (params.softAttachLinks.empty()) {
-    return;
-  }
-  MOCHI_ERROR_IF(
-      isize(params.softAttachLinks) != isize(params.softParams),
-      error,
-      "SoftSkinnedActorParams::softAttachLinks must be empty or 1-to-1 with softParams.");
-  MOCHI_ERROR_RETURN(error);
-
   std::unordered_set<std::string_view> linkLocalNames;
   linkLocalNames.reserve(params.skeletonParams.links.size());
   for (auto const& link : params.skeletonParams.links) {
     linkLocalNames.insert(std::string_view(link.name));
   }
-  MOCHI_VALIDATE_LINK_NAME_REFS(
-      params.softAttachLinks, linkLocalNames, "SoftSkinnedActorParams::softAttachLinks", error);
+  DynamicArray<std::string_view> links;
+  for (auto const& soft : params.softParams) {
+    if (!soft.link.empty()) {
+      links.push_back(soft.link);
+    }
+  }
+  MOCHI_VALIDATE_LINK_NAME_REFS(links, linkLocalNames, "NestedSoftActorParams::link", error);
   MOCHI_ERROR_RETURN(error);
 }
 
@@ -2142,8 +2139,7 @@ static void ValidateAndAutoCorrect(SoftSkinnedActorParams& params, Error& error)
   MOCHI_ERROR_RETURN(error);
   ValidateSoftSkinnedNestedActorNames(params, error);
   MOCHI_ERROR_RETURN(error);
-  ValidateSoftAttachLinks(params, error);
-  MOCHI_ERROR_RETURN(error);
+  ValidateNestedSoftLinks(params, error);
   for (auto const& soft : params.softParams) {
     ValidateNestedSoftEnergyModes(soft, error);
   }
@@ -2651,28 +2647,21 @@ Actor* SceneImpl::CreateArticulatedActor(ArticulatedActorParams const& params, E
   return newActor;
 }
 
-static DynamicArray<int> FindSoftLinkParents(
+// The index of each nested soft actor's NestedSoftActorParams::link in @p links, or kSentinelIndex.
+static DynamicArray<int> FindNestedSoftLinks(
     Span<ArticulatedLinkParams const> links,
-    Span<DynamicString const> softAttachLinks,
-    Error& error) {
-  DynamicArray<int> outParents;
-  MOCHI_ERROR_RETURN(error, outParents);
-
-  // Build a hash map of link names
-  std::unordered_map<std::string, int> linkNameToIndex;
-  linkNameToIndex.reserve(links.size());
-  for (int i = 0; i < isize(links); ++i) {
-    linkNameToIndex[std::string(links[i].name)] = i;
+    Span<NestedSoftActorParams const> softParams) {
+  DynamicArray<int> outLinks(softParams.size(), kSentinelIndex);
+  for (int i = 0; i < isize(softParams); ++i) {
+    if (!softParams[i].link.empty()) {
+      auto const it = std::ranges::find_if(links, [&](ArticulatedLinkParams const& link) {
+        return link.name == softParams[i].link;
+      });
+      MOCHI_ASSERT(it != links.end(), "Validated by ValidateNestedSoftLinks.");
+      outLinks[i] = StaticCast<int>(it - links.begin());
+    }
   }
-
-  outParents.reserve(softAttachLinks.size());
-  for (auto const& softAttachLink : softAttachLinks) {
-    auto it = linkNameToIndex.find(std::string(softAttachLink));
-    MOCHI_ERROR_IF(it == linkNameToIndex.end(), error, "Invalid link id");
-    MOCHI_ERROR_RETURN(error, {});
-    outParents.emplace_back(it->second);
-  }
-  return outParents;
+  return outLinks;
 }
 
 // Whether the skinning data of @p shape moves it rigidly with @p skeleton: every bone with a
@@ -2710,6 +2699,26 @@ static void ResolveNestedSoftEnergyModes(NestedSoftActorParams& soft, bool moves
   resolve(soft.stressMode, movesRigidly ? EnergyPoseMode::Unposed : EnergyPoseMode::Posed);
   resolve(soft.inertiaMode, EnergyPoseMode::Posed);
   resolve(soft.gravityMode, EnergyPoseMode::Posed);
+}
+
+// The links that skin a constrained node of @p shape, sorted.
+static DynamicArray<int> FindConstrainedNodeLinks(TetrahedralMeshShape const& shape) {
+  DynamicArray<int> links;
+  auto const& skinning = shape.GetMeshSkinning();
+  auto const& constrainedNodes = shape.GetMeshConstrainedNodes();
+  if (!skinning || !constrainedNodes) {
+    return links;
+  }
+  int const k = skinning->weightsPerNode;
+  for (int const node : constrainedNodes->constrainedNodes) {
+    for (int i = node * k; i < (node + 1) * k; ++i) {
+      if (skinning->weights[i] != 0_r && !Contains(links, skinning->indices[i])) {
+        links.push_back(skinning->indices[i]);
+      }
+    }
+  }
+  std::ranges::sort(links);
+  return links;
 }
 
 // Return a TetrahedralMeshShape which is identical to the source shape, except that it has new
@@ -2751,9 +2760,9 @@ static void ValidateBlendedVertexConsistency(
   MOCHI_ERROR_RETURN(error);
 
   auto const& blending = blendedShape.GetMeshBlending();
-  MOCHI_ERROR_IF_NOT(blending, error, "Blended skin shape carries no blending data.");
-  MOCHI_ERROR_RETURN(error);
-
+  if (!blending) {
+    return;
+  }
   auto const& targetMesh = blendedShape.GetSurfaceMesh();
   auto const& targetSkinning = blendedShape.GetMeshSkinning();
   MOCHI_ERROR_IF_NOT(targetMesh, error, "Blended skin shape carries no mesh data.");
@@ -2764,11 +2773,9 @@ static void ValidateBlendedVertexConsistency(
   for (int softIndex = 0; softIndex < isize(softShapes); ++softIndex) {
     auto const& softName = softParams[softIndex].name;
     auto const blendingIt = blending->perSourceShapeData.find(softName);
-    MOCHI_ERROR_IF(
-        blendingIt == blending->perSourceShapeData.end(),
-        error,
-        "Blended skin shape carries no blending data for a nested soft actor.");
-    MOCHI_ERROR_RETURN(error);
+    if (blendingIt == blending->perSourceShapeData.end()) {
+      continue;
+    }
 
     auto const& sourceShape = *softShapes[softIndex];
     auto const sourceCoordinates = sourceShape.GetMesh()->GetNodeCoordinates();
@@ -2863,45 +2870,41 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
   // Get the soft-actor shapes
   DynamicArray<std::shared_ptr<TetrahedralMeshShape const>> softShapes;
   softShapes.reserve(numSoftActors);
-  for (auto const& softParams : params.softParams) {
+  for (int i = 0; i < numSoftActors; ++i) {
     auto softShapePtr = std::dynamic_pointer_cast<TetrahedralMeshShape const>(
-        _context->GetShapeSharedPtr(softParams.shape));
+        _context->GetShapeSharedPtr(params.softParams[i].shape));
     MOCHI_ERROR_IF_NOT(softShapePtr, error, "Invalid soft shape.");
+    MOCHI_ERROR_RETURN(error, {});
+    MOCHI_ERROR_IF(
+        !(hasExperimentalParams && experimentalParams.softParams[i].rom) &&
+            !softShapePtr->GetMeshConstrainedNodes(),
+        error,
+        "The shape of a nested soft actor without ROM must have constrained nodes.");
     MOCHI_ERROR_RETURN(error, {});
     softShapes.emplace_back(softShapePtr);
   }
 
-  // If soft actors are externally attached, identify parent links
-  auto softLinkParents = FindSoftLinkParents(skeletonParams.links, params.softAttachLinks, error);
-  MOCHI_ERROR_RETURN(error, {});
-
-  // If externally given, add attachment info to soft shapes.
-  if (!softLinkParents.empty()) {
-    MOCHI_ERROR_IF(isize(softLinkParents) != numSoftActors, error, "Invalid attachments params");
-    MOCHI_ERROR_RETURN(error, {});
-    for (int i = 0; i < numSoftActors; ++i) {
-      // Create SkinningData which will attach the soft shape to the parent link.
+  // Skin each soft shape with a link by it alone, and resolve the energy modes.
+  auto const softLinks = FindNestedSoftLinks(skeletonParams.links, params.softParams);
+  DynamicArray<NestedSoftActorParams> resolvedParams = params.softParams;
+  for (int i = 0; i < numSoftActors; ++i) {
+    if (softLinks[i] != kSentinelIndex) {
       SkinningData skinning;
       int const numNodes = softShapes[i]->GetMesh()->GetNumNodes();
       skinning.weightsPerNode = 1;
       skinning.weights.resize(numNodes, 1_r);
-      skinning.indices.resize(numNodes, softLinkParents[i]);
+      skinning.indices.resize(numNodes, softLinks[i]);
 
       // Create a new TetrahedralMeshShape which is identical to the original, except for the new
       // SkinningData.
       softShapes[i] = CreateDuplicateShapeWithSkinning(softShapes[i], std::move(skinning), error);
       MOCHI_ERROR_RETURN(error, {});
     }
-  }
-
-  // Resolve the energy modes. A soft shape attached to a link is skinned by it alone.
-  DynamicArray<NestedSoftActorParams> resolvedParams = params.softParams;
-  for (int i = 0; i < numSoftActors; ++i) {
     auto const& skinning = softShapes[i]->GetMeshSkinning();
     MOCHI_ERROR_IF_NOT(
         skinning,
         error,
-        "A nested soft actor's shape must contain skinning data unless it is attached to a link.");
+        "A nested soft actor's shape must contain skinning data unless it has a link.");
     MOCHI_ERROR_RETURN(error, {});
     model::ValidateSkinning(
         *skinning,
@@ -2993,20 +2996,25 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
   actorRollback.ReplaceWithOwner(skeletonActor->GetHandle());
 
   // Initialize the nested soft actor components. The entities are the same as the soft actors.
-  bool const useNestedSoftContact = !blendedShapePtr;
   for (int i = 0; i < numSoftActors; ++i) {
     auto entity = GetEntity(_registry, softActors[i], error);
-    skinned::InitSkinnedActor(_registry, entity, resolvedParams[i], useNestedSoftContact, error);
+    skinned::InitSkinnedActor(
+        _registry, entity, resolvedParams[i], resolvedParams[i].isColliding, error);
     MOCHI_ERROR_RETURN(error, {});
   }
 
   blended::InitBlendedActor(_registry, skeletonEntity, skeletonParams, blendedShapePtr, error);
   MOCHI_ERROR_RETURN(error, {});
 
-  // Store the soft attachment links, which define default contacts and are exported
-  for (int i = 0; i < isize(softLinkParents); ++i) {
-    _registry.emplace<CSoftAttachmentLink>(
-        GetEntity(_registry, softActors[i], ErrorAssert{}), softLinkParents[i]);
+  // Store the links, which define default contacts and are exported
+  for (int i = 0; i < numSoftActors; ++i) {
+    entt::entity const softEntity = GetEntity(_registry, softActors[i], ErrorAssert{});
+    if (softLinks[i] != kSentinelIndex) {
+      _registry.emplace<CNestedSoftLink>(softEntity, softLinks[i]);
+    } else {
+      _registry.emplace<CNestedSoftConstrainedNodeLinks>(
+          softEntity, FindConstrainedNodeLinks(*softShapes[i]));
+    }
   }
 
   // Disable the default contacts between adjacent actors, and between the skin and the links (see

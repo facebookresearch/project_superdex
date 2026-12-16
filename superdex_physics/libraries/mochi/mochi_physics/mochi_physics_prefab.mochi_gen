@@ -256,10 +256,21 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   Optional<DynamicArray<real>> nodeDisplacements [units("m")];
 };
 
-// @brief Nested soft actor prefab: a soft actor prefab with the modes of its energy terms.
+// @brief Nested soft actor prefab: a soft actor prefab with the link it moves rigidly with and the
+// modes of its energy terms.
 //
 // @see NestedSoftActorParams
 struct prefab::NestedSoftActorPrefab(prefab::SoftActorPrefab) [equality(default)] {
+  // @brief Optional local name of the skeleton link the nested soft actor moves rigidly with.
+  //
+  // @see NestedSoftActorParams::link
+  String link;
+
+  // @brief Whether the nested soft actor generates contact of its own.
+  //
+  // @see NestedSoftActorParams::isColliding
+  bool isColliding = true;
+
   // @brief How elasticity is evaluated (see @ref NestedSoftActorParams).
   EnergyPoseMode stressMode = EnergyPoseMode::Default;
 
@@ -659,8 +670,7 @@ struct prefab::SoftSkinnedActorPrefab [equality(default)] {
   //
   // @note Must contain at least one entry.
   // @note The @ref SoftActorPrefab::rotation and @ref SoftActorPrefab::translation fields for each
-  // nested soft actor are ignored. Nested soft actor transforms are determined by the skeleton's
-  // link attachments (see @ref softAttachLinks).
+  // nested soft actor are ignored: its shape is defined in the skeleton's reference frame.
   // @note Each nested soft actor's @ref SoftActorPrefab::scale must be uniform (three equal,
   // strictly positive, finite values). Non-uniform soft shape scale is not supported for
   // soft-skinned prefabs.
@@ -673,13 +683,6 @@ struct prefab::SoftSkinnedActorPrefab [equality(default)] {
   // all explicit nested soft names: an empty entry at index `i` uses `soft_i` if available;
   // otherwise it uses the first available `soft_N` found by scanning upward from `N = 0`.
   DynamicArray<prefab::NestedSoftActorPrefab> softParams;
-
-  // @brief Local link names to attach each nested soft actor to. Empty or one entry per @ref
-  // softParams element.
-  //
-  // @note If provided, each entry must be non-empty and must match a skeleton link local
-  // name.
-  DynamicArray<String> softAttachLinks;
 };
 
 // @brief Lists of actors grouped by type.

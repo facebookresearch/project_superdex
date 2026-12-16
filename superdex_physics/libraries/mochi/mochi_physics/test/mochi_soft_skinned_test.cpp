@@ -24,9 +24,11 @@
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_ecs.h>
+#include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_shape.h>
 #include <mochi_physics/src/mochi_soft.h>
 
+#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <memory>
@@ -130,32 +132,23 @@ TEST_F(CreateSoftSkinnedActorNameTest, RejectsInvalidNestedSoftParamsWithoutMuta
   expectRejected(MakeParams({"bone"}));
   expectRejected(MakeParams({"link_0"}, ""));
 
-  auto wrongAttachmentCount = MakeParams({"soft"});
-  wrongAttachmentCount.softAttachLinks.push_back("bone");
-  wrongAttachmentCount.softAttachLinks.push_back("bone");
-  expectRejected(wrongAttachmentCount);
+  auto slashLink = MakeParams({"soft"});
+  slashLink.softParams[0].link = "bone/child";
+  expectRejected(slashLink);
 
-  auto emptyAttachment = MakeParams({"soft"});
-  emptyAttachment.softAttachLinks.push_back("");
-  expectRejected(emptyAttachment);
+  auto backslashLink = MakeParams({"soft"});
+  backslashLink.softParams[0].link = "bone\\child";
+  expectRejected(backslashLink);
 
-  auto slashAttachment = MakeParams({"soft"});
-  slashAttachment.softAttachLinks.push_back("bone/child");
-  expectRejected(slashAttachment);
+  std::string const linkWithNull{"bone\0child", 10};
+  auto nullLink = MakeParams({"soft"});
+  nullLink.softParams[0].link =
+      DynamicString(std::string_view{linkWithNull.data(), linkWithNull.size()});
+  expectRejected(nullLink);
 
-  auto backslashAttachment = MakeParams({"soft"});
-  backslashAttachment.softAttachLinks.push_back("bone\\child");
-  expectRejected(backslashAttachment);
-
-  std::string const attachLinkWithNull{"bone\0child", 10};
-  auto nullAttachment = MakeParams({"soft"});
-  nullAttachment.softAttachLinks.push_back(
-      DynamicString(std::string_view{attachLinkWithNull.data(), attachLinkWithNull.size()}));
-  expectRejected(nullAttachment);
-
-  auto unknownAttachment = MakeParams({"soft"});
-  unknownAttachment.softAttachLinks.push_back("missing");
-  expectRejected(unknownAttachment);
+  auto unknownLink = MakeParams({"soft"});
+  unknownLink.softParams[0].link = "missing";
+  expectRejected(unknownLink);
 
   // Energy modes: no unposed gravity, and at least one term. A term that is off ignores its mode.
   auto modeWhenOff = MakeParams({"soft"});
@@ -169,6 +162,10 @@ TEST_F(CreateSoftSkinnedActorNameTest, RejectsInvalidNestedSoftParamsWithoutMuta
   unposedGravity.softParams[0].gravityMode = EnergyPoseMode::Unposed;
   expectRejected(unposedGravity);
 
+  auto unconstrained = MakeParams({"soft"});
+  unconstrained.softParams[0].shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  expectRejected(unconstrained);
+
   auto noTerm = MakeParams({"soft"});
   noTerm.softParams[0].hasGravity = false;
   noTerm.softParams[0].hasInertia = false;
@@ -181,8 +178,8 @@ TEST_F(CreateSoftSkinnedActorNameTest, RejectsInvalidNestedSoftParamsWithoutMuta
   expectRejected(MakeParams({"soft", "collider"}), softCollider);
 }
 
-// A nested soft actor whose shape has no skinning data and that is not attached to a link is
-// rejected before any actor is created.
+// A nested soft actor whose shape has no skinning data and that has no link is rejected before any
+// actor is created.
 TEST_F(CreateSoftSkinnedActorNameTest, RejectsSoftWithoutSkinningOrLink) {
   auto params = MakeParams({"soft"});
   auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
@@ -196,28 +193,29 @@ TEST_F(CreateSoftSkinnedActorNameTest, RejectsSoftWithoutSkinningOrLink) {
   Error error;
   EXPECT_EQ(nullptr, _scene->CreateSoftSkinnedActor(params, error));
   EXPECT_STREQ(
-      "A nested soft actor's shape must contain skinning data unless it is attached to a link.",
+      "A nested soft actor's shape must contain skinning data unless it has a link.",
       error.GetDescription());
   EXPECT_EQ(numActorsBefore, _scene->GetNumActors());
 }
 
-TEST_F(CreateSoftSkinnedActorNameTest, AcceptsAttachLinksMatchingAutocorrectedLinkNames) {
+TEST_F(CreateSoftSkinnedActorNameTest, AcceptsLinksMatchingAutocorrectedLinkNames) {
   auto params = MakeParams({"soft"}, "");
-  params.softAttachLinks.push_back("link_0");
+  params.softParams[0].link = "link_0";
 
   Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
 }
 
 // Stress defaults to unposed for a nested soft actor whose links are welded together by Hard
-// joints: attached to a link, or skinned across welded links. Skinned across a joint with DoFs, it
+// joints: with a link, or skinned across welded links. Skinned across a joint with DoFs, it
 // defaults to posed. Inertia and gravity default to posed.
 TEST_F(CreateSoftSkinnedActorNameTest, ResolvesDefaultEnergyModes) {
-  auto params = MakeParams({"attached", "welded", "jointed"});
+  auto params = MakeParams({"linked", "welded", "jointed"});
   AppendLinks(params, {"tip", "weld"});
   params.skeletonParams.joints[1].type = ArticulatedJointType::Revolute;
   params.skeletonParams.joints[1].axis = {0_r, 0_r, 1_r};
   params.skeletonParams.joints[2].type = ArticulatedJointType::Hard;
+  params.softParams[0].link = "tip";
   // Skinned half to bone @p bone and half to the next one
   auto const skinnedAcross = [&](int bone) {
     DynamicArray<int> indices;
@@ -227,20 +225,13 @@ TEST_F(CreateSoftSkinnedActorNameTest, ResolvesDefaultEnergyModes) {
     }
     return CreateConstrainedCube(2, std::move(indices), DynamicArray<real>(16, 0.5_r));
   };
-  params.softParams[0].shape = skinnedAcross(0);
   params.softParams[1].shape = skinnedAcross(1);
   params.softParams[2].shape = skinnedAcross(0);
   Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
-  // The first one, attached to a link
-  params.skeletonParams.name = "Skel2";
-  params.softAttachLinks = {"tip", "tip", "tip"};
-  Actor const* attached = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
-  ASSERT_NE(nullptr, attached);
 
   auto& reg = GetRegistry();
-  DynamicArray<ActorHandle> softs(actor->GetNestedSoftActors(test::ExpectOK{}));
-  softs[0] = attached->GetNestedSoftActors(test::ExpectOK{})[0];
+  auto const softs = actor->GetNestedSoftActors(test::ExpectOK{});
   for (int i = 0; i < 3; ++i) {
     SCOPED_TRACE(testing::Message() << "soft " << i);
     entt::entity const e = GetEntity(softs[i]);
@@ -252,12 +243,65 @@ TEST_F(CreateSoftSkinnedActorNameTest, ResolvesDefaultEnergyModes) {
   }
 }
 
+// A nested soft actor with a link does not contact it, the links its weld group meets, and their
+// neighbours. One without a link is treated the same for each link that skins its constrained
+// nodes: skinned to a link hard-welded to its parent, it does not contact that parent either.
+TEST_F(CreateSoftSkinnedActorNameTest, DisablesDefaultContactWithItsLinks) {
+  auto params = MakeParams({"linked", "skinned"});
+  AppendLinks(params, {"tip", "end", "far"});
+  params.skeletonParams.joints[3].type = ArticulatedJointType::Hard;
+  params.softParams[0].link = "tip";
+  DynamicArray<int> indices(8, 0);
+  indices[0] = 3;
+  params.softParams[1].shape =
+      CreateConstrainedCube(1, std::move(indices), DynamicArray<real>(8, 1_r));
+  Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+
+  // Links bone, tip, end and far, where far is welded to end
+  std::array<std::array<bool, 4>, 2> constexpr expected = {
+      {{false, false, false, true}, {true, false, false, false}}};
+  auto const* sceneImpl = assert_cast<SceneImpl const*>(_scene);
+  auto const links = actor->GetNestedLinkActors(test::ExpectOK{});
+  auto const softs = actor->GetNestedSoftActors(test::ExpectOK{});
+  for (int soft = 0; soft < 2; ++soft) {
+    for (int link = 0; link < 4; ++link) {
+      SCOPED_TRACE(testing::Message() << "soft " << soft << ", link " << link);
+      EXPECT_EQ(
+          expected[soft][link],
+          sceneImpl->IsActorContactEnabled(softs[soft], links[link], test::ExpectOK{}));
+    }
+  }
+}
+
+TEST_F(CreateSoftSkinnedActorNameTest, NestedSoftWorldBoundsFollowTheRoot) {
+  auto params = MakeParams({"soft"});
+  params.skeletonParams.worldFromRoot = TransformRT(Quaternion{}, Real3{0.5_r, 0_r, 1.25_r});
+  params.softParams[0].link = "bone";
+  Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  Actor const* soft = _scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+  auto const coordinates = test::CreateMinimalTetMeshUnitCube().first;
+  for (int step = 0; step < 2; ++step) {
+    Aabb const world = soft->GetAabbWorld(test::ExpectOK{});
+    for (Real3 const& node : coordinates) {
+      Real3 const p = actor->GetRootTransform().TransformPoint(node);
+      for (int axis = 0; axis < 3; ++axis) {
+        EXPECT_GE(p[axis], world.GetMin()[axis] - 0.01_r);
+        EXPECT_LE(p[axis], world.GetMax()[axis] + 0.01_r);
+      }
+    }
+    _scene->Step(0.01_r);
+  }
+}
+
 TEST_F(CreateSoftSkinnedActorNameTest, RejectsContactSkinOnNestedSoftActor) {
   auto params = MakeParams({"soft"}, "");
-  params.softParams[0].shape =
-      _mochiContext->CreateModelShape(test::CreateUnitCubeContactSkinModel(), test::ExpectOK{});
+  ModelData model = test::CreateUnitCubeContactSkinModel();
+  model.constrainedNodes = DynamicArray<int>{0};
+  params.softParams[0].shape = _mochiContext->CreateModelShape(model, test::ExpectOK{});
   params.softParams[0].useContactSkin = true;
-  params.softAttachLinks.push_back("link_0");
+  params.softParams[0].link = "link_0";
   Error error;
   EXPECT_EQ(nullptr, _scene->CreateSoftSkinnedActor(params, error));
   EXPECT_STREQ("useContactSkin is not supported for nested soft actors.", error.GetDescription());
@@ -270,7 +314,7 @@ TEST_F(CreateSoftSkinnedActorNameTest, PreservesContactSkinWhenCloningAttachedSo
   MeshData const expectedContactSkin = *model.contactSkinMesh;
 
   params.softParams[0].shape = _mochiContext->CreateModelShape(model, test::ExpectOK{});
-  params.softAttachLinks.push_back("link_0");
+  params.softParams[0].link = "link_0";
   Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
 

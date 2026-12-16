@@ -619,49 +619,60 @@ articulated::compound::CollectDefaultNoContactPairs(entt::registry const& reg, e
   auto const& shape = *ecs::Get<CArticulatedBodyShape const>(reg, e).shape;
   auto const& linkParents = *shape.GetBoneParents();
   auto const* joints = shape.GetJointsData();
-  DynamicArray<entt::entity> softActors; // Nested soft actors attached to links
-  if (auto const* composition = ecs::TryGet<CBlendedComposition const>(reg, e)) {
-    softActors.reserve(composition->soft.size());
-    std::ranges::copy_if(composition->soft, std::back_inserter(softActors), [&](entt::entity soft) {
-      return ecs::Has<CSoftAttachmentLink>(reg, soft);
-    });
-  }
+  auto const* composition = ecs::TryGet<CBlendedComposition const>(reg, e);
+  Span<entt::entity const> const softActors =
+      composition ? MakeConstSpan(composition->soft) : Span<entt::entity const>{};
 
-  // The links, followed by the attached nested soft actors. Joint i enters link i. Since a nested
-  // soft actor deforms, the joint with its attachment link is not hard.
+  // The links, followed by a stand-in for each nested soft actor and link it is hard-jointed to.
+  // Joint i enters node i.
   int const numLinks = isize(links);
-  int const numNodes = numLinks + isize(softActors);
-  DynamicArray<int> parents(numNodes);
-  DynamicArray<ArticulatedJointType> jointTypes(numNodes);
-  DynamicArray<bool> nodeHasShape(numNodes);
+  DynamicArray<int> parents;
+  DynamicArray<ArticulatedJointType> jointTypes;
+  DynamicArray<bool> nodeHasShape;
+  DynamicArray<entt::entity> nodeEntities;
+  auto addNode = [&](int parent, ArticulatedJointType type, bool hasShape, entt::entity entity) {
+    parents.push_back(parent);
+    jointTypes.push_back(type);
+    nodeHasShape.push_back(hasShape);
+    nodeEntities.push_back(entity);
+  };
   for (int i = 0; i < numLinks; ++i) {
-    parents[i] = linkParents[i];
-    jointTypes[i] = joints->jointTypes[i];
-    nodeHasShape[i] = ecs::Has<CShape>(reg, links[i]);
+    addNode(linkParents[i], joints->jointTypes[i], ecs::Has<CShape>(reg, links[i]), links[i]);
   }
-  for (int i = 0; i < isize(softActors); ++i) {
-    parents[numLinks + i] = ecs::Get<CSoftAttachmentLink const>(reg, softActors[i]).linkIndex;
-    jointTypes[numLinks + i] = ArticulatedJointType::Free;
-    nodeHasShape[numLinks + i] = true;
+  for (entt::entity const soft : softActors) {
+    if (auto const* link = ecs::TryGet<CNestedSoftLink const>(reg, soft)) {
+      addNode(link->linkIndex, ArticulatedJointType::Hard, true, soft);
+    } else if (
+        auto const* skinning = ecs::TryGet<CNestedSoftConstrainedNodeLinks const>(reg, soft)) {
+      for (int const linkIndex : skinning->linkIndices) {
+        addNode(linkIndex, ArticulatedJointType::Hard, true, soft);
+      }
+    }
   }
   auto const nodePairs = articulated::CollectDefaultNoContactLinkPairs(
       parents, jointTypes, joints->cycles, nodeHasShape);
-  auto nodeEntity = [&](int node) {
-    return node < numLinks ? links[node] : softActors[node - numLinks];
-  };
 
-  // Each node pair gives one pair, and a skin gives one pair per link
+  // Each node pair gives one pair, and a skin gives one pair per link and nested soft actor
   bool const hasSkin = ecs::Has<CArticulatedSkinningData>(reg, e);
   DynamicArray<std::pair<entt::entity, entt::entity>> pairs;
-  pairs.reserve(nodePairs.size() + (hasSkin ? links.size() : 0));
+  pairs.reserve(nodePairs.size() + (hasSkin ? links.size() + softActors.size() : 0));
+  // A nested soft actor's stand-ins give each of its pairs once, and none with itself
   for (auto const& [nodeA, nodeB] : nodePairs) {
-    pairs.emplace_back(nodeEntity(nodeA), nodeEntity(nodeB));
+    auto const [a, b] = std::minmax(nodeEntities[nodeA], nodeEntities[nodeB]);
+    if (a != b) {
+      pairs.emplace_back(a, b);
+    }
   }
+  std::ranges::sort(pairs);
+  pairs.erase(std::ranges::unique(pairs).begin(), pairs.end());
 
-  // A skin and every link
+  // A skin and every link and nested soft actor
   if (hasSkin) {
     for (entt::entity const link : links) {
       pairs.emplace_back(e, link);
+    }
+    for (entt::entity const soft : softActors) {
+      pairs.emplace_back(e, soft);
     }
   }
   return pairs;

@@ -76,11 +76,17 @@ struct CSoftSkinnedAssemblyScratchMemory {
   Matrix<real> JartT_A_Jart; // Will be resized on the fly.
 };
 
-// Component on a nested soft actor attached to a link with SoftSkinnedActorParams::softAttachLinks.
-// The attachment defines default contacts (see articulated::compound::CollectDefaultNoContactPairs)
-// and is exported. Nested soft actors skinned by the skinning data of their shape do not have it.
-struct CSoftAttachmentLink {
-  int linkIndex = kSentinelIndex; // Index of the attachment link in the articulated actor
+// Component on a nested soft actor with a NestedSoftActorParams::link. The link defines default
+// contacts (see articulated::compound::CollectDefaultNoContactPairs) and is exported.
+struct CNestedSoftLink {
+  int linkIndex = kSentinelIndex; // Index of the link in the articulated actor
+};
+
+// Component on a nested soft actor without a NestedSoftActorParams::link: the links that skin one
+// of its constrained nodes, which define its default contacts (see
+// articulated::compound::CollectDefaultNoContactPairs).
+struct CNestedSoftConstrainedNodeLinks {
+  DynamicArray<int> linkIndices;
 };
 
 /*

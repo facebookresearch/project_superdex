@@ -283,26 +283,22 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateArticulation(
     } else {
       mochi::SoftSkinnedActorParams SoftSkinnedParams;
       SoftSkinnedParams.skeletonParams = std::move(SkeletonParams);
-      // create soft params
+      // create soft params, each moving rigidly with its parent link
       mochi::NestedSoftActorParams SoftParamsCommon;
       SoftParamsCommon.layer = TCHAR_TO_ANSI(*LayerStr);
       SoftParamsCommon.hasGravity = false;
       SoftParamsCommon.inertiaMode = mochi::EnergyPoseMode::Unposed;
+      // A skin collides in place of the nested soft actors
+      SoftParamsCommon.isColliding = !SoftSkinnedParams.skeletonParams.skin.has_value();
       TArray<mochi::NestedSoftActorParams> SoftParams;
       SoftParams.Init(SoftParamsCommon, NumSoftLinks);
       for (int i = 0; i < NumSoftLinks; ++i) {
         SoftParams[i].shape = SoftShapes[i];
         SoftParams[i].name = TCHAR_TO_ANSI(*Articulation->GetSoftLinks()[i].Name.ToString());
         SoftParams[i].material = SoftMaterials[i];
+        SoftParams[i].link = TCHAR_TO_ANSI(*Articulation->GetSoftLinks()[i].ParentName.ToString());
       }
       SoftSkinnedParams.softParams = ToMochiSpan(SoftParams);
-      // initialize soft attachments
-      TArray<std::string> SoftAttachLinks;
-      SoftAttachLinks.SetNum(NumSoftLinks);
-      for (int i = 0; i < NumSoftLinks; ++i) {
-        SoftAttachLinks[i] = TCHAR_TO_ANSI(*Articulation->GetSoftLinks()[i].ParentName.ToString());
-      }
-      SoftSkinnedParams.softAttachLinks = ToMochiSpan(SoftAttachLinks);
       // create articulated actor
       ArticulatedActor = SyncScene->CreateSoftSkinnedActor(SoftSkinnedParams, E);
     }

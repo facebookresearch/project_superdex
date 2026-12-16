@@ -113,18 +113,16 @@ static void InitBlendedMesh(
   reg.emplace<CNodePositions>(
       e, ecs::Get<CArticulatedSkinningData const>(reg, e).restCoords.Rows());
 
-  // Blending modifies the skinned displacements in place (see ResolveBlending).
-  ecs::Get<CArticulatedSkinnedTransforms>(reg, e).modifiesDisplacementsAfterSkinning = true;
-
   // Emplace the blending data component.
   auto const& softActors = ecs::Get<CBlendedComposition const>(reg, e).soft;
   auto& blending = reg.emplace<CBlendingData>(e);
   blending.reserve(softActors.size());
 
-  // Add the blending data for each soft actor.
+  // Add the blending data for each soft actor. A soft actor without blending data in the skin is
+  // not blended.
   auto const& blendingData = shape->GetMeshBlending();
-  MOCHI_ERROR_IF_NOT(blendingData, error, "Blended skin shape carries no blending data.");
-  MOCHI_ERROR_RETURN(error);
+  int const numTargetNodes =
+      ecs::Get<CArticulatedSkinningData const>(reg, e).restCoords.Rows() / kSpaceDim3;
   for (auto soft : softActors) {
     auto const& sourceShapeName = ecs::Get<CActorInfo>(reg, soft).name;
     // Soft actor name may be a slash-separated path. Get just the last part.
@@ -132,16 +130,21 @@ static void InitBlendedMesh(
     auto const nameHasSlash = (lastSlash != std::string::npos);
     auto const& nameToFind = nameHasSlash ? DynamicString{sourceShapeName.substr(lastSlash + 1)}
                                           : DynamicString{sourceShapeName};
-
-    auto blendingDataTarget = blendingData->perSourceShapeData.find(nameToFind);
-    MOCHI_ERROR_IF(
-        blendingDataTarget == blendingData->perSourceShapeData.end(),
-        error,
-        "No blending data for this soft actor");
-    MOCHI_ERROR_RETURN(error);
     int const numNodes = ecs::Get<CSimplicialMesh const>(reg, soft).mesh->GetNumNodes();
-    blending.emplace_back(blendingDataTarget->second.GetSourceBlendingData(numNodes));
+    if (!blendingData || !blendingData->perSourceShapeData.contains(nameToFind)) {
+      BlendingDataTargetMesh const none{
+          .indices = DynamicArray<int>(numTargetNodes, 0),
+          .weights = DynamicArray<real>(numTargetNodes, 0_r)};
+      blending.emplace_back(none.GetSourceBlendingData(numNodes));
+      continue;
+    }
+    blending.emplace_back(
+        blendingData->perSourceShapeData.find(nameToFind)->second.GetSourceBlendingData(numNodes));
   }
+
+  // Blending modifies the skinned displacements in place (see ResolveBlending).
+  ecs::Get<CArticulatedSkinnedTransforms>(reg, e).modifiesDisplacementsAfterSkinning =
+      std::ranges::any_of(blending, [](auto const& soft) { return !soft.nodesSource.empty(); });
 
   // If needed, emplace the per-soft-actor active node component
   CBlendedActiveNodes* activeNodesBlended = nullptr;

@@ -39,6 +39,7 @@
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_joint_friction.h>
 #include <mochi_physics/src/mochi_rigid.h>
+#include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_shape.h>
 #include <mochi_physics/src/mochi_snle.h>
 #include <mochi_physics/src/mochi_solve.h>
@@ -50,12 +51,14 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <iterator>
 #include <limits>
 #include <numeric>
 #include <optional>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -3453,6 +3456,7 @@ class CreateBlendedActorTest : public test::MochiSceneTestBase {
     NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+    softParams.isColliding = false;
     params.softParams = {softParams};
     return params;
   }
@@ -3470,6 +3474,57 @@ TEST_F(CreateBlendedActorTest, LinkCollidesUnlessIsCollidingIsFalse) {
     auto const linkHandles = actor->GetNestedLinkActors(test::ExpectOK{});
     ASSERT_EQ(1, isize(linkHandles));
     EXPECT_EQ(isColliding, reg.all_of<TagUseContact>(GetEntity(linkHandles[0])));
+  }
+}
+
+// A nested soft actor with contact keeps it under a skin without blending data for it. The skin
+// never contacts the nested soft actor.
+TEST_F(CreateBlendedActorTest, SoftWithContactKeepsItUnderASkin) {
+  entt::registry& reg = GetRegistry();
+  auto params = MakeMinimalBlendedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
+  params.softParams[0].isColliding = true;
+
+  auto* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  ActorHandle const soft = actor->GetNestedSoftActors(test::ExpectOK{})[0];
+  EXPECT_TRUE(reg.all_of<TagUseContact>(GetEntity(soft)));
+  EXPECT_FALSE(
+      assert_cast<SceneImpl const*>(_scene)->IsActorContactEnabled(
+          actor->GetHandle(), soft, test::ExpectOK{}));
+  _scene->Step(0.01_r);
+}
+
+// A nested soft actor without contact is blended, and the skin collides in its place.
+TEST_F(CreateBlendedActorTest, SoftWithoutContactIsBlended) {
+  entt::registry& reg = GetRegistry();
+  auto params = MakeMinimalBlendedParams(
+      CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
+
+  auto* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  EXPECT_FALSE(
+      reg.all_of<TagUseContact>(GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0])));
+}
+
+// Blending is independent of contact: a nested soft actor without contact or blending data has no
+// contact surface, and one with both keeps its contact and is blended.
+TEST_F(CreateBlendedActorTest, BlendingIsIndependentOfContact) {
+  entt::registry& reg = GetRegistry();
+  for (bool const collidingAndBlended : {false, true}) {
+    auto params = MakeMinimalBlendedParams(
+        CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
+    if (!collidingAndBlended) {
+      params.softParams[0].name = "other";
+    }
+    params.softParams[0].isColliding = collidingAndBlended;
+
+    auto* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+    ASSERT_NE(nullptr, actor);
+    entt::entity const soft = GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+    EXPECT_EQ(collidingAndBlended, reg.all_of<TagUseContact>(soft));
+    EXPECT_EQ(
+        collidingAndBlended,
+        !reg.get<CBlendingData>(GetEntity(actor->GetHandle()))[0].nodesSource.empty());
   }
 }
 
@@ -3946,9 +4001,8 @@ TEST_F(CreateBlendedActorTest, DestroyBlendedActorDestroysNestedActors) {
   _scene->Step(1e-2_r);
 }
 
-// Creation fails before any actor exists if the skin has no blending data for a soft actor, after
-// the nested soft actors are initialized if the skin subsampling is invalid, and after only the
-// first of two is initialized if the second has both posed and unposed inertia.
+// Creation fails after the nested soft actors are initialized if the skin subsampling is invalid,
+// and after only the first of two is initialized if the second has both posed and unposed inertia.
 TEST_F(CreateBlendedActorTest, FailedCreationLeavesSceneUnchanged) {
   auto params = MakeMinimalBlendedParams(
       CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
@@ -3958,23 +4012,20 @@ TEST_F(CreateBlendedActorTest, FailedCreationLeavesSceneUnchanged) {
   params.skeletonParams.joints[0].minLimit = Real3{-1_r, -1_r, -1_r};
   params.skeletonParams.joints[0].maxLimit = Real3{1_r, 1_r, 1_r};
 
-  auto missingBlendingData = params;
-  auto secondSoft = params.softParams[0];
-  secondSoft.name = "other_soft";
-  missingBlendingData.softParams.push_back(std::move(secondSoft));
-
   auto invalidSubsampling = params;
   invalidSubsampling.skeletonParams.skin->boundarySubsampling = MakeSubsampling(2_r);
 
   // Without a skin, nothing fails before the second soft actor, whose material is invalid.
-  auto invalidMaterial = missingBlendingData;
+  auto invalidMaterial = params;
   invalidMaterial.skeletonParams.skin.reset();
+  invalidMaterial.softParams.push_back(params.softParams[0]);
+  invalidMaterial.softParams[1].name = "other_soft";
   invalidMaterial.softParams[1].material.density = -1_r;
 
   int const numActorsBefore = _scene->GetNumActors();
   int const numConstraintsBefore = _scene->GetNumConstraints();
 
-  for (auto const& invalidParams : {missingBlendingData, invalidSubsampling, invalidMaterial}) {
+  for (auto const& invalidParams : {invalidSubsampling, invalidMaterial}) {
     EXPECT_EQ(nullptr, _scene->CreateSoftSkinnedActor(invalidParams, test::ExpectNotOK{}));
     EXPECT_EQ(numActorsBefore, _scene->GetNumActors());
     EXPECT_EQ(numConstraintsBefore, _scene->GetNumConstraints());

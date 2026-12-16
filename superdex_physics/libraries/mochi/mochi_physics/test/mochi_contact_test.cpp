@@ -4929,6 +4929,7 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
     NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+    softParams.isColliding = false;
     softParams.hasGravity = false;
     softParams.hasStress = false;
     softParams.inertiaMode = EnergyPoseMode::Unposed;

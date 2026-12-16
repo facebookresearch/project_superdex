@@ -3331,7 +3331,7 @@ TEST_IF(MOCHI_ENABLE_ROM_ACTORS, Prefab, ExperimentalAddToScene_AppliesRomToNest
   soft.name = "Soft";
   soft.shapeFile = "cube/cube_mesh.mochi.json";
   soft.colliderType = ColliderType::None;
-  actor.softAttachLinks.push_back("Root");
+  soft.link = "Root";
 
   auto tempDir = CreateTempDirectory("experimental_nested_rom_prefab_test", ExpectOK{});
   auto const prefabPath = tempDir.Path() / "nested_rom.mochi_scene";

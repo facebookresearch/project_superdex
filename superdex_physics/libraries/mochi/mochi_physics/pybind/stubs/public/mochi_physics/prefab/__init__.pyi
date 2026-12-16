@@ -1317,11 +1317,24 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
     def __ne__(self, other: object) -> bool: ...
 
 class NestedSoftActorPrefab(SoftActorPrefab):
-    """Nested soft actor prefab: a soft actor prefab with the modes of its energy
-    terms.
+    """Nested soft actor prefab: a soft actor prefab with the link it moves rigidly
+    with and the modes of its energy terms.
 
     See Also:
         :class:`~superdex.physics.NestedSoftActorParams`
+    """
+    link: str
+    """Optional local name of the skeleton link the nested soft actor moves rigidly
+    with.
+
+    See Also:
+        :attr:`~superdex.physics.NestedSoftActorParams.link`
+    """
+    is_colliding: bool
+    """Whether the nested soft actor generates contact of its own.
+
+    See Also:
+        :attr:`~superdex.physics.NestedSoftActorParams.is_colliding`
     """
     stress_mode: mochi_physics.EnergyPoseMode
     """How elasticity is evaluated (see
@@ -1367,6 +1380,8 @@ class NestedSoftActorPrefab(SoftActorPrefab):
         render_model_rotation: mochi_physics.QuaternionLike = ...,
         render_model_translation: mochi_physics.Real3Like = ...,
         node_displacements: Optional[mochi_physics.ArrayLikeReal] = ...,
+        link: str = ...,
+        is_colliding: bool = ...,
         stress_mode: mochi_physics.EnergyPoseMode | int = ...,
         inertia_mode: mochi_physics.EnergyPoseMode | int = ...,
         gravity_mode: mochi_physics.EnergyPoseMode | int = ...,
@@ -2199,9 +2214,8 @@ class SoftSkinnedActorPrefab:
         Note:
             The :attr:`~superdex.physics.prefab.SoftActorPrefab.rotation` and
             :attr:`~superdex.physics.prefab.SoftActorPrefab.translation` fields for each
-            nested soft actor are ignored. Nested soft actor transforms are determined
-            by the skeleton's link attachments (see
-            :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links`).
+            nested soft actor are ignored: its shape is defined in the skeleton's
+            reference frame.
 
         Note:
             Each nested soft actor's
@@ -2229,17 +2243,6 @@ class SoftSkinnedActorPrefab:
         """
     @soft_params.setter
     def soft_params(self, value: ArrayLikeNestedSoftActorPrefab) -> None: ...
-    @property
-    def soft_attach_links(self) -> mochi_physics.DynamicArrayString:
-        """Local link names to attach each nested soft actor to. Empty or one entry per
-        :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params` element.
-
-        Note:
-            If provided, each entry must be non-empty and must match a skeleton link
-            local name.
-        """
-    @soft_attach_links.setter
-    def soft_attach_links(self, value: mochi_physics.ArrayLikeString) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -2249,7 +2252,6 @@ class SoftSkinnedActorPrefab:
         comment: Optional[str] = ...,
         skeleton_params: ArticulatedActorPrefab = ...,
         soft_params: ArrayLikeNestedSoftActorPrefab = ...,
-        soft_attach_links: mochi_physics.ArrayLikeString = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...

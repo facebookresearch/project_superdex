@@ -569,6 +569,8 @@ void skinned::InitSkinnedActor(
   // Resolve skinning so the skinned displacements reflect the actual skeleton pose rather than the
   // rest mesh.
   ResolveAllNodeSkinningDisplacementsPipeline(reg, MakeSingletonConstSpan(e));
+  // Bounds from the skinned displacements, which a step would otherwise compute first
+  ecs::TryInvokeOnEntity(soft::UpdateBounds<TimeStep::Current>, reg, e);
 
   // With posed inertia, the skinned velocity is a state. The skeleton velocity is initialized
   // before nested soft actors exist, so initialize the skinned velocity now that all inputs are
@@ -849,5 +851,6 @@ void skinned::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CDenseArticulatedJacobian>(reg);
   ecs::RegisterComponent<CSoftSkinnedJacobianDynamic>(reg);
   ecs::RegisterComponent<CSoftSkinnedJacobianRest>(reg);
-  ecs::RegisterComponent<CSoftAttachmentLink>(reg);
+  ecs::RegisterComponent<CNestedSoftLink>(reg);
+  ecs::RegisterComponent<CNestedSoftConstrainedNodeLinks>(reg);
 }

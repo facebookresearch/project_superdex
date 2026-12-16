@@ -1067,6 +1067,9 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
   auto nestedSoftActors = actor->GetNestedSoftActors(error);
   MOCHI_ERROR_RETURN(error, {});
 
+  auto artInfo = actor->GetArticulatedShapeInfo(error);
+  MOCHI_ERROR_RETURN(error, {});
+
   // Export each nested soft actor
   prefab.softParams.reserve(nestedSoftActors.size());
   for (auto softHandle : nestedSoftActors) {
@@ -1101,34 +1104,12 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     softPrefab.stressMode = mode(softPrefab.hasStress, posed.stress);
     softPrefab.inertiaMode = mode(softPrefab.hasInertia, posed.inertia);
     softPrefab.gravityMode = mode(softPrefab.hasGravity, posed.gravity);
+    if (auto const* link = ecs::TryGet<CNestedSoftLink const>(registry, softEntity)) {
+      softPrefab.link = artInfo.linkNames[link->linkIndex];
+    }
+    softPrefab.isColliding = ecs::Has<TagUseContact>(registry, softEntity);
 
     prefab.softParams.push_back(std::move(softPrefab));
-  }
-
-  // Recover soft attachment links from the nested soft actors. Either all or none are attached.
-  // Only emit softAttachLinks when external attachments exist. For internally skinned soft-skinned
-  // actors it must stay empty. The loader treats a non-empty softAttachLinks array as one link name
-  // per soft actor, so unconditionally resizing it would serialize empty link names that fail to
-  // resolve on re-import.
-  if (ecs::Has<CSoftAttachmentLink>(
-          registry, GetEntity(registry, nestedSoftActors[0], ErrorAssert{}))) {
-    // Get articulated shape info to convert link indices to names
-    auto artInfo = actor->GetArticulatedShapeInfo(error);
-    MOCHI_ERROR_RETURN(error, {});
-
-    // Convert from link indices back to link names for the prefab format
-    prefab.softAttachLinks.reserve(nestedSoftActors.size());
-    for (int softIndex = 0; softIndex < isize(nestedSoftActors); ++softIndex) {
-      entt::entity const softEntity =
-          GetEntity(registry, nestedSoftActors[softIndex], ErrorAssert{});
-      int const linkIndex = ecs::Get<CSoftAttachmentLink const>(registry, softEntity).linkIndex;
-      MOCHI_ASSERT(
-          linkIndex >= 0 && linkIndex < isize(artInfo.linkNames),
-          "Invalid link index %d for soft actor %d. Link indices should be validated during soft skinned actor creation.",
-          linkIndex,
-          softIndex);
-      prefab.softAttachLinks.push_back(DynamicString(artInfo.linkNames[linkIndex]));
-    }
   }
 
   return prefab;

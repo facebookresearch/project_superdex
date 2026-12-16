@@ -7362,9 +7362,8 @@ class NestedSoftActorParams(SoftActorParams):
     """Parameters of a nested soft actor of a soft-skinned actor.
 
     The nested soft actor is constrained to the skeleton at the constrained nodes of
-    its shape. It moves with its link if attached to one (see
-    :attr:`~superdex.physics.SoftSkinnedActorParams.soft_attach_links`), and with
-    the skinning data of its shape otherwise.
+    its shape. It moves with :attr:`link` if set, and with the skinning data of its
+    shape otherwise.
 
     Each energy term is turned on by the inherited
     :attr:`~superdex.physics.SoftActorParams.has_stress`,
@@ -7377,6 +7376,30 @@ class NestedSoftActorParams(SoftActorParams):
 
     See Also:
         :attr:`~superdex.physics.SoftSkinnedActorParams.soft_params`
+    """
+    link: str
+    """Optional local name of the skeleton link the nested soft actor moves rigidly
+    with.
+
+    Note:
+        If empty, the shape's skinning data moves it. If set, the shape's skinning
+        data is ignored.
+
+    Note:
+        By default, the nested soft actor does not contact
+        :attr:`~superdex.physics.NestedSoftActorParams.link`, the links hard-jointed
+        to it, or their parent and children; without
+        :attr:`~superdex.physics.NestedSoftActorParams.link`, it is treated like a
+        link hard-jointed to each link that skins its constrained nodes.
+    """
+    is_colliding: bool
+    """Whether the nested soft actor generates contact of its own.
+
+    Note:
+        Independent of blending: a skin may be blended with the nested soft actor
+        whether it collides or not. If it neither collides nor is blended, it has no
+        contact surface, e.g. an internal soft shape that only affects the
+        mechanical behavior.
     """
     stress_mode: EnergyPoseMode
     """How elasticity is evaluated, if
@@ -7413,6 +7436,8 @@ class NestedSoftActorParams(SoftActorParams):
         has_stress: bool = ...,
         use_contact_skin: bool = ...,
         boundary_element_type: ActorBoundaryElementType | int = ...,
+        link: str = ...,
+        is_colliding: bool = ...,
         stress_mode: EnergyPoseMode | int = ...,
         inertia_mode: EnergyPoseMode | int = ...,
         gravity_mode: EnergyPoseMode | int = ...,
@@ -7433,12 +7458,10 @@ class SoftSkinnedActorParams:
     """Parameters for the articulated skeleton.
 
     Note:
-        If a skin shape is provided, the skin mesh acts as the colliding surface,
-        not the surfaces of individual nested soft actors. The skin shape must
-        include blending data to define how the skinned surfaces of the nested soft
-        actors are blended with the overarching skin. Each nested soft actor must be
-        linked to its corresponding blending data via its effective nested soft
-        local name after default-name assignment.
+        If a skin shape is provided, its blending data defines how it blends with
+        the skinned surfaces of nested soft actors, each linked by its effective
+        nested soft local name after default-name assignment. A nested soft actor
+        may have no blending data.
 
     See Also:
         :class:`~superdex.physics.ArticulatedActorParams`,
@@ -7450,10 +7473,6 @@ class SoftSkinnedActorParams:
 
         Note:
             Must contain at least one entry.
-
-        Note:
-            If a skin shape is provided, the skin mesh acts as the colliding surface,
-            not the surfaces of individual nested soft actors.
 
         Note:
             If a skin shape is provided, dynamic hyper-reduction is not allowed on the
@@ -7493,25 +7512,6 @@ class SoftSkinnedActorParams:
         """
     @soft_params.setter
     def soft_params(self, value: ArrayLikeNestedSoftActorParams) -> None: ...
-    @property
-    def soft_attach_links(self) -> DynamicArrayString:
-        """Optional local names of the rigid links where nested soft actors are
-        attached.
-
-        Note:
-            If empty, nested soft actor shapes must include skinning data.
-
-        Note:
-            If provided, must be 1-to-1 with
-            :attr:`~superdex.physics.SoftSkinnedActorParams.soft_params`. Each entry
-            must be non-empty and must match a skeleton link local name.
-
-        Note:
-            Contact is automatically disabled between nested soft actors and their
-            attachment links.
-        """
-    @soft_attach_links.setter
-    def soft_attach_links(self, value: ArrayLikeString) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -7520,7 +7520,6 @@ class SoftSkinnedActorParams:
         *,
         skeleton_params: ArticulatedActorParams = ...,
         soft_params: ArrayLikeNestedSoftActorParams = ...,
-        soft_attach_links: ArrayLikeString = ...,
     ) -> None: ...
 
 class ConstraintParams:
@@ -14856,7 +14855,6 @@ class Scene:
         *,
         skeleton_params: ArticulatedActorParams = ...,
         soft_params: ArrayLikeNestedSoftActorParams = ...,
-        soft_attach_links: ArrayLikeString = ...,
     ) -> Optional[Actor]: ...
     @overload
     def create_rod_actor(self, params: RodActorParams) -> Optional[Actor]:

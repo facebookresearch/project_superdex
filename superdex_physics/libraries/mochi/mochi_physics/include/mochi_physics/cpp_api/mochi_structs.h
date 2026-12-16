@@ -433,6 +433,8 @@ struct ArticulatedActorParams {
 };
 
 struct NestedSoftActorParams : public SoftActorParams {
+  DynamicString link;
+  bool isColliding = true;
   EnergyPoseMode stressMode = EnergyPoseMode::Default;
   EnergyPoseMode inertiaMode = EnergyPoseMode::Default;
   EnergyPoseMode gravityMode = EnergyPoseMode::Default;
@@ -445,7 +447,6 @@ struct NestedSoftActorParams : public SoftActorParams {
 struct SoftSkinnedActorParams {
   ArticulatedActorParams skeletonParams;
   DynamicArray<NestedSoftActorParams> softParams;
-  DynamicArray<DynamicString> softAttachLinks;
 };
 
 struct ConstraintParams {

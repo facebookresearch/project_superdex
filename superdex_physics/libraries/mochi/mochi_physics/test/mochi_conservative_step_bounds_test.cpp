@@ -182,6 +182,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
     NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+    softParams.isColliding = !skinShape;
     softParams.hasGravity = false;
     softParams.inertiaMode = EnergyPoseMode::Unposed;
     softParams.stressMode = EnergyPoseMode::Unposed;

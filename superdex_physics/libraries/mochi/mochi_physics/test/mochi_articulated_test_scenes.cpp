@@ -205,6 +205,7 @@ Actor* CreateThreeBoneSoftSkinnedActor(
   softParams.shape = UsesRom(mode) ? CreateThreeBoneTetRomShape(context)
                                    : CreateThreeBoneShape(context, DynamicArray<int>{0});
   softParams.layer = UsesBlendedSurface(mode) ? "" : "Colliding";
+  softParams.isColliding = !UsesBlendedSurface(mode);
   softParams.hasGravity = isPosed;
   softParams.hasInertia = options.softHasInertia;
   softParams.inertiaMode = options.softHasInertia ? poseMode : EnergyPoseMode::Default;
@@ -213,12 +214,12 @@ Actor* CreateThreeBoneSoftSkinnedActor(
   softParams.contact.coulombFrictionCoefficient = coulombCoefficient;
   softParams.contact.viscousFrictionCoefficient = viscousCoefficient;
   softParams.contact.normalViscousDampingCoefficient = dampingCoefficient;
-  params.softParams.push_back(std::move(softParams));
   if (mode == ThreeBoneSoftSkinnedMode::AttachedFom) {
     params.skeletonParams.links[2].parentJointFromLink =
         TransformRT{Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.4_r})};
-    params.softAttachLinks = {"link_2"};
+    softParams.link = "link_2";
   }
+  params.softParams.push_back(std::move(softParams));
 
   if (!UsesRom(mode)) {
     return scene->CreateSoftSkinnedActor(params, ExpectOK{});

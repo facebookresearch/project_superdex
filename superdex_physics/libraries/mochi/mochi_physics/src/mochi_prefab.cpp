@@ -1887,6 +1887,8 @@ static void AddToSceneImpl(
       auto const& softPrefab = actor.softParams[i];
       auto& soft = actorParams.softParams[i];
       static_cast<SoftActorParams&>(soft) = softPrefab;
+      soft.link = softPrefab.link;
+      soft.isColliding = softPrefab.isColliding;
       soft.stressMode = softPrefab.stressMode;
       soft.inertiaMode = softPrefab.inertiaMode;
       soft.gravityMode = softPrefab.gravityMode;
@@ -1901,7 +1903,6 @@ static void AddToSceneImpl(
       experimentalParams.softParams[i].useRecentering = actor.softParams[i].useRecentering;
     }
     MOCHI_ERROR_RETURN(error);
-    actorParams.softAttachLinks = actor.softAttachLinks;
 
     Actor* newActor = CreateSoftSkinnedActor(scene, actorParams, experimentalParams, error);
     MOCHI_ERROR_RETURN(error);

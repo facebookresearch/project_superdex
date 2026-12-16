@@ -28,7 +28,7 @@ Configuration of the actor:
 The soft body is a tetrahedral mesh spanning X=0.375 to 0.475 m in the skeleton rest
 frame (total rigid length 0.25+0.125=0.375, plus soft 0.1 = 0.475). Its first cross-
 section nodes (4 nodes at X=0.375) are listed as ``constrainedNodes`` in the shape
-JSON and are bound to the second link via ``SoftSkinnedActorParams.softAttachLinks``.
+JSON and move rigidly with the second link via ``NestedSoftActorParams.link``.
 Contact between the soft and its attachment link is automatically disabled.
 
 The soft is a **colliding actor only**: it probes contact against other actors, but
@@ -165,13 +165,14 @@ def build_scene() -> tuple[Scene, Actor, Actor]:
     skeleton_params.world_from_root = sdp.TransformRT(translation=ROOT_POSITION)
     skeleton_params.links = _make_links(arm_shape, second_arm_shape)
 
-    # Soft params (deformable part), constrained via JSON and attached to LowerArm. Defaults: posed
-    # gravity and inertia (physically correct), and unposed elasticity, which is exact because the
-    # soft moves rigidly with its link.
+    # Soft params (deformable part), constrained via JSON and moving rigidly with LowerArm. Defaults:
+    # posed gravity and inertia (physically correct), and unposed elasticity, which is exact because
+    # the soft moves rigidly.
     soft_params = sdp.NestedSoftActorParams(
         name="SoftArm",
         shape=soft_shape,
         layer="Soft",
+        link="LowerArm",
     )
     # Optional: tune material - softer than default to show large deformation.
     soft_params.material = sdp.SoftMaterialParams()
@@ -179,12 +180,10 @@ def build_scene() -> tuple[Scene, Actor, Actor]:
     soft_params.material.neo_hookean.youngs_modulus = 1.5e4
     soft_params.material.density = 500.0
 
-    # Attach the soft to LowerArm, and enable colliding links as their geometry is not wrapped by
-    # the soft actor.
+    # Enable colliding links as their geometry is not wrapped by the soft actor.
     ss_params = sdp.SoftSkinnedActorParams(
         skeleton_params=skeleton_params,
         soft_params=[soft_params],
-        soft_attach_links=["LowerArm"],
     )
 
     soft_skinned_actor = scene.create_soft_skinned_actor(ss_params)
@@ -222,7 +221,7 @@ def build_scene() -> tuple[Scene, Actor, Actor]:
 
     # Contact filter: only the soft is struck by the ball. Disable per-link "Pendulum" colliders
     # against everything, and keep the soft from interacting with the ground. Contact between
-    # LowerArm and SoftArm is automatically disabled via softAttachLinks.
+    # LowerArm and SoftArm is automatically disabled via the link.
     scene.enable_layer_contact_symmetric("Pendulum", "Pendulum", enable=False)
     scene.enable_layer_contact_symmetric("Pendulum", "Ball", enable=False)
     scene.enable_layer_contact_symmetric("Pendulum", "Environment", enable=False)
@@ -250,9 +249,7 @@ def print_introspection(scene: Scene, actor: Actor) -> None:
         )
 
     # Show that soft is attached to LowerArm via constrained nodes
-    print(
-        "softAttachLinks = ['LowerArm'] - soft 'SoftArm' constrained to link 'LowerArm'"
-    )
+    print("link = 'LowerArm' - soft 'SoftArm' moves rigidly with link 'LowerArm'")
     # The soft shape itself carries constrainedNodes=[0,1,2,3] at X=0.375 end.
 
     probes = [
@@ -320,7 +317,7 @@ def demonstrate_contact_control(scene: Scene, actor: Actor) -> None:
     print(
         f"per-link colliders present: {len(link_handles)} links, but disabled vs Ball/Environment"
     )
-    print("Contact between LowerArm and SoftArm auto-disabled via softAttachLinks")
+    print("Contact between LowerArm and SoftArm auto-disabled via the link")
 
 
 def run_interactive(scene: Scene, actor: Actor, ball: Actor) -> None:
