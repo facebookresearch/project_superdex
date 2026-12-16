@@ -25,6 +25,7 @@ from superdex.physics.utils.testing.testcases import (
     make_single_rigid_cube_scene,
     MochiContextTestCase,
 )
+from test.rerun.rerun_timeline_test_support import check_soft_actor_world_pose
 
 
 def _flush_and_load_rrd(save_path):
@@ -414,6 +415,26 @@ class TestRerunLoggerSkinnedArticulated(MochiContextTestCase):
             np.testing.assert_allclose(
                 vertices @ rotation.T + translation, expected[frame], atol=1e-5
             )
+
+
+class TestRerunLoggerSoftActor(MochiContextTestCase):
+    def test_mesh_has_correct_world_pose_per_frame(self):
+        import superdex.physics as sdp
+        from superdex.physics.rerun import RerunLogger, RerunLoggerCfg
+
+        check_soft_actor_world_pose(
+            self,
+            create_logger=lambda path, coordinate_system: RerunLogger(
+                RerunLoggerCfg(
+                    application_id="test_soft",
+                    coordinate_system=coordinate_system,
+                    connect=False,
+                    spawn=False,
+                    save_path=path,
+                )
+            ),
+            physics_module=sdp,
+        )
 
 
 class TestRerunLoggerResetScene(MochiContextTestCase):

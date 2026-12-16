@@ -27,6 +27,7 @@ from superdex.physics.rerun.loggers.base import Logger
 from superdex.physics.utils.coordinate_systems import CoordinateTransform
 from superdex.physics.utils.decorators import override_from
 from superdex.physics.utils.transformations import (
+    apply_affine_transform,
     apply_linear_map,
     make_transform,
     transformrt_to_numpy,
@@ -347,6 +348,12 @@ class ActorLogger(Logger):
         mesh_transform = (
             np.eye(4) if actor_type == ActorType.ARTICULATED else source_to_target
         )
+        if actor_type == ActorType.SOFT:
+            # Soft actors get no transform logged, so their mesh moves with their root.
+            transform = self._get_actor_transform()
+            if transform is not None:
+                mesh_transform = source_to_target @ transform
+
         deforms = actor_type in _DEFORMING
         if not self._mesh_logged:
             if self._visual_mesh is not None:
@@ -358,7 +365,7 @@ class ActorLogger(Logger):
             self._mesh_logged = True
         elif deforms:
             # Deforming actors need fresh physics-mesh vertices each frame.
-            vertices_target = apply_linear_map(mesh_transform[:3, :3], vertices_local)
+            vertices_target = apply_affine_transform(mesh_transform, vertices_local)
             normals_local = self._get_actor_normals()
             normals_target = apply_linear_map(mesh_transform[:3, :3], normals_local)
             rr.log(
@@ -415,15 +422,19 @@ class ActorLogger(Logger):
         is_rigid: bool,
         static: bool,
     ) -> None:
-        """Log the physics mesh (from Mochi actor) with palette color."""
+        """Log the physics mesh (from Mochi actor) with palette color.
+
+        `source_to_target` maps the mesh's local coordinates to the logged ones. For
+        soft actors, which log no `Transform3D`, it includes their root transform.
+        """
         faces = self._get_actor_faces()
-        vertices_target = apply_linear_map(source_to_target[:3, :3], vertices_local)
 
         if is_rigid:
             vertices_target, faces, normals_target = _compute_face_normals(
-                vertices_target, faces
+                apply_linear_map(source_to_target[:3, :3], vertices_local), faces
             )
         else:
+            vertices_target = apply_affine_transform(source_to_target, vertices_local)
             normals_local = self._get_actor_normals()
             normals_target = apply_linear_map(source_to_target[:3, :3], normals_local)
 
@@ -454,7 +465,7 @@ class ActorLogger(Logger):
     ####################################################################################
 
     def _get_actor_transform(self) -> npt.NDArray[float] | None:
-        """Gets the rigid actor's transform."""
+        """Gets the actor's root transform."""
         if not self._actor.has_root_transform():
             # No world pose to log; skip rather than silently logging identity
             # (which would plant the mesh at the world origin). Warn once so the

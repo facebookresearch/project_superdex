@@ -302,3 +302,107 @@ def check_overlay_preroll_timeline(
             source_anchor,
             expected_root_setup_translation,
         )
+
+
+def check_soft_actor_world_pose(
+    test_case: unittest.TestCase,
+    *,
+    create_logger: Callable[[str, str], Any],
+    physics_module: Any,
+) -> None:
+    """Soft actors log only per-frame meshes in world coordinates, with no transform:
+    one row per frame, whose vertices and normals follow the actor's root and
+    deformation."""
+    for coordinate_system in ("mochi", "blender"):
+        with test_case.subTest(coordinate_system=coordinate_system):
+            _check_soft_actor_world_pose(
+                test_case, create_logger, physics_module, coordinate_system
+            )
+
+
+def _check_soft_actor_world_pose(
+    test_case: unittest.TestCase,
+    create_logger: Callable[[str, str], Any],
+    physics_module: Any,
+    coordinate_system: str,
+) -> None:
+    scene = physics_module.create_scene("soft")
+    test_case.addCleanup(physics_module.destroy_scene, scene)
+    actor = scene.create_soft_actor(
+        name="tetrahedron",
+        shape=physics_module.create_tet_mesh_shape(
+            coordinates=[0, 0, 0, 0.1, 0, 0, 0, 0.1, 0, 0, 0, 0.1],
+            connectivity=[0, 1, 2, 3],
+        ),
+    )
+    entity = _canonical_entity_path(
+        f"world/{actor.get_contact_layer()}/"
+        f"{actor.get_name()}_h{actor.get_handle().value}"
+    )
+
+    expected = {}
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = os.path.join(tmpdir, "test.rrd")
+        with create_logger(path, coordinate_system) as logger:
+            logger.set_scene(scene)
+            basis = logger._coordinate_transform.source_to_target[:3, :3].copy()
+            # Each frame moves the root and changes the deformation, so that no frame's
+            # mesh can pass for another's.
+            for i in range(3):
+                actor.set_root_transform(
+                    physics_module.TransformRT(
+                        rotation=physics_module.Quaternion.from_rotation_vector(
+                            [0.2, -0.3, 0.5 + 0.1 * i]
+                        ),
+                        translation=[0.7 + 0.1 * i, -0.4, 1.2],
+                    )
+                )
+                actor.set_displacements(0.01 * i * np.arange(actor.get_num_dofs()))
+                scene.step(0.0)
+                root = actor.get_root_transform()
+                # Read the surface after logging: the logger registers the surface
+                # queries it reads.
+                logger.log_frame(frame_idx=i)
+                positions = np.reshape(
+                    actor.get_surface_mesh_node_positions_local(), (-1, 3)
+                )
+                normals = np.reshape(
+                    actor.get_surface_mesh_node_normals_local(), (-1, 3)
+                )
+                expected[i] = (
+                    np.array([root.transform_point(p) for p in positions]) @ basis.T,
+                    np.array([root.transform_direction(n) for n in normals]) @ basis.T,
+                )
+
+        samples = {}
+        for chunk in flush_and_load_rrd(path).stream():
+            if _canonical_entity_path(str(chunk.entity_path)) != entity:
+                continue
+            batch = chunk.to_record_batch()
+            test_case.assertIn("frame", batch.schema.names)
+            test_case.assertFalse(
+                [name for name in batch.schema.names if "Transform3D" in name]
+            )
+            columns = {
+                component: batch.column(name).to_pylist()
+                for name in batch.schema.names
+                for component in ("Mesh3D:vertex_positions", "Mesh3D:vertex_normals")
+                if name.endswith(component)
+            }
+            for row, frame in enumerate(batch.column("frame").to_pylist()):
+                test_case.assertNotIn(frame, samples)
+                samples[frame] = {
+                    component: np.asarray(values[row])
+                    for component, values in columns.items()
+                    if values[row]
+                }
+
+    test_case.assertEqual(sorted(samples), [0, 1, 2])
+    for frame, components in samples.items():
+        vertices, normals = expected[frame]
+        np.testing.assert_allclose(
+            components["Mesh3D:vertex_positions"], vertices, atol=1e-5
+        )
+        np.testing.assert_allclose(
+            components["Mesh3D:vertex_normals"], normals, atol=1e-5
+        )
