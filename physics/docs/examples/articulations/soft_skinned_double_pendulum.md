@@ -58,13 +58,11 @@ skeleton_params.joints = _make_joints()  # joint_0 at [0,0.0125,0.0125], joint_1
 skeleton_params.world_from_root = sdp.TransformRT(translation=ROOT_POSITION)
 skeleton_params.links = _make_links(arm_shape, second_arm_shape)
 
-soft_params = sdp.SoftActorParams(
+# Defaults: posed gravity and inertia, and unposed elasticity, exact for a soft attached to a link
+soft_params = sdp.NestedSoftActorParams(
     name="SoftArm",
     shape=soft_shape,
     layer="Soft",
-    has_gravity=False,   # must be False, use skeleton's gravity
-    has_inertia=False,
-    has_stress=True,     # unposed elasticity, accurate for rigid attachment
 )
 soft_params.material = sdp.SoftMaterialParams()
 soft_params.material.type = sdp.SoftMaterialType.NEO_HOOKEAN
@@ -75,9 +73,6 @@ ss_params = sdp.SoftSkinnedActorParams(
     skeleton_params=skeleton_params,
     soft_params=[soft_params],
     soft_attach_links=["LowerArm"],
-    has_gravity=True,
-    has_inertia=True,
-    has_stress=False,          # posed gravity+inertia, unposed elasticity
     enable_colliding_links=True, # links are not wrapped by the soft, so they collide
 )
 soft_skinned_actor = scene.create_soft_skinned_actor(ss_params)
@@ -236,16 +231,10 @@ The nested soft actor configuration maps directly to prefab keys — note `actor
             "name": "SoftArm",
             "shape": "samples/articulations_parts/soft.mochi.json",
             "layer": "Soft",
-            "hasGravity": false,
-            "hasInertia": false,
-            "hasStress": true,
             "material": { "type": "NeoHookean", "density": 500.0, "neoHookean": {"youngsModulus": 15000.0} }
           }
         ],
         "softAttachLinks": ["LowerArm"],
-        "hasGravity": true,
-        "hasInertia": true,
-        "hasStress": false,
         "enableCollidingLinks": true
       }
     ],
