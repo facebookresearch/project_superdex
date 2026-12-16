@@ -4,6 +4,14 @@
 
 This package contains a simplified robot description of the [Allegro Hand V5](https://www.allegrohand.com) developed by [Wonik Robotics](https://www.wonikrobotics.com), based on model assets provided by Wonik Robotics.
 
+## Bots
+
+Each side (`left/`, `right/`) has three bots:
+
+- `allegro_v5_<side>.superdex_bot`: the hand without its fingertips.
+- `allegro_v5_rigid_tips_<side>.superdex_bot`: the hand with its rigid fingertips, attached by `AttachLink`.
+- `allegro_v5_soft_tips_<side>.superdex_bot`: the hand with soft silicone fingertips, each added by `AttachNestedSoftActor` and constrained to its distal link at the nodes where it meets the link. `collision/Tip_soft_collision.mochi.h5` is the tip's collision model tet-meshed with `render/Tip_render.glb` embedded as its visual mesh, and its constrained nodes are the constrained ones, written into it by Studio's Rebuild Models. The thumb's tip meets its link at slightly different nodes, so it has its own copy, `collision/Tip_thumb_soft_collision.mochi.h5`.
+
 ## Modifications
 
 One or more of the following modifications were made to adapt the original assets:

@@ -153,17 +153,6 @@
       "type": "Revolute"
     },
     {
-      "name": "allegro_joint_3_tip",
-      "parentLinkFromJoint": {
-        "translation": [
-          0,
-          0,
-          0.026495000347495079
-        ]
-      },
-      "type": "Hard"
-    },
-    {
       "axis": [
         0,
         0,
@@ -286,17 +275,6 @@
         ]
       },
       "type": "Revolute"
-    },
-    {
-      "name": "allegro_joint_7_tip",
-      "parentLinkFromJoint": {
-        "translation": [
-          0,
-          0,
-          0.026495000347495079
-        ]
-      },
-      "type": "Hard"
     },
     {
       "axis": [
@@ -429,17 +407,6 @@
       "type": "Revolute"
     },
     {
-      "name": "allegro_joint_11_tip",
-      "parentLinkFromJoint": {
-        "translation": [
-          0,
-          0,
-          0.026495000347495079
-        ]
-      },
-      "type": "Hard"
-    },
-    {
       "axis": [
         -1,
         0,
@@ -568,17 +535,6 @@
         ]
       },
       "type": "Revolute"
-    },
-    {
-      "name": "allegro_joint_15_tip",
-      "parentLinkFromJoint": {
-        "translation": [
-          0,
-          0,
-          0.037500001490116119
-        ]
-      },
-      "type": "Hard"
     }
   ],
   "links": [
@@ -687,26 +643,6 @@
         0,
         0
       ],
-      "mass": 0.0017000000225380063,
-      "momentOfInertia": [
-        9.6799999482755084e-07,
-        0,
-        0,
-        9.6799999482755084e-07,
-        0,
-        9.6799999482755084e-07
-      ],
-      "name": "allegro_link_3_tip",
-      "parentLink": 4,
-      "renderModel": "render/Tip_render.glb",
-      "shape": "collision/Tip_collision.mochi.h5"
-    },
-    {
-      "centerOfMass": [
-        0,
-        0,
-        0
-      ],
       "mass": 0.017599999904632568,
       "momentOfInertia": [
         1.2854007763962727e-05,
@@ -737,7 +673,7 @@
         5.5699998483760282e-05
       ],
       "name": "allegro_link_5",
-      "parentLink": 6,
+      "parentLink": 5,
       "renderModel": "render/L2_render.glb",
       "shape": "collision/L2_collision.mochi.h5"
     },
@@ -757,7 +693,7 @@
         1.2900000001536682e-05
       ],
       "name": "allegro_link_6",
-      "parentLink": 7,
+      "parentLink": 6,
       "renderModel": "render/L3_render.glb",
       "shape": "collision/L3_collision.mochi.h5"
     },
@@ -777,29 +713,9 @@
         1.6699999605407356e-06
       ],
       "name": "allegro_link_7",
-      "parentLink": 8,
+      "parentLink": 7,
       "renderModel": "render/L4_render.glb",
       "shape": "collision/L4_collision.mochi.h5"
-    },
-    {
-      "centerOfMass": [
-        0,
-        0,
-        0
-      ],
-      "mass": 0.0017000000225380063,
-      "momentOfInertia": [
-        9.6799999482755084e-07,
-        0,
-        0,
-        9.6799999482755084e-07,
-        0,
-        9.6799999482755084e-07
-      ],
-      "name": "allegro_link_7_tip",
-      "parentLink": 9,
-      "renderModel": "render/Tip_render.glb",
-      "shape": "collision/Tip_collision.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -837,7 +753,7 @@
         5.5699998483760282e-05
       ],
       "name": "allegro_link_9",
-      "parentLink": 11,
+      "parentLink": 9,
       "renderModel": "render/L2_render.glb",
       "shape": "collision/L2_collision.mochi.h5"
     },
@@ -857,7 +773,7 @@
         1.2900000001536682e-05
       ],
       "name": "allegro_link_10",
-      "parentLink": 12,
+      "parentLink": 10,
       "renderModel": "render/L3_render.glb",
       "shape": "collision/L3_collision.mochi.h5"
     },
@@ -877,29 +793,9 @@
         1.6699999605407356e-06
       ],
       "name": "allegro_link_11",
-      "parentLink": 13,
+      "parentLink": 11,
       "renderModel": "render/L4_render.glb",
       "shape": "collision/L4_collision.mochi.h5"
-    },
-    {
-      "centerOfMass": [
-        0,
-        0,
-        0
-      ],
-      "mass": 0.0017000000225380063,
-      "momentOfInertia": [
-        9.6799999482755084e-07,
-        0,
-        0,
-        9.6799999482755084e-07,
-        0,
-        9.6799999482755084e-07
-      ],
-      "name": "allegro_link_11_tip",
-      "parentLink": 14,
-      "renderModel": "render/Tip_render.glb",
-      "shape": "collision/Tip_collision.mochi.h5"
     },
     {
       "centerOfMass": [
@@ -937,7 +833,7 @@
         2.8500001008069376e-06
       ],
       "name": "allegro_link_13",
-      "parentLink": 16,
+      "parentLink": 13,
       "renderModel": "render/T2_R_render.glb",
       "renderModelRotation": [
         0.70710676908493042,
@@ -969,7 +865,7 @@
         1.387999964208575e-05
       ],
       "name": "allegro_link_14",
-      "parentLink": 17,
+      "parentLink": 14,
       "renderModel": "render/T3_render.glb",
       "renderModelRotation": [
         0,
@@ -1001,7 +897,7 @@
         1.0599999768601265e-05
       ],
       "name": "allegro_link_15",
-      "parentLink": 18,
+      "parentLink": 15,
       "renderModel": "render/T4_render.glb",
       "renderModelRotation": [
         0,
@@ -1016,26 +912,6 @@
         0.70710676908493042,
         0.70710676908493042
       ]
-    },
-    {
-      "centerOfMass": [
-        0,
-        0,
-        0
-      ],
-      "mass": 0.00139999995008111,
-      "momentOfInertia": [
-        9.6799999482755084e-07,
-        0,
-        0,
-        9.6799999482755084e-07,
-        0,
-        9.6799999482755084e-07
-      ],
-      "name": "allegro_link_15_tip",
-      "parentLink": 19,
-      "renderModel": "render/Tip_render.glb",
-      "shape": "collision/Tip_collision.mochi.h5"
     }
   ],
   "name": "allegro_v5_right"

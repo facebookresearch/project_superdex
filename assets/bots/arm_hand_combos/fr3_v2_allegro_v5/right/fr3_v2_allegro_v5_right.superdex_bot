@@ -136,7 +136,7 @@
         },
         "name": "allegro_v5_right",
         "parentLinkName": "mount_hand_side",
-        "path": "//hands/allegro_v5/right/allegro_v5_right.superdex_bot"
+        "path": "//hands/allegro_v5/right/allegro_v5_rigid_tips_right.superdex_bot"
       }
     }
   ],

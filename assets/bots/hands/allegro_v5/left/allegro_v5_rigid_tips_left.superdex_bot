@@ -1,0 +1,154 @@
+{
+  "base": "allegro_v5_left.superdex_bot",
+  "modifications": [
+    {
+      "AttachLink": {
+        "enabled": true,
+        "joint": {
+          "name": "allegro_joint_3_0_tip",
+          "parentLinkFromJoint": {
+            "translation": [
+              0,
+              0,
+              0.026495000347495079
+            ]
+          },
+          "type": "Hard"
+        },
+        "link": {
+          "centerOfMass": [
+            0,
+            0,
+            0
+          ],
+          "mass": 0.0017000000225380063,
+          "momentOfInertia": [
+            9.6799999482755084e-07,
+            0,
+            0,
+            9.6799999482755084e-07,
+            0,
+            9.6799999482755084e-07
+          ],
+          "name": "allegro_link_3_tip",
+          "renderModel": "render/Tip_render.glb",
+          "shape": "collision/Tip_collision.mochi.h5"
+        },
+        "name": "allegro_link_3_tip",
+        "parentLinkName": "allegro_link_3"
+      }
+    },
+    {
+      "AttachLink": {
+        "enabled": true,
+        "joint": {
+          "name": "allegro_joint_7_0_tip",
+          "parentLinkFromJoint": {
+            "translation": [
+              0,
+              0,
+              0.026495000347495079
+            ]
+          },
+          "type": "Hard"
+        },
+        "link": {
+          "centerOfMass": [
+            0,
+            0,
+            0
+          ],
+          "mass": 0.0017000000225380063,
+          "momentOfInertia": [
+            9.6799999482755084e-07,
+            0,
+            0,
+            9.6799999482755084e-07,
+            0,
+            9.6799999482755084e-07
+          ],
+          "name": "allegro_link_7_tip",
+          "renderModel": "render/Tip_render.glb",
+          "shape": "collision/Tip_collision.mochi.h5"
+        },
+        "name": "allegro_link_7_tip",
+        "parentLinkName": "allegro_link_7"
+      }
+    },
+    {
+      "AttachLink": {
+        "enabled": true,
+        "joint": {
+          "name": "allegro_joint_11_0_tip",
+          "parentLinkFromJoint": {
+            "translation": [
+              0,
+              0,
+              0.026495000347495079
+            ]
+          },
+          "type": "Hard"
+        },
+        "link": {
+          "centerOfMass": [
+            0,
+            0,
+            0
+          ],
+          "mass": 0.0017000000225380063,
+          "momentOfInertia": [
+            9.6799999482755084e-07,
+            0,
+            0,
+            9.6799999482755084e-07,
+            0,
+            9.6799999482755084e-07
+          ],
+          "name": "allegro_link_11_tip",
+          "renderModel": "render/Tip_render.glb",
+          "shape": "collision/Tip_collision.mochi.h5"
+        },
+        "name": "allegro_link_11_tip",
+        "parentLinkName": "allegro_link_11"
+      }
+    },
+    {
+      "AttachLink": {
+        "enabled": true,
+        "joint": {
+          "name": "allegro_joint_15_0_tip",
+          "parentLinkFromJoint": {
+            "translation": [
+              0,
+              0,
+              0.037500001490116119
+            ]
+          },
+          "type": "Hard"
+        },
+        "link": {
+          "centerOfMass": [
+            0,
+            0,
+            0
+          ],
+          "mass": 0.00139999995008111,
+          "momentOfInertia": [
+            9.6799999482755084e-07,
+            0,
+            0,
+            9.6799999482755084e-07,
+            0,
+            9.6799999482755084e-07
+          ],
+          "name": "allegro_link_15_tip",
+          "renderModel": "render/Tip_render.glb",
+          "shape": "collision/Tip_collision.mochi.h5"
+        },
+        "name": "allegro_link_15_tip",
+        "parentLinkName": "allegro_link_15"
+      }
+    }
+  ],
+  "name": "allegro_v5_rigid_tips_left"
+}

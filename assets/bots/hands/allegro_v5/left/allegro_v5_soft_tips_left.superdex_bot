@@ -1,0 +1,158 @@
+{
+  "base": "allegro_v5_left.superdex_bot",
+  "modifications": [
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "allegro_link_3_tip",
+        "nestedSoftActor": {
+          "name": "allegro_link_3_tip",
+          "shape": "collision/Tip_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.05343299359083176,
+            0.0056929998099803925,
+            0.22248080372810364
+          ],
+          "shapeRotation": [
+            0,
+            0.04361938685178757,
+            0,
+            0.9990482330322266
+          ],
+          "renderModel": "render/Tip_render.glb",
+          "renderModelTranslation": [
+            0.05343299359083176,
+            0.0056929998099803925,
+            0.22248080372810364
+          ],
+          "renderModelRotation": [
+            0,
+            0.04361938685178757,
+            0,
+            0.9990482330322266
+          ],
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 500000,
+              "poissonRatio": 0.45
+            },
+            "density": 1100
+          },
+          "link": "allegro_link_3"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "allegro_link_7_tip",
+        "nestedSoftActor": {
+          "name": "allegro_link_7_tip",
+          "shape": "collision/Tip_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0,
+            0.0056929998099803925,
+            0.2251179963350296
+          ],
+          "renderModel": "render/Tip_render.glb",
+          "renderModelTranslation": [
+            0,
+            0.0056929998099803925,
+            0.2251179963350296
+          ],
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 500000,
+              "poissonRatio": 0.45
+            },
+            "density": 1100
+          },
+          "link": "allegro_link_7"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "allegro_link_11_tip",
+        "nestedSoftActor": {
+          "name": "allegro_link_11_tip",
+          "shape": "collision/Tip_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            -0.05343199148774147,
+            0.0056929998099803925,
+            0.22246180474758148
+          ],
+          "shapeRotation": [
+            0,
+            -0.04361938685178757,
+            0,
+            0.9990482330322266
+          ],
+          "renderModel": "render/Tip_render.glb",
+          "renderModelTranslation": [
+            -0.05343199148774147,
+            0.0056929998099803925,
+            0.22246180474758148
+          ],
+          "renderModelRotation": [
+            0,
+            -0.04361938685178757,
+            0,
+            0.9990482330322266
+          ],
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 500000,
+              "poissonRatio": 0.45
+            },
+            "density": 1100
+          },
+          "link": "allegro_link_11"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "allegro_link_15_tip",
+        "nestedSoftActor": {
+          "name": "allegro_link_15_tip",
+          "shape": "collision/Tip_thumb_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.171171173453331,
+            0.007000000216066837,
+            0.024544328451156616
+          ],
+          "shapeRotation": [
+            0.7372773289680481,
+            -4.51452149623189e-17,
+            0.6755902171134949,
+            4.1367970795711857e-17
+          ],
+          "renderModel": "render/Tip_render.glb",
+          "renderModelTranslation": [
+            0.171171173453331,
+            0.007000000216066837,
+            0.024544328451156616
+          ],
+          "renderModelRotation": [
+            0.7372773289680481,
+            -4.51452149623189e-17,
+            0.6755902171134949,
+            4.1367970795711857e-17
+          ],
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 500000,
+              "poissonRatio": 0.45
+            },
+            "density": 1100
+          },
+          "link": "allegro_link_15"
+        }
+      }
+    }
+  ],
+  "name": "allegro_v5_soft_tips_left"
+}
