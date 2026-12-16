@@ -144,27 +144,33 @@ using SampleMeshInitStrategy = std::variant<
     SampleMeshInitFromSpecificVolumeElements>;
 
 // Uses dynamic boundary sampling from a BSH. Only supported with ActorBoundaryElementType::P1Q1.
-// TODO: Deprecate maxColliderVelocity and use an upper bound of velocity at a given step through
-// similar heuristics as in island splitting.
+// TODO: Remove maxColliderVelocity once the BSH bounds the motion of static colliders moved by
+// the user.
 struct DynamicSampleMeshBsh {
   // The group under /bsh from which to load the BSH that will drive dynamic sample mesh updates.
   DynamicString source = "default";
 
-  // Maximum distance at which the ROM will query the SDF from a collider. Higher values mean more
-  // computation, but with a more stable sample mesh.
+  // Maximum distance [m] at which the ROM will query the SDF from a collider. Must be non-negative.
+  // Sample points with no collider within it get this distance, so their distance makes them
+  // inactive only if it exceeds the padded activation threshold (see sampleActivationDistance).
+  // Higher values mean more computation, but with a more stable sample mesh.
   real maxSdfCullDistance = 1.0_r;
 
-  // Distance threshold to activate sample points. Sample points whose SDF lower bound is below
-  // (above) the threshold are active (inactive). If the number of sample points with SDF lower
-  // bound under the threshold exceeds the maximum subsampling density, the active sample points are
-  // selected randomly among them.
+  // Distance threshold [m] to activate sample points. The padded activation threshold is the
+  // largest of this and the contact detection thresholds of the actor's colliders, plus a heuristic
+  // margin for the motion of the actor and its colliders over the next step. Sample points whose
+  // SDF lower bound is below (above) it are active (inactive). If more sample points are below it
+  // than maxSubsamplingDensity allows, the active ones are selected randomly among them.
   real sampleActivationDistance = 0.1_r;
 
-  // Maximum subsampling density. Must be between 0 and 1. 0 means no sample point will be active. 1
-  // means all sample points will be active.
+  // Maximum fraction of the sample points that are active. Must be between 0 and 1. 0 means no
+  // sample point will be active, and 1 means every sample point under the padded activation
+  // threshold (see sampleActivationDistance) will be.
   real maxSubsamplingDensity = 0.2_r;
 
-  // Velocity that the BSH uses for the lower bound computation.
+  // Minimum collider speed [m/s] that the BSH assumes. Must be non-negative and finite. The BSH
+  // uses the speeds of awake dynamic colliders when they are higher, so set this for collider
+  // motion that it doesn't see, such as static colliders moved by the user.
   real maxColliderVelocity = 0.0_r;
 
   // The set of anchor points over which to construct the SDF lower bound. 'Self' gives the loosest

@@ -729,8 +729,6 @@ struct SdfDistances {
   Span<real const> distances;
 
   Span<Real3 const> distanceGrads;
-
-  real maxSdfFarDistanceEvaluation = 0_r;
 };
 
 struct AsyncStepParams {

@@ -17,6 +17,7 @@
 #include "mochi_soft_rom_systems.h"
 
 #include "mochi_actor_convergence.h"
+#include "mochi_contact.h"
 #include "mochi_deformable.h"
 #include "mochi_discretization_functions.h"
 #include "mochi_integration.h"
@@ -573,6 +574,11 @@ static void FomToRomImpl(entt::registry& reg, entt::entity e) {
 
     // Then, update the soft mass after the sample mesh has been emplaced.
     mochi::ecs::InvokeOnEntity(&soft::UpdateSoftMass, reg, e);
+  }
+
+  // The BSH has not tracked the colliders while the actor was full order.
+  if (auto* bshManager = ecs::TryGet<rom::hyper::CDynamicSampleMeshBshManager>(reg, e)) {
+    bshManager->value.ResetSampleData();
   }
 }
 
@@ -1489,32 +1495,29 @@ static void WarnIfUnderdetermined(
   }
 }
 
-static void ClosestDistanceBySamplePoint(
-    CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& activeCollisionsAsync,
-    CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& activeCollisionsSync,
-    int numSamples,
-    DynamicArray<real>& outDistances) {
-  MOCHI_PROFILE_SCOPE();
-  outDistances.clear();
-  outDistances.resize(numSamples, std::numeric_limits<real>::infinity());
-
-  auto processActiveCollisionFunc = [&](ActiveCollision const& collisions) {
-    for (int i = 0; i < isize(collisions.collisionResult.sampleIndices); ++i) {
-      auto sampleIdx = collisions.collisionResult.sampleIndices[i];
-      MOCHI_ASSERT_VERBOSE(sampleIdx >= 0 && sampleIdx < outDistances.size());
-      real distance = collisions.collisionResult.sdfInfo.val[i];
-      outDistances[sampleIdx] = Min(outDistances[sampleIdx], distance);
-    }
-  };
-  for (auto const& collisions : activeCollisionsAsync) {
-    processActiveCollisionFunc(collisions);
-  }
-  for (auto const& collisions : activeCollisionsSync) {
-    processActiveCollisionFunc(collisions);
-  }
-}
-
+// TODO: Limitations of the dynamic BSH sample mesh:
+// - Faces switched off before a collider is created, teleported or enabled by a contact-filter
+//   change next to them, or before the user moves or rotates a static collider toward them
+//   (including prescribed static motion), can stay off until they move or their anchors age.
+// - Only listed colliders age the anchors, so a collider that approaches a face's anchor while
+//   unlisted, e.g. while the face is away from it or faster than the conservative step bounds
+//   allow, can outrun them.
+// - The selection uses the speeds at the start of the finished step, and its time step, so
+//   acceleration beyond the actor's own free fall (e.g. from contact, or from the skeleton of a
+//   nested actor), or a time-step change, can outrun the margin.
+// - Under the maxSubsamplingDensity cap, faces in contact compete equally with faces that only the
+//   margin admits.
+// - The first step uses the initial sample mesh, and the first step after the actor's own teleport,
+//   after it switches back from full order, or after a contact threshold grows, reuses the faces
+//   selected before.
+// - Quasistatic steps and setting the scene time back break the aging.
+// - Overestimated distances can leave faces off within contact range: a grid SDF reports an upper
+//   bound beyond its grid (or nothing when that bound exceeds maxSdfCullDistance), and its
+//   trilinear interpolation can change faster than the distance; the signed distance of an open
+//   mesh flips near its boundary.
 static void SwapActiveElementsBshStrategy(
+    entt::registry const& reg,
+    entt::entity e,
     ecs::RequiredTag<TagRomActor>,
     CRomCommonProperties const& romProps,
     CDynamicSampleMeshStrategy<DynamicSampleMeshBsh> const& strategy,
@@ -1526,9 +1529,9 @@ static void SwapActiveElementsBshStrategy(
     CFinalDisplacementRef<TimeStep::Current> const& displacements,
     CRootTransform const& transform,
     ecs::CtxGlobal<CSceneTime const> time,
-    CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& activeCollisionsAsync,
-    CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& activeCollisionsSync,
-    CRequiresFarSdfEvaluation const& farSdfEval,
+    ecs::CtxGlobal<CSceneGravity const> gravity,
+    CConservativePotentialColliders</*kIsSync*/ false> const& asyncColliders,
+    CConservativePotentialColliders</*kIsSync*/ true> const& syncColliders,
     rom::hyper::CDynamicSampleMeshBshManager& manager) {
   MOCHI_PROFILE_SCOPE();
   // We need a one point quadrature element
@@ -1541,16 +1544,10 @@ static void SwapActiveElementsBshStrategy(
     return;
   }
 
-  // Compute the distance to the closest collider for each sample point.
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, 2048 * (sizeof(real) + sizeof(Real3)));
-  DynamicArray<real> distanceBySample(&allocator);
-  ClosestDistanceBySamplePoint(
-      activeCollisionsAsync,
-      activeCollisionsSync,
-      femBoundaryDiscC.GetNumQuadPoints(),
-      distanceBySample);
-
-  // Compute world space positions of the surface mesh points.
+  // Compute world space positions of the surface mesh points. The allocator has room for the
+  // barycenters of all the faces, and for the barycenters and distances of the active ones, for up
+  // to 1024 faces.
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 1024 * (2 * sizeof(Real3) + sizeof(real)));
   DynamicArray<Real3> faceBarycenters = [&tetMesh, &displacements, &transform, &allocator]() {
     MOCHI_PROFILE_SCOPE_N("Compute Face Barycenters");
     auto boundaryFaces = tetMesh.mesh->GetBoundaryFacesConnectivity();
@@ -1577,23 +1574,62 @@ static void SwapActiveElementsBshStrategy(
     return result;
   }();
 
+  // Query the distances from the active faces to the colliders, capped at maxSdfCullDistance (see
+  // QueryColliderDistances). The cap relies on the heuristic conservative step bounds to list every
+  // collider within that distance (see CConservativeStepBoundsPadding).
+  real const maxDistance = strategy.strategy.maxSdfCullDistance;
+  Span<int const> const activeFaces = activeBoundaryFaces.ViewIndices();
+  DynamicArray<Real3> activeBarycenters(&allocator);
+  activeBarycenters.reserve(activeFaces.size());
+  for (int const face : activeFaces) {
+    activeBarycenters.push_back(faceBarycenters[face]);
+  }
+
+  DynamicArray<real> activeDistances(activeFaces.size(), maxDistance, &allocator);
+  QueryColliderDistances(reg, e, activeBarycenters, maxDistance, activeDistances);
+
+  // Age the anchors by the colliders' speed, and pad the activation threshold by the travel of the
+  // actor and its colliders over the next step at their speeds. A dynamic actor's speed is its
+  // maximum geometry speed at the start of this step, plus, if it has gravity, the speed that
+  // gravity adds over this step and the next. The colliders' speed is the largest of the awake
+  // dynamic ones, and at least maxColliderVelocity. Static colliders have no speed estimate, so
+  // only maxColliderVelocity covers their motion (see the TODO above). The activation distance is
+  // raised to the contact detection threshold of each collider.
+  auto const timeStep = static_cast<real>(time->DeltaTime());
+  real const gravitySpeed = IsFinite(timeStep) ? 2_r * Norm<3>(gravity->accel) * timeStep : 0_r;
+  auto const getSpeed = [&](entt::entity actor) {
+    real const speed = ecs::Get<CConservativeStepBounds const>(reg, actor).maxGeometrySpeed;
+    return ecs::Has<TagUseGravity>(reg, actor) ? speed + gravitySpeed : speed;
+  };
+
+  real colliderSpeed = strategy.strategy.maxColliderVelocity;
+  real activationDistance = strategy.strategy.sampleActivationDistance;
+  for (entt::entity const collider : asyncColliders) {
+    activationDistance = Max(activationDistance, GetPairPenaltyThresholdDist(reg, e, collider));
+  }
+  for (entt::entity const collider : syncColliders) {
+    activationDistance = Max(activationDistance, GetPairPenaltyThresholdDist(reg, e, collider));
+    if (ecs::Has<TagActorIsAwake>(reg, collider)) {
+      colliderSpeed = Max(colliderSpeed, getSpeed(collider));
+    }
+  }
+
   // Update the SDF lower bound and the radii of the BSH.
   // NOTE: It may be possible to combine Update and ComputeActiveBoundaryFaces to avoid updating
   // the position of children that are provably inactive.
   manager.value.Update(
       faceBarycenters, // TODO(T224856535): Assumes one sample per boundary face.
-      activeBoundaryFaces.ViewIndices(),
-      distanceBySample,
+      activeFaces,
+      activeDistances,
       time->StepEndTime(),
-      manager.maxColliderVelocity,
-      farSdfEval.maxDistance);
+      colliderSpeed);
 
-  // Compute the new active boundary faces.
+  // Activate the faces within the padded activation threshold. In quasistatic steps, whose time
+  // step is infinite, so is the padding.
   auto const maxActiveSamples = static_cast<int>(
       Floor(strategy.strategy.maxSubsamplingDensity * femBoundaryDiscC.GetNumQuadPoints()));
-
-  manager.value.ComputeActiveBoundaryFaces(
-      maxActiveSamples, strategy.strategy.sampleActivationDistance);
+  real const travel = IsFinite(timeStep) ? (getSpeed(e) + colliderSpeed) * timeStep : kInf;
+  manager.value.ComputeActiveBoundaryFaces(maxActiveSamples, activationDistance + travel);
 
   femBoundaryDiscC.Visit([&](auto const& femBoundaryDisc) {
     activeBoundaryFaces.Recompute(
@@ -1610,5 +1646,6 @@ static void SwapActiveElementsBshStrategy(
 void mochi::rom::SwapActiveElements(entt::registry& reg, entt::entity e) {
   MOCHI_PROFILE_SCOPE();
 
-  mochi::ecs::TryInvokeOnEntity(&SwapActiveElementsBshStrategy, reg, e);
+  mochi::ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
+      &SwapActiveElementsBshStrategy, reg, e);
 }

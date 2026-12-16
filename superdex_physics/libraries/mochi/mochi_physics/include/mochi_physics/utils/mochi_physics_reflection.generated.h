@@ -541,7 +541,6 @@ MOCHI_STRUCT_BEGIN_EX(mochi::SdfDistances)
 // MOCHI_FIELD(worldPositions) // TODO: Span not supported
 // MOCHI_FIELD(distances) // TODO: Span not supported
 // MOCHI_FIELD(distanceGrads) // TODO: Span not supported
-MOCHI_FIELD(maxSdfFarDistanceEvaluation) MOCHI_ATTRIBUTE(Units("m"))
 MOCHI_STRUCT_END_EX()
 
 MOCHI_STRUCT_BEGIN_EX(mochi::AsyncStepParams)

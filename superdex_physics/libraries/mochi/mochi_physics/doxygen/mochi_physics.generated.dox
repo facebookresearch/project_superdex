@@ -517,7 +517,7 @@
 /// @brief Contact points between actors. Available via @ref mochi::Actor::GetContactPointsWorld "Actor::GetContactPointsWorld".
 ///
 /// @note Requires contact detection and force evaluation, so immediate computation (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-/// @note Not supported for actors without contact sample points or with far SDF evaluation enabled.
+/// @note Not supported for actors without contact sample points.
 /// @note After a step, data corresponds to the last integration stage, see @ref mochi::Scene::Step "Scene::Step".
 ///
 
@@ -533,7 +533,7 @@
 /// @brief Contact forces per node. Available via @ref mochi::Actor::GetNodeContactForcesWorld "Actor::GetNodeContactForcesWorld".
 ///
 /// @note Requires force evaluation, so immediate computation (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-/// @note Not supported for rod actors, actors without contact sample points or actors with far SDF evaluation enabled.
+/// @note Not supported for rod actors or actors without contact sample points.
 /// @note After a step, data corresponds to the last integration stage, see @ref mochi::Scene::Step "Scene::Step".
 ///
 
@@ -559,7 +559,7 @@
 /// @brief Signed distance field values for contact samples. Available via @ref mochi::Actor::GetSdfDistances "Actor::GetSdfDistances".
 ///
 /// @note Requires contact detection, so immediate computation (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-/// @note After a step, data corresponds to the last integration stage, see @ref mochi::Scene::Step "Scene::Step". For actors with far SDF evaluation enabled, data comes instead from a collision detection pass after the last stage, which evaluates rigid actors at the end of the time step.
+/// @note After a step, data corresponds to the last integration stage, see @ref mochi::Scene::Step "Scene::Step".
 ///
 
 /// @var mochi::QueryType::TotalContactForce
@@ -567,7 +567,7 @@
 /// @brief Total contact force and torque acting on an actor. Available via @ref mochi::Actor::GetContactForceWorld "Actor::GetContactForceWorld" and @ref mochi::Actor::GetContactTorqueWorld "Actor::GetContactTorqueWorld".
 ///
 /// @note Requires force evaluation, so immediate computation (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-/// @note Not supported for actors without contact sample points or with far SDF evaluation enabled.
+/// @note Not supported for actors without contact sample points.
 /// @note After a step, data corresponds to the last integration stage, see @ref mochi::Scene::Step "Scene::Step". This includes the center of mass about which @ref mochi::Actor::GetContactTorqueWorld "Actor::GetContactTorqueWorld" is reported.
 ///
 
@@ -2698,13 +2698,6 @@
 /// @var mochi::SdfDistances::distanceGrads
 ///
 /// @brief SDF gradients at sample positions, in world frame.
-///
-
-/// @var mochi::SdfDistances::maxSdfFarDistanceEvaluation
-///
-/// @brief Maximum distance [m] at which SDF evaluation was performed.
-///
-/// @note Non-zero only if the actor has far SDF evaluation enabled.
 ///
 
 /// @struct mochi::AsyncStepParams

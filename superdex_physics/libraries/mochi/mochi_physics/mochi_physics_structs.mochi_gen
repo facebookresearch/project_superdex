@@ -1924,11 +1924,6 @@ struct SdfDistances {
 
   // @brief SDF gradients at sample positions, in world frame.
   Span<Real3 const> distanceGrads;
-
-  // @brief Maximum distance [m] at which SDF evaluation was performed.
-  //
-  // @note Non-zero only if the actor has far SDF evaluation enabled.
-  real maxSdfFarDistanceEvaluation [units("m")] = 0;
 };
 
 // @brief Parameters controlling the stepping behavior of an @ref AsyncScene.

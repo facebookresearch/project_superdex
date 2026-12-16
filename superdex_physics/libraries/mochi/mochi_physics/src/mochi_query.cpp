@@ -267,10 +267,6 @@ void mochi::SetErrorIfQueryNotSupported(
       [[fallthrough]];
     case QueryType::ContactPoints: // fallthrough
     case QueryType::TotalContactForce:
-      MOCHI_ERROR_IF(
-          ecs::Has<CRequiresFarSdfEvaluation const>(reg, e),
-          error,
-          "Contact queries are not supported for actors with far SDF evaluation enabled.");
       MOCHI_ERROR_IF_NOT(
           ecs::Has<CContactSamples<TimeStep::Current> const>(reg, e),
           error,
@@ -526,8 +522,4 @@ void mochi::RecordQuerySdfDistances(CQuerySdfDistances const& distances, CRecord
   std::array<std::string, kNumContainers> names = {
       "sample_indices", "distances", "distance_grads", "world_positions"};
   Record<kNumContainers>("sdf_distances_", names, containers, outData);
-  RecordAttribute<real>(
-      "max_sdf_far_distance_evaluation",
-      MakeSingletonConstSpan(distances.maxSdfFarDistanceEvaluation),
-      outData);
 }

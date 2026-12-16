@@ -48,13 +48,9 @@ void PostStepEcs(entt::registry& reg);
 
 void PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& descendants);
 
-// Save the contact queries of an island's actors, once per step for each value of farSdfActors:
-// - false: after the final stage solve, before step-end finalization (last assembly stage).
-// - true: after the final far collision detection. Far-SDF actors get only SDF distances.
-void UpdateIslandContactQueries(
-    entt::registry& reg,
-    CIslandDescendants const& descendants,
-    bool farSdfActors);
+// Save the contact queries of an island's actors after the final stage solve, before step-end
+// finalization (last assembly stage).
+void UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants const& descendants);
 
 /**
  * @brief Recompute scene queries, optionally including contact-derived queries.

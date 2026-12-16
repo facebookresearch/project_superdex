@@ -1601,7 +1601,6 @@ MOCHI_NO_INLINE void Define_SdfDistances(PybindRegistry& registry) {
     .def_ro("world_positions", &mochi::SdfDistances::worldPositions, "Sample positions [m] in world frame.")
     .def_ro("distances", &mochi::SdfDistances::distances, "Signed distances [m] to the closest surface.\n\nNote:\n    Negative values indicate penetration inside the surface.")
     .def_ro("distance_grads", &mochi::SdfDistances::distanceGrads, "SDF gradients at sample positions, in world frame.")
-    .def_rw("max_sdf_far_distance_evaluation", &mochi::SdfDistances::maxSdfFarDistanceEvaluation, "Maximum distance [m] at which SDF evaluation was performed.\n\nNote:\n    Non-zero only if the actor has far SDF evaluation enabled.")
   ;
 
 }

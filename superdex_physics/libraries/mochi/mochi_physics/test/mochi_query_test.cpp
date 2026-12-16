@@ -2262,22 +2262,6 @@ TEST_F(ActorQueryTest, DivergedStageClearsCachedContactQueries) {
   EXPECT_EQ(actor->GetContactForceWorld(test::ExpectOK{}), Real3{});
 }
 
-TEST_F(ActorQueryTest, FarSdfQueriesAreUpdatedByFarPass) {
-  // The stage pass skips far-SDF actors, so only the far pass can initialize their query.
-  auto* actor = CreateRigidCube(_scene, 0.5_r, Real3{0.25_r, 1.2_r, 0.25_r});
-  CreateRigidCube(_scene, 1_r, Real3{});
-  auto& reg = GetRegistry();
-  auto const e = GetEntity(actor);
-  reg.emplace<CRequiresFarSdfEvaluation>(e, 1_r);
-  actor->RegisterQuery(QueryType::SdfDistances, test::ExpectOK{});
-  EXPECT_FALSE(reg.get<CQuerySdfDistances const>(e).isInitialized);
-  _scene->Step(0.01);
-
-  // TODO: Also check the distances once far collision detection finds colliders.
-  EXPECT_TRUE(reg.get<CQuerySdfDistances const>(e).isInitialized);
-  EXPECT_EQ(actor->GetSdfDistances(test::ExpectOK{}).maxSdfFarDistanceEvaluation, 1_r);
-}
-
 TEST_F(ActorQueryTest, ActorContactForces) {
   std::array<Actor*, 9> actors = {};
 

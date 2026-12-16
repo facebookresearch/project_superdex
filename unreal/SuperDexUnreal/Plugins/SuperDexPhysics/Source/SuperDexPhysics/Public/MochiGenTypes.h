@@ -1105,8 +1105,7 @@ enum class EMochiQueryType : uint8 {
    * @note Requires contact detection and force evaluation, so immediate computation
    *   (Actor::RegisterQueryAndCompute) is not supported. Data is computed by Scene::Step or
    *   Scene::UpdateQueries.
-   * @note Not supported for actors without contact sample points or with far SDF evaluation
-   *   enabled.
+   * @note Not supported for actors without contact sample points.
    * @note After a step, data corresponds to the last integration stage, see Scene::Step.
    */
   ContactPoints = 8,
@@ -1121,8 +1120,7 @@ enum class EMochiQueryType : uint8 {
    *
    * @note Requires force evaluation, so immediate computation (Actor::RegisterQueryAndCompute) is
    *   not supported. Data is computed by Scene::Step or Scene::UpdateQueries.
-   * @note Not supported for rod actors, actors without contact sample points or actors with far SDF
-   *   evaluation enabled.
+   * @note Not supported for rod actors or actors without contact sample points.
    * @note After a step, data corresponds to the last integration stage, see Scene::Step.
    */
   NodeContactForces = 10,
@@ -1149,9 +1147,7 @@ enum class EMochiQueryType : uint8 {
    *
    * @note Requires contact detection, so immediate computation (Actor::RegisterQueryAndCompute) is
    *   not supported. Data is computed by Scene::Step or Scene::UpdateQueries.
-   * @note After a step, data corresponds to the last integration stage, see Scene::Step. For actors
-   *   with far SDF evaluation enabled, data comes instead from a collision detection pass after the
-   *   last stage, which evaluates rigid actors at the end of the time step.
+   * @note After a step, data corresponds to the last integration stage, see Scene::Step.
    */
   SdfDistances = 13,
   /**
@@ -1160,8 +1156,7 @@ enum class EMochiQueryType : uint8 {
    *
    * @note Requires force evaluation, so immediate computation (Actor::RegisterQueryAndCompute) is
    *   not supported. Data is computed by Scene::Step or Scene::UpdateQueries.
-   * @note Not supported for actors without contact sample points or with far SDF evaluation
-   *   enabled.
+   * @note Not supported for actors without contact sample points.
    * @note After a step, data corresponds to the last integration stage, see Scene::Step. This
    *   includes the center of mass about which Actor::GetContactTorqueWorld is reported.
    */

@@ -306,7 +306,6 @@ void ResetJointFrictionAnchorAdjoints(CDiffJointFrictionAnchorGrad& anchorGrad);
 // System to reset contact force adjoints before running backward contact queries.
 void PrepareContactForceAdjoints(
     CQueryActorContactForces const& queryActorContactForces,
-    CRequiresFarSdfEvaluation const* farSdfEval,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& outActiveCollisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current>& outActiveCollisionsSync,
     CCollJacs<CollRole::Collider>* outColliderJacs);

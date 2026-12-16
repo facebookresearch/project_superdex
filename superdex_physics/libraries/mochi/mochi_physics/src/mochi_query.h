@@ -134,10 +134,8 @@ struct CQueryContactPoints : RefCounted {
   bool isInitialized = false; // Set to true when query data is populated
 };
 
-// A lightweight version of CQueryContactPoints that is specifically used to evaluate the SDF
-// at long distances. Since CRomRequiresFarSdfEvaluation is incompatible with the
-// CQueryContactPoints query, one must use this query instead.
-// The frontend API equivalent for this component is SdfDistances
+// A lightweight version of CQueryContactPoints that stores the signed distance of each sample in
+// contact. The frontend API equivalent for this component is SdfDistances
 struct CQuerySdfDistances : RefCounted {
   bool isInitialized = false; // Set to true when query data is populated
   DynamicArray<int> sampleIndices;
@@ -145,10 +143,6 @@ struct CQuerySdfDistances : RefCounted {
   DynamicArray<Real3> worldPositions;
   // Gradients in world space. Same size as worldPositions.
   DynamicArray<Real3> distanceGrads;
-  // Only used if the actor has far SDF evaluation enabled.
-  // Holds the extra padding added to the SDF evaluation distance.
-  // Same units as distances.
-  real maxSdfFarDistanceEvaluation = 0.0_r;
 
   void Clear() {
     sampleIndices.clear();

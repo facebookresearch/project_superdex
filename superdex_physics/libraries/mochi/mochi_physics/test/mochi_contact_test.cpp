@@ -853,9 +853,9 @@ INSTANTIATE_TEST_SUITE_P(
     FarColliderName);
 
 // A soft collider skips its map updates while no actor lists it as a potential collider, and
-// updates its maps again once an actor does: a cube in contact range, or a far-SDF actor beyond
-// contact range but within its far distance, whose conservative bounds include that distance.
-enum class MapLister { NearbyCube, FarSdfActor };
+// updates its maps again once an actor does: a cube in contact range, or an actor beyond contact
+// range whose conservative step bounds are padded past it (see CConservativeStepBoundsPadding).
+enum class MapLister { NearbyCube, PaddedActor };
 
 class MochiMappedSdfUpdates : public test::MochiSceneTestBase,
                               public ::testing::WithParamInterface<MapLister> {
@@ -946,11 +946,11 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
   if (GetParam() == MapLister::NearbyCube) {
     CreateSoftCube(cubeMin - Real3{0_r, kCubeSide + 0.001_r, 0_r}, ColliderType::None);
   } else {
-    // 1.5 m below: beyond contact range and a new actor's first-step padding, within its 2 m far
-    // distance.
-    Actor* const farActor =
+    // 1.5 m below: beyond contact range and a new actor's first-step relaxation, within its 2 m
+    // padding.
+    Actor* const paddedActor =
         CreateSoftCube(cubeMin - Real3{0_r, kCubeSide + 1.5_r, 0_r}, ColliderType::None);
-    GetRegistry().emplace<CRequiresFarSdfEvaluation>(GetEntity(farActor), 2_r);
+    GetRegistry().emplace<CConservativeStepBoundsPadding>(GetEntity(paddedActor), 2_r);
   }
   _scene->Step(0.01_r);
   ASSERT_TRUE(IsPotentialCollider(e));
@@ -961,9 +961,9 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
 INSTANTIATE_TEST_SUITE_P(
     Listers,
     MochiMappedSdfUpdates,
-    ::testing::Values(MapLister::NearbyCube, MapLister::FarSdfActor),
+    ::testing::Values(MapLister::NearbyCube, MapLister::PaddedActor),
     [](::testing::TestParamInfo<MapLister> const& info) {
-      return info.param == MapLister::NearbyCube ? "NearbyCube" : "FarSdfActor";
+      return info.param == MapLister::NearbyCube ? "NearbyCube" : "PaddedActor";
     });
 
 // Central-difference step that balances truncation (∝ h²) and rounding (∝ ε / h) errors, and a

@@ -32,12 +32,10 @@ namespace mochi::rom::hyper {
 // Component that manages dynamic sample mesh with BSH.
 struct CDynamicSampleMeshBshManager : NoCopy {
   DynamicSampleMeshBshManager value;
-  real maxColliderVelocity = 0.0;
   CDynamicSampleMeshBshManager(
       ContactSamplesBsh&& bsh,
-      SdfLowerBoundAnchorSelection const& anchorSelectionMode,
-      real maxColliderVelocity)
-      : value(std::move(bsh), anchorSelectionMode), maxColliderVelocity(maxColliderVelocity) {}
+      SdfLowerBoundAnchorSelection const& anchorSelectionMode)
+      : value(std::move(bsh), anchorSelectionMode) {}
 };
 
 void InitializeOnce(entt::registry& reg);

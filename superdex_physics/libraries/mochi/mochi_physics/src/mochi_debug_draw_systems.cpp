@@ -1104,9 +1104,7 @@ static void RegisterDebugDrawSystem_ActiveContactForces(DebugDrawInternal& debug
         }
         out.AddLines(verts);
       };
-  // Actors with CRequiresFarSdfEvaluation do not support contact queries
-  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
-      system, ecs::Excluded<CRequiresFarSdfEvaluation>{});
+  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(system);
 }
 
 static void RegisterDebugDrawSystem_ActiveContactNormals(DebugDrawInternal& debugDraw) {
@@ -1132,9 +1130,7 @@ static void RegisterDebugDrawSystem_ActiveContactNormals(DebugDrawInternal& debu
         }
         out.AddLines(verts);
       };
-  // Actors with CRequiresFarSdfEvaluation do not support contact queries
-  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
-      system, ecs::Excluded<CRequiresFarSdfEvaluation>{});
+  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(system);
 }
 
 static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& debugDraw) {
@@ -1219,9 +1215,7 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
     }
   };
-  // Actors with CRequiresFarSdfEvaluation do not support contact queries
-  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
-      system, ecs::Excluded<CRequiresFarSdfEvaluation>{});
+  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(system);
 }
 
 static void RegisterDebugDrawSystem_ActiveContactVelocities(DebugDrawInternal& debugDraw) {
@@ -1254,9 +1248,7 @@ static void RegisterDebugDrawSystem_ActiveContactVelocities(DebugDrawInternal& d
         }
         out.AddLines(verts);
       };
-  // Actors with CRequiresFarSdfEvaluation do not support contact queries
-  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
-      system, ecs::Excluded<CRequiresFarSdfEvaluation>{});
+  debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(system);
 }
 
 static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDraw) {
@@ -1310,9 +1302,9 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
     }
     out.AddLines(verts);
   };
-  // Rod actors and actors with CRequiresFarSdfEvaluation do not support contact queries
+  // Rod actors do not support node contact force queries
   debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
-      system, ecs::Excluded<CRequiresFarSdfEvaluation, TagRodActor>{});
+      system, ecs::Excluded<TagRodActor>{});
 }
 
 static void RegisterDebugDrawSystem_Collider(DebugDrawInternal& debugDraw) {

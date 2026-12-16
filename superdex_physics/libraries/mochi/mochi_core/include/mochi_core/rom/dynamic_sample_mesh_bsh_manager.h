@@ -54,17 +54,19 @@ struct DynamicSampleMeshBshManager {
       ContactSamplesBsh&& bsh,
       SdfLowerBoundAnchorSelection const& anchorSelectionMode);
 
-  // Update BSH radii and SDF lower bounds using the SDF measurements for this time step.
-  // NOTE: The current sample distances (currentSampleDistances) are only up-to-date where finite.
-  // A distance of +infinity signals a missing measurement and leaves the previous lower-bound
-  // anchor in place.
+  // Update BSH radii and SDF lower bounds using the SDF measurements of the active samples for this
+  // time step: activeSampleDistances[i] is the distance of sample activeSampleIndices[i]. A
+  // distance of +infinity signals a missing measurement and leaves the previous lower-bound anchor
+  // in place.
   void Update(
       Span<Real3 const> currentSamplePositions,
       Span<int const> activeSampleIndices,
-      Span<real const> currentSampleDistances,
+      Span<real const> activeSampleDistances,
       double currentTime,
-      real maxVelocitySinceLastUpdate,
-      real maxDistance);
+      real maxVelocitySinceLastUpdate);
+
+  // Discard the SDF measurements, which leaves every SDF lower bound at -infinity.
+  void ResetSampleData();
 
   // Compute active boundary faces.
   void ComputeActiveBoundaryFaces(int maxActiveSamples, real sampleActivationThreshold);

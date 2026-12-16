@@ -399,6 +399,14 @@ static void EmplaceDynamicSampleMeshStrategy(
       s.maxSubsamplingDensity >= 0_r && s.maxSubsamplingDensity <= 1_r,
       error,
       "Invalid maximum subsampling density (maxSubsamplingDensity).");
+  MOCHI_ERROR_IF_NOT(
+      s.maxSdfCullDistance >= 0_r,
+      error,
+      "Invalid maximum SDF cull distance (maxSdfCullDistance).");
+  MOCHI_ERROR_IF_NOT(
+      s.maxColliderVelocity >= 0_r && IsFinite(s.maxColliderVelocity),
+      error,
+      "Invalid maximum collider velocity (maxColliderVelocity).");
   MOCHI_ERROR_RETURN(error);
 
   reg.emplace<rom::CDynamicSampleMeshStrategy<DynamicSampleMeshBsh>>(e, s);
@@ -408,13 +416,17 @@ static void EmplaceDynamicSampleMeshStrategy(
   auto const& bshs = tetMeshShape->GetBoundingSphereHierarchies();
 
   if (auto it = bshs.find(std::string(s.source)); it != bshs.end()) {
-    reg.emplace<rom::hyper::CDynamicSampleMeshBshManager>(
-        e, ContactSamplesBsh(it->second), s.anchorSelectionMode, s.maxColliderVelocity);
+    MOCHI_ERROR_IF_NOT(
+        it->second.NumSamples() == isize(tetMeshShape->GetMesh()->GetBoundaryFacesConnectivity()),
+        error,
+        "The BSH must have one sample per boundary face.");
+    MOCHI_ERROR_RETURN(error);
 
-    // We require a far SDF evaluation for dynamic hyper-reduction.
-    auto& farEval = reg.emplace_or_replace<CRequiresFarSdfEvaluation>(e);
-    // Just to be safe if someone else requested this feature don't override them.
-    farEval.maxDistance = Max(s.maxSdfCullDistance, farEval.maxDistance);
+    reg.emplace<rom::hyper::CDynamicSampleMeshBshManager>(
+        e, ContactSamplesBsh(it->second), s.anchorSelectionMode);
+
+    // SwapActiveElements measures the distances to every collider within maxSdfCullDistance.
+    reg.emplace<CConservativeStepBoundsPadding>(e, s.maxSdfCullDistance);
   } else {
     MOCHI_ERROR_SET(error, "Could not find requested BSH in the mesh.");
   }

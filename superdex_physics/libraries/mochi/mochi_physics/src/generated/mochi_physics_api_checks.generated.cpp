@@ -456,7 +456,6 @@ static_assert(std::is_same_v<decltype(&mochi::SdfDistances::sampleIndices), moch
 static_assert(std::is_same_v<decltype(&mochi::SdfDistances::worldPositions), mochi::Span<mochi::Real3 const> mochi::SdfDistances::*>, "\n  ERROR: Field mochi::SdfDistances::worldPositions is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SdfDistances::distances), mochi::Span<mochi::real const> mochi::SdfDistances::*>, "\n  ERROR: Field mochi::SdfDistances::distances is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SdfDistances::distanceGrads), mochi::Span<mochi::Real3 const> mochi::SdfDistances::*>, "\n  ERROR: Field mochi::SdfDistances::distanceGrads is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SdfDistances::maxSdfFarDistanceEvaluation), mochi::real mochi::SdfDistances::*>, "\n  ERROR: Field mochi::SdfDistances::maxSdfFarDistanceEvaluation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::AsyncStepParams
 static_assert(std::is_same_v<decltype(&mochi::AsyncStepParams::useFixedTimeStep), bool mochi::AsyncStepParams::*>, "\n  ERROR: Field mochi::AsyncStepParams::useFixedTimeStep is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -1853,10 +1852,6 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     mochi::NodeContactForce params{};
     MOCHI_ASSERT((params.index == int(0)), "DSL default value for NodeContactForce::index doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.force == mochi::Real3{}), "DSL default value for NodeContactForce::force doesn't match C++ default. DSL says {}, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::SdfDistances params{};
-    MOCHI_ASSERT_EQ(params.maxSdfFarDistanceEvaluation, 0.0_r, "DSL default value for SdfDistances::maxSdfFarDistanceEvaluation doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::AsyncStepParams params{};

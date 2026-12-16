@@ -111,26 +111,12 @@ struct CActorAsyncContactSemaphore final : NoCopy {
 };
 
 /**
- * @brief Denotes an entity as requiring SDF samples from all colliders at least maxDistance away.
- * This is used by dynamic hyper reduction (and will likely be used by other systems in the future)
- * to query the SDF (or a lower bound thereof) in order to determine distance to closest surface.
- *
- * @warning Far SDF queries can race or read stale state:
- * - Each island's far pass reads colliders of other islands while those islands step (a data race).
- *   Dynamic ones also trip the verbose assert "Wrong contact type for this collider".
- * - It uses the last detection pass's maps, samples and bounds, which can differ from the step-end
- *   state if the step doesn't end at the integrator's last stage or the last stage diverged.
- * - After a conservative step-bound misprediction, it can sample a map not updated since its
- *   collider was last listed (see @ref CSdfMapping), in sleeping islands too.
- * - In islands that haven't stepped since this component was added, sleeping ones included, it can
- *   query point-cloud spatial hash tables not filled since their collider was last listed, or never
- *   filled (see @ref CSpatialHashTable).
- *
- * @todo Address this by running the far pass on step-end samples, bounds, maps and tables against
- * every collider within maxDistance, without reading islands that are still stepping.
+ * @brief Pads an actor's conservative step bounds by `distance`, so that its conservative potential
+ * colliders hold every collider within that distance of it at the end of the step (see
+ * @ref QueryColliderDistances). This also merges the dynamic ones into its island.
  */
-struct CRequiresFarSdfEvaluation {
-  real maxDistance = 0.0_r;
+struct CConservativeStepBoundsPadding {
+  real distance = 0_r;
 };
 
 /** @brief Indicates that a @ref GridSdf collider is being computed asynchronously. */
@@ -146,8 +132,7 @@ struct CSdfColliderPending final : SdfCollider, NoCopy {
 
 /**
  * @brief Mappings for an SDF collider. A mapping is current only while some actor's sync
- * conservative potential colliders hold the collider; far SDF queries may read it otherwise (see
- * @ref CRequiresFarSdfEvaluation).
+ * conservative potential colliders hold the collider.
  */
 template <TimeStep kStep>
 struct CSdfMapping : std::unique_ptr<BaseMap>, NoCopy {};
@@ -987,12 +972,17 @@ void ContactJacobiansPipeline(
     CIslandDescendants const& descendants,
     TaskSemaphore const& updateJacobianSem);
 
-// Collision detection for far SDF queries.
-// Handles both async and sync contact.
-void FarSdfCollisionDetection(
-    ecs::Included<TagUseContact, CRequiresFarSdfEvaluation>,
-    entt::registry& reg,
-    entt::entity ent);
+// Lowers each of inOutDistances to the SDF values that the contact queries at TimeStep::Current of
+// the colliding actor's conservative potential colliders report for its point within maxDistance.
+// A mapped SDF reports only the points within its contact bounds and its mapping's domain, so each
+// distance is also lowered to the distance from its point to those bounds (zero inside them).
+// Mapped SDFs use the maps of the last collision detection. The colliders must not be point clouds.
+void QueryColliderDistances(
+    entt::registry const& reg,
+    entt::entity colliding,
+    Span<Real3 const> pointsWorld,
+    real maxDistance,
+    Span<real> inOutDistances);
 
 /**************************************************************************
   ECS contact-related systems
@@ -1070,13 +1060,12 @@ void UpdateQueryContactSamples(
     CContactSamples<TimeStep::Current> const& samplePositions,
     CQueryContactSamples& outQuery);
 
-// Update CQuerySdfFarDistances which is used for recording distance to far away objects.
+// Update CQuerySdfDistances with the signed distances of the samples in contact.
 void UpdateQuerySdfDistances(
     CContactSamples<TimeStep::Current> const& collidingSamples,
     CRootTransform const& rootTransform,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const* collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const* collisionsSync,
-    CRequiresFarSdfEvaluation const* farSdfEval,
     CConvergenceStatus const* convergenceStatus,
     CQuerySdfDistances& outQuerySdfDistances);
 
@@ -1086,8 +1075,6 @@ void UpdateQueryActiveContactsWorldSpace(
     entt::registry const& reg, // Used for contact points with sync contact
     entt::entity e,
     ecs::RequiredTag<TagQueryActiveContacts>,
-    // System is incompatible with things that require a final SDF pass
-    ecs::Excluded<CRequiresFarSdfEvaluation>,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& collisionsSync,
     CCollJacs<CollRole::Collider> const* colliderJacs,
@@ -1099,8 +1086,6 @@ void UpdateQueryActiveContactsWorldSpace(
 void UpdateQueryActorContactForces(
     entt::registry const& reg,
     entt::entity e,
-    // System is incompatible with things that require a final SDF pass
-    ecs::Excluded<CRequiresFarSdfEvaluation>,
     CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& collisionsSync,
@@ -1188,7 +1173,7 @@ void AssembleAsyncSkinnedContact(
 
 Aabb ExpandConservativeBoundsWithContactPadding(
     Aabb bounds,
-    ecs::PartialRegistry<CContactParams const, CRequiresFarSdfEvaluation const> reg,
+    ecs::PartialRegistry<CContactParams const, CConservativeStepBoundsPadding const> reg,
     entt::entity e);
 
 inline real GetColliderPadding(ContactParams const& contactParams) {

@@ -488,17 +488,13 @@ UpdateActorContactQueriesAsync(TaskSemaphore const& sem, entt::registry& reg, en
       sem, "UpdateQueryActorContactForces", &UpdateQueryActorContactForces, reg, e);
 }
 
-void mochi::UpdateIslandContactQueries(
-    entt::registry& reg,
-    CIslandDescendants const& descendants,
-    bool farSdfActors) {
+void mochi::UpdateIslandContactQueries(entt::registry& reg, CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
   // Contact-derived queries require assembly (see QueryRequiresAssembly), so only actors tagged
   // with TagQueryRequiresAssembly can have any.
   auto const needsUpdate = [&](entt::entity e) {
-    return ecs::Has<TagQueryRequiresAssembly>(reg, e) &&
-        ecs::Has<CRequiresFarSdfEvaluation>(reg, e) == farSdfActors;
+    return ecs::Has<TagQueryRequiresAssembly>(reg, e);
   };
   if (std::ranges::none_of(descendants.actors, needsUpdate)) {
     return;

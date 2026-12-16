@@ -5131,8 +5131,7 @@ class QueryType:
         :meth:`~superdex.physics.Scene.update_queries`.
 
     Note:
-        Not supported for actors without contact sample points or with far SDF
-        evaluation enabled.
+        Not supported for actors without contact sample points.
 
     Note:
         After a step, data corresponds to the last integration stage, see
@@ -5156,8 +5155,7 @@ class QueryType:
         :meth:`~superdex.physics.Scene.update_queries`.
 
     Note:
-        Not supported for rod actors, actors without contact sample points or actors
-        with far SDF evaluation enabled.
+        Not supported for rod actors or actors without contact sample points.
 
     Note:
         After a step, data corresponds to the last integration stage, see
@@ -5205,9 +5203,7 @@ class QueryType:
 
     Note:
         After a step, data corresponds to the last integration stage, see
-        :meth:`~superdex.physics.Scene.step`. For actors with far SDF evaluation
-        enabled, data comes instead from a collision detection pass after the last
-        stage, which evaluates rigid actors at the end of the time step.
+        :meth:`~superdex.physics.Scene.step`.
     """
     TOTAL_CONTACT_FORCE: QueryType
     """Total contact force and torque acting on an actor. Available via
@@ -5221,8 +5217,7 @@ class QueryType:
         :meth:`~superdex.physics.Scene.update_queries`.
 
     Note:
-        Not supported for actors without contact sample points or with far SDF
-        evaluation enabled.
+        Not supported for actors without contact sample points.
 
     Note:
         After a step, data corresponds to the last integration stage, see
@@ -8605,12 +8600,6 @@ class SdfDistances:
     @property
     def distance_grads(self) -> SpanConstReal3:
         """SDF gradients at sample positions, in world frame."""
-    max_sdf_far_distance_evaluation: float
-    """Maximum distance [m] at which SDF evaluation was performed.
-
-    Note:
-        Non-zero only if the actor has far SDF evaluation enabled.
-    """
     def __init__(self) -> None: ...
 
 class PerformanceStats:

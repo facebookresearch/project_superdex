@@ -21,6 +21,7 @@
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <utility>
 
@@ -76,18 +77,15 @@ real DynamicSampleMeshBshManager::EvaluateSdfLowerBound(int nodeIdx, Real3 const
   }
 }
 
-// NOTE: The current sample distances (currentSampleDistances) are only up-to-date for the active
-// samples. The distance of inactive samples is ignored.
 void DynamicSampleMeshBshManager::Update(
     Span<Real3 const> currentSamplePositions,
     Span<int const> activeSampleIndices,
-    Span<real const> currentSampleDistances,
+    Span<real const> activeSampleDistances,
     double currentTime,
-    real maxVelocitySinceLastUpdate,
-    real maxDistance) {
+    real maxVelocitySinceLastUpdate) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT_VERBOSE(isize(currentSamplePositions) == _bsh.NumSamples());
-  MOCHI_ASSERT_VERBOSE(isize(currentSampleDistances) == isize(currentSamplePositions));
+  MOCHI_ASSERT_VERBOSE(isize(activeSampleDistances) == isize(activeSampleIndices));
   MOCHI_ASSERT_VERBOSE(maxVelocitySinceLastUpdate >= 0_r);
   MOCHI_ASSERT_VERBOSE(currentTime >= _lastUpdateTime);
 
@@ -103,12 +101,12 @@ void DynamicSampleMeshBshManager::Update(
   }
 
   // Update last samples data. A +infinity current distance means this sample did not receive an SDF
-  // measurement in the current pass. Do not reinterpret "not reported" as "at least maxDistance
-  // away". Keep the previous lower-bound anchor and let the accumulated motion penalties make it
-  // more conservative.
-  for (auto sampleIdx : activeSampleIndices) {
+  // measurement in the current pass. Keep the previous lower-bound anchor and let the accumulated
+  // motion penalties make it more conservative.
+  for (int i = 0; i < isize(activeSampleIndices); ++i) {
+    int const sampleIdx = activeSampleIndices[i];
     MOCHI_ASSERT_VERBOSE(sampleIdx >= 0 && sampleIdx < _bsh.NumSamples());
-    real const currentDistance = currentSampleDistances[sampleIdx];
+    real const currentDistance = activeSampleDistances[i];
     MOCHI_ASSERT_VERBOSE(IsFinite(currentDistance) || currentDistance == kInf);
     if (!IsFinite(currentDistance)) {
       continue;
@@ -119,11 +117,15 @@ void DynamicSampleMeshBshManager::Update(
     // Store time, position and distance.
     lastData.position = currentSamplePositions[sampleIdx];
     lastData.time = currentTime;
-    lastData.distance = Min(maxDistance, currentDistance);
+    lastData.distance = currentDistance;
 
     // Reset the velocity penalty. The data is fresh.
     lastData.velocityPenalty = 0.0;
   }
+}
+
+void DynamicSampleMeshBshManager::ResetSampleData() {
+  std::ranges::fill(_lastSamplesData, SampleData{});
 }
 
 void DynamicSampleMeshBshManager::ComputeActiveBoundaryFaces(

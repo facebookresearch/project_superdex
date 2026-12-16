@@ -321,8 +321,7 @@ enum class QueryType {
   ///   (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not
   ///   supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or
   ///   @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-  /// @note Not supported for actors without contact sample points or with far SDF evaluation
-  ///   enabled.
+  /// @note Not supported for actors without contact sample points.
   /// @note After a step, data corresponds to the last integration stage, see
   ///   @ref mochi::Scene::Step "Scene::Step".
   ContactPoints,
@@ -338,8 +337,7 @@ enum class QueryType {
   ///   (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not
   ///   supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or
   ///   @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-  /// @note Not supported for rod actors, actors without contact sample points or actors with far
-  ///   SDF evaluation enabled.
+  /// @note Not supported for rod actors or actors without contact sample points.
   /// @note After a step, data corresponds to the last integration stage, see
   ///   @ref mochi::Scene::Step "Scene::Step".
   NodeContactForces,
@@ -371,9 +369,7 @@ enum class QueryType {
   ///   supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or
   ///   @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
   /// @note After a step, data corresponds to the last integration stage, see
-  ///   @ref mochi::Scene::Step "Scene::Step". For actors with far SDF evaluation enabled, data
-  ///   comes instead from a collision detection pass after the last stage, which evaluates rigid
-  ///   actors at the end of the time step.
+  ///   @ref mochi::Scene::Step "Scene::Step".
   SdfDistances,
   /// @brief Total contact force and torque acting on an actor. Available via
   ///   @ref mochi::Actor::GetContactForceWorld "Actor::GetContactForceWorld" and
@@ -383,8 +379,7 @@ enum class QueryType {
   ///   (@ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute") is not
   ///   supported. Data is computed by @ref mochi::Scene::Step "Scene::Step" or
   ///   @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries".
-  /// @note Not supported for actors without contact sample points or with far SDF evaluation
-  ///   enabled.
+  /// @note Not supported for actors without contact sample points.
   /// @note After a step, data corresponds to the last integration stage, see
   ///   @ref mochi::Scene::Step "Scene::Step". This includes the center of mass about which
   ///   @ref mochi::Actor::GetContactTorqueWorld "Actor::GetContactTorqueWorld" is reported.

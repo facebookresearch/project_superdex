@@ -775,13 +775,9 @@ void mochi::ResetJointFrictionAnchorAdjoints(CDiffJointFrictionAnchorGrad& ancho
 
 void mochi::PrepareContactForceAdjoints(
     CQueryActorContactForces const& /*queryActorContactForces*/,
-    [[maybe_unused]] CRequiresFarSdfEvaluation const* farSdfEval,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& outActiveCollisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current>& outActiveCollisionsSync,
     CCollJacs<CollRole::Collider>* outColliderJacs) {
-  MOCHI_ASSERT_VERBOSE(
-      !farSdfEval, "Far SDF evaluation is not compatible with contact-force queries.");
-
   auto prepareAdjoints = [](ContactDetectionResult& collisionResult) {
     auto& adjoints = collisionResult.forcePerUnitArea;
     adjoints.resize_noinit(collisionResult.sampleIndices.size());

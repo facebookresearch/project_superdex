@@ -303,8 +303,8 @@ struct ContactDetectionResult {
 
   /**
    * @brief Position of the contact point in the collider's local space at stage start.
-   * @note 1-to-1 with sampleIndices after current-time collision detection; empty after far-SDF
-   * detection, and after stage-start collision detection, whose posColliding is at stage start.
+   * @note 1-to-1 with sampleIndices after current-time collision detection; empty after stage-start
+   * collision detection, whose posColliding is at stage start.
    */
   DynamicArray<Real3> posCollidingStageStart = {};
 

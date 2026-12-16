@@ -1107,10 +1107,7 @@ void mochi::solver::PostStageLocalPipeline(
  * Pipeline executed after the last time integration stage of the time step. Each actor is
  * responsible for computing its position and velocity state at the end of the time step.
  */
-static void PostLastStageLocalPipeline(
-    entt::registry& reg,
-    entt::entity island,
-    CIslandDescendants const& descendants) {
+static void PostLastStageLocalPipeline(entt::registry& reg, CIslandDescendants const& descendants) {
   MOCHI_PROFILE_SCOPE();
 
   // Order requirements:
@@ -1138,7 +1135,7 @@ static void PostLastStageLocalPipeline(
   // Friction anchors advance once per step, from the contact results of the last stage, which is
   // the end of the step (EndsAtLastStage). The stages before it only evaluate forces at
   // intermediate configurations, which are not states of the trajectory. The PostLastStage systems
-  // above do not use the contact results, which FarSdfCollisionDetection overwrites.
+  // above do not use the contact results.
   // TODO: Support integrators whose step does not end at their last stage (DIRK23,
   // SymplecticDIRK12/22), with which all contacts use velocity-regularized friction. Their step
   // ends at the bTilde combination of the stages, so the anchors would need a collision detection
@@ -1149,16 +1146,6 @@ static void PostLastStageLocalPipeline(
       ecs::TryInvokeOnEntity(&AdvanceFrictionAnchorOffsets, reg, e);
       ecs::TryInvokeOnEntity(&UpdateFrictionAnchors, reg, e);
     });
-  }
-
-  // Final collision detection with far SDF evaluation. It reuses the contact samples and bounds of
-  // the last stage: rigid actors sample at their step-end transform, while deformable actors keep
-  // their last-stage samples.
-  ecs::InvokeForEach<ecs::policy::AllowFullRegistryAccess>(
-      &FarSdfCollisionDetection, reg, descendants.actors);
-  {
-    profiler::ScopedIslandTimer const timer(reg, island, &CIslandStats::queriesSec);
-    UpdateIslandContactQueries(reg, descendants, /*farSdfActors*/ true);
   }
 
   // Optionally record state and queries
@@ -1472,9 +1459,9 @@ bool mochi::solver::StepIslandNewtonAsync(
 
   {
     profiler::ScopedIslandTimer const timer(reg, island, &CIslandStats::queriesSec);
-    UpdateIslandContactQueries(reg, descendants, /*farSdfActors*/ false);
+    UpdateIslandContactQueries(reg, descendants);
   }
-  PostLastStageLocalPipeline(reg, island, descendants);
+  PostLastStageLocalPipeline(reg, descendants);
 
   UpdateIslandActorPreconditionerPolicyAndCopies(
       actorPreconditionerPolicy, reg, descendants, islandSolverStats);

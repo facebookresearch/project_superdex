@@ -2552,7 +2552,6 @@ class ActorInterfaceImpl : public ActorInterface {
         .worldPositions = query->worldPositions,
         .distances = query->distances,
         .distanceGrads = query->distanceGrads,
-        .maxSdfFarDistanceEvaluation = query->maxSdfFarDistanceEvaluation,
     };
   }
 
@@ -3202,12 +3201,6 @@ static void GetContactForceWorldBackwardImpl(
   if (auto* colliderJacs = ecs::TryGet<CCollJacs<CollRole::Collider>>(reg, e)) {
     for (auto& jac : *colliderJacs) {
       if (exclusiveEntity == entt::null || jac.otherEntity == exclusiveEntity) {
-        // Entities that use "far sdf" queries are not compatible with contact point reporting.
-        // If the other actor uses that feature, then do not attempt to store adjoints
-        // because we won't have the matching forcePerUnitArea data.
-        if (ecs::Has<CRequiresFarSdfEvaluation>(reg, jac.otherEntity)) {
-          continue;
-        }
         AccumulateContactForceWorldAdjoints(reg, jac.otherEntity, *jac.query, -gradForceWorld);
       }
     }

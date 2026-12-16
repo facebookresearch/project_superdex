@@ -279,18 +279,6 @@ void mochi::SetupContactSkinCollidingJacobians(
   });
 }
 
-template <bool kAllowFarSdfQuery>
-static real GetFarSdfEvaluationDistance(
-    ecs::PartialRegistry<CRequiresFarSdfEvaluation const> reg,
-    entt::entity e) {
-  if constexpr (kAllowFarSdfQuery) {
-    auto const* farEval = reg.try_get<CRequiresFarSdfEvaluation const>(e);
-    return farEval ? farEval->maxDistance : 0.0_r;
-  } else {
-    return 0.0_r;
-  }
-}
-
 namespace {
 // The contact bounds of a non-static collider. Its island's CollisionDetectionPipeline computes
 // them before collision detection, for that call only.
@@ -298,8 +286,7 @@ struct CColliderWorldBounds {
   AnyShape shape;
   // Whether some actor's CConservativePotentialColliders</*kIsSync*/ true> holds this collider.
   // Collision detection reads `shape`, the mapped SDF (see CSdfMapping) and the spatial hash table
-  // of such colliders only, so their islands update them only when this is set. A far-SDF pass can
-  // read any table, so tables are also updated while any actor has CRequiresFarSdfEvaluation.
+  // of such colliders only, so their islands update them only when this is set.
   bool isPotentialSyncCollider = false;
 };
 } // namespace
@@ -326,14 +313,12 @@ struct CColliderWorldBounds {
 // Find all the entities that might collide with the colliding actor. Cull the ones that don't
 // overlap the colliding's bounding volume at all. Outputs CPotentialColliders with a list of the
 // entities that are worth considering for collision detection.
-template <bool kIsSync, TimeStep kTimeStep, bool kAllowFarSdfQuery = false>
+template <bool kIsSync, TimeStep kTimeStep>
 static void UpdatePotentialColliders(
     entt::registry const& reg,
     entt::entity colliding,
     CBoundingVolume const& boundsColliding,
     CConservativePotentialColliders<kIsSync> const& conservativeColliders,
-    CContactLayer const& layerColliding,
-    CIslandMemberInfo const& islandColliding,
     CRootTransform const& rootColliding,
     CTimeIntegratorState const& intState,
     CPotentialColliders<kIsSync>& potentialColliders) {
@@ -342,8 +327,8 @@ static void UpdatePotentialColliders(
   // Discard previous colliders
   potentialColliders.clear();
 
-  // Without far SDF queries, the potential colliders are a subset of the conservative ones.
-  if (!kAllowFarSdfQuery && conservativeColliders.empty()) {
+  // The potential colliders are a subset of the conservative ones.
+  if (conservativeColliders.empty()) {
     return;
   }
 
@@ -355,127 +340,63 @@ static void UpdatePotentialColliders(
   real const collidingPadding =
       ecs::Get<CContactParams const>(reg, colliding).collidingPenaltyThresholdPadding;
 
-  if constexpr (kAllowFarSdfQuery) {
-    // (kAllowFarSdfQuery == true) requires is to consider contact with actors that are outside of
-    // the normal bounding volume. This means we can't use CConservativePotentialColliders. Instead,
-    // we have to check every other actor in the scene with O(N^2) cost.
+  // conservativeColliders lists actors that overlap the CConservativeStepBounds of the colliding
+  // actor. Collider types and contact filtering have already been taken into account. We simply
+  // have to find the subset of those actors which also overlap the colliding's tight fitting
+  // bounds.
+  AnyShape const worldBoundsColliding =
+      TransformShape(worldFromColliding, ExpandShape(boundsColliding.localShape, collidingPadding));
 
-    real farEvaluationDistance = GetFarSdfEvaluationDistance<kAllowFarSdfQuery>(reg, colliding);
-
-    AnyShape const worldBoundsColliding = TransformShape(
-        worldFromColliding,
-        ExpandShape(boundsColliding.localShape, farEvaluationDistance + collidingPadding));
-
-    auto const& contactTable = reg.ctx<CContactFilterTable const>();
-
-    // Iterate over all shapes with a collider
-    reg.view<
-           CColliderInfo const,
-           CContactLayer const,
-           CIslandMemberInfo const*,
-           CBoundingVolume const,
-           CContactParams const>()
-        .each([&](entt::entity collider,
-                  auto const& colliderInfo,
-                  auto const& layerCollider,
-                  auto const* islandCollider,
-                  auto const& boundsCollider,
-                  auto const& paramsCollider) {
-          // Filter out self contact
-          if (collider == colliding) {
-            return;
-          }
-
-          // Filter out disabled colliders
-          if (colliderInfo.type == ColliderType::None) {
-            return;
-          }
-
-          // Check contact filter settings
-          if (!contactTable.IsContactEnabled(
-                  colliding, collider, layerColliding.id, layerCollider.id)) {
-            return;
-          }
-
-          // For sync contact, only consider actors in the same island.
-          // For async contact, only consider actors NOT in the same island.
-          bool sameIsland = (islandCollider && (islandCollider->island == islandColliding.island));
-          if (sameIsland != kIsSync) {
-            return;
-          }
-
-          // The far-SDF pass runs after finalization, at the stored step end.
-          static_assert(kTimeStep == TimeStep::Current);
-          TransformRT const& worldFromCollider =
-              ecs::Get<CRootTransform const>(reg, collider).worldFromLocal;
-
-          // Pad the bounds of the collider by the penalty threshold distance.
-          // We use the penalty threshold of the collider, which is the one used for contact
-          AnyShape worldBoundsCollider = TransformShape(
-              worldFromCollider,
-              ExpandColliderBoundsForContact(boundsCollider.localShape, paramsCollider));
-
-          // Check for overlap
-          if (HasOverlap(worldBoundsColliding, worldBoundsCollider)) {
-            potentialColliders.emplace_back(collider);
-          }
-        });
-  } else {
-    // conservativeColliders lists actors that overlap the CConservativeStepBounds of the colliding
-    // actor. Collider types and contact filtering have already been taken into account. We simply
-    // have to find the subset of those actors which also overlap the colliding's tight fitting
-    // bounds.
-    AnyShape const worldBoundsColliding = TransformShape(
-        worldFromColliding, ExpandShape(boundsColliding.localShape, collidingPadding));
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-    for (entt::entity const collider : conservativeColliders) {
-      MOCHI_ASSERT_VERBOSE(
-          (ecs::HasAll<CBoundingVolume, CColliderInfo, CContactParams, CRootTransform>(
-              reg, collider)),
-          "Entities listed by CConservativePotentialColliders should have all of these components.");
+  entt::entity const islandColliding = ecs::Get<CIslandMemberInfo const>(reg, colliding).island;
+  for (entt::entity const collider : conservativeColliders) {
+    MOCHI_ASSERT_VERBOSE(
+        (ecs::HasAll<CBoundingVolume, CColliderInfo, CContactParams, CRootTransform>(
+            reg, collider)),
+        "Entities listed by CConservativePotentialColliders should have all of these components.");
 
-      // Colliders must not have type "none".
-      MOCHI_ASSERT_VERBOSE(
-          ecs::Get<CColliderInfo const>(reg, collider).type != ColliderType::None,
-          "CConservativePotentialColliders should only list entities with valid colliders.");
+    // Colliders must not have type "none".
+    MOCHI_ASSERT_VERBOSE(
+        ecs::Get<CColliderInfo const>(reg, collider).type != ColliderType::None,
+        "CConservativePotentialColliders should only list entities with valid colliders.");
 
-      MOCHI_ASSERT_VERBOSE(
-          !kIsSync ||
-              (ecs::Get<CIslandMemberInfo const>(reg, collider).island == islandColliding.island),
-          "Sync colliders should be members of the colliding actor's island.");
-      MOCHI_ASSERT_VERBOSE(
-          !kIsSync ||
-              (ecs::Has<CColliderWorldBounds>(reg, collider) &&
-               ecs::Get<CColliderWorldBounds const>(reg, collider).isPotentialSyncCollider),
-          "Sync colliders should be flagged, so that their island computes their bounds.");
-    }
+    MOCHI_ASSERT_VERBOSE(
+        !kIsSync || ecs::Get<CIslandMemberInfo const>(reg, collider).island == islandColliding,
+        "Sync colliders should be members of the colliding actor's island.");
+    MOCHI_ASSERT_VERBOSE(
+        !kIsSync ||
+            (ecs::Has<CColliderWorldBounds>(reg, collider) &&
+             ecs::Get<CColliderWorldBounds const>(reg, collider).isPotentialSyncCollider),
+        "Sync colliders should be flagged, so that their island computes their bounds.");
+  }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
-    if constexpr (kIsSync) {
-      // A bounding sphere test culls most of the distant Obbs before the exact test.
-      Sphere const sphereColliding = GetBoundingSphere(worldBoundsColliding);
-      // Precondition: this island's CollisionDetectionPipeline computed these bounds in this call.
-      auto const& colliderWorldBounds = reg.storage<CColliderWorldBounds>();
-      for (entt::entity const collider : conservativeColliders) {
-        AnyShape const& worldBoundsCollider = colliderWorldBounds.get(collider).shape;
-        bool const isCulled = std::holds_alternative<Obb>(worldBoundsCollider) &&
-            IsObbOutsideSphere(std::get<Obb>(worldBoundsCollider), sphereColliding);
-        if (!isCulled && HasOverlap(worldBoundsColliding, worldBoundsCollider)) {
-          potentialColliders.emplace_back(collider);
-        }
+
+  if constexpr (kIsSync) {
+    // A bounding sphere test culls most of the distant Obbs before the exact test.
+    Sphere const sphereColliding = GetBoundingSphere(worldBoundsColliding);
+
+    // Precondition: this island's CollisionDetectionPipeline computed these bounds in this call.
+    auto const& colliderWorldBounds = reg.storage<CColliderWorldBounds>();
+    for (entt::entity const collider : conservativeColliders) {
+      AnyShape const& worldBoundsCollider = colliderWorldBounds.get(collider).shape;
+      bool const isCulled = std::holds_alternative<Obb>(worldBoundsCollider) &&
+          IsObbOutsideSphere(std::get<Obb>(worldBoundsCollider), sphereColliding);
+      if (!isCulled && HasOverlap(worldBoundsColliding, worldBoundsCollider)) {
+        potentialColliders.emplace_back(collider);
       }
-    } else {
-      // Async colliders are static, and other islands read them concurrently.
-      auto const& rootTransforms = reg.storage<CRootTransform>();
-      auto const& boundingVolumes = reg.storage<CBoundingVolume>();
-      auto const& contactParams = reg.storage<CContactParams>();
-      for (entt::entity const collider : conservativeColliders) {
-        AnyShape const worldBoundsCollider = ComputeColliderWorldBounds(
-            GetRootTransform<kTimeStep>(intState, reg, collider, rootTransforms.get(collider)),
-            boundingVolumes.get(collider),
-            contactParams.get(collider));
-        if (HasOverlap(worldBoundsColliding, worldBoundsCollider)) {
-          potentialColliders.emplace_back(collider);
-        }
+    }
+  } else {
+    // Async colliders are static, and other islands read them concurrently.
+    auto const& rootTransforms = reg.storage<CRootTransform>();
+    auto const& boundingVolumes = reg.storage<CBoundingVolume>();
+    auto const& contactParams = reg.storage<CContactParams>();
+    for (entt::entity const collider : conservativeColliders) {
+      AnyShape const worldBoundsCollider = ComputeColliderWorldBounds(
+          GetRootTransform<kTimeStep>(intState, reg, collider, rootTransforms.get(collider)),
+          boundingVolumes.get(collider),
+          contactParams.get(collider));
+      if (HasOverlap(worldBoundsColliding, worldBoundsCollider)) {
+        potentialColliders.emplace_back(collider);
       }
     }
   }
@@ -1082,7 +1003,7 @@ static void DistributeContactDetectionResultToPartitions(
  *   - contactSamples.activePositions/activeIndices (with subsampling but no culling)
  *   - contactSamples.positions (neither subsampling nor culling)
  */
-template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
+template <TimeStep kTimeStep>
 [[nodiscard]] static std::pair<Span<Real3 const>, Span<int const>> FilterSamplePointsForCollision(
     entt::registry const& reg,
     entt::entity colliding,
@@ -1097,10 +1018,9 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
   culledPositionsBuffer.clear();
   culledIndicesBuffer.clear();
 
-  real const farSdfDistance = GetFarSdfEvaluationDistance<kAllowFarSdfQuery>(reg, colliding);
-  AnyShape expandedColliderBoundsInCollidingSpace =
-      ExpandShape(TransformShape(collidingFromCollider, colliderBounds), farSdfDistance);
-  if (!HasOverlap(collidingBounds, expandedColliderBoundsInCollidingSpace)) {
+  AnyShape const colliderBoundsInCollidingSpace =
+      TransformShape(collidingFromCollider, colliderBounds);
+  if (!HasOverlap(collidingBounds, colliderBoundsInCollidingSpace)) {
     return {{}, {}};
   }
 
@@ -1123,7 +1043,7 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
   // Cull sample points by checking the BSH tree of the (active) sample points against the
   // collider's bounding volume. For now, this is the only culling strategy. Other strategies may be
   // introduced in the future.
-  if (contactSamples.bsh && IsFinite(farSdfDistance)) {
+  if (contactSamples.bsh) {
     MOCHI_ASSERT(
         outPositionsToQuery.size() == contactSamples.bsh->GetNumSamples(),
         "Inconsistent number of sample points. Is the SphereTree tree up-to-date with the number of active sample points?");
@@ -1144,7 +1064,7 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
         //   skip culling altogether.
         // PointCloud colliders will do a secondary pass of culling within the query, using their
         // spatial hash tables.
-        colliderBvForCulling = ToAnyBoundingVolume(expandedColliderBoundsInCollidingSpace);
+        colliderBvForCulling = ToAnyBoundingVolume(colliderBoundsInCollidingSpace);
       } break;
       case ColliderType::Sdf: {
         // For SDF colliders, cull against their SDF level set.
@@ -1160,8 +1080,8 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
           auto const& contactParams = ecs::Get<CContactParams const>(reg, collider);
           colliderBvForCulling = SdfBv{
               .gridSdf = gridSdf,
-              .distanceThreshold = GetColliderPadding(contactParams) +
-                  GetCollidingPadding(reg, colliding, collider) + farSdfDistance,
+              .distanceThreshold =
+                  GetColliderPadding(contactParams) + GetCollidingPadding(reg, colliding, collider),
               .gridFromPointsT = gridFromCollidingT};
         }
       } break;
@@ -1218,7 +1138,6 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
  * @brief Performs collision detection between a colliding entity (collidee) and a collider entity.
  *
  * @tparam kTimeStep           Time slice for collider data (Current or StageStart)
- * @tparam kAllowFarSdfQuery   Allow SDF queries beyond the normal contact culling distance
  * @param reg                  Registry
  * @param colliding            Colliding entity (collidee)
  * @param contactSamples       Sample points on the colliding entity's surface
@@ -1228,7 +1147,7 @@ template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
  * @param worldFromCollider    Transform from collider local space to world space
  * @param outResult            Output for collision detection results (one for all the partitions)
  */
-template <TimeStep kTimeStep, bool kAllowFarSdfQuery>
+template <TimeStep kTimeStep>
 static void DetectCollisionsWithSingleCollider(
     entt::registry const& reg,
     entt::entity colliding,
@@ -1247,17 +1166,16 @@ static void DetectCollisionsWithSingleCollider(
   auto collidingFromCollider = Invert(worldFromColliding) * worldFromCollider;
 
   // List of sample points to be tested.
-  auto [positionsToQuery, indicesToQuery] =
-      FilterSamplePointsForCollision<kTimeStep, kAllowFarSdfQuery>(
-          reg,
-          colliding,
-          collider,
-          contactSamples,
-          collidingBounds,
-          expandedColliderBounds,
-          collidingFromCollider,
-          outResult.culledPositionsBuffer,
-          outResult.culledIndicesBuffer);
+  auto [positionsToQuery, indicesToQuery] = FilterSamplePointsForCollision<kTimeStep>(
+      reg,
+      colliding,
+      collider,
+      contactSamples,
+      collidingBounds,
+      expandedColliderBounds,
+      collidingFromCollider,
+      outResult.culledPositionsBuffer,
+      outResult.culledIndicesBuffer);
 
   if (positionsToQuery.empty()) {
     return;
@@ -1265,9 +1183,7 @@ static void DetectCollisionsWithSingleCollider(
 
   // Set tolerance depending on the penalty threshold distance of the pair.
   ContactDetectionParams detectionParams;
-  real const farSdfDistance = GetFarSdfEvaluationDistance<kAllowFarSdfQuery>(reg, colliding);
-  detectionParams.tolerance =
-      GetPairPenaltyThresholdDist(reg, colliding, collider) + farSdfDistance;
+  detectionParams.tolerance = GetPairPenaltyThresholdDist(reg, colliding, collider);
 
   // Initialize outResult.jacColliderFromWorld assuming a rigid collider. This will be overwritten
   // for deformable colliders.
@@ -1473,7 +1389,7 @@ static void EvalStageStartContactWithSingleCollider(
  * @param potentialColliders   List of potential colliders to check against
  * @param outActiveCollisions  Output for active collision results
  */
-template <bool kIsSync, TimeStep kTimeStep, bool kAllowFarSdfQuery = false>
+template <bool kIsSync, TimeStep kTimeStep>
 static void DetectCollisionsWithPotentialColliders(
     entt::registry const& reg,
     entt::entity colliding,
@@ -1565,12 +1481,9 @@ static void DetectCollisionsWithPotentialColliders(
     // Perform collision detection with this collider.
     entt::entity const collider = potentialColliders[c];
     auto const& root = rootTransforms.get(collider);
-    // The far-SDF pass runs after finalization, at the stored step end.
-    static_assert(!kAllowFarSdfQuery || kTimeStep == TimeStep::Current);
-    TransformRT const worldFromCollider = kAllowFarSdfQuery
-        ? root.worldFromLocal
-        : GetRootTransform<kTimeStep>(intState, reg, collider, root);
-    DetectCollisionsWithSingleCollider<kTimeStep, kAllowFarSdfQuery>(
+    TransformRT const worldFromCollider =
+        GetRootTransform<kTimeStep>(intState, reg, collider, root);
+    DetectCollisionsWithSingleCollider<kTimeStep>(
         reg,
         colliding,
         samplesTimeStep,
@@ -1579,9 +1492,8 @@ static void DetectCollisionsWithPotentialColliders(
         collider,
         worldFromCollider,
         *resultPerCollider[c]);
-    if constexpr (kTimeStep == TimeStep::Current && !kAllowFarSdfQuery) {
-      // For queries in TimeStep::Current and not kAllowFarSdfQuery, complete with data from
-      // TimeStep::StageStart.
+    if constexpr (kTimeStep == TimeStep::Current) {
+      // For queries in TimeStep::Current, complete with data from TimeStep::StageStart.
       // WARNING: Do not use CBoundingVolume or CSpatialHashTable here. They contain
       // TimeStep::Current data, while this path evaluates TimeStep::StageStart.
       if (!resultPerCollider[c]->sampleIndices.empty()) {
@@ -1662,20 +1574,9 @@ static void DetectCollisionsWithPotentialColliders(
       });
 }
 
-template <bool kIsSync, TimeStep kTimeStep, bool kAllowFarSdfQuery = false>
-static void CollisionDetection(entt::registry& reg, entt::entity ent) {
-  // Cull potential colliders using the updated Aabb and determine active contact components.
-  ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
-      &UpdatePotentialColliders<kIsSync, kTimeStep, kAllowFarSdfQuery>, reg, ent);
-
-  // Perform collision detection (updates CActiveCollisions).
-  ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
-      &DetectCollisionsWithPotentialColliders<kIsSync, kTimeStep, kAllowFarSdfQuery>, reg, ent);
-}
-
-// Whether collision detection without far SDF queries can change anything for a colliding actor.
-// It takes potential colliders only from the conservative ones. Without potential colliders, it
-// only empties the potential colliders and active collisions that earlier passes left.
+// Whether collision detection can change anything for a colliding actor. It takes potential
+// colliders only from the conservative ones. Without potential colliders, it only empties the
+// potential colliders and active collisions that earlier passes left.
 template <bool kIsSync, TimeStep kTimeStep>
 [[nodiscard]] static MOCHI_FORCE_INLINE bool NeedsCollisionDetection(
     entt::storage<CConservativePotentialColliders<kIsSync>> const& conservativeColliders,
@@ -1686,7 +1587,7 @@ template <bool kIsSync, TimeStep kTimeStep>
       activeCollisions.get(e).HasColliders();
 }
 
-// Runs collision detection without far SDF queries on a colliding actor if it can change anything.
+// Runs collision detection on a colliding actor if it can change anything.
 template <bool kIsSync, TimeStep kTimeStep>
 static MOCHI_FORCE_INLINE void DetectCollisionsIfNeeded(
     entt::registry& reg,
@@ -1695,7 +1596,13 @@ static MOCHI_FORCE_INLINE void DetectCollisionsIfNeeded(
     entt::storage<CActiveCollisions<kIsSync, kTimeStep>> const& activeCollisions,
     entt::entity e) {
   if (NeedsCollisionDetection(conservativeColliders, potentialColliders, activeCollisions, e)) {
-    CollisionDetection<kIsSync, kTimeStep, /*kAllowFarSdfQuery*/ false>(reg, e);
+    // Cull potential colliders using the updated Aabb and determine active contact components.
+    ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
+        &UpdatePotentialColliders<kIsSync, kTimeStep>, reg, e);
+
+    // Perform collision detection (updates CActiveCollisions).
+    ecs::TryInvokeOnEntity<ecs::policy::AllowFullRegistryAccess>(
+        &DetectCollisionsWithPotentialColliders<kIsSync, kTimeStep>, reg, e);
   }
 
   MOCHI_ASSERT_VERBOSE(
@@ -1845,20 +1752,85 @@ static void InitCollidingJacobians(
   }
 }
 
-// This system is only used for far SDF queries.
-void mochi::FarSdfCollisionDetection(
-    ecs::Included<TagUseContact, CRequiresFarSdfEvaluation>,
-    entt::registry& reg,
-    entt::entity e) {
-  // TODO: This system is only used for dynamic hyper-reduction. It computes the distance from each
-  // sample point to all colliders, which is later used to compute the distance form each sample
-  // point to the closest collider. Since only the distance to the closest collider is needed, it
-  // could be optimized to skip computing the distance to colliders that are provable farther than
-  // the closest collider computed so far. For BSH strategies, further optimizations may be possible
-  // by exploiting already-computed distances from other sample points.
-  constexpr bool kAllowFarSdfQuery = true;
-  CollisionDetection</*kIsSync*/ false, TimeStep::Current, kAllowFarSdfQuery>(reg, e);
-  CollisionDetection</*kIsSync*/ true, TimeStep::Current, kAllowFarSdfQuery>(reg, e);
+void mochi::QueryColliderDistances(
+    entt::registry const& reg,
+    entt::entity colliding,
+    Span<Real3 const> pointsWorld,
+    real maxDistance,
+    Span<real> inOutDistances) {
+  MOCHI_PROFILE_SCOPE();
+  MOCHI_ASSERT_VERBOSE(
+      inOutDistances.size() == pointsWorld.size(), "Expected one distance per point.");
+
+  if (pointsWorld.empty()) {
+    return;
+  }
+
+  ContactDetectionParams params;
+  params.tolerance = maxDistance;
+  DynamicArray<int> indices;
+  DynamicArray<Real3> contacts;
+  SdfInfo sdf;
+  bool isSdfGradUnitary{}; // unused
+
+  std::array<Span<entt::entity const>, 2> const colliderLists = {
+      ecs::Get<CConservativePotentialColliders</*kIsSync*/ false> const>(reg, colliding),
+      ecs::Get<CConservativePotentialColliders</*kIsSync*/ true> const>(reg, colliding)};
+  for (Span<entt::entity const> const colliders : colliderLists) {
+    for (entt::entity const collider : colliders) {
+      MOCHI_ASSERT_VERBOSE(
+          ecs::Get<CColliderInfo const>(reg, collider).type != ColliderType::PointCloud,
+          "Point-cloud colliders are not supported.");
+
+      TransformRT const& worldFromCollider =
+          ecs::Get<CRootTransform const>(reg, collider).worldFromLocal;
+      AnyShape const colliderBounds = ExpandColliderBoundsForContact(
+          ecs::Get<CBoundingVolume const>(reg, collider).localShape,
+          ecs::Get<CContactParams const>(reg, collider),
+          GetCollidingPadding(reg, colliding, collider));
+
+      indices.clear();
+      contacts.clear();
+      sdf.clear();
+      GetQueryFuncForPointsAndSdf<TimeStep::Current>(reg, collider)(
+          reg,
+          collider,
+          colliding,
+          colliderBounds,
+          /*worldFromColliding=*/TransformRT{},
+          worldFromCollider,
+          pointsWorld,
+          /*indicesToQuery=*/{},
+          params,
+          /*colliderFeatureIndices=*/{},
+          indices,
+          /*outColliderFeatureIndices=*/nullptr,
+          contacts,
+          sdf,
+          isSdfGradUnitary,
+          /*outNDofs=*/nullptr,
+          /*outColliderIntegrationWeights=*/nullptr,
+          /*outMapJac=*/nullptr,
+          /*outDofsJac=*/nullptr);
+
+      for (int i = 0; i < isize(indices); ++i) {
+        inOutDistances[indices[i]] = Min(inOutDistances[indices[i]], sdf.val[i]);
+      }
+
+      if (ecs::Has<CSdfMapping<TimeStep::Current>>(reg, collider)) {
+        MOCHI_ASSERT_VERBOSE(
+            std::holds_alternative<Obb>(colliderBounds),
+            "Mapped colliders are soft actors, whose bounds are Obbs.");
+
+        Obb const worldBounds = TransformShape(worldFromCollider, std::get<Obb>(colliderBounds));
+        for (int i = 0; i < isize(pointsWorld); ++i) {
+          real const boundsDistanceSqr =
+              Get0(VDistancePointShapeSqr(ToSimd(pointsWorld[i]), worldBounds));
+          inOutDistances[i] = Min(inOutDistances[i], Sqrt(Max(boundsDistanceSqr, 0_r)));
+        }
+      }
+    }
+  }
 }
 
 // Whether the contact between a colliding actor's partition and a collider is assembled from
@@ -3529,7 +3501,6 @@ void mochi::UpdateQuerySdfDistances(
     CRootTransform const& rootTransform,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const* collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const* collisionsSync,
-    CRequiresFarSdfEvaluation const* farSdfEval,
     CConvergenceStatus const* convergenceStatus,
     CQuerySdfDistances& outQuerySdfDistances) {
   MOCHI_PROFILE_SCOPE();
@@ -3561,12 +3532,6 @@ void mochi::UpdateQuerySdfDistances(
     outQuerySdfDistances.distanceGrads.push_back(deets.distanceGrad);
   }
   outQuerySdfDistances.isInitialized = true;
-
-  if (farSdfEval) {
-    outQuerySdfDistances.maxSdfFarDistanceEvaluation = farSdfEval->maxDistance;
-  } else {
-    outQuerySdfDistances.maxSdfFarDistanceEvaluation = 0.0_r;
-  }
 }
 
 // Async contact on deformable actors stores query forces in the colliding actor's local frame,
@@ -3592,7 +3557,6 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
     entt::registry const& reg,
     entt::entity e,
     ecs::RequiredTag<TagQueryActiveContacts>,
-    ecs::Excluded<CRequiresFarSdfEvaluation>,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& collisionsSync,
     CCollJacs<CollRole::Collider> const* colliderJacs,
@@ -3793,12 +3757,6 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
         if (jac.otherEntity == e) {
           continue;
         }
-        // Entities that use "far sdf" queries are not compatible with contact point reporting.
-        // If the other actor uses that feature, then do not attempt to report contacts
-        // because we won't have the matching forcePerUnitArea data.
-        if (ecs::Has<CRequiresFarSdfEvaluation>(reg, jac.otherEntity)) {
-          continue;
-        }
         // Collider jacs are always from sync contact
         appendActiveContactsForPair(
             jac.otherEntity, e, *jac.query, outQueryActiveContacts, nullptr, /*isSync*/ true);
@@ -3818,8 +3776,6 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
 void mochi::UpdateQueryActorContactForces(
     entt::registry const& reg,
     entt::entity e,
-    // System is incompatible with things that require a final SDF pass
-    ecs::Excluded<CRequiresFarSdfEvaluation>,
     CContactSamples<TimeStep::Current> const& samples,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const& collisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const& collisionsSync,
@@ -3927,12 +3883,6 @@ void mochi::UpdateQueryActorContactForces(
   // Process contacts as collider entity.
   if (colliderJacs) {
     for (auto const& jac : *colliderJacs) {
-      // Entities that use "far sdf" queries are not compatible with contact point reporting.
-      // If the other actor uses that feature, then do not attempt to report contacts
-      // because we won't have the matching forcePerUnitArea data.
-      if (ecs::Has<CRequiresFarSdfEvaluation>(reg, jac.otherEntity)) {
-        continue;
-      }
       // Collider jacs are always from sync contact
       appendActiveContactsForPair(
           jac.otherEntity, *jac.query, /*isSync=*/true, /*isColliderRole=*/true);
@@ -5266,10 +5216,9 @@ void mochi::AssembleAsyncSkinnedContact(
 
 Aabb mochi::ExpandConservativeBoundsWithContactPadding(
     Aabb bounds,
-    ecs::PartialRegistry<CContactParams const, CRequiresFarSdfEvaluation const> reg,
+    ecs::PartialRegistry<CContactParams const, CConservativeStepBoundsPadding const> reg,
     entt::entity e) {
   auto const* contactParams = reg.try_get<CContactParams const>(e);
-  real farSdfDistance = GetFarSdfEvaluationDistance<true>(reg, e);
 
   // Point-cloud collider radii are already included in the actors' local bounding volumes.
   // Bounds overlap if their distance is at most the sum of their paddings. Padding each actor by
@@ -5282,7 +5231,11 @@ Aabb mochi::ExpandConservativeBoundsWithContactPadding(
     bounds = ExpandShape(bounds, Max(0_r, colliderPadding, collidingPadding));
   }
 
-  return ExpandShape(bounds, farSdfDistance);
+  if (auto const* padding = reg.try_get<CConservativeStepBoundsPadding const>(e)) {
+    bounds = ExpandShape(bounds, padding->distance);
+  }
+
+  return bounds;
 }
 
 void mochi::CheckConservativeStepBounds(entt::registry const& reg, entt::entity e) {
@@ -5458,9 +5411,9 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CDeformableAsyncContactResponses>(reg);
   ecs::RegisterComponent<CConservativePotentialColliders</*kIsSync*/ false>>(reg);
   ecs::RegisterComponent<CConservativePotentialColliders</*kIsSync*/ true>>(reg);
+  ecs::RegisterComponent<CConservativeStepBoundsPadding>(reg);
   ecs::RegisterComponent<CPotentialColliders</*kIsSync*/ false>>(reg);
   ecs::RegisterComponent<CPotentialColliders</*kIsSync*/ true>>(reg);
-  ecs::RegisterComponent<CRequiresFarSdfEvaluation>(reg);
   ecs::RegisterComponent<CSdfCollider>(reg);
   ecs::RegisterComponent<CSdfColliderPending>(reg);
   ecs::RegisterComponent<CSdfMapping<TimeStep::Current>>(reg);
@@ -5961,8 +5914,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
 
   // Update the spatial hash tables that point-cloud contact reads. This is a collider-side update,
   // and must complete before the loop over colliding actors below. Collision detection reads the
-  // tables of potential sync colliders only, but a far-SDF pass can read any collider's table.
-  bool const hasFarSdfQueries = !std::as_const(reg).storage<CRequiresFarSdfEvaluation>().empty();
+  // tables of potential sync colliders only.
   std::array<Span<entt::entity const>, 2> shellAndRodActors = {
       descendants.shellActors, descendants.rodActors};
   for (auto actors : shellAndRodActors) {
@@ -5971,7 +5923,7 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
         "UpdateSpatialHashTable",
         actors,
         [&](entt::entity e) {
-          return (hasFarSdfQueries || IsPotentialSyncCollider(colliderWorldBounds, e)) &&
+          return IsPotentialSyncCollider(colliderWorldBounds, e) &&
               ecs::CanInvokeOnEntity(&UpdateSpatialHashTable<kTimeStep>, reg, e);
         },
         [&reg](entt::entity e) {

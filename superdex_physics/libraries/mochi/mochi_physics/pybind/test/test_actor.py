@@ -637,7 +637,6 @@ class TestActor(MochiTestBase):
         self._expect_read_only_span(
             result.distance_grads, mochi.SpanConstReal3, mochi.Real3
         )
-        self.assertTrue(isinstance(result.max_sdf_far_distance_evaluation, float))
 
         actor.cancel_query(handle)
         mochi.destroy_scene(scene)

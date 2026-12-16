@@ -42,14 +42,12 @@ struct SdfDistancesReflectionData {
   mochi::DynamicArray<mochi::NdArray<mochi::real, 3>> worldPositions = mochi::reflection::ToReflectionValue(mochi::SdfDistances{}.worldPositions);
   mochi::DynamicArray<mochi::real> distances = mochi::reflection::ToReflectionValue(mochi::SdfDistances{}.distances);
   mochi::DynamicArray<mochi::NdArray<mochi::real, 3>> distanceGrads = mochi::reflection::ToReflectionValue(mochi::SdfDistances{}.distanceGrads);
-  mochi::real maxSdfFarDistanceEvaluation = mochi::reflection::ToReflectionValue(mochi::SdfDistances{}.maxSdfFarDistanceEvaluation);
 
   MOCHI_STRUCT_BEGIN(mochi::mochi_physics_reflection::SdfDistancesReflectionData)
   MOCHI_FIELD(sampleIndices)
   MOCHI_FIELD(worldPositions) MOCHI_ATTRIBUTE(Units("m"))
   MOCHI_FIELD(distances) MOCHI_ATTRIBUTE(Units("m"))
   MOCHI_FIELD(distanceGrads)
-  MOCHI_FIELD(maxSdfFarDistanceEvaluation) MOCHI_ATTRIBUTE(Units("m"))
   MOCHI_STRUCT_END()
 };
 } // namespace mochi::mochi_physics_reflection
@@ -62,7 +60,6 @@ template <> struct ReflectionValueAdapter<mochi::SdfDistances> {
     result.worldPositions = ToReflectionValue(value.worldPositions);
     result.distances = ToReflectionValue(value.distances);
     result.distanceGrads = ToReflectionValue(value.distanceGrads);
-    result.maxSdfFarDistanceEvaluation = ToReflectionValue(value.maxSdfFarDistanceEvaluation);
     return result;
   }
   template <class Scope>
@@ -72,7 +69,6 @@ template <> struct ReflectionValueAdapter<mochi::SdfDistances> {
     result.worldPositions = FromReflectionValue<decltype(result.worldPositions)>(value.worldPositions, scope, storage);
     result.distances = FromReflectionValue<decltype(result.distances)>(value.distances, scope, storage);
     result.distanceGrads = FromReflectionValue<decltype(result.distanceGrads)>(value.distanceGrads, scope, storage);
-    result.maxSdfFarDistanceEvaluation = FromReflectionValue<decltype(result.maxSdfFarDistanceEvaluation)>(value.maxSdfFarDistanceEvaluation, scope, storage);
     return result;
   }
 };
