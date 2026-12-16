@@ -7461,7 +7461,9 @@ class SoftSkinnedActorParams:
         If a skin shape is provided, its blending data defines how it blends with
         the skinned surfaces of nested soft actors, each linked by its effective
         nested soft local name after default-name assignment. A nested soft actor
-        may have no blending data.
+        may have no blending data. A skin vertex blended with a nested soft actor's
+        node must have that node's rest position and the same skinning: the same
+        influences with a non-zero weight, in the same order.
 
     See Also:
         :class:`~superdex.physics.ArticulatedActorParams`,
@@ -14842,8 +14844,9 @@ class Scene:
 
         Warning:
             For a blended skin, each vertex pair with a positive nested-soft blend
-            weight must have exactly equal rest positions and identical ordered skinning
-            indices and weights.
+            weight must have the same rest position and the same influences with a
+            non-zero weight, in the same order. A nested soft actor with a link is
+            skinned by that link alone, whatever its shape stores.
 
         See Also:
             :class:`~superdex.physics.SoftSkinnedActorParams`,

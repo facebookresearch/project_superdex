@@ -16,8 +16,10 @@
 
 #include "mochi_physics_test_fixture.h"
 
+#include <mochi_core/test/log_suppression.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/container_utils.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
@@ -461,4 +463,44 @@ TEST_F(SkinnedVelocityTest, NestedSoftMaxGeometrySpeedBoundsForwardDifference) {
   EXPECT_GE(
       reg.get<CConservativeStepBounds const>(nestedEntity).maxGeometrySpeed,
       MaxPackedVector3Norm<kSpaceDim3>(nodeVelocities.GetConstSpan()));
+}
+
+// A skin vertex matches its nested soft node's skinning by the influences with a non-zero weight
+TEST_F(SkinnedVelocityTest, BlendedSkinningMatchesInfluencesWithNonZeroWeight) {
+  auto const [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
+  int const numNodes = isize(coords);
+  auto params = MakeSoftSkinnedParams();
+  params.softParams[0].isColliding = false;
+  auto blending = std::make_shared<BlendingDataMap>();
+  auto& target = blending->perSourceShapeData[DynamicString{"soft"}];
+  for (int node = 0; node < numNodes; ++node) {
+    target.indices.push_back(node);
+    target.weights.push_back(1_r);
+  }
+  auto const createSkin = [&](real secondWeight) {
+    // Two influences per node, where the soft actor's shape has one (bone 1, weight 1)
+    SkinningData skinning;
+    skinning.weightsPerNode = 2;
+    for (int node = 0; node < numNodes; ++node) {
+      Append(skinning.indices, std::array{1, 0});
+      Append(skinning.weights, std::array{1_r - secondWeight, secondWeight});
+    }
+    auto shape = std::make_shared<TetrahedralMeshShape>(
+        std::make_shared<TetrahedralMesh const>(coords, connectivity),
+        std::make_shared<SkinningData const>(std::move(skinning)),
+        nullptr,
+        blending);
+    return assert_cast<ContextImpl*>(_mochiContext)->RegisterShape(shape, test::ExpectOK{});
+  };
+
+  params.skeletonParams.skin = ArticulatedSkinParams{.shape = createSkin(0_r)};
+  EXPECT_NE(nullptr, _scene->CreateSoftSkinnedActor(params, test::ExpectOK{}));
+
+  params.skeletonParams.skin = ArticulatedSkinParams{.shape = createSkin(0.5_r)};
+  auto const suppressError = test::SuppressLogError();
+  Error error;
+  EXPECT_EQ(nullptr, _scene->CreateSoftSkinnedActor(params, error));
+  EXPECT_STREQ(
+      "Nested soft actor has blended vertices with different ordered skinning",
+      error.GetDescription());
 }

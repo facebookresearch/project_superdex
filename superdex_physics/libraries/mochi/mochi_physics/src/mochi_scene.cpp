@@ -80,6 +80,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -2752,6 +2753,31 @@ static std::shared_ptr<TetrahedralMeshShape const> CreateDuplicateShapeWithSkinn
       srcShape->GetSoftMaterialParamsField());
 }
 
+// Whether node @p nodeA of @p a and node @p nodeB of @p b have the same (index, weight) influences
+// with a non-zero weight, in order. Zero-weight influences do not change skinning, so meshes
+// skinned with different influence counts can match.
+static bool
+HaveSameNonZeroInfluences(SkinningData const& a, int nodeA, SkinningData const& b, int nodeB) {
+  int i = nodeA * a.weightsPerNode;
+  int j = nodeB * b.weightsPerNode;
+  int const endI = i + a.weightsPerNode;
+  int const endJ = j + b.weightsPerNode;
+  for (;; ++i, ++j) {
+    while (i < endI && a.weights[i] == 0_r) {
+      ++i;
+    }
+    while (j < endJ && b.weights[j] == 0_r) {
+      ++j;
+    }
+    if (i == endI || j == endJ) {
+      return i == endI && j == endJ;
+    }
+    if (a.indices[i] != b.indices[j] || a.weights[i] != b.weights[j]) {
+      return false;
+    }
+  }
+}
+
 static void ValidateBlendedVertexConsistency(
     Shape const& blendedShape,
     Span<NestedSoftActorParams const> softParams,
@@ -2770,6 +2796,15 @@ static void ValidateBlendedVertexConsistency(
   MOCHI_ERROR_RETURN(error);
 
   auto const targetCoordinates = targetMesh->GetNodeCoordinates();
+  // Composed bots bake the skin and the nested soft actors along different float paths, so
+  // blended rest positions are compared within a few single-precision ulps (the models' precision)
+  // of the skin's extent, not the coordinate's, which a bake can reach by subtracting large values.
+  constexpr real kBlendedRestUlps = 4_r;
+  real extent = 0_r;
+  for (Real3 const& x : targetCoordinates) {
+    extent = Max(extent, Abs(x[0]), Abs(x[1]), Abs(x[2]));
+  }
+  real const restTolerance = kBlendedRestUlps * std::numeric_limits<float>::epsilon() * extent;
   for (int softIndex = 0; softIndex < isize(softShapes); ++softIndex) {
     auto const& softName = softParams[softIndex].name;
     auto const blendingIt = blending->perSourceShapeData.find(softName);
@@ -2789,35 +2824,37 @@ static void ValidateBlendedVertexConsistency(
       }
 
       int const sourceVertex = sourceBlending.indices[targetVertex];
-      MOCHI_ERROR_IF(
-          sourceVertex < 0 || sourceVertex >= isize(sourceCoordinates),
-          error,
-          "Nested soft actor has an out-of-range blended source vertex");
-      MOCHI_ERROR_RETURN(error);
-      MOCHI_ERROR_IF(
-          targetCoordinates[targetVertex] != sourceCoordinates[sourceVertex],
-          error,
-          "Nested soft actor has blended vertices with different rest positions");
-      MOCHI_ERROR_RETURN(error);
-      MOCHI_ERROR_IF(
-          targetSkinning->weightsPerNode != sourceSkinning->weightsPerNode,
-          error,
-          "Nested soft actor has blended vertices with different skinning influence counts");
-      MOCHI_ERROR_RETURN(error);
-
-      int const weightsPerNode = targetSkinning->weightsPerNode;
-      for (int influence = 0; influence < weightsPerNode; ++influence) {
-        int const targetInfluence = targetVertex * weightsPerNode + influence;
-        int const sourceInfluence = sourceVertex * weightsPerNode + influence;
-        MOCHI_ERROR_IF(
-            targetSkinning->indices[targetInfluence] != sourceSkinning->indices[sourceInfluence],
-            error,
-            "Nested soft actor has blended vertices with different ordered skinning indices");
-        MOCHI_ERROR_IF(
-            targetSkinning->weights[targetInfluence] != sourceSkinning->weights[sourceInfluence],
-            error,
-            "Nested soft actor has blended vertices with different ordered skinning weights");
-        MOCHI_ERROR_RETURN(error);
+      if (sourceVertex < 0 || sourceVertex >= isize(sourceCoordinates)) {
+        MOCHI_LOG_ERROR(
+            "Skin vertex %d is blended with node %d of nested soft actor \"%s\", which has %d nodes.",
+            targetVertex,
+            sourceVertex,
+            softName.c_str(),
+            isize(sourceCoordinates));
+        MOCHI_ERROR_SET(error, "Nested soft actor has an out-of-range blended source vertex");
+        return;
+      }
+      Real3 const offset = targetCoordinates[targetVertex] - sourceCoordinates[sourceVertex];
+      if (Max(Abs(offset[0]), Abs(offset[1]), Abs(offset[2])) > restTolerance) {
+        MOCHI_LOG_ERROR(
+            "Skin vertex %d and node %d of nested soft actor \"%s\" have different rest positions.",
+            targetVertex,
+            sourceVertex,
+            softName.c_str());
+        MOCHI_ERROR_SET(
+            error, "Nested soft actor has blended vertices with different rest positions");
+        return;
+      }
+      if (!HaveSameNonZeroInfluences(
+              *targetSkinning, targetVertex, *sourceSkinning, sourceVertex)) {
+        MOCHI_LOG_ERROR(
+            "Skin vertex %d and node %d of nested soft actor \"%s\" have different skinning.",
+            targetVertex,
+            sourceVertex,
+            softName.c_str());
+        MOCHI_ERROR_SET(
+            error, "Nested soft actor has blended vertices with different ordered skinning");
+        return;
       }
     }
   }
