@@ -302,43 +302,16 @@ int MOCHI_API FindLinkIndexByName(BotPrefab const& bot, std::string_view name);
     Span<DynamicString const> linkNames);
 
 /**
- * @brief Find the links whose collision a bot's skin stands in for. A collision view or exporter
- * should omit their rigid collision geometry.
- *
- * @details Mirrors @ref ArticulatedSkinParams::nonCollidingLinks. When set, the skin covers exactly
- * the links it names. When unset, no link collides and the skin is the bot's only collider, so it
- * covers every link its collision mesh puts a positive weight on, through
- * @ref ComputeSkinBoneLinkIndices. For the links whose render models the skin's render model stands
- * in for, see @ref ComputeSkinHiddenLinks.
+ * @brief Find the links whose collision a bot's skin stands in for: those that are not colliding
+ * (see @ref ArticulatedLinkParams::isColliding). A collision view or exporter should omit their
+ * rigid collision geometry.
  *
  * @param[in] botPrefab Bot whose skin to query.
  * @param[in] linkNames Link names, in the order of the returned flags.
- * @param[in] skinning Skinning of the skin's collision mesh (@ref
- * ArticulatedSkinPrefab::shapeFile), or nullptr if it is unavailable. Only read when
- * @ref ArticulatedSkinParams::nonCollidingLinks is unset.
  * @return One flag per entry of @p linkNames, true for a covered link. All false if the bot has no
  * skin or its skin has no collision shape.
  */
 [[nodiscard]] MOCHI_API DynamicArray<bool> ComputeSkinCoveredLinks(
-    BotPrefab const& botPrefab,
-    Span<DynamicString const> linkNames,
-    SkinningData const* skinning);
-
-/**
- * @brief Find the links whose render models a bot's skin render model stands in for. A renderer or
- * exporter should hide them wherever it draws the skin's render model.
- *
- * @details Mirrors @ref ArticulatedSkinPrefab::hiddenLinks. When set, the skin hides exactly the
- * links it names. When unset, the skin hides every link it is skinned over, through
- * @ref ComputeSkinBoneLinkIndices: every link of a standalone skinned bot, or every link of the bot
- * the skin was attached with in a composed bot.
- *
- * @param[in] botPrefab Bot whose skin to query.
- * @param[in] linkNames Link names, in the order of the returned flags.
- * @return One flag per entry of @p linkNames, true for a hidden link. All false if the bot has no
- * skin or its skin has no render model.
- */
-[[nodiscard]] MOCHI_API DynamicArray<bool> ComputeSkinHiddenLinks(
     BotPrefab const& botPrefab,
     Span<DynamicString const> linkNames);
 

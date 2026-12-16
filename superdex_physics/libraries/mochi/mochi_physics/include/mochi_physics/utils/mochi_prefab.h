@@ -198,6 +198,7 @@ struct ArticulatedLinkPrefab : ArticulatedLinkParams {
   Quaternion shapeRotation;
   Real3 shapeTranslation = {};
   DynamicString renderModelFile;
+  bool isRendered = true;
   Real3 renderModelScale = {1_r, 1_r, 1_r};
   Quaternion renderModelRotation;
   Real3 renderModelTranslation = {};
@@ -219,7 +220,6 @@ struct ArticulatedSkinPrefab : ArticulatedSkinParams {
   Real3 renderModelScale = {1_r, 1_r, 1_r};
   Quaternion renderModelRotation;
   Real3 renderModelTranslation = {};
-  std::optional<DynamicArray<DynamicString>> hiddenLinks;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ArticulatedSkinPrefab const&) const = default;
@@ -249,7 +249,6 @@ struct SoftSkinnedActorPrefab {
   ArticulatedActorPrefab skeletonParams{};
   DynamicArray<NestedSoftActorPrefab> softParams{};
   DynamicArray<DynamicString> softAttachLinks{};
-  bool enableCollidingLinks = false;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(SoftSkinnedActorPrefab const&) const = default;

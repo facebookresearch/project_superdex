@@ -788,11 +788,13 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_01_wrist",
       "renderModel": "render/xr_01_wrist_render.glb",
       "shape": "collision/xr_01_wrist_highpoly_collision.mochi.h5"
     },
     {
+      "isRendered": false,
       "name": "xr_00_palm",
       "parentLink": 0
     },
@@ -804,6 +806,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_02_thumb_metacarpal",
       "parentLink": 0,
       "renderModel": "render/xr_02_thumb_metacarpal_render.glb",
@@ -817,6 +820,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_03_thumb_proximal",
       "parentLink": 2,
       "renderModel": "render/xr_03_thumb_proximal_render.glb",
@@ -830,16 +834,19 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_04_thumb_distal",
       "parentLink": 3,
       "renderModel": "render/xr_04_thumb_distal_render.glb",
       "shape": "collision/xr_04_thumb_distal_highpoly_collision.mochi.h5"
     },
     {
+      "isRendered": false,
       "name": "xr_05_thumb_tip",
       "parentLink": 4
     },
     {
+      "isRendered": false,
       "name": "xr_06_index_metacarpal",
       "parentLink": 0
     },
@@ -851,6 +858,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_07_index_proximal",
       "parentLink": 6,
       "renderModel": "render/xr_07_index_proximal_render.glb",
@@ -864,6 +872,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_08_index_intermediate",
       "parentLink": 7,
       "renderModel": "render/xr_08_index_intermediate_render.glb",
@@ -877,16 +886,19 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_09_index_distal",
       "parentLink": 8,
       "renderModel": "render/xr_09_index_distal_render.glb",
       "shape": "collision/xr_09_index_distal_highpoly_collision.mochi.h5"
     },
     {
+      "isRendered": false,
       "name": "xr_10_index_tip",
       "parentLink": 9
     },
     {
+      "isRendered": false,
       "name": "xr_11_middle_metacarpal",
       "parentLink": 0
     },
@@ -898,6 +910,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_12_middle_proximal",
       "parentLink": 11,
       "renderModel": "render/xr_12_middle_proximal_render.glb",
@@ -911,6 +924,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_13_middle_intermediate",
       "parentLink": 12,
       "renderModel": "render/xr_13_middle_intermediate_render.glb",
@@ -924,16 +938,19 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_14_middle_distal",
       "parentLink": 13,
       "renderModel": "render/xr_14_middle_distal_render.glb",
       "shape": "collision/xr_14_middle_distal_highpoly_collision.mochi.h5"
     },
     {
+      "isRendered": false,
       "name": "xr_15_middle_tip",
       "parentLink": 14
     },
     {
+      "isRendered": false,
       "name": "xr_16_ring_metacarpal",
       "parentLink": 0
     },
@@ -945,6 +962,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_17_ring_proximal",
       "parentLink": 16,
       "renderModel": "render/xr_17_ring_proximal_render.glb",
@@ -958,6 +976,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_18_ring_intermediate",
       "parentLink": 17,
       "renderModel": "render/xr_18_ring_intermediate_render.glb",
@@ -971,12 +990,14 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_19_ring_distal",
       "parentLink": 18,
       "renderModel": "render/xr_19_ring_distal_render.glb",
       "shape": "collision/xr_19_ring_distal_highpoly_collision.mochi.h5"
     },
     {
+      "isRendered": false,
       "name": "xr_20_ring_tip",
       "parentLink": 19
     },
@@ -988,6 +1009,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_21_little_metacarpal",
       "parentLink": 0,
       "renderModel": "render/xr_21_little_metacarpal_render.glb",
@@ -1001,6 +1023,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_22_little_proximal",
       "parentLink": 21,
       "renderModel": "render/xr_22_little_proximal_render.glb",
@@ -1014,6 +1037,7 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_23_little_intermediate",
       "parentLink": 22,
       "renderModel": "render/xr_23_little_intermediate_render.glb",
@@ -1027,12 +1051,14 @@
         "viscousFrictionCoefficient": 20
       },
       "density": 980,
+      "isRendered": false,
       "name": "xr_24_little_distal",
       "parentLink": 23,
       "renderModel": "render/xr_24_little_distal_render.glb",
       "shape": "collision/xr_24_little_distal_highpoly_collision.mochi.h5"
     },
     {
+      "isRendered": false,
       "name": "xr_25_little_tip",
       "parentLink": 24
     }

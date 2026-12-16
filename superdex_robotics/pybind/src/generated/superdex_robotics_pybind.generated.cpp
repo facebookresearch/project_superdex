@@ -403,7 +403,7 @@ MOCHI_NO_INLINE void Define_bots_BotActuatorPrefab(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotLinkPrefab, mochi::prefab::ArticulatedLinkPrefab>()
-    .def("__init__", [](superdex::robotics::BotLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation, nb::object sensors, nb::object actuators) {
+    .def("__init__", [](superdex::robotics::BotLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object is_colliding, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object is_rendered, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation, nb::object sensors, nb::object actuators) {
       superdex::robotics::BotLinkPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.parentLink = nb::cast<int>(parent_link);
@@ -412,6 +412,7 @@ MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
       result.layer = nb::cast<mochi::DynamicString>(layer);
       result.colliderType = nb::cast<mochi::ColliderType>(collider_type);
       result.contact = nb::cast<mochi::ContactParams>(contact);
+      result.isColliding = nb::cast<bool>(is_colliding);
       result.hasGravity = nb::cast<bool>(has_gravity);
       result.density = nb::cast<std::optional<mochi::real>>(density);
       result.mass = nb::cast<std::optional<mochi::real>>(mass);
@@ -425,6 +426,7 @@ MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
       result.shapeRotation = nb::cast<mochi::Quaternion>(shape_rotation);
       result.shapeTranslation = nb::cast<mochi::Real3>(shape_translation);
       result.renderModelFile = nb::cast<mochi::DynamicString>(render_model_file);
+      result.isRendered = nb::cast<bool>(is_rendered);
       result.renderModelScale = nb::cast<mochi::Real3>(render_model_scale);
       result.renderModelRotation = nb::cast<mochi::Quaternion>(render_model_rotation);
       result.renderModelTranslation = nb::cast<mochi::Real3>(render_model_translation);
@@ -440,6 +442,7 @@ MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
       , nb::arg("layer") = superdex::robotics::BotLinkPrefab{}.layer
       , nb::arg("collider_type") = superdex::robotics::BotLinkPrefab{}.colliderType
       , nb::arg("contact").sig("...") = superdex::robotics::BotLinkPrefab{}.contact
+      , nb::arg("is_colliding") = superdex::robotics::BotLinkPrefab{}.isColliding
       , nb::arg("has_gravity") = superdex::robotics::BotLinkPrefab{}.hasGravity
       , nb::arg("density").sig("...") = superdex::robotics::BotLinkPrefab{}.density
       , nb::arg("mass").sig("...") = superdex::robotics::BotLinkPrefab{}.mass
@@ -453,6 +456,7 @@ MOCHI_NO_INLINE void Define_bots_BotLinkPrefab(PybindRegistry& registry) {
       , nb::arg("shape_rotation").sig("...") = superdex::robotics::BotLinkPrefab{}.shapeRotation
       , nb::arg("shape_translation").sig("...") = superdex::robotics::BotLinkPrefab{}.shapeTranslation
       , nb::arg("render_model_file") = superdex::robotics::BotLinkPrefab{}.renderModelFile
+      , nb::arg("is_rendered") = superdex::robotics::BotLinkPrefab{}.isRendered
       , nb::arg("render_model_scale").sig("...") = superdex::robotics::BotLinkPrefab{}.renderModelScale
       , nb::arg("render_model_rotation").sig("...") = superdex::robotics::BotLinkPrefab{}.renderModelRotation
       , nb::arg("render_model_translation").sig("...") = superdex::robotics::BotLinkPrefab{}.renderModelTranslation

@@ -6937,11 +6937,8 @@ class ArticulatedLinkParams:
         A shape can be shared by multiple actors, even actors in different scenes.
 
     Note:
-        Dynamic links require a shape with a surface mesh when link contact is
-        enabled. An articulated actor enables link contact when no skin shape is
-        provided. A soft-skinned actor enables link contact when
-        :attr:`~superdex.physics.SoftSkinnedActorParams.enable_colliding_links` is
-        true.
+        Dynamic links require a shape with a surface mesh when
+        :attr:`~superdex.physics.ArticulatedLinkParams.is_colliding` is true.
 
     Note:
         A tetrahedral or triangular mesh shape may have nodes that no element
@@ -6977,6 +6974,17 @@ class ArticulatedLinkParams:
     """
     contact: ContactParams
     """Contact mechanics parameters."""
+    is_colliding: bool
+    """Whether the link generates contact of its own.
+
+    Note:
+        If the articulated actor has a skin, consider making this false, so only the
+        skin generates contact where it covers the link.
+
+    Note:
+        This setting does not affect whether the link acts as a collider; see
+        :attr:`~superdex.physics.ArticulatedLinkParams.collider_type`.
+    """
     has_gravity: bool
     """If true, the link actor will be affected by gravity.
 
@@ -7113,6 +7121,7 @@ class ArticulatedLinkParams:
         layer: str = ...,
         collider_type: ColliderType | int = ...,
         contact: ContactParams = ...,
+        is_colliding: bool = ...,
         has_gravity: bool = ...,
         density: Optional[float] = ...,
         mass: Optional[float] = ...,
@@ -7199,35 +7208,6 @@ class ArticulatedSkinParams:
         :attr:`~superdex.physics.ArticulatedSkinParams.boundary_element_type` =
         :class:`P1Q1 <superdex.physics.ActorBoundaryElementType>`.
     """
-    @property
-    def non_colliding_links(self) -> Optional[DynamicArrayString]:
-        """Local names of links that do not act as colliding actors.
-
-        Note:
-            A listed link contributes no rigid contact; the skin collides in its place.
-            A link that is not listed keeps its own rigid contact, and the skin still
-            collides over it, so both can generate contact in the same region.
-
-        Note:
-            On an articulated actor, unset means no link collides and the skin is the
-            sole colliding actor, while an empty list means every link collides.
-
-        Note:
-            Each entry must be non-empty and must match a skeleton link local name.
-
-        Note:
-            On a soft-skinned actor,
-            :attr:`~superdex.physics.SoftSkinnedActorParams.enable_colliding_links`
-            governs every link this list does not name: a link collides only when that
-            flag is true and the link is not listed here. Unset therefore leaves that
-            flag in sole control.
-
-        Note:
-            This setting does not affect whether the links act as colliders; see
-            :attr:`~superdex.physics.ArticulatedLinkParams.collider_type`.
-        """
-    @non_colliding_links.setter
-    def non_colliding_links(self, value: Optional[ArrayLikeString]) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -7239,7 +7219,6 @@ class ArticulatedSkinParams:
         contact: ContactParams = ...,
         boundary_element_type: ActorBoundaryElementType | int = ...,
         boundary_subsampling: Optional[BoundarySubsamplingParams] = ...,
-        non_colliding_links: Optional[ArrayLikeString] = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -7533,17 +7512,6 @@ class SoftSkinnedActorParams:
         """
     @soft_attach_links.setter
     def soft_attach_links(self, value: ArrayLikeString) -> None: ...
-    enable_colliding_links: bool
-    """Enable internal skeleton links as colliding actors.
-
-    Note:
-        If false, only nested soft actors act as colliding actors when no skin is
-        present; otherwise, only the articulated actor acts as a colliding actor
-        through its skin.
-
-    Note:
-        This setting does not affect whether the links act as colliders.
-    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -7553,7 +7521,6 @@ class SoftSkinnedActorParams:
         skeleton_params: ArticulatedActorParams = ...,
         soft_params: ArrayLikeNestedSoftActorParams = ...,
         soft_attach_links: ArrayLikeString = ...,
-        enable_colliding_links: bool = ...,
     ) -> None: ...
 
 class ConstraintParams:
@@ -14890,7 +14857,6 @@ class Scene:
         skeleton_params: ArticulatedActorParams = ...,
         soft_params: ArrayLikeNestedSoftActorParams = ...,
         soft_attach_links: ArrayLikeString = ...,
-        enable_colliding_links: bool = ...,
     ) -> Optional[Actor]: ...
     @overload
     def create_rod_actor(self, params: RodActorParams) -> Optional[Actor]:

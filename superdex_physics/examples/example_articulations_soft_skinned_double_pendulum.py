@@ -185,7 +185,6 @@ def build_scene() -> tuple[Scene, Actor, Actor]:
         skeleton_params=skeleton_params,
         soft_params=[soft_params],
         soft_attach_links=["LowerArm"],
-        enable_colliding_links=True,
     )
 
     soft_skinned_actor = scene.create_soft_skinned_actor(ss_params)

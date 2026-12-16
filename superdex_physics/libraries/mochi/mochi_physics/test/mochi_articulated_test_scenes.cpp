@@ -140,6 +140,13 @@ ArticulatedActorParams MakeThreeBoneSkeletonParams(
   return params;
 }
 
+// The skin or the nested soft actor collides in place of the links.
+static void DisableLinkContact(ArticulatedActorParams& params) {
+  for (auto& link : params.links) {
+    link.isColliding = false;
+  }
+}
+
 Actor* CreateThreeBoneSkinnedActor(
     Context* context,
     Scene* scene,
@@ -149,6 +156,7 @@ Actor* CreateThreeBoneSkinnedActor(
     ActorBoundaryElementType boundaryElementType,
     ThreeBoneOptions const& options) {
   ArticulatedActorParams params = MakeThreeBoneSkeletonParams(context, options);
+  DisableLinkContact(params);
   ArticulatedSkinParams skinParams;
   skinParams.shape = CreateThreeBoneShape(context);
   skinParams.layer = "Colliding";
@@ -173,6 +181,7 @@ Actor* CreateThreeBoneSoftSkinnedActor(
   bool const isPosed = mode == ThreeBoneSoftSkinnedMode::PosedFom;
   SoftSkinnedActorParams params;
   params.skeletonParams = MakeThreeBoneSkeletonParams(context, options);
+  DisableLinkContact(params.skeletonParams);
   params.skeletonParams.worldFromRoot = worldFromRoot;
   if (UsesBlendedSurface(mode)) {
     ArticulatedSkinParams skinParams;

@@ -129,9 +129,9 @@ class SUPERDEXPHYSICS_API UMochiArticulation : public UMochiArticulationBase {
       AssetRegistrySearchable)
   TArray<FMochiArticulationSoftLink> SoftLinks;
 
-  /** Whether the rigid links also collide with other actors when there are soft links. */
-  UPROPERTY(EditAnywhere, Category = "Articulation", BlueprintReadOnly)
-  bool bEnableCollidingLinks = mochi::SoftSkinnedActorParams{}.enableCollidingLinks;
+  /** Deprecated: see FMochiArticulatedLink::bIsColliding. Read only to load older assets. */
+  UPROPERTY(meta = (DeprecatedProperty))
+  bool bEnableCollidingLinks_DEPRECATED = false;
 
   /**
    * The SkeletalMesh asset associated with the articulation. Can be regenerated with Generate
@@ -238,9 +238,6 @@ class SUPERDEXPHYSICS_API UMochiArticulation : public UMochiArticulationBase {
    */
   UFUNCTION(BlueprintPure, Category = "SuperDex Physics|Articulation")
   const TArray<FMochiArticulationSoftLink>& GetSoftLinks() const;
-
-  /** Whether the rigid links also collide with other actors when there are soft links. */
-  bool GetEnableCollidingLinks() const;
 
   /**
    * Get the link contact overrides.
@@ -536,6 +533,7 @@ class SUPERDEXPHYSICS_API UMochiArticulation : public UMochiArticulationBase {
       mochi::ShapeHandle InSkinShape,
       const TArray<double>& InitialJointVelocities) const;
 
+  virtual void Serialize(FArchive& Ar) override;
   virtual void PostLoad() override;
 #if WITH_EDITOR
  protected:

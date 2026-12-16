@@ -1888,6 +1888,15 @@ class ArticulatedLinkPrefab(mochi_physics.ArticulatedLinkParams):
         SuperDex Physics does not use this field for simulation. It provides
         additional metadata for visualization in supported tools. Ignored if empty.
     """
+    is_rendered: bool
+    """Whether visualization tools draw the link's render model.
+
+    Note:
+        If false, the link's render model is never drawn, whether or not a skin is.
+
+    Note:
+        SuperDex Physics does not use this field for simulation.
+    """
     @property
     def render_model_scale(self) -> mochi_physics.Real3:
         """Scale [x, y, z] to apply to the render model.
@@ -1934,6 +1943,7 @@ class ArticulatedLinkPrefab(mochi_physics.ArticulatedLinkParams):
         layer: str = ...,
         collider_type: mochi_physics.ColliderType | int = ...,
         contact: mochi_physics.ContactParams = ...,
+        is_colliding: bool = ...,
         has_gravity: bool = ...,
         density: Optional[float] = ...,
         mass: Optional[float] = ...,
@@ -1947,6 +1957,7 @@ class ArticulatedLinkPrefab(mochi_physics.ArticulatedLinkParams):
         shape_rotation: mochi_physics.QuaternionLike = ...,
         shape_translation: mochi_physics.Real3Like = ...,
         render_model_file: str = ...,
+        is_rendered: bool = ...,
         render_model_scale: mochi_physics.Real3Like = ...,
         render_model_rotation: mochi_physics.QuaternionLike = ...,
         render_model_translation: mochi_physics.Real3Like = ...,
@@ -2004,30 +2015,6 @@ class ArticulatedSkinPrefab(mochi_physics.ArticulatedSkinParams):
         """
     @render_model_translation.setter
     def render_model_translation(self, value: mochi_physics.Real3Like) -> None: ...
-    @property
-    def hidden_links(self) -> Optional[mochi_physics.DynamicArrayString]:
-        """Local names of links whose render models the skin's render model stands in
-        for.
-
-        Visualization tools hide the render models of the listed links wherever they
-        draw the skin's render model.
-
-        Note:
-            Unset means the skin's render model stands in for every link, while an empty
-            list means every link keeps its render model. Names that match no link are
-            ignored.
-
-        Note:
-            Independent of
-            :attr:`~superdex.physics.ArticulatedSkinParams.non_colliding_links`.
-
-        Note:
-            Ignored if
-            :attr:`~superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file` is
-            empty.
-        """
-    @hidden_links.setter
-    def hidden_links(self, value: Optional[mochi_physics.ArrayLikeString]) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -2039,13 +2026,11 @@ class ArticulatedSkinPrefab(mochi_physics.ArticulatedSkinParams):
         contact: mochi_physics.ContactParams = ...,
         boundary_element_type: mochi_physics.ActorBoundaryElementType | int = ...,
         boundary_subsampling: Optional[mochi_physics.BoundarySubsamplingParams] = ...,
-        non_colliding_links: Optional[mochi_physics.ArrayLikeString] = ...,
         shape_file: str = ...,
         render_model_file: str = ...,
         render_model_scale: mochi_physics.Real3Like = ...,
         render_model_rotation: mochi_physics.QuaternionLike = ...,
         render_model_translation: mochi_physics.Real3Like = ...,
-        hidden_links: Optional[mochi_physics.ArrayLikeString] = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -2255,8 +2240,6 @@ class SoftSkinnedActorPrefab:
         """
     @soft_attach_links.setter
     def soft_attach_links(self, value: mochi_physics.ArrayLikeString) -> None: ...
-    enable_colliding_links: bool
-    """Whether links can collide with each other."""
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -2267,7 +2250,6 @@ class SoftSkinnedActorPrefab:
         skeleton_params: ArticulatedActorPrefab = ...,
         soft_params: ArrayLikeNestedSoftActorPrefab = ...,
         soft_attach_links: mochi_physics.ArrayLikeString = ...,
-        enable_colliding_links: bool = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...

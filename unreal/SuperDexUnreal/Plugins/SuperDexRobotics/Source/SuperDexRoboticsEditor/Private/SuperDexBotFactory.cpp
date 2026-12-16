@@ -63,13 +63,10 @@ static FTransform MakeRenderModelTransform(
 }
 
 // Map the bot's skin onto its links, in BotPrefab.links order: OutSkinBoneToLink receives the link
-// each skin bone binds to (see superdex::robotics::ComputeSkinBoneLinkIndices), OutHiddenLinks the
-// links whose render models the skin's render model stands in for (see
-// superdex::robotics::ComputeSkinHiddenLinks).
+// each skin bone binds to (see superdex::robotics::ComputeSkinBoneLinkIndices).
 static void ComputeSkinLinkMapping(
     const superdex::robotics::BotPrefab& BotPrefab,
-    TArray<int32>& OutSkinBoneToLink,
-    TArray<bool>& OutHiddenLinks) {
+    TArray<int32>& OutSkinBoneToLink) {
   mochi::DynamicArray<mochi::DynamicString> LinkNames;
   for (const superdex::robotics::BotLinkPrefab& Link : BotPrefab.links) {
     LinkNames.push_back(Link.name);
@@ -86,9 +83,6 @@ static void ComputeSkinLinkMapping(
           BotPrefab._skinBoneLinks[Bone].c_str());
     }
   }
-  const mochi::DynamicArray<bool> HiddenLinks =
-      superdex::robotics::ComputeSkinHiddenLinks(BotPrefab, mochi::MakeConstSpan(LinkNames));
-  OutHiddenLinks = TArray<bool>(HiddenLinks.data(), mochi::isize(HiddenLinks));
 }
 
 // The render model of the bot's skin as a part skinned over Links (in BotPrefab.links order),
@@ -542,7 +536,7 @@ bool USuperDexBotFactory::ImportBotFromFile(
             FString::Printf(
                 TEXT("Importing link '%s' (%d/%d)"), *LinkName, LinkIndex + 1, NumLinks)));
 
-    if (!Link.renderModelFile.empty()) {
+    if (!Link.renderModelFile.empty() && Link.isRendered) {
       FString GlbPath = UTF8_TO_TCHAR(Link.renderModelFile.c_str());
       FString GlbName =
           SuperDexImportUtils::SanitizeForPackagePath(FPaths::GetBaseFilename(GlbPath));
@@ -596,10 +590,8 @@ bool USuperDexBotFactory::ImportBotFromFile(
   TArray<FMochiArticulationSkeletonLink> Links;
   ConvertBotPrefabToLinks(BotPrefab, ImportedRenderMeshes, Links);
 
-  // A skin with a render model stands in for the links it hides: it is skinned over the skeleton
-  // and their rigid render models are left out of the skeletal mesh. The skin GLB is also imported
-  // as a static mesh, for its materials. If the skin cannot be read, the hidden links keep their
-  // rigid render models.
+  // A skin with a render model is skinned over the skeleton. The skin GLB is also imported as a
+  // static mesh, for its materials.
   UStaticMesh* ImportedSkinRenderMesh = nullptr;
   FString NewSkinRenderModelHash;
   TArray<FMochiArticulationSkinnedPart> SkinnedParts;
@@ -627,21 +619,12 @@ bool USuperDexBotFactory::ImportBotFromFile(
     }
 
     TArray<int32> SkinBoneToLink;
-    TArray<bool> SkinHiddenLinks;
-    ComputeSkinLinkMapping(BotPrefab, SkinBoneToLink, SkinHiddenLinks);
+    ComputeSkinLinkMapping(BotPrefab, SkinBoneToLink);
     FMochiArticulationSkinnedPart Part;
     if (MakeSkinnedPart(BotPrefab, SkinBoneToLink, Links, ImportedSkinRenderMesh, Part)) {
-      for (int32 i = 0; i < SkinHiddenLinks.Num(); ++i) {
-        if (SkinHiddenLinks[i]) {
-          Links[i].RenderModel = nullptr;
-        }
-      }
       SkinnedParts.Add(MoveTemp(Part));
     } else {
-      SDRE_LOG(
-          Warning,
-          TEXT("Could not use the skin of bot '%s'; showing the links it hides instead."),
-          *BotName);
+      SDRE_LOG(Warning, TEXT("Could not use the skin of bot '%s'."), *BotName);
     }
   }
 

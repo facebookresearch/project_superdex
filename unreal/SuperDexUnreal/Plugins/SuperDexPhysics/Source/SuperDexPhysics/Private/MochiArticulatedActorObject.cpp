@@ -273,7 +273,6 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateArticulation(
     SoftMaterials.Add(
         SoftLink.MaterialParams ? SoftLink.MaterialParams->ToMochi() : mochi::SoftMaterialParams{});
   }
-  const bool bEnableCollidingLinks = Articulation->GetEnableCollidingLinks();
   // queue command to create actor
   Scene->QueueOrExecuteCommand([&](mochi::Scene* SyncScene) {
     mochi::Actor* ArticulatedActor = nullptr;
@@ -304,7 +303,6 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateArticulation(
         SoftAttachLinks[i] = TCHAR_TO_ANSI(*Articulation->GetSoftLinks()[i].ParentName.ToString());
       }
       SoftSkinnedParams.softAttachLinks = ToMochiSpan(SoftAttachLinks);
-      SoftSkinnedParams.enableCollidingLinks = bEnableCollidingLinks;
       // create articulated actor
       ArticulatedActor = SyncScene->CreateSoftSkinnedActor(SoftSkinnedParams, E);
     }

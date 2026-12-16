@@ -522,7 +522,7 @@ struct ReplaceLinkWithBot : BotModBase {
  * @brief Modification that attaches a deformable skin to the bot.
  */
 struct AttachSkin : BotModBase {
-  /// The skin skinned over the bot's links (shape .mochi.h5 + render .glb + nonCollidingLinks).
+  /// The skin skinned over the bot's links (shape .mochi.h5 + render .glb).
   mochi::prefab::ArticulatedSkinPrefab skin;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::AttachSkin)
@@ -535,6 +535,22 @@ struct AttachSkin : BotModBase {
  * @brief A bot modification action.
  */
 using BotMod = std::variant<AttachBot, AttachLink, ReplaceLink, ReplaceLinkWithBot, AttachSkin>;
+
+/**
+ * @brief An override of a link's flags on a composed bot, e.g. to let a skin mod collide and render
+ * in place of links the bot inherits.
+ */
+struct BotLinkOverride {
+  DynamicString link; /* Name of the link in the composed bot. */
+  std::optional<bool> isColliding; /* If set, the link's ArticulatedLinkParams::isColliding. */
+  std::optional<bool> isRendered; /* If set, the link's ArticulatedLinkPrefab::isRendered. */
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinkOverride)
+  MOCHI_FIELD(link)
+  MOCHI_FIELD(isColliding)
+  MOCHI_FIELD(isRendered)
+  MOCHI_STRUCT_END()
+};
 
 /**
  * @brief Recipe for building a @ref BotPrefab by modifying a base bot.
@@ -554,11 +570,15 @@ struct ModBotPrefab {
   /// contactOverrides) is regenerated on every build.
   DynamicArray<BotContactOverride> contactOverrides;
 
+  /* Overrides of link flags applied on top of the composed bot, after all modifications. */
+  DynamicArray<BotLinkOverride> linkOverrides;
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::ModBotPrefab)
   MOCHI_FIELD(name)
   MOCHI_FIELD(base)
   MOCHI_FIELD(modifications) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(contactOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(linkOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 

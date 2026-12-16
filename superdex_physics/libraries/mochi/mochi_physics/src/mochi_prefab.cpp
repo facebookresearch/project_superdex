@@ -1902,7 +1902,6 @@ static void AddToSceneImpl(
     }
     MOCHI_ERROR_RETURN(error);
     actorParams.softAttachLinks = actor.softAttachLinks;
-    actorParams.enableCollidingLinks = actor.enableCollidingLinks;
 
     Actor* newActor = CreateSoftSkinnedActor(scene, actorParams, experimentalParams, error);
     MOCHI_ERROR_RETURN(error);

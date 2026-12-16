@@ -401,10 +401,9 @@ struct SceneStage {
   // Stage (or re-stage) a bot prefab's render objects into the bound render scene at its default
   // pose, using Mochi forward kinematics. Reuses existing objects when the actor set and active
   // model files are unchanged (pure pose/param edits); otherwise rebuilds. No-op if no scene is
-  // bound. With hideSkinCoveredLinks, the links the bot's skin stands in for are staged hidden:
-  // where the skin's render model is drawn, the links it hides (see
-  // superdex::robotics::ComputeSkinHiddenLinks); where only its collision surface is drawn, the
-  // links whose collision it covers (see superdex::robotics::ComputeSkinCoveredLinks).
+  // bound. With hideSkinCoveredLinks, where only the bot's skin's collision surface is drawn, the
+  // links whose collision it covers are staged hidden (see
+  // superdex::robotics::ComputeSkinCoveredLinks).
   // Returns true if the staged objects were rebuilt (pointers invalidated), false if reused.
   bool StageBot(
       superdex::robotics::BotPrefab const& prefab,

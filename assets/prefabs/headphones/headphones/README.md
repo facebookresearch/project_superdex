@@ -31,7 +31,7 @@ The scenarios are in `tuning/`; run them with `superdex_asset_tuner run tuning/<
 - **Swivels**: each cup swivels +-90 deg from the worn pose to hard stops, with enough friction and damping that it turns only when pushed (`swivel`).
 - **Pads**: 30 kPa foam, 12 g each, their 32 base nodes tied to the cup's backplate (`deformableNodeToRigid`, 5 kN/m each); they don't collide with their own cup. `pads_on_head` lowers the headphones onto a head: the pads push the band open about 25 mm and squash, and the headphones stay on when let go. Worn on this head, the cups reach below its base, so the tuner has no ground. A loader that ignores prefab constraints drops the pads and the band spring.
 - **Jack**: the plug pushes in at about 14 N and pulls out at about 21 N with the headphones held by a cup (`plug_push_in`, `plug_pull_out`). `lift_by_cable` lifts the headphones off the table by the far plug: they hang and swing from the cable, and the plug stays in.
-- Every link collides except the jack's two, which only push the plug out (`nonCollidingLinks` on the band's skin; unset, only the skin would collide). Links that touch where they're joined don't collide with each other. The headphones weigh about 280 g.
+- Every link collides except the jack's two, which only push the plug out (their `isColliding` is false). Links that touch where they're joined don't collide with each other. The headphones weigh about 280 g.
 
 ## Third-Party Material
 

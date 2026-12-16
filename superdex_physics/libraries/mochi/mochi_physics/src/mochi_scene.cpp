@@ -1991,7 +1991,6 @@ static void StoreSkinDataForExport(
   auto& skinExport = reg.emplace<CArticulatedSkinExportParams>(e);
   skinExport.boundaryElementType = params->boundaryElementType;
   skinExport.boundarySubsampling = params->boundarySubsampling;
-  skinExport.nonCollidingLinks = params->nonCollidingLinks;
 }
 
 // If the user did not provide a parent actor name, then pretend it is "unnamed_articulation", so
@@ -2258,7 +2257,6 @@ static void DisableDefaultContacts(entt::registry& reg, ActorHandle actor) {
 void SceneImpl::CreateArticulatedLinkActorsImpl(
     std::string_view parentActorName,
     Span<ArticulatedLinkParams const> params,
-    Span<bool const> useContact,
     std::shared_ptr<ArticulatedBodyShape const> shapePtr,
     TransformRT const& rootTransform,
     Span<ActorHandle> outLinks,
@@ -2274,7 +2272,6 @@ void SceneImpl::CreateArticulatedLinkActorsImpl(
       "Bone data arrays should be equal length for any ArticulatedBodyShape that was created successfully.");
   int const numLinks = isize(transforms);
   MOCHI_ASSERT(numLinks > 0, "Every ArticulatedBodyShape should have at least one link");
-  MOCHI_ASSERT_VERBOSE(isize(useContact) == numLinks, "useContact must have one entry per link.");
 
   MOCHI_ERROR_IF(
       isize(params) != numLinks,
@@ -2321,7 +2318,7 @@ void SceneImpl::CreateArticulatedLinkActorsImpl(
         childNameView.empty() ? Format("link_%d", i) : std::string(childNameView);
     linkParams.name = Format("%s/%s", parentName.c_str(), childName.c_str());
 
-    bool useContactLink = useContact[i] && !isStatic[i];
+    bool useContactLink = link.isColliding && !isStatic[i];
 
     auto linkShapePtr = _context->GetShapeSharedPtr(link.shape);
     MOCHI_ERROR_IF(
@@ -2574,45 +2571,6 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
   return GetActor(GetActorHandle(e, GetHandle()));
 }
 
-// Resolve ArticulatedSkinParams::nonCollidingLinks into a per-link contact mask (index-aligned
-// with @p boneNames), validating the names against the articulation's link local names as it goes.
-// result[i] == true means link i acts as a colliding actor.
-//
-// A listed link never collides. The two defaults cover the cases the list does not name:
-// @p collidingWhenUnset applies to every link when the list is absent, and @p collidingWhenUnlisted
-// applies to links the list does not mention. They differ for an articulated actor, where an absent
-// list means the skin covers every link (all non-colliding) while a present list names the only
-// links it covers (everything else collides). A soft-skinned actor passes its enableCollidingLinks
-// flag for both, so the list simply subtracts from the links that flag enables.
-static DynamicArray<bool> ResolveLinkContactMask(
-    std::optional<ArticulatedSkinParams> const& skin,
-    Span<DynamicString const> boneNames,
-    bool collidingWhenUnset,
-    bool collidingWhenUnlisted,
-    Error& error) {
-  int const numLinks = isize(boneNames);
-  MOCHI_ERROR_RETURN(error, {});
-  if (!skin.has_value() || !skin->nonCollidingLinks.has_value()) {
-    return DynamicArray<bool>(numLinks, collidingWhenUnset);
-  }
-
-  std::unordered_map<std::string_view, int> linkIndexByName;
-  linkIndexByName.reserve(boneNames.size());
-  for (int i = 0; i < numLinks; ++i) {
-    linkIndexByName.emplace(std::string_view(boneNames[i]), i);
-  }
-  MOCHI_VALIDATE_LINK_NAME_REFS(
-      *skin->nonCollidingLinks, linkIndexByName, "ArticulatedSkinParams::nonCollidingLinks", error);
-  MOCHI_ERROR_RETURN(error, {});
-
-  // Validation above proved every entry names a link, so these lookups always hit.
-  DynamicArray<bool> useContact(numLinks, collidingWhenUnlisted);
-  for (auto const& entry : *skin->nonCollidingLinks) {
-    useContact[linkIndexByName.at(std::string_view(entry))] = false;
-  }
-  return useContact;
-}
-
 #undef MOCHI_VALIDATE_LINK_NAME_REFS
 
 Actor* SceneImpl::CreateArticulatedActorImpl(
@@ -2645,31 +2603,12 @@ Actor* SceneImpl::CreateArticulatedActorImpl(
     MOCHI_ERROR_RETURN(error, nullptr);
   }
 
-  // Resolve which links act as colliding actors before creating any actors, so an invalid link name
-  // leaves the scene unchanged. Without a skin every link collides; with one, only those the skin
-  // does not cover (see ArticulatedSkinParams::nonCollidingLinks).
-  auto const boneNames = MakeConstSpan(shapePtr->GetBoneData()->boneNames);
-  DynamicArray<bool> const useContact = ResolveLinkContactMask(
-      params.skin,
-      boneNames,
-      /*collidingWhenUnset=*/!params.skin.has_value(),
-      /*collidingWhenUnlisted=*/true,
-      error);
-  MOCHI_ERROR_RETURN(error, nullptr);
-
   // Create link actors from the articulated link params.
   DynamicArray<ActorHandle> links(shapePtr->GetNumBones());
   DynamicArray<ShapeHandle> linkShapes(shapePtr->GetNumBones());
   ScopedActorCreationRollback actorRollback(*this);
   CreateArticulatedLinkActorsImpl(
-      params.name,
-      params.links,
-      MakeConstSpan(useContact),
-      shapePtr,
-      params.worldFromRoot,
-      links,
-      linkShapes,
-      error);
+      params.name, params.links, shapePtr, params.worldFromRoot, links, linkShapes, error);
   for (auto link : links) {
     actorRollback.Add(link);
   }
@@ -2920,14 +2859,6 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
       error,
       "Do not pass skin subsampling settings to non-blended soft skinned actor");
   MOCHI_ERROR_RETURN(error, {});
-  // Without a blended surface no skin collides in a listed link's place, so honoring the list would
-  // silently leave those links with no collision at all.
-  MOCHI_ERROR_IF(
-      skeletonParams.skin.has_value() && skeletonParams.skin->nonCollidingLinks.has_value() &&
-          !blendedShapePtr,
-      error,
-      "Do not pass skin nonCollidingLinks to non-blended soft skinned actor");
-  MOCHI_ERROR_RETURN(error, {});
 
   // Get the soft-actor shapes
   DynamicArray<std::shared_ptr<TetrahedralMeshShape const>> softShapes;
@@ -2992,20 +2923,9 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
   DynamicArray<ActorHandle> links(articulatedShapePtr->GetNumBones());
   DynamicArray<ShapeHandle> linkShapes(articulatedShapePtr->GetNumBones());
   ScopedActorCreationRollback actorRollback(*this);
-  // Skeleton links collide only when enabled, and never when the skin covers them (see
-  // ArticulatedSkinParams::nonCollidingLinks). Resolved before any actor is created so an invalid
-  // link name leaves the scene unchanged.
-  DynamicArray<bool> const useContact = ResolveLinkContactMask(
-      skeletonParams.skin,
-      MakeConstSpan(articulatedShapePtr->GetBoneData()->boneNames),
-      /*collidingWhenUnset=*/params.enableCollidingLinks,
-      /*collidingWhenUnlisted=*/params.enableCollidingLinks,
-      error);
-  MOCHI_ERROR_RETURN(error, {});
   CreateArticulatedLinkActorsImpl(
       skeletonParams.name,
       skeletonParams.links,
-      MakeConstSpan(useContact),
       articulatedShapePtr,
       skeletonParams.worldFromRoot,
       links,

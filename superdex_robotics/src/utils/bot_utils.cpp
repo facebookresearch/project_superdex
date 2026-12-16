@@ -522,15 +522,6 @@ void superdex::robotics::ApplyMod(
         botPrefab._skinBoneLinks.push_back(mod.prefix + child.links[iLink].name);
       }
     }
-    // Forward the names of the links the skin stands in for, prefixed to match the merged link
-    // names.
-    for (auto* links : {&botPrefab.skin->nonCollidingLinks, &botPrefab.skin->hiddenLinks}) {
-      if (links->has_value()) {
-        for (auto& name : **links) {
-          name = mod.prefix + name;
-        }
-      }
-    }
   }
 }
 
@@ -702,6 +693,15 @@ BotPrefab superdex::robotics::BuildBot(
     }
     RebuildBotData(botPrefab, error);
     MOCHI_ERROR_RETURN(error, {});
+  }
+  for (auto const& over : buildParams.linkOverrides) {
+    int const link = FindLinkIndexByName(botPrefab, over.link);
+    MOCHI_ERROR_IF(
+        link == kIndexNone, error, "A link override names a link the bot does not have.");
+    MOCHI_ERROR_RETURN(error, {});
+    botPrefab.links[link].isColliding =
+        over.isColliding.value_or(botPrefab.links[link].isColliding);
+    botPrefab.links[link].isRendered = over.isRendered.value_or(botPrefab.links[link].isRendered);
   }
   return botPrefab;
 }
@@ -1539,6 +1539,7 @@ ArticulatedActorParams superdex::robotics::BuildArticulatedActorParams(
     linkParams[i].layer = link.layer;
     linkParams[i].colliderType = link.colliderType;
     linkParams[i].contact = link.contact;
+    linkParams[i].isColliding = link.isColliding;
     linkParams[i].hasGravity = link.hasGravity;
     linkParams[i].density = link.density;
     linkParams[i].mass = link.mass;
@@ -1728,21 +1729,6 @@ static std::unordered_map<std::string_view, int> MakeLinkIndexByName(
   return linkIndexByName;
 }
 
-// Flag the entries of linkNames that names lists; names that match no link are ignored.
-static DynamicArray<bool> FlagNamedLinks(
-    Span<DynamicString const> names,
-    Span<DynamicString const> linkNames) {
-  DynamicArray<bool> flags(isize(linkNames), false);
-  auto const linkIndexByName = MakeLinkIndexByName(linkNames);
-  for (auto const& name : names) {
-    auto const it = linkIndexByName.find(std::string_view(name));
-    if (it != linkIndexByName.end()) {
-      flags[it->second] = true;
-    }
-  }
-  return flags;
-}
-
 DynamicArray<int> superdex::robotics::ComputeSkinBoneLinkIndices(
     BotPrefab const& botPrefab,
     Span<DynamicString const> linkNames) {
@@ -1766,51 +1752,17 @@ DynamicArray<int> superdex::robotics::ComputeSkinBoneLinkIndices(
 
 DynamicArray<bool> superdex::robotics::ComputeSkinCoveredLinks(
     BotPrefab const& botPrefab,
-    Span<DynamicString const> linkNames,
-    SkinningData const* skinning) {
+    Span<DynamicString const> linkNames) {
+  DynamicArray<bool> covered(isize(linkNames), false);
   // A skin without a collision shape is not part of the physics actor, so it covers nothing.
   if (!botPrefab.skin.has_value() || botPrefab.skin->shapeFile.empty()) {
-    return DynamicArray<bool>(isize(linkNames), false);
-  }
-  if (botPrefab.skin->nonCollidingLinks.has_value()) {
-    return FlagNamedLinks(MakeConstSpan(*botPrefab.skin->nonCollidingLinks), linkNames);
-  }
-  DynamicArray<bool> covered(isize(linkNames), false);
-  if (skinning == nullptr) {
     return covered;
   }
-  DynamicArray<int> const boneLinks = ComputeSkinBoneLinkIndices(botPrefab, linkNames);
-  int const numInfluences = Min(isize(skinning->indices), isize(skinning->weights));
-  for (int i = 0; i < numInfluences; ++i) {
-    int const bone = skinning->indices[i];
-    // Skins pad unused influence slots with bone 0 at weight 0, which must not cover the root link.
-    if (skinning->weights[i] <= 0_r || bone < 0 || bone >= isize(boneLinks)) {
-      continue;
-    }
-    int const link = boneLinks[bone];
-    if (link != kIndexNone) {
-      covered[link] = true;
-    }
+  for (int i = 0; i < isize(linkNames); ++i) {
+    int const link = FindLinkIndexByName(botPrefab, linkNames[i]);
+    covered[i] = link != kIndexNone && !botPrefab.links[link].isColliding;
   }
   return covered;
-}
-
-DynamicArray<bool> superdex::robotics::ComputeSkinHiddenLinks(
-    BotPrefab const& botPrefab,
-    Span<DynamicString const> linkNames) {
-  if (!botPrefab.skin.has_value() || botPrefab.skin->renderModelFile.empty()) {
-    return DynamicArray<bool>(isize(linkNames), false);
-  }
-  if (botPrefab.skin->hiddenLinks.has_value()) {
-    return FlagNamedLinks(MakeConstSpan(*botPrefab.skin->hiddenLinks), linkNames);
-  }
-  DynamicArray<bool> hidden(isize(linkNames), false);
-  for (int const link : ComputeSkinBoneLinkIndices(botPrefab, linkNames)) {
-    if (link != kIndexNone) {
-      hidden[link] = true;
-    }
-  }
-  return hidden;
 }
 
 static void ApplyBotContactOverrides(

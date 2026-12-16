@@ -4757,7 +4757,6 @@ class SkinnedContactPairCapacityTest : public test::MochiSceneTestBase {
     ArticulatedSkinParams skin;
     skin.shape = skinShape;
     skin.layer = skinLayer;
-    skin.nonCollidingLinks = DynamicArray<DynamicString>{};
     skin.contact.penaltyThresholdDefault = 0_r;
     params.skin = std::move(skin);
     return params;
@@ -4885,10 +4884,12 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
         {.parentLink = -1,
          .shape = linkShape,
          .colliderType = ColliderType::None,
+         .isColliding = false,
          .hasGravity = false},
         {.parentLink = 0,
          .shape = linkShape,
          .colliderType = ColliderType::None,
+         .isColliding = false,
          .hasGravity = false}};
     params.skin = ArticulatedSkinParams{.shape = skinShape, .layer = "Skin"};
     params.skin->contact.penaltyThresholdDefault = 0_r;

@@ -898,6 +898,8 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
     link.layer = std::move(rigidParams.layer);
     link.colliderType = rigidParams.colliderType;
     link.contact = rigidParams.contact;
+    // A static link never generates contact, whatever its isColliding
+    link.isColliding = ecs::HasAny<TagUseContact, TagStaticActor>(registry, linkEntity);
     link.hasGravity = rigidParams.hasGravity;
     link.density = rigidParams.density;
     link.mass = rigidParams.mass;
@@ -1001,7 +1003,6 @@ static ArticulatedActorPrefab ExportArticulatedActorImpl(
     if (skinExportParams) {
       skinPrefab.boundaryElementType = skinExportParams->boundaryElementType;
       skinPrefab.boundarySubsampling = skinExportParams->boundarySubsampling;
-      skinPrefab.nonCollidingLinks = skinExportParams->nonCollidingLinks;
     }
 
     skin = std::move(skinPrefab);
@@ -1102,17 +1103,6 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     softPrefab.gravityMode = mode(softPrefab.hasGravity, posed.gravity);
 
     prefab.softParams.push_back(std::move(softPrefab));
-  }
-
-  // Determine enableCollidingLinks by checking if any link has TagUseContact
-  auto linkActors = actor->GetNestedLinkActors(ErrorAssert{});
-  prefab.enableCollidingLinks = false; // Default to false
-  for (auto linkHandle : linkActors) {
-    auto linkEntity = GetEntity(registry, linkHandle, ErrorAssert{});
-    if (ecs::Has<TagUseContact>(registry, linkEntity)) {
-      prefab.enableCollidingLinks = true;
-      break; // At least one link has TagUseContact, so we're done
-    }
   }
 
   // Recover soft attachment links from the nested soft actors. Either all or none are attached.

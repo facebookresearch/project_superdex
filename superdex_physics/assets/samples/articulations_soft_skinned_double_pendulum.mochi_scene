@@ -107,8 +107,7 @@
         ],
         "softAttachLinks": [
           "LowerArm"
-        ],
-        "enableCollidingLinks": true
+        ]
       }
     ],
     "rigid": [

@@ -331,12 +331,11 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , "Create a soft-skinned actor with an articulated skeleton.\n\nArgs:\n    params (SoftSkinnedActorParams): Parameters defining the soft-skinned actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    To access nested soft actors, use\n    :meth:`~superdex.physics.Actor.get_nested_soft_actors`.\n\nNote:\n    To access nested link actors, use\n    :meth:`~superdex.physics.Actor.get_nested_link_actors`.\n\nWarning:\n    The skeleton must have at least one non-Hard joint.\n\nWarning:\n    For a blended skin, each vertex pair with a positive nested-soft blend\n    weight must have exactly equal rest positions and identical ordered skinning\n    indices and weights.\n\nSee Also:\n    :class:`~superdex.physics.SoftSkinnedActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`"
       , nb::rv_policy::reference
     )
-    .def("create_soft_skinned_actor", [](mochi::Scene& self, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links) {
+    .def("create_soft_skinned_actor", [](mochi::Scene& self, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links) {
       mochi::SoftSkinnedActorParams params{};
       params.skeletonParams = nb::cast<mochi::ArticulatedActorParams>(skeleton_params);
       params.softParams = nb::cast<mochi::DynamicArray<mochi::NestedSoftActorParams>>(soft_params);
       params.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(soft_attach_links);
-      params.enableCollidingLinks = nb::cast<bool>(enable_colliding_links);
       mochi::Error error;
       auto result = self.CreateSoftSkinnedActor(params, error);
       if (!error.IsOK()) {
@@ -348,7 +347,6 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , nb::arg("skeleton_params").sig("...") = mochi::SoftSkinnedActorParams{}.skeletonParams
       , nb::arg("soft_params").sig("...") = mochi::SoftSkinnedActorParams{}.softParams
       , nb::arg("soft_attach_links").sig("...") = mochi::SoftSkinnedActorParams{}.softAttachLinks
-      , nb::arg("enable_colliding_links") = mochi::SoftSkinnedActorParams{}.enableCollidingLinks
       , "Create a soft-skinned actor with an articulated skeleton.\n\nArgs:\n    params (SoftSkinnedActorParams): Parameters defining the soft-skinned actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    To access nested soft actors, use\n    :meth:`~superdex.physics.Actor.get_nested_soft_actors`.\n\nNote:\n    To access nested link actors, use\n    :meth:`~superdex.physics.Actor.get_nested_link_actors`.\n\nWarning:\n    The skeleton must have at least one non-Hard joint.\n\nWarning:\n    For a blended skin, each vertex pair with a positive nested-soft blend\n    weight must have exactly equal rest positions and identical ordered skinning\n    indices and weights.\n\nSee Also:\n    :class:`~superdex.physics.SoftSkinnedActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`", nb::rv_policy::reference)
     .def("create_rod_actor", [](mochi::Scene& self, mochi::RodActorParams const& params) {
       mochi::Error error;

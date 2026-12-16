@@ -72,10 +72,7 @@ void WriteRobotRender(
   std::optional<robotics::ActorSkinRenderModel> const skin = robotics::MakeSkinRenderModel(robot);
   std::vector<std::string> hidden;
   for (size_t i = 0; i < links.size() && i < prefabLinks.size(); ++i) {
-    bool const covered = skin.has_value() &&
-        std::find(skin->hiddenLinks.begin(), skin->hiddenLinks.end(), links[i]) !=
-            skin->hiddenLinks.end();
-    if (covered || prefabLinks[i].renderModelFile.empty()) {
+    if (!prefabLinks[i].isRendered || prefabLinks[i].renderModelFile.empty()) {
       hidden.push_back(linkName(links[i]));
     }
   }

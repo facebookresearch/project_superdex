@@ -1,5 +1,131 @@
 {
   "base": "wuji_hand2_beta1_right.superdex_bot",
+  "linkOverrides": [
+    {
+      "isRendered": false,
+      "link": "link_01_wrist"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_02_thumb_proximal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_03_thumb_proximal_abd"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_04_thumb_middle"
+    },
+    {
+      "isRendered": false,
+      "link": "link_05_thumb_distal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_08_thumb_tip"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_09_index_finger_proximal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_10_index_finger_proximal_abd"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_11_index_finger_middle"
+    },
+    {
+      "isRendered": false,
+      "link": "link_12_index_finger_distal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_15_index_finger_tip"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_16_middle_finger_proximal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_17_middle_finger_proximal_abd"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_18_middle_finger_middle"
+    },
+    {
+      "isRendered": false,
+      "link": "link_19_middle_finger_distal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_22_middle_finger_tip"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_23_ring_finger_proximal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_24_ring_finger_proximal_abd"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_25_ring_finger_middle"
+    },
+    {
+      "isRendered": false,
+      "link": "link_26_ring_finger_distal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_29_ring_finger_tip"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_30_pinky_proximal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_31_pinky_proximal_abd"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_32_pinky_middle"
+    },
+    {
+      "isRendered": false,
+      "link": "link_33_pinky_distal"
+    },
+    {
+      "isColliding": false,
+      "isRendered": false,
+      "link": "link_36_pinky_tip"
+    }
+  ],
   "modifications": [
     {
       "AttachSkin": {
@@ -24,57 +150,7 @@
             "preslidingDisplacement": 9.9999997473787516e-05,
             "viscousFrictionCoefficient": 0
           },
-          "hiddenLinks": [
-            "link_01_wrist",
-            "link_02_thumb_proximal",
-            "link_03_thumb_proximal_abd",
-            "link_04_thumb_middle",
-            "link_05_thumb_distal",
-            "link_08_thumb_tip",
-            "link_09_index_finger_proximal",
-            "link_10_index_finger_proximal_abd",
-            "link_11_index_finger_middle",
-            "link_12_index_finger_distal",
-            "link_15_index_finger_tip",
-            "link_16_middle_finger_proximal",
-            "link_17_middle_finger_proximal_abd",
-            "link_18_middle_finger_middle",
-            "link_19_middle_finger_distal",
-            "link_22_middle_finger_tip",
-            "link_23_ring_finger_proximal",
-            "link_24_ring_finger_proximal_abd",
-            "link_25_ring_finger_middle",
-            "link_26_ring_finger_distal",
-            "link_29_ring_finger_tip",
-            "link_30_pinky_proximal",
-            "link_31_pinky_proximal_abd",
-            "link_32_pinky_middle",
-            "link_33_pinky_distal",
-            "link_36_pinky_tip"
-          ],
           "layer": "",
-          "nonCollidingLinks": [
-            "link_02_thumb_proximal",
-            "link_03_thumb_proximal_abd",
-            "link_04_thumb_middle",
-            "link_08_thumb_tip",
-            "link_09_index_finger_proximal",
-            "link_10_index_finger_proximal_abd",
-            "link_11_index_finger_middle",
-            "link_15_index_finger_tip",
-            "link_16_middle_finger_proximal",
-            "link_17_middle_finger_proximal_abd",
-            "link_18_middle_finger_middle",
-            "link_22_middle_finger_tip",
-            "link_23_ring_finger_proximal",
-            "link_24_ring_finger_proximal_abd",
-            "link_25_ring_finger_middle",
-            "link_29_ring_finger_tip",
-            "link_30_pinky_proximal",
-            "link_31_pinky_proximal_abd",
-            "link_32_pinky_middle",
-            "link_36_pinky_tip"
-          ],
           "renderModel": "render/skin_render.glb",
           "renderModelRotation": [
             0,

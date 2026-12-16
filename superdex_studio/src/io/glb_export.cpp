@@ -378,7 +378,6 @@ void GatherRenderParts(
     mochi::Span<mochi::DynamicString const> linkNames,
     mochi::Span<mochi::TransformRT const> bindFromLinks,
     mochi::CoordinateSpaceConverter const& gltfFromMochi,
-    mochi::Span<bool const> hiddenLinks,
     mochi::DynamicArray<ImageData>& images,
     mochi::DynamicArray<MaterialFactors>& materials,
     mochi::DynamicArray<MeshPart>& parts) {
@@ -389,13 +388,8 @@ void GatherRenderParts(
 
   int const numLinks = mochi::isize(bindFromLinks);
   for (int i = 0; i < numLinks; ++i) {
-    // A link the skin's render model stands in for is represented by it, so skip its rigid render
-    // mesh.
-    if (hiddenLinks[i]) {
-      continue;
-    }
     auto const* linkPrefab = FindLinkPrefab(botPrefab, linkNames[i]);
-    if (linkPrefab == nullptr || linkPrefab->renderModelFile.empty()) {
+    if (linkPrefab == nullptr || linkPrefab->renderModelFile.empty() || !linkPrefab->isRendered) {
       continue;
     }
 
@@ -528,9 +522,9 @@ void GatherCollisionPart(
 // ------------------------------------------------------------------------------------------------
 // Skin support: a bot may carry a deformable skin (@ref robotics::BotPrefab::skin) skinned over the
 // articulation's links. Unlike a rigid link (every vertex weighted 1.0 to its own bone), a skin
-// vertex blends several links, so it is exported with its real per-vertex weights. The links the
-// skin stands in for are represented by the skin, so their rigid meshes are skipped (see
-// hiddenLinks and coveredLinks).
+// vertex blends several links, so it is exported with its real per-vertex weights. The links whose
+// collision the skin covers are represented by it, so their rigid collision meshes are skipped
+// (see coveredLinks).
 // ------------------------------------------------------------------------------------------------
 
 // One skinned triangle section read from a skin's render GLB: geometry plus up-to-4 bone influences
@@ -1040,8 +1034,8 @@ void ExportSkeletalGlb(
 
   // Skin (optional). The skin's bone indices are remapped to composed link indices -- identity for
   // a standalone skinned bot, offset onto the composed skeleton for a mod bot (via _skinBoneLinks).
-  // The links the skin stands in for are represented by the skin, so their per-link rigid meshes
-  // are skipped (hiddenLinks, coveredLinks).
+  // The links whose collision the skin covers are represented by it, so their per-link rigid
+  // collision meshes are skipped (coveredLinks).
   mochi::DynamicArray<int> const skinBoneToLink =
       robotics::ComputeSkinBoneLinkIndices(botPrefab, artInfo.linkNames);
   for (int b = 0; b < mochi::isize(skinBoneToLink); ++b) {
@@ -1064,8 +1058,7 @@ void ExportSkeletalGlb(
       (skinRootLink >= 0 && skinRootLink < mochi::isize(bindFromLinks))
       ? bindFromLinks[skinRootLink]
       : mochi::TransformRT{};
-  // Load the collision skin once; it is reused below (collision covered-set derivation when
-  // nonCollidingLinks is unset) and by GatherSkinCollisionPart.
+  // Load the collision skin once, for GatherSkinCollisionPart.
   mochi::ModelData skinCollisionModel;
   bool loadFailed = false;
   if (botPrefab.skin.has_value() && !botPrefab.skin->shapeFile.empty()) {
@@ -1095,17 +1088,9 @@ void ExportSkeletalGlb(
   MOCHI_ERROR_IF(
       loadFailed, error, "The bot's skin declares a collision mesh that could not be loaded.");
   MOCHI_ERROR_RETURN(error);
-  // The skin represents some links, so their rigid meshes are skipped: hiddenLinks are the links
-  // whose render meshes its render model stands in for, coveredLinks those whose collision meshes
-  // its collision mesh covers.
-  mochi::DynamicArray<bool> const hiddenLinks =
-      robotics::ComputeSkinHiddenLinks(botPrefab, artInfo.linkNames);
-  mochi::SkinningData const* const skinCollisionSkinning =
-      skinCollisionModel.mesh.has_value() && skinCollisionModel.mesh->skinning.has_value()
-      ? &*skinCollisionModel.mesh->skinning
-      : nullptr;
+  // The links whose collision meshes the skin's collision mesh covers are skipped.
   mochi::DynamicArray<bool> const coveredLinks =
-      robotics::ComputeSkinCoveredLinks(botPrefab, artInfo.linkNames, skinCollisionSkinning);
+      robotics::ComputeSkinCoveredLinks(botPrefab, artInfo.linkNames);
 
   // Gather geometry, render parts first, so each mesh owns a contiguous run of parts.
   mochi::DynamicArray<ImageData> images;
@@ -1113,14 +1098,7 @@ void ExportSkeletalGlb(
   mochi::DynamicArray<MeshPart> parts;
   if (options.includeRenderMeshes) {
     GatherRenderParts(
-        botPrefab,
-        artInfo.linkNames,
-        bindFromLinks,
-        gltfFromMochi,
-        mochi::MakeConstSpan(hiddenLinks),
-        images,
-        materialFactors,
-        parts);
+        botPrefab, artInfo.linkNames, bindFromLinks, gltfFromMochi, images, materialFactors, parts);
     GatherSkinRenderParts(
         botPrefab,
         gltfFromMochi,

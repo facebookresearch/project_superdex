@@ -28,7 +28,8 @@
             "shapeScale": [0.25, 0.025, 0.025],
             "colliderType": "Box",
             "layer": "Pendulum",
-            "density": 1000
+            "density": 1000,
+            "isColliding": false
           },
           {
             "name": "LowerArm",
@@ -38,7 +39,8 @@
             "shapeScale": [0.25, 0.025, 0.025],
             "colliderType": "Box",
             "layer": "Pendulum",
-            "density": 1000
+            "density": 1000,
+            "isColliding": false
           }
         ],
         "skin": {

@@ -789,10 +789,8 @@ TEST_F(SortBotPrefabTest, ApplyMod_AttachBot_AdoptsChildSkin) {
   loader.child.joints.push_back(MakeRevoluteJoint("tip_joint"));
   loader.child.defaultPose = {0.0_r};
   loader.child.skin.emplace();
-  loader.child.skin->nonCollidingLinks.emplace();
-  loader.child.skin->nonCollidingLinks->push_back(DynamicString("tip"));
-  loader.child.skin->hiddenLinks.emplace();
-  loader.child.skin->hiddenLinks->push_back(DynamicString("croot"));
+  loader.child.links[1].isColliding = false;
+  loader.child.links[0].isRendered = false;
   RebuildBotData(loader.child, ExpectOK{});
 
   AttachBot mod;
@@ -807,13 +805,9 @@ TEST_F(SortBotPrefabTest, ApplyMod_AttachBot_AdoptsChildSkin) {
   // link names with the mod prefix, in link order.
   DynamicArray<DynamicString> const expectedBoneLinks = {"arm/croot", "arm/tip"};
   EXPECT_EQ(base._skinBoneLinks, expectedBoneLinks);
-  // The names of the links the skin stands in for are forwarded with the same prefix.
-  ASSERT_TRUE(base.skin->nonCollidingLinks.has_value());
-  ASSERT_EQ(isize(*base.skin->nonCollidingLinks), 1);
-  EXPECT_EQ((*base.skin->nonCollidingLinks)[0], "arm/tip");
-  ASSERT_TRUE(base.skin->hiddenLinks.has_value());
-  ASSERT_EQ(isize(*base.skin->hiddenLinks), 1);
-  EXPECT_EQ((*base.skin->hiddenLinks)[0], "arm/croot");
+  // The links the skin stands in for keep their flags.
+  EXPECT_FALSE(base.links[FindLinkIndexByName(base, "arm/tip")].isColliding);
+  EXPECT_FALSE(base.links[FindLinkIndexByName(base, "arm/croot")].isRendered);
 }
 
 // ApplyMod(AttachBot) rejects attaching a skinned child onto a bot that already has a skin: a bot
@@ -1184,4 +1178,35 @@ TEST_F(SortBotPrefabTest, AddLink_ShiftsTransmissionAndTendonIndices) {
   ASSERT_EQ(isize(bp.spatialTendons), 1);
   ASSERT_EQ(isize(bp.spatialTendons[0].routingElements), 1);
   EXPECT_EQ(bp.links[bp.spatialTendons[0].routingElements[0].index].name, "C");
+}
+
+// A recipe's link overrides set the flags of the links it inherits; one naming no link fails.
+TEST_F(SortBotPrefabTest, BuildBot_AppliesLinkOverrides) {
+  InMemoryBotLoader loader;
+  loader.basePath = "base.superdex_bot";
+  loader.baseBot.links.push_back(MakeLink("root", kIndexNone));
+  loader.baseBot.links.push_back(MakeLink("arm", 0));
+  loader.baseBot.joints.push_back(MakeHardJoint("root_joint"));
+  loader.baseBot.joints.push_back(MakeRevoluteJoint("arm_joint"));
+  loader.baseBot.defaultPose = {0.0_r};
+  RebuildBotData(loader.baseBot, ExpectOK{});
+  ModBotPrefab recipe;
+  recipe.base = "base.superdex_bot";
+  auto& arm = recipe.linkOverrides.push_back();
+  arm.link = "arm";
+  arm.isColliding = false;
+  auto& root = recipe.linkOverrides.push_back();
+  root.link = "root";
+  root.isRendered = false;
+
+  BotPrefab const built = BuildBot(recipe, loader, /*validate=*/false, ExpectOK{});
+  auto const& builtArm = built.links[FindLinkIndexByName(built, "arm")];
+  auto const& builtRoot = built.links[FindLinkIndexByName(built, "root")];
+  EXPECT_FALSE(builtArm.isColliding);
+  EXPECT_TRUE(builtArm.isRendered);
+  EXPECT_TRUE(builtRoot.isColliding);
+  EXPECT_FALSE(builtRoot.isRendered);
+
+  recipe.linkOverrides.push_back().link = "missing";
+  EXPECT_TRUE(BuildBot(recipe, loader, /*validate=*/false, ExpectNotOK{}).links.empty());
 }

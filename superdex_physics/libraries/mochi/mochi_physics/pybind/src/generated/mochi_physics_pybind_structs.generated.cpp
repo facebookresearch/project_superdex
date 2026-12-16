@@ -691,7 +691,7 @@ MOCHI_NO_INLINE void Define_ArticulatedJointParams(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
   registry.GetClass<mochi::ArticulatedLinkParams>()
-    .def("__init__", [](mochi::ArticulatedLinkParams* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model) {
+    .def("__init__", [](mochi::ArticulatedLinkParams* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object is_colliding, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model) {
       mochi::ArticulatedLinkParams result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.parentLink = nb::cast<int>(parent_link);
@@ -700,6 +700,7 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
       result.layer = nb::cast<mochi::DynamicString>(layer);
       result.colliderType = nb::cast<mochi::ColliderType>(collider_type);
       result.contact = nb::cast<mochi::ContactParams>(contact);
+      result.isColliding = nb::cast<bool>(is_colliding);
       result.hasGravity = nb::cast<bool>(has_gravity);
       result.density = nb::cast<std::optional<mochi::real>>(density);
       result.mass = nb::cast<std::optional<mochi::real>>(mass);
@@ -718,6 +719,7 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
       , nb::arg("layer") = mochi::ArticulatedLinkParams{}.layer
       , nb::arg("collider_type") = mochi::ArticulatedLinkParams{}.colliderType
       , nb::arg("contact").sig("...") = mochi::ArticulatedLinkParams{}.contact
+      , nb::arg("is_colliding") = mochi::ArticulatedLinkParams{}.isColliding
       , nb::arg("has_gravity") = mochi::ArticulatedLinkParams{}.hasGravity
       , nb::arg("density").sig("...") = mochi::ArticulatedLinkParams{}.density
       , nb::arg("mass").sig("...") = mochi::ArticulatedLinkParams{}.mass
@@ -735,10 +737,11 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
     .def_rw("name", &mochi::ArticulatedLinkParams::name, "Link local name.\n\nNote:\n    Must be unique among links of the same articulated actor. For soft-skinned\n    actors, it must also not collide with nested soft actor local names.\n\nNote:\n    Must not contain forward slash, backslash, or embedded NUL characters, which\n    are reserved for hierarchy paths or incompatible with actor path formatting.\n\nNote:\n    If left empty, a unique default name (e.g., \"link_0\", \"link_1\", ...) is\n    assigned automatically.\n\nNote:\n    In the scene the corresponding actor is named\n    \"articulatedActorName/linkLocalName\". If the articulated actor name is\n    empty, link actors use \"unnamed_articulation/linkLocalName\".")
     .def_rw("parent_link", &mochi::ArticulatedLinkParams::parentLink, "Index of the parent link in\n:attr:`~superdex.physics.ArticulatedActorParams.links`, or -1 for the root.\n\nNote:\n    Links must be listed in parent-first order: ``parentLink < i`` for the i-th\n    link.\n\nNote:\n    The root link (index 0) must have ``parentLink == -1``.")
     .def_rw("parent_joint_from_link", &mochi::ArticulatedLinkParams::parentJointFromLink, "Rotation and translation of the link with respect to the parent joint.\n\nWarning:\n    The rotation must be identity. Non-identity rotations are not supported yet.")
-    .def_rw("shape", &mochi::ArticulatedLinkParams::shape, "Shape handle defining the actor's geometry and other metadata.\n\nNote:\n    A shape can be shared by multiple actors, even actors in different scenes.\n\nNote:\n    Dynamic links require a shape with a surface mesh when link contact is\n    enabled. An articulated actor enables link contact when no skin shape is\n    provided. A soft-skinned actor enables link contact when\n    :attr:`~superdex.physics.SoftSkinnedActorParams.enable_colliding_links` is\n    true.\n\nNote:\n    A tetrahedral or triangular mesh shape may have nodes that no element\n    references. The link actor's :meth:`~superdex.physics.Actor.get_mesh` omits\n    them.\n\nNote:\n    May be left empty. A link without a shape has no contact and is massless\n    unless it specifies an explicit\n    :attr:`~superdex.physics.ArticulatedLinkParams.mass`,\n    :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`, and\n    :attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia`.\n\nSee Also:\n    :class:`~superdex.physics.ShapeHandle`,\n    :func:`~superdex.physics.load_shape_from_file`")
+    .def_rw("shape", &mochi::ArticulatedLinkParams::shape, "Shape handle defining the actor's geometry and other metadata.\n\nNote:\n    A shape can be shared by multiple actors, even actors in different scenes.\n\nNote:\n    Dynamic links require a shape with a surface mesh when\n    :attr:`~superdex.physics.ArticulatedLinkParams.is_colliding` is true.\n\nNote:\n    A tetrahedral or triangular mesh shape may have nodes that no element\n    references. The link actor's :meth:`~superdex.physics.Actor.get_mesh` omits\n    them.\n\nNote:\n    May be left empty. A link without a shape has no contact and is massless\n    unless it specifies an explicit\n    :attr:`~superdex.physics.ArticulatedLinkParams.mass`,\n    :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`, and\n    :attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia`.\n\nSee Also:\n    :class:`~superdex.physics.ShapeHandle`,\n    :func:`~superdex.physics.load_shape_from_file`")
     .def_rw("layer", &mochi::ArticulatedLinkParams::layer, "Contact layer name for filtering contacts between actors.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.enable_layer_contact_asymmetric`,\n    :meth:`~superdex.physics.Scene.enable_layer_contact_symmetric`,\n    :meth:`~superdex.physics.Scene.enable_actor_contact_asymmetric`,\n    :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`")
     .def_rw("collider_type", &mochi::ArticulatedLinkParams::colliderType, "Collision detection geometry.\n\nNote:\n    Determines how OTHER actors detect contact with this actor. It does not\n    affect how this actor detects contact with other actors.")
     .def_rw("contact", &mochi::ArticulatedLinkParams::contact, "Contact mechanics parameters.")
+    .def_rw("is_colliding", &mochi::ArticulatedLinkParams::isColliding, "Whether the link generates contact of its own.\n\nNote:\n    If the articulated actor has a skin, consider making this false, so only the\n    skin generates contact where it covers the link.\n\nNote:\n    This setting does not affect whether the link acts as a collider; see\n    :attr:`~superdex.physics.ArticulatedLinkParams.collider_type`.")
     .def_rw("has_gravity", &mochi::ArticulatedLinkParams::hasGravity, "If true, the link actor will be affected by gravity.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_gravity`")
     .def_prop_rw("density", [](mochi::ArticulatedLinkParams& self) -> std::optional<mochi::real>& { return self.density; }, [](mochi::ArticulatedLinkParams& self, nb::handle val) { self.density = val.is_none() ? std::optional<mochi::real>{} : nb::cast<std::optional<mochi::real>>(val); }, "Uniform density [kg/m³] of the actor. Must be positive if provided.\n\nNote:\n    Specify either density or mass, but not both.\n\nNote:\n    If density is set, mass is computed automatically from volume (and vice\n    versa).\n\nNote:\n    If neither is set, :const:`~superdex.physics.DEFAULT_DENSITY` is used.\n\nNote:\n    Ignored for links without a\n    :attr:`~superdex.physics.ArticulatedLinkParams.shape`, which have no volume.\n    Use :attr:`~superdex.physics.ArticulatedLinkParams.mass` instead.\n\nSee Also:\n    :attr:`~superdex.physics.ArticulatedLinkParams.mass`", nb::for_setter(nb::arg("value").none()))
     .def_prop_rw("mass", [](mochi::ArticulatedLinkParams& self) -> std::optional<mochi::real>& { return self.mass; }, [](mochi::ArticulatedLinkParams& self, nb::handle val) { self.mass = val.is_none() ? std::optional<mochi::real>{} : nb::cast<std::optional<mochi::real>>(val); }, "Total mass [kg] of the actor. Must be positive if provided.\n\nNote:\n    Specify either mass or density, but not both.\n\nNote:\n    If mass is set, density is computed automatically from volume (and vice\n    versa).\n\nNote:\n    A link without a :attr:`~superdex.physics.ArticulatedLinkParams.shape` is\n    massless unless it sets a positive mass together with\n    :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass` and\n    :attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia`. Otherwise\n    its mass properties are ignored.\n\nSee Also:\n    :attr:`~superdex.physics.ArticulatedLinkParams.density`", nb::for_setter(nb::arg("value").none()))
@@ -753,14 +756,13 @@ MOCHI_NO_INLINE void Define_ArticulatedLinkParams(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_ArticulatedSkinParams(PybindRegistry& registry) {
   registry.GetClass<mochi::ArticulatedSkinParams>()
-    .def("__init__", [](mochi::ArticulatedSkinParams* self, nb::object shape, nb::object layer, nb::object contact, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object non_colliding_links) {
+    .def("__init__", [](mochi::ArticulatedSkinParams* self, nb::object shape, nb::object layer, nb::object contact, nb::object boundary_element_type, nb::object boundary_subsampling) {
       mochi::ArticulatedSkinParams result{};
       result.shape = nb::cast<mochi::ShapeHandle>(shape);
       result.layer = nb::cast<mochi::DynamicString>(layer);
       result.contact = nb::cast<mochi::ContactParams>(contact);
       result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
-      result.nonCollidingLinks = nb::cast<std::optional<mochi::DynamicArray<mochi::DynamicString>>>(non_colliding_links);
       new (self) mochi::ArticulatedSkinParams(std::move(result));
     }
       , nb::kw_only()
@@ -769,7 +771,6 @@ MOCHI_NO_INLINE void Define_ArticulatedSkinParams(PybindRegistry& registry) {
       , nb::arg("contact").sig("...") = mochi::ArticulatedSkinParams{}.contact
       , nb::arg("boundary_element_type") = mochi::ArticulatedSkinParams{}.boundaryElementType
       , nb::arg("boundary_subsampling").sig("...") = mochi::ArticulatedSkinParams{}.boundarySubsampling
-      , nb::arg("non_colliding_links").sig("...") = mochi::ArticulatedSkinParams{}.nonCollidingLinks
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -781,7 +782,6 @@ MOCHI_NO_INLINE void Define_ArticulatedSkinParams(PybindRegistry& registry) {
     .def_rw("contact", &mochi::ArticulatedSkinParams::contact, "Contact mechanics parameters.")
     .def_rw("boundary_element_type", &mochi::ArticulatedSkinParams::boundaryElementType, "Finite element type for boundary discretization.\n\nNote:\n    Affects accuracy and performance of contact and boundary integrals.")
     .def_prop_rw("boundary_subsampling", [](mochi::ArticulatedSkinParams& self) -> std::optional<mochi::BoundarySubsamplingParams>& { return self.boundarySubsampling; }, [](mochi::ArticulatedSkinParams& self, nb::handle val) { self.boundarySubsampling = val.is_none() ? std::optional<mochi::BoundarySubsamplingParams>{} : nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(val); }, "Optional subsampling for boundary integrals such as contact.\n\nNote:\n    Reduces computational cost by using fewer sample points.\n\nNote:\n    For best performance, combine subsampling with\n    :attr:`~superdex.physics.ArticulatedSkinParams.boundary_element_type` =\n    :class:`P1Q1 <superdex.physics.ActorBoundaryElementType>`.", nb::for_setter(nb::arg("value").none()))
-    .def_prop_rw("non_colliding_links", [](mochi::ArticulatedSkinParams& self) -> std::optional<mochi::DynamicArray<mochi::DynamicString>>& { return self.nonCollidingLinks; }, [](mochi::ArticulatedSkinParams& self, nb::handle val) { self.nonCollidingLinks = val.is_none() ? std::optional<mochi::DynamicArray<mochi::DynamicString>>{} : nb::cast<std::optional<mochi::DynamicArray<mochi::DynamicString>>>(val); }, "Local names of links that do not act as colliding actors.\n\nNote:\n    A listed link contributes no rigid contact; the skin collides in its place.\n    A link that is not listed keeps its own rigid contact, and the skin still\n    collides over it, so both can generate contact in the same region.\n\nNote:\n    On an articulated actor, unset means no link collides and the skin is the\n    sole colliding actor, while an empty list means every link collides.\n\nNote:\n    Each entry must be non-empty and must match a skeleton link local name.\n\nNote:\n    On a soft-skinned actor,\n    :attr:`~superdex.physics.SoftSkinnedActorParams.enable_colliding_links`\n    governs every link this list does not name: a link collides only when that\n    flag is true and the link is not listed here. Unset therefore leaves that\n    flag in sole control.\n\nNote:\n    This setting does not affect whether the links act as colliders; see\n    :attr:`~superdex.physics.ArticulatedLinkParams.collider_type`.", nb::for_setter(nb::arg("value").none()))
   ;
 
 }
@@ -903,19 +903,17 @@ MOCHI_NO_INLINE void Define_NestedSoftActorParams(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_SoftSkinnedActorParams(PybindRegistry& registry) {
   registry.GetClass<mochi::SoftSkinnedActorParams>()
-    .def("__init__", [](mochi::SoftSkinnedActorParams* self, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links) {
+    .def("__init__", [](mochi::SoftSkinnedActorParams* self, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links) {
       mochi::SoftSkinnedActorParams result{};
       result.skeletonParams = nb::cast<mochi::ArticulatedActorParams>(skeleton_params);
       result.softParams = nb::cast<mochi::DynamicArray<mochi::NestedSoftActorParams>>(soft_params);
       result.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(soft_attach_links);
-      result.enableCollidingLinks = nb::cast<bool>(enable_colliding_links);
       new (self) mochi::SoftSkinnedActorParams(std::move(result));
     }
       , nb::kw_only()
       , nb::arg("skeleton_params").sig("...") = mochi::SoftSkinnedActorParams{}.skeletonParams
       , nb::arg("soft_params").sig("...") = mochi::SoftSkinnedActorParams{}.softParams
       , nb::arg("soft_attach_links").sig("...") = mochi::SoftSkinnedActorParams{}.softAttachLinks
-      , nb::arg("enable_colliding_links") = mochi::SoftSkinnedActorParams{}.enableCollidingLinks
     )
     .def(nb::init<>())
     .def("__copy__", [](mochi::SoftSkinnedActorParams const& self) { return mochi::SoftSkinnedActorParams(self); })
@@ -923,7 +921,6 @@ MOCHI_NO_INLINE void Define_SoftSkinnedActorParams(PybindRegistry& registry) {
     .def_rw("skeleton_params", &mochi::SoftSkinnedActorParams::skeletonParams, "Parameters for the articulated skeleton.\n\nNote:\n    If a skin shape is provided, the skin mesh acts as the colliding surface,\n    not the surfaces of individual nested soft actors. The skin shape must\n    include blending data to define how the skinned surfaces of the nested soft\n    actors are blended with the overarching skin. Each nested soft actor must be\n    linked to its corresponding blending data via its effective nested soft\n    local name after default-name assignment.\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedActorParams`,\n    :class:`~superdex.physics.ArticulatedSkinParams`")
     .def_prop_rw("soft_params", [](mochi::SoftSkinnedActorParams& self) -> mochi::DynamicArray<mochi::NestedSoftActorParams>& { return self.softParams; }, [](mochi::SoftSkinnedActorParams& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::NestedSoftActorParams>>(val); }, "Parameters for the nested soft actors.\n\nNote:\n    Must contain at least one entry.\n\nNote:\n    If a skin shape is provided, the skin mesh acts as the colliding surface,\n    not the surfaces of individual nested soft actors.\n\nNote:\n    If a skin shape is provided, dynamic hyper-reduction is not allowed on the\n    nested soft actors.\n\nNote:\n    Each nested soft actor must have some DoFs constrained: (a) the constrained\n    nodes of its shape for FOM actors, or (b) its ROM subspace for ROM actors.\n\nNote:\n    Each nested soft actor must have at least one energy term enabled.\n\nNote:\n    Each entry's :attr:`~superdex.physics.SoftActorParams.name` is a nested soft\n    local name. Explicit non-empty names must be unique across skeleton link\n    local names and other nested soft local names, and must not contain forward\n    slash, backslash, or embedded NUL characters.\n\nNote:\n    Empty names are assigned deterministically after reserving all skeleton link\n    names and all explicit nested soft names: an empty entry at index `i` uses\n    `soft_i` if available; otherwise it uses the first available `soft_N` found\n    by scanning upward from `N = 0`.\n\nNote:\n    Each entry's :attr:`~superdex.physics.SoftActorParams.world_from_local` must\n    be identity. Each nested soft actor's shape must be defined directly in the\n    reference frame of the articulated actor. The soft-skinned actor's placement\n    in scene world is provided by\n    :attr:`~superdex.physics.ArticulatedActorParams.world_from_root` from\n    :attr:`~superdex.physics.SoftSkinnedActorParams.skeleton_params`.\n\nNote:\n    For a blended skin, author the skin and nested-soft shapes in the same rest\n    frame and use the articulation skin as the canonical source for each\n    positively blended vertex's rest position and ordered skinning data.")
     .def_prop_rw("soft_attach_links", [](mochi::SoftSkinnedActorParams& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.softAttachLinks; }, [](mochi::SoftSkinnedActorParams& self, nb::object val) { self.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Optional local names of the rigid links where nested soft actors are attached.\n\nNote:\n    If empty, nested soft actor shapes must include skinning data.\n\nNote:\n    If provided, must be 1-to-1 with\n    :attr:`~superdex.physics.SoftSkinnedActorParams.soft_params`. Each entry\n    must be non-empty and must match a skeleton link local name.\n\nNote:\n    Contact is automatically disabled between nested soft actors and their\n    attachment links.")
-    .def_rw("enable_colliding_links", &mochi::SoftSkinnedActorParams::enableCollidingLinks, "Enable internal skeleton links as colliding actors.\n\nNote:\n    If false, only nested soft actors act as colliding actors when no skin is\n    present; otherwise, only the articulated actor acts as a colliding actor\n    through its skin.\n\nNote:\n    This setting does not affect whether the links act as colliders.")
   ;
 
 }

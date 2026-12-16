@@ -214,7 +214,7 @@ TEST(RenderModelsTest, PhysicsRecorderWritesEachBodysRenderModelOnItsEntity) {
   EXPECT_TRUE(error.IsOK()) << error.ToString();
 }
 
-TEST(RenderModelsTest, RoboticsRecorderWritesTheSkinAndHidesTheLinksItCovers) {
+TEST(RenderModelsTest, RoboticsRecorderWritesTheSkinAndHidesTheLinksNotRendered) {
   TemporaryDirectory directory;
   Error error;
   std::filesystem::create_directories(directory.Path() / "assets/bots");
@@ -227,6 +227,9 @@ TEST(RenderModelsTest, RoboticsRecorderWritesTheSkinAndHidesTheLinksItCovers) {
   prefab.skin->renderModelFile =
       (directory.Path() / "assets/bots/robot/render/skin.glb").generic_string().c_str();
   prefab.skin->renderModelTranslation = {0_r, 0_r, 0.2_r};
+  for (auto& link : prefab.links) {
+    link.isRendered = false;
+  }
 
   Recorded const recorded = Record(directory.Path(), prefab);
 
@@ -250,12 +253,32 @@ TEST(RenderModelsTest, RoboticsRecorderWritesTheSkinAndHidesTheLinksItCovers) {
       reader->ReadStaticScalars(kRobotPath, "superdex.render.skin_bone_quaternions_xyzw", error)
           .size(),
       8U);
-  // The links the skin covers draw nothing, though the link keeps its own render model.
+  // The links that are not rendered draw nothing, though the link keeps its own render model.
   EXPECT_EQ(
       reader->ReadStaticTexts(kRobotPath, "superdex.render.hidden_links", error),
       (std::vector<std::string>{"base", "link"}));
   EXPECT_TRUE(reader->HasComponent(recorded.linkPath, "superdex.render.model_file", true));
   EXPECT_FALSE(reader->HasComponent("world/robot", "superdex.render.skin_file", true));
+  EXPECT_TRUE(error.IsOK()) << error.ToString();
+}
+
+TEST(RenderModelsTest, RoboticsRecorderHidesTheLinksNotRenderedWithoutASkin) {
+  TemporaryDirectory directory;
+  Error error;
+  std::filesystem::create_directories(directory.Path() / "assets/bots");
+  std::ofstream{directory.Path() / "assets/bots/.superdex_root"};
+  robotics::BotPrefab prefab =
+      MakeRobotPrefab((directory.Path() / "assets/bots/robot/render/link.glb").string(), error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  prefab.links[1].isRendered = false;
+
+  Recorded const recorded = Record(directory.Path(), prefab);
+
+  auto const reader = EpisodeReader::Open(recorded.file, error);
+  ASSERT_NE(reader, nullptr) << error.ToString();
+  EXPECT_EQ(
+      reader->ReadStaticTexts(kRobotPath, "superdex.render.hidden_links", error),
+      (std::vector<std::string>{"base", "link"}));
   EXPECT_TRUE(error.IsOK()) << error.ToString();
 }
 

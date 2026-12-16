@@ -379,6 +379,9 @@ class PrefabRenderModelRecorder {
       Span<ActorHandle const> const links = articulated[i]->GetNestedLinkActors(ErrorAssert{});
       for (int j = 0; j < Min(isize(links), isize(entry.actor->links)); ++j) {
         auto const& link = entry.actor->links[j];
+        if (!link.isRendered) {
+          continue;
+        }
         Add(links[j],
             *entry.prefab,
             link.renderModelFile,
@@ -484,7 +487,7 @@ void RecordBotRenderModels(
   auto const& prefabLinks = botPrefab.links;
   for (int i = 0; i < Min(isize(links), isize(prefabLinks)); ++i) {
     auto const& link = prefabLinks[i];
-    if (link.renderModelFile.empty()) {
+    if (link.renderModelFile.empty() || !link.isRendered) {
       continue;
     }
     prefab::ModelPlacement const placement = prefab::GetRenderModelPlacement(link, botPrefab.scale);
@@ -565,10 +568,8 @@ std::optional<ActorSkinRenderModel> superdex::robotics::MakeSkinRenderModel(Bot 
     model.rootFromBoneRest.push_back(
         valid ? info.rootFromLinksAtRest[linkIndex] : TransformRT::Identity());
   }
-  DynamicArray<bool> const hiddenLinks =
-      ComputeSkinHiddenLinks(botPrefab, MakeConstSpan(linkNames));
-  for (int i = 0; i < isize(hiddenLinks); ++i) {
-    if (hiddenLinks[i]) {
+  for (int i = 0; i < isize(links); ++i) {
+    if (!botPrefab.links[i].isRendered) {
       model.hiddenLinks.push_back(links[i]);
     }
   }

@@ -519,6 +519,12 @@ struct prefab::ArticulatedLinkPrefab(ArticulatedLinkParams) [equality(default)] 
   // metadata for visualization in supported tools. Ignored if empty.
   DynamicString renderModelFile [reflection_name("renderModel")];
 
+  // @brief Whether visualization tools draw the link's render model.
+  //
+  // @note If false, the link's render model is never drawn, whether or not a skin is.
+  // @note SuperDex Physics does not use this field for simulation.
+  bool isRendered = true;
+
   // @brief Scale [x, y, z] to apply to the render model.
   //
   // @note Ignored if @ref renderModelFile is empty.
@@ -564,16 +570,6 @@ struct prefab::ArticulatedSkinPrefab(ArticulatedSkinParams) [equality(default)] 
   //
   // @note Ignored if @ref renderModelFile is empty.
   Real3 renderModelTranslation [units("m")];
-
-  // @brief Local names of links whose render models the skin's render model stands in for.
-  //
-  // @details Visualization tools hide the render models of the listed links wherever they draw the
-  // skin's render model.
-  // @note Unset means the skin's render model stands in for every link, while an empty list means
-  // every link keeps its render model. Names that match no link are ignored.
-  // @note Independent of @ref ArticulatedSkinParams::nonCollidingLinks.
-  // @note Ignored if @ref renderModelFile is empty.
-  Optional<DynamicArray<String>> hiddenLinks;
 };
 
 // @brief Prefab parameters for an articulated actor.
@@ -684,9 +680,6 @@ struct prefab::SoftSkinnedActorPrefab [equality(default)] {
   // @note If provided, each entry must be non-empty and must match a skeleton link local
   // name.
   DynamicArray<String> softAttachLinks;
-
-  // @brief Whether links can collide with each other.
-  bool enableCollidingLinks = false;
 };
 
 // @brief Lists of actors grouped by type.

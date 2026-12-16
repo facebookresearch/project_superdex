@@ -179,6 +179,7 @@ static void ExportMochiPrefab(
       retarget(botLink.renderModelFile, superdex::robotics::kRenderSubdir, link.renderModelFile);
       retarget(botLink.shapeFile, superdex::robotics::kCollisionSubdir, link.shapeFile);
       MOCHI_ERROR_RETURN(error);
+      link.isRendered = botLink.isRendered;
       link.renderModelScale = botLink.renderModelScale;
       link.renderModelRotation = botLink.renderModelRotation;
       link.renderModelTranslation = botLink.renderModelTranslation;
@@ -200,22 +201,6 @@ static void ExportMochiPrefab(
       skin.renderModelScale = botSkin.renderModelScale;
       skin.renderModelRotation = botSkin.renderModelRotation;
       skin.renderModelTranslation = botSkin.renderModelTranslation;
-      // A composed bot's skin hides fewer links when unset than a Mochi prefab skin does (see
-      // ComputeSkinHiddenLinks), so write the links it hides out explicitly.
-      if (!botSkin.renderModelFile.empty()) {
-        mochi::DynamicArray<mochi::DynamicString> botLinkNames;
-        for (auto const& link : botPrefab.links) {
-          botLinkNames.push_back(link.name);
-        }
-        mochi::DynamicArray<bool> const hidden = superdex::robotics::ComputeSkinHiddenLinks(
-            botPrefab, mochi::MakeConstSpan(botLinkNames));
-        auto& hiddenLinks = skin.hiddenLinks.emplace();
-        for (int i = 0; i < mochi::isize(hidden); ++i) {
-          if (hidden[i]) {
-            hiddenLinks.push_back(botLinkNames[i]);
-          }
-        }
-      }
     }
   }
 
@@ -779,19 +764,6 @@ static void RemapName(
   }
 }
 
-// The skin names the links it stands in for.
-static void RemapSkinLinkNames(
-    std::map<std::string, std::string> const& nameMap,
-    mochi::prefab::ArticulatedSkinPrefab& skin) {
-  for (auto* links : {&skin.nonCollidingLinks, &skin.hiddenLinks}) {
-    if (links->has_value()) {
-      for (auto& name : **links) {
-        RemapName(nameMap, name);
-      }
-    }
-  }
-}
-
 // Renames the links of a (non-mod) bot through `nameMap`, along with every reference to them by
 // name. Valid bots have unique names, so one pass is unambiguous.
 static void RemapBotLinkNames(
@@ -803,9 +775,6 @@ static void RemapBotLinkNames(
   for (auto& contactOverride : botPrefab.contactOverrides) {
     RemapName(nameMap, contactOverride.linkA);
     RemapName(nameMap, contactOverride.linkB);
-  }
-  if (botPrefab.skin.has_value()) {
-    RemapSkinLinkNames(nameMap, *botPrefab.skin);
   }
   for (auto& name : botPrefab._skinBoneLinks) {
     RemapName(nameMap, name);
@@ -846,9 +815,6 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
 
   // Remap a name-valued field through the map if it matches a changed (old) name.
   auto remap = [&nameMap](mochi::DynamicString& value) { RemapName(nameMap, value); };
-  auto remapSkinLinks = [&nameMap](mochi::prefab::ArticulatedSkinPrefab& skin) {
-    RemapSkinLinkNames(nameMap, skin);
-  };
 
   // The rebuild below may re-sort links by their new names; the selection follows its link.
   std::string selectedName;
@@ -881,8 +847,6 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
                 remap(m.linkToReplace);
               } else if constexpr (std::is_same_v<T, ReplaceLinkWithBot>) {
                 remap(m.linkToReplace);
-              } else if constexpr (std::is_same_v<T, AttachSkin>) {
-                remapSkinLinks(m.skin);
               }
             } else {
               if constexpr (std::is_same_v<T, AttachLink> || std::is_same_v<T, AttachBot>) {
@@ -891,6 +855,11 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
             }
           },
           mod);
+    }
+    for (auto& over : modBotPrefab.linkOverrides) {
+      if (applyLinks) {
+        remap(over.link);
+      }
     }
   } else {
     BotPrefab& botPrefab = _botAsset->GetBotPrefab();
@@ -2047,111 +2016,6 @@ void BotEditor::ShowBotSkinWindow(bool* open) {
         }
         changed |= ImGui::SimpleReflectionEnum<mochi::BoundarySubsamplingStrategy>(
             "Subsampling Strategy", skin.boundarySubsampling->strategy);
-      }
-
-      // Per-link substitution. A checked Collision box means the link does not collide: its rigid
-      // contact is turned off and the skin collides in its place (nonCollidingLinks). A checked
-      // Render box means the skin's render model stands in for the link's render model, which is
-      // hidden wherever the skin is drawn (hiddenLinks). A list is left unset while the boxes match
-      // what unset means, and is written out as the checked links otherwise.
-      ImGui::SeparatorText("Skin Link Substitution");
-      ImGui::TextDisabled("Checked = the skin stands in for the link's collision / render model.");
-      {
-        auto const& links = botPrefab.links;
-        int const numLinks = static_cast<int>(links.size());
-        mochi::DynamicArray<mochi::DynamicString> linkNames;
-        for (auto const& link : links) {
-          linkNames.push_back(link.name);
-        }
-        // The links an unset list stands for: no link collides without nonCollidingLinks, while
-        // without hiddenLinks the skin hides the links it is skinned over (see
-        // ComputeSkinHiddenLinks), which excludes links added after the skin.
-        mochi::DynamicArray<bool> const unsetNonColliding(numLinks, true);
-        mochi::DynamicArray<bool> unsetHidden(numLinks, !botPrefab.skin.has_value());
-        for (int const link :
-             ComputeSkinBoneLinkIndices(botPrefab, mochi::MakeConstSpan(linkNames))) {
-          if (link != kIndexNone) {
-            unsetHidden[link] = true;
-          }
-        }
-        auto const toFlags =
-            [&](std::optional<mochi::DynamicArray<mochi::DynamicString>> const& list,
-                mochi::DynamicArray<bool> const& unsetFlags) {
-              if (!list.has_value()) {
-                return unsetFlags;
-              }
-              std::unordered_set<std::string_view> inList;
-              for (auto const& name : *list) {
-                inList.insert(std::string_view(name));
-              }
-              mochi::DynamicArray<bool> flags(numLinks, false);
-              for (int i = 0; i < numLinks; ++i) {
-                flags[i] = inList.count(std::string_view(links[i].name)) > 0;
-              }
-              return flags;
-            };
-        auto const fromFlags = [&](mochi::DynamicArray<bool> const& flags,
-                                   mochi::DynamicArray<bool> const& unsetFlags,
-                                   std::optional<mochi::DynamicArray<mochi::DynamicString>>& list) {
-          if (flags == unsetFlags) {
-            list.reset();
-            return;
-          }
-          mochi::DynamicArray<mochi::DynamicString> names;
-          for (int i = 0; i < numLinks; ++i) {
-            if (flags[i]) {
-              names.push_back(links[i].name);
-            }
-          }
-          list = std::move(names);
-        };
-        mochi::DynamicArray<bool> nonColliding = toFlags(skin.nonCollidingLinks, unsetNonColliding);
-        mochi::DynamicArray<bool> hidden = toFlags(skin.hiddenLinks, unsetHidden);
-        bool const hasCollision = !skin.shapeFile.empty();
-        bool const hasRender = !skin.renderModelFile.empty();
-        bool collisionChanged = false;
-        bool renderChanged = false;
-        auto const tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH |
-            ImGuiTableFlags_SizingStretchProp;
-        if (ImGui::BeginTable("##SkinLinkSubstitution", 3, tableFlags)) {
-          ImGui::TableSetupColumn("Link", ImGuiTableColumnFlags_WidthStretch);
-          ImGui::TableSetupColumn("Collision", ImGuiTableColumnFlags_WidthFixed);
-          ImGui::TableSetupColumn("Render", ImGuiTableColumnFlags_WidthFixed);
-          ImGui::TableHeadersRow();
-          for (int i = 0; i < numLinks; ++i) {
-            ImGui::PushID(i);
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextUnformatted(links[i].name.c_str());
-            ImGui::TableNextColumn();
-            ImGui::BeginDisabled(!hasCollision);
-            bool checked = nonColliding[i];
-            if (ImGui::Checkbox("##Collision", &checked)) {
-              nonColliding[i] = checked;
-              collisionChanged = true;
-            }
-            ImGui::EndDisabled();
-            ImGui::TableNextColumn();
-            ImGui::BeginDisabled(!hasRender);
-            checked = hidden[i];
-            if (ImGui::Checkbox("##Render", &checked)) {
-              hidden[i] = checked;
-              renderChanged = true;
-            }
-            ImGui::EndDisabled();
-            ImGui::PopID();
-          }
-          ImGui::EndTable();
-        }
-        if (collisionChanged) {
-          fromFlags(nonColliding, unsetNonColliding, skin.nonCollidingLinks);
-          changed = true;
-        }
-        if (renderChanged) {
-          fromFlags(hidden, unsetHidden, skin.hiddenLinks);
-          changed = true;
-        }
       }
     }
   }

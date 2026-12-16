@@ -203,6 +203,7 @@ TEST(Prefab, ArticulatedActor_Serialization) {
               "contact": {
                 "penaltyCoefficient": 2e9
               },
+              "isColliding": false,
               "density": 1.23
             },
             {
@@ -216,7 +217,9 @@ TEST(Prefab, ArticulatedActor_Serialization) {
               "contact": {
                 "penaltyCoefficient": 3e9
               },
-              "density": 2.34
+              "isColliding": false,
+              "density": 2.34,
+              "isRendered": false
             }
           ],
           "skin": {
@@ -230,9 +233,7 @@ TEST(Prefab, ArticulatedActor_Serialization) {
               "subsamplingDensity": 0.25,
               "strategy": "AreaProportional"
             },
-            "nonCollidingLinks": ["parentLink", "childLink"],
-            "renderModel": "some/dir/skin_render.glb",
-            "hiddenLinks": ["childLink"]
+            "renderModel": "some/dir/skin_render.glb"
           }
         }
       ]
@@ -267,6 +268,8 @@ TEST(Prefab, ArticulatedActor_Serialization) {
     ASSERT_TRUE(art.links[0].density.has_value());
     EXPECT_NEAR_EQ(1.23_r, *art.links[0].density);
     EXPECT_NEAR_EQ(2e9_r, art.links[0].contact.penaltyCoefficient);
+    EXPECT_FALSE(art.links[0].isColliding);
+    EXPECT_TRUE(art.links[0].isRendered);
     EXPECT_STREQ("childLink", art.links[1].name.c_str());
     EXPECT_EQ(0, art.links[1].parentLink);
     EXPECT_NEAR_EQ(Real3(0.4_r, 0.5_r, 0.6_r), art.links[1].parentJointFromLink.GetTranslation());
@@ -274,6 +277,8 @@ TEST(Prefab, ArticulatedActor_Serialization) {
     ASSERT_TRUE(art.links[1].density.has_value());
     EXPECT_NEAR_EQ(2.34_r, *art.links[1].density);
     EXPECT_NEAR_EQ(3e9_r, art.links[1].contact.penaltyCoefficient);
+    EXPECT_FALSE(art.links[1].isColliding);
+    EXPECT_FALSE(art.links[1].isRendered);
 
     // Skin
     ASSERT_TRUE(art.skin.has_value());
@@ -285,14 +290,7 @@ TEST(Prefab, ArticulatedActor_Serialization) {
     EXPECT_NEAR_EQ(0.25_r, art.skin->boundarySubsampling->subsamplingDensity);
     EXPECT_EQ(
         BoundarySubsamplingStrategy::AreaProportional, art.skin->boundarySubsampling->strategy);
-    ASSERT_TRUE(art.skin->nonCollidingLinks.has_value());
-    ASSERT_EQ(2, static_cast<int>(art.skin->nonCollidingLinks->size()));
-    EXPECT_STREQ("parentLink", (*art.skin->nonCollidingLinks)[0].c_str());
-    EXPECT_STREQ("childLink", (*art.skin->nonCollidingLinks)[1].c_str());
     EXPECT_STREQ("some/dir/skin_render.glb", art.skin->renderModelFile.c_str());
-    ASSERT_TRUE(art.skin->hiddenLinks.has_value());
-    ASSERT_EQ(1, static_cast<int>(art.skin->hiddenLinks->size()));
-    EXPECT_STREQ("childLink", (*art.skin->hiddenLinks)[0].c_str());
   };
 
   // Load one articulated actor from JSON.
@@ -307,23 +305,6 @@ TEST(Prefab, ArticulatedActor_Serialization) {
   prefab::ScenePrefab content2 = prefab::ShallowLoadFromJsonString(json2, test::ExpectOK{});
   EXPECT_EQ(1, content2.actors.articulated.size());
   expectArticulatedActor(content2.actors.articulated[0]);
-}
-
-// An empty hiddenLinks list (no link hidden) and an unset one (every link hidden) mean opposite
-// things, so both must survive a round trip as they are.
-TEST(Prefab, ArticulatedSkin_HiddenLinksEmptyAndUnsetRoundTrip) {
-  prefab::ScenePrefab content;
-  content.actors.articulated.push_back().skin.emplace().hiddenLinks.emplace();
-  content.actors.articulated.push_back().skin.emplace();
-
-  auto const json = prefab::SaveToJsonString(content, test::ExpectOK{});
-  prefab::ScenePrefab const loaded = prefab::ShallowLoadFromJsonString(json, test::ExpectOK{});
-  ASSERT_EQ(2, loaded.actors.articulated.size());
-  ASSERT_TRUE(loaded.actors.articulated[0].skin.has_value());
-  ASSERT_TRUE(loaded.actors.articulated[0].skin->hiddenLinks.has_value());
-  EXPECT_TRUE(loaded.actors.articulated[0].skin->hiddenLinks->empty());
-  ASSERT_TRUE(loaded.actors.articulated[1].skin.has_value());
-  EXPECT_FALSE(loaded.actors.articulated[1].skin->hiddenLinks.has_value());
 }
 
 TEST_IF(MOCHI_HDF5_AND_INTERNAL, Prefab, ArticulatedActor_AddToScene) {

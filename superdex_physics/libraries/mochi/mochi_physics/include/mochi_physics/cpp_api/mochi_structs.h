@@ -380,6 +380,7 @@ struct ArticulatedLinkParams {
   DynamicString layer;
   ColliderType colliderType = ColliderType::Auto;
   ContactParams contact;
+  bool isColliding = true;
   bool hasGravity = true;
   std::optional<real> density;
   std::optional<real> mass;
@@ -400,7 +401,6 @@ struct ArticulatedSkinParams {
   ContactParams contact;
   ActorBoundaryElementType boundaryElementType = ActorBoundaryElementType::Default;
   std::optional<BoundarySubsamplingParams> boundarySubsampling;
-  std::optional<DynamicArray<DynamicString>> nonCollidingLinks;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ArticulatedSkinParams const&) const = default;
@@ -446,7 +446,6 @@ struct SoftSkinnedActorParams {
   ArticulatedActorParams skeletonParams;
   DynamicArray<NestedSoftActorParams> softParams;
   DynamicArray<DynamicString> softAttachLinks;
-  bool enableCollidingLinks = false;
 };
 
 struct ConstraintParams {

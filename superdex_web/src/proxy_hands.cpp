@@ -256,17 +256,15 @@ bool ProxyHands::AddHand(HandSpec const& spec, std::string& outError) {
   for (auto const& link : created.links) {
     linkNames.push_back(link.name);
   }
-  mochi::DynamicArray<bool> const hidden =
-      sdr::ComputeSkinHiddenLinks(created, mochi::MakeConstSpan(linkNames));
   mochi::DynamicArray<bool> const covered =
-      sdr::ComputeSkinCoveredLinks(created, mochi::MakeConstSpan(linkNames), nullptr);
+      sdr::ComputeSkinCoveredLinks(created, mochi::MakeConstSpan(linkNames));
   for (int link = 0; link < static_cast<int>(created.links.size()); ++link) {
     auto const& prefabLink = created.links[link];
     HandLink handLink;
     handLink.name = std::string(created.name.c_str()) + "/" + prefabLink.name.c_str();
     handLink.actor = actor->GetHandle();
     handLink.link = link;
-    if (!hidden[link]) {
+    if (prefabLink.isRendered) {
       handLink.renderModelFile = prefabLink.renderModelFile.c_str();
     }
     handLink.linkFromRenderModel =

@@ -287,6 +287,7 @@ static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::shape), moc
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::layer), mochi::DynamicString mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::layer is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::colliderType), mochi::ColliderType mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::colliderType is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::contact), mochi::ContactParams mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::contact is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::isColliding), bool mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::isColliding is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::hasGravity), bool mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::hasGravity is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::density), std::optional<mochi::real> mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::density is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedLinkParams::mass), std::optional<mochi::real> mochi::ArticulatedLinkParams::*>, "\n  ERROR: Field mochi::ArticulatedLinkParams::mass is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -302,7 +303,6 @@ static_assert(std::is_same_v<decltype(&mochi::ArticulatedSkinParams::layer), moc
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedSkinParams::contact), mochi::ContactParams mochi::ArticulatedSkinParams::*>, "\n  ERROR: Field mochi::ArticulatedSkinParams::contact is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedSkinParams::boundaryElementType), mochi::ActorBoundaryElementType mochi::ArticulatedSkinParams::*>, "\n  ERROR: Field mochi::ArticulatedSkinParams::boundaryElementType is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedSkinParams::boundarySubsampling), std::optional<mochi::BoundarySubsamplingParams> mochi::ArticulatedSkinParams::*>, "\n  ERROR: Field mochi::ArticulatedSkinParams::boundarySubsampling is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedSkinParams::nonCollidingLinks), std::optional<mochi::DynamicArray<mochi::DynamicString>> mochi::ArticulatedSkinParams::*>, "\n  ERROR: Field mochi::ArticulatedSkinParams::nonCollidingLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::ArticulatedCycleJointParams
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedCycleJointParams::parentLink), int mochi::ArticulatedCycleJointParams::*>, "\n  ERROR: Field mochi::ArticulatedCycleJointParams::parentLink is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -328,7 +328,6 @@ static_assert(std::is_same_v<decltype(&mochi::NestedSoftActorParams::gravityMode
 static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::skeletonParams), mochi::ArticulatedActorParams mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::skeletonParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::softParams), mochi::DynamicArray<mochi::NestedSoftActorParams> mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::softParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::softAttachLinks), mochi::DynamicArray<mochi::DynamicString> mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::softAttachLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::enableCollidingLinks), bool mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::enableCollidingLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::ConstraintParams
 static_assert(std::is_same_v<decltype(&mochi::ConstraintParams::stiffness), mochi::real mochi::ConstraintParams::*>, "\n  ERROR: Field mochi::ConstraintParams::stiffness is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -983,6 +982,7 @@ static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::sha
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::shapeRotation), mochi::Quaternion mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::shapeRotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::shapeTranslation), mochi::Real3 mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::shapeTranslation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::renderModelFile), mochi::DynamicString mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::renderModelFile is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::isRendered), bool mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::isRendered is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::renderModelScale), mochi::Real3 mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::renderModelScale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::renderModelRotation), mochi::Quaternion mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::renderModelRotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedLinkPrefab::renderModelTranslation), mochi::Real3 mochi::prefab::ArticulatedLinkPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedLinkPrefab::renderModelTranslation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -993,7 +993,6 @@ static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedSkinPrefab::ren
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedSkinPrefab::renderModelScale), mochi::Real3 mochi::prefab::ArticulatedSkinPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedSkinPrefab::renderModelScale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedSkinPrefab::renderModelRotation), mochi::Quaternion mochi::prefab::ArticulatedSkinPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedSkinPrefab::renderModelRotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedSkinPrefab::renderModelTranslation), mochi::Real3 mochi::prefab::ArticulatedSkinPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedSkinPrefab::renderModelTranslation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedSkinPrefab::hiddenLinks), std::optional<mochi::DynamicArray<mochi::DynamicString>> mochi::prefab::ArticulatedSkinPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedSkinPrefab::hiddenLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::prefab::ArticulatedActorPrefab
 static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedActorPrefab::comment), std::optional<mochi::DynamicString> mochi::prefab::ArticulatedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::ArticulatedActorPrefab::comment is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -1013,7 +1012,6 @@ static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::co
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::skeletonParams), mochi::prefab::ArticulatedActorPrefab mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::skeletonParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::softParams), mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab> mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::softParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::softAttachLinks), mochi::DynamicArray<mochi::DynamicString> mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::softAttachLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks), bool mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::prefab::ActorLists
 static_assert(std::is_same_v<decltype(&mochi::prefab::ActorLists::comment), std::optional<mochi::DynamicString> mochi::prefab::ActorLists::*>, "\n  ERROR: Field mochi::prefab::ActorLists::comment is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -1692,6 +1690,7 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     mochi::ArticulatedLinkParams params{};
     MOCHI_ASSERT((params.parentLink == int(-1)), "DSL default value for ArticulatedLinkParams::parentLink doesn't match C++ default. DSL says -1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.colliderType == mochi::ColliderType::Auto), "DSL default value for ArticulatedLinkParams::colliderType doesn't match C++ default. DSL says ColliderType::Auto, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.isColliding == bool(true)), "DSL default value for ArticulatedLinkParams::isColliding doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.hasGravity == bool(true)), "DSL default value for ArticulatedLinkParams::hasGravity doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.boundaryElementType == mochi::ActorBoundaryElementType::Default), "DSL default value for ArticulatedLinkParams::boundaryElementType doesn't match C++ default. DSL says ActorBoundaryElementType::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
@@ -1711,10 +1710,6 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     MOCHI_ASSERT((params.stressMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorParams::stressMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.inertiaMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorParams::inertiaMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.gravityMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorParams::gravityMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::SoftSkinnedActorParams params{};
-    MOCHI_ASSERT((params.enableCollidingLinks == bool(false)), "DSL default value for SoftSkinnedActorParams::enableCollidingLinks doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::ConstraintParams params{};
@@ -1925,6 +1920,7 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   {
     mochi::prefab::ArticulatedLinkPrefab params{};
     MOCHI_ASSERT((params.shapeScale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for ArticulatedLinkPrefab::shapeScale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.isRendered == bool(true)), "DSL default value for ArticulatedLinkPrefab::isRendered doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.renderModelScale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for ArticulatedLinkPrefab::renderModelScale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
@@ -1934,10 +1930,6 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   {
     mochi::prefab::ArticulatedActorPrefab params{};
     MOCHI_ASSERT_EQ(params.scale, 1.0_r, "DSL default value for ArticulatedActorPrefab::scale doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::prefab::SoftSkinnedActorPrefab params{};
-    MOCHI_ASSERT((params.enableCollidingLinks == bool(false)), "DSL default value for SoftSkinnedActorPrefab::enableCollidingLinks doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::prefab::PrefabReference params{};

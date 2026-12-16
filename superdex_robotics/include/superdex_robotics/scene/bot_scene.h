@@ -394,7 +394,7 @@ struct ActorSkinRenderModel {
   /// Per skin bone: the rest pose of its link in the bot's root frame (identity for an invalid
   /// bone).
   DynamicArray<TransformRT> rootFromBoneRest;
-  /// Link actors whose rigid render models the skin stands in for (see ComputeSkinHiddenLinks).
+  /// Link actors that are not rendered (see ArticulatedLinkPrefab::isRendered).
   DynamicArray<ActorHandle> hiddenLinks;
 };
 

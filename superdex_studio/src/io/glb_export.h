@@ -68,9 +68,8 @@ struct GlbExportOptions {
 // geometry with its real per-vertex weights and its bone indices remapped onto the composed
 // skeleton (so an attached hand's skin lands correctly on the arm), and its full PBR material
 // (base color, metallic-roughness, normal, occlusion and emissive textures and factors) is
-// re-embedded. The links the skin stands in for carry no separate rigid mesh; other links (e.g.
-// hard couplings and nails) keep their own: render meshes are skipped for the links the skin's
-// render model hides (see robotics::ComputeSkinHiddenLinks), collision meshes for the links whose
+// re-embedded. Render meshes are skipped for the links that are not rendered (see
+// mochi::prefab::ArticulatedLinkPrefab::isRendered), and collision meshes for the links whose
 // collision the skin's collision mesh covers (see robotics::ComputeSkinCoveredLinks).
 //
 // Geometry and joints are converted from Mochi's Z-up basis (@ref mochi::CoordinateSpace::Default)

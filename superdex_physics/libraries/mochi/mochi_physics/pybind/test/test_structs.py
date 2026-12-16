@@ -1832,18 +1832,16 @@ class TestStructs(MochiTestBase):
     def test_soft_skinned_actor_params(self):
         # Test a few default values to prove the C++ constructor ran
         params = mochi.SoftSkinnedActorParams()
-        self.assertFalse(params.enable_colliding_links)
+        self.assertEqual(0, len(params.soft_params))
 
         # Test keyword argument constructor with all fields in shuffled order.
         skeleton_params = mochi.ArticulatedActorParams(name="Skeleton")
         soft_params = mochi.NestedSoftActorParams(name="Soft")
         params_kw_all = mochi.SoftSkinnedActorParams(
-            enable_colliding_links=True,
             skeleton_params=skeleton_params,
             soft_params=[soft_params],
             soft_attach_links=["link1", "link2"],
         )
-        self.assertTrue(params_kw_all.enable_colliding_links)
         self.assertEqual(2, len(params_kw_all.soft_attach_links))
         self.assertEqual("link1", params_kw_all.soft_attach_links[0])
         self.assertEqual("link2", params_kw_all.soft_attach_links[1])
@@ -1852,16 +1850,14 @@ class TestStructs(MochiTestBase):
 
         # Test keyword argument constructor with some fields (rest use defaults)
         params_kw_partial = mochi.SoftSkinnedActorParams(
-            enable_colliding_links=True,
+            skeleton_params=skeleton_params,
         )
-        self.assertTrue(params_kw_partial.enable_colliding_links)
         self.assertEqual(0, len(params_kw_partial.soft_params))
 
         # Assign every field (to show we can)
         params.skeleton_params = mochi.ArticulatedActorParams()
         params.soft_params = [mochi.NestedSoftActorParams()]
         params.soft_attach_links = ["test"]
-        params.enable_colliding_links = True
 
     def test_linear_transmission_params(self):
         params = mochi.experimental.LinearTransmissionParams()

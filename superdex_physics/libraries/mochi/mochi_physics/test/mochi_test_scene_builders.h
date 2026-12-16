@@ -1003,7 +1003,6 @@ inline Actor* AddSoftAllegro(Context* context, Scene* scene, real* offsetX = nul
       "link_11.0_digit2_sensor_base",
       "link_7.0_digit2_sensor_base",
       "link_3.0_digit2_sensor_base"};
-  softSkinnedActorParams.enableCollidingLinks = true;
 
   // Create the soft skinned actor
   auto* actor = scene->CreateSoftSkinnedActor(softSkinnedActorParams, test::ExpectOK{});

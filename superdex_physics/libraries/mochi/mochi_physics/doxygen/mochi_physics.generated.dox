@@ -1702,7 +1702,7 @@
 /// @brief Shape handle defining the actor's geometry and other metadata.
 ///
 /// @note A shape can be shared by multiple actors, even actors in different scenes.
-/// @note Dynamic links require a shape with a surface mesh when link contact is enabled. An articulated actor enables link contact when no skin shape is provided. A soft-skinned actor enables link contact when @ref mochi::SoftSkinnedActorParams::enableCollidingLinks "SoftSkinnedActorParams::enableCollidingLinks" is true.
+/// @note Dynamic links require a shape with a surface mesh when @ref mochi::ArticulatedLinkParams::isColliding "isColliding" is true.
 /// @note A tetrahedral or triangular mesh shape may have nodes that no element references. The link actor's @ref mochi::Actor::GetMesh "Actor::GetMesh" omits them.
 /// @note May be left empty. A link without a shape has no contact and is massless unless it specifies an explicit @ref mochi::ArticulatedLinkParams::mass "mass", @ref mochi::ArticulatedLinkParams::centerOfMass "centerOfMass", and @ref mochi::ArticulatedLinkParams::momentOfInertia "momentOfInertia".
 ///
@@ -1726,6 +1726,14 @@
 /// @var mochi::ArticulatedLinkParams::contact
 ///
 /// @brief Contact mechanics parameters.
+///
+
+/// @var mochi::ArticulatedLinkParams::isColliding
+///
+/// @brief Whether the link generates contact of its own.
+///
+/// @note If the articulated actor has a skin, consider making this false, so only the skin generates contact where it covers the link.
+/// @note This setting does not affect whether the link acts as a collider; see @ref mochi::ArticulatedLinkParams::colliderType "colliderType".
 ///
 
 /// @var mochi::ArticulatedLinkParams::hasGravity
@@ -1859,17 +1867,6 @@
 ///
 /// @note Reduces computational cost by using fewer sample points.
 /// @note For best performance, combine subsampling with @ref mochi::ArticulatedSkinParams::boundaryElementType "boundaryElementType" = @ref mochi::ActorBoundaryElementType::P1Q1 "ActorBoundaryElementType::P1Q1".
-///
-
-/// @var mochi::ArticulatedSkinParams::nonCollidingLinks
-///
-/// @brief Local names of links that do not act as colliding actors.
-///
-/// @note A listed link contributes no rigid contact; the skin collides in its place. A link that is not listed keeps its own rigid contact, and the skin still collides over it, so both can generate contact in the same region.
-/// @note On an articulated actor, unset means no link collides and the skin is the sole colliding actor, while an empty list means every link collides.
-/// @note Each entry must be non-empty and must match a skeleton link local name.
-/// @note On a soft-skinned actor, @ref mochi::SoftSkinnedActorParams::enableCollidingLinks "SoftSkinnedActorParams::enableCollidingLinks" governs every link this list does not name: a link collides only when that flag is true and the link is not listed here. Unset therefore leaves that flag in sole control.
-/// @note This setting does not affect whether the links act as colliders; see @ref mochi::ArticulatedLinkParams::colliderType "ArticulatedLinkParams::colliderType".
 ///
 
 /// @struct mochi::ArticulatedCycleJointParams
@@ -2029,14 +2026,6 @@
 /// @note If empty, nested soft actor shapes must include skinning data.
 /// @note If provided, must be 1-to-1 with @ref mochi::SoftSkinnedActorParams::softParams "softParams". Each entry must be non-empty and must match a skeleton link local name.
 /// @note Contact is automatically disabled between nested soft actors and their attachment links.
-///
-
-/// @var mochi::SoftSkinnedActorParams::enableCollidingLinks
-///
-/// @brief Enable internal skeleton links as colliding actors.
-///
-/// @note If false, only nested soft actors act as colliding actors when no skin is present; otherwise, only the articulated actor acts as a colliding actor through its skin.
-/// @note This setting does not affect whether the links act as colliders.
 ///
 
 /// @struct mochi::ConstraintParams
@@ -7743,6 +7732,14 @@
 /// @note SuperDex Physics does not use this field for simulation. It provides additional metadata for visualization in supported tools. Ignored if empty.
 ///
 
+/// @var mochi::prefab::ArticulatedLinkPrefab::isRendered
+///
+/// @brief Whether visualization tools draw the link's render model.
+///
+/// @note If false, the link's render model is never drawn, whether or not a skin is.
+/// @note SuperDex Physics does not use this field for simulation.
+///
+
 /// @var mochi::prefab::ArticulatedLinkPrefab::renderModelScale
 ///
 /// @brief Scale [x, y, z] to apply to the render model.
@@ -7801,17 +7798,6 @@
 ///
 /// @brief Translation [x, y, z] to apply to the render model.
 ///
-/// @note Ignored if @ref mochi::prefab::ArticulatedSkinPrefab::renderModelFile "renderModelFile" is empty.
-///
-
-/// @var mochi::prefab::ArticulatedSkinPrefab::hiddenLinks
-///
-/// @brief Local names of links whose render models the skin's render model stands in for.
-///
-/// @details Visualization tools hide the render models of the listed links wherever they draw the skin's render model.
-///
-/// @note Unset means the skin's render model stands in for every link, while an empty list means every link keeps its render model. Names that match no link are ignored.
-/// @note Independent of @ref mochi::ArticulatedSkinParams::nonCollidingLinks "ArticulatedSkinParams::nonCollidingLinks".
 /// @note Ignored if @ref mochi::prefab::ArticulatedSkinPrefab::renderModelFile "renderModelFile" is empty.
 ///
 
@@ -7926,11 +7912,6 @@
 /// @brief Local link names to attach each nested soft actor to. Empty or one entry per @ref mochi::prefab::SoftSkinnedActorPrefab::softParams "softParams" element.
 ///
 /// @note If provided, each entry must be non-empty and must match a skeleton link local name.
-///
-
-/// @var mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks
-///
-/// @brief Whether links can collide with each other.
 ///
 
 /// @struct mochi::prefab::ActorLists

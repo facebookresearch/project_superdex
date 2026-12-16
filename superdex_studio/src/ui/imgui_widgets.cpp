@@ -3752,6 +3752,8 @@ bool ImGui::ArticulatedLinkEditor(
   }
   changed |= ImGui::InputText("Layer", &link.layer, ImGuiInputTextFlags_CharsNoBlank);
   changed |= ImGui::Checkbox("Has Gravity", &link.hasGravity);
+  changed |= ImGui::Checkbox("Is Colliding", &link.isColliding);
+  ImGui::SetItemTooltip("If not, the link generates no contact, and a skin collides in its place.");
   ImGui::SeparatorText("Local Transform (Parent Joint From Link)");
   changed |= ImGui::DragTransformRT("Parent Joint From Link", link.parentJointFromLink);
 
@@ -3786,6 +3788,8 @@ bool ImGui::ArticulatedLinkEditor(
       assetManager,
       acceptDragDropPayload,
       modelChanged);
+  changed |= ImGui::Checkbox("Is Rendered", &link.isRendered);
+  ImGui::SetItemTooltip("If not, the link's render model is never drawn.");
 
   changed |= ImGui::CollisionContact(
       "Collision / Contact",

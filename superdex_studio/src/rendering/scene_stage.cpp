@@ -430,6 +430,8 @@ static void BuildPrefabRequests(
           stageType,
           req.renderVisible,
           req.shapeVisible);
+      req.renderVisible =
+          req.renderVisible && (it == declIndexByName.end() || art.links[it->second].isRendered);
       out.push_back(std::move(req));
     }
 
@@ -1019,6 +1021,7 @@ static void BuildBotRequests(
         stageType,
         req.renderVisible,
         req.shapeVisible);
+    req.renderVisible = req.renderVisible && link.isRendered;
     out.push_back(std::move(req));
   }
 
@@ -1134,31 +1137,19 @@ static void BuildBotRequests(
           stageType,
           req.renderVisible,
           req.shapeVisible);
-      // The skin stands in for some links, so hide them where the skin is drawn, as the skeletal
-      // GLB export and the Unreal importer leave them out: where its render model is drawn, the
-      // links it hides (ComputeSkinHiddenLinks); where only its collision surface is, the links
-      // whose collision it covers (ComputeSkinCoveredLinks). A view that draws no skin keeps them.
-      // They stay staged and still bound the scene, but cannot be picked while hidden.
-      if (hideSkinCoveredLinks && (req.renderVisible || req.shapeVisible)) {
+      // Where only the skin's collision surface is drawn, hide the links whose collision it covers
+      // (ComputeSkinCoveredLinks), as the skeletal GLB export leaves them out. They stay staged and
+      // still bound the scene, but cannot be picked while hidden.
+      if (hideSkinCoveredLinks && req.shapeVisible && !req.renderVisible) {
         DynamicArray<DynamicString> linkNames;
         linkNames.reserve(prefab.links.size());
         for (auto const& link : prefab.links) {
           linkNames.push_back(link.name);
         }
-        DynamicArray<bool> standInLinks;
-        if (req.renderVisible) {
-          standInLinks =
-              superdex::robotics::ComputeSkinHiddenLinks(prefab, MakeConstSpan(linkNames));
-        } else {
-          auto const& skinMesh = asset->GetModelData().mesh;
-          standInLinks = superdex::robotics::ComputeSkinCoveredLinks(
-              prefab,
-              MakeConstSpan(linkNames),
-              skinMesh.has_value() && skinMesh->skinning.has_value() ? &*skinMesh->skinning
-                                                                     : nullptr);
-        }
-        for (int i = 0; i < isize(standInLinks); ++i) {
-          if (standInLinks[i]) {
+        DynamicArray<bool> const covered =
+            superdex::robotics::ComputeSkinCoveredLinks(prefab, MakeConstSpan(linkNames));
+        for (int i = 0; i < isize(covered); ++i) {
+          if (covered[i]) {
             out[firstLinkRequest + i].renderVisible = false;
             out[firstLinkRequest + i].shapeVisible = false;
           }

@@ -207,7 +207,8 @@
               "coulombFrictionCoefficient": 0.1,
               "penaltyThresholdDefault": 5e-05,
               "penaltySmoothingHalfDistance": 5e-05
-            }
+            },
+            "isColliding": false
           },
           {
             "name": "jack_detent",
@@ -221,17 +222,13 @@
               "coulombFrictionCoefficient": 0.02,
               "penaltyThresholdDefault": 0.0003,
               "penaltySmoothingHalfDistance": 0.0002
-            }
+            },
+            "isColliding": false
           }
         ],
         "skin": {
           "shape": "./collision/hp_band_skin.mochi.h5",
           "renderModel": "./render/hp_band_skin.glb",
-          "hiddenLinks": [],
-          "nonCollidingLinks": [
-            "jack_bore",
-            "jack_detent"
-          ],
           "boundaryElementType": "P1Q1",
           "contact": {
             "coulombFrictionCoefficient": 0.9,

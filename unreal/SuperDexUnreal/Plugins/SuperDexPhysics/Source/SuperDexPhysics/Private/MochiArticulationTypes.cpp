@@ -294,6 +294,7 @@ mochi::ArticulatedLinkParams FMochiArticulatedLink::ToMochi(
   Params.shape = InShape;
   Params.layer = TCHAR_TO_ANSI(*(Layer.IsNone() ? DefaultLayer : Layer).ToString());
   Params.colliderType = ::ToMochi(ColliderType);
+  Params.isColliding = bIsColliding;
   Params.contact = ContactParams ? ContactParams->ToMochi() : DefaultContact;
   Params.hasGravity = bHasGravity && bInHasGravity;
   if (bOverrideDensity) {
@@ -329,6 +330,7 @@ void FMochiArticulatedLink::FromMochi(
   RenderModelTranslation = M2U.TranslationToUnreal(Mochi.renderModelTranslation);
   Layer = Mochi.layer.empty() ? NAME_None : FName(UTF8_TO_TCHAR(Mochi.layer.c_str()));
   ColliderType = ::ToUnreal(Mochi.colliderType);
+  bIsColliding = Mochi.isColliding;
   bHasGravity = Mochi.hasGravity;
   bOverrideDensity = Mochi.density.has_value();
   Density = Mochi.density.value_or(0);
@@ -362,14 +364,6 @@ mochi::ArticulatedSkinParams FMochiArticulatedSkin::ToMochi(
   if (bEnableBoundarySubsampling) {
     Params.boundarySubsampling = ::ToMochi(BoundarySubsampling);
   }
-  if (bOverrideNonCollidingLinks) {
-    mochi::DynamicArray<mochi::DynamicString> Links;
-    Links.reserve(NonCollidingLinks.Num());
-    for (const FName& Link : NonCollidingLinks) {
-      Links.push_back(mochi::DynamicString(TCHAR_TO_ANSI(*Link.ToString())));
-    }
-    Params.nonCollidingLinks = std::move(Links);
-  }
   return Params;
 }
 
@@ -379,13 +373,6 @@ void FMochiArticulatedSkin::FromMochi(const mochi::prefab::ArticulatedSkinPrefab
   bEnableBoundarySubsampling = Mochi.boundarySubsampling.has_value();
   BoundarySubsampling = bEnableBoundarySubsampling ? ::ToUnreal(*Mochi.boundarySubsampling)
                                                    : FMochiBoundarySubsamplingParams{};
-  bOverrideNonCollidingLinks = Mochi.nonCollidingLinks.has_value();
-  NonCollidingLinks.Reset();
-  if (bOverrideNonCollidingLinks) {
-    for (const mochi::DynamicString& Link : *Mochi.nonCollidingLinks) {
-      NonCollidingLinks.Add(FName(UTF8_TO_TCHAR(Link.c_str())));
-    }
-  }
 }
 
 //------------------------------------------------------------------------------

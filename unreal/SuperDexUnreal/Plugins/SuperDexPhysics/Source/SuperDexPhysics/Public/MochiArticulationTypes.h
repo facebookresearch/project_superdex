@@ -304,6 +304,13 @@ struct SUPERDEXPHYSICS_API FMochiArticulatedLink {
       meta = (ValidEnumValues = "None, Auto, Sphere, Box, Mesh, Plane, Sdf"))
   EMochiColliderType ColliderType = ::ToUnreal(mochi::ArticulatedLinkParams{}.colliderType);
 
+  /**
+   * Whether the link generates contact of its own. If not and the articulation has a skin, the
+   * skin collides in its place.
+   */
+  UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Physics|Contact")
+  bool bIsColliding = mochi::ArticulatedLinkParams{}.isColliding;
+
   /** Contact params of the link. Defaults to those of the articulation component when null. */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Physics|Contact")
   TObjectPtr<UMochiContactParams> ContactParams = nullptr;
@@ -488,21 +495,13 @@ struct SUPERDEXPHYSICS_API FMochiArticulatedSkin {
       meta = (EditCondition = "bEnableBoundarySubsampling"))
   FMochiBoundarySubsamplingParams BoundarySubsampling;
 
-  /** Whether to use the configured non-colliding link list. */
-  UPROPERTY(
-      EditAnywhere,
-      BlueprintReadWrite,
-      Category = "SuperDex Physics|Skin",
-      meta = (InlineEditConditionToggle))
-  bool bOverrideNonCollidingLinks = false;
+  /** Deprecated: see FMochiArticulatedLink::bIsColliding. Read only to load older assets. */
+  UPROPERTY(meta = (DeprecatedProperty))
+  bool bOverrideNonCollidingLinks_DEPRECATED = false;
 
-  /** Links the skin does not collide with. */
-  UPROPERTY(
-      EditAnywhere,
-      BlueprintReadWrite,
-      Category = "SuperDex Physics|Skin",
-      meta = (EditCondition = "bOverrideNonCollidingLinks"))
-  TArray<FName> NonCollidingLinks;
+  /** Deprecated: see FMochiArticulatedLink::bIsColliding. Read only to load older assets. */
+  UPROPERTY(meta = (DeprecatedProperty))
+  TArray<FName> NonCollidingLinks_DEPRECATED;
 
  public:
   /**

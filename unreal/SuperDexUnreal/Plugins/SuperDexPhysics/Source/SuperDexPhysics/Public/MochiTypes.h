@@ -66,6 +66,9 @@ struct SUPERDEXPHYSICS_API FMochiObjectVersion {
 
     /** Native-shaped generated structs replace the legacy bounds and IK tolerance formats. */
     NativeGeneratedStructs,
+
+    /** Each link has its own contact (FMochiArticulatedLink::bIsColliding). */
+    PerLinkColliding,
     // -----<new versions can be added above this line>-----
     VersionPlusOne,
     LatestVersion = VersionPlusOne - 1,

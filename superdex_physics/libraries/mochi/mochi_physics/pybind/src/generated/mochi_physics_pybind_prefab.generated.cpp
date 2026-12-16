@@ -582,7 +582,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedJointPrefab(PybindRegistry& regist
 
 MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::ArticulatedLinkPrefab, mochi::ArticulatedLinkParams>()
-    .def("__init__", [](mochi::prefab::ArticulatedLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
+    .def("__init__", [](mochi::prefab::ArticulatedLinkPrefab* self, nb::object name, nb::object parent_link, nb::object parent_joint_from_link, nb::object shape, nb::object layer, nb::object collider_type, nb::object contact, nb::object is_colliding, nb::object has_gravity, nb::object density, nb::object mass, nb::object center_of_mass, nb::object moment_of_inertia, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object render_model, nb::object shape_file, nb::object shape_scale, nb::object shape_rotation, nb::object shape_translation, nb::object render_model_file, nb::object is_rendered, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
       mochi::prefab::ArticulatedLinkPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.parentLink = nb::cast<int>(parent_link);
@@ -591,6 +591,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
       result.layer = nb::cast<mochi::DynamicString>(layer);
       result.colliderType = nb::cast<mochi::ColliderType>(collider_type);
       result.contact = nb::cast<mochi::ContactParams>(contact);
+      result.isColliding = nb::cast<bool>(is_colliding);
       result.hasGravity = nb::cast<bool>(has_gravity);
       result.density = nb::cast<std::optional<mochi::real>>(density);
       result.mass = nb::cast<std::optional<mochi::real>>(mass);
@@ -604,6 +605,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
       result.shapeRotation = nb::cast<mochi::Quaternion>(shape_rotation);
       result.shapeTranslation = nb::cast<mochi::Real3>(shape_translation);
       result.renderModelFile = nb::cast<mochi::DynamicString>(render_model_file);
+      result.isRendered = nb::cast<bool>(is_rendered);
       result.renderModelScale = nb::cast<mochi::Real3>(render_model_scale);
       result.renderModelRotation = nb::cast<mochi::Quaternion>(render_model_rotation);
       result.renderModelTranslation = nb::cast<mochi::Real3>(render_model_translation);
@@ -617,6 +619,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
       , nb::arg("layer") = mochi::prefab::ArticulatedLinkPrefab{}.layer
       , nb::arg("collider_type") = mochi::prefab::ArticulatedLinkPrefab{}.colliderType
       , nb::arg("contact").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.contact
+      , nb::arg("is_colliding") = mochi::prefab::ArticulatedLinkPrefab{}.isColliding
       , nb::arg("has_gravity") = mochi::prefab::ArticulatedLinkPrefab{}.hasGravity
       , nb::arg("density").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.density
       , nb::arg("mass").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.mass
@@ -630,6 +633,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
       , nb::arg("shape_rotation").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.shapeRotation
       , nb::arg("shape_translation").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.shapeTranslation
       , nb::arg("render_model_file") = mochi::prefab::ArticulatedLinkPrefab{}.renderModelFile
+      , nb::arg("is_rendered") = mochi::prefab::ArticulatedLinkPrefab{}.isRendered
       , nb::arg("render_model_scale").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.renderModelScale
       , nb::arg("render_model_rotation").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.renderModelRotation
       , nb::arg("render_model_translation").sig("...") = mochi::prefab::ArticulatedLinkPrefab{}.renderModelTranslation
@@ -644,6 +648,7 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
     .def_prop_rw("shape_rotation", [](mochi::prefab::ArticulatedLinkPrefab& self) -> mochi::Quaternion& { return self.shapeRotation; }, [](mochi::prefab::ArticulatedLinkPrefab& self, nb::object val) { self.shapeRotation = nb::cast<mochi::Quaternion>(val); }, "Rotation quaternion [x, y, z, w] to bake into the shape file.\n\nNote:\n    Ignored if :attr:`~superdex.physics.prefab.ArticulatedLinkPrefab.shape_file`\n    is empty.")
     .def_prop_rw("shape_translation", [](mochi::prefab::ArticulatedLinkPrefab& self) -> mochi::Real3& { return self.shapeTranslation; }, [](mochi::prefab::ArticulatedLinkPrefab& self, nb::object val) { self.shapeTranslation = nb::cast<mochi::Real3>(val); }, "Translation [x, y, z] to bake into the shape file.\n\nNote:\n    Ignored if :attr:`~superdex.physics.prefab.ArticulatedLinkPrefab.shape_file`\n    is empty.")
     .def_rw("render_model_file", &mochi::prefab::ArticulatedLinkPrefab::renderModelFile, "Optional path to a render model file (e.g. .glb) for visualization.\n\nNote:\n    SuperDex Physics does not use this field for simulation. It provides\n    additional metadata for visualization in supported tools. Ignored if empty.")
+    .def_rw("is_rendered", &mochi::prefab::ArticulatedLinkPrefab::isRendered, "Whether visualization tools draw the link's render model.\n\nNote:\n    If false, the link's render model is never drawn, whether or not a skin is.\n\nNote:\n    SuperDex Physics does not use this field for simulation.")
     .def_prop_rw("render_model_scale", [](mochi::prefab::ArticulatedLinkPrefab& self) -> mochi::Real3& { return self.renderModelScale; }, [](mochi::prefab::ArticulatedLinkPrefab& self, nb::object val) { self.renderModelScale = nb::cast<mochi::Real3>(val); }, "Scale [x, y, z] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedLinkPrefab.render_model_file` is\n    empty.")
     .def_prop_rw("render_model_rotation", [](mochi::prefab::ArticulatedLinkPrefab& self) -> mochi::Quaternion& { return self.renderModelRotation; }, [](mochi::prefab::ArticulatedLinkPrefab& self, nb::object val) { self.renderModelRotation = nb::cast<mochi::Quaternion>(val); }, "Rotation quaternion [x, y, z, w] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedLinkPrefab.render_model_file` is\n    empty.")
     .def_prop_rw("render_model_translation", [](mochi::prefab::ArticulatedLinkPrefab& self) -> mochi::Real3& { return self.renderModelTranslation; }, [](mochi::prefab::ArticulatedLinkPrefab& self, nb::object val) { self.renderModelTranslation = nb::cast<mochi::Real3>(val); }, "Translation [x, y, z] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedLinkPrefab.render_model_file` is\n    empty.")
@@ -653,20 +658,18 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedLinkPrefab(PybindRegistry& registr
 
 MOCHI_NO_INLINE void Define_prefab_ArticulatedSkinPrefab(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::ArticulatedSkinPrefab, mochi::ArticulatedSkinParams>()
-    .def("__init__", [](mochi::prefab::ArticulatedSkinPrefab* self, nb::object shape, nb::object layer, nb::object contact, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object non_colliding_links, nb::object shape_file, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation, nb::object hidden_links) {
+    .def("__init__", [](mochi::prefab::ArticulatedSkinPrefab* self, nb::object shape, nb::object layer, nb::object contact, nb::object boundary_element_type, nb::object boundary_subsampling, nb::object shape_file, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation) {
       mochi::prefab::ArticulatedSkinPrefab result{};
       result.shape = nb::cast<mochi::ShapeHandle>(shape);
       result.layer = nb::cast<mochi::DynamicString>(layer);
       result.contact = nb::cast<mochi::ContactParams>(contact);
       result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
       result.boundarySubsampling = nb::cast<std::optional<mochi::BoundarySubsamplingParams>>(boundary_subsampling);
-      result.nonCollidingLinks = nb::cast<std::optional<mochi::DynamicArray<mochi::DynamicString>>>(non_colliding_links);
       result.shapeFile = nb::cast<mochi::DynamicString>(shape_file);
       result.renderModelFile = nb::cast<mochi::DynamicString>(render_model_file);
       result.renderModelScale = nb::cast<mochi::Real3>(render_model_scale);
       result.renderModelRotation = nb::cast<mochi::Quaternion>(render_model_rotation);
       result.renderModelTranslation = nb::cast<mochi::Real3>(render_model_translation);
-      result.hiddenLinks = nb::cast<std::optional<mochi::DynamicArray<mochi::DynamicString>>>(hidden_links);
       new (self) mochi::prefab::ArticulatedSkinPrefab(std::move(result));
     }
       , nb::kw_only()
@@ -675,13 +678,11 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedSkinPrefab(PybindRegistry& registr
       , nb::arg("contact").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.contact
       , nb::arg("boundary_element_type") = mochi::prefab::ArticulatedSkinPrefab{}.boundaryElementType
       , nb::arg("boundary_subsampling").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.boundarySubsampling
-      , nb::arg("non_colliding_links").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.nonCollidingLinks
       , nb::arg("shape_file") = mochi::prefab::ArticulatedSkinPrefab{}.shapeFile
       , nb::arg("render_model_file") = mochi::prefab::ArticulatedSkinPrefab{}.renderModelFile
       , nb::arg("render_model_scale").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.renderModelScale
       , nb::arg("render_model_rotation").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.renderModelRotation
       , nb::arg("render_model_translation").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.renderModelTranslation
-      , nb::arg("hidden_links").sig("...") = mochi::prefab::ArticulatedSkinPrefab{}.hiddenLinks
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -693,7 +694,6 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedSkinPrefab(PybindRegistry& registr
     .def_prop_rw("render_model_scale", [](mochi::prefab::ArticulatedSkinPrefab& self) -> mochi::Real3& { return self.renderModelScale; }, [](mochi::prefab::ArticulatedSkinPrefab& self, nb::object val) { self.renderModelScale = nb::cast<mochi::Real3>(val); }, "Scale [x, y, z] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file` is\n    empty.")
     .def_prop_rw("render_model_rotation", [](mochi::prefab::ArticulatedSkinPrefab& self) -> mochi::Quaternion& { return self.renderModelRotation; }, [](mochi::prefab::ArticulatedSkinPrefab& self, nb::object val) { self.renderModelRotation = nb::cast<mochi::Quaternion>(val); }, "Rotation quaternion [x, y, z, w] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file` is\n    empty.")
     .def_prop_rw("render_model_translation", [](mochi::prefab::ArticulatedSkinPrefab& self) -> mochi::Real3& { return self.renderModelTranslation; }, [](mochi::prefab::ArticulatedSkinPrefab& self, nb::object val) { self.renderModelTranslation = nb::cast<mochi::Real3>(val); }, "Translation [x, y, z] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file` is\n    empty.")
-    .def_prop_rw("hidden_links", [](mochi::prefab::ArticulatedSkinPrefab& self) -> std::optional<mochi::DynamicArray<mochi::DynamicString>>& { return self.hiddenLinks; }, [](mochi::prefab::ArticulatedSkinPrefab& self, nb::handle val) { self.hiddenLinks = val.is_none() ? std::optional<mochi::DynamicArray<mochi::DynamicString>>{} : nb::cast<std::optional<mochi::DynamicArray<mochi::DynamicString>>>(val); }, "Local names of links whose render models the skin's render model stands in for.\n\nVisualization tools hide the render models of the listed links wherever they\ndraw the skin's render model.\n\nNote:\n    Unset means the skin's render model stands in for every link, while an empty\n    list means every link keeps its render model. Names that match no link are\n    ignored.\n\nNote:\n    Independent of\n    :attr:`~superdex.physics.ArticulatedSkinParams.non_colliding_links`.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file` is\n    empty.", nb::for_setter(nb::arg("value").none()))
   ;
 
 }
@@ -750,13 +750,12 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedActorPrefab(PybindRegistry& regist
 
 MOCHI_NO_INLINE void Define_prefab_SoftSkinnedActorPrefab(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::SoftSkinnedActorPrefab>()
-    .def("__init__", [](mochi::prefab::SoftSkinnedActorPrefab* self, nb::object comment, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links) {
+    .def("__init__", [](mochi::prefab::SoftSkinnedActorPrefab* self, nb::object comment, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links) {
       mochi::prefab::SoftSkinnedActorPrefab result{};
       result.comment = nb::cast<std::optional<mochi::DynamicString>>(comment);
       result.skeletonParams = nb::cast<mochi::prefab::ArticulatedActorPrefab>(skeleton_params);
       result.softParams = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(soft_params);
       result.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(soft_attach_links);
-      result.enableCollidingLinks = nb::cast<bool>(enable_colliding_links);
       new (self) mochi::prefab::SoftSkinnedActorPrefab(std::move(result));
     }
       , nb::kw_only()
@@ -764,7 +763,6 @@ MOCHI_NO_INLINE void Define_prefab_SoftSkinnedActorPrefab(PybindRegistry& regist
       , nb::arg("skeleton_params").sig("...") = mochi::prefab::SoftSkinnedActorPrefab{}.skeletonParams
       , nb::arg("soft_params").sig("...") = mochi::prefab::SoftSkinnedActorPrefab{}.softParams
       , nb::arg("soft_attach_links").sig("...") = mochi::prefab::SoftSkinnedActorPrefab{}.softAttachLinks
-      , nb::arg("enable_colliding_links") = mochi::prefab::SoftSkinnedActorPrefab{}.enableCollidingLinks
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -775,7 +773,6 @@ MOCHI_NO_INLINE void Define_prefab_SoftSkinnedActorPrefab(PybindRegistry& regist
     .def_rw("skeleton_params", &mochi::prefab::SoftSkinnedActorPrefab::skeletonParams, "Articulated actor parameters for the skeleton.")
     .def_prop_rw("soft_params", [](mochi::prefab::SoftSkinnedActorPrefab& self) -> mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>& { return self.softParams; }, [](mochi::prefab::SoftSkinnedActorPrefab& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(val); }, "Parameters for each nested soft actor.\n\nNote:\n    Must contain at least one entry.\n\nNote:\n    The :attr:`~superdex.physics.prefab.SoftActorPrefab.rotation` and\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.translation` fields for each\n    nested soft actor are ignored. Nested soft actor transforms are determined\n    by the skeleton's link attachments (see\n    :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links`).\n\nNote:\n    Each nested soft actor's\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` must be uniform\n    (three equal, strictly positive, finite values). Non-uniform soft shape\n    scale is not supported for soft-skinned prefabs.\n\nNote:\n    If a nested soft actor's\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.flow_file` is set, that\n    entry's :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` must be (1,\n    1, 1).\n\nNote:\n    Each entry's inherited name field is a nested soft local name. Explicit\n    non-empty names must be unique across skeleton link local names and other\n    nested soft local names, and must not contain forward slash, backslash, or\n    embedded NUL characters.\n\nNote:\n    Empty names are assigned deterministically after reserving all skeleton link\n    names and all explicit nested soft names: an empty entry at index `i` uses\n    `soft_i` if available; otherwise it uses the first available `soft_N` found\n    by scanning upward from `N = 0`.")
     .def_prop_rw("soft_attach_links", [](mochi::prefab::SoftSkinnedActorPrefab& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.softAttachLinks; }, [](mochi::prefab::SoftSkinnedActorPrefab& self, nb::object val) { self.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Local link names to attach each nested soft actor to. Empty or one entry per\n:attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params` element.\n\nNote:\n    If provided, each entry must be non-empty and must match a skeleton link\n    local name.")
-    .def_rw("enable_colliding_links", &mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks, "Whether links can collide with each other.")
   ;
 
 }

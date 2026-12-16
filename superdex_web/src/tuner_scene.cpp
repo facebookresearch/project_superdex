@@ -132,7 +132,8 @@ void CollectRenderModels(
 }
 
 // A bot scene's actors (its base scene's, its prefab instances' and its bots'), and their render
-// models and their links', by name as CollectRenderModels gives them.
+// models and their links', by name as CollectRenderModels gives them. A bot's links that are not
+// rendered have none.
 void CollectBotSceneActors(
     robotics::BotScene const& bots,
     mochi::Scene& scene,
@@ -189,8 +190,8 @@ void CollectBotSceneActors(
 }
 
 // The skins of a bot scene's bots, each posed by its links, with its actor's collision surface. The
-// links whose render models a skin stands in for lose them, and those whose collision it covers
-// stop colliding in @p renderModels, as SuperDex Studio draws them.
+// links whose collision a skin covers stop colliding in @p renderModels, as SuperDex Studio draws
+// them.
 void CollectBotSceneSkins(
     robotics::BotScene const& bots,
     std::unordered_map<std::string, TunerBody>& renderModels,
@@ -216,13 +217,8 @@ void CollectBotSceneSkins(
           ? renderModels.find(name + "#" + linkNames[link].c_str())
           : renderModels.end();
     };
-    for (mochi::ActorHandle const hidden : model->hiddenLinks) {
-      if (auto const it = linkBody(linkIndex(hidden)); it != renderModels.end()) {
-        it->second.renderModelFile.clear();
-      }
-    }
     mochi::DynamicArray<bool> const covered =
-        robotics::ComputeSkinCoveredLinks(bot->GetBotPrefab(), linkNames, nullptr);
+        robotics::ComputeSkinCoveredLinks(bot->GetBotPrefab(), linkNames);
     for (int link = 0; link < static_cast<int>(covered.size()); ++link) {
       if (auto const it = linkBody(link); covered[link] && it != renderModels.end()) {
         it->second.collides = false;

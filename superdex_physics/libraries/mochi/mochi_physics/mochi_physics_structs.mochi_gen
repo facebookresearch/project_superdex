@@ -1032,9 +1032,7 @@ struct ArticulatedLinkParams [equality(default)] {
   // @brief Shape handle defining the actor's geometry and other metadata.
   //
   // @note A shape can be shared by multiple actors, even actors in different scenes.
-  // @note Dynamic links require a shape with a surface mesh when link contact is enabled. An
-  // articulated actor enables link contact when no skin shape is provided. A soft-skinned actor
-  // enables link contact when @ref SoftSkinnedActorParams::enableCollidingLinks is true.
+  // @note Dynamic links require a shape with a surface mesh when @ref isColliding is true.
   // @note A tetrahedral or triangular mesh shape may have nodes that no element references. The
   // link actor's @ref Actor::GetMesh omits them.
   // @note May be left empty. A link without a shape has no contact and is massless unless it
@@ -1057,6 +1055,13 @@ struct ArticulatedLinkParams [equality(default)] {
 
   // @brief Contact mechanics parameters.
   ContactParams contact;
+
+  // @brief Whether the link generates contact of its own.
+  //
+  // @note If the articulated actor has a skin, consider making this false, so only the skin
+  // generates contact where it covers the link.
+  // @note This setting does not affect whether the link acts as a collider; see @ref colliderType.
+  bool isColliding = true;
 
   // @brief If true, the link actor will be affected by gravity.
   //
@@ -1179,21 +1184,6 @@ struct ArticulatedSkinParams [equality(default)] {
   // @note For best performance, combine subsampling with @ref boundaryElementType = @ref
   // ActorBoundaryElementType::P1Q1.
   Optional<BoundarySubsamplingParams> boundarySubsampling;
-
-  // @brief Local names of links that do not act as colliding actors.
-  //
-  // @note A listed link contributes no rigid contact; the skin collides in its place. A link that
-  // is not listed keeps its own rigid contact, and the skin still collides over it, so both can
-  // generate contact in the same region.
-  // @note On an articulated actor, unset means no link collides and the skin is the sole colliding
-  // actor, while an empty list means every link collides.
-  // @note Each entry must be non-empty and must match a skeleton link local name.
-  // @note On a soft-skinned actor, @ref SoftSkinnedActorParams::enableCollidingLinks governs every
-  // link this list does not name: a link collides only when that flag is true and the link is not
-  // listed here. Unset therefore leaves that flag in sole control.
-  // @note This setting does not affect whether the links act as colliders; see
-  // @ref ArticulatedLinkParams::colliderType.
-  Optional<DynamicArray<String>> nonCollidingLinks;
 };
 
 // @brief Parameters for a cycle-closing joint within an articulated actor.
@@ -1353,13 +1343,6 @@ struct SoftSkinnedActorParams {
   // and must match a skeleton link local name.
   // @note Contact is automatically disabled between nested soft actors and their attachment links.
   DynamicArray<String> softAttachLinks;
-
-  // @brief Enable internal skeleton links as colliding actors.
-  //
-  // @note If false, only nested soft actors act as colliding actors when no skin is present;
-  // otherwise, only the articulated actor acts as a colliding actor through its skin.
-  // @note This setting does not affect whether the links act as colliders.
-  bool enableCollidingLinks = false;
 };
 
 // @brief Base constraint parameters.

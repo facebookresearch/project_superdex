@@ -268,10 +268,6 @@ const TArray<FMochiArticulationSoftLink>& UMochiArticulation::GetSoftLinks() con
   return SoftLinks;
 }
 
-bool UMochiArticulation::GetEnableCollidingLinks() const {
-  return bEnableCollidingLinks;
-}
-
 const TArray<FMochiArticulationContactOverride>& UMochiArticulation::GetContactOverrides() const {
   return ContactOverrides;
 }
@@ -729,8 +725,26 @@ mochi::ArticulatedActorParams UMochiArticulation::GetArticulatedActorParams(
   return Params;
 }
 
+void UMochiArticulation::Serialize(FArchive& Ar) {
+  Ar.UsingCustomVersion(FMochiObjectVersion::GUID);
+  Super::Serialize(Ar);
+}
+
 void UMochiArticulation::PostLoad() {
   Super::PostLoad();
+  // Links keep the contact of the settings that preceded FMochiArticulatedLink::bIsColliding: with
+  // soft links, bEnableCollidingLinks; with a skin, the links its list did not name, or none.
+  if (GetLinkerCustomVersion(FMochiObjectVersion::GUID) < FMochiObjectVersion::PerLinkColliding) {
+    for (FMochiArticulatedLink& Link : Links) {
+      const bool bListed = bHasSkin && Skin.bOverrideNonCollidingLinks_DEPRECATED &&
+          Skin.NonCollidingLinks_DEPRECATED.Contains(Link.Name);
+      if (!SoftLinks.IsEmpty()) {
+        Link.bIsColliding = bEnableCollidingLinks_DEPRECATED && !bListed;
+      } else if (bHasSkin) {
+        Link.bIsColliding = Skin.bOverrideNonCollidingLinks_DEPRECATED && !bListed;
+      }
+    }
+  }
   BuildDerivedData();
 }
 
