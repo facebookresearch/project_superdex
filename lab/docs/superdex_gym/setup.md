@@ -157,34 +157,35 @@ Install the test requirement:
 uv pip install pytest
 ```
 
-Two test modules exercise the scripts under `apps/` and need their dependencies:
-`test/apps/test_benchmark_cli.py` needs `tqdm`, and
-`test/rllib/test_registry_and_checkpoint.py` needs Ray/RLlib. Without those packages,
-pytest reports each of these modules as skipped and runs the rest of the suite. To run
-them too, first install the packages listed in
-[Dependencies for apps/](#dependencies-for-apps).
+Some tests need optional dependencies. The app benchmark tests need `tqdm`, the
+RLlib tests need Ray/RLlib, and the policy-export tests need PyTorch. Tests that
+need a missing optional package are skipped. To run them too, install the relevant
+packages for the [apps](#dependencies-for-apps) or [PyTorch](https://pytorch.org/get-started/locally/).
 
 The packaging tests in `test/packaging/` read the `superdex_lab` project root from the
 `SUPERDEX_LAB_SOURCE` environment variable and fail with `KeyError` when it is unset.
 Set it to the current directory, then run the test suite from the same directory.
+The command imports the installed Lab package before pytest adds the source
+checkout to Python's import path. This keeps the checkout from hiding the
+compiled runtime in the installed package.
 
 On macOS or Linux:
 
 ```bash
 export SUPERDEX_LAB_SOURCE="$PWD"
-uv run python -m pytest test
+uv run python -I -c "import pytest, superdex.lab; raise SystemExit(pytest.main(['-o', 'pythonpath=.', 'test']))"
 ```
 
 With PowerShell:
 
 ```powershell
 $env:SUPERDEX_LAB_SOURCE = (Get-Location).Path
-uv run python -m pytest test
+uv run python -I -c "import pytest, superdex.lab; raise SystemExit(pytest.main(['-o', 'pythonpath=.', 'test']))"
 ```
 
 Every test should pass or be skipped. The `test_batched_stepping_*` cases always skip,
 because they need an `agent_pose` observation that none of the shipped environments
-has; the two `apps/` modules above also skip when their dependencies are missing.
+has.
 
 ## Next Steps
 
