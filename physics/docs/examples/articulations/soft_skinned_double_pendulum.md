@@ -9,7 +9,7 @@ This example builds a **double pendulum carrying a soft body** entirely in code 
 uses it as a guided tour of the SuperDex Physics
 [soft-skinned articulated actor](../../concepts/actors/soft_skinned_actors.mdx) API:
 attaching a tetrahedral soft mesh via constrained nodes and
-[`SoftSkinnedActorParams.soft_attach_links`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftSkinnedActorParams.soft_attach_links), introspecting nested actors, reading the
+[`NestedSoftActorParams.link`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.NestedSoftActorParams.link), introspecting nested actors, reading the
 deformed soft volume, and using the nested soft actor as a contact surface.
 
 **Source**: `examples/example_articulations_soft_skinned_double_pendulum.py`
@@ -20,7 +20,7 @@ The scene is a soft-skinned actor — a 2-joint / 2-link revolute chain anchored
 world -[Revolute]-> UpperArm (0.25 m) -[Revolute]-> LowerArm (0.125 m) -[soft attached]-> SoftArm (0.1 m)
 ```
 
-The nested soft actor uses a tetrahedral mesh spanning `X=0.375→0.475` in the articulated actor's frame (total rigid 0.375 + soft 0.1 = 0.475 m). Its first cross-section nodes (4 nodes at X=0.375) are listed as [`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html) in the shape JSON and are bound to `LowerArm` via [`SoftSkinnedActorParams.softAttachLinks`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html). Contact between the nested soft actor and its attachment link is automatically disabled. A ball rests on the ground within reach and is struck by the swinging nested soft actor.
+The nested soft actor uses a tetrahedral mesh spanning `X=0.375→0.475` in the articulated actor's frame (total rigid 0.375 + soft 0.1 = 0.475 m). Its first cross-section nodes (4 nodes at X=0.375) are listed as [`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html) in the shape JSON and move rigidly with `LowerArm` via [`NestedSoftActorParams.link`](pathname:///generated/api/latest/cpp/structsuperdex_1_1NestedSoftActorParams.html). Contact between the nested soft actor and its attachment link is automatically disabled. A ball rests on the ground within reach and is struck by the swinging nested soft actor.
 
 :::tip Coordinate frames
 For each nested soft actor, the corresponding [`SoftActorParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftActorParams.html) entry's [`world_from_local`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftActorParams.world_from_local) must be identity, and its mesh must be authored in the articulated actor's reference frame at the skeleton's reference pose. Use `skeleton_params.world_from_root` to place the complete soft-skinned actor; it moves the links and soft mesh together. Like its reference prefab, this example uses [`world_from_root`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.ArticulatedActorParams.world_from_root) to put that frame at the upper arm's rest frame, and `joint_0.parent_link_from_joint` to put the 0.5 m pivot on the arm's centerline.
@@ -58,11 +58,12 @@ skeleton_params.joints = _make_joints()  # joint_0 at [0,0.0125,0.0125], joint_1
 skeleton_params.world_from_root = sdp.TransformRT(translation=ROOT_POSITION)
 skeleton_params.links = _make_links(arm_shape, second_arm_shape)
 
-# Defaults: posed gravity and inertia, and unposed elasticity, exact for a soft attached to a link
+# Defaults: posed gravity and inertia, and unposed elasticity, exact for a soft moving with a link
 soft_params = sdp.NestedSoftActorParams(
     name="SoftArm",
     shape=soft_shape,
     layer="Soft",
+    link="LowerArm",
 )
 soft_params.material = sdp.SoftMaterialParams()
 soft_params.material.type = sdp.SoftMaterialType.NEO_HOOKEAN
@@ -72,7 +73,6 @@ soft_params.material.density = 500.0
 ss_params = sdp.SoftSkinnedActorParams(
     skeleton_params=skeleton_params,
     soft_params=[soft_params],
-    soft_attach_links=["LowerArm"],
 )
 soft_skinned_actor = scene.create_soft_skinned_actor(ss_params)
 soft_skinned_actor.set_articulated_joint_velocities(velocities=[4.2, 0.0])
@@ -91,7 +91,7 @@ The soft shape JSON carries the attachment information:
 }
 ```
 
-[`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html) are the 4 corner nodes at `X=0.375` bound to `LowerArm` via [`soft_attach_links`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftSkinnedActorParams.soft_attach_links).
+[`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html) are the 4 corner nodes at `X=0.375` moving with `LowerArm` via [`link`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.NestedSoftActorParams.link).
 
 ### Introspecting the Soft-Skinned Actor
 
@@ -108,7 +108,7 @@ info = actor.get_articulated_shape_info()
 for i in range(len(info.link_names)):
     print(info.link_names[i], info.parents[i], info.joint_types[i])
 
-print(f"softAttachLinks = ['LowerArm']")
+print("link = 'LowerArm'")
 ```
 
 This example does not configure a blended skin. The following code compares
@@ -155,7 +155,7 @@ soft_actor.cancel_query(pos_query)
 
 ### Controlling Contact with a Nested Soft Actor in the Colliding Role
 
-String layers filter contact. Per-link `Pendulum` colliders are disabled vs `Ball` and `Environment`, leaving only `Soft` vs `Ball` active. Contact between `LowerArm` and `SoftArm` is auto-disabled via [`softAttachLinks`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html).
+String layers filter contact. Per-link `Pendulum` colliders are disabled vs `Ball` and `Environment`, leaving only `Soft` vs `Ball` active. Contact between `LowerArm` and `SoftArm` is auto-disabled via the [`link`](pathname:///generated/api/latest/cpp/structsuperdex_1_1NestedSoftActorParams.html).
 
 ```python
 scene.enable_layer_contact_symmetric("Pendulum", "Pendulum", enable=False)
@@ -179,7 +179,7 @@ force = soft_actor.get_contact_force_from_actor_world(ball)
 
 ## Features
 
-- **Soft-skinned actor**: [`SoftSkinnedActorParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) with [`skeleton_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftSkinnedActorParams.skeleton_params) (2 revolute joints, 2 links 0.25 m + 0.125 m) and [`soft_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftSkinnedActorParams.soft_params) tet mesh with [`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html), attached via `soft_attach_links ["LowerArm"]`.
+- **Soft-skinned actor**: [`SoftSkinnedActorParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) with [`skeleton_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftSkinnedActorParams.skeleton_params) (2 revolute joints, 2 links 0.25 m + 0.125 m) and [`soft_params`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.SoftSkinnedActorParams.soft_params) tet mesh with [`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html), moving with `link="LowerArm"`.
 - **Constrained nodes**: shape JSON carries `constrainedNodes: [0,1,2,3]` at attachment end, required for soft-skinned actors.
 - **Contact roles**: the nested soft actor is a colliding actor, not a collider. The links are colliders, and colliding actors too (`isColliding` is `true` by default). Layer filtering disables Pendulum vs Ball/Environment, leaving Soft vs Ball. LowerArm↔Soft is disabled automatically.
 - **Introspection**: [`get_nested_link_actors`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Actor.get_nested_link_actors), [`get_nested_soft_actors`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Actor.get_nested_soft_actors), [`get_articulated_shape_info`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Actor.get_articulated_shape_info), [`is_query_supported`](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.Actor.is_query_supported) split top-level articulated actor vs. nested actors.
@@ -206,7 +206,7 @@ from superdex.physics.utils.scene_helpers import create_scene_from_prefab
 scene = create_scene_from_prefab("samples/articulations_soft_skinned_double_pendulum.mochi_scene")
 ```
 
-The nested soft actor configuration maps directly to prefab keys — note `actors.softSkinned[].softAttachLinks`, `softParams[].shape` pointing to the shared tet asset with [`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html), and the contact filter:
+The nested soft actor configuration maps directly to prefab keys — note `actors.softSkinned[].softParams[].link`, `softParams[].shape` pointing to the shared tet asset with [`constrainedNodes`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ModelData.html), and the contact filter:
 
 ```json
 {
@@ -230,10 +230,10 @@ The nested soft actor configuration maps directly to prefab keys — note `actor
             "name": "SoftArm",
             "shape": "samples/articulations_parts/soft.mochi.json",
             "layer": "Soft",
+            "link": "LowerArm",
             "material": { "type": "NeoHookean", "density": 500.0, "neoHookean": {"youngsModulus": 15000.0} }
           }
-        ],
-        "softAttachLinks": ["LowerArm"]
+        ]
       }
     ],
     "rigid": [{ "name": "Ball", "shape": "sphere/icosphere_4subdiv.1.mochi.json", "colliderType": "Sphere", "layer": "Ball", "scale": [0.05,0.05,0.05], "translation": [0.05,0.05,0], "density": 500 }]
