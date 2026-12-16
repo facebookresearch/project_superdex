@@ -1202,9 +1202,12 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
       }
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-      if (isRodActor || !stageEqualsStepEnd) {
+      // There are no coordinates for rods, for integrators with stages other than the step end, or
+      // for surface node positions not yet computed by the actor's next step.
+      if (coords.empty()) {
         continue;
       }
+
       // Contact validation.
       Real3 pc = contact.parametricCoords;
       Int3 tri = faces[contact.elementIndex];
@@ -1266,42 +1269,46 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
       AddRemoveOrRefComponentsForQuery(reg, e, QueryType::ContactSkinNodePositions, enabled);
     }
   };
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
-                                     DebugDrawCollector& out) {
-    auto const& transform = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
-    auto const& contacts = ecs::Get<CQueryNodeContactForces const>(reg, e).nodeContactForces;
-    // Contact forces on a contact skin are indexed by its active nodes, while the query holds
-    // all skin nodes.
-    Span<int const> activeSkinNodes;
-    Span<real const> flatPositions;
-    if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
-      flatPositions =
-          MakeConstSpan(ecs::Get<CQueryContactSkinNodePositions const>(reg, e).nodePositions);
-      activeSkinNodes = ecs::Get<CContactSkinMesh const>(reg, e).mesh->GetActiveNodes();
-    } else {
-      auto const& volumePositions = ecs::Get<CQueryNodePositions const>(reg, e).nodePositions;
-      flatPositions = MakeConstSpan(
-          volumePositions.empty() ? ecs::Get<CQuerySurfaceNodePositions const>(reg, e).nodePositions
-                                  : volumePositions);
-    }
-    auto const positions = Unflatten<Real3 const>(flatPositions);
-    std::vector<LineVertex> verts(contacts.size() * 2);
-    size_t vi = 0;
-    for (auto const& contact : contacts) {
-      int const nodeIndex =
-          activeSkinNodes.empty() ? contact.index : activeSkinNodes[contact.index];
-      auto pos = transform.TransformPoint(positions[nodeIndex]);
-      verts[vi].position = pos;
-      verts[vi].color = colors::kMagenta;
-      ++vi;
-      static constexpr real kForceScalar = 20_r;
-      verts[vi].position = pos + (contact.force * kForceScalar);
-      verts[vi].color = colors::kMagenta;
-      ++vi;
-    }
-    out.AddLines(verts);
-  };
+  system.onDrawEntityWorldSpace =
+      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+        auto const& transform = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+        auto const& contacts = ecs::Get<CQueryNodeContactForces const>(reg, e).nodeContactForces;
+        // Contact forces on a contact skin are indexed by its active nodes, while the query holds
+        // all skin nodes. Those on other deformable actors are indexed by their mesh nodes, whose
+        // positions UpdateQueryNodePositions computes, and those on rigid actors by surface nodes.
+        Span<int const> activeSkinNodes;
+        Span<real const> flatPositions;
+        if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
+          flatPositions = ecs::Get<CQueryContactSkinNodePositions const>(reg, e).nodePositions;
+          activeSkinNodes = ecs::Get<CContactSkinMesh const>(reg, e).mesh->GetActiveNodes();
+        } else if (ecs::HasAll<CSimplicialMesh, CFinalDisplacementRef<TimeStep::Current>>(reg, e)) {
+          flatPositions = ecs::Get<CQueryNodePositions const>(reg, e).nodePositions;
+        } else {
+          flatPositions = ecs::Get<CQuerySurfaceNodePositions const>(reg, e).nodePositions;
+        }
+
+        // A positions query that the view just requested stays empty until the actor's next step.
+        if (flatPositions.empty()) {
+          return;
+        }
+
+        auto const positions = Unflatten<Real3 const>(flatPositions);
+        std::vector<LineVertex> verts(contacts.size() * 2);
+        size_t vi = 0;
+        for (auto const& contact : contacts) {
+          int const nodeIndex =
+              activeSkinNodes.empty() ? contact.index : activeSkinNodes[contact.index];
+          auto pos = transform.TransformPoint(positions[nodeIndex]);
+          verts[vi].position = pos;
+          verts[vi].color = colors::kMagenta;
+          ++vi;
+          static constexpr real kForceScalar = 20_r;
+          verts[vi].position = pos + (contact.force * kForceScalar);
+          verts[vi].color = colors::kMagenta;
+          ++vi;
+        }
+        out.AddLines(verts);
+      };
   // Rod actors do not support node contact force queries
   debugDraw.RegisterSystem<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(
       system, ecs::Excluded<TagRodActor>{});
@@ -1396,6 +1403,11 @@ static void RegisterDebugDrawSystem_PotentialColliders(DebugDrawInternal& debugD
     // Async and sync colliders
     auto registerCollisionsFunc = [&](Span<entt::entity const> colls) {
       for (entt::entity const coll : colls) {
+        // Destroyed actors stay listed until collision detection runs again.
+        if (!reg.valid(coll)) {
+          continue;
+        }
+
         auto const& collRoot = ecs::Get<CRootTransform const>(reg, coll);
         auto const& collBv = ecs::Get<CBoundingVolume const>(reg, coll);
         auto const collCenter = collRoot.worldFromLocal.TransformPoint(

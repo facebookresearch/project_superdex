@@ -2347,22 +2347,28 @@ TEST_F(ActorQueryTest, ActorContactForces) {
   }
 }
 
+// A unit tetrahedron split into four at an interior node, which comes first.
+static constexpr std::array kInteriorNodeFirstTetCoordinates = {
+    Real3{0.25_r, 0.25_r, 0.25_r},
+    Real3{0_r, 0_r, 0_r},
+    Real3{1_r, 0_r, 0_r},
+    Real3{0_r, 1_r, 0_r},
+    Real3{0_r, 0_r, 1_r}};
+
+static ShapeHandle CreateInteriorNodeFirstTetShape(Scene* scene) {
+  constexpr std::array kConnectivity = {
+      Int4{0, 2, 3, 4}, Int4{0, 1, 4, 3}, Int4{0, 1, 2, 4}, Int4{0, 1, 3, 2}};
+  return scene->GetContext()->CreateTetMeshShape(
+      Flatten(MakeConstSpan(kInteriorNodeFirstTetCoordinates)),
+      Flatten(MakeConstSpan(kConnectivity)),
+      test::ExpectOK{});
+}
+
 // Verifies Actor::QueryNodesInVolumeLocal across all three volume shapes and both boundaryOnly
 // branches. The tetrahedral mesh has an interior node first, so its full and surface node
 // orderings differ.
 TEST_F(ActorQueryTest, QueryNodesInVolumeLocal) {
-  constexpr std::array kCoordinates = {
-      Real3{0.25_r, 0.25_r, 0.25_r},
-      Real3{0_r, 0_r, 0_r},
-      Real3{1_r, 0_r, 0_r},
-      Real3{0_r, 1_r, 0_r},
-      Real3{0_r, 0_r, 1_r}};
-  constexpr std::array kConnectivity = {
-      Int4{0, 2, 3, 4}, Int4{0, 1, 4, 3}, Int4{0, 1, 2, 4}, Int4{0, 1, 3, 2}};
-  ShapeHandle shape = _scene->GetContext()->CreateTetMeshShape(
-      Flatten(MakeConstSpan(kCoordinates)),
-      Flatten(MakeConstSpan(kConnectivity)),
-      test::ExpectOK{});
+  ShapeHandle const shape = CreateInteriorNodeFirstTetShape(_scene);
 
   SoftActorParams softParams;
   softParams.shape = shape;
@@ -2408,9 +2414,9 @@ TEST_F(ActorQueryTest, QueryNodesInVolumeLocal) {
     MOCHI_DEFER(softActor->CancelQuery(query));
     auto const nodePositions =
         Unflatten<Real3 const>(softActor->GetNodePositionsLocal(test::ExpectOK{}));
-    ASSERT_EQ(kCoordinates.size(), nodePositions.size());
+    ASSERT_EQ(kInteriorNodeFirstTetCoordinates.size(), nodePositions.size());
     for (int i = 0; i < isize(nodePositions); ++i) {
-      EXPECT_NEAR_EQ(kCoordinates[i], nodePositions[i]);
+      EXPECT_NEAR_EQ(kInteriorNodeFirstTetCoordinates[i], nodePositions[i]);
     }
     EXPECT_EQ(allNodes, queryIndices(softActor, enclosingAabb, false));
     EXPECT_TRUE(queryIndices(softActor, emptyAabb, false).empty());
@@ -2538,4 +2544,70 @@ TEST_F(ActorQueryTest, AssemblyQueriesAreRefCounted) {
   EXPECT_FALSE(requiresAssembly());
 
   actor->CancelQuery(nodePositions);
+}
+
+// Contact debug views enabled between steps draw node contact forces once the next step computes
+// the positions of their nodes, and skip colliders destroyed between steps.
+TEST_F(ActorQueryTest, ContactDebugViewsGatheredBetweenSteps) {
+  auto& debugDraw = _scene->GetDebugDraw();
+  debugDraw.Enable(true);
+  auto const enableFeature = [&](std::string_view feature, bool enable) {
+    debugDraw.EnableFeature(debugDraw.FindFeature(feature), enable);
+  };
+
+  // Node contact forces are drawn as lines from their nodes, whose positions getNodePositions
+  // reads from a query that the views acquire, and contacts as spheres, which builds with verbose
+  // asserts also check against the actor's surface.
+  auto const checkViews = [&](Actor* actor, auto getNodePositions) {
+    Actor* const ground = CreateStaticGroundPlane(_scene, 0_r);
+    for (QueryType const query : {QueryType::ContactPoints, QueryType::NodeContactForces}) {
+      actor->RegisterQuery(query, test::ExpectOK{});
+    }
+    _scene->Step(0.01);
+    ASSERT_FALSE(actor->GetNodeContactForcesWorld(test::ExpectOK{}).empty());
+
+    enableFeature("Actor Node Contact Forces", true);
+    enableFeature("Actor Active Contact Positions", true);
+    DebugDrawData data = debugDraw.GatherData();
+    EXPECT_TRUE(data.lineVertices.positions.empty());
+    EXPECT_EQ(isize(actor->GetContactPointsWorld(test::ExpectOK{})), isize(data.spheres.positions));
+
+    // Enabling the views doesn't compute the positions that the forces are drawn from.
+    EXPECT_TRUE((actor->*getNodePositions)(test::ExpectNotOK{}).empty());
+
+    _scene->Step(0.01);
+    data = debugDraw.GatherData();
+    auto const forces = actor->GetNodeContactForcesWorld(test::ExpectOK{});
+    auto const nodes = Unflatten<Real3 const>((actor->*getNodePositions)(test::ExpectOK{}));
+    ASSERT_FALSE(forces.empty());
+    ASSERT_EQ(2 * isize(forces), isize(data.lineVertices.positions));
+    for (int i = 0; i < isize(forces); ++i) {
+      EXPECT_NEAR_EQ(
+          actor->GetRootTransform().TransformPoint(nodes[forces[i].index]),
+          data.lineVertices.positions[2 * i]);
+    }
+    enableFeature("Actor Node Contact Forces", false);
+    enableFeature("Actor Active Contact Positions", false);
+
+    enableFeature("Potential Colliders", true);
+    EXPECT_EQ(2, isize(debugDraw.GatherData().lineVertices.positions)); // A line to the ground
+
+    // The actor lists the ground as a potential collider until the next step.
+    _scene->DestroyActor(ground);
+    EXPECT_TRUE(debugDraw.GatherData().lineVertices.positions.empty());
+    enableFeature("Potential Colliders", false);
+    _scene->DestroyActor(actor);
+  };
+
+  // The tet's contact forces include its node 4, out of range of its 4 surface node positions,
+  // which a query computes before the views are enabled.
+  SoftActorParams tetParams;
+  tetParams.shape = CreateInteriorNodeFirstTetShape(_scene);
+  tetParams.layer = kDefaultLayer;
+  Actor* const tet = _scene->CreateSoftActor(tetParams, test::ExpectOK{});
+  tet->RegisterQuery(QueryType::SurfaceNodePositions, test::ExpectOK{});
+  checkViews(tet, &Actor::GetNodePositionsLocal);
+  checkViews(
+      CreateSkinnedSoftCube(_scene, 0.1_r, Real3{}), &Actor::GetContactSkinMeshNodePositionsLocal);
+  checkViews(CreateRigidCube(_scene, 0.1_r, Real3{}), &Actor::GetSurfaceMeshNodePositionsLocal);
 }
