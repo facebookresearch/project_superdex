@@ -151,6 +151,11 @@ class AssetEditor : public IAssetReferencer {
   // Implement logic to save the asset (and other state) and return true on success (default calls
   // Asset::Save and Asset::SetDirty(false) if it succeeds)
   bool Save();
+  // Whether the editor holds edits the asset's own save does not write, which keep the asset dirty
+  // and block saving it (default returns false).
+  virtual bool HasPendingEdits();
+  // Returns false while edits are pending, logging that they block saving.
+  bool CanSave();
 
   // Returns the UndoStack associated with the AssetEditor. Implementations must implement
   // _undoStack if they want to opt-in for Undo/Redo actions managed by the main application.

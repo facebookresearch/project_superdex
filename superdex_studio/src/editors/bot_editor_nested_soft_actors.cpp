@@ -15,7 +15,9 @@
  */
 
 #include "app/app.h"
+#include "assets/asset_manager.h"
 #include "assets/bot_asset.h"
+#include "assets/mochi_model_asset.h"
 #include "editors/bot_editor.h"
 #include "editors/nested_soft_actors.h"
 #include "ui/imgui_widgets.h"
@@ -261,6 +263,17 @@ bool BotEditor::ApplyNestedSoftActorEdits(
 
 void BotEditor::ShowBotNestedSoftActorsSection() {
   using namespace superdex::robotics;
+  // The skinning bones are the links in the order the bot has them where the nested soft actor is
+  // added: at its mod, on a mod bot (see BotPrefab::_nestedSoftBoneLinks)
+  auto const editable = [&](std::string const& name, int* modIndex) {
+    auto const& softs = _botAsset->GetBotPrefab().nestedSoftActors;
+    auto const it =
+        std::ranges::find_if(softs, [&](auto const& soft) { return soft.name == name; });
+    return it == softs.end()
+        ? nullptr
+        : EditableNestedSoftActor(static_cast<int>(it - softs.begin()), modIndex);
+  };
+  _constrainedNodes.Keep(ConstrainedNodesUsers());
   auto& botPrefab = _botAsset->GetBotPrefab();
   bool const isReadOnly = _botAsset->IsReadOnly();
   int const previous = _selectedSoft;
@@ -308,15 +321,134 @@ void BotEditor::ShowBotNestedSoftActorsSection() {
       _softNameEdit,
       _studio,
       _studio->GetAssetManager());
-  ImGui::EndDisabled();
   if (auto const& rename = details.rename) {
+    _constrainedNodes.Rename(rename->from, rename->to);
     _selectedSoftName = rename->to;
     RenameNestedSoftActorOverrides(rename->from, rename->to);
   }
+  ShowConstrainedNodes();
+  bool const rebuilt = _constrainedNodes.ShowRebuildButton(
+      _botAsset->GetPath(),
+      [&](std::string const& name, ConstrainedNodeSet& set) {
+        int modIndex = kIndexNone;
+        editable(name, &modIndex);
+        mochi::DynamicArray<mochi::DynamicString> order;
+        if (modIndex != kIndexNone) {
+          order = LinkNamesUpToMod(_botAsset->GetModBotPrefab(), _studio->GetBotLoader(), modIndex);
+        } else {
+          for (auto const& link : _botAsset->GetBotPrefab().links) {
+            order.push_back(link.name);
+          }
+        }
+        auto const bone = std::ranges::find(order, mochi::DynamicString(set.link));
+        set.bone = bone == order.end() ? kIndexNone : static_cast<int>(bone - order.begin());
+      },
+      [&](std::string const& name, std::string const& link) {
+        if (auto* const soft = editable(name, nullptr)) {
+          soft->link = mochi::DynamicString(link);
+        }
+      },
+      [&](std::string const& name) {
+        auto const& skin = _botAsset->GetBotPrefab().skin;
+        auto const* const model = skin ? _studio->GetAssetManager().LoadMochiModelAsset(
+                                             mochi::Path(std::string(skin->shapeFile)))
+                                       : nullptr;
+        return SkinBlends(model ? &model->GetModelData() : nullptr, name);
+      });
+  if (rebuilt) {
+    // Saved, so that no undo pairs a nested soft actor's old link with its rebuilt model
+    ApplyNestedSoftActorChange(true);
+    if (Save()) {
+      GetUndoStack().Reset();
+    }
+  }
+  ImGui::EndDisabled();
   if (details.changed) {
     GetUndoStack().MarkEdited();
     ApplyNestedSoftActorChange(details.modelChanged);
   }
+}
+
+void BotEditor::ShowConstrainedNodes() {
+  auto const& botPrefab = _botAsset->GetBotPrefab();
+  // A mod's nested soft actor is constrained to the links the bot has up to its mod
+  int modIndex = superdex::robotics::kIndexNone;
+  auto const* const soft = EditableNestedSoftActor(_selectedSoft, &modIndex);
+  std::vector<std::string> linkNames;
+  if (modIndex != superdex::robotics::kIndexNone) {
+    for (auto const& name :
+         LinkNamesUpToMod(_botAsset->GetModBotPrefab(), _studio->GetBotLoader(), modIndex)) {
+      linkNames.emplace_back(name);
+    }
+  } else {
+    for (auto const& link : botPrefab.links) {
+      linkNames.emplace_back(link.name);
+    }
+  }
+  bool const changed = _constrainedNodes.Show(
+      std::string(soft->name),
+      *soft,
+      linkNames,
+      [&](std::string const& name) {
+        int const link = FindLinkIndexByName(botPrefab, name);
+        return link != superdex::robotics::kIndexNone &&
+            HasMeasurableCollider(botPrefab.links[link]);
+      },
+      [&](mochi::Error& error, auto const& fn) { WithScratchBot(error, fn); },
+      1.0f);
+  if (changed) {
+    _botAsset->SetDirty(true);
+  }
+}
+
+void BotEditor::WithScratchBot(
+    mochi::Error& error,
+    std::function<void(mochi::Scene const&, mochi::Actor const&)> const& fn) {
+  superdex::robotics::BotPrefab prefab = _botAsset->GetBotPrefab();
+  prefab.skin.reset();
+  prefab.nestedSoftActors.clear();
+  prefab._nestedSoftBoneLinks.clear();
+  // Bots place their nested soft actors at the zero pose
+  std::ranges::fill(prefab.defaultPose, 0_r);
+  mochi::Context* const context = _studio->GetMochiContext();
+  mochi::Scene* const scene = context->CreateScene("NestedSoftActorScratch");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  superdex::robotics::Bot* const bot =
+      superdex::robotics::CreateBot(scene, prefab, _studio->GetRoboticsContext(), error);
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_DEFER(superdex::robotics::DestroyBot(scene, bot));
+  fn(*scene, *bot->GetArticulatedActor());
+}
+
+void BotEditor::DrawConstrainedNodes() {
+  // As the Constrained Nodes section shows it: a mod's own, while its bot last built may differ
+  auto const* const editable = EditableNestedSoftActor(_selectedSoft);
+  auto const* const soft = editable ? editable : SelectedNestedSoftActor();
+  int const staged = _stage.FindNestedSoftActor(-1, _selectedSoft);
+  if (soft != nullptr && staged >= 0 && !_mochiScene.IsSimulating()) {
+    _constrainedNodes.Draw(
+        std::string(soft->name),
+        *soft,
+        _stage.GetActors()[staged],
+        *_viewport->GetRenderScene(),
+        _studio->GetEditorToRendererSpaceConverter());
+  }
+}
+
+std::map<std::string, std::string> BotEditor::ConstrainedNodesUsers() {
+  // The model a mod's nested soft actor names, even while the bot last built from it names another
+  std::map<std::string, std::string> users;
+  auto const& softs = _botAsset->GetBotPrefab().nestedSoftActors;
+  for (int i = 0; i < mochi::isize(softs); ++i) {
+    auto const* const editable = EditableNestedSoftActor(i);
+    users[std::string(softs[i].name)] = std::string((editable ? *editable : softs[i]).shapeFile);
+  }
+  return users;
+}
+
+bool BotEditor::HasPendingEdits() {
+  _constrainedNodes.Keep(ConstrainedNodesUsers());
+  return _constrainedNodes.HasPending();
 }
 
 } // namespace superdex::studio

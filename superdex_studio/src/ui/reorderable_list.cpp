@@ -108,14 +108,22 @@ void DrawReorderableBubbleList(DragReorderState& state, ReorderableBubbleList co
     window->ContentRegionRect.Max.x -= kBubblePadX;
     ImGui::BeginGroup();
     // As tall as the row's header bar (see CollapsingHeaderWithToggles).
-    PushHeaderRowFramePadding();
-    ImGui::Button("=", ImVec2(list.gripWidth, 0.0f)); // drag grip
-    ImGui::PopStyleVar();
-    if (ImGui::IsItemHovered()) {
-      ImGui::SetTooltip("Drag to reorder.");
-    }
-    if (!dragging && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-      startDragIndex = static_cast<int>(i);
+    if (list.draggable) {
+      PushHeaderRowFramePadding();
+      ImGui::Button("=", ImVec2(list.gripWidth, 0.0f)); // drag grip
+      ImGui::PopStyleVar();
+      if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Drag to reorder.");
+      }
+      if (!dragging && ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+        startDragIndex = static_cast<int>(i);
+      }
+    } else {
+      // An empty item as tall as the grip, so the body's row aligns as it does after one
+      PushHeaderRowFramePadding();
+      ImGui::AlignTextToFramePadding();
+      ImGui::PopStyleVar();
+      ImGui::Dummy(ImVec2(0.0f, 0.0f));
     }
     list.drawContent(i);
     ImGui::EndGroup();

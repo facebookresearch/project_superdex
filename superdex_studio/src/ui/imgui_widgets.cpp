@@ -3882,7 +3882,6 @@ ImGui::NestedSoftActorDetailsEdits ImGui::NestedSoftActorDetails(
       NestedSoftActorEditor(
           soft, rootFromLink, studio, assetManager, edits.restage, edits.modelChanged) ||
       edits.restage;
-  ImGui::LabelText("Link", "%s", soft.link.empty() ? "(skinned by its shape)" : soft.link.c_str());
   return edits;
 }
 

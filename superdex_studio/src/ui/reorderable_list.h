@@ -53,8 +53,8 @@ struct ReorderableBubbleList {
   std::function<ImU32(std::size_t index, bool isPlaceholder)> bubbleColor;
   // Short label drawn on the cursor-attached drag ghost.
   std::function<std::string(std::size_t)> ghostLabel;
-  // Draws row i's body. The drag grip is drawn first; the body should start with ImGui::SameLine()
-  // to continue on the grip's row.
+  // Draws row i's body. The drag grip, if any, is drawn first; the body should start with
+  // ImGui::SameLine() to continue on the grip's row.
   std::function<void(std::size_t)> drawContent;
   // Optional: constrain the raw destination gap for a drag (e.g. to pin a row). Null = no clamp.
   std::function<int(int slot, int draggingIndex)> clampSlot;
@@ -62,6 +62,8 @@ struct ReorderableBubbleList {
   std::function<void(std::size_t from, std::size_t to)> move;
   // Width of the drag grip button. 0: fits its "=" label.
   float gripWidth = 0.0f;
+  // Whether the rows have drag grips; without them, `move` and `ghostLabel` are unused.
+  bool draggable = true;
 };
 
 // Draws `list` as a vertical stack of rounded "bubbles" spanning the available width, each with a

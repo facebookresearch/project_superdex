@@ -248,6 +248,7 @@ void PrefabEditor::OnRender(Renderer const* renderer) {
         _studio->GetEditorToRendererSpaceConverter());
   }
   DrawConstraints();
+  DrawConstrainedNodes();
   if (_showRodFrameAxes) {
     if (auto* debugDraw = _viewport->GetRenderScene()->GetDebugDraw()) {
       _stage.DrawRodFrameAxes(*debugDraw);
@@ -1143,8 +1144,7 @@ std::vector<int> PrefabEditor::RemoveArticulatedLinkAndDescendants(
   return indexMap;
 }
 
-// Find an articulated link by name; returns its index or kIndexNone if absent.
-static int FindArticulatedLinkIndexByName(
+int FindArticulatedLinkIndexByName(
     mochi::prefab::ArticulatedActorPrefab const& actor,
     mochi::DynamicString const& name) {
   for (int i = 0; i < static_cast<int>(actor.links.size()); ++i) {
@@ -2919,8 +2919,18 @@ void PrefabEditor::ShowArticulatedActorDetails(int actorIndex) {
   ImGui::LabelText("Type", "%s", "Articulated");
   bool const nameCollides =
       TopLevelNameCollides(FallbackName(kArticulatedPrefix, actor.name, actorIndex));
+  std::string const name(actor.name);
   bool const renamed = ImGui::NameInputWithCollisionCheck("Name", actor.name, nameCollides);
   changed |= RenameActorInConstraints(std::string_view(actor.name), nameCollides);
+  // Its nested soft actors' edits follow it, unless the old or new name is another actor's
+  if (renamed && !nameCollides &&
+      !TopLevelNameCollides(FallbackName(kArticulatedPrefix, actor.name, actorIndex))) {
+    for (auto const& soft :
+         NestedSoftActorsAt(std::as_const(_prefabAsset->GetPrefab().actors), actorIndex)) {
+      std::string const suffix = "/" + std::string(soft.name);
+      _constrainedNodes.Rename(name + suffix, std::string(actor.name) + suffix);
+    }
+  }
   if (renamed) {
     changed = true;
     // The staged actor is keyed by name (used for simulation sync), so a rename must restage.

@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <limits>
 #include <map>
+#include <string>
 #include <system_error>
 #include <tuple>
 #include <utility>
@@ -298,6 +299,160 @@ void WriteConstrainedNodes(
   if (ec) {
     std::filesystem::remove(temp, ec);
   }
+}
+
+std::vector<std::string> WriteConstrainedNodes(
+    std::map<std::string, std::vector<ConstrainedNodeSet>> const& models,
+    mochi::Error& error) {
+  std::vector<std::pair<std::string, std::string>> temps; // each model path and its written file
+  for (auto const& [modelPath, sets] : models) {
+    std::string temp = WriteConstrainedNodesBeside(modelPath, sets, error);
+    if (!error.IsOK()) {
+      break;
+    }
+    temps.emplace_back(modelPath, std::move(temp));
+  }
+  std::vector<std::string> replaced;
+  std::error_code ec;
+  for (auto const& [modelPath, temp] : temps) {
+    if (error.IsOK()) {
+      std::filesystem::rename(temp, modelPath, ec);
+      MOCHI_ERROR_IF(ec, error, "Could not replace the model.");
+    }
+    if (error.IsOK()) {
+      replaced.push_back(modelPath);
+    } else {
+      std::filesystem::remove(temp, ec);
+    }
+  }
+  return replaced;
+}
+
+void CheckConstrainedNodes(
+    std::string const& modelPath,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Error& error) {
+  std::ignore = ModelWithConstrainedNodes(modelPath, sets, error);
+}
+
+std::vector<ConstrainedNodeSet> CurrentConstrainedNodeSets(
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    mochi::ModelData const* model,
+    std::vector<std::string> const& linkNames) {
+  ConstrainedNodeSet constrained{.link = std::string(soft.link)};
+  if (model != nullptr && model->constrainedNodes.has_value()) {
+    constrained.nodes.assign(model->constrainedNodes->begin(), model->constrainedNodes->end());
+  }
+  auto const* skinning = model != nullptr && model->mesh ? &model->mesh->skinning : nullptr;
+  if (!soft.link.empty() || skinning == nullptr || !skinning->has_value()) {
+    return {std::move(constrained)};
+  }
+  // Each node belongs to the bone that fully weighs it, in bone order
+  int const k = (*skinning)->weightsPerNode;
+  std::map<int, ConstrainedNodeSet> byBone;
+  for (int const node : constrained.nodes) {
+    for (int slot = 0; slot < k; ++slot) {
+      if ((*skinning)->weights[node * k + slot] == 1.0f) {
+        int const bone = (*skinning)->indices[node * k + slot];
+        ConstrainedNodeSet& set = byBone[bone];
+        set.link = bone < mochi::isize(linkNames) ? linkNames[bone] : std::string();
+        set.bone = bone;
+        set.nodes.push_back(node);
+      }
+    }
+  }
+  std::vector<ConstrainedNodeSet> sets;
+  for (auto& [bone, set] : byBone) {
+    sets.push_back(std::move(set));
+  }
+  return sets.empty() ? std::vector{std::move(constrained)} : sets;
+}
+
+std::vector<mochi::Real3> PlaceModelNodes(
+    mochi::ModelData const& model,
+    mochi::Real3 const& bakeScale,
+    mochi::TransformRT const& shapeTransform,
+    mochi::TransformRT const& worldFromShape) {
+  std::vector<mochi::Real3> nodes;
+  if (!model.mesh.has_value()) {
+    return nodes;
+  }
+  auto const& coordinates = model.mesh->coordinates;
+  mochi::TransformRT const worldFromModel = worldFromShape * shapeTransform;
+  nodes.reserve(coordinates.size() / 3);
+  for (size_t i = 0; i + 2 < coordinates.size(); i += 3) {
+    nodes.push_back(worldFromModel.TransformPoint(
+        mochi::Real3{coordinates[i], coordinates[i + 1], coordinates[i + 2]} * bakeScale));
+  }
+  return nodes;
+}
+
+static mochi::Actor const* FindLinkActor(
+    mochi::Scene const& scene,
+    mochi::Actor const& articulated,
+    std::string_view linkName,
+    mochi::Error& error) {
+  // Mochi names nested link actors "<actor>/<link>"
+  std::string const name = std::string(articulated.GetName()) + "/" + std::string(linkName);
+  for (mochi::ActorHandle const handle : articulated.GetNestedLinkActors(error)) {
+    mochi::Actor const* const link = scene.GetActor(handle);
+    if (link != nullptr && link->GetName() == name) {
+      return link;
+    }
+  }
+  MOCHI_ERROR_SET(error, "The link actor was not found.");
+  return nullptr;
+}
+
+std::vector<int> SelectSoftNodesNearLink(
+    mochi::Actor const& articulated,
+    mochi::Actor const& link,
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    mochi::ModelData const& model,
+    mochi::real scale,
+    mochi::real maxDistance,
+    mochi::Error& error) {
+  std::vector<mochi::Real3> const nodes = PlaceModelNodes(
+      model,
+      soft.scale * scale,
+      mochi::TransformRT{soft.shapeRotation, soft.shapeTranslation * scale},
+      articulated.GetRootTransform());
+  std::vector<mochi::real> distances(nodes.size());
+  link.GetPointsDistanceToSurface(mochi::MakeConstSpan(nodes), mochi::MakeSpan(distances), error);
+  MOCHI_ERROR_RETURN(error, {});
+  std::vector<int> selected;
+  for (int i = 0; i < mochi::isize(distances); ++i) {
+    if (distances[i] <= maxDistance) {
+      selected.push_back(i);
+    }
+  }
+  return selected;
+}
+
+std::vector<int> SelectSoftNodesNearLink(
+    mochi::Scene const& scene,
+    mochi::Actor const& articulated,
+    std::string_view linkName,
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    mochi::ModelData const& model,
+    mochi::real scale,
+    mochi::real maxDistance,
+    mochi::Error& error) {
+  mochi::Actor const* const link = FindLinkActor(scene, articulated, linkName, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return SelectSoftNodesNearLink(articulated, *link, soft, model, scale, maxDistance, error);
+}
+
+bool HasMeasurableCollider(mochi::prefab::ArticulatedLinkPrefab const& link) {
+  return !link.shapeFile.empty() && link.colliderType != mochi::ColliderType::None &&
+      link.colliderType != mochi::ColliderType::PointCloud;
+}
+
+bool SkinBlends(mochi::ModelData const* skin, std::string_view soft) {
+  return skin != nullptr && skin->blending.has_value() &&
+      std::ranges::any_of(*skin->blending, [&](mochi::BlendingData const& blending) {
+           return std::string_view(blending.sourceShape) == soft;
+         });
 }
 
 } // namespace superdex::studio

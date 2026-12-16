@@ -18,6 +18,7 @@
 
 #include "assets/prefab_constraints.h"
 #include "editors/asset_editor.h"
+#include "editors/constrained_nodes_edits.h"
 #include "editors/prefab_hierarchy.h"
 #include "rendering/scene_stage.h"
 #include "rendering/stats.h"
@@ -29,6 +30,8 @@
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <array>
+#include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -37,6 +40,11 @@
 #include <vector>
 
 namespace superdex::studio {
+
+// Find an articulated link by name; returns its index or kIndexNone if absent.
+int FindArticulatedLinkIndexByName(
+    mochi::prefab::ArticulatedActorPrefab const& actor,
+    mochi::DynamicString const& name);
 
 class MochiPrefabAsset;
 
@@ -264,6 +272,18 @@ class PrefabEditor : public AssetEditor {
   // adds.
   void ShowAddNestedSoftActorPopup(HierarchyEdits& edits);
   void ShowNestedSoftActorDetails(Selection const& soft);
+  // The Constrained Nodes section of nested soft actor `soft` (see ConstrainedNodesEdits).
+  void ShowConstrainedNodes(Selection const& soft);
+  // Calls `fn` with the articulation of nested soft actor `soft` alone, without its skin and nested
+  // soft actors, instantiated in a scratch scene at the zero pose.
+  void WithScratchArticulation(
+      Selection const& soft,
+      mochi::Error& error,
+      std::function<void(mochi::Scene const&, mochi::Actor const&)> const& fn);
+  void DrawConstrainedNodes();
+  bool HasPendingEdits() override;
+  // Each nested soft actor's constrained node key and model path.
+  std::map<std::string, std::string> ConstrainedNodesUsers() const;
   // Applies a nested soft actor edit of `edits`. Returns whether an edit was applied.
   bool ApplyNestedSoftActorEdits(HierarchyEdits const& edits);
   void ShowNestedPrefabDetails(int prefabIndex);
@@ -419,6 +439,8 @@ class PrefabEditor : public AssetEditor {
   std::string _renameStartName;
   // A nested soft actor's name when its name input was activated.
   ImGui::DeferredNameEdit _softNameEdit;
+  // Keyed by "<actor>/<nested soft actor>"
+  ConstrainedNodesEdits _constrainedNodes{_studio};
   // The selected articulated link's name edit, applied when it is committed.
   ImGui::DeferredNameEdit _linkNameEdit;
   int _linkNameEditActor = 0; // the articulated actor whose link _linkNameEdit renames

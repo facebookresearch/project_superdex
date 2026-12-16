@@ -538,6 +538,13 @@ void SuperDexStudio::OnUpdate() {
   if (auto* editor = GetActiveAssetEditor()) {
     editor->OnBeginFrame();
   }
+  // Pending edits keep their asset dirty, even after a save that bypasses the editor or an undo
+  // back to the saved state
+  for (auto const& editor : _assetEditors) {
+    if (editor->HasPendingEdits()) {
+      editor->GetAsset()->SetDirty(!editor->IsReadOnly());
+    }
+  }
   ImGuizmo::BeginFrame();
   // pump async resource loading
   GetResourceManager().PumpAsyncLoad();
@@ -967,7 +974,7 @@ void SuperDexStudio::SaveActiveAssetEditor() {
 
 void SuperDexStudio::SaveActiveAssetEditorAs() {
   auto* editor = GetActiveAssetEditor();
-  if (editor == nullptr || !editor->GetAsset()->SupportsSaveAs()) {
+  if (editor == nullptr || !editor->GetAsset()->SupportsSaveAs() || !editor->CanSave()) {
     return;
   }
   Asset* const asset = editor->GetAsset();

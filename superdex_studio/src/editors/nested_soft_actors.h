@@ -16,11 +16,14 @@
 
 #pragma once
 
+#include <mochi_core/geometry/model_data.h>
 #include <mochi_core/utils/error.h>
 #include <mochi_core/utils/span.h>
+#include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <functional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -163,5 +166,65 @@ void WriteConstrainedNodes(
     std::string const& modelPath,
     mochi::Span<ConstrainedNodeSet const> sets,
     mochi::Error& error);
+
+// Writes the sets of each model path of @p models like WriteConstrainedNodes, but none unless all
+// can be: each model is written beside it first, and replaced once all are. Returns the model paths
+// it replaced: all of them, unless replacing one fails.
+std::vector<std::string> WriteConstrainedNodes(
+    std::map<std::string, std::vector<ConstrainedNodeSet>> const& models,
+    mochi::Error& error);
+
+// Sets @p error if WriteConstrainedNodes would fail to write @p sets into the model at
+// @p modelPath, without writing it.
+void CheckConstrainedNodes(
+    std::string const& modelPath,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Error& error);
+
+// The constrained node sets of @p soft: the constrained nodes of its shape @p model (null while it
+// is not loaded) constrained to its link or, without one, a set per skinning bone (named by
+// @p linkNames) that fully weighs some of them.
+std::vector<ConstrainedNodeSet> CurrentConstrainedNodeSets(
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    mochi::ModelData const* model,
+    std::vector<std::string> const& linkNames);
+
+// The nodes of @p model's mesh baked like a soft actor's shape (@p bakeScale, then
+// @p shapeTransform) and placed by @p worldFromShape.
+[[nodiscard]] std::vector<mochi::Real3> PlaceModelNodes(
+    mochi::ModelData const& model,
+    mochi::Real3 const& bakeScale,
+    mochi::TransformRT const& shapeTransform,
+    mochi::TransformRT const& worldFromShape);
+
+// The nodes of @p soft (of Mochi model @p model, in an articulation scaled by @p scale), placed in
+// the frame of @p articulated, whose signed distance to the surface of link actor @p link is at
+// most @p maxDistance [m]. @p link must have a collider other than a point cloud.
+[[nodiscard]] std::vector<int> SelectSoftNodesNearLink(
+    mochi::Actor const& articulated,
+    mochi::Actor const& link,
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    mochi::ModelData const& model,
+    mochi::real scale,
+    mochi::real maxDistance,
+    mochi::Error& error);
+
+// SelectSoftNodesNearLink for @p articulated (in @p scene) and its nested link actor @p linkName.
+[[nodiscard]] std::vector<int> SelectSoftNodesNearLink(
+    mochi::Scene const& scene,
+    mochi::Actor const& articulated,
+    std::string_view linkName,
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    mochi::ModelData const& model,
+    mochi::real scale,
+    mochi::real maxDistance,
+    mochi::Error& error);
+
+// Whether the blending data of skin model @p skin (null while it is not loaded) names nested soft
+// actor @p soft.
+bool SkinBlends(mochi::ModelData const* skin, std::string_view soft);
+
+// Whether Mochi can measure distances to @p link's collider (any but a point cloud).
+bool HasMeasurableCollider(mochi::prefab::ArticulatedLinkPrefab const& link);
 
 } // namespace superdex::studio

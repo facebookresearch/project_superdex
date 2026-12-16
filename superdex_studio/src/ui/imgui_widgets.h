@@ -682,8 +682,8 @@ struct NestedSoftActorDetailsEdits {
 };
 
 // Renders nested soft actor @p soft: its name, which an edit renames once committed to a name
-// without a path separator that @p nameIsFree accepts, its NestedSoftActorEditor fields and its
-// link. Shared by the Prefab and Bot Editors.
+// without a path separator that @p nameIsFree accepts, and its NestedSoftActorEditor fields.
+// Shared by the Prefab and Bot Editors.
 NestedSoftActorDetailsEdits NestedSoftActorDetails(
     mochi::prefab::NestedSoftActorPrefab& soft,
     mochi::TransformRT const& rootFromLink,

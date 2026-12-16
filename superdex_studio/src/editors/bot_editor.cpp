@@ -434,6 +434,7 @@ void BotEditor::OnRender(Renderer const* renderer) {
   }
   // Draw visualization overlay/gizmos
   DrawBotVisualizations(_viewport->GetRenderScene());
+  DrawConstrainedNodes();
   // Render the scene.
   _viewport->RenderScene(renderer);
 }
@@ -1417,6 +1418,13 @@ void BotEditor::OnSceneSelectionChanged(std::vector<mochi_renderer::SceneObject*
   int const stageIndex = _stage.GetSceneObjectIndex(objects.back());
   int const numLinks = static_cast<int>(_botAsset->GetBotPrefab().links.size());
   _selectedBotLinkIndex = (stageIndex >= 0 && stageIndex < numLinks) ? stageIndex : -1;
+  _selectedSoft = -1;
+  if (stageIndex >= numLinks) {
+    if (auto const& staged = _stage.GetActors()[stageIndex];
+        staged.source == StagedActorSource::NestedSoftActor) {
+      SelectNestedSoftActor(staged.sourceSoftIndex);
+    }
+  }
   if (_selectedBotLinkIndex >= 0) {
     _forceLinkFocus = true;
   }
@@ -2571,9 +2579,7 @@ static std::string ModificationLabel(superdex::robotics::BotMod const& mod) {
       mod);
 }
 
-// Returns the valid link names present in the mod bot after applying modifications [0, modIndex).
-// Used to populate parent/target link dropdowns for the modification at position modIndex.
-static mochi::DynamicArray<mochi::DynamicString> LinkNamesUpToMod(
+mochi::DynamicArray<mochi::DynamicString> LinkNamesUpToMod(
     superdex::robotics::ModBotPrefab const& modBotPrefab,
     superdex::robotics::IBotLoader const& loader,
     int modIndex) {

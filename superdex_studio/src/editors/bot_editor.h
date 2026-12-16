@@ -19,6 +19,7 @@
 #include "editors/asset_editor.h"
 #include "editors/bot_editor_contact.h"
 #include "editors/bot_editor_control.h"
+#include "editors/constrained_nodes_edits.h"
 #include "io/glb_export.h"
 #include "rendering/bot_visualization.h"
 #include "rendering/scene_stage.h"
@@ -38,6 +39,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +47,13 @@
 #include <vector>
 
 namespace superdex::studio {
+
+// Returns the valid link names present in the mod bot after applying modifications [0, modIndex).
+// Used to populate parent/target link dropdowns for the modification at position modIndex.
+mochi::DynamicArray<mochi::DynamicString> LinkNamesUpToMod(
+    superdex::robotics::ModBotPrefab const& modBotPrefab,
+    superdex::robotics::IBotLoader const& loader,
+    int modIndex);
 
 class BotAsset;
 class SuperDexStudio;
@@ -159,6 +168,17 @@ class BotEditor : public AssetEditor {
       int& softToDuplicate,
       int& softToDelete);
   void ShowBotNestedSoftActorsSection();
+  // The Constrained Nodes section of the selected nested soft actor (see ConstrainedNodesEdits).
+  void ShowConstrainedNodes();
+  // Calls `fn` with the bot without skin and nested soft actors built in a scratch scene at the
+  // zero pose.
+  void WithScratchBot(
+      mochi::Error& error,
+      std::function<void(mochi::Scene const&, mochi::Actor const&)> const& fn);
+  void DrawConstrainedNodes();
+  bool HasPendingEdits() override;
+  // Each nested soft actor's constrained node key and model path.
+  std::map<std::string, std::string> ConstrainedNodesUsers();
   // Adds the nested soft actor the Add Nested Soft Actor popup picks (opened for
   // `linkToAddSoftTo`), or duplicates or deletes a nested soft actor. Returns whether it added,
   // duplicated or deleted a nested soft actor.
@@ -274,6 +294,8 @@ class BotEditor : public AssetEditor {
   // across rebuilds.
   int _selectedSoft = -1;
   std::string _selectedSoftName;
+  // Keyed by nested soft actor name
+  ConstrainedNodesEdits _constrainedNodes{_studio};
   // The link the Add Nested Soft Actor popup adds to, and the Mochi model it picked.
   std::string _addSoftLink;
   mochi::DynamicString _addSoftShape;

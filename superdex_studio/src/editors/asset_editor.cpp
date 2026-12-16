@@ -95,8 +95,20 @@ bool AssetEditor::IsDirty() const {
   return _asset->IsDirty();
 }
 
+bool AssetEditor::HasPendingEdits() {
+  return false;
+}
+
+bool AssetEditor::CanSave() {
+  if (HasPendingEdits()) {
+    MOCHI_LOG_WARNING("Use Rebuild Models or Discard Edits on the pending edits before saving.");
+    return false;
+  }
+  return true;
+}
+
 bool AssetEditor::Save() {
-  if (_asset->Save()) {
+  if (CanSave() && _asset->Save()) {
     _asset->SetDirty(false);
     if (_undoStack.IsInitialized()) {
       _undoStack.SetCurrentAsSaved();

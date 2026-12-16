@@ -15,6 +15,8 @@
  */
 
 #include "app/app.h"
+#include "assets/asset_manager.h"
+#include "assets/mochi_model_asset.h"
 #include "assets/mochi_prefab_asset.h"
 #include "editors/nested_soft_actors.h"
 #include "editors/prefab_editor.h"
@@ -29,6 +31,13 @@
 #include <vector>
 
 namespace superdex::studio {
+
+// The key of nested soft actor @p soft of @p actor in PrefabEditor::_constrainedNodes.
+static std::string ConstrainedNodesKey(
+    mochi::prefab::ArticulatedActorPrefab const& actor,
+    mochi::prefab::NestedSoftActorPrefab const& soft) {
+  return std::string(actor.name) + "/" + std::string(soft.name);
+}
 
 mochi::prefab::NestedSoftActorPrefab* PrefabEditor::NestedSoftActorAt(Selection const& selection) {
   auto const softs = NestedSoftActorsAt(_prefabAsset->GetPrefab().actors, selection.actorIndex);
@@ -76,6 +85,7 @@ void PrefabEditor::ShowNestedSoftActorRow(
 
 void PrefabEditor::ShowNestedSoftActorsWindow(bool* open) {
   ImGui::Begin("Nested Soft Actors", open);
+  _constrainedNodes.Keep(ConstrainedNodesUsers());
   auto const& actors = _prefabAsset->GetPrefab().actors;
   Selection const* const primary = PrimarySelection();
   bool const isArticulated = primary &&
@@ -128,8 +138,49 @@ void PrefabEditor::ShowNestedSoftActorsWindow(bool* open) {
       ? NestedSoftActorAt(*current)
       : nullptr;
   if (shownSoft != nullptr) {
-    ImGui::BeginDisabled(simulating);
+    ImGui::BeginDisabled(simulating || _prefabAsset->IsReadOnly());
     ShowNestedSoftActorDetails(*current);
+    // Each set's link indexes the skinning bones; the actors are found by their constrained node
+    // keys
+    auto const forSoft = [&](std::string const& key, auto const& fn) {
+      for (auto& skinned : _prefabAsset->GetPrefab().actors.softSkinned) {
+        for (auto& soft : skinned.softParams) {
+          if (ConstrainedNodesKey(skinned.skeletonParams, soft) == key) {
+            fn(skinned.skeletonParams, soft);
+          }
+        }
+      }
+    };
+    bool const rebuilt = _constrainedNodes.ShowRebuildButton(
+        _prefabAsset->GetPath(),
+        [&](std::string const& key, ConstrainedNodeSet& set) {
+          forSoft(key, [&](auto const& actor, auto const&) {
+            set.bone = FindArticulatedLinkIndexByName(actor, mochi::DynamicString(set.link));
+          });
+        },
+        [&](std::string const& key, std::string const& link) {
+          forSoft(key, [&](auto const&, auto& soft) { soft.link = mochi::DynamicString(link); });
+        },
+        [&](std::string const& key) {
+          bool blended = false;
+          forSoft(key, [&](auto const& actor, auto const& soft) {
+            auto const* const skin = actor.skin
+                ? _studio->GetAssetManager().LoadMochiModelAsset(
+                      mochi::Path(std::string(actor.skin->shapeFile)))
+                : nullptr;
+            blended =
+                SkinBlends(skin ? &skin->GetModelData() : nullptr, std::string_view(soft.name));
+          });
+          return blended;
+        });
+    if (rebuilt) {
+      // Saved, so that no undo pairs a nested soft actor's old link with its rebuilt model
+      RestagePrefab();
+      _prefabAsset->SetDirty(true);
+      if (Save()) {
+        GetUndoStack().Reset();
+      }
+    }
     ImGui::EndDisabled();
   }
   ImGui::End();
@@ -170,6 +221,8 @@ void PrefabEditor::ShowNestedSoftActorDetails(Selection const& selection) {
       _studio,
       _studio->GetAssetManager());
   if (auto const& rename = details.rename) {
+    _constrainedNodes.Rename(
+        std::string(actor.name) + "/" + rename->from, std::string(actor.name) + "/" + rename->to);
     std::string const prefix = std::string(actor.name) + "/";
     RenameConstraintActor(
         _prefabAsset->GetPrefab().constraints, prefix + rename->from, prefix + rename->to);
@@ -180,6 +233,7 @@ void PrefabEditor::ShowNestedSoftActorDetails(Selection const& selection) {
   if (details.modelChanged) {
     _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
   }
+  ShowConstrainedNodes(selection);
   if (changed) {
     if (restage) {
       RestagePrefab();
@@ -249,6 +303,80 @@ bool PrefabEditor::ApplyNestedSoftActorEdits(HierarchyEdits const& edits) {
   _prefabAsset->SetDirty(true);
   GetUndoStack().PushNow();
   return true;
+}
+
+void PrefabEditor::ShowConstrainedNodes(Selection const& selection) {
+  auto const* const soft = NestedSoftActorAt(selection);
+  auto const& actor = *ArticulatedActorAt(_prefabAsset->GetPrefab().actors, selection.actorIndex);
+  std::vector<std::string> linkNames;
+  for (auto const& link : actor.links) {
+    linkNames.emplace_back(link.name);
+  }
+  bool const changed = _constrainedNodes.Show(
+      ConstrainedNodesKey(actor, *soft),
+      *soft,
+      linkNames,
+      [&](std::string const& name) {
+        int const link = FindArticulatedLinkIndexByName(actor, mochi::DynamicString(name));
+        return link != superdex::robotics::kIndexNone && HasMeasurableCollider(actor.links[link]);
+      },
+      [&](mochi::Error& error, auto const& fn) { WithScratchArticulation(selection, error, fn); },
+      actor.scale);
+  if (changed) {
+    _prefabAsset->SetDirty(true);
+  }
+}
+
+void PrefabEditor::WithScratchArticulation(
+    Selection const& soft,
+    mochi::Error& error,
+    std::function<void(mochi::Scene const&, mochi::Actor const&)> const& fn) {
+  mochi::prefab::ScenePrefab scratch;
+  scratch.actors.articulated.push_back(
+      *ArticulatedActorAt(_prefabAsset->GetPrefab().actors, soft.actorIndex));
+  // Mochi places nested soft actors at the zero pose
+  scratch.actors.articulated[0].jointPose.reset();
+  scratch.actors.articulated[0].skin.reset();
+  mochi::Context* const context = _studio->GetMochiContext();
+  mochi::Scene* const scene = context->CreateScene("NestedSoftActorScratch");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  mochi::prefab::EnsureFullyLoaded(scratch, _prefabAsset->GetAssetsRoot(), context, error);
+  auto const result = mochi::prefab::AddToScene(scratch, scene, {}, error);
+  MOCHI_ERROR_RETURN(error);
+  fn(*scene, *result.actors[0]);
+}
+
+void PrefabEditor::DrawConstrainedNodes() {
+  Selection const* const primary = PrimarySelection();
+  if (primary == nullptr || primary->kind != Selection::Kind::NestedSoftActor ||
+      _mochiScene.IsSimulating()) {
+    return;
+  }
+  int const staged = _stage.FindNestedSoftActor(primary->actorIndex, primary->softIndex);
+  if (auto const* const soft = NestedSoftActorAt(*primary); soft && staged >= 0) {
+    auto const& actor = *ArticulatedActorAt(_prefabAsset->GetPrefab().actors, primary->actorIndex);
+    _constrainedNodes.Draw(
+        ConstrainedNodesKey(actor, *soft),
+        *soft,
+        _stage.GetActors()[staged],
+        *_viewport->GetRenderScene(),
+        _studio->GetEditorToRendererSpaceConverter());
+  }
+}
+
+std::map<std::string, std::string> PrefabEditor::ConstrainedNodesUsers() const {
+  std::map<std::string, std::string> users;
+  for (auto const& skinned : _prefabAsset->GetPrefab().actors.softSkinned) {
+    for (auto const& soft : skinned.softParams) {
+      users[ConstrainedNodesKey(skinned.skeletonParams, soft)] = std::string(soft.shapeFile);
+    }
+  }
+  return users;
+}
+
+bool PrefabEditor::HasPendingEdits() {
+  _constrainedNodes.Keep(ConstrainedNodesUsers());
+  return _constrainedNodes.HasPending();
 }
 
 } // namespace superdex::studio
