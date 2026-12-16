@@ -15,6 +15,8 @@
 
 """Tests for superdex.physics.utils.tensors."""
 
+from __future__ import annotations
+
 import unittest
 
 import numpy as np
