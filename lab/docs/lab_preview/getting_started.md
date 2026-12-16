@@ -9,7 +9,8 @@ This page takes you from an empty machine to a trained and scored policy, on the
 
 ## 1. Install the Packages
 
-You need CPython 3.12 or newer (the standard build with the GIL). Training runs on the CPU.
+You need CPython 3.12 or newer (the standard build with the GIL). On a minimal Ubuntu install,
+install `python3-venv` before creating the virtual environment. Training runs on the CPU.
 
 ```bash
 python3 -m venv .venv
@@ -69,12 +70,13 @@ packages, so the tool also builds on a headless machine. The program is written 
 
 ## 5. Score the Policy
 
-Each checkpoint has a `.superdex_policy` file next to it. Score the last one on 256 episodes:
+The 1,500-iteration run above writes its final policy to `model_1499.superdex_policy`. If you
+changed the run length, use the final `.superdex_policy` from your run. Score it on 256 episodes:
 
 ```bash
 build/bin/superdex_eval \
   --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab --variant eval \
-  --policy runs/reach_fr3_2f85/model_<iteration>.superdex_policy \
+  --policy runs/reach_fr3_2f85/model_1499.superdex_policy \
   --episodes 256 --seed 0 --out eval/reach_fr3_2f85.jsonl
 ```
 
