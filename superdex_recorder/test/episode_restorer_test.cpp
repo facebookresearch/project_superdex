@@ -20,6 +20,7 @@
 #include <superdex_recorder/physics_recorder.h>
 
 #include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/utils/mochi_prefab.h>
 #include <superdex_physics.h>
 
 #include <gtest/gtest.h>
@@ -102,11 +103,14 @@ TEST(EpisodeRestorerTest, RestoresRecordedFramesFromAnEpisodeFile) {
 }
 
 // Records an actor in flight for five frames, restores frames out of order into a second scene, and
-// expects its root position and `getState` to match the recording at each restored frame and after
-// the next step. `createActor` creates the actor with its initial velocities.
+// expects its root position and `getState` to match the recording at each restored frame and, with
+// `restoresVelocities`, after the next step. `createActor` creates the actor with its initial
+// velocities.
 void ExpectRestoresActorInFlight(
     std::function<Actor*(Context&, Scene&, Error&)> const& createActor,
-    std::function<std::vector<real>(Actor const&, Error&)> const& getState) {
+    std::function<std::vector<real>(Actor const&, Error&)> const& getState,
+    bool restoresVelocities = true,
+    std::function<PhysicsRecorderConfig(Actor const&)> const& makeConfig = {}) {
   Error error;
   Context* const context = CreateContext(0);
   Scene* const live = context->CreateScene("live");
@@ -124,7 +128,8 @@ void ExpectRestoresActorInFlight(
   };
   std::vector<std::vector<real>> recordedStates;
   {
-    PhysicsRecorder physics{*episode, *live, error};
+    PhysicsRecorder physics{
+        *episode, *live, makeConfig ? makeConfig(*liveActor) : PhysicsRecorderConfig{}, error};
     for (uint64_t frame = 0; frame < 5; ++frame) {
       if (frame > 0) {
         live->Step(0.01_r);
@@ -155,8 +160,10 @@ void ExpectRestoresActorInFlight(
     expectStateAt(frameIndex);
   }
   // The restored velocities carry the next step.
-  restored->Step(0.01_r);
-  expectStateAt(4);
+  if (restoresVelocities) {
+    restored->Step(0.01_r);
+    expectStateAt(4);
+  }
   EXPECT_TRUE(error.IsOK()) << error.ToString();
   context->DestroyScene(live);
   context->DestroyScene(restored);
@@ -164,27 +171,97 @@ void ExpectRestoresActorInFlight(
   std::filesystem::remove_all(directory);
 }
 
+constexpr std::array<real, 12> kTetCoordinates =
+    {0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0.1_r};
+constexpr std::array<int, 4> kTetConnectivity = {0, 1, 2, 3};
+
+std::vector<real> GetDisplacements(Actor const& actor, Error& error) {
+  auto const displacements = actor.GetDisplacements(error);
+  return {displacements.begin(), displacements.end()};
+}
+
 TEST(EpisodeRestorerTest, RestoresSoftActorsFromAnEpisodeFile) {
   // A tetrahedron in flight, deforming from one moving corner.
   ExpectRestoresActorInFlight(
       [](Context& context, Scene& scene, Error& error) {
-        constexpr std::array<real, 12> kCoordinates = {
-            0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0.1_r};
-        constexpr std::array<int, 4> kConnectivity = {0, 1, 2, 3};
         constexpr std::array<real, 12> kVelocities = {
             0_r, 0_r, 0_r, 1_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r, 0_r};
         SoftActorParams params;
         params.name = "tetrahedron";
-        params.shape = context.CreateTetMeshShape(kCoordinates, kConnectivity, error);
+        params.shape = context.CreateTetMeshShape(kTetCoordinates, kTetConnectivity, error);
         Actor* const tetrahedron = scene.CreateSoftActor(params, error);
         if (tetrahedron != nullptr) {
           tetrahedron->SetNodeVelocitiesLocal(kVelocities, error);
         }
         return tetrahedron;
       },
-      [](Actor const& tetrahedron, Error& error) {
-        auto const displacements = tetrahedron.GetDisplacements(error);
-        return std::vector<real>(displacements.begin(), displacements.end());
+      GetDisplacements);
+}
+
+// A soft-skinned sponge, `name`: a tetrahedron "pad" hanging by one node from a spinning box link,
+// deforming as it swings. Returns the pad.
+Actor* CreateSpongePad(Context& context, Scene& scene, Error& error, char const* name = "sponge") {
+  prefab::SoftSkinnedActorPrefab sponge;
+  sponge.skeletonParams.name = name;
+  sponge.skeletonParams.links.emplace_back();
+  sponge.skeletonParams.links[0].name = "grip";
+  sponge.skeletonParams.links[0].parentLink = -1;
+  sponge.skeletonParams.links[0].shape =
+      context.CreateTriMeshShape(kCubeCoordinates, kCubeConnectivity, error);
+  sponge.skeletonParams.links[0].density = 1000_r;
+  sponge.skeletonParams.joints.emplace_back();
+  sponge.skeletonParams.joints[0].type = ArticulatedJointType::Free;
+  sponge.skeletonParams.jointVelocities = DynamicArray<real>{0_r, 0_r, 0.5_r, 0_r, 0_r, 3_r};
+  sponge.softParams.emplace_back();
+  sponge.softParams[0].name = "pad";
+  ModelData padModel;
+  auto& padMesh = padModel.mesh.emplace();
+  padMesh.nodesPerElement = 4;
+  padMesh.coordinates = DynamicArray<real>(kTetCoordinates.begin(), kTetCoordinates.end());
+  padMesh.connectivity = DynamicArray<int>(kTetConnectivity.begin(), kTetConnectivity.end());
+  padModel.constrainedNodes = DynamicArray<int>{0};
+  sponge.softParams[0].shape = context.CreateModelShape(padModel, error);
+  sponge.softParams[0].hasGravity = false;
+  sponge.softParams[0].link = "grip";
+  prefab::ScenePrefab scenePrefab;
+  scenePrefab.actors.softSkinned = {sponge};
+  auto const result = prefab::AddToScene(scenePrefab, &scene, {}, error);
+  MOCHI_ERROR_RETURN(error, nullptr);
+  return scene.GetActor(result.actors[0]->GetNestedSoftActors(error)[0]);
+}
+
+TEST(EpisodeRestorerTest, RestoresNestedSoftActorsFromAnEpisodeFile) {
+  ExpectRestoresActorInFlight(
+      [](Context& context, Scene& scene, Error& error) {
+        return CreateSpongePad(context, scene, error);
+      },
+      GetDisplacements,
+      /*restoresVelocities=*/false);
+}
+
+// An unnamed articulated actor is recorded as "", and Mochi names its pad itself.
+TEST(EpisodeRestorerTest, RestoresTheNestedSoftActorsOfAnUnnamedArticulatedActor) {
+  ExpectRestoresActorInFlight(
+      [](Context& context, Scene& scene, Error& error) {
+        return CreateSpongePad(context, scene, error, "");
+      },
+      GetDisplacements,
+      /*restoresVelocities=*/false);
+}
+
+TEST(EpisodeRestorerTest, RestoresTheNestedSoftActorsOfASpawnedArticulatedActor) {
+  // Recorded as "sponge" and spawn "spawned", the bot is restored named after its spawn, with its
+  // pad "spawned/pad".
+  ExpectRestoresActorInFlight(
+      [](Context& context, Scene& scene, Error& error) {
+        bool const isLive = std::string_view(scene.GetName()) == "live";
+        return CreateSpongePad(context, scene, error, isLive ? "sponge" : "spawned");
+      },
+      GetDisplacements,
+      /*restoresVelocities=*/false,
+      [](Actor const& pad) {
+        return PhysicsRecorderConfig{
+            .spawnNames = {{pad.GetArticulatedActor(ErrorAssert{}), "spawned"}}};
       });
 }
 

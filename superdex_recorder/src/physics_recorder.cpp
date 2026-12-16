@@ -279,10 +279,13 @@ std::array<uint8_t, 4> ColorForId(std::string_view id) {
       255U};
 }
 
+// A nested soft actor takes the spawn name of its articulated actor.
 std::string const* FindSpawnName(PhysicsRecorderConfig const& config, mochi::Actor const& actor) {
-  auto const entry = std::ranges::find_if(config.spawnNames, [&](auto const& candidate) {
-    return candidate.first == actor.GetHandle();
-  });
+  mochi::ErrorAssert error;
+  mochi::ActorHandle const handle =
+      actor.IsNestedSoftActor() ? actor.GetArticulatedActor(error) : actor.GetHandle();
+  auto const entry = std::ranges::find_if(
+      config.spawnNames, [&](auto const& candidate) { return candidate.first == handle; });
   return entry == config.spawnNames.end() ? nullptr : &entry->second;
 }
 
@@ -303,7 +306,9 @@ std::string UniqueActorId(
         config.spawnNames.begin(), config.spawnNames.end(), [&](auto const& candidate) {
           return candidate.second == *spawnName;
         });
-    base = spawnBodies == 1 ? WithoutSlashes(*spawnName) : WithoutSlashes(*spawnName) + "." + base;
+    // A nested soft actor shares its articulated actor's spawn, so it is always qualified.
+    bool const isOnlyBody = spawnBodies == 1 && !actor.IsNestedSoftActor();
+    base = isOnlyBody ? WithoutSlashes(*spawnName) : WithoutSlashes(*spawnName) + "." + base;
   }
   std::string id = base;
   for (uint32_t suffix = 1; !ids.insert(id).second; ++suffix) {
@@ -383,11 +388,6 @@ PhysicsRecorder::PhysicsRecorder(
   std::vector<char const*> contactlessActorNames;
   scene.ForEachActor([&](mochi::Actor* actor) {
     if (!error.IsOK() || actor == nullptr || actor->IsNestedLinkActor()) {
-      return;
-    }
-    // A nested soft actor moves with its articulated actor, which is recorded.
-    if (actor->IsNestedSoftActor()) {
-      contactlessActorNames.push_back(actor->GetName());
       return;
     }
     if (actor->GetType() != mochi::ActorType::Rigid &&
@@ -497,7 +497,9 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
     }
   } else if (isRod || actor.GetType() == mochi::ActorType::Soft) {
     fields.push_back(ActorField("superdex.physics.displacements"));
-    fields.push_back(ActorField("superdex.physics.node_velocities"));
+    if (!actor.IsNestedSoftActor()) {
+      fields.push_back(ActorField("superdex.physics.node_velocities"));
+    }
     if (isRod) {
       fields.push_back(ActorField("superdex.physics.element_frame_axes"));
     }
@@ -655,6 +657,9 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
     }
   } else if (isRod || actor.GetType() == mochi::ActorType::Soft) {
     WritePhysicalParameters(dataPath, actor, error);
+    if (actor.IsNestedSoftActor()) {
+      registered.displacements.resize(actor.GetNumDofs());
+    }
     if (isRod) {
       auto const rod = actor.GetMesh();
       registered.displacements.resize(rod.coordinates.size());
@@ -960,6 +965,17 @@ void PhysicsRecorder::Record(SampleTime time, mochi::Error& error) {
             AsSpan(registered.displacements),
             actor->GetNodeVelocitiesLocal(error),
             AsSpan(registered.elementFrameAxes),
+        };
+        MOCHI_ERROR_RETURN(error);
+        registered.stateSeries.Append(time, fields, error);
+      } else if (actor->IsNestedSoftActor()) {
+        // The DoFs of a nested soft actor are its displacements before skinning, which
+        // SetDisplacements restores; GetDisplacements reports them after skinning.
+        actor->GetDofValues({}, registered.displacements, error);
+        std::array<mochi::Span<mochi::real const>, 3> const fields{
+            AsSpan(translation),
+            AsSpan(quaternion),
+            AsSpan(registered.displacements),
         };
         MOCHI_ERROR_RETURN(error);
         registered.stateSeries.Append(time, fields, error);

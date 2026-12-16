@@ -76,7 +76,7 @@ bool HasStatePerFrame(
     size_t numFrames) {
   if (actor.isStatic) {
     size_t const numRows = actor.rootTranslations.size() == 3 ? 1 : numFrames;
-    return HasFrames(actor.rootRotations, 4, numRows) &&
+    return !sceneActor.IsNestedSoftActor() && HasFrames(actor.rootRotations, 4, numRows) &&
         HasFrames(actor.rootTranslations, 3, numRows);
   }
   if (type == mochi::ActorType::Rigid) {
@@ -90,7 +90,10 @@ bool HasStatePerFrame(
       HasFrames(actor.rootTranslations, 3, numFrames);
   if (type == mochi::ActorType::Soft) {
     return hasRoot && HasFrames(actor.displacements, numDofs, numFrames) &&
-        HasFrames(actor.nodeVelocities, numDofs, numFrames);
+        (sceneActor.IsNestedSoftActor()
+             // Restored as displacements, so not a ROM actor's reduced DoFs
+             ? actor.nodeVelocities.empty() && sceneActor.GetMesh().coordinates.size() == numDofs
+             : HasFrames(actor.nodeVelocities, numDofs, numFrames));
   }
   if (type == mochi::ActorType::Rod) {
     auto const mesh = sceneActor.GetMesh();
@@ -177,33 +180,69 @@ BindActors(mochi::Scene& scene, mochi::DynamicArray<BankActor> const& actors, mo
   });
   MOCHI_ERROR_RETURN(error, {});
 
+  // Loading a task names a spawn's bodies "<spawn name>/<name>", and a spawned bot after its spawn.
+  auto const findByName = [&](BankActor const& banked, bool ofRecordedType) -> mochi::Actor* {
+    std::string const runtimeName{banked.runtimeName};
+    std::string const spawnName{banked.spawnName};
+    for (std::string const& candidate : spawnName.empty()
+             ? std::vector<std::string>{runtimeName}
+             : std::vector<std::string>{spawnName + "/" + runtimeName, spawnName, runtimeName}) {
+      auto const actor = sceneActors.find(candidate);
+      if (actor != sceneActors.end() &&
+          (!ofRecordedType || actor->second->GetType() == ParseActorType(banked.type))) {
+        return actor->second;
+      }
+    }
+    return nullptr;
+  };
+  // Bind by name to an actor of the recorded type, then each remaining actor as a nested soft
+  // actor, "<articulated>/<local name>", by its local name among those of a bound articulated actor
+  // whose runtime name prefixes its own (or is empty: Mochi names an unnamed one's nested soft
+  // actors itself). An actor still unbound binds to one of another type, which fails below.
+  auto const localName = [](std::string_view name) { return name.substr(name.rfind('/') + 1); };
+  std::vector<mochi::Actor*> bound(actors.size(), nullptr);
+  for (size_t i = 0; i < actors.size(); ++i) {
+    bound[i] = findByName(actors[i], /*ofRecordedType=*/true);
+  }
+  for (size_t i = 0; i < actors.size(); ++i) {
+    std::string const name{actors[i].runtimeName};
+    for (size_t parent = 0; bound[i] == nullptr && parent < actors.size(); ++parent) {
+      std::string const parentName{actors[parent].runtimeName};
+      if (bound[parent] == nullptr || bound[parent]->GetType() != mochi::ActorType::Articulated ||
+          actors[parent].spawnName != actors[i].spawnName ||
+          !(parentName.empty() || name.starts_with(parentName + "/"))) {
+        continue;
+      }
+      for (mochi::ActorHandle const soft : bound[parent]->GetNestedSoftActors(error)) {
+        if (localName(scene.GetActor(soft)->GetName()) == localName(name)) {
+          bound[i] = scene.GetActor(soft);
+        }
+      }
+    }
+  }
+
   std::vector<RecordedActor> recorded;
   std::map<mochi::Actor const*, std::string> boundPaths;
-  for (BankActor const& banked : actors) {
+  for (size_t i = 0; i < actors.size(); ++i) {
+    BankActor const& banked = actors[i];
     std::string const path{banked.path};
     std::string const runtimeName{banked.runtimeName};
-    // Loading a task names a spawn's bodies "<spawn name>/<name>", and a spawned bot after its
-    // spawn.
-    std::vector<std::string> names{runtimeName};
-    if (!banked.spawnName.empty()) {
-      std::string const spawnName{banked.spawnName};
-      names = {spawnName + "/" + runtimeName, spawnName, runtimeName};
-    }
-    auto const name = std::find_if(names.begin(), names.end(), [&](std::string const& candidate) {
-      return sceneActors.contains(candidate);
-    });
-    if (name == names.end()) {
-      SUPERDEX_ERROR_SET(error, "Scene is missing recorded actor '%s'.", names.front().c_str());
+    bound[i] = bound[i] != nullptr ? bound[i] : findByName(banked, /*ofRecordedType=*/false);
+    if (bound[i] == nullptr) {
+      std::string const name = banked.spawnName.empty()
+          ? runtimeName
+          : std::string(banked.spawnName) + "/" + runtimeName;
+      SUPERDEX_ERROR_SET(error, "Scene is missing recorded actor '%s'.", name.c_str());
       return {};
     }
-    mochi::Actor const& actor = *sceneActors.find(*name)->second;
+    mochi::Actor const& actor = *bound[i];
     if (auto const [other, inserted] = boundPaths.emplace(&actor, path); !inserted) {
       SUPERDEX_ERROR_SET(
           error,
           "Recorded actors '%s' and '%s' both bind to scene actor '%s'.",
           other->second.c_str(),
           path.c_str(),
-          name->c_str());
+          actor.GetName());
       return {};
     }
     if (ParseActorType(banked.type) != actor.GetType()) {
@@ -285,19 +324,25 @@ void EpisodeRestorer::RestoreFrame(size_t episodeIndex, size_t frameIndex, mochi
   MOCHI_ERROR_RETURN(error);
   mochi::experimental::SetSimulationTime(
       &_scene, episode.simulationTimesSec[frameIndex], episode.stepDtsSec[frameIndex], error);
+  // Nested soft actors go last: restoring one skins its nodes by its articulated actor's pose.
+  std::vector<size_t> nestedSoftActors;
   for (size_t i = 0; i < _recordedActors.size(); ++i) {
     BankActor const& actor = episode.actors[i];
     mochi::Actor* const sceneActor = _scene.GetActor(_recordedActors[i].handle);
     MOCHI_ERROR_IF(sceneActor == nullptr, error, "A restored actor was destroyed.");
     MOCHI_ERROR_RETURN(error);
+    // External forces persist until replaced, so clear any left from before the restore.
+    sceneActor->ClearExternalForces();
+    if (sceneActor->IsNestedSoftActor()) {
+      nestedSoftActors.push_back(i);
+      continue;
+    }
     if (actor.isStatic) {
       sceneActor->SetRootTransform(GetWorldFromRoot(actor, GetBankRow(actor, frameIndex)), error);
       // Zero velocity places the actor at once; otherwise Mochi sweeps it there over the next step.
       sceneActor->SetVelocity(mochi::Real3{0_r, 0_r, 0_r}, mochi::Real3{0_r, 0_r, 0_r}, error);
       continue;
     }
-    // External forces persist until replaced, so clear any left from before the restore.
-    sceneActor->ClearExternalForces();
     if (_recordedActors[i].type == mochi::ActorType::Rigid) {
       sceneActor->SetCenterOfMassTransform(GetWorldFromCom(actor, frameIndex), error);
       sceneActor->SetVelocity(
@@ -341,6 +386,17 @@ void EpisodeRestorer::RestoreFrame(size_t episodeIndex, size_t frameIndex, mochi
           GetFrameValues(actor.jointEfforts, frameIndex, numDofs),
           error);
     }
+  }
+  for (size_t const i : nestedSoftActors) {
+    mochi::Actor* const sceneActor = _scene.GetActor(_recordedActors[i].handle);
+    // Mochi cannot set the velocities of their own deformation, so they restore at zero.
+    sceneActor->SetZeroDisplacementsAndVelocities(error);
+    sceneActor->SetDisplacements(
+        GetFrameValues(
+            episode.actors[i].displacements,
+            frameIndex,
+            static_cast<size_t>(sceneActor->GetNumDofs())),
+        error);
   }
   MOCHI_ERROR_RETURN(error);
   _scene.Step(0.0);

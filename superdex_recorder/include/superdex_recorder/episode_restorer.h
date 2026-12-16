@@ -49,8 +49,9 @@ struct RecordedActor {
 /** @brief Finds the scene actor of each recorded actor. Returns them sorted by path.
  * Scene actors must have unique names. An actor with a recorded spawn name binds by spawn name
  * plus '/' plus runtime name, then spawn name alone, then runtime name; other actors bind by
- * runtime name. Fails if a recorded actor has no scene actor or one of another type, or if two
- * bind to one scene actor.
+ * runtime name. A nested soft actor binds by its local name within the articulated actor its
+ * recorded articulated actor binds to. Fails if a recorded actor has no scene actor or one of
+ * another type, or if two bind to one scene actor.
  * It reads a recording, so it is in superdex_recorder_physics; the rest of this file is in
  * superdex_recorder_banks, which needs no recording reader. */
 std::vector<RecordedActor>
@@ -60,11 +61,12 @@ BindRecordedActors(mochi::Scene& scene, EpisodeReader const& recording, mochi::E
  * Each restore sets the scene clock, each actor's state through the public setters, pose-controller
  * targets, and external forces, then takes a zero step. It does not rebuild geometry, reapply
  * physical parameters, or restore robotics controllers' internal state. The integrator starts
- * afresh from the restored state. Friction preload is not recorded, so resumed contacts with
- * elasto-plastic friction start without friction anchors and may slip before they hold again.
- * This is not a bitwise simulation checkpoint. Static actors move to their recorded pose at the
- * selected frame, at rest. Motion pending for the next step is not replayed. The scene must
- * outlive the restorer. */
+ * afresh from the restored state. Nested soft actors restore their recorded deformation at zero
+ * deformation velocity, as those velocities are not recorded. Friction preload is not recorded, so
+ * resumed contacts with elasto-plastic friction start without friction anchors and may slip before
+ * they hold again. This is not a bitwise simulation checkpoint. Static actors move to their
+ * recorded pose at the selected frame, at rest. Motion pending for the next step is not replayed.
+ * The scene must outlive the restorer. */
 class SUPERDEX_RECORDER_API EpisodeRestorer final {
   MOCHI_DECLARE_NO_COPY_NO_MOVE(EpisodeRestorer)
 

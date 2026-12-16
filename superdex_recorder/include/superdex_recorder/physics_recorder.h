@@ -28,6 +28,9 @@
  *   its bones of weight * worldFromLink * inverse(rest pose) * rest position. Triangle skins
  *   only.
  * - Soft actors: root pose, displacements and node velocities, and surface vertices for viewing.
+ * - Nested soft actors, such as soft pads on an articulated actor: root pose, the displacements of
+ *   their own deformation (before skinning), and surface vertices for viewing. Mochi exposes no
+ *   velocities of that deformation, so they are not recorded.
  * - Rod actors: root pose, node displacements, element frame axes, node velocities with twist
  *   rates, and contact-skin vertices, if any, for viewing.
  * - Once: each body's contact parameters, a dynamic body's density and mass, and a dynamic rigid
@@ -38,8 +41,6 @@
  *
  * Not supported:
  * - Shell actors are skipped with a warning, and the episode cannot be restored.
- * - Nested soft actors, such as soft pads on an articulated actor, move with their articulated
- *   actor; their own deformation is not recorded.
  * - Actors created after the recorder are not recorded.
  * - Contact recording supports only rigid, articulated and rod actors, and fails on a scene with
  *   others.
@@ -127,7 +128,7 @@ class SUPERDEX_RECORDER_API PhysicsRecorder final {
     mochi::DynamicArray<mochi::real> controllerTargets;
     bool hasPoseController = false;
     std::optional<detail::LinkKinematics> linkKinematics;
-    /* Rod actors: buffers for GetRodPose. */
+    /* Rod actors: buffers for GetRodPose. Nested soft actors: displacements for GetDofValues. */
     mochi::DynamicArray<mochi::real> displacements;
     mochi::DynamicArray<mochi::real> elementFrameAxes;
     /* Static actors: the pose last recorded. */

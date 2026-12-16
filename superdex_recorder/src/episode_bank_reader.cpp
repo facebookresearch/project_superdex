@@ -93,6 +93,7 @@ void ValidateUnrecordedActors(
     mochi::Error& error) {
   MOCHI_ERROR_RETURN(error);
   std::string unrecorded;
+  // A nested soft actor is recorded whenever its articulated actor is.
   detail::ForEachTopLevelActor(scene, [&](std::string const& name, mochi::Actor const& actor) {
     bool const isRecorded = std::ranges::any_of(
         recorded, [&](RecordedActor const& r) { return r.handle == actor.GetHandle(); });
@@ -275,7 +276,10 @@ void ReadBankActor(
   }
   if (actor.type == mochi::ActorType::Soft || actor.type == mochi::ActorType::Rod) {
     restored.displacements = read("displacements");
-    restored.nodeVelocities = read("node_velocities");
+    // Nested soft actors have none.
+    if (recording.HasComponent(actor.path, "superdex.physics.node_velocities", false)) {
+      restored.nodeVelocities = read("node_velocities");
+    }
     if (actor.type == mochi::ActorType::Rod) {
       restored.elementFrameAxes = read("element_frame_axes");
     }
