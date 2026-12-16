@@ -184,15 +184,11 @@ TEST(LabScene, FollowsTheRobotsRoot) {
 
 // A release lab is drawn in the room its replays are drawn in (replay/README.md, "Scenes"): the
 // room's 13 models and the lab's one prop, a table that stands in for the lab's own, which draws
-// nothing. The room's assets are internal: without them a lab draws no room.
+// nothing.
 TEST(LabScene, DrawsTheRoomItsReplaysAreDrawnIn) {
   std::string error;
   std::unique_ptr<TunerScene> reach = LoadLabScene(ReachLab(), "", "play", error);
   ASSERT_NE(reach, nullptr) << error;
-  if (!MOCHI_INTERNAL) {
-    EXPECT_TRUE(reach->GetRoom().empty());
-    return;
-  }
   EXPECT_EQ(reach->GetRoom().size(), 14u);
   int hidden = 0;
   for (TunerBody const& body : reach->GetBodies()) {
