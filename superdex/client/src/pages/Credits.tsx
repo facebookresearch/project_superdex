@@ -54,8 +54,23 @@ const assetCredits = [
   },
   {
     label:
-      "Wuji Technology — Wuji Hand 2 (Beta 1) model assets (Copyright 2025 Wuji Technology, MIT)",
+      "I2RT Robotics — YAM arm model assets, derived from mjlab's i2rt_yam model (Apache-2.0)",
+    href: "https://github.com/mujocolab/mjlab",
+  },
+  {
+    label:
+      "Wuji Technology — Wuji Hand 2 (Beta 1) and Wuji Hand 2.2 model assets (Copyright 2025 Wuji Technology, MIT)",
     href: "https://github.com/wuji-technology/wuji-description",
+  },
+  {
+    label:
+      "Sharpa Group — Sharpa Wave (wave_01) hand model assets (Copyright 2025 Sharpa Group, Apache-2.0)",
+    href: "https://github.com/sharpa-robotics/sharpa-urdf-usd-xml",
+  },
+  {
+    label:
+      "Unitree Robotics — Unitree G1 humanoid model assets, derived from unitree_rl_mjlab (Apache-2.0)",
+    href: "https://github.com/unitreerobotics/unitree_rl_mjlab",
   },
   {
     label: "Komira — RubberDuck 3D model",
