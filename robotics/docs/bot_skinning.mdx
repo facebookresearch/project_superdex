@@ -85,29 +85,26 @@ through `base`, and arm combinations such as `tianji_m6_wuji2_beta1_left` and
 
 ## Contact Coverage is not Render Visibility
 
-Two lists control different things:
+Two link flags control different things:
 
-- **`nonCollidingLinks`**, when a collision skin is present, disables the named
-  rigid-link collidees so the skin can take their place. Omitted, all link
-  collidees are disabled; an explicit empty list leaves all enabled. A
-  render-only skin does not apply this collision replacement.
-- **`hiddenLinks`** hides named rigid render models wherever the render skin is
-  drawn: in Studio, in a bot exported as a skeletal GLB, and in Unreal, whether
-  the bot is imported in the editor or loaded at runtime. Omitted, the skin
-  hides the links it is skinned over; an explicit empty list hides none.
+- **`isColliding`**, when false, turns off the link's own contact so a
+  collision skin collides in its place. Links collide by default.
+- **`isRendered`**, when false, means the link's render model is never drawn,
+  whether or not a skin is. Links are rendered by default.
 
-Use explicit lists for partial skins, especially when fingertips, pads or an
-attached arm should keep their own geometry. Hiding a rigid model does not
-remove its collision, and disabling a rigid collidee does not hide its model.
+A mod bot sets the flags of links it inherits with `linkOverrides`, which
+apply after all its modifications. Keep the flags on for the links that should
+keep their own geometry, such as fingertips, pads or an attached arm. Hiding a
+rigid model does not remove its collision, and turning off a link's contact
+does not hide its model.
 `contactOverrides` can separately opt link/skin pairs in or out; the skin's
 name in an override is the **resulting bot name**, not a separate link name.
 
 For C++ renderer integration, `BotScene::FindSkinRenderModel` returns the skin
 file, mapped link actors, zero-pose rest frames and hidden links. Linear blend
 skinning uses the bot links' **zero-pose** rest transforms, not the GLB's
-inverse-bind matrices. `ComputeSkinHiddenLinks` and
-`ComputeSkinCoveredLinks` provide the corresponding C++ visibility and
-collision-coverage queries.
+inverse-bind matrices. `ComputeSkinCoveredLinks` provides the corresponding
+C++ collision-coverage query.
 
 See <ProjectSuperdexLink site="studio" path="docs/bot_editor/">SuperDex Studio's bot editor</ProjectSuperdexLink>
 for asset preparation and preview, and [Bots](./bots.mdx#meshes) for ordinary

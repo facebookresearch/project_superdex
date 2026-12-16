@@ -34,10 +34,10 @@ Each soft volume is attached to the skeleton through a two-step mechanism; both 
 
 ### Contact Surface
 
-- By default, contact is computed on the individual soft surfaces. Set [`enableCollidingLinks`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) to also use the rigid links as colliding surfaces.
+- By default, contact is computed on the individual soft surfaces and on the rigid links. Set a link's [`isColliding`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ArticulatedLinkParams.html) to `false` to leave it out.
 - With a **blended skin** (`skeletonParams.skin`), a single overarching mesh becomes the colliding surface, presenting one seamless surface — deforming where it is backed by a soft region and rigidly following the skeleton elsewhere. See [Blended Skin](#blended-skin).
 
-For a blended skin that covers only selected links, set `skeletonParams.skin.nonCollidingLinks` (Python `skeleton_params.skin.non_colliding_links`) to their local names. Listed links never supply rigid colliding samples; unlisted links supply them only when `enableCollidingLinks` is `true`. Unlike a [standalone skinned articulation](./articulated_actors.mdx#partial-skin-coverage), an unset or empty list leaves `enableCollidingLinks` in control of every link. This mask does not change link colliders, and it requires a blended skin. The skin still supplies samples over unlisted links, so overlapping skin and rigid geometry can both generate contact there.
+As for a [standalone skinned articulation](./articulated_actors.mdx#partial-skin-coverage), a link whose `isColliding` is `false` supplies no rigid colliding samples, and a blended skin collides in its place. The skin still supplies samples over the links that keep their contact, so overlapping skin and rigid geometry can both generate contact there.
 
 ### The Three Flavors
 
@@ -120,7 +120,6 @@ SoftSkinnedActorParams softSkinnedParams;
 softSkinnedParams.skeletonParams = skeletonParams;
 softSkinnedParams.softParams = {softParams};
 softSkinnedParams.softAttachLinks = {"LowerArm"};  // attach the soft to the lower arm
-softSkinnedParams.enableCollidingLinks = true;
 
 Actor* actor = scene->CreateSoftSkinnedActor(softSkinnedParams, error);
 ```
@@ -146,7 +145,6 @@ actor = scene.create_soft_skinned_actor(
     skeleton_params=skeleton_params,
     soft_params=[soft_params],
     soft_attach_links=["LowerArm"],   # attach the soft to the lower arm
-    enable_colliding_links=True,
 )
 ```
 
@@ -170,7 +168,6 @@ The top-level parameters use `SoftSkinnedActorParams` ([C++](pathname:///generat
 | `skeletonParams` | [`ArticulatedActorParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ArticulatedActorParams.html) | `skeleton_params` | -- | The articulated skeleton. See [Skeleton Parameters](#skeleton-parameters). |
 | `softParams` | `DynamicArray<NestedSoftActorParams>` | `soft_params` | `[]` | One entry per nested soft actor. See [Nested Soft Actor Parameters](#nested-soft-actor-parameters). |
 | `softAttachLinks` | `DynamicArray<String>` | `soft_attach_links` | `[]` | Names of skeleton links where nested soft actors attach. If provided, must be 1-to-1 with [`softParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html). If empty, soft shapes must include skinning data. Contact between a nested soft actor and its attach link is disabled automatically. |
-| `enableCollidingLinks` | `bool` | `enable_colliding_links` | `false` | Enable internal skeleton links as colliding surfaces. If `false`, only the nested soft actors (or the blended skin) act as colliding surfaces. |
 
 ## Skeleton Parameters
 
