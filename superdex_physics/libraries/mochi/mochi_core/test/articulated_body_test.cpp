@@ -21,6 +21,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/rand_utils.h>
+#include <mochi_core/utils/rigid_body_utils.h>
 
 #include <algorithm>
 #include <array>
@@ -1825,6 +1826,40 @@ TEST(ArticulatedBody, TransportGradientByRotationIncrement) {
         joints, dofInfo, AsConstView(r), AsView(actual));
     EXPECT_NEAR(ColumnVector<real>(actual - expected).Norm(), 0_r, kTransportTol * seed.Norm());
   }
+}
+
+// Each 3D rotation block is chained with the rigid functions, which rigid_body_test.cpp tests
+// against finite differences. The other DoFs are unchanged, and the two functions invert each
+// other.
+TEST(ArticulatedBody, ChainJointVelocityGradientFiniteRotationSteps) {
+  DynamicArray<ArticulatedJointType> const joints{
+      ArticulatedJointType::Free,
+      ArticulatedJointType::Revolute,
+      ArticulatedJointType::Prismatic,
+      ArticulatedJointType::Spherical};
+  auto const dofInfo = SetupJointDofs(joints);
+  real constexpr kDt = 0.01_r;
+  DynamicArray<RigidBodyVel> velocities(isize(joints));
+  velocities[0].SetOmega({20_r, -30_r, 40_r});
+  velocities[1].SetOmegaWithZeroVSym({0_r, 0_r, 70_r});
+  velocities[3].SetOmega({-50_r, 10_r, 30_r});
+  auto rng = RandomGenerator(48);
+  ColumnVector<real> seed(GetReducedDofsSize(dofInfo));
+  SetRandom(rng, -1_r, 1_r, seed.GetSpan());
+
+  auto gradient = seed.Duplicate();
+  ChainFiniteRotationStepGradientToJointVelocities(dofInfo, velocities, kDt, AsView(gradient));
+  auto expected = seed.Duplicate();
+  for (int const joint : {0, 3}) {
+    ChainFiniteRotationStepGradientToOmega(
+        velocities[joint],
+        kDt,
+        MakeSpan(expected).subspan(dofInfo[joint].GetRotOffset(), RigidSize::kDRot));
+  }
+  EXPECT_NEAR(ColumnVector<real>(gradient - expected).Norm(), 0_r, kTransportTol * seed.Norm());
+
+  ChainJointVelocityGradientToFiniteRotationSteps(dofInfo, velocities, kDt, AsView(gradient));
+  EXPECT_NEAR(ColumnVector<real>(gradient - seed).Norm(), 0_r, kTransportTol * seed.Norm());
 }
 
 TEST(ArticulatedBody, ConvertExternalForcesToChartTerm) {

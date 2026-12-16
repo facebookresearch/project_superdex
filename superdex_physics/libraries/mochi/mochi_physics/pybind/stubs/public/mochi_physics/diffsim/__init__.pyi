@@ -479,6 +479,69 @@ def get_articulated_pose_backward(
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+def get_linear_velocity_backward(
+    actor: mochi_physics.Actor,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for :meth:`~superdex.physics.Actor.get_linear_velocity`.
+
+    Accumulates the gradient w.r.t. the linear velocity of the center of mass into
+    the velocity adjoint of the prepared step. Only dynamic rigid actors are
+    supported (standalone or links). Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The rigid actor (standalone or link).
+        grad_output (ArrayLikeReal): Gradient w.r.t. the linear velocity [m/s] in
+            world frame. Must be of size 3.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def get_angular_velocity_backward(
+    actor: mochi_physics.Actor,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for :meth:`~superdex.physics.Actor.get_angular_velocity`.
+
+    Accumulates the gradient w.r.t. the angular velocity into the velocity adjoint
+    of the prepared step. Only dynamic rigid actors are supported (standalone or
+    links). Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The rigid actor (standalone or link).
+        grad_output (ArrayLikeReal): Gradient w.r.t. the angular velocity [rad/s] in
+            world frame. Must be of size 3.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def get_articulated_joint_velocities_backward(
+    actor: mochi_physics.Actor,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for
+    :meth:`~superdex.physics.Actor.get_articulated_joint_velocities`.
+
+    Accumulates the gradient w.r.t. the joint velocities into the velocity adjoint
+    of the prepared step. Only articulated actors are supported. Must be called
+    after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The articulated actor.
+        grad_output (ArrayLikeReal): Gradient w.r.t. the joint velocities. Must be
+            of size :meth:`~superdex.physics.Actor.get_num_dofs`.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 def set_articulated_target_pose_backward(
     actor: mochi_physics.Actor,
     out_grad_pose: mochi_physics.ArrayLikeReal,

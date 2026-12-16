@@ -57,6 +57,38 @@ struct TestParams {
   int normBlockSize = 0; // Zero compares the whole input gradient.
 };
 
+bool IsStandaloneDynamicRigid(Actor const* actor) {
+  return actor->GetType() == ActorType::Rigid && !actor->IsStatic() && !actor->IsNestedLinkActor();
+}
+
+bool IsArticulated(Actor const* actor) {
+  return actor->GetType() == ActorType::Articulated;
+}
+
+// Takes one step and prepares it for back-propagation, so that a test can call the duals directly:
+// output duals, BackPropagate, then input duals. Releases the states of the step at destruction.
+class PreparedStep {
+ public:
+  explicit PreparedStep(Scene* scene) : _scene(scene) {
+    _stateOld = scene->CaptureState(ExpectOK{});
+    scene->Step(kDt);
+    _stateNew = scene->CaptureState(ExpectOK{});
+    ResetBackPropagation(scene, ExpectOK{});
+    PrepareBackPropagate(scene, _stateNew, _stateOld, ExpectOK{});
+  }
+  PreparedStep(PreparedStep const&) = delete;
+  PreparedStep& operator=(PreparedStep const&) = delete;
+  ~PreparedStep() {
+    _scene->ReleaseState(_stateOld);
+    _scene->ReleaseState(_stateNew);
+  }
+
+ private:
+  Scene* _scene;
+  StateHandle _stateOld;
+  StateHandle _stateNew;
+};
+
 /// @brief Base fixture for gradient consistency tests of differentiable I/O backward functions.
 ///
 /// Loads the shared mixed scene (rigid + articulated + contact), makes it differentiable,
@@ -417,6 +449,37 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
 
   void RunExternalForcesTest(bool inheritForces);
 
+  void RunInitialVelocityTest(
+      std::function<bool(Actor const*)> const& hasInitialVelocity,
+      real velocityScale,
+      int outputSize,
+      OutputFn const& outputFn,
+      OutputBackwardFn const& outputBackwardFn,
+      TestParams const& params);
+
+  void RunVelocityOutputTest(
+      int outputSize,
+      OutputFn const& outputFn,
+      OutputBackwardFn const& outputBackwardFn,
+      StepSchedule const& timeSteps);
+
+  void RunRigidVelocityOutputTest(bool isAngular, StepSchedule const& timeSteps);
+
+  // Adds an articulated actor with a free joint, without gravity or contact with the objects.
+  void AddFreeArticulatedActor() {
+    ArticulatedActorParams freeParams;
+    freeParams.joints = {{.type = ArticulatedJointType::Free}};
+    freeParams.links = {
+        {.shape = CreateUnitCubeTetMeshShape(_mochiContext),
+         .layer = "FreeTorque",
+         .hasGravity = false,
+         .mass = 1_r,
+         .centerOfMass = Real3{},
+         .momentOfInertia = Real6{0.1_r, 0_r, 0_r, 0.14_r, 0_r, 0.18_r}}};
+    _scene->CreateArticulatedActor(freeParams, ExpectOK{});
+    _scene->EnableLayerContactSymmetric("FreeTorque", "Object", false, ExpectOK{});
+  }
+
  private:
   void BuildDefaultControl() {
     _defaultControl.Resize(_totalInput, kNumSteps);
@@ -645,65 +708,89 @@ TEST_IF_F(
   RunInputFunctionTest(initialPose, inputFn, inputBackwardFn, TestParams{.tol = 1e-5_r});
 }
 
-TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, SetVelocityBackward) {
-  // Count standalone rigid actors and total velocity DOFs (6 per actor).
-  int totalVelDofs = 0;
+// The input is the initial velocity of the selected actors, velocityScale * (j + 1) for input j. It
+// is set at step 0, with SetVelocity on standalone rigid actors and SetArticulatedJointVelocities
+// on articulated actors. The default control is set at every step.
+void DifferentiableFunctionsTest::RunInitialVelocityTest(
+    std::function<bool(Actor const*)> const& hasInitialVelocity,
+    real velocityScale,
+    int outputSize,
+    OutputFn const& outputFn,
+    OutputBackwardFn const& outputBackwardFn,
+    TestParams const& params) {
+  int inputSize = 0;
   _scene->ForEachActor([&](Actor* actor) {
-    if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid && !actor->IsNestedLinkActor()) {
-      totalVelDofs += RigidSize::kDAll;
+    if (hasInitialVelocity(actor)) {
+      inputSize += actor->GetNumDofs();
     }
   });
-
-  // Build velocity for step 0
-  ColumnVector<real> velocity(totalVelDofs);
-  for (int j = 0; j < totalVelDofs; ++j) {
-    velocity(j) = 1e-1_r * static_cast<real>(j + 1);
+  ColumnVector<real> velocity(inputSize);
+  for (int j = 0; j < inputSize; ++j) {
+    velocity(j) = velocityScale * static_cast<real>(j + 1);
   }
 
-  // Apply SetVelocity at step 0 only (initial velocity).
-  // Apply control to the articulated actors at all steps.
   auto inputFn = [&](int step) {
     if (step == 0) {
       int offset = 0;
       _scene->ForEachActor([&](Actor* actor) {
-        if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid &&
-            !actor->IsNestedLinkActor()) {
-          auto vel = velocity.MiddleRows(offset, RigidSize::kDAll);
-          Real3 linVel{vel[0], vel[1], vel[2]};
-          Real3 angVel{vel[3], vel[4], vel[5]};
-          actor->SetVelocity(linVel, angVel, ExpectOK{});
-          offset += RigidSize::kDAll;
+        if (!hasInitialVelocity(actor)) {
+          return;
         }
+        int const numDofs = actor->GetNumDofs();
+        auto const actorVelocity = velocity.MiddleRows(offset, numDofs);
+        if (IsArticulated(actor)) {
+          actor->SetArticulatedJointVelocities(actorVelocity, ExpectOK{});
+        } else {
+          actor->SetVelocity(
+              Real3{actorVelocity[0], actorVelocity[1], actorVelocity[2]},
+              Real3{actorVelocity[3], actorVelocity[4], actorVelocity[5]},
+              ExpectOK{});
+        }
+        offset += numDofs;
       });
     }
     DefaultInputFn(step);
   };
 
   auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
-    if (step == 0) {
-      int offset = 0;
-      _scene->ForEachActor([&](Actor const* actor) {
-        if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid &&
-            !actor->IsNestedLinkActor()) {
-          Real3 gradLin{};
-          Real3 gradAng{};
-          SetVelocityBackward(actor, gradLin, gradAng, ExpectOK{});
-          for (int j = 0; j < 3; ++j) {
-            outGrad[offset + j] += gradLin[j];
-          }
-          for (int j = 0; j < 3; ++j) {
-            outGrad[offset + 3 + j] += gradAng[j];
-          }
-          offset += RigidSize::kDAll;
-        }
-      });
+    if (step != 0) {
+      return;
     }
+    int offset = 0;
+    _scene->ForEachActor([&](Actor const* actor) {
+      if (!hasInitialVelocity(actor)) {
+        return;
+      }
+      int const numDofs = actor->GetNumDofs();
+      DynamicArray<real> grad(numDofs, 0_r);
+      if (IsArticulated(actor)) {
+        SetArticulatedJointVelocitiesBackward(actor, grad, ExpectOK{});
+      } else {
+        auto const gradSpan = MakeSpan(grad);
+        SetVelocityBackward(
+            actor,
+            gradSpan.subspan(0, RigidSize::kDTrans),
+            gradSpan.subspan(RigidSize::kDTrans, RigidSize::kDRot),
+            ExpectOK{});
+      }
+      for (int j = 0; j < numDofs; ++j) {
+        outGrad[offset + j] += grad[j];
+      }
+      offset += numDofs;
+    });
   };
 
-  RunInputFunctionTest(
-      velocity,
-      inputFn,
-      inputBackwardFn,
+  RunFunctionTest(
+      velocity, inputFn, inputBackwardFn, outputSize, outputFn, outputBackwardFn, params);
+}
+
+TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, SetVelocityBackward) {
+  RunInitialVelocityTest(
+      IsStandaloneDynamicRigid,
+      1e-1_r,
+      _defaultOutputSize,
+      [&](Span<real> out) { DefaultOutputFn(out); },
+      [&](Span<real const> g) { DefaultOutputBackwardFn(g); },
       TestParams{.timeSteps = GetParam(), .normBlockSize = GetParam() == kUniformDts ? 1 : 0});
 }
 
@@ -771,14 +858,6 @@ TEST_IF_P(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
     MixedSceneStepSchedule,
     SetArticulatedJointVelocitiesBackward) {
-  // Count total articulated DOFs.
-  int totalArticulatedDofs = 0;
-  _scene->ForEachActor([&](Actor* actor) {
-    if (actor->GetType() == ActorType::Articulated) {
-      totalArticulatedDofs += actor->GetNumDofs();
-    }
-  });
-
   // Use a non-identity chart in the uncontrolled articulation.
   _scene->ForEachActor([&](Actor* actor) {
     if (actor->GetType() == ActorType::Articulated &&
@@ -799,50 +878,12 @@ TEST_IF_P(
     }
   });
 
-  // Build joint velocities for step 0.
-  ColumnVector<real> jointVelocity(totalArticulatedDofs);
-  for (int j = 0; j < totalArticulatedDofs; ++j) {
-    jointVelocity(j) = 1e-1_r * static_cast<real>(j + 1);
-  }
-
-  // Apply SetArticulatedJointVelocities at step 0 only.
-  // Apply default control at all steps.
-  auto inputFn = [&](int step) {
-    if (step == 0) {
-      int offset = 0;
-      _scene->ForEachActor([&](Actor* actor) {
-        if (actor->GetType() == ActorType::Articulated) {
-          int numDofs = actor->GetNumDofs();
-          actor->SetArticulatedJointVelocities(
-              jointVelocity.MiddleRows(offset, numDofs), ExpectOK{});
-          offset += numDofs;
-        }
-      });
-    }
-    DefaultInputFn(step);
-  };
-
-  auto inputBackwardFn = [&](int step, ColumnVectorView<real> outGrad) {
-    if (step == 0) {
-      int offset = 0;
-      _scene->ForEachActor([&](Actor const* actor) {
-        if (actor->GetType() == ActorType::Articulated) {
-          int numDofs = actor->GetNumDofs();
-          DynamicArray<real> grad(numDofs, 0_r);
-          SetArticulatedJointVelocitiesBackward(actor, grad, ExpectOK{});
-          for (int j = 0; j < numDofs; ++j) {
-            outGrad[offset + j] += grad[j];
-          }
-          offset += numDofs;
-        }
-      });
-    }
-  };
-
-  RunInputFunctionTest(
-      jointVelocity,
-      inputFn,
-      inputBackwardFn,
+  RunInitialVelocityTest(
+      IsArticulated,
+      1e-1_r,
+      _defaultOutputSize,
+      [&](Span<real> out) { DefaultOutputFn(out); },
+      [&](Span<real const> g) { DefaultOutputBackwardFn(g); },
       TestParams{
           .tol = GetParam() == kUniformDts ? 1e-3_r : 1e-2_r,
           .epsFiniteDiff = 1e-4_r,
@@ -1549,18 +1590,147 @@ TEST_IF_F(
   RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn, TestParams{.tol = 2e-2_r});
 }
 
+// The input is the initial velocity of every dynamic actor and the default control, so that each
+// velocity output depends directly on the input.
+void DifferentiableFunctionsTest::RunVelocityOutputTest(
+    int outputSize,
+    OutputFn const& outputFn,
+    OutputBackwardFn const& outputBackwardFn,
+    StepSchedule const& timeSteps) {
+  RunInitialVelocityTest(
+      [](Actor const* actor) { return IsStandaloneDynamicRigid(actor) || IsArticulated(actor); },
+      5e-2_r,
+      outputSize,
+      outputFn,
+      outputBackwardFn,
+      TestParams{
+          .tol = 1e-3_r,
+          .epsFiniteDiff = 1e-5_r,
+          .timeSteps = timeSteps,
+          .normBlockSize = timeSteps == kUniformDts ? 1 : 0});
+}
+
+// Tests GetLinearVelocityBackward or GetAngularVelocityBackward on standalone rigid actors and
+// links.
+void DifferentiableFunctionsTest::RunRigidVelocityOutputTest(
+    bool isAngular,
+    StepSchedule const& timeSteps) {
+  auto forEachRigid = [&](auto const& fn) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (!actor->IsStatic() && actor->GetType() == ActorType::Rigid) {
+        fn(actor, offset);
+        offset += RigidSize::kDTrans;
+      }
+    });
+    return offset;
+  };
+  int const outputSize = forEachRigid([](Actor*, int) {});
+
+  auto outputFn = [&](Span<real> out) {
+    forEachRigid([&](Actor* actor, int offset) {
+      Real3 const velocity =
+          isAngular ? actor->GetAngularVelocity(ExpectOK{}) : actor->GetLinearVelocity(ExpectOK{});
+      for (int j = 0; j < RigidSize::kDTrans; ++j) {
+        out[offset + j] = velocity[j];
+      }
+    });
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    forEachRigid([&](Actor* actor, int offset) {
+      auto const grad = gradOutput.subspan(offset, RigidSize::kDTrans);
+      if (isAngular) {
+        GetAngularVelocityBackward(actor, grad, ExpectOK{});
+      } else {
+        GetLinearVelocityBackward(actor, grad, ExpectOK{});
+      }
+    });
+  };
+
+  RunVelocityOutputTest(outputSize, outputFn, outputBackwardFn, timeSteps);
+}
+
+TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, GetLinearVelocityBackward) {
+  RunRigidVelocityOutputTest(/*isAngular*/ false, GetParam());
+}
+
+TEST_IF_P(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, MixedSceneStepSchedule, GetAngularVelocityBackward) {
+  RunRigidVelocityOutputTest(/*isAngular*/ true, GetParam());
+}
+
+TEST_IF_P(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    MixedSceneStepSchedule,
+    GetArticulatedJointVelocitiesBackward) {
+  // The shared scene has revolute and spherical joints. Add a free joint.
+  AddFreeArticulatedActor();
+  int outputSize = 0;
+  _scene->ForEachActor([&](Actor* actor) {
+    if (actor->GetType() == ActorType::Articulated) {
+      outputSize += actor->GetNumDofs();
+    }
+  });
+
+  auto outputFn = [&](Span<real> out) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (actor->GetType() == ActorType::Articulated) {
+        int const numDofs = actor->GetNumDofs();
+        actor->GetArticulatedJointVelocities(out.subspan(offset, numDofs), ExpectOK{});
+        offset += numDofs;
+      }
+    });
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (actor->GetType() == ActorType::Articulated) {
+        int const numDofs = actor->GetNumDofs();
+        GetArticulatedJointVelocitiesBackward(
+            actor, gradOutput.subspan(offset, numDofs), ExpectOK{});
+        offset += numDofs;
+      }
+    });
+  };
+
+  RunVelocityOutputTest(outputSize, outputFn, outputBackwardFn, GetParam());
+}
+
+// The velocity duals refuse static actors, actors of the other kind and wrong sizes.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    VelocityBackwardRejectsUnsupportedActors) {
+  RigidActorParams staticParams;
+  staticParams.shape = CreateUnitCubeTetMeshShape(_mochiContext);
+  staticParams.worldFromLocal = TransformRT{Quaternion::Identity(), Real3{10_r, 0_r, 0_r}};
+  staticParams.isStatic = true;
+  Actor* staticActor = _scene->CreateRigidActor(staticParams, ExpectOK{});
+  PreparedStep const step(_scene);
+
+  real const grad2[2] = {};
+  real const grad3[3] = {};
+  GetLinearVelocityBackward(staticActor, grad3, ExpectNotOK{});
+  GetAngularVelocityBackward(staticActor, grad3, ExpectNotOK{});
+  _scene->ForEachActor([&](Actor* actor) {
+    if (actor->GetType() == ActorType::Articulated) {
+      GetLinearVelocityBackward(actor, grad3, ExpectNotOK{});
+      GetAngularVelocityBackward(actor, grad3, ExpectNotOK{});
+      DynamicArray<real> const wrongSize(actor->GetNumDofs() + 1, 0_r);
+      GetArticulatedJointVelocitiesBackward(actor, wrongSize, ExpectNotOK{});
+    } else if (!actor->IsStatic()) {
+      GetLinearVelocityBackward(actor, grad2, ExpectNotOK{});
+      GetArticulatedJointVelocitiesBackward(actor, grad3, ExpectNotOK{});
+    }
+  });
+
+  BackPropagate(_scene, ExpectOK{});
+}
+
 void DifferentiableFunctionsTest::RunExternalForcesTest(bool inheritForces) {
-  ArticulatedActorParams freeParams;
-  freeParams.joints = {{.type = ArticulatedJointType::Free}};
-  freeParams.links = {
-      {.shape = CreateUnitCubeTetMeshShape(_mochiContext),
-       .layer = "FreeTorque",
-       .hasGravity = false,
-       .mass = 1_r,
-       .centerOfMass = Real3{},
-       .momentOfInertia = Real6{0.1_r, 0_r, 0_r, 0.14_r, 0_r, 0.18_r}}};
-  _scene->CreateArticulatedActor(freeParams, ExpectOK{});
-  _scene->EnableLayerContactSymmetric("FreeTorque", "Object", false, ExpectOK{});
+  AddFreeArticulatedActor();
   _defaultOutputSize += RigidSize::kAll;
 
   StateHandle const initialState = _scene->CaptureState(ExpectOK{});

@@ -326,6 +326,42 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for :meth:`~superdex.physics.Actor.get_articulated_pose`.\n\nConverts the gradient w.r.t. the articulated pose output (joint DOFs in\nrotation-vector representation) to a Lie-parameterized state gradient and\naccumulates it into the actor. Only articulated actors are supported. Must be\ncalled after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. articulated pose output. Must\n        be of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  m_diffsim.def("get_linear_velocity_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {
+    mochi::Error error;
+    mochi::diffsim::GetLinearVelocityBackward(actor, grad_output, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("actor").none().noconvert()
+    , nb::arg("grad_output")
+    , "Backward pass for :meth:`~superdex.physics.Actor.get_linear_velocity`.\n\nAccumulates the gradient w.r.t. the linear velocity of the center of mass into\nthe velocity adjoint of the prepared step. Only dynamic rigid actors are\nsupported (standalone or links). Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor (standalone or link).\n    grad_output (ArrayLikeReal): Gradient w.r.t. the linear velocity [m/s] in\n        world frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
+  m_diffsim.def("get_angular_velocity_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {
+    mochi::Error error;
+    mochi::diffsim::GetAngularVelocityBackward(actor, grad_output, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("actor").none().noconvert()
+    , nb::arg("grad_output")
+    , "Backward pass for :meth:`~superdex.physics.Actor.get_angular_velocity`.\n\nAccumulates the gradient w.r.t. the angular velocity into the velocity adjoint\nof the prepared step. Only dynamic rigid actors are supported (standalone or\nlinks). Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor (standalone or link).\n    grad_output (ArrayLikeReal): Gradient w.r.t. the angular velocity [rad/s] in\n        world frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
+  m_diffsim.def("get_articulated_joint_velocities_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {
+    mochi::Error error;
+    mochi::diffsim::GetArticulatedJointVelocitiesBackward(actor, grad_output, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("actor").none().noconvert()
+    , nb::arg("grad_output")
+    , "Backward pass for\n:meth:`~superdex.physics.Actor.get_articulated_joint_velocities`.\n\nAccumulates the gradient w.r.t. the joint velocities into the velocity adjoint\nof the prepared step. Only articulated actors are supported. Must be called\nafter :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the joint velocities. Must be\n        of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
   m_diffsim.def("set_articulated_target_pose_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_pose) {
     mochi::Error error;
     mochi::diffsim::SetArticulatedTargetPoseBackward(actor, out_grad_pose, error);

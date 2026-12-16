@@ -285,6 +285,39 @@ fn diffsim::GetContactForceFromActorWorldBackward(Actor* actor, Actor const* oth
 // @ref Actor::GetNumDofs.
 fn diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
 
+// @brief Backward pass for @ref Actor::GetLinearVelocity.
+//
+// @details Accumulates the gradient w.r.t. the linear velocity of the center of mass into the
+// velocity adjoint of the prepared step. Only dynamic rigid actors are supported (standalone or
+// links). Must be called after @ref PrepareBackPropagate and before @ref BackPropagate.
+//
+// @param[in] actor The rigid actor (standalone or link).
+// @param[in] gradOutput Gradient w.r.t. the linear velocity [m/s] in world frame. Must be of
+// size 3.
+fn diffsim::GetLinearVelocityBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
+
+// @brief Backward pass for @ref Actor::GetAngularVelocity.
+//
+// @details Accumulates the gradient w.r.t. the angular velocity into the velocity adjoint of the
+// prepared step. Only dynamic rigid actors are supported (standalone or links). Must be called
+// after @ref PrepareBackPropagate and before @ref BackPropagate.
+//
+// @param[in] actor The rigid actor (standalone or link).
+// @param[in] gradOutput Gradient w.r.t. the angular velocity [rad/s] in world frame. Must be of
+// size 3.
+fn diffsim::GetAngularVelocityBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
+
+// @brief Backward pass for @ref Actor::GetArticulatedJointVelocities.
+//
+// @details Accumulates the gradient w.r.t. the joint velocities into the velocity adjoint of the
+// prepared step. Only articulated actors are supported. Must be called after
+// @ref PrepareBackPropagate and before @ref BackPropagate.
+//
+// @param[in] actor The articulated actor.
+// @param[in] gradOutput Gradient w.r.t. the joint velocities. Must be of size
+// @ref Actor::GetNumDofs.
+fn diffsim::GetArticulatedJointVelocitiesBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
+
 // @brief Backward pass for @ref Actor::SetArticulatedTargetPose.
 //
 // @details Reads the accumulated gradients wrt current and previous pose-controller targets

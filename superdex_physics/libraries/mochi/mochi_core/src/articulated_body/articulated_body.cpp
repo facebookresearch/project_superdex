@@ -355,6 +355,40 @@ void InverseTransportInputOfLieJacobian(
   }
 }
 
+void ChainFiniteRotationStepGradientToJointVelocities(
+    Span<ArticulatedDofInfo const> dofInfo,
+    Span<RigidBodyVel const> jointVelocities,
+    real dt,
+    ColumnVectorView<real> outGradient) {
+  MOCHI_ASSERT_VERBOSE(isize(jointVelocities) == isize(dofInfo), "Invalid velocities size.");
+  MOCHI_ASSERT_VERBOSE(outGradient.Rows() == GetReducedDofsSize(dofInfo), "Invalid gradient size.");
+  for (int joint = 0; joint < isize(dofInfo); ++joint) {
+    if (dofInfo[joint].rotSize == RigidSize::kDRot) {
+      ChainFiniteRotationStepGradientToOmega(
+          jointVelocities[joint],
+          dt,
+          MakeSpan(outGradient).subspan(dofInfo[joint].GetRotOffset(), RigidSize::kDRot));
+    }
+  }
+}
+
+void ChainJointVelocityGradientToFiniteRotationSteps(
+    Span<ArticulatedDofInfo const> dofInfo,
+    Span<RigidBodyVel const> jointVelocities,
+    real dt,
+    ColumnVectorView<real> outGradient) {
+  MOCHI_ASSERT_VERBOSE(isize(jointVelocities) == isize(dofInfo), "Invalid velocities size.");
+  MOCHI_ASSERT_VERBOSE(outGradient.Rows() == GetReducedDofsSize(dofInfo), "Invalid gradient size.");
+  for (int joint = 0; joint < isize(dofInfo); ++joint) {
+    if (dofInfo[joint].rotSize == RigidSize::kDRot) {
+      ChainOmegaGradientToFiniteRotationStep(
+          jointVelocities[joint],
+          dt,
+          MakeSpan(outGradient).subspan(dofInfo[joint].GetRotOffset(), RigidSize::kDRot));
+    }
+  }
+}
+
 void TransportOutputOfLieJacobian(
     Span<ArticulatedJointType const> jointTypes,
     Span<ArticulatedDofInfo const> dofInfo,

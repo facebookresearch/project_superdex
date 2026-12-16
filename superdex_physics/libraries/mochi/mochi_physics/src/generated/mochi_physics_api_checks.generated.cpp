@@ -1560,6 +1560,15 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::GetContactForceFromActorW
 // free function mochi::diffsim::GetArticulatedPoseBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetArticulatedPoseBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetArticulatedPoseBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function mochi::diffsim::GetLinearVelocityBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::GetLinearVelocityBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetLinearVelocityBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::diffsim::GetAngularVelocityBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::GetAngularVelocityBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetAngularVelocityBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// free function mochi::diffsim::GetArticulatedJointVelocitiesBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::GetArticulatedJointVelocitiesBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetArticulatedJointVelocitiesBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // free function mochi::diffsim::SetArticulatedTargetPoseBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::SetArticulatedTargetPoseBackward), void (*)(mochi::Actor const*, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::SetArticulatedTargetPoseBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 

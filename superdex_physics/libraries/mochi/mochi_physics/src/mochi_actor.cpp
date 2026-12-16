@@ -3249,6 +3249,82 @@ void diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutp
   stateGrad.value += gradLie;
 }
 
+// Velocity getters read the derived velocity of the prepared step, i.e. its derived step per unit
+// time. Their duals add to CDiffDerivedVelGrad. Linear velocities (of the center of mass) and 1-DoF
+// joint velocities equal the derived velocity, so their gradient adds as is.
+static void
+GetRigidVelocityBackward(Actor* actor, Span<real const> gradOutput, bool isAngular, Error& error) {
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
+  MOCHI_ERROR_RETURN_IF_STATIC();
+  MOCHI_ERROR_IF_NOT(
+      actor->GetType() == ActorType::Rigid,
+      error,
+      "Only rigid actors (including links) are supported.");
+  MOCHI_ERROR_IF_NOT(isize(gradOutput) == RigidSize::kDTrans, error, "gradOutput size must be 3.");
+  MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
+  MOCHI_ERROR_RETURN(error);
+
+  // The derived angular velocity is the finite rotation step per time, while the getter returns
+  // omega. So the gradient with respect to omega is pulled back through the transpose of
+  // d(omega)/d(step).
+  Vec4r gradient = Load<RigidSize::kDTrans, Vec4r>(gradOutput.data());
+  if (isAngular) {
+    real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
+    auto const& velocity = ecs::Get<CRigidVel<TimeStep::Current> const>(reg, e).value;
+    gradient = ChainOmegaGradientToFiniteRotationStep(velocity, dtCurrent, gradient);
+  }
+
+  // CDiffDerivedVelGrad stores the derived velocity adjoint. A rigid actor has its own. An
+  // articulated actor has one for the joint velocities and the velocities of all its links.
+  entt::entity owner = e;
+  int offset = isAngular ? RigidSize::kDTrans : 0;
+  if (auto const* artEntity = ecs::TryGet<CArticulatedEntity const>(reg, e)) {
+    // The link rows follow the reducedDofsDim joint velocity rows. Each link has 6 rows, in link
+    // order, linear then angular.
+    owner = artEntity->entity;
+    offset += ecs::Get<CArticulatedProps const>(reg, owner).reducedDofsDim +
+        RigidSize::kDAll * artEntity->linkIndex;
+  }
+  ecs::Get<CDiffDerivedVelGrad>(reg, owner)
+      .value.MiddleRows<RigidSize::kDTrans>(offset, RigidSize::kDTrans) +=
+      AsColumnVectorView<RigidSize::kDTrans>(gradient);
+}
+
+void diffsim::GetLinearVelocityBackward(Actor* actor, Span<real const> gradOutput, Error& error) {
+  GetRigidVelocityBackward(actor, gradOutput, /*isAngular*/ false, error);
+}
+
+void diffsim::GetAngularVelocityBackward(Actor* actor, Span<real const> gradOutput, Error& error) {
+  GetRigidVelocityBackward(actor, gradOutput, /*isAngular*/ true, error);
+}
+
+void diffsim::GetArticulatedJointVelocitiesBackward(
+    Actor* actor,
+    Span<real const> gradOutput,
+    Error& error) {
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
+  MOCHI_ERROR_IF_NOT(
+      actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
+  int const numDofs = actor->GetNumDofs();
+  MOCHI_ERROR_IF_NOT(
+      isize(gradOutput) == numDofs, error, "gradOutput size must equal GetNumDofs().");
+  MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
+  MOCHI_ERROR_RETURN(error);
+  real const dtCurrent = reg.ctx<CBackPropagationStep const>().dtCurrent;
+
+  // The joint velocities are the top rows of the derived state (see GetRigidVelocityBackward).
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 512 * sizeof(real));
+  ColumnVector<real> gradient(numDofs, &allocator);
+  gradient = AsConstView(gradOutput);
+  auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+  articulated::ChainJointVelocityGradientToFiniteRotationSteps(
+      joints->dofInfo,
+      ecs::Get<CArticulatedJointVels<TimeStep::Current> const>(reg, e).value,
+      dtCurrent,
+      gradient);
+  ecs::Get<CDiffDerivedVelGrad>(reg, e).value.TopRows(numDofs) += gradient;
+}
+
 static void ConvertArticulatedGradientLieToRotationVectorImpl(
     Actor const* actor,
     bool useTarget,
@@ -3314,17 +3390,12 @@ static void GetArticulatedJointVelocityGradient(
     real dt,
     ColumnVectorView<real> outGradient) {
   auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
-  auto const& velocities = ecs::Get<CArticulatedJointVels<TimeStep::Current> const>(reg, e).value;
   outGradient = ecs::Get<CDiffDerivedVelGrad const>(reg, e).value.TopRows(outGradient.Rows());
-  for (int i = 0; i < isize(joints->dofInfo); ++i) {
-    auto const& dofInfo = joints->dofInfo[i];
-    if (dofInfo.rotSize == RigidSize::kDRot) {
-      ChainFiniteRotationStepGradientToOmega(
-          velocities[i],
-          dt,
-          MakeSpan(outGradient).subspan(dofInfo.GetRotOffset(), RigidSize::kDRot));
-    }
-  }
+  articulated::ChainFiniteRotationStepGradientToJointVelocities(
+      joints->dofInfo,
+      ecs::Get<CArticulatedJointVels<TimeStep::Current> const>(reg, e).value,
+      dt,
+      outGradient);
 }
 
 static void GetArticulatedLinkVelocityGradient(

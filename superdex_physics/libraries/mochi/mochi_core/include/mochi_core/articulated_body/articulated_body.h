@@ -70,6 +70,8 @@
 
 namespace mochi {
 
+class RigidBodyVel;
+
 struct ArticulatedProperties {
   uint32_t numLinks = 0;
   // Pose refers to the position state representation, while DoFs refer to the local tangent space
@@ -320,6 +322,23 @@ void InverseTransportInputOfLieJacobian(
     Span<ArticulatedDofInfo const> dofInfo,
     ColumnVectorView<real const> u,
     RowMatrixView<real> outJacobian);
+
+// Pull a covector of the derived joint velocities back to the joint velocities, in place. The
+// derived velocity of a 3D rotation is its finite rotation step per time, and
+// ChainFiniteRotationStepGradientToOmega pulls its block back to omega. Other DoFs are unchanged.
+void ChainFiniteRotationStepGradientToJointVelocities(
+    Span<ArticulatedDofInfo const> dofInfo,
+    Span<RigidBodyVel const> jointVelocities,
+    real dt,
+    ColumnVectorView<real> outGradient);
+
+// Inverse of ChainFiniteRotationStepGradientToJointVelocities. It pulls a covector of the joint
+// velocities back to the derived joint velocities, in place.
+void ChainJointVelocityGradientToFiniteRotationSteps(
+    Span<ArticulatedDofInfo const> dofInfo,
+    Span<RigidBodyVel const> jointVelocities,
+    real dt,
+    ColumnVectorView<real> outGradient);
 
 // Given a Lie Jacobian dq/dx, with q an articulated pose, this function computes the Jacobian
 // du/dx, with u expressing 3D rotations as full rotation vectors.

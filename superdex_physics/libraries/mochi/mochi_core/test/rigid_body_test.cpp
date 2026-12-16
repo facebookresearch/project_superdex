@@ -393,6 +393,56 @@ TEST(RigidBodyUtils, ChainFiniteRotationStepGradientToOmegaFiniteDifference) {
   }
 }
 
+TEST(RigidBodyUtils, ChainOmegaGradientToFiniteRotationStepFiniteDifference) {
+  Vec4r const seed{0.7_r, -0.4_r, 0.9_r};
+  real constexpr kEps = MOCHI_USE_DOUBLE_PRECISION ? 1e-5_r : 1e-2_r;
+  Quaternion const oldRotation = Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.5_r});
+  std::mt19937 random(42);
+  std::uniform_real_distribution<real> component(-1_r, 1_r);
+  for (real dt : {0.005_r, 0.03_r}) {
+    real const eps = kEps * Max(1_r, 0.01_r / dt);
+    for (real angle : {1e-5_r, 0.017_r, 0.3_r, 1.1_r}) {
+      for (int sample = 0; sample < 10; ++sample) {
+        Real3 step{component(random), component(random), component(random)};
+        step *= angle / Norm(step);
+        Quaternion const rotation = Quaternion::FromRotationVector(step) * oldRotation;
+        // The velocity after a step, perturbed by a step per time u at a fixed old rotation.
+        auto velocityAfterStep = [&](Real3 u) {
+          RigidBodyVel velocity;
+          velocity.SetFromFiniteDifferencePose(
+              TransformRT{oldRotation},
+              TransformRT{Quaternion::FromRotationVector(dt * u) * rotation},
+              dt);
+          return velocity;
+        };
+        Real3 finiteDiff;
+        for (int i = 0; i < 3; ++i) {
+          Real3 plus{};
+          Real3 minus{};
+          plus[i] = eps;
+          minus[i] = -eps;
+          finiteDiff[i] = Dot<3>(
+                              seed,
+                              velocityAfterStep(plus).GetOmegaAndVSym().first -
+                                  velocityAfterStep(minus).GetOmegaAndVSym().first) *
+              (0.5_r / eps);
+        }
+        RigidBodyVel const velocity = velocityAfterStep({});
+        Vec4r const gradient = ChainOmegaGradientToFiniteRotationStep(velocity, dt, seed);
+        EXPECT_NEAR(
+            Norm(ToReal3(gradient) - finiteDiff) / Max(Norm(ToReal3(gradient)), Norm(finiteDiff)),
+            0_r,
+            MOCHI_USE_DOUBLE_PRECISION ? 2e-5_r : 5e-3_r);
+        // It inverts ChainFiniteRotationStepGradientToOmega.
+        EXPECT_NEAR_TOL(
+            ToReal3(ChainFiniteRotationStepGradientToOmega(velocity, dt, gradient)),
+            ToReal3(seed),
+            MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r);
+      }
+    }
+  }
+}
+
 TEST(RigidBodyUtils, SetOmegaWithZeroVSym) {
   real constexpr kDt = 3e-1_r;
   RigidBodyVel vel;
