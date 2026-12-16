@@ -79,12 +79,14 @@ struct PairSpinParams {
   std::optional<double> maxRate;
   std::optional<double> dropRadius;
   std::optional<double> dropBelow;
+  std::optional<double> minPlanarSeparation;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::dexhand::PairSpinParams)
   MOCHI_FIELD(objects)
   MOCHI_FIELD(maxRate)
   MOCHI_FIELD(dropRadius)
   MOCHI_FIELD(dropBelow)
+  MOCHI_FIELD(minPlanarSeparation)
   MOCHI_STRUCT_END()
 };
 
@@ -105,10 +107,15 @@ class PairSpin final : public Component {
       ctx.Fail("needs two objects and a maxRate, dropRadius and dropBelow, each above 0");
       return nullptr;
     }
+    if (p.minPlanarSeparation && !(*p.minPlanarSeparation >= 0.0)) {
+      ctx.Fail("minPlanarSeparation must be at least 0");
+      return nullptr;
+    }
     auto spin = std::make_unique<PairSpin>();
     spin->_maxRate = *p.maxRate;
     spin->_dropRadius = *p.dropRadius;
     spin->_dropBelow = *p.dropBelow;
+    spin->_minPlanarSeparation = p.minPlanarSeparation.value_or(0.0);
     for (std::size_t i = 0; i < 2; ++i) {
       spin->_positions[i] =
           ctx.Feature(names::FeatureOf(p.objects[i], names::kTranslationFromBase));
@@ -123,6 +130,7 @@ class PairSpin final : public Component {
     spin->_relativeOut = ctx.Output("relative_positions", 6);
     spin->_restOut = ctx.Output("rest", 7, /*isPose*/ true);
     spin->_indicatorOut = ctx.Output("indicator", 7, /*isPose*/ true);
+    spin->_guardedRateOut = ctx.Output("guarded_rate", 1);
     return ctx.Failed() ? nullptr : std::move(spin);
   }
 
@@ -244,6 +252,10 @@ class PairSpin final : public Component {
   /* Writes every output but direction, rest and indicator. */
   void Write(StepContext& ctx, Vec3 const& a, Vec3 const& b, double rate) const {
     ctx.Output(_rateOut)[0] = static_cast<float>(rate);
+    Vec3 const apart = Sub(b, a);
+    double const separation = Norm(Sub(apart, Scaled(_up, Dot(apart, _up))));
+    ctx.Output(_guardedRateOut)[0] =
+        static_cast<float>(separation >= _minPlanarSeparation ? rate : 0.0);
     ctx.Output(_turnsOut)[0] = static_cast<float>(_turns);
     Vec3 const centroid = Scaled({a[0] + b[0], a[1] + b[1], a[2] + b[2]}, 0.5);
     ctx.Output(_centerOut)[0] = static_cast<float>(Norm(Sub(centroid, _rest)));
@@ -264,11 +276,13 @@ class PairSpin final : public Component {
   double _maxRate = 0.0;
   double _dropRadius = 0.0;
   double _dropBelow = 0.0;
+  double _minPlanarSeparation = 0.0;
   std::array<int, 2> _positions{-1, -1};
   int _gravity = -1;
   int _directionKey = -1;
   int _directionOut = -1;
   int _rateOut = -1;
+  int _guardedRateOut = -1;
   int _turnsOut = -1;
   int _centerOut = -1;
   int _droppedOut = -1;

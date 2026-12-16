@@ -24,7 +24,8 @@ class LabKinds;
 /// base frame; `objects` name task objects, read through `<object>.translation_from_base`.
 ///
 /// - `pair_spin` {"objects": [2 names], "maxRate" (rad/s), "dropRadius" (m), "dropBelow" (m), all
-///   required; mjlab_hand's values are 6, 0.12 and 0.06}: mjlab_hand's Baoding command
+///   required; mjlab_hand's values are 6, 0.12 and 0.06; optional "minPlanarSeparation" (m, at
+///   least 0, default 0)}: mjlab_hand's Baoding command
 ///   (`palm_tasks.py`, SpinCommand). Reset draws the spin direction (+1 counter-clockwise about the
 ///   palm normal, -1 clockwise, each with probability 1/2), takes the palm normal as the direction
 ///   against the scene's gravity
@@ -32,7 +33,9 @@ class LabKinds;
 ///   (`resetSettleSteps`), Settled takes the rest point and heading again from the settled
 ///   objects. Sense measures the step's turn of the heading from the first object to the second in
 ///   the palm plane (wrapped to [-pi, pi)). Outputs: `direction`; `rate` (rad/s: the turn in the
-///   commanded direction over the control step, clamped to [-maxRate, maxRate]); `turns` (the
+///   commanded direction over the control step, clamped to [-maxRate, maxRate]); `guarded_rate`
+///   (`rate` while the two objects are at least minPlanarSeparation apart in the palm plane, else
+///   0; equal to `rate` when minPlanarSeparation is unset, not in mjlab_hand); `turns` (the
 ///   episode's signed turns so far, in the commanded direction); `center_distance` (m, from the
 ///   centroid to the rest point);
 ///   `dropped` (1 when an object lies more than dropRadius from the rest point in the palm plane or
