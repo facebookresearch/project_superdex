@@ -58,11 +58,13 @@ directory and every option.
 repository root (see the repository README for the compiler and tool requirements):
 
 ```bash
-cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON
+cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_USE_PYBIND=OFF
 cmake --build build --target superdex_eval
 ```
 
-The program is written to `build/bin/superdex_eval`.
+`-DMOCHI_USE_PYBIND=OFF` skips the Python bindings, which `superdex_eval` does not use and which
+would otherwise need the Python development headers. The program is written to
+`build/bin/superdex_eval`.
 
 ## 5. Score the Policy
 
