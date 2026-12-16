@@ -85,6 +85,78 @@ TEST(Ray, RayTriangleIntersection) {
   }
 }
 
+TEST(Ray, RayHitsTriangleEdge) {
+  real constexpr kEpsilon = std::numeric_limits<real>::epsilon();
+  Real3 const down{0_r, 0_r, -1_r};
+
+  auto const checkEdge = [&](real side, real x, real y) {
+    std::array<Real3, 3> const corners = {Real3{}, Real3{side, 0_r, 0_r}, Real3{0_r, side, 0_r}};
+    Ray const onEdge{Real3{x, y, 1_r}, down};
+    Ray const outside{Real3{x, y * (1_r + kEpsilon), 1_r}, down};
+    // Every vertex labelling, so the hit lies on each edge in both windings
+    std::array<int, 3> labels = {0, 1, 2};
+    do {
+      Triangle const tri{corners[labels[0]], corners[labels[1]], corners[labels[2]]};
+      auto const hit = RayCast(onEdge, tri);
+      ASSERT_TRUE(hit.has_value());
+      EXPECT_EQ(hit->t, 1_r);
+      EXPECT_EQ(ToReal3(hit->intersection), (Real3{x, y, 0_r}));
+      EXPECT_FALSE(RayCast(outside, tri).has_value());
+    } while (std::ranges::next_permutation(labels).found);
+  };
+
+  checkEdge(5_r, 4_r, 1_r);
+  checkEdge(65_r, 16_r, 49_r);
+  checkEdge(0.1_r, 0.05_r, 0.05_r);
+
+  // A slanted ray onto an edge, where the rounded intersection point lands outside
+  Triangle const slanted{Real3{1_r, 0_r, 0_r}, Real3{0_r, 2_r, 0_r}, Real3{}};
+  EXPECT_TRUE(RayCast(Ray{Real3{-27_r, 1_r, 27_r}, Real3{49_r, 0_r, -49_r}}, slanted).has_value());
+
+  // A ray through an edge that two triangles share hits at least one of them, flat or tilted
+  auto const hitsEither = [](Ray const& ray, Triangle const& a, Triangle const& b) {
+    return RayCast(ray, a).has_value() || RayCast(ray, b).has_value();
+  };
+
+  Real3 const corner{0.1_r, 0.1_r, 0_r};
+  EXPECT_TRUE(hitsEither(
+      Ray{Real3{0.05_r, 0.05_r, 1_r}, down},
+      Triangle{Real3{}, corner, Real3{0_r, 0.1_r, 0_r}},
+      Triangle{Real3{}, Real3{0.1_r, 0_r, 0_r}, corner}));
+
+  Real3 const u{0.1_r, 0.2_r, 0.1_r};
+  Real3 const v{0.1_r, 0.3_r, 0.3_r};
+  EXPECT_TRUE(hitsEither(
+      Ray{0.5_r * (u + v) - down, down}, Triangle{Real3{}, u + v, v}, Triangle{Real3{}, u, u + v}));
+
+  // The ends of the shared edge, in either order, are equally far from a ray through its midpoint
+  Real3 const direction{0.1_r, 0_r, -1.1_r};
+  std::array<Real3, 2> const ends = {Real3{8_r, -8_r, 0_r}, Real3{-7_r, 6_r, 0_r}};
+  for (int const first : {0, 1}) {
+    Real3 const& p = ends[first];
+    Real3 const& q = ends[1 - first];
+    EXPECT_TRUE(hitsEither(
+        Ray{0.5_r * (p + q) - direction, direction},
+        Triangle{p, q, Real3{2_r, -7_r, 0_r}},
+        Triangle{q, p, Real3{4_r, 5_r, 0_r}}));
+  }
+
+  // An oblique ray through a vertex hits every triangle around it
+  Real3 const origin{0.7_r, 0.7_r, 1.1_r};
+  std::array<Real3, 4> const rim = {
+      Real3{3_r, 0_r, 0_r}, Real3{0_r, 5_r, 0_r}, Real3{-5_r, 0_r, 0_r}, Real3{0_r, -3_r, 0_r}};
+  for (int i = 0; i < 4; ++i) {
+    Triangle const tri{Real3{}, rim[i], rim[(i + 1) % 4]};
+    EXPECT_TRUE(RayCast(Ray{origin, -origin}, tri).has_value());
+  }
+
+  // A triangle within rounding of degenerate misses, and so does a tiny one far from the ray
+  Triangle const sliver{Real3{}, Real3{1_r, 0_r, 0_r}, Real3{2_r, kEpsilon, 0_r}};
+  EXPECT_FALSE(RayCast(Ray{Real3{1_r, kEpsilon / 4_r, 1_r}, down}, sliver).has_value());
+  Triangle const tiny{Real3{}, Real3{kEpsilon, 0_r, 0_r}, Real3{0_r, kEpsilon, 0_r}};
+  EXPECT_FALSE(RayCast(Ray{Real3{8_r, 8_r, 1_r}, down}, tiny).has_value());
+}
+
 TEST(Ray, BarycentricCoordinates) {
   // Needle with tip angle α = √ε, where an error of order ε / α² would leave no correct digit
   real constexpr kEpsilon = std::numeric_limits<real>::epsilon();

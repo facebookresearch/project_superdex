@@ -17,6 +17,8 @@
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/ray.h>
 
+#include <algorithm>
+#include <array>
 #include <limits>
 #include <optional>
 
@@ -58,6 +60,11 @@ std::optional<RayHit> mochi::RayCast(Ray const& ray, Aabb const& box) {
   }
 }
 
+// Zero area up to rounding: for collinear edges, a fused cross product can be up to ε/2·|e1||e2|
+[[nodiscard]] static bool IsDegenerate(Vec4r const& e1, Vec4r const& e2, real normalSqr) {
+  return normalSqr <= Sqr(std::numeric_limits<real>::epsilon()) * NormSqr<3>(e1) * NormSqr<3>(e2);
+}
+
 Vec4r mochi::BarycentricCoordinates(Triangle const& triangle, Vec4r const& point) {
   Vec4r const e1 = triangle.v2 - triangle.v1;
   Vec4r const e2 = triangle.v3 - triangle.v1;
@@ -67,9 +74,7 @@ Vec4r mochi::BarycentricCoordinates(Triangle const& triangle, Vec4r const& point
   // whatever the vertex order
   Vec4r const normal = Cross3(e1, e2);
   real const normalSqr = NormSqr<3>(normal);
-  // Zero area up to rounding: for collinear edges, a fused cross product can be up to ε/2·|e1||e2|
-  if (normalSqr <= Sqr(std::numeric_limits<real>::epsilon()) * NormSqr<3>(e1) * NormSqr<3>(e2))
-      MOCHI_UNLIKELY {
+  if (IsDegenerate(e1, e2, normalSqr)) MOCHI_UNLIKELY {
     return {-1_r, -1_r, -1_r};
   }
 
@@ -86,6 +91,9 @@ std::optional<RayHit> mochi::RayCast(Ray const& ray, Triangle const& triangle) {
 
   // Calculate the normal of the triangle
   Vec4r normal = Cross3(e1, e2);
+  if (IsDegenerate(e1, e2, NormSqr<3>(normal))) {
+    return std::nullopt;
+  }
 
   // Check if the ray is parallel to the triangle, up to rounding
   real dot = Dot<3>(ray.direction, normal);
@@ -102,19 +110,42 @@ std::optional<RayHit> mochi::RayCast(Ray const& ray, Triangle const& triangle) {
     return std::nullopt; // Intersection point is behind the ray origin
   }
 
-  // Calculate the intersection point
-  Vec4r intersection = ray(t);
+  // Check if the ray passes all three edges on the same side. Each side is the sign of the volume
+  // spanned by the ray direction, the edge, and the offset from the ray origin to the edge,
+  // computed as the edge times the ray's moment about the edge's end nearer to the ray (ties broken
+  // by position). Triangles sharing an edge therefore get exactly opposite volumes, and the edges
+  // around a vertex on the ray all use its moment, so neighboring triangles agree on which side of
+  // their shared edges and flat vertices the ray passes. Subtracting the reverse cross product
+  // makes the moment exactly zero for an offset along the ray, even when the cross product is
+  // fused, and summing rounded products rather than a dot product that the compiler may fuse keeps
+  // exact cancellations exact.
+  std::array<Vec4r, 3> const vertices = {triangle.v1, triangle.v2, triangle.v3};
+  std::array<Vec4r, 3> moments MOCHI_NO_INIT;
+  std::array<real, 3> momentSqrs MOCHI_NO_INIT;
+  for (int i = 0; i < 3; ++i) {
+    Vec4r const offset = vertices[i] - ray.origin;
+    moments[i] = Cross3(ray.direction, offset) - Cross3(offset, ray.direction);
+    momentSqrs[i] = NormSqr<3>(moments[i]);
+  }
 
-  // Check if the intersection point is inside the triangle
-  Vec4r barycentric = BarycentricCoordinates(triangle, intersection);
-  if (HMin<3>(barycentric) < 0) {
-    return std::nullopt; // Intersection point is outside the triangle
+  auto const side = [&](int p, int q) MOCHI_FORCE_INLINE_LAMBDA {
+    bool const nearQ = momentSqrs[q] < momentSqrs[p] ||
+        (momentSqrs[q] == momentSqrs[p] &&
+         std::ranges::lexicographical_compare(ToReal3(vertices[q]), ToReal3(vertices[p])));
+    return HSum<3>((vertices[q] - vertices[p]) * moments[nearQ ? q : p]);
+  };
+
+  real const u = side(1, 2);
+  real const v = side(2, 0);
+  real const w = side(0, 1);
+  if (!(u >= 0_r && v >= 0_r && w >= 0_r) && !(u <= 0_r && v <= 0_r && w <= 0_r)) {
+    return std::nullopt; // The ray passes outside an edge
   }
 
   // Return the hit information
   RayHit hit{};
   hit.t = t;
-  hit.intersection = intersection;
+  hit.intersection = ray(t);
   return hit;
 }
 
