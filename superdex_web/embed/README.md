@@ -162,6 +162,13 @@ page names its
 scenes in `<meta name="superdex-scenes" content="...">`; scenes on the command line are added to
 them.
 
+`--bin-url <prefix>` serves the bundle's large files, the runtime's WebAssembly and the packs (its
+`.bin` files), from a host of their own, such as a CDN: `index.json` names each as the prefix, as
+given, followed by its path in the bundle, so end the prefix with `/` for a folder. Upload the `.bin`
+files under those paths, and host `index.json`,
+`superdex-embed.js`, the runtime's script and the posters with the site. The `.bin` host must
+serve them with CORS (`Access-Control-Allow-Origin`).
+
 ### Scenes of your own assets
 
 Point the packer at your assets folder (it needs a `.superdex_root` marker) and use the hosted
@@ -181,7 +188,8 @@ A page with a Content Security Policy needs:
 
 - in `script-src`: `'wasm-unsafe-eval'`, `blob:` (the worker and the runtime's script run from blob
   URLs), and the host `superdex-embed.js` comes from;
-- in `connect-src`: the bundle's host, and with `--runtime-url` the runtime's host too;
+- in `connect-src`: the bundle's host, with `--runtime-url` the runtime's host too, and with
+  `--bin-url` the `.bin` files' host;
 - if the policy sets `worker-src` or `child-src`: `blob:` there;
 - if it sets `default-src` or `style-src`: `'unsafe-inline'` in `style-src` (the element's styles);
 - if it sets `default-src` or `img-src`: the bundle's host in `img-src` (posters).

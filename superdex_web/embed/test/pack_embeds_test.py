@@ -564,7 +564,11 @@ class PackEmbedsTest(unittest.TestCase):
             os.path.join(self.site, "bundle"),
         ]:
             args = argparse.Namespace(
-                runtime=self.runtime, runtime_url=None, notices=None, out=out
+                runtime=self.runtime,
+                runtime_url=None,
+                notices=None,
+                bin_url=None,
+                out=out,
             )
             with self.assertRaises(SystemExit):
                 pack_embeds._write_bundle(args, packer)
@@ -972,4 +976,28 @@ class PackEmbedsTest(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertTrue(
             all(name.endswith((".js", ".bin", ".webp")) for name in first[1])
+        )
+
+    def test_a_bin_url_names_the_bin_files_by_their_url(self) -> None:
+        self._settings({_STAND: {"label": "stand", "poster": "./posters/stand.webp"}})
+        cdn = "https://cdn.example.com/serve/?entry=stand/v1/"
+        packer = pack_embeds.Packer(self.assets, False, self.ibl, site=self.site)
+        packer.add(_STAND)
+        index, files = packer.files(self.runtime, None, None, cdn)
+        runtime = index["runtime"]
+        packs = index["packs"]
+        poster = index["scenes"][_STAND]["poster"]
+        assert isinstance(runtime, dict) and isinstance(packs, dict)
+        named = [runtime["wasm"]] + [entry["file"] for entry in packs.values()]
+        # The .bin files go by their URL on the CDN, written under the names it follows.
+        for url in named:
+            self.assertTrue(url.startswith(cdn))
+            self.assertTrue(url.endswith(".bin"))
+            self.assertIn(url[len(cdn) :], files)
+        # The other files stay relative to the index.
+        self.assertIn(runtime["js"], files)
+        self.assertIn(poster, files)
+        self.assertEqual(
+            sorted(name for name in files if name.endswith(".bin")),
+            sorted(url[len(cdn) :] for url in named),
         )

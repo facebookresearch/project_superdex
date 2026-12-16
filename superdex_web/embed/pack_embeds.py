@@ -43,7 +43,9 @@ other files go in a pack of its own. A lab's files go in their folders' packs to
 a pack of its own. With --public, files under internal/ or experimental/ folders are refused, and
 so are replays and policies from outside the assets folder.
 --runtime-url points the bundle at a hosted runtime instead of copying one, e.g.
-https://projectsuperdex.com/embed/v1/ for scenes of your own assets.
+https://projectsuperdex.com/embed/v1/ for scenes of your own assets. --bin-url names the .bin files
+(the runtime's WebAssembly and the packs, the bundle's large files) by their URL on a host of their
+own, such as a CDN, so a site can serve index.json, the scripts and the posters itself.
 """
 
 import argparse
@@ -736,12 +738,18 @@ class Packer:
         }
 
     def files(
-        self, runtime: str | None, runtime_url: str | None, notices: str | None
+        self,
+        runtime: str | None,
+        runtime_url: str | None,
+        notices: str | None,
+        bin_url: str | None = None,
     ) -> tuple[dict[str, object], dict[str, bytes]]:
-        """The index and the bundle's files, by name relative to the index."""
+        """The index and the bundle's files, by name relative to the index. With `bin_url`, the
+        index names the runtime's WebAssembly and the packs by that prefix and their name."""
         # The runtime and packs are gzipped, but named .bin: some hosts serve .gz files with
         # Content-Encoding: gzip, which the browser would undo first.
         out: dict[str, bytes] = {}
+        prefix = bin_url or ""
         index: dict[str, object] = {
             "format": 1,
             "base": ["base"],
@@ -760,7 +768,7 @@ class Packer:
             wasm_name = f"runtime/superdex_viewer.{_hash(wasm)}.wasm.bin"
             out[js_name] = glue
             out[wasm_name] = wasm
-            index["runtime"] = {"js": js_name, "wasm": wasm_name}
+            index["runtime"] = {"js": js_name, "wasm": prefix + wasm_name}
             if notices:
                 with open(notices, "rb") as f:
                     text = f.read()
@@ -772,7 +780,7 @@ class Packer:
             name = f"packs/{key.replace('/', '.')}.{_hash(data)}.pack.bin"
             out[name] = data
             index["packs"][key] = {
-                "file": name,
+                "file": prefix + name,
                 "bytes": len(data),
                 "credits": self._credits(key),
             }
@@ -819,7 +827,9 @@ def _page_scenes(page: str) -> list[str]:
 
 
 def _write_bundle(args: argparse.Namespace, packer: Packer) -> None:
-    index, files = packer.files(args.runtime, args.runtime_url, args.notices)
+    index, files = packer.files(
+        args.runtime, args.runtime_url, args.notices, args.bin_url
+    )
     out = os.path.abspath(args.out)
     for folder in (packer.assets, packer.site, _HERE):
         if folder and os.path.commonpath([out, folder]) in (out, folder):
@@ -884,6 +894,12 @@ def main() -> None:
     )
     bundle.add_argument(
         "--runtime-url", help="use the runtime hosted at this URL instead of --runtime"
+    )
+    bundle.add_argument(
+        "--bin-url",
+        help="the URL prefix the .bin files (the runtime's WebAssembly and the packs) are"
+        " served from, e.g. a CDN's; the index names each as this prefix, as given (end it"
+        " with / for a folder), followed by its path in --out",
     )
     page = commands.add_parser("page", help="one self-contained HTML page")
     page.add_argument("page", help="an HTML page that loads superdex-embed.js")
