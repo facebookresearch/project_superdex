@@ -24,6 +24,7 @@ actors into the main physics API, and expands authoring in Studio and Unreal.
   once its actors reach a steady state, tolerating float jitter but not slow
   creep. To opt out, set `can_sleep` to `False` with `scene.set_sleep_params`
   (C++: `SleepParams::canSleep`, `Scene::SetSleepParams`).
+  Robots can sleep even with links that have mass but no shape.
 - **New controllers.** TODO.
 - **New task conditions.** TODO.
 - **Browser scenes and episode replays (source preview) - STUB.** Embed live
@@ -50,6 +51,19 @@ actors into the main physics API, and expands authoring in Studio and Unreal.
   classes for maintenance and robustness. Easier to set spawn arrays, spawn
   event hooks, local transforms for each prefab and robot option, more consistent
   API. The Sampler and Kitchen examples use the new settings.
+- **Regenerated Unreal physics debug draw flags.** Draw contact skins and their
+  normals, point-cloud colliders, transmission terms, and spatial tendons.
+- **VR controller pose source for Unreal.** Blend authored robot poses with
+  triggers, grips, or other controller inputs. Pick named pose sources per
+  hand, with multiple configurations from one plugin. OpenXR proxy hands now
+  track finger joint angles to avoid folding backward.
+- **Training recordings.** Record episodes from checkpoints during training with
+  the `record_every` and `record_episodes` run options, and optionally export
+  replay bundles or videos. Recording uses `superdex_record_episodes` and
+  `superdex_replay_export`, which need a source build with
+  `-DSUPERDEX_BUILD_WEB=ON` (videos also need `-DMOCHI_BUILD_RENDERER=ON`). When
+  training resumes from a checkpoint, the log marks where each continuation
+  starts.
 
 ### Performance
 
@@ -139,8 +153,6 @@ contact are up to 2x faster. Gains depend on the scene and settings.
   those defaults, and explicit keyword arguments take precedence in either case.
 - `SetArticulatedJointInertiaParams` rejects nonzero inertia on free joints,
   which it used to add to the floating base as extra mass and inertia.
-- `SleepParams`, `scene.get_sleep_params` and `scene.set_sleep_params` (C++:
-  `Scene::GetSleepParams`, `Scene::SetSleepParams`) are no longer experimental.
 - Configure island sleeping with `Scene::GetSleepParams` and
   `Scene::SetSleepParams` (Python: `scene.get_sleep_params()` and
   `scene.set_sleep_params()`) instead of the experimental free functions.
@@ -148,6 +160,8 @@ contact are up to 2x faster. Gains depend on the scene and settings.
   `minRestSteps`, and replaces `sleepThreshold` with built-in rest checks.
   Islands must also rest for the new `minRestTime` (0.2 s by default) before
   they sleep.
+- The Recorder's `superdex_recorder/formatted_error.h` is no longer exposed
+  as a public header.
 
 
 ## [1.1.0]
