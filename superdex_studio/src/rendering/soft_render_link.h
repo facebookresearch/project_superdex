@@ -31,6 +31,12 @@ namespace superdex::studio {
 // file's, converted from renderer axes.
 using ModelPlacement = mochi::prefab::ModelPlacement;
 
+// Sets the render-model placement of @p exported (@p authored as export writes it, its shape baked
+// in the skeleton's frame) to where @p authored places the render model.
+void PlaceExportedRenderModel(
+    mochi::prefab::NestedSoftActorPrefab const& authored,
+    mochi::prefab::NestedSoftActorPrefab& exported);
+
 // Whether a deformable actor's render model can be drawn deformed by its visual mesh, and if not,
 // why.
 struct RenderModelLink {

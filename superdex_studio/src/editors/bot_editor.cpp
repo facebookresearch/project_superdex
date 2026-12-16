@@ -18,6 +18,7 @@
 #include "app/app.h"
 #include "io/glb_export.h"
 #include "rendering/measure_tool.h"
+#include "rendering/soft_render_link.h"
 #include "rendering/stats.h"
 #include "ui/asset_browser.h"
 #include "ui/imgui_widgets.h"
@@ -169,7 +170,7 @@ static void ExportMochiPrefab(
 
   // Copy each link's (and the skin's) original render and physics source files (with their original
   // names) into _render and _mochi, and point the exported prefab at those copies.
-  for (auto& actor : prefab.actors.articulated) {
+  auto const retargetActor = [&](mochi::prefab::ArticulatedActorPrefab& actor) {
     for (auto& link : actor.links) {
       auto const it = botLinksByName.find(link.name);
       if (it == botLinksByName.end()) {
@@ -178,7 +179,9 @@ static void ExportMochiPrefab(
       superdex::robotics::BotLinkPrefab const& botLink = *it->second;
       retarget(botLink.renderModelFile, superdex::robotics::kRenderSubdir, link.renderModelFile);
       retarget(botLink.shapeFile, superdex::robotics::kCollisionSubdir, link.shapeFile);
-      MOCHI_ERROR_RETURN(error);
+      if (!error.IsOK()) {
+        return;
+      }
       link.isRendered = botLink.isRendered;
       link.renderModelScale = botLink.renderModelScale;
       link.renderModelRotation = botLink.renderModelRotation;
@@ -197,10 +200,40 @@ static void ExportMochiPrefab(
       auto& skin = actor.skin.has_value() ? *actor.skin : actor.skin.emplace();
       retarget(botSkin.shapeFile, superdex::robotics::kCollisionSubdir, skin.shapeFile);
       retarget(botSkin.renderModelFile, superdex::robotics::kRenderSubdir, skin.renderModelFile);
-      MOCHI_ERROR_RETURN(error);
+      if (!error.IsOK()) {
+        return;
+      }
       skin.renderModelScale = botSkin.renderModelScale;
       skin.renderModelRotation = botSkin.renderModelRotation;
       skin.renderModelTranslation = botSkin.renderModelTranslation;
+    }
+  };
+  for (auto& actor : prefab.actors.articulated) {
+    retargetActor(actor);
+    MOCHI_ERROR_RETURN(error);
+  }
+  // A bot with nested soft actors exports as a soft-skinned actor, its soft shapes baked in the
+  // root frame: keep the baked shapes ExportScene wrote, and the nested soft actors' render models
+  // where the bot places them.
+  for (auto& actor : prefab.actors.softSkinned) {
+    retargetActor(actor.skeletonParams);
+    for (int i = 0; i < mochi::isize(actor.softParams); ++i) {
+      auto& soft = actor.softParams[i];
+      fs::path const shapeFile = tempScenePath.parent_path() / fs::path(soft.shapeFile.c_str());
+      retarget(
+          mochi::DynamicString(shapeFile.string()),
+          superdex::robotics::kCollisionSubdir,
+          soft.shapeFile);
+      retarget(
+          i < mochi::isize(botPrefab.nestedSoftActors)
+              ? botPrefab.nestedSoftActors[i].renderModelFile
+              : mochi::DynamicString{},
+          superdex::robotics::kRenderSubdir,
+          soft.renderModelFile);
+      MOCHI_ERROR_RETURN(error);
+      if (!soft.renderModelFile.empty()) {
+        PlaceExportedRenderModel(botPrefab.nestedSoftActors[i], soft);
+      }
     }
   }
 
@@ -1393,6 +1426,19 @@ void BotEditor::CreatePhysicsActors(mochi::Scene* scene) {
   if (_bot && _bot->GetArticulatedActor() && botPrefab.skin.has_value()) {
     _skinSync.emplace().Track(*_bot->GetArticulatedActor(), ComputeSkinBoneLinkRemap(botPrefab));
   }
+  _softSyncs.clear();
+  if (_bot) {
+    for (mochi::ActorHandle const softHandle :
+         _bot->GetArticulatedActor()->GetNestedSoftActors(mochi::ErrorAssert{})) {
+      mochi::Actor* soft = scene->GetActor(softHandle);
+      for (StagedActor const& staged : _stage.GetActors()) {
+        if (staged.name == soft->GetName() &&
+            !_softSyncs.emplace_back().Track(*soft, staged.deformableSurfaces, -1, staged.name)) {
+          _softSyncs.pop_back();
+        }
+      }
+    }
+  }
 }
 
 void BotEditor::DestroyPhysicsActors(mochi::Scene* scene) {
@@ -1404,6 +1450,10 @@ void BotEditor::DestroyPhysicsActors(mochi::Scene* scene) {
     _skinSync->Untrack(scene);
     _skinSync.reset();
   }
+  for (auto& softSync : _softSyncs) {
+    softSync.Untrack(scene);
+  }
+  _softSyncs.clear();
   _botControl.SetBot(nullptr);
   superdex::robotics::DestroyBot(scene, _bot);
   _bot = nullptr;
@@ -1476,6 +1526,18 @@ mochi::CallbackHandle BotEditor::RegisterPostStepCallback(mochi::AsyncScene* sce
         } else {
           data.skinnedPoseUpdates.clear();
           data.deformableMeshUpdates.clear();
+        }
+        // Nested soft actors: their root transforms by name, and their deformed meshes
+        size_t const numSkinSurfaces = data.deformableMeshUpdates.size();
+        data.deformableMeshUpdates.resize(numSkinSurfaces + _softSyncs.size());
+        for (size_t i = 0; i < _softSyncs.size(); ++i) {
+          mochi::Actor const* soft = info.scene->GetActor(_softSyncs[i].GetActorHandle());
+          data.linkNames.emplace_back(soft->GetName());
+          data.linkTransforms.push_back(soft->GetRootTransform());
+          _softSyncs[i].Produce(
+              *soft,
+              _studio->GetEditorToRendererSpaceConverter(),
+              data.deformableMeshUpdates[numSkinSurfaces + i]);
         }
         _simData.Produce();
       });

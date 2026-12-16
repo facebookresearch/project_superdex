@@ -16,14 +16,20 @@
 
 #include "rendering/soft_render_link.h"
 
+#include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
+#include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/quaternion.h>
+#include <mochi_physics/mochi_physics.h>
+#include <mochi_physics/utils/mochi_model_utils.h>
 #include <mochi_renderer/deformable_mesh.h>
 #include <mochi_renderer/render_space.h>
 
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <filesystem>
 #include <limits>
 #include <numbers>
 #include <string>
@@ -173,6 +179,103 @@ TEST(SoftRenderLinkTest, NoVisualMeshIsNotLinked) {
       CheckRenderModelLink(renderMesh.View(), mochi::MeshDataView{}, {}, {});
   EXPECT_FALSE(link.linked);
   EXPECT_NE(link.reason.find("no visual mesh"), std::string::npos) << link.reason;
+}
+
+TEST_IF(MOCHI_USE_HDF5, SoftRenderLinkTest, AnExportedNestedSoftActorKeepsItsRenderModelLinked) {
+  using namespace mochi;
+  test::ExpectOK error;
+  auto const directory = CreateTempDirectory("soft_render_link_export", error);
+  // A tetrahedron whose visual mesh is its own surface
+  ModelData tet;
+  tet.mesh.emplace();
+  tet.mesh->nodesPerElement = 4;
+  tet.mesh->coordinates = {0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0.1_r, 0_r, 0_r, 0_r, 0.1_r};
+  tet.mesh->connectivity = {0, 1, 2, 3};
+  tet.constrainedNodes = {{0}};
+  MeshData& visualMesh = tet.visualMesh.emplace();
+  visualMesh.nodesPerElement = 3;
+  visualMesh.coordinates = tet.mesh->coordinates;
+  visualMesh.connectivity = {0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3};
+  visualMesh.skinning.emplace();
+  visualMesh.skinning->weightsPerNode = 1;
+  visualMesh.skinning->indices = {0, 1, 2, 3};
+  visualMesh.skinning->weights = {1_r, 1_r, 1_r, 1_r};
+  model_utils::SaveToFile(
+      tet, (directory.Path() / "tet.mochi.json").string(), FileFormat::JSON, error);
+
+  // A pad on a rotated, offset link, with its render model placed differently from its shape
+  prefab::ScenePrefab authored;
+  prefab::ArticulatedActorPrefab& skeleton = authored.actors.softSkinned.push_back().skeletonParams;
+  skeleton.name = "bot";
+  skeleton.joints.resize(2);
+  skeleton.joints[0].type = ArticulatedJointType::Free;
+  skeleton.joints[0].parentLinkFromJoint = TransformRT(Real3{0_r, 0.05_r, 0_r});
+  skeleton.joints[1].type = ArticulatedJointType::Revolute;
+  skeleton.joints[1].parentLinkFromJoint =
+      TransformRT(Quaternion::RotationZ(0.7_r), Real3{0.1_r, 0_r, 0_r});
+  skeleton.joints[1].axis = {0_r, 0_r, 1_r};
+  skeleton.links.resize(2);
+  for (int i = 0; i < 2; ++i) {
+    skeleton.links[i].name = i == 0 ? "base" : "tip";
+    skeleton.links[i].parentLink = i - 1;
+    skeleton.links[i].shapeFile = "tet.mochi.json";
+    skeleton.links[i].colliderType = ColliderType::None;
+  }
+  prefab::NestedSoftActorPrefab& pad = authored.actors.softSkinned[0].softParams.push_back();
+  pad.name = "pad";
+  pad.link = "tip";
+  pad.shapeFile = "tet.mochi.json";
+  pad.renderModelFile = "pad.glb";
+  pad.scale = {1.5_r, 1.5_r, 1.5_r};
+  pad.shapeRotation = Quaternion::RotationX(0.5_r);
+  pad.shapeTranslation = {0.01_r, 0_r, 0_r};
+  pad.renderModelScale = {2_r, 0.5_r, 1_r};
+  pad.renderModelRotation = Quaternion::RotationZ(-0.3_r);
+  pad.renderModelTranslation = {0_r, 0.02_r, 0_r};
+  ModelPlacement const render = prefab::GetRenderModelPlacement(pad, 1_r);
+  ModelPlacement const shape = prefab::GetShapePlacement(pad, 1_r);
+  CoordinateSpaceConverter const mochiToRender(
+      CoordinateSpace::Default(), mochi_renderer::RenderSpace());
+  RenderMesh renderMesh{.positions = {}, .indices = {0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3}};
+  for (size_t i = 0; i < visualMesh.coordinates.size(); i += 3) {
+    Real3 const point = mochiToRender.TranslationToOutput(Unplace(
+        render,
+        shape.transform.TransformPoint(
+            shape.scale *
+            Real3{
+                visualMesh.coordinates[i],
+                visualMesh.coordinates[i + 1],
+                visualMesh.coordinates[i + 2]})));
+    renderMesh.positions.insert(renderMesh.positions.end(), point.begin(), point.end());
+  }
+  ASSERT_TRUE(CheckRenderModelLink(renderMesh.View(), visualMesh, render, shape).linked);
+
+  // Export the scene, then place the render model as the bot editor's export does
+  auto const authoredPath = (directory.Path() / "bot.mochi_scene").string();
+  prefab::SaveToJsonFile(authored, authoredPath, error);
+  Context* const context = CreateContext(0);
+  MOCHI_DEFER(DestroyContext(context));
+  Scene* const scene = context->CreateScene("soft render link export");
+  prefab::AddToScene(
+      prefab::LoadFromFile(authoredPath, directory.Path().string(), context, error), scene, error);
+  auto const exportDir = directory.Path() / "export";
+  prefab::ExportScene(scene, "bot", exportDir.string(), error);
+  auto const exportedPath = exportDir / "bot" / "bot.mochi_scene";
+  prefab::ScenePrefab const exported =
+      prefab::LoadFromFile(exportedPath.string(), exportDir.string(), context, error);
+  ASSERT_EQ(isize(exported.actors.softSkinned), 1);
+  prefab::NestedSoftActorPrefab exportedPad = exported.actors.softSkinned[0].softParams[0];
+  ModelData const exportedModel = model_utils::LoadFromFile(
+      (exportedPath.parent_path() / exportedPad.shapeFile.c_str()).string(), error);
+  PlaceExportedRenderModel(pad, exportedPad);
+
+  RenderModelLink const link = CheckRenderModelLink(
+      renderMesh.View(),
+      exportedModel.visualMesh.has_value() ? MeshDataView(*exportedModel.visualMesh)
+                                           : MeshDataView{},
+      prefab::GetRenderModelPlacement(exportedPad, 1_r),
+      prefab::GetShapePlacement(exportedPad, 1_r));
+  EXPECT_TRUE(link.linked) << link.reason;
 }
 
 } // namespace

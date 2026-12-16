@@ -27,6 +27,16 @@
 
 namespace superdex::studio {
 
+void PlaceExportedRenderModel(
+    mochi::prefab::NestedSoftActorPrefab const& authored,
+    mochi::prefab::NestedSoftActorPrefab& exported) {
+  using namespace mochi;
+  auto const [scale, rootFromModel] = prefab::GetRenderModelPlacement(authored, 1_r);
+  exported.renderModelScale = scale / exported.scale;
+  exported.renderModelRotation = rootFromModel.GetRotation();
+  exported.renderModelTranslation = rootFromModel.GetTranslation();
+}
+
 RenderModelLink CheckRenderModelLink(
     mochi_renderer::DeformableMeshView renderMesh,
     mochi::MeshDataView const& visualMesh,

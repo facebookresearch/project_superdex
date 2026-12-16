@@ -24,6 +24,7 @@
 #include "rendering/scene_stage.h"
 #include "rendering/stats.h"
 #include "rendering/viewport.h"
+#include "simulation/deformable_actor_sim_sync.h"
 #include "simulation/mochi_async_scene.h"
 #include "simulation/physics_drag_controller.h"
 #include "simulation/skin_sim_sync.h"
@@ -226,6 +227,8 @@ class BotEditor : public AssetEditor {
   mochi_renderer::ProducerConsumerBuffer<SimData> _simData;
   // Mirrors the simulated skin into the staged one while simulating a bot that has a skin.
   std::optional<SkinSimSync> _skinSync;
+  // Mirrors the simulated nested soft actors into their staged meshes.
+  std::vector<DeformableActorSimSync> _softSyncs;
   // UI state
   int _selectedBotLinkIndex = -1;
   // The Bot Link Details Name field; a rename is applied when the field loses focus (see
