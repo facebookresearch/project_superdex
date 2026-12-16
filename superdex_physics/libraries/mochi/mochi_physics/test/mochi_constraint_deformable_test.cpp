@@ -463,17 +463,19 @@ TEST_F(ConstraintDeformableNodePosition, Test) {
 }
 
 /********************************************************************************
-  DeformableNodePositionConstraint on a node of a nested soft actor, attached to a link
+  DeformableNodePositionConstraint on a node of a nested soft actor, attached to a link or skinned
+  by its shape to several links
 ********************************************************************************/
 namespace {
 
-struct DeformableNodePositionAttachedData {
+struct DeformableNodePositionNestedData {
   static bool constexpr kHasDifferentiableTarget = false;
   // Not CConstraintInfo::hasMixedLinks, but like those constraints, the global DoFs include link
   // DoFs, mapped through the articulated Jacobian.
   static bool constexpr kHasMixedLinks = true;
-  // A node away from the rest origin and from the node pinned to the link
-  static int constexpr kNode = 7;
+  // A node away from the rest origin and from the pinned node. When skinned by its shape, it is
+  // skinned by the 3 links, with weights 0.2, 0.5 and 0.3.
+  static int constexpr kNode = 5;
   TimeStepPair<Real3> disp = {};
   TimeStepPair<ColumnVector<real, 8>> articulatedPose = {}; // 2 spherical joints (quaternions)
   ColumnVector<real, 8> restPose = {};
@@ -558,7 +560,7 @@ struct DeformableNodePositionAttachedData {
     entt::entity const e = GetEntity(reg, constraint->GetHandle(), ExpectOK{});
 
     // With a zero target, the constraint value is the skinned node position (checked independently
-    // by ConstraintDeformableNodePositionAttachedScene.MeasuresSkinnedNode). Place the target at
+    // by ConstraintDeformableNodePositionNestedScene.MeasuresSkinnedNode). Place the target at
     // -cVal from it.
     ColumnVector<real> nodePos(3);
     bool isActive{};
@@ -567,14 +569,15 @@ struct DeformableNodePositionAttachedData {
     SetPositionTarget<TimeStep::Current>(reg, e, target);
     SetPositionTarget<TimeStep::StageStart>(reg, e, target);
 
-    // Displace the node at stage start so that the constraint value is cVal - dtStage * dCVal. The
-    // Jacobian wrt the node DoFs is a rotation.
+    // Displace the node at stage start so that the constraint value is cVal - dtStage * dCVal, with
+    // the inverse of the Jacobian wrt the node DoFs (constant in the node displacement).
     ColumnVector<real> cOld(3);
     RowMatrix<real> jacOld(3, 3);
     EvalConstraint<TimeStep::StageStart>(reg, e, cOld, jacOld, {}, isActive);
+    auto const jacOldInv = Inverse(jacOld);
     for (int i = 0; i < 3; ++i) {
       for (int j = 0; j < 3; ++j) {
-        disp[TimeStep::StageStart][i] += jacOld(j, i) * (cVal[j] - dtStage * dCVal[j] - cOld[j]);
+        disp[TimeStep::StageStart][i] += jacOldInv(i, j) * (cVal[j] - dtStage * dCVal[j] - cOld[j]);
       }
     }
     InitState<TimeStep::StageStart>(reg, entities);
@@ -583,8 +586,11 @@ struct DeformableNodePositionAttachedData {
   }
 };
 
-class ConstraintDeformableNodePositionAttached
-    : public ConstraintTestBaseT<DeformableNodePositionAttachedData> {
+// A soft actor on a hard root and 2 spherical joints, attached to link_2 or skinned by its shape to
+// all 3 links
+template <ThreeBoneSoftSkinnedMode kMode>
+class ConstraintDeformableNodePositionNested
+    : public ConstraintTestBaseT<DeformableNodePositionNestedData> {
  public:
   void SetUp() override {
     ConstraintTestBase::SetUp();
@@ -592,11 +598,10 @@ class ConstraintDeformableNodePositionAttached
     _conSize = 3;
     _supSize = 3;
 
-    // A soft actor attached to link_2 of a hard root and 2 spherical joints
     Actor const* actor = CreateThreeBoneSoftSkinnedActor(
         _mochiContext,
         _scene,
-        ThreeBoneSoftSkinnedMode::AttachedFom,
+        kMode,
         TransformRT::Identity(),
         0_r,
         0_r,
@@ -606,14 +611,60 @@ class ConstraintDeformableNodePositionAttached
     _entitiesActors.push_back(GetEntity(actor->GetHandle()));
     _constraintData.restPose =
         GetRegistry()
-            .get<CArticulatedReducedPose<TimeStep::Current> const>(_entitiesActors[1])
+            .template get<CArticulatedReducedPose<TimeStep::Current> const>(_entitiesActors[1])
             .value;
 
     InitBase();
   }
 };
 
-using ConstraintDeformableNodePositionAttachedScene = test::MochiSceneTestBase;
+using ConstraintDeformableNodePositionAttached =
+    ConstraintDeformableNodePositionNested<ThreeBoneSoftSkinnedMode::AttachedFom>;
+using ConstraintDeformableNodePositionShapeSkinned =
+    ConstraintDeformableNodePositionNested<ThreeBoneSoftSkinnedMode::Fom>;
+class ConstraintDeformableNodePositionNestedScene : public test::MochiSceneTestBase {
+ protected:
+  // The constraint measures the skinned node position, which the NodePositions query reports, also
+  // far from the origin.
+  void ExpectMeasuresSkinnedNode(ThreeBoneSoftSkinnedMode mode) {
+    TransformRT const worldFromRoot{
+        Quaternion::FromRotationVector(Real3{0.2_r, -0.4_r, 0.3_r}), Real3{1e3_r, 0_r, 0_r}};
+    Actor const* actor = CreateThreeBoneSoftSkinnedActor(
+        _mochiContext,
+        _scene,
+        mode,
+        worldFromRoot,
+        0_r,
+        0_r,
+        0_r,
+        ActorBoundaryElementType::Default,
+        {.linkDensity = 1e3_r, .softYoungsModulus = 1e5_r, .softHasInertia = true});
+    Actor* soft = _scene->GetActor(actor->GetNestedSoftActors(ExpectOK{})[0]);
+    soft->RegisterQuery(QueryType::NodePositions, ExpectOK{});
+
+    // Pulls a node, skinned by the 3 links when skinned by the shape, so that the joints rotate and
+    // the soft actor deforms
+    int constexpr kNode = 5;
+    DeformableNodePositionConstraintParams params;
+    params.stiffness = 1e3_r;
+    params.nodeIndex = kNode;
+    params.position =
+        worldFromRoot.TransformPoint(Unflatten<Real3 const>(soft->GetMesh().coordinates)[kNode]) +
+        Real3{0.1_r, 0.2_r, 0_r};
+    params.actor = soft->GetHandle();
+    Constraint const* constraint =
+        _scene->CreateDeformableNodePositionConstraint(params, ExpectOK{});
+    for (int step = 0; step < 5; ++step) {
+      _scene->Step(0.01_r);
+    }
+
+    Real3 const node = soft->GetRootTransform().TransformPoint(
+        Unflatten<Real3 const>(soft->GetNodePositionsLocal(ExpectOK{}))[kNode]);
+    DynamicArray<real> const deviation = constraint->GetDeviation();
+    Real3 const measured = params.position + Real3{deviation[0], deviation[1], deviation[2]};
+    EXPECT_NEAR_TOL(node, measured, 1e-4_r);
+  }
+};
 
 } // namespace
 
@@ -621,41 +672,14 @@ TEST_F(ConstraintDeformableNodePositionAttached, Test) {
   RunAllTests();
 }
 
-// The constraint measures the skinned node position, which the NodePositions query reports, also
-// far from the origin.
-TEST_F(ConstraintDeformableNodePositionAttachedScene, MeasuresSkinnedNode) {
-  TransformRT const worldFromRoot{
-      Quaternion::FromRotationVector(Real3{0.2_r, -0.4_r, 0.3_r}), Real3{1e3_r, 0_r, 0_r}};
-  Actor const* actor = CreateThreeBoneSoftSkinnedActor(
-      _mochiContext,
-      _scene,
-      ThreeBoneSoftSkinnedMode::AttachedFom,
-      worldFromRoot,
-      0_r,
-      0_r,
-      0_r,
-      ActorBoundaryElementType::Default,
-      {.linkDensity = 1e3_r, .softYoungsModulus = 1e5_r, .softHasInertia = true});
-  Actor* soft = _scene->GetActor(actor->GetNestedSoftActors(ExpectOK{})[0]);
-  soft->RegisterQuery(QueryType::NodePositions, ExpectOK{});
+TEST_F(ConstraintDeformableNodePositionShapeSkinned, Test) {
+  RunAllTests();
+}
 
-  // Pulls a node, so that the joints rotate and the soft actor deforms
-  int constexpr kNode = 7;
-  DeformableNodePositionConstraintParams params;
-  params.stiffness = 1e3_r;
-  params.nodeIndex = kNode;
-  params.position =
-      worldFromRoot.TransformPoint(Unflatten<Real3 const>(soft->GetMesh().coordinates)[kNode]) +
-      Real3{0.1_r, 0.2_r, 0_r};
-  params.actor = soft->GetHandle();
-  Constraint const* constraint = _scene->CreateDeformableNodePositionConstraint(params, ExpectOK{});
-  for (int step = 0; step < 5; ++step) {
-    _scene->Step(0.01_r);
-  }
+TEST_F(ConstraintDeformableNodePositionNestedScene, MeasuresSkinnedNodeOfAttachedSoft) {
+  ExpectMeasuresSkinnedNode(ThreeBoneSoftSkinnedMode::AttachedFom);
+}
 
-  Real3 const node = soft->GetRootTransform().TransformPoint(
-      Unflatten<Real3 const>(soft->GetNodePositionsLocal(ExpectOK{}))[kNode]);
-  DynamicArray<real> const deviation = constraint->GetDeviation();
-  Real3 const measured = params.position + Real3{deviation[0], deviation[1], deviation[2]};
-  EXPECT_NEAR_TOL(node, measured, 1e-4_r);
+TEST_F(ConstraintDeformableNodePositionNestedScene, MeasuresSkinnedNodeOfShapeSkinnedSoft) {
+  ExpectMeasuresSkinnedNode(ThreeBoneSoftSkinnedMode::Fom);
 }

@@ -633,9 +633,8 @@ class Scene [no_init, no_destruct] {
   //
   // @return Pointer to the created @ref Constraint, or nullptr on error.
   //
-  // @note On a nested soft actor (see @ref Actor::GetNestedSoftActors), only supported if it is
-  // attached to a link with @ref SoftSkinnedActorParams::softAttachLinks. The constraint then also
-  // acts on that link, but @ref Constraint::GetActor, @ref Constraint::GetDofIndicesForActor and
+  // @note On a nested soft actor (see @ref Actor::GetNestedSoftActors), the constraint also acts on
+  // the links that skin the node, but @ref Constraint::GetActor, @ref Constraint::GetDofIndicesForActor and
   // @ref Constraint::GetForce report only the nested soft actor, the node DoFs and the generalized
   // force on them.
   // @note Not supported on ROM actors.

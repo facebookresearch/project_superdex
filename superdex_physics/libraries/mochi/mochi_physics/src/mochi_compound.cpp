@@ -502,17 +502,27 @@ void compound::UpdateConstraintGlobalSparsity(
           appendActorDofs(o);
         }
       }
-    } else if (
-        auto const* attachment = ecs::TryGet<CSoftAttachmentLink const>(reg, info.actors[0])) {
-      // A node of a nested soft actor attached to a link: its DoFs, then the DoFs of the
-      // articulated actor that move the link.
+    } else if (ecs::Has<TagNestedSoftActor>(reg, info.actors[0])) {
+      // A node of a nested soft actor: its DoFs, then the sorted DoFs of the articulated actor
+      // that move the bones skinning it.
       MOCHI_ASSERT_VERBOSE(
           info.type == ConstraintType::DeformableNodePosition,
-          "Only deformable node position constraints act on nested soft actors attached to links.");
+          "Only deformable node position constraints act on nested soft actors.");
       appendActorDofs(0);
-      appendLinkDofs(
-          ecs::Get<CSkinnedComposition const>(reg, info.actors[0]).articulated,
-          attachment->linkIndex);
+      entt::entity const soft = info.actors[0];
+      entt::entity const articulated = ecs::Get<CSkinnedComposition const>(reg, soft).articulated;
+      int const node = info.actorDofs[0][0] / 3;
+      auto const bones = ecs::Get<CArticulatedSkinningData const>(reg, soft)
+                             .skinningTransform.perVertexBones[node];
+      for (auto const& [bone, weight] : bones) {
+        appendLinkDofs(articulated, bone);
+      }
+      // The bones share ancestor DoFs: sort and deduplicate the articulated part
+      auto const articulatedBegin = constraintGlobalResIndices.begin() + 3;
+      std::ranges::sort(articulatedBegin, constraintGlobalResIndices.end());
+      constraintGlobalResIndices.erase(
+          std::ranges::unique(articulatedBegin, constraintGlobalResIndices.end()).begin(),
+          constraintGlobalResIndices.end());
     } else {
       // Simple case: no link actors, use direct DoF mapping (identity Jacobian)
       for (int o = 0; o < isize(info.actors); ++o) {

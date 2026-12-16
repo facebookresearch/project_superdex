@@ -167,6 +167,20 @@ struct DSkinningTransform {
       RowMatrixView<real> output,
       Span<int const> activeVertices = {}) const;
 
+  // The derivative of the forward map of one vertex with respect to its input,
+  // sum_k w(k, i) R(T_{j_{i,k}}) R(P_{j_{i,k}}) (see Input derivatives).
+  inline VMatrix3x3r VertexDTransform(Span<TransformRT const> worldFromBoneTransforms, int vertexId)
+      const;
+
+  // The block of the derivative of the forward map of a vertex with respect to the parameters of
+  // one of its bones, with tangent velocities: w [I | sk(-R(T_j) P_j(x))], with w the bone's weight
+  // for the vertex and x the vertex's unposed position (see Bone derivatives).
+  inline RowMatrix<real, RigidSize::kDim, RigidSize::kDAll> VertexDTransformDBone(
+      Span<TransformRT const> worldFromBoneTransforms,
+      Real3 const& unposedPosition,
+      int boneId,
+      real weight) const;
+
   TransformRT const& GetBonePreTransform(int boneId) const {
     MOCHI_ASSERT_VERBOSE(boneId >= 0 && boneId < GetBoneCount(), "Invalid bone index.");
     return preTransforms[boneId];

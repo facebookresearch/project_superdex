@@ -487,3 +487,55 @@ TEST(DSkinning, DTransformDJointsAndDBonesTransposeMatchDBones) {
   expectedBones = dbones.Transpose() * values;
   EXPECT_TRUE(test::NearEqualMatrices(expectedBones, bones));
 }
+
+TEST(DSkinning, VertexDerivativesMatchDTransformAndDBones) {
+  constexpr int kDim = kDSkinningDofsPerVertex;
+  // The third bone has no vertices.
+  auto [dskinning, transforms, unposedPositions] =
+      SampleTwoVerticesTwoBones(SampleThreePreTransforms());
+  transforms.push_back(SampleTransform3());
+  auto const transformSpan = MakeConstSpan(transforms);
+  int const numBoneParams = RigidSize::kDAll * isize(transforms);
+
+  // The derivative with respect to the input, a stacked identity mapped by DTransform
+  RowMatrix<real, krylov::kDynamic, kDim> identities(unposedPositions.Rows(), kDim);
+  identities.SetZero();
+  for (int row = 0; row < unposedPositions.Rows(); ++row) {
+    identities(row, row % kDim) = 1_r;
+  }
+  RowMatrix<real, krylov::kDynamic, kDim> dinput(unposedPositions.Rows(), kDim);
+  dskinning.DTransform(transformSpan, AsConstView(identities), AsView(dinput));
+
+  // The derivative with respect to the bone parameters, a column at a time
+  Matrix<real> dbones(unposedPositions.Rows(), numBoneParams);
+  for (int param = 0; param < numBoneParams; ++param) {
+    ColumnVector<real> unit = ColumnVector<real>::Zero(numBoneParams);
+    unit[param] = 1_r;
+    dskinning.DTransformDBones(
+        transformSpan,
+        AsConstView(unposedPositions),
+        MakeConstSpan(BoneVelocities(unit.GetConstSpan())),
+        dbones.Col(param));
+  }
+
+  auto const positions = Unflatten<Real3 const>(unposedPositions.GetConstSpan());
+  for (int vertexId = 0; vertexId < isize(positions); ++vertexId) {
+    RowMatrix<real, kDim, kDim> const expectedJacobian = dinput.MiddleRows(kDim * vertexId, kDim);
+    RowMatrix<real, kDim, kDim> const jacobian =
+        AsMatrixView(dskinning.VertexDTransform(transformSpan, vertexId));
+    EXPECT_TRUE(test::NearEqualMatrices(expectedJacobian, jacobian));
+
+    for (auto const& [boneId, weight] : dskinning.perVertexBones[vertexId]) {
+      RowMatrix<real, kDim, RigidSize::kDAll> expectedBlock;
+      for (int i = 0; i < kDim; ++i) {
+        for (int j = 0; j < RigidSize::kDAll; ++j) {
+          expectedBlock(i, j) = dbones(kDim * vertexId + i, RigidSize::kDAll * boneId + j);
+        }
+      }
+      EXPECT_TRUE(
+          test::NearEqualMatrices(
+              expectedBlock,
+              dskinning.VertexDTransformDBone(transformSpan, positions[vertexId], boneId, weight)));
+    }
+  }
+}

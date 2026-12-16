@@ -333,8 +333,7 @@ TEST_F(CreateSoftSkinnedActorNameTest, UsesFallbackParentNameForUnnamedNestedSof
 
 // Deformable node constraints model neither nested soft actor nodes, which are posed by skinning,
 // nor ROM actor DoFs, which are reduced coordinates. Position constraints support nested soft
-// actors attached to a link (see ConstraintDeformableNodePositionAttached), but coupling
-// constraints don't.
+// actors (see ConstraintDeformableNodePositionNested), but coupling constraints don't.
 TEST_F(CreateSoftSkinnedActorNameTest, DeformableNodeConstraintsRejectNestedSoftAndRomActors) {
   Actor* parent = _scene->CreateSoftSkinnedActor(MakeParams({"soft"}), test::ExpectOK{});
   ActorHandle const link = parent->GetNestedLinkActors(test::ExpectOK{})[0];
@@ -343,7 +342,8 @@ TEST_F(CreateSoftSkinnedActorNameTest, DeformableNodeConstraintsRejectNestedSoft
   ActorHandle const standalone =
       _scene->CreateSoftActor(standaloneParams, test::ExpectOK{})->GetHandle();
 
-  DynamicArray<ActorHandle> rejected = {parent->GetNestedSoftActors(test::ExpectOK{})[0]};
+  ActorHandle const nested = parent->GetNestedSoftActors(test::ExpectOK{})[0];
+  DynamicArray<ActorHandle> rejected;
   if constexpr (MOCHI_ENABLE_ROM_ACTORS) {
     // A ROM actor, and a ROM/FOM switching one in its full-order phase, which ends at step 3.
     experimental::ExperimentalSoftActorParams experimentalParams;
@@ -375,15 +375,11 @@ TEST_F(CreateSoftSkinnedActorNameTest, DeformableNodeConstraintsRejectNestedSoft
     return _scene->CreateDeformableNodePositionConstraint({.nodeIndex = 1, .actor = actor}, error);
   });
 
-  auto attachedParams = MakeParams({"soft"}, "bone", "Attached");
-  attachedParams.softAttachLinks.push_back("bone");
-  ActorHandle const attached = _scene->CreateSoftSkinnedActor(attachedParams, test::ExpectOK{})
-                                   ->GetNestedSoftActors(test::ExpectOK{})[0];
   EXPECT_NE(
       nullptr,
       _scene->CreateDeformableNodePositionConstraint(
-          {.nodeIndex = 1, .actor = attached}, test::ExpectOK{}));
-  rejected.push_back(attached);
+          {.nodeIndex = 1, .actor = nested}, test::ExpectOK{}));
+  rejected.push_back(nested);
   expectRejects([&](ActorHandle actor, Error& error) {
     return _scene->CreateDeformableNodeToDeformableNodeConstraint(
         {.nodeIndexA = 1, .nodeIndexB = 2, .actorA = actor, .actorB = standalone}, error);

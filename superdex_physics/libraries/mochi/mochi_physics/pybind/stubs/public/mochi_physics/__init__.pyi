@@ -15550,10 +15550,8 @@ class Scene:
 
         Note:
             On a nested soft actor (see
-            :meth:`~superdex.physics.Actor.get_nested_soft_actors`), only supported if
-            it is attached to a link with
-            :attr:`~superdex.physics.SoftSkinnedActorParams.soft_attach_links`. The
-            constraint then also acts on that link, but
+            :meth:`~superdex.physics.Actor.get_nested_soft_actors`), the constraint also
+            acts on the links that skin the node, but
             :meth:`~superdex.physics.Constraint.get_actor`,
             :meth:`~superdex.physics.Constraint.get_dof_indices_for_actor` and
             :meth:`~superdex.physics.Constraint.get_force` report only the nested soft

@@ -21,6 +21,7 @@
 #include <mochi_core/linear_algebra/krylov_interop.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/lie.h>
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_core/utils/transform_rt_utils.h>
 
@@ -36,6 +37,24 @@ constexpr size_t kBoneJacobiansStackSize =
 constexpr size_t kBoneTransformsStackSize =
     kMaxStackBones * sizeof(VMatrix4x4r) + alignof(VMatrix4x4r);
 
+// The rotation of a bone's term of the forward map, R(T_j) R(P_j)
+MOCHI_FORCE_INLINE Quaternion BoneRotation(
+    DSkinningTransform const& dskinning,
+    Span<TransformRT const> boneTransforms,
+    int boneId) {
+  return boneTransforms[boneId].GetRotation() * dskinning.GetBonePreTransform(boneId).GetRotation();
+}
+
+// A bone's pre-transform rotated by the bone, R(T_j) P_j. It maps a vertex to the point whose
+// rotation derivative gives the bone's term of the bone derivatives.
+MOCHI_FORCE_INLINE TransformRT RotatedPreTransform(
+    DSkinningTransform const& dskinning,
+    Span<TransformRT const> boneTransforms,
+    int boneId) {
+  // Bone translation does not affect the radius used by the rotation derivative.
+  return TransformRT{boneTransforms[boneId].GetRotation()} * dskinning.GetBonePreTransform(boneId);
+}
+
 template <bool kTranspose>
 void ComputeBoneJacobians(
     DSkinningTransform const& dskinning,
@@ -43,8 +62,7 @@ void ComputeBoneJacobians(
     DynamicArray<VMatrix3x3r>& jacobians) {
   jacobians.reserve(dskinning.GetBoneCount());
   for (int boneId = 0; boneId < dskinning.GetBoneCount(); ++boneId) {
-    Quaternion const rotation =
-        boneTransforms[boneId].GetRotation() * dskinning.GetBonePreTransform(boneId).GetRotation();
+    Quaternion const rotation = BoneRotation(dskinning, boneTransforms, boneId);
     if constexpr (kTranspose) {
       jacobians.emplace_back(ToVMatrix3x3Transpose(rotation));
     } else {
@@ -72,11 +90,8 @@ inline void ComputeRotatedPreTransforms(
     DynamicArray<VMatrix4x4r>& preMatT) {
   preMatT.reserve(dskinning.GetBoneCount());
   for (int boneId = 0; boneId < dskinning.GetBoneCount(); ++boneId) {
-    TransformRT const& pre = dskinning.GetBonePreTransform(boneId);
-    Quaternion const& boneRotation = boneTransforms[boneId].GetRotation();
-    // Bone translation does not affect the radius used by the rotation derivative.
-    TransformRT const bonePreTransform = TransformRT{boneRotation} * pre;
-    preMatT.emplace_back(ToVMatrix4x4Transpose(bonePreTransform));
+    preMatT.emplace_back(
+        ToVMatrix4x4Transpose(RotatedPreTransform(dskinning, boneTransforms, boneId)));
   }
 }
 
@@ -465,6 +480,41 @@ void DSkinningTransform::DTransformDJoints(
   int const numVertices =
       activeVertices.empty() ? input.Rows() / RigidSize::kDim : isize(activeVertices);
   ParallelForRange("DTransformDJoints", 0, numVertices, minVerticesPerTask, INT_MAX, workerTask);
+}
+
+VMatrix3x3r DSkinningTransform::VertexDTransform(
+    Span<TransformRT const> boneTransforms,
+    int vertexId) const {
+  static_assert(RigidSize::kDim == 3, "Only supported for 3D");
+  MOCHI_ASSERT_VERBOSE(boneTransforms.size() == GetBoneCount());
+  auto const vertexBones = perVertexBones[vertexId];
+  MOCHI_ASSERT_VERBOSE(!vertexBones.empty(), "Vertex has no skinning bones.");
+  VMatrix3x3r jacobian = vertexBones[0].second *
+      ToVMatrix3x3(details::BoneRotation(*this, boneTransforms, vertexBones[0].first));
+  for (auto const& [boneId, weight] : vertexBones.subspan(1)) {
+    jacobian += weight * ToVMatrix3x3(details::BoneRotation(*this, boneTransforms, boneId));
+  }
+  return jacobian;
+}
+
+RowMatrix<real, RigidSize::kDim, RigidSize::kDAll> DSkinningTransform::VertexDTransformDBone(
+    Span<TransformRT const> boneTransforms,
+    Real3 const& unposedPosition,
+    int boneId,
+    real weight) const {
+  static_assert(RigidSize::kDim == 3, "Only supported for 3D");
+  MOCHI_ASSERT_VERBOSE(boneTransforms.size() == GetBoneCount());
+  RowMatrix<real, RigidSize::kDim, RigidSize::kDAll> block MOCHI_NO_INIT;
+  auto translation = block.LeftCols<RigidSize::kDTrans>(RigidSize::kDTrans);
+  translation.SetZero();
+  translation.Diagonal().SetConstant(weight);
+  // sk(-p) is linear in p, so the weight scales the point
+  block.RightCols<RigidSize::kDRot>(RigidSize::kDRot) = AsMatrixView(
+      lie::DMultRotVecDRot(
+          weight *
+          details::RotatedPreTransform(*this, boneTransforms, boneId)
+              .TransformPoint(ToSimd(unposedPosition))));
+  return block;
 }
 
 } // namespace mochi

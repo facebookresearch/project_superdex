@@ -29,9 +29,11 @@
 
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/linear_algebra/krylov_interop.h>
+#include <mochi_core/linear_algebra/matrix_operations.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/lie.h>
 
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <vector>
@@ -818,15 +820,6 @@ void mochi::InitConstraint_DeformableNodePosition(
   MOCHI_VALIDATE_DEFORMABLE_ACTOR(reg, obj, error);
   MOCHI_ERROR_RETURN(error);
 
-  // Nodes of a nested soft actor are posed by skinning. Only a nested soft actor attached to a link
-  // is supported, which the link moves rigidly. The constraint then also acts on the link.
-  MOCHI_ERROR_IF(
-      ecs::Has<TagNestedSoftActor>(reg, obj) && !ecs::Has<CSoftAttachmentLink>(reg, obj),
-      error,
-      "Deformable node position constraints on nested soft actors require a nested soft actor "
-      "attached with SoftSkinnedActorParams::softAttachLinks.");
-  MOCHI_ERROR_RETURN(error);
-
   // Get the node coordinates
   Real3 rest = GetNodeCoordinates(reg, obj, params.nodeIndex, error);
   MOCHI_ERROR_RETURN(error);
@@ -1109,12 +1102,11 @@ using DeformableConstraintReg = ecs::PartialRegistry<
     CRodPose<TimeStep::Current> const,
     CRodPose<TimeStep::StageStart> const,
     CRootTransform const,
-    CSoftAttachmentLink const, // Nested soft actors attached to links, and their links
-    CSkinnedComposition const,
+    CSkinnedComposition const, // Nested soft actors, and the links that skin them
     CArticulatedSkinningData const,
+    CArticulatedLinkTransforms<TimeStep::Current> const,
+    CArticulatedLinkTransforms<TimeStep::StageStart> const,
     CGroupMembers const,
-    CRigidState<TimeStep::Current> const,
-    CRigidState<TimeStep::StageStart> const,
     CTimeIntegratorState const>;
 
 using DeformableAndRigidConstraintReg = ecs::PartialRegistry<
@@ -1277,32 +1269,75 @@ static void EvalConstraintImpl(
   outActive = true;
 }
 
-// The link actor of a nested soft actor attached to it (see CSoftAttachmentLink)
-static entt::entity GetAttachmentLink(
-    DeformableConstraintReg reg,
-    entt::entity soft,
-    CSoftAttachmentLink const& attachment) {
+// The node of a deformable node position constraint
+static int GetConstrainedNode(CConstraintInfo const& info) {
+  return info.actorDofs[0][0] / 3;
+}
+
+// The link actor of bone `bone` of a nested soft actor
+static entt::entity GetBoneLink(DeformableConstraintReg reg, entt::entity soft, int bone) {
   entt::entity const articulated = reg.get<CSkinnedComposition const>(soft).articulated;
-  return reg.get<CGroupMembers const>(articulated).actors[attachment.linkIndex];
+  return reg.get<CGroupMembers const>(articulated).actors[bone];
 }
 
-// The rigid state of the link of a nested soft actor attached to it (see CSoftAttachmentLink)
+// The transforms of the links that skin a nested soft actor, its skinning bones
 template <TimeStep kTimeStep>
-static TransformRT const& GetAttachmentLinkState(
-    DeformableConstraintReg reg,
-    entt::entity soft,
-    CSoftAttachmentLink const& attachment) {
-  return reg.get<CRigidState<kTimeStep> const>(GetAttachmentLink(reg, soft, attachment)).value;
+static Span<TransformRT const> GetBoneTransforms(DeformableConstraintReg reg, entt::entity soft) {
+  return reg.get<CArticulatedLinkTransforms<kTimeStep> const>(
+      reg.get<CSkinnedComposition const>(soft).articulated);
 }
 
-// The skinning pre-transform of a nested soft actor attached to a link (see CSoftAttachmentLink),
-// from its rest coordinates to the center-of-mass frame of the link
-static TransformRT const& GetAttachmentLinkFromRest(
+// A node of a nested soft actor, posed by skinning (see DSkinningTransform): y = sum_k w_k T_k P_k
+// x, with x = rest + displacement. The world transform of its reference bone, its heaviest, and
+// the node's rest and displacement terms in that bone's frame. They are kept apart so that the
+// node keeps its precision far from the origin.
+namespace {
+struct SkinnedNodePos {
+  TransformRT worldFromRef;
+  Real3 restInRef;
+  Real3 dispInRef;
+};
+} // namespace
+
+template <TimeStep kTimeStep>
+static SkinnedNodePos EvalSkinnedNodePos(
     DeformableConstraintReg reg,
-    entt::entity soft,
-    CSoftAttachmentLink const& attachment) {
-  return reg.get<CArticulatedSkinningData const>(soft).skinningTransform.GetBonePreTransform(
-      attachment.linkIndex);
+    CConstraintInfo const& info,
+    CConstraintData<ConstraintType::DeformableNodePosition> const& data) {
+  entt::entity const soft = info.actors[0];
+  DSkinningTransform const& skinning =
+      reg.get<CArticulatedSkinningData const>(soft).skinningTransform;
+  Span<TransformRT const> const boneTransforms = GetBoneTransforms<kTimeStep>(reg, soft);
+  auto const bones = skinning.perVertexBones[GetConstrainedNode(info)];
+  MOCHI_ASSERT_VERBOSE(!bones.empty(), "Expected a skinned node.");
+  int const refBone =
+      std::ranges::max_element(bones, {}, [](auto const& bone) { return bone.second; })->first;
+  Real3 const disp =
+      GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
+
+  SkinnedNodePos pos{.worldFromRef = boneTransforms[refBone], .restInRef = {}, .dispInRef = {}};
+  for (auto const& [bone, weight] : bones) {
+    TransformRT const& worldFromBone = boneTransforms[bone];
+    // Not Invert(worldFromRef) * worldFromBone, which rotates each world translation before they
+    // cancel. TransformPointInverse subtracts them first.
+    TransformRT const refFromRest =
+        TransformRT{
+            pos.worldFromRef.GetRotation().GetConjugate() * worldFromBone.GetRotation(),
+            pos.worldFromRef.TransformPointInverse(worldFromBone.GetTranslation())} *
+        skinning.GetBonePreTransform(bone);
+    pos.restInRef += weight * refFromRest.TransformPoint(data.rest);
+    pos.dispInRef += weight * refFromRest.TransformDirection(disp);
+  }
+  return pos;
+}
+
+// The Jacobian of a node of a nested soft actor wrt its displacement, sum_k w_k R(T_k) R(P_k).
+// With several bones, it is not a rotation.
+template <TimeStep kTimeStep>
+static VMatrix3x3r EvalSkinnedNodeJac(DeformableConstraintReg reg, CConstraintInfo const& info) {
+  entt::entity const soft = info.actors[0];
+  return reg.get<CArticulatedSkinningData const>(soft).skinningTransform.VertexDTransform(
+      GetBoneTransforms<kTimeStep>(reg, soft), GetConstrainedNode(info));
 }
 
 template <TimeStep kTimeStep>
@@ -1316,31 +1351,24 @@ static void EvalConstraintImpl(
     RowMatrix<real, 3, 3>* outJacTarget,
     bool& outActive) {
   entt::entity const soft = info.actors[0];
-  Real3 const disp =
-      GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
   outActive = true;
-  auto const* attachment = reg.try_get<CSoftAttachmentLink const>(soft);
-  if (!attachment) {
+  if (!reg.all_of<CSkinnedComposition>(soft)) {
     auto const& transform = reg.get<CRootTransform const>(soft).worldFromLocal;
+    Real3 const disp =
+        GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
     EvalDeformableNodeFixedConstraint(
         transform, data.rest, disp, target, outC, outJac, outJacTarget);
     return;
   }
 
-  // A nested soft actor attached to a link moves rigidly with it. Transform the node to the link
-  // frame before adding the link translation, so that it keeps its precision far from the origin.
-  TransformRT const& worldFromLink = GetAttachmentLinkState<kTimeStep>(reg, soft, *attachment);
-  TransformRT const& linkFromRest = GetAttachmentLinkFromRest(reg, soft, *attachment);
-  EvalDeformableNodeFixedConstraint(
-      worldFromLink,
-      linkFromRest.TransformPoint(data.rest),
-      linkFromRest.TransformDirection(disp),
-      target,
-      outC,
-      nullptr,
-      outJacTarget);
+  // A node of a nested soft actor moves with the links that skin it.
+  if (outC || outJacTarget) {
+    SkinnedNodePos const pos = EvalSkinnedNodePos<kTimeStep>(reg, info, data);
+    EvalDeformableNodeFixedConstraint(
+        pos.worldFromRef, pos.restInRef, pos.dispInRef, target, outC, nullptr, outJacTarget);
+  }
   if (outJac) {
-    *outJac = AsMatrixView(ToVMatrix3x3(worldFromLink.GetRotation() * linkFromRest.GetRotation()));
+    *outJac = AsMatrixView(EvalSkinnedNodeJac<kTimeStep>(reg, info));
   }
 }
 
@@ -1937,80 +1965,71 @@ static void AssembleMixedLinksResDRes(
   }
 }
 
-// For a node of a nested soft actor attached to a link, the Jacobian of the equivalent node
-// displacement wrt the link DoFs: the node displacement that moves the node like a link
-// perturbation. With the Jacobians of the node position wrt the node DoFs, J_node = R_link R_pre,
-// and wrt the link DoFs, J_link = [I | d(R_link p)/dR] with the node p in the link's center-of-mass
-// frame (as in EvalRigidPositionFixedConstraint), it
-// is J_node^-1 J_link = J_node^T J_link. So J_link = J_node * result, and the constraint terms wrt
-// the link DoFs follow from those wrt the node DoFs.
+// Global assembly of the residual and dresidual of a constraint on a node of a nested soft actor,
+// at the time step of the state. The node moves with its DoFs and with the reduced DoFs of the
+// articulation that move the bones skinning it. res and dres are wrt the constraint value (local
+// terms with an identity Jacobian). With the Jacobians of the node wrt its DoFs, J_node, and wrt
+// the link-space DoFs of bone k, J_k, the Jacobian wrt the global DoFs is
+// J = [J_node, sum_k J_k J_link_k]. Bone k adds J_k^T res to the link-space residual of the
+// articulation. J_node is not inverted, so a singular J_node, a weighted sum of bone rotations,
+// is not a special case.
 template <TimeStep kTimeStep>
-static RowMatrix<real, 3, RigidSize::kDAll> EvalNodeDispDLink(
-    DeformableConstraintReg reg,
-    CConstraintInfo const& info,
-    CConstraintData<ConstraintType::DeformableNodePosition> const& data,
-    CSoftAttachmentLink const& attachment) {
-  entt::entity const soft = info.actors[0];
-  TransformRT const& worldFromLink = GetAttachmentLinkState<kTimeStep>(reg, soft, attachment);
-  TransformRT const& linkFromRest = GetAttachmentLinkFromRest(reg, soft, attachment);
-  Real3 const disp =
-      GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
-  Vec4r const nodeInLink = linkFromRest.TransformPoint(ToSimd(data.rest)) +
-      linkFromRest.TransformDirection(ToSimd(disp));
-  Quaternion const& linkRotation = worldFromLink.GetRotation();
-  VMatrix3x3r const jacNodeT = ToVMatrix3x3Transpose(linkRotation * linkFromRest.GetRotation());
-  RowMatrix<real, 3, RigidSize::kDAll> result MOCHI_NO_INIT;
-  result.LeftCols<RigidSize::kDTrans>(RigidSize::kDTrans) = AsMatrixView(jacNodeT);
-  result.RightCols<RigidSize::kDRot>(RigidSize::kDRot) =
-      AsMatrixView(Dot3x3(jacNodeT, lie::DMultRotVecDRot(linkRotation * nodeInLink)));
-  return result;
-}
-
-// Global assembly of the residual and dresidual of a constraint on a node of a nested soft actor
-// attached to a link, at the time step of the state. The node moves with the node DoFs and with the
-// link DoFs. The Jacobian wrt both is the Jacobian wrt the node DoFs times [I, A], with A from
-// EvalNodeDispDLink.
-template <TimeStep kTimeStep>
-static void AssembleAttachedNodeResDRes(
+static void AssembleNestedSoftNodeResDRes(
     DeformableConstraintReg reg,
     LinkActorAssemblyReg const& linkReg,
     ConstraintGlobalSparsityCache const& sparsity,
     CConstraintInfo const& info,
     CConstraintData<ConstraintType::DeformableNodePosition> const& data,
-    CSoftAttachmentLink const& attachment,
+    RowMatrixView<real const, 3, 3> jacNode,
     ColumnVector<real, 3> const* res,
     Matrix<real, 3, 3> const* dres,
     CCompoundConstraintSnle& outConstraintSnle,
     ArticulatedLinkResidual* outLinkResidual) {
-  RowMatrix<real, 3, RigidSize::kDAll> const nodeDispDLink =
-      EvalNodeDispDLink<kTimeStep>(reg, info, data, attachment);
-  entt::entity const link = GetAttachmentLink(reg, info.actors[0], attachment);
+  entt::entity const soft = info.actors[0];
+  DSkinningTransform const& skinning =
+      reg.get<CArticulatedSkinningData const>(soft).skinningTransform;
+  Span<TransformRT const> const boneTransforms = GetBoneTransforms<kTimeStep>(reg, soft);
+  int const node = GetConstrainedNode(info);
+  Real3 const unposed =
+      data.rest + GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
 
-  // The global sparsity holds the node DoFs, then the reduced DoFs of the link's articulation.
+  // The global sparsity holds the node DoFs, then the articulated DoFs that move its bones.
+  entt::entity const articulated = reg.get<CSkinnedComposition const>(soft).articulated;
+  int const articulatedOffset = linkReg.get<CDofOffset const>(articulated).dofsOffset;
+  int const compoundDofsSize = isize(sparsity.resIndices);
+  Span<int const> const articulatedDofs = MakeConstSpan(sparsity.resIndices).subspan(3);
   if (res) {
+    ColumnVector<real, 3> const nodeRes = jacNode.Transpose() * (*res);
     auto& outRes = outConstraintSnle.residuals[0].second;
-    ArrayPlusEqualsIndexedDst(outRes.data(), res->data(), sparsity.resIndices.data(), 3);
-
-    // The link part goes to the link-space residual of the articulation.
+    ArrayPlusEqualsIndexedDst(outRes.data(), nodeRes.data(), sparsity.resIndices.data(), 3);
     MOCHI_ASSERT_VERBOSE(outLinkResidual, "Missing link-space residual.");
-    ColumnVector<real, RigidSize::kDAll> const linkRes = nodeDispDLink.Transpose() * (*res);
-    int const linkDofsOffset = linkReg.get<CDofOffset const>(link).dofsOffset;
-    outLinkResidual->AddLinkResidual(linkDofsOffset, AsConstView(linkRes));
   }
-
+  auto J = RowMatrix<real, 3, krylov::kDynamic>::Zero(3, dres ? compoundDofsSize : 0);
   if (dres) {
-    // J = [I, A * linkJacobian] maps the global DoFs to the node DoFs.
-    auto const& articulatedEntity = linkReg.get<CArticulatedEntity const>(link);
-    auto const linkJacobian = linkReg.get<CArticulatedJacobian const>(articulatedEntity.entity)
-                                  .value.Link(articulatedEntity.linkIndex);
-    int const numLinkReducedDofs = isize(linkJacobian.dofs);
-    int const compoundDofsSize = 3 + numLinkReducedDofs;
-    MOCHI_ASSERT_VERBOSE(isize(sparsity.resIndices) == compoundDofsSize);
-    RowMatrix<real> J = RowMatrix<real>::Zero(3, compoundDofsSize);
-    for (int i = 0; i < 3; ++i) {
-      J(i, i) = 1_r;
+    J.LeftCols<3>(3) = jacNode;
+  }
+  for (auto const& [bone, weight] : skinning.perVertexBones[node]) {
+    RowMatrix<real, 3, RigidSize::kDAll> const jacBone =
+        skinning.VertexDTransformDBone(boneTransforms, unposed, bone, weight);
+    if (res) {
+      ColumnVector<real, RigidSize::kDAll> const linkRes = jacBone.Transpose() * (*res);
+      outLinkResidual->AddLinkResidual(
+          linkReg.get<CDofOffset const>(GetBoneLink(reg, soft, bone)).dofsOffset,
+          AsConstView(linkRes));
     }
-    J.MiddleCols(3, numLinkReducedDofs) = nodeDispDLink * linkJacobian.block;
+    if (dres) {
+      auto const linkJacobian =
+          linkReg.get<CArticulatedJacobian const>(articulated).value.Link(bone);
+      for (int c = 0; c < isize(linkJacobian.dofs); ++c) {
+        int const column = 3 +
+            static_cast<int>(std::ranges::lower_bound(
+                                 articulatedDofs, articulatedOffset + linkJacobian.dofs[c]) -
+                             articulatedDofs.begin());
+        J.Col(column) += jacBone * linkJacobian.block.Col(c);
+      }
+    }
+  }
+  if (dres) {
     Matrix<real> const dresTransformed = Transpose(J) * (*dres) * J;
 
     auto const& globalDResIndices = sparsity.dresIndices;
@@ -2100,6 +2119,15 @@ static void AssembleConstraintT(
   auto* jacPtr = evalJac ? &jac : nullptr;
   auto* jacOldPtr = evalJacOld ? &jac : nullptr;
 
+  // On a node of a nested soft actor, jac is the Jacobian of the node wrt its displacement, J_node,
+  // and AssembleNestedSoftNodeResDRes assembles the local terms wrt the node and link DoFs. Only
+  // deformable node position constraints can act on nested soft actors.
+  static bool constexpr kCanBeNested = kType == ConstraintType::DeformableNodePosition && !kIsInput;
+  bool isNested = false;
+  if constexpr (kCanBeNested) {
+    isNested = reg.template all_of<CSkinnedComposition>(info.actors[0]);
+  }
+
   auto const& intState = reg.template get<CTimeIntegratorState const>(info.actors[0]);
   MOCHI_ASSERT_VERBOSE(
       !kIsInput || (intState.stageStartFraction == 0_r && intState.stageEndFraction == 1_r),
@@ -2143,7 +2171,15 @@ static void AssembleConstraintT(
     return;
   }
 
-  // Compute local terms
+  // Compute local terms. On a node of a nested soft actor, they are wrt the constraint value.
+  [[maybe_unused]] RowMatrix<real, kCSize, kResSize> identity MOCHI_NO_INIT;
+  RowMatrix<real, kCSize, kResSize> const* localJac = &jac;
+  if constexpr (kCanBeNested) {
+    if (isNested) {
+      identity.SetIdentity();
+      localJac = &identity;
+    }
+  }
   double obj = 0.0;
   ColumnVector<real, kResSize> res{}; // Zero-initialized to avoid "-res" UB in handleQuery
   Matrix<real, kResSize, kResSize> dres MOCHI_NO_INIT;
@@ -2153,7 +2189,7 @@ static void AssembleConstraintT(
       params.fittedSaturationHessian.constraintSaturation,
       AsConstView(c),
       AsConstView(cOld),
-      AsConstView(jac),
+      AsConstView(*localJac),
       assemObj ? &obj : nullptr,
       assemRes ? &res : nullptr,
       assemDRes ? &dres : nullptr);
@@ -2163,32 +2199,30 @@ static void AssembleConstraintT(
     outConstraintSnle.objective += obj;
   }
 
-  // Global assembly, with a Jacobian transformation for constraints involving link actors. Only
-  // deformable node position constraints can act on nested soft actors attached to links.
+  // Global assembly, with a Jacobian transformation for constraints involving link actors or nested
+  // soft actors, whose nodes move with links.
   if (assemRes || assemDRes) {
-    static bool constexpr kCanBeAttached =
-        kType == ConstraintType::DeformableNodePosition && !kIsInput;
-    CSoftAttachmentLink const* attachment = nullptr;
-    if constexpr (kCanBeAttached) {
-      attachment = reg.template try_get<CSoftAttachmentLink const>(info.actors[0]);
-    }
     ColumnVector<real, kResSize> const* resPtr = assemRes ? &res : nullptr;
     Matrix<real, kResSize, kResSize> const* dresPtr = assemDRes ? &dres : nullptr;
-    if (attachment) {
-      if constexpr (kCanBeAttached) {
+    if (isNested) {
+      if constexpr (kCanBeNested) {
         static TimeStep constexpr kStateTimeStep =
             kIsCurrent ? TimeStep::Current : TimeStep::StageStart;
-        AssembleAttachedNodeResDRes<kStateTimeStep>(
+        AssembleNestedSoftNodeResDRes<kStateTimeStep>(
             reg,
             linkActorReg,
             sparsity,
             info,
             data,
-            *attachment,
+            AsConstView(jac),
             resPtr,
             dresPtr,
             outConstraintSnle,
             outLinkResiduals[0]);
+        // The force query reports the generalized force on the node DoFs.
+        if (outQuery && assemRes) {
+          res = ColumnVector<real, kResSize>(jac.Transpose() * res);
+        }
       }
     } else if (info.hasMixedLinks) {
       AssembleMixedLinksResDRes(
@@ -2229,9 +2263,9 @@ void mochi::AssembleConstraint(
 
   // Per constrained actor, the link-space residual of its articulation if the actor is a link of an
   // articulation with reduced DoFs and the constraint has mixed links, or null otherwise. For a
-  // constraint on a node of a nested soft actor attached to a link, the first entry is the
-  // link-space residual of the articulation. Only this compound's constraint task writes them, so
-  // they are passed as external parameters.
+  // constraint on a node of a nested soft actor, the first entry is the link-space residual of the
+  // articulation. Only this compound's constraint task writes them, so they are passed as external
+  // parameters.
   std::array<ArticulatedLinkResidual*, 2> linkResiduals{};
   if constexpr (IsInputGradTarget(kGradTarget)) {
     if (info.hasMixedLinks) {
@@ -2249,10 +2283,10 @@ void mochi::AssembleConstraint(
         linkResiduals[o] = ecs::TryGet<CArticulatedConstraintLinkResidual>(reg, articulated);
       }
     }
-  } else if (ecs::Has<CSoftAttachmentLink>(reg, info.actors[0])) {
+  } else if (ecs::Has<TagNestedSoftActor>(reg, info.actors[0])) {
     MOCHI_ASSERT_VERBOSE(
         info.type == ConstraintType::DeformableNodePosition,
-        "Only deformable node position constraints act on nested soft actors attached to links.");
+        "Only deformable node position constraints act on nested soft actors.");
     linkResiduals[0] = ecs::TryGet<CArticulatedConstraintLinkResidual>(
         reg, ecs::Get<CSkinnedComposition const>(reg, info.actors[0]).articulated);
   }
