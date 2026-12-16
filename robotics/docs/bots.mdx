@@ -132,9 +132,9 @@ of the inherited engine fields.
 | `mass` (optional) | `real` | Total mass `[kg]` (positive). Specify either `mass` or `density`. |
 | `centerOfMass` (optional) | `real[3]` | Center of mass `[m]` in the link's local frame. If unset, computed from geometry. |
 | `momentOfInertia` (optional) | `real[6]` | Moment of inertia `[kg·m²]` at the center of mass, stored `[ixx, ixy, ixz, iyy, iyz, izz]` in negative-tensor notation (consistent with URDF). |
-| `shapeFile` (optional) | `string` | Path to a model file defining the link's collision geometry. Leave empty for dummy links. |
+| `shape` (optional) | `string` | Path to a model file defining the link's collision geometry. Leave empty for dummy links. |
 | `shapeScale` / `shapeRotation` / `shapeTranslation` | `real[3]` / `Quaternion` / `real[3]` | Scale, rotation `[x, y, z, w]`, and translation `[m]` baked into the collision shape at runtime. |
-| `renderModelFile` (optional) | `string` | Path to the render mesh. |
+| `renderModel` (optional) | `string` | Path to the render mesh. |
 | `renderModelScale` / `renderModelRotation` / `renderModelTranslation` | `real[3]` / `Quaternion` / `real[3]` | Scale, rotation `[x, y, z, w]`, and translation `[m]` applied to the render mesh. |
 | `sensors` (optional) | `BotSensorPrefab[]` | **(bots)** Sensors attached to this link. May be empty. |
 
@@ -145,7 +145,7 @@ identified by a name that is unique across both.
 :::
 
 :::note Specifying mass properties
-For links **with geometry** (`shapeFile` set), the inertial fields must form one
+For links **with geometry** (`shape` set), the inertial fields must form one
 of these combinations — any other combination is rejected:
 
 - **none set** — mass, center of mass, and inertia are all derived from the geometry (using the default density of `1000 kg/m³`);
@@ -157,7 +157,7 @@ of these combinations — any other combination is rejected:
 `density` and `mass` are mutually exclusive, and `centerOfMass` and
 `momentOfInertia` must be given together (never one without the other). When
 provided, `density` and `mass` must be positive and finite. Links **without**
-geometry (no `shapeFile`, e.g. frames or tool tips) carry no mass properties.
+geometry (no `shape`, e.g. frames or tool tips) carry no mass properties.
 :::
 
 ## Mechanical Coupling
@@ -180,8 +180,8 @@ under motion before relying on it.
 ## Meshes
 
 Each link references up to two independent meshes: a **collision mesh**
-(`shapeFile`) that the physics engine simulates against, and a **render mesh**
-(`renderModelFile`) used only for visualization.
+(`shape`) that the physics engine simulates against, and a **render mesh**
+(`renderModel`) used only for visualization.
 
 ### Collision Mesh
 
