@@ -1,0 +1,80 @@
+{
+  "bots": [
+    {
+      "controllers": [
+        {
+          "name": "jaws",
+          "params": "controllers/jaws0.superdex_controller",
+          "type": "BASIC_JSC_PD"
+        }
+      ],
+      "hasGravity": false,
+      "name": "soft",
+      "parentFromBot": {
+        "rotation": [
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "translation": [
+          -0.2199999988079071,
+          0,
+          0.10499999672174454
+        ]
+      },
+      "path": "@bots/grippers/dexs_gripper/dexs_gripper_soft.superdex_bot"
+    },
+    {
+      "controllers": [
+        {
+          "name": "jaws",
+          "params": "controllers/jaws0.superdex_controller",
+          "type": "BASIC_JSC_PD"
+        }
+      ],
+      "hasGravity": false,
+      "name": "rigid",
+      "parentFromBot": {
+        "rotation": [
+          0.5,
+          0.5,
+          0.5,
+          0.5
+        ],
+        "translation": [
+          -0.2199999988079071,
+          0,
+          0.10499999672174454
+        ]
+      },
+      "path": "@bots/grippers/dexs_gripper/dexs_gripper_rigid.superdex_bot"
+    }
+  ],
+  "metadata": {
+    "description": "Soft and rigid Dexmate Gripper S, side grasp.",
+    "name": "Dexmate Gripper S Fin Ray bench",
+    "version": "1.0"
+  },
+  "scene": {
+    "baseScene": "ground.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cylinder",
+        "path": "@prefabs/cylinder/cylinder.superdex_prefab"
+      },
+      {
+        "name": "sphere",
+        "path": "@prefabs/sphere/sphere.mochi_prefab"
+      }
+    ]
+  },
+  "slots": [
+    {
+      "controlledBots": [
+        "soft"
+      ],
+      "name": "gripper"
+    }
+  ]
+}

@@ -1,0 +1,258 @@
+{
+  "assetsRoot": "",
+  "bots": [
+    "rigid"
+  ],
+  "comment": "Side grasp of the standing 50 mm cylinder, lift 10 cm and hold (rigid).",
+  "loads": [
+    {
+      "direction": [
+        1,
+        0,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 1000,
+        "maxAngularAcceleration": 100000,
+        "responseHz": 30,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 60,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "name": "wrist",
+      "pointLocal": [
+        0,
+        -0.009999999776482582,
+        0.023000000044703484
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "dexs_gripper_rigid/gripper_base",
+      "type": "PosePath",
+      "waypoints": [
+        {
+          "drive": "On",
+          "interpolation": "Ease",
+          "position": [
+            -0.19699999690055847,
+            0,
+            0.0949999988079071
+          ],
+          "rotation": [
+            1.2091995477676392,
+            1.2091995477676392,
+            1.2091995477676392
+          ],
+          "time": 0
+        },
+        {
+          "drive": "On",
+          "interpolation": "Ease",
+          "position": [
+            -0.1120000034570694,
+            0,
+            0.0949999988079071
+          ],
+          "rotation": [
+            1.2091995477676392,
+            1.2091995477676392,
+            1.2091995477676392
+          ],
+          "time": 0.6
+        },
+        {
+          "drive": "On",
+          "interpolation": "Ease",
+          "position": [
+            -0.1120000034570694,
+            0,
+            0.0949999988079071
+          ],
+          "rotation": [
+            1.2091995477676392,
+            1.2091995477676392,
+            1.2091995477676392
+          ],
+          "time": 1.6
+        },
+        {
+          "drive": "On",
+          "interpolation": "Ease",
+          "position": [
+            -0.1120000034570694,
+            0,
+            0.19499999284744263
+          ],
+          "rotation": [
+            1.2091995477676392,
+            1.2091995477676392,
+            1.2091995477676392
+          ],
+          "time": 2.4
+        }
+      ]
+    },
+    {
+      "direction": [
+        1,
+        0,
+        0
+      ],
+      "drive": {
+        "dampingRatio": 1,
+        "maxAcceleration": 30,
+        "maxAngularAcceleration": 30,
+        "responseHz": 6,
+        "rotDampingRatio": 1,
+        "rotResponseHz": 4,
+        "rotation": true
+      },
+      "enabled": true,
+      "frame": "World",
+      "inputKeys": [
+        {
+          "interpolation": "Ease",
+          "values": [
+            0.6000000238418579,
+            0.6000000238418579
+          ]
+        },
+        {
+          "interpolation": "Ease",
+          "time": 0.7,
+          "values": [
+            0.6000000238418579,
+            0.6000000238418579
+          ]
+        },
+        {
+          "interpolation": "Ease",
+          "time": 1.4,
+          "values": [
+            0,
+            0
+          ]
+        }
+      ],
+      "joints": [
+        "gripper_j1",
+        "gripper_j2"
+      ],
+      "name": "jaws",
+      "pointLocal": [
+        0,
+        0,
+        0
+      ],
+      "pointWorld": [
+        0,
+        0,
+        0
+      ],
+      "profile": {
+        "animateDirection": false,
+        "animatePoint": false,
+        "end": 0,
+        "fallTime": 0,
+        "freqHz": 1,
+        "keys": [],
+        "kind": "Constant",
+        "magnitude": 1,
+        "offset": 0,
+        "phase": 0,
+        "riseTime": 1,
+        "start": 0
+      },
+      "target": "rigid/jaws",
+      "type": "ControllerInput",
+      "waypoints": []
+    }
+  ],
+  "plots": [
+    {
+      "channels": [
+        "load.wrist.mag",
+        "load.wrist.error",
+        "load.wrist.angleError",
+        "load.wrist.drive",
+        "load.jaws.mag",
+        "load.jaws.error",
+        "load.jaws.angleError"
+      ],
+      "height": 200
+    }
+  ],
+  "prefab": "",
+  "prefabOverrides": [],
+  "probes": [
+    {
+      "ignoreGround": false,
+      "kind": "BodyPose",
+      "target": "cylinder/cylinder"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "BodyPose",
+      "target": "dexs_gripper_rigid/gripper_base"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "ContactForce",
+      "target": "cylinder/cylinder"
+    },
+    {
+      "ignoreGround": true,
+      "kind": "Penetration",
+      "target": "cylinder/cylinder"
+    },
+    {
+      "ignoreGround": false,
+      "kind": "SolverStats",
+      "target": ""
+    },
+    {
+      "ignoreGround": false,
+      "kind": "Performance",
+      "target": ""
+    }
+  ],
+  "run": {
+    "dt": 0.002,
+    "duration": 30,
+    "groundPlane": true,
+    "record": {
+      "contactForces": false,
+      "enabled": true
+    },
+    "singleThreaded": false
+  },
+  "scene": "./dexs_finray.superdex_scene",
+  "solverOverrides": [
+    {
+      "path": "nonLinearSolver.maxIter",
+      "value": "2"
+    }
+  ],
+  "stopConditions": [],
+  "task": "./cylinder.superdex_task"
+}

@@ -1,0 +1,229 @@
+{
+  "defaultPose": [
+    0.6000000238418579,
+    0.6000000238418579
+  ],
+  "joints": [
+    {
+      "name": "world_joint",
+      "type": "Free"
+    },
+    {
+      "name": "camera_joint",
+      "parentLinkFromJoint": {
+        "rotation": [
+          -0.04361915588378906,
+          0,
+          0,
+          0.9990482330322266
+        ],
+        "translation": [
+          0.00019999999494757503,
+          -0.07458999752998352,
+          0.0017504000570625067
+        ]
+      },
+      "type": "Hard"
+    },
+    {
+      "axis": [
+        0,
+        -1,
+        0
+      ],
+      "effortLimit": 1.5,
+      "maxLimit": [
+        0,
+        -0.9599999785423279,
+        0
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "gripper_j1",
+      "parentLinkFromJoint": {
+        "translation": [
+          -0.025807000696659088,
+          -0.001500000013038516,
+          0.029349999502301216
+        ]
+      },
+      "type": "Revolute"
+    },
+    {
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "effortLimit": 1.5,
+      "maxLimit": [
+        0,
+        0.9599999785423279,
+        0
+      ],
+      "minLimit": [
+        0,
+        0,
+        0
+      ],
+      "name": "gripper_j2",
+      "parentLinkFromJoint": {
+        "translation": [
+          0.02579299919307232,
+          -0.001500000013038516,
+          0.029349999502301216
+        ]
+      },
+      "type": "Revolute"
+    }
+  ],
+  "links": [
+    {
+      "centerOfMass": [
+        2.5467912564636208e-05,
+        -0.015049200505018234,
+        -0.009584495797753334
+      ],
+      "mass": 0.21786963939666748,
+      "momentOfInertia": [
+        0.00013491058780346066,
+        1.4447950036355905e-07,
+        -8.231762649302254e-08,
+        0.0001964734256034717,
+        1.3724955351790413e-05,
+        0.00021820419351570308
+      ],
+      "name": "gripper_base",
+      "renderModel": "render/gripper_base.glb",
+      "renderModelRotation": [
+        -0.5,
+        -0.500001847743988,
+        0.5,
+        0.49999821186065674
+      ],
+      "shape": "collision/gripper_base.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -2.9189392236617095e-08,
+        9.32267721509561e-06,
+        -0.014315350912511349
+      ],
+      "mass": 0.025333527475595474,
+      "momentOfInertia": [
+        2.3650109142181464e-06,
+        1.399714122385376e-08,
+        8.335631664080356e-12,
+        2.4011053483263822e-06,
+        -1.7455153766832154e-08,
+        3.4626493743417086e-06
+      ],
+      "name": "camera_link",
+      "parentLink": 0,
+      "renderModel": "render/camera_link.glb",
+      "shape": "collision/camera_link.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        0.0005389161510298206,
+        0.0021230627316981554,
+        0.024170993780430472
+      ],
+      "mass": 0.006352083372223776,
+      "momentOfInertia": [
+        5.260440936722475e-06,
+        8.996264876385162e-09,
+        -3.7499719915527206e-07,
+        5.786899371657183e-06,
+        3.0881151834478935e-08,
+        9.162145365096214e-07
+      ],
+      "name": "gripper_l1",
+      "parentLink": 0,
+      "renderModel": "finray/bracket_l1_render.glb",
+      "shape": "finray/bracket_l1_collision.mochi.h5"
+    },
+    {
+      "centerOfMass": [
+        -0.0005369131663127132,
+        0.002123096026480198,
+        0.024148010874838772
+      ],
+      "mass": 0.0063333749560303635,
+      "momentOfInertia": [
+        5.244946457009272e-06,
+        -8.970061618520278e-09,
+        3.73892356658363e-07,
+        5.76985372637727e-06,
+        3.07907210296125e-08,
+        9.135141654181474e-07
+      ],
+      "name": "gripper_l2",
+      "parentLink": 0,
+      "renderModel": "finray/bracket_l2_render.glb",
+      "shape": "finray/bracket_l2_collision.mochi.h5"
+    }
+  ],
+  "name": "dexs_gripper_soft",
+  "nestedSoftActors": [
+    {
+      "contact": {
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503,
+        "coulombFrictionCoefficient": 0.5
+      },
+      "material": {
+        "density": 638.58,
+        "massDampingCoefficient": 10,
+        "neoHookean": {
+          "poissonRatio": 0.10000000149011612
+        }
+      },
+      "name": "fin_l1",
+      "link": "gripper_l1",
+      "renderModel": "finray/fin_l1_solid_spine_render.glb",
+      "renderModelTranslation": [
+        -0.025807000696659088,
+        -0.001500000013038516,
+        0.029349999502301216
+      ],
+      "shape": "finray/fin_l1_solid_spine_collision.mochi.h5",
+      "shapeTranslation": [
+        -0.025807000696659088,
+        -0.001500000013038516,
+        0.029349999502301216
+      ]
+    },
+    {
+      "contact": {
+        "penaltySmoothingHalfDistance": 0.0005000000237487257,
+        "penaltyThresholdDefault": 0.00019999999494757503,
+        "coulombFrictionCoefficient": 0.5
+      },
+      "material": {
+        "density": 642.94,
+        "massDampingCoefficient": 10,
+        "neoHookean": {
+          "poissonRatio": 0.10000000149011612
+        }
+      },
+      "name": "fin_l2",
+      "link": "gripper_l2",
+      "renderModel": "finray/fin_l2_solid_spine_render.glb",
+      "renderModelTranslation": [
+        0.02579299919307232,
+        -0.001500000013038516,
+        0.029349999502301216
+      ],
+      "shape": "finray/fin_l2_solid_spine_collision.mochi.h5",
+      "shapeTranslation": [
+        0.02579299919307232,
+        -0.001500000013038516,
+        0.029349999502301216
+      ]
+    }
+  ]
+}
