@@ -32,3 +32,6 @@ def check_torch_args(
     actor.set_articulated_target_pose(torch.zeros(3))
     actor.get_articulated_pose(out_pose=torch.zeros(3))
     actor.set_external_forces_on_dofs([0], torch.zeros(1))
+    actor.get_points_distance_to_surface(torch.zeros(2, 3), torch.zeros(2))
+    actor.get_articulated_joint_wrenches(torch.zeros(2, 3), torch.zeros(2, 3))
+    actor.get_articulated_dof_limits(torch.zeros(2, 2))

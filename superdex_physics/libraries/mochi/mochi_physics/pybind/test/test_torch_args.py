@@ -18,7 +18,14 @@ import os
 import tempfile
 import unittest
 
-from test.conftest import mochi, MochiTestBase, np, np_real
+from test.conftest import (
+    mochi,
+    MochiTestBase,
+    np,
+    np_real,
+    small_cube_tet_mesh_connectivity,
+    small_cube_tet_mesh_coordinates,
+)
 
 try:
     import torch
@@ -369,3 +376,168 @@ class TestTorchArgs(MochiTestBase):
         self.assert_close(
             p, unit.transform_direction_inverse(unit.transform_direction(p))
         )
+
+
+if torch is not None:
+
+    class _TensorWithoutLen(torch.Tensor):
+        """A tensor that the copy path cannot read, because len() raises. Only a view can read it."""
+
+        def __len__(self) -> int:
+            raise TypeError("len() is not available")
+
+
+@unittest.skipIf(torch is None, "Requires torch")
+class TestTorchNdArraySpans(MochiTestBase):
+    """Span<Real3>, Span<Real2> and Span<Real3 const> parameters take (N, 3) and (N, 2) tensors.
+
+    A Span views a C-contiguous CPU tensor with the real dtype of the build, without a copy. A const
+    Span copies all other tensors. An output Span rejects them.
+    """
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.scene = mochi.create_scene("TorchNdArraySpans")
+        self.real = torch.float64 if np_real is np.float64 else torch.float32
+        self.other_real = torch.float32 if np_real is np.float64 else torch.float64
+
+    def tearDown(self) -> None:
+        mochi.destroy_scene(self.scene)
+        super().tearDown()
+
+    def test_out_spans_write_into_tensor(self) -> None:
+        num_links = 3
+        actor = self._create_revolute_chain_articulated_actor(
+            self.scene, num_joints=num_links, limit=0.5
+        )
+        actor.register_query(type=mochi.QueryType.ARTICULATED_JOINT_WRENCHES)
+        self.scene.step(0.01)
+        expected_forces = mochi.DynamicArrayReal3(num_links)
+        expected_torques = mochi.DynamicArrayReal3(num_links)
+        actor.get_articulated_joint_wrenches(expected_forces, expected_torques)
+
+        forces = torch.full((num_links, 3), 911.0, dtype=self.real)
+        torques = torch.full((num_links, 3), 911.0, dtype=self.real)
+        actor.get_articulated_joint_wrenches(out_forces=forces, out_torques=torques)
+        limits = torch.full((num_links, 2), 911.0, dtype=self.real)
+        actor.get_articulated_dof_limits(out_dof_limits=limits)
+        # An inference tensor has no version, and the write does not try to change it.
+        with torch.inference_mode():
+            inference_limits = torch.full((num_links, 2), 911.0, dtype=self.real)
+        actor.get_articulated_dof_limits(out_dof_limits=inference_limits)
+
+        self.assertTrue(bool((forces != 0).any()))
+        np.testing.assert_array_equal(forces, [list(f) for f in expected_forces])
+        np.testing.assert_array_equal(torques, [list(t) for t in expected_torques])
+        np.testing.assert_allclose(limits, [[-0.5, 0.5]] * num_links)
+        np.testing.assert_allclose(inference_limits, [[-0.5, 0.5]] * num_links)
+
+    def test_out_spans_bump_tensor_version(self) -> None:
+        """Autograd sees the write: a backward pass that saved the old values raises."""
+        articulated = self._create_revolute_chain_articulated_actor(
+            self.scene, num_joints=3
+        )
+        rigid = self._create_rigid_box_actor(self.scene)
+        limits = torch.zeros((articulated.get_num_dofs(), 2), dtype=self.real)
+        forces = torch.zeros(6, dtype=self.real)
+        for label, out, write in [
+            (
+                "Span<Real2>",
+                limits,
+                lambda: articulated.get_articulated_dof_limits(out_dof_limits=limits),
+            ),
+            ("Span<real>", forces, lambda: rigid.get_external_forces(forces)),
+        ]:
+            with self.subTest(label):
+                weights = torch.ones_like(out, requires_grad=True)
+                loss = (weights * out).sum()
+                write()
+                with self.assertRaisesRegex(RuntimeError, "modified by an inplace"):
+                    loss.backward()
+
+    def test_out_spans_reject_tensor_without_view(self) -> None:
+        """A tensor that the Span cannot view raises TypeError. The tensor does not change."""
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        num_dofs = actor.get_num_dofs()
+        lazy_base = torch.full((num_dofs, 2), 911.0, dtype=self.real)
+        non_contiguous_base = torch.full((num_dofs, 4), 911.0, dtype=self.real)
+        grad = torch.full((num_dofs, 2), 911.0, dtype=self.real, requires_grad=True)
+        other_dtype = torch.full((num_dofs, 2), 911.0, dtype=self.other_real)
+        wrong_trailing_dim = torch.full((num_dofs, 3), 911.0, dtype=self.real)
+        flat = torch.full((num_dofs * 2,), 911.0, dtype=self.real)
+        # (tensor, the tensor that holds its memory)
+        bad_tensors = {
+            "grad": (grad, grad.detach()),
+            "lazy_negated": (torch._neg_view(lazy_base), lazy_base),
+            "other dtype": (other_dtype, other_dtype),
+            "non_contiguous": (non_contiguous_base[:, ::2], non_contiguous_base),
+            "wrong trailing dim": (wrong_trailing_dim, wrong_trailing_dim),
+            "flat": (flat, flat),
+        }
+
+        for name, (t, base) in bad_tensors.items():
+            with self.subTest(name):
+                with self.assertRaises(TypeError):
+                    actor.get_articulated_dof_limits(out_dof_limits=t)
+                np.testing.assert_array_equal(base, 911.0)
+        with torch.no_grad(), self.assertRaises(TypeError):
+            actor.get_articulated_dof_limits(out_dof_limits=grad)
+
+    def test_const_span_reads_tensor(self) -> None:
+        """A const Span reads the values of the tensor, with a view or with a copy."""
+        params = mochi.RigidActorParams()
+        params.shape = mochi.create_tet_mesh_shape(
+            small_cube_tet_mesh_coordinates, small_cube_tet_mesh_connectivity
+        )
+        params.collider_type = mochi.ColliderType.BOX
+        params.is_static = True
+        # Off the origin, so that negated points have other distances.
+        params.world_from_local = mochi.TransformRT(translation=[0.5, 0.0, 0.0])
+        actor = self.scene.create_rigid_actor(params)
+        # Both precisions represent these coordinates exactly.
+        points = np.array(
+            [[0.0, 0.0, 0.0], [0.25, 0.0, 0.0], [-0.25, 0.125, 0.125]], dtype=np_real
+        )
+
+        def distances(points_world) -> np.ndarray:
+            out = np.zeros(len(points), dtype=np_real)
+            actor.get_points_distance_to_surface(
+                points_world=points_world, out_distances=out
+            )
+            return out
+
+        expected = distances(points)
+        expected_negated = distances(-points)
+        self.assertFalse(np.array_equal(expected, expected_negated))
+        cases = {
+            "contiguous": (torch.tensor(points), expected),
+            "view only": (
+                torch.tensor(points).as_subclass(_TensorWithoutLen),
+                expected,
+            ),
+            "other dtype": (torch.tensor(points, dtype=self.other_real), expected),
+            "non_contiguous": (
+                torch.tensor(np.repeat(points, 2, axis=1))[:, ::2],
+                expected,
+            ),
+            "lazy_negated": (torch._neg_view(torch.tensor(points)), expected_negated),
+            "lazy_negated other dtype": (
+                torch._neg_view(torch.tensor(points, dtype=self.other_real)),
+                expected_negated,
+            ),
+        }
+
+        for name, (t, expected_distances) in cases.items():
+            with self.subTest(name):
+                np.testing.assert_array_equal(distances(t), expected_distances)
+        # A const Span does not write, so it does not change the version of the tensor.
+        saved = torch.tensor(points)
+        loss = (torch.ones_like(saved, requires_grad=True) * saved).sum()
+        distances(saved)
+        self.assertEqual(saved._version, 0)
+        loss.backward()
+        grad = torch.tensor(points, requires_grad=True)
+        with self.assertRaises(TypeError):
+            distances(grad)
+        with torch.no_grad(), self.assertRaises(TypeError):
+            distances(grad)

@@ -22,6 +22,8 @@
 #include <mochi_core/utils/span.h>
 #include <mochi_core/utils/string_utils.h>
 
+#include <cstdint>
+
 namespace mochi {
 
 template <typename T>
@@ -32,6 +34,40 @@ constexpr bool IsArithmeticNdArray() {
   }
   return false;
 }
+
+// The array type that a Span<T> views without a copy. The caster of Span<T> imports a Python
+// array (numpy, DLPack or buffer protocol) as this type.
+//
+// For an arithmetic T, the array has one dimension. Element i of the array is element i of the
+// Span.
+//
+// The scalar type keeps the constness of T. A const Span accepts a read-only array. An output Span
+// accepts only a writable array, because the function writes into it.
+//
+// NonConstT is T without const. The specialization below matches on NonConstT, so that it serves
+// Span<T> and Span<T const>.
+template <typename T, typename NonConstT = std::remove_const_t<T>>
+struct SpanArray {
+  using type = nanobind::ndarray<T, nanobind::ndim<1>, nanobind::c_contig>;
+};
+
+// For an NdArray<E, D0, DIMS...>, the array has the shape (N, D0, DIMS...) and the scalar type E.
+// Row i of the array is element i of the Span:
+//
+//   array (N, 3) of real     Span<Real3> of size N
+//   [[x0, y0, z0],      ->   [Real3(x0, y0, z0),
+//    [x1, y1, z1], ...]       Real3(x1, y1, z1), ...]
+//
+// The Span reads each row as an NdArray. Thus an NdArray must contain only its elements, with no
+// padding. The static_assert checks this.
+template <typename T, typename E, size_t D0, size_t... DIMS>
+struct SpanArray<T, NdArray<E, D0, DIMS...>> {
+  static_assert(
+      sizeof(NdArray<E, D0, DIMS...>) == sizeof(E) * NdArray<E, D0, DIMS...>::flattened_size,
+      "A Span can view an array as NdArrays only if an NdArray has no padding");
+  using Scalar = std::conditional_t<std::is_const_v<T>, E const, E>;
+  using type = nanobind::ndarray<Scalar, nanobind::shape<-1, D0, DIMS...>, nanobind::c_contig>;
+};
 
 // A wrapper for the Span class, which Python can iterate without necessarily copying the data
 template <typename T>
@@ -149,8 +185,18 @@ struct type_caster<mochi::Span<T>> {
     if (isTensor && mochi::TensorRequiresGrad(src)) {
       return false;
     }
+    // The memory of a lazily negated or conjugated tensor holds other values, and its rows are
+    // also lazy views. An output Span rejects such a tensor. A const Span reads the resolved copy
+    // of the tensor, with a view if possible.
+    if (isTensor && mochi::IsLazyTensorView(src)) {
+      if constexpr (std::is_const_v<T>) {
+        return FromPython(src.attr("resolve_conj")().attr("resolve_neg")());
+      } else {
+        return false;
+      }
+    }
 
-    if constexpr (std::is_arithmetic_v<NonConstT>) {
+    if constexpr (std::is_arithmetic_v<NonConstT> || mochi::IsArithmeticNdArray<T>()) {
       // bytes -> Span<char const>.
       if constexpr (std::is_same_v<NonConstT, char>) {
         if (PyBytes_Check(src.ptr())) {
@@ -170,18 +216,28 @@ struct type_caster<mochi::Span<T>> {
           return true;
         }
       }
-      // numpy / buffer-protocol zero-copy for a 1-D contiguous array of the right dtype.
-      // The scalar type T carries constness: for a const Span this imports a read-only view; for
-      // a non-const (output) Span it requires a writable array and writes through it. convert=false
-      // guarantees no copy is made.
-      // The memory of a lazily negated or conjugated tensor holds other values. A const Span
-      // reads its elements below instead.
-      using NdArr = nanobind::ndarray<T, nanobind::ndim<1>, nanobind::c_contig>;
+      // A view without a copy: a C-contiguous CPU array with the correct dtype and shape (see
+      // mochi::SpanArray). The scalar type keeps the constness of T. Thus a const Span imports a
+      // read-only view, and an output Span requires a writable array. convert=false makes sure
+      // that nanobind does not make a copy.
+      // The Span reads the memory through a T pointer, so the memory must have the alignment of T.
+      // A numpy array can start at any byte offset of its buffer.
+      using NdArr = typename mochi::SpanArray<T>::type;
       NdArr arr;
-      if (!(isTensor && mochi::IsLazyTensorView(src)) && try_cast<NdArr>(src, arr, false) &&
-          arr.device_type() == nanobind::device::cpu::value) {
-        value = mochi::Span<T>(arr.data(), arr.shape(0));
-        _source = borrow<object>(src); // Keep the numpy array (and its buffer) alive
+      if (try_cast<NdArr>(src, arr, false) && arr.device_type() == nanobind::device::cpu::value &&
+          reinterpret_cast<std::uintptr_t>(arr.data()) % alignof(T) == 0) {
+        if constexpr (!std::is_const_v<T>) {
+          // The function writes into the tensor, and autograd does not see this write. A new
+          // version makes autograd stop a backward pass that saved the old values. The caster
+          // runs before the call. Thus a call that fails also gives a new version. This is
+          // safe: autograd then stops the backward pass, but it never uses wrong values. A
+          // forward-mode tangent of the tensor does not change.
+          if (isTensor) {
+            nanobind::module_::import_("torch.autograd.graph").attr("increment_version")(src);
+          }
+        }
+        value = mochi::Span<T>(reinterpret_cast<T*>(arr.data()), arr.shape(0));
+        _array = nanobind::ndarray<>(arr);
         return true;
       }
     }
@@ -249,7 +305,10 @@ struct type_caster<mochi::Span<T>> {
 
  private:
   mochi::DynamicArray<NonConstT> _storage; // Keeps copied iterable data alive during the call
-  object _source; // Keeps the source Python object (DynamicArray, numpy array, bytes) alive
+  object _source; // Keeps the source Python object (DynamicArray, bytes, bytearray) alive
+  // Keeps an imported array alive, with its DLPack or buffer lease. The lease, not the source
+  // object, owns the memory of a DLPack capsule.
+  nanobind::ndarray<> _array;
 };
 
 } // namespace nanobind::detail

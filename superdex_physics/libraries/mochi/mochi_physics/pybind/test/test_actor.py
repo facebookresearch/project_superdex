@@ -2171,7 +2171,6 @@ class TestActor(MochiTestBase):
 # - get_contact_force_world(), get_contact_torque_world()
 # - get_contact_force_from_actor_world()
 # - get_articulated_pose_distance()
-# - get_articulated_dof_limits()
 # - add_boundary_condition_constrained_nodes_at_rest(), add_boundary_condition_constrained_nodes_at_rest_permanent()
 # - Visual node queries (VISUAL_NODE_POSITIONS, VISUAL_NODE_NORMALS). Requires an actor with a visual mesh.
 # - Contact skin node queries (CONTACT_SKIN_NODE_POSITIONS, CONTACT_SKIN_NODE_NORMALS). Requires a shell
@@ -2291,4 +2290,133 @@ class TestGetReferenceShape(MochiTestBase):
         mochi.release_shape(ref2)
         self.assertEqual(prev_num, mochi.get_num_shapes())
 
+        mochi.destroy_scene(scene)
+
+
+def _misaligned_array(values: np.ndarray) -> np.ndarray:
+    """A C-contiguous copy of values whose data starts at an odd byte address."""
+    array = np.ndarray(
+        values.shape,
+        dtype=values.dtype,
+        buffer=bytearray(values.nbytes + 1),
+        offset=1,
+    )
+    array[...] = values
+    return array
+
+
+class _ArrayWithoutLen(np.ndarray):
+    """An array that the copy path cannot read, because len() raises. Only a view can read it."""
+
+    def __len__(self) -> int:
+        raise TypeError("len() is not available")
+
+
+# A Span of NdArrays (for example Span<Real3> or Span<Real2>) views an array without a copy. The
+# array must be C-contiguous, on the CPU, with the shape (N, dims...) and the real dtype of the
+# build. A const Span copies all other arrays. An output Span rejects all other arrays, because the
+# function would write into a copy.
+class TestNdArraySpanArguments(MochiTestBase):
+    np_other_real = np.float32 if np_real is np.float64 else np.float64
+
+    # Output Span<Real3>: the function writes into the numpy arrays.
+    def test_out_span_real3_writes_into_numpy_array(self):
+        scene = mochi.create_scene("NdArray Span Scene")
+        num_links = 3
+        actor = self._create_revolute_chain_articulated_actor(
+            scene, num_joints=num_links
+        )
+        actor.register_query(type=mochi.QueryType.ARTICULATED_JOINT_WRENCHES)
+        scene.step(0.01)
+        expected_forces = mochi.DynamicArrayReal3(num_links)
+        expected_torques = mochi.DynamicArrayReal3(num_links)
+        actor.get_articulated_joint_wrenches(expected_forces, expected_torques)
+
+        forces = np.full((num_links, 3), 911, dtype=np_real)
+        torques = np.full((num_links, 3), 911, dtype=np_real)
+        actor.get_articulated_joint_wrenches(out_forces=forces, out_torques=torques)
+
+        self.assertTrue(np.any(forces != 0))
+        np.testing.assert_array_equal(forces, [list(f) for f in expected_forces])
+        np.testing.assert_array_equal(torques, [list(t) for t in expected_torques])
+        mochi.destroy_scene(scene)
+
+    # Output Span<Real2>: the function writes into the numpy array.
+    def test_out_span_real2_writes_into_numpy_array(self):
+        scene = mochi.create_scene("NdArray Span Scene")
+        actor = self._create_revolute_chain_articulated_actor(
+            scene, num_joints=3, limit=0.5
+        )
+
+        limits = np.full((actor.get_num_dofs(), 2), 911, dtype=np_real)
+        actor.get_articulated_dof_limits(out_dof_limits=limits)
+
+        np.testing.assert_allclose(limits, [[-0.5, 0.5]] * 3)
+        mochi.destroy_scene(scene)
+
+    # Output Span<Real2>: an array that the Span cannot view raises TypeError. The array does not
+    # change.
+    def test_out_span_rejects_array_without_view(self):
+        scene = mochi.create_scene("NdArray Span Scene")
+        actor = self._create_revolute_chain_articulated_actor(scene, num_joints=3)
+        num_dofs = actor.get_num_dofs()
+        read_only = np.full((num_dofs, 2), 911, dtype=np_real)
+        read_only.setflags(write=False)
+        non_contiguous_base = np.full((num_dofs, 4), 911, dtype=np_real)
+        bad_arrays = {
+            "other dtype": np.full((num_dofs, 2), 911, dtype=self.np_other_real),
+            "non-contiguous": non_contiguous_base[:, ::2],
+            "wrong trailing dim": np.full((num_dofs, 3), 911, dtype=np_real),
+            "flat": np.full(num_dofs * 2, 911, dtype=np_real),
+            "read-only": read_only,
+            "misaligned": _misaligned_array(np.full((num_dofs, 2), 911, dtype=np_real)),
+        }
+
+        for name, array in bad_arrays.items():
+            with self.subTest(name):
+                with self.assertRaises(TypeError):
+                    actor.get_articulated_dof_limits(out_dof_limits=array)
+                np.testing.assert_array_equal(array, 911)
+        np.testing.assert_array_equal(non_contiguous_base, 911)
+        mochi.destroy_scene(scene)
+
+    # Const Span<Real3>: a numpy array gives the same result as a DynamicArrayReal3, with a view or
+    # with a copy.
+    def test_const_span_real3_reads_numpy_array(self):
+        scene = mochi.create_scene("NdArray Span Scene")
+        params = mochi.RigidActorParams()
+        params.shape = mochi.create_tet_mesh_shape(
+            small_cube_tet_mesh_coordinates, small_cube_tet_mesh_connectivity
+        )
+        params.collider_type = mochi.ColliderType.BOX
+        params.is_static = True
+        actor = scene.create_rigid_actor(params)
+        # Both precisions represent these coordinates exactly.
+        points = np.array(
+            [[0.0, 0.0, 0.0], [0.25, 0.0, 0.0], [-0.25, 0.125, 0.125]], dtype=np_real
+        )
+        expected = np.zeros(len(points), dtype=np_real)
+        actor.get_points_distance_to_surface(
+            points_world=mochi.DynamicArrayReal3(points.tolist()),
+            out_distances=expected,
+        )
+        read_only = points.copy()
+        read_only.setflags(write=False)
+        inputs = {
+            "contiguous": points,
+            "view only": points.view(_ArrayWithoutLen),
+            "read-only": read_only,
+            "non-contiguous": np.repeat(points, 2, axis=1)[:, ::2],
+            "Fortran order": np.asfortranarray(points),
+            "misaligned": _misaligned_array(points),
+            "other dtype": points.astype(self.np_other_real),
+        }
+
+        for name, array in inputs.items():
+            with self.subTest(name):
+                distances = np.zeros(len(points), dtype=np_real)
+                actor.get_points_distance_to_surface(
+                    points_world=array, out_distances=distances
+                )
+                np.testing.assert_array_equal(distances, expected)
         mochi.destroy_scene(scene)
