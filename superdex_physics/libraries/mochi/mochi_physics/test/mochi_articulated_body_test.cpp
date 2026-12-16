@@ -3461,9 +3461,8 @@ TEST_F(CreateSkinnedArticulatedActorTest, SkinWithoutValidShapeIsRejected) {
   EXPECT_EQ(nullptr, _scene->CreateArticulatedActor(params, test::ExpectNotOK{}));
   EXPECT_EQ(numActorsBefore, _scene->GetNumActors());
 
-  SoftActorParams softParams;
+  NestedSoftActorParams softParams;
   softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-  softParams.hasGravity = false;
   SoftSkinnedActorParams softSkinnedParams;
   softSkinnedParams.softParams.push_back(softParams);
   for (ShapeHandle const& shape :
@@ -3499,10 +3498,9 @@ class CreateBlendedActorTest : public test::MochiSceneTestBase {
     skin.shape = blendedSkinShape;
     skin.boundarySubsampling = MakeSubsampling();
     skeleton.skin = skin;
-    SoftActorParams softParams;
+    NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-    softParams.hasGravity = false;
     params.softParams = {softParams};
     return params;
   }
@@ -3586,10 +3584,9 @@ class ExternalPoseResetTest : public CreateBlendedActorTest,
 
     auto params = MakeMinimalBlendedParams(
         CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
-    params.hasInertia = posedInertia;
-    params.softParams[0].hasInertia = !posedInertia;
+    params.softParams[0].inertiaMode =
+        posedInertia ? EnergyPoseMode::Posed : EnergyPoseMode::Unposed;
     params.softParams[0].hasStress = false;
-    params.softParams[0].hasGravity = false;
 
     auto* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
     ASSERT_NE(nullptr, parent);
@@ -3755,11 +3752,8 @@ TEST_P(NestedSoftInertiaTest, UniformTranslationAssembly) {
   real constexpr kRtol = 1e-5_r;
   auto params = MakeMinimalBlendedParams(
       CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
-  params.hasInertia = posedInertia;
-  params.hasGravity = true;
-  params.hasStress = posedStress;
-  params.softParams[0].hasInertia = !posedInertia;
-  params.softParams[0].hasStress = !posedStress;
+  params.softParams[0].inertiaMode = posedInertia ? EnergyPoseMode::Posed : EnergyPoseMode::Unposed;
+  params.softParams[0].stressMode = posedStress ? EnergyPoseMode::Posed : EnergyPoseMode::Unposed;
 
   auto* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, parent);
@@ -3797,8 +3791,7 @@ TEST_F(CreateBlendedActorTest, NestedDisplacementSettersPublishDerivedState) {
   real constexpr kSoftWeight = 0.5_r;
   auto params = MakeMinimalBlendedParams(
       CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}, kSoftWeight));
-  params.hasInertia = true;
-  params.softParams[0].hasInertia = false;
+  params.softParams[0].inertiaMode = EnergyPoseMode::Posed;
   params.softParams[0].hasStress = false;
 
   auto* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
@@ -4065,16 +4058,15 @@ TEST_F(CreateBlendedActorTest, FailedCreationLeavesSceneUnchanged) {
   auto invalidSubsampling = params;
   invalidSubsampling.skeletonParams.skin->boundarySubsampling = MakeSubsampling(2_r);
 
-  // Without a skin, nothing fails before the second soft actor, which keeps its unposed inertia.
-  auto inertiaConflict = missingBlendingData;
-  inertiaConflict.skeletonParams.skin.reset();
-  inertiaConflict.hasInertia = true;
-  inertiaConflict.softParams[0].hasInertia = false;
+  // Without a skin, nothing fails before the second soft actor, whose material is invalid.
+  auto invalidMaterial = missingBlendingData;
+  invalidMaterial.skeletonParams.skin.reset();
+  invalidMaterial.softParams[1].material.density = -1_r;
 
   int const numActorsBefore = _scene->GetNumActors();
   int const numConstraintsBefore = _scene->GetNumConstraints();
 
-  for (auto const& invalidParams : {missingBlendingData, invalidSubsampling, inertiaConflict}) {
+  for (auto const& invalidParams : {missingBlendingData, invalidSubsampling, invalidMaterial}) {
     EXPECT_EQ(nullptr, _scene->CreateSoftSkinnedActor(invalidParams, test::ExpectNotOK{}));
     EXPECT_EQ(numActorsBefore, _scene->GetNumActors());
     EXPECT_EQ(numConstraintsBefore, _scene->GetNumConstraints());

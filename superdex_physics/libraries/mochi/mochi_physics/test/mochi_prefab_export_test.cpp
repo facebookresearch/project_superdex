@@ -1004,8 +1004,8 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportScene_SoftSkinnedActorWitho
   ASSERT_EQ(1, isize(exportedPrefab.actors.softSkinned));
   auto const& softSkinned = exportedPrefab.actors.softSkinned[0];
   EXPECT_TRUE(softSkinned.softAttachLinks.empty());
-  EXPECT_TRUE(softSkinned.hasStress);
   ASSERT_EQ(1, isize(softSkinned.softParams));
+  EXPECT_EQ(EnergyPoseMode::Posed, softSkinned.softParams[0].stressMode);
   EXPECT_TRUE(softSkinned.softParams[0].hasInertia);
   TestRoundTrip(scene, context, prefabFile, tempDir.Path());
 }
@@ -1026,13 +1026,12 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportScene_SoftSkinnedActorEffec
        .shape = CreateUnitCubeTetMeshShape(context),
        .colliderType = ColliderType::None}};
 
-  params.hasGravity = true;
   auto makeSoft = [&](char const* name) {
-    SoftActorParams soft;
+    NestedSoftActorParams soft;
     soft.name = name;
     soft.shape = CreateUnitCubeTetSoftShape(context);
-    soft.hasGravity = false;
     soft.hasInertia = false;
+    soft.stressMode = EnergyPoseMode::Unposed;
     return soft;
   };
   params.softParams = {makeSoft("named"), makeSoft(""), makeSoft(""), makeSoft("soft_2")};
@@ -1060,11 +1059,11 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportScene_SoftSkinnedActorEffec
 
   ASSERT_EQ(1, isize(exportedPrefab.actors.softSkinned));
   auto const& softSkinned = exportedPrefab.actors.softSkinned[0];
-  EXPECT_TRUE(softSkinned.hasGravity);
   ASSERT_EQ(4, isize(softSkinned.softParams));
   for (auto const& soft : softSkinned.softParams) {
+    EXPECT_EQ(EnergyPoseMode::Posed, soft.gravityMode);
     EXPECT_FALSE(soft.hasInertia);
-    EXPECT_TRUE(soft.hasStress);
+    EXPECT_EQ(EnergyPoseMode::Unposed, soft.stressMode);
   }
   EXPECT_STREQ("named", softSkinned.softParams[0].name.c_str());
   EXPECT_STREQ("soft_1", softSkinned.softParams[1].name.c_str());
@@ -1388,12 +1387,9 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportContactFilter_UsesExportedN
        .shape = CreateUnitCubeTetMeshShape(context),
        .colliderType = ColliderType::None}};
 
-  params.hasInertia = true;
   auto& soft = params.softParams.push_back();
   soft.name = "soft";
   soft.shape = CreateUnitCubeTetSoftShape(context);
-  soft.hasGravity = false;
-  soft.hasInertia = false;
   soft.hasStress = false;
 
   Actor* skel = scene->CreateSoftSkinnedActor(params, ExpectOK{});
@@ -1414,9 +1410,8 @@ TEST_IF(MOCHI_HDF5_AND_INTERNAL, PrefabExport, ExportContactFilter_UsesExportedN
 
   ASSERT_EQ(1, isize(exportedPrefab.actors.softSkinned));
   auto const& exportedSoftSkinned = exportedPrefab.actors.softSkinned[0];
-  EXPECT_FALSE(exportedSoftSkinned.hasGravity);
-  EXPECT_TRUE(exportedSoftSkinned.hasInertia);
   ASSERT_EQ(1, isize(exportedSoftSkinned.softParams));
+  EXPECT_EQ(EnergyPoseMode::Posed, exportedSoftSkinned.softParams[0].inertiaMode);
   EXPECT_FALSE(exportedSoftSkinned.softParams[0].hasStress);
   DynamicString nestedSoftName = exportedSoftSkinned.skeletonParams.name;
   nestedSoftName += "/";
@@ -3067,7 +3062,6 @@ TEST_IF(MOCHI_USE_HDF5, PrefabExport, ExportContactFilter_DefaultPairsRoundTrip)
   auto& soft = skinned.softParams.push_back();
   soft.name = "soft";
   soft.shape = CreateUnitCubeTetSoftShape(context);
-  soft.hasGravity = false;
   skinned.softAttachLinks.push_back("child");
   scene->CreateSoftSkinnedActor(skinned, ExpectOK{});
 

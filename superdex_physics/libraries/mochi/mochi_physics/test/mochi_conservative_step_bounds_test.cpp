@@ -179,10 +179,12 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
     if (skinShape) {
       params.skeletonParams.skin = ArticulatedSkinParams{.shape = *skinShape};
     }
-    SoftActorParams softParams;
+    NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
     softParams.hasGravity = false;
+    softParams.inertiaMode = EnergyPoseMode::Unposed;
+    softParams.stressMode = EnergyPoseMode::Unposed;
     params.softParams = {softParams};
     return params;
   }
@@ -536,8 +538,7 @@ TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftMaxGeometrySpeedGrowsBoneRe
 
 TEST_F(ConservativeStepBoundsVelocityTest, NestedSoftStateVelocityIsNotRecomputed) {
   SoftSkinnedActorParams params = MakeSoftSkinnedParams(std::nullopt);
-  params.hasInertia = true;
-  params.softParams[0].hasInertia = false;
+  params.softParams[0].inertiaMode = EnergyPoseMode::Posed;
   Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
   Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);
@@ -582,8 +583,9 @@ TEST_F(ConservativeStepBoundsVelocityTest, BlendedMaxGeometrySpeedUsesFasterOfSk
       {.hasPosedInertia = false, .softVelocity = {0_r, 2_r, 0_r}, .maxSpeed = 3_r}};
   for (auto const& [hasPosedInertia, softVelocity, maxSpeed] : cases) {
     SoftSkinnedActorParams params = MakeSoftSkinnedParams(skin);
-    params.hasInertia = hasPosedInertia;
-    params.softParams[0].hasInertia = !hasPosedInertia;
+    params.softParams[0].hasInertia = true;
+    params.softParams[0].inertiaMode =
+        hasPosedInertia ? EnergyPoseMode::Posed : EnergyPoseMode::Unposed;
     Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
     ASSERT_EQ(1, isize(parent->GetNestedSoftActors(test::ExpectOK{})));
     Actor* nested = _scene->GetActor(parent->GetNestedSoftActors(test::ExpectOK{})[0]);

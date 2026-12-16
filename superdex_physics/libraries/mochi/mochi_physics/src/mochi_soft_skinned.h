@@ -133,11 +133,12 @@ void AddArticulatedDResidual(
     CBlendedComposition const& composition,
     CActorSnle& outArticulatedSnle);
 
-// Initialize a nested soft actor attached by blended::AttachNestedSoftActors.
+// Initialize a nested soft actor attached by blended::AttachNestedSoftActors, with the posed energy
+// terms of its params, whose modes are resolved.
 void InitSkinnedActor(
     entt::registry& reg,
     entt::entity e,
-    SoftSkinnedActorParams const& params,
+    NestedSoftActorParams const& params,
     bool useContact,
     Error& error);
 

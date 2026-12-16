@@ -121,6 +121,11 @@ static_assert(static_cast<int>(mochi::IncludeNestedActors::No) == 0, "\n  ERROR:
 static_assert(static_cast<int>(mochi::IncludeNestedActors::Yes) == 1, "\n  ERROR: enum value mochi::IncludeNestedActors::Yes is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(mochi::IncludeNestedActors::Count) == 2, "\n  ERROR: enum value mochi::IncludeNestedActors::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
+// enum mochi::EnergyPoseMode
+static_assert(static_cast<int>(mochi::EnergyPoseMode::Default) == 0, "\n  ERROR: enum value mochi::EnergyPoseMode::Default is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::EnergyPoseMode::Posed) == 1, "\n  ERROR: enum value mochi::EnergyPoseMode::Posed is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::EnergyPoseMode::Unposed) == 2, "\n  ERROR: enum value mochi::EnergyPoseMode::Unposed is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
 // struct mochi::SolverParams
 static_assert(std::is_same_v<decltype(&mochi::SolverParams::nonLinearSolver), mochi::NonLinearSolverParams mochi::SolverParams::*>, "\n  ERROR: Field mochi::SolverParams::nonLinearSolver is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SolverParams::linearSolver), mochi::LinearSolverParams mochi::SolverParams::*>, "\n  ERROR: Field mochi::SolverParams::linearSolver is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -314,14 +319,16 @@ static_assert(std::is_same_v<decltype(&mochi::ArticulatedActorParams::links), mo
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedActorParams::skin), std::optional<mochi::ArticulatedSkinParams> mochi::ArticulatedActorParams::*>, "\n  ERROR: Field mochi::ArticulatedActorParams::skin is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::ArticulatedActorParams::jointVelocities), std::optional<mochi::DynamicArray<mochi::real>> mochi::ArticulatedActorParams::*>, "\n  ERROR: Field mochi::ArticulatedActorParams::jointVelocities is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// struct mochi::NestedSoftActorParams
+static_assert(std::is_same_v<decltype(&mochi::NestedSoftActorParams::stressMode), mochi::EnergyPoseMode mochi::NestedSoftActorParams::*>, "\n  ERROR: Field mochi::NestedSoftActorParams::stressMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::NestedSoftActorParams::inertiaMode), mochi::EnergyPoseMode mochi::NestedSoftActorParams::*>, "\n  ERROR: Field mochi::NestedSoftActorParams::inertiaMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::NestedSoftActorParams::gravityMode), mochi::EnergyPoseMode mochi::NestedSoftActorParams::*>, "\n  ERROR: Field mochi::NestedSoftActorParams::gravityMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // struct mochi::SoftSkinnedActorParams
 static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::skeletonParams), mochi::ArticulatedActorParams mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::skeletonParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::softParams), mochi::DynamicArray<mochi::SoftActorParams> mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::softParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::softParams), mochi::DynamicArray<mochi::NestedSoftActorParams> mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::softParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::softAttachLinks), mochi::DynamicArray<mochi::DynamicString> mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::softAttachLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::enableCollidingLinks), bool mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::enableCollidingLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::hasGravity), bool mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::hasGravity is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::hasInertia), bool mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::hasInertia is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SoftSkinnedActorParams::hasStress), bool mochi::SoftSkinnedActorParams::*>, "\n  ERROR: Field mochi::SoftSkinnedActorParams::hasStress is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::ConstraintParams
 static_assert(std::is_same_v<decltype(&mochi::ConstraintParams::stiffness), mochi::real mochi::ConstraintParams::*>, "\n  ERROR: Field mochi::ConstraintParams::stiffness is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -933,6 +940,11 @@ static_assert(std::is_same_v<decltype(&mochi::prefab::SoftActorPrefab::renderMod
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftActorPrefab::renderModelTranslation), mochi::Real3 mochi::prefab::SoftActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftActorPrefab::renderModelTranslation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftActorPrefab::nodeDisplacements), std::optional<mochi::DynamicArray<mochi::real>> mochi::prefab::SoftActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftActorPrefab::nodeDisplacements is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// struct mochi::prefab::NestedSoftActorPrefab
+static_assert(std::is_same_v<decltype(&mochi::prefab::NestedSoftActorPrefab::stressMode), mochi::EnergyPoseMode mochi::prefab::NestedSoftActorPrefab::*>, "\n  ERROR: Field mochi::prefab::NestedSoftActorPrefab::stressMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::prefab::NestedSoftActorPrefab::inertiaMode), mochi::EnergyPoseMode mochi::prefab::NestedSoftActorPrefab::*>, "\n  ERROR: Field mochi::prefab::NestedSoftActorPrefab::inertiaMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::prefab::NestedSoftActorPrefab::gravityMode), mochi::EnergyPoseMode mochi::prefab::NestedSoftActorPrefab::*>, "\n  ERROR: Field mochi::prefab::NestedSoftActorPrefab::gravityMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // struct mochi::prefab::RodPose
 static_assert(std::is_same_v<decltype(&mochi::prefab::RodPose::nodeDisplacements), mochi::DynamicArray<mochi::real> mochi::prefab::RodPose::*>, "\n  ERROR: Field mochi::prefab::RodPose::nodeDisplacements is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::RodPose::elementFrameAxes), mochi::DynamicArray<mochi::real> mochi::prefab::RodPose::*>, "\n  ERROR: Field mochi::prefab::RodPose::elementFrameAxes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -999,12 +1011,9 @@ static_assert(std::is_same_v<decltype(&mochi::prefab::ArticulatedActorPrefab::jo
 // struct mochi::prefab::SoftSkinnedActorPrefab
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::comment), std::optional<mochi::DynamicString> mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::comment is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::skeletonParams), mochi::prefab::ArticulatedActorPrefab mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::skeletonParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::softParams), mochi::DynamicArray<mochi::prefab::SoftActorPrefab> mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::softParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::softParams), mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab> mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::softParams is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::softAttachLinks), mochi::DynamicArray<mochi::DynamicString> mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::softAttachLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks), bool mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::hasGravity), bool mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::hasGravity is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::hasInertia), bool mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::hasInertia is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::prefab::SoftSkinnedActorPrefab::hasStress), bool mochi::prefab::SoftSkinnedActorPrefab::*>, "\n  ERROR: Field mochi::prefab::SoftSkinnedActorPrefab::hasStress is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::prefab::ActorLists
 static_assert(std::is_same_v<decltype(&mochi::prefab::ActorLists::comment), std::optional<mochi::DynamicString> mochi::prefab::ActorLists::*>, "\n  ERROR: Field mochi::prefab::ActorLists::comment is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -1698,11 +1707,14 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     MOCHI_ASSERT_EQ(params.stiffness, 50000.0_r, "DSL default value for ArticulatedCycleJointParams::stiffness doesn't match C++ default. DSL says 50000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
+    mochi::NestedSoftActorParams params{};
+    MOCHI_ASSERT((params.stressMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorParams::stressMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.inertiaMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorParams::inertiaMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.gravityMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorParams::gravityMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
     mochi::SoftSkinnedActorParams params{};
     MOCHI_ASSERT((params.enableCollidingLinks == bool(false)), "DSL default value for SoftSkinnedActorParams::enableCollidingLinks doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.hasGravity == bool(false)), "DSL default value for SoftSkinnedActorParams::hasGravity doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.hasInertia == bool(false)), "DSL default value for SoftSkinnedActorParams::hasInertia doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.hasStress == bool(false)), "DSL default value for SoftSkinnedActorParams::hasStress doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::ConstraintParams params{};
@@ -1895,6 +1907,12 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
     MOCHI_ASSERT((params.renderModelScale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for SoftActorPrefab::renderModelScale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
+    mochi::prefab::NestedSoftActorPrefab params{};
+    MOCHI_ASSERT((params.stressMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorPrefab::stressMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.inertiaMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorPrefab::inertiaMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.gravityMode == mochi::EnergyPoseMode::Default), "DSL default value for NestedSoftActorPrefab::gravityMode doesn't match C++ default. DSL says EnergyPoseMode::Default, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
     mochi::prefab::RodActorPrefab params{};
     MOCHI_ASSERT((params.scale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for RodActorPrefab::scale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.renderModelScale == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for RodActorPrefab::renderModelScale doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
@@ -1920,9 +1938,6 @@ MOCHI_API void mochi::CheckPhysicsDslDefaultValues() {
   {
     mochi::prefab::SoftSkinnedActorPrefab params{};
     MOCHI_ASSERT((params.enableCollidingLinks == bool(false)), "DSL default value for SoftSkinnedActorPrefab::enableCollidingLinks doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.hasGravity == bool(false)), "DSL default value for SoftSkinnedActorPrefab::hasGravity doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.hasInertia == bool(false)), "DSL default value for SoftSkinnedActorPrefab::hasInertia doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.hasStress == bool(false)), "DSL default value for SoftSkinnedActorPrefab::hasStress doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::prefab::PrefabReference params{};

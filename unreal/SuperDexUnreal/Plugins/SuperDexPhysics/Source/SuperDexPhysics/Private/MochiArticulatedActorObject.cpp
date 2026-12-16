@@ -285,11 +285,11 @@ UMochiArticulatedActorObject* UMochiArticulatedActorObject::CreateArticulation(
       mochi::SoftSkinnedActorParams SoftSkinnedParams;
       SoftSkinnedParams.skeletonParams = std::move(SkeletonParams);
       // create soft params
-      mochi::SoftActorParams SoftParamsCommon;
+      mochi::NestedSoftActorParams SoftParamsCommon;
       SoftParamsCommon.layer = TCHAR_TO_ANSI(*LayerStr);
-      // Mochi takes the gravity of soft-skinned actors from SoftSkinnedActorParams::hasGravity.
       SoftParamsCommon.hasGravity = false;
-      TArray<mochi::SoftActorParams> SoftParams;
+      SoftParamsCommon.inertiaMode = mochi::EnergyPoseMode::Unposed;
+      TArray<mochi::NestedSoftActorParams> SoftParams;
       SoftParams.Init(SoftParamsCommon, NumSoftLinks);
       for (int i = 0; i < NumSoftLinks; ++i) {
         SoftParams[i].shape = SoftShapes[i];

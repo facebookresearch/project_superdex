@@ -411,3 +411,20 @@ enum IncludeNestedActors {
   // @brief Number of @ref IncludeNestedActors values.
   Count,
 };
+
+// @brief Whether an energy term of a nested soft actor is evaluated on its posed (skinned) or
+// unposed positions.
+//
+// @see NestedSoftActorParams
+enum EnergyPoseMode {
+
+  // @brief The term's default (see @ref NestedSoftActorParams).
+  Default,
+
+  // @brief Evaluated on the posed positions, after skinning: physically accurate.
+  Posed,
+
+  // @brief Evaluated on the unposed positions, before skinning: cheaper, and exact only when the
+  // nested soft actor moves rigidly.
+  Unposed,
+};

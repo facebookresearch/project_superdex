@@ -64,7 +64,6 @@ class ActorPreconditionerTest : public test::MochiSceneTestBase {
         {.parentLink = -1, .shape = CreateTetShape(), .colliderType = ColliderType::None}};
     auto& softParams = params.softParams.push_back();
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-    softParams.hasGravity = false;
     auto* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
     return _scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{}).front());
   }

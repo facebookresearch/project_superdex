@@ -432,14 +432,21 @@ struct ArticulatedActorParams {
 #endif
 };
 
+struct NestedSoftActorParams : public SoftActorParams {
+  EnergyPoseMode stressMode = EnergyPoseMode::Default;
+  EnergyPoseMode inertiaMode = EnergyPoseMode::Default;
+  EnergyPoseMode gravityMode = EnergyPoseMode::Default;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(NestedSoftActorParams const&) const = default;
+#endif
+};
+
 struct SoftSkinnedActorParams {
   ArticulatedActorParams skeletonParams;
-  DynamicArray<SoftActorParams> softParams;
+  DynamicArray<NestedSoftActorParams> softParams;
   DynamicArray<DynamicString> softAttachLinks;
   bool enableCollidingLinks = false;
-  bool hasGravity = false;
-  bool hasInertia = false;
-  bool hasStress = false;
 };
 
 struct ConstraintParams {

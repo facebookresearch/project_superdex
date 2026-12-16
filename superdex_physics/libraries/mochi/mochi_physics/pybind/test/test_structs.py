@@ -1815,30 +1815,35 @@ class TestStructs(MochiTestBase):
         self.assertIsNotNone(params.skin)
         self.assertEqual(2, len(params.joint_velocities))
 
+    def test_nested_soft_actor_params(self):
+        params = mochi.NestedSoftActorParams()
+        self.assertEqual(mochi.EnergyPoseMode.DEFAULT, params.stress_mode)
+        self.assertEqual(mochi.EnergyPoseMode.DEFAULT, params.inertia_mode)
+        self.assertEqual(mochi.EnergyPoseMode.DEFAULT, params.gravity_mode)
+        self.assertTrue(params.has_gravity)
+
+        params_kw = mochi.NestedSoftActorParams(
+            inertia_mode=mochi.EnergyPoseMode.UNPOSED,
+            name="Soft",
+        )
+        self.assertEqual("Soft", params_kw.name)
+        self.assertEqual(mochi.EnergyPoseMode.UNPOSED, params_kw.inertia_mode)
+
     def test_soft_skinned_actor_params(self):
         # Test a few default values to prove the C++ constructor ran
         params = mochi.SoftSkinnedActorParams()
         self.assertFalse(params.enable_colliding_links)
-        self.assertFalse(params.has_gravity)
-        self.assertFalse(params.has_inertia)
-        self.assertFalse(params.has_stress)
 
         # Test keyword argument constructor with all fields in shuffled order.
         skeleton_params = mochi.ArticulatedActorParams(name="Skeleton")
-        soft_params = mochi.SoftActorParams(name="Soft")
+        soft_params = mochi.NestedSoftActorParams(name="Soft")
         params_kw_all = mochi.SoftSkinnedActorParams(
-            has_stress=True,
             enable_colliding_links=True,
-            has_gravity=True,
             skeleton_params=skeleton_params,
             soft_params=[soft_params],
             soft_attach_links=["link1", "link2"],
-            has_inertia=True,
         )
         self.assertTrue(params_kw_all.enable_colliding_links)
-        self.assertTrue(params_kw_all.has_gravity)
-        self.assertTrue(params_kw_all.has_inertia)
-        self.assertTrue(params_kw_all.has_stress)
         self.assertEqual(2, len(params_kw_all.soft_attach_links))
         self.assertEqual("link1", params_kw_all.soft_attach_links[0])
         self.assertEqual("link2", params_kw_all.soft_attach_links[1])
@@ -1847,23 +1852,16 @@ class TestStructs(MochiTestBase):
 
         # Test keyword argument constructor with some fields (rest use defaults)
         params_kw_partial = mochi.SoftSkinnedActorParams(
-            has_gravity=True,
+            enable_colliding_links=True,
         )
-        self.assertTrue(params_kw_partial.has_gravity)
-        self.assertEqual(
-            params.enable_colliding_links, params_kw_partial.enable_colliding_links
-        )
-        self.assertEqual(params.has_inertia, params_kw_partial.has_inertia)
-        self.assertEqual(params.has_stress, params_kw_partial.has_stress)
+        self.assertTrue(params_kw_partial.enable_colliding_links)
+        self.assertEqual(0, len(params_kw_partial.soft_params))
 
         # Assign every field (to show we can)
         params.skeleton_params = mochi.ArticulatedActorParams()
-        params.soft_params = [mochi.SoftActorParams()]
+        params.soft_params = [mochi.NestedSoftActorParams()]
         params.soft_attach_links = ["test"]
         params.enable_colliding_links = True
-        params.has_gravity = False
-        params.has_inertia = False
-        params.has_stress = False
 
     def test_linear_transmission_params(self):
         params = mochi.experimental.LinearTransmissionParams()

@@ -213,11 +213,10 @@ class SceneSyncTest : public MochiDebuggerTest {
         std::make_shared<SkinningData const>(std::move(skinning)),
         std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{0}));
 
-    SoftActorParams softParams;
+    NestedSoftActorParams softParams;
     softParams.name = Format("SoftSkin%02d", _actorCount);
     softParams.shape =
         assert_cast<ContextImpl*>(_context)->RegisterShape(softShape, test::ExpectOK{});
-    softParams.hasGravity = false;
 
     SoftSkinnedActorParams params;
     params.skeletonParams.name = Format("SoftSkinned%02d", _actorCount);

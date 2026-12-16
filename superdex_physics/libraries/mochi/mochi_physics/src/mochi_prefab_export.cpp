@@ -1066,20 +1066,13 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
   auto nestedSoftActors = actor->GetNestedSoftActors(error);
   MOCHI_ERROR_RETURN(error, {});
 
-  // The posed terms are the skeleton's, so all its nested soft actors share them.
-  MOCHI_ASSERT_VERBOSE(!nestedSoftActors.empty(), "Expected at least one nested soft actor.");
-  auto const& posedTerms = ecs::Get<CSkinnedEnergy const>(
-      registry, GetEntity(registry, nestedSoftActors[0], ErrorAssert{}));
-  prefab.hasGravity = posedTerms.gravity;
-  prefab.hasInertia = posedTerms.inertia;
-  prefab.hasStress = posedTerms.stress;
-
   // Export each nested soft actor
   prefab.softParams.reserve(nestedSoftActors.size());
   for (auto softHandle : nestedSoftActors) {
     Actor const* softActor = actor->GetScene()->GetActor(softHandle);
     auto softEntity = GetEntity(registry, softHandle, ErrorAssert{});
-    auto softPrefab = ExportSoftActor(
+    prefab::NestedSoftActorPrefab softPrefab;
+    static_cast<prefab::SoftActorPrefab&>(softPrefab) = ExportSoftActor(
         softActor,
         registry,
         softEntity,
@@ -1096,19 +1089,17 @@ static SoftSkinnedActorPrefab ExportSoftSkinnedActor(
     softPrefab.name = GetNestedActorLocalName(softPrefab.name);
     MOCHI_ASSERT(!softPrefab.name.empty(), "Nested soft local name must be non-empty.");
 
-    // Nested soft actors cannot use recentering or unposed gravity.
+    // Nested soft actors cannot use recentering. ExportSoftActor's flags count posed and unposed
+    // terms alike.
     softPrefab.useRecentering = false;
-    softPrefab.hasGravity = false;
-
-    // ExportSoftActor's flags also count the posed terms.
-    auto const& skinnedEnergy = ecs::Get<CSkinnedEnergy const>(registry, softEntity);
-    MOCHI_ASSERT_VERBOSE(
-        skinnedEnergy.gravity == posedTerms.gravity &&
-            skinnedEnergy.inertia == posedTerms.inertia &&
-            skinnedEnergy.stress == posedTerms.stress,
-        "All nested soft actors must share the posed terms.");
-    softPrefab.hasInertia &= !skinnedEnergy.inertia;
-    softPrefab.hasStress &= !skinnedEnergy.stress;
+    auto const& posed = ecs::Get<CSkinnedEnergy const>(registry, softEntity);
+    auto mode = [](bool has, bool isPosed) {
+      return !has ? EnergyPoseMode::Default
+                  : (isPosed ? EnergyPoseMode::Posed : EnergyPoseMode::Unposed);
+    };
+    softPrefab.stressMode = mode(softPrefab.hasStress, posed.stress);
+    softPrefab.inertiaMode = mode(softPrefab.hasInertia, posed.inertia);
+    softPrefab.gravityMode = mode(softPrefab.hasGravity, posed.gravity);
 
     prefab.softParams.push_back(std::move(softPrefab));
   }

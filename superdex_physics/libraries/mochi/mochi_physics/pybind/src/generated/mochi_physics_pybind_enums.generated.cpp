@@ -132,6 +132,12 @@ void mochi::DeclareMochiPhysics_MochiPhysicsEnums([[maybe_unused]] nb::module_& 
     .value("COUNT", mochi::IncludeNestedActors::Count, "Number of :class:`~superdex.physics.IncludeNestedActors` values.")
   ;
 
+  nb::enum_<mochi::EnergyPoseMode>(m, "EnergyPoseMode", "Whether an energy term of a nested soft actor is evaluated on its posed\n(skinned) or unposed positions.\n\nSee Also:\n    :class:`~superdex.physics.NestedSoftActorParams`")
+    .value("DEFAULT", mochi::EnergyPoseMode::Default, "The term's default (see :class:`~superdex.physics.NestedSoftActorParams`).")
+    .value("POSED", mochi::EnergyPoseMode::Posed, "Evaluated on the posed positions, after skinning: physically accurate.")
+    .value("UNPOSED", mochi::EnergyPoseMode::Unposed, "Evaluated on the unposed positions, before skinning: cheaper, and exact only\n    when the nested soft actor moves rigidly.")
+  ;
+
 }
 
 void mochi::DefineMochiPhysics_MochiPhysicsEnums([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {

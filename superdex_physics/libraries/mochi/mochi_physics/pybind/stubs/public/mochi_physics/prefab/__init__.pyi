@@ -446,6 +446,27 @@ type ArrayLikeLayerContactEntry = (
     Sequence[LayerContactEntry] | DynamicArrayLayerContactEntry | npt.NDArray[Any]
 )
 
+class DynamicArrayNestedSoftActorPrefab:
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, size: int, value: NestedSoftActorPrefab = ...) -> None: ...
+    @overload
+    def __init__(self, sequence: Sequence[NestedSoftActorPrefab]) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> NestedSoftActorPrefab: ...
+    def __setitem__(self, index: int, value: NestedSoftActorPrefab) -> None: ...
+    def __iter__(self) -> Iterator[NestedSoftActorPrefab]: ...
+    def append(self, value: NestedSoftActorPrefab) -> None: ...
+    def clear(self) -> None: ...
+    def resize(self, size: int) -> None: ...
+
+type ArrayLikeNestedSoftActorPrefab = (
+    Sequence[NestedSoftActorPrefab] |
+    DynamicArrayNestedSoftActorPrefab |
+    npt.NDArray[Any]
+)
+
 class DynamicArrayPoseControllerPrefab:
     @overload
     def __init__(self) -> None: ...
@@ -1295,6 +1316,64 @@ class SoftActorPrefab(mochi_physics.SoftActorParams):
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
+class NestedSoftActorPrefab(SoftActorPrefab):
+    """Nested soft actor prefab: a soft actor prefab with the modes of its energy
+    terms.
+
+    See Also:
+        :class:`~superdex.physics.NestedSoftActorParams`
+    """
+    stress_mode: mochi_physics.EnergyPoseMode
+    """How elasticity is evaluated (see
+    :class:`~superdex.physics.NestedSoftActorParams`).
+    """
+    inertia_mode: mochi_physics.EnergyPoseMode
+    """How inertia is evaluated (see :class:`~superdex.physics.NestedSoftActorParams`).
+    """
+    gravity_mode: mochi_physics.EnergyPoseMode
+    """How gravity is evaluated (see :class:`~superdex.physics.NestedSoftActorParams`).
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str = ...,
+        layer: str = ...,
+        world_from_local: mochi_physics.TransformRTLike = ...,
+        shape: mochi_physics.ShapeHandle = ...,
+        material: mochi_physics.SoftMaterialParams = ...,
+        contact: mochi_physics.ContactParams = ...,
+        has_gravity: bool = ...,
+        has_inertia: bool = ...,
+        has_stress: bool = ...,
+        use_contact_skin: bool = ...,
+        boundary_element_type: mochi_physics.ActorBoundaryElementType | int = ...,
+        comment: Optional[str] = ...,
+        shape_file: str = ...,
+        collider_type: mochi_physics.ColliderType | int = ...,
+        sdf: mochi_physics.GridSdfParams = ...,
+        flow_file: str = ...,
+        flow: mochi_physics.ShapeHandle = ...,
+        use_recentering: bool = ...,
+        scale: mochi_physics.Real3Like = ...,
+        shape_rotation: mochi_physics.QuaternionLike = ...,
+        shape_translation: mochi_physics.Real3Like = ...,
+        rotation: mochi_physics.QuaternionLike = ...,
+        translation: mochi_physics.Real3Like = ...,
+        render_model_file: str = ...,
+        render_model_scale: mochi_physics.Real3Like = ...,
+        render_model_rotation: mochi_physics.QuaternionLike = ...,
+        render_model_translation: mochi_physics.Real3Like = ...,
+        node_displacements: Optional[mochi_physics.ArrayLikeReal] = ...,
+        stress_mode: mochi_physics.EnergyPoseMode | int = ...,
+        inertia_mode: mochi_physics.EnergyPoseMode | int = ...,
+        gravity_mode: mochi_physics.EnergyPoseMode | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
 class RodPose:
     """A rod pose: node displacements and element frame axes.
 
@@ -2126,7 +2205,7 @@ class SoftSkinnedActorPrefab:
     skeleton_params: ArticulatedActorPrefab
     """Articulated actor parameters for the skeleton."""
     @property
-    def soft_params(self) -> DynamicArraySoftActorPrefab:
+    def soft_params(self) -> DynamicArrayNestedSoftActorPrefab:
         """Parameters for each nested soft actor.
 
         Note:
@@ -2164,7 +2243,7 @@ class SoftSkinnedActorPrefab:
             by scanning upward from `N = 0`.
         """
     @soft_params.setter
-    def soft_params(self, value: ArrayLikeSoftActorPrefab) -> None: ...
+    def soft_params(self, value: ArrayLikeNestedSoftActorPrefab) -> None: ...
     @property
     def soft_attach_links(self) -> mochi_physics.DynamicArrayString:
         """Local link names to attach each nested soft actor to. Empty or one entry per
@@ -2178,12 +2257,6 @@ class SoftSkinnedActorPrefab:
     def soft_attach_links(self, value: mochi_physics.ArrayLikeString) -> None: ...
     enable_colliding_links: bool
     """Whether links can collide with each other."""
-    has_gravity: bool
-    """Whether gravity is applied."""
-    has_inertia: bool
-    """Whether inertia is applied."""
-    has_stress: bool
-    """Whether soft material stress is applied."""
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -2192,12 +2265,9 @@ class SoftSkinnedActorPrefab:
         *,
         comment: Optional[str] = ...,
         skeleton_params: ArticulatedActorPrefab = ...,
-        soft_params: ArrayLikeSoftActorPrefab = ...,
+        soft_params: ArrayLikeNestedSoftActorPrefab = ...,
         soft_attach_links: mochi_physics.ArrayLikeString = ...,
         enable_colliding_links: bool = ...,
-        has_gravity: bool = ...,
-        has_inertia: bool = ...,
-        has_stress: bool = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...

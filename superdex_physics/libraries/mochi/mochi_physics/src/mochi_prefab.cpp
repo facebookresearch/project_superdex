@@ -1883,8 +1883,13 @@ static void AddToSceneImpl(
     ExperimentalSoftSkinnedActorParams experimentalParams;
     experimentalParams.softParams.resize(numSoft);
     for (int i = 0; i < numSoft; ++i) {
-      // Copy SoftActorPrefab --> SoftActorParams
-      actorParams.softParams[i] = actor.softParams[i];
+      // Copy NestedSoftActorPrefab --> NestedSoftActorParams
+      auto const& softPrefab = actor.softParams[i];
+      auto& soft = actorParams.softParams[i];
+      static_cast<SoftActorParams&>(soft) = softPrefab;
+      soft.stressMode = softPrefab.stressMode;
+      soft.inertiaMode = softPrefab.inertiaMode;
+      soft.gravityMode = softPrefab.gravityMode;
 
       // Copy experimental fields from prefab
       experimentalParams.softParams[i].colliderType = actor.softParams[i].colliderType;
@@ -1895,11 +1900,9 @@ static void AddToSceneImpl(
       }
       experimentalParams.softParams[i].useRecentering = actor.softParams[i].useRecentering;
     }
+    MOCHI_ERROR_RETURN(error);
     actorParams.softAttachLinks = actor.softAttachLinks;
     actorParams.enableCollidingLinks = actor.enableCollidingLinks;
-    actorParams.hasGravity = actor.hasGravity;
-    actorParams.hasInertia = actor.hasInertia;
-    actorParams.hasStress = actor.hasStress;
 
     Actor* newActor = CreateSoftSkinnedActor(scene, actorParams, experimentalParams, error);
     MOCHI_ERROR_RETURN(error);

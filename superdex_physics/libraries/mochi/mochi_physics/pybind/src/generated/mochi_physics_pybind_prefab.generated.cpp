@@ -39,6 +39,7 @@ void mochi::DeclareMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_&
   registry.StoreClass(nb::class_<mochi::prefab::SceneParams>(m_prefab, "SceneParams", "Parameters that are global to the :class:`~superdex.physics.Scene` in which this\nprefab will be instantiated.\n\nNote:\n    If prefabs are nested, then only the top-level prefab will use these\n    parameters."));
   registry.StoreClass(nb::class_<mochi::prefab::RigidActorPrefab, mochi::RigidActorParams>(m_prefab, "RigidActorPrefab", "Prefab parameters for a rigid actor.\n\nExtends :class:`~superdex.physics.RigidActorParams`. The inherited\n:attr:`~superdex.physics.RigidActorParams.world_from_local` is replaced by the\nprefab-relative :attr:`rotation` and :attr:`translation` fields, and the\ninherited :attr:`~superdex.physics.RigidActorParams.shape` (a runtime\n:class:`~superdex.physics.ShapeHandle`) is replaced by :attr:`shape_file` (a\npath serialized to JSON. The shape is loaded at instantiation time).\n\nNote:\n    The inherited :attr:`~superdex.physics.RigidActorParams.name` field need not\n    be unique, but a name shared by more than one actor cannot be used by\n    name-based prefab references."));
   registry.StoreClass(nb::class_<mochi::prefab::SoftActorPrefab, mochi::SoftActorParams>(m_prefab, "SoftActorPrefab", "Prefab parameters for a soft actor.\n\nExtends :class:`~superdex.physics.SoftActorParams`. The inherited\n:attr:`~superdex.physics.SoftActorParams.world_from_local` is replaced by the\nprefab-relative :attr:`rotation` and :attr:`translation` fields, and the\ninherited :attr:`~superdex.physics.SoftActorParams.shape` (a runtime\n:class:`~superdex.physics.ShapeHandle`) is replaced by :attr:`shape_file` (a\npath serialized to JSON. The shape is loaded at instantiation time).\n\nNote:\n    When used as a standalone soft actor prefab, the inherited\n    :attr:`~superdex.physics.SoftActorParams.name` field need not be unique, but\n    a name shared by more than one actor cannot be used by name-based prefab\n    references."));
+  registry.StoreClass(nb::class_<mochi::prefab::NestedSoftActorPrefab, mochi::prefab::SoftActorPrefab>(m_prefab, "NestedSoftActorPrefab", "Nested soft actor prefab: a soft actor prefab with the modes of its energy\nterms.\n\nSee Also:\n    :class:`~superdex.physics.NestedSoftActorParams`"));
   registry.StoreClass(nb::class_<mochi::prefab::RodPose>(m_prefab, "RodPose", "A rod pose: node displacements and element frame axes.\n\nValues are expressed in the model frame of\n:attr:`~superdex.physics.prefab.RodActorPrefab.shape_file`, the same frame as\nits node positions and rest frame axes. The model transform baked into the shape\n(:attr:`~superdex.physics.prefab.RodActorPrefab.scale`,\n:attr:`~superdex.physics.prefab.RodActorPrefab.shape_rotation`, and the\neffective prefab scale) is applied to the pose too: displacements like node\npositions, and frame axes like the rest frame axes (by the inverse transpose,\nthen renormalized).\n:attr:`~superdex.physics.prefab.RodActorPrefab.shape_translation` does not\naffect them. When :attr:`~superdex.physics.prefab.RodActorPrefab.shape_file` is\nempty (a preset :attr:`~superdex.physics.RodActorParams.shape`), the pose is\napplied unchanged.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_rod_pose`,\n    :meth:`~superdex.physics.Actor.set_rod_pose`"));
   registry.StoreClass(nb::class_<mochi::prefab::RodActorPrefab, mochi::RodActorParams>(m_prefab, "RodActorPrefab", "Prefab parameters for a rod actor.\n\nExtends :class:`~superdex.physics.RodActorParams`. The inherited\n:attr:`~superdex.physics.RodActorParams.world_from_local` is replaced by the\nprefab-relative :attr:`rotation` and :attr:`translation` fields, and the\ninherited :attr:`~superdex.physics.RodActorParams.shape` (a runtime\n:class:`~superdex.physics.ShapeHandle`) is replaced by :attr:`shape_file` (a\npath serialized to JSON. The shape is loaded at instantiation time).\n\nNote:\n    The rod is created in its rest configuration, then :attr:`pose` is applied\n    if set. Use :meth:`~superdex.physics.Actor.set_recentering_params` after\n    instantiation to change recentering.\n\nNote:\n    The inherited :attr:`~superdex.physics.RodActorParams.name` field need not\n    be unique, but a name shared by more than one actor cannot be used by\n    name-based prefab references."));
   registry.StoreClass(nb::class_<mochi::prefab::ShellActorPrefab, mochi::ShellActorParams>(m_prefab, "ShellActorPrefab", "Prefab parameters for a shell actor.\n\nExtends :class:`~superdex.physics.ShellActorParams`. The inherited\n:attr:`~superdex.physics.ShellActorParams.world_from_local` is replaced by the\nprefab-relative :attr:`rotation` and :attr:`translation` fields, and the\ninherited :attr:`~superdex.physics.ShellActorParams.shape` (a runtime\n:class:`~superdex.physics.ShapeHandle`) is replaced by :attr:`shape_file` (a\npath serialized to JSON. The shape is loaded at instantiation time).\n\nNote:\n    The shell is created in its rest configuration, then\n    :attr:`node_displacements` are applied if set. Use\n    :meth:`~superdex.physics.Actor.set_recentering_params` after instantiation\n    to change recentering.\n\nNote:\n    The inherited :attr:`~superdex.physics.ShellActorParams.name` field need not\n    be unique, but a name shared by more than one actor cannot be used by\n    name-based prefab references."));
@@ -281,6 +282,88 @@ MOCHI_NO_INLINE void Define_prefab_SoftActorPrefab(PybindRegistry& registry) {
     .def_prop_rw("render_model_rotation", [](mochi::prefab::SoftActorPrefab& self) -> mochi::Quaternion& { return self.renderModelRotation; }, [](mochi::prefab::SoftActorPrefab& self, nb::object val) { self.renderModelRotation = nb::cast<mochi::Quaternion>(val); }, "Rotation quaternion [x, y, z, w] to apply to the render model.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.render_model_file` is empty.")
     .def_prop_rw("render_model_translation", [](mochi::prefab::SoftActorPrefab& self) -> mochi::Real3& { return self.renderModelTranslation; }, [](mochi::prefab::SoftActorPrefab& self, nb::object val) { self.renderModelTranslation = nb::cast<mochi::Real3>(val); }, "Translation [x, y, z] to apply to the render model.\n\nIn the actor frame, like\n:attr:`~superdex.physics.prefab.SoftActorPrefab.shape_translation`:\n:attr:`~superdex.physics.prefab.SoftActorPrefab.scale` does not scale it; the\nenclosing prefab's scale does.\n\nNote:\n    Ignored if\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.render_model_file` is empty.")
     .def_prop_rw("node_displacements", [](mochi::prefab::SoftActorPrefab& self) -> std::optional<mochi::DynamicArray<mochi::real>>& { return self.nodeDisplacements; }, [](mochi::prefab::SoftActorPrefab& self, nb::handle val) { self.nodeDisplacements = val.is_none() ? std::optional<mochi::DynamicArray<mochi::real>>{} : nb::cast<std::optional<mochi::DynamicArray<mochi::real>>>(val); }, "Optional initial nodal displacements in model space, flattened as [x0, y0, z0,\nx1, y1, z1, ...].\n\nValues are expressed in the model frame of\n:attr:`~superdex.physics.prefab.SoftActorPrefab.shape_file`, the same frame as\nits node positions. The model transform baked into the shape\n(:attr:`~superdex.physics.prefab.SoftActorPrefab.scale`,\n:attr:`~superdex.physics.prefab.SoftActorPrefab.shape_rotation`, and the\neffective prefab scale) is applied to the displacements too.\n:attr:`~superdex.physics.prefab.SoftActorPrefab.shape_translation` does not\naffect them. Displacements for a preset\n:attr:`~superdex.physics.SoftActorParams.shape` are applied unchanged, like its\ngeometry. Applied right after the actor is created, see\n:meth:`~superdex.physics.Actor.set_displacements`.\n\nNote:\n    Ignored if unset or empty. Otherwise, must contain 3 finite values per\n    simulation node.\n\nNote:\n    For nested soft actors in\n    :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params`, values\n    are the soft displacements in the unposed (bind-pose) frame, before skinning\n    is applied.", nb::for_setter(nb::arg("value").none()))
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_prefab_NestedSoftActorPrefab(PybindRegistry& registry) {
+  registry.GetClass<mochi::prefab::NestedSoftActorPrefab, mochi::prefab::SoftActorPrefab>()
+    .def("__init__", [](mochi::prefab::NestedSoftActorPrefab* self, nb::object name, nb::object layer, nb::object world_from_local, nb::object shape, nb::object material, nb::object contact, nb::object has_gravity, nb::object has_inertia, nb::object has_stress, nb::object use_contact_skin, nb::object boundary_element_type, nb::object comment, nb::object shape_file, nb::object collider_type, nb::object sdf, nb::object flow_file, nb::object flow, nb::object use_recentering, nb::object scale, nb::object shape_rotation, nb::object shape_translation, nb::object rotation, nb::object translation, nb::object render_model_file, nb::object render_model_scale, nb::object render_model_rotation, nb::object render_model_translation, nb::object node_displacements, nb::object stress_mode, nb::object inertia_mode, nb::object gravity_mode) {
+      mochi::prefab::NestedSoftActorPrefab result{};
+      result.name = nb::cast<mochi::DynamicString>(name);
+      result.layer = nb::cast<mochi::DynamicString>(layer);
+      result.worldFromLocal = nb::cast<mochi::TransformRT>(world_from_local);
+      result.shape = nb::cast<mochi::ShapeHandle>(shape);
+      result.material = nb::cast<mochi::SoftMaterialParams>(material);
+      result.contact = nb::cast<mochi::ContactParams>(contact);
+      result.hasGravity = nb::cast<bool>(has_gravity);
+      result.hasInertia = nb::cast<bool>(has_inertia);
+      result.hasStress = nb::cast<bool>(has_stress);
+      result.useContactSkin = nb::cast<bool>(use_contact_skin);
+      result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
+      result.comment = nb::cast<std::optional<mochi::DynamicString>>(comment);
+      result.shapeFile = nb::cast<mochi::DynamicString>(shape_file);
+      result.colliderType = nb::cast<mochi::ColliderType>(collider_type);
+      result.sdf = nb::cast<mochi::GridSdfParams>(sdf);
+      result.flowFile = nb::cast<mochi::DynamicString>(flow_file);
+      result.flow = nb::cast<mochi::ShapeHandle>(flow);
+      result.useRecentering = nb::cast<bool>(use_recentering);
+      result.scale = nb::cast<mochi::Real3>(scale);
+      result.shapeRotation = nb::cast<mochi::Quaternion>(shape_rotation);
+      result.shapeTranslation = nb::cast<mochi::Real3>(shape_translation);
+      result.rotation = nb::cast<mochi::Quaternion>(rotation);
+      result.translation = nb::cast<mochi::Real3>(translation);
+      result.renderModelFile = nb::cast<mochi::DynamicString>(render_model_file);
+      result.renderModelScale = nb::cast<mochi::Real3>(render_model_scale);
+      result.renderModelRotation = nb::cast<mochi::Quaternion>(render_model_rotation);
+      result.renderModelTranslation = nb::cast<mochi::Real3>(render_model_translation);
+      result.nodeDisplacements = nb::cast<std::optional<mochi::DynamicArray<mochi::real>>>(node_displacements);
+      result.stressMode = nb::cast<mochi::EnergyPoseMode>(stress_mode);
+      result.inertiaMode = nb::cast<mochi::EnergyPoseMode>(inertia_mode);
+      result.gravityMode = nb::cast<mochi::EnergyPoseMode>(gravity_mode);
+      new (self) mochi::prefab::NestedSoftActorPrefab(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("name") = mochi::prefab::NestedSoftActorPrefab{}.name
+      , nb::arg("layer") = mochi::prefab::NestedSoftActorPrefab{}.layer
+      , nb::arg("world_from_local").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.worldFromLocal
+      , nb::arg("shape").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.shape
+      , nb::arg("material").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.material
+      , nb::arg("contact").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.contact
+      , nb::arg("has_gravity") = mochi::prefab::NestedSoftActorPrefab{}.hasGravity
+      , nb::arg("has_inertia") = mochi::prefab::NestedSoftActorPrefab{}.hasInertia
+      , nb::arg("has_stress") = mochi::prefab::NestedSoftActorPrefab{}.hasStress
+      , nb::arg("use_contact_skin") = mochi::prefab::NestedSoftActorPrefab{}.useContactSkin
+      , nb::arg("boundary_element_type") = mochi::prefab::NestedSoftActorPrefab{}.boundaryElementType
+      , nb::arg("comment").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.comment
+      , nb::arg("shape_file") = mochi::prefab::NestedSoftActorPrefab{}.shapeFile
+      , nb::arg("collider_type") = mochi::prefab::NestedSoftActorPrefab{}.colliderType
+      , nb::arg("sdf").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.sdf
+      , nb::arg("flow_file") = mochi::prefab::NestedSoftActorPrefab{}.flowFile
+      , nb::arg("flow").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.flow
+      , nb::arg("use_recentering") = mochi::prefab::NestedSoftActorPrefab{}.useRecentering
+      , nb::arg("scale").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.scale
+      , nb::arg("shape_rotation").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.shapeRotation
+      , nb::arg("shape_translation").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.shapeTranslation
+      , nb::arg("rotation").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.rotation
+      , nb::arg("translation").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.translation
+      , nb::arg("render_model_file") = mochi::prefab::NestedSoftActorPrefab{}.renderModelFile
+      , nb::arg("render_model_scale").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.renderModelScale
+      , nb::arg("render_model_rotation").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.renderModelRotation
+      , nb::arg("render_model_translation").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.renderModelTranslation
+      , nb::arg("node_displacements").sig("...") = mochi::prefab::NestedSoftActorPrefab{}.nodeDisplacements
+      , nb::arg("stress_mode") = mochi::prefab::NestedSoftActorPrefab{}.stressMode
+      , nb::arg("inertia_mode") = mochi::prefab::NestedSoftActorPrefab{}.inertiaMode
+      , nb::arg("gravity_mode") = mochi::prefab::NestedSoftActorPrefab{}.gravityMode
+    )
+    .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
+    .def("__copy__", [](mochi::prefab::NestedSoftActorPrefab const& self) { return mochi::prefab::NestedSoftActorPrefab(self); })
+    .def("__deepcopy__", [](mochi::prefab::NestedSoftActorPrefab const& self, nb::dict) { return mochi::prefab::NestedSoftActorPrefab(self); })
+    .def_rw("stress_mode", &mochi::prefab::NestedSoftActorPrefab::stressMode, "How elasticity is evaluated (see\n:class:`~superdex.physics.NestedSoftActorParams`).")
+    .def_rw("inertia_mode", &mochi::prefab::NestedSoftActorPrefab::inertiaMode, "How inertia is evaluated (see :class:`~superdex.physics.NestedSoftActorParams`).")
+    .def_rw("gravity_mode", &mochi::prefab::NestedSoftActorPrefab::gravityMode, "How gravity is evaluated (see :class:`~superdex.physics.NestedSoftActorParams`).")
   ;
 
 }
@@ -667,16 +750,13 @@ MOCHI_NO_INLINE void Define_prefab_ArticulatedActorPrefab(PybindRegistry& regist
 
 MOCHI_NO_INLINE void Define_prefab_SoftSkinnedActorPrefab(PybindRegistry& registry) {
   registry.GetClass<mochi::prefab::SoftSkinnedActorPrefab>()
-    .def("__init__", [](mochi::prefab::SoftSkinnedActorPrefab* self, nb::object comment, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links, nb::object has_gravity, nb::object has_inertia, nb::object has_stress) {
+    .def("__init__", [](mochi::prefab::SoftSkinnedActorPrefab* self, nb::object comment, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links) {
       mochi::prefab::SoftSkinnedActorPrefab result{};
       result.comment = nb::cast<std::optional<mochi::DynamicString>>(comment);
       result.skeletonParams = nb::cast<mochi::prefab::ArticulatedActorPrefab>(skeleton_params);
-      result.softParams = nb::cast<mochi::DynamicArray<mochi::prefab::SoftActorPrefab>>(soft_params);
+      result.softParams = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(soft_params);
       result.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(soft_attach_links);
       result.enableCollidingLinks = nb::cast<bool>(enable_colliding_links);
-      result.hasGravity = nb::cast<bool>(has_gravity);
-      result.hasInertia = nb::cast<bool>(has_inertia);
-      result.hasStress = nb::cast<bool>(has_stress);
       new (self) mochi::prefab::SoftSkinnedActorPrefab(std::move(result));
     }
       , nb::kw_only()
@@ -685,9 +765,6 @@ MOCHI_NO_INLINE void Define_prefab_SoftSkinnedActorPrefab(PybindRegistry& regist
       , nb::arg("soft_params").sig("...") = mochi::prefab::SoftSkinnedActorPrefab{}.softParams
       , nb::arg("soft_attach_links").sig("...") = mochi::prefab::SoftSkinnedActorPrefab{}.softAttachLinks
       , nb::arg("enable_colliding_links") = mochi::prefab::SoftSkinnedActorPrefab{}.enableCollidingLinks
-      , nb::arg("has_gravity") = mochi::prefab::SoftSkinnedActorPrefab{}.hasGravity
-      , nb::arg("has_inertia") = mochi::prefab::SoftSkinnedActorPrefab{}.hasInertia
-      , nb::arg("has_stress") = mochi::prefab::SoftSkinnedActorPrefab{}.hasStress
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -696,12 +773,9 @@ MOCHI_NO_INLINE void Define_prefab_SoftSkinnedActorPrefab(PybindRegistry& regist
     .def("__deepcopy__", [](mochi::prefab::SoftSkinnedActorPrefab const& self, nb::dict) { return mochi::prefab::SoftSkinnedActorPrefab(self); })
     .def_prop_rw("comment", [](mochi::prefab::SoftSkinnedActorPrefab& self) -> std::optional<mochi::DynamicString>& { return self.comment; }, [](mochi::prefab::SoftSkinnedActorPrefab& self, nb::handle val) { self.comment = val.is_none() ? std::optional<mochi::DynamicString>{} : nb::cast<std::optional<mochi::DynamicString>>(val); }, "Optional serialized comment.", nb::for_setter(nb::arg("value").none()))
     .def_rw("skeleton_params", &mochi::prefab::SoftSkinnedActorPrefab::skeletonParams, "Articulated actor parameters for the skeleton.")
-    .def_prop_rw("soft_params", [](mochi::prefab::SoftSkinnedActorPrefab& self) -> mochi::DynamicArray<mochi::prefab::SoftActorPrefab>& { return self.softParams; }, [](mochi::prefab::SoftSkinnedActorPrefab& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::prefab::SoftActorPrefab>>(val); }, "Parameters for each nested soft actor.\n\nNote:\n    Must contain at least one entry.\n\nNote:\n    The :attr:`~superdex.physics.prefab.SoftActorPrefab.rotation` and\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.translation` fields for each\n    nested soft actor are ignored. Nested soft actor transforms are determined\n    by the skeleton's link attachments (see\n    :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links`).\n\nNote:\n    Each nested soft actor's\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` must be uniform\n    (three equal, strictly positive, finite values). Non-uniform soft shape\n    scale is not supported for soft-skinned prefabs.\n\nNote:\n    If a nested soft actor's\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.flow_file` is set, that\n    entry's :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` must be (1,\n    1, 1).\n\nNote:\n    Each entry's inherited name field is a nested soft local name. Explicit\n    non-empty names must be unique across skeleton link local names and other\n    nested soft local names, and must not contain forward slash, backslash, or\n    embedded NUL characters.\n\nNote:\n    Empty names are assigned deterministically after reserving all skeleton link\n    names and all explicit nested soft names: an empty entry at index `i` uses\n    `soft_i` if available; otherwise it uses the first available `soft_N` found\n    by scanning upward from `N = 0`.")
+    .def_prop_rw("soft_params", [](mochi::prefab::SoftSkinnedActorPrefab& self) -> mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>& { return self.softParams; }, [](mochi::prefab::SoftSkinnedActorPrefab& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(val); }, "Parameters for each nested soft actor.\n\nNote:\n    Must contain at least one entry.\n\nNote:\n    The :attr:`~superdex.physics.prefab.SoftActorPrefab.rotation` and\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.translation` fields for each\n    nested soft actor are ignored. Nested soft actor transforms are determined\n    by the skeleton's link attachments (see\n    :attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links`).\n\nNote:\n    Each nested soft actor's\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` must be uniform\n    (three equal, strictly positive, finite values). Non-uniform soft shape\n    scale is not supported for soft-skinned prefabs.\n\nNote:\n    If a nested soft actor's\n    :attr:`~superdex.physics.prefab.SoftActorPrefab.flow_file` is set, that\n    entry's :attr:`~superdex.physics.prefab.SoftActorPrefab.scale` must be (1,\n    1, 1).\n\nNote:\n    Each entry's inherited name field is a nested soft local name. Explicit\n    non-empty names must be unique across skeleton link local names and other\n    nested soft local names, and must not contain forward slash, backslash, or\n    embedded NUL characters.\n\nNote:\n    Empty names are assigned deterministically after reserving all skeleton link\n    names and all explicit nested soft names: an empty entry at index `i` uses\n    `soft_i` if available; otherwise it uses the first available `soft_N` found\n    by scanning upward from `N = 0`.")
     .def_prop_rw("soft_attach_links", [](mochi::prefab::SoftSkinnedActorPrefab& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.softAttachLinks; }, [](mochi::prefab::SoftSkinnedActorPrefab& self, nb::object val) { self.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Local link names to attach each nested soft actor to. Empty or one entry per\n:attr:`~superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params` element.\n\nNote:\n    If provided, each entry must be non-empty and must match a skeleton link\n    local name.")
     .def_rw("enable_colliding_links", &mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks, "Whether links can collide with each other.")
-    .def_rw("has_gravity", &mochi::prefab::SoftSkinnedActorPrefab::hasGravity, "Whether gravity is applied.")
-    .def_rw("has_inertia", &mochi::prefab::SoftSkinnedActorPrefab::hasInertia, "Whether inertia is applied.")
-    .def_rw("has_stress", &mochi::prefab::SoftSkinnedActorPrefab::hasStress, "Whether soft material stress is applied.")
   ;
 
 }
@@ -1700,6 +1774,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsPrefab([[maybe_unused]] nb::module_& 
   Define_prefab_SceneParams(registry);
   Define_prefab_RigidActorPrefab(registry);
   Define_prefab_SoftActorPrefab(registry);
+  Define_prefab_NestedSoftActorPrefab(registry);
   Define_prefab_RodPose(registry);
   Define_prefab_RodActorPrefab(registry);
   Define_prefab_ShellActorPrefab(registry);

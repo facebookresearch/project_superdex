@@ -309,17 +309,17 @@ static VariantJacobian::MatrixBlockDiag CreateSkinningJacobianRest(int nNodes) {
   return result;
 }
 
-// Emplace data to process energy terms.
-static void
-InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams const& params) {
+// Emplace data to process the posed energy terms (see CSkinnedEnergy).
+static void InitEnergyTerms(entt::registry& reg, entt::entity e) {
   MOCHI_PROFILE_SCOPE();
+  auto const& posed = ecs::Get<CSkinnedEnergy const>(reg, e);
 
   // Get the size of the actor's mesh.
   auto const* tetMesh = ecs::Get<CTetrahedralMesh const>(reg, e).mesh.get();
   int numNodes = tetMesh->GetNumNodes();
 
   // Velocity and its history for the inertial term.
-  if (params.hasInertia) {
+  if (posed.inertia) {
     reg.emplace<CVelocitySlice<real, TimeStep::Current, DisplacementLayer::Skinned>>(
         e, 3 * numNodes);
     reg.emplace<CVelocitySlice<real, TimeStep::Previous, DisplacementLayer::Skinned>>(
@@ -330,18 +330,14 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   }
 
   // Tags
-  auto& skinnedEnergy = ecs::Get<CSkinnedEnergy>(reg, e);
-  if (params.hasGravity) {
+  if (posed.gravity) {
     reg.emplace<TagUseGravity>(e);
-    skinnedEnergy.gravity = true;
   }
-  if (params.hasInertia) {
+  if (posed.inertia) {
     reg.emplace<TagUseInertia>(e);
-    skinnedEnergy.inertia = true;
   }
-  if (params.hasStress) {
+  if (posed.stress) {
     reg.emplace<TagUseStress>(e);
-    skinnedEnergy.stress = true;
     // Modify the displacement-slice reference for elasticity computations.
     auto const& dispCurr =
         ecs::Get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(
@@ -350,7 +346,7 @@ InitEnergyTerms(entt::registry& reg, entt::entity e, SoftSkinnedActorParams cons
   }
 
   // The posed body keeps a mass matrix if it has inertia but no stress (see CMassMatrix).
-  if (params.hasInertia && !params.hasStress) {
+  if (posed.inertia && !posed.stress) {
     reg.emplace<CMassMatrix>(e);
     ecs::InvokeOnEntity(&soft::UpdateSoftMass, reg, e);
   }
@@ -541,7 +537,7 @@ void skinned::UpdateMaxGeometrySpeed(
 void skinned::InitSkinnedActor(
     entt::registry& reg,
     entt::entity e,
-    SoftSkinnedActorParams const& params,
+    NestedSoftActorParams const& params,
     bool useContact,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -555,24 +551,16 @@ void skinned::InitSkinnedActor(
   MOCHI_ASSERT(
       !ecs::Has<CRecenteringParams>(reg, e), "Nested soft actor must have recentering disabled");
 
-  MOCHI_ERROR_IF(
-      ecs::Has<TagUseGravity>(reg, e), error, "Nested soft actor cannot use unposed gravity");
-  MOCHI_ERROR_IF(
-      ecs::Has<TagUseInertia>(reg, e) && params.hasInertia,
-      error,
-      "Nested soft actor cannot use both posed and unposed inertia");
-  MOCHI_ERROR_IF(
-      ecs::Has<TagUseStress>(reg, e) && params.hasStress,
-      error,
-      "Nested soft actor cannot use both posed and unposed stress");
-  MOCHI_ERROR_RETURN(error);
-
   InitSoftSkinnedMesh(reg, e, useContact, error);
   MOCHI_ERROR_RETURN(error);
 
-  // Initialize assembly of energy terms.
-  if (params.hasGravity || params.hasInertia || params.hasStress) {
-    InitEnergyTerms(reg, e, params);
+  // Initialize assembly of the posed energy terms. The soft actor evaluates the unposed ones.
+  auto& posed = ecs::Get<CSkinnedEnergy>(reg, e);
+  posed.gravity = params.hasGravity && params.gravityMode == EnergyPoseMode::Posed;
+  posed.inertia = params.hasInertia && params.inertiaMode == EnergyPoseMode::Posed;
+  posed.stress = params.hasStress && params.stressMode == EnergyPoseMode::Posed;
+  if (posed.gravity || posed.inertia || posed.stress) {
+    InitEnergyTerms(reg, e);
   }
 
   // Both bodies' energy terms are now known.
@@ -586,7 +574,7 @@ void skinned::InitSkinnedActor(
   // before nested soft actors exist, so initialize the skinned velocity now that all inputs are
   // available. Without posed inertia, the actor has no skinned velocity, so its step bounds use
   // bone bounds (see skinned::UpdateMaxGeometrySpeed).
-  if (params.hasInertia) {
+  if (posed.inertia) {
     ecs::InvokeOnEntity(&skinned::UpdateSkinningVelocity, reg, e);
   } else {
     InitSkinBoneBounds(

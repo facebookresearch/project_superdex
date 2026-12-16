@@ -985,13 +985,11 @@ inline Actor* AddSoftAllegro(Context* context, Scene* scene, real* offsetX = nul
   // Configure soft-actor params for the 4 fingertips
   std::array<std::string, kNumFingertips> const kFingertipNames = {
       "link_15.0_tip_soft", "link_11.0_tip_soft", "link_7.0_tip_soft", "link_3.0_tip_soft"};
-  std::array<SoftActorParams, kNumFingertips> fingertipSoftParams;
+  std::array<NestedSoftActorParams, kNumFingertips> fingertipSoftParams;
   for (int i = 0; i < kNumFingertips; ++i) {
     fingertipSoftParams[i].name = kFingertipNames[i];
     fingertipSoftParams[i].shape = fingertipShapes[i];
-    fingertipSoftParams[i].hasGravity = false;
-    fingertipSoftParams[i].hasInertia = false;
-    fingertipSoftParams[i].hasStress = false;
+    fingertipSoftParams[i].stressMode = EnergyPoseMode::Posed;
     fingertipSoftParams[i].layer = "Links";
     fingertipSoftParams[i].boundaryElementType = ActorBoundaryElementType::P1Q1;
   }
@@ -1006,9 +1004,6 @@ inline Actor* AddSoftAllegro(Context* context, Scene* scene, real* offsetX = nul
       "link_7.0_digit2_sensor_base",
       "link_3.0_digit2_sensor_base"};
   softSkinnedActorParams.enableCollidingLinks = true;
-  softSkinnedActorParams.hasGravity = true;
-  softSkinnedActorParams.hasInertia = true;
-  softSkinnedActorParams.hasStress = true;
 
   // Create the soft skinned actor
   auto* actor = scene->CreateSoftSkinnedActor(softSkinnedActorParams, test::ExpectOK{});

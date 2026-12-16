@@ -1133,7 +1133,6 @@ TEST_F(MochiDifferentiableSettings, DifferentiableSceneRejectsUnsupportedActors)
       {.parentLink = -1, .shape = params.shape, .colliderType = ColliderType::None}};
   auto& nestedSoftParams = softSkinnedParams.softParams.push_back();
   nestedSoftParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-  nestedSoftParams.hasGravity = false;
   ArticulatedActorParams skinnedParams = softSkinnedParams.skeletonParams;
   skinnedParams.skin.emplace().shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
   auto createUnsupported = [&](Scene* scene) {

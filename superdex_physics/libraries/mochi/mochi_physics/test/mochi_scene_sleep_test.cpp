@@ -1188,9 +1188,8 @@ TEST_F(SceneSleep, SoftSkinnedActorAtRestSleeps) {
   link.colliderType = ColliderType::None;
   params.skeletonParams.links = {link};
   params.skeletonParams.worldFromRoot.SetTranslation(Real3{0_r, 1_r, 0_r});
-  SoftActorParams softParams;
+  NestedSoftActorParams softParams;
   softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-  softParams.hasGravity = false;
   params.softParams.push_back(softParams);
   StepUntilAsleep(_scene->CreateSoftSkinnedActor(params, test::ExpectOK{}));
 }

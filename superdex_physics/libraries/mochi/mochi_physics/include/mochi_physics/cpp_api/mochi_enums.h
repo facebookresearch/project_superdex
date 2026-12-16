@@ -420,5 +420,19 @@ enum class IncludeNestedActors {
   Count,
 };
 
+/// @brief Whether an energy term of a nested soft actor is evaluated on its posed (skinned) or
+///   unposed positions.
+///
+/// @see @ref mochi::NestedSoftActorParams "NestedSoftActorParams"
+enum class EnergyPoseMode {
+  /// @brief The term's default (see @ref mochi::NestedSoftActorParams "NestedSoftActorParams").
+  Default,
+  /// @brief Evaluated on the posed positions, after skinning: physically accurate.
+  Posed,
+  /// @brief Evaluated on the unposed positions, before skinning: cheaper, and exact only when the
+  ///   nested soft actor moves rigidly.
+  Unposed,
+};
+
 } // namespace mochi
 // clang-format on

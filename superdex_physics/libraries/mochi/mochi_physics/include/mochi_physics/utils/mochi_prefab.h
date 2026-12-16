@@ -129,6 +129,16 @@ struct SoftActorPrefab : public SoftActorParams {
 #endif
 };
 
+struct NestedSoftActorPrefab : public SoftActorPrefab {
+  EnergyPoseMode stressMode = EnergyPoseMode::Default;
+  EnergyPoseMode inertiaMode = EnergyPoseMode::Default;
+  EnergyPoseMode gravityMode = EnergyPoseMode::Default;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(NestedSoftActorPrefab const&) const = default;
+#endif
+};
+
 struct RodPose {
   DynamicArray<real> nodeDisplacements{};
   DynamicArray<real> elementFrameAxes{};
@@ -237,12 +247,9 @@ struct ArticulatedActorPrefab {
 struct SoftSkinnedActorPrefab {
   std::optional<DynamicString> comment = std::nullopt;
   ArticulatedActorPrefab skeletonParams{};
-  DynamicArray<SoftActorPrefab> softParams{};
+  DynamicArray<NestedSoftActorPrefab> softParams{};
   DynamicArray<DynamicString> softAttachLinks{};
   bool enableCollidingLinks = false;
-  bool hasGravity = false;
-  bool hasInertia = false;
-  bool hasStress = false;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(SoftSkinnedActorPrefab const&) const = default;

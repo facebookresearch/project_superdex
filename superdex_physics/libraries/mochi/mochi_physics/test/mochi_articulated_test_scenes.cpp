@@ -172,9 +172,6 @@ Actor* CreateThreeBoneSoftSkinnedActor(
     ThreeBoneOptions const& options) {
   bool const isPosed = mode == ThreeBoneSoftSkinnedMode::PosedFom;
   SoftSkinnedActorParams params;
-  params.hasGravity = isPosed;
-  params.hasInertia = isPosed && options.softHasInertia;
-  params.hasStress = isPosed;
   params.skeletonParams = MakeThreeBoneSkeletonParams(context, options);
   params.skeletonParams.worldFromRoot = worldFromRoot;
   if (UsesBlendedSurface(mode)) {
@@ -193,14 +190,16 @@ Actor* CreateThreeBoneSoftSkinnedActor(
     params.skeletonParams.skin = std::move(skinParams);
   }
 
-  SoftActorParams softParams;
+  EnergyPoseMode const poseMode = isPosed ? EnergyPoseMode::Posed : EnergyPoseMode::Unposed;
+  NestedSoftActorParams softParams;
   softParams.name = "soft";
   softParams.shape = UsesRom(mode) ? CreateThreeBoneTetRomShape(context)
                                    : CreateThreeBoneShape(context, DynamicArray<int>{0});
   softParams.layer = UsesBlendedSurface(mode) ? "" : "Colliding";
-  softParams.hasGravity = false;
-  softParams.hasInertia = !isPosed && options.softHasInertia;
-  softParams.hasStress = !isPosed;
+  softParams.hasGravity = isPosed;
+  softParams.hasInertia = options.softHasInertia;
+  softParams.inertiaMode = options.softHasInertia ? poseMode : EnergyPoseMode::Default;
+  softParams.stressMode = poseMode;
   softParams.material.neoHookean.youngsModulus = options.softYoungsModulus;
   softParams.contact.coulombFrictionCoefficient = coulombCoefficient;
   softParams.contact.viscousFrictionCoefficient = viscousCoefficient;

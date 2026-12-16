@@ -105,6 +105,8 @@ namespace mochi {
     DefDynamicArray<mochi::prefab::JointRotationRangeConstraintPrefab>(m_prefab, "DynamicArrayJointRotationRangeConstraintPrefab");
     DefDynamicArray<mochi::prefab::JointRotationTrackingConstraintPrefab>(m_prefab, "DynamicArrayJointRotationTrackingConstraintPrefab");
     DefDynamicArray<mochi::prefab::LayerContactEntry>(m_prefab, "DynamicArrayLayerContactEntry");
+    DefDynamicArray<mochi::NestedSoftActorParams>(m, "DynamicArrayNestedSoftActorParams");
+    DefDynamicArray<mochi::prefab::NestedSoftActorPrefab>(m_prefab, "DynamicArrayNestedSoftActorPrefab");
     DefDynamicArray<mochi::NodeContactForce>(m, "DynamicArrayNodeContactForce");
     DefDynamicArray<mochi::PoseConstraintInfo>(m, "DynamicArrayPoseConstraintInfo");
     DefDynamicArray<mochi::prefab::PoseControllerPrefab>(m_prefab, "DynamicArrayPoseControllerPrefab");
@@ -124,7 +126,6 @@ namespace mochi {
     DefDynamicArray<mochi::prefab::RodElementRotationToRigidConstraintPrefab>(m_prefab, "DynamicArrayRodElementRotationToRigidConstraintPrefab");
     DefDynamicArray<mochi::RoutingElement>(m, "DynamicArrayRoutingElement");
     DefDynamicArray<mochi::prefab::ShellActorPrefab>(m_prefab, "DynamicArrayShellActorPrefab");
-    DefDynamicArray<mochi::SoftActorParams>(m, "DynamicArraySoftActorParams");
     DefDynamicArray<mochi::prefab::SoftActorPrefab>(m_prefab, "DynamicArraySoftActorPrefab");
     DefDynamicArray<mochi::prefab::SoftSkinnedActorPrefab>(m_prefab, "DynamicArraySoftSkinnedActorPrefab");
     DefDynamicArray<mochi::DynamicString>(m, "DynamicArrayString");

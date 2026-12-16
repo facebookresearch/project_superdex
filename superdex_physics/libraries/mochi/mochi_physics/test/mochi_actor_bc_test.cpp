@@ -547,7 +547,6 @@ TEST_F(MochiActorBC, BoundaryConditionSettersRejectNestedActors) {
 
   auto& softParams = params.softParams.push_back();
   softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-  softParams.hasGravity = false;
 
   Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);

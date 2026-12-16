@@ -1194,7 +1194,7 @@ TEST_IF_P(MOCHI_ROM_DISABLED, MochiContextTest, CreateSoftSkinnedActorWithRom_Fe
   params.skeletonParams.joints = {{.type = ArticulatedJointType::Free}};
   params.skeletonParams.links = {
       {.parentLink = -1, .shape = shape, .colliderType = ColliderType::None}};
-  params.softParams = {{.shape = shape}};
+  params.softParams.push_back().shape = shape;
   experimental::ExperimentalSoftSkinnedActorParams experimentalParams;
   experimental::ExperimentalSoftActorParams softExperimentalParams;
   softExperimentalParams.rom.emplace();
@@ -1222,7 +1222,7 @@ TEST_IF_P(
   params.skeletonParams.joints = {{.type = ArticulatedJointType::Free}};
   params.skeletonParams.links = {
       {.parentLink = -1, .shape = shape, .colliderType = ColliderType::None}};
-  params.softParams = {{.shape = shape}};
+  params.softParams.push_back().shape = shape;
   experimental::ExperimentalSoftSkinnedActorParams experimentalParams;
   experimental::ExperimentalSoftActorParams softExperimentalParams;
   softExperimentalParams.flow = ShapeHandle{1};

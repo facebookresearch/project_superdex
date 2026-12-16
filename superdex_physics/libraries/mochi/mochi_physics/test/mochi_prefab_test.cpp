@@ -30,6 +30,7 @@
 #include <mochi_physics/src/mochi_materials.h>
 #include <mochi_physics/src/mochi_rod.h>
 #include <mochi_physics/src/mochi_scene.h>
+#include <mochi_physics/src/mochi_soft.h>
 #include <mochi_physics/src/mochi_soft_rom_components.h>
 #include <mochi_physics/utils/mochi_model_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
@@ -3349,8 +3350,6 @@ TEST_IF(MOCHI_ENABLE_ROM_ACTORS, Prefab, ExperimentalAddToScene_AppliesRomToNest
   soft.name = "Soft";
   soft.shapeFile = "cube/cube_mesh.mochi.json";
   soft.colliderType = ColliderType::None;
-  soft.hasGravity = false;
-  soft.hasInertia = true;
   actor.softAttachLinks.push_back("Root");
 
   auto tempDir = CreateTempDirectory("experimental_nested_rom_prefab_test", ExpectOK{});
@@ -7346,7 +7345,6 @@ TEST_IF(MOCHI_INTERNAL, Prefab, ContactPairParamsOverride_RejectsInvalidActorNam
   auto& soft = actor.softParams.push_back();
   soft.name = "Soft";
   soft.shape = test::CreateUnitCubeTetSoftShape(context);
-  soft.hasGravity = false;
   return actor;
 }
 

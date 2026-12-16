@@ -95,8 +95,6 @@
             "name": "SoftArm",
             "shape": "samples/articulations_parts/soft.mochi.json",
             "layer": "Soft",
-            "hasGravity": false,
-            "hasInertia": false,
             "hasStress": true,
             "material": {
               "type": "NeoHookean",
@@ -110,9 +108,6 @@
         "softAttachLinks": [
           "LowerArm"
         ],
-        "hasGravity": true,
-        "hasInertia": true,
-        "hasStress": false,
         "enableCollidingLinks": true
       }
     ],

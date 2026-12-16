@@ -25,6 +25,7 @@
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_ecs.h>
 #include <mochi_physics/src/mochi_shape.h>
+#include <mochi_physics/src/mochi_soft.h>
 
 #include <cstddef>
 #include <initializer_list>
@@ -54,13 +55,40 @@ class CreateSoftSkinnedActorNameTest : public test::MochiSceneTestBase {
          .colliderType = ColliderType::None}};
 
     for (auto softName : softNames) {
-      SoftActorParams softParams;
+      NestedSoftActorParams softParams;
       softParams.name = DynamicString(softName);
       softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-      softParams.hasGravity = false;
       params.softParams.push_back(softParams);
     }
     return params;
+  }
+
+  // Append links named @p names to @p params, each a child of the previous one
+  void AppendLinks(SoftSkinnedActorParams& params, std::initializer_list<char const*> names) {
+    for (char const* name : names) {
+      params.skeletonParams.joints.push_back().type = ArticulatedJointType::Spherical;
+      int const parent = isize(params.skeletonParams.links) - 1;
+      auto& link = params.skeletonParams.links.push_back();
+      link.name = name;
+      link.parentLink = parent;
+      link.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+      link.colliderType = ColliderType::None;
+    }
+  }
+
+  // The unit cube, constrained at node 0, whose node i has the influences i * k to (i + 1) * k of
+  // @p indices and @p weights.
+  ShapeHandle CreateConstrainedCube(int k, DynamicArray<int> indices, DynamicArray<real> weights) {
+    SkinningData skinning;
+    skinning.weightsPerNode = k;
+    skinning.indices = std::move(indices);
+    skinning.weights = std::move(weights);
+    auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
+    auto shape = std::make_shared<TetrahedralMeshShape>(
+        std::make_shared<TetrahedralMesh const>(coords, connectivity),
+        std::make_shared<SkinningData const>(std::move(skinning)),
+        std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{0}));
+    return assert_cast<ContextImpl*>(_mochiContext)->RegisterShape(shape, test::ExpectOK{});
   }
 };
 
@@ -129,10 +157,48 @@ TEST_F(CreateSoftSkinnedActorNameTest, RejectsInvalidNestedSoftParamsWithoutMuta
   unknownAttachment.softAttachLinks.push_back("missing");
   expectRejected(unknownAttachment);
 
+  // Energy modes: no unposed gravity, and at least one term. A term that is off ignores its mode.
+  auto modeWhenOff = MakeParams({"soft"});
+  modeWhenOff.softParams[0].hasGravity = false;
+  modeWhenOff.softParams[0].hasStress = false;
+  modeWhenOff.softParams[0].stressMode = EnergyPoseMode::Posed;
+  modeWhenOff.softParams[0].gravityMode = EnergyPoseMode::Unposed;
+  EXPECT_NE(nullptr, _scene->CreateSoftSkinnedActor(modeWhenOff, test::ExpectOK{}));
+
+  auto unposedGravity = MakeParams({"soft"});
+  unposedGravity.softParams[0].gravityMode = EnergyPoseMode::Unposed;
+  expectRejected(unposedGravity);
+
+  auto noTerm = MakeParams({"soft"});
+  noTerm.softParams[0].hasGravity = false;
+  noTerm.softParams[0].hasInertia = false;
+  noTerm.softParams[0].hasStress = false;
+  expectRejected(noTerm);
+
   experimental::ExperimentalSoftSkinnedActorParams softCollider;
   softCollider.softParams.resize(2);
   softCollider.softParams[1].colliderType = ColliderType::Sdf;
   expectRejected(MakeParams({"soft", "collider"}), softCollider);
+}
+
+// A nested soft actor whose shape has no skinning data and that is not attached to a link is
+// rejected before any actor is created.
+TEST_F(CreateSoftSkinnedActorNameTest, RejectsSoftWithoutSkinningOrLink) {
+  auto params = MakeParams({"soft"});
+  auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
+  auto const shape = std::make_shared<TetrahedralMeshShape>(
+      std::make_shared<TetrahedralMesh const>(coords, connectivity),
+      nullptr,
+      std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{0}));
+  params.softParams[0].shape =
+      assert_cast<ContextImpl*>(_mochiContext)->RegisterShape(shape, test::ExpectOK{});
+  int const numActorsBefore = _scene->GetNumActors();
+  Error error;
+  EXPECT_EQ(nullptr, _scene->CreateSoftSkinnedActor(params, error));
+  EXPECT_STREQ(
+      "A nested soft actor's shape must contain skinning data unless it is attached to a link.",
+      error.GetDescription());
+  EXPECT_EQ(numActorsBefore, _scene->GetNumActors());
 }
 
 TEST_F(CreateSoftSkinnedActorNameTest, AcceptsAttachLinksMatchingAutocorrectedLinkNames) {
@@ -141,6 +207,49 @@ TEST_F(CreateSoftSkinnedActorNameTest, AcceptsAttachLinksMatchingAutocorrectedLi
 
   Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
+}
+
+// Stress defaults to unposed for a nested soft actor whose links are welded together by Hard
+// joints: attached to a link, or skinned across welded links. Skinned across a joint with DoFs, it
+// defaults to posed. Inertia and gravity default to posed.
+TEST_F(CreateSoftSkinnedActorNameTest, ResolvesDefaultEnergyModes) {
+  auto params = MakeParams({"attached", "welded", "jointed"});
+  AppendLinks(params, {"tip", "weld"});
+  params.skeletonParams.joints[1].type = ArticulatedJointType::Revolute;
+  params.skeletonParams.joints[1].axis = {0_r, 0_r, 1_r};
+  params.skeletonParams.joints[2].type = ArticulatedJointType::Hard;
+  // Skinned half to bone @p bone and half to the next one
+  auto const skinnedAcross = [&](int bone) {
+    DynamicArray<int> indices;
+    for (int node = 0; node < 8; ++node) {
+      indices.push_back(bone);
+      indices.push_back(bone + 1);
+    }
+    return CreateConstrainedCube(2, std::move(indices), DynamicArray<real>(16, 0.5_r));
+  };
+  params.softParams[0].shape = skinnedAcross(0);
+  params.softParams[1].shape = skinnedAcross(1);
+  params.softParams[2].shape = skinnedAcross(0);
+  Actor const* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  // The first one, attached to a link
+  params.skeletonParams.name = "Skel2";
+  params.softAttachLinks = {"tip", "tip", "tip"};
+  Actor const* attached = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, attached);
+
+  auto& reg = GetRegistry();
+  DynamicArray<ActorHandle> softs(actor->GetNestedSoftActors(test::ExpectOK{}));
+  softs[0] = attached->GetNestedSoftActors(test::ExpectOK{})[0];
+  for (int i = 0; i < 3; ++i) {
+    SCOPED_TRACE(testing::Message() << "soft " << i);
+    entt::entity const e = GetEntity(softs[i]);
+    auto const& posed = ecs::Get<CSkinnedEnergy const>(reg, e);
+    EXPECT_EQ(i == 2, posed.stress);
+    EXPECT_TRUE(posed.inertia);
+    EXPECT_TRUE(posed.gravity);
+    EXPECT_TRUE((ecs::HasAll<TagUseStress, TagUseInertia, TagUseGravity>(reg, e)));
+  }
 }
 
 TEST_F(CreateSoftSkinnedActorNameTest, RejectsContactSkinOnNestedSoftActor) {
@@ -357,9 +466,8 @@ TEST_F(SkinReferenceFrameTest, ArticulatedSkinIsDefinedInRootFrame) {
 TEST_F(SkinReferenceFrameTest, NestedSoftSkinIsDefinedInRootFrame) {
   SoftSkinnedActorParams params;
   params.skeletonParams = MakeSkeletonParams();
-  SoftActorParams soft;
+  NestedSoftActorParams soft;
   soft.shape = CreateSkinShape();
-  soft.hasGravity = false;
   params.softParams.push_back(soft);
   Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ExpectSkinAtRestInRootFrame(GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0]));

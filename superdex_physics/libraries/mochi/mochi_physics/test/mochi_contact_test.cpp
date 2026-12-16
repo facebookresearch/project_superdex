@@ -2869,14 +2869,14 @@ class MochiSkinnedContactEquivalence : public test::MochiSceneTestBase {
     if (isSoftSkinned) {
       SoftSkinnedActorParams params;
       params.skeletonParams = std::move(skeletonParams);
-      SoftActorParams softParams;
+      NestedSoftActorParams softParams;
       softParams.name = "soft";
       // A nested soft actor needs Dirichlet conditions. They remove soft DoFs only.
       softParams.shape = CreateThreeBoneShape(_mochiContext, DynamicArray<int>{0});
       softParams.layer = "Colliding";
       softParams.hasGravity = false;
       softParams.hasInertia = false;
-      softParams.hasStress = true;
+      softParams.stressMode = EnergyPoseMode::Unposed;
       softParams.material.neoHookean.youngsModulus = 1e-10_r;
       params.softParams.push_back(std::move(softParams));
       articulatedActor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
@@ -4925,11 +4925,12 @@ class ZeroDofSkinContact : public test::MochiSceneTestBase {
   std::pair<Actor*, Actor*> CreateBlendedActors(real boxMaxX) {
     SoftSkinnedActorParams params;
     params.skeletonParams = MakeSkinParams(CreatePartiallyBlendedSkinShape());
-    SoftActorParams softParams;
+    NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
     softParams.hasGravity = false;
     softParams.hasStress = false;
+    softParams.inertiaMode = EnergyPoseMode::Unposed;
     params.softParams = {softParams};
     Actor* skin = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
     Actor* box = CreateBox(/*isStatic=*/true, boxMaxX);

@@ -76,7 +76,6 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
 
   SoftSkinnedActorParams MakeFreeJointSoftSkinnedParams() {
     SoftSkinnedActorParams params;
-    params.hasInertia = true;
     params.skeletonParams.joints = {{.type = ArticulatedJointType::Free}};
     params.skeletonParams.links = {
         {.parentLink = -1,
@@ -85,11 +84,10 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
          .hasGravity = false},
     };
 
-    SoftActorParams soft;
+    NestedSoftActorParams soft;
     soft.name = "soft";
     soft.shape = CreateSkinnedUnitCube(/*boneIndex=*/0);
     soft.hasGravity = false;
-    soft.hasInertia = false;
     soft.hasStress = false;
     params.softParams = {soft};
     return params;
@@ -124,11 +122,11 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
     SoftSkinnedActorParams params;
     params.skeletonParams = MakeRevoluteSkeletonParams();
 
-    SoftActorParams soft;
+    NestedSoftActorParams soft;
     soft.name = "soft";
     soft.shape = CreateSkinnedUnitCube();
     soft.hasGravity = false;
-    soft.hasInertia = true;
+    soft.inertiaMode = EnergyPoseMode::Unposed;
     soft.hasStress = false;
     params.softParams = {soft};
     return params;
@@ -234,8 +232,7 @@ TEST_F(SkinnedVelocityTest, PoseChangeUpdatesNestedSoftVelocity) {
 
 TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   SoftSkinnedActorParams params = MakeSoftSkinnedParams();
-  params.hasInertia = false;
-  params.softParams[0].hasInertia = true;
+  params.softParams[0].inertiaMode = EnergyPoseMode::Unposed;
 
   Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   auto const softHandles = parent->GetNestedSoftActors(test::ExpectOK{});
@@ -255,8 +252,7 @@ TEST_F(SkinnedVelocityTest, SkinnedVelocityRequiresPosedInertia) {
   EXPECT_TRUE(ecs::CanInvokeOnEntity(&skinned::UpdateMaxGeometrySpeed, reg, nestedEntity));
 
   SoftSkinnedActorParams stateParams = MakeSoftSkinnedParams();
-  stateParams.hasInertia = true;
-  stateParams.softParams[0].hasInertia = false;
+  stateParams.softParams[0].inertiaMode = EnergyPoseMode::Posed;
   Actor* stateParent = _scene->CreateSoftSkinnedActor(stateParams, test::ExpectOK{});
   auto const stateSoftHandles = stateParent->GetNestedSoftActors(test::ExpectOK{});
   ASSERT_EQ(1, isize(stateSoftHandles));
@@ -272,8 +268,7 @@ TEST_F(
     SkinnedVelocityTest,
     CaptureRestoreRebuildsLinkVelocitiesAndRestoresStateBackedSkinnedVelocity) {
   SoftSkinnedActorParams params = MakeSoftSkinnedParams();
-  params.hasInertia = true;
-  params.softParams[0].hasInertia = false;
+  params.softParams[0].inertiaMode = EnergyPoseMode::Posed;
   Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
 
   auto const softHandles = parent->GetNestedSoftActors(test::ExpectOK{});
@@ -350,8 +345,7 @@ TEST_F(
 
 TEST_F(SkinnedVelocityTest, NestedSoftVelocityMatchesSimultaneousFiniteDifference) {
   SoftSkinnedActorParams params = MakeSoftSkinnedParams();
-  params.hasInertia = true;
-  params.softParams[0].hasInertia = false;
+  params.softParams[0].inertiaMode = EnergyPoseMode::Posed;
   Actor* parent = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_EQ(1, parent->GetNumDofs());
   auto const softHandles = parent->GetNestedSoftActors(test::ExpectOK{});

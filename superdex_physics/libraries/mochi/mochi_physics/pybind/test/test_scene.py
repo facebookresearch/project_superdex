@@ -408,21 +408,15 @@ class TestScene(MochiTestBase):
         ]
 
         # Soft params
-        soft_params = mochi.SoftActorParams()
+        soft_params = mochi.NestedSoftActorParams()
         soft_params.layer = "Soft"
         soft_params.name = "M_skin"
         soft_params.shape = soft_shape
         soft_params.material.density = 2000.0
         soft_params.material.neo_hookean.youngs_modulus = 12000.0
-        soft_params.has_gravity = False
-        soft_params.has_inertia = True
-        soft_params.has_stress = False
 
         # Soft skinned params
         soft_skinned_params = mochi.SoftSkinnedActorParams()
-        soft_skinned_params.has_gravity = False
-        soft_skinned_params.has_inertia = False
-        soft_skinned_params.has_stress = True
         soft_skinned_params.skeleton_params.world_from_root.translation = [
             -3.2,
             0.0,
@@ -466,8 +460,7 @@ class TestScene(MochiTestBase):
                 links=kw_links,
             ),
             soft_params=[
-                mochi.SoftActorParams(
-                    has_gravity=False,
+                mochi.NestedSoftActorParams(
                     shape=soft_shape,
                     layer="Soft2",
                 )

@@ -54,6 +54,7 @@ void mochi::DeclareMochiPhysics_MochiPhysicsStructs([[maybe_unused]] nb::module_
   registry.StoreClass(nb::class_<mochi::ArticulatedSkinParams>(m, "ArticulatedSkinParams", "Optional skinned mesh attached to an articulated actor for collision and\nrendering.\n\nThe skin is a triangular or tetrahedral mesh deformed by the articulated links\nand, for a blended skin, the nested soft actors. The articulated actor acts as a\ncolliding actor through the skin's surface: contact sample points on that\nsurface are tested against other actors' collider geometry. The skin does not\nprovide collider geometry, so other actors' contact sample points are not tested\nagainst it.\n\nNote:\n    Contact between the skin and the links of its own articulated actor is\n    disabled by default. To enable it for a link, call\n    :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric` with the\n    articulated actor, the link actor and :class:`NO\n    <superdex.physics.IncludeNestedActors>`. With :class:`YES\n    <superdex.physics.IncludeNestedActors>`, the call also enables contact\n    between that link and the other links.\n\nSee Also:\n    :attr:`~superdex.physics.ArticulatedActorParams.skin`"));
   registry.StoreClass(nb::class_<mochi::ArticulatedCycleJointParams>(m, "ArticulatedCycleJointParams", "Parameters for a cycle-closing joint within an articulated actor.\n\nCycle joints close loops in the kinematic chain, enabling topologies beyond\nsimple trees. Implemented as a soft spherical joint constraint (see\n:attr:`joint_from_child_link` and :attr:`stiffness`).\n\nSee Also:\n    :attr:`~superdex.physics.ArticulatedActorParams.cycles`,\n    :class:`~superdex.physics.ArticulatedCycleJoint`"));
   registry.StoreClass(nb::class_<mochi::ArticulatedActorParams>(m, "ArticulatedActorParams", "Parameters to create an articulated actor.\n\nArticulated actors are composed of rigid links connected by joints, forming a\nkinematic tree with optional cycle joints. Per-link properties are supplied via\n:attr:`links`, per-joint properties via :attr:`joints`, and cycle-closing joints\nvia :attr:`cycles`. An optional skinned surface mesh can be attached via\n:attr:`skin`.\n\nContact is automatically disabled between links that are: (a) directly adjacent,\n(b) reachable via hard joints, or (c) reachable via (dummy) shapeless links.\nWith a skin, it is also disabled between the skin and the links (see\n:class:`~superdex.physics.ArticulatedSkinParams`). To enable or disable contact\nfor specific pairs of actors, see\n:meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_articulated_actor`"));
+  registry.StoreClass(nb::class_<mochi::NestedSoftActorParams, mochi::SoftActorParams>(m, "NestedSoftActorParams", "Parameters of a nested soft actor of a soft-skinned actor.\n\nThe nested soft actor is constrained to the skeleton at the constrained nodes of\nits shape. It moves with its link if attached to one (see\n:attr:`~superdex.physics.SoftSkinnedActorParams.soft_attach_links`), and with\nthe skinning data of its shape otherwise.\n\nEach energy term is turned on by the inherited\n:attr:`~superdex.physics.SoftActorParams.has_stress`,\n:attr:`~superdex.physics.SoftActorParams.has_inertia` or\n:attr:`~superdex.physics.SoftActorParams.has_gravity`, and evaluated as its mode\nsays: - A term that is off ignores its mode. - Stress: Default is Unposed when\nthe nested soft actor moves rigidly and Posed otherwise. Unposed stress is exact\nwhen it moves rigidly and approximate otherwise. - Inertia: Default is Posed. -\nGravity: Default is Posed. Unposed gravity is an error.\n\nSee Also:\n    :attr:`~superdex.physics.SoftSkinnedActorParams.soft_params`"));
   registry.StoreClass(nb::class_<mochi::SoftSkinnedActorParams>(m, "SoftSkinnedActorParams", "Parameters to create soft-skinned actors with a shared articulated skeleton.\n\nSoft-skinned actors combine deformable soft bodies with an articulated skeleton,\nallowing realistic tissue simulation that follows skeletal motion.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_soft_skinned_actor`"));
   registry.StoreClass(nb::class_<mochi::ConstraintParams>(m, "ConstraintParams", "Base constraint parameters.\n\nAll constraint types inherit from this struct and add their specific parameters.\nConstraints apply forces and torques using a spring-damper model. Without\nsaturation, the stiffness contribution is proportional to displacement or\nangular deviation, and the damping contribution is proportional to the\ncorresponding linear or angular velocity. Their respective coefficients are\n:attr:`stiffness` and :attr:`damping`. :attr:`saturation` limits only the\nstiffness contribution.\n\nNote:\n    SuperDex Physics uses the International System of Units (SI) by default.\n    Other units can be used, but doing so requires overwriting all dimensional\n    default parameters (material, contact, constraints, solver, etc.) to ensure\n    all units remain consistent.\n\nSee Also:\n    :class:`~superdex.physics.ConstraintType`"));
   registry.StoreClass(nb::class_<mochi::RigidSphericalJointConstraintParams, mochi::ConstraintParams>(m, "RigidSphericalJointConstraintParams", "Parameters for creating a spherical joint between two rigid actors.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.create_rigid_spherical_joint_constraint`,\n    :class:`RIGID_SPHERICAL_JOINT <superdex.physics.ConstraintType>`"));
@@ -852,17 +853,62 @@ MOCHI_NO_INLINE void Define_ArticulatedActorParams(PybindRegistry& registry) {
 
 }
 
-MOCHI_NO_INLINE void Define_SoftSkinnedActorParams(PybindRegistry& registry) {
-  registry.GetClass<mochi::SoftSkinnedActorParams>()
-    .def("__init__", [](mochi::SoftSkinnedActorParams* self, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links, nb::object has_gravity, nb::object has_inertia, nb::object has_stress) {
-      mochi::SoftSkinnedActorParams result{};
-      result.skeletonParams = nb::cast<mochi::ArticulatedActorParams>(skeleton_params);
-      result.softParams = nb::cast<mochi::DynamicArray<mochi::SoftActorParams>>(soft_params);
-      result.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(soft_attach_links);
-      result.enableCollidingLinks = nb::cast<bool>(enable_colliding_links);
+MOCHI_NO_INLINE void Define_NestedSoftActorParams(PybindRegistry& registry) {
+  registry.GetClass<mochi::NestedSoftActorParams, mochi::SoftActorParams>()
+    .def("__init__", [](mochi::NestedSoftActorParams* self, nb::object name, nb::object layer, nb::object world_from_local, nb::object shape, nb::object material, nb::object contact, nb::object has_gravity, nb::object has_inertia, nb::object has_stress, nb::object use_contact_skin, nb::object boundary_element_type, nb::object stress_mode, nb::object inertia_mode, nb::object gravity_mode) {
+      mochi::NestedSoftActorParams result{};
+      result.name = nb::cast<mochi::DynamicString>(name);
+      result.layer = nb::cast<mochi::DynamicString>(layer);
+      result.worldFromLocal = nb::cast<mochi::TransformRT>(world_from_local);
+      result.shape = nb::cast<mochi::ShapeHandle>(shape);
+      result.material = nb::cast<mochi::SoftMaterialParams>(material);
+      result.contact = nb::cast<mochi::ContactParams>(contact);
       result.hasGravity = nb::cast<bool>(has_gravity);
       result.hasInertia = nb::cast<bool>(has_inertia);
       result.hasStress = nb::cast<bool>(has_stress);
+      result.useContactSkin = nb::cast<bool>(use_contact_skin);
+      result.boundaryElementType = nb::cast<mochi::ActorBoundaryElementType>(boundary_element_type);
+      result.stressMode = nb::cast<mochi::EnergyPoseMode>(stress_mode);
+      result.inertiaMode = nb::cast<mochi::EnergyPoseMode>(inertia_mode);
+      result.gravityMode = nb::cast<mochi::EnergyPoseMode>(gravity_mode);
+      new (self) mochi::NestedSoftActorParams(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("name") = mochi::NestedSoftActorParams{}.name
+      , nb::arg("layer") = mochi::NestedSoftActorParams{}.layer
+      , nb::arg("world_from_local").sig("...") = mochi::NestedSoftActorParams{}.worldFromLocal
+      , nb::arg("shape").sig("...") = mochi::NestedSoftActorParams{}.shape
+      , nb::arg("material").sig("...") = mochi::NestedSoftActorParams{}.material
+      , nb::arg("contact").sig("...") = mochi::NestedSoftActorParams{}.contact
+      , nb::arg("has_gravity") = mochi::NestedSoftActorParams{}.hasGravity
+      , nb::arg("has_inertia") = mochi::NestedSoftActorParams{}.hasInertia
+      , nb::arg("has_stress") = mochi::NestedSoftActorParams{}.hasStress
+      , nb::arg("use_contact_skin") = mochi::NestedSoftActorParams{}.useContactSkin
+      , nb::arg("boundary_element_type") = mochi::NestedSoftActorParams{}.boundaryElementType
+      , nb::arg("stress_mode") = mochi::NestedSoftActorParams{}.stressMode
+      , nb::arg("inertia_mode") = mochi::NestedSoftActorParams{}.inertiaMode
+      , nb::arg("gravity_mode") = mochi::NestedSoftActorParams{}.gravityMode
+    )
+    .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
+    .def("__copy__", [](mochi::NestedSoftActorParams const& self) { return mochi::NestedSoftActorParams(self); })
+    .def("__deepcopy__", [](mochi::NestedSoftActorParams const& self, nb::dict) { return mochi::NestedSoftActorParams(self); })
+    .def_rw("stress_mode", &mochi::NestedSoftActorParams::stressMode, "How elasticity is evaluated, if\n:attr:`~superdex.physics.SoftActorParams.has_stress`.")
+    .def_rw("inertia_mode", &mochi::NestedSoftActorParams::inertiaMode, "How inertia is evaluated, if\n:attr:`~superdex.physics.SoftActorParams.has_inertia`.")
+    .def_rw("gravity_mode", &mochi::NestedSoftActorParams::gravityMode, "How gravity is evaluated, if\n:attr:`~superdex.physics.SoftActorParams.has_gravity`.\n\nNote:\n    Unposed is not supported.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_gravity`")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_SoftSkinnedActorParams(PybindRegistry& registry) {
+  registry.GetClass<mochi::SoftSkinnedActorParams>()
+    .def("__init__", [](mochi::SoftSkinnedActorParams* self, nb::object skeleton_params, nb::object soft_params, nb::object soft_attach_links, nb::object enable_colliding_links) {
+      mochi::SoftSkinnedActorParams result{};
+      result.skeletonParams = nb::cast<mochi::ArticulatedActorParams>(skeleton_params);
+      result.softParams = nb::cast<mochi::DynamicArray<mochi::NestedSoftActorParams>>(soft_params);
+      result.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(soft_attach_links);
+      result.enableCollidingLinks = nb::cast<bool>(enable_colliding_links);
       new (self) mochi::SoftSkinnedActorParams(std::move(result));
     }
       , nb::kw_only()
@@ -870,20 +916,14 @@ MOCHI_NO_INLINE void Define_SoftSkinnedActorParams(PybindRegistry& registry) {
       , nb::arg("soft_params").sig("...") = mochi::SoftSkinnedActorParams{}.softParams
       , nb::arg("soft_attach_links").sig("...") = mochi::SoftSkinnedActorParams{}.softAttachLinks
       , nb::arg("enable_colliding_links") = mochi::SoftSkinnedActorParams{}.enableCollidingLinks
-      , nb::arg("has_gravity") = mochi::SoftSkinnedActorParams{}.hasGravity
-      , nb::arg("has_inertia") = mochi::SoftSkinnedActorParams{}.hasInertia
-      , nb::arg("has_stress") = mochi::SoftSkinnedActorParams{}.hasStress
     )
     .def(nb::init<>())
     .def("__copy__", [](mochi::SoftSkinnedActorParams const& self) { return mochi::SoftSkinnedActorParams(self); })
     .def("__deepcopy__", [](mochi::SoftSkinnedActorParams const& self, nb::dict) { return mochi::SoftSkinnedActorParams(self); })
     .def_rw("skeleton_params", &mochi::SoftSkinnedActorParams::skeletonParams, "Parameters for the articulated skeleton.\n\nNote:\n    If a skin shape is provided, the skin mesh acts as the colliding surface,\n    not the surfaces of individual nested soft actors. The skin shape must\n    include blending data to define how the skinned surfaces of the nested soft\n    actors are blended with the overarching skin. Each nested soft actor must be\n    linked to its corresponding blending data via its effective nested soft\n    local name after default-name assignment.\n\nSee Also:\n    :class:`~superdex.physics.ArticulatedActorParams`,\n    :class:`~superdex.physics.ArticulatedSkinParams`")
-    .def_prop_rw("soft_params", [](mochi::SoftSkinnedActorParams& self) -> mochi::DynamicArray<mochi::SoftActorParams>& { return self.softParams; }, [](mochi::SoftSkinnedActorParams& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::SoftActorParams>>(val); }, "Parameters for the nested soft actors.\n\nNote:\n    Must contain at least one entry.\n\nNote:\n    If a skin shape is provided, the skin mesh acts as the colliding surface,\n    not the surfaces of individual nested soft actors.\n\nNote:\n    If a skin shape is provided, dynamic hyper-reduction is not allowed on the\n    nested soft actors.\n\nNote:\n    If a :class:`~superdex.physics.SoftActorParams` entry has its hasInertia set\n    to true, inertia is applied in the unposed configuration of that actor\n    (prior to skinning) and this struct's hasInertia must be false.\n\nNote:\n    If a :class:`~superdex.physics.SoftActorParams` entry has its hasStress set\n    to true, elasticity is applied in the unposed configuration of that actor\n    (prior to skinning) and this struct's hasStress must be false.\n\nNote:\n    Each :class:`~superdex.physics.SoftActorParams` entry must have its\n    hasGravity set to false (use this struct's hasGravity instead).\n\nNote:\n    Each nested soft actor must have some DoFs constrained. This can be\n    implemented (a) by constraining nodes in the\n    :class:`~superdex.physics.SoftActorParams` shape for FOM actors, or (b) by\n    constraining the ROM subspace for ROM actors.\n\nNote:\n    Each nested soft actor must have at least one energy term enabled: either\n    this struct's :attr:`~superdex.physics.SoftSkinnedActorParams.has_gravity`,\n    :attr:`~superdex.physics.SoftSkinnedActorParams.has_inertia` or\n    :attr:`~superdex.physics.SoftSkinnedActorParams.has_stress` (applied to\n    every entry), or that entry's own\n    :attr:`~superdex.physics.SoftActorParams.has_inertia` or\n    :attr:`~superdex.physics.SoftActorParams.has_stress`.\n\nNote:\n    Each entry's :attr:`~superdex.physics.SoftActorParams.name` is a nested soft\n    local name. Explicit non-empty names must be unique across skeleton link\n    local names and other nested soft local names, and must not contain forward\n    slash, backslash, or embedded NUL characters.\n\nNote:\n    Empty names are assigned deterministically after reserving all skeleton link\n    names and all explicit nested soft names: an empty entry at index `i` uses\n    `soft_i` if available; otherwise it uses the first available `soft_N` found\n    by scanning upward from `N = 0`.\n\nNote:\n    Each entry's :attr:`~superdex.physics.SoftActorParams.world_from_local` must\n    be identity. Each nested soft actor's shape must be defined directly in the\n    reference frame of the articulated actor. The soft-skinned actor's placement\n    in scene world is provided by\n    :attr:`~superdex.physics.ArticulatedActorParams.world_from_root` from\n    :attr:`~superdex.physics.SoftSkinnedActorParams.skeleton_params`.\n\nNote:\n    For a blended skin, author the skin and nested-soft shapes in the same rest\n    frame and use the articulation skin as the canonical source for each\n    positively blended vertex's rest position and ordered skinning data.\n\nSee Also:\n    :attr:`~superdex.physics.SoftSkinnedActorParams.has_gravity`,\n    :attr:`~superdex.physics.SoftSkinnedActorParams.has_inertia`,\n    :attr:`~superdex.physics.SoftSkinnedActorParams.has_stress`")
+    .def_prop_rw("soft_params", [](mochi::SoftSkinnedActorParams& self) -> mochi::DynamicArray<mochi::NestedSoftActorParams>& { return self.softParams; }, [](mochi::SoftSkinnedActorParams& self, nb::object val) { self.softParams = nb::cast<mochi::DynamicArray<mochi::NestedSoftActorParams>>(val); }, "Parameters for the nested soft actors.\n\nNote:\n    Must contain at least one entry.\n\nNote:\n    If a skin shape is provided, the skin mesh acts as the colliding surface,\n    not the surfaces of individual nested soft actors.\n\nNote:\n    If a skin shape is provided, dynamic hyper-reduction is not allowed on the\n    nested soft actors.\n\nNote:\n    Each nested soft actor must have some DoFs constrained: (a) the constrained\n    nodes of its shape for FOM actors, or (b) its ROM subspace for ROM actors.\n\nNote:\n    Each nested soft actor must have at least one energy term enabled.\n\nNote:\n    Each entry's :attr:`~superdex.physics.SoftActorParams.name` is a nested soft\n    local name. Explicit non-empty names must be unique across skeleton link\n    local names and other nested soft local names, and must not contain forward\n    slash, backslash, or embedded NUL characters.\n\nNote:\n    Empty names are assigned deterministically after reserving all skeleton link\n    names and all explicit nested soft names: an empty entry at index `i` uses\n    `soft_i` if available; otherwise it uses the first available `soft_N` found\n    by scanning upward from `N = 0`.\n\nNote:\n    Each entry's :attr:`~superdex.physics.SoftActorParams.world_from_local` must\n    be identity. Each nested soft actor's shape must be defined directly in the\n    reference frame of the articulated actor. The soft-skinned actor's placement\n    in scene world is provided by\n    :attr:`~superdex.physics.ArticulatedActorParams.world_from_root` from\n    :attr:`~superdex.physics.SoftSkinnedActorParams.skeleton_params`.\n\nNote:\n    For a blended skin, author the skin and nested-soft shapes in the same rest\n    frame and use the articulation skin as the canonical source for each\n    positively blended vertex's rest position and ordered skinning data.")
     .def_prop_rw("soft_attach_links", [](mochi::SoftSkinnedActorParams& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.softAttachLinks; }, [](mochi::SoftSkinnedActorParams& self, nb::object val) { self.softAttachLinks = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Optional local names of the rigid links where nested soft actors are attached.\n\nNote:\n    If empty, nested soft actor shapes must include skinning data.\n\nNote:\n    If provided, must be 1-to-1 with\n    :attr:`~superdex.physics.SoftSkinnedActorParams.soft_params`. Each entry\n    must be non-empty and must match a skeleton link local name.\n\nNote:\n    Contact is automatically disabled between nested soft actors and their\n    attachment links.")
     .def_rw("enable_colliding_links", &mochi::SoftSkinnedActorParams::enableCollidingLinks, "Enable internal skeleton links as colliding actors.\n\nNote:\n    If false, only nested soft actors act as colliding actors when no skin is\n    present; otherwise, only the articulated actor acts as a colliding actor\n    through its skin.\n\nNote:\n    This setting does not affect whether the links act as colliders.")
-    .def_rw("has_gravity", &mochi::SoftSkinnedActorParams::hasGravity, "Enable gravity evaluation of nested soft actors on posed/skinned positions.\n\nNote:\n    Each :class:`~superdex.physics.SoftActorParams` entry must have its\n    hasGravity set to false.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.set_gravity`")
-    .def_rw("has_inertia", &mochi::SoftSkinnedActorParams::hasInertia, "Enable inertia evaluation of nested soft actors on posed/skinned positions.\n\nNote:\n    If true, each :class:`~superdex.physics.SoftActorParams` entry must have its\n    hasInertia set to false.\n\nNote:\n    If true, inertia is applied in the posed (post-skinning) configuration. This\n    is the physically correct behavior.\n\nNote:\n    If false, inertia is applied in the unposed configuration for each\n    :class:`~superdex.physics.SoftActorParams` entry that has its hasInertia set\n    to true. This is an approximation but may improve performance.")
-    .def_rw("has_stress", &mochi::SoftSkinnedActorParams::hasStress, "Enable elasticity evaluation of nested soft actors on posed/skinned positions.\n\nNote:\n    If true, each :class:`~superdex.physics.SoftActorParams` entry must have its\n    hasStress set to false.\n\nNote:\n    If true, stress forces are applied in the posed (post-skinning)\n    configuration. This is the physically correct behavior.\n\nNote:\n    If false, stress forces are applied in the unposed configuration for each\n    :class:`~superdex.physics.SoftActorParams` entry that has its hasStress set\n    to true. This is an approximation but may improve performance.")
   ;
 
 }
@@ -1771,6 +1811,7 @@ void mochi::DefineMochiPhysics_MochiPhysicsStructs([[maybe_unused]] nb::module_&
   Define_ArticulatedSkinParams(registry);
   Define_ArticulatedCycleJointParams(registry);
   Define_ArticulatedActorParams(registry);
+  Define_NestedSoftActorParams(registry);
   Define_SoftSkinnedActorParams(registry);
   Define_ConstraintParams(registry);
   Define_RigidSphericalJointConstraintParams(registry);

@@ -609,6 +609,28 @@
 /// @brief Number of @ref mochi::IncludeNestedActors "IncludeNestedActors" values.
 ///
 
+/// @enum mochi::EnergyPoseMode
+///
+/// @brief Whether an energy term of a nested soft actor is evaluated on its posed (skinned) or unposed positions.
+///
+/// @see @ref mochi::NestedSoftActorParams "NestedSoftActorParams"
+///
+
+/// @var mochi::EnergyPoseMode::Default
+///
+/// @brief The term's default (see @ref mochi::NestedSoftActorParams "NestedSoftActorParams").
+///
+
+/// @var mochi::EnergyPoseMode::Posed
+///
+/// @brief Evaluated on the posed positions, after skinning: physically accurate.
+///
+
+/// @var mochi::EnergyPoseMode::Unposed
+///
+/// @brief Evaluated on the unposed positions, before skinning: cheaper, and exact only when the nested soft actor moves rigidly.
+///
+
 /// @struct mochi::SolverParams
 ///
 /// @brief Simulation solver configuration parameters.
@@ -1937,6 +1959,36 @@
 /// @see @ref mochi::Actor::GetArticulatedJointVelocities "Actor::GetArticulatedJointVelocities", @ref mochi::Actor::SetArticulatedJointVelocities "Actor::SetArticulatedJointVelocities"
 ///
 
+/// @struct mochi::NestedSoftActorParams
+///
+/// @brief Parameters of a nested soft actor of a soft-skinned actor.
+///
+/// @details The nested soft actor is constrained to the skeleton at the constrained nodes of its shape. It moves with its link if attached to one (see @ref mochi::SoftSkinnedActorParams::softAttachLinks "SoftSkinnedActorParams::softAttachLinks"), and with the skinning data of its shape otherwise.
+///
+/// Each energy term is turned on by the inherited @ref mochi::SoftActorParams::hasStress "SoftActorParams::hasStress", @ref mochi::SoftActorParams::hasInertia "SoftActorParams::hasInertia" or @ref mochi::SoftActorParams::hasGravity "SoftActorParams::hasGravity", and evaluated as its mode says: - A term that is off ignores its mode. - Stress: Default is Unposed when the nested soft actor moves rigidly and Posed otherwise. Unposed stress is exact when it moves rigidly and approximate otherwise. - Inertia: Default is Posed. - Gravity: Default is Posed. Unposed gravity is an error.
+///
+/// @see @ref mochi::SoftSkinnedActorParams::softParams "SoftSkinnedActorParams::softParams"
+///
+
+/// @var mochi::NestedSoftActorParams::stressMode
+///
+/// @brief How elasticity is evaluated, if @ref mochi::SoftActorParams::hasStress "SoftActorParams::hasStress".
+///
+
+/// @var mochi::NestedSoftActorParams::inertiaMode
+///
+/// @brief How inertia is evaluated, if @ref mochi::SoftActorParams::hasInertia "SoftActorParams::hasInertia".
+///
+
+/// @var mochi::NestedSoftActorParams::gravityMode
+///
+/// @brief How gravity is evaluated, if @ref mochi::SoftActorParams::hasGravity "SoftActorParams::hasGravity".
+///
+/// @note Unposed is not supported.
+///
+/// @see @ref mochi::Scene::SetGravity "Scene::SetGravity"
+///
+
 /// @struct mochi::SoftSkinnedActorParams
 ///
 /// @brief Parameters to create soft-skinned actors with a shared articulated skeleton.
@@ -1962,17 +2014,12 @@
 /// @note Must contain at least one entry.
 /// @note If a skin shape is provided, the skin mesh acts as the colliding surface, not the surfaces of individual nested soft actors.
 /// @note If a skin shape is provided, dynamic hyper-reduction is not allowed on the nested soft actors.
-/// @note If a @ref mochi::SoftActorParams "SoftActorParams" entry has its hasInertia set to true, inertia is applied in the unposed configuration of that actor (prior to skinning) and this struct's hasInertia must be false.
-/// @note If a @ref mochi::SoftActorParams "SoftActorParams" entry has its hasStress set to true, elasticity is applied in the unposed configuration of that actor (prior to skinning) and this struct's hasStress must be false.
-/// @note Each @ref mochi::SoftActorParams "SoftActorParams" entry must have its hasGravity set to false (use this struct's hasGravity instead).
-/// @note Each nested soft actor must have some DoFs constrained. This can be implemented (a) by constraining nodes in the @ref mochi::SoftActorParams "SoftActorParams" shape for FOM actors, or (b) by constraining the ROM subspace for ROM actors.
-/// @note Each nested soft actor must have at least one energy term enabled: either this struct's @ref mochi::SoftSkinnedActorParams::hasGravity "hasGravity", @ref mochi::SoftSkinnedActorParams::hasInertia "hasInertia" or @ref mochi::SoftSkinnedActorParams::hasStress "hasStress" (applied to every entry), or that entry's own @ref mochi::SoftActorParams::hasInertia "SoftActorParams::hasInertia" or @ref mochi::SoftActorParams::hasStress "SoftActorParams::hasStress".
-/// @note Each entry's @ref mochi::SoftActorParams::name "SoftActorParams::name" is a nested soft local name. Explicit non-empty names must be unique across skeleton link local names and other nested soft local names, and must not contain forward slash, backslash, or embedded NUL characters.
+/// @note Each nested soft actor must have some DoFs constrained: (a) the constrained nodes of its shape for FOM actors, or (b) its ROM subspace for ROM actors.
+/// @note Each nested soft actor must have at least one energy term enabled.
+/// @note Each entry's @ref mochi::SoftActorParams::name "NestedSoftActorParams::name" is a nested soft local name. Explicit non-empty names must be unique across skeleton link local names and other nested soft local names, and must not contain forward slash, backslash, or embedded NUL characters.
 /// @note Empty names are assigned deterministically after reserving all skeleton link names and all explicit nested soft names: an empty entry at index `i` uses `soft_i` if available; otherwise it uses the first available `soft_N` found by scanning upward from `N = 0`.
-/// @note Each entry's @ref mochi::SoftActorParams::worldFromLocal "SoftActorParams::worldFromLocal" must be identity. Each nested soft actor's shape must be defined directly in the reference frame of the articulated actor. The soft-skinned actor's placement in scene world is provided by @ref mochi::ArticulatedActorParams::worldFromRoot "ArticulatedActorParams::worldFromRoot" from @ref mochi::SoftSkinnedActorParams::skeletonParams "skeletonParams".
+/// @note Each entry's @ref mochi::SoftActorParams::worldFromLocal "NestedSoftActorParams::worldFromLocal" must be identity. Each nested soft actor's shape must be defined directly in the reference frame of the articulated actor. The soft-skinned actor's placement in scene world is provided by @ref mochi::ArticulatedActorParams::worldFromRoot "ArticulatedActorParams::worldFromRoot" from @ref mochi::SoftSkinnedActorParams::skeletonParams "skeletonParams".
 /// @note For a blended skin, author the skin and nested-soft shapes in the same rest frame and use the articulation skin as the canonical source for each positively blended vertex's rest position and ordered skinning data.
-///
-/// @see @ref mochi::SoftSkinnedActorParams::hasGravity "hasGravity", @ref mochi::SoftSkinnedActorParams::hasInertia "hasInertia", @ref mochi::SoftSkinnedActorParams::hasStress "hasStress"
 ///
 
 /// @var mochi::SoftSkinnedActorParams::softAttachLinks
@@ -1990,33 +2037,6 @@
 ///
 /// @note If false, only nested soft actors act as colliding actors when no skin is present; otherwise, only the articulated actor acts as a colliding actor through its skin.
 /// @note This setting does not affect whether the links act as colliders.
-///
-
-/// @var mochi::SoftSkinnedActorParams::hasGravity
-///
-/// @brief Enable gravity evaluation of nested soft actors on posed/skinned positions.
-///
-/// @note Each @ref mochi::SoftActorParams "SoftActorParams" entry must have its hasGravity set to false.
-///
-/// @see @ref mochi::Scene::SetGravity "Scene::SetGravity"
-///
-
-/// @var mochi::SoftSkinnedActorParams::hasInertia
-///
-/// @brief Enable inertia evaluation of nested soft actors on posed/skinned positions.
-///
-/// @note If true, each @ref mochi::SoftActorParams "SoftActorParams" entry must have its hasInertia set to false.
-/// @note If true, inertia is applied in the posed (post-skinning) configuration. This is the physically correct behavior.
-/// @note If false, inertia is applied in the unposed configuration for each @ref mochi::SoftActorParams "SoftActorParams" entry that has its hasInertia set to true. This is an approximation but may improve performance.
-///
-
-/// @var mochi::SoftSkinnedActorParams::hasStress
-///
-/// @brief Enable elasticity evaluation of nested soft actors on posed/skinned positions.
-///
-/// @note If true, each @ref mochi::SoftActorParams "SoftActorParams" entry must have its hasStress set to false.
-/// @note If true, stress forces are applied in the posed (post-skinning) configuration. This is the physically correct behavior.
-/// @note If false, stress forces are applied in the unposed configuration for each @ref mochi::SoftActorParams "SoftActorParams" entry that has its hasStress set to true. This is an approximation but may improve performance.
 ///
 
 /// @struct mochi::ConstraintParams
@@ -7446,6 +7466,28 @@
 /// @note For nested soft actors in @ref mochi::prefab::SoftSkinnedActorPrefab::softParams "SoftSkinnedActorPrefab::softParams", values are the soft displacements in the unposed (bind-pose) frame, before skinning is applied.
 ///
 
+/// @struct mochi::prefab::NestedSoftActorPrefab
+///
+/// @brief Nested soft actor prefab: a soft actor prefab with the modes of its energy terms.
+///
+/// @see @ref mochi::NestedSoftActorParams "NestedSoftActorParams"
+///
+
+/// @var mochi::prefab::NestedSoftActorPrefab::stressMode
+///
+/// @brief How elasticity is evaluated (see @ref mochi::NestedSoftActorParams "NestedSoftActorParams").
+///
+
+/// @var mochi::prefab::NestedSoftActorPrefab::inertiaMode
+///
+/// @brief How inertia is evaluated (see @ref mochi::NestedSoftActorParams "NestedSoftActorParams").
+///
+
+/// @var mochi::prefab::NestedSoftActorPrefab::gravityMode
+///
+/// @brief How gravity is evaluated (see @ref mochi::NestedSoftActorParams "NestedSoftActorParams").
+///
+
 /// @struct mochi::prefab::RodPose
 ///
 /// @brief A rod pose: node displacements and element frame axes.
@@ -7889,21 +7931,6 @@
 /// @var mochi::prefab::SoftSkinnedActorPrefab::enableCollidingLinks
 ///
 /// @brief Whether links can collide with each other.
-///
-
-/// @var mochi::prefab::SoftSkinnedActorPrefab::hasGravity
-///
-/// @brief Whether gravity is applied.
-///
-
-/// @var mochi::prefab::SoftSkinnedActorPrefab::hasInertia
-///
-/// @brief Whether inertia is applied.
-///
-
-/// @var mochi::prefab::SoftSkinnedActorPrefab::hasStress
-///
-/// @brief Whether soft material stress is applied.
 ///
 
 /// @struct mochi::prefab::ActorLists

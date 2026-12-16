@@ -88,9 +88,8 @@ class MochiContactFilter : public test::MochiSceneTestBase {
          .shape = test::CreateUnitCubeTetMeshShape(_mochiContext),
          .colliderType = ColliderType::Box}};
 
-    SoftActorParams softParams;
+    NestedSoftActorParams softParams;
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
-    softParams.hasGravity = false;
     params.softParams.push_back(softParams);
 
     return _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});

@@ -394,6 +394,27 @@ class DynamicArrayInt64:
 
 type ArrayLikeInt64 = Sequence[int] | DynamicArrayInt64 | npt.NDArray[np.signedinteger]
 
+class DynamicArrayNestedSoftActorParams:
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, size: int, value: NestedSoftActorParams = ...) -> None: ...
+    @overload
+    def __init__(self, sequence: Sequence[NestedSoftActorParams]) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> NestedSoftActorParams: ...
+    def __setitem__(self, index: int, value: NestedSoftActorParams) -> None: ...
+    def __iter__(self) -> Iterator[NestedSoftActorParams]: ...
+    def append(self, value: NestedSoftActorParams) -> None: ...
+    def clear(self) -> None: ...
+    def resize(self, size: int) -> None: ...
+
+type ArrayLikeNestedSoftActorParams = (
+    Sequence[NestedSoftActorParams] |
+    DynamicArrayNestedSoftActorParams |
+    npt.NDArray[Any]
+)
+
 class DynamicArrayNodeContactForce:
     @overload
     def __init__(self) -> None: ...
@@ -525,25 +546,6 @@ class DynamicArrayRoutingElement:
 
 type ArrayLikeRoutingElement = (
     Sequence[RoutingElement] | DynamicArrayRoutingElement | npt.NDArray[Any]
-)
-
-class DynamicArraySoftActorParams:
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, size: int, value: SoftActorParams = ...) -> None: ...
-    @overload
-    def __init__(self, sequence: Sequence[SoftActorParams]) -> None: ...
-    def __len__(self) -> int: ...
-    def __getitem__(self, index: int) -> SoftActorParams: ...
-    def __setitem__(self, index: int, value: SoftActorParams) -> None: ...
-    def __iter__(self) -> Iterator[SoftActorParams]: ...
-    def append(self, value: SoftActorParams) -> None: ...
-    def clear(self) -> None: ...
-    def resize(self, size: int) -> None: ...
-
-type ArrayLikeSoftActorParams = (
-    Sequence[SoftActorParams] | DynamicArraySoftActorParams | npt.NDArray[Any]
 )
 
 class DynamicArrayString:
@@ -5280,6 +5282,29 @@ class IncludeNestedActors:
     def __int__(self) -> int: ...
     def __index__(self) -> int: ...
 
+class EnergyPoseMode:
+    """Whether an energy term of a nested soft actor is evaluated on its posed
+    (skinned) or unposed positions.
+
+    See Also:
+        :class:`~superdex.physics.NestedSoftActorParams`
+    """
+    DEFAULT: EnergyPoseMode
+    """The term's default (see :class:`~superdex.physics.NestedSoftActorParams`)."""
+    POSED: EnergyPoseMode
+    """Evaluated on the posed positions, after skinning: physically accurate."""
+    UNPOSED: EnergyPoseMode
+    """Evaluated on the unposed positions, before skinning: cheaper, and exact only
+    when the nested soft actor moves rigidly.
+    """
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
 class SolverParams:
     """Simulation solver configuration parameters."""
     non_linear_solver: NonLinearSolverParams
@@ -7354,6 +7379,68 @@ class ArticulatedActorParams:
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
+class NestedSoftActorParams(SoftActorParams):
+    """Parameters of a nested soft actor of a soft-skinned actor.
+
+    The nested soft actor is constrained to the skeleton at the constrained nodes of
+    its shape. It moves with its link if attached to one (see
+    :attr:`~superdex.physics.SoftSkinnedActorParams.soft_attach_links`), and with
+    the skinning data of its shape otherwise.
+
+    Each energy term is turned on by the inherited
+    :attr:`~superdex.physics.SoftActorParams.has_stress`,
+    :attr:`~superdex.physics.SoftActorParams.has_inertia` or
+    :attr:`~superdex.physics.SoftActorParams.has_gravity`, and evaluated as its mode
+    says: - A term that is off ignores its mode. - Stress: Default is Unposed when
+    the nested soft actor moves rigidly and Posed otherwise. Unposed stress is exact
+    when it moves rigidly and approximate otherwise. - Inertia: Default is Posed. -
+    Gravity: Default is Posed. Unposed gravity is an error.
+
+    See Also:
+        :attr:`~superdex.physics.SoftSkinnedActorParams.soft_params`
+    """
+    stress_mode: EnergyPoseMode
+    """How elasticity is evaluated, if
+    :attr:`~superdex.physics.SoftActorParams.has_stress`.
+    """
+    inertia_mode: EnergyPoseMode
+    """How inertia is evaluated, if
+    :attr:`~superdex.physics.SoftActorParams.has_inertia`.
+    """
+    gravity_mode: EnergyPoseMode
+    """How gravity is evaluated, if
+    :attr:`~superdex.physics.SoftActorParams.has_gravity`.
+
+    Note:
+        Unposed is not supported.
+
+    See Also:
+        :meth:`~superdex.physics.Scene.set_gravity`
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str = ...,
+        layer: str = ...,
+        world_from_local: TransformRTLike = ...,
+        shape: ShapeHandle = ...,
+        material: SoftMaterialParams = ...,
+        contact: ContactParams = ...,
+        has_gravity: bool = ...,
+        has_inertia: bool = ...,
+        has_stress: bool = ...,
+        use_contact_skin: bool = ...,
+        boundary_element_type: ActorBoundaryElementType | int = ...,
+        stress_mode: EnergyPoseMode | int = ...,
+        inertia_mode: EnergyPoseMode | int = ...,
+        gravity_mode: EnergyPoseMode | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
 class SoftSkinnedActorParams:
     """Parameters to create soft-skinned actors with a shared articulated skeleton.
 
@@ -7379,7 +7466,7 @@ class SoftSkinnedActorParams:
         :class:`~superdex.physics.ArticulatedSkinParams`
     """
     @property
-    def soft_params(self) -> DynamicArraySoftActorParams:
+    def soft_params(self) -> DynamicArrayNestedSoftActorParams:
         """Parameters for the nested soft actors.
 
         Note:
@@ -7394,33 +7481,11 @@ class SoftSkinnedActorParams:
             nested soft actors.
 
         Note:
-            If a :class:`~superdex.physics.SoftActorParams` entry has its hasInertia set
-            to true, inertia is applied in the unposed configuration of that actor
-            (prior to skinning) and this struct's hasInertia must be false.
+            Each nested soft actor must have some DoFs constrained: (a) the constrained
+            nodes of its shape for FOM actors, or (b) its ROM subspace for ROM actors.
 
         Note:
-            If a :class:`~superdex.physics.SoftActorParams` entry has its hasStress set
-            to true, elasticity is applied in the unposed configuration of that actor
-            (prior to skinning) and this struct's hasStress must be false.
-
-        Note:
-            Each :class:`~superdex.physics.SoftActorParams` entry must have its
-            hasGravity set to false (use this struct's hasGravity instead).
-
-        Note:
-            Each nested soft actor must have some DoFs constrained. This can be
-            implemented (a) by constraining nodes in the
-            :class:`~superdex.physics.SoftActorParams` shape for FOM actors, or (b) by
-            constraining the ROM subspace for ROM actors.
-
-        Note:
-            Each nested soft actor must have at least one energy term enabled: either
-            this struct's :attr:`~superdex.physics.SoftSkinnedActorParams.has_gravity`,
-            :attr:`~superdex.physics.SoftSkinnedActorParams.has_inertia` or
-            :attr:`~superdex.physics.SoftSkinnedActorParams.has_stress` (applied to
-            every entry), or that entry's own
-            :attr:`~superdex.physics.SoftActorParams.has_inertia` or
-            :attr:`~superdex.physics.SoftActorParams.has_stress`.
+            Each nested soft actor must have at least one energy term enabled.
 
         Note:
             Each entry's :attr:`~superdex.physics.SoftActorParams.name` is a nested soft
@@ -7446,14 +7511,9 @@ class SoftSkinnedActorParams:
             For a blended skin, author the skin and nested-soft shapes in the same rest
             frame and use the articulation skin as the canonical source for each
             positively blended vertex's rest position and ordered skinning data.
-
-        See Also:
-            :attr:`~superdex.physics.SoftSkinnedActorParams.has_gravity`,
-            :attr:`~superdex.physics.SoftSkinnedActorParams.has_inertia`,
-            :attr:`~superdex.physics.SoftSkinnedActorParams.has_stress`
         """
     @soft_params.setter
-    def soft_params(self, value: ArrayLikeSoftActorParams) -> None: ...
+    def soft_params(self, value: ArrayLikeNestedSoftActorParams) -> None: ...
     @property
     def soft_attach_links(self) -> DynamicArrayString:
         """Optional local names of the rigid links where nested soft actors are
@@ -7484,48 +7544,6 @@ class SoftSkinnedActorParams:
     Note:
         This setting does not affect whether the links act as colliders.
     """
-    has_gravity: bool
-    """Enable gravity evaluation of nested soft actors on posed/skinned positions.
-
-    Note:
-        Each :class:`~superdex.physics.SoftActorParams` entry must have its
-        hasGravity set to false.
-
-    See Also:
-        :meth:`~superdex.physics.Scene.set_gravity`
-    """
-    has_inertia: bool
-    """Enable inertia evaluation of nested soft actors on posed/skinned positions.
-
-    Note:
-        If true, each :class:`~superdex.physics.SoftActorParams` entry must have its
-        hasInertia set to false.
-
-    Note:
-        If true, inertia is applied in the posed (post-skinning) configuration. This
-        is the physically correct behavior.
-
-    Note:
-        If false, inertia is applied in the unposed configuration for each
-        :class:`~superdex.physics.SoftActorParams` entry that has its hasInertia set
-        to true. This is an approximation but may improve performance.
-    """
-    has_stress: bool
-    """Enable elasticity evaluation of nested soft actors on posed/skinned positions.
-
-    Note:
-        If true, each :class:`~superdex.physics.SoftActorParams` entry must have its
-        hasStress set to false.
-
-    Note:
-        If true, stress forces are applied in the posed (post-skinning)
-        configuration. This is the physically correct behavior.
-
-    Note:
-        If false, stress forces are applied in the unposed configuration for each
-        :class:`~superdex.physics.SoftActorParams` entry that has its hasStress set
-        to true. This is an approximation but may improve performance.
-    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -7533,12 +7551,9 @@ class SoftSkinnedActorParams:
         self,
         *,
         skeleton_params: ArticulatedActorParams = ...,
-        soft_params: ArrayLikeSoftActorParams = ...,
+        soft_params: ArrayLikeNestedSoftActorParams = ...,
         soft_attach_links: ArrayLikeString = ...,
         enable_colliding_links: bool = ...,
-        has_gravity: bool = ...,
-        has_inertia: bool = ...,
-        has_stress: bool = ...,
     ) -> None: ...
 
 class ConstraintParams:
@@ -14873,12 +14888,9 @@ class Scene:
         self,
         *,
         skeleton_params: ArticulatedActorParams = ...,
-        soft_params: ArrayLikeSoftActorParams = ...,
+        soft_params: ArrayLikeNestedSoftActorParams = ...,
         soft_attach_links: ArrayLikeString = ...,
         enable_colliding_links: bool = ...,
-        has_gravity: bool = ...,
-        has_inertia: bool = ...,
-        has_stress: bool = ...,
     ) -> Optional[Actor]: ...
     @overload
     def create_rod_actor(self, params: RodActorParams) -> Optional[Actor]:

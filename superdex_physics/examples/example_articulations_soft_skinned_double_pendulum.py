@@ -165,15 +165,13 @@ def build_scene() -> tuple[Scene, Actor, Actor]:
     skeleton_params.world_from_root = sdp.TransformRT(translation=ROOT_POSITION)
     skeleton_params.links = _make_links(arm_shape, second_arm_shape)
 
-    # Soft params (deformable part) - must have has_gravity=False, constrained via JSON + attach link.
-    # Use unposed elasticity (has_stress=True), which is accurate because skinning is rigid.
-    soft_params = sdp.SoftActorParams(
+    # Soft params (deformable part), constrained via JSON and attached to LowerArm. Defaults: posed
+    # gravity and inertia (physically correct), and unposed elasticity, which is exact because the
+    # soft moves rigidly with its link.
+    soft_params = sdp.NestedSoftActorParams(
         name="SoftArm",
         shape=soft_shape,
         layer="Soft",
-        has_gravity=False,
-        has_inertia=False,
-        has_stress=True,
     )
     # Optional: tune material - softer than default to show large deformation.
     soft_params.material = sdp.SoftMaterialParams()
@@ -181,17 +179,12 @@ def build_scene() -> tuple[Scene, Actor, Actor]:
     soft_params.material.neo_hookean.youngs_modulus = 1.5e4
     soft_params.material.density = 500.0
 
-    # Soft-skinned actor params - attach soft to LowerArm via softAttachLinks.
-    # Use posed gravity and inertia (has_gravity, has_inertia on the articulated actor);
-    # physically correct.
-    # Enable colliding links as their geometry is not wrapped by the soft actor.
+    # Attach the soft to LowerArm, and enable colliding links as their geometry is not wrapped by
+    # the soft actor.
     ss_params = sdp.SoftSkinnedActorParams(
         skeleton_params=skeleton_params,
         soft_params=[soft_params],
         soft_attach_links=["LowerArm"],
-        has_gravity=True,
-        has_inertia=True,
-        has_stress=False,
         enable_colliding_links=True,
     )
 

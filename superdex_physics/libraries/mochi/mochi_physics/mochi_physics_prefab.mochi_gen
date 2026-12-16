@@ -256,6 +256,20 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   Optional<DynamicArray<real>> nodeDisplacements [units("m")];
 };
 
+// @brief Nested soft actor prefab: a soft actor prefab with the modes of its energy terms.
+//
+// @see NestedSoftActorParams
+struct prefab::NestedSoftActorPrefab(prefab::SoftActorPrefab) [equality(default)] {
+  // @brief How elasticity is evaluated (see @ref NestedSoftActorParams).
+  EnergyPoseMode stressMode = EnergyPoseMode::Default;
+
+  // @brief How inertia is evaluated (see @ref NestedSoftActorParams).
+  EnergyPoseMode inertiaMode = EnergyPoseMode::Default;
+
+  // @brief How gravity is evaluated (see @ref NestedSoftActorParams).
+  EnergyPoseMode gravityMode = EnergyPoseMode::Default;
+};
+
 // @brief A rod pose: node displacements and element frame axes.
 //
 // @details Values are expressed in the model frame of @ref RodActorPrefab::shapeFile, the same
@@ -662,7 +676,7 @@ struct prefab::SoftSkinnedActorPrefab [equality(default)] {
   // @note Empty names are assigned deterministically after reserving all skeleton link names and
   // all explicit nested soft names: an empty entry at index `i` uses `soft_i` if available;
   // otherwise it uses the first available `soft_N` found by scanning upward from `N = 0`.
-  DynamicArray<prefab::SoftActorPrefab> softParams;
+  DynamicArray<prefab::NestedSoftActorPrefab> softParams;
 
   // @brief Local link names to attach each nested soft actor to. Empty or one entry per @ref
   // softParams element.
@@ -673,15 +687,6 @@ struct prefab::SoftSkinnedActorPrefab [equality(default)] {
 
   // @brief Whether links can collide with each other.
   bool enableCollidingLinks = false;
-
-  // @brief Whether gravity is applied.
-  bool hasGravity = false;
-
-  // @brief Whether inertia is applied.
-  bool hasInertia = false;
-
-  // @brief Whether soft material stress is applied.
-  bool hasStress = false;
 };
 
 // @brief Lists of actors grouped by type.

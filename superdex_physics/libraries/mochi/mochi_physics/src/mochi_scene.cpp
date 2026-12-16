@@ -57,6 +57,7 @@
 #include "mochi_step.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
+#include <mochi_core/geometry/model_utils.h>
 #include <mochi_core/integration/integration_utils.h>
 #include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/mochi_platform.h>
@@ -2112,21 +2113,16 @@ static void ValidateSoftAttachLinks(SoftSkinnedActorParams const& params, Error&
   MOCHI_ERROR_RETURN(error);
 }
 
-static void ValidateSoftSkinnedActorEnergyParams(
-    SoftSkinnedActorParams const& params,
-    Error& error) {
+static void ValidateNestedSoftEnergyModes(NestedSoftActorParams const& soft, Error& error) {
   MOCHI_ERROR_RETURN(error);
-
-  for (auto const& softParams : params.softParams) {
-    MOCHI_ERROR_IF(softParams.hasGravity, error, "Must disable gravity for nested soft actors.");
-    MOCHI_ERROR_IF_NOT(
-        params.hasGravity || params.hasInertia || params.hasStress || softParams.hasInertia ||
-            softParams.hasStress,
-        error,
-        "Each nested soft actor must have at least one energy term enabled: gravity, "
-        "inertia or stress on the SoftSkinnedActorParams (posed), or inertia or stress on its "
-        "SoftActorParams (unposed).");
-  }
+  MOCHI_ERROR_IF(
+      soft.hasGravity && soft.gravityMode == EnergyPoseMode::Unposed,
+      error,
+      "Nested soft actors do not support unposed gravity.");
+  MOCHI_ERROR_IF_NOT(
+      soft.hasGravity || soft.hasInertia || soft.hasStress,
+      error,
+      "Each nested soft actor must have at least one energy term enabled.");
 }
 
 static void ValidateAndAutoCorrect(SoftSkinnedActorParams& params, Error& error) {
@@ -2149,7 +2145,9 @@ static void ValidateAndAutoCorrect(SoftSkinnedActorParams& params, Error& error)
   MOCHI_ERROR_RETURN(error);
   ValidateSoftAttachLinks(params, error);
   MOCHI_ERROR_RETURN(error);
-  ValidateSoftSkinnedActorEnergyParams(params, error);
+  for (auto const& soft : params.softParams) {
+    ValidateNestedSoftEnergyModes(soft, error);
+  }
   MOCHI_ERROR_RETURN(error);
 
   // Nested soft actor shapes must be defined directly in the articulated actor's reference frame,
@@ -2738,6 +2736,43 @@ static DynamicArray<int> FindSoftLinkParents(
   return outParents;
 }
 
+// Whether the skinning data of @p shape moves it rigidly with @p skeleton: every bone with a
+// non-zero weight is in one group of links welded together by Hard joints. The skinning data must
+// be valid for @p skeleton (see model::ValidateSkinning).
+static bool IsSkinnedRigidly(
+    TetrahedralMeshShape const& shape,
+    ArticulatedBodyShape const& skeleton) {
+  auto const& skinning = *shape.GetMeshSkinning();
+  auto const& parents = *skeleton.GetBoneParents();
+  auto const& jointTypes = skeleton.GetJointsData()->jointTypes;
+  std::optional<int> group; // the first link of the group
+  for (int i = 0; i < isize(skinning.weights); ++i) {
+    int bone = skinning.indices[i];
+    if (skinning.weights[i] == 0_r) {
+      continue;
+    }
+    while (jointTypes[bone] == ArticulatedJointType::Hard && parents[bone] >= 0) {
+      bone = parents[bone];
+    }
+    if (group && *group != bone) {
+      return false;
+    }
+    group = bone;
+  }
+  MOCHI_ASSERT_VERBOSE(group.has_value(), "Valid skinning gives each node a non-zero weight.");
+  return true;
+}
+
+// Replace the Default energy modes of @p soft (see NestedSoftActorParams).
+static void ResolveNestedSoftEnergyModes(NestedSoftActorParams& soft, bool movesRigidly) {
+  auto resolve = [](EnergyPoseMode& mode, EnergyPoseMode defaultMode) {
+    mode = mode == EnergyPoseMode::Default ? defaultMode : mode;
+  };
+  resolve(soft.stressMode, movesRigidly ? EnergyPoseMode::Unposed : EnergyPoseMode::Posed);
+  resolve(soft.inertiaMode, EnergyPoseMode::Posed);
+  resolve(soft.gravityMode, EnergyPoseMode::Posed);
+}
+
 // Return a TetrahedralMeshShape which is identical to the source shape, except that it has new
 // SkinningData.
 static std::shared_ptr<TetrahedralMeshShape const> CreateDuplicateShapeWithSkinning(
@@ -2771,7 +2806,7 @@ static std::shared_ptr<TetrahedralMeshShape const> CreateDuplicateShapeWithSkinn
 
 static void ValidateBlendedVertexConsistency(
     Shape const& blendedShape,
-    Span<SoftActorParams const> softParams,
+    Span<NestedSoftActorParams const> softParams,
     Span<std::shared_ptr<TetrahedralMeshShape const> const> softShapes,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -2817,8 +2852,6 @@ static void ValidateBlendedVertexConsistency(
           targetCoordinates[targetVertex] != sourceCoordinates[sourceVertex],
           error,
           "Nested soft actor has blended vertices with different rest positions");
-      MOCHI_ERROR_IF(
-          !sourceSkinning, error, "Nested soft actor with blended vertices has no skinning data");
       MOCHI_ERROR_RETURN(error);
       MOCHI_ERROR_IF(
           targetSkinning->weightsPerNode != sourceSkinning->weightsPerNode,
@@ -2930,6 +2963,25 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
     }
   }
 
+  // Resolve the energy modes. A soft shape attached to a link is skinned by it alone.
+  DynamicArray<NestedSoftActorParams> resolvedParams = params.softParams;
+  for (int i = 0; i < numSoftActors; ++i) {
+    auto const& skinning = softShapes[i]->GetMeshSkinning();
+    MOCHI_ERROR_IF_NOT(
+        skinning,
+        error,
+        "A nested soft actor's shape must contain skinning data unless it is attached to a link.");
+    MOCHI_ERROR_RETURN(error, {});
+    model::ValidateSkinning(
+        *skinning,
+        softShapes[i]->GetMesh()->GetNumNodes(),
+        articulatedShapePtr->GetNumBones(),
+        error);
+    MOCHI_ERROR_RETURN(error, {});
+    ResolveNestedSoftEnergyModes(
+        resolvedParams[i], IsSkinnedRigidly(*softShapes[i], *articulatedShapePtr));
+  }
+
   if (blendedShapePtr) {
     ValidateBlendedVertexConsistency(
         *blendedShapePtr, MakeConstSpan(params.softParams), softShapes, error);
@@ -2981,10 +3033,15 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
   std::string const softParentName = GetNestedActorParentName(skeletonActor->GetName());
   DynamicArray<ActorHandle> softActors(numSoftActors);
   for (int i = 0; i < numSoftActors; ++i) {
-    auto softParams = params.softParams[i]; // Copy
+    // The soft actor evaluates the unposed terms; the posed ones are added by
+    // skinned::InitSkinnedActor.
+    SoftActorParams unposedParams = resolvedParams[i];
+    unposedParams.hasGravity = false;
+    unposedParams.hasInertia &= resolvedParams[i].inertiaMode == EnergyPoseMode::Unposed;
+    unposedParams.hasStress &= resolvedParams[i].stressMode == EnergyPoseMode::Unposed;
 
     // Nested soft actors get slash-separated names, just like the nested link actors.
-    softParams.name = Format("%s/%s", softParentName.c_str(), softParams.name.c_str());
+    unposedParams.name = Format("%s/%s", softParentName.c_str(), unposedParams.name.c_str());
 
     // Use experimental params if provided, otherwise use empty experimental params.
     auto experimentalSoftParams =
@@ -2994,7 +3051,7 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
     experimentalSoftParams.useRecentering = false;
 
     Actor* softActor = CreateSoftActorImpl(
-        softParams, experimentalSoftParams, /* isNestedSoft */ true, softShapes[i], error);
+        unposedParams, experimentalSoftParams, /* isNestedSoft */ true, softShapes[i], error);
     if (softActor) {
       softActors[i] = softActor->GetHandle();
       actorRollback.Add(softActors[i]);
@@ -3019,7 +3076,7 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
   bool const useNestedSoftContact = !blendedShapePtr;
   for (int i = 0; i < numSoftActors; ++i) {
     auto entity = GetEntity(_registry, softActors[i], error);
-    skinned::InitSkinnedActor(_registry, entity, params, useNestedSoftContact, error);
+    skinned::InitSkinnedActor(_registry, entity, resolvedParams[i], useNestedSoftContact, error);
     MOCHI_ERROR_RETURN(error, {});
   }
 
