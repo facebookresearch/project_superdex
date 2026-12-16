@@ -542,9 +542,9 @@ void superdex::robotics::ApplyMod(
     prefixedLink._index = linkOffset + iLink;
     botPrefab.links.push_back(prefixedLink);
   }
-  // Append child nested soft actors with prefixed names and links, their shapes re-posed from the
-  // child's root frame into the bot's (at the zero pose). One without a link binds its bones to the
-  // prefixed child links.
+  // Append child nested soft actors with prefixed names and links, their shapes and render models
+  // re-posed from the child's root frame into the bot's (at the zero pose). One without a link
+  // binds its bones to the prefixed child links.
   child._nestedSoftBoneLinks.resize(child.nestedSoftActors.size());
   botPrefab._nestedSoftBoneLinks.resize(botPrefab.nestedSoftActors.size());
   for (int s = 0; s < isize(child.nestedSoftActors); ++s) {
@@ -552,8 +552,12 @@ void superdex::robotics::ApplyMod(
     soft.name = mod.prefix + soft.name;
     TransformRT const rootFromShape =
         rootFromChildRoot * TransformRT(soft.shapeRotation, soft.shapeTranslation);
+    TransformRT const rootFromRenderModel =
+        rootFromChildRoot * TransformRT(soft.renderModelRotation, soft.renderModelTranslation);
     soft.shapeRotation = rootFromShape.GetRotation();
     soft.shapeTranslation = rootFromShape.GetTranslation();
+    soft.renderModelRotation = rootFromRenderModel.GetRotation();
+    soft.renderModelTranslation = rootFromRenderModel.GetTranslation();
     DynamicArray<DynamicString> boneLinks;
     if (!soft.link.empty()) {
       soft.link = mod.prefix + soft.link;

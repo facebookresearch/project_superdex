@@ -16,6 +16,7 @@
 
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/file_utils.h>
+#include <mochi_core/utils/transform_rt.h>
 #include <mochi_physics/utils/mochi_model_utils.h>
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/utils/bot_utils.h>
@@ -670,6 +671,32 @@ TEST_F(SortBotPrefabTest, ApplyMod_AttachBot_PrefixesNestedSoftActors) {
   ASSERT_EQ(isize(base.contactOverrides), 1);
   EXPECT_EQ(base.contactOverrides[0].linkA, "g/pad");
   EXPECT_EQ(base.contactOverrides[0].linkB, "g/tipB");
+}
+
+// ApplyMod(AttachBot) re-poses the child's nested soft actors' render models with their shapes, so
+// a render model placed with its shape stays with it at an attach offset.
+TEST_F(SortBotPrefabTest, ApplyMod_AttachBot_RePosesNestedSoftRenderModelsWithTheirShapes) {
+  BotPrefab base;
+  InMemoryBotLoader loader;
+  MakeTransmissionAttachBots(base, loader);
+  TransformRT const childRootFromPad(
+      Quaternion{0_r, 0.6_r, 0_r, 0.8_r}, Real3{0.01_r, 0.02_r, 0.03_r});
+  auto& pad = loader.child.nestedSoftActors.push_back();
+  pad.name = "pad";
+  pad.link = "tipB";
+  pad.shapeRotation = pad.renderModelRotation = childRootFromPad.GetRotation();
+  pad.shapeTranslation = pad.renderModelTranslation = childRootFromPad.GetTranslation();
+  AttachBot mod = MakeTransmissionAttachMod(false);
+  mod.joint.parentLinkFromJoint =
+      TransformRT(Quaternion{0.5_r, 0.5_r, 0.5_r, 0.5_r}, Real3{0.1_r, 0.2_r, 0.3_r});
+  ApplyMod(base, mod, loader, /*validate=*/true, ExpectOK{});
+
+  ASSERT_EQ(isize(base.nestedSoftActors), 1);
+  auto const& soft = base.nestedSoftActors[0];
+  TransformRT const expected = mod.joint.parentLinkFromJoint * childRootFromPad;
+  EXPECT_TRUE(NearEqual(expected, TransformRT(soft.shapeRotation, soft.shapeTranslation)));
+  EXPECT_TRUE(
+      NearEqual(expected, TransformRT(soft.renderModelRotation, soft.renderModelTranslation)));
 }
 
 TEST_F(SortBotPrefabTest, ApplyMod_AttachNestedSoftActor_AddsANestedSoftActor) {
