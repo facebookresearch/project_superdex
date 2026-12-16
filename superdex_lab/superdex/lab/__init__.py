@@ -22,7 +22,7 @@ native module, `superdex_lab_py`, loaded on first use. The subpackages load on f
 from __future__ import annotations
 
 import importlib
-from pathlib import Path
+import importlib.util
 from types import ModuleType
 from typing import TYPE_CHECKING
 
@@ -39,7 +39,7 @@ def _import_native() -> ModuleType:
     process holds one copy of each, and superdex.physics' loader finds the module in `_native/`, as
     it finds superdex.robotics'. Lab is single precision only.
     """
-    if not (Path(__file__).resolve().parent / "_native").is_dir():
+    if importlib.util.find_spec(f"{__name__}._native") is None:
         return importlib.import_module(_NATIVE_MODULE)
     loader = importlib.import_module("superdex.physics.loader")
     if loader.USE_DOUBLE_PRECISION:

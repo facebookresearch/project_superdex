@@ -21,12 +21,19 @@ from types import SimpleNamespace
 from unittest import mock
 
 import numpy as np
+from gymnasium.wrappers.vector import DictInfoToList
+
+try:
+    from ray.rllib.algorithms.algorithm_config import AlgorithmConfig
+except ModuleNotFoundError as error:
+    if error.name not in {"ray", "ray.rllib"}:
+        raise
+    raise unittest.SkipTest("Requires optional Ray/RLlib dependencies") from error
+
 from apps.rllib.utils import register_envs
 from apps.rllib.vector.single_agent_hybrid_env_runner import (
     SingleAgentHybridVectorEnvRunner,
 )
-from gymnasium.wrappers.vector import DictInfoToList
-from ray.rllib.algorithms.algorithm_config import AlgorithmConfig
 from superdex.lab.gym.utils.vector import HybridVectorEnv
 
 

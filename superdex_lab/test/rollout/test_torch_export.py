@@ -18,7 +18,15 @@ import tempfile
 import unittest
 
 import numpy as np
-import torch
+import superdex.lab as sdl
+
+try:
+    import torch
+except ModuleNotFoundError as error:
+    if error.name != "torch":
+        raise
+    raise unittest.SkipTest("Requires optional PyTorch dependency") from error
+
 from superdex.lab.artifacts.export_mlp import dense, group, write_policy
 from superdex.lab.rollout.grid import EVAL_FIRST
 from superdex.lab.rollout.torch_export import (
@@ -30,6 +38,19 @@ from torch import nn
 
 
 class TorchExportTest(unittest.TestCase):
+    def test_torch_policy_export(self) -> None:
+        net = nn.Sequential(nn.Linear(3, 4), nn.ELU(), nn.Linear(4, 2))
+        layers = extract_mlp_layers(net)
+        self.assertEqual(len(layers), 2)
+        policy = build_mlp_policy(
+            net,
+            inputs=[("obs", 3)],
+            outputs=[("act", 2)],
+            action_scale=(1.0, 1.0),
+            action_offset=(0.0, 0.0),
+        )
+        self.assertIsInstance(policy, sdl.MlpPolicy)
+
     def test_eval_first_constant(self) -> None:
         self.assertEqual(EVAL_FIRST, 1 << 60)
 

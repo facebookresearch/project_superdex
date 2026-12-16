@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Smoke tests for ``superdex.lab.rollout`` (Grid, CurriculumTracker, Torch export)."""
+"""Smoke tests for the rollout grid and curriculum tracker."""
 
 from __future__ import annotations
 
@@ -25,8 +25,6 @@ from superdex.lab.rollout.curriculum import (
     normalize_curriculum_globals,
 )
 from superdex.lab.rollout.grid import EVAL_FIRST, Grid, OUTCOME_NAMES, Piece
-from superdex.lab.rollout.torch_export import build_mlp_policy, extract_mlp_layers
-from torch import nn
 
 
 class LabRolloutTest(unittest.TestCase):
@@ -59,16 +57,3 @@ class LabRolloutTest(unittest.TestCase):
             ("difficulty", ""),
         )
         self.assertTrue(callable(CurriculumTracker))
-
-    def test_torch_policy_export(self) -> None:
-        net = nn.Sequential(nn.Linear(3, 4), nn.ELU(), nn.Linear(4, 2))
-        layers = extract_mlp_layers(net)
-        self.assertEqual(len(layers), 2)
-        policy = build_mlp_policy(
-            net,
-            inputs=[("obs", 3)],
-            outputs=[("act", 2)],
-            action_scale=(1.0, 1.0),
-            action_offset=(0.0, 0.0),
-        )
-        self.assertIsInstance(policy, sdl.MlpPolicy)
