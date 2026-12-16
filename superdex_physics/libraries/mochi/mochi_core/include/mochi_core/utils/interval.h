@@ -81,7 +81,7 @@ struct Interval final {
   }
 
   [[nodiscard]] MOCHI_FORCE_INLINE constexpr bool Overlaps(Interval const& other) const {
-    return _begin < other._end && other._begin < _end;
+    return mochi::Max(_begin, other._begin) < mochi::Min(_end, other._end);
   }
 
   /// @brief Form an Interval covering the union of two intervals.

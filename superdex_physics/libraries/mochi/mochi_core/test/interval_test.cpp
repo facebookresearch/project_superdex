@@ -39,6 +39,10 @@ TEST(BasicTypes, Interval) {
   // Test union and intersection operations.
   constexpr Interval<int> kRange1{0, 4};
   constexpr Interval<int> kRange2{2, 6};
+  static_assert(kRange1.Overlaps(kRange2));
+  static_assert(!kRange1.Overlaps({4, 6}));
+  static_assert(!kRange1.Overlaps({2, 2}));
+  static_assert(!Interval<int>{3, 1}.Overlaps(kRange1));
   constexpr Interval<int> kUnionRange = kRange1.Union(kRange2);
   constexpr Interval<int> kIntersectionRange = kRange1.Intersect(kRange2);
   static_assert(kUnionRange.Min() == 0);
