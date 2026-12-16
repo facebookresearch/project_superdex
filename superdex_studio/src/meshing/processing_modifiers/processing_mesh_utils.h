@@ -155,11 +155,13 @@ void WriteVtkFile(std::string const& path, mochi::MeshData const& mesh, mochi::E
 void WriteObjFile(std::string const& path, mochi::MeshData const& mesh, mochi::Error& error);
 
 // Write a neutral triangle MeshData to a GLB file, tagging the section's PBR material with
-// @p baseColor (written as the glTF baseColorFactor).
+// @p baseColor (written as the glTF baseColorFactor), @p metallic and @p roughness.
 void WriteGlbFile(
     std::string const& path,
     mochi::MeshData const& mesh,
     std::array<float, 4> const& baseColor,
+    float metallic,
+    float roughness,
     mochi::Error& error);
 
 // Base file name of @p path without its extension (handles the .mochi.h5 / .mochi.json double

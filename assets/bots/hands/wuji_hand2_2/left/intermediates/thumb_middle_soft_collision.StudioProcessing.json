@@ -1,0 +1,78 @@
+{
+  "modifiers": [
+    {
+      "modifier": "Source from Render Model",
+      "method": "From File",
+      "properties": {
+        "path": "../render/thumb_middle_cover_render.glb"
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Source from Mochi Model",
+      "method": "From File",
+      "properties": {
+        "path": "../collision/thumb_middle_cover_collision.mochi.h5"
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Refine Mesh",
+      "method": "Make Manifold",
+      "properties": {
+        "thenMakeWatertight": true
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Remesh",
+      "method": "Incremental Isotropic Remesh",
+      "properties": {
+        "edgeSize": 0.0047,
+        "relativeToMeshSize": false,
+        "detectFeatures": true,
+        "sharpFeatureAngle": 60.0,
+        "smoothingIterations": 3,
+        "relaxationStepsPerIteration": 3
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Tetrahedralize",
+      "method": "Constrained Delaunay",
+      "properties": {
+        "edgeSize": 0.0047,
+        "relativeToMeshSize": false,
+        "iterations": 10,
+        "strict": false
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Embed Visual Mesh",
+      "method": "Upstream Surface",
+      "properties": {
+        "referenceIndex": 0
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mochi Model",
+      "method": "SDF",
+      "properties": {
+        "bakeSdf": false,
+        "exportPath": "../collision/thumb_middle_soft_collision.mochi.h5"
+      },
+      "collapsed": true,
+      "enabled": true
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

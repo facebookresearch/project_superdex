@@ -1,0 +1,840 @@
+{
+  "base": "wuji_hand2_2_left.superdex_bot",
+  "name": "wuji_hand2_2_soft_pads_left",
+  "modifications": [
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "thenar_thumb_palm_pad",
+        "nestedSoftActor": {
+          "name": "thenar_thumb_palm_pad",
+          "shape": "collision/thenar_thumb_palm_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/thenar_thumb_palm_soft_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          }
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "index_palm_pad",
+        "nestedSoftActor": {
+          "name": "index_palm_pad",
+          "shape": "collision/index_palm_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/index_palm_soft_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          }
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "middle_palm_pad",
+        "nestedSoftActor": {
+          "name": "middle_palm_pad",
+          "shape": "collision/middle_palm_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/middle_palm_soft_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          }
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "ring_palm_pad",
+        "nestedSoftActor": {
+          "name": "ring_palm_pad",
+          "shape": "collision/ring_palm_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/ring_palm_soft_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          }
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "adductor_pollicis_pad",
+        "nestedSoftActor": {
+          "name": "adductor_pollicis_pad",
+          "shape": "collision/adductor_pollicis_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/adductor_pollicis_cover_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_01_wrist"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "midpalm_pad",
+        "nestedSoftActor": {
+          "name": "midpalm_pad",
+          "shape": "collision/midpalm_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/midpalm_cover_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_01_wrist"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "hypothenar_pad",
+        "nestedSoftActor": {
+          "name": "hypothenar_pad",
+          "shape": "collision/hypothenar_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "shapeRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "renderModel": "render/hypothenar_cover_render.glb",
+          "renderModelTranslation": [
+            0.0030006628949195147,
+            0,
+            -0.02850150875747204
+          ],
+          "renderModelRotation": [
+            0,
+            0,
+            -8.169179636752233e-06,
+            1
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_01_wrist"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "pinky_proximal_pad",
+        "nestedSoftActor": {
+          "name": "pinky_proximal_pad",
+          "shape": "collision/pinky_proximal_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            -0.03253747150301933,
+            0.00043374893721193075,
+            -0.08497782051563263
+          ],
+          "shapeRotation": [
+            0.0052880351431667805,
+            0.10874512791633606,
+            0.0656701996922493,
+            0.9918840527534485
+          ],
+          "renderModel": "render/pinky_proximal_cover_render.glb",
+          "renderModelTranslation": [
+            -0.03253747150301933,
+            0.00043374893721193075,
+            -0.08497782051563263
+          ],
+          "renderModelRotation": [
+            0.0052880351431667805,
+            0.10874512791633606,
+            0.0656701996922493,
+            0.9918840527534485
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_41_pinky_proximal"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "index_finger_proximal_abd_pad",
+        "nestedSoftActor": {
+          "name": "index_finger_proximal_abd_pad",
+          "shape": "collision/index_finger_proximal_abd_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.030522121116518974,
+            0.004594319500029087,
+            -0.11193176358938217
+          ],
+          "shapeRotation": [
+            0.01717509888112545,
+            -0.08551214635372162,
+            -0.04842143505811691,
+            0.9950116276741028
+          ],
+          "renderModel": "render/index_finger_proximal_abd_cover_render.glb",
+          "renderModelTranslation": [
+            0.030522121116518974,
+            0.004594319500029087,
+            -0.11193176358938217
+          ],
+          "renderModelRotation": [
+            0.01717509888112545,
+            -0.08551214635372162,
+            -0.04842143505811691,
+            0.9950116276741028
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_12_index_finger_proximal_abd"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "middle_finger_proximal_abd_pad",
+        "nestedSoftActor": {
+          "name": "middle_finger_proximal_abd_pad",
+          "shape": "collision/index_finger_proximal_abd_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.0066566565074026585,
+            0.009693837724626064,
+            -0.11679290980100632
+          ],
+          "shapeRotation": [
+            0.016947066411376,
+            -0.010688728652894497,
+            0.0005388336139731109,
+            0.9997991323471069
+          ],
+          "renderModel": "render/index_finger_proximal_abd_cover_render.glb",
+          "renderModelTranslation": [
+            0.0066566565074026585,
+            0.009693837724626064,
+            -0.11679290980100632
+          ],
+          "renderModelRotation": [
+            0.016947066411376,
+            -0.010688728652894497,
+            0.0005388336139731109,
+            0.9997991323471069
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_22_middle_finger_proximal_abd"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "ring_finger_proximal_abd_pad",
+        "nestedSoftActor": {
+          "name": "ring_finger_proximal_abd_pad",
+          "shape": "collision/index_finger_proximal_abd_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            -0.01628386601805687,
+            0.006591346114873886,
+            -0.10890008509159088
+          ],
+          "shapeRotation": [
+            0.005341264419257641,
+            0.054824087768793106,
+            0.03356849029660225,
+            0.9979173541069031
+          ],
+          "renderModel": "render/index_finger_proximal_abd_cover_render.glb",
+          "renderModelTranslation": [
+            -0.01628386601805687,
+            0.006591346114873886,
+            -0.10890008509159088
+          ],
+          "renderModelRotation": [
+            0.005341264419257641,
+            0.054824087768793106,
+            0.03356849029660225,
+            0.9979173541069031
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_32_ring_finger_proximal_abd"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "pinky_proximal_abd_pad",
+        "nestedSoftActor": {
+          "name": "pinky_proximal_abd_pad",
+          "shape": "collision/pinky_proximal_abd_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            -0.035830505192279816,
+            0.0015683419769629836,
+            -0.09910434484481812
+          ],
+          "shapeRotation": [
+            0.0052880351431667805,
+            0.10874512791633606,
+            0.0656701996922493,
+            0.9918840527534485
+          ],
+          "renderModel": "render/pinky_proximal_abd_cover_render.glb",
+          "renderModelTranslation": [
+            -0.035830505192279816,
+            0.0015683419769629836,
+            -0.09910434484481812
+          ],
+          "renderModelRotation": [
+            0.0052880351431667805,
+            0.10874512791633606,
+            0.0656701996922493,
+            0.9918840527534485
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 50000,
+              "poissonRatio": 0.45
+            },
+            "density": 1040
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_42_pinky_proximal_abd"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "thumb_middle_pad",
+        "nestedSoftActor": {
+          "name": "thumb_middle_pad",
+          "shape": "collision/thumb_middle_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.060666218400001526,
+            -0.016977008432149887,
+            -0.06190472096204758
+          ],
+          "shapeRotation": [
+            0.228621244430542,
+            -0.3728802502155304,
+            -0.5101271271705627,
+            0.7405829429626465
+          ],
+          "renderModel": "render/thumb_middle_cover_render.glb",
+          "renderModelTranslation": [
+            0.060666218400001526,
+            -0.016977008432149887,
+            -0.06190472096204758
+          ],
+          "renderModelRotation": [
+            0.228621244430542,
+            -0.3728802502155304,
+            -0.5101271271705627,
+            0.7405829429626465
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 75000,
+              "poissonRatio": 0.45
+            },
+            "density": 1070
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_04_thumb_middle"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "index_finger_middle_pad",
+        "nestedSoftActor": {
+          "name": "index_finger_middle_pad",
+          "shape": "collision/index_finger_middle_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.03698309510946274,
+            0.005568069405853748,
+            -0.1489596962928772
+          ],
+          "shapeRotation": [
+            0.01717509888112545,
+            -0.08551214635372162,
+            -0.04842143505811691,
+            0.9950116276741028
+          ],
+          "renderModel": "render/index_finger_middle_cover_render.glb",
+          "renderModelTranslation": [
+            0.03698309510946274,
+            0.005568069405853748,
+            -0.1489596962928772
+          ],
+          "renderModelRotation": [
+            0.01717509888112545,
+            -0.08551214635372162,
+            -0.04842143505811691,
+            0.9950116276741028
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 75000,
+              "poissonRatio": 0.45
+            },
+            "density": 1070
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_13_index_finger_middle"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "middle_finger_middle_pad",
+        "nestedSoftActor": {
+          "name": "middle_finger_middle_pad",
+          "shape": "collision/index_finger_middle_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            0.007459600921720266,
+            0.010968433693051338,
+            -0.1543627232313156
+          ],
+          "shapeRotation": [
+            0.016947066411376,
+            -0.010688728652894497,
+            0.0005388336139731109,
+            0.9997991323471069
+          ],
+          "renderModel": "render/index_finger_middle_cover_render.glb",
+          "renderModelTranslation": [
+            0.007459600921720266,
+            0.010968433693051338,
+            -0.1543627232313156
+          ],
+          "renderModelRotation": [
+            0.016947066411376,
+            -0.010688728652894497,
+            0.0005388336139731109,
+            0.9997991323471069
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 75000,
+              "poissonRatio": 0.45
+            },
+            "density": 1070
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_23_middle_finger_middle"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "ring_finger_middle_pad",
+        "nestedSoftActor": {
+          "name": "ring_finger_middle_pad",
+          "shape": "collision/index_finger_middle_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            -0.0204115342348814,
+            0.006853777449578047,
+            -0.14627191424369812
+          ],
+          "shapeRotation": [
+            0.005341264419257641,
+            0.054824087768793106,
+            0.03356849029660225,
+            0.9979173541069031
+          ],
+          "renderModel": "render/index_finger_middle_cover_render.glb",
+          "renderModelTranslation": [
+            -0.0204115342348814,
+            0.006853777449578047,
+            -0.14627191424369812
+          ],
+          "renderModelRotation": [
+            0.005341264419257641,
+            0.054824087768793106,
+            0.03356849029660225,
+            0.9979173541069031
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 75000,
+              "poissonRatio": 0.45
+            },
+            "density": 1070
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_33_ring_finger_middle"
+        }
+      }
+    },
+    {
+      "AttachNestedSoftActor": {
+        "enabled": true,
+        "name": "pinky_middle_pad",
+        "nestedSoftActor": {
+          "name": "pinky_middle_pad",
+          "shape": "collision/pinky_middle_soft_collision.mochi.h5",
+          "shapeTranslation": [
+            -0.0431022047996521,
+            0.001440917607396841,
+            -0.13190779089927673
+          ],
+          "shapeRotation": [
+            0.0052880351431667805,
+            0.10874512791633606,
+            0.0656701996922493,
+            0.9918840527534485
+          ],
+          "renderModel": "render/pinky_middle_cover_render.glb",
+          "renderModelTranslation": [
+            -0.0431022047996521,
+            0.001440917607396841,
+            -0.13190779089927673
+          ],
+          "renderModelRotation": [
+            0.0052880351431667805,
+            0.10874512791633606,
+            0.0656701996922493,
+            0.9918840527534485
+          ],
+          "hasGravity": false,
+          "inertiaMode": "Unposed",
+          "material": {
+            "neoHookean": {
+              "youngsModulus": 75000,
+              "poissonRatio": 0.45
+            },
+            "density": 1070
+          },
+          "contact": {
+            "coulombFrictionCoefficient": 1,
+            "penaltySmoothingHalfDistance": 0.0005,
+            "penaltyThresholdDefault": 0.0002
+          },
+          "link": "link_43_pinky_middle"
+        }
+      }
+    }
+  ],
+  "contactOverrides": [
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "adductor_pollicis_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_03_thumb_proximal_abd",
+      "linkB": "thenar_thumb_palm_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_04_thumb_middle",
+      "linkB": "thenar_thumb_palm_pad"
+    },
+    {
+      "enable": false,
+      "linkA": "link_07_thumb_tip_sensor_frame",
+      "linkB": "thumb_middle_pad"
+    }
+  ]
+}

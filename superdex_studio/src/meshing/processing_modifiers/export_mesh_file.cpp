@@ -29,6 +29,7 @@
 #include <mochi_core/geometry/mesh_data.h>
 #include <mochi_core/utils/dynamic_string.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_renderer/utils.h> // MeshSection
 
 #include <array>
 #include <memory>
@@ -40,14 +41,18 @@ namespace superdex::studio {
 
 namespace {
 
-// Reflected props: the output path and the base (RGB) material color written into a GLB.
+// Reflected props: the output path and the material written into a GLB.
 struct ExportMeshFileProps {
   mochi::DynamicString path;
   mochi::Real3 color = {0.5f, 0.5f, 0.5f};
+  float metallic = mochi_renderer::MeshSection{}.metallic;
+  float roughness = mochi_renderer::MeshSection{}.roughness;
 
   MOCHI_STRUCT_BEGIN(superdex::studio::ExportMeshFileProps)
   MOCHI_FIELD(path)
   MOCHI_FIELD(color)
+  MOCHI_FIELD(metallic)
+  MOCHI_FIELD(roughness)
   MOCHI_STRUCT_END()
 };
 
@@ -187,6 +192,8 @@ class MeshFileExportMethod : public ReflectedMethod<ExportMeshFileProps> {
     tooltip(
         "Base color written into the exported mesh's PBR material (the glTF baseColorFactor). Only "
         "GLB stores materials; OBJ export ignores this.");
+    ImGui::SliderFloat("Metallic", &_props.metallic, 0.0f, 1.0f);
+    ImGui::SliderFloat("Roughness", &_props.roughness, 0.0f, 1.0f);
   }
 
   mochi::MeshData Run(
@@ -220,7 +227,7 @@ class MeshFileExportMethod : public ReflectedMethod<ExportMeshFileProps> {
     if (processing::EndsWithNoCase(path, ".obj")) {
       processing::WriteObjFile(path, input, error); // OBJ stores no material; color is not applied
     } else {
-      processing::WriteGlbFile(path, input, baseColor, error);
+      processing::WriteGlbFile(path, input, baseColor, _props.metallic, _props.roughness, error);
     }
   }
 

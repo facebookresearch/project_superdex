@@ -1,0 +1,174 @@
+{
+  "modifiers": [
+    {
+      "modifier": "Source from Parts",
+      "method": "Parts",
+      "properties": {
+        "parts": [
+          {
+            "shape": "Mesh",
+            "path": "../collision/palm_index_cover_collision.mochi.h5"
+          },
+          {
+            "shape": "Mesh",
+            "path": "../collision/index_palm_cover_collision.mochi.h5",
+            "rotation": [
+              -0.017176,
+              -0.085512,
+              0.048413,
+              0.995012
+            ],
+            "translation": [
+              0.024918,
+              -0.003026,
+              -0.069205
+            ]
+          }
+        ]
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Merge",
+      "method": "Union",
+      "properties": {},
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Wrap Mesh",
+      "method": "Alpha Wrap",
+      "properties": {
+        "relativeAlpha": 1.0,
+        "relativeOffset": 0.0,
+        "edgeSize": 0.001,
+        "relativeToMeshSize": false
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Remesh",
+      "method": "Incremental Isotropic Remesh",
+      "properties": {
+        "edgeSize": 0.001,
+        "relativeToMeshSize": false,
+        "detectFeatures": true,
+        "sharpFeatureAngle": 60.0,
+        "smoothingIterations": 3,
+        "relaxationStepsPerIteration": 3
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mesh File",
+      "method": "Mesh File",
+      "properties": {
+        "path": "../render/index_palm_soft_render.glb",
+        "color": [
+          0.005605391621829108,
+          0.006048833020386069,
+          0.006048833020386069
+        ],
+        "metallic": 0.0,
+        "roughness": 0.95
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Source from Parts",
+      "method": "Parts",
+      "properties": {
+        "parts": [
+          {
+            "shape": "Mesh",
+            "path": "../collision/palm_index_cover_collision.mochi.h5"
+          },
+          {
+            "shape": "Mesh",
+            "path": "../collision/index_palm_cover_collision.mochi.h5",
+            "rotation": [
+              -0.017176,
+              -0.085512,
+              0.048413,
+              0.995012
+            ],
+            "translation": [
+              0.024918,
+              -0.003026,
+              -0.069205
+            ]
+          }
+        ]
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Merge",
+      "method": "Union",
+      "properties": {},
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Refine Mesh",
+      "method": "Make Manifold",
+      "properties": {
+        "thenMakeWatertight": true
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Remesh",
+      "method": "Incremental Isotropic Remesh",
+      "properties": {
+        "edgeSize": 0.006,
+        "relativeToMeshSize": false,
+        "detectFeatures": true,
+        "sharpFeatureAngle": 60.0,
+        "smoothingIterations": 3,
+        "relaxationStepsPerIteration": 3
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Tetrahedralize",
+      "method": "Constrained Delaunay",
+      "properties": {
+        "edgeSize": 0.006,
+        "relativeToMeshSize": false,
+        "iterations": 10,
+        "strict": false
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Embed Visual Mesh",
+      "method": "Upstream Surface",
+      "properties": {
+        "referenceIndex": 3
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mochi Model",
+      "method": "SDF",
+      "properties": {
+        "bakeSdf": false,
+        "exportPath": "../collision/index_palm_soft_collision.mochi.h5"
+      },
+      "collapsed": true,
+      "enabled": true
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

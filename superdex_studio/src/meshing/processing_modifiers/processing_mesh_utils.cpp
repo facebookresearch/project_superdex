@@ -489,9 +489,13 @@ void WriteGlbFile(
     std::string const& path,
     mochi::MeshData const& mesh,
     std::array<float, 4> const& baseColor,
+    float metallic,
+    float roughness,
     mochi::Error& error) {
   MeshSection section = SectionFromMeshData(mesh);
   section.baseColor = baseColor;
+  section.metallic = metallic;
+  section.roughness = roughness;
   std::vector<MeshSection> const sections{std::move(section)};
   if (!mochi_renderer::WriteGlbToFile(path.c_str(), sections)) {
     MOCHI_ERROR_SET(error, "Failed to write the GLB file.");
