@@ -8,7 +8,7 @@ sidebar_label: Evaluating a Policy
 `superdex_eval` scores a trained policy on a task. It takes the `.superdex_policy` file the trainer
 writes next to each checkpoint, and it is built with CMake (see [Getting Started](./getting_started.md#4-build-the-evaluation-tool)).
 The commands on these pages call it `superdex_eval`: run it from its build path,
-`build/superdex_lab/runtime/superdex_eval`, or add `build/superdex_lab/runtime` to your `PATH`.
+`build/bin/superdex_eval`, or add `build/bin` to your `PATH`.
 
 ## Scoring a Policy
 
