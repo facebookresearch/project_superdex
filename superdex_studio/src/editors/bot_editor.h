@@ -337,6 +337,9 @@ class BotEditor : public AssetEditor {
   BotControl _botControl;
   // bot contact window data
   BotContactEstimator _contactEstimator;
+  // Each nested soft actor's default contact with each link (see
+  // ComputeNestedSoftActorContactDefaults)
+  std::optional<mochi::DynamicArray<mochi::DynamicArray<bool>>> _softContactDefaults;
   // batch rename dialog state
   BatchRenameState _batchRename;
   // export skeletal GLB dialog state

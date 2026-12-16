@@ -16,6 +16,8 @@
 
 #include "editors/bot_editor_contact.h"
 
+#include "ui/imgui_widgets.h"
+
 #include <superdex_robotics/utils/bot_utils.h>
 
 #include <mochi_core/utils/defer.h>
@@ -26,12 +28,10 @@
 
 namespace superdex::studio {
 
-BotContactFilterBuilder::BotContactFilterBuilder(superdex::robotics::BotPrefab& prefab)
-    : BotContactFilterBuilder(prefab, prefab.contactOverrides) {}
-
 BotContactFilterBuilder::BotContactFilterBuilder(
     superdex::robotics::BotPrefab& prefab,
-    mochi::DynamicArray<superdex::robotics::BotContactOverride>& overrides)
+    mochi::DynamicArray<superdex::robotics::BotContactOverride>& overrides,
+    mochi::Span<mochi::DynamicArray<bool> const> softDefaults)
     : numLinks(mochi::isize(prefab.links)),
       implicitDisabledMask(numLinks * numLinks, false),
       _prefab(prefab),
@@ -48,11 +48,29 @@ BotContactFilterBuilder::BotContactFilterBuilder(
   for (auto const& link : prefab.links) {
     linkNames.push_back(link.name);
   }
-  skinNoContactMask.resize(numLinks, false);
-  for (int const link :
-       superdex::robotics::ComputeSkinBoneLinkIndices(prefab, mochi::MakeConstSpan(linkNames))) {
-    if (link != superdex::robotics::kIndexNone) {
-      skinNoContactMask[link] = true;
+  if (prefab.skin.has_value()) {
+    std::string_view const name = superdex::robotics::GetBotSkinName(prefab);
+    Party& skin = parties.push_back();
+    skin.name = mochi::DynamicString(name.data(), name.size());
+    skin.label = ImGui::IconLabel(ImGui::HierarchyIcon::Skin, name).c_str();
+    skin.defaultEnabled.resize(numLinks, true);
+    for (int const link :
+         superdex::robotics::ComputeSkinBoneLinkIndices(prefab, mochi::MakeConstSpan(linkNames))) {
+      if (link != superdex::robotics::kIndexNone) {
+        skin.defaultEnabled[link] = false;
+      }
+    }
+  }
+  bool const softDefaultsKnown =
+      mochi::isize(softDefaults) == mochi::isize(prefab.nestedSoftActors) &&
+      std::ranges::all_of(
+          softDefaults, [&](auto const& row) { return mochi::isize(row) == numLinks; });
+  for (int k = 0; k < mochi::isize(prefab.nestedSoftActors); ++k) {
+    Party& soft = parties.push_back();
+    soft.name = prefab.nestedSoftActors[k].name;
+    soft.label = ImGui::IconLabel(ImGui::HierarchyIcon::Soft, soft.name.c_str()).c_str();
+    if (softDefaultsKnown) {
+      soft.defaultEnabled = softDefaults[k];
     }
   }
 }
@@ -111,16 +129,16 @@ void BotContactFilterBuilder::SetFilter(int linkA, int linkB, bool enable) {
 
 void BotContactFilterBuilder::SetAll(bool enable) {
   auto& filters = _overrides;
-  // SetAll governs link<->link pairs only; preserve any skin<->link overrides.
-  std::string_view const skinName = SkinName();
+  // SetAll governs link<->link pairs only; preserve any party<->link overrides.
+  auto const isParty = [&](mochi::DynamicString const& name) {
+    return std::ranges::any_of(parties, [&](Party const& p) { return p.name == name; });
+  };
   filters.erase(
       std::remove_if(
           filters.begin(),
           filters.end(),
           [&](superdex::robotics::BotContactOverride const& f) {
-            bool const isSkin = !skinName.empty() &&
-                (std::string_view(f.linkA) == skinName || std::string_view(f.linkB) == skinName);
-            return !isSkin;
+            return !isParty(f.linkA) && !isParty(f.linkB);
           }),
       filters.end());
   for (int a = 0; a < numLinks; ++a) {
@@ -136,48 +154,37 @@ void BotContactFilterBuilder::SetAll(bool enable) {
   }
 }
 
-bool BotContactFilterBuilder::HasSkin() const {
-  return _prefab.skin.has_value();
-}
-
-std::string_view BotContactFilterBuilder::SkinName() const {
-  return superdex::robotics::GetBotSkinName(_prefab);
-}
-
-bool BotContactFilterBuilder::SkinDefaultEnabled(int link) const {
-  return !skinNoContactMask[link];
-}
-
-int BotContactFilterBuilder::FindSkinFilterIndex(int link) const {
-  std::string_view const skinName = SkinName();
-  if (skinName.empty()) {
-    return -1;
-  }
+int BotContactFilterBuilder::FindPartyFilterIndex(int party, int link) const {
+  std::string_view const pn(parties[party].name);
   std::string_view const ln(_prefab.links[link].name);
   auto const& filters = _overrides;
   for (int i = 0; i < mochi::isize(filters); ++i) {
     std::string_view const fa(filters[i].linkA);
     std::string_view const fb(filters[i].linkB);
-    if ((fa == skinName && fb == ln) || (fa == ln && fb == skinName)) {
+    if ((fa == pn && fb == ln) || (fa == ln && fb == pn)) {
       return i;
     }
   }
   return -1;
 }
 
-bool BotContactFilterBuilder::HasSkinOverride(int link) const {
-  return FindSkinFilterIndex(link) != -1;
+bool BotContactFilterBuilder::HasPartyOverride(int party, int link) const {
+  return FindPartyFilterIndex(party, link) != -1;
 }
 
-bool BotContactFilterBuilder::IsSkinEnabled(int link) const {
-  int const idx = FindSkinFilterIndex(link);
-  return idx != -1 ? _overrides[idx].enable : SkinDefaultEnabled(link);
+bool BotContactFilterBuilder::IsPartyEnabled(int party, int link) const {
+  int const idx = FindPartyFilterIndex(party, link);
+  auto const& defaults = parties[party].defaultEnabled;
+  return idx != -1 ? _overrides[idx].enable : defaults.empty() || defaults[link];
 }
 
-void BotContactFilterBuilder::SetSkinFilter(int link, bool enable) {
+void BotContactFilterBuilder::SetPartyFilter(int party, int link, bool enable) {
+  if (parties[party].defaultEnabled.empty()) {
+    return;
+  }
   auto& filters = _overrides;
-  int const idx = FindSkinFilterIndex(link);
-  if (enable == SkinDefaultEnabled(link)) {
+  int const idx = FindPartyFilterIndex(party, link);
+  if (enable == parties[party].defaultEnabled[link]) {
     // Matches the default: drop any redundant override.
     if (idx != -1) {
       filters.erase(filters.begin() + idx);
@@ -188,12 +195,42 @@ void BotContactFilterBuilder::SetSkinFilter(int link, bool enable) {
     filters[idx].enable = enable;
     return;
   }
-  std::string_view const skinName = SkinName();
-  superdex::robotics::BotContactOverride nf;
-  nf.linkA = mochi::DynamicString(skinName.data(), skinName.size());
-  nf.linkB = _prefab.links[link].name;
-  nf.enable = enable;
-  filters.push_back(std::move(nf));
+  filters.push_back({parties[party].name, _prefab.links[link].name, enable});
+}
+
+mochi::DynamicArray<mochi::DynamicArray<bool>> ComputeNestedSoftActorContactDefaults(
+    superdex::robotics::BotPrefab const& prefab,
+    mochi::Context* context,
+    superdex::robotics::IBotLoader const& loader,
+    mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  if (prefab.nestedSoftActors.empty()) {
+    return {};
+  }
+  superdex::robotics::BotPrefab scratch = prefab;
+  scratch.contactOverrides.clear();
+  mochi::Scene* const scene = context->CreateScene("NestedSoftActorContactDefaults");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  mochi::Actor* const actor = superdex::robotics::AddToScene(scratch, scene, loader, error);
+  MOCHI_ERROR_RETURN(error, {});
+  // In the order of the bot's links and nested soft actors
+  auto const links = actor->GetNestedLinkActors(error);
+  auto const softs = actor->GetNestedSoftActors(error);
+  MOCHI_ERROR_IF(
+      error.IsOK() &&
+          (links.size() != prefab.links.size() || softs.size() != prefab.nestedSoftActors.size()),
+      error,
+      "The bot's nested actors do not match its links and nested soft actors.");
+  MOCHI_ERROR_RETURN(error, {});
+  mochi::DynamicArray<mochi::DynamicArray<bool>> defaults(
+      softs.size(), mochi::DynamicArray<bool>(links.size(), true));
+  for (int s = 0; s < mochi::isize(softs); ++s) {
+    for (int l = 0; l < mochi::isize(links); ++l) {
+      defaults[s][l] = scene->IsContactEnabled(softs[s], links[l], error);
+    }
+  }
+  MOCHI_ERROR_RETURN(error, {});
+  return defaults;
 }
 
 BotContactProbe::BotContactProbe(

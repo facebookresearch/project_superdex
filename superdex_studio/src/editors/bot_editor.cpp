@@ -1176,6 +1176,7 @@ int BotEditor::GetUndoSelectionIndex() const {
 //--------------------------------------------------------------------------------------------------
 
 void BotEditor::RestageBot() {
+  _softContactDefaults.reset();
   int const selected = _selectedBotLinkIndex;
   bool const hadSelection = _viewport->HasSelection();
   bool const rebuilt =
@@ -2990,8 +2991,14 @@ void BotEditor::ShowBotContactWindow(bool* open) {
     return;
   }
 
-  // Encapsulates the implicit-disable mask and the override-editing rules.
-  BotContactFilterBuilder builder(prefab, filters);
+  // Encapsulates the implicit-disable mask and the override-editing rules. Nested soft actors'
+  // defaults come from a scratch bot, rebuilt when the bot is restaged.
+  if (!_softContactDefaults) {
+    mochi::ErrorLog error;
+    _softContactDefaults = ComputeNestedSoftActorContactDefaults(
+        prefab, _studio->GetMochiContext(), _studio->GetBotLoader(), error);
+  }
+  BotContactFilterBuilder builder(prefab, filters, mochi::MakeConstSpan(*_softContactDefaults));
   bool modified = false;
 
   float const avail = ImGui::GetContentRegionAvail().x;
@@ -3079,7 +3086,10 @@ void BotEditor::ShowBotContactWindow(bool* open) {
         prefab.defaultPose = std::move(poseCopy);
         _botAsset->Rebuild(_studio->GetBotLoader());
         _botAsset->SetDirty(true);
+        // A pose does not change the contact defaults
+        auto softContactDefaults = std::move(_softContactDefaults);
         RestageBot();
+        _softContactDefaults = std::move(softContactDefaults);
       }
     }
     // Worker thread finished? Take the result (joins the worker) and apply it.
@@ -3117,19 +3127,9 @@ void BotEditor::ShowBotContactWindow(bool* open) {
   float const fontSize = ImGui::GetFontSize();
   float const spacing = ImGui::GetStyle().ItemSpacing.x;
 
-  // The optional skin is rendered as an extra rightmost column: a pseudo-link at index numLinks.
-  // Because the triangle pairs (i, j) for i < j, that column gets a cell against every real link,
-  // including the root. skinLabel holds a null-terminated copy for the header/tooltip.
-  bool const hasSkin = builder.HasSkin();
-  // The skin shares the bot's top-level actor, so it is labeled with that actor's (bot) name plus a
-  // " (Skin)" suffix for clarity. This is display-only; the stored override party is
-  // builder.SkinName().
-  std::string_view const skinNameView = hasSkin ? builder.SkinName() : std::string_view{};
-  mochi::DynamicString skinLabel(skinNameView.data(), skinNameView.size());
-  if (hasSkin) {
-    skinLabel += " (Skin)";
-  }
-  char const* const skinLabelC = skinLabel.c_str();
+  // The skin and nested soft actors (parties, see BotContactFilterBuilder::Party) are rendered as
+  // extra rightmost columns, each with a cell against every real link, including the root.
+  int const numParties = mochi::isize(builder.parties);
 
   float maxLabelW = 0.0f;
   for (auto const& link : prefab.links) {
@@ -3138,11 +3138,8 @@ void BotEditor::ShowBotContactWindow(bool* open) {
       maxLabelW = w;
     }
   }
-  if (hasSkin) {
-    float const w = ImGui::CalcTextSize(skinLabelC).x;
-    if (w > maxLabelW) {
-      maxLabelW = w;
-    }
+  for (auto const& party : builder.parties) {
+    maxLabelW = std::max(maxLabelW, ImGui::CalcTextSize(party.label.c_str()).x);
   }
   // Rotated text: its on-screen height equals the (horizontal) text width.
   float const colHeaderH = maxLabelW + spacing;
@@ -3151,11 +3148,10 @@ void BotEditor::ShowBotContactWindow(bool* open) {
   ImDrawList* drawList = ImGui::GetWindowDrawList();
   ImU32 const textColor = ImGui::GetColorU32(ImGuiCol_Text);
 
-  // Strict upper triangle (i < j): skip j=0 (no cells) and the last row (no cells). When a skin is
-  // present it adds one rightmost column (and gives the last link a row) as a pseudo-link at index
-  // numLinks, which the triangle pairs with every real link.
-  int const numCols = hasSkin ? numLinks : numLinks - 1;
-  int const numRows = hasSkin ? numLinks : numLinks - 1;
+  // Strict upper triangle (i < j): skip j=0 (no cells) and the last row (no cells). Parties add
+  // rightmost columns (and give the last link a row).
+  int const numCols = numLinks - 1 + numParties;
+  int const numRows = numParties > 0 ? numLinks : numLinks - 1;
 
   // Reserve top header area; column labels are drawn after cells so that
   // hover state is known (deferred draw).
@@ -3165,7 +3161,7 @@ void BotEditor::ShowBotContactWindow(bool* open) {
   // Render cells; track which row/col is hovered.
   int hoveredI = -1;
   int hoveredJ = -1;
-  bool hoveredSkinCol = false;
+  int hoveredParty = -1;
   ImGui::BeginDisabled(isReadOnly || _contactEstimator.IsRunning());
   for (int i = 0; i < numRows; ++i) {
     for (int j = i + 1; j < numLinks; ++j) {
@@ -3197,33 +3193,38 @@ void BotEditor::ShowBotContactWindow(bool* open) {
       }
       ImGui::PopID();
     }
-    if (hasSkin) {
-      // Skin pseudo-column (rightmost): pairs with every link row, including the root. A cell that
-      // differs from its default (see BotContactFilterBuilder::SkinDefaultEnabled) stores an
-      // override.
+    // Party columns pair with every link row, including the root. A cell that differs from its
+    // default stores an override; a cell with an unknown default (the bot fails to build) is not
+    // editable.
+    for (int party = 0; party < numParties; ++party) {
+      auto const& defaults = builder.parties[party].defaultEnabled;
       ImGui::SetCursorScreenPos(
-          ImVec2(cellsOrigin.x + (numLinks - 1) * cellSize, cellsOrigin.y + i * cellSize));
-      bool const hasFilter = builder.HasSkinOverride(i);
-      bool checked = builder.IsSkinEnabled(i);
-      ImGui::PushID(numLinks * numLinks + i);
+          ImVec2(cellsOrigin.x + (numLinks - 1 + party) * cellSize, cellsOrigin.y + i * cellSize));
+      bool const hasFilter = builder.HasPartyOverride(party, i);
+      bool checked = builder.IsPartyEnabled(party, i);
+      ImGui::PushID(numLinks * (numLinks + party) + i);
       if (!hasFilter) {
         ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
       }
+      ImGui::BeginDisabled(defaults.empty());
       if (ImGui::Checkbox("##s", &checked)) {
-        builder.SetSkinFilter(i, checked);
+        builder.SetPartyFilter(party, i, checked);
         modified = true;
       }
+      ImGui::EndDisabled();
       if (!hasFilter) {
         ImGui::PopStyleVar();
       }
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         hoveredI = i;
-        hoveredSkinCol = true;
+        hoveredParty = party;
         ImGui::SetTooltip(
             "%s " ICON_FA_ARROWS_ALT_H " %s%s",
             prefab.links[i].name.c_str(),
-            skinLabelC,
-            builder.SkinDefaultEnabled(i) ? "" : "  (implicitly disabled)");
+            builder.parties[party].label.c_str(),
+            defaults.empty()  ? "  (default unknown: the bot fails to build)"
+                : defaults[i] ? ""
+                              : "  (implicitly disabled)");
       }
       ImGui::PopID();
     }
@@ -3250,7 +3251,10 @@ void BotEditor::ShowBotContactWindow(bool* open) {
   if (hoveredJ >= 0) {
     colHot[hoveredJ] = true;
   }
-  bool skinColHot = hoveredSkinCol;
+  mochi::DynamicArray<bool> partyHot(numParties, false);
+  if (hoveredParty >= 0) {
+    partyHot[hoveredParty] = true;
+  }
 
   // Hovering a row/column label highlights that link plus every link it can still
   // collide with (enabled pair) in the opposite color: a hovered row highlights the
@@ -3269,16 +3273,14 @@ void BotEditor::ShowBotContactWindow(bool* open) {
         }
       }
     }
-    // Skin column label (rightmost): highlight the links it can still contact (enabled pairs).
-    if (hasSkin) {
-      float const cellLeft = cellsOrigin.x + (numLinks - 1) * cellSize;
+    // Party column labels (rightmost): highlight the links each can still contact.
+    for (int party = 0; party < numParties; ++party) {
+      float const cellLeft = cellsOrigin.x + (numLinks - 1 + party) * cellSize;
       if (ImGui::IsMouseHoveringRect(
               ImVec2(cellLeft, origin.y), ImVec2(cellLeft + cellSize, origin.y + colHeaderH))) {
-        skinColHot = true;
+        partyHot[party] = true;
         for (int k = 0; k < numLinks; ++k) {
-          if (builder.IsSkinEnabled(k)) {
-            rowHot[k] = true;
-          }
+          rowHot[k] = rowHot[k] || builder.IsPartyEnabled(party, k);
         }
       }
     }
@@ -3294,8 +3296,8 @@ void BotEditor::ShowBotContactWindow(bool* open) {
             colHot[k] = true;
           }
         }
-        if (hasSkin && builder.IsSkinEnabled(i)) {
-          skinColHot = true;
+        for (int party = 0; party < numParties; ++party) {
+          partyHot[party] = partyHot[party] || builder.IsPartyEnabled(party, i);
         }
       }
     }
@@ -3317,14 +3319,16 @@ void BotEditor::ShowBotContactWindow(bool* open) {
     ImPlot::AddTextVertical(
         drawList, ImVec2(textX, textY), labelColor(j, colHot[j], kColHoverColor), name);
   }
-  // Skin column label (rightmost, hover-aware). The skin is not a link, so it has no render-model
-  // dimming; draw it in the normal text color unless hovered.
-  if (hasSkin) {
-    float const cellLeft = cellsOrigin.x + (numLinks - 1) * cellSize;
+  // Party column labels (rightmost, hover-aware), in the normal text color unless hovered.
+  for (int party = 0; party < numParties; ++party) {
+    float const cellLeft = cellsOrigin.x + (numLinks - 1 + party) * cellSize;
     float const textX = cellLeft + (cellSize - fontSize) * 0.5f;
     float const textY = origin.y + colHeaderH;
     ImPlot::AddTextVertical(
-        drawList, ImVec2(textX, textY), skinColHot ? kColHoverColor : textColor, skinLabelC);
+        drawList,
+        ImVec2(textX, textY),
+        partyHot[party] ? kColHoverColor : textColor,
+        builder.parties[party].label.c_str());
   }
   // Deferred draw of row labels (hover-aware).
   for (int i = 0; i < numRows; ++i) {

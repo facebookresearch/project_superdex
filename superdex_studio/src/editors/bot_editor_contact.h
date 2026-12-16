@@ -43,13 +43,15 @@ struct BotContactFilterBuilder {
   // The builder binds to `prefab` for its lifetime; all queries and edits operate
   // on it and assume its topology (link count and order) does not change. Do not
   // outlive the referenced prefab.
-  explicit BotContactFilterBuilder(superdex::robotics::BotPrefab& prefab);
-  // Same, but reads+writes overrides in a separate list `overrides` (topology, defaults, and names
-  // still come from `prefab`). Used for a mod bot: the matrix reads the built/composed bot but
-  // writes into the recipe's ModBotPrefab::contactOverrides, which persists across rebuilds.
+  // Reads+writes overrides in `overrides` (topology, defaults, and names come from `prefab`): the
+  // prefab's own, or for a mod bot the recipe's ModBotPrefab::contactOverrides, which persists
+  // across rebuilds. `softDefaults` holds each nested soft actor's default per link (see
+  // ComputeNestedSoftActorContactDefaults); unless it has one row of `numLinks` per nested soft
+  // actor, their defaults are unknown.
   BotContactFilterBuilder(
       superdex::robotics::BotPrefab& prefab,
-      mochi::DynamicArray<superdex::robotics::BotContactOverride>& overrides);
+      mochi::DynamicArray<superdex::robotics::BotContactOverride>& overrides,
+      mochi::Span<mochi::DynamicArray<bool> const> softDefaults);
 
   // True if Mochi implicitly disables contact between the two links.
   [[nodiscard]] bool IsImplicitlyDisabled(int linkA, int linkB) const;
@@ -64,41 +66,41 @@ struct BotContactFilterBuilder {
   // differs from the default; otherwise removes any redundant existing override.
   void SetFilter(int linkA, int linkB, bool enable);
   // Clear all link<->link overrides and write the minimal set so every pair is `enable`d.
-  // Skin<->link overrides are left intact (skin rows are governed by SetSkinFilter).
+  // Party<->link overrides are left intact (see SetPartyFilter).
   void SetAll(bool enable);
 
-  // --- Skin<->link contact API (skin is singular, so it is indexed by link column only). ---
-  // The skin<->link default is "disabled" for the links the bot had when its skin was added, and
-  // "enabled" for links attached later (see @ref superdex::robotics::AddToScene). Only pairs that
-  // differ from the default are stored as overrides.
-
-  // True if the bound prefab has a skin.
-  [[nodiscard]] bool HasSkin() const;
-  // The skin's effective reference name (@ref superdex::robotics::GetBotSkinName); empty if no
-  // skin.
-  [[nodiscard]] std::string_view SkinName() const;
-  // The default checkbox state for a skin<->link pair.
-  [[nodiscard]] bool SkinDefaultEnabled(int link) const;
-  // True if the bound prefab has an explicit override for the skin<->link pair.
-  [[nodiscard]] bool HasSkinOverride(int link) const;
-  // Effective enabled state for the skin<->link pair (override if present, else default).
-  [[nodiscard]] bool IsSkinEnabled(int link) const;
-  // Make skin<->link contact `enable`d. Stores an override only when it differs from the default,
-  // otherwise removes any redundant existing override.
-  void SetSkinFilter(int link, bool enable);
+  // --- Contact between a link and a party that is not one: the skin (first, if any), then each
+  // nested soft actor. A pair is stored as an override naming the party only when it differs from
+  // the party's default with that link. ---
+  struct Party {
+    mochi::DynamicString name; // as overrides name it
+    mochi::DynamicString label; // for the grid
+    mochi::DynamicArray<bool> defaultEnabled; // per link; empty if unknown, then not editable
+  };
+  [[nodiscard]] bool HasPartyOverride(int party, int link) const;
+  [[nodiscard]] bool IsPartyEnabled(int party, int link) const;
+  void SetPartyFilter(int party, int link, bool enable);
 
   int numLinks = 0;
   mochi::DynamicArray<bool> implicitDisabledMask; // row-major numLinks*numLinks
-  mochi::DynamicArray<bool> skinNoContactMask; // per link, true if skin contact is off by default
+  mochi::DynamicArray<Party> parties;
 
  private:
   [[nodiscard]] int FindFilterIndex(int linkA, int linkB) const;
-  [[nodiscard]] int FindSkinFilterIndex(int link) const;
+  [[nodiscard]] int FindPartyFilterIndex(int party, int link) const;
 
   superdex::robotics::BotPrefab& _prefab;
   // The override list read+written by all queries/edits (defaults to _prefab.contactOverrides).
   mochi::DynamicArray<superdex::robotics::BotContactOverride>& _overrides;
 };
+
+// Whether each nested soft actor of `prefab` contacts each link by default, before the overrides
+// that name nested soft actors: read from the bot built alone in a scratch scene.
+[[nodiscard]] mochi::DynamicArray<mochi::DynamicArray<bool>> ComputeNestedSoftActorContactDefaults(
+    superdex::robotics::BotPrefab const& prefab,
+    mochi::Context* context,
+    superdex::robotics::IBotLoader const& loader,
+    mochi::Error& error);
 
 // Reusable collision probe for a fixed bot. Building the scene, articulated actor,
 // and per-link contact queries is expensive and pose-independent, so the constructor

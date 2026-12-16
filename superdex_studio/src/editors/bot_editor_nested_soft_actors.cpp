@@ -303,7 +303,8 @@ void BotEditor::ShowBotNestedSoftActorsSection() {
   }
   ImGui::BeginDisabled(isReadOnly);
   // A mod bot's nested soft actor is the body of its mod, so its name is checked against the other
-  // nested soft actors of the built bot, and stays unique to keep finding its mod.
+  // nested soft actors of the built bot, and stays unique to keep finding its mod and the contact
+  // overrides naming it.
   ImGui::NestedSoftActorDetailsEdits const details = ImGui::NestedSoftActorDetails(
       *soft,
       RootFromLinkAtZeroPose(
