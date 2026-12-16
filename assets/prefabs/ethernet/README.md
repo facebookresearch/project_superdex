@@ -14,6 +14,7 @@ This folder contains a pair of male and female ethernet ports as SuperDex Prefab
 
 - The stiffness of the latch of the male connector was tuned from a real-world measurement that a force of approximately 3 Newtons is required to depress fully.
 - The contact parameters of male and female connectors was tuned from approximate measurements that a force of 7 Newtons is required to push in the connector fully and a retention force of 50 Newtons must be held.
+- Total mass of the prefabs are within 10% of the actual parts they were modeled from.
 
 ## License
 

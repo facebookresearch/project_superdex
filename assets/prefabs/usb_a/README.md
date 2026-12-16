@@ -13,6 +13,7 @@ This folder contains a pair of male and female USB-A connectors as SuperDex Pref
 ## Physics Tuning
 
 - The insertion force for was recorded using a force gauge to approximately 8 Newtons, which was the target for the Asset Tuner. The removal force was estimated to be 10 Newtons.
+- Total mass of the prefabs are within 10% of the actual parts they were modeled from.
 
 ## License
 

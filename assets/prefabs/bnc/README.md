@@ -14,6 +14,7 @@ This folder contains a pair of male and female BNC as SuperDex Prefabs and their
 
 - The insertion and removal forces and torques were approximated by measuring with a force/torque sensor during interaction with the connector.
 - The prefab has been tuned to require approximately 9 Newtons of force to engage, 79 mN-m of torque to lock, 107 mN-m to unlock and 7 N to pull out once unlocked. In the locked position, the connector holds at least 50 N of force pulling up.
+- Total mass of the prefabs are within 10% of the actual parts they were modeled from.
 
 ## License
 

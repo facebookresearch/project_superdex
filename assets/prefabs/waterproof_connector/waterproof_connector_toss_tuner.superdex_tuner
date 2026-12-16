@@ -1,5 +1,5 @@
 {
-  "comment": "Tosses the pair around with the receptacle free (its root joint overridden from Hard to Free). A compliant hand pushes the plug into the held receptacle, the receptacle is let go, and a stiff hand shakes the pair by the plug: 24 jerks of up to 2 cm and 70 degrees at 20 Hz, which take the receptacle to about 200 m/s^2. Then it throws the pair up with a spin and lets go; the pair lands on the ground about 0.5 m below. The latch holds throughout: the receptacle never moves more than about 0.5 mm from fully seated. The came_apart stop condition fires if it moves 5 mm (the latch lets go at about 9.6 mm).",
+  "comment": "Tosses the pair around with the receptacle free (its root joint overridden from Hard to Free). A compliant hand pushes the plug into the held receptacle, the receptacle is let go, and a stiff hand shakes the pair by the plug: 24 jerks of up to 2 cm and 70 degrees at 20 Hz, which take the receptacle to about 200 m/s^2. Then it throws the pair up with a spin and lets go; the pair lands on the ground about 0.5 m below. The latch holds throughout: the receptacle never moves more than about 0.7 mm from fully seated. The came_apart stop condition fires if it moves 5 mm (the latch lets go at about 9.6 mm).",
   "assetsRoot": "",
   "prefab": "./waterproof_connector.superdex_prefab",
   "prefabOverrides": [

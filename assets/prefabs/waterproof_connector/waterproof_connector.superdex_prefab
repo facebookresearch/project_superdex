@@ -6,8 +6,8 @@
         "mcon_e10_sp/mcon_e10_sp/tab_1"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.4,
-        "preslidingDisplacement": 5e-05
+        "coulombFrictionCoefficient": 0.40000000596046448,
+        "preslidingDisplacement": 4.9999998736893758e-05
       }
     },
     {
@@ -16,8 +16,8 @@
         "mcon_e10_sp/mcon_e10_sp/tab_2"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.4,
-        "preslidingDisplacement": 5e-05
+        "coulombFrictionCoefficient": 0.40000000596046448,
+        "preslidingDisplacement": 4.9999998736893758e-05
       }
     },
     {
@@ -26,8 +26,8 @@
         "mcon_e10_sp/mcon_e10_sp/tab_1"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.4,
-        "preslidingDisplacement": 5e-05
+        "coulombFrictionCoefficient": 0.40000000596046448,
+        "preslidingDisplacement": 4.9999998736893758e-05
       }
     },
     {
@@ -36,8 +36,8 @@
         "mcon_e10_sp/mcon_e10_sp/tab_2"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.4,
-        "preslidingDisplacement": 5e-05
+        "coulombFrictionCoefficient": 0.40000000596046448,
+        "preslidingDisplacement": 4.9999998736893758e-05
       }
     },
     {
@@ -46,7 +46,7 @@
         "mcon_e10_sp/mcon_e10_sp/housing"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.3
+        "coulombFrictionCoefficient": 0.30000001192092896
       }
     },
     {
@@ -55,7 +55,7 @@
         "mcon_e10_sp/mcon_e10_sp/housing"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.3
+        "coulombFrictionCoefficient": 0.30000001192092896
       }
     },
     {
@@ -64,7 +64,7 @@
         "mcon_e10_sp/mcon_e10_sp/housing"
       ],
       "paramsOverride": {
-        "coulombFrictionCoefficient": 0.3
+        "coulombFrictionCoefficient": 0.30000001192092896
       }
     }
   ],
@@ -82,7 +82,6 @@
         -0.00024333286273758858,
         4.2003904354714905e-08
       ],
-      "scale": 0.9998975396156311,
       "translation": [
         -3.0917619159298582e-11,
         1.6087103871242903e-11,

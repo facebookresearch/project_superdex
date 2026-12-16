@@ -15,6 +15,7 @@ This folder contains a pair of MCON-E10-SP and MCON-E10-SS connectors as SuperDe
 - The insertion and removal forces and torques were approximated by measuring with a force/torque sensor during interaction with the connector.
 - The prefab has been tuned to require approximately 22 Newtons of force to initially seat and approximately 6.5 N to unseat (about 5.5 N once it moves) for a static MCON-E10-SP connector and mobile MCON-E10-SS connector.
 - `waterproof_connector_toss_tuner.superdex_tuner` frees the MCON-E10-SP connector, then shakes the mated pair and throws it onto the ground. The pair stays connected.
+- Total mass of the prefabs are within 10% of the actual parts they were modeled from.
 
 ## License
 

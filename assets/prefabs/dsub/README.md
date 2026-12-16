@@ -13,6 +13,7 @@ This folder contains a pair of male and female DB25 connectors as SuperDex Prefa
 ## Physics Tuning
 
 - The insertion and removal forces were approximated by measuring with a force guage to 18 Newtons. The prefab has been tuned to reach a maximum of 18 Newtons of force during both insertion and removal from a static female port with default solver settings.
+- Total mass of the prefabs are within 10% of the actual parts they were modeled from.
 
 ## License
 

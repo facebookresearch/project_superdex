@@ -179,7 +179,7 @@
         "offset": 0,
         "phase": 0,
         "riseTime": 1,
-        "start": 3
+        "start": 2.8
       },
       "target": "male/ethernet_male_articulated_cable/latch",
       "type": "Force",
@@ -225,7 +225,7 @@
         "offset": 0,
         "phase": 0,
         "riseTime": 1,
-        "start": 3
+        "start": 2.8
       },
       "target": "male/ethernet_male_articulated_cable/end",
       "type": "Force",
