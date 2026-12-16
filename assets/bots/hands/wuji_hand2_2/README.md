@@ -19,8 +19,10 @@ One or more of the following modifications were made to adapt the original asset
 - `wuji_hand2_2_<side>.superdex_bot`: the hand without its cover pads. The OpenXR retargeting configs (`wuji_hand2_2_<side>_retarget_openxr.superdex_ik`) drive it.
 - `wuji_hand2_2_pads_<side>.superdex_bot`: the hand with its 21 rigid cover pads, attached by `AttachLink`, and their contact overrides.
 - `wuji_hand2_2_soft_pads_<side>.superdex_bot`: the hand with every cover pad soft, added by `AttachNestedSoftActor`. Each palm cover that overlaps a finger's or the thumb's cover is merged with it into one pad constrained to both links. A pad's constrained nodes are its model's constrained nodes, written by Studio's Rebuild Models; a pad constrained to two links also carries skinning weights from it, and is placed in the hand's root frame. Each pad is about 350 tets, with E tuned to match a finer mesh's compression: 50 kPa for the palm and proximal pads (Shore 00-10 and 00-20) and 75 kPa for the middle-phalanx pads (Shore 00-50). Every pad has unposed inertia and no gravity, which are cheaper, and the default stress mode: unposed on one link, posed on two.
+- `wuji_hand2_2_soft_glove_<side>.superdex_bot`: the hand with 10 soft pads under a glove of about 4k triangles (`collision/soft_glove_collision.mochi.h5`, remeshed from the 14k skin) that blends over them. Each pad is the glove's patch over it, thickened inward into the links that constrain it; the palm is one pad, on the wrist and the thumb's first two links. Each pad's constrained nodes are its model's constrained nodes, and a pad that several links constrain carries its skinning to them; `wuji_soft_glove` generates the pads and the glove. The pads have the soft pads' materials and energy settings. It runs about 0.7 times as fast as the soft pads, since each pad has 3 tets per glove triangle and layer, 3 layers deep: 8766 tets, 5490 of them in the palm.
+- `wuji_hand2_2_glove_pads_<side>.superdex_bot`: those pads without the glove, for inspection.
 
-`right/tuning/` holds grasp tuners for the right hand that compare the soft pads with the skin over rigid links (see its [README](./right/tuning/README.md)).
+`right/tuning/` holds grasp tuners for the right hand that compare the soft pads, the skin over rigid links and the glove (see its [README](./right/tuning/README.md)).
 
 ## Skinned Variants
 

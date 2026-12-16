@@ -23,6 +23,7 @@
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/utils/mochi_model_utils.h>
 #include <superdex_robotics/core/context.h>
+#include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
@@ -243,6 +244,23 @@ TEST_F(BotNestedSoftActorTest, AShapeSkinnedToLinksFollowsThemByName) {
   for (int k = 0; k < 3; ++k) {
     EXPECT_NEAR(expected[k], nodes[7 * 3 + k], 1e-3_r);
   }
+}
+
+// A bot with a skin blended over nested soft actors attached at an offset, as the arm and hand
+// combos are, bakes the skin and the pads along different float paths and still builds.
+TEST_F(BotNestedSoftActorTest, AttachesAGlovedHandAtAnOffset) {
+  BotPrefab arm = LoadBotPrefabFromFile(GetAssetPath("bots/arms/fr3/fr3.superdex_bot"), ExpectOK{});
+  AttachBot mod;
+  mod.path =
+      GetAssetPath("bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_glove_right.superdex_bot");
+  mod.parentLinkName = arm.links.back().name;
+  mod.joint.name = "mount";
+  mod.joint.type = ArticulatedJointType::Hard;
+  mod.joint.parentLinkFromJoint = TransformRT(
+      Normalize(Quaternion{0.5_r, 0.5_r, 0.5_r, 0.5_r}), Real3{0.007_r, 0.013_r, 0.13_r});
+  ApplyMod(arm, mod, FileBotLoader{}, /*validate=*/true, ExpectOK{});
+  RebuildBotData(arm, ExpectOK{});
+  EXPECT_NE(nullptr, CreateBot(_scene, arm, _botsCtx, ExpectOK{}));
 }
 
 TEST_F(BotNestedSoftActorTest, RejectsScaledBots) {

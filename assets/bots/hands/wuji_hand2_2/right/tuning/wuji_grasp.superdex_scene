@@ -26,6 +26,31 @@
       ]
     },
     {
+      "name": "glove",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_glove_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          -0.5,
+          -0.5,
+          -0.5,
+          0.5
+        ],
+        "translation": [
+          -0.095,
+          0.1,
+          0.085
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
       "name": "skinned",
       "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_skinned_rigid_tips_right.superdex_bot",
       "hasGravity": false,
@@ -76,6 +101,31 @@
       ]
     },
     {
+      "name": "glove_top",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_glove_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          -0.5000000059609636,
+          -0.5000000059609636,
+          0.5000000059609636,
+          0.4999999821171087
+        ],
+        "translation": [
+          -0.09,
+          0.015,
+          0.115
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
       "name": "skinned_top",
       "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_skinned_rigid_tips_right.superdex_bot",
       "hasGravity": false,
@@ -103,6 +153,31 @@
     {
       "name": "soft_up",
       "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_pads_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          0.0,
+          0.7071068,
+          0.7071068,
+          0.0
+        ],
+        "translation": [
+          0.001,
+          0.07,
+          0.097
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
+      "name": "glove_up",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_glove_right.superdex_bot",
       "hasGravity": false,
       "parentFromBot": {
         "rotation": [

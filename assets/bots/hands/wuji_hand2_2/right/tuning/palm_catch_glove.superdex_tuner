@@ -1,0 +1,153 @@
+{
+  "comment": "Drop the 30 mm sphere 30 cm onto the middle of the open palm, between the thenar and hypothenar pads. With the glove over soft pads.",
+  "scene": "./wuji_grasp.superdex_scene",
+  "bots": [
+    "glove_up"
+  ],
+  "task": "./palm_catch.superdex_task",
+  "loads": [
+    {
+      "name": "wrist",
+      "type": "PosePath",
+      "target": "wuji_hand2_2_soft_glove_right/link_00_mount",
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.0,
+            0.07,
+            0.1
+          ],
+          "rotation": [
+            0.0,
+            2.2214415,
+            2.2214415
+          ],
+          "interpolation": "Step"
+        },
+        {
+          "time": 2.0,
+          "position": [
+            0.0,
+            0.07,
+            0.1
+          ],
+          "rotation": [
+            0.0,
+            2.2214415,
+            2.2214415
+          ],
+          "interpolation": "Step"
+        }
+      ],
+      "drive": {
+        "responseHz": 20,
+        "maxAcceleration": 200,
+        "rotResponseHz": 15,
+        "maxAngularAcceleration": 400
+      }
+    },
+    {
+      "name": "fingers",
+      "type": "ControllerInput",
+      "target": "glove_up/fingers",
+      "joints": [
+        "joint_02_thumb_cmc_flex",
+        "joint_03_thumb_cmc_abd",
+        "joint_04_thumb_mcp",
+        "joint_05_thumb_ip",
+        "joint_11_index_finger_mcp_flex",
+        "joint_12_index_finger_mcp_abd",
+        "joint_13_index_finger_pip",
+        "joint_14_index_finger_dip",
+        "joint_21_middle_finger_mcp_flex",
+        "joint_22_middle_finger_mcp_abd",
+        "joint_23_middle_finger_pip",
+        "joint_24_middle_finger_dip",
+        "joint_31_ring_finger_mcp_flex",
+        "joint_32_ring_finger_mcp_abd",
+        "joint_33_ring_finger_pip",
+        "joint_34_ring_finger_dip",
+        "joint_41_pinky_mcp_flex",
+        "joint_42_pinky_mcp_abd",
+        "joint_43_pinky_pip",
+        "joint_44_pinky_dip"
+      ],
+      "inputKeys": [
+        {
+          "time": 0,
+          "values": [
+            0.19,
+            -0.37,
+            0.21,
+            0.24,
+            0.25,
+            0.0,
+            0.12,
+            0.12,
+            0.25,
+            0.0,
+            0.12,
+            0.12,
+            0.25,
+            0.0,
+            0.12,
+            0.12,
+            0.25,
+            0.0,
+            0.12,
+            0.12
+          ],
+          "interpolation": "Ease"
+        }
+      ]
+    }
+  ],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "sphere/Sphere"
+    },
+    {
+      "kind": "RelativePose",
+      "target": "sphere/Sphere",
+      "frame": "wuji_hand2_2_soft_glove_right/link_01_wrist"
+    },
+    {
+      "kind": "ContactForce",
+      "target": "sphere/Sphere"
+    },
+    {
+      "kind": "Penetration",
+      "target": "sphere/Sphere",
+      "ignoreGround": true
+    },
+    {
+      "kind": "SolverStats"
+    },
+    {
+      "kind": "Performance"
+    }
+  ],
+  "run": {
+    "dt": 0.005,
+    "duration": 2.0,
+    "singleThreaded": false,
+    "groundPlane": false
+  },
+  "stopConditions": [
+    {
+      "name": "dropped",
+      "kind": "ChannelThreshold",
+      "channel": "sphere/Sphere.pos.z",
+      "comparison": "Below",
+      "threshold": -0.02
+    }
+  ],
+  "solverOverrides": [
+    {
+      "path": "nonLinearSolver.maxIter",
+      "value": "2"
+    }
+  ]
+}

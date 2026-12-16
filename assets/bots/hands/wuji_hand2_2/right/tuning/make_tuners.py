@@ -13,9 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Writes the right Wuji 2.2 grasp tuners: each scenario once for the soft-pads hand and once for the skinned hand with rigid fingertips.
+"""Writes the right Wuji 2.2 grasp tuners: each scenario for the soft-pads hand, the skinned hand with rigid fingertips and the gloved hand.
 
-Run from anywhere: `python3 make_tuners.py`. Each tuner is `<scenario>_<soft|skinned>.superdex_tuner`.
+Run from anywhere: `python3 make_tuners.py`. Each tuner is `<scenario>_<soft|skinned|glove>.superdex_tuner`.
 """
 
 import json
@@ -25,8 +25,13 @@ HERE = Path(__file__).parent
 ACTORS = {
     "soft": "wuji_hand2_2_soft_pads_right",
     "skinned": "wuji_hand2_2_right_skinned_3k_rigid_tips_14k",
+    "glove": "wuji_hand2_2_soft_glove_right",
 }
-HANDS = {"soft": "soft pads", "skinned": "skin over rigid links and rigid fingertips"}
+HANDS = {
+    "soft": "soft pads",
+    "skinned": "skin over rigid links and rigid fingertips",
+    "glove": "glove over soft pads",
+}
 # The scene's bot rotations, as rotation vectors: thumb up with the palm facing +x, palm down, or
 # palm up; and the suffix of the scene's bots held that way
 SIDE = [-1.2091996] * 3
@@ -45,7 +50,7 @@ JOINTS = [
     for k, j in enumerate(["mcp_flex", "mcp_abd", "pip", "dip"], start=1)
 ]
 OPEN = [0.19, -0.37, 0.21, 0.24] + [0.25, 0.0, 0.12, 0.12] * 4
-# Mochi solver settings for the soft pads (see README.md)
+# Mochi solver settings for the soft and gloved pads (see README.md)
 SOFT_SOLVER = {"nonLinearSolver.maxIter": "2"}
 
 
@@ -287,7 +292,7 @@ def tuner(s, hand):
                 "threshold": -0.02,
             },
         ]
-    if hand == "soft":
+    if hand != "skinned":
         spec["solverOverrides"] = [
             {"path": k, "value": v} for k, v in SOFT_SOLVER.items()
         ]
