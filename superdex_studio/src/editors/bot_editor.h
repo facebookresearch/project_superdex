@@ -136,12 +136,20 @@ class BotEditor : public AssetEditor {
   void ShowBotTreeSettingsCog();
   ImGuiWindowFlags GetBotWindowFlags() const;
   void ShowBotDetailsWindow(bool* open);
-  void ShowBotLinkDetailsWindow(bool* open);
+  // The Details window: the selected item's editors. A link added by a mod bot's modification
+  // shows that modification's.
+  void ShowDetailsWindow(bool* open);
+  // The modification of a mod bot that adds hierarchy item `name` (a link, a nested soft actor or
+  // the skin), or kIndexNone for an item of its base bot or of a bot that is not a mod bot.
+  int ItemMod(std::string_view name);
+  // Whether hierarchy item `name` is edited in this bot: every item of a writable bot that is not a
+  // mod bot, and the items a writable mod bot's own modifications add. The others show greyed.
+  bool IsEditableItem(std::string_view name);
   // The selected nested soft actor, or null.
   mochi::prefab::NestedSoftActorPrefab* SelectedNestedSoftActor();
-  // Selects nested soft actor `softIndex` and opens the Skin & Nested Soft Actors window.
   void SelectNestedSoftActor(int softIndex);
-  // Nested soft actor `softIndex` as the window edits it: the bot's own on a plain bot, else the
+  void SelectSkin();
+  // Nested soft actor `softIndex` as the bot edits it: the bot's own on a plain bot, else the
   // body of the last enabled AttachNestedSoftActor mod of its name (its index in `modIndex`), or
   // null when a referenced bot adds it.
   mochi::prefab::NestedSoftActorPrefab* EditableNestedSoftActor(
@@ -167,7 +175,9 @@ class BotEditor : public AssetEditor {
       bool editable,
       int& softToDuplicate,
       int& softToDelete);
-  void ShowBotNestedSoftActorsSection();
+  // The details and Constrained Nodes section of the selected nested soft actor, which must be
+  // editable (see EditableNestedSoftActor).
+  void ShowNestedSoftActorDetails();
   // The Constrained Nodes section of the selected nested soft actor (see ConstrainedNodesEdits).
   void ShowConstrainedNodes();
   // Calls `fn` with the bot without skin and nested soft actors built in a scratch scene at the
@@ -183,7 +193,10 @@ class BotEditor : public AssetEditor {
   // `linkToAddSoftTo`), or duplicates or deletes a nested soft actor. Returns whether it added,
   // duplicated or deleted a nested soft actor.
   bool ApplyNestedSoftActorEdits(int linkToAddSoftTo, int softToDuplicate, int softToDelete);
+  // The editors of the skin, which must be editable (see EditableSkin).
   void ShowBotSkinSection();
+  // Adds a skin: an AttachSkin mod on a mod bot.
+  void AddSkin();
   void ApplyBotParamsEdit();
   bool ShowBotJointEditorWidgets(superdex::robotics::BotJointPrefab& joint, bool isRoot);
   bool ShowBotLinkEditorWidgets(
@@ -192,7 +205,22 @@ class BotEditor : public AssetEditor {
       bool acceptDragDropPayload,
       bool& modelChanged,
       ImGui::DeferredNameEdit* nameEdit = nullptr);
+  // The Joint and Link sections of a link and the joint entering it.
+  bool ShowLinkAndJointEditors(
+      superdex::robotics::BotLinkPrefab& link,
+      superdex::robotics::BotJointPrefab& joint,
+      bool isRoot,
+      bool acceptDragDropPayload,
+      bool& modelChanged,
+      ImGui::DeferredNameEdit* nameEdit = nullptr);
   bool ShowBotPrefabEditorWidgets(superdex::robotics::BotPrefab& botPrefab);
+  // The body of modification `modIndex` of `modBotPrefab`'s card.
+  bool ShowModificationEditor(
+      superdex::robotics::ModBotPrefab& modBotPrefab,
+      int modIndex,
+      AssetManager const& assetManager);
+  // Applies an edit of a mod bot's modifications.
+  void ApplyModsEdit();
   bool ShowModBotPrefabEditorWidgets(
       superdex::robotics::ModBotPrefab& modBotPrefab,
       AssetManager const& assetManager);
@@ -204,8 +232,21 @@ class BotEditor : public AssetEditor {
       superdex::robotics::ModBotPrefab const& params,
       bool& outIsBuildError);
   bool RecomputeModBuildStatus();
+  // Link `linkIndex` as the bot edits it: the bot's own on a plain bot, else the link of the
+  // AttachLink or ReplaceLink mod that adds it, or null.
+  superdex::robotics::BotLinkPrefab* EditableLink(int linkIndex);
+  // A table of the links (and, `withSofts`, the nested soft actors) with a checkbox for a flag. An
+  // item the bot edits sets the flag itself; an inherited one takes a link override of this mod
+  // bot, shown like an overridden contact pair.
+  void ShowItemFlagTable(
+      char const* flagLabel,
+      bool superdex::robotics::BotLinkPrefab::* linkFlag,
+      std::optional<bool> superdex::robotics::BotLinkOverride::* overrideFlag,
+      bool withSofts);
   // Bot Contact
   void ShowBotContactWindow(bool* open);
+  // Bot Rendering
+  void ShowBotRenderingWindow(bool* open);
   // Bot Transmissions
   void ShowBotTransmissionsWindow(bool* open);
 
@@ -294,12 +335,16 @@ class BotEditor : public AssetEditor {
   // across rebuilds.
   int _selectedSoft = -1;
   std::string _selectedSoftName;
+  // Whether the skin is selected, when no link or nested soft actor is.
+  bool _selectedSkin = false;
+  // Each hierarchy item a mod bot's modifications add, with its modification (see ItemMod).
+  std::optional<std::map<std::string, int, std::less<>>> _itemMods;
   // Keyed by nested soft actor name
   ConstrainedNodesEdits _constrainedNodes{_studio};
   // The link the Add Nested Soft Actor popup adds to, and the Mochi model it picked.
   std::string _addSoftLink;
   mochi::DynamicString _addSoftShape;
-  // The Bot Link Details Name field; a rename is applied when the field loses focus (see
+  // The Details Name field; a rename is applied when the field loses focus (see
   // RenameBotLink), not per keystroke.
   ImGui::DeferredNameEdit _linkNameEdit;
   // The Bot Details Name field; renamed on focus loss so skin contact overrides follow the name.

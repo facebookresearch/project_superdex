@@ -481,6 +481,9 @@ void IconInputPrefix(char const* icon, char const* tooltip = nullptr);
 
 bool TextButton(char const* label);
 
+// A button that opens popup @p popupId, with @p tooltip on hover.
+void PopupButton(char const* label, char const* popupId, char const* tooltip);
+
 // An eye that shows or hides something in the viewport: open while it is shown, slashed and dimmed
 // while hidden. Returns true when clicked.
 bool VisibilityToggle(char const* id, bool hidden);
@@ -706,13 +709,11 @@ enum class HierarchyIcon { Rigid, Soft, Rod, Shell, Articulated, Link, NestedPre
 std::string IconLabel(HierarchyIcon kind, std::string_view name);
 
 // Lists the nested soft actors @p softs, selecting one into @p selected, with Add, Duplicate and
-// Delete buttons when @p editable (Delete only when the selection is @p removable). Returns the
-// edits clicked.
+// Delete buttons when @p editable. Returns the edits clicked.
 NestedSoftActorsListEdits NestedSoftActorsList(
     mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs,
     int& selected,
-    bool editable,
-    bool removable = true);
+    bool editable);
 
 // The edits a NestedSoftActorRow requested.
 struct NestedSoftActorRowEdits {
@@ -722,9 +723,10 @@ struct NestedSoftActorRowEdits {
   bool toggleHidden = false;
 };
 
-// A hierarchy table row for @p soft, indented by @p indent (0 for the default): its name, a context
-// menu with Duplicate and Delete when
-// @p editable (Delete only when @p removable), and a visibility toggle when @p hidden is set.
+// A hierarchy table row for @p soft, indented by @p indent (0 for the default): its name, greyed
+// when
+// @p greyed, a context menu with Duplicate and Delete when @p editable (Delete only when
+// @p removable), and a visibility toggle when @p hidden is set.
 NestedSoftActorRowEdits NestedSoftActorRow(
     mochi::prefab::NestedSoftActorPrefab const& soft,
     int id,
@@ -732,7 +734,8 @@ NestedSoftActorRowEdits NestedSoftActorRow(
     float indent,
     bool editable,
     bool removable,
-    bool const* hidden);
+    bool const* hidden,
+    bool greyed = false);
 
 // Draws the modal popup @p id (opened with OpenPopup) that picks the Mochi model of a new soft
 // actor into @p shapeFile. Returns true when the user adds it.

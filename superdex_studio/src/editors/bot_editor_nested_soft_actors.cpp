@@ -64,6 +64,7 @@ void BotEditor::ShowNestedSoftActorRows(
     }
     int const staged = _stage.FindNestedSoftActor(-1, k);
     bool const hidden = staged >= 0 && _stage.GetActors()[staged].hidden;
+    bool const own = IsEditableItem(std::string_view(softs[k].name));
     ImGui::NestedSoftActorRowEdits const row = ImGui::NestedSoftActorRow(
         softs[k],
         k,
@@ -71,7 +72,8 @@ void BotEditor::ShowNestedSoftActorRows(
         indent,
         editable,
         EditableNestedSoftActor(k) != nullptr,
-        staged >= 0 ? &hidden : nullptr);
+        staged >= 0 ? &hidden : nullptr,
+        !own);
     if (row.select) {
       SelectNestedSoftActor(k);
     }
@@ -93,8 +95,8 @@ void BotEditor::SelectNestedSoftActor(int softIndex) {
   _selectedSoft = softIndex;
   _selectedSoftName = SelectedNestedSoftActor() ? std::string(SelectedNestedSoftActor()->name) : "";
   _selectedBotLinkIndex = -1;
-  _studio->GetWindowVisible("Skin & Nested Soft Actors") = true;
-  ImGui::SetWindowFocus("Skin & Nested Soft Actors");
+  _selectedSkin = false;
+  FocusWindowIfOpen("Details");
 }
 
 mochi::prefab::NestedSoftActorPrefab* BotEditor::EditableNestedSoftActor(
@@ -261,7 +263,7 @@ bool BotEditor::ApplyNestedSoftActorEdits(
   return true;
 }
 
-void BotEditor::ShowBotNestedSoftActorsSection() {
+void BotEditor::ShowNestedSoftActorDetails() {
   using namespace superdex::robotics;
   // The skinning bones are the links in the order the bot has them where the nested soft actor is
   // added: at its mod, on a mod bot (see BotPrefab::_nestedSoftBoneLinks)
@@ -276,31 +278,7 @@ void BotEditor::ShowBotNestedSoftActorsSection() {
   _constrainedNodes.Keep(ConstrainedNodesUsers());
   auto& botPrefab = _botAsset->GetBotPrefab();
   bool const isReadOnly = _botAsset->IsReadOnly();
-  int const previous = _selectedSoft;
-  mochi::prefab::NestedSoftActorPrefab* soft = EditableNestedSoftActor(_selectedSoft);
-  ImGui::NestedSoftActorsListEdits const edits = ImGui::NestedSoftActorsList(
-      MakeConstSpan(botPrefab.nestedSoftActors), _selectedSoft, !isReadOnly, soft != nullptr);
-  if (_selectedSoft != previous) {
-    _selectedSoftName =
-        SelectedNestedSoftActor() ? std::string(SelectedNestedSoftActor()->name) : "";
-    soft = EditableNestedSoftActor(_selectedSoft);
-  }
-  int linkToAddSoftTo = -1;
-  if (edits.add) {
-    linkToAddSoftTo = _selectedBotLinkIndex >= 0 ? _selectedBotLinkIndex : 0;
-  }
-  // An edit can reallocate the nested soft actors, which `soft` points into
-  if (ApplyNestedSoftActorEdits(linkToAddSoftTo, edits.duplicate, edits.remove)) {
-    return;
-  }
-
-  if (SelectedNestedSoftActor() != nullptr && soft == nullptr) {
-    ImGui::TextDisabled(
-        "This nested soft actor comes from a referenced bot. Edit that bot to change it.");
-  }
-  if (soft == nullptr) {
-    return;
-  }
+  mochi::prefab::NestedSoftActorPrefab* const soft = EditableNestedSoftActor(_selectedSoft);
   ImGui::BeginDisabled(isReadOnly);
   // A mod bot's nested soft actor is the body of its mod, so its name is checked against the other
   // nested soft actors of the built bot, and stays unique to keep finding its mod and the contact

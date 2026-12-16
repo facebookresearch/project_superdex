@@ -674,16 +674,15 @@ void PrefabEditor::ShowHierarchyToolbar(
     bool withActorButton) {
   ImGui::BeginDisabled(simulating);
   if (withActorButton) {
-    if (ImGui::Button(ICON_FA_PLUS " Actor")) {
-      ImGui::OpenPopup("CreateActorPopup");
-    }
-    ImGui::SetItemTooltip("Create a rigid, deformable, articulated or nested prefab actor.");
+    ImGui::PopupButton(
+        ICON_FA_PLUS " Actor",
+        "CreateActorPopup",
+        "Create a rigid, deformable, articulated or nested prefab actor.");
     ImGui::SameLine();
   }
-  if (ImGui::Button(ICON_FA_PLUS " Constraint")) {
-    ImGui::OpenPopup("CreateConstraintPopup");
-  }
-  ImGui::SetItemTooltip(
+  ImGui::PopupButton(
+      ICON_FA_PLUS " Constraint",
+      "CreateConstraintPopup",
       "Create a constraint. It attaches to the selected actors or link when they fit, otherwise to "
       "the first actors that do.");
   ImGui::EndDisabled();

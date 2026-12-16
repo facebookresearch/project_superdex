@@ -501,10 +501,10 @@ std::vector<AssetEditor::WindowDeclaration> BotEditor::GetDefaultWindows() {
       // main windows
       {"Bot Hierarchy", true, Dock::SidePanelTop, false},
       {"Bot Details", true, Dock::SidePanelBottom, false},
-      {"Bot Link Details", true, Dock::SidePanelBottom, false},
-      {"Skin & Nested Soft Actors", false, Dock::SidePanelBottom, false},
+      {"Details", true, Dock::SidePanelBottom, false},
       {"Bot Control", false, Dock::SidePanelBottom, false},
       {"Bot Contact", false, Dock::SidePanelBottom, false},
+      {"Bot Rendering", false, Dock::SidePanelBottom, false},
       {"Bot Transmissions", false, Dock::SidePanelBottom, false},
       {"Physics Settings", false, Dock::SidePanelBottom, false},
       MeasureWindowDeclaration(),
@@ -530,26 +530,9 @@ void BotEditor::ShowAuxiliaryWindows() {
     ShowBotDetailsWindow(&open);
     ImGui::EndDisabled();
   }
-  if (bool& open = _studio->GetWindowVisible("Bot Link Details")) {
+  if (bool& open = _studio->GetWindowVisible("Details")) {
     ImGui::BeginDisabled(_mochiScene.IsSimulating());
-    ShowBotLinkDetailsWindow(&open);
-    ImGui::EndDisabled();
-  }
-  if (bool& open = _studio->GetWindowVisible("Skin & Nested Soft Actors")) {
-    ImGui::BeginDisabled(_mochiScene.IsSimulating());
-    ImGui::Begin("Skin & Nested Soft Actors", &open, GetBotWindowFlags());
-    // Each section in its own ID scope, since both have fields like Layer
-    if (ImGui::CollapsingHeader("Skin", ImGuiTreeNodeFlags_DefaultOpen)) {
-      ImGui::PushID("Skin");
-      ShowBotSkinSection();
-      ImGui::PopID();
-    }
-    if (ImGui::CollapsingHeader("Nested Soft Actors", ImGuiTreeNodeFlags_DefaultOpen)) {
-      ImGui::PushID("NestedSoftActors");
-      ShowBotNestedSoftActorsSection();
-      ImGui::PopID();
-    }
-    ImGui::End();
+    ShowDetailsWindow(&open);
     ImGui::EndDisabled();
   }
   if (bool& open = _studio->GetWindowVisible("Bot Control")) {
@@ -560,6 +543,11 @@ void BotEditor::ShowAuxiliaryWindows() {
   if (bool& open = _studio->GetWindowVisible("Bot Contact")) {
     ImGui::BeginDisabled(_mochiScene.IsSimulating());
     ShowBotContactWindow(&open);
+    ImGui::EndDisabled();
+  }
+  if (bool& open = _studio->GetWindowVisible("Bot Rendering")) {
+    ImGui::BeginDisabled(_mochiScene.IsSimulating());
+    ShowBotRenderingWindow(&open);
     ImGui::EndDisabled();
   }
   if (bool& open = _studio->GetWindowVisible("Bot Transmissions")) {
@@ -1177,6 +1165,7 @@ int BotEditor::GetUndoSelectionIndex() const {
 
 void BotEditor::RestageBot() {
   _softContactDefaults.reset();
+  _itemMods.reset();
   int const selected = _selectedBotLinkIndex;
   bool const hadSelection = _viewport->HasSelection();
   bool const rebuilt =
@@ -1406,6 +1395,7 @@ void BotEditor::DrawBotVisualizations(mochi_renderer::Scene* renderScene) const 
 void BotEditor::OnSceneSelectionChanged(std::vector<mochi_renderer::SceneObject*> const& objects) {
   // The bot editor is single-select (it doesn't opt into multi-select), so derive the selected link
   // from the primary (last) object, or clear it when the selection is empty.
+  _selectedSkin = false;
   if (objects.empty() || !_botAsset) {
     _selectedBotLinkIndex = -1;
     return;
@@ -1619,12 +1609,18 @@ void BotEditor::ShowSkinRow() {
   ImGui::TableNextRow();
   ImGui::TableNextColumn();
   ImGui::PushID("Skin");
+  bool const editable =
+      IsEditableItem(superdex::robotics::GetBotSkinName(_botAsset->GetBotPrefab()));
+  ImGui::PushStyleColor(
+      ImGuiCol_Text, ImGui::GetStyleColorVec4(editable ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+  bool const selected = _selectedSkin && _selectedBotLinkIndex < 0 && _selectedSoft < 0;
   if (ImGui::Selectable(
           ImGui::IconLabel(ImGui::HierarchyIcon::Skin, "Skin").c_str(),
-          false,
+          selected,
           ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap)) {
-    FocusWindowIfOpen("Skin & Nested Soft Actors");
+    SelectSkin();
   }
+  ImGui::PopStyleColor();
   if (isStaged && ImGui::IsItemHovered()) {
     _viewport->HighlightSceneObject(
         actors[staged].sceneObject, {46.f / 255.f, 134.f / 255.f, 233.f / 255.f});
@@ -1694,13 +1690,49 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
   ImGui::SetNextItemAllowOverlap();
   ShowBotTreeSettingsCog();
 
+  int linkToAdd = -1;
+  int linkToDelete = -1;
+  int linkToAddSoftTo = -1;
+  int softToDuplicate = -1;
+  int softToDelete = -1;
+  bool addSkin = false;
+  // What a link's menu and the Add menu add to link `linkIndex`
+  auto const showAddToLinkItems = [&](int linkIndex) {
+    if (!isBuiltBot && ImGui::Selectable("Add Child Link")) {
+      linkToAdd = linkIndex;
+    }
+    if (ImGui::Selectable("Add Nested Soft Actor...")) {
+      linkToAddSoftTo = linkIndex;
+    }
+  };
+  ImGui::PopupButton(
+      ICON_FA_PLUS " Add",
+      "AddPopup",
+      "Add a child link or nested soft actor to the selected link, or a skin to the bot.");
+  if (ImGui::BeginPopup("AddPopup")) {
+    ImGui::BeginDisabled(isReadOnly);
+    ImGui::BeginDisabled(
+        _selectedBotLinkIndex < 0 ||
+        _selectedBotLinkIndex >= mochi::isize(_botAsset->GetBotPrefab().links));
+    showAddToLinkItems(_selectedBotLinkIndex);
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(EditableSkin() != nullptr || _botAsset->GetBotPrefab().skin.has_value());
+    addSkin = ImGui::Selectable("Add Skin");
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+  }
+
   ImGui::Separator();
   ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive));
 
-  defaultColor =
-      ImGui::GetStyleColorVec4(isBuiltBot || isReadOnly ? ImGuiCol_TextDisabled : ImGuiCol_Text);
-  ImVec4 warningColorLinks =
-      ImVec4(1.0f, 1.0f, 0.0f, isBuiltBot ? ImGui::GetStyle().DisabledAlpha : 1.0f);
+  // A link's row is greyed unless the bot edits it (see IsEditableItem)
+  ImVec4 warningColorLinks;
+  auto const setLinkColors = [&](int linkIndex) {
+    bool const editable = IsEditableItem(_botAsset->GetBotPrefab().links[linkIndex].name);
+    defaultColor = ImGui::GetStyleColorVec4(editable ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+    warningColorLinks = ImVec4(1.0f, 1.0f, 0.0f, editable ? 1.0f : ImGui::GetStyle().DisabledAlpha);
+  };
 
   // Inline warning icon for a row that has validation issues, with the issues as its tooltip.
   auto ShowIssuesWarning = [&](mochi::DynamicArray<mochi::DynamicString> const& issues) {
@@ -1731,11 +1763,6 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
   ImGui::BeginChild("LinkTreeChild");
   auto tableFlags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable |
       ImGuiTableRowFlags_Headers;
-  int linkToAdd = -1;
-  int linkToDelete = -1;
-  int linkToAddSoftTo = -1;
-  int softToDuplicate = -1;
-  int softToDelete = -1;
   bool const editable = !isReadOnly;
   if (ImGui::BeginTable("##LinkTree", 3, tableFlags)) {
     ImGui::TableSetupScrollFreeze(0, 1);
@@ -1770,6 +1797,7 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
         bool const selected = _selectedBotLinkIndex == linkIndex && !SelectedNestedSoftActor();
         bool const linkHasIssues = !validateResults.linkIssues[linkIndex].empty();
         bool const jointHasIssues = !validateResults.jointIssues[linkIndex].empty();
+        setLinkColors(linkIndex);
 
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
@@ -1812,20 +1840,16 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
         if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) {
           _selectedBotLinkIndex = linkIndex;
           _selectedSoft = -1;
+          _selectedSkin = false;
           if (linkIndex >= 0 && linkIndex < _stage.GetNumActors()) {
             _viewport->SetSelectedSceneObjects({_stage.GetActors()[linkIndex].sceneObject}, false);
           }
-          FocusWindowIfOpen("Bot Link Details");
+          FocusWindowIfOpen("Details");
         }
         // A mod bot only adds nested soft actors, as AttachNestedSoftActor mods
         if (!isReadOnly) {
           if (ImGui::BeginPopupContextItem("Popup", ImGuiPopupFlags_MouseButtonRight)) {
-            if (!isBuiltBot && ImGui::Selectable("Add Child Link")) {
-              linkToAdd = linkIndex;
-            }
-            if (ImGui::Selectable("Add Nested Soft Actor...")) {
-              linkToAddSoftTo = linkIndex;
-            }
+            showAddToLinkItems(linkIndex);
             ImGui::BeginDisabled(linkIndex == 0);
             if (!isBuiltBot && ImGui::Selectable("Delete Link")) {
               linkToDelete = linkIndex;
@@ -1888,6 +1912,7 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
         bool const selected = _selectedBotLinkIndex == i && !SelectedNestedSoftActor();
         bool const linkHasIssues = !validateResults.linkIssues[i].empty();
         bool const jointHasIssues = !validateResults.jointIssues[i].empty();
+        setLinkColors(i);
 
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
@@ -1906,18 +1931,14 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
                 selFlags)) {
           _selectedBotLinkIndex = i;
           _selectedSoft = -1;
-          FocusWindowIfOpen("Bot Link Details");
+          _selectedSkin = false;
+          FocusWindowIfOpen("Details");
         }
         ImGui::PopStyleColor();
 
         if (!isReadOnly &&
             ImGui::BeginPopupContextItem("Popup", ImGuiPopupFlags_MouseButtonRight)) {
-          if (!isBuiltBot && ImGui::Selectable("Add Child Link")) {
-            AddBotLink(i);
-          }
-          if (ImGui::Selectable("Add Nested Soft Actor...")) {
-            linkToAddSoftTo = i;
-          }
+          showAddToLinkItems(i);
           ImGui::BeginDisabled(i == 0);
           if (!isBuiltBot && ImGui::Selectable("Delete Link")) {
             linkToDelete = i;
@@ -1963,6 +1984,9 @@ void BotEditor::ShowBotHierarchyWindow(bool* open) {
     DeleteBotLink(linkToDelete);
   }
   ApplyNestedSoftActorEdits(linkToAddSoftTo, softToDuplicate, softToDelete);
+  if (addSkin) {
+    AddSkin();
+  }
 
   ImGui::End();
 }
@@ -2008,7 +2032,6 @@ void BotEditor::ShowBotDetailsWindow(bool* open) {
   using namespace superdex::robotics;
   ImGui::Begin("Bot Details", open, GetBotWindowFlags());
   bool const isBuiltBot = _botAsset->GetBotFileType() == BotFileType::ModBotPrefab;
-  bool const isReadOnly = _botAsset->IsReadOnly();
   bool modsChanged = false;
   // Rename on focus loss, not per keystroke: skin contact overrides name the skin by the bot's name
   // (GetBotSkinName), and the rebuild drops overrides whose names it cannot find. An empty name, or
@@ -2047,18 +2070,22 @@ void BotEditor::ShowBotDetailsWindow(bool* open) {
     ApplyBotParamsEdit();
   }
   if (modsChanged) {
-    // Persist the recipe edit (dirty + undoable) regardless of build success.
-    _botAsset->SetDirty(!isReadOnly);
-    GetUndoStack().MarkEdited();
-    _studio->GetAssetManager().ResyncReferencer(_botAsset);
-    if (RecomputeModBuildStatus()) {
-      // Only restage/refresh the thumbnail on success; on failure the last good
-      // prefab stays staged so the hierarchy/details remain populated.
-      _botAsset->MarkThumbnailDirty();
-      RestageBot();
-    }
+    ApplyModsEdit();
   }
   ImGui::End(); // Bot Details
+}
+
+void BotEditor::ApplyModsEdit() {
+  // Persist the recipe edit (dirty + undoable) regardless of build success.
+  _botAsset->SetDirty(!_botAsset->IsReadOnly());
+  GetUndoStack().MarkEdited();
+  _studio->GetAssetManager().ResyncReferencer(_botAsset);
+  if (RecomputeModBuildStatus()) {
+    // Only restage/refresh the thumbnail on success; on failure the last good
+    // prefab stays staged so the hierarchy/details remain populated.
+    _botAsset->MarkThumbnailDirty();
+    RestageBot();
+  }
 }
 
 int BotEditor::FindSkinModIndex() {
@@ -2101,7 +2128,7 @@ void BotEditor::ShowBotSkinSection() {
   bool const isReadOnly = _botAsset->IsReadOnly();
   ModBotPrefab* modBotPrefab = isModBot ? &_botAsset->GetModBotPrefab() : nullptr;
   int const skinModIndex = FindSkinModIndex();
-  mochi::prefab::ArticulatedSkinPrefab* skinPrefab = EditableSkin();
+  auto& skin = *EditableSkin();
 
   bool changed = false;
   bool referencesChanged = false;
@@ -2110,141 +2137,161 @@ void BotEditor::ShowBotSkinSection() {
   // A deformable skin skinned over the articulation's links, acting as a contact collidee. Skin is
   // per-bot (not per-link). The skin's Mochi shape has no per-shape transform (only a file); its
   // render model carries its own scale/rotation/translation.
-  if (skinPrefab == nullptr) {
-    if (isModBot && botPrefab.skin.has_value()) {
-      ImGui::TextDisabled(
-          "This skin comes from a referenced bot. Edit that bot to change its skin.");
+  if (ImGui::Button(isModBot ? "Remove Skin Modification" : "Remove Skin")) {
+    if (isModBot) {
+      modBotPrefab->modifications.erase(modBotPrefab->modifications.begin() + skinModIndex);
     } else {
-      ImGui::TextDisabled("This bot has no skin.");
+      botPrefab.skin.reset();
     }
-    if ((!isModBot || !botPrefab.skin.has_value()) &&
-        ImGui::Button(isModBot ? "Add Skin Modification" : "Add Skin")) {
-      if (isModBot) {
-        BotMod newMod = AttachSkin{};
-        PrepopulateModification(*modBotPrefab, _studio->GetBotLoader(), newMod);
-        modBotPrefab->modifications.push_back(std::move(newMod));
-      } else {
-        botPrefab.skin = mochi::prefab::ArticulatedSkinPrefab{};
-      }
-      changed = true;
-      referencesChanged = true;
-    }
+    changed = true;
+    referencesChanged = true;
   } else {
-    auto& skin = *skinPrefab;
-    if (ImGui::Button(isModBot ? "Remove Skin Modification" : "Remove Skin")) {
-      if (isModBot) {
-        modBotPrefab->modifications.erase(modBotPrefab->modifications.begin() + skinModIndex);
-      } else {
-        botPrefab.skin.reset();
-      }
+    ImGui::SeparatorText("Model");
+    bool modelChanged = false;
+    if (ImGui::AssetSlot(
+            "Mochi Model",
+            skin.shapeFile,
+            _studio->GetAssetManager(),
+            _studio,
+            AssetType::MochiModel,
+            true)) {
+      modelChanged = true;
+    }
+    changed |= ImGui::ModelEditor(
+        "Render Model",
+        _studio,
+        AssetType::RenderModel,
+        skin.renderModelFile,
+        skin.renderModelScale,
+        skin.renderModelRotation,
+        skin.renderModelTranslation,
+        nullptr,
+        nullptr,
+        nullptr,
+        _studio->GetAssetManager(),
+        true,
+        modelChanged);
+    if (modelChanged) {
+      // Invalidate the cached skin shape so it re-bakes from the file on the next physics load.
+      skin.shape = {};
       changed = true;
       referencesChanged = true;
-    } else {
-      ImGui::SeparatorText("Model");
-      bool modelChanged = false;
-      if (ImGui::AssetSlot(
-              "Mochi Model",
-              skin.shapeFile,
-              _studio->GetAssetManager(),
-              _studio,
-              AssetType::MochiModel,
-              true)) {
-        modelChanged = true;
-      }
-      changed |= ImGui::ModelEditor(
-          "Render Model",
-          _studio,
-          AssetType::RenderModel,
-          skin.renderModelFile,
-          skin.renderModelScale,
-          skin.renderModelRotation,
-          skin.renderModelTranslation,
-          nullptr,
-          nullptr,
-          nullptr,
-          _studio->GetAssetManager(),
-          true,
-          modelChanged);
-      if (modelChanged) {
-        // Invalidate the cached skin shape so it re-bakes from the file on the next physics load.
-        skin.shape = {};
-        changed = true;
-        referencesChanged = true;
-      }
+    }
 
-      // Collision / contact params (the ArticulatedSkinParams base fields), rendered with the same
-      // Simple Reflection widgets used for rigid links. A skin has no ColliderType (it is always a
-      // surface collidee), so only layer / contact / boundary fields are exposed.
-      ImGui::SeparatorText("Collision / Contact");
-      changed |= ImGui::InputText("Layer", &skin.layer, ImGuiInputTextFlags_CharsNoBlank);
-      changed |= ImGui::SimpleReflectionStruct(skin.contact);
-      changed |= ImGui::SimpleReflectionEnum<mochi::ActorBoundaryElementType>(
-          "Boundary Element Type", skin.boundaryElementType);
-      bool hasSubsampling = skin.boundarySubsampling.has_value();
-      if (ImGui::Checkbox("Boundary Subsampling", &hasSubsampling)) {
-        skin.boundarySubsampling =
-            hasSubsampling ? std::make_optional(mochi::BoundarySubsamplingParams{}) : std::nullopt;
+    // Collision / contact params (the ArticulatedSkinParams base fields), rendered with the same
+    // Simple Reflection widgets used for rigid links. A skin has no ColliderType (it is always a
+    // surface collidee), so only layer / contact / boundary fields are exposed.
+    ImGui::SeparatorText("Collision / Contact");
+    changed |= ImGui::InputText("Layer", &skin.layer, ImGuiInputTextFlags_CharsNoBlank);
+    changed |= ImGui::SimpleReflectionStruct(skin.contact);
+    changed |= ImGui::SimpleReflectionEnum<mochi::ActorBoundaryElementType>(
+        "Boundary Element Type", skin.boundaryElementType);
+    bool hasSubsampling = skin.boundarySubsampling.has_value();
+    if (ImGui::Checkbox("Boundary Subsampling", &hasSubsampling)) {
+      skin.boundarySubsampling =
+          hasSubsampling ? std::make_optional(mochi::BoundarySubsamplingParams{}) : std::nullopt;
+      changed = true;
+    }
+    if (skin.boundarySubsampling.has_value()) {
+      auto subsamplingDensity = static_cast<float>(skin.boundarySubsampling->subsamplingDensity);
+      if (ImGui::DragFloat("Subsampling Density", &subsamplingDensity, 0.01f, 0.0f, 1.0f, "%.3f")) {
+        skin.boundarySubsampling->subsamplingDensity = static_cast<mochi::real>(subsamplingDensity);
         changed = true;
       }
-      if (skin.boundarySubsampling.has_value()) {
-        auto subsamplingDensity = static_cast<float>(skin.boundarySubsampling->subsamplingDensity);
-        if (ImGui::DragFloat(
-                "Subsampling Density", &subsamplingDensity, 0.01f, 0.0f, 1.0f, "%.3f")) {
-          skin.boundarySubsampling->subsamplingDensity =
-              static_cast<mochi::real>(subsamplingDensity);
-          changed = true;
-        }
-        changed |= ImGui::SimpleReflectionEnum<mochi::BoundarySubsamplingStrategy>(
-            "Subsampling Strategy", skin.boundarySubsampling->strategy);
-      }
+      changed |= ImGui::SimpleReflectionEnum<mochi::BoundarySubsamplingStrategy>(
+          "Subsampling Strategy", skin.boundarySubsampling->strategy);
     }
   }
 
   ImGui::EndDisabled();
   if (changed) {
-    if (isModBot) {
-      _botAsset->SetDirty(!isReadOnly);
-      GetUndoStack().MarkEdited();
-      if (RecomputeModBuildStatus()) {
-        _botAsset->MarkThumbnailDirty();
-        RestageBot();
-      }
-    } else {
-      ApplyBotParamsEdit();
-    }
-    if (referencesChanged) {
-      _studio->GetAssetManager().ResyncReferencer(_botAsset);
-    }
+    GetUndoStack().MarkEdited();
+    ApplyNestedSoftActorChange(referencesChanged);
   }
 }
 
-void BotEditor::ShowBotLinkDetailsWindow(bool* open) {
+void BotEditor::SelectSkin() {
+  _selectedSkin = true;
+  _selectedBotLinkIndex = -1;
+  _selectedSoft = -1;
+  FocusWindowIfOpen("Details");
+}
+
+void BotEditor::AddSkin() {
   using namespace superdex::robotics;
-  ImGui::Begin("Bot Link Details", open, GetBotWindowFlags());
-  if (_selectedBotLinkIndex < 0 ||
-      _selectedBotLinkIndex >= static_cast<int>(_botAsset->GetBotPrefab().links.size())) {
-    ImGui::TextDisabled("Select a link to view details");
-    ImGui::End(); // Bot Link Details
+  if (_botAsset->GetBotFileType() == BotFileType::ModBotPrefab) {
+    auto& modBotPrefab = _botAsset->GetModBotPrefab();
+    BotMod mod = AttachSkin{};
+    PrepopulateModification(modBotPrefab, _studio->GetBotLoader(), mod);
+    modBotPrefab.modifications.push_back(std::move(mod));
+  } else {
+    _botAsset->GetBotPrefab().skin = mochi::prefab::ArticulatedSkinPrefab{};
+  }
+  ApplyNestedSoftActorChange(true);
+  GetUndoStack().PushNow();
+  SelectSkin();
+}
+
+void BotEditor::ShowDetailsWindow(bool* open) {
+  using namespace superdex::robotics;
+  ImGui::Begin("Details", open, GetBotWindowFlags());
+  auto const title = [&](char const* name) {
+    ImGui::PushFont(_studio->GetFont("Roboto Bold Large"));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(name);
+    ImGui::PopFont();
+    ImGui::Separator();
+  };
+  bool const linkSelected = _selectedBotLinkIndex >= 0 &&
+      _selectedBotLinkIndex < static_cast<int>(_botAsset->GetBotPrefab().links.size());
+  if (auto const* const soft = EditableNestedSoftActor(_selectedSoft)) {
+    title(soft->name.c_str());
+    ShowNestedSoftActorDetails();
+    ImGui::End(); // Details
+    return;
+  }
+  if (!linkSelected && _selectedSoft < 0 && _selectedSkin && EditableSkin() != nullptr) {
+    title("Skin");
+    ImGui::PushID("Skin");
+    ShowBotSkinSection();
+    ImGui::PopID();
+    ImGui::End(); // Details
+    return;
+  }
+  if (!linkSelected) {
+    ImGui::TextDisabled(
+        "%s",
+        SelectedNestedSoftActor() != nullptr ||
+                (_selectedSkin && _botAsset->GetBotPrefab().skin.has_value())
+            ? "This comes from a referenced bot. Edit that bot to change it."
+            : "Select a link to view details");
+    ImGui::End(); // Details
     return;
   }
   bool const isBuiltBot = _botAsset->GetBotFileType() == BotFileType::ModBotPrefab;
   bool const isReadOnly = _botAsset->IsReadOnly();
   bool modelChanged = false;
   bool paramsChanged = false;
-  ImGui::PushFont(_studio->GetFont("Roboto Bold Large"));
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted(_botAsset->GetBotPrefab().links[_selectedBotLinkIndex].name.c_str());
-  ImGui::PopFont();
-  ImGui::Separator();
-  ImGui::PushID(_selectedBotLinkIndex);
-  ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
-  ImGui::BeginChild("Bot Link Details", ImVec2(0, 0));
+  title(_botAsset->GetBotPrefab().links[_selectedBotLinkIndex].name.c_str());
   BotLinkPrefab& link = _botAsset->GetBotPrefab().links[_selectedBotLinkIndex];
+  // A link a modification of this mod bot adds shows that modification's editors, keyed by the
+  // modification since its edits can rename and re-sort the link
+  int const mod = ItemMod(link.name);
+  ImGui::PushID(mod != kIndexNone ? "Modification" : "Link");
+  ImGui::PushID(mod != kIndexNone ? mod : _selectedBotLinkIndex);
+  ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32_BLACK_TRANS);
+  ImGui::BeginChild("Details", ImVec2(0, 0));
+  bool modsChanged = false;
   int reparentNewParent = kIndexNone;
-  char const* jointLabel = _selectedBotLinkIndex == 0 ? "World Joint" : "Joint";
+  if (mod != kIndexNone) {
+    ImGui::BeginDisabled(isReadOnly);
+    modsChanged =
+        ShowModificationEditor(_botAsset->GetModBotPrefab(), mod, _studio->GetAssetManager());
+    ImGui::EndDisabled();
+  }
   // Parent-link selector, shown above the Joint/Link sections. Only non-root links of an unbuilt
   // bot can be reparented.
-  if (!isBuiltBot && _selectedBotLinkIndex > 0) {
+  if (mod == kIndexNone && !isBuiltBot && _selectedBotLinkIndex > 0) {
     auto& botPrefab = _botAsset->GetBotPrefab();
     int const numLinks = static_cast<int>(botPrefab.links.size());
     std::set<int> excluded;
@@ -2282,20 +2329,20 @@ void BotEditor::ShowBotLinkDetailsWindow(bool* open) {
     }
     ImGui::EndDisabled();
   }
-  if (ImGui::CollapsingHeader(jointLabel, ImGuiTreeNodeFlags_DefaultOpen)) {
-    BotJointPrefab& joint = _botAsset->GetBotPrefab().joints[_selectedBotLinkIndex];
+  if (mod == kIndexNone) {
     ImGui::BeginDisabled(isBuiltBot || isReadOnly);
-    paramsChanged |= ShowBotJointEditorWidgets(joint, _selectedBotLinkIndex == 0);
+    paramsChanged |= ShowLinkAndJointEditors(
+        link,
+        _botAsset->GetBotPrefab().joints[_selectedBotLinkIndex],
+        _selectedBotLinkIndex == 0,
+        !isBuiltBot,
+        modelChanged,
+        &_linkNameEdit);
     ImGui::EndDisabled();
-  }
-  if (ImGui::CollapsingHeader("Link", ImGuiTreeNodeFlags_DefaultOpen)) {
-    ImGui::BeginDisabled(isBuiltBot || isReadOnly);
-    paramsChanged |= ShowBotLinkEditorWidgets(
-        link, _studio->GetAssetManager(), !isBuiltBot, modelChanged, &_linkNameEdit);
-    ImGui::EndDisabled(); // isBuiltBot
   }
   ImGui::EndChild();
   ImGui::PopStyleColor(); // ImGuiCol_ChildBg
+  ImGui::PopID();
   ImGui::PopID();
   // The edit may have been started on another link (the selection changed mid-edit).
   if (auto const commit = std::exchange(_linkNameEdit.commit, std::nullopt)) {
@@ -2312,7 +2359,82 @@ void BotEditor::ShowBotLinkDetailsWindow(bool* open) {
   if (paramsChanged) {
     ApplyBotParamsEdit();
   }
-  ImGui::End(); // Bot Link Details
+  if (modsChanged) {
+    // The selection stays on the modification's link: the same one among the links it adds
+    auto const modLinks = [&] {
+      std::vector<int> links;
+      for (int j = 0; j < isize(_botAsset->GetBotPrefab().links); ++j) {
+        if (ItemMod(_botAsset->GetBotPrefab().links[j].name) == mod) {
+          links.push_back(j);
+        }
+      }
+      return links;
+    };
+    auto const before = modLinks();
+    auto const ordinal = std::ranges::find(before, _selectedBotLinkIndex) - before.begin();
+    ApplyModsEdit();
+    if (auto const after = modLinks(); ordinal < isize(after)) {
+      _selectedBotLinkIndex = after[ordinal];
+    }
+  }
+  ImGui::End(); // Details
+}
+
+bool BotEditor::ShowLinkAndJointEditors(
+    superdex::robotics::BotLinkPrefab& link,
+    superdex::robotics::BotJointPrefab& joint,
+    bool isRoot,
+    bool acceptDragDropPayload,
+    bool& modelChanged,
+    ImGui::DeferredNameEdit* nameEdit) {
+  bool changed = false;
+  if (ImGui::CollapsingHeader(isRoot ? "World Joint" : "Joint", ImGuiTreeNodeFlags_DefaultOpen)) {
+    changed |= ShowBotJointEditorWidgets(joint, isRoot);
+  }
+  if (ImGui::CollapsingHeader("Link", ImGuiTreeNodeFlags_DefaultOpen)) {
+    changed |= ShowBotLinkEditorWidgets(
+        link, _studio->GetAssetManager(), acceptDragDropPayload, modelChanged, nameEdit);
+  }
+  return changed;
+}
+
+int BotEditor::ItemMod(std::string_view name) {
+  using namespace superdex::robotics;
+  if (_botAsset->GetBotFileType() != BotFileType::ModBotPrefab) {
+    return kIndexNone;
+  }
+  if (!_itemMods) {
+    // Each item goes to the last modification that adds it; a link, when the bot first has its name
+    auto const& modBotPrefab = _botAsset->GetModBotPrefab();
+    auto const& mods = modBotPrefab.modifications;
+    auto& itemMods = _itemMods.emplace();
+    auto names = LinkNamesUpToMod(modBotPrefab, _studio->GetBotLoader(), 0);
+    for (int i = 0; i < isize(mods); ++i) {
+      auto next = LinkNamesUpToMod(modBotPrefab, _studio->GetBotLoader(), i + 1);
+      for (auto const& linkName : next) {
+        if (std::ranges::find(names, linkName) == names.end()) {
+          itemMods[std::string(linkName)] = i;
+        }
+      }
+      if (auto const* replace = std::get_if<ReplaceLink>(&mods[i])) {
+        itemMods[std::string(replace->link.name)] = i;
+      } else if (auto const* attach = std::get_if<AttachNestedSoftActor>(&mods[i])) {
+        itemMods[std::string(attach->nestedSoftActor.name)] = i;
+      }
+      names = std::move(next);
+    }
+    if (int const skinMod = FindSkinModIndex(); skinMod != kIndexNone) {
+      itemMods[std::string(GetBotSkinName(_botAsset->GetBotPrefab()))] = skinMod;
+    }
+  }
+  auto const it = _itemMods->find(name);
+  return it == _itemMods->end() ? kIndexNone : it->second;
+}
+
+bool BotEditor::IsEditableItem(std::string_view name) {
+  return !_botAsset->IsReadOnly() &&
+      (_botAsset->GetBotFileType() != superdex::robotics::BotFileType::ModBotPrefab ||
+       ItemMod(name) != superdex::robotics::kIndexNone);
 }
 
 bool BotEditor::ShowBotJointEditorWidgets(superdex::robotics::BotJointPrefab& joint, bool isRoot) {
@@ -2686,6 +2808,7 @@ int BotEditor::ComputeFirstFailingModIndex(
 // BotAsset::Rebuild). Returns whether the build itself succeeded (validation
 // failures still build a displayable bot).
 bool BotEditor::RecomputeModBuildStatus() {
+  _itemMods.reset();
   bool buildOk = false;
   _botAsset->Rebuild(_studio->GetBotLoader(), &buildOk);
   // On a failed build the retained (last good) prefab is validated instead, so
@@ -2736,22 +2859,11 @@ void BotEditor::SyncModRows(mochi::DynamicArray<superdex::robotics::BotMod> cons
   _modDrag = {};
 }
 
-bool BotEditor::ShowModBotPrefabEditorWidgets(
+bool BotEditor::ShowModificationEditor(
     superdex::robotics::ModBotPrefab& modBotPrefab,
+    int modIndex,
     AssetManager const& assetManager) {
-  bool changed = false;
-
-  ImGui::SeparatorText("Base Bot");
-  changed |=
-      ImGui::AssetSlot("Base Bot", modBotPrefab.base, assetManager, _studio, AssetType::Bot, true);
-
-  // Modifications stack
-  ImGui::HoverableSeparatorText("Modifications");
-  changed |= CopyPasteContextMenu("ModificationsPopup", modBotPrefab.modifications);
-
-  int indexToDelete = -1;
-
-  auto linkNameCombo = [&](char const* label, mochi::DynamicString& value, int modIndex) -> bool {
+  auto linkNameCombo = [&](char const* label, mochi::DynamicString& value) -> bool {
     bool comboChanged = false;
     if (ImGui::BeginCombo(label, value.c_str())) {
       auto const names = LinkNamesUpToMod(modBotPrefab, _studio->GetBotLoader(), modIndex);
@@ -2769,6 +2881,86 @@ bool BotEditor::ShowModBotPrefabEditorWidgets(
     }
     return comboChanged;
   };
+  return std::visit(
+      [&](auto& m) -> bool {
+        using T = std::decay_t<decltype(m)>;
+        bool modChanged = ImGui::InputText("Name", &m.name, ImGuiInputTextFlags_CharsNoBlank);
+        if constexpr (std::is_same_v<T, superdex::robotics::AttachBot>) {
+          modChanged |=
+              ImGui::AssetSlot("Attach Bot", m.path, assetManager, _studio, AssetType::Bot, true);
+          modChanged |= ImGui::InputText("Prefix", &m.prefix);
+          modChanged |= linkNameCombo("Parent Link", m.parentLinkName);
+          if (ImGui::CollapsingHeader("Joint", ImGuiTreeNodeFlags_DefaultOpen)) {
+            modChanged |= ShowBotJointEditorWidgets(m.joint, false);
+          }
+        } else if constexpr (std::is_same_v<T, superdex::robotics::ReplaceLinkWithBot>) {
+          modChanged |=
+              ImGui::AssetSlot("Replace With", m.path, assetManager, _studio, AssetType::Bot, true);
+          modChanged |= ImGui::InputText("Prefix", &m.prefix);
+          modChanged |= linkNameCombo("Link to Replace", m.linkToReplace);
+        } else if constexpr (std::is_same_v<T, superdex::robotics::ReplaceLink>) {
+          modChanged |= linkNameCombo("Link to Replace", m.linkToReplace);
+          bool modelChanged = false;
+          modChanged |= ShowBotLinkEditorWidgets(m.link, assetManager, true, modelChanged);
+        } else if constexpr (std::is_same_v<T, superdex::robotics::AttachLink>) {
+          modChanged |= linkNameCombo("Parent Link", m.parentLinkName);
+          bool modelChanged = false;
+          modChanged |= ShowLinkAndJointEditors(m.link, m.joint, false, true, modelChanged);
+        } else if constexpr (std::is_same_v<T, superdex::robotics::AttachSkin>) {
+          modChanged |= ImGui::AssetSlot(
+              "Mochi Model", m.skin.shapeFile, assetManager, _studio, AssetType::MochiModel, true);
+          bool modelChanged = false;
+          modChanged |= ImGui::ModelEditor(
+              "Render Model",
+              _studio,
+              AssetType::RenderModel,
+              m.skin.renderModelFile,
+              m.skin.renderModelScale,
+              m.skin.renderModelRotation,
+              m.skin.renderModelTranslation,
+              nullptr,
+              nullptr,
+              nullptr,
+              assetManager,
+              true,
+              modelChanged);
+          modChanged |= modelChanged;
+        } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
+          ImGui::LabelText("Soft Name", "%s", m.nestedSoftActor.name.c_str());
+          ImGui::SetItemTooltip("Rename it in Details.");
+          bool restage = false;
+          bool modelChanged = false;
+          auto const& bot = _botAsset->GetBotPrefab();
+          modChanged |= ImGui::NestedSoftActorEditor(
+              m.nestedSoftActor,
+              RootFromLinkAtZeroPose(
+                  mochi::MakeConstSpan(bot.joints),
+                  mochi::MakeConstSpan(bot.links),
+                  std::string_view(m.nestedSoftActor.link)),
+              _studio,
+              assetManager,
+              restage,
+              modelChanged);
+        }
+        return modChanged;
+      },
+      modBotPrefab.modifications[modIndex]);
+}
+
+bool BotEditor::ShowModBotPrefabEditorWidgets(
+    superdex::robotics::ModBotPrefab& modBotPrefab,
+    AssetManager const& assetManager) {
+  bool changed = false;
+
+  ImGui::SeparatorText("Base Bot");
+  changed |=
+      ImGui::AssetSlot("Base Bot", modBotPrefab.base, assetManager, _studio, AssetType::Bot, true);
+
+  // Modifications stack
+  ImGui::HoverableSeparatorText("Modifications");
+  changed |= CopyPasteContextMenu("ModificationsPopup", modBotPrefab.modifications);
+
+  int indexToDelete = -1;
 
   auto& mods = modBotPrefab.modifications;
   SyncModRows(mods);
@@ -2838,80 +3030,7 @@ bool BotEditor::ShowModBotPrefabEditorWidgets(
     }
 
     if (bodyOpen) {
-      changed |= std::visit(
-          [&](auto& m) -> bool {
-            using T = std::decay_t<decltype(m)>;
-            bool modChanged = ImGui::InputText("Name", &m.name, ImGuiInputTextFlags_CharsNoBlank);
-            if constexpr (std::is_same_v<T, superdex::robotics::AttachBot>) {
-              modChanged |= ImGui::AssetSlot(
-                  "Attach Bot", m.path, assetManager, _studio, AssetType::Bot, true);
-              modChanged |= ImGui::InputText("Prefix", &m.prefix);
-              modChanged |= linkNameCombo("Parent Link", m.parentLinkName, static_cast<int>(i));
-              if (ImGui::CollapsingHeader("Joint", ImGuiTreeNodeFlags_DefaultOpen)) {
-                modChanged |= ShowBotJointEditorWidgets(m.joint, false);
-              }
-            } else if constexpr (std::is_same_v<T, superdex::robotics::ReplaceLinkWithBot>) {
-              modChanged |= ImGui::AssetSlot(
-                  "Replace With", m.path, assetManager, _studio, AssetType::Bot, true);
-              modChanged |= ImGui::InputText("Prefix", &m.prefix);
-              modChanged |= linkNameCombo("Link to Replace", m.linkToReplace, static_cast<int>(i));
-            } else if constexpr (std::is_same_v<T, superdex::robotics::ReplaceLink>) {
-              modChanged |= linkNameCombo("Link to Replace", m.linkToReplace, static_cast<int>(i));
-              bool modelChanged = false;
-              modChanged |= ShowBotLinkEditorWidgets(m.link, assetManager, true, modelChanged);
-            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachLink>) {
-              modChanged |= linkNameCombo("Parent Link", m.parentLinkName, static_cast<int>(i));
-              if (ImGui::CollapsingHeader("Joint", ImGuiTreeNodeFlags_DefaultOpen)) {
-                modChanged |= ShowBotJointEditorWidgets(m.joint, false);
-              }
-              if (ImGui::CollapsingHeader("Link", ImGuiTreeNodeFlags_DefaultOpen)) {
-                bool modelChanged = false;
-                modChanged |= ShowBotLinkEditorWidgets(m.link, assetManager, true, modelChanged);
-              }
-            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachSkin>) {
-              modChanged |= ImGui::AssetSlot(
-                  "Mochi Model",
-                  m.skin.shapeFile,
-                  assetManager,
-                  _studio,
-                  AssetType::MochiModel,
-                  true);
-              bool modelChanged = false;
-              modChanged |= ImGui::ModelEditor(
-                  "Render Model",
-                  _studio,
-                  AssetType::RenderModel,
-                  m.skin.renderModelFile,
-                  m.skin.renderModelScale,
-                  m.skin.renderModelRotation,
-                  m.skin.renderModelTranslation,
-                  nullptr,
-                  nullptr,
-                  nullptr,
-                  assetManager,
-                  true,
-                  modelChanged);
-              modChanged |= modelChanged;
-            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
-              ImGui::LabelText("Soft Name", "%s", m.nestedSoftActor.name.c_str());
-              ImGui::SetItemTooltip("Rename it in the Skin & Nested Soft Actors window.");
-              bool restage = false;
-              bool modelChanged = false;
-              auto const& bot = _botAsset->GetBotPrefab();
-              modChanged |= ImGui::NestedSoftActorEditor(
-                  m.nestedSoftActor,
-                  RootFromLinkAtZeroPose(
-                      mochi::MakeConstSpan(bot.joints),
-                      mochi::MakeConstSpan(bot.links),
-                      std::string_view(m.nestedSoftActor.link)),
-                  _studio,
-                  assetManager,
-                  restage,
-                  modelChanged);
-            }
-            return modChanged;
-          },
-          mods[i]);
+      changed |= ShowModificationEditor(modBotPrefab, static_cast<int>(i), assetManager);
     }
 
     if (dimmed) {
@@ -2966,11 +3085,165 @@ bool BotEditor::ShowModBotPrefabEditorWidgets(
   return changed;
 }
 
+superdex::robotics::BotLinkPrefab* BotEditor::EditableLink(int linkIndex) {
+  using namespace superdex::robotics;
+  auto& link = _botAsset->GetBotPrefab().links[linkIndex];
+  if (_botAsset->GetBotFileType() != BotFileType::ModBotPrefab) {
+    return &link;
+  }
+  int const mod = ItemMod(link.name);
+  if (mod == kIndexNone) {
+    return nullptr;
+  }
+  auto& modification = _botAsset->GetModBotPrefab().modifications[mod];
+  BotLinkPrefab* own = nullptr;
+  if (auto* const attach = std::get_if<AttachLink>(&modification)) {
+    own = &attach->link;
+  } else if (auto* const replace = std::get_if<ReplaceLink>(&modification)) {
+    own = &replace->link;
+  }
+  return own != nullptr && own->name == link.name ? own : nullptr;
+}
+
+void BotEditor::ShowItemFlagTable(
+    char const* flagLabel,
+    bool superdex::robotics::BotLinkPrefab::* linkFlag,
+    std::optional<bool> superdex::robotics::BotLinkOverride::* overrideFlag,
+    bool withSofts) {
+  using namespace superdex::robotics;
+  auto& prefab = _botAsset->GetBotPrefab();
+  bool const isModBot = _botAsset->GetBotFileType() == BotFileType::ModBotPrefab;
+  struct Row {
+    std::string label;
+    std::string name;
+    bool value;
+    bool* own;
+  };
+  std::vector<Row> rows;
+  for (int i = 0; i < isize(prefab.links); ++i) {
+    auto const& link = prefab.links[i];
+    BotLinkPrefab* const own = EditableLink(i);
+    rows.push_back(
+        {ImGui::IconLabel(ImGui::HierarchyIcon::Link, link.name.c_str()),
+         std::string(link.name),
+         link.*linkFlag,
+         own != nullptr ? &(own->*linkFlag) : nullptr});
+  }
+  for (int k = 0; withSofts && k < isize(prefab.nestedSoftActors); ++k) {
+    auto const& soft = prefab.nestedSoftActors[k];
+    mochi::prefab::NestedSoftActorPrefab* const own = EditableNestedSoftActor(k);
+    rows.push_back(
+        {ImGui::IconLabel(ImGui::HierarchyIcon::Soft, soft.name.c_str()),
+         std::string(soft.name),
+         soft.isColliding,
+         own != nullptr ? &own->isColliding : nullptr});
+  }
+  auto* const overrides = isModBot ? &_botAsset->GetModBotPrefab().linkOverrides : nullptr;
+  auto const findOverride = [&](std::string_view name, bool withFlag) {
+    return std::ranges::find_if(*overrides, [&](BotLinkOverride const& over) {
+      return std::string_view(over.link) == name && (!withFlag || (over.*overrideFlag).has_value());
+    });
+  };
+  bool changed = false;
+  ImGui::BeginDisabled(_botAsset->IsReadOnly());
+  if (ImGui::BeginTable(
+          flagLabel, 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0.0f, 0.0f))) {
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn(flagLabel, ImGuiTableColumnFlags_WidthFixed);
+    ImGui::TableHeadersRow();
+    for (auto const& row : rows) {
+      ImGui::PushID(row.name.c_str());
+      ImGui::TableNextRow();
+      ImGui::TableNextColumn();
+      ImGui::AlignTextToFramePadding();
+      ImGui::TextUnformatted(row.label.c_str());
+      ImGui::TableNextColumn();
+      // Like a contact pair, an inherited item shows dimmed until overridden
+      bool const overridden =
+          row.own == nullptr && findOverride(row.name, true) != overrides->end();
+      if (row.own == nullptr && !overridden) {
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, ImGui::GetStyle().Alpha * 0.5f);
+      }
+      bool value = row.value;
+      if (ImGui::Checkbox("##flag", &value)) {
+        if (row.own != nullptr) {
+          *row.own = value;
+        } else if (auto const over = findOverride(row.name, true); over != overrides->end()) {
+          // Back to the inherited value
+          (*over).*overrideFlag = std::nullopt;
+          if (!over->isColliding && !over->isRendered) {
+            overrides->erase(over);
+          }
+        } else {
+          auto const existing = findOverride(row.name, false);
+          auto& added = existing != overrides->end() ? *existing : overrides->push_back();
+          added.link = mochi::DynamicString(row.name);
+          added.*overrideFlag = value;
+        }
+        changed = true;
+      }
+      if (row.own == nullptr && !overridden) {
+        ImGui::PopStyleVar();
+      }
+      if (row.own == nullptr) {
+        ImGui::SetItemTooltip(
+            overridden ? "Overridden by this mod bot; toggle it back to its base bot's value."
+                       : "From the base bot; toggling it overrides it in this mod bot.");
+      }
+      ImGui::PopID();
+    }
+    ImGui::EndTable();
+  }
+  ImGui::EndDisabled();
+  if (changed) {
+    if (isModBot) {
+      ApplyModsEdit();
+    } else {
+      ApplyBotParamsEdit();
+    }
+  }
+}
+
+void BotEditor::ShowBotRenderingWindow(bool* open) {
+  if (_stage.IsEmpty()) {
+    return;
+  }
+  if (ImGui::Begin("Bot Rendering", open)) {
+    ShowItemFlagTable(
+        "Rendered",
+        &superdex::robotics::BotLinkPrefab::isRendered,
+        &superdex::robotics::BotLinkOverride::isRendered,
+        false);
+  }
+  ImGui::End();
+}
+
 void BotEditor::ShowBotContactWindow(bool* open) {
   if (_stage.IsEmpty()) {
     return;
   }
   if (!ImGui::Begin("Bot Contact", open)) {
+    ImGui::End();
+    return;
+  }
+  bool showPairs = false;
+  if (ImGui::BeginTabBar("##BotContactTabs")) {
+    showPairs = ImGui::BeginTabItem("Pairs");
+    if (showPairs) {
+      ImGui::EndTabItem();
+    }
+    if (ImGui::BeginTabItem("Colliding")) {
+      ShowItemFlagTable(
+          "Colliding",
+          &superdex::robotics::BotLinkPrefab::isColliding,
+          &superdex::robotics::BotLinkOverride::isColliding,
+          true);
+      ImGui::EndTabItem();
+    }
+    ImGui::EndTabBar();
+  }
+  if (!showPairs) {
     ImGui::End();
     return;
   }
@@ -3131,12 +3404,13 @@ void BotEditor::ShowBotContactWindow(bool* open) {
   // extra rightmost columns, each with a cell against every real link, including the root.
   int const numParties = mochi::isize(builder.parties);
 
+  // Links are labelled with their hierarchy icon, like the parties
+  std::vector<std::string> linkLabels;
+  linkLabels.reserve(numLinks);
   float maxLabelW = 0.0f;
   for (auto const& link : prefab.links) {
-    float const w = ImGui::CalcTextSize(link.name.c_str()).x;
-    if (w > maxLabelW) {
-      maxLabelW = w;
-    }
+    linkLabels.push_back(ImGui::IconLabel(ImGui::HierarchyIcon::Link, link.name.c_str()));
+    maxLabelW = std::max(maxLabelW, ImGui::CalcTextSize(linkLabels.back().c_str()).x);
   }
   for (auto const& party : builder.parties) {
     maxLabelW = std::max(maxLabelW, ImGui::CalcTextSize(party.label.c_str()).x);
@@ -3312,7 +3586,7 @@ void BotEditor::ShowBotContactWindow(bool* open) {
 
   // Deferred draw of column labels (hover-aware).
   for (int j = 1; j < numLinks; ++j) {
-    char const* name = prefab.links[j].name.c_str();
+    char const* name = linkLabels[j].c_str();
     float const cellLeft = cellsOrigin.x + (j - 1) * cellSize;
     float const textX = cellLeft + (cellSize - fontSize) * 0.5f;
     float const textY = origin.y + colHeaderH;
@@ -3332,7 +3606,7 @@ void BotEditor::ShowBotContactWindow(bool* open) {
   }
   // Deferred draw of row labels (hover-aware).
   for (int i = 0; i < numRows; ++i) {
-    char const* name = prefab.links[i].name.c_str();
+    char const* name = linkLabels[i].c_str();
     float const labelX = cellsOrigin.x + numCols * cellSize + spacing;
     float const labelY = cellsOrigin.y + i * cellSize + (cellSize - fontSize) * 0.5f;
     drawList->AddText(ImVec2(labelX, labelY), labelColor(i, rowHot[i], kRowHoverColor), name);

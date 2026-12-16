@@ -3269,6 +3269,13 @@ bool ImGui::SimpleReflectionStruct(
   return SimpleReflectionStruct_Internal(typeInfo, structPtr, overrideFn, readOnlyFn);
 }
 
+void ImGui::PopupButton(char const* label, char const* popupId, char const* tooltip) {
+  if (Button(label)) {
+    OpenPopup(popupId);
+  }
+  SetItemTooltip("%s", tooltip);
+}
+
 bool ImGui::TextButton(char const* label) {
   ImGuiWindow* window = GetCurrentWindow();
   if (window->SkipItems) {
@@ -3843,6 +3850,8 @@ bool ImGui::NestedSoftActorEditor(
   if (!ImGui::CollapsingHeader("Physics")) {
     return changed;
   }
+  // In its own ID scope, since the material's Model field would collide with the Model header
+  ImGui::PushID("Physics");
   changed |= ImGui::SoftMaterialEditor(soft.material);
   ImGui::SeparatorText("Collision / Contact");
   changed |= ImGui::SimpleReflectionStruct(soft.contact);
@@ -3851,6 +3860,7 @@ bool ImGui::NestedSoftActorEditor(
   if (ImGui::Checkbox("Use Contact Skin", &soft.useContactSkin)) {
     changed = restage = true;
   }
+  ImGui::PopID();
   return changed;
 }
 
@@ -3919,8 +3929,7 @@ std::string ImGui::IconLabel(HierarchyIcon kind, std::string_view name) {
 ImGui::NestedSoftActorsListEdits ImGui::NestedSoftActorsList(
     mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs,
     int& selected,
-    bool editable,
-    bool removable) {
+    bool editable) {
   NestedSoftActorsListEdits edits;
   if (ImGui::BeginListBox(
           "##NestedSoftActors",
@@ -3946,11 +3955,9 @@ ImGui::NestedSoftActorsListEdits ImGui::NestedSoftActorsList(
     edits.duplicate = selected;
   }
   ImGui::SameLine();
-  ImGui::BeginDisabled(!removable);
   if (ImGui::Button("Delete")) {
     edits.remove = selected;
   }
-  ImGui::EndDisabled();
   ImGui::EndDisabled();
   ImGui::EndDisabled();
   return edits;
@@ -3963,7 +3970,8 @@ ImGui::NestedSoftActorRowEdits ImGui::NestedSoftActorRow(
     float indent,
     bool editable,
     bool removable,
-    bool const* hidden) {
+    bool const* hidden,
+    bool greyed) {
   NestedSoftActorRowEdits edits;
   ImGui::PushID("NestedSoftActor");
   ImGui::PushID(id);
@@ -3971,10 +3979,13 @@ ImGui::NestedSoftActorRowEdits ImGui::NestedSoftActorRow(
   ImGui::TableNextColumn();
   ImGui::Indent(indent);
   std::string const label = IconLabel(HierarchyIcon::Soft, soft.name.c_str());
+  ImGui::PushStyleColor(
+      ImGuiCol_Text, ImGui::GetStyleColorVec4(greyed ? ImGuiCol_TextDisabled : ImGuiCol_Text));
   edits.select = ImGui::Selectable(
       label.c_str(),
       selected,
       ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap);
+  ImGui::PopStyleColor();
   if (editable && ImGui::BeginPopupContextItem("Popup", ImGuiPopupFlags_MouseButtonRight)) {
     edits.duplicate = ImGui::Selectable("Duplicate");
     ImGui::BeginDisabled(!removable);
