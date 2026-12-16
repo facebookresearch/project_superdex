@@ -133,6 +133,14 @@ TEST(Ray, RayBoxIntersection) {
 
   EXPECT_FALSE(rayResult3.has_value());
 
+  // Rays along the two faces normal to y
+  for (real const y : {-1.0_r, 1.0_r}) {
+    auto const hit = RayCast(Ray{Real3{-2.0_r, y, 0.0_r}, Real3{1.0_r, 0.0_r, 0.0_r}}, aabb);
+    ASSERT_TRUE(hit.has_value());
+    EXPECT_EQ(hit->t, 1.0_r);
+    EXPECT_EQ(ToReal3(hit->intersection), (Real3{-1.0_r, y, 0.0_r}));
+  }
+
   // Ray origin inside the box
   auto ray4 = Ray{Real3{0.0_r, 0.0_r, 0.0_r}, Real3{1.0_r, 0.0_r, 0.0_r}};
   EXPECT_TRUE(RayCast(ray4, aabb).has_value());

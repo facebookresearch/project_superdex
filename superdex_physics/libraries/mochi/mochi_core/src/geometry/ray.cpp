@@ -40,6 +40,10 @@ std::optional<RayHit> mochi::RayCast(Ray const& ray, Aabb const& box) {
 
   Vec4r t1 = (boxMin - ray.origin) / ray.direction;
   Vec4r t2 = (boxMax - ray.origin) / ray.direction;
+  // On a parallel face, 0/0 gives NaN even though the entire ray is in the slab.
+  auto const parallelInside = VEqual(ray.direction, Vec4r{0_r}) & VContainsPoint(box, ray.origin);
+  t1 = Select(parallelInside, Vec4r{0_r}, t1);
+  t2 = Select(parallelInside, Vec4r{std::numeric_limits<real>::infinity()}, t2);
 
   real tmin = HMax<3>(Min(t1, t2));
   real tmax = HMin<3>(Max(t1, t2));
