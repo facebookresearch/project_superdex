@@ -16,12 +16,14 @@
 
 #pragma once
 
+#include <mochi_core/utils/error.h>
 #include <mochi_core/utils/span.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <functional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace superdex::studio {
 
@@ -142,5 +144,24 @@ std::string NestedSoftActorLink(
     mochi::ModelData const* model,
     mochi::Span<mochi::DynamicString const> boneLinks,
     std::function<std::string(int)> const& linkName);
+
+// The nodes of a nested soft actor's model constrained to one link: @p link names it, and @p bone
+// is its skinning bone index.
+struct ConstrainedNodeSet {
+  std::string link;
+  int bone = -1;
+  std::vector<int> nodes;
+
+  bool operator==(ConstrainedNodeSet const&) const = default;
+};
+
+// Writes @p sets into the tetrahedral Mochi model at @p modelPath: their nodes as its constrained
+// nodes and, with several sets, its skinning, where each set's link alone skins the set's nodes and
+// every set's link skins the other nodes by inverse squared distance to the set's nearest node. The
+// rest of the model is left as it is. Leaves the file untouched on error.
+void WriteConstrainedNodes(
+    std::string const& modelPath,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Error& error);
 
 } // namespace superdex::studio

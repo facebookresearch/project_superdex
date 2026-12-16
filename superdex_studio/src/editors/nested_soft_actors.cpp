@@ -18,9 +18,15 @@
 
 #include "assets/prefab_constraints.h"
 
+#include <mochi_core/utils/nd_array_utils.h>
+#include <mochi_physics/utils/mochi_model_utils.h>
+
 #include <algorithm>
 #include <filesystem>
+#include <limits>
 #include <map>
+#include <system_error>
+#include <tuple>
 #include <utility>
 
 namespace superdex::studio {
@@ -154,6 +160,144 @@ std::string NestedSoftActorLink(
   return boneLinks.empty()                          ? linkName(bone)
       : bone >= 0 && bone < mochi::isize(boneLinks) ? std::string(boneLinks[bone])
                                                     : std::string();
+}
+
+// Skins @p nodes by the links of @p sets, where @p constrainedBy is the set constraining each node
+// or -1: each set's link alone skins the set's nodes, and every set's link skins the other nodes by
+// inverse squared distance to the set's nearest node, relative to the closest set. One influence
+// per set and node, in set order.
+static mochi::SkinningData ComputeConstrainedNodeSkinning(
+    mochi::Span<mochi::Real3 const> nodes,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Span<int const> constrainedBy) {
+  int const numNodes = mochi::isize(nodes);
+  int const numSets = mochi::isize(sets);
+  mochi::SkinningData skinning;
+  skinning.weightsPerNode = numSets;
+  skinning.indices.reserve(numNodes * numSets);
+  for (int node = 0; node < numNodes; ++node) {
+    for (auto const& set : sets) {
+      skinning.indices.push_back(set.bone);
+    }
+  }
+  skinning.weights.resize(numNodes * numSets, mochi::real{0});
+  for (int node = 0; node < numNodes; ++node) {
+    mochi::Span<mochi::real> const weights =
+        mochi::MakeSpan(skinning.weights).subspan(node * numSets, numSets);
+    if (constrainedBy[node] >= 0) {
+      weights[constrainedBy[node]] = 1;
+      continue;
+    }
+    for (int s = 0; s < numSets; ++s) {
+      weights[s] = std::numeric_limits<mochi::real>::max();
+      for (int const constrained : sets[s].nodes) {
+        weights[s] = mochi::Min(weights[s], mochi::NormSqr(nodes[node] - nodes[constrained]));
+      }
+    }
+    // Inverse squared distances, relative to the closest, so that a node coincident with
+    // constrained nodes goes to their sets only
+    mochi::real const closest = *std::ranges::min_element(weights);
+    mochi::real sum = 0;
+    for (mochi::real& weight : weights) {
+      weight = closest > 0 ? closest / weight : mochi::real(weight == 0);
+      sum += weight;
+    }
+    for (mochi::real& weight : weights) {
+      weight /= sum;
+    }
+  }
+  return skinning;
+}
+
+// The model at @p modelPath with @p sets written into it as WriteConstrainedNodes writes them.
+static mochi::ModelData ModelWithConstrainedNodes(
+    std::string const& modelPath,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  mochi::ModelData model = mochi::model_utils::LoadFromFile(modelPath, error);
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF_NOT(
+      model.mesh.has_value() && model.mesh->nodesPerElement == 4,
+      error,
+      "Expected a tetrahedral Mochi model.");
+  MOCHI_ERROR_IF(
+      model.experimentalDataDetected,
+      error,
+      "The model has experimental data (e.g. a ROM), which rewriting it would drop.");
+  MOCHI_ERROR_IF(sets.empty(), error, "Constrained nodes need at least one link.");
+  MOCHI_ERROR_RETURN(error, {});
+  int const numNodes = model.mesh->GetNumNodes();
+  std::vector<int> constrainedBy(numNodes, -1);
+  for (int s = 0; s < mochi::isize(sets); ++s) {
+    MOCHI_ERROR_IF(
+        sets[s].bone < 0 || sets[s].nodes.empty() ||
+            std::any_of(
+                sets.begin(),
+                sets.begin() + s,
+                [&](auto const& other) { return other.bone == sets[s].bone; }),
+        error,
+        "Each link must have a bone and constrain one non-empty set of nodes.");
+    for (int const node : sets[s].nodes) {
+      MOCHI_ERROR_IF(node < 0 || node >= numNodes, error, "A node is not a node of the model.");
+      MOCHI_ERROR_RETURN(error, {});
+      MOCHI_ERROR_IF(
+          constrainedBy[node] >= 0 && constrainedBy[node] != s,
+          error,
+          "A node is constrained to several links.");
+      constrainedBy[node] = s;
+    }
+  }
+  MOCHI_ERROR_RETURN(error, {});
+  auto& constrained = model.constrainedNodes.emplace();
+  for (int node = 0; node < numNodes; ++node) {
+    if (constrainedBy[node] >= 0) {
+      constrained.push_back(node);
+    }
+  }
+  if (sets.size() > 1) {
+    model.mesh->skinning = ComputeConstrainedNodeSkinning(
+        mochi::Unflatten<mochi::Real3 const>(mochi::MakeConstSpan(model.mesh->coordinates)),
+        sets,
+        mochi::MakeConstSpan(constrainedBy));
+  }
+  return model;
+}
+
+// Writes @p sets into the model at @p modelPath as a temporary file beside it, and reads it back.
+// Returns that file's path, or removes it and returns an empty path on error.
+static std::string WriteConstrainedNodesBeside(
+    std::string const& modelPath,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Error& error) {
+  mochi::ModelData const model = ModelWithConstrainedNodes(modelPath, sets, error);
+  MOCHI_ERROR_RETURN(error, {});
+  std::filesystem::path const path(modelPath);
+  std::string const temp = (path.parent_path() / (".tmp." + path.filename().string())).string();
+  auto const format =
+      modelPath.ends_with(".json") ? mochi::FileFormat::JSON : mochi::FileFormat::H5;
+  mochi::model_utils::SaveToFile(model, temp, format, error);
+  std::ignore = mochi::model_utils::LoadFromFile(temp, error);
+  if (!error.IsOK()) {
+    std::error_code ec;
+    std::filesystem::remove(temp, ec);
+    return {};
+  }
+  return temp;
+}
+
+void WriteConstrainedNodes(
+    std::string const& modelPath,
+    mochi::Span<ConstrainedNodeSet const> sets,
+    mochi::Error& error) {
+  std::string const temp = WriteConstrainedNodesBeside(modelPath, sets, error);
+  MOCHI_ERROR_RETURN(error);
+  std::error_code ec;
+  std::filesystem::rename(temp, modelPath, ec);
+  MOCHI_ERROR_IF(ec, error, "Could not replace the model.");
+  if (ec) {
+    std::filesystem::remove(temp, ec);
+  }
 }
 
 } // namespace superdex::studio

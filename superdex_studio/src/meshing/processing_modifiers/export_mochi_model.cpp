@@ -37,11 +37,14 @@
 #include <mochi_core/geometry/model_data.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/dynamic_string.h>
+#include <mochi_core/utils/group_rw.h>
+#include <mochi_core/utils/log.h>
 #include <mochi_physics/utils/mochi_model_utils.h> // BakeSdf, Validate, SaveToFile, FileFormat
 
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -274,6 +277,11 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
           "Two enabled export modifiers share an output path, so one silently overwrites the "
           "other. Turn Auto off on one of them and give it a path of its own.");
     }
+    if (OverwritesConstrainedNodes(ExportPath(), gui.host)) {
+      ImGui::TextColored(
+          ImVec4(1.0f, 0.8f, 0.2f, 1.0f),
+          "Export overwrites this model and drops its constrained nodes (or cannot read it).");
+    }
   }
 
   mochi::MeshData Run(
@@ -305,6 +313,12 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
     // user typed. Create it rather than failing the write.
     superdex::robotics::EnsureDirectoriesCreated(path, error);
     MOCHI_ERROR_RETURN(error);
+    if (MayHaveConstrainedNodes(path)) {
+      MOCHI_LOG_WARNING(
+          "Export Mochi Model: '%s' has constrained nodes, or cannot be read, and the export "
+          "overwrites it.",
+          path.c_str());
+    }
     mochi::model_utils::SaveToFile(_bakedModel, path, mochi::FileFormat::H5, error);
   }
 
@@ -381,9 +395,47 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
   // pipeline exporting to the derived location carries no path at all and stays valid when copied
   // into processing_presets/ or onto a machine whose assets live elsewhere. Runtime only.
   bool _autoExportPath = true;
+  // Whether the model file at @p path has constrained nodes, or exists but cannot be read.
+  static bool MayHaveConstrainedNodes(std::string const& path) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
+      return false;
+    }
+    mochi::Error error;
+    auto const reader = mochi::CreateGroupReaderHDF5(path, error);
+    if (!error.IsOK()) {
+      return true;
+    }
+    if (!reader->HasGroup("mesh")) {
+      return false;
+    }
+    auto const mesh = reader->EnterGroup("mesh", error);
+    return !error.IsOK() || reader->HasDataSet("constrained_nodes");
+  }
+  // MayHaveConstrainedNodes for the UI thread, read again when the file changes, but not while a
+  // background export may be writing it.
+  bool OverwritesConstrainedNodes(std::string const& path, ModifierHost const* host) {
+    std::error_code ec;
+    auto const time = std::filesystem::last_write_time(path, ec);
+    if (ec) {
+      return false;
+    }
+    if ((path != _checkedPath || time != _checkedTime) &&
+        (host == nullptr || !host->IsBackgroundTaskRunning())) {
+      _checkedPath = path;
+      _checkedTime = time;
+      _checkedHasConstrainedNodes = MayHaveConstrainedNodes(path);
+    }
+    return _checkedHasConstrainedNodes;
+  }
+
   // Cached Mochi-space mesh + baked SDF produced by the last Run, reused by SaveToFile (runtime
   // only; not serialized).
   mutable mochi::ModelData _bakedModel;
+  // OverwritesConstrainedNodes' last read (UI thread only).
+  std::string _checkedPath;
+  std::filesystem::file_time_type _checkedTime;
+  bool _checkedHasConstrainedNodes = false;
 };
 
 } // namespace
