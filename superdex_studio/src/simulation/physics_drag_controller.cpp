@@ -49,6 +49,8 @@ using mochi::operator""_r; // real-valued literals (0_r, 2_r, ...)
 // the feel is mass-independent and heavy bodies still move. Mochi's saturation is a DISTANCE, so
 // saturation = a_max/omega^2 caps the elastic force at m*a_max and the grab yields to collisions.
 static constexpr mochi::real kTwoPi = 2_r * mochi::kPI;
+// How near a skin pick must be to a nested soft actor's node to grab the soft [m]
+static constexpr mochi::real kSoftPickReach = 0.004_r;
 
 // Match the viewport's selection/hover highlight orange (opaque), shared by both spheres and the
 // connecting line.
@@ -247,6 +249,19 @@ mochi::ActorHandle PhysicsDragController::NearestLinkToPoint(
   mochi::Span<mochi::ActorHandle const> const links = actor->GetNestedLinkActors(error);
   if (!error.IsOK()) {
     return {};
+  }
+  // A nested soft actor with a node at the point, such as a pad under a blended skin, before the
+  // links: its surface is the skin's there
+  for (mochi::ActorHandle const soft : actor->GetNestedSoftActors(error)) {
+    mochi::Actor const* const softActor = scene->GetActor(soft);
+    RodPose unused;
+    mochi::TransformRT const worldFromLocal = softActor->GetRootTransform();
+    for (mochi::Real3 const& node : NodePositionsLocal(*softActor, unused)) {
+      if (mochi::NormSqr(worldFromLocal.TransformPoint(node) - point) <
+          mochi::Sqr(kSoftPickReach)) {
+        return soft;
+      }
+    }
   }
   mochi::ActorHandle best = {};
   mochi::real bestSq = std::numeric_limits<mochi::real>::max();

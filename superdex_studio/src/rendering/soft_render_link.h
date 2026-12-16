@@ -20,6 +20,7 @@
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <string>
+#include <vector>
 
 namespace mochi_renderer {
 struct DeformableMeshView;
@@ -53,5 +54,16 @@ RenderModelLink CheckRenderModelLink(
     mochi::MeshDataView const& visualMesh,
     ModelPlacement const& render,
     ModelPlacement const& shape);
+
+// Binds each vertex of @p renderPositions to the closest point of the triangle surface
+// @p surfacePositions, @p surfaceIndices (all flat, in the same frame and axes): @p outVertices
+// gets that triangle's 3 vertices and @p outWeights the point's barycentric weights. Lets a render
+// model follow a simulated surface it is not the mesh of (e.g. a blended skin's).
+void BindToSurface(
+    mochi::Span<float const> renderPositions,
+    mochi::Span<float const> surfacePositions,
+    mochi::Span<int const> surfaceIndices,
+    std::vector<int>& outVertices,
+    std::vector<float>& outWeights);
 
 } // namespace superdex::studio

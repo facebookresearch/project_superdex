@@ -254,6 +254,25 @@ struct StagedActor {
   // unless the skin has a skinned render GLB; when set, the render slot is the GLB and the
   // deforming collision mesh (dynamicSolidMesh) occupies the shape slot instead of the render slot.
   mochi_renderer::SkinnedModelInstance* skinnedRenderObject = nullptr;
+  // Blended skin only, in place of skinnedRenderObject: its render GLB, given without a skin and
+  // with JOINTS_0 indexing the skin's bones, deformed per vertex. It is blend skinned like the
+  // skin, plus, while simulating, the skin surface's displacement from its own blend skinning, each
+  // vertex taking that of the skin surface triangle it is bound to (see BindToSurface).
+  // `skinRender*` are its rest vertices, skinning and binding, `skin*` the skin surface's rest
+  // positions and skinning, and `skinSimPositions` the surface Mochi last reported (renderer
+  // space).
+  mochi_renderer::DeformableModelInstance* skinRenderModel = nullptr;
+  std::vector<float> skinRenderRestPositions;
+  std::vector<float> skinRenderRestNormals;
+  std::vector<int> skinRenderBones;
+  std::vector<float> skinRenderBoneWeights;
+  std::vector<int> skinRenderVertices;
+  std::vector<float> skinRenderWeights;
+  std::vector<float> skinRestPositions;
+  std::vector<int> skinBoneIndices;
+  std::vector<float> skinBoneWeights;
+  int skinWeightsPerNode = 0;
+  std::vector<float> skinSimPositions;
   // Skinned skin only: the GPU-skinned collision wireframe in `shape.sceneObject` (Collision view),
   // driven by the same articulation link transforms as the render GLB via SetBoneMatrices.
   // Non-owning back-pointer; null unless the skin has a skinned render GLB. Replaces the

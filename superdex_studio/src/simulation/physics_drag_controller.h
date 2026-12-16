@@ -107,9 +107,9 @@ class PhysicsDragController {
   // thread.
   std::optional<std::string> ResolveStagedName(mochi_renderer::SceneObject* object) const;
 
-  // Returns the nested link of @p articulated whose world AABB is closest to @p point (the grab
-  // point), or a null handle if none. Used to resolve a skin pick to a concrete draggable link. Sim
-  // thread (reads live link AABBs).
+  // Returns the nested soft actor of @p articulated with a node at @p point (the grab point), else
+  // the nested link whose world AABB is closest to it, or a null handle if none. Used to resolve a
+  // skin pick to a concrete draggable actor. Sim thread (reads live link AABBs and soft nodes).
   static mochi::ActorHandle
   NearestLinkToPoint(mochi::Scene* scene, mochi::ActorHandle articulated, mochi::Real3 point);
 

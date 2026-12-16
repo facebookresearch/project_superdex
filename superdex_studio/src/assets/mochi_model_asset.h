@@ -212,6 +212,31 @@ class MochiModelAsset : public Asset {
   void ShowAssetTileTooltipItems() const override;
   std::unique_ptr<AssetEditor> CreateEditor(SuperDexStudio* studio) override;
 
+  // Bake a native triangle mesh for `bakeScale` + `shapeTransform` into flat renderer-space buffers
+  // (area-weighted normals). Works for both tetrahedral boundaries and triangle surfaces. With
+  // @p boneMatrices (see SkinBoneMatrices), the shape's mesh is posed by linear blend skinning as
+  // Mochi poses a skinned soft actor: its boundary by its nodes' skinning, and a mesh embedded in
+  // it by its embedding into the posed nodes. Returns false if the shape has no such mesh, or no
+  // skinning to pose.
+  bool BakeDeformableSurface(
+      DeformableSurface surface,
+      mochi::Real3 const& bakeScale,
+      mochi::TransformRT const& shapeTransform,
+      std::vector<float>& positions,
+      std::vector<float>& normals,
+      std::vector<int>& indices,
+      mochi::Span<filament::math::mat4f const> boneMatrices = {});
+
+  // Read the (surface-aligned) skinning from the native surface mesh into per-node bone indices and
+  // weights (numNodes * weightsPerNode each, in the same node order as BakeDeformableSurface).
+  // Returns false if the shape carries no surface skinning. `outMaxBoneIndex` is the largest bone
+  // index referenced (-1 if none).
+  bool BakeDeformableSurfaceSkinning(
+      std::vector<int>& boneIndices,
+      std::vector<float>& boneWeights,
+      int& weightsPerNode,
+      int& outMaxBoneIndex);
+
  private:
   friend class AssetManager;
   using Asset::Asset;
@@ -230,20 +255,6 @@ class MochiModelAsset : public Asset {
   // Whether one of the shape's triangle meshes is closed (see IsWatertight), so its deformable
   // meshes can cull back faces. Computed on first use and again after the model reloads.
   bool IsSurfaceClosed(DeformableSurface surface);
-  // Bake a native triangle mesh for `bakeScale` + `shapeTransform` into flat renderer-space buffers
-  // (area-weighted normals). Works for both tetrahedral boundaries and triangle surfaces. With
-  // @p boneMatrices (see SkinBoneMatrices), the shape's mesh is posed by linear blend skinning as
-  // Mochi poses a skinned soft actor: its boundary by its nodes' skinning, and a mesh embedded in
-  // it by its embedding into the posed nodes. Returns false if the shape has no such mesh, or no
-  // skinning to pose.
-  bool BakeDeformableSurface(
-      DeformableSurface surface,
-      mochi::Real3 const& bakeScale,
-      mochi::TransformRT const& shapeTransform,
-      std::vector<float>& positions,
-      std::vector<float>& normals,
-      std::vector<int>& indices,
-      mochi::Span<filament::math::mat4f const> boneMatrices = {});
   // Bakes @p mesh's nodes for `bakeScale` + `shapeTransform` into flat renderer-space positions.
   void BakeNodePositions(
       mochi::MeshDataView const& mesh,
@@ -256,15 +267,6 @@ class MochiModelAsset : public Asset {
       mochi::Real3 const& bakeScale,
       mochi::TransformRT const& shapeTransform,
       std::vector<float>& positions);
-  // Read the (surface-aligned) skinning from the native surface mesh into per-node bone indices and
-  // weights (numNodes * weightsPerNode each, in the same node order as BakeDeformableSurface).
-  // Returns false if the shape carries no surface skinning. `outMaxBoneIndex` is the largest bone
-  // index referenced (-1 if none).
-  bool BakeDeformableSurfaceSkinning(
-      std::vector<int>& boneIndices,
-      std::vector<float>& boneWeights,
-      int& weightsPerNode,
-      int& outMaxBoneIndex);
   // Caches @p surface as the built SDF surface and points the shared SDF mesh (and so every live
   // instance) at it.
   void InstallSdfSurface(std::optional<SdfSurface> surface);

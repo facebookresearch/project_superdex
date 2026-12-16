@@ -15,6 +15,7 @@
  */
 
 #include "rendering/scene_stage.h"
+#include "editors/nested_soft_actors.h"
 #include "rendering/rod_visualization.h"
 
 #include "rendering/arrow_glyph.h"
@@ -57,13 +58,17 @@
 
 #include <mochi_physics/cpp_api/mochi_actor.h>
 
+#include <cgltf.h>
 #include <filament/MaterialInstance.h>
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <tuple>
 
 using mochi::operator""_r;
@@ -258,19 +263,191 @@ SetSoftRenderModelNotice(StagedActor& actor, std::string const& name, std::strin
   actor.softRenderModelNotice = std::move(notice);
 }
 
-// Calls @p fn on a deformable actor's linked render model, if any, and on its highlight stand-in:
-// a separate instance, which would otherwise freeze at the pose it was cloned in.
+// Calls @p fn on @p model, an actor's render model deformed per vertex
+// (StagedActor::softRenderModel or skinRenderModel), if any, and on its highlight stand-in: a
+// separate instance, which would otherwise freeze at the pose it was cloned in.
 template <typename Fn>
-static void ForEachSoftRenderModel(StagedActor const& actor, Fn&& fn) {
-  if (!actor.softRenderModel) {
+static void
+ForEachDeformedRenderModel(StagedActor const& actor, DeformableModelInstance* model, Fn&& fn) {
+  if (!model) {
     return;
   }
-  fn(*actor.softRenderModel);
+  fn(*model);
   if (actor.render.highlightClone) {
     if (auto* clone = actor.render.highlightClone->AsDeformableModelInstance()) {
       fn(*clone);
     }
   }
+}
+
+// Deforms a blended skin's render GLB (see StagedActor::skinRenderModel) for @p boneMatrices.
+static void PoseSkinRenderModel(
+    StagedActor const& actor,
+    mochi::Span<filament::math::mat4f const> boneMatrices) {
+  using namespace mochi;
+  std::vector<float> positions = BlendSkin(
+      MakeConstSpan(actor.skinRenderRestPositions),
+      MakeConstSpan(actor.skinRenderBones),
+      MakeConstSpan(actor.skinRenderBoneWeights),
+      4,
+      boneMatrices,
+      1.0f);
+  std::vector<float> normals = BlendSkin(
+      MakeConstSpan(actor.skinRenderRestNormals),
+      MakeConstSpan(actor.skinRenderBones),
+      MakeConstSpan(actor.skinRenderBoneWeights),
+      4,
+      boneMatrices,
+      0.0f);
+  auto positions3 = Unflatten<NdArray<float, 3>>(MakeSpan(positions));
+  if (actor.shapeSimSurface && actor.shape.sceneObject == actor.shapeSimSurface &&
+      actor.skinSimPositions.size() == actor.skinRestPositions.size()) {
+    std::vector<float> const skinned = BlendSkin(
+        MakeConstSpan(actor.skinRestPositions),
+        MakeConstSpan(actor.skinBoneIndices),
+        MakeConstSpan(actor.skinBoneWeights),
+        actor.skinWeightsPerNode,
+        boneMatrices,
+        1.0f);
+    auto const skinned3 = Unflatten<NdArray<float, 3> const>(MakeConstSpan(skinned));
+    auto const simulated3 =
+        Unflatten<NdArray<float, 3> const>(MakeConstSpan(actor.skinSimPositions));
+    for (int i = 0; i < isize(positions3); ++i) {
+      for (int k = 3 * i; k < 3 * i + 3; ++k) {
+        int const v = actor.skinRenderVertices[k];
+        positions3[i] += actor.skinRenderWeights[k] * (simulated3[v] - skinned3[v]);
+      }
+    }
+  }
+  // Back in the GLB's frame, which its model scale places
+  float const inverseScale = 1.0f / static_cast<float>(actor.render.modelScale[0]);
+  for (auto& position : positions3) {
+    position *= inverseScale;
+  }
+  for (auto& normal : Unflatten<NdArray<float, 3>>(MakeSpan(normals))) {
+    normal = Normalize(normal);
+  }
+  ForEachDeformedRenderModel(
+      actor, actor.skinRenderModel, [&](DeformableModelInstance& renderModel) {
+        renderModel.SetVertices(MakeConstSpan(positions), MakeConstSpan(normals));
+      });
+}
+
+// The normals and 4 joint indices and weights per vertex of the GLB at @p path's single mesh
+// primitive, or false if it has none.
+static bool ReadGlbVertexSkinning(
+    char const* path,
+    std::vector<float>& normals,
+    std::vector<int>& joints,
+    std::vector<float>& weights) {
+  cgltf_options options = {};
+  cgltf_data* data = nullptr;
+  if (cgltf_parse_file(&options, path, &data) != cgltf_result_success) {
+    return false;
+  }
+  MOCHI_DEFER(cgltf_free(data));
+  if (cgltf_load_buffers(&options, data, path) != cgltf_result_success || data->meshes_count != 1 ||
+      data->meshes[0].primitives_count != 1) {
+    return false;
+  }
+  cgltf_primitive const* const primitive = data->meshes[0].primitives;
+  cgltf_accessor const* const normal =
+      cgltf_find_accessor(primitive, cgltf_attribute_type_normal, 0);
+  cgltf_accessor const* const joint =
+      cgltf_find_accessor(primitive, cgltf_attribute_type_joints, 0);
+  cgltf_accessor const* const weight =
+      cgltf_find_accessor(primitive, cgltf_attribute_type_weights, 0);
+  if (!normal || !joint || !weight || joint->count != normal->count ||
+      weight->count != normal->count) {
+    return false;
+  }
+  cgltf_size const n = normal->count;
+  normals.resize(3 * n);
+  weights.resize(4 * n);
+  std::vector<float> jointFloats(4 * n);
+  cgltf_accessor_unpack_floats(normal, normals.data(), 3 * n);
+  // In the root frame, like the positions: by the mesh node's normal matrix, its cofactor matrix
+  // up to scale
+  for (cgltf_size i = 0; i < data->nodes_count; ++i) {
+    if (data->nodes[i].mesh != data->meshes) {
+      continue;
+    }
+    float m[16];
+    cgltf_node_transform_world(&data->nodes[i], m);
+    mochi::NdArray<float, 3> const c0{m[0], m[1], m[2]};
+    mochi::NdArray<float, 3> const c1{m[4], m[5], m[6]};
+    mochi::NdArray<float, 3> const c2{m[8], m[9], m[10]};
+    mochi::NdArray<float, 3> const k0 = mochi::Cross(c1, c2);
+    mochi::NdArray<float, 3> const k1 = mochi::Cross(c2, c0);
+    mochi::NdArray<float, 3> const k2 = mochi::Cross(c0, c1);
+    for (cgltf_size v = 0; v < n; ++v) {
+      float* const p = &normals[3 * v];
+      mochi::NdArray<float, 3> const rotated = mochi::Normalize(k0 * p[0] + k1 * p[1] + k2 * p[2]);
+      std::copy(rotated.begin(), rotated.end(), p);
+    }
+  }
+  cgltf_accessor_unpack_floats(joint, jointFloats.data(), 4 * n);
+  cgltf_accessor_unpack_floats(weight, weights.data(), 4 * n);
+  joints.resize(4 * n);
+  std::ranges::transform(
+      jointFloats, joints.begin(), [](float j) { return static_cast<int>(std::lround(j)); });
+  return true;
+}
+
+// Stages a blended skin's render GLB (see StagedActor::skinRenderModel), bound to the skin surface.
+static std::unique_ptr<DeformableModelInstance>
+StageSkinRenderModel(StagedActor& actor, MochiModelAsset& asset, AssetManager& manager) {
+  auto* const renderAsset = manager.LoadRenderModelAsset(actor.render.modelFile);
+  mochi::ErrorLog error;
+  std::optional<mochi_renderer::DeformableMeshView> const restMesh =
+      renderAsset ? renderAsset->GetDeformableMesh(error) : std::nullopt;
+  int maxBone = -1;
+  std::vector<float> normals;
+  std::vector<int> indices;
+  if (!restMesh ||
+      !ReadGlbVertexSkinning(
+          renderAsset->GetPath().ToString().c_str(),
+          actor.skinRenderRestNormals,
+          actor.skinRenderBones,
+          actor.skinRenderBoneWeights) ||
+      actor.skinRenderRestNormals.size() != restMesh->restPositions.size() ||
+      !asset.BakeDeformableSurface(
+          DeformableSurface::Surface,
+          actor.deformableBakeScale,
+          actor.deformableShapeTransform,
+          actor.skinRestPositions,
+          normals,
+          indices) ||
+      !asset.BakeDeformableSurfaceSkinning(
+          actor.skinBoneIndices, actor.skinBoneWeights, actor.skinWeightsPerNode, maxBone)) {
+    MOCHI_LOG_WARNING_ONCE(
+        "SceneStage: a blended skin's render model is not an unskinned GLB with JOINTS_0 and "
+        "WEIGHTS_0; it is drawn GPU-skinned.");
+    return nullptr;
+  }
+  // In the skin's frame, which carries the GLB's model scale
+  auto const scale = static_cast<float>(actor.render.modelScale[0]);
+  actor.skinRenderRestPositions.clear();
+  for (float const x : restMesh->restPositions) {
+    actor.skinRenderRestPositions.push_back(x * scale);
+  }
+  BindToSurface(
+      mochi::MakeConstSpan(actor.skinRenderRestPositions),
+      mochi::MakeConstSpan(actor.skinRestPositions),
+      mochi::MakeConstSpan(indices),
+      actor.skinRenderVertices,
+      actor.skinRenderWeights);
+  return renderAsset->GetDeformableModelInstance(error);
+}
+
+// Whether the skin's blending data names the nested soft actor staged as @p name (by its local
+// name, the part after the last '/').
+static bool IsBlended(mochi::ModelData const& skin, std::string_view name) {
+  std::string_view const soft = name.substr(name.find_last_of('/') + 1);
+  return skin.blending.has_value() &&
+      std::ranges::any_of(*skin.blending, [&](mochi::BlendingData const& data) {
+           return std::string_view(data.sourceShape) == soft;
+         });
 }
 
 // True for a staged deformable actor: one with a mesh that deforms per vertex with the simulation.
@@ -292,10 +469,11 @@ static void RestoreDeformableRestPose(StagedActor& actor) {
       actor.deformableBakeScale,
       actor.deformableShapeTransform,
       bones);
-  ForEachSoftRenderModel(actor, [&](mochi_renderer::DeformableModelInstance& renderModel) {
-    asset.UpdateSoftRenderModel(
-        renderModel, actor.deformableBakeScale, actor.deformableShapeTransform, bones);
-  });
+  ForEachDeformedRenderModel(
+      actor, actor.softRenderModel, [&](mochi_renderer::DeformableModelInstance& renderModel) {
+        asset.UpdateSoftRenderModel(
+            renderModel, actor.deformableBakeScale, actor.deformableShapeTransform, bones);
+      });
   for (LineSegmentMesh* centerline :
        {actor.dynamicRenderCenterline, actor.dynamicShapeCenterline}) {
     if (centerline) {
@@ -587,6 +765,7 @@ static void BuildPrefabRequests(
         : fk.names.front().substr(0, fk.names.front().find_last_of('/'));
     // A soft-skinned actor's nested soft actors, named like Mochi's and placed in the
     // root frame at the zero pose, then posed by their link or skinning as Mochi poses them
+    std::vector<int> softRequests;
     if (a >= isize(prefab.actors.articulated)) {
       auto const& skinned = prefab.actors.softSkinned[a - isize(prefab.actors.articulated)];
       TransformRT const worldFromRoot =
@@ -621,6 +800,7 @@ static void BuildPrefabRequests(
           req.softBoneLinkWorldTransforms = linkWorldTransforms;
           req.softBoneBindLinkWorldTransforms = bindLinkWorldTransforms;
         }
+        softRequests.push_back(isize(out));
         out.push_back(std::move(req));
       }
     }
@@ -686,6 +866,15 @@ static void BuildPrefabRequests(
             stageType,
             req.renderVisible,
             req.shapeVisible);
+        // A drawn skin draws the nested soft actors it blends
+        if (req.renderVisible || req.shapeVisible) {
+          for (int const i : softRequests) {
+            if (IsBlended(asset->GetModelData(), out[i].name)) {
+              out[i].renderVisible = false;
+              out[i].shapeVisible = false;
+            }
+          }
+        }
         if (editable) {
           req.source = StagedActorSource::Articulated;
           req.sourceActorIndex = a;
@@ -975,7 +1164,8 @@ static void ApplySkinnedJointPose(
     mochi::Span<mochi::TransformRT const> linkWorldTransforms,
     mochi::CoordinateSpaceConverter const& converter) {
   using namespace mochi;
-  if ((!actor.skinnedRenderObject && !actor.skinnedCollisionMesh) || linkWorldTransforms.empty()) {
+  if ((!actor.skinnedRenderObject && !actor.skinnedCollisionMesh && !actor.skinRenderModel) ||
+      linkWorldTransforms.empty()) {
     return;
   }
   TransformRT const rootInv = Invert(actor.worldTransform);
@@ -1005,6 +1195,9 @@ static void ApplySkinnedJointPose(
     boneMatrices[j] = ToFilamentMat4(jointTransforms[j]) * actor.skinRestBoneInverse[j];
   }
   auto const boneSpan = mochi::MakeConstSpan(boneMatrices);
+  if (actor.skinRenderModel) {
+    PoseSkinRenderModel(actor, boneSpan);
+  }
   if (actor.skinnedRenderObject) {
     // A scaled articulation's link frames carry its uniform scale s, which the render GLB (authored
     // at scale 1) gets as its model scale, outside the bones. Its bones are then S^-1 * bone * S:
@@ -1150,6 +1343,7 @@ static void BuildBotRequests(
   // actors are not scaled).
   char const* const botActorName = bot->GetArticulatedActor()->GetName();
   TransformRT const worldFromRoot = bot->GetArticulatedActor()->GetRootTransform();
+  std::vector<int> softRequests;
   for (int k = 0; k < isize(prefab.nestedSoftActors); ++k) {
     auto const& soft = prefab.nestedSoftActors[k];
     int const link =
@@ -1185,6 +1379,7 @@ static void BuildBotRequests(
               bound ? bindLinkWorldTransforms[boneLink] : TransformRT{});
         }
       }
+      softRequests.push_back(isize(out) - 1);
     }
   }
 
@@ -1299,6 +1494,15 @@ static void BuildBotRequests(
           if (covered[i]) {
             out[firstLinkRequest + i].renderVisible = false;
             out[firstLinkRequest + i].shapeVisible = false;
+          }
+        }
+      }
+      // A drawn skin draws the nested soft actors it blends
+      if (hideSkinCoveredLinks && (req.renderVisible || req.shapeVisible) && hasSkinShape) {
+        for (int const i : softRequests) {
+          if (IsBlended(asset->GetModelData(), out[i].name)) {
+            out[i].renderVisible = false;
+            out[i].shapeVisible = false;
           }
         }
       }
@@ -1707,8 +1911,18 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
           actor.skinRestBoneInverse[j] = inverse(ToFilamentMat4(restJoint));
         }
 
-        // Optional GPU-skinned render GLB (independent of the collision skin above).
-        if (!req.renderModelFile.IsEmpty()) {
+        // A blended skin's render GLB deforms per vertex instead (see skinRenderModel), unless it
+        // is GPU-skinned
+        std::unique_ptr<DeformableModelInstance> instance =
+            !req.renderModelFile.IsEmpty() && asset && asset->GetModelData().blending
+            ? StageSkinRenderModel(actor, *asset, manager)
+            : nullptr;
+        if (instance) {
+          instance->SetName(req.name);
+          actor.skinRenderModel = instance.get();
+          actor.render.sceneObject = _renderScene->AddSceneObjectToScene(std::move(instance));
+        } else if (!req.renderModelFile.IsEmpty()) {
+          // Optional GPU-skinned render GLB (independent of the collision skin above).
           auto renderInstance =
               CreateRenderInstance(manager, req.renderModelFile, /*isRenderModel=*/true);
           actor.skinnedRenderObject =
@@ -2258,10 +2472,11 @@ void SceneStage::ApplyDeformableMeshUpdates(
       if (actor.dynamicRenderCenterline) {
         actor.dynamicRenderCenterline->Update(mochi::MakeConstSpan(update.positions));
       }
-      ForEachSoftRenderModel(actor, [&](mochi_renderer::DeformableModelInstance& renderModel) {
-        renderModel.SetVertices(
-            mochi::MakeConstSpan(update.positions), mochi::MakeConstSpan(update.normals));
-      });
+      ForEachDeformedRenderModel(
+          actor, actor.softRenderModel, [&](mochi_renderer::DeformableModelInstance& renderModel) {
+            renderModel.SetVertices(
+                mochi::MakeConstSpan(update.positions), mochi::MakeConstSpan(update.normals));
+          });
     }
     bool const sameMesh = update.collisionPositions.empty();
     std::vector<float> const& wirePositions =
@@ -2277,6 +2492,10 @@ void SceneStage::ApplyDeformableMeshUpdates(
       // Mochi is now reporting this surface directly, so show it in place of the blend-skinned
       // approximation. No-op for plain soft actors, and after the first step of a run.
       SetSimSurfaceActive(actor, true);
+      // The skin's render GLB follows with its next pose (see PoseSkinRenderModel)
+      if (actor.skinRenderModel) {
+        actor.skinSimPositions = wirePositions;
+      }
     }
     if (actor.dynamicShapeCenterline &&
         vertexCount(wirePositions) == actor.deformableCollisionVertexCount) {

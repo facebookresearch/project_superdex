@@ -1258,7 +1258,9 @@ void Viewport::ShowViewportContents(bool showCameraOrientationGizmo) {
   // 4) Release ends the drag. Capture (and always consume) the suppression flag so the selection
   // pick below is skipped for the release that ended a drag, regardless of picking state.
   bool suppressReleasePick = false;
-  if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+  // A release this function did not see (the viewport skipped that frame) ends the drag too
+  bool const missedRelease = _grabActive && !ImGui::IsMouseDown(ImGuiMouseButton_Left);
+  if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) || missedRelease) {
     if (_grabActive && onSceneObjectDragEnd) {
       onSceneObjectDragEnd();
     }

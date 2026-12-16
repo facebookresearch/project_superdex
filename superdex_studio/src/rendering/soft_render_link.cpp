@@ -16,14 +16,17 @@
 
 #include "rendering/soft_render_link.h"
 
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/math_utils.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/string_utils.h>
 #include <mochi_renderer/deformable_mesh.h>
 #include <mochi_renderer/render_space.h>
 
 #include <algorithm>
+#include <limits>
 
 namespace superdex::studio {
 
@@ -101,6 +104,65 @@ RenderModelLink CheckRenderModelLink(
             static_cast<double>(maxDistance))};
   }
   return {.linked = true};
+}
+
+// The barycentric weights of the point of triangle @p a, @p b, @p c closest to @p p.
+static mochi::NdArray<float, 3> ClosestPointWeights(
+    mochi::NdArray<float, 3> const& p,
+    mochi::NdArray<float, 3> const& a,
+    mochi::NdArray<float, 3> const& b,
+    mochi::NdArray<float, 3> const& c) {
+  using namespace mochi;
+  auto const toSimd = [](NdArray<float, 3> const& v) { return ToSimd(StaticCast<Real3>(v), 1_r); };
+  VDistanceSignParams sign;
+  Vec4r barycentric;
+  (void)VDistancePointTriangleSqr(toSimd(p), toSimd(a), toSimd(b), toSimd(c), sign, &barycentric);
+  return StaticCast<NdArray<float, 3>>(ToReal3(barycentric));
+}
+
+void BindToSurface(
+    mochi::Span<float const> renderPositions,
+    mochi::Span<float const> surfacePositions,
+    mochi::Span<int const> surfaceIndices,
+    std::vector<int>& outVertices,
+    std::vector<float>& outWeights) {
+  using namespace mochi;
+  auto const render = Unflatten<NdArray<float, 3> const>(renderPositions);
+  auto const surface = Unflatten<NdArray<float, 3> const>(surfacePositions);
+  int const numTriangles = isize(surfaceIndices) / 3;
+  // Each triangle's bounding sphere skips the triangles farther than the closest one so far
+  std::vector<NdArray<float, 3>> centers(numTriangles);
+  std::vector<float> radii(numTriangles);
+  for (int t = 0; t < numTriangles; ++t) {
+    auto const& a = surface[surfaceIndices[3 * t]];
+    auto const& b = surface[surfaceIndices[3 * t + 1]];
+    auto const& c = surface[surfaceIndices[3 * t + 2]];
+    centers[t] = (a + b + c) * (1.0f / 3.0f);
+    radii[t] = Sqrt(Max(NormSqr(a - centers[t]), NormSqr(b - centers[t]), NormSqr(c - centers[t])));
+  }
+  outVertices.resize(3 * render.size());
+  outWeights.resize(3 * render.size());
+  for (int i = 0; i < isize(render); ++i) {
+    float best = std::numeric_limits<float>::max();
+    for (int t = 0; t < numTriangles; ++t) {
+      if (Norm(render[i] - centers[t]) - radii[t] >= best) {
+        continue;
+      }
+      Span<int const> const triangle = surfaceIndices.subspan(3 * t, 3);
+      auto const weights = ClosestPointWeights(
+          render[i], surface[triangle[0]], surface[triangle[1]], surface[triangle[2]]);
+      auto const closest = weights[0] * surface[triangle[0]] + weights[1] * surface[triangle[1]] +
+          weights[2] * surface[triangle[2]];
+      float const distance = Norm(render[i] - closest);
+      if (distance < best) {
+        best = distance;
+        for (int k = 0; k < 3; ++k) {
+          outVertices[3 * i + k] = triangle[k];
+          outWeights[3 * i + k] = weights[k];
+        }
+      }
+    }
+  }
 }
 
 } // namespace superdex::studio

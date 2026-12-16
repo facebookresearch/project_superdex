@@ -457,6 +457,11 @@ void superdex::robotics::ApplyMod(
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
       child.scale != 1_r, error, "BotPrefab::scale is not supported for bots attached by mods");
+  // A blended skin names the nested soft actors it blends, which the prefix would rename
+  MOCHI_ERROR_IF(
+      child.skin.has_value() && !child.nestedSoftActors.empty() && !mod.prefix.empty(),
+      error,
+      "AttachBot cannot prefix a bot with both a skin and nested soft actors");
   MOCHI_ERROR_RETURN(error);
   if (child.links.empty()) {
     MOCHI_LOG_WARNING("BuiltBot: Child bot '%s' has no links", mod.path.c_str());
@@ -949,10 +954,6 @@ void superdex::robotics::Validate(
         results,
         "scale is not supported for bots with transmissions, tendons or nested soft actors");
   }
-  bool const skinAndSoft = botPrefab.skin.has_value() && !botPrefab.nestedSoftActors.empty();
-  if (skinAndSoft) {
-    REPORT_BOT_ISSUE(results, "a bot cannot have both a skin and nested soft actors");
-  }
   bool const unsupportedSoft =
       !std::ranges::all_of(botPrefab.nestedSoftActors, IsSupportedNestedSoftActor);
   if (unsupportedSoft) {
@@ -962,7 +963,7 @@ void superdex::robotics::Validate(
         "and neither nodeDisplacements nor flowFile");
   }
   MOCHI_ERROR_IF(
-      !validScale || unsupportedScale || skinAndSoft || unsupportedSoft,
+      !validScale || unsupportedScale || unsupportedSoft,
       error,
       "Invalid BotPrefab; see log warnings for details");
   MOCHI_ERROR_RETURN(error);
@@ -1683,10 +1684,6 @@ ArticulatedActorParams superdex::robotics::BuildArticulatedActorParams(
       error,
       "BotPrefab::scale is not supported for bots with linear transmissions, spatial tendons or "
       "nested soft actors");
-  MOCHI_ERROR_IF(
-      botPrefab.skin.has_value() && !botPrefab.nestedSoftActors.empty(),
-      error,
-      "A bot cannot have both a skin and nested soft actors");
   MOCHI_ERROR_IF(
       !std::ranges::all_of(botPrefab.nestedSoftActors, IsSupportedNestedSoftActor),
       error,
