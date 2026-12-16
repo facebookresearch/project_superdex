@@ -1,0 +1,20 @@
+{
+  "_comment": "A rod 12 mm across and 140 mm long, lying along x, its bottom at its origin.",
+  "actors": {
+    "rigid": [
+      {
+        "name": "rod",
+        "shape": "./collision/rod.mochi.h5",
+        "renderModel": "./render/rod.glb",
+        "colliderType": "Sdf",
+        "density": 700,
+        "contact": {
+          "coulombFrictionCoefficient": 0.8,
+          "penaltyCoefficient": 100000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

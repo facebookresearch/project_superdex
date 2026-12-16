@@ -1,0 +1,188 @@
+{
+  "bots": [
+    {
+      "name": "soft",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_pads_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          -0.5,
+          -0.5,
+          -0.5,
+          0.5
+        ],
+        "translation": [
+          -0.095,
+          0.1,
+          0.085
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
+      "name": "skinned",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_skinned_rigid_tips_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          -0.5,
+          -0.5,
+          -0.5,
+          0.5
+        ],
+        "translation": [
+          -0.095,
+          0.1,
+          0.085
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
+      "name": "soft_top",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_pads_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          -0.5000000059609636,
+          -0.5000000059609636,
+          0.5000000059609636,
+          0.4999999821171087
+        ],
+        "translation": [
+          -0.09,
+          0.015,
+          0.115
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
+      "name": "skinned_top",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_skinned_rigid_tips_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          -0.5000000059609636,
+          -0.5000000059609636,
+          0.5000000059609636,
+          0.4999999821171087
+        ],
+        "translation": [
+          -0.09,
+          0.015,
+          0.115
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
+      "name": "soft_up",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_soft_pads_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          0.0,
+          0.7071068,
+          0.7071068,
+          0.0
+        ],
+        "translation": [
+          0.001,
+          0.07,
+          0.097
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    },
+    {
+      "name": "skinned_up",
+      "path": "@bots/hands/wuji_hand2_2/right/wuji_hand2_2_skinned_rigid_tips_right.superdex_bot",
+      "hasGravity": false,
+      "parentFromBot": {
+        "rotation": [
+          0.0,
+          0.7071068,
+          0.7071068,
+          0.0
+        ],
+        "translation": [
+          0.001,
+          0.07,
+          0.097
+        ]
+      },
+      "controllers": [
+        {
+          "name": "fingers",
+          "type": "BASIC_JSC_PD",
+          "params": "controllers/fingers.superdex_controller"
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "name": "Wuji 2.2 grasp bench",
+    "version": "1.0",
+    "description": "A right Wuji Hand 2.2 with soft pads, or skinned with rigid fingertips, over the ground, for grasp tuners: `soft` and `skinned` hold it thumb up with the palm facing +x, `soft_top` and `skinned_top` palm down with the fingers along +x, `soft_up` and `skinned_up` palm up with the fingers along -y. Each tuner builds one of them."
+  },
+  "scene": {
+    "baseScene": "ground.mochi_scene",
+    "spawnablePrefabs": [
+      {
+        "name": "cylinder",
+        "path": "@prefabs/cylinder/cylinder.superdex_prefab"
+      },
+      {
+        "name": "cube",
+        "path": "./objects/cube.superdex_prefab"
+      },
+      {
+        "name": "rod",
+        "path": "./objects/rod.superdex_prefab"
+      },
+      {
+        "name": "sphere",
+        "path": "@prefabs/sphere/sphere.mochi_prefab"
+      }
+    ]
+  },
+  "slots": [
+    {
+      "name": "hand",
+      "controlledBots": [
+        "soft"
+      ]
+    }
+  ]
+}

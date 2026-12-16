@@ -1,0 +1,93 @@
+{
+  "modifiers": [
+    {
+      "modifier": "Source from Parts",
+      "method": "Parts",
+      "properties": {
+        "parts": [
+          {
+            "shape": "Box",
+            "size": [
+              0.02,
+              0.02,
+              0.02
+            ],
+            "translation": [
+              0,
+              0,
+              0.02
+            ]
+          }
+        ]
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Remesh",
+      "method": "Incremental Isotropic Remesh",
+      "properties": {
+        "edgeSize": 0.003,
+        "relativeToMeshSize": false,
+        "detectFeatures": true,
+        "sharpFeatureAngle": 60.0,
+        "smoothingIterations": 3,
+        "relaxationStepsPerIteration": 3
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Refine Mesh",
+      "method": "Make Manifold",
+      "properties": {
+        "removeAlmostDegenerateFaces": true,
+        "thenMakeWatertight": true
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mesh File",
+      "method": "Mesh File",
+      "properties": {
+        "path": "../render/cube.glb",
+        "color": [
+          0.8,
+          0.15,
+          0.1
+        ],
+        "metallic": 0.0,
+        "roughness": 0.6
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mochi Model",
+      "method": "SDF",
+      "properties": {
+        "bakeSdf": true,
+        "exportPath": "../collision/cube.mochi.h5",
+        "sdf": {
+          "boundaryPaddingDist": 0.003,
+          "minGridResolution": [
+            6,
+            6,
+            6
+          ],
+          "resolutionDelta": [
+            0.0007,
+            0.0007,
+            0.0007
+          ],
+          "resolutionMode": "Explicit"
+        }
+      },
+      "collapsed": true,
+      "enabled": true
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

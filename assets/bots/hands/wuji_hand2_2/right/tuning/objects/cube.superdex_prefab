@@ -1,0 +1,20 @@
+{
+  "_comment": "A 40 mm cube, its bottom at its origin.",
+  "actors": {
+    "rigid": [
+      {
+        "name": "cube",
+        "shape": "./collision/cube.mochi.h5",
+        "renderModel": "./render/cube.glb",
+        "colliderType": "Sdf",
+        "density": 500,
+        "contact": {
+          "coulombFrictionCoefficient": 0.8,
+          "penaltyCoefficient": 100000000000.0,
+          "penaltyThresholdDefault": 0.0001,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  }
+}

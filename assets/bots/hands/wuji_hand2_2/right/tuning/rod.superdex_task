@@ -1,0 +1,27 @@
+{
+  "metadata": {
+    "name": "rod",
+    "description": "The rod stands upright in front of the palm, constrained to the tuner until the hand closes.",
+    "version": "1.0"
+  },
+  "timeLimitS": 30.0,
+  "resetState": [
+    {
+      "name": "rod",
+      "prefabName": "rod",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.015,
+          0.07
+        ],
+        "rotation": [
+          0,
+          -0.7071068,
+          0,
+          0.7071068
+        ]
+      }
+    }
+  ]
+}

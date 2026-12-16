@@ -1,0 +1,10 @@
+{
+  "scene": {
+    "description": "Empty: the tuner adds the ground plane.",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "name": "palm_catch",
+    "description": "The 30 mm sphere 30 cm above the palm of the palm-up hand.",
+    "version": "1.0"
+  },
+  "timeLimitS": 30.0,
+  "resetState": [
+    {
+      "name": "sphere",
+      "prefabName": "sphere",
+      "parentFromSpawn": {
+        "translation": [
+          -0.005,
+          0.005,
+          0.45
+        ]
+      }
+    }
+  ]
+}

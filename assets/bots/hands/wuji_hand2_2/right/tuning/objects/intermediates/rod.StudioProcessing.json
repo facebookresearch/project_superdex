@@ -1,0 +1,99 @@
+{
+  "modifiers": [
+    {
+      "modifier": "Source from Parts",
+      "method": "Parts",
+      "properties": {
+        "parts": [
+          {
+            "shape": "Cylinder",
+            "size": [
+              0.006,
+              0.07,
+              0.0
+            ],
+            "rotation": [
+              0,
+              0.7071068,
+              0,
+              0.7071068
+            ],
+            "translation": [
+              0,
+              0,
+              0.006
+            ]
+          }
+        ]
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Remesh",
+      "method": "Incremental Isotropic Remesh",
+      "properties": {
+        "edgeSize": 0.002,
+        "relativeToMeshSize": false,
+        "detectFeatures": true,
+        "sharpFeatureAngle": 60.0,
+        "smoothingIterations": 3,
+        "relaxationStepsPerIteration": 3
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Refine Mesh",
+      "method": "Make Manifold",
+      "properties": {
+        "removeAlmostDegenerateFaces": true,
+        "thenMakeWatertight": true
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mesh File",
+      "method": "Mesh File",
+      "properties": {
+        "path": "../render/rod.glb",
+        "color": [
+          0.9,
+          0.75,
+          0.1
+        ],
+        "metallic": 0.0,
+        "roughness": 0.6
+      },
+      "collapsed": true,
+      "enabled": true
+    },
+    {
+      "modifier": "Export Mochi Model",
+      "method": "SDF",
+      "properties": {
+        "bakeSdf": true,
+        "exportPath": "../collision/rod.mochi.h5",
+        "sdf": {
+          "boundaryPaddingDist": 0.003,
+          "minGridResolution": [
+            6,
+            6,
+            6
+          ],
+          "resolutionDelta": [
+            0.0007,
+            0.0007,
+            0.0007
+          ],
+          "resolutionMode": "Explicit"
+        }
+      },
+      "collapsed": true,
+      "enabled": true
+    }
+  ],
+  "referenceModels": [],
+  "version": 1
+}

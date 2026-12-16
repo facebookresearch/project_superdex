@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "name": "cube",
+    "description": "The cube on the ground, in front of the palm.",
+    "version": "1.0"
+  },
+  "timeLimitS": 30.0,
+  "resetState": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.015,
+          0.0
+        ]
+      }
+    }
+  ]
+}

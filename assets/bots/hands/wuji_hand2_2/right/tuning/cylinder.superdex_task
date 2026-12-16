@@ -1,0 +1,21 @@
+{
+  "metadata": {
+    "name": "Cylinder",
+    "description": "The 50 mm cylinder stands on the ground, in front of the palm.",
+    "version": "1.0"
+  },
+  "timeLimitS": 30.0,
+  "resetState": [
+    {
+      "name": "cylinder",
+      "prefabName": "cylinder",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.015,
+          0.0
+        ]
+      }
+    }
+  ]
+}
