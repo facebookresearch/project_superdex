@@ -90,8 +90,9 @@ enum class LinkTransformSpace {
  * @see BotPrefab::contactOverrides, Scene::EnableActorContactSymmetric
  */
 struct BotContactOverride {
-  DynamicString linkA; // The first link in the pair, or BotPrefab::name for the skin.
-  DynamicString linkB; // The second link in the pair, or BotPrefab::name for the skin.
+  DynamicString
+      linkA; // The first link or nested soft actor in the pair, or BotPrefab::name for the skin.
+  DynamicString linkB; // The second link or nested soft actor, or BotPrefab::name for the skin.
   bool enable = false; // Should contact between the pair be enabled?
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotContactOverride)
@@ -393,6 +394,13 @@ struct BotPrefab {
   // it). Populated by ApplyMod only; DO NOT set by hand.
   DynamicArray<DynamicString> _skinBoneLinks;
 
+  // [Internal] For each of @ref nestedSoftActors without a link, the composed link name each of its
+  // shape's skinning bones binds to, like _skinBoneLinks: empty for a bone that skins no node, and
+  // an empty list for identity. Set when the nested soft actor is added (for the base, before mods)
+  // or before links are removed, prefixed by AttachBot, and remapped by name at instantiation. DO
+  // NOT set by hand.
+  DynamicArray<DynamicArray<DynamicString>> _nestedSoftBoneLinks;
+
   /// Which of the bot's own link pairs collide before @ref contactOverrides: Mochi's rule or
   /// MuJoCo's (see @ref SelfContactFilter); unset spawns Mochi's. A combo has one rule: its base's,
   /// else the one an attached bot names; a base and an attached bot that name different rules
@@ -413,6 +421,8 @@ struct BotPrefab {
   MOCHI_FIELD(skin) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(nestedSoftActors) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_skinBoneLinks, "skinBoneLinks") MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD_NAME(_nestedSoftBoneLinks, "nestedSoftBoneLinks")
+  MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(selfContactFilter) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
@@ -538,17 +548,37 @@ struct AttachSkin : BotModBase {
 };
 
 /**
+ * @brief Modification that adds a nested soft actor, attached to existing links.
+ */
+struct AttachNestedSoftActor : BotModBase {
+  /// The nested soft actor, posed in the frame of its link, or of the bot's articulation root
+  /// without one.
+  mochi::prefab::NestedSoftActorPrefab nestedSoftActor;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::AttachNestedSoftActor)
+  MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
+  MOCHI_FIELD(nestedSoftActor) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_STRUCT_END()
+};
+
+/**
  * @brief A bot modification action.
  */
-using BotMod = std::variant<AttachBot, AttachLink, ReplaceLink, ReplaceLinkWithBot, AttachSkin>;
+using BotMod = std::variant<
+    AttachBot,
+    AttachLink,
+    ReplaceLink,
+    ReplaceLinkWithBot,
+    AttachSkin,
+    AttachNestedSoftActor>;
 
 /**
  * @brief An override of a link's flags on a composed bot, e.g. to let a skin mod collide and render
  * in place of links the bot inherits.
  */
 struct BotLinkOverride {
-  DynamicString link; /* Name of the link in the composed bot. */
-  std::optional<bool> isColliding; /* If set, the link's ArticulatedLinkParams::isColliding. */
+  DynamicString link; /* Name of the link or nested soft actor in the composed bot. */
+  std::optional<bool> isColliding; /* If set, the item's isColliding. */
   std::optional<bool> isRendered; /* If set, the link's ArticulatedLinkPrefab::isRendered. */
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinkOverride)

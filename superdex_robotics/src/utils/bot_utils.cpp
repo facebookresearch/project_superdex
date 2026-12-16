@@ -41,6 +41,52 @@
 using namespace mochi;
 using namespace superdex::robotics;
 
+/* The link name each skinning bone of @p soft, a nested soft actor without a link, binds to: the
+ * name of the link at the bone's index in @p links, or empty for a bone that skins no node (see
+ * BotPrefab::_nestedSoftBoneLinks). */
+static DynamicArray<DynamicString> MakeNestedSoftBoneLinks(
+    prefab::NestedSoftActorPrefab const& soft,
+    Span<BotLinkPrefab const> links,
+    IBotLoader const& loader,
+    Error& error) {
+  ModelData const model = loader.LoadModelData(soft.shapeFile, error);
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF(
+      !model.mesh || !model.mesh->skinning,
+      error,
+      "A nested soft actor without a link needs skinning data in its shape.");
+  MOCHI_ERROR_RETURN(error, {});
+  auto const& skinning = *model.mesh->skinning;
+  DynamicArray<DynamicString> boneLinks;
+  for (int i = 0; i < isize(skinning.weights); ++i) {
+    int const bone = skinning.indices[i];
+    if (skinning.weights[i] != 0_r) {
+      MOCHI_ERROR_IF(
+          bone < 0 || bone >= isize(links),
+          error,
+          "A nested soft actor's skinning names a bone the bot has no link for.");
+      MOCHI_ERROR_RETURN(error, {});
+      boneLinks.resize(Max(isize(boneLinks), bone + 1));
+      boneLinks[bone] = links[bone].name;
+    }
+  }
+  return boneLinks;
+}
+
+/* Records the bone links of each nested soft actor of @p botPrefab without a link or recorded
+ * bone links, while its bones still index the links (see BotPrefab::_nestedSoftBoneLinks). */
+static void
+RecordNestedSoftBoneLinks(BotPrefab& botPrefab, IBotLoader const& loader, Error& error) {
+  botPrefab._nestedSoftBoneLinks.resize(botPrefab.nestedSoftActors.size());
+  for (int s = 0; s < isize(botPrefab.nestedSoftActors) && error.IsOK(); ++s) {
+    auto const& soft = botPrefab.nestedSoftActors[s];
+    if (soft.link.empty() && botPrefab._nestedSoftBoneLinks[s].empty()) {
+      botPrefab._nestedSoftBoneLinks[s] =
+          MakeNestedSoftBoneLinks(soft, botPrefab.links, loader, error);
+    }
+  }
+}
+
 static constexpr real kUnitVectorTolerance = 5e-6_r;
 
 static int AlphaNumCompare(std::string_view l, std::string_view r) {
@@ -235,6 +281,7 @@ void superdex::robotics::RemoveLinkAndDescendants(
     BotPrefab& botPrefab,
     int linkIdx,
     bool keepParentJoint,
+    IBotLoader const& loader,
     int& outNewParentIdx,
     BotJointPrefab& outConnectingJoint,
     Error& error) {
@@ -246,6 +293,8 @@ void superdex::robotics::RemoveLinkAndDescendants(
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
       linkIdx < 0 || linkIdx >= botPrefab.links.size(), error, "Link index is out of bounds");
+  MOCHI_ERROR_RETURN(error);
+  RecordNestedSoftBoneLinks(botPrefab, loader, error);
   MOCHI_ERROR_RETURN(error);
   // Save the parent link index and connecting joint
   int const parentLinkIdx = botPrefab.links[linkIdx].parentLink;
@@ -274,8 +323,11 @@ void superdex::robotics::RemoveLinkAndDescendants(
   DynamicArray<int> indexMap(botPrefab.links.size(), kIndexNone);
   DynamicArray<BotLinkPrefab> newLinks;
   DynamicArray<BotJointPrefab> newJoints;
+  std::unordered_set<std::string_view> removedLinks;
   for (int i = 0; i < isize(botPrefab.links); ++i) {
-    if (!toRemove[i]) {
+    if (toRemove[i]) {
+      removedLinks.insert(std::string_view(botPrefab.links[i].name));
+    } else {
       indexMap[i] = isize(newLinks);
       BotLinkPrefab link = botPrefab.links[i];
       if (link.parentLink != kIndexNone) {
@@ -330,6 +382,20 @@ void superdex::robotics::RemoveLinkAndDescendants(
       }
     }
   }
+  // Drop the nested soft actors that move with a removed link: their nodes would come loose
+  auto const removed = [&](DynamicString const& name) {
+    return removedLinks.contains(std::string_view(name));
+  };
+  for (int s = isize(botPrefab.nestedSoftActors) - 1; s >= 0; --s) {
+    auto const& soft = botPrefab.nestedSoftActors[s];
+    auto const& boneLinks = botPrefab._nestedSoftBoneLinks[s];
+    bool const drop =
+        soft.link.empty() ? std::ranges::any_of(boneLinks, removed) : removed(soft.link);
+    if (drop) {
+      botPrefab.nestedSoftActors.erase(botPrefab.nestedSoftActors.begin() + s);
+      botPrefab._nestedSoftBoneLinks.erase(botPrefab._nestedSoftBoneLinks.begin() + s);
+    }
+  }
   botPrefab.links = std::move(newLinks);
   botPrefab.joints = std::move(newJoints);
   botPrefab.defaultPose = std::move(newDefaultJointPositions);
@@ -344,13 +410,17 @@ void superdex::robotics::RemoveLinkAndDescendants(
   outNewParentIdx = indexMap[parentLinkIdx];
 }
 
-void superdex::robotics::RemoveLinkAndDescendants(BotPrefab& botPrefab, int linkIdx, Error& error) {
+void superdex::robotics::RemoveLinkAndDescendants(
+    BotPrefab& botPrefab,
+    int linkIdx,
+    IBotLoader const& loader,
+    Error& error) {
   MOCHI_ERROR_RETURN(error);
   int newParentIdx = 0;
   BotJointPrefab connectingJoint;
   bool keepParentJoint = false;
   RemoveLinkAndDescendants(
-      botPrefab, linkIdx, keepParentJoint, newParentIdx, connectingJoint, error);
+      botPrefab, linkIdx, keepParentJoint, loader, newParentIdx, connectingJoint, error);
 }
 
 void superdex::robotics::ApplyMod(
@@ -423,6 +493,15 @@ void superdex::robotics::ApplyMod(
       }
     }
   }
+  // The child's articulation root in the bot's at the zero pose, which places the child's nested
+  // soft actors. Walks the joints, since the cached DoF data may be stale here.
+  TransformRT rootFromChildRoot = mod.joint.parentLinkFromJoint *
+      child.links[0].parentJointFromLink *
+      Invert(child.joints[0].parentLinkFromJoint * child.links[0].parentJointFromLink);
+  for (int l = parentLinkIdx; l != kIndexNone; l = botPrefab.links[l].parentLink) {
+    rootFromChildRoot = botPrefab.joints[l].parentLinkFromJoint *
+        botPrefab.links[l].parentJointFromLink * rootFromChildRoot;
+  }
   // Record current link count for index offset
   int const linkOffset = isize(botPrefab.links);
   int const jointOffset = isize(botPrefab.joints);
@@ -457,6 +536,34 @@ void superdex::robotics::ApplyMod(
     // Update _index
     prefixedLink._index = linkOffset + iLink;
     botPrefab.links.push_back(prefixedLink);
+  }
+  // Append child nested soft actors with prefixed names and links, their shapes re-posed from the
+  // child's root frame into the bot's (at the zero pose). One without a link binds its bones to the
+  // prefixed child links.
+  child._nestedSoftBoneLinks.resize(child.nestedSoftActors.size());
+  botPrefab._nestedSoftBoneLinks.resize(botPrefab.nestedSoftActors.size());
+  for (int s = 0; s < isize(child.nestedSoftActors); ++s) {
+    auto soft = child.nestedSoftActors[s];
+    soft.name = mod.prefix + soft.name;
+    TransformRT const rootFromShape =
+        rootFromChildRoot * TransformRT(soft.shapeRotation, soft.shapeTranslation);
+    soft.shapeRotation = rootFromShape.GetRotation();
+    soft.shapeTranslation = rootFromShape.GetTranslation();
+    DynamicArray<DynamicString> boneLinks;
+    if (!soft.link.empty()) {
+      soft.link = mod.prefix + soft.link;
+    } else {
+      boneLinks = child._nestedSoftBoneLinks[s];
+      if (boneLinks.empty()) {
+        boneLinks = MakeNestedSoftBoneLinks(soft, child.links, loader, error);
+        MOCHI_ERROR_RETURN(error);
+      }
+      for (auto& name : boneLinks) {
+        name = name.empty() ? name : mod.prefix + name;
+      }
+    }
+    botPrefab.nestedSoftActors.push_back(std::move(soft));
+    botPrefab._nestedSoftBoneLinks.push_back(std::move(boneLinks));
   }
   // Append default joint positions from child
   for (real pos : child.defaultPose) {
@@ -539,7 +646,7 @@ void superdex::robotics::ApplyMod(
   auto linkIdx = FindLinkIndexByName(botPrefab, mod.linkToReplace);
   MOCHI_ERROR_IF(linkIdx == kIndexNone, error, "Link to replace not found");
   MOCHI_ERROR_RETURN(error);
-  RemoveLinkAndDescendants(botPrefab, linkIdx, true, newParentIdx, connectingJoint, error);
+  RemoveLinkAndDescendants(botPrefab, linkIdx, true, loader, newParentIdx, connectingJoint, error);
   MOCHI_ERROR_RETURN(error);
   AttachLink attachMod;
   attachMod.link = mod.link;
@@ -559,7 +666,7 @@ void superdex::robotics::ApplyMod(
   BotJointPrefab connectingJoint;
   auto linkIdx = FindLinkIndexByName(botPrefab, mod.linkToReplace);
   MOCHI_ERROR_IF(linkIdx == kIndexNone, error, "Link to replace not found");
-  RemoveLinkAndDescendants(botPrefab, linkIdx, true, newParentIdx, connectingJoint, error);
+  RemoveLinkAndDescendants(botPrefab, linkIdx, true, loader, newParentIdx, connectingJoint, error);
   MOCHI_ERROR_RETURN(error);
   AttachBot attachMod;
   attachMod.path = mod.path;
@@ -593,6 +700,29 @@ void superdex::robotics::ApplyMod(
   for (auto const& link : botPrefab.links) {
     botPrefab._skinBoneLinks.push_back(link.name);
   }
+}
+
+void superdex::robotics::ApplyMod(
+    BotPrefab& botPrefab,
+    AttachNestedSoftActor const& mod,
+    IBotLoader const& loader,
+    bool /*validate*/,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  auto const& soft = mod.nestedSoftActor;
+  MOCHI_ERROR_IF(
+      !soft.link.empty() && FindLinkIndexByName(botPrefab, soft.link) == kIndexNone,
+      error,
+      "Nested soft actor link not found");
+  MOCHI_ERROR_RETURN(error);
+  DynamicArray<DynamicString> boneLinks;
+  if (soft.link.empty()) {
+    boneLinks = MakeNestedSoftBoneLinks(soft, botPrefab.links, loader, error);
+    MOCHI_ERROR_RETURN(error);
+  }
+  botPrefab._nestedSoftBoneLinks.resize(botPrefab.nestedSoftActors.size());
+  botPrefab.nestedSoftActors.push_back(soft);
+  botPrefab._nestedSoftBoneLinks.push_back(std::move(boneLinks));
 }
 
 BotPrefab superdex::robotics::BuildBot(
@@ -630,6 +760,9 @@ BotPrefab superdex::robotics::BuildBot(
       botPrefab._skinBoneLinks.push_back(link.name);
     }
   }
+  // Likewise for the base's nested soft actors without a link
+  RecordNestedSoftBoneLinks(botPrefab, loader, error);
+  MOCHI_ERROR_RETURN(error, {});
   // Set the combo name. A skinned base refers to its skin by its own name (see GetBotSkinName), so
   // re-point those overrides to the combo name, which RebuildBotData would otherwise prune.
   if (botPrefab.skin.has_value()) {
@@ -698,12 +831,22 @@ BotPrefab superdex::robotics::BuildBot(
   }
   for (auto const& over : buildParams.linkOverrides) {
     int const link = FindLinkIndexByName(botPrefab, over.link);
+    if (link != kIndexNone) {
+      botPrefab.links[link].isColliding =
+          over.isColliding.value_or(botPrefab.links[link].isColliding);
+      botPrefab.links[link].isRendered = over.isRendered.value_or(botPrefab.links[link].isRendered);
+      continue;
+    }
+    auto const soft = std::ranges::find(
+        botPrefab.nestedSoftActors, over.link, &prefab::NestedSoftActorPrefab::name);
     MOCHI_ERROR_IF(
-        link == kIndexNone, error, "A link override names a link the bot does not have.");
+        soft == botPrefab.nestedSoftActors.end(),
+        error,
+        "A link override names a link or nested soft actor the bot does not have.");
+    MOCHI_ERROR_IF(
+        over.isRendered.has_value(), error, "A nested soft actor's link override sets isRendered.");
     MOCHI_ERROR_RETURN(error, {});
-    botPrefab.links[link].isColliding =
-        over.isColliding.value_or(botPrefab.links[link].isColliding);
-    botPrefab.links[link].isRendered = over.isRendered.value_or(botPrefab.links[link].isRendered);
+    soft->isColliding = over.isColliding.value_or(soft->isColliding);
   }
   return botPrefab;
 }
@@ -1315,6 +1458,9 @@ void superdex::robotics::RebuildBotData(BotPrefab& botPrefab, Error& error) {
   for (auto const& link : botPrefab.links) {
     linkNames.insert(std::string_view(link.name));
   }
+  for (auto const& soft : botPrefab.nestedSoftActors) {
+    linkNames.insert(std::string_view(soft.name));
+  }
   // The skin is a valid contact-override party, referenced by the bot's (top-level actor's) name,
   // so keep skin overrides when a skin is present and prune them when it is absent (mirrors
   // link-name pruning).
@@ -1835,33 +1981,26 @@ static void ApplyBotContactOverrides(
         "ApplyBotContactOverrides: nested link actor count does not match bot prefab link count");
     return;
   }
-  std::unordered_map<std::string_view, int> nameToIndex;
-  nameToIndex.reserve(botPrefab.links.size());
-  for (int i = 0; i < isize(botPrefab.links); ++i) {
-    nameToIndex.emplace(std::string_view(botPrefab.links[i].name), i);
-  }
+  // Nested soft actor actors follow BotPrefab::nestedSoftActors, so they can be named like links.
+  Span<ActorHandle const> const softActors = actor->GetNestedSoftActors(error);
+  MOCHI_ERROR_RETURN(error);
+  std::unordered_map<std::string_view, ActorHandle> nameToHandle;
+  nameToHandle.reserve(botPrefab.links.size() + softActors.size() + 1);
   // A skin party resolves to the articulated actor's own compound entity handle (the skin shares
   // the top-level actor).
-  std::string_view const skinName =
-      botPrefab.skin.has_value() ? GetBotSkinName(botPrefab) : std::string_view{};
-  ActorHandle const skinHandle = actor->GetHandle();
-  auto resolveParty = [&](DynamicString const& party, ActorHandle& outHandle) -> bool {
-    std::string_view const name(party);
-    if (!skinName.empty() && name == skinName) {
-      outHandle = skinHandle;
-      return true;
-    }
-    auto const it = nameToIndex.find(name);
-    if (it == nameToIndex.end()) {
-      return false;
-    }
-    outHandle = linkActors[it->second];
-    return true;
-  };
+  if (botPrefab.skin.has_value()) {
+    nameToHandle.emplace(GetBotSkinName(botPrefab), actor->GetHandle());
+  }
+  for (int i = 0; i < isize(botPrefab.links); ++i) {
+    nameToHandle.emplace(std::string_view(botPrefab.links[i].name), linkActors[i]);
+  }
+  for (int i = 0; i < Min(isize(softActors), isize(botPrefab.nestedSoftActors)); ++i) {
+    nameToHandle.emplace(std::string_view(botPrefab.nestedSoftActors[i].name), softActors[i]);
+  }
   for (auto const& over : contactOverrides) {
-    ActorHandle handleA;
-    ActorHandle handleB;
-    if (!resolveParty(over.linkA, handleA) || !resolveParty(over.linkB, handleB)) {
+    auto const itA = nameToHandle.find(std::string_view(over.linkA));
+    auto const itB = nameToHandle.find(std::string_view(over.linkB));
+    if (itA == nameToHandle.end() || itB == nameToHandle.end()) {
       MOCHI_LOG_WARNING(
           "ApplyBotContactOverrides: contact override references unknown link or skin '%s' or '%s'",
           over.linkA.c_str(),
@@ -1869,16 +2008,22 @@ static void ApplyBotContactOverrides(
       continue;
     }
     scene->EnableActorContactSymmetric(
-        handleA, handleB, /*enable*/ over.enable, IncludeNestedActors::No, error);
+        itA->second, itB->second, /*enable*/ over.enable, IncludeNestedActors::No, error);
     MOCHI_ERROR_RETURN(error);
   }
 }
 
-/* Under SelfContactFilter::Mujoco, sets every pair of the bot's shaped links whose contact the
-   scene does not already have as MuJoCo's rule gives it, reading the scene's own table (Mochi's
-   rule applied at creation), before the bot's contact overrides. */
-static void
-ApplySelfContactFilter(BotPrefab const& botPrefab, Actor* actor, Scene* scene, Error& error) {
+/* Under SelfContactFilter::Mujoco, sets every pair of the bot's shaped links, and every nested soft
+   actor and shaped link, whose contact the scene does not already have as MuJoCo's rule gives it,
+   reading the scene's own table (Mochi's rule applied at creation), before the bot's contact
+   overrides. A nested soft actor is welded to the links that move it (@p softLinks), and touches
+   neither them nor a link MuJoCo filters with one of them. */
+static void ApplySelfContactFilter(
+    BotPrefab const& botPrefab,
+    Span<DynamicArray<int> const> softLinks,
+    Actor* actor,
+    Scene* scene,
+    Error& error) {
   MOCHI_ERROR_RETURN(error);
   SelfContactFilter const filter = botPrefab.selfContactFilter.value_or(SelfContactFilter::Mochi);
   MOCHI_ERROR_IF(
@@ -1896,21 +2041,63 @@ ApplySelfContactFilter(BotPrefab const& botPrefab, Actor* actor, Scene* scene, E
       error,
       "ApplySelfContactFilter: nested link actor count does not match bot prefab link count");
   MOCHI_ERROR_RETURN(error);
+  auto const setContact = [&](ActorHandle a, ActorHandle b, bool mujocoCollides) {
+    if (error.IsOK() && scene->IsContactEnabled(a, b, error) != mujocoCollides) {
+      scene->EnableActorContactSymmetric(a, b, mujocoCollides, IncludeNestedActors::No, error);
+    }
+  };
   for (int a = 0; a < isize(botPrefab.links); ++a) {
     for (int b = a + 1; b < isize(botPrefab.links); ++b) {
-      if (botPrefab.links[a].shapeFile.empty() || botPrefab.links[b].shapeFile.empty()) {
-        continue;
-      }
-      bool const mujocoCollides = !MujocoFiltersSelfContact(botPrefab, a, b);
-      bool const enabled = scene->IsContactEnabled(linkActors[a], linkActors[b], error);
-      MOCHI_ERROR_RETURN(error);
-      if (enabled != mujocoCollides) {
-        scene->EnableActorContactSymmetric(
-            linkActors[a], linkActors[b], mujocoCollides, IncludeNestedActors::No, error);
-        MOCHI_ERROR_RETURN(error);
+      if (!botPrefab.links[a].shapeFile.empty() && !botPrefab.links[b].shapeFile.empty()) {
+        setContact(linkActors[a], linkActors[b], !MujocoFiltersSelfContact(botPrefab, a, b));
       }
     }
   }
+  Span<ActorHandle const> const softActors = actor->GetNestedSoftActors(error);
+  for (int s = 0; s < isize(softLinks) && error.IsOK(); ++s) {
+    for (int link = 0; link < isize(botPrefab.links); ++link) {
+      if (!botPrefab.links[link].shapeFile.empty()) {
+        bool const welded = std::ranges::any_of(softLinks[s], [&](int softLink) {
+          return softLink == link || MujocoFiltersSelfContact(botPrefab, softLink, link);
+        });
+        setContact(softActors[s], linkActors[link], !welded);
+      }
+    }
+  }
+}
+
+/* Loads the shape of a nested soft actor baked at @p bakeScale and @p bakeTransform, with its
+ * skinning bones remapped onto the bot's links by @p boneRemap unless it is empty. */
+static ShapeHandle LoadNestedSoftShape(
+    DynamicString const& shapeFile,
+    Real3 const& bakeScale,
+    TransformRT const& bakeTransform,
+    Span<int const> boneRemap,
+    IBotLoader const& loader,
+    Context* context,
+    Error& error) {
+  if (boneRemap.empty()) {
+    return loader.LoadShape(shapeFile, bakeScale, bakeTransform, context, error);
+  }
+  ModelData model = loader.LoadModelData(shapeFile, error);
+  MOCHI_ERROR_IF(
+      error.IsOK() && (!model.mesh || !model.mesh->skinning),
+      error,
+      "A nested soft actor without a link needs skinning data in its shape.");
+  model_utils::BakeTransform(model, bakeScale, bakeTransform, error);
+  MOCHI_ERROR_RETURN(error, ShapeHandle{});
+  auto& skinning = *model.mesh->skinning;
+  for (int k = 0; k < isize(skinning.indices); ++k) {
+    int const bone = skinning.indices[k];
+    int const link = bone >= 0 && bone < isize(boneRemap) ? boneRemap[bone] : kIndexNone;
+    MOCHI_ERROR_IF(
+        link == kIndexNone && skinning.weights[k] != 0_r,
+        error,
+        "A nested soft actor's skinning names a bone that binds to no link of the bot.");
+    skinning.indices[k] = link == kIndexNone ? 0 : link;
+  }
+  MOCHI_ERROR_RETURN(error, ShapeHandle{});
+  return context->CreateModelShape(model, error);
 }
 
 static Actor* AddToSceneImpl(
@@ -1933,6 +2120,24 @@ static Actor* AddToSceneImpl(
       soft.gravityMode = EnergyPoseMode::Default;
     }
   }
+  // The links that move each nested soft actor: its link, or the links its skinning bones bind to
+  // (see BotPrefab::_nestedSoftBoneLinks), whose bone indices are remapped onto the bot's links
+  DynamicArray<DynamicArray<int>> softLinks(nestedSoftActors.size());
+  DynamicArray<DynamicArray<int>> boneRemaps(nestedSoftActors.size());
+  for (int s = 0; s < isize(nestedSoftActors) && error.IsOK(); ++s) {
+    boneRemaps[s] = FindNestedSoftBoneLinks(botPrefab, s, loader, error);
+    for (int const link : boneRemaps[s]) {
+      if (link != kIndexNone) {
+        softLinks[s].push_back(link);
+      }
+    }
+    bool const isIdentity =
+        s >= isize(botPrefab._nestedSoftBoneLinks) || botPrefab._nestedSoftBoneLinks[s].empty();
+    if (isIdentity || !nestedSoftActors[s].link.empty()) {
+      boneRemaps[s].clear();
+    }
+  }
+  MOCHI_ERROR_RETURN(error, nullptr);
   Actor* actor = nullptr;
   if (nestedSoftActors.empty()) {
     actor = scene->CreateArticulatedActor(params, error);
@@ -1940,11 +2145,13 @@ static Actor* AddToSceneImpl(
     // A bot with nested soft actors is a soft-skinned actor
     SoftSkinnedActorParams softSkinnedParams;
     experimental::ExperimentalSoftSkinnedActorParams experimentalParams;
-    for (auto const& soft : nestedSoftActors) {
+    for (int s = 0; s < isize(nestedSoftActors); ++s) {
+      auto const& soft = nestedSoftActors[s];
       auto const [bakeScale, rootFromShape] = prefab::GetShapePlacement(soft, botPrefab.scale);
       auto& softParams = softSkinnedParams.softParams.push_back();
       static_cast<SoftActorParams&>(softParams) = soft;
-      softParams.shape = loader.LoadShape(soft.shapeFile, bakeScale, rootFromShape, context, error);
+      softParams.shape = LoadNestedSoftShape(
+          soft.shapeFile, bakeScale, rootFromShape, boneRemaps[s], loader, context, error);
       softParams.link = soft.link;
       softParams.isColliding = soft.isColliding;
       softParams.stressMode = soft.stressMode;
@@ -1997,7 +2204,7 @@ static Actor* AddToSceneImpl(
     Append(contactOverridesWithSkin, contactOverrides);
     overrides = MakeConstSpan(contactOverridesWithSkin);
   }
-  ApplySelfContactFilter(botPrefab, actor, scene, error);
+  ApplySelfContactFilter(botPrefab, softLinks, actor, scene, error);
   ApplyBotContactOverrides(botPrefab, overrides, actor, scene, error);
   MOCHI_ERROR_RETURN(error, nullptr);
   return actor;
@@ -2015,6 +2222,34 @@ Actor* superdex::robotics::AddToScene(
 Actor* superdex::robotics::AddToScene(BotPrefab const& botPrefab, Scene* scene, Error& error) {
   return AddToSceneImpl(
       botPrefab, scene, FileBotLoader{}, botPrefab.defaultPose, botPrefab.contactOverrides, error);
+}
+
+DynamicArray<int> superdex::robotics::FindNestedSoftBoneLinks(
+    BotPrefab const& botPrefab,
+    int softIndex,
+    IBotLoader const& loader,
+    Error& error) {
+  auto const& soft = botPrefab.nestedSoftActors[softIndex];
+  DynamicArray<DynamicString> boneLinks;
+  if (!soft.link.empty()) {
+    boneLinks = {soft.link};
+  } else if (
+      softIndex < isize(botPrefab._nestedSoftBoneLinks) &&
+      !botPrefab._nestedSoftBoneLinks[softIndex].empty()) {
+    boneLinks = botPrefab._nestedSoftBoneLinks[softIndex];
+  } else {
+    boneLinks = MakeNestedSoftBoneLinks(soft, botPrefab.links, loader, error);
+  }
+  DynamicArray<int> links;
+  for (auto const& name : boneLinks) {
+    int const link = name.empty() ? kIndexNone : FindLinkIndexByName(botPrefab, name);
+    MOCHI_ERROR_IF(
+        !name.empty() && link == kIndexNone,
+        error,
+        "A nested soft actor's skinning binds to a link the bot does not have.");
+    links.push_back(link);
+  }
+  return links;
 }
 
 int superdex::robotics::FindLinkIndexByName(BotPrefab const& bot, std::string_view name) {

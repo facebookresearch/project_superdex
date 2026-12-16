@@ -71,7 +71,7 @@
 
 /// @var superdex::robotics::SelfContactFilter::Mujoco
 ///
-/// @brief MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand).
+/// @brief MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand). A nested soft actor is welded to the links that move it: its link, or the links its skinning binds to.
 ///
 
 /// @var superdex::robotics::SelfContactFilter::Count
@@ -146,12 +146,12 @@
 
 /// @var superdex::robotics::BotContactOverride::linkA
 ///
-/// @brief The first link in the pair, or @ref superdex::robotics::BotPrefab::name "BotPrefab::name" for the skin.
+/// @brief The first link or nested soft actor in the pair, or @ref superdex::robotics::BotPrefab::name "BotPrefab::name" for the skin.
 ///
 
 /// @var superdex::robotics::BotContactOverride::linkB
 ///
-/// @brief The second link in the pair, or @ref superdex::robotics::BotPrefab::name "BotPrefab::name" for the skin.
+/// @brief The second link or nested soft actor in the pair, or @ref superdex::robotics::BotPrefab::name "BotPrefab::name" for the skin.
 ///
 
 /// @var superdex::robotics::BotContactOverride::enable
@@ -217,6 +217,11 @@
 /// @var superdex::robotics::BotPrefab::selfContactFilter
 ///
 /// @brief Which of the bot's own link pairs collide before @ref superdex::robotics::BotPrefab::contactOverrides "contactOverrides": Mochi's rule or MuJoCo's (see @ref superdex::robotics::SelfContactFilter "bots::SelfContactFilter"); unset spawns Mochi's. A combo has one rule: its base's, else the one an attached bot names; a base and an attached bot that name different rules refuse the combo.
+///
+
+/// @struct superdex::robotics::AttachNestedSoftActor
+///
+/// @brief Add a nested soft actor, attached to existing links.
 ///
 
 /// @fn BotPrefab superdex::robotics::LoadBotPrefabFromMjcfFile(std::string_view path, superdex::Error& error)

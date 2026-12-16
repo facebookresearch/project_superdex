@@ -150,6 +150,101 @@ TEST_F(BotNestedSoftActorTest, NestedSoftActorsHaveNoGravityOnABotWithout) {
   }
 }
 
+TEST_F(BotNestedSoftActorTest, ContactOverridesNameNestedSoftActors) {
+  BotPrefab botPrefab = LoadFR3WithPad();
+  DynamicString const& link = botPrefab.links.back().name;
+  botPrefab.contactOverrides.push_back({"pad", link, true});
+  Bot* bot = CreateBot(_scene, botPrefab, _botsCtx, ExpectOK{});
+  ASSERT_NE(bot, nullptr);
+
+  // The pad and its link do not touch by default; the override turns their contact back on.
+  ActorHandle const pad = bot->GetArticulatedActor()->GetNestedSoftActors(ExpectOK{})[0];
+  ActorHandle const padLink = bot->GetArticulatedActor()->GetNestedLinkActors(ExpectOK{}).back();
+  EXPECT_TRUE(_scene->IsContactEnabled(pad, padLink, ExpectOK{}));
+}
+
+// Under MuJoCo's filter, the pad is welded to its link: it touches the shaped links MuJoCo's rule
+// lets that link touch.
+TEST_F(BotNestedSoftActorTest, AMujocoFilterWeldsThePadToItsLink) {
+  BotPrefab botPrefab = LoadFR3WithPad();
+  botPrefab.selfContactFilter = SelfContactFilter::Mujoco;
+  Bot* bot = CreateBot(_scene, botPrefab, _botsCtx, ExpectOK{});
+  ASSERT_NE(bot, nullptr);
+
+  ActorHandle const pad = bot->GetArticulatedActor()->GetNestedSoftActors(ExpectOK{})[0];
+  auto const links = bot->GetArticulatedActor()->GetNestedLinkActors(ExpectOK{});
+  int const padLink = isize(links) - 1;
+  for (int link = 0; link < isize(links); ++link) {
+    if (!botPrefab.links[link].shapeFile.empty()) {
+      EXPECT_EQ(
+          _scene->IsContactEnabled(pad, links[link], ExpectOK{}),
+          link != padLink && !MujocoFiltersSelfContact(botPrefab, padLink, link))
+          << botPrefab.links[link].name;
+    }
+  }
+}
+
+// A nested soft actor without a link binds its skinning bones by link name, so a link that moves
+// in the sorted order (here, behind `aaa`) still constrains its nodes.
+TEST_F(BotNestedSoftActorTest, AShapeSkinnedToLinksFollowsThemByName) {
+  auto [coordinates, connectivity] = CreateMinimalTetMeshUnitCube();
+  ModelData model;
+  auto& mesh = model.mesh.emplace();
+  mesh.nodesPerElement = 4;
+  mesh.coordinates = Flatten(MakeConstSpan(coordinates));
+  mesh.connectivity = Flatten(MakeConstSpan(connectivity));
+  auto& skinning = mesh.skinning.emplace();
+  skinning.weightsPerNode = 1;
+  skinning.weights = DynamicArray<real>(coordinates.size(), 1_r);
+  skinning.indices = DynamicArray<int>(coordinates.size(), 1); // `zzz` before the sort
+  skinning.indices[0] = 0;
+  model.constrainedNodes = DynamicArray<int>{0, 7};
+  std::string const shapeFile = (_tempDir.Path() / "pad.mochi.json").string();
+  model_utils::SaveToFile(model, shapeFile, FileFormat::JSON, ExpectOK{});
+
+  BotPrefab prefab;
+  prefab.name = "bot";
+  for (char const* name : {"root", "zzz", "aaa"}) {
+    bool const isRoot = prefab.links.empty();
+    auto& link = prefab.links.push_back();
+    link.name = name;
+    link.parentLink = isRoot ? kIndexNone : 0;
+    link.hasGravity = false;
+    link.mass = 1_r;
+    link.centerOfMass = Real3{};
+    link.momentOfInertia = Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r};
+    auto& joint = prefab.joints.push_back();
+    joint.name = std::string(name) + "_joint";
+    joint.type = isRoot ? ArticulatedJointType::Hard : ArticulatedJointType::Revolute;
+    joint.axis = {0_r, 0_r, 1_r};
+  }
+  auto& pad = prefab.nestedSoftActors.push_back();
+  pad.name = "pad";
+  pad.shapeFile = shapeFile;
+  prefab._nestedSoftBoneLinks = {{"root", "zzz"}};
+  RebuildBotData(prefab, ExpectOK{});
+  ASSERT_EQ("zzz", prefab.links[2].name);
+  prefab.defaultPose = {0_r, 0.5_r};
+  Bot* bot = CreateBot(_scene, prefab, _botsCtx, ExpectOK{});
+  ASSERT_NE(bot, nullptr);
+  Actor* soft = _scene->GetActor(bot->GetArticulatedActor()->GetNestedSoftActors(ExpectOK{})[0]);
+  soft->RegisterQuery(QueryType::NodePositions, ExpectOK{});
+  for (int i = 0; i < 5; ++i) {
+    _scene->Step(0.01);
+  }
+
+  // `zzz`, turned 0.5 rad about z, constrains node 7
+  Real3 const rest = coordinates[7];
+  Real3 const expected = {
+      std::cos(0.5_r) * rest[0] - std::sin(0.5_r) * rest[1],
+      std::sin(0.5_r) * rest[0] + std::cos(0.5_r) * rest[1],
+      rest[2]};
+  Span<real const> const nodes = soft->GetNodePositionsLocal(ExpectOK{});
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_NEAR(expected[k], nodes[7 * 3 + k], 1e-3_r);
+  }
+}
+
 TEST_F(BotNestedSoftActorTest, RejectsScaledBots) {
   BotPrefab bot = LoadFR3WithPad();
   bot.scale = 0.5_r;

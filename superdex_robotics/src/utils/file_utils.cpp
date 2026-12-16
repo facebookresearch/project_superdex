@@ -718,6 +718,12 @@ void superdex::robotics::MakePathsRelative(
               MakePathRelative(m.skin.shapeFile, basePath, kBotPathMaxParentDepth, error);
               MakePathRelative(m.skin.renderModelFile, basePath, kBotPathMaxParentDepth, error);
             },
+            [&](AttachNestedSoftActor& m) {
+              MakePathRelative(
+                  m.nestedSoftActor.shapeFile, basePath, kBotPathMaxParentDepth, error);
+              MakePathRelative(
+                  m.nestedSoftActor.renderModelFile, basePath, kBotPathMaxParentDepth, error);
+            },
         },
         mod);
   }
@@ -748,6 +754,12 @@ void superdex::robotics::MakePathsAbsolute(
               if (!m.skin.renderModelFile.empty()) {
                 MakePathAbsolute(m.skin.renderModelFile, basePath, kBotPathMaxParentDepth, error);
               }
+            },
+            [&](AttachNestedSoftActor& m) {
+              MakePathAbsolute(
+                  m.nestedSoftActor.shapeFile, basePath, kBotPathMaxParentDepth, error);
+              MakePathAbsolute(
+                  m.nestedSoftActor.renderModelFile, basePath, kBotPathMaxParentDepth, error);
             },
         },
         mod);

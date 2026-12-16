@@ -779,6 +779,14 @@ static void RemapBotLinkNames(
   for (auto& name : botPrefab._skinBoneLinks) {
     RemapName(nameMap, name);
   }
+  for (auto& soft : botPrefab.nestedSoftActors) {
+    RemapName(nameMap, soft.link);
+  }
+  for (auto& boneLinks : botPrefab._nestedSoftBoneLinks) {
+    for (auto& name : boneLinks) {
+      RemapName(nameMap, name);
+    }
+  }
 }
 
 // Whether a link cannot take `name`: another link has it, or the skin does (contact overrides
@@ -847,6 +855,8 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
                 remap(m.linkToReplace);
               } else if constexpr (std::is_same_v<T, ReplaceLinkWithBot>) {
                 remap(m.linkToReplace);
+              } else if constexpr (std::is_same_v<T, AttachNestedSoftActor>) {
+                remap(m.nestedSoftActor.link);
               }
             } else {
               if constexpr (std::is_same_v<T, AttachLink> || std::is_same_v<T, AttachBot>) {
@@ -1165,7 +1175,8 @@ void BotEditor::DeleteBotLink(int iLink) {
   if (_mochiScene.IsSimulating()) {
     return;
   }
-  superdex::robotics::RemoveLinkAndDescendants(_botAsset->GetBotPrefab(), iLink, mochi::ErrorLog{});
+  superdex::robotics::RemoveLinkAndDescendants(
+      _botAsset->GetBotPrefab(), iLink, _studio->GetBotLoader(), mochi::ErrorLog{});
   _selectedBotLinkIndex = -1;
   _viewport->SetSelectedSceneObjects({});
   bool buildOk = false;
@@ -2363,6 +2374,9 @@ static void PrepopulateModification(
         } else if constexpr (std::is_same_v<T, AttachSkin>) {
           // Nothing to seed: an AttachSkin mod has no target link or joint, and its skin
           // shape/render files are set by editing the mod's fields (no property-panel arm yet).
+        } else if constexpr (std::is_same_v<T, AttachNestedSoftActor>) {
+          m.nestedSoftActor.name = uniqueName;
+          m.nestedSoftActor.link = firstLeafName;
         } else { // ReplaceLinkWithBot
           m.linkToReplace = firstLeafName;
         }

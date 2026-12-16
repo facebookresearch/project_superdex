@@ -169,6 +169,9 @@ static_assert(std::is_same_v<decltype(&superdex::robotics::ReplaceLinkWithBot::p
 // struct superdex::robotics::AttachSkin
 static_assert(std::is_same_v<decltype(&superdex::robotics::AttachSkin::skin), mochi::prefab::ArticulatedSkinPrefab superdex::robotics::AttachSkin::*>, "\n  ERROR: Field superdex::robotics::AttachSkin::skin is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// struct superdex::robotics::AttachNestedSoftActor
+static_assert(std::is_same_v<decltype(&superdex::robotics::AttachNestedSoftActor::nestedSoftActor), mochi::prefab::NestedSoftActorPrefab superdex::robotics::AttachNestedSoftActor::*>, "\n  ERROR: Field superdex::robotics::AttachNestedSoftActor::nestedSoftActor is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // struct superdex::robotics::BotArchiveMetadata
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotArchiveMetadata::date), mochi::DynamicString superdex::robotics::BotArchiveMetadata::*>, "\n  ERROR: Field superdex::robotics::BotArchiveMetadata::date is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&superdex::robotics::BotArchiveMetadata::botHash), mochi::DynamicString superdex::robotics::BotArchiveMetadata::*>, "\n  ERROR: Field superdex::robotics::BotArchiveMetadata::botHash is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");

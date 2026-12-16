@@ -42,6 +42,7 @@ AddLink(BotPrefab& botPrefab, int parentLinkIdx, std::string_view baseName, supe
  * @param[in,out] botPrefab Bot parameters to modify.
  * @param[in] linkIdx Index of the link to remove.
  * @param[in] keepParentJoint If true, the parent joint of the remove link will be kept.
+ * @param[in] loader Bot loader, to read the skinning of nested soft actors without a link.
  * @param[out] outNewParentIdx Index of the removed link's parent after removal.
  * @param[out] outConnectingJoint Joint that connected the removed link to its parent.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
@@ -50,6 +51,7 @@ MOCHI_API void RemoveLinkAndDescendants(
     BotPrefab& botPrefab,
     int linkIdx,
     bool keepParentJoint,
+    IBotLoader const& loader,
     int& outNewParentIdx,
     BotJointPrefab& outConnectingJoint,
     superdex::Error& error);
@@ -59,9 +61,14 @@ MOCHI_API void RemoveLinkAndDescendants(
  *
  * @param[in,out] botPrefab Bot parameters to modify.
  * @param[in] linkIdx Index of the link to remove.
+ * @param[in] loader Bot loader, to read the skinning of nested soft actors without a link.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  */
-MOCHI_API void RemoveLinkAndDescendants(BotPrefab& botPrefab, int linkIdx, superdex::Error& error);
+MOCHI_API void RemoveLinkAndDescendants(
+    BotPrefab& botPrefab,
+    int linkIdx,
+    IBotLoader const& loader,
+    superdex::Error& error);
 
 /**
  * @brief Apply an @ref AttachLink modification to a bot, resolving parent link by name.
@@ -143,6 +150,23 @@ MOCHI_API void ApplyMod(
 MOCHI_API void ApplyMod(
     BotPrefab& botPrefab,
     AttachSkin const& mod,
+    IBotLoader const& loader,
+    bool validate,
+    superdex::Error& error);
+
+/**
+ * @brief Apply an @ref AttachNestedSoftActor modification to a bot, adding a nested soft actor
+ * attached to its links, which must exist.
+ *
+ * @param[in,out] botPrefab Bot parameters to modify.
+ * @param[in] mod The @ref AttachNestedSoftActor modification to apply.
+ * @param[in] loader Bot loader, to read the skinning of a nested soft actor without a link.
+ * @param[in] validate Unused.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ */
+MOCHI_API void ApplyMod(
+    BotPrefab& botPrefab,
+    AttachNestedSoftActor const& mod,
     IBotLoader const& loader,
     bool validate,
     superdex::Error& error);
@@ -272,6 +296,24 @@ AddToScene(BotPrefab const& botPrefab, Scene* scene, superdex::Error& error);
  * @return Index of the link, or @ref kIndexNone if not found.
  */
 int MOCHI_API FindLinkIndexByName(BotPrefab const& bot, std::string_view name);
+
+/**
+ * @brief Find the links that move a nested soft actor of a bot, as @ref CreateBot binds them: its
+ * link, or for one without a link, the link each bone of its shape's skinning binds to (see
+ * @ref BotPrefab::_nestedSoftBoneLinks).
+ *
+ * @param[in] botPrefab Bot parameters.
+ * @param[in] softIndex Index of the nested soft actor in @ref BotPrefab::nestedSoftActors.
+ * @param[in] loader Loads the shape of a soft whose bones index the bot's links.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ * @return One link index per bone (one in all for a soft with a link), @ref kIndexNone for a bone
+ * that skins no node.
+ */
+[[nodiscard]] MOCHI_API DynamicArray<int> FindNestedSoftBoneLinks(
+    BotPrefab const& botPrefab,
+    int softIndex,
+    IBotLoader const& loader,
+    superdex::Error& error);
 
 /**
  * @brief Resolve the name used to reference a bot's skin in contact overrides.

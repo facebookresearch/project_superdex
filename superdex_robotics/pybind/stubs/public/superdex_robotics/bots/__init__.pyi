@@ -614,7 +614,8 @@ class SelfContactFilter:
     """MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its
     parent weld do not collide; the bot's root is its own weld, not the world's, and
     links joined by a cycle joint do not collide either (MJCF models exclude both by
-    hand).
+    hand). A nested soft actor is welded to the links that move it: its link, or the
+    links its skinning binds to.
     """
     COUNT: SelfContactFilter
     """Number of enum values."""
@@ -808,12 +809,12 @@ class BotContactOverride:
         :meth:`~superdex.physics.Scene.enable_actor_contact_symmetric`
     """
     link_a: str
-    """The first link in the pair, or :attr:`~superdex.robotics.BotPrefab.name` for the
-    skin.
+    """The first link or nested soft actor in the pair, or
+    :attr:`~superdex.robotics.BotPrefab.name` for the skin.
     """
     link_b: str
-    """The second link in the pair, or :attr:`~superdex.robotics.BotPrefab.name` for
-    the skin.
+    """The second link or nested soft actor in the pair, or
+    :attr:`~superdex.robotics.BotPrefab.name` for the skin.
     """
     enable: bool
     """Should contact between the pair be enabled?"""

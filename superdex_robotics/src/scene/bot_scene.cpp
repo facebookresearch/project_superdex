@@ -319,7 +319,8 @@ using ActorSkinRenderModelMap = std::unordered_map<uint64_t, ActorSkinRenderMode
  * order, nested prefabs depth-first before their parent's own actors, which is the order Collect
  * gathers each type's prefab entries in. Articulated actors get one model per link, in nested-link
  * order. A deformable actor's render model is drawn on its deforming visual mesh, so only its file
- * is used; soft-skinned actors get no model.
+ * is used. A soft-skinned actor's skeleton and nested soft actors get theirs like an articulated
+ * actor's.
  * Models are placed by prefab::GetRenderModelPlacement, the way Mochi bakes shapes. */
 class PrefabRenderModelRecorder {
  public:
@@ -335,17 +336,8 @@ class PrefabRenderModelRecorder {
    * gets no render models. */
   void Record(prefab::ScenePrefab const& prefab) {
     Collect(prefab, 1_r);
-    // Filter reports soft-skinned actors as articulated, in no documented order relative to plain
-    // articulated actors. Only soft-skinned actors have nested soft actors, so split on that.
-    DynamicArray<Actor*> articulated;
-    int numSoftSkinned = 0;
-    for (Actor* const actor : _result.Filter(ActorType::Articulated)) {
-      if (actor->GetNestedSoftActors(ErrorAssert{}).empty()) {
-        articulated.push_back(actor);
-      } else {
-        ++numSoftSkinned;
-      }
-    }
+    // Filter reports soft-skinned actors as articulated, in the order _articulated has them
+    DynamicArray<Actor*> const articulated = _result.Filter(ActorType::Articulated);
     DynamicArray<Actor*> const rigid = _result.Filter(ActorType::Rigid);
     DynamicArray<Actor*> const soft = _result.Filter(ActorType::Soft);
     DynamicArray<Actor*> const rod = _result.Filter(ActorType::Rod);
@@ -368,7 +360,6 @@ class PrefabRenderModelRecorder {
     checkCount("soft", isize(soft), isize(_soft));
     checkCount("rod", isize(rod), isize(_rod));
     checkCount("shell", isize(shell), isize(_shell));
-    checkCount("soft-skinned", numSoftSkinned, _numSoftSkinned);
     if (!inStep) {
       return;
     }
@@ -387,6 +378,14 @@ class PrefabRenderModelRecorder {
             link.renderModelFile,
             prefab::GetRenderModelPlacement(link, scale));
       }
+      Span<ActorHandle const> const softs = articulated[i]->GetNestedSoftActors(ErrorAssert{});
+      for (int j = 0; j < Min(isize(softs), isize(entry.nestedSoftActors)); ++j) {
+        auto const& softPrefab = entry.nestedSoftActors[j];
+        Add(softs[j],
+            *entry.prefab,
+            softPrefab.renderModelFile,
+            prefab::GetRenderModelPlacement(softPrefab, scale));
+      }
     }
     AddActors(rigid, _rigid);
     AddActors(soft, _soft);
@@ -402,6 +401,8 @@ class PrefabRenderModelRecorder {
     prefab::ScenePrefab const* prefab = nullptr;
     ActorPrefab const* actor = nullptr;
     real prefabScale = 1_r;
+    // A soft-skinned actor's, with its skeleton as the actor
+    Span<prefab::NestedSoftActorPrefab const> nestedSoftActors;
   };
 
   void Collect(prefab::ScenePrefab const& prefab, real prefabScale) {
@@ -411,11 +412,18 @@ class PrefabRenderModelRecorder {
       }
     }
     Append(prefab, prefab.actors.articulated, prefabScale, _articulated);
+    // Soft-skinned actors are created after the articulated ones
+    for (auto const& skinned : prefab.actors.softSkinned) {
+      _articulated.push_back(
+          {.prefab = &prefab,
+           .actor = &skinned.skeletonParams,
+           .prefabScale = prefabScale,
+           .nestedSoftActors = skinned.softParams});
+    }
     Append(prefab, prefab.actors.rigid, prefabScale, _rigid);
     Append(prefab, prefab.actors.soft, prefabScale, _soft);
     Append(prefab, prefab.actors.rod, prefabScale, _rod);
     Append(prefab, prefab.actors.shell, prefabScale, _shell);
-    _numSoftSkinned += isize(prefab.actors.softSkinned);
   }
 
   template <typename ActorPrefab>
@@ -469,7 +477,6 @@ class PrefabRenderModelRecorder {
   DynamicArray<Entry<prefab::SoftActorPrefab>> _soft;
   DynamicArray<Entry<prefab::RodActorPrefab>> _rod;
   DynamicArray<Entry<prefab::ShellActorPrefab>> _shell;
-  int _numSoftSkinned = 0;
 };
 
 /* A bot's link actors are in BotPrefab::links order (see BuildArticulatedActorParams). Link models
@@ -496,6 +503,17 @@ void RecordBotRenderModels(
         .actorFromModel = placement.transform,
         .scale = placement.scale};
   }
+  // Nested soft actors follow BotPrefab::nestedSoftActors
+  auto const softs = actor->GetNestedSoftActors(ErrorAssert{});
+  for (int i = 0; i < Min(isize(softs), isize(botPrefab.nestedSoftActors)); ++i) {
+    auto const& soft = botPrefab.nestedSoftActors[i];
+    if (!soft.renderModelFile.empty()) {
+      models[softs[i].value] = ActorRenderModel{
+          .file = soft.renderModelFile,
+          .actorFromModel = TransformRT(soft.renderModelRotation, soft.renderModelTranslation),
+          .scale = soft.renderModelScale * soft.scale};
+    }
+  }
   if (auto skinModel = MakeSkinRenderModel(bot)) {
     skinModels[actor->GetHandle().value] = std::move(*skinModel);
   }
@@ -508,6 +526,9 @@ void EraseBotRenderModels(
   if (Actor* const actor = bot.GetArticulatedActor()) {
     for (ActorHandle const link : actor->GetNestedLinkActors(ErrorAssert{})) {
       models.erase(link.value);
+    }
+    for (ActorHandle const soft : actor->GetNestedSoftActors(ErrorAssert{})) {
+      models.erase(soft.value);
     }
     skinModels.erase(actor->GetHandle().value);
   }

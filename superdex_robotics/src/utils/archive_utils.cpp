@@ -421,6 +421,9 @@ static void CollectBotDependencies(
               [&](AttachSkin const& m) {
                 CollectSkinAssets(m.skin, collectedFiles, warnings, error);
               },
+              [&](AttachNestedSoftActor const& m) {
+                CollectNestedSoftActorAssets(m.nestedSoftActor, collectedFiles, warnings);
+              },
           },
           mod);
       MOCHI_ERROR_RETURN(error);

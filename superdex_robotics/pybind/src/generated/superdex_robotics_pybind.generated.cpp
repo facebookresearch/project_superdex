@@ -49,7 +49,7 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
 
   nb::enum_<superdex::robotics::SelfContactFilter>(m_bots, "SelfContactFilter", "Which of a bot's own link pairs collide by default, before its\n:attr:`~superdex.robotics.BotPrefab.contact_overrides`.")
     .value("MOCHI", superdex::robotics::SelfContactFilter::Mochi, "Mochi's rule: links joined directly, through hard joints or through links with\n    no shape do not collide (the rule at articulated actor creation).")
-    .value("MUJOCO", superdex::robotics::SelfContactFilter::Mujoco, "MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its\n    parent weld do not collide; the bot's root is its own weld, not the world's, and\n    links joined by a cycle joint do not collide either (MJCF models exclude both by\n    hand).")
+    .value("MUJOCO", superdex::robotics::SelfContactFilter::Mujoco, "MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its\n    parent weld do not collide; the bot's root is its own weld, not the world's, and\n    links joined by a cycle joint do not collide either (MJCF models exclude both by\n    hand). A nested soft actor is welded to the links that move it: its link, or the\n    links its skinning binds to.")
     .value("COUNT", superdex::robotics::SelfContactFilter::Count, "Number of enum values.")
   ;
 
@@ -491,8 +491,8 @@ MOCHI_NO_INLINE void Define_bots_BotContactOverride(PybindRegistry& registry) {
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::BotContactOverride const& self) { return superdex::robotics::BotContactOverride(self); })
     .def("__deepcopy__", [](superdex::robotics::BotContactOverride const& self, nb::dict) { return superdex::robotics::BotContactOverride(self); })
-    .def_rw("link_a", &superdex::robotics::BotContactOverride::linkA, "The first link in the pair, or :attr:`~superdex.robotics.BotPrefab.name` for the\nskin.")
-    .def_rw("link_b", &superdex::robotics::BotContactOverride::linkB, "The second link in the pair, or :attr:`~superdex.robotics.BotPrefab.name` for\nthe skin.")
+    .def_rw("link_a", &superdex::robotics::BotContactOverride::linkA, "The first link or nested soft actor in the pair, or\n:attr:`~superdex.robotics.BotPrefab.name` for the skin.")
+    .def_rw("link_b", &superdex::robotics::BotContactOverride::linkB, "The second link or nested soft actor in the pair, or\n:attr:`~superdex.robotics.BotPrefab.name` for the skin.")
     .def_rw("enable", &superdex::robotics::BotContactOverride::enable, "Should contact between the pair be enabled?")
   ;
 

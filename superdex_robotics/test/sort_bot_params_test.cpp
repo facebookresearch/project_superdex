@@ -15,6 +15,8 @@
  */
 
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/file_utils.h>
+#include <mochi_physics/utils/mochi_model_utils.h>
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/utils/bot_utils.h>
 
@@ -562,7 +564,7 @@ TEST_F(SortBotPrefabTest, RemoveLinkAndDescendants_UpdatesCycles) {
   bp.cycles.push_back(survivingCycle);
   RebuildBotData(bp, ExpectOK{});
 
-  RemoveLinkAndDescendants(bp, 1, ExpectOK{});
+  RemoveLinkAndDescendants(bp, 1, FileBotLoader{}, ExpectOK{});
 
   ASSERT_EQ(isize(bp.cycles), 1);
   EXPECT_EQ(bp.links[bp.cycles[0].parentLink].name, "B");
@@ -599,6 +601,24 @@ void MakeTransmissionAttachBots(BotPrefab& base, InMemoryBotLoader& loader) {
   RebuildBotData(loader.child, ExpectOK{});
 }
 
+// Saves a tet cube to `path` whose first node is skinned to `firstBone` and the rest to
+// `otherBone`.
+void SaveSkinnedPad(std::string const& path, int firstBone, int otherBone) {
+  auto [coordinates, connectivity] = CreateMinimalTetMeshUnitCube();
+  ModelData model;
+  auto& mesh = model.mesh.emplace();
+  mesh.nodesPerElement = 4;
+  mesh.coordinates = Flatten(MakeConstSpan(coordinates));
+  mesh.connectivity = Flatten(MakeConstSpan(connectivity));
+  auto& skinning = mesh.skinning.emplace();
+  skinning.weightsPerNode = 1;
+  skinning.weights = DynamicArray<real>(coordinates.size(), 1_r);
+  skinning.indices = DynamicArray<int>(coordinates.size(), otherBone);
+  skinning.indices[0] = firstBone;
+  model.constrainedNodes = DynamicArray<int>{0, 7};
+  model_utils::SaveToFile(model, path, FileFormat::JSON, ExpectOK{});
+}
+
 AttachBot MakeTransmissionAttachMod(bool attachLinearTransmissions) {
   AttachBot mod;
   mod.parentLinkName = "link1";
@@ -629,6 +649,134 @@ TEST_F(SortBotPrefabTest, ApplyMod_AttachBot_AttachLinearTransmissionsKeepsCoupl
   EXPECT_EQ(t.jointCoefficients, (DynamicArray<real>{1.0_r, 1.0_r}));
   EXPECT_EQ(t.stiffness, 1000.0_r);
   EXPECT_TRUE(t.allowCompressiveForce);
+}
+
+// ApplyMod(AttachBot) prefixes the child's nested soft actors and their links like its links, and
+// keeps the contact overrides that name them.
+TEST_F(SortBotPrefabTest, ApplyMod_AttachBot_PrefixesNestedSoftActors) {
+  BotPrefab base;
+  InMemoryBotLoader loader;
+  MakeTransmissionAttachBots(base, loader);
+  auto& pad = loader.child.nestedSoftActors.push_back();
+  pad.name = "pad";
+  pad.link = "tipB";
+  loader.child.contactOverrides.push_back({"pad", "tipB", true});
+  ApplyMod(base, MakeTransmissionAttachMod(false), loader, /*validate=*/true, ExpectOK{});
+  RebuildBotData(base, ExpectOK{});
+
+  ASSERT_EQ(isize(base.nestedSoftActors), 1);
+  EXPECT_EQ(base.nestedSoftActors[0].name, "g/pad");
+  EXPECT_EQ(base.nestedSoftActors[0].link, "g/tipB");
+  ASSERT_EQ(isize(base.contactOverrides), 1);
+  EXPECT_EQ(base.contactOverrides[0].linkA, "g/pad");
+  EXPECT_EQ(base.contactOverrides[0].linkB, "g/tipB");
+}
+
+TEST_F(SortBotPrefabTest, ApplyMod_AttachNestedSoftActor_AddsANestedSoftActor) {
+  BotPrefab base;
+  InMemoryBotLoader loader;
+  MakeTransmissionAttachBots(base, loader);
+  AttachNestedSoftActor mod;
+  mod.nestedSoftActor.name = "pad";
+  mod.nestedSoftActor.link = "link1";
+  ApplyMod(base, mod, loader, /*validate=*/true, ExpectOK{});
+  mod.nestedSoftActor.link = "missing";
+  ApplyMod(base, mod, loader, /*validate=*/true, ExpectNotOK{});
+
+  ASSERT_EQ(isize(base.nestedSoftActors), 1);
+  EXPECT_EQ(base.nestedSoftActors[0].name, "pad");
+}
+
+// Removing links drops the nested soft actors that move with any of them: by link, or by a skinning
+// bone bound to one.
+TEST_F(SortBotPrefabTest, RemoveLinkAndDescendants_DropsNestedSoftActorsOnRemovedLinks) {
+  BotPrefab base;
+  InMemoryBotLoader loader;
+  MakeTransmissionAttachBots(base, loader);
+  base.nestedSoftActors.resize(3);
+  base.nestedSoftActors[0].name = "dropped";
+  base.nestedSoftActors[0].link = "link1";
+  base.nestedSoftActors[2].name = "kept";
+  base.nestedSoftActors[2].link = "root";
+  base._nestedSoftBoneLinks = {{}, {"root", "", "link1"}, {}};
+  RemoveLinkAndDescendants(base, FindLinkIndexByName(base, "link1"), loader, ExpectOK{});
+
+  ASSERT_EQ(isize(base.nestedSoftActors), 1);
+  EXPECT_EQ(base.nestedSoftActors[0].name, "kept");
+  EXPECT_EQ(isize(base._nestedSoftBoneLinks), 1);
+}
+
+// Removing links keeps a nested soft actor without a link or a recorded binding whose skinning
+// binds only to surviving links, its bones following them to their new indices.
+TEST_F(SortBotPrefabTest, RemoveLinkAndDescendants_KeepsNestedSoftActorsOnSurvivingLinks) {
+  auto const dir = CreateTempDirectory("nested_soft_link_removal", ExpectOK{});
+  std::string const keptFile = (dir.Path() / "kept.mochi.json").string();
+  std::string const droppedFile = (dir.Path() / "dropped.mochi.json").string();
+  SaveSkinnedPad(keptFile, 0, 2);
+  SaveSkinnedPad(droppedFile, 0, 1);
+  BotPrefab bp;
+  bp.name = "test";
+  bp.links.push_back(MakeLink("root", kIndexNone));
+  bp.links.push_back(MakeLink("A", 0));
+  bp.links.push_back(MakeLink("B", 0));
+  bp.links.push_back(MakeLink("C", 0));
+  bp.joints.push_back(MakeHardJoint("root_joint"));
+  bp.joints.push_back(MakeRevoluteJoint("A_joint"));
+  bp.joints.push_back(MakeRevoluteJoint("B_joint"));
+  bp.joints.push_back(MakeRevoluteJoint("C_joint"));
+  bp.defaultPose = {0_r, 0_r, 0_r};
+  RebuildBotData(bp, ExpectOK{});
+  auto& kept = bp.nestedSoftActors.push_back();
+  kept.name = "kept";
+  kept.shapeFile = keptFile;
+  auto& dropped = bp.nestedSoftActors.push_back();
+  dropped.name = "dropped";
+  dropped.shapeFile = droppedFile;
+  InMemoryBotLoader loader;
+
+  RemoveLinkAndDescendants(bp, FindLinkIndexByName(bp, "C"), loader, ExpectOK{});
+  ASSERT_EQ(isize(bp.nestedSoftActors), 2);
+  RemoveLinkAndDescendants(bp, FindLinkIndexByName(bp, "A"), loader, ExpectOK{});
+
+  ASSERT_EQ(isize(bp.nestedSoftActors), 1);
+  EXPECT_EQ(bp.nestedSoftActors[0].name, "kept");
+  DynamicArray<int> const expected = {0, kIndexNone, FindLinkIndexByName(bp, "B")};
+  EXPECT_EQ(expected, FindNestedSoftBoneLinks(bp, 0, loader, ExpectOK{}));
+}
+
+// BuildBot records which link each skinning bone of a base nested soft actor without a link binds
+// to before mods reorder the links; bones that skin no node bind to none.
+TEST_F(SortBotPrefabTest, BuildBot_CapturesNestedSoftBoneLinks) {
+  auto const dir = CreateTempDirectory("nested_soft_bone_links", ExpectOK{});
+  std::string const shapeFile = (dir.Path() / "pad.mochi.json").string();
+  SaveSkinnedPad(shapeFile, 0, 2);
+
+  InMemoryBotLoader loader;
+  loader.basePath = "base.superdex_bot";
+  loader.baseBot.name = "base";
+  loader.baseBot.links.push_back(MakeLink("root", kIndexNone));
+  loader.baseBot.links.push_back(MakeLink("mmm", 0));
+  loader.baseBot.links.push_back(MakeLink("zzz", 0));
+  loader.baseBot.joints.push_back(MakeHardJoint("root_joint"));
+  loader.baseBot.joints.push_back(MakeRevoluteJoint("mmm_joint"));
+  loader.baseBot.joints.push_back(MakeRevoluteJoint("zzz_joint"));
+  loader.baseBot.defaultPose = {0.0_r, 0.0_r};
+  auto& pad = loader.baseBot.nestedSoftActors.push_back();
+  pad.name = "pad";
+  pad.shapeFile = shapeFile;
+  RebuildBotData(loader.baseBot, ExpectOK{});
+
+  AttachLink attach;
+  attach.parentLinkName = "root";
+  attach.joint = MakeRevoluteJoint("aaa_joint");
+  attach.link = MakeLink("aaa", 0);
+  ModBotPrefab recipe;
+  recipe.base = "base.superdex_bot";
+  recipe.modifications.push_back(attach);
+
+  BotPrefab const built = BuildBot(recipe, loader, /*validate=*/false, ExpectOK{});
+  DynamicArray<DynamicArray<DynamicString>> const expected = {{"root", "", "zzz"}};
+  EXPECT_EQ(expected, built._nestedSoftBoneLinks);
 }
 
 // By default ApplyMod(AttachBot) drops the child's linear transmissions.
@@ -1113,7 +1261,7 @@ TEST_F(SortBotPrefabTest, RemoveLinkAndDescendants_RemapsAndDropsTransmissionsAn
   bp.spatialTendons.push_back(droppedTendon);
 
   RebuildBotData(bp, ExpectOK{});
-  RemoveLinkAndDescendants(bp, 1, ExpectOK{});
+  RemoveLinkAndDescendants(bp, 1, FileBotLoader{}, ExpectOK{});
 
   // Only the surviving transmission remains, remapped to the same named joints.
   ASSERT_EQ(isize(bp.linearTransmissions), 1);
@@ -1208,5 +1356,30 @@ TEST_F(SortBotPrefabTest, BuildBot_AppliesLinkOverrides) {
   EXPECT_FALSE(builtRoot.isRendered);
 
   recipe.linkOverrides.push_back().link = "missing";
+  EXPECT_TRUE(BuildBot(recipe, loader, /*validate=*/false, ExpectNotOK{}).links.empty());
+}
+
+// A link override naming a nested soft actor sets its isColliding; a nested soft actor has no
+// isRendered.
+TEST_F(SortBotPrefabTest, BuildBot_AppliesLinkOverridesToNestedSoftActors) {
+  InMemoryBotLoader loader;
+  loader.basePath = "base.superdex_bot";
+  loader.baseBot.links.push_back(MakeLink("root", kIndexNone));
+  loader.baseBot.joints.push_back(MakeHardJoint("root_joint"));
+  auto& pad = loader.baseBot.nestedSoftActors.push_back();
+  pad.name = "pad";
+  pad.link = "root";
+  RebuildBotData(loader.baseBot, ExpectOK{});
+  ModBotPrefab recipe;
+  recipe.base = "base.superdex_bot";
+  auto& over = recipe.linkOverrides.push_back();
+  over.link = "pad";
+  over.isColliding = false;
+
+  BotPrefab const built = BuildBot(recipe, loader, /*validate=*/false, ExpectOK{});
+  ASSERT_EQ(isize(built.nestedSoftActors), 1);
+  EXPECT_FALSE(built.nestedSoftActors[0].isColliding);
+
+  over.isRendered = false;
   EXPECT_TRUE(BuildBot(recipe, loader, /*validate=*/false, ExpectNotOK{}).links.empty());
 }
