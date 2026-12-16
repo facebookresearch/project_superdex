@@ -1856,10 +1856,12 @@ MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeBatchAnchorRadialReturnVjp(
   V const slipTNorm = Norm(slipT);
   V const invClampedSlipTNorm = V{1_r} / Max(slipTNorm, preslidingDisplacement);
   V const scale = preslidingDisplacement * invClampedSlipTNorm;
-  // Derivative of the scale on the slip branch, (w . adjoint) / |u|^2 u, zero while sticking.
+  // Derivative of the scale on the slip branch, (w . adjoint) / |u|^2 P u, zero while sticking.
+  // P u is u only if u has no normal component, but rounding and a normal that is not exactly unit
+  // leave one, which (w . adjoint) / |u|^2 amplifies when w is long along the normal.
   V radial = Dot(displacement, adjoint) * (invClampedSlipTNorm * invClampedSlipTNorm);
   radial &= slipTNorm > preslidingDisplacement;
-  return scale * (adjoint - radial * slipT);
+  return scale * (adjoint - radial * ProjectToTangentPlane<kBatchSize>(slipT, normal));
 }
 
 /**
@@ -1957,7 +1959,7 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsets(
  * the friction normal of the stage, and R(w) = w min(1, delta / |u|) the advanced offset, it
  * replaces zBar, the adjoint of R, with wBar = (dR/dw)^T zBar:
  * - stick (|u| <= presliding displacement): zBar
- * - slip: (presliding displacement / |u|) (zBar - ((w . zBar) / |u|^2) u)
+ * - slip: (presliding displacement / |u|) (zBar - ((w . zBar) / |u|^2) P u)
  * - lost anchor (see @ref AdvanceAnchorOffsets): zero
  * The friction normal is held fixed. R depends on p, p0 and z only through w, so wBar is the
  * adjoint of p and z, and -wBar that of p0. The inputs are those of @ref ComputeBatchAnchorOffsets.

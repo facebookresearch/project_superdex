@@ -1117,6 +1117,43 @@ TEST(ContactPenalties, AdvanceAnchorOffsetsVjp_WithoutFriction) {
   EXPECT_EQ(Real3{}, adjoint[0]);
 }
 
+// The VJP of the anchor advance differentiates |u|, with u = P w, as P u / |u|, which is exact for
+// a normal that is not exactly unit, as stored normals are. For n = (1, eta, 0), w = (f delta /
+// eta, 0, 0) and an adjoint along x, u = (0, -f delta, 0), and every operation on the x components
+// is exact: the VJP is the adjoint while sticking (f = 1/2, and f = 1 at the presliding
+// displacement), and its x component is zero while sliding (f = 2), where u in place of P u gives
+// 1/2. For every batch size and lane.
+TEST(ContactPenalties, AdvanceAnchorOffsetsVjp_InexactNormal) {
+  real constexpr kEta = MOCHI_USE_DOUBLE_PRECISION ? 0x1p-27_r : 0x1p-12_r;
+  ContactParams params;
+  params.preslidingDisplacement = kEta * 0x1p-7_r;
+  ContactEvalConfig const config{.elastoPlasticFriction = true};
+  Real3 const normal{1_r, kEta, 0_r};
+  Real3 const adjoint{1_r, 0_r, 0_r};
+  constexpr std::array<real, 3> kSlipFactors = {2_r, 0.5_r, 1_r};
+  for (int numContacts = 1; numContacts <= kCollResponseMaxBatchSize; ++numContacts) {
+    DynamicArray<Real3> slips;
+    for (int i = 0; i < numContacts; ++i) {
+      slips.push_back(Real3{kSlipFactors[i % 3] * params.preslidingDisplacement / kEta, 0_r, 0_r});
+    }
+    ContactDetectionResult result =
+        MakeAnchoredContacts(slips, DynamicArray<Real3>(numContacts, Real3{}));
+    std::ranges::fill(result.sdfInfo.grad, normal);
+    std::ranges::fill(result.normalColliding, -normal);
+
+    DynamicArray<Real3> wBars(numContacts, adjoint);
+    AdvanceAnchorOffsetsVjp(result, params, config, MakeSpan(wBars));
+
+    for (int i = 0; i < numContacts; ++i) {
+      if (kSlipFactors[i % 3] < 2_r) {
+        EXPECT_EQ(adjoint, wBars[i]);
+      } else {
+        EXPECT_EQ(0_r, wBars[i][0]);
+      }
+    }
+  }
+}
+
 // The derivative of the force with respect to the anchor offsets is the Coulomb block of the force
 // derivative: dforce with Coulomb friction minus dforce without it. Checked for every batch size
 // and lane, within and beyond the presliding displacement, beyond the penalty threshold and with
@@ -1440,9 +1477,9 @@ TEST_IF(MOCHI_SINGLE_PRECISION_WITH_FMA, ContactPenalties, TrustMargin_LongNorma
       std::ranges::fill(contacts.sdfInfo.grad, normal);
       std::ranges::fill(contacts.normalColliding, -normal);
 
-      Double3 const n = StaticCast<Double3>(normal);
+      auto const n = StaticCast<Double3>(normal);
       auto const project = [&](Real3 const& v) {
-        Double3 const vd = StaticCast<Double3>(v);
+        auto const vd = StaticCast<Double3>(v);
         return vd - Dot(vd, n) * n;
       };
       Double3 const u0 = project(offset);
