@@ -3735,6 +3735,36 @@ bool ImGui::ArticulatedJointEditor(mochi::prefab::ArticulatedJointPrefab& joint,
   return changed;
 }
 
+bool ImGui::SoftMaterialEditor(mochi::SoftMaterialParams& material) {
+  bool changed = false;
+  ImGui::SeparatorText("Material");
+  changed |= ImGui::SimpleReflectionEnum("Model", material.type);
+  switch (material.type) {
+    case mochi::SoftMaterialType::NeoHookean:
+      changed |= ImGui::SimpleReflectionStruct(material.neoHookean);
+      break;
+    case mochi::SoftMaterialType::StVenantKirchhoff:
+      changed |= ImGui::SimpleReflectionStruct(material.stVenantKirchhoff);
+      break;
+    case mochi::SoftMaterialType::LinearElastic:
+      changed |= ImGui::SimpleReflectionStruct(material.linearElastic);
+      break;
+    case mochi::SoftMaterialType::ActiveNeoHookean:
+      changed |= ImGui::SimpleReflectionStruct(material.activeNeoHookean);
+      break;
+    case mochi::SoftMaterialType::ActiveShapeTargetingArap:
+      changed |= ImGui::SimpleReflectionStruct(material.activeShapeTargetingArap);
+      break;
+    case mochi::SoftMaterialType::Arap:
+      changed |= ImGui::SimpleReflectionStruct(material.arap);
+      break;
+    case mochi::SoftMaterialType::Count:
+      break;
+  }
+  changed |= ImGui::DragReal("Density", &material.density, 1.0f, 0.0f, 0.0f, "%.2f");
+  return changed;
+}
+
 bool ImGui::ArticulatedLinkEditor(
     mochi::prefab::ArticulatedLinkPrefab& link,
     SuperDexStudio* studio,

@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "assets/asset_types.h"
+
 #include <imgui.h>
 
 #include <mochi_core/mochi_platform.h>
@@ -33,6 +35,10 @@
 #include <vector>
 
 #include <superdex_robotics/superdex_robotics.h>
+
+namespace mochi {
+struct SoftMaterialParams;
+} // namespace mochi
 
 namespace mochi::prefab {
 struct ArticulatedLinkPrefab;
@@ -605,6 +611,53 @@ bool CollisionContact(
     mochi::ContactParams& contact,
     mochi::ActorBoundaryElementType& boundaryElementType,
     std::optional<mochi::BoundarySubsamplingParams>* boundarySubsampling = nullptr);
+
+// The Mochi Model and Render Model editors of a rigid, soft or rod actor, cross-wired (link
+// transforms) so a linked render model keeps its offset in step with the shape's. Their scales are
+// not linked: the actor scale already applies to both. Returns whether either edited a path, scale
+// or offset; @p modelChanged is set only when a path changes.
+template <typename ActorPrefab>
+bool ActorModelEditors(
+    superdex::studio::SuperDexStudio* studio,
+    superdex::studio::AssetManager const& assetManager,
+    ActorPrefab& actor,
+    bool& modelChanged,
+    bool uniformMagnitudeScale = false) {
+  bool const mochiModelEdited = ImGui::ModelEditor(
+      "Mochi Model",
+      studio,
+      superdex::studio::AssetType::MochiModel,
+      actor.shapeFile,
+      actor.scale,
+      actor.shapeRotation,
+      actor.shapeTranslation,
+      nullptr,
+      &actor.renderModelRotation,
+      &actor.renderModelTranslation,
+      assetManager,
+      true,
+      modelChanged,
+      uniformMagnitudeScale);
+  bool const renderModelEdited = ImGui::ModelEditor(
+      "Render Model",
+      studio,
+      superdex::studio::AssetType::RenderModel,
+      actor.renderModelFile,
+      actor.renderModelScale,
+      actor.renderModelRotation,
+      actor.renderModelTranslation,
+      nullptr,
+      &actor.shapeRotation,
+      &actor.shapeTranslation,
+      assetManager,
+      true,
+      modelChanged);
+  return mochiModelEdited || renderModelEdited;
+}
+
+// Renders a "Material" section for a soft material: a constitutive-model dropdown that reveals only
+// the selected model's parameters, plus the shared density. Returns true if anything changed.
+bool SoftMaterialEditor(mochi::SoftMaterialParams& material);
 
 // Renders the editable widgets for an articulated link's shared (base-class) fields: Info
 // (name/layer/hasGravity), the "Parent Joint From Link" transform, inertial properties, the Mochi

@@ -2517,81 +2517,6 @@ void PrefabEditor::ShowContactFilterWindow(bool* open) {
   ImGui::End();
 }
 
-// Custom material editor for a soft actor: a constitutive-model dropdown that reveals only the
-// selected model's parameters, plus the shared density. Returns true if anything changed.
-static bool ShowSoftMaterialEditor(mochi::SoftMaterialParams& material) {
-  bool changed = false;
-  ImGui::SeparatorText("Material");
-  changed |= ImGui::SimpleReflectionEnum("Model", material.type);
-  switch (material.type) {
-    case mochi::SoftMaterialType::NeoHookean:
-      changed |= ImGui::SimpleReflectionStruct(material.neoHookean);
-      break;
-    case mochi::SoftMaterialType::StVenantKirchhoff:
-      changed |= ImGui::SimpleReflectionStruct(material.stVenantKirchhoff);
-      break;
-    case mochi::SoftMaterialType::LinearElastic:
-      changed |= ImGui::SimpleReflectionStruct(material.linearElastic);
-      break;
-    case mochi::SoftMaterialType::ActiveNeoHookean:
-      changed |= ImGui::SimpleReflectionStruct(material.activeNeoHookean);
-      break;
-    case mochi::SoftMaterialType::ActiveShapeTargetingArap:
-      changed |= ImGui::SimpleReflectionStruct(material.activeShapeTargetingArap);
-      break;
-    case mochi::SoftMaterialType::Arap:
-      changed |= ImGui::SimpleReflectionStruct(material.arap);
-      break;
-    case mochi::SoftMaterialType::Count:
-      break;
-  }
-  changed |= ImGui::DragReal("Density", &material.density, 1.0f, 0.0f, 0.0f, "%.2f");
-  return changed;
-}
-
-// The Mochi Model and Render Model editors of a rigid or deformable actor, cross-wired (link
-// transforms) so a linked render model keeps its offset in step with the shape's. Their scales are
-// not linked: the actor scale already applies to both. Returns whether either edited a path, scale
-// or offset; @p modelChanged is set only when a path changes.
-template <typename ActorPrefab>
-static bool ShowActorModelEditors(
-    SuperDexStudio* studio,
-    AssetManager const& assetManager,
-    ActorPrefab& actor,
-    bool& modelChanged,
-    bool uniformMagnitudeScale = false) {
-  bool const mochiModelEdited = ImGui::ModelEditor(
-      "Mochi Model",
-      studio,
-      AssetType::MochiModel,
-      actor.shapeFile,
-      actor.scale,
-      actor.shapeRotation,
-      actor.shapeTranslation,
-      nullptr,
-      &actor.renderModelRotation,
-      &actor.renderModelTranslation,
-      assetManager,
-      true,
-      modelChanged,
-      uniformMagnitudeScale);
-  bool const renderModelEdited = ImGui::ModelEditor(
-      "Render Model",
-      studio,
-      AssetType::RenderModel,
-      actor.renderModelFile,
-      actor.renderModelScale,
-      actor.renderModelRotation,
-      actor.renderModelTranslation,
-      nullptr,
-      &actor.shapeRotation,
-      &actor.shapeTranslation,
-      assetManager,
-      true,
-      modelChanged);
-  return mochiModelEdited || renderModelEdited;
-}
-
 void PrefabEditor::ShowRigidActorDetails(int rigidIndex) {
   auto* actor = &_prefabAsset->GetPrefab().actors.rigid[rigidIndex];
   AssetManager const& assetManager = _studio->GetAssetManager();
@@ -2633,7 +2558,7 @@ void PrefabEditor::ShowRigidActorDetails(int rigidIndex) {
   // so a scale/transform drag would otherwise leave the baked physics shape stale; treat a true
   // return from either editor as requiring shape invalidation + restage.
   bool modelChanged = false;
-  bool const modelEdited = ShowActorModelEditors(_studio, assetManager, *actor, modelChanged);
+  bool const modelEdited = ImGui::ActorModelEditors(_studio, assetManager, *actor, modelChanged);
 
   changed |= ImGui::CollisionContact(
       "Collision / Contact",
@@ -2742,7 +2667,7 @@ void PrefabEditor::ShowDeformableActorDetails(Selection::Kind kind, int index, A
 
   // The actor scale and shape offset are baked into the deforming meshes at load, so an edit to
   // either model invalidates the cached shape and rebuilds the meshes.
-  bool const modelEdited = ShowActorModelEditors(
+  bool const modelEdited = ImGui::ActorModelEditors(
       _studio, assetManager, actor, modelChanged, NeedsUniformScaleMagnitude(actor));
   if (HasInitialPose(actor)) {
     ImGui::TextDisabled("Has an initial pose, applied in simulation (shown at rest here).");
@@ -2750,7 +2675,7 @@ void PrefabEditor::ShowDeformableActorDetails(Selection::Kind kind, int index, A
   ShowDeformableRendering(deformable.source, index);
 
   if constexpr (kIsSoft) {
-    changed |= ShowSoftMaterialEditor(actor.material);
+    changed |= ImGui::SoftMaterialEditor(actor.material);
   } else {
     ImGui::SeparatorText("Material");
     changed |= ImGui::SimpleReflectionStruct(actor.material);
