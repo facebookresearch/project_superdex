@@ -111,7 +111,7 @@ Studio supports five modification types:
 | `AttachLink` | Attach a single new inline link to a parent link, joined by a new `joint`. Like `AttachBot`, but for one hand-authored link rather than a referenced bot file. Useful for small adapters, such as a camera mount or a mount plate, between the base bot and an attached bot. | `parentLinkName`, `joint`, `link` |
 | `ReplaceLink` | Swap an existing link (and its descendants) for a new inline link, preserving the original connecting joint. Useful for retrofitting a single link, such as a sensorized fingertip. | `linkToReplace`, `link` |
 | `ReplaceLinkWithBot` | Swap an existing link (and its descendants) for an external bot, preserving the original connecting joint. The replacement's names may be `prefix`ed, for example replacing an arm's end-effector stub with a gripper bot. | `linkToReplace`, `prefix`, `path` |
-| `AttachSkin` | Add a [skin](./skinning.mdx) over the built bot's links. Edited in the **Bot Skin** window. | `skin` |
+| `AttachSkin` | Add a [skin](./skinning.mdx) over the built bot's links. Edited in the **Skin & Nested Soft Actors** window. | `skin` |
 
 Here are two examples. The first uses the `ReplaceLink` operation to swap a target
 link for a new one: you choose the **Link to Replace**, then author the
