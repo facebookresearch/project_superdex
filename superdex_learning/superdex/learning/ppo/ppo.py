@@ -324,6 +324,11 @@ class Ppo:
     @staticmethod
     def validate_training_policy(policy: Policy) -> None:
         """Check the behavior policy before the runner starts collecting a PPO window."""
+        if policy.bind is not None:
+            raise ValueError(
+                "PPO cannot validate an opaque Policy.bind hook; override "
+                "validate_training_policy when using Policy.bind"
+            )
         if policy.teacher_episode_fraction != 0.0:
             raise ValueError("PPO does not support nonzero teacher_episode_fraction")
         if policy.tanh_scale:

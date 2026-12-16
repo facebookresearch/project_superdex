@@ -21,6 +21,7 @@ import pickle
 import socket
 import tempfile
 import unittest
+from dataclasses import fields
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest import mock
@@ -43,6 +44,7 @@ from superdex.learning.common.run import (
     Runner,
     write_zero_policy,
 )
+from superdex.learning.dagger.dagger_ppo import DaggerPpo, DaggerPpoConfig
 from superdex.learning.lab_files import copy_lab, find_up, read_lab, write_run_lab
 from superdex.learning.ppo.ppo import default_config, Ppo
 from torch.distributed.tensor import DTensor, init_device_mesh, Replicate, Shard
@@ -475,6 +477,267 @@ class SetPolicyTest(unittest.TestCase):
         batched = object()
         Runner._set_policy(cast(Runner, batched_runner), Policy("", batched=batched), 0)
         self.assertIs(batched_runner.collector.batched, batched)
+
+
+class RecordingCollector:
+    """Collector stub recording all legacy `set_policy` arguments."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[str | None, dict[str, Any]]] = []
+
+    def set_policy(self, policy_path: str | None = None, **kwargs: Any) -> None:
+        self.calls.append((policy_path, kwargs))
+
+
+class PolicyBindTest(unittest.TestCase):
+    def test_bind_receives_exact_collector_and_version_and_skips_legacy_path(
+        self,
+    ) -> None:
+        collector = RecordingCollector()
+        fake_runner = SimpleNamespace(collector=collector)
+        seen: list[tuple[sdl.Collector, int]] = []
+
+        def bind_policy(c: sdl.Collector, version: int) -> None:
+            seen.append((c, version))
+
+        for policy, version in (
+            (Policy(bind=bind_policy), 7),
+            (Policy(path="", bind=bind_policy), 11),
+        ):
+            Runner._set_policy(cast(Runner, fake_runner), policy, version)
+
+        self.assertEqual(len(seen), 2)
+        self.assertIs(seen[0][0], collector)
+        self.assertEqual(seen[0][1], 7)
+        self.assertIs(seen[1][0], collector)
+        self.assertEqual(seen[1][1], 11)
+        self.assertEqual(collector.calls, [])
+
+    def test_bind_coexists_with_prepare_in_start_window(self) -> None:
+        events: list[tuple[Any, ...]] = []
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            zero_policy = write_zero_policy(
+                os.path.join(d, "zero.superdex_policy"), spec
+            )
+
+            class BindAlgorithm(StubAlgorithm):
+                def policy(self, path: str, explore: bool) -> Policy:
+                    def bind(c: sdl.Collector, version: int) -> None:
+                        events.append(
+                            ("bind", c is collector, version, runner.stream_open)
+                        )
+                        c.set_policy(zero_policy, version=version)
+
+                    def prepare(frame_slots: int) -> None:
+                        events.append(("prepare", frame_slots))
+
+                    return Policy(bind=bind, prepare=prepare)
+
+            runner = Runner(
+                "wuji_reorient",
+                RunConfig(),
+                collector,
+                BindAlgorithm(spec),
+                num_envs=2,
+                steps_per_env=2,
+                out_dir=d,
+            )
+            runner.collect(3)
+
+        self.assertEqual(events, [("bind", True, 3, True), ("prepare", 2)])
+
+    def test_bind_rejects_every_non_default_legacy_flat_field(self) -> None:
+        calls: list[tuple[sdl.Collector, int]] = []
+
+        def bind_policy(c: sdl.Collector, version: int) -> None:
+            calls.append((c, version))
+
+        fake_runner = SimpleNamespace(collector=RecordingCollector())
+        legacy_cases: list[tuple[str, Any]] = [
+            ("path", "a.superdex_policy"),
+            ("action_std", [0.1]),
+            ("sample", True),
+            ("teacher_policy", "teacher.json"),
+            ("expert_fraction", 0.25),
+            ("mlp", cast(sdl.MlpPolicy, object())),
+            ("batched", object()),
+            ("teacher_episode_fraction", 0.5),
+            ("tanh_scale", [1.0]),
+        ]
+        self.assertEqual(
+            {name for name, _ in legacy_cases},
+            {f.name for f in fields(Policy) if f.name not in ("bind", "prepare")},
+        )
+        for field_name, value in legacy_cases:
+            with self.subTest(field=field_name):
+                with self.assertRaisesRegex(ValueError, field_name):
+                    Policy(bind=bind_policy, **{field_name: value})
+
+                mutated = Policy(bind=bind_policy)
+                setattr(mutated, field_name, value)
+                with self.assertRaisesRegex(ValueError, field_name):
+                    Runner._set_policy(cast(Runner, fake_runner), mutated, 0)
+
+        for field_name in ("action_std", "tanh_scale"):
+            for empty in ((), np.array([], dtype=np.float32)):
+                with self.subTest(field=field_name, empty=type(empty).__name__):
+                    policy = Policy(bind=bind_policy, **{field_name: cast(Any, empty)})
+                    policy._validate_bind()
+            for nonempty in ((0.1,), np.array([0.1, 0.2], dtype=np.float32)):
+                with self.subTest(field=field_name, nonempty=type(nonempty).__name__):
+                    with self.assertRaisesRegex(ValueError, field_name):
+                        Policy(bind=bind_policy, **{field_name: cast(Any, nonempty)})
+
+        self.assertEqual(calls, [])
+
+    def test_bind_mutation_fails_before_opening_stream_in_start_window(self) -> None:
+        calls: list[tuple[sdl.Collector, int]] = []
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+
+            class MutatingBindAlgorithm(StubAlgorithm):
+                def policy(self, path: str, explore: bool) -> Policy:
+                    def bind(c: sdl.Collector, version: int) -> None:
+                        calls.append((c, version))
+
+                    policy = Policy(bind=bind)
+                    policy.path = "late_mutation.superdex_policy"
+                    return policy
+
+            runner = Runner(
+                "wuji_reorient",
+                RunConfig(),
+                collector,
+                MutatingBindAlgorithm(spec),
+                num_envs=2,
+                steps_per_env=2,
+                out_dir=d,
+            )
+            with self.assertRaisesRegex(ValueError, "path"):
+                runner.collect(0)
+            self.assertFalse(runner.stream_open)
+            self.assertEqual(calls, [])
+
+    def test_bind_works_in_evaluation_without_opening_training_stream(self) -> None:
+        events: list[tuple[Any, ...]] = []
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            zero_policy = write_zero_policy(
+                os.path.join(d, "zero.superdex_policy"), spec
+            )
+
+            class EvalBindAlgorithm(StubAlgorithm):
+                def policy(self, path: str, explore: bool) -> Policy:
+                    def bind(c: sdl.Collector, version: int) -> None:
+                        events.append(
+                            ("bind", c is collector, version, runner.stream_open)
+                        )
+                        c.set_policy(zero_policy, version=version)
+
+                    def prepare(frame_slots: int) -> None:
+                        events.append(("prepare", frame_slots))
+
+                    return Policy(bind=bind, prepare=prepare)
+
+            runner = Runner(
+                "wuji_reorient",
+                RunConfig(eval_episodes=1),
+                collector,
+                EvalBindAlgorithm(spec),
+                num_envs=2,
+                steps_per_env=2,
+                out_dir=d,
+            )
+            runner.evaluate()
+            runner.evaluate_policy(runner.algorithm.policy("", False))
+            self.assertFalse(runner.stream_open)
+
+        self.assertEqual(
+            events,
+            [
+                ("bind", True, -1, False),
+                ("prepare", 0),
+                ("bind", True, -1, False),
+                ("prepare", 0),
+            ],
+        )
+
+    def test_ppo_validate_training_policy_rejects_bind(self) -> None:
+        def bind_policy(c: sdl.Collector, version: int) -> None:
+            pass
+
+        with self.assertRaisesRegex(ValueError, r"Policy\.bind"):
+            Ppo.validate_training_policy(Policy(bind=bind_policy))
+
+    def test_dagger_ppo_rejects_bound_student_policy_in_dagger_phase(self) -> None:
+        def bind_policy(c: sdl.Collector, version: int) -> None:
+            pass
+
+        bound = Policy(bind=bind_policy)
+        alg = object.__new__(DaggerPpo)
+        alg.cfg = DaggerPpoConfig(
+            teacher_policy="teacher.json",
+            dagger_iterations=2,
+            critic_warmup=0,
+            beta=0.5,
+        )
+        alg.teacher = "teacher.json"
+        alg.iteration = 0
+        alg.ppo = cast(Ppo, SimpleNamespace(policy=lambda path, explore: bound))
+
+        with self.assertRaisesRegex(ValueError, "bind"):
+            alg.policy("student.superdex_policy", True)
+
+        self.assertIs(alg.policy("student.superdex_policy", False), bound)
+        alg.iteration = 2
+        self.assertIs(alg.policy("student.superdex_policy", True), bound)
+
+    def test_default_flat_field_path_unchanged_when_bind_is_none(self) -> None:
+        collector = RecordingCollector()
+        fake_runner = SimpleNamespace(collector=collector)
+        mlp = cast(sdl.MlpPolicy, object())
+        batched = object()
+        policy = Policy(
+            "a.superdex_policy",
+            action_std=[0.2],
+            sample=True,
+            expert_fraction=0.3,
+            mlp=mlp,
+            batched=batched,
+            teacher_episode_fraction=0.4,
+            tanh_scale=[1.5],
+        )
+        self.assertIsNone(policy.bind)
+        Runner._set_policy(cast(Runner, fake_runner), policy, 5)
+        self.assertEqual(
+            collector.calls,
+            [
+                (
+                    "a.superdex_policy",
+                    {
+                        "action_std": [0.2],
+                        "sample": True,
+                        "version": 5,
+                        "teacher_policy": None,
+                        "expert_fraction": 0.3,
+                        "mlp": mlp,
+                        "teacher_episode_fraction": 0.4,
+                        "tanh_scale": [1.5],
+                        "batched": batched,
+                    },
+                )
+            ],
+        )
 
 
 class StubAlgorithm:

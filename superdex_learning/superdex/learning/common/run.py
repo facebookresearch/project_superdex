@@ -54,8 +54,8 @@ import statistics
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping, Sequence, Sized
+from dataclasses import dataclass, field, fields, MISSING
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -246,13 +246,13 @@ def eval_scores(collector: EvalSummaryCollector) -> dict[str, float]:
 
 @dataclass
 class Policy:
-    """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, or an
-    optional `batched` policy.
+    """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, an
+    optional `batched` policy, or a custom `bind` hook.
 
     `prepare`, if set, is called once the policy is bound, before each window or evaluation, with
     the number of training streams whose frames to keep (0 for an evaluation)."""
 
-    path: str
+    path: str = ""
     action_std: list[float] = field(default_factory=list)
     sample: bool = False
     teacher_policy: str = ""
@@ -265,6 +265,49 @@ class Policy:
     """Share of training episodes driven by the teacher instead of the policy."""
     tanh_scale: list[float] = field(default_factory=list)
     """With bounds set, action_std is in pre-tanh units on policy-driven rows only."""
+    bind: Callable[[sdl.Collector, int], None] | None = None
+    """Low-level binding hook ``(collector, version) -> None`` (``version == -1`` for evaluation).
+
+    Cannot be mixed with legacy flat fields. Callbacks must resolve relative policy or teacher
+    paths themselves (e.g. via ``find_up``). Because ``bind`` is opaque to ``Runner`` and policy
+    wrappers, ``Runner._start_window()`` reserves training streams before invoking it, and
+    inspecting or wrapping callers such as ``Ppo.validate_training_policy()`` and
+    ``DaggerPpo.policy()`` reject it."""
+
+    def __post_init__(self) -> None:
+        self._validate_bind()
+
+    def _validate_bind(self) -> None:
+        if self.bind is None:
+            return
+        conflicts: list[str] = []
+        for f in fields(self):
+            if f.name in ("bind", "prepare"):
+                continue
+            value = getattr(self, f.name)
+            if f.default is not MISSING:
+                default = f.default
+            elif f.default_factory is not MISSING:
+                default = f.default_factory()
+            else:
+                default = MISSING
+            if isinstance(default, (list, dict, set)) and len(default) == 0:
+                is_set = (
+                    len(value) > 0 if isinstance(value, Sized) else value != default
+                )
+            elif default is False:
+                is_set = value is not False
+            elif default is None:
+                is_set = value is not None
+            else:
+                is_set = value != default
+            if is_set:
+                conflicts.append(f.name)
+        if conflicts:
+            raise ValueError(
+                "Policy.bind cannot be combined with legacy flat fields: "
+                + ", ".join(conflicts)
+            )
 
 
 class Algorithm(Protocol):
@@ -583,6 +626,10 @@ class Runner:
 
     def _set_policy(self, policy: Policy, version: int) -> None:
         """Hands `policy` to the Collector."""
+        if policy.bind is not None:
+            policy._validate_bind()
+            policy.bind(self.collector, version)
+            return
         teacher = find_up(policy.teacher_policy) if policy.teacher_policy else None
         # Pass batched only when set; some collectors do not take it.
         batched = {"batched": policy.batched} if policy.batched is not None else {}
@@ -649,8 +696,10 @@ class Runner:
             validate = getattr(self.algorithm, "validate_training_policy", None)
             if validate is not None:
                 validate(policy)
-            # Reserve training slots before binding a batched policy; inline policies need no bind.
-            if policy.batched is not None:
+            if policy.bind is not None:
+                policy._validate_bind()
+            # Reserve training slots before binding a batched or custom policy.
+            if policy.batched is not None or policy.bind is not None:
                 self._open_stream()
             self._set_policy(policy, version)
         values = self.recipe.globals() if self.recipe is not None else {}

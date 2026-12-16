@@ -280,6 +280,10 @@ class DaggerPpo:
         student = self.ppo.policy(path, explore)
         if not explore or self.phase() != "dagger":
             return student
+        if student.bind is not None:
+            raise ValueError(
+                "DaggerPpo cannot wrap a student Policy that uses a custom bind hook"
+            )
         return Policy(
             student.path,
             action_std=student.action_std,
