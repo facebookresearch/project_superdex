@@ -1508,9 +1508,8 @@ void IKEditor::OnRender(Renderer const* renderer) {
   auto const now = Clock::now();
   if (_running && _active && now >= _nextSolve) {
     // Schedule from this UI frame, not the previous deadline. One due solve, no catch-up loop.
-    _nextSolve = now +
-        std::chrono::duration_cast<Clock::duration>(
-                     std::chrono::duration<double>(kPreviewIntervalSeconds));
+    double const rate = _recordingOwnsPose ? 1.0 : _recordingClock.GetPlaybackSpeed();
+    _nextSolve = now + std::chrono::duration<double>(kPreviewIntervalSeconds / rate);
     SolveOnce();
   }
   UpdateMarkers();
@@ -2570,8 +2569,19 @@ void IKEditor::ShowTabContents() {
   ShowRecordingDropTarget();
   _viewport->ShowStatsOverlay(std::nullopt, std::nullopt, _preview.GetLastSolveMilliseconds());
   std::string diagnostic;
-  HandlePlayToolbarAction(ShowPlayToolbarOverViewport(
-      _running || _preview.HasSolver() || _recordingOwnsPose, _running, CanPreview(diagnostic)));
+  double speed = _recordingClock.GetPlaybackSpeed();
+  PlayToolbarAction const action = ShowPlayToolbarOverViewport(
+      _running || _preview.HasSolver() || _recordingOwnsPose,
+      _running,
+      CanPreview(diagnostic),
+      speed,
+      "Playback Speed: double-click or Ctrl+click to type any positive multiplier. Changes the "
+      "recording speed or how often the live preview solves.");
+  if (speed != _recordingClock.GetPlaybackSpeed()) {
+    _recordingClock.SetPlaybackSpeed(speed);
+    _nextSolve = Clock::now();
+  }
+  HandlePlayToolbarAction(action);
   std::string status = !_previewDiagnostic.empty() ? _previewDiagnostic
       : !diagnostic.empty()                        ? diagnostic
                                                    : _preview.GetStatus();

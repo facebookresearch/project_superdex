@@ -35,6 +35,8 @@ class ControllerMochiArticulatedPose;
 
 namespace superdex::studio {
 
+class MochiAsyncScene;
+
 // The "Bot Control" window together with its simulation-side state. Three sections:
 //
 //  - Pose control: a joint-space PD that holds the bot at a commanded pose. Gains are derived from
@@ -83,8 +85,7 @@ class BotControl {
   void ShowWindow(
       bool* open,
       superdex::robotics::BotPrefab const& editPrefab,
-      bool isSimulating,
-      mochi::AsyncScene* scene,
+      MochiAsyncScene& scene,
       mochi::Path const& botPath);
 
   // True when the bot should spawn with gravity disabled on every link. Mochi cannot toggle gravity
@@ -115,7 +116,7 @@ class BotControl {
   void UpdatePoseControllerParams();
 
   // Saves the complete live pose-controller params on the simulation thread.
-  void ExportPoseController(mochi::AsyncScene* scene, std::string path);
+  void ExportPoseController(MochiAsyncScene& scene, std::string path);
 
   // Per-link PD gains for the current bandwidth, derived from the cached effective inertias.
   [[nodiscard]] mochi::PoseControllerParams BuildPoseControllerParams() const;

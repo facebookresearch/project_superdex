@@ -294,7 +294,7 @@ void PrefabEditor::ShowTabContents() {
   // Force-drag only applies while the sim runs.
   _viewport->enableSceneObjectDrag = _mochiScene.IsSimulating();
   _viewport->ShowViewportContents(true);
-  _viewport->ShowStatsOverlay(_mochiScene.GetStepsPerSecond());
+  _viewport->ShowStatsOverlay(_mochiScene.GetPhysicsRateStats());
   ImGui::BeginDisabled(!CanSimulate());
   _mochiScene.ShowPlayToolbarOverViewport();
   ImGui::EndDisabled();
@@ -382,6 +382,7 @@ void PrefabEditor::ApplySceneViewSettings(mochi_renderer::SceneViewSettings cons
 }
 
 void PrefabEditor::OnAppSettingsChanged(AppSettings const& settings) {
+  _mochiScene.UpdateSceneDefaults(settings.physics.scene);
   // The drag controller snapshots its tuning per session, so a live one has to be told.
   if (_dragController) {
     _dragController->SetSettings(settings.physicsDrag);

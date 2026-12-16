@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <exception>
 #include <limits>
 #include <numbers>
@@ -1328,10 +1329,24 @@ void Viewport::ShowViewportContents(bool showCameraOrientationGizmo) {
   ShowNotices();
 }
 
+// Use compact notation only when the whole-number representation won't fit the readout.
+static std::string FormatPerfRate(double rate) {
+  if (!std::isfinite(rate) || rate < 0.0) {
+    return {};
+  }
+  char text[12];
+  int const length = std::snprintf(text, sizeof(text), "%.0f", rate);
+  if (length < 0 || length >= static_cast<int>(sizeof(text))) {
+    std::snprintf(text, sizeof(text), "%.2e", rate);
+  }
+  return text;
+}
+
 void Viewport::ShowStatsOverlay(
-    std::optional<float> mochiSPS,
+    std::optional<PhysicsRateStats> physics,
     std::optional<float> simTimeSec,
-    std::optional<double> ikSolveMs) const {
+    std::optional<double> ikSolveMs) {
+  bool const viewportHovered = ImGui::IsWindowHovered();
   ImGuiStyle const& style = ImGui::GetStyle();
   ImVec2 const windowPos = ImGui::GetWindowPos();
   ImVec2 const windowSize = ImGui::GetWindowSize();
@@ -1353,10 +1368,9 @@ void Viewport::ShowStatsOverlay(
   ImGui::PushStyleColor(ImGuiCol_WindowBg, style.Colors[ImGuiCol_Button]);
   if (ImGui::Begin("##ViewportStatsOverlay", nullptr, kOverlayFlags)) {
     // Align the value column past the widest label so the numbers line up vertically.
-    bool const showPhysics = mochiSPS.has_value();
     bool const showSimTime = simTimeSec.has_value();
     float valueColX = ImGui::CalcTextSize("Render: ").x;
-    if (showPhysics) {
+    if (physics) {
       valueColX = std::max(valueColX, ImGui::CalcTextSize("Physics: ").x);
     }
     if (showSimTime) {
@@ -1374,26 +1388,60 @@ void Viewport::ShowStatsOverlay(
       ImGui::Text("%.3f s", simTimeSec.value());
     }
 
-    ImGui::TextUnformatted("Render: ");
-    ImGui::SameLine(valueColX);
-    ImGui::Text("%.0f FPS", ImGui::GetIO().Framerate);
+    double const spsRate = physics ? physics->stepsPerSecond : 0.0;
+    double const spssRate = physics ? physics->stepsPerSimulatedSecond.value_or(0.0) : 0.0;
+    std::string const fps = FormatPerfRate(ImGui::GetIO().Framerate);
+    std::string const sps = spsRate > 0.0 ? FormatPerfRate(spsRate) : std::string{};
+    std::string const spss = spssRate > 0.0 ? FormatPerfRate(spssRate) : std::string{};
+    size_t const needed = std::max({fps.size(), sps.size(), spss.size()});
+    // All rates share one column. Keep each slot for three seconds after any rate last used it.
+    constexpr double kSlotHoldSeconds = 3.0;
+    double const now = ImGui::GetTime();
+    for (size_t i = 0; i < needed; ++i) {
+      _counterSlotExpiry[i] = now + kSlotHoldSeconds;
+    }
+    size_t slots = needed;
+    while (slots < _counterSlotExpiry.size() && _counterSlotExpiry[slots] > now) {
+      ++slots;
+    }
+    int const counterWidth = static_cast<int>(slots);
+    ImFont* const mono = _studio->GetFont("Roboto Mono Regular");
+    auto const drawCounter = [&](char const* label, std::string const& value, char const* unit) {
+      ImGui::TextUnformatted(label);
+      ImGui::SameLine(valueColX);
+      ImGui::PushFont(mono);
+      if (value.empty()) {
+        ImGui::TextUnformatted("N/A");
+      } else {
+        // Pad in the font's own glyph cells instead of re-positioning each value from a rounded
+        // pixel width. Its units digit and unit label then stay at the same positions.
+        ImGui::Text("%*s %s", counterWidth, value.c_str(), unit);
+      }
+      ImGui::PopFont();
+    };
 
+    drawCounter("Render: ", fps, "FPS");
     if (ikSolveMs.has_value()) {
       ImGui::TextUnformatted("IK solve: ");
       ImGui::SameLine(valueColX);
       ImGui::Text("%.3f ms", ikSolveMs.value());
     }
-
-    if (showPhysics) {
-      // A physics value of 0 (e.g. the simulation hasn't produced a sample yet) is shown as "N/A".
-      float const sps = mochiSPS.value();
-      ImGui::TextUnformatted("Physics: ");
-      ImGui::SameLine(valueColX);
-      if (sps > 0.0f) {
-        ImGui::Text("%.0f SPS", sps);
-      } else {
-        ImGui::TextUnformatted("N/A");
-      }
+    if (physics) {
+      drawCounter("Physics: ", sps, "SPS");
+    }
+    if (!spss.empty()) {
+      ImGui::PushFont(_studio->GetFont("Roboto Mono Italic"));
+      ImGui::SetCursorPosX(valueColX);
+      ImGui::Text("%*s SPsS", counterWidth, spss.c_str());
+      ImGui::PopFont();
+    }
+    // Keep the bubble click-through. Hover-test its bounds against the underlying viewport.
+    ImVec2 const bubbleMin = ImGui::GetWindowPos();
+    ImVec2 const bubbleSize = ImGui::GetWindowSize();
+    ImVec2 const bubbleMax = {bubbleMin.x + bubbleSize.x, bubbleMin.y + bubbleSize.y};
+    if (viewportHovered && ImGui::IsMouseHoveringRect(bubbleMin, bubbleMax, /*clip=*/false)) {
+      ImGui::SetTooltip(
+          "FPS: frames per second\nSPS: steps per second\nSPsS: steps per simulated second");
     }
   }
   ImGui::End();

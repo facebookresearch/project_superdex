@@ -44,6 +44,12 @@ namespace superdex::studio {
 class AssetManager;
 struct SceneStage;
 
+// Rates shown by the viewport's physics performance overlay.
+struct PhysicsRateStats {
+  float stepsPerSecond = 0.0f; // Per wall-clock second.
+  std::optional<double> stepsPerSimulatedSecond;
+};
+
 // Counts of one render or collision model, cached per asset (RenderModelAsset::GetStats,
 // MochiModelAsset::GetStats).
 struct ModelStats {

@@ -30,6 +30,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -42,9 +43,9 @@ namespace superdex::studio {
 
 class SuperDexStudio;
 enum class PlayToolbarAction;
+struct PhysicsRateStats;
 
-// Holds the wall-clock schedule used to pace fixed-step simulation to real time. Defined in
-// the .cpp; owned via shared_ptr so the stepping callback can safely outlive scene teardown.
+// Holds the wall-clock schedule for paced fixed stepping. Defined in the .cpp.
 struct RealTimePacer;
 
 //--------------------------------------------------------------------------------------------------
@@ -138,6 +139,8 @@ class MochiAsyncScene {
   // Scene
   void Initialize(mochi::Context* context, std::string const& sceneName);
   void SetSettings(PhysicsSettings const& settings);
+  // Updates inherited Scene settings for the next run, keeping per-editor overrides.
+  void UpdateSceneDefaults(PhysicsSceneSettings const& defaults);
   // Lowest point of the staged asset, where a LowestPoint ground plane goes.
   void SetLowestPointHeight(float height);
   // Height of the studio ground plane per the settings: the custom height in Custom mode, else the
@@ -147,6 +150,8 @@ class MochiAsyncScene {
   void SetGroundPlaneContact(mochi::ContactParams const& contact);
   bool IsSimulating() const;
   mochi::AsyncScene* GetAsyncScene() const;
+  // Waits for queued scene work without waiting for the next paced step.
+  void WaitForQueuedCommands();
   void Pause(bool pause);
   void RequestStepThenPause();
   // Pauses, then runs @p steps steps and waits for them, starting the scene paused if it is
@@ -160,6 +165,8 @@ class MochiAsyncScene {
 
   // Sets the fixed-step duration (seconds) and applies it live if a scene is simulating.
   void SetFixedTimeStepSeconds(double seconds);
+  // Adjusts wall-clock pacing in fixed mode or the simulated delta in variable mode.
+  void SetPlaybackSpeed(double multiplier);
 
   // Writes the live scene to <outputDir>/<exportName>/<exportName>.mochi_scene (plus its generated
   // mesh assets) via mochi::prefab::ExportScene, excluding the studio ground plane. The export runs
@@ -183,9 +190,9 @@ class MochiAsyncScene {
       mochi_renderer::DebugDraw* debugDraw,
       mochi::CoordinateSpaceConverter const& converter);
 
-  // Stats
+  // Performance overlay: wall-clock SPS, plus a simulated-time estimate when applicable.
   void UpdateStats();
-  float GetStepsPerSecond() const;
+  PhysicsRateStats GetPhysicsRateStats() const;
 
   // ImGui
   // Returns true when the ground plane settings changed, so the editor can move its viewport ground
@@ -205,9 +212,11 @@ class MochiAsyncScene {
 
  private:
   void HandlePlayToolbarAction(PlayToolbarAction action);
-  // Pushes the scene settings (step params and real-time pacing, gravity, solver) into the
-  // scene. No-op when stopped.
+  // Pushes just the time step and playback pacing into the running scene.
+  void ApplyStepSettings();
+  // Pushes all scene settings (also gravity and solver) into the running scene.
   void ApplySceneSettings();
+  void ApplyPendingSceneDefaults();
 
   mochi::Context* _context = nullptr;
   std::string _sceneName;
@@ -224,11 +233,14 @@ class MochiAsyncScene {
   mochi_renderer::ProducerConsumerBuffer<MochiDebugRenderData> _debugData;
   mochi::CallbackHandle _debugDrawCb = {};
   PhysicsSettings _settings;
+  PhysicsSceneSettings _sceneDefaults;
+  std::optional<PhysicsSceneSettings> _pendingSceneDefaults;
   float _lowestPointHeight = 0.0f;
   mochi::ContactParams _groundPlaneContact;
   // The studio-added ground plane, tracked so it can be excluded from prefab exports. Only ever
   // touched from the simulation thread (inside queued commands). Invalid when none was added.
   mochi::ActorHandle _groundPlaneActor;
+  double _playbackSpeed = 1.0;
   std::shared_ptr<RealTimePacer> _pacer;
 };
 

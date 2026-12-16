@@ -17,6 +17,7 @@
 #include "editors/bot_editor_control.h"
 
 #include "app/app.h"
+#include "simulation/mochi_async_scene.h"
 #include "ui/imgui_widgets.h"
 
 #include <superdex_robotics/controllers/controller_mochi_articulated_pose.h>
@@ -284,11 +285,11 @@ void BotControl::UpdatePoseControllerParams() {
   }
 }
 
-void BotControl::ExportPoseController(mochi::AsyncScene* scene, std::string path) {
-  if (scene == nullptr || _bot == nullptr) {
+void BotControl::ExportPoseController(MochiAsyncScene& scene, std::string path) {
+  if (!scene.IsSimulating() || _bot == nullptr) {
     return;
   }
-  scene->QueueCommand([this, path = std::move(path)](mochi::Scene*) {
+  scene.GetAsyncScene()->QueueCommand([this, path = std::move(path)](mochi::Scene*) {
     if (_poseController == nullptr && !_poseSetupFailed) {
       CreatePoseController();
     }
@@ -301,7 +302,7 @@ void BotControl::ExportPoseController(mochi::AsyncScene* scene, std::string path
     superdex::robotics::EnsureDirectoriesCreated(path, error);
     _poseController->GetParams().SaveToFile(path, error);
   });
-  scene->WaitForQueuedCommands();
+  scene.WaitForQueuedCommands();
 }
 
 mochi::PoseControllerParams BotControl::BuildPoseControllerParams() const {
@@ -344,10 +345,10 @@ mochi::PoseControllerParams BotControl::BuildPoseControllerParams() const {
 void BotControl::ShowWindow(
     bool* open,
     superdex::robotics::BotPrefab const& editPrefab,
-    bool isSimulating,
-    mochi::AsyncScene* scene,
+    MochiAsyncScene& scene,
     mochi::Path const& botPath) {
   using namespace mochi;
+  bool const isSimulating = scene.IsSimulating();
   if (!ImGui::Begin("Bot Control", open)) {
     ImGui::End();
     return;
@@ -406,7 +407,7 @@ void BotControl::ShowWindow(
         "Recompute gains every step from the bot's mass matrix, following each joint's\n"
         "changing effective inertia. Off: gains stay frozen at the spawn pose.");
   }
-  bool const canExport = isSimulating && poseEnabled && scene != nullptr;
+  bool const canExport = isSimulating && poseEnabled;
   ImGui::BeginDisabled(!canExport);
   if (ImGui::Button("Export Controller...")) {
     mochi::Path const controllerDir = botPath.GetParentPath() / "control";

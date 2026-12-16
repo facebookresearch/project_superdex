@@ -48,7 +48,12 @@ enum class AssetType;
 
 enum class PlayToolbarAction { None, Play, Pause, Step, Stop };
 
-PlayToolbarAction ShowPlayToolbarOverViewport(bool started, bool playing, bool canPlay = true);
+PlayToolbarAction ShowPlayToolbarOverViewport(
+    bool started,
+    bool playing,
+    bool canPlay,
+    double& inOutPlaybackSpeed,
+    char const* playbackSpeedTooltip);
 PlayToolbarAction GetPlayToolbarHotkey(bool started, bool playing, bool canPlay = true);
 
 // Deterministic RGBA color derived by hashing @p str (ImHashStr -> RGBA bytes, alpha forced to 1).

@@ -675,6 +675,21 @@ TEST(IKRecordingClockTest, PlayWrapPauseStepAndStop) {
   EXPECT_FALSE(clock.IsPlaying());
 }
 
+TEST(IKRecordingClockTest, SpeedChangesApplyToFuturePlaybackNotSingleSteps) {
+  IKRecordingClock clock;
+  clock.Configure(100, 1100, {100, 300, 700, 1100});
+  clock.Play(Now(0));
+  clock.SetPlaybackSpeed(0.25, Now(200));
+  EXPECT_EQ(clock.GetCursor(), 300);
+  EXPECT_EQ(clock.Tick(Now(600)), 400);
+  clock.Pause(Now(600));
+  clock.SetPlaybackSpeed(4.0, Now(900));
+  clock.Step(Now(1000));
+  EXPECT_EQ(clock.GetCursor(), 700);
+  clock.Play(Now(1000));
+  EXPECT_EQ(clock.Tick(Now(1200)), 500);
+}
+
 TEST(IKRecordingClockTest, ZeroDurationHoldsAndNegativeOriginWraps) {
   IKRecordingClock clock;
   clock.Configure(-10, -10, {-10});

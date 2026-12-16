@@ -466,7 +466,7 @@ void BotEditor::ShowTabContents() {
   // Force-drag only applies while the sim runs.
   _viewport->enableSceneObjectDrag = _mochiScene.IsSimulating();
   _viewport->ShowViewportContents(true);
-  _viewport->ShowStatsOverlay(_mochiScene.GetStepsPerSecond());
+  _viewport->ShowStatsOverlay(_mochiScene.GetPhysicsRateStats());
   ImGui::BeginDisabled(!CanSimulate());
   _mochiScene.ShowPlayToolbarOverViewport();
   ImGui::EndDisabled();
@@ -523,12 +523,7 @@ void BotEditor::ShowAuxiliaryWindows() {
   if (bool& open = _studio->GetWindowVisible("Bot Control")) {
     // Not wrapped in BeginDisabled: the enable/bandwidth knobs stay live while stopped, and
     // BotControl disables the slider sections itself.
-    _botControl.ShowWindow(
-        &open,
-        _botAsset->GetBotPrefab(),
-        _mochiScene.IsSimulating(),
-        _mochiScene.GetAsyncScene(),
-        _botAsset->GetPath());
+    _botControl.ShowWindow(&open, _botAsset->GetBotPrefab(), _mochiScene, _botAsset->GetPath());
   }
   if (bool& open = _studio->GetWindowVisible("Bot Contact")) {
     ImGui::BeginDisabled(_mochiScene.IsSimulating());
@@ -1104,6 +1099,7 @@ void BotEditor::ApplySceneViewSettings(mochi_renderer::SceneViewSettings const& 
 }
 
 void BotEditor::OnAppSettingsChanged(AppSettings const& settings) {
+  _mochiScene.UpdateSceneDefaults(settings.physics.scene);
   // The drag controller snapshots its tuning per session, so a live one has to be told.
   if (_dragController) {
     _dragController->SetSettings(settings.physicsDrag);

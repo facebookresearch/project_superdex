@@ -161,7 +161,8 @@ class IKEditor : public AssetEditor {
   bool _running = false;
   bool _active = false;
   bool _showGoals = true;
-  Clock::time_point _nextSolve{};
+  // Use a floating duration so tiny positive speeds cannot overflow an integral clock tick count.
+  std::chrono::time_point<Clock, std::chrono::duration<double>> _nextSolve{};
   std::string _outputBotDiagnostic;
   std::string _editDiagnostic;
   std::string _previewDiagnostic;

@@ -49,23 +49,39 @@ using namespace mochi_renderer;
 using namespace ImGui;
 using namespace superdex::studio;
 
-PlayToolbarAction
-superdex::studio::ShowPlayToolbarOverViewport(bool started, bool playing, bool canPlay) {
+PlayToolbarAction superdex::studio::ShowPlayToolbarOverViewport(
+    bool started,
+    bool playing,
+    bool canPlay,
+    double& inOutPlaybackSpeed,
+    char const* playbackSpeedTooltip) {
   ImVec2 const childPos = ImGui::GetWindowPos();
   ImVec2 const childSize = ImGui::GetWindowSize();
   constexpr float kButtonPadding = 10.0f;
   constexpr int kNumButtons = 3;
-  float const buttonSize =
-      ImGui::CalcTextSize(ICON_FA_PLAY).x + ImGui::GetStyle().FramePadding.x * 2;
+  float const paddingX = ImGui::GetStyle().FramePadding.x * 2.0f;
+  float const iconWidth = std::max(
+      {ImGui::CalcTextSize(ICON_FA_PLAY).x,
+       ImGui::CalcTextSize(ICON_FA_PAUSE).x,
+       ImGui::CalcTextSize(ICON_FA_STEP_FORWARD).x,
+       ImGui::CalcTextSize(ICON_FA_STOP).x});
+  float const buttonWidth = iconWidth + paddingX;
+  ImVec2 const buttonSize(buttonWidth, 0.0f);
+  constexpr char kSpeedFormat[] = "%.6gx";
+  char speedLabel[32];
+  ImFormatString(speedLabel, sizeof(speedLabel), kSpeedFormat, inOutPlaybackSpeed);
+  float const speedWidth =
+      std::max(ImGui::CalcTextSize("4.000x").x, ImGui::CalcTextSize(speedLabel).x) + paddingX +
+      4.0f;
   float const spacing = ImGui::GetStyle().ItemSpacing.x;
-  float const totalWidth = buttonSize * kNumButtons + spacing * (kNumButtons - 1);
-  float const startX = childPos.x + (childSize.x - totalWidth) * 0.5f;
+  float const totalWidth = kNumButtons * (buttonWidth + spacing) + speedWidth;
+  float const startX = childPos.x + std::max(0.0f, (childSize.x - totalWidth) * 0.5f);
   float const startY = childPos.y + kButtonPadding;
   PlayToolbarAction action = PlayToolbarAction::None;
 
   ImGui::SetCursorScreenPos({startX, startY});
   ImGui::BeginDisabled(!playing && !canPlay);
-  if (ImGui::Button(playing ? ICON_FA_PAUSE "###play" : ICON_FA_PLAY "###play")) {
+  if (ImGui::Button(playing ? ICON_FA_PAUSE "###play" : ICON_FA_PLAY "###play", buttonSize)) {
     action = playing ? PlayToolbarAction::Pause : PlayToolbarAction::Play;
   }
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -74,7 +90,7 @@ superdex::studio::ShowPlayToolbarOverViewport(bool started, bool playing, bool c
   ImGui::EndDisabled();
   ImGui::BeginDisabled(playing || !canPlay);
   ImGui::SameLine();
-  if (ImGui::Button(ICON_FA_STEP_FORWARD "###step")) {
+  if (ImGui::Button(ICON_FA_STEP_FORWARD "###step", buttonSize)) {
     action = PlayToolbarAction::Step;
   }
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -83,17 +99,37 @@ superdex::studio::ShowPlayToolbarOverViewport(bool started, bool playing, bool c
   ImGui::EndDisabled();
   ImGui::BeginDisabled(!started);
   ImGui::SameLine();
-  if (ImGui::Button(ICON_FA_STOP "###stop")) {
+  if (ImGui::Button(ICON_FA_STOP "###stop", buttonSize)) {
     action = PlayToolbarAction::Stop;
   }
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
     ImGui::SetTooltip("Stop (Esc)");
   }
   ImGui::EndDisabled();
+
+  constexpr double kMinSpeed = 0.1;
+  constexpr double kMaxSpeed = 4.0;
+  ImGui::BeginDisabled(!playing && !canPlay);
+  ImGui::SameLine();
+  ImGui::SetNextItemWidth(speedWidth);
+  // Bounds apply to dragging only; typed values are validated by the caller.
+  ImGui::DragScalar(
+      "##Playback Speed",
+      ImGuiDataType_Double,
+      &inOutPlaybackSpeed,
+      0.01f,
+      &kMinSpeed,
+      &kMaxSpeed,
+      kSpeedFormat);
+  ImGui::ItemTooltipWrapped(playbackSpeedTooltip);
+  ImGui::EndDisabled();
   return action;
 }
 
 PlayToolbarAction superdex::studio::GetPlayToolbarHotkey(bool started, bool playing, bool canPlay) {
+  if (ImGui::GetIO().WantTextInput) {
+    return PlayToolbarAction::None;
+  }
   if ((playing || canPlay) && ImGui::IsKeyChordPressed(ImGuiKey_Space)) {
     return playing ? PlayToolbarAction::Pause : PlayToolbarAction::Play;
   }

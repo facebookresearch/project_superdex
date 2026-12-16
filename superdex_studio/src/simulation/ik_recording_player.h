@@ -90,7 +90,7 @@ class IKRecordingClip {
   std::string _compatibility;
 };
 
-/* @brief 1x active steady-clock cursor; pause/deactivation exclude idle wall time. */
+/* @brief Active steady-clock cursor; pause/deactivation exclude idle wall time. */
 class IKRecordingClock {
  public:
   using Clock = std::chrono::steady_clock;
@@ -100,6 +100,11 @@ class IKRecordingClock {
   void Pause(Clock::time_point now = Clock::now());
   void Stop();
   void Step(Clock::time_point now = Clock::now());
+  // Finish the elapsed part of playback at the old rate before changing it.
+  void SetPlaybackSpeed(double multiplier, Clock::time_point now = Clock::now());
+  double GetPlaybackSpeed() const {
+    return _playbackSpeed;
+  }
   int64_t Tick(Clock::time_point now = Clock::now());
   int64_t GetCursor() const {
     return _cursor;
@@ -114,6 +119,7 @@ class IKRecordingClock {
   int64_t _cursor = 0;
   std::vector<int64_t> _times;
   Clock::time_point _lastTick{};
+  double _playbackSpeed = 1.0;
   bool _playing = false;
 };
 

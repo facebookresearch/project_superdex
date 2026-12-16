@@ -16,6 +16,7 @@
 
 #include "simulation/mochi_async_scene.h"
 #include "app/app.h"
+#include "rendering/stats.h"
 #include "ui/imgui_widgets.h"
 
 #include <imguios/fonts/icons_font_awesome5.h>
@@ -26,13 +27,16 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <utility>
 #include <vector>
 
@@ -153,70 +157,135 @@ bool ShowStudioPhysicsSettings(StudioPhysicsSettings& settings) {
 // ASYNC SCENE
 //--------------------------------------------------------------------------------------------------
 
-// Minimum positive timestep used as a safety floor. Mirrors the 0.001 s default from
-// FingerController4Dof::GetSamplePeriodSec and prevents a 0-dt spin when stepSeconds is
-// unset or SetFixedTimeStepSeconds(0) is called.
-constexpr double kMinRealTimeStepSeconds = 0.001;
+// Preserve the fallback for a throttled scene explicitly given a zero time step, but use every
+// positive time step as specified.
+constexpr double kFallbackRealTimeStepSeconds = 0.001;
 
-// Wall-clock schedule for real-time pacing. Owned by the pacing callback via shared_ptr so it
-// can safely outlive scene teardown. A fresh pacer is allocated each time step params change
-// (ApplySceneSettings), so this state is effectively immutable per-pacer and only touched on the
-// simulation thread inside the pacing callback.
-struct RealTimePacer {
-  double stepSeconds{kMinRealTimeStepSeconds};
-  std::optional<std::chrono::steady_clock::time_point> nextStepTime;
-};
-
-namespace {
-// std::this_thread::sleep_* only wakes on an OS timer tick (~15 ms on default Windows; sub-ms on
-// Linux/macOS), so it is far too coarse to hit a 1 kHz cadence on its own. To land on `target`
-// accurately we coarse-sleep up to a margin above that granularity, then busy-wait the remainder.
-// The margin exceeds the worst-case tick so a single overshooting sleep never passes `target`.
+// Keep the precise tail short, but allow for Windows' coarser timer granularity.
 #if defined(_WIN32)
 constexpr auto kPacingSpinMargin = std::chrono::milliseconds(16);
 #else
 constexpr auto kPacingSpinMargin = std::chrono::microseconds(500);
 #endif
 
-// Waits until `target` with sub-millisecond accuracy. The busy-wait tail keeps the end time precise
-// at the cost of briefly occupying the core (bounded by kPacingSpinMargin, except for step
-// durations shorter than the margin, which are spun in full).
-void WaitUntilPrecise(std::chrono::steady_clock::time_point target) {
+// Pace after delivering the step. Sleeping in Mochi's timeStepCallback would hold the async
+// scene's mutex, blocking Studio's UI on a slow step even when it only queries the pause state.
+struct RealTimePacer {
   using Clock = std::chrono::steady_clock;
-  auto const remaining = target - Clock::now();
-  if (remaining > kPacingSpinMargin) {
-    // NOLINTNEXTLINE(facebook-hte-BadCall-sleep_for)
-    std::this_thread::sleep_for(remaining - kPacingSpinMargin);
-  }
-  while (Clock::now() < target) {
-    MOCHI_NOP_50();
-  }
-}
+  using WallSeconds = std::chrono::duration<double>;
+  using WallTime = std::chrono::time_point<Clock, WallSeconds>;
 
-// Returns a timeStepCallback that paces fixed stepping to real time: it waits until the next
-// scheduled wall-clock instant before returning the (constant) step duration. Because a callback
-// takes priority over useFixedTimeStep in mochi's step loop, returning stepSeconds keeps dt fixed.
-std::function<double()> MakeRealTimePacingCallback(std::shared_ptr<RealTimePacer> pacer) {
-  return [pacer = std::move(pacer)]() -> double {
-    using Clock = std::chrono::steady_clock;
-    double const rawStepSeconds = pacer->stepSeconds;
-    // Clamp to a small positive minimum to avoid a 0-dt spin if the value is transiently 0
-    // (e.g. during reconfig) or if SetFixedTimeStepSeconds(0) was called.
-    double const stepSeconds = std::max(rawStepSeconds, kMinRealTimeStepSeconds);
-    auto const stepDuration =
-        std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(stepSeconds));
-    Clock::time_point const now = Clock::now();
-    // Anchor on the first step, or re-anchor if we have fallen more than one full step behind so a
-    // hitch does not trigger a burst of catch-up steps.
-    if (!pacer->nextStepTime || now > *pacer->nextStepTime + stepDuration) {
-      pacer->nextStepTime = now;
+  void SetRate(double multiplier) {
+    std::lock_guard const lock(_mutex);
+    _rate = multiplier;
+    ResetSchedule();
+  }
+
+  void SetPaused(mochi::AsyncScene& scene, bool pause) {
+    std::lock_guard const lock(_mutex);
+    if (pause) {
+      scene.Pause(true);
+      ResetVariableClock();
     }
-    WaitUntilPrecise(*pacer->nextStepTime);
-    *pacer->nextStepTime += stepDuration;
-    return stepSeconds;
-  };
-}
-} // namespace
+    _playing = !pause;
+    if (!pause) {
+      scene.Pause(false);
+    }
+    ResetSchedule();
+  }
+
+  void ResetVariableClock() {
+    _resetVariableClock = true;
+  }
+
+  // Called under Mochi's async-scene mutex. Don't take the pacer mutex or wait here.
+  double GetVariableStepSeconds(double minWallSeconds, double maxWallSeconds, double speed) {
+    if (!_playing) {
+      return -1.0; // Use Mochi's configured fixed step for a paused Step request.
+    }
+    Clock::time_point const now = Clock::now();
+    double const wallSeconds = _resetVariableClock.exchange(false)
+        ? minWallSeconds
+        : std::min(WallSeconds(now - _lastVariableStepStart).count(), maxWallSeconds);
+    _lastVariableStepStart = now;
+    // A custom step callback bypasses Mochi's variable-step wake scheduling. Enforce its same
+    // minimum start-to-start interval after publishing the completed step, outside that mutex.
+    _variableStepDeadline = now + WallSeconds(minWallSeconds);
+    if (speed == 1.0) {
+      return wallSeconds;
+    }
+    double const scaled = std::min(wallSeconds * speed, std::max(1.0, maxWallSeconds));
+    return scaled >= 1e-9 ? scaled : 0.0;
+  }
+
+  void SetWaitingForCommands(bool waiting) {
+    std::lock_guard const lock(_mutex);
+    _waitingForCommands = waiting;
+    if (waiting) {
+      ResetSchedule();
+    }
+  }
+
+  void WaitForNextStep(double stepSeconds) {
+    std::optional<WallTime> const variableDeadline = std::exchange(_variableStepDeadline, {});
+    WallTime deadline;
+    {
+      std::unique_lock<std::mutex> lock(_mutex);
+      if (!_playing || _waitingForCommands || (!variableDeadline && _rate <= 0.0)) {
+        return;
+      }
+      if (variableDeadline) {
+        deadline = *variableDeadline;
+      } else {
+        // A very small typed multiplier can exceed the native clock's integer tick range.
+        // Keep the deadline in floating-point seconds and hand only bounded waits to the OS.
+        WallSeconds const interval(stepSeconds / _rate);
+        WallTime const now = Clock::now();
+        // Re-anchor after a hitch instead of trying to catch up on all the missed steps.
+        deadline =
+            (!_nextStepTime || now > *_nextStepTime + interval ? now : *_nextStepTime) + interval;
+        _nextStepTime = deadline;
+      }
+      _interrupted = false;
+      auto const interrupted = [this] { return _interrupted.load(); };
+      if (!std::isfinite(deadline.time_since_epoch().count())) {
+        _wake.wait(lock, interrupted);
+        return;
+      }
+      while (!interrupted()) {
+        WallSeconds const remaining = deadline - Clock::now() - kPacingSpinMargin;
+        if (remaining <= WallSeconds::zero()) {
+          break;
+        }
+        _wake.wait_for(lock, std::min(remaining, WallSeconds(std::chrono::hours(1))), interrupted);
+      }
+    }
+    while (!_interrupted.load(std::memory_order_relaxed) && Clock::now() < deadline) {
+      MOCHI_NOP_50();
+    }
+  }
+
+ private:
+  // Called with the mutex held so a change cannot be missed by the wait above.
+  void ResetSchedule() {
+    _nextStepTime.reset();
+    _interrupted = true;
+    _wake.notify_one();
+  }
+
+  std::mutex _mutex;
+  std::condition_variable _wake;
+  std::optional<WallTime> _nextStepTime;
+  std::atomic<bool> _interrupted = false;
+  double _rate = 0.0; // 0 bypasses fixed-step pacing.
+  std::atomic<bool> _playing = false;
+  bool _waitingForCommands = false;
+
+  // Only the simulation thread uses the timestamps; the UI can request a fresh clock.
+  std::atomic<bool> _resetVariableClock = true;
+  Clock::time_point _lastVariableStepStart{};
+  std::optional<WallTime> _variableStepDeadline;
+};
 
 MochiAsyncScene::~MochiAsyncScene() {
   DestroyMochiScene();
@@ -229,6 +298,40 @@ void MochiAsyncScene::Initialize(mochi::Context* context, std::string const& sce
 
 void MochiAsyncScene::SetSettings(PhysicsSettings const& settings) {
   _settings = settings;
+  _sceneDefaults = settings.scene;
+  _pendingSceneDefaults.reset();
+}
+
+void MochiAsyncScene::UpdateSceneDefaults(PhysicsSceneSettings const& defaults) {
+  _pendingSceneDefaults = defaults;
+  if (!IsSimulating()) {
+    ApplyPendingSceneDefaults();
+  }
+}
+
+void MochiAsyncScene::ApplyPendingSceneDefaults() {
+  if (!_pendingSceneDefaults) {
+    return;
+  }
+  // Fields that still match the previous defaults inherit the new values. Leave local edits alone.
+  PhysicsSceneSettings const& next = *_pendingSceneDefaults;
+  auto const inherit = [](auto& value, auto const& previous, auto const& updated) {
+    if (value == previous) {
+      value = updated;
+    }
+  };
+  inherit(_settings.scene.gravity, _sceneDefaults.gravity, next.gravity);
+  inherit(_settings.scene.useFixedTimeStep, _sceneDefaults.useFixedTimeStep, next.useFixedTimeStep);
+  inherit(
+      _settings.scene.fixedTimeStepSeconds,
+      _sceneDefaults.fixedTimeStepSeconds,
+      next.fixedTimeStepSeconds);
+  inherit(
+      _settings.scene.throttleToRealTime,
+      _sceneDefaults.throttleToRealTime,
+      next.throttleToRealTime);
+  _sceneDefaults = next;
+  _pendingSceneDefaults.reset();
 }
 
 void MochiAsyncScene::SetLowestPointHeight(float height) {
@@ -274,14 +377,23 @@ mochi::AsyncScene* MochiAsyncScene::GetAsyncScene() const {
   return _asyncScene;
 }
 
+void MochiAsyncScene::WaitForQueuedCommands() {
+  if (_asyncScene) {
+    _pacer->SetWaitingForCommands(true);
+    _asyncScene->WaitForQueuedCommands();
+    _pacer->SetWaitingForCommands(false);
+  }
+}
+
 void MochiAsyncScene::Pause(bool pause) {
   if (_asyncScene) {
-    _asyncScene->Pause(pause);
+    _pacer->SetPaused(*_asyncScene, pause);
   }
 }
 
 void MochiAsyncScene::RequestStepThenPause() {
   if (_asyncScene) {
+    Pause(true);
     _asyncScene->RequestStepThenPause();
   }
 }
@@ -323,16 +435,14 @@ void MochiAsyncScene::CreateScene(std::string_view name, bool startPaused) {
   }
   // Destroy the existing one if necessary
   DestroyMochiScene();
-  // create context in paused or unpaused state
+  // Keep physics stopped until actors and callbacks (including pacing) are ready.
   mochi::ErrorLog error;
-  _asyncScene = _context->CreateAsyncScene(name, error);
+  _asyncScene = _context->CreateAsyncScenePaused(name, error);
   if (!error.IsOK() || !_asyncScene) {
     MOCHI_LOG_ERROR("Failed to create async scene");
     return;
   }
-  if (startPaused) {
-    _asyncScene->Pause(true);
-  }
+  _pacer = std::make_shared<RealTimePacer>();
   // Apply the scene settings before the actors are created: an asset that carries its own
   // gravity/solver (prefab::AddToScene) applies them from createPhysicsActors, and wins.
   ApplySceneSettings();
@@ -418,14 +528,24 @@ void MochiAsyncScene::CreateScene(std::string_view name, bool startPaused) {
   _mochiSPS = 0.0f;
   _lastStatsTime = std::chrono::steady_clock::now();
 
+  // Let probes and viewport sync publish the step before pacing the next one.
   _statCb = _asyncScene->RegisterPostStepCallback(
-      "MochiBots::UpdateStats", [this](mochi::StepInfo const&) { _mochiSteps++; });
+      "MochiAsyncScene::UpdateStatsAndPace",
+      [this, pacer = _pacer](mochi::StepInfo const& info) {
+        ++_mochiSteps;
+        pacer->WaitForNextStep(info.timeStepSec);
+      },
+      std::numeric_limits<int>::max());
+  if (!startPaused) {
+    Pause(false);
+  }
 }
 
 void MochiAsyncScene::DestroyMochiScene() {
   if (!_asyncScene) {
     return;
   }
+  Pause(true); // Wake the pacer before waiting for queued cleanup on the simulation thread.
   // cancel any registered callbacks
   if (_preStepCb.IsValid()) {
     _asyncScene->CancelCallback(_preStepCb);
@@ -444,6 +564,8 @@ void MochiAsyncScene::DestroyMochiScene() {
   auto context = _asyncScene->GetContext();
   context->DestroyAsyncScene(_asyncScene);
   _asyncScene = nullptr;
+  _pacer.reset();
+  ApplyPendingSceneDefaults();
   // notify user
   if (onStopPhysics) {
     onStopPhysics();
@@ -467,32 +589,44 @@ bool MochiAsyncScene::IsDebugDrawEnabled() const {
   return _settings.debug.enabled;
 }
 
-void MochiAsyncScene::ApplySceneSettings() {
+void MochiAsyncScene::ApplyStepSettings() {
   if (!IsSimulating()) {
     return;
   }
   mochi::ErrorLog stepParamsError;
   mochi::AsyncStepParams stepParams = _asyncScene->GetAsyncStepParams();
+  if (stepParams.useFixedTimeStep != _settings.scene.useFixedTimeStep) {
+    _pacer->ResetVariableClock();
+  }
   stepParams.useFixedTimeStep = _settings.scene.useFixedTimeStep;
   stepParams.fixedTimeStepSeconds = _settings.scene.fixedTimeStepSeconds;
-  if (_settings.scene.throttleToRealTime && stepParams.useFixedTimeStep) {
-    // Allocate a fresh pacer each time so the previously-installed callback (which holds a
-    // shared_ptr to the old pacer) cannot race with the UI thread's reset of nextStepTime.
-    // The old callback keeps its own isolated state until it is replaced by SetAsyncStepParams.
-    auto pacer = std::make_shared<RealTimePacer>();
-    pacer->stepSeconds = stepParams.fixedTimeStepSeconds;
-    _pacer = pacer;
-    stepParams.timeStepCallback = MakeRealTimePacingCallback(pacer);
-  } else {
-    // GetAsyncStepParams returns the live params, so an earlier pacing callback must be cleared
-    // explicitly or it would survive turning throttling off.
-    stepParams.timeStepCallback = {};
-    _pacer.reset();
+  bool const paced =
+      stepParams.useFixedTimeStep && (_settings.scene.throttleToRealTime || _playbackSpeed != 1.0);
+  if (paced && stepParams.fixedTimeStepSeconds == 0.0) {
+    stepParams.fixedTimeStepSeconds = kFallbackRealTimeStepSeconds;
+  }
+  stepParams.timeStepCallback = {};
+  if (!stepParams.useFixedTimeStep) {
+    stepParams.timeStepCallback = [pacer = _pacer,
+                                   minWall = stepParams.dynamicTimeStepMinSeconds,
+                                   maxWall = stepParams.dynamicTimeStepMaxSeconds,
+                                   speed = _playbackSpeed] {
+      return pacer->GetVariableStepSeconds(minWall, maxWall, speed);
+    };
   }
   _asyncScene->SetAsyncStepParams(stepParams, stepParamsError);
   if (!stepParamsError.IsOK()) {
     MOCHI_LOG_ERROR("Failed to set async step params on scene");
+    return;
   }
+  _pacer->SetRate(paced ? _playbackSpeed : 0.0);
+}
+
+void MochiAsyncScene::ApplySceneSettings() {
+  if (!IsSimulating()) {
+    return;
+  }
+  ApplyStepSettings();
   _asyncScene->QueueCommand(
       [scene = _settings.scene, solver = _settings.solver](mochi::Scene* physicsScene) {
         physicsScene->SetGravity(scene.gravity);
@@ -537,13 +671,33 @@ void MochiAsyncScene::DrawDebug(
   }
 }
 
-float MochiAsyncScene::GetStepsPerSecond() const {
-  return IsSimulating() ? _mochiSPS : 0.0f;
+PhysicsRateStats MochiAsyncScene::GetPhysicsRateStats() const {
+  PhysicsRateStats stats;
+  if (!IsSimulating()) {
+    return stats;
+  }
+  stats.stepsPerSecond = _mochiSPS;
+  if (!_settings.scene.useFixedTimeStep && _playbackSpeed != 1.0 && _mochiSPS > 0.0f &&
+      !IsPaused()) {
+    double const simulatedRate = _mochiSPS / _playbackSpeed;
+    if (std::isfinite(simulatedRate)) {
+      stats.stepsPerSimulatedSecond = simulatedRate;
+    }
+  }
+  return stats;
 }
 
 void MochiAsyncScene::SetFixedTimeStepSeconds(double seconds) {
   _settings.scene.fixedTimeStepSeconds = seconds;
   ApplySceneSettings();
+}
+
+void MochiAsyncScene::SetPlaybackSpeed(double multiplier) {
+  if (!std::isfinite(multiplier) || multiplier <= 0.0 || multiplier == _playbackSpeed) {
+    return;
+  }
+  _playbackSpeed = multiplier;
+  ApplyStepSettings();
 }
 
 void MochiAsyncScene::ExportPrefab(
@@ -564,7 +718,7 @@ void MochiAsyncScene::ExportPrefab(
     }
     mochi::prefab::ExportScene(scene, exportName, outputDir, params, error);
   });
-  _asyncScene->WaitForQueuedCommands();
+  WaitForQueuedCommands();
 }
 
 bool MochiAsyncScene::ShowPhysicsSettingsWindow(
@@ -636,8 +790,16 @@ void MochiAsyncScene::ShowDebugDrawSection() {
 
 void MochiAsyncScene::ShowPlayToolbarOverViewport() {
   bool const simulating = IsSimulating();
-  HandlePlayToolbarAction(
-      superdex::studio::ShowPlayToolbarOverViewport(simulating, simulating && !IsPaused()));
+  double speed = _playbackSpeed;
+  PlayToolbarAction const action = superdex::studio::ShowPlayToolbarOverViewport(
+      simulating,
+      simulating && !IsPaused(),
+      /*canPlay=*/true,
+      speed,
+      "Playback Speed: double-click or Ctrl+click to type a positive multiplier. Fixed mode "
+      "paces steps; variable mode scales the time per step and can change physics results.");
+  SetPlaybackSpeed(speed);
+  HandlePlayToolbarAction(action);
 }
 
 void MochiAsyncScene::ShowExportSimulationPrefabMenuItem(std::string_view exportName) {

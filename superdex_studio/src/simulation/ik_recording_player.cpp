@@ -635,6 +635,12 @@ void IKRecordingClock::Step(Clock::time_point now) {
   auto const next = std::upper_bound(_times.begin(), _times.end(), _cursor);
   _cursor = next == _times.end() ? _first : *next;
 }
+void IKRecordingClock::SetPlaybackSpeed(double multiplier, Clock::time_point now) {
+  if (std::isfinite(multiplier) && multiplier > 0.0 && multiplier != _playbackSpeed) {
+    Tick(now);
+    _playbackSpeed = multiplier;
+  }
+}
 int64_t IKRecordingClock::Tick(Clock::time_point now) {
   if (!_playing || now <= _lastTick)
     return _cursor;
@@ -645,7 +651,19 @@ int64_t IKRecordingClock::Tick(Clock::time_point now) {
   if (duration == 0 || elapsed <= 0)
     return _cursor;
   auto offset = Distance(_first, _cursor) % duration;
-  auto const advance = static_cast<uint64_t>(elapsed) % duration;
+  uint64_t advance = static_cast<uint64_t>(elapsed) % duration;
+  if (_playbackSpeed != 1.0) {
+    long double const clipDuration = static_cast<long double>(duration);
+    long double const scaled = static_cast<long double>(elapsed) * _playbackSpeed;
+    // At extreme rates reduce by the wall duration of a loop before multiplying.
+    long double const wrapped = std::isfinite(scaled)
+        ? std::fmod(scaled, clipDuration)
+        : std::fmod(
+              std::fmod(static_cast<long double>(elapsed), clipDuration / _playbackSpeed) *
+                  _playbackSpeed,
+              clipDuration);
+    advance = std::isfinite(wrapped) ? static_cast<uint64_t>(wrapped) % duration : 0;
+  }
   offset = advance >= duration - offset ? advance - (duration - offset) : offset + advance;
   _cursor = AtOffset(_first, offset);
   return _cursor;

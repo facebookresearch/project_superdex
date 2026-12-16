@@ -238,9 +238,9 @@ class Viewport {
   // ImGui
   void ShowViewportContents(bool showCameraOrientationGizmo);
   void ShowStatsOverlay(
-      std::optional<float> mochiSPS = std::nullopt,
+      std::optional<PhysicsRateStats> physics = std::nullopt,
       std::optional<float> simTimeSec = std::nullopt,
-      std::optional<double> ikSolveMs = std::nullopt) const;
+      std::optional<double> ikSolveMs = std::nullopt);
   void ShowSceneHierarchyWindow(char const* name, bool* open);
   void ShowSelectedObjectDetailsWindow(char const* name, bool* open) const;
   // Register a toggleable "Show" command. The viewport owns its keyboard shortcut and lists it in
@@ -346,6 +346,8 @@ class Viewport {
   std::unique_ptr<CameraController> _cameraController;
   // World-anchored debug labels submitted this frame (see GetDebugText).
   DebugText _debugText;
+  // Each counter position is held briefly after its last use so the numbers don't jump around.
+  std::array<double, 16> _counterSlotExpiry{};
   // Selected objects (non-owning), ordered; back() is the primary/active object (drives
   // gizmo-anchor fallback and camera focus). Selection identity is owned by the editor; the
   // viewport tracks the selected SceneObjects to drive the gizmo, click-to-deselect, and to declare

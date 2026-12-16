@@ -900,7 +900,7 @@ void TunerEditor::ShowTabContents() {
   _viewport->enableSceneObjectDrag = _mochiScene.IsSimulating() || _placingLoad >= 0;
   _viewport->ShowViewportContents(true);
   _viewport->ShowStatsOverlay(
-      _mochiScene.GetStepsPerSecond(),
+      _mochiScene.GetPhysicsRateStats(),
       _hasSample ? std::optional<float>(static_cast<float>(_lastSample.time)) : std::nullopt);
   ImGui::BeginDisabled(!IsSceneLoaded());
   _mochiScene.ShowPlayToolbarOverViewport();
@@ -1339,7 +1339,7 @@ bool TunerEditor::BindPhysicsActors(mochi::Scene* scene) {
             sample.task == tuner::TaskOutcome::Failure;
         bool const firstStop = ends && !_stopPausedOnSim.exchange(true);
         if (firstStop || failed) {
-          _mochiScene.GetAsyncScene()->Pause(true);
+          _mochiScene.Pause(true);
         }
         RecordSimSample(sample, firstStop);
         std::lock_guard const lock(_samplesMutex);
@@ -1649,7 +1649,7 @@ void TunerEditor::StartRecording() {
   }
   mochi::AsyncScene* asyncScene = _mochiScene.GetAsyncScene();
   asyncScene->QueueCommand([this](mochi::Scene* scene) { StartSimRecording(*scene); });
-  asyncScene->WaitForQueuedCommands();
+  _mochiScene.WaitForQueuedCommands();
 }
 
 void TunerEditor::StopRecording() {
@@ -1659,7 +1659,7 @@ void TunerEditor::StopRecording() {
   if (_mochiScene.IsSimulating()) {
     mochi::AsyncScene* asyncScene = _mochiScene.GetAsyncScene();
     asyncScene->QueueCommand([this](mochi::Scene*) { StopSimSampling(); });
-    asyncScene->WaitForQueuedCommands();
+    _mochiScene.WaitForQueuedCommands();
   }
   // The scene thread no longer touches the recording. sim.rrd keeps the summary too, so it is
   // finished first; summary.json then says whether it was written.
