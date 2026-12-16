@@ -442,12 +442,24 @@ TEST(Prefab, ScaleArticulatedActorParams) {
   params.joints[2].axis = Real3{1_r, 0_r, 0_r};
   params.joints[2].minLimit = Real3{-0.1_r, 0_r, 0_r};
   params.joints[2].maxLimit = Real3{0.2_r, 0_r, 0_r};
+  // A thin rod's small principal moment must survive the scaling.
+  real constexpr kSmall = std::numeric_limits<real>::epsilon() / 8_r;
+  params.links[0].momentOfInertia = Real6{kSmall, 0_r, 0_r, 1_r, 0_r, 1_r};
   params.links[1].parentLink = 0;
   params.links[1].parentJointFromLink = makeTransform(Quaternion{}, Real3{0.01_r, 0_r, 0_r});
   params.links[1].mass = 2_r;
   params.links[1].centerOfMass = Real3{0.1_r, 0_r, 0_r};
   params.links[1].momentOfInertia = Real6{3_r, 0.1_r, 0.2_r, 4_r, 0.3_r, 5_r};
   params.links[2].parentLink = 1;
+  // So must a rotated tensor that is positive definite by a hair.
+  real constexpr kMargin = 4_r * std::numeric_limits<real>::epsilon();
+  params.links[2].momentOfInertia = Real6{
+      4_r + 3_r * kMargin,
+      -6_r - 2_r * kMargin,
+      0_r,
+      9_r + 2_r * kMargin,
+      0_r,
+      13_r + 4_r * kMargin};
   params.cycles.resize(1);
   params.cycles[0].jointFromChildLink = makeTransform(Quaternion{}, Real3{0_r, 0.4_r, 0_r});
   ArticulatedActorParams const original = params;
@@ -472,11 +484,20 @@ TEST(Prefab, ScaleArticulatedActorParams) {
   // Explicit inertia scales as a solid of constant density.
   EXPECT_NEAR(*params.links[1].mass, 2_r * s * s * s, tol);
   EXPECT_TRUE(NearEqual(*params.links[1].centerOfMass, Real3{0.1_r * s, 0_r, 0_r}));
-  Real6 const expectedInertia = *original.links[1].momentOfInertia * (s * s * s * s * s);
-  EXPECT_TRUE(NearEqual(*params.links[1].momentOfInertia, expectedInertia, tol));
   EXPECT_FALSE(params.links[2].mass.has_value());
   EXPECT_TRUE(
       NearEqual(params.cycles[0].jointFromChildLink.GetTranslation(), Real3{0_r, 0.4_r * s, 0_r}));
+
+  // A uniform scale rounds each inertia entry once, whatever its factor.
+  for (real const factor : {s, 1.5_r}) {
+    ArticulatedActorParams scaled = original;
+    prefab::ScaleArticulatedActorParams(scaled, factor, ExpectOK{});
+    for (int const i : {0, 1, 2}) {
+      EXPECT_EQ(
+          *scaled.links[i].momentOfInertia,
+          *original.links[i].momentOfInertia * (factor * factor * factor * factor * factor));
+    }
+  }
 
   // Identity scale leaves the params untouched; invalid scales are rejected.
   ArticulatedActorParams unscaled = original;
@@ -6156,7 +6177,8 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_NestedPrefabScaleBakesInertia) {
   // Child prefab: rigid actor with signed non-uniform shape scale and explicit mass / COM / MOI /
   // linearVelocity / angularVelocity.
   auto childPrefab = std::make_shared<prefab::ScenePrefab>();
-  auto& actor = childPrefab->actors.rigid.push_back();
+  childPrefab->actors.rigid.resize(2);
+  auto& actor = childPrefab->actors.rigid[0];
   actor.name = "box";
   actor.shapeFile = "cube/cube_minimal.mochi.json";
   actor.scale = Real3{-0.5_r, 1_r, 1.5_r};
@@ -6166,6 +6188,14 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_NestedPrefabScaleBakesInertia) {
   actor.momentOfInertia = PointPairInertia(*actor.mass, inertiaPoint);
   actor.linearVelocity = Real3{0.5_r, -1_r, 2_r};
   actor.angularVelocity = Real3{0.7_r, -0.2_r, 1.1_r};
+
+  // A thin rod along y, the axis of its smallest scale
+  real constexpr kSmall = std::numeric_limits<real>::epsilon() / 8_r;
+  auto& rod = childPrefab->actors.rigid[1];
+  rod = actor;
+  rod.name = "rod";
+  rod.scale = Real3{1_r, -0.5_r, 1.5_r};
+  rod.momentOfInertia = Real6{1_r, 0_r, 0_r, kSmall, 0_r, 1_r};
 
   // Nest the child at scale 2 and add to scene. The effective scale baked
   // into the shape and explicit dynamics is [-1, 2, 3].
@@ -6182,7 +6212,7 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_NestedPrefabScaleBakesInertia) {
   // Mass scales by absolute volume, COM scales by signed length, and MOI uses
   // the full diagonal inertia transform. linearVelocity / angularVelocity are
   // absolute initial conditions and must NOT scale.
-  ASSERT_EQ(1, isize(result.actors));
+  ASSERT_EQ(2, isize(result.actors));
   Actor* a = result.actors[0];
   EXPECT_NEAR_EQ(10_r * volumeScale, a->GetMass(test::ExpectOK{}));
   EXPECT_NEAR_EQ(
@@ -6196,6 +6226,12 @@ TEST_IF(MOCHI_INTERNAL, Prefab, RigidActor_NestedPrefabScaleBakesInertia) {
   // density = 10; after signed scale the mass and volume both use the same
   // absolute volume factor, so density should still be 10.
   EXPECT_NEAR_EQ(10_r, a->GetDensity(test::ExpectOK{}));
+  // Under the effective scale (2, -1, 3), |det(S)| = 6 and the rod's moments scale to
+  // 6 (sy² Cyy + sz² Czz) = 6 + 24 kSmall, 6 (sx² Cxx + sz² Czz) = 39 kSmall and
+  // 6 (sx² Cxx + sy² Cyy) = 6 + 9 kSmall.
+  EXPECT_EQ(
+      (Real6{6_r + 24_r * kSmall, 0_r, 0_r, 39_r * kSmall, 0_r, 6_r + 9_r * kSmall}),
+      result.actors[1]->GetRigidMomentOfInertiaLocal(test::ExpectOK{}));
 }
 
 // Authors a rigid actor with a density override (no mass override). After

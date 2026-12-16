@@ -1267,8 +1267,8 @@ static void AddConstraintsImpl(
       poseName                                                                            \
       " rotation quaternion must be finite and non-zero, and translation must be finite.")
 
-// Bake a diagonal scale into optional rigid-body inertia overrides. The inertia tensor I is
-// converted to the second moment matrix C, scaled as C' = |det(S)| S C S, and converted back via
+// Bake a diagonal scale into optional rigid-body inertia overrides. The inertia tensor I scales
+// through the second moment matrix C = tr(I)/2 Identity - I, as C' = |det(S)| S C S and
 // I' = tr(C') Identity - C'.
 static void ApplyDiagonalScaleToInertia(
     std::optional<Real3>& centerOfMass,
@@ -1277,8 +1277,8 @@ static void ApplyDiagonalScaleToInertia(
     Real3 const& scale) {
   if (scale == kReal3Ones) {
     // Preserve bitwise identity for exported prefabs reloaded with default (identity) scale. The
-    // inertia transform is algebraically identity, but the I -> C -> I roundtrip can change
-    // serialized floating-point values.
+    // inertia transform is algebraically identity, but it can turn a -0 moment into +0 and overflow
+    // the second moments of huge ones.
     return;
   }
   if (centerOfMass.has_value()) {
@@ -1290,27 +1290,33 @@ static void ApplyDiagonalScaleToInertia(
   }
   if (momentOfInertia.has_value()) {
     Real6 const inertia = *momentOfInertia;
-    real const cxx = 0.5_r * (-inertia[0] + inertia[3] + inertia[5]);
-    real const cyy = 0.5_r * (inertia[0] - inertia[3] + inertia[5]);
-    real const czz = 0.5_r * (inertia[0] + inertia[3] - inertia[5]);
-    real const cxy = -inertia[1];
-    real const cxz = -inertia[2];
-    real const cyz = -inertia[4];
 
-    real const cxxScaled = volumeScale * scale[0] * scale[0] * cxx;
-    real const cyyScaled = volumeScale * scale[1] * scale[1] * cyy;
-    real const czzScaled = volumeScale * scale[2] * scale[2] * czz;
-    real const cxyScaled = volumeScale * scale[0] * scale[1] * cxy;
-    real const cxzScaled = volumeScale * scale[0] * scale[2] * cxz;
-    real const cyzScaled = volumeScale * scale[1] * scale[2] * cyz;
+    // Second moment along an axis from the moments about it (x) and about the other two axes. For a
+    // physical tensor, subtracting x from the larger of the other two is exact whenever the result
+    // is small, so a thin body's small principal moment doesn't cancel.
+    auto const secondMoment = [](real x, real y, real z) {
+      return 0.5_r * ((Max(y, z) - x) + Min(y, z));
+    };
 
+    // I'xx = |det(S)| (sy² Cyy + sz² Czz) = k Ixx + ay + az, where k = |det(S)| m for the smallest
+    // squared scale m, and ay = |det(S)| (sy² - m) Cyy. Every term is non-negative, and each scale
+    // factor is formed before it multiplies the tensor, so a scale that is uniform up to signs
+    // multiplies every entry by the same ±k with one rounding.
+    real const sxx = scale[0] * scale[0];
+    real const syy = scale[1] * scale[1];
+    real const szz = scale[2] * scale[2];
+    real const m = Min(sxx, syy, szz);
+    real const k = m * volumeScale;
+    real const ax = (sxx - m) * volumeScale * secondMoment(inertia[0], inertia[3], inertia[5]);
+    real const ay = (syy - m) * volumeScale * secondMoment(inertia[3], inertia[0], inertia[5]);
+    real const az = (szz - m) * volumeScale * secondMoment(inertia[5], inertia[0], inertia[3]);
     *momentOfInertia = Real6{
-        cyyScaled + czzScaled,
-        -cxyScaled,
-        -cxzScaled,
-        cxxScaled + czzScaled,
-        -cyzScaled,
-        cxxScaled + cyyScaled};
+        inertia[0] * k + ay + az,
+        inertia[1] * (scale[0] * scale[1] * volumeScale),
+        inertia[2] * (scale[0] * scale[2] * volumeScale),
+        inertia[3] * k + ax + az,
+        inertia[4] * (scale[1] * scale[2] * volumeScale),
+        inertia[5] * k + ax + ay};
   }
 }
 
