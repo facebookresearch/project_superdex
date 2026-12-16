@@ -324,48 +324,33 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   DynamicArray<int> pointIndices;
   DynamicArray<int> colliderPointIndices;
   TaskScheduler taskScheduler(Min(1, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
-  auto expectContactIndices = [&](auto const& collidingDisc,
-                                  bool selfContact,
-                                  Span<Real3 const> positions,
-                                  Span<int const> sampleIndices,
-                                  auto const& expectedPoints,
-                                  auto const& expectedColliderPoints) {
-    ComputePointCloudContactIndices(
-        _params,
-        colliderDisc,
-        TransformRT{},
-        CollidingPointCloudDiscretization{&collidingDisc},
-        selfContact,
-        positions,
-        sampleIndices,
-        TransformRT{},
-        hashTable,
-        contactThreshold,
-        pointIndices,
-        colliderPointIndices);
-    EXPECT_SPAN_EQ(expectedPoints, pointIndices);
-    EXPECT_SPAN_EQ(expectedColliderPoints, colliderPointIndices);
-  };
-
-  // Sample 0's reference position is exactly the exclusion range above collider point 0's (the
-  // collider points lie in the z = 0 plane, and the doubled radius is exact): not closer than the
-  // range, so self-contact keeps its pair.
-  _params.selfContactExclusionRatio = 2_r;
-  real const exclusionRange = _params.radius * _params.selfContactExclusionRatio + contactThreshold;
-  CFemSurfaceDiscretization surfaceDisc{std::move(_discretization)};
-  surfaceDisc.Visit([&](auto& disc) {
-    using DiscretizationT = std::decay_t<decltype(disc)>;
-    disc.femElements[0].mapEvaluated[0] = contactPosition + Real3{0_r, 0_r, exclusionRange};
-    disc.femElements[1 / DiscretizationT::kNumQuads].mapEvaluated[1 % DiscretizationT::kNumQuads] =
-        contactPosition;
-  });
+  auto expectContactIndices =
+      [&](CPointCloudSelfContactReferencePositions const* selfContactReferencePositions,
+          Span<Real3 const> positions,
+          Span<int const> sampleIndices,
+          auto const& expectedPoints,
+          auto const& expectedColliderPoints) {
+        ComputePointCloudContactIndices(
+            _params,
+            colliderDisc,
+            TransformRT{},
+            selfContactReferencePositions,
+            positions,
+            sampleIndices,
+            TransformRT{},
+            hashTable,
+            contactThreshold,
+            pointIndices,
+            colliderPointIndices);
+        EXPECT_SPAN_EQ(expectedPoints, pointIndices);
+        EXPECT_SPAN_EQ(expectedColliderPoints, colliderPointIndices);
+      };
 
   DynamicArray<int> expectedPointIndices(kNumExpectedContacts);
   std::iota(expectedPointIndices.begin(), expectedPointIndices.end(), 0);
   DynamicArray<int> expectedColliderPointIndices(kNumExpectedContacts, 0);
   expectContactIndices(
-      surfaceDisc,
-      false,
+      /*selfContactReferencePositions=*/nullptr,
       MakeConstSpan(collidingPointPositions),
       {},
       expectedPointIndices,
@@ -386,12 +371,26 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   DynamicArray<int> collidingPointIndices(isize(elementPointPositions));
   std::iota(collidingPointIndices.begin(), collidingPointIndices.end(), 0);
   expectContactIndices(
-      surfaceDisc,
-      false,
+      /*selfContactReferencePositions=*/nullptr,
       MakeConstSpan(elementPointPositions),
       {},
       collidingPointIndices,
       elementPointIndices);
+
+  // Sample 0's reference position is exactly the exclusion range above collider point 0's (the
+  // collider points lie in the z = 0 plane, and the doubled radius is exact): not closer than the
+  // range, so self-contact keeps its pair.
+  _params.selfContactExclusionRatio = 2_r;
+  real const exclusionRange = _params.radius * _params.selfContactExclusionRatio + contactThreshold;
+  CFemSurfaceDiscretization surfaceDisc{std::move(_discretization)};
+  surfaceDisc.Visit([&](auto& disc) {
+    using DiscretizationT = std::decay_t<decltype(disc)>;
+    disc.femElements[0].mapEvaluated[0] = contactPosition + Real3{0_r, 0_r, exclusionRange};
+    disc.femElements[1 / DiscretizationT::kNumQuads].mapEvaluated[1 % DiscretizationT::kNumQuads] =
+        contactPosition;
+  });
+  CPointCloudSelfContactReferencePositions const surfaceReferencePositions =
+      CreatePointCloudSelfContactReferencePositions(colliderDisc, surfaceDisc);
 
   DynamicArray<Real3> const selfContactPositions(2, contactPosition);
   auto const selfPositions = MakeConstSpan(selfContactPositions);
@@ -399,13 +398,12 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   auto const remappedSamples = MakeConstSpan(remappedSampleIndices);
   std::array<int, 1> const index0{0};
   std::array<int, 1> const index1{1};
-  expectContactIndices(surfaceDisc, true, selfPositions, {}, index0, index0);
+  expectContactIndices(&surfaceReferencePositions, selfPositions, {}, index0, index0);
 
   // A lone point whose only candidate in range is excluded leaves its range with query points but
   // no pairs.
   expectContactIndices(
-      surfaceDisc,
-      true,
+      &surfaceReferencePositions,
       selfPositions.subspan(0, 1),
       remappedSamples.subspan(0, 1),
       Span<int const>{},
@@ -417,7 +415,9 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
     disc.femElements[0].mapEvaluated[0] = Real3{10_r, 10_r, 10_r};
     disc.femElements[0].mapEvaluated[1] = contactPosition;
   });
-  expectContactIndices(segmentDisc, true, selfPositions, remappedSamples, index1, index0);
+  CPointCloudSelfContactReferencePositions const segmentReferencePositions =
+      CreatePointCloudSelfContactReferencePositions(colliderDisc, segmentDisc);
+  expectContactIndices(&segmentReferencePositions, selfPositions, remappedSamples, index1, index0);
 }
 
 // The pairs must match a per-point reference: query the hash table at each colliding point and keep
@@ -491,8 +491,9 @@ static void ExpectContactIndicesMatchPerPointQueries(
   // The colliding points are every collidingPointStride-th quadrature point of both sheets, six per
   // triangle. With all of them, a bin holds one point to several vectors of them within a range,
   // the last vector often partial. Each colliding point maps to its quadrature point, as its
-  // sample, whose reference position is its position at zero displacement. Alternate blocks of the
-  // second half's colliding points, two vectors and one point long, are moved 1 m up, out of the
+  // sample, whose reference position is its position at zero displacement; with all of them, the
+  // map is the identity, which the query receives as an empty span. Alternate blocks of the second
+  // half's colliding points, two vectors and one point long, are moved 1 m up, out of the
   // collider's bounds, so that blocks hold whole vectors and their edges fall at every lane: the
   // ranges of the second half mix vectors whose points are all, some or none inside the bounds,
   // while those of the first half have all inside.
@@ -502,6 +503,8 @@ static void ExpectContactIndicesMatchPerPointQueries(
       InterpolateQuadPointPositions(collidingDisc, AsConstView(displacements));
   DynamicArray<Real3> const quadPointReferencePositions = InterpolateQuadPointPositions(
       collidingDisc, AsConstView(ColumnVector<real>::Zero(kSpaceDim3 * numNodes)));
+  CPointCloudSelfContactReferencePositions const selfContactReferencePositions =
+      CreatePointCloudSelfContactReferencePositions(colliderDisc, collidingDisc);
   DynamicArray<int> collidingPointSampleIndices;
   DynamicArray<Real3> collidingPositions;
   for (int sample = 0; sample < isize(quadPointPositions); sample += collidingPointStride) {
@@ -591,10 +594,9 @@ static void ExpectContactIndicesMatchPerPointQueries(
         params,
         colliderDisc,
         TransformRT{},
-        CollidingPointCloudDiscretization{&collidingDisc},
-        selfContact,
+        selfContact ? &selfContactReferencePositions : nullptr,
         queriedPositions,
-        collidingPointSampleIndices,
+        collidingPointStride == 1 ? Span<int const>{} : MakeConstSpan(collidingPointSampleIndices),
         worldFromColliding,
         hashTable,
         contactThreshold,
@@ -1350,7 +1352,8 @@ class MochiRodActorContactScene : public test::MochiSceneTestBase,
     rodTemplate.material.torsionalStiffness = kShearModulus * J;
     rodTemplate.colliderType = ColliderType::PointCloud;
     rodTemplate.pointCloudCollider.radius = kContactRadius;
-    rodTemplate.pointCloudCollider.selfContact = false;
+    // Self-contact makes each rod gather its samples' reference positions from its centerline.
+    rodTemplate.pointCloudCollider.selfContact = true;
     rodTemplate.pointCloudCollider.colliderSegmentElementType = params.colliderSegmentElementType;
     rodTemplate.contact.penaltyCoefficient = kContactPenalty;
 

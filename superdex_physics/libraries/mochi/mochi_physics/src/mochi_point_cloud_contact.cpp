@@ -77,6 +77,32 @@ SpatialHashTable CreateSpatialHashTable(
   return {queryRange, numColliderPoints, minNumBins};
 }
 
+template <typename SampleDiscretizationT>
+CPointCloudSelfContactReferencePositions CreatePointCloudSelfContactReferencePositions(
+    CColliderPointCloudDiscretization const& colliderDiscretization,
+    SampleDiscretizationT const& sampleDiscretization) {
+  auto const getReferencePositions = [](auto const& disc) {
+    DynamicArray<Real3> positions;
+    positions.reserve(disc.GetNumQuadPoints());
+    for (auto const& element : disc.femElements) {
+      Append(positions, element.mapEvaluated);
+    }
+    return positions;
+  };
+
+  CPointCloudSelfContactReferencePositions referencePositions;
+  referencePositions.colliderPoints = colliderDiscretization.VisitCollider(getReferencePositions);
+  referencePositions.samples = sampleDiscretization.Visit(getReferencePositions);
+  return referencePositions;
+}
+
+template CPointCloudSelfContactReferencePositions CreatePointCloudSelfContactReferencePositions(
+    CColliderPointCloudDiscretization const&,
+    CFemSurfaceDiscretization const&);
+template CPointCloudSelfContactReferencePositions CreatePointCloudSelfContactReferencePositions(
+    CColliderPointCloudDiscretization const&,
+    CFemSegmentDiscretization const&);
+
 template <TimeStep kTimeStep>
 void UpdateSpatialHashTable(
     ecs::Included<TagUsePointCloudContact>,
@@ -153,12 +179,12 @@ static void StableCountingSort(
 // In parallel, each range of colliding points keeps the points inside the query bounds, groups
 // them by query bin, tests each group against its candidates a vector of points at a time, and
 // sorts its pairs by colliding point. Then all pairs are sorted by collider element.
-template <bool kSelfContact, typename ColliderDiscretizationT>
+template <bool kSelfContact, int kNumColliderPointsPerElement>
 static void ComputePointCloudContactIndicesImpl(
     PointCloudColliderParams const& pointCloudColliderParams,
-    ColliderDiscretizationT const& colliderDisc,
     TransformRT const& worldFromCollider,
-    CollidingPointCloudDiscretization const& collidingDiscretization,
+    Span<Real3 const> colliderPointReferencePositions,
+    Span<Real3 const> sampleReferencePositions,
     Span<Real3 const> collidingPointPositions,
     Span<int const> collidingPointSampleIndices,
     TransformRT const& worldFromColliding,
@@ -166,10 +192,6 @@ static void ComputePointCloudContactIndicesImpl(
     real contactThreshold,
     DynamicArray<int>& outPointIndices,
     DynamicArray<int>& outColliderPointIndices) {
-  MOCHI_ASSERT_VERBOSE(
-      colliderHashTable.GetNumPoints() == colliderDisc.GetNumQuadPoints(),
-      "Point-cloud collider hash table must be populated before collision queries.");
-
   int const numCollidingPoints = isize(collidingPointPositions);
 
   struct ContactPair {
@@ -201,6 +223,9 @@ static void ComputePointCloudContactIndicesImpl(
     MOCHI_ASSERT_VERBOSE(
         NearEqual(worldFromCollider, worldFromColliding),
         "Self-contact requires matching collider and colliding transforms.");
+    MOCHI_ASSERT_VERBOSE(
+        isize(colliderPointReferencePositions) == colliderHashTable.GetNumPoints(),
+        "Self-contact requires the reference position of every collider point.");
   } else {
     // Transformation from colliding local coordinates to collider local coordinates.
     TransformRT const colliderFromColliding = Invert(worldFromCollider) * worldFromColliding;
@@ -209,19 +234,8 @@ static void ComputePointCloudContactIndicesImpl(
 
   // A colliding point's candidates are the collider points the hash table returns near it, before
   // the exclusion and distance tests. Their current positions are the ones the hash table was
-  // filled with. A collider point can be a candidate of many colliding points, so for self-contact,
-  // its reference (zero-displacement) position is computed once per call.
+  // filled with.
   Span<Real3 const> const colliderPointPositions = colliderHashTable.GetPointPositions();
-  DynamicArray<Real3> colliderPointReferencePositions;
-  if constexpr (kSelfContact) {
-    int const numColliderPoints = colliderDisc.GetNumQuadPoints();
-    colliderPointReferencePositions.resize_noinit(numColliderPoints);
-    for (int colliderPointIndex = 0; colliderPointIndex < numColliderPoints; ++colliderPointIndex) {
-      colliderPointReferencePositions[colliderPointIndex] =
-          colliderDisc.femElements[colliderPointIndex / ColliderDiscretizationT::kNumQuads]
-              .mapEvaluated[colliderPointIndex % ColliderDiscretizationT::kNumQuads];
-    }
-  }
 
   // Each range writes to a distinct output buffer. All shared inputs are read-only. A range can
   // cost as little as a bounds test or as much as a dense group's tests, so tasks take only a few
@@ -355,11 +369,21 @@ static void ComputePointCloudContactIndicesImpl(
     int queryBins[kMaxPaddedQueryPoints] MOCHI_NO_INIT;
 
     auto const storeQueryPoint = [&](int index, I offset) MOCHI_FORCE_INLINE_LAMBDA {
+      int const collidingPointIndex = begin + static_cast<int>(offset);
       for (int d = 0; d < kSpaceDim3; ++d) {
         queryCoordinates[d][index] = positionsByOffset[d][offset];
       }
-      queryCollidingPointIndices[index] = begin + offset;
+      queryCollidingPointIndices[index] = collidingPointIndex;
       queryBins[index] = binsByOffset[offset];
+
+      if constexpr (kSelfContact) {
+        int const sampleIndex = collidingPointSampleIndices.empty()
+            ? collidingPointIndex
+            : collidingPointSampleIndices[collidingPointIndex];
+        for (int d = 0; d < kSpaceDim3; ++d) {
+          queryReferenceCoordinates[d][index] = sampleReferencePositions[sampleIndex][d];
+        }
+      }
     };
 
     // Sorts the query points, given the offset of the i-th one.
@@ -386,35 +410,6 @@ static void ComputePointCloudContactIndicesImpl(
     int const numPaddedQueryPoints = numQueryPoints + V::kSize - 1;
     for (int index = numQueryPoints; index < numPaddedQueryPoints; ++index) {
       storeQueryPoint(index, queryPointOffsets[0]);
-    }
-
-    // Look up the reference positions of the query points [first, last) for the self-contact
-    // exclusion test below, which skips pairs whose reference positions are closer than the
-    // exclusion range: neighbors on the same surface or rod, not contacts. Visit dispatches through
-    // a std::visit that some standard libraries don't inline, so it runs once per range, and per
-    // dense group below, rather than once per point.
-    [[maybe_unused]] auto const lookUpReferencePositions = [&](int first, int last) {
-      collidingDiscretization.Visit([&](auto const& collidingDisc) {
-        using CollidingDiscretizationT = std::decay_t<decltype(collidingDisc)>;
-        for (int index = first; index < last; ++index) {
-          // A caller that queries a subset of the samples maps each colliding point to its sample;
-          // otherwise colliding point i is sample i.
-          auto const collidingPointIndex = static_cast<int>(queryCollidingPointIndices[index]);
-          int const sampleIndex = collidingPointSampleIndices.empty()
-              ? collidingPointIndex
-              : collidingPointSampleIndices[collidingPointIndex];
-          Real3 const& referencePosition =
-              collidingDisc.femElements[sampleIndex / CollidingDiscretizationT::kNumQuads]
-                  .mapEvaluated[sampleIndex % CollidingDiscretizationT::kNumQuads];
-          for (int d = 0; d < kSpaceDim3; ++d) {
-            queryReferenceCoordinates[d][index] = referencePosition[d];
-          }
-        }
-      });
-    };
-
-    if constexpr (kSelfContact) {
-      lookUpReferencePositions(0, numPaddedQueryPoints);
     }
 
     V const contactRangeSquaredV = Broadcast<V>(contactRangeSquared);
@@ -527,10 +522,6 @@ static void ComputePointCloudContactIndicesImpl(
             storeQueryPoint(runBegin + index, groupPointOffsets[i]);
           });
 
-      if constexpr (kSelfContact) {
-        lookUpReferencePositions(runBegin, runEnd);
-      }
-
       int octantBegin = runBegin;
       for (int octant = 0; octant < kNumOctants; ++octant) {
         int const octantEnd = runBegin + octantEnds[octant];
@@ -610,7 +601,7 @@ static void ComputePointCloudContactIndicesImpl(
   }
 
   auto const elementOf = [](int colliderPointIndex) MOCHI_FORCE_INLINE_LAMBDA {
-    return colliderPointIndex / ColliderDiscretizationT::kNumQuads;
+    return colliderPointIndex / kNumColliderPointsPerElement;
   };
 
   int const firstElement = elementOf(firstColliderPoint);
@@ -703,8 +694,7 @@ void ComputePointCloudContactIndices(
     PointCloudColliderParams const& pointCloudColliderParams,
     CColliderPointCloudDiscretization const& colliderDiscretization,
     TransformRT const& worldFromCollider,
-    CollidingPointCloudDiscretization const& collidingDiscretization,
-    bool selfContact,
+    CPointCloudSelfContactReferencePositions const* selfContactReferencePositions,
     Span<Real3 const> collidingPointPositions,
     Span<int const> collidingPointSampleIndices,
     TransformRT const& worldFromColliding,
@@ -714,12 +704,17 @@ void ComputePointCloudContactIndices(
     DynamicArray<int>& outColliderPointIndices) {
   MOCHI_PROFILE_SCOPE();
   colliderDiscretization.VisitCollider([&](auto const& colliderDisc) {
-    if (selfContact) {
-      ComputePointCloudContactIndicesImpl</*kSelfContact*/ true>(
+    MOCHI_ASSERT_VERBOSE(
+        colliderHashTable.GetNumPoints() == colliderDisc.GetNumQuadPoints(),
+        "Point-cloud collider hash table must be populated before collision queries.");
+
+    int constexpr kNumColliderPointsPerElement = std::decay_t<decltype(colliderDisc)>::kNumQuads;
+    if (selfContactReferencePositions != nullptr) {
+      ComputePointCloudContactIndicesImpl</*kSelfContact*/ true, kNumColliderPointsPerElement>(
           pointCloudColliderParams,
-          colliderDisc,
           worldFromCollider,
-          collidingDiscretization,
+          selfContactReferencePositions->colliderPoints,
+          selfContactReferencePositions->samples,
           collidingPointPositions,
           collidingPointSampleIndices,
           worldFromColliding,
@@ -728,11 +723,11 @@ void ComputePointCloudContactIndices(
           outPointIndices,
           outColliderPointIndices);
     } else {
-      ComputePointCloudContactIndicesImpl</*kSelfContact*/ false>(
+      ComputePointCloudContactIndicesImpl</*kSelfContact*/ false, kNumColliderPointsPerElement>(
           pointCloudColliderParams,
-          colliderDisc,
           worldFromCollider,
-          collidingDiscretization,
+          /*colliderPointReferencePositions*/ {},
+          /*sampleReferencePositions*/ {},
           collidingPointPositions,
           collidingPointSampleIndices,
           worldFromColliding,
@@ -867,6 +862,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CSpatialHashTable>(reg);
   ecs::RegisterComponent<CNodalWeights>(reg);
   ecs::RegisterComponent<CColliderPointCloudDiscretization>(reg);
+  ecs::RegisterComponent<CPointCloudSelfContactReferencePositions>(reg);
   ecs::RegisterComponent<TagUsePointCloudContact>(reg);
 }
 } // namespace point_cloud_contact

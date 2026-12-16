@@ -693,26 +693,13 @@ static void QueryPointCloud(
   if (colliderFeatureIndices.empty()) {
     auto const& colliderSpatialHashTable = ecs::Get<CSpatialHashTable const>(reg, collider);
 
-    // The colliding-side discretization provides access to precomputed reference-configuration
-    // positions of samples, used for self-contact exclusion.
-    CollidingPointCloudDiscretization collidingDiscretization = [&] {
-      if (auto const* surfDisc = ecs::TryGet<CFemSurfaceDiscretization const>(reg, collider)) {
-        return CollidingPointCloudDiscretization{surfDisc};
-      }
-      auto const* segDisc = ecs::TryGet<CFemSegmentDiscretization const>(reg, collider);
-      MOCHI_ASSERT_VERBOSE(
-          segDisc != nullptr,
-          "No surface or segment discretization found for point cloud collider.");
-      return CollidingPointCloudDiscretization{segDisc};
-    }();
-
     // Find colliding-point/collider-point pairs within the contact range.
     ComputePointCloudContactIndices(
         params,
         colliderDiscretization,
         worldFromCollider,
-        collidingDiscretization,
-        selfContact,
+        selfContact ? &ecs::Get<CPointCloudSelfContactReferencePositions const>(reg, collider)
+                    : nullptr,
         positionsInColliding,
         indicesToQuery,
         worldFromColliding,

@@ -150,6 +150,13 @@ static void EmplaceShellShellContact(
           params.pointCloudCollider,
           colliderDiscRef,
           params.contact.GetPenaltyThresholdDist(true)));
+
+  if (params.pointCloudCollider.selfContact) {
+    reg.emplace<CPointCloudSelfContactReferencePositions>(
+        e,
+        CreatePointCloudSelfContactReferencePositions(
+            colliderDiscRef, ecs::Get<CFemSurfaceDiscretization const>(reg, e)));
+  }
 }
 
 void mochi::InitShellActor(

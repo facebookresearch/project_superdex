@@ -1126,6 +1126,15 @@ static void EmplaceRodActorContact(
           params.pointCloudCollider,
           colliderDiscRef,
           params.contact.GetPenaltyThresholdDist(true)));
+
+  if (params.pointCloudCollider.selfContact) {
+    reg.emplace<CPointCloudSelfContactReferencePositions>(
+        e,
+        params.useContactSkin
+            ? CreatePointCloudSelfContactReferencePositions(
+                  colliderDiscRef, ecs::Get<CFemSurfaceDiscretization const>(reg, e))
+            : CreatePointCloudSelfContactReferencePositions(colliderDiscRef, segmentDisc));
+  }
 }
 
 void mochi::InitRodActor(

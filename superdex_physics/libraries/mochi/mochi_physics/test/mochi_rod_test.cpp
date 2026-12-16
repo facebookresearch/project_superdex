@@ -1984,6 +1984,8 @@ TEST_F(MochiRodSurfaceMeshes, ContactSkinContact_BoundsIncludePointCloudCollider
     RodActorParams params = GetRodActorParams(shape, /*useContactSkin=*/true);
     params.colliderType = colliderType;
     params.pointCloudCollider.radius = kRadius;
+    // Self-contact makes the rod gather its samples' reference positions from its contact skin.
+    params.pointCloudCollider.selfContact = true;
     Actor* const actor = _scene->CreateRodActor(params, test::ExpectOK{});
     actor->RegisterQueryAndCompute(QueryType::ContactSkinNodePositions, test::ExpectOK{});
 

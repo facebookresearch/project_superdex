@@ -166,26 +166,15 @@ template <typename DiscretizationT, typename ElementT>
 }
 } // namespace details
 
-// Wrapper for the colliding-side discretization in a point-cloud collision pair. For shell this
-// is CFemSurfaceDiscretization; for rods it is CFemSegmentDiscretization. Both types share a
-// duck-typed Visit() interface, so we dispatch through std::variant of pointers. Currently
-// consumed only on the self-contact path of @ref ComputePointCloudContactIndices.
-struct CollidingPointCloudDiscretization {
-  std::variant<CFemSurfaceDiscretization const*, CFemSegmentDiscretization const*> value;
-
-  template <typename Visitor>
-  auto Visit(Visitor&& vis) const {
-    return std::visit(
-        OverloadVisitor{
-            [&](CFemSurfaceDiscretization const* surf) {
-              return surf->Visit(std::forward<Visitor>(vis));
-            },
-            [&](CFemSegmentDiscretization const* seg) {
-              return seg->Visit(std::forward<Visitor>(vis));
-            }},
-        value);
-  }
+// The reference positions, in the actor's local frame, of a self-contacting point-cloud collider's
+// points, by collider point index, and of its contact samples, by sample index: the inputs of the
+// self-contact exclusion test. Built with the actor: whatever changes its reference configuration
+// must rebuild it.
+struct CPointCloudSelfContactReferencePositions : NoCopy {
+  DynamicArray<Real3> colliderPoints;
+  DynamicArray<Real3> samples;
 };
+
 /// Validates point-cloud collider parameters and their combined contact range.
 void ValidatePointCloudColliderParams(
     PointCloudColliderParams const& params,
@@ -196,6 +185,14 @@ SpatialHashTable CreateSpatialHashTable(
     PointCloudColliderParams const& params,
     CColliderPointCloudDiscretization const& colliderDiscretization,
     real contactThreshold);
+
+// Gathers the self-contact reference positions of a point-cloud collider: those of its points and
+// of its contact samples, the quadrature points of sampleDiscretization, a
+// CFemSurfaceDiscretization or CFemSegmentDiscretization.
+template <typename SampleDiscretizationT>
+CPointCloudSelfContactReferencePositions CreatePointCloudSelfContactReferencePositions(
+    CColliderPointCloudDiscretization const& colliderDiscretization,
+    SampleDiscretizationT const& sampleDiscretization);
 
 // ComputePointCloudContactIndices processes the colliding points in ranges of this many
 // consecutive points, which ParallelForN runs independently. Larger ranges group more query points
@@ -211,15 +208,15 @@ inline int constexpr kPointCloudMaxStackAllocatedElements = 4096;
 // was filled with. Corresponding output entries identify each pair, and the pairs come by the
 // collider point's element, then by colliding point, so that consecutive colliding points with the
 // same DoFs, e.g. the samples of one element, make runs of pairs with the same DoFs on both sides
-// (see ContactDetectionResult). For self-contact, collidingPointSampleIndices maps input points to
-// reference samples; an empty span denotes identity. Pairs within the self-contact exclusion
-// distance in the reference configuration are omitted.
+// (see ContactDetectionResult). Self-contact queries pass the collider's
+// selfContactReferencePositions, null between actors, and omit pairs within the self-contact
+// exclusion distance in the reference configuration; collidingPointSampleIndices maps their input
+// points to samples, and an empty span denotes identity.
 void ComputePointCloudContactIndices(
     PointCloudColliderParams const& pointCloudColliderParams,
     CColliderPointCloudDiscretization const& colliderDiscretization,
     TransformRT const& worldFromCollider,
-    CollidingPointCloudDiscretization const& collidingDiscretization,
-    bool selfContact,
+    CPointCloudSelfContactReferencePositions const* selfContactReferencePositions,
     Span<Real3 const> collidingPointPositions,
     Span<int const> collidingPointSampleIndices,
     TransformRT const& worldFromColliding,

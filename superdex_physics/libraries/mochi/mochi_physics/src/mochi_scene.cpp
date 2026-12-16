@@ -40,6 +40,7 @@
 #include "mochi_integration.h"
 #include "mochi_island.h"
 #include "mochi_joint_friction.h"
+#include "mochi_point_cloud_contact.h"
 #include "mochi_query.h"
 #include "mochi_rigid.h"
 #include "mochi_rod.h"
@@ -3612,6 +3613,19 @@ void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
         usesContactSkin != hasDirectContactDiscretization,
         "Soft contact must use exactly one of contact-skin or direct boundary discretization.");
   }
+
+  auto const* pointCloudParams = ecs::TryGet<CPointCloudColliderParams const>(_registry, e);
+  auto const* selfContactReferencePositions =
+      ecs::TryGet<CPointCloudSelfContactReferencePositions const>(_registry, e);
+  MOCHI_ASSERT(
+      (selfContactReferencePositions != nullptr) ==
+          (pointCloudParams != nullptr && pointCloudParams->selfContact),
+      "Self-contacting point-cloud colliders, and only they, have reference positions.");
+  MOCHI_ASSERT(
+      selfContactReferencePositions == nullptr ||
+          isize(selfContactReferencePositions->samples) ==
+              isize(ecs::Get<CContactSamples<TimeStep::Current> const>(_registry, e).positions),
+      "Self-contact reference positions need one per contact sample.");
 
   // All actors must have a CConvergenceStatus, except static actors and internal-only compounds
   // (not accessible through the public API).
