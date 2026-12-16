@@ -55,9 +55,9 @@ port, kept in each folder so that it is self-contained. The task file's name and
 the upstream task's. Each folder's `generate.py` writes its labs: the Wuji one writes the Wuji
 Hand 2 (Beta 1) labs, and the Sharpa one also writes the walking bot,
 `assets/bots/hands/sharpa_wave_01/right/sharpa_wave_01_right_walk.superdex_bot`. The files are in
-[`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/wuji_walk)
+[`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/wuji_walk)
 and
-[`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc4/assets/tasks/sharpa_walk).
+[`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/sharpa_walk).
 
 The release checks load and step `wuji_walk_mr`, `wuji_walk_mr_wuji22_eval`,
 `wuji_walk_mr_wuji22_eval_abd02` and `sharpa_walk_mr`, and train each for two iterations with its

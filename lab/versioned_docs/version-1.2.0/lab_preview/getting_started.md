@@ -58,18 +58,20 @@ directory and every option.
 repository root (see the repository README for the compiler and tool requirements):
 
 ```bash
-cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON
+cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_USE_PYBIND=OFF
 cmake --build build --target superdex_eval
 ```
 
-The program is written to the build tree, under `build/superdex_lab/runtime/`.
+`-DMOCHI_USE_PYBIND=OFF` skips the Python bindings, which `superdex_eval` does not use and which
+would otherwise need the Python development headers. The program is written to
+`build/bin/superdex_eval`.
 
 ## 5. Score the Policy
 
 Each checkpoint has a `.superdex_policy` file next to it. Score the last one on 256 episodes:
 
 ```bash
-build/superdex_lab/runtime/superdex_eval \
+build/bin/superdex_eval \
   --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab --variant eval \
   --policy runs/reach_fr3_2f85/model_<iteration>.superdex_policy \
   --episodes 256 --seed 0 --out eval/reach_fr3_2f85.jsonl

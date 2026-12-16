@@ -49,7 +49,10 @@ The scalar reward is the sum of four terms:
 ## Starting State
 
 The scene is restored to its captured initial state, then uniform reset noise scaled
-by `reset_noise_scale` (default `0.1`) is added to the pose and velocity.
+by `reset_noise_scale` (default `0.1`) is added to the pose and velocity. The torso
+starts `init_dist_from_ground` (default `0.75`) m above the ground, high enough
+that the noise cannot push the feet into the ground, and the ant then drops onto
+its legs.
 
 ## Episode End
 

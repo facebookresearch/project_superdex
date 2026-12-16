@@ -159,19 +159,21 @@ midpoint is less than `minMemberHeightM` above the top of
                 "endMarginM": 0.03, "maxStrain": 1.0}}
 ```
 
-Criteria can also name existing scene bots or base-scene actors when their
-reference prefix is declared in **`terminationCriteria.sceneObjects`**. For a
-scene bot named `fixture` whose link `socket` is the target:
+Criteria can also name objects already in the scene, such as scene bots and
+base-scene actors, by prefixing the reference with **`external.`**:
+`external.<bot>.<link>` for a scene bot's link, `external.scene.<actor>` for a
+base-scene actor. The rest resolves by actor name once the task is applied to a
+scene; a spawn may not be named `external`. For a scene bot named `fixture`
+whose link `socket` is the target:
 
 ```json
 "terminationCriteria": {
-  "sceneObjects": ["fixture"],
   "success": {
     "criteria": [
       {
         "SphericalProximity": {
           "taskObjectA": "target",
-          "taskObjectB": "fixture.socket",
+          "taskObjectB": "external.fixture.socket",
           "comparator": "LessThan",
           "thresholdM": 0.01,
           "horizontal": true
@@ -183,10 +185,10 @@ scene bot named `fixture` whose link `socket` is the target:
 ```
 
 `horizontal: true` measures distance in the **world X/Y plane**, ignoring Z; it
-is not a plane inferred from arbitrary gravity. Scene objects are referenced,
-not spawned or reset by that declaration. `sceneObjects` and `horizontal` are
-native task-file/C++ fields; the current Python typed wrappers do not expose
-those fields. A missing actor/link still evaluates false.
+is not a plane inferred from arbitrary gravity. External objects are referenced,
+not spawned or reset by the task. `horizontal` is a native task-file/C++ field;
+the current Python typed wrappers do not expose it. A missing actor/link still
+evaluates false.
 
 A criterion's `evaluationRateS` defaults to 0.05 seconds; zero checks every
 physics step. Short events between evaluations can be missed. `latch` retains

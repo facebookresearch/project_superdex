@@ -12,14 +12,14 @@ import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
 The **Bot Editor** is where you author a `.superdex_bot`. Opening a bot loads it
 into a live simulation surrounded by dockable windows, so every edit is
 immediately visible in motion. The default layout adds three windows around the
-viewport: **Bot Hierarchy**, **Bot Details**, and **Bot Link Details**, each
-covered in its own section below. In the figure, Bot Details and Bot Link Details
+viewport: **Bot Hierarchy**, **Bot Details**, and **Details**, each
+covered in its own section below. In the figure, Bot Details and Details
 share a dockspace, but all tabs can be arranged however you like.
 
 <Figure
   src="../../../img/versioned/1.2.0/bot_editor/bot_editor2.webp"
   alt="A robot open in the SuperDex Bot Editor, loaded into a live simulation with the editor's dockable windows arranged around the viewport."
-  caption="The viewport with Bot Hierarchy, Bot Details, and Bot Link Details docked around it."
+  caption="The viewport with Bot Hierarchy, Bot Details, and Details docked around it."
 />
 
 :::tip Arrange the layout to suit the bot
@@ -94,7 +94,7 @@ links and joints flat, in the order they are stored in the `.superdex_bot` asset
 Clicking the robot's name at the top of the tree brings [Bot Details](#bot-details)
 forward. Clicking any link row below it selects that link: the link highlights
 **orange** in the viewport and its properties open in
-[Bot Link Details](#bot-link-details) below.
+[Details](#details) below.
 
 Right-click any link in the tree to edit the bot's structure directly:
 
@@ -110,6 +110,10 @@ Right-click any link in the tree to edit the bot's structure directly:
 - **Delete Link** removes that link together with its entire subtree of
   descendants. It is disabled for the root link.
 
+The **+ Add** button above the tree offers **Add Child Link** and **Add Nested
+Soft Actor...** for the selected link (a Mod Bot gets only the latter), and
+**Add Skin** for a bot without a [skin](./skinning.mdx).
+
 Use these to shape the robot's own permanent structure. When what you really want
 is modularity, such as attaching a hand to an arm or swapping one tool for
 another, don't bake the extra links into the base bot; compose them as
@@ -122,7 +126,7 @@ which part of the robot a row refers to without selecting it.
 
 :::warning Reordering isn't supported yet
 The tree can't be rearranged by dragging rows. To change a link's parent, use the
-**Parent** dropdown in [Bot Link Details](#bot-link-details) instead.
+**Parent** dropdown in [Details](#details) instead.
 :::
 
 ## Bot Details
@@ -189,9 +193,9 @@ and exposes four fields:
 - **Stiffness**: how firmly the constraint holds the loop closed (`stiffness`,
   default `50000`).
 
-## Bot Link Details
+## Details
 
-**Bot Link Details** shows the properties of the link currently selected in the
+**Details** shows the properties of the link currently selected in the
 [Bot Hierarchy](#bot-hierarchy), together with the joint that connects it to its
 parent. At the top is a **Parent** selector, followed by two collapsing sections,
 **Joint** and **Link**.
@@ -204,7 +208,7 @@ the source description and re-importing.
 
 <Figure
   src="../../../img/versioned/1.2.0/bot_editor/bot_link_details_parent.webp"
-  alt="The Parent dropdown at the top of Bot Link Details, used to choose the selected link's parent."
+  alt="The Parent dropdown at the top of Details, used to choose the selected link's parent."
   maxWidth={524}
   caption="Reassign a link's parent to restructure the bot."
 />
@@ -227,7 +231,7 @@ properties are organized into groups:
 
 <Figure
   src="../../../img/versioned/1.2.0/bot_editor/bot_link_details_joint.webp"
-  alt="The Joint section of Bot Link Details, with Info, Local Transform, Axis / Limits, and Dynamics groups."
+  alt="The Joint section of Details, with Info, Local Transform, Axis / Limits, and Dynamics groups."
   maxWidth={575}
   caption="Joint properties, organized by group."
 />
@@ -379,6 +383,13 @@ unchecked disables contact between them. This is how you manage a robot's
 self-collisions, letting the links that are meant to touch interact while stopping
 neighboring or overlapping links from fighting each other.
 
+The matrix is the window's **Pairs** tab. Its **Colliding** tab lists each link
+and nested soft actor with an **Is Colliding** box: cleared, the item generates
+no contact of its own. On a mod bot, the box of an item its base bot adds writes
+an override into the mod bot. Like overridden
+pairs, overridden rows show at full strength, and toggling one back removes the
+override.
+
 <Figure
   src="../../../img/versioned/1.2.0/bot_editor/bot_contact.webp"
   alt="The Bot Contact window: an upper-triangular matrix of checkboxes, one per pair of the bot's links, with bulk-action buttons across the top."
@@ -434,6 +445,13 @@ A row of buttons across the top of the window applies bulk actions:
   alt="The Estimate Non-Colliding tool running: a five-fingered hand cycling through random poses in the viewport while the Bot Contact matrix fills in and the progress bar advances toward its iteration count."
   caption="Estimate Non-Colliding sampling random poses to find link pairs that never collide."
 />
+
+## Bot Rendering
+
+The **Bot Rendering** window, opened from the **Window** menu, lists each link
+with an **Is Rendered** box: cleared, the link's render model is never drawn,
+whether or not a skin is. On a mod bot, items its base bot adds take overrides as
+in Bot Contact's **Colliding** tab.
 
 ## Bot Transmissions
 

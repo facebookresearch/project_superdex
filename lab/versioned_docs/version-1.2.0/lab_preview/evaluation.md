@@ -8,7 +8,7 @@ sidebar_label: Evaluating a Policy
 `superdex_eval` scores a trained policy on a task. It takes the `.superdex_policy` file the trainer
 writes next to each checkpoint, and it is built with CMake (see [Getting Started](./getting_started.md#4-build-the-evaluation-tool)).
 The commands on these pages call it `superdex_eval`: run it from its build path,
-`build/superdex_lab/runtime/superdex_eval`, or add `build/superdex_lab/runtime` to your `PATH`.
+`build/bin/superdex_eval`, or add `build/bin` to your `PATH`.
 
 ## Scoring a Policy
 
@@ -53,6 +53,9 @@ episode of a run ends at its time limit, both tools print a warning saying so.
 | Lift | `lift_fr3_2f85` (`lift/episode_success`) | None |
 | Wuji in-hand reorientation | `wuji_reorient`, `wuji_reorient_palm_down`, `wuji_reorient_skinned`, `wuji_arm_reorient_fr3`, `wuji_arm_reorient_fr3_left`, `wuji_arm_reorient_tianji`, `wuji_arm_reorient_palm_down` (`reorient_command/goal_reach_count`, so an episode counts when it reaches at least one goal) | `wuji_arm_reorient_tianji_side` and the six Wuji Hand 2.2 labs |
 | Hand walking | None | All six |
+| Obstacle reach | `policyik_fr3_2f85_obstacles_jqp`, `policyik_fr3_2f85_obstacles_jqp_eval` (`pose/strict_success`) | None |
+
+The obstacle reach bar also counts coarse success and the filter faults; see its task page.
 
 Lab names are given without `.superdex_lab`.
 :::
@@ -67,4 +70,4 @@ at the goal at the last decision only. Each task page says what its metrics mean
 | `superdex_lab_cli` | `dump` and `engine-defaults` show a lab's settings; `step` prints the observed values after each decision; `collect` measures collection speed |
 | `superdex_record_episodes` | Records a policy's episodes as `.rrd` files for the Rerun viewer, one per episode. Without `--all`, only the episodes that end with the task's success ending (see the warning above) |
 
-The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc4/superdex_lab/runtime/README.md#tools) lists every option.
+The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc7/superdex_lab/runtime/README.md#tools) lists every option.

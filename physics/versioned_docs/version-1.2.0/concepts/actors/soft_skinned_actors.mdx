@@ -23,21 +23,23 @@ A soft-skinned actor is not an actor entity of its own; it couples two actor typ
 - The **articulated body actor** is the skeleton: rigid links connected by joints (see [Articulated Actors](./articulated_actors.mdx)).
 - Each **nested soft actor** is a deformable volume: a tetrahedral mesh with a material model and elastic parameters (see [Soft Actors](./soft/overview.mdx)).
 
-Multiple nested soft actors are supported per soft-skinned actor (`DynamicArray<SoftActorParams>`), so different regions can use distinct meshes or materials. Every step, the soft volumes are skinned to the current skeletal pose, then their deformation is solved on top of that posed configuration (see [Energy Formulations](#energy-formulations)).
+Multiple nested soft actors are supported per soft-skinned actor (`DynamicArray<NestedSoftActorParams>`), so different regions can use distinct meshes or materials. Every step, the soft volumes are skinned to the current skeletal pose, then their deformation is solved on top of that posed configuration (see [Energy Formulations](#energy-formulations)).
 
 ### Attaching Soft Volumes to the Skeleton
 
 Each soft volume is attached to the skeleton through a two-step mechanism; both steps are always required. First, a subset of its nodes — the **constrained nodes** — are pinned to the articulation. Second, the soft volume is driven via linear blend skinning by a subset of skeleton links. There are two ways to specify skinning, and every nested soft actor uses one of them:
 
-- **Attach to a link** — name the target link in [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) (1-to-1 with [`softParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html)). The nested soft actor is skinned by a single link, hence skinning weights and indices are not explicitly provided. Contact between the nested soft actor and its attach link is disabled automatically.
-- **Skinning data** — leave [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) empty and embed skinning weights in the soft shape, mapping its nodes across multiple links.
+- **A link**: set [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) to the name of a skeleton link. The nested soft actor moves rigidly with that link, so its shape needs no skinning data.
+- **Skinning data**: leave [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) empty and embed skinning weights in the soft shape, mapping its nodes to one or more links.
+
+Either way, by default a nested soft actor does not contact its `link` or, without one, each link that skins its constrained nodes, the links hard-jointed to them, or their parents and children.
 
 ### Contact Surface
 
-- By default, contact is computed on the individual soft surfaces. Set [`enableCollidingLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) to also use the rigid links as colliding surfaces.
-- With a **blended skin** (`skeletonParams.skin`), a single overarching mesh becomes the colliding surface, presenting one seamless surface — deforming where it is backed by a soft region and rigidly following the skeleton elsewhere. See [Blended Skin](#blended-skin).
+- By default, contact is computed on the individual soft surfaces and on the rigid links. Set a link's [`isColliding`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedLinkParams.html) to `false` to leave it out.
+- With a **blended skin** (`skeletonParams.skin`), a single overarching mesh is a colliding surface, presenting one seamless surface — deforming where it is backed by a soft region and rigidly following the skeleton elsewhere. See [Blended Skin](#blended-skin).
 
-For a blended skin that covers only selected links, set `skeletonParams.skin.nonCollidingLinks` (Python `skeleton_params.skin.non_colliding_links`) to their local names. Listed links never supply rigid colliding samples; unlisted links supply them only when `enableCollidingLinks` is `true`. Unlike a [standalone skinned articulation](./articulated_actors.mdx#partial-skin-coverage), an unset or empty list leaves `enableCollidingLinks` in control of every link. This mask does not change link colliders, and it requires a blended skin. The skin still supplies samples over unlisted links, so overlapping skin and rigid geometry can both generate contact there.
+As for a [standalone skinned articulation](./articulated_actors.mdx#partial-skin-coverage), a link whose `isColliding` is `false` supplies no rigid colliding samples, and a blended skin collides in its place. The skin still supplies samples over the links that keep their contact, so overlapping skin and rigid geometry can both generate contact there.
 
 ### The Three Flavors
 
@@ -45,9 +47,9 @@ The flavors listed above are combinations of these two choices:
 
 | Flavor | Soft coverage | Attachment | Colliding surface |
 |--------|---------------|------------|----------|
-| **1. Rigid + soft leaves** | soft volumes on some links | [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) | soft surfaces + rigid links |
+| **1. Rigid + soft leaves** | soft volumes on some links | [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) | soft surfaces + rigid links |
 | **2. Elastic skin** | skin spanning the body | skinning data | the soft skin |
-| **3. Blended skin** | mixed soft / rigid-follow | attach or skinning data | blended [`skin`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) mesh |
+| **3. Blended skin** | mixed soft / rigid-follow | link or skinning data | blended [`skin`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) mesh and each nested soft actor with `isColliding` |
 
 ## Energy Formulations
 
@@ -73,19 +75,19 @@ The rigid coupling to the skeleton is enforced by fixing $\mathbf{u} = 0$ on a s
 
 ### Posed vs. Unposed Energies
 
-Each physical energy can be evaluated at the **unposed** positions $\mathbf{X} + \mathbf{u}$ or the **posed** positions $\mathbf{T}_q(\mathbf{X} + \mathbf{u})$. Evaluating everything posed is the most physically accurate. But since skinning is a geometric — not physical — deformation, some terms are cheaper (and sometimes exact) unposed. The choice is made **per term**: set a term's flag on the parent [`SoftSkinnedActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) to evaluate it posed, or on the child [`SoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) to evaluate it unposed.
+Each physical energy can be evaluated at the **unposed** positions $\mathbf{X} + \mathbf{u}$ or the **posed** positions $\mathbf{T}_q(\mathbf{X} + \mathbf{u})$. Evaluating everything posed is the most physically accurate. But since skinning is a geometric — not physical — deformation, some terms are cheaper (and sometimes exact) unposed. The choice is made **per term and per nested soft actor**: [`hasStress`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html), [`hasInertia`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) and [`hasGravity`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) turn a term on, and its [`stressMode`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html), [`inertiaMode`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) or [`gravityMode`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) (`Default`, `Posed` or `Unposed`) says where it is evaluated. Turning a term off is not physically correct, but can be a valid choice for speed: gravity, when the nested soft actor does not visibly deform under its own weight; inertia, when it does not visibly deform or oscillate as the skeleton accelerates.
 
-| Energy | Posed ([`SoftSkinnedActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html)) | Unposed ([`SoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html)) |
-|--------|----------------------------------|------------------------------|
-| Elasticity (`hasStress`) | physically accurate | cheaper — and **exact** when the nested soft actor is rigidly attached to a single link via [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html), since a rigid skinning transform preserves elastic energy |
-| Inertia (`hasInertia`) | physically accurate | cheaper, but a cruder approximation |
-| Gravity ([`hasGravity`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html)) | physically accurate | not available — keep gravity posed on the parent, or disable it |
+| Energy | Default | Posed | Unposed |
+|--------|---------|-------|---------|
+| Elasticity (`hasStress`) | unposed when the nested soft actor moves rigidly, posed otherwise | physically accurate | cheaper — and **exact** when the nested soft actor moves rigidly, since a rigid skinning transform preserves elastic energy |
+| Inertia (`hasInertia`) | posed | physically accurate | cheaper, but a cruder approximation |
+| Gravity (`hasGravity`) | posed | physically accurate | not available |
 
 Contact is **always** posed: it acts on the world-space surface and is not a choice.
 
-:::caution Energy Flag Rules
-- A term must not be enabled on **both** the parent and the child — it would be counted twice.
-- [`SoftActorParams.hasGravity`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) must be `false`: gravity is only ever posed (on [`SoftSkinnedActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html)) or off.
+:::caution Energy Mode Rules
+- A term that is off ignores its mode, and gravity cannot be `Unposed`.
+- Each nested soft actor needs at least one term on.
 :::
 
 ## Creating Soft-Skinned Actors
@@ -93,9 +95,9 @@ Contact is **always** posed: it acts on the world-space surface and is not a cho
 A soft-skinned actor is created in a **single call** to [`CreateSoftSkinnedActor`](pathname:///generated/api/v1.2.0/cpp/classsuperdex_1_1Scene.html) / [`create_soft_skinned_actor`](pathname:///generated/api/v1.2.0/python/api/physics.html#superdex.physics.Scene.create_soft_skinned_actor) from a [`SoftSkinnedActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html), which bundles:
 
 - a `skeletonParams` ([`ArticulatedActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html)) — the articulated skeleton, built from parallel [`joints`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) and [`links`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) arrays (see [Articulated Actors](./articulated_actors.mdx#creating-articulated-actors)); and
-- one or more `softParams` ([`SoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html)) — the soft volumes, each a tetrahedral mesh with constrained nodes.
+- one or more `softParams` ([`NestedSoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html)) — the soft volumes, each a tetrahedral mesh with constrained nodes.
 
-Bind each soft region to a skeleton link with [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) (1-to-1 with [`softParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html)). Name any link you attach to so it can be referenced; contact between a nested soft actor and its attach link is disabled automatically.
+Bind a soft region to a skeleton link with its [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html). Name any link you attach to so it can be referenced; contact between a nested soft actor and its link is disabled automatically.
 
 <Tabs groupId="language">
 <TabItem value="cpp" label="C++" default>
@@ -106,28 +108,20 @@ skeletonParams.name = "SoftSkinnedDoublePendulum";
 // ... joints and links built as in Articulated Actors; links named
 // "UpperArm"/"LowerArm" on layer "Pendulum" ...
 
-// A nested soft actor: a tet mesh with constrained nodes (softShape). hasGravity must be
-// false; this uses unposed elasticity (hasStress on the soft), accurate when rigidly attached.
-SoftActorParams softParams;
+// A nested soft actor: a tet mesh with constrained nodes (softShape), moving with the lower arm.
+// The defaults give posed gravity and inertia and, since it moves rigidly, unposed elasticity.
+NestedSoftActorParams softParams;
 softParams.name = "SoftArm";
 softParams.layer = "Soft";
 softParams.shape = softShape;
 softParams.material.type = SoftMaterialType::NeoHookean;
 softParams.material.neoHookean.youngsModulus = 1e4_r;
 softParams.material.density = 500.0_r;
-softParams.hasGravity = false;
-softParams.hasInertia = false;
-softParams.hasStress = true;
+softParams.link = "LowerArm";
 
-// Build the soft-skinned actor with posed gravity and inertia.
 SoftSkinnedActorParams softSkinnedParams;
 softSkinnedParams.skeletonParams = skeletonParams;
 softSkinnedParams.softParams = {softParams};
-softSkinnedParams.softAttachLinks = {"LowerArm"};  // attach the soft to the lower arm
-softSkinnedParams.enableCollidingLinks = true;
-softSkinnedParams.hasGravity = true;
-softSkinnedParams.hasInertia = true;
-softSkinnedParams.hasStress = false;
 
 Actor* actor = scene->CreateSoftSkinnedActor(softSkinnedParams, error);
 ```
@@ -140,25 +134,18 @@ skeleton_params = sdp.ArticulatedActorParams(name="SoftSkinnedDoublePendulum")
 # ... joints and links built as in Articulated Actors; links named
 # "UpperArm"/"LowerArm" on layer "Pendulum" ...
 
-# A nested soft actor: a tet mesh with constrained nodes (soft_shape). has_gravity must be
-# False; this uses unposed elasticity (has_stress on the soft), accurate when rigidly attached.
-soft_params = sdp.SoftActorParams(
-    name="SoftArm", layer="Soft", shape=soft_shape,
-    has_gravity=False, has_inertia=False, has_stress=True,
+# A nested soft actor: a tet mesh with constrained nodes (soft_shape), moving with the lower arm.
+# The defaults give posed gravity and inertia and, since it moves rigidly, unposed elasticity.
+soft_params = sdp.NestedSoftActorParams(
+    name="SoftArm", layer="Soft", shape=soft_shape, link="LowerArm",
 )
 soft_params.material.type = sdp.SoftMaterialType.NEO_HOOKEAN
 soft_params.material.neo_hookean.youngs_modulus = 1e4
 soft_params.material.density = 500.0
 
-# Build the soft-skinned actor with posed gravity and inertia.
 actor = scene.create_soft_skinned_actor(
     skeleton_params=skeleton_params,
     soft_params=[soft_params],
-    soft_attach_links=["LowerArm"],   # attach the soft to the lower arm
-    enable_colliding_links=True,
-    has_gravity=True,
-    has_inertia=True,
-    has_stress=False,
 )
 ```
 
@@ -166,7 +153,7 @@ actor = scene.create_soft_skinned_actor(
 </Tabs>
 
 :::note Mixed energy formulation
-This example mixes the two [energy formulations](#energy-formulations): gravity and inertia are **posed** (on the top-level articulated actor) while elasticity is **unposed** ([`hasStress`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) on the nested soft actor). This is valid as long as no flag is `true` on both sides.
+This example mixes the two [energy formulations](#energy-formulations) through the defaults: gravity and inertia are **posed** while elasticity is **unposed**, which is exact because the nested soft actor moves rigidly with its link.
 :::
 
 :::tip Declarative alternative
@@ -180,12 +167,7 @@ The top-level parameters use `SoftSkinnedActorParams` ([C++](pathname:///generat
 | Field | C++ Type | Python Name | Default | Description |
 |-------|----------|-------------|---------|-------------|
 | `skeletonParams` | [`ArticulatedActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) | `skeleton_params` | -- | The articulated skeleton. See [Skeleton Parameters](#skeleton-parameters). |
-| `softParams` | `DynamicArray<SoftActorParams>` | `soft_params` | `[]` | One entry per nested soft actor. See [Nested Soft Actor Parameters](#nested-soft-actor-parameters). |
-| `softAttachLinks` | `DynamicArray<String>` | `soft_attach_links` | `[]` | Names of skeleton links where nested soft actors attach. If provided, must be 1-to-1 with [`softParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html). If empty, soft shapes must include skinning data. Contact between a nested soft actor and its attach link is disabled automatically. |
-| `enableCollidingLinks` | `bool` | `enable_colliding_links` | `false` | Enable internal skeleton links as colliding surfaces. If `false`, only the nested soft actors (or the blended skin) act as colliding surfaces. |
-| `hasGravity` | `bool` | `has_gravity` | `false` | Gravity for the whole actor. Each [`SoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) entry must have `hasGravity = false`. |
-| `hasInertia` | `bool` | `has_inertia` | `false` | Inertia on **posed** (post-skinning) positions. If `true`, each [`SoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) must have `hasInertia = false`. See [Energy Formulations](#energy-formulations). |
-| `hasStress` | `bool` | `has_stress` | `false` | Elasticity on **posed** (post-skinning) positions. If `true`, each [`SoftActorParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html) must have `hasStress = false`. See [Energy Formulations](#energy-formulations). |
+| `softParams` | `DynamicArray<NestedSoftActorParams>` | `soft_params` | `[]` | One entry per nested soft actor. See [Nested Soft Actor Parameters](#nested-soft-actor-parameters). |
 
 ## Skeleton Parameters
 
@@ -217,12 +199,14 @@ scene.enable_layer_contact_symmetric("Pendulum", "Environment", enable=False)
 
 ## Nested Soft Actor Parameters
 
-Each entry in [`softParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) uses `SoftActorParams` ([C++](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html), [Python](pathname:///generated/api/v1.2.0/python/api/physics.html#superdex.physics.SoftActorParams)); see [Soft Actors](./soft/overview.mdx) for the full field list. The members that carry soft-skinned-specific requirements:
+Each entry in [`softParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) uses `NestedSoftActorParams` ([C++](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html), [Python](pathname:///generated/api/v1.2.0/python/api/physics.html#superdex.physics.NestedSoftActorParams)), which extends `SoftActorParams`; see [Soft Actors](./soft/overview.mdx) for the full field list. The members that carry soft-skinned-specific requirements:
 
 | Member | Requirement inside a soft-skinned actor |
 |--------|-----------------------------------------|
-| `hasGravity` | **Must be `false`.** Gravity is driven by [`SoftSkinnedActorParams.hasGravity`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html). |
-| `hasInertia` / `hasStress` | Select the unposed side of the [energy formulation](#energy-formulations). Must not both be `true` here *and* on the parent. |
+| `link` | Optional link the nested soft actor moves rigidly with; empty uses the shape's skinning data. |
+| `isColliding` | Whether the nested soft actor generates contact of its own (default `true`), independently of a [blended skin](#blended-skin). If it neither collides nor is blended, it has no contact surface but still affects the mechanical behavior. |
+| `hasStress` / `hasInertia` / `hasGravity` | Turn the term on; its `stressMode` / `inertiaMode` / `gravityMode` selects posed or unposed (see [Energy Formulations](#energy-formulations)). |
+| `stressMode` / `inertiaMode` / `gravityMode` | `EnergyPoseMode` (Python `stress_mode` / `inertia_mode` / `gravity_mode`): `Default`, `Posed` or `Unposed`. Default: `Default`, which resolves as in [Posed vs. Unposed Energies](#posed-vs-unposed-energies). A term that is off ignores its mode, and gravity cannot be `Unposed`. |
 | `shape` | Tetrahedral mesh with **constrained nodes** baked in — the nodes pinned to the skeleton (always required; see [Architecture](#attaching-soft-volumes-to-the-skeleton)). |
 | `worldFromLocal` | Forced to identity on creation; author the mesh in the skeleton rest frame. |
 | `name` | For a [blended skin](#blended-skin), must match the nested soft actor's blending data in the skin mesh. |
@@ -230,11 +214,11 @@ Each entry in [`softParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex
 
 ## Blended Skin
 
-The third flavor uses a **blended skin**: a single overarching triangle mesh that presents one seamless surface for the whole actor — deforming where it is backed by a soft region and rigidly following the skeleton everywhere else. This blended mesh, not the individual soft surfaces, is the colliding surface, so contact faithfully represents the actor's outer shape. As with an [articulated skin](./articulated_actors.mdx#skinned-surface), contact between the blended skin and the skeleton links is disabled by default.
+The third flavor uses a **blended skin**: a single overarching triangle mesh that presents one seamless surface for the whole actor — deforming where it is backed by a soft region and rigidly following the skeleton everywhere else. This blended mesh is a colliding surface, so contact faithfully represents the actor's outer shape. As with an [articulated skin](./articulated_actors.mdx#skinned-surface), contact between the blended skin and the skeleton links is disabled by default.
 
-Attach it by setting [`skin`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) (an [`ArticulatedSkinParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedSkinParams.html)) on [`skeletonParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html); the skin mesh must include blending data linking each soft region by [`name`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html). Each soft region has one source vertex index and one weight per articulation-skin vertex. A weight of `0` keeps the articulated position, a weight of `1` uses the nested-soft position, and intermediate values interpolate as `skin + weight * (soft - skin)`. The source index is required to identify a vertex in the corresponding nested soft mesh only when the weight is positive; it is ignored when the weight is zero. The underlying soft volumes still couple to the skeleton the usual way — via [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) or skinning data — and always carry constrained nodes.
+Attach it by setting [`skin`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedActorParams.html) (an [`ArticulatedSkinParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ArticulatedSkinParams.html)) on [`skeletonParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html). The skin mesh carries blending data for each soft region it is blended with, linked by [`name`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftActorParams.html). Blending is independent of the region's [`isColliding`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html). Each soft region has one source vertex index and one weight per articulation-skin vertex. A weight of `0` keeps the articulated position, a weight of `1` uses the nested-soft position, and intermediate values interpolate as `skin + weight * (soft - skin)`. The source index is required to identify a vertex in the corresponding nested soft mesh only when the weight is positive; it is ignored when the weight is zero. The underlying soft volumes still couple to the skeleton the usual way — via a [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) or skinning data — and always carry constrained nodes.
 
-The outer skin and nested soft shapes share one rest frame. For every mapping with a positive nested-soft weight, the mapped vertices must have exactly equal rest positions and identical ordered skinning indices and weights. Zero-weight mappings are ignored. Use the articulation skin as the authoring source of truth and copy its complete rest position and skinning tuple into each mapped nested-soft vertex. Independent export or numeric conversion can change a value enough to violate exact equality, so canonicalize the assets again after either operation.
+The outer skin and nested soft shapes share one rest frame. For every mapping with a positive nested-soft weight, the mapped vertices must have the same rest position, within a few single-precision ulps of the skin's extent, and the same influences with a non-zero weight, in the same order. Zero-weight mappings and zero-weight influences are ignored, so the two meshes may store different influence counts. A nested soft actor with a [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html) is skinned by that link alone with weight `1`, whatever skinning its shape stores, so the mapped skin vertices must be skinned the same way. Use the articulation skin as the authoring source of truth and copy each mapped vertex's rest position and non-zero influences into an unlinked nested soft mesh. Independent export or numeric conversion can change a weight, so canonicalize the assets again after either operation.
 
 <Tabs groupId="language">
 <TabItem value="cpp" label="C++" default>
@@ -304,9 +288,9 @@ Register queries for nested soft actor data, such as `NodePositions`,
 `ElementsDeformationGradient`, and `ElasticEnergy`, on nested soft actors. When
 no blended skin is configured, register contact queries, such as
 `ContactPoints` and `TotalContactForce`, on nested soft actors as well. With a
-[blended skin](#blended-skin), register contact queries on the
-articulated actor; contact is reported on the skin surface rather than on the
-individual nested soft actors. When link contact is enabled, nested link actors
+[blended skin](#blended-skin), register the skin's contact queries on the
+articulated actor; contact is reported on the skin surface and on each nested
+soft actor that collides. When link contact is enabled, nested link actors
 may also support contact queries. Use [`is_query_supported`](pathname:///generated/api/v1.2.0/python/api/physics.html#superdex.physics.Actor.is_query_supported) to determine which actor supports each query.
 
 The following example does not configure a blended skin, so it registers a
@@ -326,7 +310,7 @@ The C++ equivalents are [`RegisterQuery`](pathname:///generated/api/v1.2.0/cpp/c
 
 ## Examples
 
-**[Soft-Skinned Double Pendulum](../../examples/articulations/soft_skinned_double_pendulum.md)**: attaches a tetrahedral soft rod via constrained nodes and [`softAttachLinks`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1SoftSkinnedActorParams.html), with unposed elasticity.
+**[Soft-Skinned Double Pendulum](../../examples/articulations/soft_skinned_double_pendulum.md)**: attaches a tetrahedral soft rod via constrained nodes and a [`link`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1NestedSoftActorParams.html), with unposed elasticity.
   - Python — `uv run superdex_physics/examples/example_articulations_soft_skinned_double_pendulum.py`
   - Prefab — `superdex_physics/assets/samples/articulations_soft_skinned_double_pendulum.mochi_scene`
 

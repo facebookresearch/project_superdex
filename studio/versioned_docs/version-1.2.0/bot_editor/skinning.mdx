@@ -20,7 +20,7 @@ A skin has two optional models, and each has its own role:
 | Model | Role |
 |-------|------|
 | **Mochi Model** | The skin's collision model (`.mochi.h5`). Other bodies collide with this deforming surface. |
-| **Render Model** | A skinned `.glb` whose bones follow the bot's links. It is drawn in place of the link render models it covers. |
+| **Render Model** | A skinned `.glb` whose bones follow the bot's links. |
 
 <FigureRow cols={2}>
   <Figure
@@ -35,10 +35,12 @@ A skin has two optional models, and each has its own role:
   />
 </FigureRow>
 
-## The Bot Skin Window
+## Editing the Skin
 
-Open **Window → Bot Skin** in the Bot Editor. For a bot without a skin, press
-**Add Skin**; **Remove Skin** takes it off again.
+For a bot without a skin, choose **+ Add → Add Skin** in the
+[Bot Hierarchy](./editing.mdx#bot-hierarchy). The skin is the last row of the
+hierarchy; select it to edit it in [Details](./editing.mdx#details), where
+**Remove Skin** takes it off again.
 
 - **Model**: drop the skin's **Mochi Model** and **Render Model** from the Asset
   Browser into their slots. The render model has its own translation,
@@ -46,24 +48,22 @@ Open **Window → Bot Skin** in the Bot Editor. For a bot without a skin, press
 - **Collision / Contact**: the skin's **Layer**, its contact parameters, and how
   its surface is sampled for contact, with the same meaning as a link's
   [Collision / Contact](./editing.mdx#link) settings.
-- **Skin Link Substitution**: one row per link. Tick **Collision** to turn off
-  that link's own contact and let the skin collide in its place. Tick
-  **Render** to hide the link's render model wherever the skin is drawn. By
-  default every **Collision** box is ticked, so the skin is the bot's only
-  collider, and the skin hides the render models of the links it is skinned
-  over.
 
-**Show → Skin-Covered Links** in the viewport toggles drawing the links the
-skin hides, so you can check what lies underneath. Press `Space` to simulate:
+In each link's [details](./editing.mdx#link), clear **Is Colliding** to turn
+off the link's own contact and let the skin collide in its place, and clear
+**Is Rendered** so the link's render model is never drawn.
+
+**Show → Skin-Covered Links** in the viewport toggles drawing the links whose
+collision the skin covers, so you can check what lies under its collision
+surface. Press `Space` to simulate:
 the skin deforms with the links, and force-dragging works on the skinned bot
 as on any other.
 
 ## Skins on Mod Bots
 
 A [Mod Bot](./modding.mdx) adds a skin with an **AttachSkin** modification
-instead. In the Bot Skin window of a Mod Bot, **Add Skin Modification** appends
-one and the window edits it; a skin that comes from a referenced bot is shown
-as read-only, to be edited in that bot.
+instead. On a Mod Bot, **+ Add → Add Skin** appends one and Details edits it;
+selecting a skin that comes from a referenced bot tells you to edit that bot.
 
 ## Authoring the Render Model
 

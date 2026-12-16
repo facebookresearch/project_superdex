@@ -177,6 +177,7 @@ Scenes — including articulated actors and URDF-imported skeletons — can also
 | `layer` | `DynamicString` | `layer` | Contact layer name for contact filtering. |
 | `colliderType` | `ColliderType` | `collider_type` | Collision geometry type. Default: `Auto`. |
 | `contact` | [`ContactParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ContactParams.html) | `contact` | Contact mechanics parameters. |
+| `isColliding` | `bool` | `is_colliding` | Whether the link generates contact of its own. If `false` and the articulation has a skin, the skin collides in its place. See [Partial Skin Coverage](#partial-skin-coverage). Default: `true`. |
 | `hasGravity` | `bool` | `has_gravity` | Whether the link is affected by gravity. Default: `true`. |
 | `density` | `optional<real>` | `density` | Uniform density [kg/m³]. Specify either density **or** mass. |
 | `mass` | `optional<real>` | `mass` | Total mass [kg]. Mutually exclusive with `density`. |
@@ -368,21 +369,14 @@ actor = scene.create_articulated_actor(params)
 
 ### Partial Skin Coverage
 
-Use `ArticulatedSkinParams::nonCollidingLinks` (Python `non_colliding_links`) when a skin covers only part of the articulation. It names links whose **colliding samples** are replaced by skin samples; it does not disable their [collider role](../contact.md#contact-roles).
-
-- Unset (`None` in Python): the skin is the sole colliding surface; no rigid link supplies samples.
-- An empty list: every rigid link supplies samples as well as the skin.
-- A non-empty list: listed links supply no rigid samples; unlisted links keep theirs.
+Every link supplies **colliding samples** of its own by default, as well as the skin, so both can generate contact where the skin covers a link. Set a link's `ArticulatedLinkParams::isColliding` (Python `is_colliding`) to `false` where the skin should collide in its place; it does not disable the link's [collider role](../contact.md#contact-roles). To make the skin the sole colliding surface, set it to `false` on every link.
 
 For example, keep rigid contact on an arm but replace fingertip contact with the skin:
 
 ```python
 # Set before scene.create_articulated_actor(params).
-# Entries are skeleton link local names, not hierarchy paths.
-params.skin.non_colliding_links = ["finger_tip"]
+params.links[finger_tip_index].is_colliding = False
 ```
-
-The skin still collides over unlisted links. If skin and rigid geometry overlap there, both can generate contact in that region. List all skin-covered links to avoid that duplicate response. Each entry must be non-empty and match a skeleton link name. [Soft-skinned actors](./soft_skinned_actors.mdx#contact-surface) additionally gate rigid samples with `enableCollidingLinks`.
 
 ### ArticulatedSkinParams Reference
 
@@ -395,7 +389,6 @@ The skin is configured with `ArticulatedSkinParams` ([C++](pathname:///generated
 | `contact` | [`ContactParams`](pathname:///generated/api/v1.2.0/cpp/structsuperdex_1_1ContactParams.html) | `contact` | Contact mechanics parameters for the skin. |
 | `boundaryElementType` | `ActorBoundaryElementType` | `boundary_element_type` | Finite-element type for the skin's boundary/contact integrals. Default: `Default`. |
 | `boundarySubsampling` | `optional<BoundarySubsamplingParams>` | `boundary_subsampling` | Optional subsampling to reduce contact-integral cost. Best combined with `boundaryElementType = P1Q1`. |
-| `nonCollidingLinks` | `optional<DynamicArray<DynamicString>>` | `non_colliding_links` | Local names of links whose rigid colliding samples are replaced by the skin. Unset disables all rigid colliding samples on a standalone skinned articulation; an empty list disables none. See [Partial Skin Coverage](#partial-skin-coverage). |
 
 :::note
 This surface follows the links via skinning; it is not itself physically deformable. A **deformable** skin is possible, but it requires integrating the articulated actor with soft actors into a [soft-skinned actor](./soft_skinned_actors.mdx).

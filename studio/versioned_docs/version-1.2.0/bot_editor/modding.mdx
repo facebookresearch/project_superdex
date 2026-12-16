@@ -75,15 +75,18 @@ modifications.
 
 <Figure
   src="../../../img/versioned/1.2.0/bot_editor/mod_bot_details.webp"
-  alt="A Mod Bot open in the Bot Editor, with the Bot Hierarchy and Bot Link Details windows read-only and Bot Details showing a Base Bot field and a Modifications section."
+  alt="A Mod Bot open in the Bot Editor, with the Bot Hierarchy and Details windows read-only and Bot Details showing a Base Bot field and a Modifications section."
   caption="A Mod Bot in the editor: Bot Details shows the Base Bot and Modifications instead of the usual widgets."
 />
 
 When you open a Mod Bot in the Bot Editor, the **Bot Hierarchy** is not editable.
 Everything in a Mod Bot is either inherited from its base or changed through a
 modification, so there is nothing to author directly in the tree. The **Bot
-Hierarchy** and **Bot Link Details** windows stay available for inspection, so you
-can browse the resulting links and joints, but their controls are disabled.
+Hierarchy** and **Details** windows stay available for inspection, so you
+can browse the resulting links and joints, but their controls are disabled. The
+hierarchy shows the items the Mod Bot's own modifications add in white and the base
+bot's greyed; selecting one of its own shows its modification's controls in
+**Details**.
 
 **Bot Details** is where a Mod Bot differs. Instead of the usual per-bot widgets,
 it shows controls tailored to modding: a **Base Bot** field to populate with the
@@ -111,7 +114,7 @@ Studio supports five modification types:
 | `AttachLink` | Attach a single new inline link to a parent link, joined by a new `joint`. Like `AttachBot`, but for one hand-authored link rather than a referenced bot file. Useful for small adapters, such as a camera mount or a mount plate, between the base bot and an attached bot. | `parentLinkName`, `joint`, `link` |
 | `ReplaceLink` | Swap an existing link (and its descendants) for a new inline link, preserving the original connecting joint. Useful for retrofitting a single link, such as a sensorized fingertip. | `linkToReplace`, `link` |
 | `ReplaceLinkWithBot` | Swap an existing link (and its descendants) for an external bot, preserving the original connecting joint. The replacement's names may be `prefix`ed, for example replacing an arm's end-effector stub with a gripper bot. | `linkToReplace`, `prefix`, `path` |
-| `AttachSkin` | Add a [skin](./skinning.mdx) over the built bot's links. Edited in the **Bot Skin** window. | `skin` |
+| `AttachSkin` | Add a [skin](./skinning.mdx) over the built bot's links. Added with **+ Add → Add Skin** in the Bot Hierarchy. | `skin` |
 
 Here are two examples. The first uses the `ReplaceLink` operation to swap a target
 link for a new one: you choose the **Link to Replace**, then author the
