@@ -1,0 +1,207 @@
+{
+  "format": "glb-material-studio/project",
+  "version": 1,
+  "model": "nut_m12x175_render.glb",
+  "savedAt": "2026-12-11T00:46:49.516Z",
+  "selected": "mat_0",
+  "materials": [
+    {
+      "name": "mat_0",
+      "index": 0,
+      "material": {
+        "baseColorFactor": [
+          0.55201140150344,
+          0.5647115056965487,
+          0.623960391667596,
+          1
+        ],
+        "metallicFactor": 1,
+        "roughnessFactor": 0.24,
+        "normalScale": 1,
+        "occlusionStrength": 1,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "emissiveStrength": 1,
+        "alphaMode": "OPAQUE",
+        "alphaCutoff": 0.5,
+        "doubleSided": true,
+        "transmission": 0,
+        "ior": 1.5,
+        "thickness": 0,
+        "attenuationColor": [
+          1,
+          1,
+          1
+        ],
+        "attenuationDistance": 0
+      },
+      "baked": {
+        "style": "pitted",
+        "scale": 602,
+        "detail": 0,
+        "strength": 0.01,
+        "blur": 0.25,
+        "variation": 0.24,
+        "offset": 0.22,
+        "seed": 42,
+        "angle": 0,
+        "noise": 0,
+        "centerU": 0.5,
+        "centerV": 0.5,
+        "wearWidth": 1.05,
+        "wearStrength": 3,
+        "wearBreakup": 0.5,
+        "wearScale": 30,
+        "wearColorAmount": 0,
+        "wearRoughness": -1,
+        "wearMetallic": 1,
+        "resolution": 1024,
+        "blend": false,
+        "normal": true,
+        "roughness": true,
+        "wear": true,
+        "wearColor": "#ffffff"
+      },
+      "procedural": {
+        "style": "pitted",
+        "scale": 602,
+        "detail": 0,
+        "strength": 0.01,
+        "blur": 0.25,
+        "variation": 0.24,
+        "offset": 0.22,
+        "seed": 42,
+        "angle": 0,
+        "noise": 0,
+        "centerU": 0.5,
+        "centerV": 0.5,
+        "wearWidth": 1.05,
+        "wearStrength": 3,
+        "wearBreakup": 0.5,
+        "wearScale": 30,
+        "wearColorAmount": 0,
+        "wearRoughness": -1,
+        "wearMetallic": 1,
+        "resolution": 1024,
+        "blend": false,
+        "normal": true,
+        "roughness": true,
+        "wear": true,
+        "wearColor": "#ffffff"
+      }
+    }
+  ],
+  "procedural": {
+    "style": "pitted",
+    "scale": 602,
+    "detail": 0,
+    "strength": 0.01,
+    "blur": 0.25,
+    "variation": 0.24,
+    "offset": 0.22,
+    "seed": 42,
+    "angle": 0,
+    "noise": 0,
+    "centerU": 0.5,
+    "centerV": 0.5,
+    "wearWidth": 1.05,
+    "wearStrength": 3,
+    "wearBreakup": 0.5,
+    "wearScale": 30,
+    "wearColorAmount": 0,
+    "wearRoughness": -1,
+    "wearMetallic": 1,
+    "resolution": 1024,
+    "blend": false,
+    "normal": true,
+    "roughness": true,
+    "wear": true,
+    "wearColor": "#ffffff"
+  },
+  "uv": {
+    "uvangle": 45,
+    "uvrepeats": 1,
+    "uvscope": "all"
+  },
+  "ao": {
+    "aodistance": 50,
+    "aorays": "128",
+    "aoresolution": "1024"
+  },
+  "knurl": {
+    "knurlteeth": 60,
+    "knurlangle": 30,
+    "knurldepth": 35,
+    "knurlpattern": "diamond",
+    "knurlaxis": "auto",
+    "knurlresolution": "2048",
+    "knurlkeep": true
+  },
+  "fur": {
+    "furcolortol": 0.08,
+    "furcolorfallback": 100,
+    "furfeather": 0,
+    "furnoise": 0,
+    "furnoisescale": 15,
+    "furnoiseseed": 1,
+    "furedgetrim": 0,
+    "furcavitytrim": 0,
+    "furheightbias": 0,
+    "furbakespace": "3d",
+    "furresolution": "512",
+    "furfeatherneighbors": true,
+    "furpreview": true
+  },
+  "auto": {
+    "autoquality": "highest",
+    "autounwrap": true,
+    "autopresets": true,
+    "autoao": true,
+    "autokeepmaps": false
+  },
+  "textures": {
+    "quality": 0.99,
+    "maxsize": "0",
+    "autojpeg": true,
+    "flatten": false,
+    "separatemr": false
+  },
+  "scene": {
+    "envintensity": 1,
+    "envrotation": 0,
+    "exposure": 1,
+    "keylight": 0,
+    "env": "starter",
+    "tone": "aces",
+    "rotationtarget": "object",
+    "matcap": "silver",
+    "envbg": false,
+    "grid": true,
+    "rotate": false,
+    "selection": false,
+    "bgcolor": "#25272c"
+  },
+  "view": {
+    "mode": "pbr",
+    "wireframe": false,
+    "camera": [
+      0.041841160280900604,
+      0.032139876296506324,
+      0.06029497218789643
+    ],
+    "target": [
+      -0.0015934444424553127,
+      0.003907383226325005,
+      0.0016582558113659692
+    ],
+    "rotation": [
+      0.25833524844586864,
+      0.2297061121339952,
+      -0.13033680509382384,
+      0.9292525591552836
+    ]
+  }
+}

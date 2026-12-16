@@ -1,0 +1,33 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          -5.0643225043589872e-20,
+          6.1748754846096486e-20,
+          0.0096728131175041199
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.20000000298023224,
+          "penaltyCoefficient": 299999985664,
+          "penaltySmoothingHalfDistance": 4.9999998736893758e-06,
+          "penaltyThresholdDefault": 0
+        },
+        "isStatic": true,
+        "mass": 0.0097957570105791092,
+        "momentOfInertia": [
+          3.814531055468251e-07,
+          1.3669245119826896e-15,
+          6.3815364411483304e-24,
+          3.9067569446160633e-07,
+          4.52163592946513e-24,
+          1.3654936026341602e-07
+        ],
+        "name": "gear_shaft",
+        "renderModel": "./render/gear_shaft_render.glb",
+        "shape": "./collision/gear_shaft_collision.mochi.h5"
+      }
+    ]
+  }
+}

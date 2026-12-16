@@ -1,0 +1,33 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "boundaryElementType": "P1Q1",
+        "centerOfMass": [
+          -4.5938570110592991e-05,
+          1.893966539157077e-09,
+          0.0082627590745687485
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.20000000298023224,
+          "penaltyCoefficient": 299999985664,
+          "penaltySmoothingHalfDistance": 9.9999997473787516e-06,
+          "penaltyThresholdDefault": 1.2999999853491317e-05
+        },
+        "mass": 0.0050328169018030167,
+        "momentOfInertia": [
+          2.9870406592635845e-07,
+          -4.9779831542669586e-14,
+          1.7889437708973333e-09,
+          2.9719990379817318e-07,
+          -8.019117054419711e-14,
+          2.9371136633926653e-07
+        ],
+        "name": "gear_mod1_t20",
+        "renderModel": "./render/gear_mod1_t20_render.glb",
+        "shape": "./collision/gear_mod1_t20_collision.mochi.h5"
+      }
+    ]
+  }
+}

@@ -1,0 +1,241 @@
+{
+  "format": "glb-material-studio/project",
+  "version": 1,
+  "model": "screw_m16x2x25mm_render.glb",
+  "savedAt": "2026-12-10T07:47:56.430Z",
+  "selected": "mat_0",
+  "materials": [
+    {
+      "name": "mat_0",
+      "index": 0,
+      "material": {
+        "baseColorFactor": [
+          0.06847816983662762,
+          0.06847816983662762,
+          0.06847816983662762,
+          1
+        ],
+        "metallicFactor": 1,
+        "roughnessFactor": 0.6,
+        "normalScale": 1,
+        "occlusionStrength": 1,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "emissiveStrength": 1,
+        "alphaMode": "OPAQUE",
+        "alphaCutoff": 0.5,
+        "doubleSided": true,
+        "transmission": 0,
+        "ior": 1.5,
+        "thickness": 0,
+        "attenuationColor": [
+          1,
+          1,
+          1
+        ],
+        "attenuationDistance": 0
+      },
+      "procedural": {
+        "style": "pitted",
+        "scale": 633,
+        "detail": 0.07,
+        "strength": 0.03,
+        "blur": 0.6,
+        "variation": 0.01,
+        "offset": 0.22,
+        "seed": 42,
+        "angle": 0,
+        "noise": 0,
+        "centerU": 0.5,
+        "centerV": 0.5,
+        "wearWidth": 0.8,
+        "wearStrength": 1,
+        "wearBreakup": 0.5,
+        "wearScale": 30,
+        "wearColorAmount": 0.6,
+        "wearRoughness": -0.25,
+        "wearMetallic": 0,
+        "resolution": 1024,
+        "blend": false,
+        "normal": true,
+        "roughness": true,
+        "wear": true,
+        "wearColor": "#d8d8d8"
+      }
+    },
+    {
+      "name": "mat_1",
+      "index": 1,
+      "material": {
+        "baseColorFactor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallicFactor": 1,
+        "roughnessFactor": 0.6,
+        "normalScale": 1,
+        "occlusionStrength": 1,
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "emissiveStrength": 1,
+        "alphaMode": "OPAQUE",
+        "alphaCutoff": 0.5,
+        "doubleSided": true,
+        "transmission": 0,
+        "ior": 1.5,
+        "thickness": 0,
+        "attenuationColor": [
+          1,
+          1,
+          1
+        ],
+        "attenuationDistance": 0
+      },
+      "procedural": {
+        "style": "pitted",
+        "scale": 633,
+        "detail": 0.07,
+        "strength": 0.03,
+        "blur": 0.6,
+        "variation": 0.01,
+        "offset": 0.22,
+        "seed": 42,
+        "angle": 0,
+        "noise": 0,
+        "centerU": 0.5,
+        "centerV": 0.5,
+        "wearWidth": 0.8,
+        "wearStrength": 1,
+        "wearBreakup": 0.5,
+        "wearScale": 30,
+        "wearColorAmount": 0.6,
+        "wearRoughness": -0.25,
+        "wearMetallic": 0,
+        "resolution": 1024,
+        "blend": false,
+        "normal": true,
+        "roughness": true,
+        "wear": true,
+        "wearColor": "#d8d8d8"
+      }
+    }
+  ],
+  "procedural": {
+    "style": "pitted",
+    "scale": 633,
+    "detail": 0.07,
+    "strength": 0.03,
+    "blur": 0.6,
+    "variation": 0.01,
+    "offset": 0.22,
+    "seed": 42,
+    "angle": 0,
+    "noise": 0,
+    "centerU": 0.5,
+    "centerV": 0.5,
+    "wearWidth": 0.8,
+    "wearStrength": 1,
+    "wearBreakup": 0.5,
+    "wearScale": 30,
+    "wearColorAmount": 0.6,
+    "wearRoughness": -0.25,
+    "wearMetallic": 0,
+    "resolution": 1024,
+    "blend": false,
+    "normal": true,
+    "roughness": true,
+    "wear": true,
+    "wearColor": "#d8d8d8"
+  },
+  "uv": {
+    "uvangle": 45,
+    "uvrepeats": 1,
+    "uvscope": "all"
+  },
+  "ao": {
+    "aodistance": 50,
+    "aorays": "128",
+    "aoresolution": "512"
+  },
+  "knurl": {
+    "knurlteeth": 80,
+    "knurlangle": 0,
+    "knurldepth": 14,
+    "knurlpattern": "straight",
+    "knurlaxis": "auto",
+    "knurlresolution": "1024",
+    "knurlkeep": true
+  },
+  "fur": {
+    "furcolortol": 0.08,
+    "furcolorfallback": 100,
+    "furfeather": 0,
+    "furnoise": 0,
+    "furnoisescale": 15,
+    "furnoiseseed": 1,
+    "furedgetrim": 0,
+    "furcavitytrim": 0,
+    "furheightbias": 0,
+    "furbakespace": "3d",
+    "furresolution": "512",
+    "furfeatherneighbors": true,
+    "furpreview": true
+  },
+  "auto": {
+    "autoquality": "highest",
+    "autounwrap": true,
+    "autopresets": true,
+    "autoao": true,
+    "autokeepmaps": false
+  },
+  "textures": {
+    "quality": 0.82,
+    "maxsize": "0",
+    "autojpeg": true,
+    "flatten": false,
+    "separatemr": false
+  },
+  "scene": {
+    "envintensity": 1,
+    "envrotation": 0,
+    "exposure": 1,
+    "keylight": 1,
+    "env": "starter",
+    "tone": "aces",
+    "rotationtarget": "object",
+    "matcap": "silver",
+    "envbg": false,
+    "grid": true,
+    "rotate": false,
+    "selection": false,
+    "bgcolor": "#25272c"
+  },
+  "view": {
+    "mode": "pbr",
+    "wireframe": false,
+    "camera": [
+      0.048347227090341074,
+      0.011125696702731076,
+      0.06526875657196046
+    ],
+    "target": [
+      0,
+      -0.020300000905990597,
+      0
+    ],
+    "rotation": [
+      -0.1728517858273028,
+      -0.03312240990208934,
+      0.30071508097486144,
+      0.9373343086502665
+    ]
+  }
+}

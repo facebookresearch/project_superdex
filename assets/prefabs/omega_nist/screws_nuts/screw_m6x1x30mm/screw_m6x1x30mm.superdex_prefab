@@ -1,0 +1,26 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          -1.4562557135384094E-08,
+          -1.1074180623113997E-06,
+          -0.021418891172725784
+        ],
+        "mass": 0.0079794524050989472,
+        "momentOfInertia": [
+          9.91389419636928E-07,
+          -1.5037374965099002E-11,
+          -1.1727067976267517E-10,
+          9.9139786370578462E-07,
+          -4.4254372594485943E-11,
+          5.8827008301343833E-08
+        ],
+        "name": "screw_m6x1x30mm",
+        "renderModel": "./render/screw_m6x1x30mm_render.glb",
+        "shape": "./collision/screw_m6x1x30mm_collision.mochi.h5"
+      }
+    ]
+  }
+}

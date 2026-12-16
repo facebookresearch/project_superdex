@@ -1,0 +1,33 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "boundaryElementType": "P1Q1",
+        "centerOfMass": [
+          1.999975185462688e-11,
+          -0.00021800489048473537,
+          0.010838969610631466
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.4,
+          "penaltyCoefficient": 300000000000,
+          "penaltySmoothingHalfDistance": 2e-05,
+          "penaltyThresholdDefault": 0
+        },
+        "mass": 0.025999999999999999,
+        "momentOfInertia": [
+          4.8359470085844595e-06,
+          1.2032200503290865e-13,
+          -4.665286154837843e-13,
+          7.344119793785763e-06,
+          8.801002614435172e-09,
+          1.0005441177730074e-05
+        ],
+        "name": "dsub_holder",
+        "renderModel": "./render/dsub_holder_render.glb",
+        "shape": "./collision/dsub_holder_collision.mochi.h5"
+      }
+    ]
+  }
+}

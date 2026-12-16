@@ -1,0 +1,33 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "boundaryElementType": "P1Q1",
+        "centerOfMass": [
+          -7.935968560639023e-21,
+          1.811977148841575e-50,
+          0.02500000000000001
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.4,
+          "penaltyCoefficient": 300000000000,
+          "penaltySmoothingHalfDistance": 2e-05,
+          "penaltyThresholdDefault": 0
+        },
+        "mass": 0.04388970813157051,
+        "momentOfInertia": [
+          9.507676922074938e-06,
+          1.3516444283573983e-40,
+          -8.60267837055149e-23,
+          9.507676922074938e-06,
+          -9.79453576299042e-39,
+          7.862410750929248e-07
+        ],
+        "name": "round_peg_12mm",
+        "renderModel": "./render/round_peg_12mm_render.glb",
+        "shape": "./collision/round_peg_12mm_collision.mochi.h5"
+      }
+    ]
+  }
+}

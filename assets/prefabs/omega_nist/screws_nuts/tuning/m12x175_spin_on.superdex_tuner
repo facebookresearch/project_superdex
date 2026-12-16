@@ -1,0 +1,690 @@
+{
+  "comment": "Screws the nut onto the static screw and loads the thread. 0-3.3 s: a compliant hand (300 N/m, 0.02 N m/rad) holds the nut 0.5 mm above the screw tip, pushes it down with about 1 N and turns it 3 times clockwise at 1 rev/s while descending one pitch per turn. The hand then lets go, and the nut is pushed down and pulled up with up to 200 N. Expected: the nut threads on within the first turn (load.hand.angleError stays small: torque ~ 0.02 N m/rad x angleError), then moves less than 0.3 mm (thread play plus contact compliance) under the push and pull.",
+  "prefab": "./../m12x175.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=nut].translation",
+      "value": "[0, 0, 0.0005]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hand",
+      "type": "PosePath",
+      "target": "nut/nut_m12x175",
+      "pointLocal": [
+        0,
+        0,
+        0.0049
+      ],
+      "waypoints": [
+        {
+          "time": 0.0,
+          "position": [
+            0,
+            0,
+            0.0054
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.3,
+          "position": [
+            0,
+            0,
+            0.00206667
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.383333,
+          "position": [
+            0,
+            0,
+            0.00192083
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -0.523599
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.466667,
+          "position": [
+            0,
+            0,
+            0.001775
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -1.0472
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.55,
+          "position": [
+            0,
+            0,
+            0.00162917
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -1.5708
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.633333,
+          "position": [
+            0,
+            0,
+            0.00148333
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -2.0944
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.716667,
+          "position": [
+            0,
+            0,
+            0.0013375
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -2.61799
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.8,
+          "position": [
+            0,
+            0,
+            0.00119167
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -3.14159
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.883333,
+          "position": [
+            0,
+            0,
+            0.00104583
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            2.61799
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.966667,
+          "position": [
+            0,
+            0,
+            0.0009
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            2.0944
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.05,
+          "position": [
+            0,
+            0,
+            0.000754167
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.5708
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.13333,
+          "position": [
+            0,
+            0,
+            0.000608333
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0472
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.21667,
+          "position": [
+            0,
+            0,
+            0.0004625
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.523599
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.3,
+          "position": [
+            0,
+            0,
+            0.000316667
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.38333,
+          "position": [
+            0,
+            0,
+            0.000170833
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -0.523599
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.46667,
+          "position": [
+            0,
+            0,
+            2.50001e-05
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -1.0472
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.55,
+          "position": [
+            0,
+            0,
+            -0.000120833
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -1.5708
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.63333,
+          "position": [
+            0,
+            0,
+            -0.000266667
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -2.0944
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.71667,
+          "position": [
+            0,
+            0,
+            -0.0004125
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -2.61799
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.8,
+          "position": [
+            0,
+            0,
+            -0.000558333
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -3.14159
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.88333,
+          "position": [
+            0,
+            0,
+            -0.000704167
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            2.61799
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.96667,
+          "position": [
+            0,
+            0,
+            -0.00085
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            2.0944
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.05,
+          "position": [
+            0,
+            0,
+            -0.000995833
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.5708
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.13333,
+          "position": [
+            0,
+            0,
+            -0.00114167
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0472
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.21667,
+          "position": [
+            0,
+            0,
+            -0.0012875
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.523599
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.3,
+          "position": [
+            0,
+            0,
+            -0.00143333
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.38333,
+          "position": [
+            0,
+            0,
+            -0.00157917
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -0.523599
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.46667,
+          "position": [
+            0,
+            0,
+            -0.001725
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -1.0472
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.55,
+          "position": [
+            0,
+            0,
+            -0.00187083
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -1.5708
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.63333,
+          "position": [
+            0,
+            0,
+            -0.00201667
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -2.0944
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.71667,
+          "position": [
+            0,
+            0,
+            -0.0021625
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -2.61799
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.8,
+          "position": [
+            0,
+            0,
+            -0.00230833
+          ],
+          "rotation": [
+            -0.0,
+            -0.0,
+            -3.14159
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.88333,
+          "position": [
+            0,
+            0,
+            -0.00245417
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            2.61799
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.96667,
+          "position": [
+            0,
+            0,
+            -0.0026
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            2.0944
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.05,
+          "position": [
+            0,
+            0,
+            -0.00274583
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.5708
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.13333,
+          "position": [
+            0,
+            0,
+            -0.00289167
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            1.0472
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.21667,
+          "position": [
+            0,
+            0,
+            -0.0030375
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.523599
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.3,
+          "position": [
+            0,
+            0,
+            -0.00318333
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.31,
+          "position": [
+            0,
+            0,
+            -0.00318333
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 22.48,
+        "dampingRatio": 1,
+        "maxAcceleration": 0,
+        "rotation": true,
+        "rotResponseHz": 26.6484,
+        "rotDampingRatio": 1,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "push",
+      "type": "Force",
+      "target": "nut/nut_m12x175",
+      "frame": "World",
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "pointLocal": [
+        0,
+        0,
+        0.0049
+      ],
+      "profile": {
+        "kind": "Keyframes",
+        "keys": [
+          {
+            "time": 3.5999999999999996,
+            "value": 0,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 4.6,
+            "value": 200.0,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 4.8,
+            "value": 0,
+            "interpolation": "Linear"
+          }
+        ]
+      }
+    },
+    {
+      "name": "pull",
+      "type": "Force",
+      "target": "nut/nut_m12x175",
+      "frame": "World",
+      "direction": [
+        0,
+        0,
+        1
+      ],
+      "pointLocal": [
+        0,
+        0,
+        0.0049
+      ],
+      "profile": {
+        "kind": "Keyframes",
+        "keys": [
+          {
+            "time": 5.1,
+            "value": 0,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 6.1,
+            "value": 200.0,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 6.3,
+            "value": 0,
+            "interpolation": "Linear"
+          }
+        ]
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "nut/nut_m12x175"
+    },
+    {
+      "kind": "SolverStats"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "dt": 0.002,
+    "duration": 6.6,
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  },
+  "plots": [
+    {
+      "channels": [
+        "nut/nut_m12x175.pos.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.hand.angleError"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.push.mag",
+        "load.pull.mag"
+      ],
+      "height": 160
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          7.5087143613927765e-07,
+          -4.157520379521884e-06,
+          -0.023314513266086578
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.025,
+          "penaltyCoefficient": 300000000000,
+          "penaltySmoothingHalfDistance": 5e-06,
+          "penaltyThresholdDefault": -3e-05
+        },
+        "isStatic": true,
+        "mass": 0.07363542914390564,
+        "momentOfInertia": [
+          1.1311535672575701e-05,
+          -1.164637830619597e-10,
+          -2.1283369511237993e-10,
+          1.1311384696455207e-05,
+          2.0029351510686411e-09,
+          4.5045981096336618e-06
+        ],
+        "name": "screw_m16x2x25mm",
+        "renderModel": "./render/screw_m16x2x25mm_render.glb",
+        "shape": "./collision/screw_m16x2x25mm_collision.mochi.h5"
+      }
+    ]
+  }
+}

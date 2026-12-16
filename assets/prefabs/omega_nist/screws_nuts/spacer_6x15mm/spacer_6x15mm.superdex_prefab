@@ -1,0 +1,36 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              -6.7394535237879101e-19,
+              0,
+              0.0074999998323619366
+            ],
+            "mass": 0.000717903021723032,
+            "momentOfInertia": [
+              1.9700268083511219e-08,
+              -1.7163103591050359e-41,
+              2.746124600537344e-40,
+              1.9700268083511219e-08,
+              -1.187236110914558e-40,
+              1.247917325031267e-08
+            ],
+            "name": "spacer",
+            "renderModel": "./render/spacer_render.glb"
+          }
+        ],
+        "name": "spacer_6x15mm"
+      }
+    ]
+  }
+}

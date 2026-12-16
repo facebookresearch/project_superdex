@@ -1,0 +1,74 @@
+{
+  "prefabs": [
+    {
+      "name": "plate",
+      "path": "./gear_plate/gear_plate.superdex_prefab"
+    },
+    {
+      "name": "shaft_t20",
+      "path": "./gear_shaft_10mm/gear_shaft_10mm.superdex_prefab",
+      "translation": [
+        0,
+        -0.05,
+        0.005
+      ]
+    },
+    {
+      "name": "shaft_t40",
+      "path": "./gear_shaft_10mm/gear_shaft_10mm.superdex_prefab",
+      "translation": [
+        0,
+        -0.02,
+        0.005
+      ]
+    },
+    {
+      "name": "shaft_t60",
+      "path": "./gear_shaft_10mm/gear_shaft_10mm.superdex_prefab",
+      "translation": [
+        0,
+        0.03,
+        0.005
+      ]
+    },
+    {
+      "name": "gear_t20",
+      "path": "./gear_mod1_t20/gear_mod1_t20.superdex_prefab",
+      "translation": [
+        0,
+        -0.05,
+        0.005
+      ],
+      "rotation": [
+        0,
+        0,
+        0.078459096,
+        0.996917334
+      ]
+    },
+    {
+      "name": "gear_t40",
+      "path": "./gear_mod1_t40/gear_mod1_t40.superdex_prefab",
+      "translation": [
+        0,
+        -0.02,
+        0.005
+      ]
+    },
+    {
+      "name": "gear_t60",
+      "path": "./gear_mod1_t60/gear_mod1_t60.superdex_prefab",
+      "translation": [
+        0,
+        0.03,
+        0.005
+      ],
+      "rotation": [
+        0,
+        0,
+        0.02617701,
+        0.999657323
+      ]
+    }
+  ]
+}

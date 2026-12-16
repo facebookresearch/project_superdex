@@ -1,0 +1,114 @@
+{
+  "comment": "Torque to turn the nut against an axial load. The nut sits threaded at mid-shank of the static screw, is pushed toward the screw head with 5 N, and a counter-clockwise (loosening) torque ramps from 0 to 0.05 N m over 2 s. The run stops after one turn; load.turn.mag where the nut starts to rotate is the torque to turn. Reads about 7.9 mN m at this ramp rate (textbook thread torque F (p / 2 pi + mu d2 / (2 cos 30 deg)) with thread mu 0.1 gives 5.8, the rest is the nut weight and inertia). Flip load turn's direction to [0, 0, -1] for the tightening torque.",
+  "prefab": "./../m16x2.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=nut].translation",
+      "value": "[0, 0, -0.0197875]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "push",
+      "type": "Force",
+      "target": "nut/nut_m16x2",
+      "frame": "World",
+      "direction": [
+        0,
+        0,
+        -1
+      ],
+      "pointLocal": [
+        0,
+        0,
+        0.00633
+      ],
+      "profile": {
+        "kind": "Keyframes",
+        "keys": [
+          {
+            "time": 0,
+            "value": 5.0,
+            "interpolation": "Linear"
+          }
+        ]
+      }
+    },
+    {
+      "name": "turn",
+      "type": "Torque",
+      "target": "nut/nut_m16x2",
+      "frame": "World",
+      "direction": [
+        0,
+        0,
+        1
+      ],
+      "profile": {
+        "kind": "Keyframes",
+        "keys": [
+          {
+            "time": 0.2,
+            "value": 0,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 2.2,
+            "value": 0.05,
+            "interpolation": "Linear"
+          }
+        ]
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "nut/nut_m16x2"
+    },
+    {
+      "kind": "BodyVelocity",
+      "target": "nut/nut_m16x2"
+    },
+    {
+      "kind": "SolverStats"
+    }
+  ],
+  "stopConditions": [
+    {
+      "name": "one_turn",
+      "kind": "ChannelThreshold",
+      "channel": "nut/nut_m16x2.rotvecUnwrapped.z",
+      "comparison": "Above",
+      "threshold": 6.28319
+    }
+  ],
+  "run": {
+    "dt": 0.002,
+    "duration": 2.5,
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  },
+  "plots": [
+    {
+      "channels": [
+        "nut/nut_m16x2.rotvecUnwrapped.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.turn.mag"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "nut/nut_m16x2.pos.z"
+      ],
+      "height": 160
+    }
+  ]
+}

@@ -1,0 +1,751 @@
+{
+  "comment": "Inserts the three gears onto their shafts from imprecise grasps, then spins them. Each gear starts above its shaft, held by a compliant hand (300 N/m; 0.2 N m/rad, 0.05 on t20; pull capped at about 0.5-1 N) whose target is 0.5-0.7 mm off the shaft axis and tilted 2 degrees. 0-1.6 s: the t40 hand seats t40 and keeps holding it. 1.8-3.9 s: the t20 and t60 hands lower their gears onto their shafts and turn them slowly (t20 25 deg/s, t60 10 deg/s) until their teeth drop into t40's. 4.2 s: the t40 and t20 hands let go. 4.6-8.6 s: the t60 hand turns t60 one turn at 0.25 rev/s; t40 follows at -1.5x and t20 at +3x. Expected: all three gears seated on the plate (pos.z = 0.005) by about 3.2 s, and rotvecUnwrapped.z of t40 / t20 changing -1.5x / +3x as fast as t60's.",
+  "prefab": "./../gear_assembly.superdex_prefab",
+  "prefabOverrides": [
+    {
+      "path": "prefabs[name=gear_t20].translation",
+      "value": "[-0.0005, -0.0496, 0.05]"
+    },
+    {
+      "path": "prefabs[name=gear_t20].rotation",
+      "value": "[0.00985437, 0.01440409, 0.5645565, 0.8252099]"
+    },
+    {
+      "path": "prefabs[name=gear_t40].translation",
+      "value": "[0.0005, -0.0205, 0.028]"
+    },
+    {
+      "path": "prefabs[name=gear_t40].rotation",
+      "value": "[0.01639431, -0.005984392, 0.3428456, 0.9392296]"
+    },
+    {
+      "path": "prefabs[name=gear_t60].translation",
+      "value": "[-0.0006, 0.0304, 0.05]"
+    },
+    {
+      "path": "prefabs[name=gear_t60].rotation",
+      "value": "[-0.01592993, -0.007129089, 0.9126249, 0.4084252]"
+    }
+  ],
+  "loads": [
+    {
+      "name": "hand_t40",
+      "type": "PosePath",
+      "target": "gear_t40/gear_mod1_t40",
+      "pointLocal": [
+        0,
+        0,
+        0.01
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            0.0005,
+            -0.0205,
+            0.038
+          ],
+          "rotation": [
+            0.0334694,
+            -0.0122173,
+            0.6999277
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 0.3,
+          "position": [
+            0.0005,
+            -0.0205,
+            0.038
+          ],
+          "rotation": [
+            0.0334694,
+            -0.0122173,
+            0.6999277
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.6,
+          "position": [
+            0.0005,
+            -0.0205,
+            0.013
+          ],
+          "rotation": [
+            0.0334694,
+            -0.0122173,
+            0.6999277
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.2,
+          "position": [
+            0.0005,
+            -0.0205,
+            0.013
+          ],
+          "rotation": [
+            0.0334694,
+            -0.0122173,
+            0.6999277
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.21,
+          "position": [
+            0.0005,
+            -0.0205,
+            0.013
+          ],
+          "rotation": [
+            0.0334694,
+            -0.0122173,
+            0.6999277
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 17.48152,
+        "dampingRatio": 1.0,
+        "maxAcceleration": 30.16185,
+        "rotation": true,
+        "rotResponseHz": 37.82325,
+        "rotDampingRatio": 1.0,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hand_t20",
+      "type": "PosePath",
+      "target": "gear_t20/gear_mod1_t20",
+      "pointLocal": [
+        0,
+        0,
+        0.01
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.06
+          ],
+          "rotation": [
+            0.0209438,
+            0.0306135,
+            1.199872
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.8,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.06
+          ],
+          "rotation": [
+            0.0209438,
+            0.0306135,
+            1.199872
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.3,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.036
+          ],
+          "rotation": [
+            0.0209438,
+            0.0306135,
+            1.199872
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.5,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.013
+          ],
+          "rotation": [
+            0.0209438,
+            0.0306135,
+            1.199872
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.9,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.013
+          ],
+          "rotation": [
+            0.0316052,
+            0.0248017,
+            1.810659
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.2,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.013
+          ],
+          "rotation": [
+            0.0316052,
+            0.0248017,
+            1.810659
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.21,
+          "position": [
+            -0.0005,
+            -0.0496,
+            0.013
+          ],
+          "rotation": [
+            0.0316052,
+            0.0248017,
+            1.810659
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 38.85753,
+        "dampingRatio": 1.0,
+        "maxAcceleration": 99.34794,
+        "rotation": true,
+        "rotResponseHz": 65.35286,
+        "rotDampingRatio": 1.0,
+        "maxAngularAcceleration": 0
+      }
+    },
+    {
+      "name": "hand_t60",
+      "type": "PosePath",
+      "target": "gear_t60/gear_mod1_t60",
+      "pointLocal": [
+        0,
+        0,
+        0.01
+      ],
+      "waypoints": [
+        {
+          "time": 0,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.06
+          ],
+          "rotation": [
+            -0.0401417,
+            -0.0179645,
+            2.299716
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 1.8,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.06
+          ],
+          "rotation": [
+            -0.0401417,
+            -0.0179645,
+            2.299716
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.3,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.036
+          ],
+          "rotation": [
+            -0.0401417,
+            -0.0179645,
+            2.299716
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 2.5,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0401417,
+            -0.0179645,
+            2.299716
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 3.9,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.044406,
+            -0.0136694,
+            2.544016
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.6,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.044406,
+            -0.0136694,
+            2.544016
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.766667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0489747,
+            -0.0082921,
+            2.805757
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 4.933333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0535432,
+            -0.0019726,
+            3.067488
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 5.1,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0515451,
+            -0.0048635,
+            -2.953016
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 5.266667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0469765,
+            -0.0107505,
+            -2.69128
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 5.433333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0424077,
+            -0.015763,
+            -2.429534
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 5.6,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0378388,
+            -0.0200263,
+            -2.167781
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 5.766667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0332698,
+            -0.023635,
+            -1.906023
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 5.933333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0287007,
+            -0.0266611,
+            -1.64426
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 6.1,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0241315,
+            -0.0291598,
+            -1.382495
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 6.266667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0195624,
+            -0.0311732,
+            -1.120726
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 6.433333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0149931,
+            -0.032733,
+            -0.8589565
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 6.6,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0104239,
+            -0.0338627,
+            -0.5971852
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 6.766667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0058547,
+            -0.0345786,
+            -0.335413
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 6.933333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            0.0012854,
+            -0.0348908,
+            -0.0736403
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 7.1,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0032839,
+            -0.0348035,
+            0.1881325
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 7.266667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0078531,
+            -0.0343156,
+            0.449905
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 7.433333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0124224,
+            -0.0334203,
+            0.7116769
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 7.6,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0169916,
+            -0.0321049,
+            0.9734477
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 7.766667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0215608,
+            -0.03035,
+            1.235217
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 7.933333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.02613,
+            -0.0281289,
+            1.496984
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 8.1,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0306991,
+            -0.0254054,
+            1.758749
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 8.266667,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0352681,
+            -0.0221321,
+            2.02051
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 8.433333,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.0398371,
+            -0.0182471,
+            2.282266
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 8.6,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.044406,
+            -0.0136694,
+            2.544016
+          ],
+          "interpolation": "Linear"
+        },
+        {
+          "time": 8.61,
+          "position": [
+            -0.0006,
+            0.0304,
+            0.013
+          ],
+          "rotation": [
+            -0.044406,
+            -0.0136694,
+            2.544016
+          ],
+          "interpolation": "Linear",
+          "drive": "Off"
+        }
+      ],
+      "drive": {
+        "responseHz": 12.31081,
+        "dampingRatio": 1.0,
+        "maxAcceleration": 19.94396,
+        "rotation": true,
+        "rotResponseHz": 19.05639,
+        "rotDampingRatio": 1.0,
+        "maxAngularAcceleration": 0
+      }
+    }
+  ],
+  "probes": [
+    {
+      "kind": "BodyPose",
+      "target": "gear_t20/gear_mod1_t20"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "gear_t40/gear_mod1_t40"
+    },
+    {
+      "kind": "BodyPose",
+      "target": "gear_t60/gear_mod1_t60"
+    },
+    {
+      "kind": "SolverStats"
+    }
+  ],
+  "stopConditions": [],
+  "run": {
+    "dt": 0.002,
+    "duration": 9.0,
+    "groundPlane": false,
+    "record": {
+      "enabled": true,
+      "contactForces": false
+    }
+  },
+  "plots": [
+    {
+      "channels": [
+        "gear_t20/gear_mod1_t20.pos.z",
+        "gear_t40/gear_mod1_t40.pos.z",
+        "gear_t60/gear_mod1_t60.pos.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "gear_t20/gear_mod1_t20.rotvecUnwrapped.z",
+        "gear_t40/gear_mod1_t40.rotvecUnwrapped.z",
+        "gear_t60/gear_mod1_t60.rotvecUnwrapped.z"
+      ],
+      "height": 160
+    },
+    {
+      "channels": [
+        "load.hand_t60.angleError"
+      ],
+      "height": 160
+    }
+  ]
+}

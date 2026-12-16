@@ -1,0 +1,17 @@
+{
+  "prefabs": [
+    {
+      "name": "screw",
+      "path": "./screw_m16x2x25mm/screw_m16x2x25mm.superdex_prefab"
+    },
+    {
+      "name": "nut",
+      "path": "./nut_m16x2/nut_m16x2.superdex_prefab",
+      "translation": [
+        0,
+        0,
+        -0.0037875
+      ]
+    }
+  ]
+}

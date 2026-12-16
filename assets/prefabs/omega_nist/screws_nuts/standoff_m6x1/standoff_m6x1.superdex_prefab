@@ -1,0 +1,36 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          }
+        ],
+        "links": [
+          {
+            "centerOfMass": [
+              2.0140289507253328e-06,
+              4.6156915800565912e-07,
+              0.0019335966790094972
+            ],
+            "mass": 0.0030000000000000001,
+            "momentOfInertia": [
+              7.5644820042064856e-08,
+              -1.823636685399513e-13,
+              -4.0834411291100545e-11,
+              7.5642606233876158e-08,
+              -4.8771502085444912e-11,
+              1.1711331877125439e-07
+            ],
+            "name": "standoff",
+            "renderModel": "./render/standoff_render.glb"
+          }
+        ],
+        "name": "standoff_m6x1"
+      }
+    ]
+  }
+}

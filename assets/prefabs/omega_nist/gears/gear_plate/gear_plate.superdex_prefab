@@ -1,0 +1,33 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          -1.0294303692307877E-07,
+          -1.7155161843250984E-05,
+          0.0025000000480676
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.2,
+          "penaltyCoefficient": 300000000000,
+          "penaltySmoothingHalfDistance": 5e-06,
+          "penaltyThresholdDefault": 0
+        },
+        "isStatic": true,
+        "mass": 0.093,
+        "momentOfInertia": [
+          0.00011122251373400248,
+          1.544643366047327e-11,
+          -4.8012534649050526e-12,
+          2.8412547274120748e-05,
+          4.799362526182315e-12,
+          0.00013924823490927911
+        ],
+        "name": "gear_plate",
+        "renderModel": "./render/gear_plate_render.glb",
+        "shape": "./collision/gear_plate_collision.mochi.h5"
+      }
+    ]
+  }
+}

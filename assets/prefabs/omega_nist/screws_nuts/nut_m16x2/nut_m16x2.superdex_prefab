@@ -1,0 +1,32 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          -7.0375546101786313e-07,
+          -2.7665907964546932e-06,
+          0.0063300039619207382
+        ],
+        "contact": {
+          "coulombFrictionCoefficient": 0.4,
+          "penaltyCoefficient": 300000000000,
+          "penaltySmoothingHalfDistance": 1e-05,
+          "penaltyThresholdDefault": 1e-05
+        },
+        "mass": 0.030304763466119766,
+        "momentOfInertia": [
+          1.9856640847137896e-06,
+          9.2072675872412191e-11,
+          1.4381837942778475e-09,
+          1.9859980966430157e-06,
+          -3.6984235118886488e-10,
+          3.2208758966589812e-06
+        ],
+        "name": "nut_m16x2",
+        "renderModel": "./render/nut_m16x2_render.glb",
+        "shape": "./collision/nut_m16x2_collision.mochi.h5"
+      }
+    ]
+  }
+}
