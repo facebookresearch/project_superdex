@@ -183,9 +183,9 @@ $env:SUPERDEX_LAB_SOURCE = (Get-Location).Path
 uv run python -I -c "import pytest, superdex.lab; raise SystemExit(pytest.main(['-o', 'pythonpath=.', 'test']))"
 ```
 
-Every test should pass or be skipped. The `test_batched_stepping_*` cases always skip,
-because they need an `agent_pose` observation that none of the shipped environments
-has.
+For Ant, CartPole, and HalfCheetah, the batched-stepping tests check that
+environments sharing a scene produce the same observations as an environment
+running on its own.
 
 ## Next Steps
 
