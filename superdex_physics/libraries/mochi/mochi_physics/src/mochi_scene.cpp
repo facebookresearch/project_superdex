@@ -1561,6 +1561,11 @@ static void ValidateDifferentiableScene(SceneImpl const& scene, Error& error) {
 // Warns once about settings that reduce gradient accuracy. PrepareBackPropagate calls it, after
 // MakeSceneDifferentiable has applied the improved convergence settings.
 static void WarnIfNotDifferentiabilitySettings(entt::registry const& reg) {
+  if constexpr (!MOCHI_USE_DOUBLE_PRECISION) {
+    MOCHI_LOG_WARNING_ONCE(
+        "\nGradients are unreliable in single precision. Use a double-precision build "
+        "(MOCHI_USE_DOUBLE_PRECISION).");
+  }
   if (!LineSearchUsesMerit(reg.ctx<CSimulationParams const>().nonLinearSolver.lineSearchType)) {
     MOCHI_LOG_WARNING_ONCE(
         "\nExpected a SolverParams.nonLinearSolver.lineSearchType that uses the merit, such as "

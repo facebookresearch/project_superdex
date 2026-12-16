@@ -16,10 +16,25 @@
 
 #include <mochi_core/mochi_init.h>
 #include <mochi_core/test/mochi_test_helpers.hpp>
+#include <mochi_core/utils/log.h>
+
+#include <cstring>
 
 int main(int argc, char** argv) {
   mochi::Initialize();
   mochi::test::InitUnitTest(argc, argv);
+#if !MOCHI_USE_DOUBLE_PRECISION
+  // Single-precision builds warn once that gradients are unreliable. These tests run single
+  // precision on purpose, so that warning must not fail them. Every other warning still does.
+  mochi::LogFn const testLog = mochi::GetLogCallback();
+  mochi::SetLogCallback(
+      [testLog](mochi::LogChannel channel, char const* msg, char const* file, int line) {
+        if (channel != mochi::LogChannel::Warning ||
+            std::strstr(msg, "Gradients are unreliable in single precision") == nullptr) {
+          testLog(channel, msg, file, line);
+        }
+      });
+#endif
   int exitCode = RUN_ALL_TESTS();
   mochi::ShutDown();
   return exitCode;
