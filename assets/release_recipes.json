@@ -1469,10 +1469,10 @@
         "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 3.05,
-        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 8.5
+        "s_per_iteration": 3.13,
+        "basis": "measured: the three v1.2.0-rc5 seeds of this recipe (seeds 1, 2, 3; two segments each), CPU learner, mean iteration time over all 10000 iterations (3.129 / 3.249 / 2.997 s)",
+        "reference_machine": "per host: one CPU-only host with 56 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 8.7
       },
       "read": {
         "checkpoint": "model_9999",
@@ -2606,6 +2606,91 @@
           "stop_if": "Curriculum/tolerance_scale shrinks before iteration 500 (this lab's slow schedule first shrinks at about iteration 661; an earlier shrink means the run is on another lab)"
         }
       ]
+    },
+    "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab": {
+      "train": {
+        "lab": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab",
+        "learn": "tasks/throw/throw.ppo.superdex_learn",
+        "hosts": 12,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 56,
+        "torch_threads": 16,
+        "device": "cuda",
+        "iterations": 15000,
+        "stop": "global_budget",
+        "set": [
+          "timeout_bootstrap=current_state",
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "radix",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 15000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 2.14,
+        "basis": "measured: the three v1.2.0-rc5 seeds of this recipe (seeds 1, 2, 3) on 12 hosts each, two segments each; training time = the sum of the logged time/iteration_s over iterations 0-14999 of each seed's final log: 29495 s, 30524 s and 36366 s (1.97, 2.04 and 2.42 s per iteration; seed 3's second segment ran on a slower host group), mean 2.14 s; waits between segments and start-up excluded",
+        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
+        "wall_hours_one_seed": 8.9
+      },
+      "read": {
+        "checkpoint": "model_14999",
+        "labs": [
+          "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "env": {
+            "MOCHI_PRECISION": "single"
+          },
+          "env_unset": [
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "over the 200 episodes (every episode counts, whatever its outcome; a landing is one count of the episode's goal/successes metric, the held landings in the bin): at least one landing in at least 30% of the episodes, and at least 0.5 landings per episode on average",
+          "all_of": [
+            {
+              "row_metric": "goal/successes",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.3,
+              "episode_test": ">= 1"
+            },
+            {
+              "row_metric": "goal/successes",
+              "reduce": "mean_per_episode",
+              "op": ">=",
+              "value": 0.5
+            }
+          ],
+          "extra_checks": [],
+          "machine_checkable": true
+        }
+      },
+      "early_checks": [
+        {
+          "after_iteration": 500,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "mean over any 100 consecutive iterations, in windows starting at iteration 501 or later, of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
+          "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
+        },
+        {
+          "after_iteration": 0,
+          "window_rows": 100,
+          "action": "stop",
+          "recommended": true,
+          "stop_if": "non-finite episodes are more than 1% of the episodes over any 100 consecutive iterations"
+        }
+      ],
+      "early_checks_note": "On v1.2.0-rc5 all three seeds stayed within these checks: highest 100-row arm-fault window 2.99%, 6.25% and 12.0%; 0 non-finite rows. The loss and reward stops are the file's shared_stops."
     }
   }
 }
