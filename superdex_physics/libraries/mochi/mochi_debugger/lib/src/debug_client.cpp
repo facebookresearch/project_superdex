@@ -392,11 +392,6 @@ void DebugClient::OnWelcomeMessage(protocol::WelcomeMessage&& msg) {
     return;
   }
 
-  DynamicArray<protocol::SceneStepRequest> stepRequestsToSend;
-  DynamicArray<protocol::SceneSyncRequest> syncRequestsToSend;
-  DynamicArray<protocol::DebugDrawRequest> debugDrawRequestsToSend;
-  DynamicArray<protocol::SleepParamsRequest> sleepRequestsToSend;
-  DynamicArray<protocol::SceneSettingsRequest> settingsRequestsToSend;
   bool const isFirstWelcome = _state.Mutate([&](auto& state) {
     ++state.connectionGeneration;
     // The server sends exactly one WelcomeMessage per connection. It includes information about
@@ -411,10 +406,6 @@ void DebugClient::OnWelcomeMessage(protocol::WelcomeMessage&& msg) {
     state.coordinateSpace = msg.coordinateSpace;
     state.debugDraw = ReconcileDebugDrawFeatures(std::move(msg.debugDraw), state.debugDraw);
     state.scenes.reserve(scenes.handles.size());
-    if (state.stepMode != StepMode::Pause) {
-      stepRequestsToSend.reserve(scenes.handles.size());
-    }
-
     for (int i = 0; i < isize(scenes.handles); ++i) {
       // Store information about the scene
       SceneInfo info;
@@ -427,19 +418,14 @@ void DebugClient::OnWelcomeMessage(protocol::WelcomeMessage&& msg) {
         protocol::SceneStepRequest req;
         req.scene = scenes.handles[i];
         req.mode = state.stepMode;
-        stepRequestsToSend.push_back(req);
+        Send(req);
       }
     }
 
     // Maybe auto-select a scene.
     SetSelectedScene(
         state,
-        state.settings.autoSelectScene ? FindAutoSelectableScene(state.scenes) : SceneHandle{},
-        syncRequestsToSend,
-        debugDrawRequestsToSend,
-        sleepRequestsToSend,
-        settingsRequestsToSend);
-
+        state.settings.autoSelectScene ? FindAutoSelectableScene(state.scenes) : SceneHandle{});
     return true;
   });
 
@@ -458,32 +444,10 @@ void DebugClient::OnWelcomeMessage(protocol::WelcomeMessage&& msg) {
     Print(Format("Connected to %s:%u", address.c_str(), port));
   }
 
-  // Send queued messages
-  for (auto const& req : stepRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : debugDrawRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : settingsRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : syncRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : sleepRequestsToSend) {
-    Send(req);
-  }
-
   _isFullyConnected = true;
 }
 
 void DebugClient::OnSceneAddRemove(protocol::SceneAddRemove&& msg) {
-  std::optional<protocol::SceneStepRequest> stepRequestToSend;
-  DynamicArray<protocol::SceneSyncRequest> syncRequestsToSend;
-  DynamicArray<protocol::DebugDrawRequest> debugDrawRequestsToSend;
-  DynamicArray<protocol::SleepParamsRequest> sleepRequestsToSend;
-  DynamicArray<protocol::SceneSettingsRequest> settingsRequestsToSend;
   _state.Mutate([&](auto& state) {
     // Ignore deltas until the WelcomeMessage arrives. Pre-welcome deltas are already
     // reflected in the snapshot (which the server takes, in lock order, after them).
@@ -501,9 +465,10 @@ void DebugClient::OnSceneAddRemove(protocol::SceneAddRemove&& msg) {
 
       // Scenes start paused on the server. Update the remote StepMode if necessary.
       if (state.stepMode != StepMode::Pause) {
-        stepRequestToSend.emplace();
-        stepRequestToSend->scene = msg.scene;
-        stepRequestToSend->mode = state.stepMode;
+        protocol::SceneStepRequest req;
+        req.scene = msg.scene;
+        req.mode = state.stepMode;
+        Send(req);
       }
 
       bool const hadSelectableScene = FindAutoSelectableScene(state.scenes).IsValid();
@@ -517,13 +482,7 @@ void DebugClient::OnSceneAddRemove(protocol::SceneAddRemove&& msg) {
       // then select it now.
       if (state.settings.autoSelectScene && !state.selectedScene.IsValid() && !hadSelectableScene &&
           IsAutoSelectableScene(state.scenes.back())) {
-        SetSelectedScene(
-            state,
-            msg.scene,
-            syncRequestsToSend,
-            debugDrawRequestsToSend,
-            sleepRequestsToSend,
-            settingsRequestsToSend);
+        SetSelectedScene(state, msg.scene);
       }
     } else {
       if (sceneIndex >= 0) {
@@ -537,29 +496,10 @@ void DebugClient::OnSceneAddRemove(protocol::SceneAddRemove&& msg) {
       if (msg.scene == state.selectedScene) {
         SetSelectedScene(
             state,
-            state.settings.autoSelectScene ? FindAutoSelectableScene(state.scenes) : SceneHandle{},
-            syncRequestsToSend,
-            debugDrawRequestsToSend,
-            sleepRequestsToSend,
-            settingsRequestsToSend);
+            state.settings.autoSelectScene ? FindAutoSelectableScene(state.scenes) : SceneHandle{});
       }
     }
   });
-  if (stepRequestToSend) {
-    Send(*stepRequestToSend);
-  }
-  for (auto const& req : debugDrawRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : settingsRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : syncRequestsToSend) {
-    Send(req);
-  }
-  for (auto const& req : sleepRequestsToSend) {
-    Send(req);
-  }
 }
 
 // Receive incoming data from SceneSyncReply to update our local mesh cache.
@@ -698,27 +638,7 @@ void DebugClient::OnSceneSyncReply(protocol::SceneSyncReply&& reply) {
 }
 
 void DebugClient::SelectScene(SceneHandle handle) {
-  DynamicArray<protocol::SceneSyncRequest> syncToSend;
-  DynamicArray<protocol::DebugDrawRequest> debugDrawToSend;
-  DynamicArray<protocol::SleepParamsRequest> sleepToSend;
-  DynamicArray<protocol::SceneSettingsRequest> settingsToSend;
-  _state.Mutate([&](auto& state) {
-    SetSelectedScene(state, handle, syncToSend, debugDrawToSend, sleepToSend, settingsToSend);
-  });
-
-  // Send requests after releasing the _state lock.
-  for (auto const& req : debugDrawToSend) {
-    Send(req);
-  }
-  for (auto const& req : settingsToSend) {
-    Send(req);
-  }
-  for (auto const& req : syncToSend) {
-    Send(req);
-  }
-  for (auto const& req : sleepToSend) {
-    Send(req);
-  }
+  _state.Mutate([&](auto& state) { SetSelectedScene(state, handle); });
 }
 
 SceneHandle DebugClient::GetSelectedScene() const {
@@ -733,57 +653,48 @@ void DebugClient::ClearProfileHistory() {
   _state.Mutate([](auto& state) { state.profileHistory.Clear(); });
 }
 
-void DebugClient::SetSceneSyncParams(SceneSyncParams const& params) {
+void DebugClient::SetSceneSyncParams(State& state, SceneSyncParams const& params) {
   auto newParams = params;
   newParams.syncInterval = Max(0.0f, newParams.syncInterval); // clamp
+  if (state.settings.sync == newParams) {
+    return; // No change
+  }
 
-  std::optional<protocol::SceneSyncRequest> toSend;
-  _state.Mutate([&](auto& state) {
-    if (state.settings.sync == newParams) {
-      return; // No change
+  // Clear cached data for any category that is being turned off, immediately.
+  bool hasDataChanged = false;
+  if (!newParams.enabled || !newParams.syncActors) {
+    if (!state.syncData.actors.empty()) {
+      state.syncData.actors.clear();
+      hasDataChanged = true;
     }
+  }
+  if (!newParams.enabled || !newParams.syncDebugDraw) {
+    if (state.syncData.debugDraw != protocol::DbgDrawData{}) {
+      state.syncData.debugDraw = {};
+      hasDataChanged = true;
+    }
+  }
+  if (!newParams.enabled || !newParams.syncActors || !newParams.syncMeshes) {
+    if (!state.syncData.actorMeshes.empty()) {
+      state.syncData.actorMeshes.clear();
+      hasDataChanged = true;
+    }
+  }
+  if (hasDataChanged) {
+    state.syncData.counter = ++state.syncCounter;
+  }
 
-    // Clear cached data for any category that is being turned off, immediately.
-    bool hasDataChanged = false;
-    if (!newParams.enabled || !newParams.syncActors) {
-      if (!state.syncData.actors.empty()) {
-        state.syncData.actors.clear();
-        hasDataChanged = true;
-      }
-    }
-    if (!newParams.enabled || !newParams.syncDebugDraw) {
-      if (state.syncData.debugDraw != protocol::DbgDrawData{}) {
-        state.syncData.debugDraw = {};
-        hasDataChanged = true;
-      }
-    }
-    if (!newParams.enabled || !newParams.syncActors || !newParams.syncMeshes) {
-      if (!state.syncData.actorMeshes.empty()) {
-        state.syncData.actorMeshes.clear();
-        hasDataChanged = true;
-      }
-    }
-    if (hasDataChanged) {
-      state.syncData.counter = ++state.syncCounter;
-    }
+  MOCHI_ASSERT_VERBOSE(
+      state.syncData.actorMeshes.empty() ||
+          state.syncData.actorMeshes.size() == state.syncData.actors.size(),
+      "Size mismatch");
 
-    MOCHI_ASSERT_VERBOSE(
-        state.syncData.actorMeshes.empty() ||
-            state.syncData.actorMeshes.size() == state.syncData.actors.size(),
-        "Size mismatch");
+  // Store new parameters
+  state.settings.sync = newParams;
 
-    // Store new parameters
-    state.settings.sync = newParams;
-
-    // Update syncing
-    if (state.selectedScene.IsValid()) {
-      toSend = MakeSyncRequest(state);
-    }
-  });
-
-  // Send after releasing the _state lock
-  if (toSend) {
-    Send(*toSend);
+  // Update syncing
+  if (state.selectedScene.IsValid()) {
+    Send(MakeSyncRequest(state));
   }
 }
 
@@ -792,17 +703,14 @@ DebugClientSettings DebugClient::GetSettings() const {
 }
 
 void DebugClient::SetSettings(DebugClientSettings const& settings) {
-  // Apply SceneSyncParams (if changed)
-  SetSceneSyncParams(settings.sync);
-
-  // Store settings except for SceneSyncParams which have already been atomically synchronized.
-  std::optional<protocol::SceneSettingsRequest> settingsToSend;
   _state.Mutate([&](auto& state) {
+    SetSceneSyncParams(state, settings.sync);
+
     // Send only the changed scene settings to the selected scene.
     SceneSettings const& oldScene = state.settings.scene;
     SceneSettings const& newScene = settings.scene;
     if (state.selectedScene.IsValid() && oldScene != newScene) {
-      auto& req = settingsToSend.emplace();
+      protocol::SceneSettingsRequest req;
       req.scene = state.selectedScene;
       if (oldScene.forceSingleThreaded != newScene.forceSingleThreaded) {
         req.forceSingleThreaded = newScene.forceSingleThreaded;
@@ -810,31 +718,33 @@ void DebugClient::SetSettings(DebugClientSettings const& settings) {
       if (oldScene.forceSingleIsland != newScene.forceSingleIsland) {
         req.forceSingleIsland = newScene.forceSingleIsland;
       }
+      Send(req);
     }
 
+    // Store settings except for SceneSyncParams, which SetSceneSyncParams has already stored.
     auto sync = state.settings.sync;
     state.settings = settings;
     state.settings.sync = sync;
     state.settings.maxProfileHistory = Max(0, settings.maxProfileHistory);
     state.profileHistory.Trim(state.settings.maxProfileHistory);
   });
-
-  // Send after releasing the _state lock
-  if (settingsToSend) {
-    Send(*settingsToSend);
-  }
 }
 
 protocol::SceneSyncRequest DebugClient::MakeSyncRequest(State const& state) {
+  auto const& sync = state.settings.sync;
   protocol::SceneSyncRequest req;
   req.scene = state.selectedScene;
-  req.enableAutoSync = state.settings.sync.enabled;
-  req.syncInterval = state.settings.sync.syncInterval;
-  req.syncActors = state.settings.sync.syncActors;
-  req.syncDebugDraw = state.settings.sync.syncDebugDraw;
-  req.syncMeshes = state.settings.sync.syncActors && state.settings.sync.syncMeshes;
-  req.useVisualMesh = state.settings.sync.useVisualMesh;
-  req.syncPerformance = state.settings.sync.syncPerformance;
+  req.enableAutoSync = sync.enabled;
+  // A request that disables syncing asks for no data, so that its reply has nothing to apply if it
+  // arrives after syncing is enabled again.
+  if (sync.enabled) {
+    req.syncInterval = sync.syncInterval;
+    req.syncActors = sync.syncActors;
+    req.syncDebugDraw = sync.syncDebugDraw;
+    req.syncMeshes = sync.syncActors && sync.syncMeshes;
+    req.useVisualMesh = sync.useVisualMesh;
+    req.syncPerformance = sync.syncPerformance;
+  }
   return req;
 }
 
@@ -858,13 +768,7 @@ SceneHandle DebugClient::FindAutoSelectableScene(Span<SceneInfo const> scenes) {
   return best;
 }
 
-void DebugClient::SetSelectedScene(
-    State& state,
-    SceneHandle handle,
-    DynamicArray<protocol::SceneSyncRequest>& outSyncRequests,
-    DynamicArray<protocol::DebugDrawRequest>& outDebugDrawRequests,
-    DynamicArray<protocol::SleepParamsRequest>& outSleepRequests,
-    DynamicArray<protocol::SceneSettingsRequest>& outSettingsRequests) {
+void DebugClient::SetSelectedScene(State& state, SceneHandle handle) {
   SceneHandle newSelection;
   if (FindSceneIndex(state.scenes, handle) >= 0) {
     newSelection = handle;
@@ -875,43 +779,43 @@ void DebugClient::SetSelectedScene(
   }
 
   SceneHandle const prevSelection = state.selectedScene;
-  int const prevSceneIndex = FindSceneIndex(state.scenes, prevSelection);
+  bool const prevSceneExists = FindSceneIndex(state.scenes, prevSelection) >= 0;
   state.selectedScene = newSelection;
-
-  if (state.settings.sync.enabled) {
-    // Stop syncing the previous scene (if any)
-    if (prevSceneIndex >= 0) {
-      protocol::SceneSyncRequest req;
-      req.scene = prevSelection;
-      req.enableAutoSync = false;
-      outSyncRequests.emplace_back(std::move(req));
-    }
-
-    // Start syncing the new scene (if any)
-    if (newSelection.IsValid()) {
-      outSyncRequests.emplace_back(MakeSyncRequest(state));
-    }
-  }
 
   // Debug draw follows the selection: stop the previous scene and apply the client's complete
   // state to the new one, including an all-disabled state.
-  if (prevSceneIndex >= 0) {
+  if (prevSceneExists) {
     protocol::DebugDrawRequest req;
     req.scene = prevSelection;
     req.featureEnable.resize(state.debugDraw.features.size(), false);
-    outDebugDrawRequests.emplace_back(std::move(req));
+    Send(req);
   }
   if (newSelection.IsValid()) {
-    outDebugDrawRequests.emplace_back(MakeDebugDrawRequest(state));
+    Send(MakeDebugDrawRequest(state));
   }
 
   // Scene settings follow the selection too: release the previous scene's overrides and apply the
   // client's settings to the new one.
-  if (prevSceneIndex >= 0) {
-    outSettingsRequests.emplace_back(MakeSceneSettingsRequest(prevSelection, SceneSettings{}));
+  if (prevSceneExists) {
+    Send(MakeSceneSettingsRequest(prevSelection, SceneSettings{}));
   }
   if (newSelection.IsValid()) {
-    outSettingsRequests.emplace_back(MakeSceneSettingsRequest(newSelection, state.settings.scene));
+    Send(MakeSceneSettingsRequest(newSelection, state.settings.scene));
+  }
+
+  if (state.settings.sync.enabled) {
+    // Stop syncing the previous scene (if any)
+    if (prevSceneExists) {
+      protocol::SceneSyncRequest req;
+      req.scene = prevSelection;
+      req.enableAutoSync = false;
+      Send(req);
+    }
+
+    // Start syncing the new scene (if any)
+    if (newSelection.IsValid()) {
+      Send(MakeSyncRequest(state));
+    }
   }
 
   state.meshCache.clear();
@@ -925,7 +829,7 @@ void DebugClient::SetSelectedScene(
   if (newSelection.IsValid()) {
     protocol::SleepParamsRequest req;
     req.scene = newSelection;
-    outSleepRequests.emplace_back(std::move(req));
+    Send(req);
   }
 }
 
@@ -935,26 +839,19 @@ void DebugClient::GetSceneSyncData(std::function<void(SceneSyncData const& data)
 }
 
 void DebugClient::SetSceneStepMode(StepMode mode) {
-  DynamicArray<protocol::SceneStepRequest> stepRequestsToSend;
-  _state.Mutate([&](auto& state) {
-    if (state.stepMode == mode) {
-      return; // No change
-    }
+  _state.Mutate([&](auto& state) { SetSceneStepMode(state, mode); });
+}
 
-    // Store new step mode
-    state.stepMode = mode;
-
-    // Queue messages
-    stepRequestsToSend.reserve(state.scenes.size());
-    for (auto const& scene : state.scenes) {
-      protocol::SceneStepRequest req;
-      req.scene = scene.handle;
-      req.mode = state.stepMode;
-      stepRequestsToSend.push_back(req);
-    }
-  });
-  for (auto const& msg : stepRequestsToSend) {
-    Send(msg);
+void DebugClient::SetSceneStepMode(State& state, StepMode mode) {
+  if (state.stepMode == mode) {
+    return; // No change
+  }
+  state.stepMode = mode;
+  for (auto const& scene : state.scenes) {
+    protocol::SceneStepRequest req;
+    req.scene = scene.handle;
+    req.mode = mode;
+    Send(req);
   }
 }
 
@@ -963,37 +860,29 @@ StepMode DebugClient::GetSceneStepMode() const {
 }
 
 void DebugClient::StepScene() {
-  // Pause first
-  SetSceneStepMode(StepMode::Pause);
-
-  // Then send a message to the selected scene (only)
-  std::optional<protocol::SceneStepRequest> msg;
   _state.Mutate([&](auto& state) {
-    int const index = FindSceneIndex(state.scenes, state.selectedScene);
-    if (index >= 0) {
-      msg.emplace();
-      msg->scene = state.selectedScene;
-      msg->stepForward = true;
+    // Pause first
+    SetSceneStepMode(state, StepMode::Pause);
+
+    // Then send a message to the selected scene (only)
+    if (FindSceneIndex(state.scenes, state.selectedScene) >= 0) {
+      protocol::SceneStepRequest req;
+      req.scene = state.selectedScene;
+      req.stepForward = true;
+      Send(req);
     }
   });
-  if (msg) {
-    Send(*msg);
-  }
 }
 
 void DebugClient::RestoreSceneState() {
-  std::optional<protocol::SceneStepRequest> msg;
   _state.Read([&](auto const& state) {
-    int const index = FindSceneIndex(state.scenes, state.selectedScene);
-    if (index >= 0) {
-      msg.emplace();
-      msg->scene = state.selectedScene;
-      msg->restoreInitialState = true;
+    if (FindSceneIndex(state.scenes, state.selectedScene) >= 0) {
+      protocol::SceneStepRequest req;
+      req.scene = state.selectedScene;
+      req.restoreInitialState = true;
+      Send(req);
     }
   });
-  if (msg) {
-    Send(*msg);
-  }
 }
 
 DynamicArray<protocol::DbgDrawFeature> DebugClient::GetDebugDrawFeatures() const {
@@ -1032,25 +921,18 @@ void DebugClient::OnSceneSettingsReply(protocol::SceneSettingsReply&& reply) {
 }
 
 void DebugClient::EnableDebugDraw(bool enable) {
-  std::optional<protocol::DebugDrawRequest> toSend;
   _state.Mutate([&](auto& state) {
     if (state.debugDraw.masterEnabled == enable) {
       return; // No change
     }
     state.debugDraw.masterEnabled = enable;
     if (state.selectedScene.IsValid()) {
-      toSend = MakeDebugDrawRequest(state);
+      Send(MakeDebugDrawRequest(state));
     }
   });
-
-  // Send after releasing the _state lock
-  if (toSend) {
-    Send(*toSend);
-  }
 }
 
 void DebugClient::EnableDebugDrawFeature(std::string_view featureName, bool enable) {
-  std::optional<protocol::DebugDrawRequest> toSend;
   _state.Mutate([&](auto& state) {
     for (auto& feature : state.debugDraw.features) {
       if (feature.name == featureName) {
@@ -1063,17 +945,12 @@ void DebugClient::EnableDebugDrawFeature(std::string_view featureName, bool enab
           state.debugDraw.masterEnabled = true;
         }
         if (state.selectedScene.IsValid()) {
-          toSend = MakeDebugDrawRequest(state);
+          Send(MakeDebugDrawRequest(state));
         }
-        break;
+        return;
       }
     }
   });
-
-  // Send after releasing the _state lock
-  if (toSend) {
-    Send(*toSend);
-  }
 }
 
 void DebugClient::OnDebugDrawReply(protocol::DebugDrawReply&& reply) {
@@ -1087,7 +964,6 @@ std::optional<SleepParams> DebugClient::GetSleepParams() const {
 }
 
 void DebugClient::SetSleepParams(SleepParams const& params) {
-  std::optional<protocol::SleepParamsRequest> toSend;
   _state.Mutate([&](auto& state) {
     if (!state.sleepParams) {
       return; // Not received from the server yet
@@ -1096,15 +972,11 @@ void DebugClient::SetSleepParams(SleepParams const& params) {
       return; // No change
     }
     state.sleepParams = params;
-    toSend.emplace();
-    toSend->scene = state.selectedScene;
-    toSend->params = params;
+    protocol::SleepParamsRequest req;
+    req.scene = state.selectedScene;
+    req.params = params;
+    Send(req);
   });
-
-  // Send after releasing the _state lock
-  if (toSend) {
-    Send(*toSend);
-  }
 }
 
 void DebugClient::OnSleepParamsReply(protocol::SleepParamsReply&& reply) {

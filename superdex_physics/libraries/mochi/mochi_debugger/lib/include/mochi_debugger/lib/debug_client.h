@@ -295,8 +295,7 @@ class DebugClient {
    * @tparam MessageT the message class to register
    * @param fn The callback function.
    *
-   * @note Called on a network thread, or for an in-process connection on the sending thread,
-   * possibly inside @ref Send. Keep callback captures alive until @ref ShutDown returns.
+   * @note Called on a network thread. Keep callback captures alive until @ref ShutDown returns.
    * @note Illegal to register messages after the first dispatch.
    */
   template <class MessageT, class Fn>
@@ -361,6 +360,10 @@ class DebugClient {
    *
    * @details When polling for changes, the caller may wish to copy the data only when the
    * sync counter has changed. This can be done within the callback.
+   *
+   * @warning The callback runs while the client's state is locked. It must not call methods that
+   * wait for another thread, such as @ref Disconnect or @ref WaitForQueuedCommands, because that
+   * thread may be waiting for the lock.
    */
   void GetSceneSyncData(std::function<void(SceneSyncData const& data)> const& fn) const;
 
@@ -562,7 +565,11 @@ class DebugClient {
   bool IsConnected() const;
   void DisconnectLocked(); // Requires _connectionMutex
   void OnStatusChange(net::SocketStatus status);
-  void SetSceneSyncParams(SceneSyncParams const& params);
+  // These require _state to be locked. They send the messages for a change while it is locked, so
+  // the server receives messages in the same order as the changes.
+  void SetSceneSyncParams(State& state, SceneSyncParams const& params);
+  void SetSceneStepMode(State& state, StepMode mode);
+  void SetSelectedScene(State& state, SceneHandle handle);
   void ResetConnectionState(); // Clear per-connection client state (e.g. cached scene list)
   void ProcessQueuedCommands();
   void ExecuteCommand(std::string_view str);
@@ -574,13 +581,6 @@ class DebugClient {
       SceneSettings const& settings);
   static bool IsAutoSelectableScene(SceneInfo const& scene);
   static SceneHandle FindAutoSelectableScene(Span<SceneInfo const> scenes);
-  static void SetSelectedScene(
-      State& state,
-      SceneHandle handle,
-      DynamicArray<protocol::SceneSyncRequest>& outSyncRequests,
-      DynamicArray<protocol::DebugDrawRequest>& outDebugDrawRequests,
-      DynamicArray<protocol::SleepParamsRequest>& outSleepRequests,
-      DynamicArray<protocol::SceneSettingsRequest>& outSettingsRequests);
   static void UpdateActorMeshes(
       protocol::SceneSyncReply const& reply,
       std::unordered_map<ActorHandle, MeshInfo>& meshCache,

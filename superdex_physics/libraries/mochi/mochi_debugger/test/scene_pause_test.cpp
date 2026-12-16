@@ -634,3 +634,36 @@ TEST_F(ScenePauseTest, FastForwardDoesNotWaitForRealTimeClock) {
   ASSERT_TRUE(stepsFinished.load());
   thread.join();
 }
+
+// Step mode changes from several threads reach the server in the order that the client applies
+// them, so the server ends in the client's mode.
+TEST_F(ScenePauseTest, ConcurrentModeChangesLeaveServerInClientMode) {
+  Scene* scene = _context->CreateScene("ScenePauseTest");
+  StartServer();
+  ConnectClient();
+  auto sceneDebugger = GetDebugger(scene);
+  ASSERT_NE(nullptr, sceneDebugger);
+
+  constexpr int kNumTrials = 200;
+  for (int trial = 0; trial < kNumTrials; ++trial) {
+    std::atomic<int> numReady = 0;
+    auto const setMode = [&](StepMode mode) {
+      ++numReady;
+      while (numReady.load() < 2) {
+        std::this_thread::yield();
+      }
+      _client->SetSceneStepMode(mode);
+    };
+    std::thread threadA(setMode, StepMode::Play);
+    std::thread threadB(setMode, StepMode::Pause);
+    threadA.join();
+    threadB.join();
+
+    // The server handles messages in order, so once it has replied to a command, it has forwarded
+    // every step request to the scene.
+    _client->SendAndAwaitReply(
+        protocol::CommandRequest{}, /*timeoutSeconds*/ 60.0, test::ExpectOK{});
+    scene->UpdateDebugger();
+    ASSERT_EQ(_client->GetSceneStepMode(), sceneDebugger->GetStepMode()) << "trial " << trial;
+  }
+}
