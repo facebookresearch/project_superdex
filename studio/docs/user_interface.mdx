@@ -246,7 +246,7 @@ The transform gizmo toolbar and its `W` / `E` / `R` shortcuts are specific to
 the Prefab Editor. The IK Editor and the [Asset Tuner](./asset_tuner.mdx) show
 a gizmo only on what you select there, such as a goal target, a load, a
 waypoint, or a stop-condition box. In the Bot Editor, link and joint transforms are edited numerically in
-[Bot Link Details](./bot_editor/editing.mdx).
+[Details](./bot_editor/editing.mdx).
 :::
 
 ### Simulating Physics
@@ -442,7 +442,7 @@ viewport in both directions.
 
 The Bot Hierarchy flags validation problems with a warning badge on the offending
 bot, link, or joint. Hover it for the reason. Reparenting is done through the
-**Parent** dropdown in Bot Link Details, not by dragging rows.
+**Parent** dropdown in Details, not by dragging rows.
 
 ## Details
 
@@ -459,17 +459,17 @@ fight for the same space.
   />
   <Figure
     src="../../img/user_interface/bot_link_details.webp"
-    alt="The Bot Link Details panel for fr3_link7, scrolling from the Parent dropdown through the Joint section with its info, local transform, axis limits and dynamics, then the Link section with inertial properties, the collision and render model slots, and the collision and contact parameters."
+    alt="The Details panel for fr3_link7, scrolling from the Parent dropdown through the Joint section with its info, local transform, axis limits and dynamics, then the Link section with inertial properties, the collision and render model slots, and the collision and contact parameters."
     maxWidth={434}
     maxHeight={644}
-    caption={<><FigureLabel>Bot Link Details</FigureLabel>One long panel. Scroll inside the frame to run through it.</>}
+    caption={<><FigureLabel>Details</FigureLabel>One long panel. Scroll inside the frame to run through it.</>}
   />
 </FigureRow>
 
 | Panel | Scope | Holds |
 |-------|-------|-------|
 | **Bot Details** | The whole bot | Name, world transform, cycle joints, default pose. For a Mod Bot, the base bot and its modification list instead. |
-| **Bot Link Details** | The selected link | Its parent, its inbound joint, and the link's own mass, inertia, and model slots. |
+| **Details** | The selected link | Its parent, its inbound joint, and the link's own mass, inertia, and model slots. |
 | **Prefab Details** | The whole prefab | Scene settings: gravity, solver, and friends. |
 | **Details** | The selected actor or constraint | Sections that change with what is selected: a rigid, deformable, articulated, or nested prefab actor, or a constraint. |
 
