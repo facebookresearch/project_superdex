@@ -1,0 +1,34 @@
+{
+  "controllers": [
+    {
+      "articulatedActor": "ArticulatedActor/ArticulatedActor",
+      "jointTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ],
+      "linkPosTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ],
+      "linkRotTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ]
+    }
+  ],
+  "prefabs": [
+    {
+      "name": "ArticulatedActor",
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab"
+    }
+  ],
+  "scene": {
+    "description": "Single articulated actor with revolute root and pose controller for differentiability testing."
+  }
+}

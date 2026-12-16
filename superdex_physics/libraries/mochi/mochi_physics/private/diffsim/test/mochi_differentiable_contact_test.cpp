@@ -25,13 +25,6 @@ using namespace mochi;
 using namespace mochi::diffsim;
 using namespace mochi::test;
 
-// The scene assets used by these tests are not shipped externally.
-#if MOCHI_USE_DOUBLE_PRECISION && MOCHI_INTERNAL
-#define MOCHI_USE_DOUBLE_AND_INTERNAL 1
-#else
-#define MOCHI_USE_DOUBLE_AND_INTERNAL 0
-#endif
-
 namespace {
 real constexpr kDt = 0.01_r;
 } // namespace
@@ -52,8 +45,7 @@ class MochiDifferentiableContactPrepare : public MochiSceneTestBase {
 } // namespace
 
 // Validate that PrepareBackPropagate zero-initializes `forcePerUnitArea`
-// The scene asset used by this test is not shipped externally.
-TEST_IF_F(MOCHI_INTERNAL, MochiDifferentiableContactPrepare, InitializesContactForceAdjoints) {
+TEST_F(MochiDifferentiableContactPrepare, InitializesContactForceAdjoints) {
   LoadScenePrefab(
       _scene,
       "mixed_rigid_and_articulated_contact_high_damping_control.mochi_scene",
@@ -259,12 +251,12 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
 };
 } // namespace
 
-TEST_IF_F(MOCHI_USE_DOUBLE_AND_INTERNAL, MochiDifferentiableContact, ConsistencyTestRigidAsync) {
+TEST_IF_F(MOCHI_USE_DOUBLE_PRECISION, MochiDifferentiableContact, ConsistencyTestRigidAsync) {
   RunTest</*kIsSync*/ false>(
       "rigid_cube_on_plane_frictionless.mochi_scene", "Cube", "Cube", /*tolerance*/ 1e-2_r);
 }
 
-TEST_IF_F(MOCHI_USE_DOUBLE_AND_INTERNAL, MochiDifferentiableContact, ConsistencyTestRigidSync) {
+TEST_IF_F(MOCHI_USE_DOUBLE_PRECISION, MochiDifferentiableContact, ConsistencyTestRigidSync) {
   RunTest</*kIsSync*/ true>(
       "two_rigid_cubes_on_plane_frictionless.mochi_scene",
       "TopCube",
@@ -272,10 +264,7 @@ TEST_IF_F(MOCHI_USE_DOUBLE_AND_INTERNAL, MochiDifferentiableContact, Consistency
       /*tolerance*/ 1e-2_r);
 }
 
-TEST_IF_F(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
-    MochiDifferentiableContact,
-    ConsistencyTestArticulatedAsync) {
+TEST_IF_F(MOCHI_USE_DOUBLE_PRECISION, MochiDifferentiableContact, ConsistencyTestArticulatedAsync) {
   RunTest</*kIsSync*/ false>(
       "articulated_actor_on_plane.mochi_scene",
       "ArticulatedActor/Link0_Root",
@@ -284,7 +273,7 @@ TEST_IF_F(
 }
 
 TEST_IF_F(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiableContact,
     ConsistencyTestArticulatedAsyncVelocityRegularizedFriction) {
   RunTest</*kIsSync*/ false>(
@@ -295,10 +284,7 @@ TEST_IF_F(
       /*elastoPlasticFriction*/ false);
 }
 
-TEST_IF_F(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
-    MochiDifferentiableContact,
-    ConsistencyTestArticulatedSync) {
+TEST_IF_F(MOCHI_USE_DOUBLE_PRECISION, MochiDifferentiableContact, ConsistencyTestArticulatedSync) {
   RunTest</*kIsSync*/ true>(
       "articulated_and_rigid_actor_contact.mochi_scene",
       "ArticulatedActor/Link2_Horizontal",
@@ -309,8 +295,7 @@ TEST_IF_F(
 // The contact-force backward pass must not crash when an active collision has zero contacts.
 // Broad-phase pairs are retained (e.g. for warm-starting) even when narrow-phase finds no contacts,
 // leaving `jacColliderFromWorld` empty.
-// The scene asset used by this test is not shipped externally.
-TEST_IF_F(MOCHI_INTERNAL, MochiDifferentiableContact, ContactForceBackwardNoContacts) {
+TEST_F(MochiDifferentiableContact, ContactForceBackwardNoContacts) {
   MOCHI_DEFER({ _scene->ReleaseAllStates(); });
 
   LoadScenePrefab(_scene, "rigid_cube_on_plane_frictionless.mochi_scene");

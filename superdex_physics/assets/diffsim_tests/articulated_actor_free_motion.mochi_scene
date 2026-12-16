@@ -1,0 +1,11 @@
+{
+  "prefabs": [
+    {
+      "name": "ArticulatedActor",
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab"
+    }
+  ],
+  "scene": {
+    "description": "Single articulated actor with revolute root in free motion for differentiability testing."
+  }
+}

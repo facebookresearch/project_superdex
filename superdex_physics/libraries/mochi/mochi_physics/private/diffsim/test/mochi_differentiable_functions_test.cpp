@@ -40,8 +40,7 @@ int constexpr kSolverMaxIter = 25;
 
 // These tests are too slow for CI in non-optimized builds.
 // Modify the following line if you ever need to debug them locally.
-// The model assets used by these tests are not shipped externally.
-#if MOCHI_USE_DOUBLE_PRECISION && MOCHI_USE_HDF5 && MOCHI_OPTIMIZED && MOCHI_INTERNAL
+#if MOCHI_USE_DOUBLE_PRECISION && MOCHI_USE_HDF5 && MOCHI_OPTIMIZED
 #define MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS 1
 #else
 #define MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS 0
@@ -78,7 +77,7 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
 
     // Load test scene and make it differentiable
     auto const* const kAssetPath =
-        "differentiability_test/mixed_rigid_and_articulated_contact_high_damping_control.mochi_scene";
+        "diffsim_tests/mixed_rigid_and_articulated_contact_high_damping_control.mochi_scene";
     prefab::PrefabParams params{.applySceneSettings = false};
     prefab::AddToScene(GetAssetPath(kAssetPath), GetAssetPath(""), _scene, params, ExpectOK{});
     MakeSceneDifferentiable(_scene, ExpectOK{});

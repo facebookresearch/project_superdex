@@ -35,13 +35,6 @@ using namespace mochi;
 using namespace mochi::diffsim;
 using namespace mochi::test;
 
-// The scene assets used by these tests are not shipped externally.
-#if MOCHI_USE_DOUBLE_PRECISION && MOCHI_INTERNAL
-#define MOCHI_USE_DOUBLE_AND_INTERNAL 1
-#else
-#define MOCHI_USE_DOUBLE_AND_INTERNAL 0
-#endif
-
 namespace {
 struct ActorData {
   Actor* ptr{};
@@ -600,13 +593,12 @@ class MochiDifferentiable : public MochiSceneTestBase,
 };
 } // namespace
 
-// The scene assets used by the tests below are not shipped externally.
-TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, SingleRigidActor_LastStepTranslationError) {
+TEST_P(MochiDifferentiable, SingleRigidActor_LastStepTranslationError) {
   auto* target = LoadScenePrefab(_scene, "rigid_cube_free.mochi_scene", "Cube");
   RunGradientConsistencyTest(MakeSingletonConstSpan(lastStepTranslationError), target, 10);
 }
 
-TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, SingleRigidActor_LastStepRotationError) {
+TEST_P(MochiDifferentiable, SingleRigidActor_LastStepRotationError) {
   auto* target = LoadScenePrefab(_scene, "rigid_cube_free.mochi_scene", "Cube");
   target->SetVelocity(
       target->GetLinearVelocity(test::ExpectOK{}),
@@ -621,7 +613,7 @@ TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, SingleRigidActor_LastStepRotation
 
 // The cube is penetrating the incline at initialization, with no friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     SingleRigidActorContactFrictionless_LastStepError) {
   auto* target = LoadScenePrefab(_scene, "rigid_cube_on_plane_frictionless.mochi_scene", "Cube");
@@ -632,7 +624,7 @@ TEST_IF_P(
 
 // The cube is penetrating the incline at initialization, with viscous friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     SingleRigidActorContactViscousFriction_LastStepError) {
   auto* target =
@@ -645,7 +637,7 @@ TEST_IF_P(
 
 // The cube is penetrating the incline at initialization, with Coulomb friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     SingleRigidActorContactCoulombFriction_LastStepError) {
   auto* target =
@@ -658,7 +650,7 @@ TEST_IF_P(
 
 // Same, with velocity-regularized friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     SingleRigidActorContactCoulombVelocityRegularizedFriction_LastStepError) {
   auto* target =
@@ -672,7 +664,7 @@ TEST_IF_P(
 
 // The cube falls on the incline on step 10, then it slides for 10 more steps.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     SingleRigidActorContactAfterNSteps_LastStepError) {
   auto* target = LoadScenePrefab(_scene, "rigid_cube_falling_on_plane.mochi_scene", "Cube");
@@ -689,7 +681,7 @@ TEST_IF_P(
 // One cube is penetrating the incline at initialization, the other one is on top. There is no
 // friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     TwoRigidActorsContactFrictionless_LastStepError) {
   auto* target =
@@ -701,7 +693,7 @@ TEST_IF_P(
 
 // One cube is penetrating the incline at initialization, the other one is on top. Coulomb friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     TwoRigidActorsContactCoulombFriction_LastStepError) {
   auto* target = LoadScenePrefab(
@@ -713,7 +705,7 @@ TEST_IF_P(
 
 // Same, with velocity-regularized friction.
 TEST_IF_P(
-    MOCHI_USE_DOUBLE_AND_INTERNAL,
+    MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
     TwoRigidActorsContactCoulombVelocityRegularizedFriction_LastStepError) {
   auto* target = LoadScenePrefab(
@@ -728,8 +720,7 @@ TEST_IF_P(
 
 // These tests are too slow for CI in non-optimized builds.
 // Modify the following line if you ever need to debug them locally.
-// The articulated scene assets used below are not shipped externally.
-#if MOCHI_USE_DOUBLE_PRECISION && MOCHI_USE_HDF5 && MOCHI_OPTIMIZED && MOCHI_INTERNAL
+#if MOCHI_USE_DOUBLE_PRECISION && MOCHI_USE_HDF5 && MOCHI_OPTIMIZED
 #define MOCHI_TEST_ARTICULATED_DOUBLE 1
 #else
 #define MOCHI_TEST_ARTICULATED_DOUBLE 0
@@ -1260,8 +1251,8 @@ TEST_F(MochiDifferentiableSettings, CompoundActorsFollowDiffInputOffset) {
 }
 
 // Turning differentiability off keeps the forward steps and rejects back-propagation. Turning it
-// back on back-propagates again. The articulated prefab is not shipped externally.
-TEST_IF_F(MOCHI_INTERNAL, MochiDifferentiableSettings, MakeSceneNotDifferentiable) {
+// back on back-propagates again.
+TEST_F(MochiDifferentiableSettings, MakeSceneNotDifferentiable) {
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
   Actor* link = LoadScenePrefab(
       _scene,
@@ -1328,8 +1319,7 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_InitialStatsAreZero) {
 }
 
 // Test that GetBackPropagationSceneStats returns correct values after back-propagation
-// The scene asset used by this test is not shipped externally.
-TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
+TEST_P(MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
   // Load a simple rigid actor scene
   auto* target = LoadScenePrefab(_scene, "rigid_cube_free.mochi_scene", "Cube");
   ASSERT_NE(target, nullptr);
@@ -1571,13 +1561,13 @@ static void ExpectSolveLeavesStateUnchanged(Scene* scene) {
   EXPECT_TRUE(scene->IsEqualState(stateBefore, stateAfter));
 }
 
-TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, RigidSolveLeavesStateUnchanged) {
+TEST_P(MochiDifferentiable, RigidSolveLeavesStateUnchanged) {
   LoadScenePrefab(_scene, "rigid_cube_free.mochi_scene");
   ExpectSolveLeavesStateUnchanged(_scene);
 }
 
 #if MOCHI_USE_HDF5
-TEST_IF_P(MOCHI_INTERNAL, MochiDifferentiable, ArticulatedSolveLeavesStateUnchanged) {
+TEST_P(MochiDifferentiable, ArticulatedSolveLeavesStateUnchanged) {
   LoadScenePrefab(_scene, "articulated_actor_free_motion.mochi_scene");
   ExpectSolveLeavesStateUnchanged(_scene);
 }

@@ -40,7 +40,7 @@ void LoadScenePrefab(Scene* scene, std::string_view prefabName) {
   // Do not apply scene settings; differentiability tests configure solver settings explicitly.
   prefab::PrefabParams params{.applySceneSettings = false};
   prefab::AddToScene(
-      GetAssetPath(std::string("differentiability_test/") + std::string(prefabName)),
+      GetAssetPath(std::string("diffsim_tests/") + std::string(prefabName)),
       GetAssetPath(""),
       scene,
       params,

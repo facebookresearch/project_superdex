@@ -1,0 +1,194 @@
+{
+  "actors": {
+    "articulated": [
+      {
+        "jointVelocities": [
+          0.5,
+          -1.2,
+          0.90000000000000002,
+          0.29999999999999999,
+          -0.59999999999999998
+        ],
+        "joints": [
+          {
+            "axis": [
+              0,
+              1,
+              0
+            ],
+            "friction": {
+              "viscous": 1
+            },
+            "inertia": 1,
+            "limitDamping": 10,
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0,
+              0.02,
+              0
+            ],
+            "minLimit": [
+              0,
+              -0.02,
+              0
+            ],
+            "name": "Root_revolute",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.10000000149011612,
+                0,
+                0.10000000149011612
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "friction": {
+              "viscous": 1
+            },
+            "inertia": 1,
+            "limitDamping": 10,
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0,
+              0,
+              0.02
+            ],
+            "minLimit": [
+              0,
+              0,
+              -0.02
+            ],
+            "name": "Revolute_Z",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0,
+                0,
+                -0.70710678118654757,
+                0.70710678118654757
+              ],
+              "translation": [
+                0.10000000149011616,
+                0.5000000223517418,
+                0.10000000149011615
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "friction": {
+              "viscous": 1
+            },
+            "inertia": 1,
+            "limitDamping": 10,
+            "limitStiffness": 1000,
+            "maxLimit": [
+              1000,
+              1000,
+              1000
+            ],
+            "minLimit": [
+              -1000,
+              -1000,
+              -1000
+            ],
+            "name": "Spherical",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0,
+                0,
+                0.70710678118654757,
+                0.70710678118654757
+              ],
+              "translation": [
+                0.10000002323698519,
+                0.4999999869134547,
+                0.10000000149011615
+              ]
+            },
+            "type": "Spherical"
+          }
+        ],
+        "links": [
+          {
+            "colliderType": "Box",
+            "contact": {
+              "coulombFrictionCoefficient": 0
+            },
+            "density": 1000,
+            "layer": "Object",
+            "name": "Link0_Root",
+            "parentJointFromLink": {
+              "translation": [
+                -0.10000000149011612,
+                0,
+                -0.10000000149011612
+              ]
+            },
+            "shape": "cube/cube_fine_mesh.mochi.json",
+            "shapeScale": [
+              0.20000000000000001,
+              0.59999999999999998,
+              0.20000000000000001
+            ]
+          },
+          {
+            "colliderType": "Box",
+            "contact": {
+              "coulombFrictionCoefficient": 0
+            },
+            "density": 1000,
+            "layer": "Object",
+            "name": "Link1_Vertical",
+            "parentJointFromLink": {
+              "translation": [
+                -0.10000000149011612,
+                -0.10000000149011612,
+                -0.10000000149011612
+              ]
+            },
+            "parentLink": 0,
+            "shape": "cube/cube_fine_mesh.mochi.json",
+            "shapeScale": [
+              0.20000000000000001,
+              0.59999999999999998,
+              0.20000000000000001
+            ]
+          },
+          {
+            "colliderType": "Box",
+            "contact": {
+              "coulombFrictionCoefficient": 0
+            },
+            "density": 1000,
+            "layer": "Object",
+            "name": "Link2_Horizontal",
+            "parentJointFromLink": {
+              "translation": [
+                -0.10000000149011612,
+                -0.10000000149011612,
+                -0.10000000149011612
+              ]
+            },
+            "parentLink": 1,
+            "shape": "cube/cube_fine_mesh.mochi.json",
+            "shapeScale": [
+              0.20000000000000001,
+              0.59999999999999998,
+              0.20000000000000001
+            ]
+          }
+        ],
+        "name": "ArticulatedActor"
+      }
+    ]
+  },
+  "scene": {
+    "description": "Single articulated actor with revolute root in free motion for differentiability testing."
+  }
+}

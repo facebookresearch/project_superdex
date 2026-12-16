@@ -1,0 +1,144 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "angularVelocity": [
+          0.20000000000000001,
+          0.10000000000000001,
+          0.20000000000000001
+        ],
+        "colliderType": "Box",
+        "contact": {
+          "coulombFrictionCoefficient": 1,
+          "normalViscousDampingCoefficient": 0
+        },
+        "density": 1000,
+        "layer": "Object",
+        "linearVelocity": [
+          0.29999999999999999,
+          -0.20000000000000001,
+          0.40000000000000002
+        ],
+        "name": "RigidCube1",
+        "scale": [
+          0.20000000000000001,
+          0.20000000000000001,
+          0.20000000000000001
+        ],
+        "shape": "cube/cube_fine_mesh.mochi.json",
+        "translation": [
+          -0.31,
+          0.90500000000000003,
+          0
+        ]
+      },
+      {
+        "angularVelocity": [
+          -0.10000000000000001,
+          0.20000000000000001,
+          -0.20000000000000001
+        ],
+        "colliderType": "Box",
+        "contact": {
+          "coulombFrictionCoefficient": 1,
+          "normalViscousDampingCoefficient": 0
+        },
+        "density": 1000,
+        "layer": "Object",
+        "linearVelocity": [
+          -0.29999999999999999,
+          -0.20000000000000001,
+          0.29999999999999999
+        ],
+        "name": "RigidCube2",
+        "scale": [
+          0.20000000000000001,
+          0.20000000000000001,
+          0.20000000000000001
+        ],
+        "shape": "cube/cube_fine_mesh.mochi.json",
+        "translation": [
+          0.5,
+          0.90500000000000003,
+          0
+        ]
+      }
+    ]
+  },
+  "controllers": [
+    {
+      "articulatedActor": "ArticulatedActor1/ArticulatedActor",
+      "jointTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ],
+      "linkPosTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ],
+      "linkRotTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ]
+    },
+    {
+      "articulatedActor": "ArticulatedActor2/ArticulatedActor",
+      "jointTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ],
+      "linkPosTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ],
+      "linkRotTracking": [
+        {
+          "damping": 1,
+          "stiffness": 10000
+        }
+      ]
+    }
+  ],
+  "prefabs": [
+    {
+      "name": "ArticulatedActor1",
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab",
+      "translation": [
+        -0.505,
+        0.29999999999999999,
+        0
+      ]
+    },
+    {
+      "name": "ArticulatedActor2",
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab",
+      "translation": [
+        0.5,
+        0.29999999999999999,
+        0
+      ]
+    },
+    {
+      "name": "ArticulatedActor3",
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab",
+      "translation": [
+        0.10000000000000001,
+        0.70999999999999996,
+        0
+      ]
+    }
+  ],
+  "scene": {
+    "description": "Mixed scene with 2 rigid actors, 3 articulated actors (2 with pose controllers), all in contact for differentiability testing."
+  }
+}

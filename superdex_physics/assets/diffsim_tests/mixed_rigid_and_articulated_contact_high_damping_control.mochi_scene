@@ -1,0 +1,64 @@
+{
+  "prefabs": [
+    {
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab",
+      "name": "ArticulatedActor1",
+      "translation": [-0.505, 0.3, 0.0]
+    },
+    {
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab",
+      "name": "ArticulatedActor2",
+      "translation": [0.5, 0.3, 0.0]
+    },
+    {
+      "path": "diffsim_tests/articulated_revolute_root.mochi_prefab",
+      "name": "ArticulatedActor3",
+      "translation": [0.1, 0.71, 0.0]
+    }
+  ],
+  "controllers": [
+    {
+      "articulatedActor": "ArticulatedActor1/ArticulatedActor",
+      "jointTracking": [{ "stiffness": 1e4, "damping": 10 }],
+      "linkPosTracking": [{ "stiffness": 1e4, "damping": 10 }],
+      "linkRotTracking": [{ "stiffness": 1e4, "damping": 10 }]
+    },
+    {
+      "articulatedActor": "ArticulatedActor2/ArticulatedActor",
+      "jointTracking": [{ "stiffness": 1e4, "damping": 10 }],
+      "linkPosTracking": [{ "stiffness": 1e4, "damping": 10 }],
+      "linkRotTracking": [{ "stiffness": 1e4, "damping": 10 }]
+    }
+  ],
+  "actors": {
+    "rigid": [
+      {
+        "name": "RigidCube1",
+        "layer": "Object",
+        "colliderType": "Box",
+        "scale": [0.2, 0.2, 0.2],
+        "shape": "cube/cube_fine_mesh.mochi.json",
+        "translation": [-0.31, 0.905, 0.0],
+        "density": 1000.0,
+        "linearVelocity": [0.3, -0.2, 0.4],
+        "angularVelocity": [0.2, 0.1, 0.2],
+        "contact": { "coulombFrictionCoefficient": 1.0, "normalViscousDampingCoefficient": 0 }
+      },
+      {
+        "name": "RigidCube2",
+        "layer": "Object",
+        "colliderType": "Box",
+        "scale": [0.2, 0.2, 0.2],
+        "shape": "cube/cube_fine_mesh.mochi.json",
+        "translation": [0.5, 0.905, 0.0],
+        "density": 1000.0,
+        "linearVelocity": [-0.3, -0.2, 0.3],
+        "angularVelocity": [-0.1, 0.2, -0.2],
+        "contact": { "coulombFrictionCoefficient": 1.0, "normalViscousDampingCoefficient": 0 }
+      }
+    ]
+  },
+  "scene": {
+    "description": "Mixed scene with 2 rigid actors, 3 articulated actors (2 with pose controllers), all in contact for differentiability testing."
+  }
+}
