@@ -114,6 +114,10 @@ DynamicString prefab::GetPrefabFullPath(
   if (!inputPath.empty() && inputPath.starts_with("./") && !prefabFilePath.empty()) {
     auto prefabDir = std::filesystem::path(prefabFilePath).parent_path();
     std::string_view relativePart = inputPath.substr(2); // Skip "./"
+    constexpr char kSeparator = std::filesystem::path::preferred_separator;
+    while (relativePart.starts_with('/') || relativePart.starts_with(kSeparator)) {
+      relativePart.remove_prefix(1);
+    }
     auto resolvedPathObj = prefabDir / std::filesystem::path(relativePart);
     return RemapPath(resolvedPathObj.string());
   }

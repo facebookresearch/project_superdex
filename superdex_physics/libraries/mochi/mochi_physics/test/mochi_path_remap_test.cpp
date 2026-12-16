@@ -105,9 +105,14 @@ TEST_F(PathRemapTest, LookupThroughSymlinkMatchesKey) {
 
 TEST_F(PathRemapTest, PrefabReferencesAreRemapped) {
   SetPathRemap(kEntries);
-  EXPECT_EQ(
-      std::string(prefab::GetPrefabFullPath("./wrench.glb", "", "/assets/tools/kit.mochi_prefab")),
-      "/assets/tools/wrench-5.glb");
+  std::string const native =
+      std::string("./") + char(std::filesystem::path::preferred_separator) + "wrench.glb";
+  for (std::string_view const path :
+       {"./wrench.glb", ".//wrench.glb", ".///wrench.glb", native.c_str()}) {
+    EXPECT_EQ(
+        std::string(prefab::GetPrefabFullPath(path, "", "/assets/tools/kit.mochi_prefab")),
+        "/assets/tools/wrench-5.glb");
+  }
 }
 
 class StrictPathRemapTest : public PathRemapTest {
