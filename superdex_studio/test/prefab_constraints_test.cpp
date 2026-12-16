@@ -350,6 +350,18 @@ TEST(PrefabConstraintsTest, RodsAndShellsAreDeformableConstraintActors) {
   EXPECT_TRUE(ValidateConstraint(prefab, actors, sheetPin).empty());
 }
 
+TEST(PrefabConstraintsTest, NamedNestedSoftActorsTakeNodePositionConstraints) {
+  ScenePrefab prefab = MakePrefab();
+  prefab.actors.softSkinned.emplace_back();
+  auto& skinned = prefab.actors.softSkinned.back();
+  skinned.skeletonParams.name = DynamicString{"hand"};
+  skinned.softParams.resize(2);
+  skinned.softParams[0].name = DynamicString{"pad"};
+
+  EXPECT_EQ(
+      BuildConstraintActorIndex(prefab, {}).nodePosition, (std::vector<std::string>{"hand/pad"}));
+}
+
 TEST(PrefabConstraintsTest, MetricScaleComposesNestedAndArticulatedScales) {
   auto inner = std::make_shared<ScenePrefab>(MakePrefab());
   inner->actors.articulated[0].scale = 2.0f;

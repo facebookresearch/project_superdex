@@ -1440,6 +1440,15 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene, mochi::Error& e) {
     }
     if (actor->GetType() == mochi::ActorType::Articulated) {
       row += mochi::isize(actor->GetNestedLinkActors(e));
+      // Nested soft actors are staged after their actor's links
+      for (mochi::ActorHandle const soft : actor->GetNestedSoftActors(e)) {
+        if (row < mochi::isize(_stagedRows) &&
+            !_deformableSyncs.emplace_back().Track(
+                *scene->GetActor(soft), _stagedRows[row].surfaces, row, _stagedRows[row].name)) {
+          _deformableSyncs.pop_back();
+        }
+        ++row;
+      }
       if (row < mochi::isize(_stagedRows) && IsSkinStagedName(_stagedRows[row].name)) {
         _skinSyncs.emplace_back().Track(*actor, std::move(skinBoneLinkRemaps[i]), row);
         ++row;
@@ -1459,9 +1468,7 @@ void SceneEditor::CreatePhysicsActors(mochi::Scene* scene, mochi::Error& e) {
   }
   if (row != mochi::isize(_stagedRows)) {
     MOCHI_ERROR_SET(
-        e,
-        "Scene simulation cannot start: physics actor rows do not match staged actors. "
-        "Soft-skinned actors are not supported in the scene editor.");
+        e, "Scene simulation cannot start: physics actor rows do not match staged actors.");
     return;
   }
 }
@@ -1530,6 +1537,11 @@ mochi::CallbackHandle SceneEditor::RegisterPostStepCallback(mochi::AsyncScene* s
               data.actorTransforms.push_back(linkTransforms[i]);
               char const* const linkName = info.scene->GetActor(links[i])->GetName();
               data.actorNames.emplace_back(linkName ? linkName : "");
+            }
+            for (mochi::ActorHandle const softHandle : actor->GetNestedSoftActors(e)) {
+              mochi::Actor const* soft = info.scene->GetActor(softHandle);
+              data.actorTransforms.push_back(soft->GetRootTransform());
+              data.actorNames.emplace_back(soft->GetName());
             }
             auto const skinSync =
                 std::ranges::find(_skinSyncs, handle, &SkinSimSync::GetActorHandle);

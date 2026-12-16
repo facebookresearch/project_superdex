@@ -219,6 +219,9 @@ struct ConstraintActorIndex {
   // Top-level rigid actors and the links of top-level articulated actors ("arm/link").
   std::vector<std::string> rigid;
   std::vector<std::string> deformable;
+  // The deformable actors and the nested soft actors of soft-skinned actors ("arm/pad"), which
+  // take node position constraints only.
+  std::vector<std::string> nodePosition;
   std::vector<std::string> articulated;
   // Actors inside nested prefabs ("nested/actor", "nested/arm/link") and the articulated actors
   // that hold such links ("nested/arm"). Their kind is not tracked, so any field accepts them and

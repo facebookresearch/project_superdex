@@ -377,7 +377,7 @@ bool EditFields(ConstraintEditContext const& ctx, C& c) {
     ImGui::SeparatorText("Actor");
     bool const deformable = std::is_same_v<C, DeformableNodePositionConstraintPrefab>;
     changed |= ActorCombo(
-        "Actor", c.actorName, deformable ? actors.deformable : actors.rigid, actors.nested);
+        "Actor", c.actorName, deformable ? actors.nodePosition : actors.rigid, actors.nested);
     StagedActor const* staged = ctx.stage.FindActorByName(std::string_view(c.actorName));
     real const metricScale =
         GetConstraintActorMetricScale(ctx.prefab, std::string_view(c.actorName));

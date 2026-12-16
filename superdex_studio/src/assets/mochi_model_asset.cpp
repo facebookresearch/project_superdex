@@ -18,6 +18,7 @@
 #include "app/app.h"
 #include "assets/asset_manager.h"
 #include "editors/model_editor.h"
+#include "rendering/blend_skin.h"
 #include "ui/imgui_widgets.h" // HashStringToColor
 
 #include <mochi_core/geometry/mesh_data.h>
@@ -296,7 +297,8 @@ bool MochiModelAsset::BakeDeformableSurface(
     mochi::TransformRT const& shapeTransform,
     std::vector<float>& positions,
     std::vector<float>& normals,
-    std::vector<int>& indices) {
+    std::vector<int>& indices,
+    mochi::Span<filament::math::mat4f const> boneMatrices) {
   using namespace mochi;
   MOCHI_ASSERT_VERBOSE(
       surfaceKind != DeformableSurface::Centerline, "A centerline has no triangles.");
@@ -306,6 +308,43 @@ bool MochiModelAsset::BakeDeformableSurface(
     return false;
   }
   BakeNodePositions(surface, bakeScale, shapeTransform, positions);
+  if (!boneMatrices.empty()) {
+    auto const blend = [&](MeshDataView const& mesh, std::vector<float> const& rest) {
+      std::vector<float> const weights(
+          mesh.skinning->weights.begin(), mesh.skinning->weights.end());
+      return BlendSkin(
+          MakeConstSpan(rest),
+          mesh.skinning->indices,
+          MakeConstSpan(weights),
+          mesh.skinning->weightsPerNode,
+          boneMatrices,
+          1.0f);
+    };
+    if (!surface.skinning) {
+      return false;
+    }
+    if (surfaceKind == DeformableSurface::Surface) {
+      positions = blend(surface, positions);
+    } else {
+      // An embedded mesh follows the posed nodes of the shape's own (tetrahedral) mesh
+      MeshDataView const mesh = GetNativeSurfaceMesh(DeformableSurface::Centerline, e);
+      if (!e.IsOK() || !mesh.skinning) {
+        return false;
+      }
+      std::vector<float> nodes;
+      BakeNodePositions(mesh, bakeScale, shapeTransform, nodes);
+      nodes = blend(mesh, nodes);
+      SkinningDataView const& embedding = *surface.skinning;
+      std::ranges::fill(positions, 0.0f);
+      for (int i = 0; i < isize(embedding.indices); ++i) {
+        int const v = i / embedding.weightsPerNode;
+        int const node = embedding.indices[i];
+        for (int c = 0; c < 3; ++c) {
+          positions[3 * v + c] += static_cast<float>(embedding.weights[i]) * nodes[3 * node + c];
+        }
+      }
+    }
+  }
   indices.assign(surface.connectivity.begin(), surface.connectivity.end());
   ComputeVertexNormalsAreaWeighted(positions, indices, normals);
   return true;
@@ -516,21 +555,28 @@ void MochiModelAsset::UpdateDeformableMeshes(
     Mesh* solid,
     WireframeMesh* wireframe,
     mochi::Real3 const& bakeScale,
-    mochi::TransformRT const& shapeTransform) {
+    mochi::TransformRT const& shapeTransform,
+    mochi::Span<filament::math::mat4f const> boneMatrices) {
   std::vector<float> positions;
   std::vector<float> normals;
   std::vector<int> indices;
   bool const bakedRendered =
       solid &&
       BakeDeformableSurface(
-          surfaces.rendered, bakeScale, shapeTransform, positions, normals, indices);
+          surfaces.rendered, bakeScale, shapeTransform, positions, normals, indices, boneMatrices);
   if (bakedRendered) {
     solid->Update(mochi::MakeConstSpan(positions), mochi::MakeConstSpan(normals));
   }
   if (wireframe &&
       ((bakedRendered && surfaces.collision == surfaces.rendered) ||
        BakeDeformableSurface(
-           surfaces.collision, bakeScale, shapeTransform, positions, normals, indices))) {
+           surfaces.collision,
+           bakeScale,
+           shapeTransform,
+           positions,
+           normals,
+           indices,
+           boneMatrices))) {
     wireframe->Update(mochi::MakeConstSpan(positions), mochi::MakeConstSpan(normals));
   }
 }
@@ -538,14 +584,21 @@ void MochiModelAsset::UpdateDeformableMeshes(
 void MochiModelAsset::UpdateSoftRenderModel(
     DeformableModelInstance& renderModel,
     mochi::Real3 const& bakeScale,
-    mochi::TransformRT const& shapeTransform) {
+    mochi::TransformRT const& shapeTransform,
+    mochi::Span<filament::math::mat4f const> boneMatrices) {
   std::vector<float> positions;
   std::vector<float> normals;
   std::vector<int> indices;
   // A failed bake, which BakeDeformableSurface logs (e.g. the model was reloaded without its visual
   // mesh), leaves the instance at its current pose.
   if (BakeDeformableSurface(
-          DeformableSurface::Visual, bakeScale, shapeTransform, positions, normals, indices)) {
+          DeformableSurface::Visual,
+          bakeScale,
+          shapeTransform,
+          positions,
+          normals,
+          indices,
+          boneMatrices)) {
     renderModel.SetVertices(mochi::MakeConstSpan(positions), mochi::MakeConstSpan(normals));
   }
 }

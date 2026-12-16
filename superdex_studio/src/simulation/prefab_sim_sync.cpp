@@ -40,8 +40,17 @@ bool PrefabSimSync::Track(mochi::Span<mochi::Actor* const> actors) {
     _actors.push_back(actor->GetHandle());
   }
   // Register per-deformable-actor node queries so the deforming meshes can be read each step. Kept
-  // until the actors are torn down (cancelled in Untrack).
+  // until the actors are torn down (cancelled in Untrack). Nested soft actors are tracked like soft
+  // actors.
+  std::vector<mochi::Actor*> deformables(actors.begin(), actors.end());
   for (auto* actor : actors) {
+    if (actor->GetType() == mochi::ActorType::Articulated) {
+      for (mochi::ActorHandle const soft : actor->GetNestedSoftActors(mochi::ErrorAssert{})) {
+        deformables.push_back(actor->GetScene()->GetActor(soft));
+      }
+    }
+  }
+  for (auto* actor : deformables) {
     // Deformable actors expose their deforming meshes (a rod's centerline through its pose
     // instead); articulated actors expose a surface only when they carry a skin (folded into the
     // compound entity, sharing the actor's handle). Both are read the same way and emitted as
@@ -109,6 +118,11 @@ void PrefabSimSync::Produce(mochi::Scene* scene) {
         data.actorTransforms.push_back(linkTransforms[i]);
         char const* const linkName = scene->GetActor(links[i])->GetName();
         data.actorNames.emplace_back(linkName ? linkName : "");
+      }
+      for (mochi::ActorHandle const softHandle : actor->GetNestedSoftActors(e)) {
+        mochi::Actor const* soft = scene->GetActor(softHandle);
+        data.actorTransforms.push_back(soft->GetRootTransform());
+        data.actorNames.emplace_back(soft->GetName());
       }
       // If this articulated actor carries a skin, add a row for it (matched by skin staged
       // name) so its transform is applied and its row appears in the Render Scene Stage debug

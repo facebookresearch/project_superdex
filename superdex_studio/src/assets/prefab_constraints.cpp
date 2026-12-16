@@ -491,6 +491,15 @@ ConstraintActorIndex BuildConstraintActorIndex(
       index.rigid.push_back(std::string(actor.name) + "/" + std::string(link.name));
     }
   }
+  index.nodePosition = index.deformable;
+  for (auto const& actor : prefab.actors.softSkinned) {
+    for (auto const& soft : actor.softParams) {
+      if (!soft.name.empty()) {
+        index.nodePosition.push_back(
+            std::string(actor.skeletonParams.name) + "/" + std::string(soft.name));
+      }
+    }
+  }
   for (std::string const& name : nestedActorNames) {
     index.nested.push_back(name);
     // The articulated actor of a nested link ("nested/arm" of "nested/arm/link"); never the
@@ -641,7 +650,7 @@ std::string ValidateConstraint(
         return;
       }
     } else if constexpr (std::is_same_v<C, DeformableNodePositionConstraintPrefab>) {
-      if (!checkActor("Actor", c.actorName, actors.deformable, "deformable")) {
+      if (!checkActor("Actor", c.actorName, actors.nodePosition, "deformable")) {
         return;
       }
       if (c.nodeIndex < 0) {

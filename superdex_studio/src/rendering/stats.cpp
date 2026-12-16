@@ -64,6 +64,7 @@ struct PrefabCounts {
   int links = 0;
   int jointDofs = 0;
   int soft = 0;
+  int softSkinned = 0;
   int rod = 0;
   int shell = 0;
   int nestedPrefabs = 0;
@@ -76,14 +77,21 @@ void CountPrefab(mochi::prefab::ScenePrefab const& prefab, PrefabCounts& counts)
   counts.rigid += mochi::isize(actors.rigid);
   counts.staticRigid += static_cast<int>(std::ranges::count_if(
       actors.rigid, [](mochi::prefab::RigidActorPrefab const& rigid) { return rigid.isStatic; }));
-  counts.articulated += mochi::isize(actors.articulated);
-  for (auto const& articulated : actors.articulated) {
+  auto const countLinks = [&](mochi::prefab::ArticulatedActorPrefab const& articulated) {
     counts.links += mochi::isize(articulated.links);
     for (auto const& joint : articulated.joints) {
       counts.jointDofs += JointDofs(joint.type);
     }
+  };
+  counts.articulated += mochi::isize(actors.articulated);
+  for (auto const& articulated : actors.articulated) {
+    countLinks(articulated);
   }
-  counts.soft += mochi::isize(actors.soft) + mochi::isize(actors.softSkinned);
+  counts.soft += mochi::isize(actors.soft);
+  counts.softSkinned += mochi::isize(actors.softSkinned);
+  for (auto const& softSkinned : actors.softSkinned) {
+    countLinks(softSkinned.skeletonParams);
+  }
   counts.rod += mochi::isize(actors.rod);
   counts.shell += mochi::isize(actors.shell);
   ForEachConstraintArray(prefab.constraints, [&](mochi::ConstraintType, auto const& array) {
@@ -199,11 +207,12 @@ StatsText& StatsText::AddPrefabs(std::span<mochi::prefab::ScenePrefab const* con
   }
   Add("Actors",
       FormatBreakdown(
-          c.rigid + c.articulated + c.soft + c.rod + c.shell,
+          c.rigid + c.articulated + c.soft + c.softSkinned + c.rod + c.shell,
           {{c.rigid - c.staticRigid, "Dynamic"},
            {c.staticRigid, "Static"},
            {c.articulated, "Articulated"},
            {c.soft, "Soft"},
+           {c.softSkinned, "Soft-Skinned"},
            {c.rod, "Rod"},
            {c.shell, "Shell"}}));
   Add("Links", c.links);

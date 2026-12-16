@@ -243,6 +243,9 @@ struct StagedActor {
   uint64_t deformableDataGeneration = 0;
   mochi::Real3 deformableBakeScale = {mochi::real(1), mochi::real(1), mochi::real(1)};
   mochi::TransformRT deformableShapeTransform = {};
+  // A nested soft actor without a link: the bone matrices that pose its rest meshes as its
+  // articulation is shown (see StageRequest::softBoneLinkWorldTransforms); empty otherwise.
+  std::vector<filament::math::mat4f> softBoneMatrices;
   // Skinned articulated skin only: the GPU-skinned render model in `render.sceneObject`, kept as a
   // typed non-owning back-pointer so its skin can be posed each frame (SetBoneMatrices). Null
   // unless the skin has a skinned render GLB; when set, the render slot is the GLB and the
@@ -356,6 +359,11 @@ struct StageRequest {
   bool rodIsClosedLoop = false;
   mochi::Real3 deformableBakeScale = {mochi::real(1), mochi::real(1), mochi::real(1)};
   mochi::TransformRT deformableShapeTransform = {};
+  // A nested soft actor without a link, staged at rest (`worldTransform`): the world transforms of
+  // the link each bone of its skinning binds to, as shown and at the zero pose. Its meshes are
+  // posed by linear blend skinning from one to the other, as Mochi poses it.
+  std::vector<mochi::TransformRT> softBoneLinkWorldTransforms;
+  std::vector<mochi::TransformRT> softBoneBindLinkWorldTransforms;
   DeformableSurfaces deformableSurfaces;
   int deformableVertexCount = 0;
   int deformableCollisionVertexCount = 0;

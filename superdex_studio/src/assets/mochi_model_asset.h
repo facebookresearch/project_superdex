@@ -28,6 +28,7 @@
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/span.h>
 
+#include <math/mat4.h>
 #include <math/vec3.h>
 
 #include <array>
@@ -122,13 +123,15 @@ class MochiModelAsset : public Asset {
       bool createSolid,
       std::unique_ptr<mochi_renderer::Mesh>& outSolid,
       std::unique_ptr<mochi_renderer::WireframeMesh>& outWireframe);
-  // Restores meshes made by CreateDeformableMeshes with the same `surfaces` to their rest pose.
+  // Restores meshes made by CreateDeformableMeshes with the same `surfaces` to their rest pose, or
+  // poses it by @p boneMatrices (see BakeDeformableSurface).
   void UpdateDeformableMeshes(
       DeformableSurfaces const& surfaces,
       mochi_renderer::Mesh* solid,
       mochi_renderer::WireframeMesh* wireframe,
       mochi::Real3 const& bakeScale,
-      mochi::TransformRT const& shapeTransform);
+      mochi::TransformRT const& shapeTransform,
+      mochi::Span<filament::math::mat4f const> boneMatrices = {});
   // A deformable line mesh of a polyline model's centerline, baked like CreateDeformableMeshes;
   // null if the model is not a polyline.
   std::unique_ptr<mochi_renderer::LineSegmentMesh> CreateCenterlineMesh(
@@ -149,11 +152,12 @@ class MochiModelAsset : public Asset {
       std::vector<int>& outConnectivity,
       std::vector<mochi::real>* outFrameAxes = nullptr) const;
   // Sets @p renderModel, a render model linked to this model's visual mesh (see
-  // CheckRenderModelLink), to the visual mesh's rest pose, baked like UpdateDeformableMeshes.
+  // CheckRenderModelLink), to the visual mesh's rest pose, or posed, like UpdateDeformableMeshes.
   void UpdateSoftRenderModel(
       mochi_renderer::DeformableModelInstance& renderModel,
       mochi::Real3 const& bakeScale,
-      mochi::TransformRT const& shapeTransform);
+      mochi::TransformRT const& shapeTransform,
+      mochi::Span<filament::math::mat4f const> boneMatrices = {});
 
   // Build a GPU-skinned wireframe of the shape's collision surface, for previewing an articulated
   // skin's deformation at editor time (and driving it at sim time) without per-vertex CPU updates.
@@ -227,15 +231,19 @@ class MochiModelAsset : public Asset {
   // meshes can cull back faces. Computed on first use and again after the model reloads.
   bool IsSurfaceClosed(DeformableSurface surface);
   // Bake a native triangle mesh for `bakeScale` + `shapeTransform` into flat renderer-space buffers
-  // (area-weighted normals). Works for both tetrahedral boundaries and triangle surfaces. Returns
-  // false if the shape has no such mesh.
+  // (area-weighted normals). Works for both tetrahedral boundaries and triangle surfaces. With
+  // @p boneMatrices (see SkinBoneMatrices), the shape's mesh is posed by linear blend skinning as
+  // Mochi poses a skinned soft actor: its boundary by its nodes' skinning, and a mesh embedded in
+  // it by its embedding into the posed nodes. Returns false if the shape has no such mesh, or no
+  // skinning to pose.
   bool BakeDeformableSurface(
       DeformableSurface surface,
       mochi::Real3 const& bakeScale,
       mochi::TransformRT const& shapeTransform,
       std::vector<float>& positions,
       std::vector<float>& normals,
-      std::vector<int>& indices);
+      std::vector<int>& indices,
+      mochi::Span<filament::math::mat4f const> boneMatrices = {});
   // Bakes @p mesh's nodes for `bakeScale` + `shapeTransform` into flat renderer-space positions.
   void BakeNodePositions(
       mochi::MeshDataView const& mesh,

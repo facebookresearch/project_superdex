@@ -50,15 +50,13 @@ static std::string ComputeAssetsRoot(mochi::Path const& prefabPath) {
   return {};
 }
 
-// Visit every mutable path field in the prefab's "path field set" (rigid actor
-// shape/render model, soft actor shape/render model, rod actor shape/render model, shell actor
-// shape/render model, articulated link shape/render model, skin shape/render model, and nested
-// prefab reference paths). Mirrors the
-// const visitor `ForEachPathInPrefab` but yields mutable references, so it can be reused by the
-// resolve and relativize passes. Does not descend into loaded nested `ScenePrefab`s — those keep
-// their own (relative) representation and are resolved transiently at stage/load time.
-template <typename Fn>
-static void ForEachPathFieldInPrefab(mochi::prefab::ScenePrefab& prefab, Fn const& fn) {
+// Visit every path field in the prefab's "path field set" (actor, articulated link, skin and
+// soft-skinned shape/render models, and nested prefab reference paths), mutable for a mutable
+// prefab, so it serves the resolve, relativize, rewrite and list passes. Does
+// not descend into loaded nested `ScenePrefab`s — those keep their own (relative) representation
+// and are resolved transiently at stage/load time.
+template <typename PrefabT, typename Fn>
+static void ForEachPathFieldInPrefab(PrefabT& prefab, Fn const& fn) {
   for (auto& a : prefab.actors.rigid) {
     fn(a.shapeFile);
     fn(a.renderModelFile);
@@ -83,6 +81,16 @@ static void ForEachPathFieldInPrefab(mochi::prefab::ScenePrefab& prefab, Fn cons
     if (art.skin.has_value()) {
       fn(art.skin->shapeFile);
       fn(art.skin->renderModelFile);
+    }
+  }
+  for (auto& skinned : prefab.actors.softSkinned) {
+    for (auto& link : skinned.skeletonParams.links) {
+      fn(link.shapeFile);
+      fn(link.renderModelFile);
+    }
+    for (auto& soft : skinned.softParams) {
+      fn(soft.shapeFile);
+      fn(soft.renderModelFile);
     }
   }
   for (auto& nested : prefab.prefabs) {
@@ -192,9 +200,13 @@ static void PreloadReferencedAssets(
       manager->LoadRenderModelAsset(a.renderModelFile);
     }
   }
-  if (!prefab.actors.softSkinned.empty()) {
-    MOCHI_LOG_WARNING(
-        "MochiPrefabAsset: softSkinned actors are not supported by the asset loader.");
+  for (auto const& skinned : prefab.actors.softSkinned) {
+    for (auto const& link : skinned.skeletonParams.links) {
+      loadModelAndRenderModel(link.shapeFile, link.renderModelFile);
+    }
+    for (auto const& soft : skinned.softParams) {
+      loadModelAndRenderModel(soft.shapeFile, soft.renderModelFile);
+    }
   }
   for (auto const& art : prefab.actors.articulated) {
     for (auto const& link : art.links) {
@@ -234,40 +246,11 @@ static bool MaybeRewriteResolved(
 
 template <typename Fn>
 static void ForEachPathInPrefab(mochi::prefab::ScenePrefab const& prefab, Fn const& fn) {
-  auto visit = [&](mochi::DynamicString const& s) {
-    if (!s.empty()) {
-      fn(mochi::Path{s});
+  ForEachPathFieldInPrefab(prefab, [&](mochi::DynamicString const& field) {
+    if (!field.empty()) {
+      fn(mochi::Path{field});
     }
-  };
-  for (auto const& a : prefab.actors.rigid) {
-    visit(a.shapeFile);
-    visit(a.renderModelFile);
-  }
-  for (auto const& a : prefab.actors.soft) {
-    visit(a.shapeFile);
-    visit(a.renderModelFile);
-  }
-  for (auto const& a : prefab.actors.rod) {
-    visit(a.shapeFile);
-    visit(a.renderModelFile);
-  }
-  for (auto const& a : prefab.actors.shell) {
-    visit(a.shapeFile);
-    visit(a.renderModelFile);
-  }
-  for (auto const& art : prefab.actors.articulated) {
-    for (auto const& link : art.links) {
-      visit(link.shapeFile);
-      visit(link.renderModelFile);
-    }
-    if (art.skin.has_value()) {
-      visit(art.skin->shapeFile);
-      visit(art.skin->renderModelFile);
-    }
-  }
-  for (auto const& nested : prefab.prefabs) {
-    visit(nested.path);
-  }
+  });
 }
 
 static void ClearCachedShapes(mochi::prefab::ArticulatedActorPrefab& actor) {
@@ -431,35 +414,9 @@ bool MochiPrefabAsset::RewriteReferencedPath(
     mochi::Path const& oldPath,
     mochi::Path const& newPath) {
   bool changed = false;
-  for (auto& a : _prefab.actors.rigid) {
-    changed |= MaybeRewriteResolved(a.shapeFile, oldPath, newPath);
-    changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
-  }
-  for (auto& a : _prefab.actors.soft) {
-    changed |= MaybeRewriteResolved(a.shapeFile, oldPath, newPath);
-    changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
-  }
-  for (auto& a : _prefab.actors.rod) {
-    changed |= MaybeRewriteResolved(a.shapeFile, oldPath, newPath);
-    changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
-  }
-  for (auto& a : _prefab.actors.shell) {
-    changed |= MaybeRewriteResolved(a.shapeFile, oldPath, newPath);
-    changed |= MaybeRewriteResolved(a.renderModelFile, oldPath, newPath);
-  }
-  for (auto& art : _prefab.actors.articulated) {
-    for (auto& link : art.links) {
-      changed |= MaybeRewriteResolved(link.shapeFile, oldPath, newPath);
-      changed |= MaybeRewriteResolved(link.renderModelFile, oldPath, newPath);
-    }
-    if (art.skin.has_value()) {
-      changed |= MaybeRewriteResolved(art.skin->shapeFile, oldPath, newPath);
-      changed |= MaybeRewriteResolved(art.skin->renderModelFile, oldPath, newPath);
-    }
-  }
-  for (auto& nested : _prefab.prefabs) {
-    changed |= MaybeRewriteResolved(nested.path, oldPath, newPath);
-  }
+  ForEachPathFieldInPrefab(_prefab, [&](mochi::DynamicString& field) {
+    changed |= MaybeRewriteResolved(field, oldPath, newPath);
+  });
   if (changed) {
     SetDirty(true);
   }
