@@ -43,6 +43,7 @@ struct SoftMaterialParams;
 namespace mochi::prefab {
 struct ArticulatedLinkPrefab;
 struct ArticulatedJointPrefab;
+struct NestedSoftActorPrefab;
 } // namespace mochi::prefab
 
 namespace superdex::studio {
@@ -612,10 +613,10 @@ bool CollisionContact(
     mochi::ActorBoundaryElementType& boundaryElementType,
     std::optional<mochi::BoundarySubsamplingParams>* boundarySubsampling = nullptr);
 
-// The Mochi Model and Render Model editors of a rigid, soft or rod actor, cross-wired (link
-// transforms) so a linked render model keeps its offset in step with the shape's. Their scales are
-// not linked: the actor scale already applies to both. Returns whether either edited a path, scale
-// or offset; @p modelChanged is set only when a path changes.
+// The Mochi Model and Render Model editors of a rigid, soft, rod or nested soft actor actor,
+// cross-wired (link transforms) so a linked render model keeps its offset in step with the shape's.
+// Their scales are not linked: the actor scale already applies to both. Returns whether either
+// edited a path, scale or offset; @p modelChanged is set only when a path changes.
 template <typename ActorPrefab>
 bool ActorModelEditors(
     superdex::studio::SuperDexStudio* studio,
@@ -658,6 +659,88 @@ bool ActorModelEditors(
 // Renders a "Material" section for a soft material: a constitutive-model dropdown that reveals only
 // the selected model's parameters, plus the shared density. Returns true if anything changed.
 bool SoftMaterialEditor(mochi::SoftMaterialParams& material);
+
+// Renders the editable fields of a nested soft actor, all but its name and link: its energy terms,
+// its Mochi and render models, material and contact. Its models are placed in the skeleton's frame
+// and shown relative to @p rootFromLink, its link at the zero pose. Shared by the Prefab and Bot
+// Editors. Sets @p restage when an edit changes what the stage draws, and @p modelChanged when a
+// model path changes. Returns true if any value changed.
+bool NestedSoftActorEditor(
+    mochi::prefab::NestedSoftActorPrefab& soft,
+    mochi::TransformRT const& rootFromLink,
+    superdex::studio::SuperDexStudio* studio,
+    superdex::studio::AssetManager const& assetManager,
+    bool& restage,
+    bool& modelChanged);
+
+// The edits a NestedSoftActorDetails section made.
+struct NestedSoftActorDetailsEdits {
+  bool changed = false;
+  bool restage = false; // an edit changes what the stage draws
+  bool modelChanged = false; // a model path changed
+  std::optional<DeferredNameEdit::Commit> rename; // the name committed, already applied
+};
+
+// Renders nested soft actor @p soft: its name, which an edit renames once committed to a name
+// without a path separator that @p nameIsFree accepts, its NestedSoftActorEditor fields and its
+// link. Shared by the Prefab and Bot Editors.
+NestedSoftActorDetailsEdits NestedSoftActorDetails(
+    mochi::prefab::NestedSoftActorPrefab& soft,
+    mochi::TransformRT const& rootFromLink,
+    std::function<bool(std::string_view)> const& nameIsFree,
+    DeferredNameEdit& nameEdit,
+    superdex::studio::SuperDexStudio* studio,
+    superdex::studio::AssetManager const& assetManager);
+
+// The edits a NestedSoftActorsList requested.
+struct NestedSoftActorsListEdits {
+  bool add = false;
+  int duplicate = -1;
+  int remove = -1;
+};
+
+// The kinds of hierarchy rows, each shown with its own icon.
+enum class HierarchyIcon { Rigid, Soft, Rod, Shell, Articulated, Link, NestedPrefab, Skin };
+
+// @p name after the icon of @p kind.
+std::string IconLabel(HierarchyIcon kind, std::string_view name);
+
+// Lists the nested soft actors @p softs, selecting one into @p selected, with Add, Duplicate and
+// Delete buttons when @p editable (Delete only when the selection is @p removable). Returns the
+// edits clicked.
+NestedSoftActorsListEdits NestedSoftActorsList(
+    mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs,
+    int& selected,
+    bool editable,
+    bool removable = true);
+
+// The edits a NestedSoftActorRow requested.
+struct NestedSoftActorRowEdits {
+  bool select = false;
+  bool duplicate = false;
+  bool remove = false;
+  bool toggleHidden = false;
+};
+
+// A hierarchy table row for @p soft, indented by @p indent (0 for the default): its name, a context
+// menu with Duplicate and Delete when
+// @p editable (Delete only when @p removable), and a visibility toggle when @p hidden is set.
+NestedSoftActorRowEdits NestedSoftActorRow(
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    int id,
+    bool selected,
+    float indent,
+    bool editable,
+    bool removable,
+    bool const* hidden);
+
+// Draws the modal popup @p id (opened with OpenPopup) that picks the Mochi model of a new soft
+// actor into @p shapeFile. Returns true when the user adds it.
+bool AddNestedSoftActorPopup(
+    char const* id,
+    mochi::DynamicString& shapeFile,
+    superdex::studio::SuperDexStudio* studio,
+    superdex::studio::AssetManager const& assetManager);
 
 // Renders the editable widgets for an articulated link's shared (base-class) fields: Info
 // (name/layer/hasGravity), the "Parent Joint From Link" transform, inertial properties, the Mochi

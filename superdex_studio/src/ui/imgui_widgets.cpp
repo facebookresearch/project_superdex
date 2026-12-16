@@ -3765,6 +3765,254 @@ bool ImGui::SoftMaterialEditor(mochi::SoftMaterialParams& material) {
   return changed;
 }
 
+bool ImGui::NestedSoftActorEditor(
+    mochi::prefab::NestedSoftActorPrefab& soft,
+    mochi::TransformRT const& rootFromLink,
+    SuperDexStudio* studio,
+    AssetManager const& assetManager,
+    bool& restage,
+    bool& modelChanged) {
+  bool changed = false;
+  ImGui::SeparatorText("Info");
+  changed |= ImGui::InputText("Layer", &soft.layer, ImGuiInputTextFlags_CharsNoBlank);
+  // A term's mode, editable while the term is on (Mochi requires Default while it is off)
+  auto const term = [&](char const* label, bool& on, mochi::EnergyPoseMode& mode, char const* tip) {
+    ImGui::PushID(label);
+    if (ImGui::Checkbox(label, &on)) {
+      mode = on ? mode : mochi::EnergyPoseMode::Default;
+      changed = true;
+    }
+    ImGui::ItemTooltipWrapped(tip);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!on);
+    changed |= ImGui::SimpleReflectionEnum("##Mode", mode);
+    ImGui::EndDisabled();
+    ImGui::PopID();
+  };
+  term(
+      "Stress",
+      soft.hasStress,
+      soft.stressMode,
+      "Default is Unposed when every link that skins the nested soft actor is welded to the others "
+      "by Hard joints (its link, or the bones it is skinned to) and Posed "
+      "otherwise. Posed is exact; Unposed is cheaper, exact when it moves rigidly.");
+  term(
+      "Inertia",
+      soft.hasInertia,
+      soft.inertiaMode,
+      "Default is Posed, which is exact; Unposed ignores the motion of the links but is cheaper. "
+      "Off leaves the nested soft actor quasi-static relative to its links.");
+  term("Gravity", soft.hasGravity, soft.gravityMode, "Gravity is Posed (Default) or off.");
+
+  // The scale and shape offset are baked into the shape at load. The model offsets are placed in
+  // the skeleton's frame, and shown and edited relative to the link.
+  using Soft = mochi::prefab::NestedSoftActorPrefab;
+  auto const forEachOffset = [](auto const& fn) {
+    fn(&Soft::shapeRotation, &Soft::shapeTranslation);
+    fn(&Soft::renderModelRotation, &Soft::renderModelTranslation);
+  };
+  auto const reframe = [](mochi::TransformRT const& to,
+                          Soft const& from,
+                          Soft& into,
+                          auto rotation,
+                          auto translation) {
+    mochi::TransformRT const placed = to * mochi::TransformRT{from.*rotation, from.*translation};
+    into.*rotation = placed.GetRotation();
+    into.*translation = placed.GetTranslation();
+  };
+  Soft shown = soft;
+  forEachOffset([&](auto rotation, auto translation) {
+    reframe(mochi::Invert(rootFromLink), soft, shown, rotation, translation);
+  });
+  Soft const unedited = shown;
+  if (ImGui::CollapsingHeader("Model") &&
+      ImGui::ActorModelEditors(studio, assetManager, shown, modelChanged)) {
+    // Only an edited offset is stored back, so the other keeps its value
+    forEachOffset([&](auto rotation, auto translation) {
+      if (shown.*rotation != unedited.*rotation || shown.*translation != unedited.*translation) {
+        reframe(rootFromLink, shown, soft, rotation, translation);
+      }
+    });
+    soft.shapeFile = shown.shapeFile;
+    soft.scale = shown.scale;
+    soft.renderModelFile = shown.renderModelFile;
+    soft.renderModelScale = shown.renderModelScale;
+    soft.shape = {};
+    changed = restage = true;
+  }
+  if (!ImGui::CollapsingHeader("Physics")) {
+    return changed;
+  }
+  changed |= ImGui::SoftMaterialEditor(soft.material);
+  ImGui::SeparatorText("Collision / Contact");
+  changed |= ImGui::SimpleReflectionStruct(soft.contact);
+  changed |= ImGui::SimpleReflectionEnum("Boundary Element Type", soft.boundaryElementType);
+  // Restages because the Collision Only view shows the contact skin only when it is used.
+  if (ImGui::Checkbox("Use Contact Skin", &soft.useContactSkin)) {
+    changed = restage = true;
+  }
+  return changed;
+}
+
+ImGui::NestedSoftActorDetailsEdits ImGui::NestedSoftActorDetails(
+    mochi::prefab::NestedSoftActorPrefab& soft,
+    mochi::TransformRT const& rootFromLink,
+    std::function<bool(std::string_view)> const& nameIsFree,
+    DeferredNameEdit& nameEdit,
+    SuperDexStudio* studio,
+    AssetManager const& assetManager) {
+  NestedSoftActorDetailsEdits edits;
+  // Mochi rejects an empty nested actor name and one with a path separator
+  auto const isValid = [&](std::string_view name) {
+    return !name.empty() && name.find_first_of("/\\") == std::string_view::npos && nameIsFree(name);
+  };
+  std::string_view const typed(nameEdit.buffer);
+  nameEdit.collides = typed != std::string_view(soft.name) && !isValid(typed);
+  ImGui::SeparatorText("General");
+  ImGui::DeferredNameInput("Name", soft.name, nameEdit);
+  if (auto commit = std::exchange(nameEdit.commit, std::nullopt);
+      commit && std::string_view(soft.name) == commit->from && isValid(commit->to)) {
+    soft.name = mochi::DynamicString(commit->to);
+    edits.rename = std::move(commit);
+    edits.restage = true;
+  }
+  edits.restage |= ImGui::Checkbox("Is Colliding", &soft.isColliding);
+  ImGui::SetItemTooltip("If not, the nested soft actor generates no contact of its own.");
+  edits.changed =
+      NestedSoftActorEditor(
+          soft, rootFromLink, studio, assetManager, edits.restage, edits.modelChanged) ||
+      edits.restage;
+  ImGui::LabelText("Link", "%s", soft.link.empty() ? "(skinned by its shape)" : soft.link.c_str());
+  return edits;
+}
+
+std::string ImGui::IconLabel(HierarchyIcon kind, std::string_view name) {
+  char const* icon = "";
+  switch (kind) {
+    case HierarchyIcon::Rigid:
+      icon = ICON_FA_CUBE;
+      break;
+    case HierarchyIcon::Soft:
+      icon = ICON_FA_CLOUD;
+      break;
+    case HierarchyIcon::Rod:
+      icon = ICON_FA_BEZIER_CURVE;
+      break;
+    case HierarchyIcon::Shell:
+      icon = ICON_FA_FLAG;
+      break;
+    case HierarchyIcon::Articulated:
+      icon = ICON_FA_SITEMAP;
+      break;
+    case HierarchyIcon::Link:
+      icon = ICON_FA_LINK;
+      break;
+    case HierarchyIcon::NestedPrefab:
+      icon = ICON_FA_BOX_OPEN;
+      break;
+    case HierarchyIcon::Skin:
+      icon = ICON_FA_MITTEN;
+      break;
+  }
+  return std::string(icon) + " " + std::string(name);
+}
+
+ImGui::NestedSoftActorsListEdits ImGui::NestedSoftActorsList(
+    mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs,
+    int& selected,
+    bool editable,
+    bool removable) {
+  NestedSoftActorsListEdits edits;
+  if (ImGui::BeginListBox(
+          "##NestedSoftActors",
+          ImVec2(
+              -FLT_MIN,
+              ImGui::GetTextLineHeightWithSpacing() * std::clamp<float>(softs.size(), 3, 8)))) {
+    for (int i = 0; i < static_cast<int>(softs.size()); ++i) {
+      ImGui::PushID(i);
+      std::string const label = IconLabel(HierarchyIcon::Soft, softs[i].name.c_str());
+      if (ImGui::Selectable(label.c_str(), selected == i)) {
+        selected = i;
+      }
+      ImGui::PopID();
+    }
+    ImGui::EndListBox();
+  }
+  ImGui::BeginDisabled(!editable);
+  edits.add = ImGui::Button("Add...");
+  ImGui::SameLine();
+  bool const hasSelection = selected >= 0 && selected < static_cast<int>(softs.size());
+  ImGui::BeginDisabled(!hasSelection);
+  if (ImGui::Button("Duplicate")) {
+    edits.duplicate = selected;
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(!removable);
+  if (ImGui::Button("Delete")) {
+    edits.remove = selected;
+  }
+  ImGui::EndDisabled();
+  ImGui::EndDisabled();
+  ImGui::EndDisabled();
+  return edits;
+}
+
+ImGui::NestedSoftActorRowEdits ImGui::NestedSoftActorRow(
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    int id,
+    bool selected,
+    float indent,
+    bool editable,
+    bool removable,
+    bool const* hidden) {
+  NestedSoftActorRowEdits edits;
+  ImGui::PushID("NestedSoftActor");
+  ImGui::PushID(id);
+  ImGui::TableNextRow();
+  ImGui::TableNextColumn();
+  ImGui::Indent(indent);
+  std::string const label = IconLabel(HierarchyIcon::Soft, soft.name.c_str());
+  edits.select = ImGui::Selectable(
+      label.c_str(),
+      selected,
+      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap);
+  if (editable && ImGui::BeginPopupContextItem("Popup", ImGuiPopupFlags_MouseButtonRight)) {
+    edits.duplicate = ImGui::Selectable("Duplicate");
+    ImGui::BeginDisabled(!removable);
+    edits.remove = ImGui::Selectable("Delete");
+    ImGui::EndDisabled();
+    ImGui::EndPopup();
+  }
+  ImGui::Unindent(indent);
+  ImGui::TableNextColumn();
+  ImGui::TextDisabled("Nested Soft Actor");
+  ImGui::TableNextColumn();
+  edits.toggleHidden = hidden != nullptr && ImGui::VisibilityToggle("##Visibility", *hidden);
+  ImGui::PopID();
+  ImGui::PopID();
+  return edits;
+}
+
+bool ImGui::AddNestedSoftActorPopup(
+    char const* id,
+    mochi::DynamicString& shapeFile,
+    SuperDexStudio* studio,
+    AssetManager const& assetManager) {
+  bool added = false;
+  if (ImGui::BeginPopupModal(id, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    ImGui::AssetSlot("Mochi Model", shapeFile, assetManager, studio, AssetType::MochiModel, true);
+    ImGui::BeginDisabled(shapeFile.empty());
+    added = ImGui::Button("Add");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel") || added) {
+      ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+  }
+  return added;
+}
+
 bool ImGui::ArticulatedLinkEditor(
     mochi::prefab::ArticulatedLinkPrefab& link,
     SuperDexStudio* studio,

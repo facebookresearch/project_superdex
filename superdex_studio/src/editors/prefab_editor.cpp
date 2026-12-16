@@ -18,6 +18,7 @@
 #include "app/app.h"
 #include "assets/asset.h"
 #include "assets/mochi_prefab_asset.h"
+#include "editors/nested_soft_actors.h"
 #include "rendering/measure_tool.h"
 #include "rendering/rod_visualization.h"
 #include "rendering/stats.h"
@@ -308,6 +309,7 @@ std::vector<AssetEditor::WindowDeclaration> PrefabEditor::GetDefaultWindows() {
       {"Prefab Hierarchy", true, Dock::SidePanelTop, false},
       {"Prefab Details", true, Dock::SidePanelBottom, false},
       {"Details", true, Dock::SidePanelBottom, false},
+      {"Nested Soft Actors", false, Dock::SidePanelBottom, false},
       {"Contact Filter", false, Dock::SidePanelBottom, false},
       {"Physics Settings", false, Dock::SidePanelBottom, false},
       MeasureWindowDeclaration(),
@@ -340,6 +342,9 @@ void PrefabEditor::ShowAuxiliaryWindows() {
   }
   if (bool& open = _studio->GetWindowVisible("Details")) {
     ShowDetailsWindow(&open);
+  }
+  if (bool& open = _studio->GetWindowVisible("Nested Soft Actors")) {
+    ShowNestedSoftActorsWindow(&open);
   }
   if (bool& open = _studio->GetWindowVisible("Contact Filter")) {
     ShowContactFilterWindow(&open);
@@ -436,6 +441,7 @@ void PrefabEditor::RestoreUndoSnapshot(std::string const& json, int selectionInd
     _selections.push_back({Selection::Kind::Rigid, selectionIndex, -1});
   }
 
+  _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
   // Rebuild staged render objects (and rebind the restored selection).
   RestagePrefab();
 
@@ -522,6 +528,12 @@ void PrefabEditor::CreatePhysicsActors(mochi::Scene* scene) {
   auto* mochiContext = _studio->GetMochiContext();
   std::string const rootPath = _prefabAsset->GetAssetsRoot();
 
+  // Nested soft actor shapes are baked with their pose and their links' rest poses, so reload them
+  for (auto& actor : _prefabAsset->GetPrefab().actors.softSkinned) {
+    for (auto& soft : actor.softParams) {
+      soft.shape = {};
+    }
+  }
   mochi::ErrorLog e;
   mochi::prefab::EnsureFullyLoaded(_prefabAsset->GetPrefab(), rootPath, mochiContext, e);
   if (!e.IsOK()) {
@@ -613,6 +625,12 @@ PrefabEditor::Selection PrefabEditor::SelectionForObject(SceneObject* object) co
       return {Selection::Kind::Shell, staged.sourceActorIndex, -1};
     case StagedActorSource::Articulated:
       return {Selection::Kind::ArticulatedLink, staged.sourceActorIndex, staged.sourceLinkIndex};
+    case StagedActorSource::NestedSoftActor:
+      return {
+          .kind = Selection::Kind::NestedSoftActor,
+          .actorIndex = staged.sourceActorIndex,
+          .linkIndex = staged.sourceLinkIndex,
+          .softIndex = staged.sourceSoftIndex};
     case StagedActorSource::NestedPrefab:
       // Picking any actor inside a nested prefab selects that nested reference (so the gizmo
       // shows).
@@ -636,7 +654,7 @@ void PrefabEditor::OnSceneSelectionChanged(std::vector<SceneObject*> const& obje
     bool const already =
         std::any_of(_selections.begin(), _selections.end(), [&](Selection const& s) {
           return s.kind == sel.kind && s.actorIndex == sel.actorIndex &&
-              s.linkIndex == sel.linkIndex;
+              s.linkIndex == sel.linkIndex && s.softIndex == sel.softIndex;
         });
     if (!already) {
       _selections.push_back(sel);
@@ -644,7 +662,9 @@ void PrefabEditor::OnSceneSelectionChanged(std::vector<SceneObject*> const& obje
   }
   _focusActorsTab = !_selections.empty();
   // Expand-and-scroll to a link only when a single link was picked in the viewport.
-  if (_selections.size() == 1 && _selections.back().kind == Selection::Kind::ArticulatedLink) {
+  if (_selections.size() == 1 &&
+      (_selections.back().kind == Selection::Kind::ArticulatedLink ||
+       _selections.back().kind == Selection::Kind::NestedSoftActor)) {
     _hierarchy.RevealLink(_selections.back().actorIndex, _selections.back().linkIndex);
   }
   // A viewport pick highlights only the clicked object, but a nested prefab or articulated actor is
@@ -699,6 +719,12 @@ void PrefabEditor::SyncViewportSelection() {
               staged.sceneObject) {
             objects.push_back(staged.sceneObject);
           }
+        }
+        break;
+      case Selection::Kind::NestedSoftActor:
+        if (int const staged = _stage.FindNestedSoftActor(sel.actorIndex, sel.softIndex);
+            staged >= 0 && _stage.GetActors()[staged].sceneObject) {
+          objects.push_back(_stage.GetActors()[staged].sceneObject);
         }
         break;
       case Selection::Kind::Constraint:
@@ -801,12 +827,11 @@ std::optional<std::pair<mochi::TransformRT, mochi::Real3>> PrefabEditor::GetTran
       // itself or one of its links is selected. The actor's scale is scalar.
       case Selection::Kind::ArticulatedActor:
       case Selection::Kind::ArticulatedLink: {
-        auto const& articulated = prefab.actors.articulated;
-        if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(articulated.size())) {
+        auto const* actor = ArticulatedActorAt(prefab.actors, sel.actorIndex);
+        if (actor == nullptr) {
           return std::nullopt;
         }
-        auto const& actor = articulated[sel.actorIndex];
-        return scalar(actor.rotation, actor.translation, actor.scale);
+        return scalar(actor->rotation, actor->translation, actor->scale);
       }
       // Nested prefab references expose their reference transform + uniform scale.
       case Selection::Kind::NestedPrefab: {
@@ -817,6 +842,7 @@ std::optional<std::pair<mochi::TransformRT, mochi::Real3>> PrefabEditor::GetTran
         auto const& ref = prefabs[sel.actorIndex];
         return scalar(ref.rotation, ref.translation, ref.scale);
       }
+      case Selection::Kind::NestedSoftActor:
       case Selection::Kind::Constraint:
       case Selection::Kind::None:
         return std::nullopt;
@@ -880,11 +906,9 @@ void PrefabEditor::OnGizmoTransformDelta(
       break;
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink:
-      if (pivotSel.actorIndex >= 0 &&
-          pivotSel.actorIndex < static_cast<int>(prefab.actors.articulated.size())) {
-        auto const& actor = prefab.actors.articulated[pivotSel.actorIndex];
-        pivotRotation = actor.rotation;
-        pivotPosition = actor.translation;
+      if (auto const* actor = ArticulatedActorAt(prefab.actors, pivotSel.actorIndex)) {
+        pivotRotation = actor->rotation;
+        pivotPosition = actor->translation;
       }
       break;
     case Selection::Kind::NestedPrefab:
@@ -895,6 +919,7 @@ void PrefabEditor::OnGizmoTransformDelta(
         pivotPosition = ref.translation;
       }
       break;
+    case Selection::Kind::NestedSoftActor:
     case Selection::Kind::Constraint:
     case Selection::Kind::None:
       break;
@@ -994,14 +1019,11 @@ void PrefabEditor::OnGizmoTransformDelta(
         break;
       case Selection::Kind::ArticulatedActor:
       case Selection::Kind::ArticulatedLink: {
-        auto& articulated = prefab.actors.articulated;
-        if (sel.actorIndex < 0 || sel.actorIndex >= static_cast<int>(articulated.size())) {
+        auto* const articulated = ArticulatedActorAt(prefab.actors, sel.actorIndex);
+        if (articulated == nullptr || !transformedArticulated.insert(sel.actorIndex).second) {
           break;
         }
-        if (!transformedArticulated.insert(sel.actorIndex).second) {
-          break;
-        }
-        auto& actor = articulated[sel.actorIndex];
+        auto& actor = *articulated;
         applyRT(actor.rotation, actor.translation);
         mochi::real const newScale = actor.scale * scalarMul;
         if (newScale != actor.scale) {
@@ -1020,6 +1042,7 @@ void PrefabEditor::OnGizmoTransformDelta(
         ref.scale *= scalarMul;
         break;
       }
+      case Selection::Kind::NestedSoftActor:
       case Selection::Kind::Constraint:
       case Selection::Kind::None:
         break;
@@ -1036,41 +1059,34 @@ void PrefabEditor::OnGizmoTransformDelta(
 
 int PrefabEditor::AddArticulatedLink(
     mochi::prefab::ArticulatedActorPrefab& actor,
+    mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs,
     int parentIdx,
     std::string_view baseName) {
   using namespace mochi;
   if (parentIdx < 0 || parentIdx >= static_cast<int>(actor.links.size())) {
     return -1;
   }
-  // Generate a unique link name.
-  // Note: std::unordered_set<DynamicString> does not compile on some platforms.
-  std::set<DynamicString> existingNames;
-  for (auto const& link : actor.links) {
-    existingNames.insert(link.name);
-  }
-  DynamicString const base(baseName);
-  DynamicString name = base;
-  int suffix = 1;
-  while (existingNames.count(name) > 0) {
-    name = base + "_" + DynamicString(std::to_string(suffix++));
-  }
+  std::string const name =
+      MakeUniqueNestedSoftActorName(MakeConstSpan(actor.links), softs, baseName);
   // Append the new link/joint. The parent already exists at a lower index, so appending at the end
   // keeps parent-before-child topological order without reindexing existing links.
   mochi::prefab::ArticulatedLinkPrefab newLink;
-  newLink.name = name;
+  newLink.name = DynamicString(name);
   newLink.parentLink = parentIdx;
   mochi::prefab::ArticulatedJointPrefab newJoint;
   newJoint.type = ArticulatedJointType::Hard;
-  newJoint.name = name + "_joint";
+  newJoint.name = DynamicString(name + "_joint");
   actor.links.push_back(std::move(newLink));
   actor.joints.push_back(std::move(newJoint));
   return static_cast<int>(actor.links.size()) - 1;
 }
 
 std::vector<int> PrefabEditor::RemoveArticulatedLinkAndDescendants(
-    mochi::prefab::ArticulatedActorPrefab& actor,
+    mochi::prefab::ScenePrefab& prefab,
+    int actorIndex,
     int linkIdx) {
   using namespace mochi;
+  auto& actor = *ArticulatedActorAt(prefab.actors, actorIndex);
   int const numLinks = static_cast<int>(actor.links.size());
   // The root link (no parent) cannot be removed.
   if (linkIdx <= 0 || linkIdx >= numLinks ||
@@ -1091,8 +1107,10 @@ std::vector<int> PrefabEditor::RemoveArticulatedLinkAndDescendants(
   std::vector<int> indexMap(numLinks, superdex::robotics::kIndexNone);
   DynamicArray<mochi::prefab::ArticulatedLinkPrefab> newLinks;
   DynamicArray<mochi::prefab::ArticulatedJointPrefab> newJoints;
+  std::vector<DynamicString> removedNames;
   for (int i = 0; i < numLinks; ++i) {
     if (toRemove[i]) {
+      removedNames.push_back(actor.links[i].name);
       continue;
     }
     indexMap[i] = static_cast<int>(newLinks.size());
@@ -1111,6 +1129,17 @@ std::vector<int> PrefabEditor::RemoveArticulatedLinkAndDescendants(
   // best-effort so the actor stays self-consistent after a structural edit (known limitation).
   actor.cycles.clear();
   actor.jointVelocities.reset();
+  // A nested soft actor moving with a removed link is dropped, with its constraints, as in
+  // superdex::robotics::RemoveLinkAndDescendants. So is one without a link, whose skinning bones
+  // are link indices that no longer match the links.
+  auto const softs = NestedSoftActorsAt(std::as_const(prefab.actors), actorIndex);
+  for (int k = isize(softs) - 1; k >= 0; --k) {
+    if (softs[k].link.empty() ||
+        std::ranges::find(removedNames, softs[k].link) != removedNames.end()) {
+      RemoveNestedSoftActor(prefab, actorIndex, k);
+    }
+  }
+  MakeEmptySoftSkinnedActorsArticulated(prefab.actors);
   return indexMap;
 }
 
@@ -1222,11 +1251,11 @@ void PrefabEditor::ReparentArticulatedLink(
   if (_mochiScene.IsSimulating()) {
     return;
   }
-  auto& articulated = _prefabAsset->GetPrefab().actors.articulated;
-  if (actorIndex < 0 || actorIndex >= static_cast<int>(articulated.size())) {
+  auto* const articulated = ArticulatedActorAt(_prefabAsset->GetPrefab().actors, actorIndex);
+  if (articulated == nullptr) {
     return;
   }
-  auto& actor = articulated[actorIndex];
+  auto& actor = *articulated;
   int const numLinks = static_cast<int>(actor.links.size());
   // The root link (parentLink == kIndexNone) has no parent and cannot be reparented.
   if (linkIdx <= 0 || linkIdx >= numLinks || newParentIdx < 0 || newParentIdx >= numLinks ||
@@ -1245,6 +1274,19 @@ void PrefabEditor::ReparentArticulatedLink(
     }
   }
   if (isDescendant[newParentIdx]) {
+    return;
+  }
+  // The reorder below would rebind the skinning bones of a nested soft actor without a link, which
+  // name links by index
+  bool const reorders = newParentIdx > linkIdx;
+  if (reorders &&
+      std::ranges::any_of(
+          NestedSoftActorsAt(std::as_const(_prefabAsset->GetPrefab().actors), actorIndex),
+          [](auto const& soft) { return soft.link.empty(); })) {
+    MOCHI_LOG_WARNING(
+        "Cannot reparent '%s' under a later link: it would reorder the links a nested soft actor "
+        "without a link is skinned to.",
+        actor.links[linkIdx].name.c_str());
     return;
   }
   // Capture the link's name so the selection can be restored after any reindexing.
@@ -1268,7 +1310,7 @@ void PrefabEditor::ReparentArticulatedLink(
   // The articulated actor requires parent-before-child ordering. Reparenting under a higher-index
   // link violates it, so re-establish topological order. Reindexing invalidates cycle/velocity data
   // that references joint/DOF indices, so drop it best-effort (as link removal does).
-  if (newParentIdx > linkIdx) {
+  if (reorders) {
     std::vector<int> const oldToNew = ReorderArticulatedActorTopological(actor);
     RemapJointConstraints(_prefabAsset->GetPrefab().constraints, std::string(actor.name), oldToNew);
     actor.cycles.clear();
@@ -1299,8 +1341,11 @@ void PrefabEditor::ShowHierarchyRowMenu(Selection const& item, HierarchyEdits& e
       edits.addLinkActor = item.actorIndex;
       edits.addLinkParent = item.linkIndex;
     }
-    auto const& link =
-        _prefabAsset->GetPrefab().actors.articulated[item.actorIndex].links[item.linkIndex];
+    if (ImGui::Selectable("Add Nested Soft Actor...")) {
+      edits.addSoftTo = item;
+    }
+    auto const& link = ArticulatedActorAt(_prefabAsset->GetPrefab().actors, item.actorIndex)
+                           ->links[item.linkIndex];
     ImGui::BeginDisabled(link.parentLink == superdex::robotics::kIndexNone);
     if (ImGui::Selectable("Delete Link")) {
       edits.delLinkActor = item.actorIndex;
@@ -1357,7 +1402,7 @@ std::vector<ConstraintRef> PrefabEditor::HierarchyConstraints(Selection const& i
   if (item.kind == Selection::Kind::ArticulatedLink) {
     return FindJointConstraints(
         prefab.constraints,
-        std::string_view(prefab.actors.articulated[item.actorIndex].name),
+        std::string_view(ArticulatedActorAt(prefab.actors, item.actorIndex)->name),
         item.linkIndex);
   }
   // A nested prefab lists the constraints naming an actor inside it.
@@ -1428,11 +1473,43 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
       }
     };
     // The constraints naming an actor, or on a link's joint, are listed under its row.
-    callbacks.hasChildRows = [this](PrefabHierarchyItem const& item) {
-      return !HierarchyConstraints(ToSelection(item)).empty();
+    // A link lists the nested soft actors it moves (see NestedSoftActorLink), then the constraints
+    // on its joint.
+    auto const nestedSoftActorsOf = [this, &prefab](PrefabHierarchyItem const& item) {
+      std::vector<int> softs;
+      if (item.kind == PrefabHierarchyItem::Kind::ArticulatedLink) {
+        auto const& actor = *ArticulatedActorAt(prefab.actors, item.actorIndex);
+        auto const nestedSoftActors =
+            NestedSoftActorsAt(std::as_const(prefab.actors), item.actorIndex);
+        for (int k = 0; k < isize(nestedSoftActors); ++k) {
+          auto const& soft = nestedSoftActors[k];
+          auto const* const model = soft.link.empty() && !soft.shapeFile.empty()
+              ? _studio->GetAssetManager().LoadMochiModelAsset(mochi::Path(soft.shapeFile))
+              : nullptr;
+          std::string const link = NestedSoftActorLink(
+              soft, model ? &model->GetModelData() : nullptr, {}, [&](int bone) {
+                return bone >= 0 && bone < isize(actor.links) ? std::string(actor.links[bone].name)
+                                                              : std::string();
+              });
+          if (link == std::string_view(actor.links[item.linkIndex].name)) {
+            softs.push_back(k);
+          }
+        }
+      }
+      return softs;
     };
-    callbacks.showChildRows = [this, &prefab, simulating, &edits](PrefabHierarchyItem const& item) {
+    callbacks.hasChildRows = [this, nestedSoftActorsOf](PrefabHierarchyItem const& item) {
+      return !nestedSoftActorsOf(item).empty() || !HierarchyConstraints(ToSelection(item)).empty();
+    };
+    callbacks.showChildRows = [this, &prefab, simulating, &edits, nestedSoftActorsOf](
+                                  PrefabHierarchyItem const& item) {
       Selection const selection = ToSelection(item);
+      for (int const k : nestedSoftActorsOf(item)) {
+        Selection soft = selection;
+        soft.kind = Selection::Kind::NestedSoftActor;
+        soft.softIndex = k;
+        ShowNestedSoftActorRow(soft, simulating, edits);
+      }
       for (ConstraintRef const& ref : HierarchyConstraints(selection)) {
         if (selection.kind == Selection::Kind::ArticulatedLink) {
           ShowConstraintRow(ref, ConstraintTypeLabel(ref.type), "Constraint", simulating, edits);
@@ -1472,6 +1549,7 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
     ImGui::EndTabItem();
   }
   ImGui::EndTabBar();
+  ShowAddNestedSoftActorPopup(edits);
   ImGui::End();
 
   // Common epilogue for the deferred structural edits below: clear selection, restage, mark dirty
@@ -1481,20 +1559,22 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
     _viewport->SetSelectedSceneObjects({});
     _selections.clear();
     _selectionAnchorRow = -1;
+    _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
     RestagePrefab();
     _prefabAsset->SetDirty(true);
     GetUndoStack().PushNow();
   };
 
   // Apply deferred structural edits (at most one per frame is reachable).
-  // Constraints on a deleted actor would no longer load, so they go with it.
-  if (ApplyConstraintEdits(edits)) {
-    // Applied a constraint edit (at most one edit per frame is reachable).
+  // Constraints and contacts on a deleted actor would no longer load, so they go with it.
+  if (ApplyConstraintEdits(edits) || ApplyNestedSoftActorEdits(edits)) {
+    // Applied a constraint or nested soft actor edit (at most one edit per frame is reachable).
   } else if (
       edits.rigidToDelete >= 0 &&
       edits.rigidToDelete < static_cast<int>(prefab.actors.rigid.size())) {
-    RemoveConstraintsReferencingActor(
-        prefab.constraints, std::string_view(prefab.actors.rigid[edits.rigidToDelete].name));
+    std::string_view const name(prefab.actors.rigid[edits.rigidToDelete].name);
+    RemoveConstraintsReferencingActor(prefab.constraints, name);
+    RemoveContactsReferencingActor(prefab, name);
     prefab.actors.rigid.erase(prefab.actors.rigid.begin() + edits.rigidToDelete);
     applyDeferredEdit();
   } else if (VisitDeformableActors(prefab, edits.deformableToDelete.kind, [&](auto& actors) {
@@ -1502,26 +1582,22 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
                if (index < 0 || index >= static_cast<int>(actors.size())) {
                  return false;
                }
-               RemoveConstraintsReferencingActor(
-                   prefab.constraints, std::string_view(actors[index].name));
+               std::string_view const name(actors[index].name);
+               RemoveConstraintsReferencingActor(prefab.constraints, name);
+               RemoveContactsReferencingActor(prefab, name);
                actors.erase(actors.begin() + index);
                return true;
              })) {
     applyDeferredEdit();
-  } else if (
-      edits.articulatedActorToDelete >= 0 &&
-      edits.articulatedActorToDelete < static_cast<int>(prefab.actors.articulated.size())) {
-    RemoveConstraintsReferencingActor(
-        prefab.constraints,
-        std::string_view(prefab.actors.articulated[edits.articulatedActorToDelete].name));
-    prefab.actors.articulated.erase(
-        prefab.actors.articulated.begin() + edits.articulatedActorToDelete);
+  } else if (ArticulatedActorAt(prefab.actors, edits.articulatedActorToDelete) != nullptr) {
+    RemoveArticulatedActor(prefab, edits.articulatedActorToDelete);
     applyDeferredEdit();
-  } else if (
-      edits.addLinkActor >= 0 &&
-      edits.addLinkActor < static_cast<int>(prefab.actors.articulated.size())) {
-    auto& actor = prefab.actors.articulated[edits.addLinkActor];
-    int const newLink = AddArticulatedLink(actor, edits.addLinkParent, "new_link");
+  } else if (auto* actor = ArticulatedActorAt(prefab.actors, edits.addLinkActor)) {
+    int const newLink = AddArticulatedLink(
+        *actor,
+        NestedSoftActorsAt(std::as_const(prefab.actors), edits.addLinkActor),
+        edits.addLinkParent,
+        "new_link");
     if (newLink >= 0) {
       // Select the newly-created link (rather than clearing selection), so this branch does not use
       // the shared epilogue.
@@ -1531,14 +1607,12 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
       _prefabAsset->SetDirty(true);
       GetUndoStack().PushNow();
     }
-  } else if (
-      edits.delLinkActor >= 0 &&
-      edits.delLinkActor < static_cast<int>(prefab.actors.articulated.size())) {
-    auto& actor = prefab.actors.articulated[edits.delLinkActor];
+  } else if (auto const* owner = ArticulatedActorAt(prefab.actors, edits.delLinkActor)) {
+    std::string const name(owner->name);
     RemapJointConstraints(
         prefab.constraints,
-        std::string(actor.name),
-        RemoveArticulatedLinkAndDescendants(actor, edits.delLinkIndex));
+        name,
+        RemoveArticulatedLinkAndDescendants(prefab, edits.delLinkActor, edits.delLinkIndex));
     applyDeferredEdit();
   } else if (edits.createRigid) {
     CreateRigidActor();
@@ -1550,8 +1624,9 @@ void PrefabEditor::ShowPrefabHierarchyWindow(bool* open) {
     CreateNestedPrefab();
   } else if (
       edits.nestedToDelete >= 0 && edits.nestedToDelete < static_cast<int>(prefab.prefabs.size())) {
-    RemoveConstraintsReferencingActor(
-        prefab.constraints, std::string_view(prefab.prefabs[edits.nestedToDelete].name));
+    std::string_view const name(prefab.prefabs[edits.nestedToDelete].name);
+    RemoveConstraintsReferencingActor(prefab.constraints, name);
+    RemoveContactsReferencingActor(prefab, name);
     prefab.prefabs.erase(prefab.prefabs.begin() + edits.nestedToDelete);
     applyDeferredEdit();
   } else if (edits.duplicateSelection) {
@@ -1581,8 +1656,9 @@ std::vector<std::string> PrefabEditor::CollectTopLevelNames() const {
       }
     });
   }
-  for (int i = 0; i < static_cast<int>(prefab.actors.articulated.size()); ++i) {
-    names.push_back(FallbackName(kArticulatedPrefix, prefab.actors.articulated[i].name, i));
+  for (int i = 0; i < NumArticulatedActors(prefab.actors); ++i) {
+    names.push_back(
+        FallbackName(kArticulatedPrefix, ArticulatedActorAt(prefab.actors, i)->name, i));
   }
   for (int i = 0; i < static_cast<int>(prefab.prefabs.size()); ++i) {
     names.push_back(FallbackName(kNestedPrefix, prefab.prefabs[i].name, i));
@@ -1681,6 +1757,21 @@ static constexpr std::string_view kClipboardPrefix = "MochiPrefabActor:";
 // individual blocks.
 static constexpr std::string_view kClipboardSeparator = "\n@@MOCHI_PREFAB_ACTOR@@\n";
 
+// Moves the selections of the articulated actors at and after @p added, a new articulated actor,
+// up past it (see NumArticulatedActors).
+void PrefabEditor::ShiftArticulatedActorSelections(
+    std::vector<Selection>& selections,
+    Selection const& added) {
+  if (added.kind != Selection::Kind::ArticulatedActor) {
+    return;
+  }
+  for (Selection& sel : selections) {
+    if (sel.kind == Selection::Kind::ArticulatedActor && sel.actorIndex >= added.actorIndex) {
+      ++sel.actorIndex;
+    }
+  }
+}
+
 std::string PrefabEditor::BuildActorClipboardBlock(Selection::Kind kind, int actorIndex) const {
   auto const& prefab = _prefabAsset->GetPrefab();
   char const* tag = nullptr;
@@ -1704,9 +1795,13 @@ std::string PrefabEditor::BuildActorClipboardBlock(Selection::Kind kind, int act
       break;
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink:
-      if (actorIndex >= 0 && actorIndex < static_cast<int>(prefab.actors.articulated.size())) {
+      if (int const skinned = actorIndex - static_cast<int>(prefab.actors.articulated.size());
+          skinned >= 0 && skinned < static_cast<int>(prefab.actors.softSkinned.size())) {
+        tag = "softSkinned";
+        json = SReflect::ToJsonString(prefab.actors.softSkinned[skinned], true);
+      } else if (auto const* actor = ArticulatedActorAt(prefab.actors, actorIndex)) {
         tag = "articulated";
-        json = SReflect::ToJsonString(prefab.actors.articulated[actorIndex], true);
+        json = SReflect::ToJsonString(*actor, true);
       }
       break;
     case Selection::Kind::NestedPrefab:
@@ -1715,6 +1810,7 @@ std::string PrefabEditor::BuildActorClipboardBlock(Selection::Kind kind, int act
         json = SReflect::ToJsonString(prefab.prefabs[actorIndex], true);
       }
       break;
+    case Selection::Kind::NestedSoftActor:
     case Selection::Kind::Constraint:
     case Selection::Kind::None:
       break;
@@ -1781,19 +1877,29 @@ std::optional<PrefabEditor::Selection> PrefabEditor::DuplicateActorNoCommit(
       });
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink: {
-      auto& articulated = prefab.actors.articulated;
-      if (actorIndex < 0 || actorIndex >= static_cast<int>(articulated.size())) {
+      auto const* actor = ArticulatedActorAt(prefab.actors, actorIndex);
+      if (actor == nullptr) {
         return std::nullopt;
       }
-      mochi::prefab::ArticulatedActorPrefab copy = articulated[actorIndex];
-      copy.name = mochi::DynamicString{
-          MakeUniquePrefabActorName(copy.name.empty() ? "Articulated" : std::string(copy.name))};
+      std::string const name =
+          MakeUniquePrefabActorName(actor->name.empty() ? "Articulated" : std::string(actor->name));
       // The joint springs and limits belong with the joints, so the copy keeps them.
-      CopyJointConstraints(
-          prefab.constraints, std::string(articulated[actorIndex].name), std::string(copy.name));
-      articulated.push_back(std::move(copy));
+      CopyJointConstraints(prefab.constraints, std::string(actor->name), name);
+      int const skinned = actorIndex - static_cast<int>(prefab.actors.articulated.size());
+      if (skinned < 0) {
+        mochi::prefab::ArticulatedActorPrefab copy = *actor;
+        copy.name = mochi::DynamicString{name};
+        prefab.actors.articulated.push_back(std::move(copy));
+        return Selection{
+            Selection::Kind::ArticulatedActor,
+            static_cast<int>(prefab.actors.articulated.size()) - 1,
+            -1};
+      }
+      mochi::prefab::SoftSkinnedActorPrefab copy = prefab.actors.softSkinned[skinned];
+      copy.skeletonParams.name = mochi::DynamicString{name};
+      prefab.actors.softSkinned.push_back(std::move(copy));
       return Selection{
-          Selection::Kind::ArticulatedActor, static_cast<int>(articulated.size()) - 1, -1};
+          Selection::Kind::ArticulatedActor, NumArticulatedActors(prefab.actors) - 1, -1};
     }
     case Selection::Kind::NestedPrefab: {
       auto& prefabs = prefab.prefabs;
@@ -1807,6 +1913,7 @@ std::optional<PrefabEditor::Selection> PrefabEditor::DuplicateActorNoCommit(
       _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
       return Selection{Selection::Kind::NestedPrefab, static_cast<int>(prefabs.size()) - 1, -1};
     }
+    case Selection::Kind::NestedSoftActor:
     case Selection::Kind::Constraint:
     case Selection::Kind::None:
       return std::nullopt;
@@ -1832,18 +1939,23 @@ void PrefabEditor::DuplicateSelection(bool commitUndo) {
     return;
   }
   // Duplicating appends to the end of each array, so earlier indices stay valid as we iterate
-  // _selections directly (DuplicateActorNoCommit only appends to the prefab arrays; _selections is
-  // reassigned only after the loop). Multiple links of one articulated actor map to the same actor,
-  // so duplicate each (kind, actor) at most once.
+  // _selections (DuplicateActorNoCommit only appends to the prefab arrays; _selections is
+  // reassigned only after the loop). A copy of an articulated actor moves the soft-skinned actors
+  // after it (see NumArticulatedActors), so they are duplicated last to first, and the copies are
+  // moved with them. Multiple links of one articulated actor map to the same actor, so duplicate
+  // each (kind, actor) at most once.
   std::set<std::pair<Selection::Kind, int>> duplicated;
+  std::vector<Selection> sources = _selections;
+  std::ranges::sort(sources, std::greater<>(), &Selection::actorIndex);
   std::vector<Selection> copies;
-  for (Selection const& sel : _selections) {
+  for (Selection const& sel : sources) {
     Selection::Kind const key =
         sel.kind == Selection::Kind::ArticulatedLink ? Selection::Kind::ArticulatedActor : sel.kind;
     if (!duplicated.insert({key, sel.actorIndex}).second) {
       continue;
     }
     if (auto const copy = DuplicateActorNoCommit(sel.kind, sel.actorIndex)) {
+      ShiftArticulatedActorSelections(copies, *copy);
       copies.push_back(*copy);
     }
   }
@@ -1875,20 +1987,18 @@ bool PrefabEditor::DeleteSelection() {
   // articulation when the root link is selected. Mirrors the per-link delete in the hierarchy.
   if (_selections.size() == 1 && _selections.back().kind == Selection::Kind::ArticulatedLink) {
     Selection const sel = _selections.back();
-    auto& articulated = prefab.actors.articulated;
     bool deleted = false;
-    if (sel.actorIndex >= 0 && sel.actorIndex < static_cast<int>(articulated.size())) {
-      auto& actor = articulated[sel.actorIndex];
-      if (sel.linkIndex > 0 && sel.linkIndex < static_cast<int>(actor.links.size()) &&
-          actor.links[sel.linkIndex].parentLink != superdex::robotics::kIndexNone) {
+    if (auto const* actor = ArticulatedActorAt(prefab.actors, sel.actorIndex)) {
+      std::string const name(actor->name);
+      if (sel.linkIndex > 0 && sel.linkIndex < static_cast<int>(actor->links.size()) &&
+          actor->links[sel.linkIndex].parentLink != superdex::robotics::kIndexNone) {
         RemapJointConstraints(
             prefab.constraints,
-            std::string(actor.name),
-            RemoveArticulatedLinkAndDescendants(actor, sel.linkIndex));
+            name,
+            RemoveArticulatedLinkAndDescendants(prefab, sel.actorIndex, sel.linkIndex));
         deleted = true;
-      } else if (sel.linkIndex >= 0 && sel.linkIndex < static_cast<int>(actor.links.size())) {
-        RemoveConstraintsReferencingActor(prefab.constraints, std::string_view(actor.name));
-        articulated.erase(articulated.begin() + sel.actorIndex);
+      } else if (sel.linkIndex >= 0 && sel.linkIndex < static_cast<int>(actor->links.size())) {
+        RemoveArticulatedActor(prefab, sel.actorIndex);
         deleted = true;
       }
     }
@@ -1898,6 +2008,7 @@ bool PrefabEditor::DeleteSelection() {
     _viewport->SetSelectedSceneObjects({});
     _selections.clear();
     _selectionAnchorRow = -1;
+    _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
     RestagePrefab();
     _prefabAsset->SetDirty(true);
     GetUndoStack().PushNow();
@@ -1908,6 +2019,7 @@ bool PrefabEditor::DeleteSelection() {
   // descending order so earlier erases don't invalidate later indices.
   std::vector<int> rigidIdx, articulatedIdx, nestedIdx;
   std::map<Selection::Kind, std::vector<int>> deformableIdx;
+  std::vector<std::pair<int, int>> nestedSoftActorIdx; // (actor, nested soft actor)
   for (Selection const& sel : _selections) {
     switch (sel.kind) {
       case Selection::Kind::Rigid:
@@ -1925,12 +2037,16 @@ bool PrefabEditor::DeleteSelection() {
       case Selection::Kind::NestedPrefab:
         nestedIdx.push_back(sel.actorIndex);
         break;
+      case Selection::Kind::NestedSoftActor:
+        nestedSoftActorIdx.emplace_back(sel.actorIndex, sel.softIndex);
+        break;
       case Selection::Kind::Constraint:
       case Selection::Kind::None:
         break;
     }
   }
-  if (rigidIdx.empty() && deformableIdx.empty() && articulatedIdx.empty() && nestedIdx.empty()) {
+  if (rigidIdx.empty() && deformableIdx.empty() && articulatedIdx.empty() && nestedIdx.empty() &&
+      nestedSoftActorIdx.empty()) {
     return false;
   }
   auto eraseDescending = [&](auto& array, std::vector<int>& indices) {
@@ -1938,8 +2054,10 @@ bool PrefabEditor::DeleteSelection() {
     indices.erase(std::unique(indices.begin(), indices.end()), indices.end());
     for (int index : indices) {
       if (index >= 0 && index < static_cast<int>(array.size())) {
-        // Constraints on a deleted actor would no longer load; they go with it.
-        RemoveConstraintsReferencingActor(prefab.constraints, std::string_view(array[index].name));
+        // Constraints and contacts on a deleted actor would no longer load; they go with it.
+        std::string_view const name(array[index].name);
+        RemoveConstraintsReferencingActor(prefab.constraints, name);
+        RemoveContactsReferencingActor(prefab, name);
         array.erase(array.begin() + index);
       }
     }
@@ -1948,8 +2066,28 @@ bool PrefabEditor::DeleteSelection() {
   for (auto& [kind, indices] : deformableIdx) {
     VisitDeformableActors(prefab, kind, [&](auto& actors) { eraseDescending(actors, indices); });
   }
-  eraseDescending(prefab.actors.articulated, articulatedIdx);
+  // Before the articulated actors, whose erasure shifts the actor indices of the selections.
+  std::ranges::sort(nestedSoftActorIdx, std::greater<>());
+  nestedSoftActorIdx.erase(
+      std::unique(nestedSoftActorIdx.begin(), nestedSoftActorIdx.end()), nestedSoftActorIdx.end());
+  for (auto const [actorIndex, softIndex] : nestedSoftActorIdx) {
+    Selection const sel{
+        .kind = Selection::Kind::NestedSoftActor, .actorIndex = actorIndex, .softIndex = softIndex};
+    if (NestedSoftActorAt(sel)) {
+      RemoveNestedSoftActor(prefab, actorIndex, softIndex);
+    }
+  }
+  std::ranges::sort(articulatedIdx, std::greater<>());
+  articulatedIdx.erase(
+      std::unique(articulatedIdx.begin(), articulatedIdx.end()), articulatedIdx.end());
+  for (int const index : articulatedIdx) {
+    if (ArticulatedActorAt(prefab.actors, index) != nullptr) {
+      RemoveArticulatedActor(prefab, index);
+    }
+  }
+  MakeEmptySoftSkinnedActorsArticulated(prefab.actors);
   eraseDescending(prefab.prefabs, nestedIdx);
+  _studio->GetAssetManager().ResyncReferencer(_prefabAsset);
 
   _viewport->SetSelectedSceneObjects({});
   _selections.clear();
@@ -2021,6 +2159,17 @@ void PrefabEditor::PasteFromClipboard() {
           static_cast<int>(prefab.actors.articulated.size()) - 1,
           -1};
     }
+    if (tag == "softSkinned") {
+      mochi::prefab::SoftSkinnedActorPrefab actor;
+      if (!SReflect::FromJsonString(actor, json, flags)) {
+        return {};
+      }
+      auto& name = actor.skeletonParams.name;
+      name = mochi::DynamicString{
+          MakeUniquePrefabActorName(name.empty() ? "Articulated" : std::string(name))};
+      prefab.actors.softSkinned.push_back(std::move(actor));
+      return {Selection::Kind::ArticulatedActor, NumArticulatedActors(prefab.actors) - 1, -1};
+    }
     if (tag == "nested") {
       mochi::prefab::PrefabReference ref;
       if (!SReflect::FromJsonString(ref, json, flags)) {
@@ -2051,6 +2200,7 @@ void PrefabEditor::PasteFromClipboard() {
         clip.substr(start, sep == std::string::npos ? std::string::npos : sep - start);
     Selection const sel = parseBlock(block);
     if (sel.kind != Selection::Kind::None) {
+      ShiftArticulatedActorSelections(pasted, sel);
       pasted.push_back(sel);
     }
     if (sep == std::string::npos) {
@@ -2135,14 +2285,12 @@ void PrefabEditor::ShowDetailsWindow(bool* open) {
         });
         break;
       case Selection::Kind::ArticulatedActor:
-        if (primary->actorIndex >= 0 &&
-            primary->actorIndex < static_cast<int>(prefab.actors.articulated.size())) {
+        if (ArticulatedActorAt(prefab.actors, primary->actorIndex) != nullptr) {
           ShowArticulatedActorDetails(primary->actorIndex);
         }
         break;
       case Selection::Kind::ArticulatedLink:
-        if (primary->actorIndex >= 0 &&
-            primary->actorIndex < static_cast<int>(prefab.actors.articulated.size())) {
+        if (ArticulatedActorAt(prefab.actors, primary->actorIndex) != nullptr) {
           ShowArticulatedLinkDetails(primary->actorIndex, primary->linkIndex);
         }
         break;
@@ -2154,6 +2302,9 @@ void PrefabEditor::ShowDetailsWindow(bool* open) {
         break;
       case Selection::Kind::Constraint:
         ShowConstraintDetails(primary->constraint);
+        break;
+      case Selection::Kind::NestedSoftActor:
+        ImGui::TextDisabled("Edit nested soft actors in the Nested Soft Actors window.");
         break;
       case Selection::Kind::None:
         ImGui::TextDisabled("Select an actor or a constraint to edit its properties.");
@@ -2178,12 +2329,17 @@ std::string PrefabEditor::SelectedActorDisplayName() const {
   }
   auto const& prefab = _prefabAsset->GetPrefab();
   auto const& rigid = prefab.actors.rigid;
-  auto const& articulated = prefab.actors.articulated;
   switch (primary->kind) {
     case Selection::Kind::None:
       return {};
     case Selection::Kind::Constraint:
       return ConstraintTypeLabel(primary->constraint.type);
+    case Selection::Kind::NestedSoftActor: {
+      auto const softs = NestedSoftActorsAt(prefab.actors, primary->actorIndex);
+      return primary->softIndex >= 0 && primary->softIndex < isize(softs)
+          ? std::string(softs[primary->softIndex].name)
+          : std::string();
+    }
     case Selection::Kind::Rigid:
       if (primary->actorIndex < 0 || primary->actorIndex >= static_cast<int>(rigid.size())) {
         return {};
@@ -2203,10 +2359,11 @@ std::string PrefabEditor::SelectedActorDisplayName() const {
       });
     case Selection::Kind::ArticulatedActor:
     case Selection::Kind::ArticulatedLink: {
-      if (primary->actorIndex < 0 || primary->actorIndex >= static_cast<int>(articulated.size())) {
+      auto const* articulated = ArticulatedActorAt(prefab.actors, primary->actorIndex);
+      if (articulated == nullptr) {
         return {};
       }
-      auto const& actor = articulated[primary->actorIndex];
+      auto const& actor = *articulated;
       std::string actorName = FallbackName(kArticulatedPrefix, actor.name, primary->actorIndex);
       if (primary->kind == Selection::Kind::ArticulatedActor) {
         return actorName;
@@ -2750,7 +2907,7 @@ void PrefabEditor::ShowDeformableRendering(StagedActorSource source, int actorIn
 }
 
 void PrefabEditor::ShowArticulatedActorDetails(int actorIndex) {
-  auto& actor = _prefabAsset->GetPrefab().actors.articulated[actorIndex];
+  auto& actor = *ArticulatedActorAt(_prefabAsset->GetPrefab().actors, actorIndex);
   AssetManager const& assetManager = _studio->GetAssetManager();
 
   // Every edit in this panel affects staged geometry/pose/model, so `restage` is set alongside
@@ -2829,7 +2986,7 @@ void PrefabEditor::ShowArticulatedActorDetails(int actorIndex) {
 }
 
 void PrefabEditor::ShowArticulatedLinkDetails(int actorIndex, int linkIndex) {
-  auto& actor = _prefabAsset->GetPrefab().actors.articulated[actorIndex];
+  auto& actor = *ArticulatedActorAt(_prefabAsset->GetPrefab().actors, actorIndex);
   if (linkIndex < 0 || linkIndex >= static_cast<int>(actor.links.size())) {
     return;
   }
@@ -2880,8 +3037,39 @@ void PrefabEditor::ShowArticulatedLinkDetails(int actorIndex, int linkIndex) {
   }
   if (ImGui::CollapsingHeader("Link", ImGuiTreeNodeFlags_DefaultOpen)) {
     ImGui::PushID("Link");
+    // Nested soft actors name their links, so a rename applies only once committed, and only to a
+    // free name: typing through another link's name must not merge their nested soft actors.
+    auto& actors = _prefabAsset->GetPrefab().actors;
+    auto const nameIsFree = [&](int owner, std::string_view name) {
+      return !name.empty() &&
+          IsNestedSoftActorNameFree(
+              MakeConstSpan(ArticulatedActorAt(actors, owner)->links),
+              NestedSoftActorsAt(std::as_const(actors), owner),
+              name);
+    };
+    std::string_view const typed(_linkNameEdit.buffer);
+    _linkNameEdit.collides =
+        typed != std::string_view(actor.links[linkIndex].name) && !nameIsFree(actorIndex, typed);
+    // An edit ends after the selection moves on, so it applies to the actor it started on
+    if (!_linkNameEdit.active) {
+      _linkNameEditActor = actorIndex;
+    }
     changed |= ImGui::ArticulatedLinkEditor(
-        actor.links[linkIndex], _studio, assetManager, true, modelChanged);
+        actor.links[linkIndex], _studio, assetManager, true, modelChanged, &_linkNameEdit);
+    if (auto const commit = std::exchange(_linkNameEdit.commit, std::nullopt);
+        commit && ArticulatedActorAt(actors, _linkNameEditActor) != nullptr) {
+      auto& owner = *ArticulatedActorAt(actors, _linkNameEditActor);
+      int const renamed = FindArticulatedLinkIndexByName(owner, mochi::DynamicString(commit->from));
+      if (renamed != superdex::robotics::kIndexNone && nameIsFree(_linkNameEditActor, commit->to)) {
+        owner.links[renamed].name = mochi::DynamicString(commit->to);
+        for (auto& soft : NestedSoftActorsAt(actors, _linkNameEditActor)) {
+          if (std::string_view(soft.link) == commit->from) {
+            soft.link = mochi::DynamicString(commit->to);
+          }
+        }
+        changed = true;
+      }
+    }
     ImGui::PopID();
   }
 

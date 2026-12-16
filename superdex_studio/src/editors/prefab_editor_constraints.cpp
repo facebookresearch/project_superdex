@@ -18,6 +18,7 @@
 
 #include "app/app.h"
 #include "assets/mochi_prefab_asset.h"
+#include "editors/nested_soft_actors.h"
 #include "editors/prefab_editor.h"
 #include "rendering/constraint_visualization.h"
 #include "rendering/scene_stage.h"
@@ -608,6 +609,7 @@ void PrefabEditor::ShowCreateConstraintMenuItems(Selection const& context, Hiera
       case Selection::Kind::Shell:
         return category == ConstraintCategory::Deformable;
       case Selection::Kind::NestedPrefab:
+      case Selection::Kind::NestedSoftActor:
       case Selection::Kind::Constraint:
       case Selection::Kind::None:
         break;
@@ -715,10 +717,13 @@ std::string_view PrefabEditor::PrefabActorName(Selection::Kind kind, int index) 
     case Selection::Kind::Shell:
       return VisitDeformableActors(prefab, kind, nameAt);
     case Selection::Kind::ArticulatedActor:
-    case Selection::Kind::ArticulatedLink:
-      return nameAt(prefab.actors.articulated);
+    case Selection::Kind::ArticulatedLink: {
+      auto const* actor = ArticulatedActorAt(prefab.actors, index);
+      return actor ? std::string_view(actor->name) : std::string_view();
+    }
     case Selection::Kind::NestedPrefab:
       return nameAt(prefab.prefabs);
+    case Selection::Kind::NestedSoftActor:
     case Selection::Kind::Constraint:
     case Selection::Kind::None:
       break;
@@ -866,8 +871,11 @@ bool PrefabEditor::RenameActorInConstraints(std::string_view name, bool collides
   if (ImGui::IsItemActivated()) {
     _renameStartName = std::string(name);
   }
-  return ImGui::IsItemDeactivatedAfterEdit() && !name.empty() && !collides &&
-      RenameConstraintActor(_prefabAsset->GetPrefab().constraints, _renameStartName, name) > 0;
+  if (!ImGui::IsItemDeactivatedAfterEdit() || name.empty() || collides) {
+    return false;
+  }
+  RenameContactActor(_prefabAsset->GetPrefab(), _renameStartName, name);
+  return RenameConstraintActor(_prefabAsset->GetPrefab().constraints, _renameStartName, name) > 0;
 }
 
 void PrefabEditor::CreateConstraint(ConstraintType type, Selection const& context) {
@@ -913,13 +921,14 @@ void PrefabEditor::CreateConstraint(ConstraintType type, Selection const& contex
         break;
       case Selection::Kind::ArticulatedActor:
       case Selection::Kind::ArticulatedLink:
-        if (targets.articulatedActor.empty() && s.actorIndex >= 0 &&
-            s.actorIndex < static_cast<int>(prefab.actors.articulated.size())) {
-          targets.articulatedActor = std::string(prefab.actors.articulated[s.actorIndex].name);
+        if (auto const* actor = ArticulatedActorAt(prefab.actors, s.actorIndex);
+            actor && targets.articulatedActor.empty()) {
+          targets.articulatedActor = std::string(actor->name);
           targets.joint = s.kind == Selection::Kind::ArticulatedLink ? s.linkIndex : -1;
         }
         break;
       case Selection::Kind::NestedPrefab:
+      case Selection::Kind::NestedSoftActor:
       case Selection::Kind::Constraint:
       case Selection::Kind::None:
         break;
@@ -936,8 +945,9 @@ void PrefabEditor::CreateConstraint(ConstraintType type, Selection const& contex
       }
     });
   }
-  if (targets.articulatedActor.empty() && !prefab.actors.articulated.empty()) {
-    targets.articulatedActor = std::string(prefab.actors.articulated.front().name);
+  if (auto const* actor = ArticulatedActorAt(prefab.actors, 0);
+      actor && targets.articulatedActor.empty()) {
+    targets.articulatedActor = std::string(actor->name);
   }
 
   ConstraintRef const ref = AppendConstraint(prefab.constraints, type);
@@ -1020,13 +1030,10 @@ void PrefabEditor::DrawConstraints() {
   if (Selection const* const primary = PrimarySelection()) {
     if (primary->kind == Selection::Kind::Constraint) {
       selected = primary->constraint;
-    } else if (
-        primary->kind == Selection::Kind::ArticulatedLink && primary->actorIndex >= 0 &&
-        primary->actorIndex < static_cast<int>(prefab.actors.articulated.size())) {
+    } else if (auto const* actor = ArticulatedActorAt(prefab.actors, primary->actorIndex);
+               actor && primary->kind == Selection::Kind::ArticulatedLink) {
       emphasized = FindJointConstraints(
-          prefab.constraints,
-          std::string_view(prefab.actors.articulated[primary->actorIndex].name),
-          primary->linkIndex);
+          prefab.constraints, std::string_view(actor->name), primary->linkIndex);
     }
   }
   if (_hoveredConstraint && _hoveredConstraint != selected) {

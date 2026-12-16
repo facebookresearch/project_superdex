@@ -511,7 +511,7 @@ static void BuildPrefabRequests(
   // They come in internal nested-link-actor order, which may differ from the prefab's link
   // declaration order, so each link is paired with its declaration entry by name to fetch the right
   // model/offset/scale.
-  // Soft-skinned actors' skeletons follow, read-only (see StripArticulated for their FK).
+  // Soft-skinned actors' skeletons follow (see StripArticulated for their FK).
   std::vector<mochi::prefab::ArticulatedActorPrefab const*> articulated;
   for (auto const& art : prefab.actors.articulated) {
     articulated.push_back(&art);
@@ -522,7 +522,7 @@ static void BuildPrefabRequests(
   // Soft-skinned actors are staged last, after the shells, in Mochi's AddToScene order.
   auto const stageArticulated = [&](int a) {
     auto const& art = *articulated[a];
-    bool const editable = topLevel && a < isize(prefab.actors.articulated);
+    bool const editable = topLevel;
     ArticulatedData const& fk = artFk[artCursor++];
     real const effectiveScale = art.scale * prefabScale;
     std::unordered_map<std::string, int> declIndexByName;
@@ -585,7 +585,7 @@ static void BuildPrefabRequests(
     std::string const artName = fk.names.empty()
         ? std::string()
         : fk.names.front().substr(0, fk.names.front().find_last_of('/'));
-    // A soft-skinned actor's nested soft actors, read-only, named like Mochi's and placed in the
+    // A soft-skinned actor's nested soft actors, named like Mochi's and placed in the
     // root frame at the zero pose, then posed by their link or skinning as Mochi poses them
     if (a >= isize(prefab.actors.articulated)) {
       auto const& skinned = prefab.actors.softSkinned[a - isize(prefab.actors.articulated)];
@@ -611,9 +611,11 @@ static void BuildPrefabRequests(
             artName + "/" + softName,
             worldFromSoft,
             effectiveScale,
-            -1,
+            a,
             *asset,
-            StagedActorSource::NestedPrefab);
+            StagedActorSource::NestedSoftActor);
+        req.sourceLinkIndex = topLevel && hasLink ? link->second : -1;
+        req.sourceSoftIndex = topLevel ? k : -1;
         // Without a link, its skinning bones are the links in declaration order
         if (!hasLink) {
           req.softBoneLinkWorldTransforms = linkWorldTransforms;
@@ -1169,6 +1171,9 @@ static void BuildBotRequests(
           mochi::Path(soft.renderModelFile),
           *asset,
           stageType));
+      req.source = StagedActorSource::NestedSoftActor;
+      req.sourceLinkIndex = link;
+      req.sourceSoftIndex = k;
       if (soft.link.empty()) {
         ErrorLog boneError;
         for (int const boneLink : superdex::robotics::FindNestedSoftBoneLinks(
@@ -1598,6 +1603,7 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
     actor.source = req.source;
     actor.sourceActorIndex = req.sourceActorIndex;
     actor.sourceLinkIndex = req.sourceLinkIndex;
+    actor.sourceSoftIndex = req.sourceSoftIndex;
     actor.worldTransform = req.worldTransform;
     actor.defaultWorldTransform = req.worldTransform;
     actor.worldScale = Real3{1_r, 1_r, 1_r};
@@ -2411,6 +2417,15 @@ mochi_renderer::PickResult SceneStage::PickCenterline(
 int SceneStage::FindIndexByName(std::string_view name) const {
   auto it = _nameToIndex.find(std::string(name));
   return it == _nameToIndex.end() ? -1 : it->second;
+}
+
+int SceneStage::FindNestedSoftActor(int actorIndex, int softIndex) const {
+  auto const it = std::ranges::find_if(_actors, [&](StagedActor const& actor) {
+    return actor.source == StagedActorSource::NestedSoftActor &&
+        actor.sourceSoftIndex == softIndex &&
+        (actorIndex < 0 || actor.sourceActorIndex == actorIndex);
+  });
+  return it == _actors.end() ? -1 : static_cast<int>(it - _actors.begin());
 }
 
 StagedActor const* SceneStage::FindActorByName(std::string_view name) const {

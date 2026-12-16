@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "ui/imgui_widgets.h"
+
 #include <mochi_core/utils/dynamic_string.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
@@ -77,6 +79,7 @@ class PrefabHierarchy {
     std::string name;
     char const* type = "";
     PrefabHierarchyItem item;
+    ImGui::HierarchyIcon icon = ImGui::HierarchyIcon::Rigid;
   };
 
   // What a click, a selection and the right-click menus mean to the editor. Each may be left unset.

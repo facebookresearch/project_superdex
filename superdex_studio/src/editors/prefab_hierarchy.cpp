@@ -15,6 +15,7 @@
  */
 
 #include "editors/prefab_hierarchy.h"
+#include "editors/nested_soft_actors.h"
 #include "rendering/scene_stage.h"
 #include "rendering/viewport.h"
 #include "ui/imgui_widgets.h"
@@ -176,31 +177,45 @@ void PrefabHierarchy::Show(
       prefab.actors.shell.size() + prefab.actors.articulated.size() + prefab.prefabs.size());
   for (int i = 0; i < static_cast<int>(prefab.actors.rigid.size()); ++i) {
     _rows.push_back(
-        {FallbackName(kRigidPrefix, prefab.actors.rigid[i].name, i), "Rigid", {Kind::Rigid, i}});
+        {FallbackName(kRigidPrefix, prefab.actors.rigid[i].name, i),
+         "Rigid",
+         {Kind::Rigid, i},
+         ImGui::HierarchyIcon::Rigid});
   }
   for (int i = 0; i < static_cast<int>(prefab.actors.soft.size()); ++i) {
     _rows.push_back(
-        {FallbackName(kSoftPrefix, prefab.actors.soft[i].name, i), "Soft", {Kind::Soft, i}});
+        {FallbackName(kSoftPrefix, prefab.actors.soft[i].name, i),
+         "Soft",
+         {Kind::Soft, i},
+         ImGui::HierarchyIcon::Soft});
   }
   for (int i = 0; i < static_cast<int>(prefab.actors.rod.size()); ++i) {
     _rows.push_back(
-        {FallbackName(kRodPrefix, prefab.actors.rod[i].name, i), "Rod", {Kind::Rod, i}});
+        {FallbackName(kRodPrefix, prefab.actors.rod[i].name, i),
+         "Rod",
+         {Kind::Rod, i},
+         ImGui::HierarchyIcon::Rod});
   }
   for (int i = 0; i < static_cast<int>(prefab.actors.shell.size()); ++i) {
     _rows.push_back(
-        {FallbackName(kShellPrefix, prefab.actors.shell[i].name, i), "Shell", {Kind::Shell, i}});
+        {FallbackName(kShellPrefix, prefab.actors.shell[i].name, i),
+         "Shell",
+         {Kind::Shell, i},
+         ImGui::HierarchyIcon::Shell});
   }
-  for (int i = 0; i < static_cast<int>(prefab.actors.articulated.size()); ++i) {
+  for (int i = 0; i < NumArticulatedActors(prefab.actors); ++i) {
     _rows.push_back(
-        {FallbackName(kArticulatedPrefix, prefab.actors.articulated[i].name, i),
-         "Articulated",
-         {Kind::ArticulatedActor, i}});
+        {FallbackName(kArticulatedPrefix, ArticulatedActorAt(prefab.actors, i)->name, i),
+         i < static_cast<int>(prefab.actors.articulated.size()) ? "Articulated" : "Soft-Skinned",
+         {Kind::ArticulatedActor, i},
+         ImGui::HierarchyIcon::Articulated});
   }
   for (int i = 0; i < static_cast<int>(prefab.prefabs.size()); ++i) {
     _rows.push_back(
         {FallbackName(kNestedPrefix, prefab.prefabs[i].name, i),
          "Nested Prefab",
-         {Kind::NestedPrefab, i}});
+         {Kind::NestedPrefab, i},
+         ImGui::HierarchyIcon::NestedPrefab});
   }
 
   DrawContext context{
@@ -239,7 +254,7 @@ void PrefabHierarchy::Show(
 
     // With an articulated actor in the table, leaf rows indent their names to line up with the
     // tree nodes' labels, which sit right of the collapse arrow.
-    bool const indentLeaves = !prefab.actors.articulated.empty();
+    bool const indentLeaves = NumArticulatedActors(prefab.actors) > 0;
     for (int rowIndex = 0; rowIndex < static_cast<int>(_rows.size()); ++rowIndex) {
       PrefabHierarchyItem const& item = _rows[rowIndex].item;
       // Kind, then index, so rows of different kinds sharing an index get different IDs.
@@ -275,6 +290,7 @@ void PrefabHierarchy::ShowLeafRow(DrawContext const& context, int rowIndex, bool
   Row const& row = _rows[rowIndex];
   bool const isSelected = context.IsSelected(row.item);
   bool const hasChildRows = context.HasChildRows(row.item);
+  std::string const label = ImGui::IconLabel(row.icon, row.name);
   ImGui::TableNextRow();
   ImGui::TableNextColumn();
   float const leafIndent = ImGui::GetTreeNodeToLabelSpacing();
@@ -292,14 +308,13 @@ void PrefabHierarchy::ShowLeafRow(DrawContext const& context, int rowIndex, bool
         flags |= ImGuiTreeNodeFlags_Selected;
       }
       ImGui::GetStyle().IndentSpacing = originalIndent * 0.4f;
-      open = ImGui::TreeNodeEx(row.name.c_str(), flags);
+      open = ImGui::TreeNodeEx(label.c_str(), flags);
       clicked = ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen();
     } else {
       if (indent) {
         ImGui::Indent(leafIndent);
       }
-      clicked =
-          ImGui::Selectable(row.name.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns);
+      clicked = ImGui::Selectable(label.c_str(), isSelected, ImGuiSelectableFlags_SpanAllColumns);
       if (indent) {
         ImGui::Unindent(leafIndent);
       }
@@ -319,7 +334,7 @@ void PrefabHierarchy::ShowLeafRow(DrawContext const& context, int rowIndex, bool
 void PrefabHierarchy::ShowArticulatedRow(DrawContext& context, int rowIndex) {
   Row const& row = _rows[rowIndex];
   int const actorIndex = row.item.actorIndex;
-  auto const& actor = context.prefab.actors.articulated[actorIndex];
+  auto const& actor = *ArticulatedActorAt(context.prefab.actors, actorIndex);
   int const numLinks = static_cast<int>(actor.links.size());
   if (static_cast<int>(_linkChildren.size()) < numLinks) {
     _linkChildren.resize(numLinks);
@@ -358,7 +373,7 @@ void PrefabHierarchy::ShowArticulatedRow(DrawContext& context, int rowIndex) {
   {
     HiddenTextStyle const style(IsHidden(context.stage, row.item));
     ImGui::SetNextItemAllowOverlap();
-    open = ImGui::TreeNodeEx(row.name.c_str(), flags);
+    open = ImGui::TreeNodeEx(ImGui::IconLabel(row.icon, row.name).c_str(), flags);
   }
   context.HandleRowItem(rowIndex, row.item, ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen());
   ImGui::TableNextColumn();
@@ -376,7 +391,7 @@ void PrefabHierarchy::ShowArticulatedRow(DrawContext& context, int rowIndex) {
 }
 
 void PrefabHierarchy::ShowLinkTree(DrawContext const& context, int actorIndex, int linkIndex) {
-  auto const& link = context.prefab.actors.articulated[actorIndex].links[linkIndex];
+  auto const& link = ArticulatedActorAt(context.prefab.actors, actorIndex)->links[linkIndex];
   PrefabHierarchyItem const item{Kind::ArticulatedLink, actorIndex, linkIndex};
   bool const hasChildRows = context.HasChildRows(item);
   bool const hasChildren = !_linkChildren[linkIndex].empty() || hasChildRows;
@@ -401,7 +416,11 @@ void PrefabHierarchy::ShowLinkTree(DrawContext const& context, int actorIndex, i
   {
     HiddenTextStyle const style(IsHidden(context.stage, item));
     ImGui::SetNextItemAllowOverlap();
-    open = ImGui::TreeNodeEx(FallbackName(kLinkPrefix, link.name, linkIndex).c_str(), flags);
+    open = ImGui::TreeNodeEx(
+        ImGui::IconLabel(
+            ImGui::HierarchyIcon::Link, FallbackName(kLinkPrefix, link.name, linkIndex))
+            .c_str(),
+        flags);
   }
   context.HandleRowItem(-1, item, ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen());
   ImGui::TableNextColumn();

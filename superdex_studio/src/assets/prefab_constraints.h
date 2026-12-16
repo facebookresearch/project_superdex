@@ -180,6 +180,16 @@ int RenameConstraintActor(
 /// removed.
 int RemoveConstraintsReferencingActor(mochi::prefab::ConstraintLists& lists, std::string_view name);
 
+/// Like RenameConstraintActor, for the actor contact filters and contact pair parameter overrides.
+void RenameContactActor(
+    mochi::prefab::ScenePrefab& prefab,
+    std::string_view oldName,
+    std::string_view newName);
+
+/// Like RemoveConstraintsReferencingActor, for the actor contact filters and contact pair parameter
+/// overrides.
+void RemoveContactsReferencingActor(mochi::prefab::ScenePrefab& prefab, std::string_view name);
+
 /// Moves the joint constraints of articulated actor `actorName` to new joint indices after its
 /// joints were removed or reordered: `oldToNew[i]` is joint i's new index, or a negative value when
 /// joint i is gone (its constraints are removed). Joint indices outside `oldToNew` are left as is.
@@ -196,7 +206,7 @@ int CopyJointConstraints(
     std::string_view from,
     std::string_view to);
 
-/// The top-level articulated actor named `name`, or null.
+/// The top-level articulated actor, or soft-skinned actor's skeleton, named `name`, or null.
 mochi::prefab::ArticulatedActorPrefab const* FindArticulatedActor(
     mochi::prefab::ScenePrefab const& prefab,
     std::string_view name);

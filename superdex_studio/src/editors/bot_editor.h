@@ -37,7 +37,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace superdex::studio {
@@ -124,7 +128,42 @@ class BotEditor : public AssetEditor {
   ImGuiWindowFlags GetBotWindowFlags() const;
   void ShowBotDetailsWindow(bool* open);
   void ShowBotLinkDetailsWindow(bool* open);
-  void ShowBotSkinWindow(bool* open);
+  // The selected nested soft actor, or null.
+  mochi::prefab::NestedSoftActorPrefab* SelectedNestedSoftActor();
+  // Selects nested soft actor `softIndex` and opens the Skin & Nested Soft Actors window.
+  void SelectNestedSoftActor(int softIndex);
+  // Nested soft actor `softIndex` as the window edits it: the bot's own on a plain bot, else the
+  // body of the last enabled AttachNestedSoftActor mod of its name (its index in `modIndex`), or
+  // null when a referenced bot adds it.
+  mochi::prefab::NestedSoftActorPrefab* EditableNestedSoftActor(
+      int softIndex,
+      int* modIndex = nullptr);
+  // The AttachSkin mod a mod bot edits: its first enabled one, else its first one, else kIndexNone.
+  int FindSkinModIndex();
+  // The skin the editor edits: that mod's, or a non-mod bot's own; null if none.
+  mochi::prefab::ArticulatedSkinPrefab* EditableSkin();
+  // Applies an edit of the nested soft actors, of the bot or of its mods.
+  void ApplyNestedSoftActorChange(bool referencesChanged);
+  // Renames nested soft actor `from` to `to` in the contact overrides, and a mod bot's link
+  // overrides.
+  void RenameNestedSoftActorOverrides(std::string_view from, std::string_view to);
+  // Removes a mod bot's contact and link overrides of nested soft actor `name` once no mod adds one
+  // of that name. A plain bot's rebuild prunes them.
+  void RemoveNestedSoftActorOverrides(std::string_view name);
+  // The bot's skin as the last hierarchy row.
+  void ShowSkinRow();
+  void ShowNestedSoftActorRows(
+      int linkIndex,
+      float indent,
+      bool editable,
+      int& softToDuplicate,
+      int& softToDelete);
+  void ShowBotNestedSoftActorsSection();
+  // Adds the nested soft actor the Add Nested Soft Actor popup picks (opened for
+  // `linkToAddSoftTo`), or duplicates or deletes a nested soft actor. Returns whether it added,
+  // duplicated or deleted a nested soft actor.
+  bool ApplyNestedSoftActorEdits(int linkToAddSoftTo, int softToDuplicate, int softToDelete);
+  void ShowBotSkinSection();
   void ApplyBotParamsEdit();
   bool ShowBotJointEditorWidgets(superdex::robotics::BotJointPrefab& joint, bool isRoot);
   bool ShowBotLinkEditorWidgets(
@@ -231,11 +270,19 @@ class BotEditor : public AssetEditor {
   std::vector<DeformableActorSimSync> _softSyncs;
   // UI state
   int _selectedBotLinkIndex = -1;
+  // The selected nested soft actor (in BotPrefab::nestedSoftActors), and its name, which it follows
+  // across rebuilds.
+  int _selectedSoft = -1;
+  std::string _selectedSoftName;
+  // The link the Add Nested Soft Actor popup adds to, and the Mochi model it picked.
+  std::string _addSoftLink;
+  mochi::DynamicString _addSoftShape;
   // The Bot Link Details Name field; a rename is applied when the field loses focus (see
   // RenameBotLink), not per keystroke.
   ImGui::DeferredNameEdit _linkNameEdit;
   // The Bot Details Name field; renamed on focus loss so skin contact overrides follow the name.
   ImGui::DeferredNameEdit _botNameEdit;
+  ImGui::DeferredNameEdit _softNameEdit;
   bool _forceLinkFocus = false;
   // Index of the first mod bot modification that fails to build, or
   // superdex::robotics::kIndexNone when the recipe builds and validates cleanly. Cached;

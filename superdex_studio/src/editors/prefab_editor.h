@@ -24,6 +24,7 @@
 #include "simulation/mochi_async_scene.h"
 #include "simulation/physics_drag_controller.h"
 #include "simulation/prefab_sim_sync.h"
+#include "ui/imgui_widgets.h"
 
 #include <mochi_physics/utils/mochi_prefab.h>
 
@@ -80,12 +81,15 @@ class PrefabEditor : public AssetEditor {
       Soft,
       Rod,
       Shell,
-      Constraint
+      Constraint,
+      NestedSoftActor
     };
     Kind kind = Kind::None;
     int actorIndex = -1;
-    int linkIndex = -1; // articulated link index (ArticulatedLink only)
+    // Articulated link index (ArticulatedLink, and its link of a NestedSoftActor)
+    int linkIndex = -1;
     ConstraintRef constraint = {}; // Constraint only
+    int softIndex = -1; // index in the actor's nested soft actors (NestedSoftActor only)
   };
 
   // Deferred structural edits collected while rendering the hierarchy, applied after the table is
@@ -115,6 +119,12 @@ class PrefabEditor : public AssetEditor {
     Selection constraintContext = {};
     std::optional<ConstraintRef> duplicateConstraint;
     std::optional<ConstraintRef> deleteConstraint;
+    // Nested soft actor edits: the link whose "Add Nested Soft Actor..." was clicked, and whether
+    // the popup that opened added one to _addSoftTarget.
+    std::optional<Selection> duplicateSoft;
+    std::optional<Selection> deleteSoft;
+    std::optional<Selection> addSoftTo;
+    bool addSoft = false;
   };
 
   // What the editor names and stages each deformable actor kind as.
@@ -152,6 +162,7 @@ class PrefabEditor : public AssetEditor {
       case Selection::Kind::ArticulatedLink:
       case Selection::Kind::NestedPrefab:
       case Selection::Kind::Constraint:
+      case Selection::Kind::NestedSoftActor:
         break;
     }
     return decltype(fn(prefab.actors.soft))();
@@ -243,6 +254,18 @@ class PrefabEditor : public AssetEditor {
   void ShowDeformableActorDetails(Selection::Kind kind, int index, ActorPrefab& actor);
   void ShowArticulatedActorDetails(int actorIndex);
   void ShowArticulatedLinkDetails(int actorIndex, int linkIndex);
+  // The nested soft actor a NestedSoftActor selection names, or null.
+  mochi::prefab::NestedSoftActorPrefab* NestedSoftActorAt(Selection const& selection);
+  // Selects nested soft actor `soft` and opens the Nested Soft Actors window.
+  void SelectNestedSoftActor(Selection const& soft);
+  void ShowNestedSoftActorRow(Selection const& soft, bool simulating, HierarchyEdits& edits);
+  void ShowNestedSoftActorsWindow(bool* open);
+  // Opens the Add Nested Soft Actor popup for `edits.addSoftTo`, and sets `edits.addSoft` when it
+  // adds.
+  void ShowAddNestedSoftActorPopup(HierarchyEdits& edits);
+  void ShowNestedSoftActorDetails(Selection const& soft);
+  // Applies a nested soft actor edit of `edits`. Returns whether an edit was applied.
+  bool ApplyNestedSoftActorEdits(HierarchyEdits const& edits);
   void ShowNestedPrefabDetails(int prefabIndex);
 
   //------------------------------------------------------------------------------------------------
@@ -277,7 +300,7 @@ class PrefabEditor : public AssetEditor {
   void DuplicateConstraintAndSelect(ConstraintRef ref);
   bool DeleteConstraint(ConstraintRef ref);
   // Call right after an actor's name input: once the rename is committed, renames the actor in the
-  // constraints that reference it. Returns true if it changed any.
+  // constraints and contacts that reference it. Returns true if it renamed any constraint.
   bool RenameActorInConstraints(std::string_view name, bool collides);
   void DrawConstraints();
   // Highlights the staged actors `ref` references (on hierarchy hover).
@@ -288,14 +311,21 @@ class PrefabEditor : public AssetEditor {
   // Structural edits
   //------------------------------------------------------------------------------------------------
 
+  // Adds a link named after @p baseName, unique among the links and the nested soft actors
+  // @p softs of @p actor, under link @p parentIdx. Returns its index, or -1.
   static int AddArticulatedLink(
       mochi::prefab::ArticulatedActorPrefab& actor,
+      mochi::Span<mochi::prefab::NestedSoftActorPrefab const> softs,
       int parentIdx,
       std::string_view baseName);
+  static void ShiftArticulatedActorSelections(
+      std::vector<Selection>& selections,
+      Selection const& added);
   // Returns each joint's new index (negative for removed joints), or an empty map when nothing
-  // was removed.
+  // was removed. Removes the constraints of the nested soft actors dropped with the links.
   static std::vector<int> RemoveArticulatedLinkAndDescendants(
-      mochi::prefab::ArticulatedActorPrefab& actor,
+      mochi::prefab::ScenePrefab& prefab,
+      int actorIndex,
       int linkIdx);
   void ReparentArticulatedLink(
       int actorIndex,
@@ -378,12 +408,20 @@ class PrefabEditor : public AssetEditor {
   bool _showAllConstraints = false;
   // Constraint row under the mouse this frame (set by the hierarchy, drawn by OnRender).
   std::optional<ConstraintRef> _hoveredConstraint;
+  // The link the Add Nested Soft Actor popup adds to, and the Mochi model it picked.
+  Selection _addSoftTarget;
+  mochi::DynamicString _addSoftShape;
   // The actors constraint fields can name, rebuilt each frame.
   ConstraintActorIndex _constraintActorIndex;
   // Constraints tab rows (description, constraint), reused across frames.
   std::vector<std::pair<std::string, ConstraintRef>> _constraintRowsScratch;
   // An actor's name when its name input was activated (see RenameActorInConstraints).
   std::string _renameStartName;
+  // A nested soft actor's name when its name input was activated.
+  ImGui::DeferredNameEdit _softNameEdit;
+  // The selected articulated link's name edit, applied when it is committed.
+  ImGui::DeferredNameEdit _linkNameEdit;
+  int _linkNameEditActor = 0; // the articulated actor whose link _linkNameEdit renames
 };
 
 } // namespace superdex::studio

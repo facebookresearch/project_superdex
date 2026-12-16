@@ -172,6 +172,35 @@ TEST(PrefabConstraintsTest, RemovingAnActorRemovesItsConstraints) {
   EXPECT_EQ(SphericalActors(prefab), (std::vector<std::string>{"c|d"}));
 }
 
+TEST(PrefabConstraintsTest, ContactsFollowRenamesAndGoWithTheirActors) {
+  auto const names = [](char const* a, char const* b) {
+    mochi::DynamicArray<DynamicString> actors;
+    actors.push_back(DynamicString{a});
+    actors.push_back(DynamicString{b});
+    return actors;
+  };
+  mochi::prefab::ActorContactEntry pad;
+  pad.actors = names("arm/pad", "a");
+  mochi::prefab::ActorContactEntry rigids;
+  rigids.actors = names("a", "b");
+  mochi::prefab::ContactPairParamsOverrideEntry padParams;
+  padParams.actors = names("b", "arm/pad");
+  ScenePrefab prefab;
+  auto& filter = prefab.contactFilter.emplace();
+  filter.actorContactSymmetric.emplace().push_back(pad);
+  filter.actorContactAsymmetric.emplace().push_back(rigids);
+  prefab.contactPairParamsOverrides.emplace().push_back(padParams);
+
+  RenameContactActor(prefab, "arm/pad", "arm/tip");
+  EXPECT_EQ((*filter.actorContactSymmetric)[0].actors, names("arm/tip", "a"));
+  EXPECT_EQ((*prefab.contactPairParamsOverrides)[0].actors, names("b", "arm/tip"));
+
+  RemoveContactsReferencingActor(prefab, "arm");
+  EXPECT_TRUE(filter.actorContactSymmetric->empty());
+  EXPECT_TRUE(prefab.contactPairParamsOverrides->empty());
+  EXPECT_EQ((*filter.actorContactAsymmetric)[0].actors, names("a", "b"));
+}
+
 TEST(PrefabConstraintsTest, RemapMovesJointConstraintsAndDropsRemovedJoints) {
   ScenePrefab prefab = MakePrefab();
   AddJointTarget(prefab, "arm", 1);

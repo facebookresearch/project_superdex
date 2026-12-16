@@ -338,6 +338,49 @@ int RemoveConstraintsReferencingActor(ConstraintLists& lists, std::string_view n
   return removed;
 }
 
+// Calls fn(entries) for the actor contact filter entries and contact pair parameter overrides of
+// `prefab`, each with its `actors`.
+template <typename Fn>
+static void ForEachContactEntries(ScenePrefab& prefab, Fn fn) {
+  if (auto& filter = prefab.contactFilter) {
+    for (auto* entries : {&filter->actorContactAsymmetric, &filter->actorContactSymmetric}) {
+      if (entries->has_value()) {
+        fn(**entries);
+      }
+    }
+  }
+  if (auto& overrides = prefab.contactPairParamsOverrides) {
+    fn(*overrides);
+  }
+}
+
+void RenameContactActor(ScenePrefab& prefab, std::string_view oldName, std::string_view newName) {
+  if (oldName.empty() || oldName == newName) {
+    return;
+  }
+  ForEachContactEntries(prefab, [&](auto& entries) {
+    for (auto& entry : entries) {
+      for (auto& name : entry.actors) {
+        std::string_view const current(name);
+        if (ActorNameRefersTo(current, oldName)) {
+          name = mochi::DynamicString{
+              std::string(newName) + std::string(current.substr(oldName.size()))};
+        }
+      }
+    }
+  });
+}
+
+void RemoveContactsReferencingActor(ScenePrefab& prefab, std::string_view name) {
+  ForEachContactEntries(prefab, [&](auto& entries) {
+    EraseIf(entries, [&](auto const& entry) {
+      return std::ranges::any_of(entry.actors, [&](mochi::DynamicString const& actor) {
+        return ActorNameRefersTo(std::string_view(actor), name);
+      });
+    });
+  });
+}
+
 int RemapJointConstraints(
     ConstraintLists& lists,
     std::string_view actorName,
@@ -388,6 +431,11 @@ mochi::prefab::ArticulatedActorPrefab const* FindArticulatedActor(
   for (auto const& actor : prefab.actors.articulated) {
     if (std::string_view(actor.name) == name) {
       return &actor;
+    }
+  }
+  for (auto const& actor : prefab.actors.softSkinned) {
+    if (std::string_view(actor.skeletonParams.name) == name) {
+      return &actor.skeletonParams;
     }
   }
   return nullptr;
@@ -481,18 +529,22 @@ ConstraintActorIndex BuildConstraintActorIndex(
   addDeformable(prefab.actors.soft);
   addDeformable(prefab.actors.rod);
   addDeformable(prefab.actors.shell);
-  for (auto const& actor : prefab.actors.articulated) {
+  auto const addArticulated = [&index](mochi::prefab::ArticulatedActorPrefab const& actor) {
     if (actor.name.empty()) {
-      continue;
+      return;
     }
     index.articulated.emplace_back(actor.name);
     // Mochi registers each link as an actor, so rigid constraints can name it.
     for (auto const& link : actor.links) {
       index.rigid.push_back(std::string(actor.name) + "/" + std::string(link.name));
     }
+  };
+  for (auto const& actor : prefab.actors.articulated) {
+    addArticulated(actor);
   }
   index.nodePosition = index.deformable;
   for (auto const& actor : prefab.actors.softSkinned) {
+    addArticulated(actor.skeletonParams);
     for (auto const& soft : actor.softParams) {
       if (!soft.name.empty()) {
         index.nodePosition.push_back(

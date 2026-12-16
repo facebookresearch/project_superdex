@@ -85,6 +85,8 @@ enum class StagedActorSource {
   Soft,
   Rod,
   Shell,
+  // A nested soft actor of an articulated actor (sourceSoftIndex), on its link (sourceLinkIndex).
+  NestedSoftActor,
 };
 
 // A staged rod's centerline, in its local frame (Mochi space).
@@ -181,6 +183,7 @@ struct StagedActor {
   StagedActorSource source = StagedActorSource::NestedPrefab;
   int sourceActorIndex = -1;
   int sourceLinkIndex = -1;
+  int sourceSoftIndex = -1;
   // A shell, top-level or nested (`source` names only top-level ones).
   bool isShell = false;
   // Deformable actors only: two deforming dynamic meshes -- a solid `mochi_renderer::Mesh` (render
@@ -345,6 +348,7 @@ struct StageRequest {
   StagedActorSource source = StagedActorSource::NestedPrefab;
   int sourceActorIndex = -1;
   int sourceLinkIndex = -1;
+  int sourceSoftIndex = -1;
   bool isShell = false;
   // Deformable actors and articulated skins: `isDeformable` marks this request as one whose solid +
   // wireframe deforming meshes (of `deformableSurfaces`) are created/colored by the MochiModelAsset
@@ -535,6 +539,9 @@ struct SceneStage {
   int FindIndexByName(std::string_view name) const;
   // Get a staged actor by name. Returns null if not found.
   StagedActor const* FindActorByName(std::string_view name) const;
+  // The index of nested soft actor @p softIndex of articulated actor @p actorIndex (any actor if
+  // -1, as for a bot), or -1 if it is not staged.
+  int FindNestedSoftActor(int actorIndex, int softIndex) const;
 
   // Hides or shows staged actor `index` in every representation, on top of what the StageType
   // shows. Remembered by name, so restaging keeps it hidden. No-op for out-of-range indices.

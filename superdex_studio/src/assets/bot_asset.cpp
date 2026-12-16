@@ -104,6 +104,13 @@ BotAsset::Create(std::string const& name, mochi::Path const& path, AssetManager*
               if (!m.skin.shapeFile.empty()) {
                 manager->LoadMochiModelAsset(m.skin.shapeFile);
               }
+            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
+              if (!m.nestedSoftActor.renderModelFile.empty()) {
+                manager->LoadRenderModelAsset(m.nestedSoftActor.renderModelFile);
+              }
+              if (!m.nestedSoftActor.shapeFile.empty()) {
+                manager->LoadMochiModelAsset(m.nestedSoftActor.shapeFile);
+              }
             }
           },
           mod);
@@ -312,6 +319,13 @@ void ForEachPathInBotPrefab(superdex::robotics::BotPrefab const& prefab, Fn cons
       fn(mochi::Path{prefab.skin->renderModelFile.c_str()});
     }
   }
+  for (auto const& soft : prefab.nestedSoftActors) {
+    for (auto const* file : {&soft.shapeFile, &soft.renderModelFile}) {
+      if (!file->empty()) {
+        fn(mochi::Path{file->c_str()});
+      }
+    }
+  }
 }
 
 // Visit every referenced path in a ModBotPrefab.
@@ -345,6 +359,13 @@ void ForEachPathInModBotPrefab(superdex::robotics::ModBotPrefab const& params, F
             }
             if (!m.skin.renderModelFile.empty()) {
               fn(mochi::Path{m.skin.renderModelFile.c_str()});
+            }
+          } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
+            if (!m.nestedSoftActor.shapeFile.empty()) {
+              fn(mochi::Path{m.nestedSoftActor.shapeFile.c_str()});
+            }
+            if (!m.nestedSoftActor.renderModelFile.empty()) {
+              fn(mochi::Path{m.nestedSoftActor.renderModelFile.c_str()});
             }
           }
         },
@@ -387,6 +408,10 @@ bool BotAsset::RewriteReferencedPath(mochi::Path const& oldPath, mochi::Path con
     changed |= MaybeRewrite(_botPrefab.skin->shapeFile, oldPath, newPath);
     changed |= MaybeRewrite(_botPrefab.skin->renderModelFile, oldPath, newPath);
   }
+  for (auto& soft : _botPrefab.nestedSoftActors) {
+    changed |= MaybeRewrite(soft.shapeFile, oldPath, newPath);
+    changed |= MaybeRewrite(soft.renderModelFile, oldPath, newPath);
+  }
   if (_botType == superdex::robotics::BotFileType::ModBotPrefab) {
     changed |= MaybeRewrite(_modBotPrefab.base, oldPath, newPath);
     for (auto& mod : _modBotPrefab.modifications) {
@@ -405,6 +430,9 @@ bool BotAsset::RewriteReferencedPath(mochi::Path const& oldPath, mochi::Path con
             } else if constexpr (std::is_same_v<T, superdex::robotics::AttachSkin>) {
               changed |= MaybeRewrite(m.skin.shapeFile, oldPath, newPath);
               changed |= MaybeRewrite(m.skin.renderModelFile, oldPath, newPath);
+            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
+              changed |= MaybeRewrite(m.nestedSoftActor.shapeFile, oldPath, newPath);
+              changed |= MaybeRewrite(m.nestedSoftActor.renderModelFile, oldPath, newPath);
             }
           },
           mod);
