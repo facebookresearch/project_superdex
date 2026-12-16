@@ -262,8 +262,26 @@ In physics-enabled viewports a transport sits at the top-center of the viewport.
 Press `Space` to start the simulation and `Space` again to pause it, `→` to
 advance a single frame, and `Esc` to stop. Stepping while the simulation is
 stopped starts it paused, so you can walk through the opening frames one at a
-time and watch a contact resolve. The transport only appears in the editors that
-run physics, so a Model Editor tab never shows one.
+time and watch a contact resolve. A Model Editor tab, which has no Play mode,
+does not show these controls.
+
+The **Playback Speed** field beside Stop is a multiplier. Drag to adjust it
+between **0.1x** and **4x**. Double-click or Ctrl+click to type any positive
+finite value, such as **0.001x** or **1000x**, even while playing or paused.
+**0.25x** targets four wall-clock seconds per second of simulation; high speeds
+are limited by how quickly your machine can run the simulation.
+
+With **Use Fixed Time Step** enabled, playback speed changes how often steps
+run, not their size. With it disabled, it scales the simulated time per step
+instead, keeping the usual minimum wall-clock interval between steps. Larger
+variable steps can change physics results; use fixed stepping when comparing runs.
+**Step** still advances one unscaled fixed step. The multiplier is not saved
+to the asset.
+
+The lower-left overlay reports render FPS and physics SPS (steps per wall-clock
+second). While playing at a speed other than **1x** with a variable time step,
+the italic **SPsS** line estimates steps per simulated second by dividing SPS by
+the playback multiplier.
 
 <FigureVideo
   src="../../img/user_interface/force_drag.mp4"
