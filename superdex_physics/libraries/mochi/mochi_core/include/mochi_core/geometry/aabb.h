@@ -37,7 +37,7 @@ class Aabb final {
 
   MOCHI_FORCE_INLINE Aabb() = default;
   MOCHI_FORCE_INLINE Aabb(Real3 const& min, Real3 const& max) : _min{min[0], min[1], min[2], 1_r}, _max{max[0], max[1], max[2], 1_r} {}
-  MOCHI_FORCE_INLINE Aabb(Vec4r min, Vec4r max) : Aabb(ToReal3(min), ToReal3(max)) {}
+  MOCHI_FORCE_INLINE Aabb(Vec4r min, Vec4r max) : _min{ToReal4(ToSimdPoint(min))}, _max{ToReal4(ToSimdPoint(max))} {}
 
   // SIMD accessors (note that the 4th component is always 1 by convention)
   [[nodiscard]] MOCHI_FORCE_INLINE Vec4r VGetMin() const { return ToSimd(_min); }

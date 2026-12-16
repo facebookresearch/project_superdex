@@ -1082,8 +1082,10 @@ TEST(Vec4r, NdArrayConversion) {
   // Real3 <-- Vec4r
   EXPECT_EQ(Real3(1_r, 2_r, 3_r), ToReal3(Vec4r(1_r, 2_r, 3_r, 4_r)));
 
-  // Real4 <-- Vec4r
-  EXPECT_EQ(Real4(1_r, 2_r, 3_r, 4_r), ToReal4(Vec4r(1_r, 2_r, 3_r, 4_r)));
+  // Real4 <-- Vec4f and Vec4d
+  Real4 const expected{1.5_r, -2_r, 3_r, -4.5_r};
+  EXPECT_EQ(expected, ToReal4(Vec4f(1.5f, -2.0f, 3.0f, -4.5f)));
+  EXPECT_EQ(expected, ToReal4(Vec4d(1.5, -2.0, 3.0, -4.5)));
 
   // Vec4r <-- Real2
   EXPECT_EQ(Vec4r(1_r, 2_r, 0_r, 0_r), ToSimd(Real2(1_r, 2_r)));

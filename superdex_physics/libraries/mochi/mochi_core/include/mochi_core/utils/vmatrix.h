@@ -359,9 +359,9 @@ MOCHI_FORCE_INLINE Real3 ToReal3(Simd<T, 4> v) {
 
 template <typename T>
 MOCHI_FORCE_INLINE Real4 ToReal4(Simd<T, 4> v) {
-  alignas(alignof(Simd<T, 4>)) T data[4];
-  Store(data, v);
-  return Real4{(real)data[0], (real)data[1], (real)data[2], (real)data[3]};
+  Real4 result;
+  Store(result.data(), StaticCast<Vec4r>(v));
+  return result;
 }
 
 template <typename T>
