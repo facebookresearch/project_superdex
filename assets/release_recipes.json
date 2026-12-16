@@ -780,29 +780,42 @@
         "hosts": 12,
         "ranks_per_host": 1,
         "num_envs_per_rank": 512,
-        "threads": 56,
+        "threads": 88,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 18000,
         "stop": "quota",
         "set": [
           "timeout_bootstrap=current_state"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 18000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --torch_threads 16 --iterations 18000 --seed SEED --stop quota --set timeout_bootstrap=current_state --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 2.26,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 11.3
+        "s_per_iteration": 1.96,
+        "basis": "measured: the three v1.2.0-rc5 seeds of this recipe (seeds 1, 2, 3; two segments each, resuming from their own checkpoints at the run-time cap), CPU learner, mean iteration time over all 18000 iterations (1.926 / 2.014 / 1.945 s)",
+        "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 9.8
       },
       "read": {
         "checkpoint": "model_17999",
         "labs": [
           "tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab"
         ],
-        "bar": null
+        "eval": {
+          "variant": "eval",
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --variant eval --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "On the deterministic evaluation (200 episodes), all five: drops <= 20% of episodes; guarded spin mean >= 1.5 rad/s; guarded spin in each direction >= 1.0 rad/s; stacked < 5% of trace steps in each direction (one ball over the other: vertical offset >= 0.75 D and planar offset < 0.5 D, D = 40 mm; 20 noisy traces); counted net turning >= 1.0 rad/s in each direction (net spin over the episode). Guarded spin and stacking need per-step traces, so the bar is not machine-checkable from superdex_eval rows alone.",
+          "all_of": [],
+          "extra_checks": [],
+          "machine_checkable": false
+        }
       },
       "early_checks": [
         {
