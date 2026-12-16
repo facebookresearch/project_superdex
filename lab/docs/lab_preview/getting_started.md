@@ -58,13 +58,14 @@ directory and every option.
 repository root (see the repository README for the compiler and tool requirements):
 
 ```bash
-cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_USE_PYBIND=OFF
+cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_USE_PYBIND=OFF -DMOCHI_BUILD_DEBUGGER=OFF
 cmake --build build --target superdex_eval
 ```
 
 `-DMOCHI_USE_PYBIND=OFF` skips the Python bindings, which `superdex_eval` does not use and which
-would otherwise need the Python development headers. The program is written to
-`build/bin/superdex_eval`.
+would otherwise need the Python development headers. `-DMOCHI_BUILD_DEBUGGER=OFF` skips the
+SuperDex Physics Debugger and its GUI library, which would otherwise need the X11 development
+packages, so the tool also builds on a headless machine. The program is written to `build/bin/superdex_eval`.
 
 ## 5. Score the Policy
 
