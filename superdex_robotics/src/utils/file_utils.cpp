@@ -668,6 +668,10 @@ void superdex::robotics::MakePathsRelative(
     MakePathRelative(botPrefab.skin->shapeFile, basePath, kBotPathMaxParentDepth, error);
     MakePathRelative(botPrefab.skin->renderModelFile, basePath, kBotPathMaxParentDepth, error);
   }
+  for (auto& soft : botPrefab.nestedSoftActors) {
+    MakePathRelative(soft.shapeFile, basePath, kBotPathMaxParentDepth, error);
+    MakePathRelative(soft.renderModelFile, basePath, kBotPathMaxParentDepth, error);
+  }
 }
 
 void superdex::robotics::MakePathsAbsolute(
@@ -686,6 +690,10 @@ void superdex::robotics::MakePathsAbsolute(
     if (!botPrefab.skin->renderModelFile.empty()) {
       MakePathAbsolute(botPrefab.skin->renderModelFile, basePath, kBotPathMaxParentDepth, error);
     }
+  }
+  for (auto& soft : botPrefab.nestedSoftActors) {
+    MakePathAbsolute(soft.shapeFile, basePath, kBotPathMaxParentDepth, error);
+    MakePathAbsolute(soft.renderModelFile, basePath, kBotPathMaxParentDepth, error);
   }
 }
 
@@ -1067,6 +1075,11 @@ DynamicString superdex::robotics::HashBotFile(std::string_view path, Error& erro
     hashFileIfPresent(botPrefab.skin->renderModelFile);
     MOCHI_ERROR_RETURN(error, {});
     hashFileIfPresent(botPrefab.skin->shapeFile);
+    MOCHI_ERROR_RETURN(error, {});
+  }
+  for (auto const& soft : botPrefab.nestedSoftActors) {
+    hashFileIfPresent(soft.renderModelFile);
+    hashFileIfPresent(soft.shapeFile);
     MOCHI_ERROR_RETURN(error, {});
   }
   /* 4. Convert link asset paths back to relative for the JSON we hash.

@@ -371,6 +371,11 @@ struct BotPrefab {
   /// When present, produces the @ref mochi::ArticulatedActorParams::skin at instantiation time.
   std::optional<mochi::prefab::ArticulatedSkinPrefab> skin;
 
+  /// Nested soft actors, each moving with its link or its shape's skinning, and named, with a
+  /// uniform scale and neither nodeDisplacements nor flowFile. When present, the bot is
+  /// instantiated as a soft-skinned actor.
+  DynamicArray<mochi::prefab::NestedSoftActorPrefab> nestedSoftActors;
+
   // [Internal] The number of DOFs; computed at runtime by RebuildBotData; DO NOT TOUCH!
   int _numDofs = 0;
 
@@ -406,6 +411,7 @@ struct BotPrefab {
   MOCHI_FIELD(contactOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults(/*recursive*/ false));
   MOCHI_FIELD(cycles) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(skin) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(nestedSoftActors) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_skinBoneLinks, "skinBoneLinks") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(selfContactFilter) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()

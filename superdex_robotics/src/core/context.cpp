@@ -485,6 +485,11 @@ void RoboticsContext::DestroyBot(Scene* scene, BotHandle handle) {
 }
 
 Bot* RoboticsContext::GetBotContainingActor(Actor const* actor) const {
+  // A nested soft actor belongs to its bot's articulated actor. Components are created on links
+  // only, so GetBotContainingActorLocked does not map it.
+  if (actor != nullptr && actor->IsNestedSoftActor()) {
+    actor = actor->GetScene()->GetActor(actor->GetArticulatedActor(ErrorAssert{}));
+  }
   return _slots.Read(
       [&](Slots const& slots) -> Bot* { return GetBotContainingActorLocked(actor, slots); });
 }

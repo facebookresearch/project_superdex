@@ -594,7 +594,7 @@ MOCHI_NO_INLINE void Define_bots_BotSpatialTendonPrefab(PybindRegistry& registry
 
 MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotPrefab>()
-    .def("__init__", [](superdex::robotics::BotPrefab* self, nb::object name, nb::object joints, nb::object links, nb::object world_from_root, nb::object scale, nb::object default_pose, nb::object linear_transmissions, nb::object spatial_tendons, nb::object contact_overrides, nb::object cycles, nb::object skin, nb::object self_contact_filter) {
+    .def("__init__", [](superdex::robotics::BotPrefab* self, nb::object name, nb::object joints, nb::object links, nb::object world_from_root, nb::object scale, nb::object default_pose, nb::object linear_transmissions, nb::object spatial_tendons, nb::object contact_overrides, nb::object cycles, nb::object skin, nb::object nested_soft_actors, nb::object self_contact_filter) {
       superdex::robotics::BotPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.joints = nb::cast<mochi::DynamicArray<superdex::robotics::BotJointPrefab>>(joints);
@@ -607,6 +607,7 @@ MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
       result.contactOverrides = nb::cast<mochi::DynamicArray<superdex::robotics::BotContactOverride>>(contact_overrides);
       result.cycles = nb::cast<mochi::DynamicArray<mochi::ArticulatedCycleJointParams>>(cycles);
       result.skin = nb::cast<std::optional<mochi::prefab::ArticulatedSkinPrefab>>(skin);
+      result.nestedSoftActors = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(nested_soft_actors);
       result.selfContactFilter = nb::cast<std::optional<superdex::robotics::SelfContactFilter>>(self_contact_filter);
       new (self) superdex::robotics::BotPrefab(std::move(result));
     }
@@ -622,6 +623,7 @@ MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
       , nb::arg("contact_overrides").sig("...") = superdex::robotics::BotPrefab{}.contactOverrides
       , nb::arg("cycles").sig("...") = superdex::robotics::BotPrefab{}.cycles
       , nb::arg("skin").sig("...") = superdex::robotics::BotPrefab{}.skin
+      , nb::arg("nested_soft_actors").sig("...") = superdex::robotics::BotPrefab{}.nestedSoftActors
       , nb::arg("self_contact_filter").sig("...") = superdex::robotics::BotPrefab{}.selfContactFilter
     )
     .def(nb::init<>())
@@ -638,6 +640,7 @@ MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
     .def_prop_rw("contact_overrides", [](superdex::robotics::BotPrefab& self) -> mochi::DynamicArray<superdex::robotics::BotContactOverride>& { return self.contactOverrides; }, [](superdex::robotics::BotPrefab& self, nb::object val) { self.contactOverrides = nb::cast<mochi::DynamicArray<superdex::robotics::BotContactOverride>>(val); }, "Contact overrides between pairs of links, or between the skin and a link.")
     .def_prop_rw("cycles", [](superdex::robotics::BotPrefab& self) -> mochi::DynamicArray<mochi::ArticulatedCycleJointParams>& { return self.cycles; }, [](superdex::robotics::BotPrefab& self, nb::object val) { self.cycles = nb::cast<mochi::DynamicArray<mochi::ArticulatedCycleJointParams>>(val); }, "Cycle-closing joints for closed-loop mechanisms (e.g. four-bar linkages,\nparallel grippers). Each entry becomes one mochi::ArticulatedActorParams::cycles\nentry at instantiation time. Link references\n(mochi::ArticulatedCycleJointParams::parentLink /\nmochi::ArticulatedCycleJointParams::childLink) are int indices into\n:attr:`~superdex.robotics.BotPrefab.links`.")
     .def_prop_rw("skin", [](superdex::robotics::BotPrefab& self) -> std::optional<mochi::prefab::ArticulatedSkinPrefab>& { return self.skin; }, [](superdex::robotics::BotPrefab& self, nb::handle val) { self.skin = val.is_none() ? std::optional<mochi::prefab::ArticulatedSkinPrefab>{} : nb::cast<std::optional<mochi::prefab::ArticulatedSkinPrefab>>(val); }, "Optional deformable skin skinned over the articulation's links, acting as a\ncontact collidee. When present, produces the mochi::ArticulatedActorParams::skin\nat instantiation time.", nb::for_setter(nb::arg("value").none()))
+    .def_prop_rw("nested_soft_actors", [](superdex::robotics::BotPrefab& self) -> mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>& { return self.nestedSoftActors; }, [](superdex::robotics::BotPrefab& self, nb::object val) { self.nestedSoftActors = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(val); }, "Nested soft actors, each moving with its link or its shape's skinning, and\nnamed, with a uniform scale and neither nodeDisplacements nor flowFile. When\npresent, the bot is instantiated as a soft-skinned actor.")
     .def_prop_rw("self_contact_filter", [](superdex::robotics::BotPrefab& self) -> std::optional<superdex::robotics::SelfContactFilter>& { return self.selfContactFilter; }, [](superdex::robotics::BotPrefab& self, nb::handle val) { self.selfContactFilter = val.is_none() ? std::optional<superdex::robotics::SelfContactFilter>{} : nb::cast<std::optional<superdex::robotics::SelfContactFilter>>(val); }, "Which of the bot's own link pairs collide before\n:attr:`~superdex.robotics.BotPrefab.contact_overrides`: Mochi's rule or MuJoCo's\n(see :class:`~superdex.robotics.SelfContactFilter`); unset spawns Mochi's. A\ncombo has one rule: its base's, else the one an attached bot names; a base and\nan attached bot that name different rules refuse the combo.", nb::for_setter(nb::arg("value").none()))
   ;
 

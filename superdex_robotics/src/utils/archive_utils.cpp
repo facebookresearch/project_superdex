@@ -310,33 +310,46 @@ static void CollectParamsReferences(
   }
 }
 
+/* Collects @p file, if set. Geometry the build does not have is skipped with a warning, like
+ * sensor params: the archive mirrors the assets that exist, and a reference to a file that is
+ * missing from the source tree is equally missing from the archive, so both fail the same way when
+ * something actually needs it. Collecting it regardless would fail the copy and prevent archiving
+ * at all. */
+static void CollectAssetIfPresent(
+    DynamicString const& file,
+    std::string const& what,
+    std::set<std::filesystem::path>& collectedFiles,
+    DynamicArray<DynamicString>& warnings) {
+  if (file.empty()) {
+    return;
+  }
+  auto const path = NormalizeBotPath(std::string(file));
+  if (!std::filesystem::exists(path)) {
+    NoteMissingAsset(
+        warnings, what + " '" + path.generic_string() + "' does not exist; archived without it");
+    return;
+  }
+  collectedFiles.insert(path);
+}
+
+static void CollectNestedSoftActorAssets(
+    mochi::prefab::NestedSoftActorPrefab const& soft,
+    std::set<std::filesystem::path>& collectedFiles,
+    DynamicArray<DynamicString>& warnings) {
+  std::string const what = "file of nested soft actor '" + std::string(soft.name) + "'";
+  CollectAssetIfPresent(soft.shapeFile, what, collectedFiles, warnings);
+  CollectAssetIfPresent(soft.renderModelFile, what, collectedFiles, warnings);
+}
+
 static void CollectLinkAssets(
     BotLinkPrefab const& link,
     std::set<std::filesystem::path>& collectedFiles,
     DynamicArray<DynamicString>& warnings,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  /* Geometry the build does not have is skipped with a warning, like sensor params below: the
-   * archive mirrors the assets that exist, and a reference to a file that is missing from the
-   * source tree is equally missing from the archive, so both fail the same way when something
-   * actually needs it. Collecting it regardless would fail the copy and prevent archiving at all.
-   */
-  auto const collectIfPresent = [&](DynamicString const& file, char const* what) {
-    if (file.empty()) {
-      return;
-    }
-    auto const path = NormalizeBotPath(std::string(file));
-    if (!std::filesystem::exists(path)) {
-      NoteMissingAsset(
-          warnings,
-          std::string(what) + " '" + path.generic_string() + "' on link '" +
-              std::string(link.name) + "' does not exist; archived without it");
-      return;
-    }
-    collectedFiles.insert(path);
-  };
-  collectIfPresent(link.shapeFile, "collision shape");
-  collectIfPresent(link.renderModelFile, "render model");
+  std::string const onLink = " on link '" + std::string(link.name) + "'";
+  CollectAssetIfPresent(link.shapeFile, "collision shape" + onLink, collectedFiles, warnings);
+  CollectAssetIfPresent(link.renderModelFile, "render model" + onLink, collectedFiles, warnings);
   for (auto const& sensor : link.sensors) {
     if (sensor.params.empty() ||
         IsInlineJson(std::string_view(sensor.params.c_str(), sensor.params.size()))) {
@@ -370,22 +383,8 @@ static void CollectSkinAssets(
     DynamicArray<DynamicString>& warnings,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const collectIfPresent = [&](DynamicString const& file, char const* what) {
-    if (file.empty()) {
-      return;
-    }
-    auto const path = NormalizeBotPath(std::string(file));
-    if (!std::filesystem::exists(path)) {
-      NoteMissingAsset(
-          warnings,
-          std::string(what) + " '" + path.generic_string() +
-              "' on skin does not exist; archived without it");
-      return;
-    }
-    collectedFiles.insert(path);
-  };
-  collectIfPresent(skin.shapeFile, "skin collision shape");
-  collectIfPresent(skin.renderModelFile, "skin render model");
+  CollectAssetIfPresent(skin.shapeFile, "skin collision shape", collectedFiles, warnings);
+  CollectAssetIfPresent(skin.renderModelFile, "skin render model", collectedFiles, warnings);
 }
 
 static void CollectBotDependencies(
@@ -435,6 +434,9 @@ static void CollectBotDependencies(
     if (botPrefab.skin.has_value()) {
       CollectSkinAssets(*botPrefab.skin, collectedFiles, warnings, error);
       MOCHI_ERROR_RETURN(error);
+    }
+    for (auto const& soft : botPrefab.nestedSoftActors) {
+      CollectNestedSoftActorAssets(soft, collectedFiles, warnings);
     }
   }
 }

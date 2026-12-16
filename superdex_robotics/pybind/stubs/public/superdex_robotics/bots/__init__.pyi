@@ -1030,6 +1030,19 @@ class BotPrefab:
     contact collidee. When present, produces the mochi::ArticulatedActorParams::skin
     at instantiation time.
     """
+    @property
+    def nested_soft_actors(
+        self,
+    ) -> mochi_physics.prefab.DynamicArrayNestedSoftActorPrefab:
+        """Nested soft actors, each moving with its link or its shape's skinning, and
+        named, with a uniform scale and neither nodeDisplacements nor flowFile. When
+        present, the bot is instantiated as a soft-skinned actor.
+        """
+    @nested_soft_actors.setter
+    def nested_soft_actors(
+        self,
+        value: mochi_physics.prefab.ArrayLikeNestedSoftActorPrefab,
+    ) -> None: ...
     self_contact_filter: Optional[SelfContactFilter]
     """Which of the bot's own link pairs collide before
     :attr:`~superdex.robotics.BotPrefab.contact_overrides`: Mochi's rule or MuJoCo's
@@ -1054,6 +1067,7 @@ class BotPrefab:
         contact_overrides: ArrayLikeBotContactOverride = ...,
         cycles: mochi_physics.ArrayLikeArticulatedCycleJointParams = ...,
         skin: Optional[mochi_physics.prefab.ArticulatedSkinPrefab] = ...,
+        nested_soft_actors: mochi_physics.prefab.ArrayLikeNestedSoftActorPrefab = ...,
         self_contact_filter: Optional[SelfContactFilter | int] = ...,
     ) -> None: ...
 

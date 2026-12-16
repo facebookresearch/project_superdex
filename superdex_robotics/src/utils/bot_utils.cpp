@@ -21,12 +21,14 @@
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/cpp_api/mochi_context.h>
+#include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/utils/mochi_model_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <numeric>
 #include <set>
 #include <string_view>
@@ -741,6 +743,16 @@ BotPrefab superdex::robotics::BuildBot(
   } while (0)
 // clang-format on
 
+/* Whether a bot supports @p soft: named, with a uniform positive scale, identity rotation and
+ * translation, and neither node displacements nor a flow file. */
+static bool IsSupportedNestedSoftActor(prefab::NestedSoftActorPrefab const& soft) {
+  Real3 const& scale = soft.scale;
+  return !soft.name.empty() && IsFinite(scale[0]) && scale[0] > 0_r && scale[0] == scale[1] &&
+      scale[1] == scale[2] &&
+      NearEqual(TransformRT{soft.rotation, soft.translation}, TransformRT::Identity()) &&
+      (!soft.nodeDisplacements || soft.nodeDisplacements->empty()) && soft.flowFile.empty();
+}
+
 void superdex::robotics::Validate(
     BotPrefab const& botPrefab,
     ValidateResults* results,
@@ -787,12 +799,29 @@ void superdex::robotics::Validate(
     REPORT_BOT_ISSUE(results, "scale must be positive and finite, got %g", botPrefab.scale);
   }
   bool const unsupportedScale = botPrefab.scale != 1_r &&
-      (!botPrefab.linearTransmissions.empty() || !botPrefab.spatialTendons.empty());
+      (!botPrefab.linearTransmissions.empty() || !botPrefab.spatialTendons.empty() ||
+       !botPrefab.nestedSoftActors.empty());
   if (unsupportedScale) {
-    REPORT_BOT_ISSUE(results, "scale is not supported for bots with transmissions or tendons");
+    REPORT_BOT_ISSUE(
+        results,
+        "scale is not supported for bots with transmissions, tendons or nested soft actors");
+  }
+  bool const skinAndSoft = botPrefab.skin.has_value() && !botPrefab.nestedSoftActors.empty();
+  if (skinAndSoft) {
+    REPORT_BOT_ISSUE(results, "a bot cannot have both a skin and nested soft actors");
+  }
+  bool const unsupportedSoft =
+      !std::ranges::all_of(botPrefab.nestedSoftActors, IsSupportedNestedSoftActor);
+  if (unsupportedSoft) {
+    REPORT_BOT_ISSUE(
+        results,
+        "nested soft actors must be named, with a uniform scale, identity rotation and translation "
+        "and neither nodeDisplacements nor flowFile");
   }
   MOCHI_ERROR_IF(
-      !validScale || unsupportedScale, error, "Invalid BotPrefab; see log warnings for details");
+      !validScale || unsupportedScale || skinAndSoft || unsupportedSoft,
+      error,
+      "Invalid BotPrefab; see log warnings for details");
   MOCHI_ERROR_RETURN(error);
 
   // Name uniqueness
@@ -816,6 +845,13 @@ void superdex::robotics::Validate(
     if (!names.insert(std::string_view(botPrefab.joints[i].name)).second) {
       REPORT_JOINT_ISSUE(
           results, i, "duplicate name '%s' (joint [%d])", botPrefab.joints[i].name.c_str(), i);
+      MOCHI_ERROR_SET(error, "Invalid BotPrefab; see log warnings for details");
+    }
+  }
+  // Nested soft actors share the link namespace (e.g. in contact overrides)
+  for (auto const& soft : botPrefab.nestedSoftActors) {
+    if (!names.insert(std::string_view(soft.name)).second) {
+      REPORT_BOT_ISSUE(results, "duplicate name '%s' (nested soft actor)", soft.name.c_str());
       MOCHI_ERROR_SET(error, "Invalid BotPrefab; see log warnings for details");
     }
   }
@@ -1493,11 +1529,23 @@ ArticulatedActorParams superdex::robotics::BuildArticulatedActorParams(
   real const scale = botPrefab.scale;
   MOCHI_ERROR_IF_NOT(
       IsFinite(scale) && scale > 0_r, error, "BotPrefab::scale must be positive and finite");
-  // Validate reports this too, but CreateBot does not validate.
+  // Validate reports these too, but CreateBot does not validate.
   MOCHI_ERROR_IF(
-      scale != 1_r && (!botPrefab.linearTransmissions.empty() || !botPrefab.spatialTendons.empty()),
+      scale != 1_r &&
+          (!botPrefab.linearTransmissions.empty() || !botPrefab.spatialTendons.empty() ||
+           !botPrefab.nestedSoftActors.empty()),
       error,
-      "BotPrefab::scale is not supported for bots with linear transmissions or spatial tendons");
+      "BotPrefab::scale is not supported for bots with linear transmissions, spatial tendons or "
+      "nested soft actors");
+  MOCHI_ERROR_IF(
+      botPrefab.skin.has_value() && !botPrefab.nestedSoftActors.empty(),
+      error,
+      "A bot cannot have both a skin and nested soft actors");
+  MOCHI_ERROR_IF(
+      !std::ranges::all_of(botPrefab.nestedSoftActors, IsSupportedNestedSoftActor),
+      error,
+      "BotPrefab::nestedSoftActors must be named, with a uniform scale, identity rotation and "
+      "translation and neither nodeDisplacements nor flowFile");
   MOCHI_ERROR_RETURN(error, {});
 
   // Joints
@@ -1875,7 +1923,43 @@ static Actor* AddToSceneImpl(
   MOCHI_ERROR_RETURN(error, nullptr);
   auto* context = scene->GetContext();
   auto params = BuildArticulatedActorParams(botPrefab, loader, context, error);
-  auto* actor = scene->CreateArticulatedActor(params, error);
+  MOCHI_ERROR_RETURN(error, nullptr);
+  // A bot whose links have no gravity, as when its controller compensates it, has nested soft
+  // actors without gravity too
+  DynamicArray<prefab::NestedSoftActorPrefab> nestedSoftActors = botPrefab.nestedSoftActors;
+  if (std::ranges::none_of(botPrefab.links, &BotLinkPrefab::hasGravity)) {
+    for (prefab::NestedSoftActorPrefab& soft : nestedSoftActors) {
+      soft.hasGravity = false;
+      soft.gravityMode = EnergyPoseMode::Default;
+    }
+  }
+  Actor* actor = nullptr;
+  if (nestedSoftActors.empty()) {
+    actor = scene->CreateArticulatedActor(params, error);
+  } else {
+    // A bot with nested soft actors is a soft-skinned actor
+    SoftSkinnedActorParams softSkinnedParams;
+    experimental::ExperimentalSoftSkinnedActorParams experimentalParams;
+    for (auto const& soft : nestedSoftActors) {
+      auto const [bakeScale, rootFromShape] = prefab::GetShapePlacement(soft, botPrefab.scale);
+      auto& softParams = softSkinnedParams.softParams.push_back();
+      static_cast<SoftActorParams&>(softParams) = soft;
+      softParams.shape = loader.LoadShape(soft.shapeFile, bakeScale, rootFromShape, context, error);
+      softParams.link = soft.link;
+      softParams.isColliding = soft.isColliding;
+      softParams.stressMode = soft.stressMode;
+      softParams.inertiaMode = soft.inertiaMode;
+      softParams.gravityMode = soft.gravityMode;
+      auto& experimentalSoft = experimentalParams.softParams.push_back();
+      experimentalSoft.colliderType = soft.colliderType;
+      experimentalSoft.sdf = soft.sdf;
+      experimentalSoft.useRecentering = soft.useRecentering;
+    }
+    MOCHI_ERROR_RETURN(error, nullptr);
+    softSkinnedParams.skeletonParams = std::move(params);
+    actor =
+        experimental::CreateSoftSkinnedActor(scene, softSkinnedParams, experimentalParams, error);
+  }
   MOCHI_ERROR_RETURN(error, nullptr);
   DynamicArray<real> const scaledPose = ScaleBotPose(botPrefab, pose, error);
   MOCHI_ERROR_RETURN(error, nullptr);

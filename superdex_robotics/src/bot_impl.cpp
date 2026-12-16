@@ -18,6 +18,8 @@
 
 #include <superdex_robotics/core/context.h>
 
+#include <mochi_core/utils/container_utils.h>
+
 #include <string>
 #include <utility>
 
@@ -133,12 +135,7 @@ bool BotImpl::OwnsActor(ActorHandle actorHandle) const {
   if (actorHandle == _actor) {
     return true;
   }
-  for (ActorHandle const linkActor : _linkActors) {
-    if (linkActor == actorHandle) {
-      return true;
-    }
-  }
-  return false;
+  return Contains(_linkActors, actorHandle);
 }
 
 void BotImpl::CreateSensors(Error& error) {
