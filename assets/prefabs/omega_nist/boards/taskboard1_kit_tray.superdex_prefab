@@ -1,0 +1,11 @@
+{
+  "actors": {
+    "articulated": [
+      {
+        "name": "kit_tray",
+        "joints": [{ "name": "world_joint", "type": "Hard" }],
+        "links": [{ "name": "kit_tray", "renderModel": "./render/taskboard1_kit_tray_render.glb" }]
+      }
+    ]
+  }
+}

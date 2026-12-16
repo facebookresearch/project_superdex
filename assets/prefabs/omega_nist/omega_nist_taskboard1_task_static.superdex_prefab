@@ -1,0 +1,481 @@
+{
+  "contactPairParamsOverrides": [
+    {
+      "actors": [
+        "bnc_male/bnc_male/housing",
+        "fixtures/bnc_female/base"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "penaltyCoefficient": 999999995904
+      }
+    },
+    {
+      "actors": [
+        "bnc_male/bnc_male/grip",
+        "fixtures/bnc_female/base"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "penaltyCoefficient": 13000000000
+      }
+    },
+    {
+      "actors": [
+        "ethernet_male/ethernet_male_articulated_cable/end",
+        "fixtures/ethernet_female/female"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.14,
+        "penaltyCoefficient": 10000000000
+      }
+    },
+    {
+      "actors": [
+        "ethernet_male/ethernet_male_articulated_cable/latch",
+        "fixtures/ethernet_female/female"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.14
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/male_plug",
+        "fixtures/usb_a_female/usb_a_female/female_receptacle"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/male_plug",
+        "fixtures/usb_a_female/usb_a_female/detent_1"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/male_plug",
+        "fixtures/usb_a_female/usb_a_female/detent_2"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/male_plug",
+        "fixtures/usb_a_female/usb_a_female/detent_3"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/male_plug",
+        "fixtures/usb_a_female/usb_a_female/detent_4"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.35
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/tab_1",
+        "fixtures/waterproof_sp/mcon_e10_sp/tab_1"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/tab_1",
+        "fixtures/waterproof_sp/mcon_e10_sp/tab_2"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/tab2",
+        "fixtures/waterproof_sp/mcon_e10_sp/tab_1"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/tab2",
+        "fixtures/waterproof_sp/mcon_e10_sp/tab_2"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.4,
+        "preslidingDisplacement": 5e-05
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/housing",
+        "fixtures/waterproof_sp/mcon_e10_sp/housing"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.3
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/tab_1",
+        "fixtures/waterproof_sp/mcon_e10_sp/housing"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.3,
+        "penaltyCoefficient": 1000000000000
+      }
+    },
+    {
+      "actors": [
+        "waterproof_ss/mcon_e10_ss/tab2",
+        "fixtures/waterproof_sp/mcon_e10_sp/housing"
+      ],
+      "paramsOverride": {
+        "coulombFrictionCoefficient": 0.3,
+        "penaltyCoefficient": 1000000000000
+      }
+    },
+    {
+      "actors": [
+        "nut_m4/nut_m4x07",
+        "fixtures/screw_m4/screw_m4x07x16mm"
+      ],
+      "paramsOverride": {
+        "penaltyCoefficient": 1000000000000
+      }
+    },
+    {
+      "actors": [
+        "bnc_male/bnc_male/plunger",
+        "fixtures/bnc_female/base"
+      ],
+      "paramsOverride": {
+        "penaltyCoefficient": 1000000000
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/boot",
+        "fixtures/usb_a_female/usb_a_female/female_receptacle"
+      ],
+      "paramsOverride": {
+        "penaltyCoefficient": 1000000000
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/male_plug",
+        "fixtures/usb_a_female/usb_a_female/base"
+      ],
+      "paramsOverride": {
+        "penaltyCoefficient": 99999997952
+      }
+    },
+    {
+      "actors": [
+        "usb_a_male/usb_a_male/cable",
+        "fixtures/usb_a_female/usb_a_female/base"
+      ],
+      "paramsOverride": {
+        "penaltyCoefficient": 99999997952
+      }
+    }
+  ],
+  "prefabs": [
+    {
+      "name": "fixtures",
+      "path": "./omega_nist_taskboard1_fixtures_static.superdex_prefab"
+    },
+    {
+      "name": "round_peg_4mm",
+      "path": "./pegs/round_peg_4mm/round_peg_4mm.superdex_prefab",
+      "rotation": [
+        0.707228770622408,
+        0.0,
+        0.0,
+        0.706984770701546
+      ],
+      "translation": [
+        0.596877,
+        -0.10394,
+        -0.022987919196332
+      ]
+    },
+    {
+      "name": "round_peg_8mm",
+      "path": "./pegs/round_peg_8mm/round_peg_8mm.superdex_prefab",
+      "translation": [
+        0.314489,
+        -0.145636,
+        -0.025
+      ]
+    },
+    {
+      "name": "round_peg_12mm",
+      "path": "./pegs/round_peg_12mm/round_peg_12mm.superdex_prefab",
+      "translation": [
+        0.444215,
+        -0.06215,
+        -0.025
+      ]
+    },
+    {
+      "name": "round_peg_16mm",
+      "path": "./pegs/round_peg_16mm/round_peg_16mm.superdex_prefab",
+      "translation": [
+        0.526093,
+        0.073423,
+        -0.025
+      ]
+    },
+    {
+      "name": "square_peg_4x4mm",
+      "path": "./pegs/square_peg_4x4mm/square_peg_4x4mm.superdex_prefab",
+      "rotation": [
+        0.0,
+        0.706984770701546,
+        0.0,
+        0.707228770622408
+      ],
+      "translation": [
+        0.420811,
+        0.144741,
+        -0.023005138089045
+      ]
+    },
+    {
+      "name": "rectangular_peg_8x7mm",
+      "path": "./pegs/rectangular_peg_8x7mm/rectangular_peg_8x7mm.superdex_prefab",
+      "rotation": [
+        0.499853978690226,
+        0.499853978690226,
+        0.500145978677777,
+        0.500145978677777
+      ],
+      "translation": [
+        0.361857,
+        -0.093585,
+        -0.021015351236599
+      ]
+    },
+    {
+      "name": "rectangular_peg_12x8mm",
+      "path": "./pegs/rectangular_peg_12x8mm/rectangular_peg_12x8mm.superdex_prefab",
+      "rotation": [
+        0.499913992605272,
+        0.500085992602728,
+        -0.500085992602728,
+        0.499913992605272
+      ],
+      "translation": [
+        0.309538,
+        -0.02688,
+        -0.021023145842768
+      ]
+    },
+    {
+      "name": "rectangular_peg_16x10mm",
+      "path": "./pegs/rectangular_peg_16x10mm/rectangular_peg_16x10mm.superdex_prefab",
+      "rotation": [
+        0.0,
+        0.0,
+        -0.707106781186548,
+        0.707106781186548
+      ],
+      "translation": [
+        0.357051,
+        0.148971,
+        -0.025
+      ]
+    },
+    {
+      "name": "gear_t20",
+      "path": "./gears/gear_mod1_t20/gear_mod1_t20.superdex_prefab",
+      "rotation": [
+        0.0,
+        0.0,
+        -0.234081022278662,
+        0.972217092530766
+      ],
+      "translation": [
+        0.593125,
+        0.061316,
+        -0.025
+      ]
+    },
+    {
+      "name": "gear_t40",
+      "path": "./gears/gear_mod1_t40/gear_mod1_t40.superdex_prefab",
+      "rotation": [
+        0.992887045647487,
+        0.119060005473724,
+        -2.1000000965e-05,
+        0.000171000007862
+      ],
+      "translation": [
+        0.5204,
+        0.006482,
+        -0.004995016591194
+      ]
+    },
+    {
+      "name": "gear_t60",
+      "path": "./gears/gear_mod1_t60/gear_mod1_t60.superdex_prefab",
+      "rotation": [
+        -0.0,
+        0.0,
+        -0.130525985335341,
+        0.991444888610677
+      ],
+      "translation": [
+        0.328155,
+        0.042267,
+        -0.025
+      ]
+    },
+    {
+      "name": "nut_m4",
+      "path": "./screws_nuts/nut_m4x07/nut_m4x07.superdex_prefab",
+      "translation": [
+        0.301411,
+        0.12206,
+        -0.025
+      ]
+    },
+    {
+      "name": "nut_m8",
+      "path": "./screws_nuts/nut_m8x125/nut_m8x125.superdex_prefab",
+      "translation": [
+        0.455073,
+        0.068076,
+        -0.025
+      ]
+    },
+    {
+      "name": "nut_m12",
+      "path": "./screws_nuts/nut_m12x175/nut_m12x175.superdex_prefab",
+      "translation": [
+        0.591275,
+        -0.012069,
+        -0.025
+      ]
+    },
+    {
+      "name": "nut_m16",
+      "path": "./screws_nuts/nut_m16x2/nut_m16x2.superdex_prefab",
+      "rotation": [
+        0.0,
+        0.707106781186548,
+        0.0,
+        0.707106781186548
+      ],
+      "translation": [
+        0.47857,
+        -0.111504,
+        -0.013079999573529
+      ]
+    },
+    {
+      "name": "bnc_male",
+      "path": "./../bnc/bnc_male/bnc_male.superdex_prefab",
+      "rotation": [
+        0.0,
+        0.0,
+        0.707106781186548,
+        0.707106781186548
+      ],
+      "translation": [
+        0.383971,
+        0.099287,
+        -0.033491559885442
+      ]
+    },
+    {
+      "name": "usb_a_male",
+      "path": "./../usb_a/usb_a_male/usb_a_male.superdex_prefab",
+      "rotation": [
+        0.500125985102247,
+        0.499879985109575,
+        0.500117985102486,
+        0.499875985109694
+      ],
+      "translation": [
+        0.543866,
+        -0.153459,
+        -0.021005546078577
+      ]
+    },
+    {
+      "name": "ethernet_male",
+      "path": "./../ethernet/male_articulated_cable/ethernet_male_articulated_cable.mochi_prefab",
+      "rotation": [
+        0.0,
+        -0.0,
+        1.0,
+        -0.0
+      ],
+      "translation": [
+        0.382672,
+        -0.154502,
+        -0.023249999945983
+      ]
+    },
+    {
+      "name": "waterproof_ss",
+      "path": "./../waterproof_connector/mcon_e10_ss/mcon_e10_ss.superdex_prefab",
+      "rotation": [
+        -0.0,
+        0.0,
+        -0.707106781186548,
+        0.707106781186548
+      ],
+      "translation": [
+        0.560138,
+        0.14,
+        -0.005371419340372
+      ]
+    },
+    {
+      "name": "dsub_male",
+      "path": "./../dsub/male/dsub_db25_male.superdex_prefab",
+      "rotation": [
+        0.499969999100054,
+        0.499969999100054,
+        -0.500029999099946,
+        0.500029999099946
+      ],
+      "translation": [
+        0.41562,
+        0.016666,
+        -0.017000419592136
+      ]
+    },
+    {
+      "name": "kit_tray",
+      "path": "./boards/taskboard1_kit_tray.superdex_prefab",
+      "translation": [
+        0.45,
+        0.0,
+        -0.025
+      ]
+    }
+  ]
+}

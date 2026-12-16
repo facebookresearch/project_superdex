@@ -1,0 +1,26 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          -6.58388746450944E-17,
+          -4.1423640817930375E-17,
+          0.001685
+        ],
+        "mass": 0.439,
+        "momentOfInertia": [
+          0.0053839908885729461,
+          2.129367879913183e-19,
+          -9.1467692436132068e-24,
+          0.0053839908885729461,
+          -3.8587932746492132e-24,
+          0.010767150830629225
+        ],
+        "name": "base_plate",
+        "renderModel": "./render/taskboard1_base_plate_render.glb",
+        "shape": "./collision/taskboard1_base_plate_collision.mochi.h5"
+      }
+    ]
+  }
+}

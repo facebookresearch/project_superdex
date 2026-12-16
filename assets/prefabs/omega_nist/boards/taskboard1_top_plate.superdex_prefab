@@ -1,0 +1,26 @@
+{
+  "_comment": "Exported using SuperDex CAD Exporter V1.1.0",
+  "actors": {
+    "rigid": [
+      {
+        "centerOfMass": [
+          0.00021392166672740132,
+          -7.6157475632498972e-06,
+          0.0044746268540620804
+        ],
+        "mass": 1.5677597522735596,
+        "momentOfInertia": [
+          0.019278544932603836,
+          5.751483331550844e-05,
+          -2.3452644200006034e-06,
+          0.019205790013074875,
+          1.238503327671836e-10,
+          0.038463398814201355
+        ],
+        "name": "top_plate",
+        "renderModel": "./render/taskboard1_top_plate_render.glb",
+        "shape": "./collision/taskboard1_top_plate_collision.mochi.h5"
+      }
+    ]
+  }
+}

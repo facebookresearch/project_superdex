@@ -1,0 +1,1607 @@
+{
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "name": "world_joint",
+            "type": "Free"
+          },
+          {
+            "name": "joint_base_plate",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.0,
+                0.0,
+                -0.02286000000000005
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_round_4mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.00055,
+                0.155176,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_round_8mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.07555,
+                0.155176,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_round_12mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.15055,
+                -0.069824,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_round_16mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                -0.07445,
+                -0.069824,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_square_4x4mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.00055,
+                0.005176,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_rectangular_8x7mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                -0.07445,
+                0.080176,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_rectangular_12x8mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.15055,
+                0.005176,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_hole_rectangular_16x10mm",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.15055,
+                0.155176,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.377109152148253,
+                -0.926168822281351,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                0.175,
+                0.175,
+                -0.02103
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_spacer_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.377109152148253,
+                -0.926168822281351,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                0.175,
+                0.175,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_standoff_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                0.926168822281351,
+                -0.377109152148253
+              ],
+              "translation": [
+                0.175,
+                0.175,
+                -0.02418
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.333486280164007,
+                -0.942754952754094,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                0.175,
+                -0.175,
+                -0.02103
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_spacer_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.333486280164007,
+                -0.942754952754094,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                0.175,
+                -0.175,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_standoff_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                0.942754952754094,
+                -0.333486280164007
+              ],
+              "translation": [
+                0.175,
+                -0.175,
+                -0.02418
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_3",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.145516695729964,
+                -0.989355796093515,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                -0.175,
+                0.175,
+                -0.02103
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_spacer_3",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.145516695729964,
+                -0.989355796093515,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                -0.175,
+                0.175,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_standoff_3",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                0.989355796093515,
+                -0.145516695729964
+              ],
+              "translation": [
+                -0.175,
+                0.175,
+                -0.02418
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_4",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.272662927715616,
+                -0.962109623613416,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                -0.175,
+                -0.175,
+                -0.02103
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_spacer_4",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.272662927715616,
+                -0.962109623613416,
+                0.0,
+                0.0
+              ],
+              "translation": [
+                -0.175,
+                -0.175,
+                0.0
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_standoff_4",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                0.962109623613416,
+                -0.272662927715616
+              ],
+              "translation": [
+                -0.175,
+                -0.175,
+                -0.02418
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_bnc_screws",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.000550386475678,
+                0.087675777295181,
+                0.00897
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_waterproof_screws",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.075550386475678,
+                0.005175777295181,
+                0.02852
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_m4",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.000550386475678,
+                -0.069824222704819,
+                0.016
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_m8",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.150550386475678,
+                -0.144824222704819,
+                0.018
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_m12",
+            "parentLinkFromJoint": {
+              "translation": [
+                -0.074449613524322,
+                0.155175777295181,
+                0.02
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_screw_m16",
+            "parentLinkFromJoint": {
+              "translation": [
+                -0.149449613524322,
+                -0.144824222704819,
+                0.0248
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_gear_plate",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                -0.707106781186547,
+                0.707106781186548
+              ],
+              "translation": [
+                0.020550386475678,
+                -0.144824222704819,
+                0.00897
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_shaft_t20",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                -0.707106781186547,
+                0.707106781186548
+              ],
+              "translation": [
+                -0.029449613524322,
+                -0.144824222704819,
+                0.01397
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_shaft_t40",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                -0.707106781186547,
+                0.707106781186548
+              ],
+              "translation": [
+                0.000550386475678,
+                -0.144824222704819,
+                0.01397
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_shaft_t60",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                -0.707106781186547,
+                0.707106781186548
+              ],
+              "translation": [
+                0.050550386475678,
+                -0.144824222704819,
+                0.01397
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_bnc_female",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.000550386475678,
+                0.087675777295181,
+                0.00897
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "joint_ethernet_female",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.5,
+                0.5,
+                -0.5,
+                0.5
+              ],
+              "translation": [
+                -0.149449613524322,
+                0.158000777295181,
+                0.03217
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "usb_a_female_world_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.5,
+                -0.5,
+                -0.5,
+                0.5
+              ],
+              "translation": [
+                0.150550386475678,
+                0.080175777295181,
+                0.04229
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "usb_a_female_joint_base",
+            "type": "Hard"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "usb_a_female_joint_detent_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                1,
+                0,
+                0,
+                6.123031769111886e-17
+              ],
+              "translation": [
+                0.0014199999859556556,
+                0.0032599999103695154,
+                -0.003000000026077032
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "usb_a_female_joint_detent_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                1,
+                0,
+                0,
+                6.123031769111886e-17
+              ],
+              "translation": [
+                0.0014199999859556556,
+                0.0032599999103695154,
+                0.003000000026077032
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "usb_a_female_joint_detent_3",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.0014199999859556556,
+                -0.0032599999103695154,
+                0.003000000026077032
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "usb_a_female_joint_detent_4",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.0014199999859556556,
+                -0.0032599999103695154,
+                -0.003000000026077032
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "name": "waterproof_sp_world_joint",
+            "parentLinkFromJoint": {
+              "translation": [
+                0.075550386475678,
+                0.005175777295181,
+                0.02852
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "maxLimit": [
+              0,
+              0,
+              0
+            ],
+            "minLimit": [
+              -0.17453292519943295,
+              0,
+              0
+            ],
+            "name": "waterproof_sp_joint_tab_1",
+            "parentLinkFromJoint": {
+              "rotation": [
+                4.329637364903428e-17,
+                0.7071067690849304,
+                0.7071067690849304,
+                4.329637364903428e-17
+              ],
+              "translation": [
+                0,
+                -0.0224651787430048,
+                0.0003000000142492354
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "maxLimit": [
+              0,
+              0,
+              0
+            ],
+            "minLimit": [
+              -0.17453292519943295,
+              0,
+              0
+            ],
+            "name": "waterproof_sp_joint_tab_2",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.7071067690849304,
+                0,
+                0,
+                0.7071067690849304
+              ],
+              "translation": [
+                0,
+                0.0224651787430048,
+                0.0003000000142492354
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "name": "dsub_female_world_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0,
+                0.0,
+                -0.707106781186547,
+                0.707106781186548
+              ],
+              "translation": [
+                -0.074449613524322,
+                0.005175777295181,
+                0.049380712456732
+              ]
+            },
+            "type": "Hard"
+          },
+          {
+            "name": "dsub_female_joint_link_1",
+            "type": "Hard"
+          },
+          {
+            "name": "joint_dsub_holder",
+            "parentLinkFromJoint": {
+              "translation": [
+                -0.074449613524322,
+                0.005425777295181,
+                0.00897
+              ]
+            },
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.00029356327312673959,
+              -0.00011581631152060492,
+              0.004243145865561026
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 1.6197047778399913,
+            "momentOfInertia": [
+              0.020669528178005433,
+              9.748972650323282e-05,
+              -9.251875799609823e-06,
+              0.020568099866444155,
+              -2.2133431510221143e-06,
+              0.041186285690218497
+            ],
+            "name": "top_plate",
+            "renderModel": "./boards/render/taskboard1_top_plate_render.glb",
+            "shape": "./boards/collision/taskboard1_top_plate_main_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -6.58388746450944e-17,
+              -4.1423640817930375e-17,
+              0.001685
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.439,
+            "momentOfInertia": [
+              0.0053839908885729461,
+              2.129367879913183e-19,
+              -9.146769243613207e-24,
+              0.0053839908885729461,
+              -3.8587932746492132e-24,
+              0.010767150830629225
+            ],
+            "name": "base_plate",
+            "parentLink": 0,
+            "renderModel": "./boards/render/taskboard1_base_plate_render.glb",
+            "shape": "./boards/collision/taskboard1_base_plate_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -4.9973111e-08,
+              2.8796773e-08,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.0011476381328232468,
+            "momentOfInertia": [
+              2.0599728e-08,
+              0.0,
+              0.0,
+              2.0599728e-08,
+              0.0,
+              2.5809457e-08
+            ],
+            "name": "hole_round_4mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_round_4mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -1.14804164e-07,
+              6.6155368e-08,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.0018580404717203885,
+            "momentOfInertia": [
+              5.5382113e-08,
+              0.0,
+              0.0,
+              5.5382113e-08,
+              0.0,
+              8.5847624e-08
+            ],
+            "name": "hole_round_8mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_round_8mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -1.85080878e-07,
+              1.06651998e-07,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.002614573671130068,
+            "momentOfInertia": [
+              1.2220576e-07,
+              0.0,
+              0.0,
+              1.2220576e-07,
+              0.0,
+              2.09349695e-07
+            ],
+            "name": "hole_round_12mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_round_12mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -2.46717975e-07,
+              1.4217009e-07,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.003458374432538453,
+            "momentOfInertia": [
+              2.36757797e-07,
+              0.0,
+              0.0,
+              2.36757796e-07,
+              0.0,
+              4.27138273e-07
+            ],
+            "name": "hole_round_16mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_round_16mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -6.5958117e-08,
+              3.8008059e-08,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.0011070907581695684,
+            "momentOfInertia": [
+              2.0213715e-08,
+              0.0,
+              0.0,
+              2.0213715e-08,
+              0.0,
+              2.5581177e-08
+            ],
+            "name": "hole_square_4x4mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_square_4x4mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -1.5114947e-07,
+              8.7099182e-08,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.001616935186273976,
+            "momentOfInertia": [
+              4.4848586e-08,
+              0.0,
+              0.0,
+              4.9472875e-08,
+              0.0,
+              7.2638118e-08
+            ],
+            "name": "hole_rectangular_8x7mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_rectangular_8x7mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -2.09034531e-07,
+              1.2045518e-07,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.0019811097777771174,
+            "momentOfInertia": [
+              9.1826529e-08,
+              0.0,
+              0.0,
+              6.4516348e-08,
+              0.0,
+              1.29775898e-07
+            ],
+            "name": "hole_rectangular_12x8mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_rectangular_12x8mm_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              -2.82872258e-07,
+              1.63003828e-07,
+              0.0044850001
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.0024181192875809016,
+            "momentOfInertia": [
+              1.01729926e-07,
+              0.0,
+              0.0,
+              1.62127553e-07,
+              0.0,
+              2.31430136e-07
+            ],
+            "name": "hole_rectangular_16x10mm",
+            "parentLink": 0,
+            "shape": "./boards/collision/taskboard1_top_plate_hole_rectangular_16x10mm_collision.mochi.h5"
+          },
+          {
+            "name": "screw_1",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m6x1x30mm/render/screw_m6x1x30mm_render.glb"
+          },
+          {
+            "name": "spacer_1",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/spacer_6x15mm/render/spacer_render.glb"
+          },
+          {
+            "name": "standoff_1",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/standoff_m6x1/render/standoff_render.glb"
+          },
+          {
+            "name": "screw_2",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m6x1x30mm/render/screw_m6x1x30mm_render.glb"
+          },
+          {
+            "name": "spacer_2",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/spacer_6x15mm/render/spacer_render.glb"
+          },
+          {
+            "name": "standoff_2",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/standoff_m6x1/render/standoff_render.glb"
+          },
+          {
+            "name": "screw_3",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m6x1x30mm/render/screw_m6x1x30mm_render.glb"
+          },
+          {
+            "name": "spacer_3",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/spacer_6x15mm/render/spacer_render.glb"
+          },
+          {
+            "name": "standoff_3",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/standoff_m6x1/render/standoff_render.glb"
+          },
+          {
+            "name": "screw_4",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m6x1x30mm/render/screw_m6x1x30mm_render.glb"
+          },
+          {
+            "name": "spacer_4",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/spacer_6x15mm/render/spacer_render.glb"
+          },
+          {
+            "name": "standoff_4",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/standoff_m6x1/render/standoff_render.glb"
+          },
+          {
+            "name": "bnc_screws",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/flange_screws/render/bnc_flange_screws_render.glb"
+          },
+          {
+            "name": "waterproof_screws",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/flange_screws/render/waterproof_flange_screws_render.glb"
+          },
+          {
+            "centerOfMass": [
+              -1.1866513844588765e-07,
+              -2.8070072234853827e-07,
+              -0.012422432272676833
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.025,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.0022105099632615303,
+            "momentOfInertia": [
+              8.350167627115517e-08,
+              -7.116935970590688e-12,
+              -9.294007064176157e-12,
+              8.35042296656301e-08,
+              -1.491536314783467e-11,
+              8.622403512192922e-09
+            ],
+            "name": "screw_m4",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m4x07x16mm/render/screw_m4x07x16mm_render.glb",
+            "shape": "./screws_nuts/screw_m4x07x16mm/collision/screw_m4x07x16mm_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              4.431560682860436e-07,
+              2.2729147985955933e-06,
+              -0.01618514582514763
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.025,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.01270981878042221,
+            "momentOfInertia": [
+              7.886180810601218e-07,
+              -8.344453600317436e-12,
+              -1.6003900982219932e-10,
+              7.886195589890121e-07,
+              -1.180661957089768e-10,
+              2.1067646116534888e-07
+            ],
+            "name": "screw_m8",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m8x125x18mm/render/screw_m8x125x18mm_render.glb",
+            "shape": "./screws_nuts/screw_m8x125x18mm/collision/screw_m8x125x18mm_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              2.1480012435404205e-07,
+              1.747789497130725e-06,
+              -0.019003940746188164
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.025,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.03415607288479805,
+            "momentOfInertia": [
+              3.1329038847616175e-06,
+              -1.603510033088007e-11,
+              -1.878355387896491e-10,
+              3.1328941076935735e-06,
+              6.99657831670919e-10,
+              1.0984623486365308e-06
+            ],
+            "name": "screw_m12",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m12x175x20mm/render/screw_m12x175x20mm_render.glb",
+            "shape": "./screws_nuts/screw_m12x175x20mm/collision/screw_m12x175x20mm_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              7.508714361392776e-07,
+              -4.157520379521884e-06,
+              -0.02331451326608658
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.025,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": -3e-05
+            },
+            "mass": 0.07363542914390564,
+            "momentOfInertia": [
+              1.1311535672575701e-05,
+              -1.164637830619597e-10,
+              -2.1283369511237993e-10,
+              1.1311384696455207e-05,
+              2.002935151068641e-09,
+              4.504598109633662e-06
+            ],
+            "name": "screw_m16",
+            "parentLink": 0,
+            "renderModel": "./screws_nuts/screw_m16x2x25mm/render/screw_m16x2x25mm_render.glb",
+            "shape": "./screws_nuts/screw_m16x2x25mm/collision/screw_m16x2x25mm_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -1.0294303692307877e-07,
+              -1.7155161843250984e-05,
+              0.0025000000480676
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.2,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.093,
+            "momentOfInertia": [
+              0.00011122251373400248,
+              1.544643366047327e-11,
+              -4.801253464905053e-12,
+              2.8412547274120748e-05,
+              4.799362526182315e-12,
+              0.00013924823490927911
+            ],
+            "name": "gear_plate",
+            "parentLink": 0,
+            "renderModel": "./gears/gear_plate/render/gear_plate_render.glb",
+            "shape": "./gears/gear_plate/collision/gear_plate_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -5.064322637068341e-20,
+              6.174875626542546e-20,
+              0.00967281285157128
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.05,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.009795757186255836,
+            "momentOfInertia": [
+              3.814531184858106e-07,
+              1.3669244760253375e-15,
+              6.381536392166658e-24,
+              3.9067568779960146e-07,
+              4.52163601274891e-24,
+              1.3654936721899573e-07
+            ],
+            "name": "shaft_t20",
+            "parentLink": 0,
+            "renderModel": "./gears/gear_shaft_10mm/render/gear_shaft_render.glb",
+            "shape": "./gears/gear_shaft_10mm/collision/gear_shaft_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -5.064322637068341e-20,
+              6.174875626542546e-20,
+              0.00967281285157128
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.05,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.009795757186255836,
+            "momentOfInertia": [
+              3.814531184858106e-07,
+              1.3669244760253375e-15,
+              6.381536392166658e-24,
+              3.9067568779960146e-07,
+              4.52163601274891e-24,
+              1.3654936721899573e-07
+            ],
+            "name": "shaft_t40",
+            "parentLink": 0,
+            "renderModel": "./gears/gear_shaft_10mm/render/gear_shaft_render.glb",
+            "shape": "./gears/gear_shaft_10mm/collision/gear_shaft_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -5.064322637068341e-20,
+              6.174875626542546e-20,
+              0.00967281285157128
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.05,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 5e-06,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.009795757186255836,
+            "momentOfInertia": [
+              3.814531184858106e-07,
+              1.3669244760253375e-15,
+              6.381536392166658e-24,
+              3.9067568779960146e-07,
+              4.52163601274891e-24,
+              1.3654936721899573e-07
+            ],
+            "name": "shaft_t60",
+            "parentLink": 0,
+            "renderModel": "./gears/gear_shaft_10mm/render/gear_shaft_render.glb",
+            "shape": "./gears/gear_shaft_10mm/collision/gear_shaft_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              3.2730682608672623e-09,
+              1.0431125962995225e-09,
+              0.0067063323222100735
+            ],
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.999999747378752e-05,
+              "penaltyThresholdDefault": 9.999999747378752e-05
+            },
+            "mass": 0.01,
+            "momentOfInertia": [
+              4.5277571937891097e-07,
+              9.766688391217383e-14,
+              1.0745700543603113e-13,
+              4.53091757761304e-07,
+              -7.2947712777800333e-14,
+              2.6565638354010941e-07
+            ],
+            "name": "bnc_female",
+            "parentLink": 0,
+            "renderModel": "./../bnc/bnc_female/render/base_render.glb",
+            "shape": "./../bnc/bnc_female/collision/base_collision.mochi.h5"
+          },
+          {
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.999999747378752e-06,
+              "penaltyThresholdDefault": 9.999999747378752e-06
+            },
+            "mass": 0.012,
+            "name": "ethernet_female",
+            "parentLink": 0,
+            "renderModel": "./../ethernet/female/render/female_render_nist.glb",
+            "shape": "./../ethernet/female/collision/female_collision_nist.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              0.0016504990635439754,
+              4.228470425005071e-05,
+              -5.391081916901705e-19
+            ],
+            "colliderType": "Sdf",
+            "contact": {
+              "penaltyCoefficient": 99999997952,
+              "penaltySmoothingHalfDistance": 9.999999747378752e-05,
+              "penaltyThresholdDefault": 9.999999747378752e-05
+            },
+            "density": 1829.6804962097956,
+            "momentOfInertia": [
+              3.5390333422712234e-07,
+              -7.047166278151724e-10,
+              1.2768089008495882e-23,
+              3.0171769872700048e-07,
+              3.93944608320248e-25,
+              2.69655125628136e-07
+            ],
+            "name": "usb_a_female_female_receptacle",
+            "parentLink": 0,
+            "renderModel": "./../usb_a/usb_a_female/render/female_receptacle_render.glb",
+            "shape": "./../usb_a/usb_a_female/collision/female_receptacle_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -0.01916000060737133,
+              0,
+              -7.331474636880811e-21
+            ],
+            "colliderType": "Sdf",
+            "density": 1829.6622933872347,
+            "momentOfInertia": [
+              7.4707718099699995e-07,
+              0.0,
+              4.0868625685702255e-41,
+              1.4302561011589559e-06,
+              0.0,
+              1.3477427361502806e-06
+            ],
+            "name": "usb_a_female_base",
+            "parentLink": 34,
+            "shape": "./../usb_a/usb_a_female/collision/base_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.002907802117988467,
+              0.00044997496297582984,
+              4.006346036172781e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1833.3267560836166,
+            "momentOfInertia": [
+              1.3838731471522057e-11,
+              -2.6128610575725732e-12,
+              -7.4602183663678021e-20,
+              7.35857216578233e-11,
+              -1.131002551607091e-19,
+              6.347011086616328e-11
+            ],
+            "name": "usb_a_female_detent_1",
+            "parentLink": 34,
+            "shape": "./../usb_a/usb_a_female/collision/detent_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.002907802117988467,
+              0.00044997496297582984,
+              4.006344301449305e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1833.3267560836166,
+            "momentOfInertia": [
+              1.3838731471522057e-11,
+              -2.6128610575725732e-12,
+              -7.4602207311516125e-20,
+              7.35857216578233e-11,
+              -1.131002551607091e-19,
+              6.347011086616328e-11
+            ],
+            "name": "usb_a_female_detent_2",
+            "parentLink": 34,
+            "shape": "./../usb_a/usb_a_female/collision/detent_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.002907802350819111,
+              0.0004499752540141344,
+              4.006344735130174e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1833.3272027786488,
+            "momentOfInertia": [
+              1.3838740993399363e-11,
+              -2.6128719680569867e-12,
+              -7.4602183663678021e-20,
+              7.358573435365971e-11,
+              -1.1310020786503288e-19,
+              6.3470129909917898e-11
+            ],
+            "name": "usb_a_female_detent_3",
+            "parentLink": 34,
+            "shape": "./../usb_a/usb_a_female/collision/detent_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              0.002907802350819111,
+              0.0004499752540141344,
+              4.006342566725829e-12
+            ],
+            "colliderType": "Sdf",
+            "density": 1833.3272027786488,
+            "momentOfInertia": [
+              1.3838740993399363e-11,
+              -2.6128719680569867e-12,
+              -7.4602207311516125e-20,
+              7.358573435365971e-11,
+              -1.1310020786503288e-19,
+              6.3470129909917898e-11
+            ],
+            "name": "usb_a_female_detent_4",
+            "parentLink": 34,
+            "shape": "./../usb_a/usb_a_female/collision/detent_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              5.436952778836712e-05,
+              -3.667895853709524e-08,
+              -0.005925752688199282
+            ],
+            "contact": {
+              "penaltyCoefficient": 100000000000,
+              "penaltySmoothingHalfDistance": 0.0001,
+              "penaltyThresholdDefault": 0.0001
+            },
+            "mass": 0.041589680038559923,
+            "momentOfInertia": [
+              1.2581431752706046e-05,
+              -1.9338909060884414e-11,
+              -2.8873780004512757e-08,
+              6.9449593142602e-06,
+              1.956525061474573e-11,
+              1.4051871412988861e-05
+            ],
+            "name": "waterproof_sp_housing",
+            "parentLink": 0,
+            "renderModel": "./../waterproof_connector/mcon_e10_sp/render/housing_render.glb",
+            "shape": "./../waterproof_connector/mcon_e10_sp/collision/housing_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -5.802502942021799e-19,
+              0.008068677969276905,
+              -0.0013036556774750352
+            ],
+            "contact": {
+              "penaltyCoefficient": 1000000000000,
+              "penaltySmoothingHalfDistance": 5e-05,
+              "penaltyThresholdDefault": 5e-05
+            },
+            "mass": 0.00020515998072003936,
+            "momentOfInertia": [
+              3.958417754437187e-09,
+              1.2585381067969087e-24,
+              -1.6217267148025077e-24,
+              1.046814352348603e-09,
+              5.6353361174616439e-10,
+              4.3975353536753106e-09
+            ],
+            "name": "waterproof_sp_tab_1",
+            "parentLink": 40,
+            "renderModel": "./../waterproof_connector/mcon_e10_sp/render/tab_1_render.glb",
+            "shape": "./../waterproof_connector/mcon_e10_sp/collision/tab_1_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              5.541216749043728e-19,
+              0.008068677969276905,
+              -0.0013036556774750352
+            ],
+            "contact": {
+              "penaltyCoefficient": 1000000000000,
+              "penaltySmoothingHalfDistance": 5e-05,
+              "penaltyThresholdDefault": 5e-05
+            },
+            "mass": 0.00020515998072003936,
+            "momentOfInertia": [
+              3.958417754437187e-09,
+              -1.176771295050635e-24,
+              9.051718808818675e-25,
+              1.046814352348603e-09,
+              5.6353361174616439e-10,
+              4.3975353536753106e-09
+            ],
+            "name": "waterproof_sp_tab_2",
+            "parentLink": 40,
+            "renderModel": "./../waterproof_connector/mcon_e10_sp/render/tab_2_render.glb",
+            "shape": "./../waterproof_connector/mcon_e10_sp/collision/tab_2_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -7.936542585432175e-19,
+              -6.86911822070866e-19,
+              -0.01712227426469326
+            ],
+            "contact": {
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 9.999999747378752e-06,
+              "penaltyThresholdDefault": 9.999999747378752e-06
+            },
+            "mass": 0.024101329326159195,
+            "momentOfInertia": [
+              8.271624400878359e-06,
+              7.697133009418416e-14,
+              3.5425737459042623e-22,
+              3.7445226427095295e-06,
+              -3.0193445358374104e-22,
+              5.570227002599812e-06
+            ],
+            "name": "dsub_female_body",
+            "parentLink": 0,
+            "renderModel": "./../dsub/female/render/body_render.glb",
+            "shape": "./../dsub/female/collision/body_collision.mochi.h5"
+          },
+          {
+            "centerOfMass": [
+              -4.172098488197662e-05,
+              1.4461424941335947e-17,
+              0.0022830618545413017
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4000000059604645,
+              "penaltyCoefficient": 10000000000,
+              "penaltySmoothingHalfDistance": 4.999999873689376e-06,
+              "penaltyThresholdDefault": 2.499999936844688e-05
+            },
+            "mass": 0.00089867067384080635,
+            "momentOfInertia": [
+              1.1356768099206301e-07,
+              3.999771931135143e-23,
+              9.8921283772909357e-12,
+              8.0728441180745189e-09,
+              -7.618570467836879e-24,
+              1.1729382520661047e-07
+            ],
+            "name": "dsub_female_connector",
+            "parentLink": 43,
+            "shape": "./../dsub/female/collision/connector_collision.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "centerOfMass": [
+              1.999975185462688e-11,
+              -0.00021800489048473537,
+              0.010838969610631466
+            ],
+            "contact": {
+              "coulombFrictionCoefficient": 0.4,
+              "penaltyCoefficient": 300000000000,
+              "penaltySmoothingHalfDistance": 2e-05,
+              "penaltyThresholdDefault": 0
+            },
+            "mass": 0.025999999999999999,
+            "momentOfInertia": [
+              4.8359470085844595e-06,
+              1.2032200503290865e-13,
+              -4.665286154837843e-13,
+              7.344119793785763e-06,
+              8.801002614435172e-09,
+              1.0005441177730074e-05
+            ],
+            "name": "dsub_holder",
+            "parentLink": 0,
+            "renderModel": "./dsub_holder/render/dsub_holder_render.glb",
+            "shape": "./dsub_holder/collision/dsub_holder_collision.mochi.h5"
+          }
+        ],
+        "name": "omega_nist_taskboard1"
+      }
+    ]
+  },
+  "constraints": {
+    "articulatedSingleDofTarget": [
+      {
+        "actor": "omega_nist_taskboard1",
+        "damping": 2.4e-05,
+        "dofIndex": 0,
+        "jointIndex": 36,
+        "stiffness": 1.0,
+        "targetValue": 0.0
+      },
+      {
+        "actor": "omega_nist_taskboard1",
+        "damping": 2.4e-05,
+        "dofIndex": 0,
+        "jointIndex": 37,
+        "stiffness": 1.0,
+        "targetValue": 0.0
+      },
+      {
+        "actor": "omega_nist_taskboard1",
+        "damping": 2.4e-05,
+        "dofIndex": 0,
+        "jointIndex": 38,
+        "stiffness": 1.0,
+        "targetValue": 0.0
+      },
+      {
+        "actor": "omega_nist_taskboard1",
+        "damping": 2.4e-05,
+        "dofIndex": 0,
+        "jointIndex": 39,
+        "stiffness": 1.0,
+        "targetValue": 0.0
+      },
+      {
+        "actor": "omega_nist_taskboard1",
+        "damping": 0.002,
+        "dofIndex": 0,
+        "jointIndex": 41,
+        "stiffness": 0.125,
+        "targetValue": 0.4
+      },
+      {
+        "actor": "omega_nist_taskboard1",
+        "damping": 0.002,
+        "dofIndex": 0,
+        "jointIndex": 42,
+        "stiffness": 0.125,
+        "targetValue": 0.4
+      }
+    ]
+  },
+  "contactFilter": {
+    "actorContactSymmetric": [
+      {
+        "actors": [
+          "omega_nist_taskboard1",
+          "omega_nist_taskboard1"
+        ],
+        "enable": false
+      }
+    ]
+  }
+}
