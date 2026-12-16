@@ -175,7 +175,8 @@ Inheritance diagram for superdex::prefab::SoftActorPrefab:</div>
  <div class="center">
   <img src="structsuperdex_1_1prefab_1_1SoftActorPrefab.png" usemap="#superdex_3A_3Aprefab_3A_3ASoftActorPrefab_map" alt=""/>
   <map id="superdex_3A_3Aprefab_3A_3ASoftActorPrefab_map" name="superdex_3A_3Aprefab_3A_3ASoftActorPrefab_map">
-<area href="structsuperdex_1_1SoftActorParams.html" title="Parameters to create a soft deformable actor." alt="superdex::SoftActorParams" shape="rect" coords="0,0,204,24"/>
+<area href="structsuperdex_1_1SoftActorParams.html" title="Parameters to create a soft deformable actor." alt="superdex::SoftActorParams" shape="rect" coords="0,0,243,24"/>
+<area href="structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html" title="Nested soft actor prefab: a soft actor prefab with the link it moves rigidly with and the modes of it..." alt="superdex::prefab::NestedSoftActorPrefab" shape="rect" coords="0,112,243,136"/>
   </map>
 </div></div>
 <table class="memberdecls">
@@ -293,7 +294,7 @@ Public Attributes</h2></td></tr>
 <p>[Experimental] Collision detection geometry. </p>
 <dl class="section note"><dt>Note</dt><dd>Determines how OTHER actors detect contact with this actor. It does not affect how this actor detects contact with other actors. </dd>
 <dd>
-Only <a class="el" href="namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dbaa6adf97f83acf6453d4a6a4b1070f3754" title="superdex::ColliderType::None">ColliderType::None</a> is supported when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a27e45d26b146e1077881c75e56c357d6" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>.</dd></dl>
+Only <a class="el" href="namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dbaa6adf97f83acf6453d4a6a4b1070f3754" title="superdex::ColliderType::None">ColliderType::None</a> is supported when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a61b2699b45070593ae6a254f8c649234" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>.</dd></dl>
 <dl class="section warning"><dt>Warning</dt><dd>This is an experimental feature. It may be changed or removed in the future. Use at your own risk. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00111">111</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
@@ -372,7 +373,7 @@ Only <a class="el" href="namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3db
 <p>Values are expressed in the model frame of <a class="el" href="#a28b1ff58c5b76b3ff8cabac4672a8098" title="superdex::prefab::SoftActorPrefab::shapeFile">shapeFile</a>, the same frame as its node positions. The model transform baked into the shape (<a class="el" href="#a7528ad038de3d3ced75b1ccd29a6ff1f" title="superdex::prefab::SoftActorPrefab::scale">scale</a>, <a class="el" href="#a2433c93a4d380538ddd13637fee4d830" title="superdex::prefab::SoftActorPrefab::shapeRotation">shapeRotation</a>, and the effective prefab scale) is applied to the displacements too. <a class="el" href="#a4b46b241b6ab94d3e33eec490e760c54" title="superdex::prefab::SoftActorPrefab::shapeTranslation">shapeTranslation</a> does not affect them. Displacements for a preset <a class="el" href="structsuperdex_1_1SoftActorParams.html#a2783c8c7989d98fe7abd11fff1347816" title="superdex::SoftActorParams::shape">SoftActorParams::shape</a> are applied unchanged, like its geometry. Applied right after the actor is created, see <a class="el" href="classsuperdex_1_1Actor.html#a09c326787378eee15cf749aa1f5c93de" title="superdex::Actor::SetDisplacements">Actor::SetDisplacements</a>.</p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if unset or empty. Otherwise, must contain 3 finite values per simulation node. </dd>
 <dd>
-For nested soft actors in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a27e45d26b146e1077881c75e56c357d6" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>, values are the soft displacements in the unposed (bind-pose) frame, before skinning is applied. </dd></dl>
+For nested soft actors in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a61b2699b45070593ae6a254f8c649234" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>, values are the soft displacements in the unposed (bind-pose) frame, before skinning is applied. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00125">125</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
@@ -473,7 +474,7 @@ For nested soft actors in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSk
 <p>Composes with <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a425bbcd14a8bbc810ad6ce92917de39e" title="superdex::prefab::PrefabParams::rotation">PrefabParams::rotation</a> to produce the final world-from-local rotation.</p>
 <dl class="section note"><dt>Note</dt><dd>Must be finite and non-zero when used in <a class="el" href="structsuperdex_1_1prefab_1_1ActorLists.html#a97e1cfd6862b7ca191ee3137630a55d4" title="superdex::prefab::ActorLists::soft">ActorLists::soft</a>. </dd>
 <dd>
-Ignored when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a27e45d26b146e1077881c75e56c357d6" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>. </dd></dl>
+Must be identity when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a61b2699b45070593ae6a254f8c649234" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00119">119</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
@@ -494,7 +495,7 @@ Ignored when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinned
 <p>Scale [x, y, z] to bake into the shape file. </p>
 <dl class="section note"><dt>Note</dt><dd>All components must be non-zero and finite. Negative components mirror the corresponding model-space axes, including <a class="el" href="#a0bc2647e763a5080ba13fe724d41f42c" title="superdex::prefab::SoftActorPrefab::nodeDisplacements">nodeDisplacements</a>. </dd>
 <dd>
-When used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a27e45d26b146e1077881c75e56c357d6" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>, all components must be equal and strictly positive. </dd>
+When used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a61b2699b45070593ae6a254f8c649234" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>, all components must be equal and strictly positive. </dd>
 <dd>
 If <a class="el" href="#aa3ab961e154bdc9155b77976ce9437b9" title="superdex::prefab::SoftActorPrefab::flowFile">flowFile</a> is set, <a class="el" href="#a7528ad038de3d3ced75b1ccd29a6ff1f" title="superdex::prefab::SoftActorPrefab::scale">scale</a> must be (1, 1, 1). </dd>
 <dd>
@@ -597,7 +598,7 @@ The SDF is computed when the actor is created, even if the shape already has one
 <p>Composes with <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a71d6fec67a434de495beeb4c69a3cc59" title="superdex::prefab::PrefabParams::scale">PrefabParams::scale</a>, <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a425bbcd14a8bbc810ad6ce92917de39e" title="superdex::prefab::PrefabParams::rotation">PrefabParams::rotation</a>, and <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a349c16572bc7f7f1c5d3c1bb7821d4da" title="superdex::prefab::PrefabParams::translation">PrefabParams::translation</a> to produce the final world-from-local translation.</p>
 <dl class="section note"><dt>Note</dt><dd>Must be finite when used in <a class="el" href="structsuperdex_1_1prefab_1_1ActorLists.html#a97e1cfd6862b7ca191ee3137630a55d4" title="superdex::prefab::ActorLists::soft">ActorLists::soft</a>. </dd>
 <dd>
-Ignored when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a27e45d26b146e1077881c75e56c357d6" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>. </dd></dl>
+Must be zero when used in <a class="el" href="structsuperdex_1_1prefab_1_1SoftSkinnedActorPrefab.html#a61b2699b45070593ae6a254f8c649234" title="superdex::prefab::SoftSkinnedActorPrefab::softParams">SoftSkinnedActorPrefab::softParams</a>. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00120">120</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 

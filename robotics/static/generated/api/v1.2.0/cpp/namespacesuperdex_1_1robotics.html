@@ -186,6 +186,8 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Modification that attaches an external bot file to a parent link.  <a href="structsuperdex_1_1robotics_1_1AttachBot.html#details">More...</a><br /></td></tr>
 <tr class="memitem:AttachLink" id="r_AttachLink"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1AttachLink.html">AttachLink</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Modification that attaches a single link to a parent link.  <a href="structsuperdex_1_1robotics_1_1AttachLink.html#details">More...</a><br /></td></tr>
+<tr class="memitem:AttachNestedSoftActor" id="r_AttachNestedSoftActor"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html">AttachNestedSoftActor</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Modification that adds a nested soft actor, attached to existing links.  <a href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html#details">More...</a><br /></td></tr>
 <tr class="memitem:AttachSkin" id="r_AttachSkin"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1AttachSkin.html">AttachSkin</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Modification that attaches a deformable skin to the bot.  <a href="structsuperdex_1_1robotics_1_1AttachSkin.html#details">More...</a><br /></td></tr>
 <tr class="memitem:BaseSceneParams" id="r_BaseSceneParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1BaseSceneParams.html">BaseSceneParams</a></td></tr>
@@ -206,6 +208,8 @@ Classes</h2></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters describing a single joint in a bot.  <a href="structsuperdex_1_1robotics_1_1BotJointPrefab.html#details">More...</a><br /></td></tr>
 <tr class="memitem:BotLinearTransmissionPrefab" id="r_BotLinearTransmissionPrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1BotLinearTransmissionPrefab.html">BotLinearTransmissionPrefab</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters describing a single linear transmission attached to a bot.  <a href="structsuperdex_1_1robotics_1_1BotLinearTransmissionPrefab.html#details">More...</a><br /></td></tr>
+<tr class="memitem:BotLinkOverride" id="r_BotLinkOverride"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1BotLinkOverride.html">BotLinkOverride</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">An override of a link's flags on a composed bot, e.g.  <a href="structsuperdex_1_1robotics_1_1BotLinkOverride.html#details">More...</a><br /></td></tr>
 <tr class="memitem:BotLinkPrefab" id="r_BotLinkPrefab"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">BotLinkPrefab</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters describing a single link (body) in a bot.  <a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html#details">More...</a><br /></td></tr>
 <tr class="memitem:BotModBase" id="r_BotModBase"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1robotics_1_1BotModBase.html">BotModBase</a></td></tr>
@@ -399,8 +403,8 @@ Classes</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-typedef-members" class="groupheader"><a id="typedef-members" name="typedef-members"></a>
 Typedefs</h2></td></tr>
-<tr class="memitem:acafa3cc4fc94ecc59d04b4c28567ec4e" id="r_acafa3cc4fc94ecc59d04b4c28567ec4e"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#acafa3cc4fc94ecc59d04b4c28567ec4e">BotMod</a> = std::variant&lt;<a class="el" href="structsuperdex_1_1robotics_1_1AttachBot.html">AttachBot</a>, <a class="el" href="structsuperdex_1_1robotics_1_1AttachLink.html">AttachLink</a>, <a class="el" href="structsuperdex_1_1robotics_1_1ReplaceLink.html">ReplaceLink</a>, <a class="el" href="structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html">ReplaceLinkWithBot</a>, <a class="el" href="structsuperdex_1_1robotics_1_1AttachSkin.html">AttachSkin</a>&gt;</td></tr>
-<tr class="memdesc:acafa3cc4fc94ecc59d04b4c28567ec4e"><td class="mdescLeft">&#160;</td><td class="mdescRight">A bot modification action.  <br /></td></tr>
+<tr class="memitem:ae14ca026745eb0514021cb75dfd56717" id="r_ae14ca026745eb0514021cb75dfd56717"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#ae14ca026745eb0514021cb75dfd56717">BotMod</a></td></tr>
+<tr class="memdesc:ae14ca026745eb0514021cb75dfd56717"><td class="mdescLeft">&#160;</td><td class="mdescRight">A bot modification action.  <br /></td></tr>
 <tr class="memitem:af7af8832d1c8f1f665dbe979b460a337" id="r_af7af8832d1c8f1f665dbe979b460a337"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#af7af8832d1c8f1f665dbe979b460a337">BotPrefabEdit</a></td></tr>
 <tr class="memdesc:af7af8832d1c8f1f665dbe979b460a337"><td class="mdescLeft">&#160;</td><td class="mdescRight">Changes a declared bot's prefab after it loads, placed and posed as its scene entry declares, and before the bot is created (e.g.  <br /></td></tr>
 <tr class="memitem:a0d8faf9f2fd7965e09097beb000cef7d" id="r_a0d8faf9f2fd7965e09097beb000cef7d"><td class="memItemLeft">using&#160;</td><td class="memItemRight"><a class="el" href="#a0d8faf9f2fd7965e09097beb000cef7d">BotPrefabLookup</a> = std::function&lt;<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const*(std::string_view botPath)&gt;</td></tr>
@@ -525,6 +529,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:a4f0a10884bce9d59dfd94aa2efa44041"><td class="mdescLeft">&#160;</td><td class="mdescRight">Apply an <a class="el" href="structsuperdex_1_1robotics_1_1AttachBot.html" title="AttachBot">AttachBot</a> modification to a bot, resolving parent link by name.  <br /></td></tr>
 <tr class="memitem:aa8034af3f0b3d5174b538ec7b29328eb" id="r_aa8034af3f0b3d5174b538ec7b29328eb"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aa8034af3f0b3d5174b538ec7b29328eb">ApplyMod</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, <a class="el" href="structsuperdex_1_1robotics_1_1AttachLink.html">AttachLink</a> const &amp;mod, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, bool validate, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:aa8034af3f0b3d5174b538ec7b29328eb"><td class="mdescLeft">&#160;</td><td class="mdescRight">Apply an <a class="el" href="structsuperdex_1_1robotics_1_1AttachLink.html" title="AttachLink">AttachLink</a> modification to a bot, resolving parent link by name.  <br /></td></tr>
+<tr class="memitem:a9a91539726ef6d2525ad6993e32bf469" id="r_a9a91539726ef6d2525ad6993e32bf469"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a9a91539726ef6d2525ad6993e32bf469">ApplyMod</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, <a class="el" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html">AttachNestedSoftActor</a> const &amp;mod, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, bool validate, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:a9a91539726ef6d2525ad6993e32bf469"><td class="mdescLeft">&#160;</td><td class="mdescRight">Apply an <a class="el" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html" title="AttachNestedSoftActor">AttachNestedSoftActor</a> modification to a bot, adding a nested soft actor attached to its links, which must exist.  <br /></td></tr>
 <tr class="memitem:a8f730d7ff5437ad2019796c49a8ffc28" id="r_a8f730d7ff5437ad2019796c49a8ffc28"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a8f730d7ff5437ad2019796c49a8ffc28">ApplyMod</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, <a class="el" href="structsuperdex_1_1robotics_1_1AttachSkin.html">AttachSkin</a> const &amp;mod, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, bool validate, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a8f730d7ff5437ad2019796c49a8ffc28"><td class="mdescLeft">&#160;</td><td class="mdescRight">Apply an <a class="el" href="structsuperdex_1_1robotics_1_1AttachSkin.html" title="AttachSkin">AttachSkin</a> modification to a bot, setting its deformable skin.  <br /></td></tr>
 <tr class="memitem:a49358274a3ff55cbcec4143e76fdcdde" id="r_a49358274a3ff55cbcec4143e76fdcdde"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a49358274a3ff55cbcec4143e76fdcdde">ApplyMod</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, <a class="el" href="structsuperdex_1_1robotics_1_1ReplaceLink.html">ReplaceLink</a> const &amp;mod, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, bool validate, superdex::Error &amp;error)</td></tr>
@@ -563,10 +569,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:a6ce36682b95d734b21154bc14385c3b5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Compute the pose (joint configuration) of given link transforms: the inverse of <a class="el" href="#aadbd90373b3312584410dcf6fbf283ad" title="ComputeLinkTransformsFromPose">ComputeLinkTransformsFromPose</a>.  <br /></td></tr>
 <tr class="memitem:aeb71846eb972bd9a0817b19020b74cef" id="r_aeb71846eb972bd9a0817b19020b74cef"><td class="memItemLeft">DynamicArray&lt; int &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aeb71846eb972bd9a0817b19020b74cef">ComputeSkinBoneLinkIndices</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, Span&lt; DynamicString const &gt; linkNames)</td></tr>
 <tr class="memdesc:aeb71846eb972bd9a0817b19020b74cef"><td class="mdescLeft">&#160;</td><td class="mdescRight">Map each bone of a bot's skin to the index of the link it binds to.  <br /></td></tr>
-<tr class="memitem:a148bfe2fc03b9eb3e989a1c32f712e93" id="r_a148bfe2fc03b9eb3e989a1c32f712e93"><td class="memItemLeft">DynamicArray&lt; bool &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a148bfe2fc03b9eb3e989a1c32f712e93">ComputeSkinCoveredLinks</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, Span&lt; DynamicString const &gt; linkNames, SkinningData const *skinning)</td></tr>
-<tr class="memdesc:a148bfe2fc03b9eb3e989a1c32f712e93"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the links whose collision a bot's skin stands in for.  <br /></td></tr>
-<tr class="memitem:a16d348c2dde784e5aa224169bf49d804" id="r_a16d348c2dde784e5aa224169bf49d804"><td class="memItemLeft">DynamicArray&lt; bool &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a16d348c2dde784e5aa224169bf49d804">ComputeSkinHiddenLinks</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, Span&lt; DynamicString const &gt; linkNames)</td></tr>
-<tr class="memdesc:a16d348c2dde784e5aa224169bf49d804"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the links whose render models a bot's skin render model stands in for.  <br /></td></tr>
+<tr class="memitem:aa0822268f6bee5230054467d751420e2" id="r_aa0822268f6bee5230054467d751420e2"><td class="memItemLeft">DynamicArray&lt; bool &gt;&#160;</td><td class="memItemRight"><a class="el" href="#aa0822268f6bee5230054467d751420e2">ComputeSkinCoveredLinks</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, Span&lt; DynamicString const &gt; linkNames)</td></tr>
+<tr class="memdesc:aa0822268f6bee5230054467d751420e2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the links whose collision a bot's skin stands in for: those that are not colliding (see ArticulatedLinkParams::isColliding).  <br /></td></tr>
 <tr class="memitem:a733dacf0c4ab73c0775a991e119caa85" id="r_a733dacf0c4ab73c0775a991e119caa85"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html">Bot</a> *&#160;</td><td class="memItemRight"><a class="el" href="#a733dacf0c4ab73c0775a991e119caa85">CreateBot</a> (Scene *scene, <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, <a class="el" href="classsuperdex_1_1robotics_1_1RoboticsContext.html">RoboticsContext</a> *botsContext, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a733dacf0c4ab73c0775a991e119caa85"><td class="mdescLeft">&#160;</td><td class="mdescRight">Create a <a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Bot">Bot</a> runtime object from a <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="BotPrefab">BotPrefab</a>.  <br /></td></tr>
 <tr class="memitem:a6a530110361fec305ebee5afc3b46f0e" id="r_a6a530110361fec305ebee5afc3b46f0e"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1robotics_1_1JointSpaceIkController.html">JointSpaceIkController</a>&#160;</td><td class="memItemRight"><a class="el" href="#a6a530110361fec305ebee5afc3b46f0e">CreateJointSpaceIkController</a> (<a class="el" href="structsuperdex_1_1robotics_1_1JointSpaceIkControllerParams.html">JointSpaceIkControllerParams</a> const &amp;params, superdex::Error &amp;error)</td></tr>
@@ -600,6 +604,8 @@ Functions</h2></td></tr>
 <tr class="memdesc:a8daed6f102653f121ad5b7627d119188"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the indices of all leaf links (links that are not referenced as a parent by any other link).  <br /></td></tr>
 <tr class="memitem:ad700a274837b66419feb2c62302d34cf" id="r_ad700a274837b66419feb2c62302d34cf"><td class="memItemLeft">int&#160;</td><td class="memItemRight"><a class="el" href="#ad700a274837b66419feb2c62302d34cf">FindLinkIndexByName</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;bot, std::string_view name)</td></tr>
 <tr class="memdesc:ad700a274837b66419feb2c62302d34cf"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the index of a link by name.  <br /></td></tr>
+<tr class="memitem:a26e958c2d455a9d725656ed9db2f480e" id="r_a26e958c2d455a9d725656ed9db2f480e"><td class="memItemLeft">DynamicArray&lt; int &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a26e958c2d455a9d725656ed9db2f480e">FindNestedSoftBoneLinks</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;botPrefab, int softIndex, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:a26e958c2d455a9d725656ed9db2f480e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Find the links that move a nested soft actor of a bot, as <a class="el" href="#a733dacf0c4ab73c0775a991e119caa85" title="CreateBot">CreateBot</a> binds them: its link, or for one without a link, the link each bone of its shape's skinning binds to (see <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#ac86f1ec31449ce7498748197ed9690f7" title="BotPrefab::_nestedSoftBoneLinks">BotPrefab::_nestedSoftBoneLinks</a>).  <br /></td></tr>
 <tr class="memitem:a28fcf05b62ca970cefb37939c7567979" id="r_a28fcf05b62ca970cefb37939c7567979"><td class="memItemLeft">std::optional&lt; std::filesystem::path &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a28fcf05b62ca970cefb37939c7567979">FindRootMarker</a> (std::filesystem::path const &amp;dir)</td></tr>
 <tr class="memdesc:a28fcf05b62ca970cefb37939c7567979"><td class="mdescLeft">&#160;</td><td class="mdescRight">Locate the bots-root marker file within a single directory.  <br /></td></tr>
 <tr class="memitem:a7972ad1f0d9136dea101acdaa7442eaf" id="r_a7972ad1f0d9136dea101acdaa7442eaf"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a7972ad1f0d9136dea101acdaa7442eaf">FlattenTactileTaxelForcesInto</a> (<a class="el" href="structsuperdex_1_1robotics_1_1TactileTaxelForces.html">TactileTaxelForces</a> const &amp;forces, Span&lt; float &gt; out, superdex::Error &amp;error)</td></tr>
@@ -720,10 +726,10 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 <tr class="memdesc:a01691632294cfb538e1080747878c2d2"><td class="mdescLeft">&#160;</td><td class="mdescRight">Rebuild computed internal link data from the raw link and joint definitions.  <br /></td></tr>
 <tr class="memitem:a893682a5b1b1708dccf4d1a9bb86c811" id="r_a893682a5b1b1708dccf4d1a9bb86c811"><td class="memItemLeft">std::string&#160;</td><td class="memItemRight"><a class="el" href="#a893682a5b1b1708dccf4d1a9bb86c811">RemapBotFilePath</a> (std::string_view path, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a893682a5b1b1708dccf4d1a9bb86c811"><td class="mdescLeft">&#160;</td><td class="mdescRight">The path to load for a bot file a caller names directly (a scene, task, or bot), through the applied asset snapshot if any (see ApplyAssetSnapshot).  <br /></td></tr>
-<tr class="memitem:a48c4bc67bbbef91e414e3d65c9d284e0" id="r_a48c4bc67bbbef91e414e3d65c9d284e0"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a48c4bc67bbbef91e414e3d65c9d284e0">RemoveLinkAndDescendants</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, int linkIdx, bool keepParentJoint, int &amp;outNewParentIdx, <a class="el" href="structsuperdex_1_1robotics_1_1BotJointPrefab.html">BotJointPrefab</a> &amp;outConnectingJoint, superdex::Error &amp;error)</td></tr>
-<tr class="memdesc:a48c4bc67bbbef91e414e3d65c9d284e0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Remove a link and all of its descendants from a bot.  <br /></td></tr>
-<tr class="memitem:a07b9b0c6e55c9f5dde52cec6618f8f17" id="r_a07b9b0c6e55c9f5dde52cec6618f8f17"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a07b9b0c6e55c9f5dde52cec6618f8f17">RemoveLinkAndDescendants</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, int linkIdx, superdex::Error &amp;error)</td></tr>
-<tr class="memdesc:a07b9b0c6e55c9f5dde52cec6618f8f17"><td class="mdescLeft">&#160;</td><td class="mdescRight">Remove a link, its parent joint, and all of its descendants from a bot.  <br /></td></tr>
+<tr class="memitem:a87ef5770230672947785b8397e96643f" id="r_a87ef5770230672947785b8397e96643f"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a87ef5770230672947785b8397e96643f">RemoveLinkAndDescendants</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, int linkIdx, bool keepParentJoint, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, int &amp;outNewParentIdx, <a class="el" href="structsuperdex_1_1robotics_1_1BotJointPrefab.html">BotJointPrefab</a> &amp;outConnectingJoint, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:a87ef5770230672947785b8397e96643f"><td class="mdescLeft">&#160;</td><td class="mdescRight">Remove a link and all of its descendants from a bot.  <br /></td></tr>
+<tr class="memitem:aa9e8a310e014f89cb33c9e1d52e2b72d" id="r_aa9e8a310e014f89cb33c9e1d52e2b72d"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#aa9e8a310e014f89cb33c9e1d52e2b72d">RemoveLinkAndDescendants</a> (<a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;botPrefab, int linkIdx, <a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;loader, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:aa9e8a310e014f89cb33c9e1d52e2b72d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Remove a link, its parent joint, and all of its descendants from a bot.  <br /></td></tr>
 <tr class="memitem:a354ffbcb7c3bdff77c711493fedf992e" id="r_a354ffbcb7c3bdff77c711493fedf992e"><td class="memItemLeft">std::filesystem::path&#160;</td><td class="memItemRight"><a class="el" href="#a354ffbcb7c3bdff77c711493fedf992e">ResolveBotPath</a> (std::string_view input, std::filesystem::path const &amp;basePath, int maxParentDepth, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a354ffbcb7c3bdff77c711493fedf992e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Resolve a bot path string into an absolute path.  <br /></td></tr>
 <tr class="memitem:a28c5859cf7274f0fc5fe98c769f8d8fc" id="r_a28c5859cf7274f0fc5fe98c769f8d8fc"><td class="memItemLeft">Real3&#160;</td><td class="memItemRight"><a class="el" href="#a28c5859cf7274f0fc5fe98c769f8d8fc">RPYFromQuaternion</a> (Quaternion const &amp;q)</td></tr>
@@ -798,21 +804,34 @@ Variables</h2></td></tr>
 <tr class="memitem:a60b5355b7a40a443c9f07d80ba0a2898" id="r_a60b5355b7a40a443c9f07d80ba0a2898"><td class="memItemLeft">constexpr std::string_view&#160;</td><td class="memItemRight"><a class="el" href="#a60b5355b7a40a443c9f07d80ba0a2898">kUrdfExtension</a> = &quot;.urdf&quot;</td></tr>
 </table>
 <a name="doc-typedef-members" id="doc-typedef-members"></a><h2 id="header-doc-typedef-members" class="groupheader">Typedef Documentation</h2>
-<a id="acafa3cc4fc94ecc59d04b4c28567ec4e" name="acafa3cc4fc94ecc59d04b4c28567ec4e"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#acafa3cc4fc94ecc59d04b4c28567ec4e">&#9670;&#160;</a></span>BotMod</h2>
+<a id="ae14ca026745eb0514021cb75dfd56717" name="ae14ca026745eb0514021cb75dfd56717"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ae14ca026745eb0514021cb75dfd56717">&#9670;&#160;</a></span>BotMod</h2>
 
 <div class="memitem">
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">using <a class="el" href="#acafa3cc4fc94ecc59d04b4c28567ec4e">superdex::robotics::BotMod</a> = std::variant&lt;<a class="el" href="structsuperdex_1_1robotics_1_1AttachBot.html">AttachBot</a>, <a class="el" href="structsuperdex_1_1robotics_1_1AttachLink.html">AttachLink</a>, <a class="el" href="structsuperdex_1_1robotics_1_1ReplaceLink.html">ReplaceLink</a>, <a class="el" href="structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html">ReplaceLinkWithBot</a>, <a class="el" href="structsuperdex_1_1robotics_1_1AttachSkin.html">AttachSkin</a>&gt;</td>
+          <td class="memname">using <a class="el" href="#ae14ca026745eb0514021cb75dfd56717">superdex::robotics::BotMod</a></td>
         </tr>
       </table>
 </div><div class="memdoc">
-
+<b>Initial value:</b><div class="fragment"><div class="line">std::variant&lt;</div>
+<div class="line">   <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1AttachBot.html">AttachBot</a>,</div>
+<div class="line">   <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1AttachLink.html">AttachLink</a>,</div>
+<div class="line">   <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1ReplaceLink.html">ReplaceLink</a>,</div>
+<div class="line">   <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html">ReplaceLinkWithBot</a>,</div>
+<div class="line">   <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1AttachSkin.html">AttachSkin</a>,</div>
+<div class="line">   <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html">AttachNestedSoftActor</a>&gt;</div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1AttachBot_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1AttachBot.html">superdex::robotics::AttachBot</a></div><div class="ttdoc">Modification that attaches an external bot file to a parent link.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00448">superdex_robotics.h:448</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1AttachLink_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1AttachLink.html">superdex::robotics::AttachLink</a></div><div class="ttdoc">Modification that attaches a single link to a parent link.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00479">superdex_robotics.h:479</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1AttachNestedSoftActor_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html">superdex::robotics::AttachNestedSoftActor</a></div><div class="ttdoc">Modification that adds a nested soft actor, attached to existing links.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00553">superdex_robotics.h:553</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1AttachSkin_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1AttachSkin.html">superdex::robotics::AttachSkin</a></div><div class="ttdoc">Modification that attaches a deformable skin to the bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00540">superdex_robotics.h:540</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1ReplaceLinkWithBot_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html">superdex::robotics::ReplaceLinkWithBot</a></div><div class="ttdoc">Modification that replaces a link and its descendants with an external bot, preserving the joint.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00519">superdex_robotics.h:519</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1ReplaceLink_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1ReplaceLink.html">superdex::robotics::ReplaceLink</a></div><div class="ttdoc">Modification that replaces a link and its descendants with a new link, preserving the joint.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00501">superdex_robotics.h:501</a></div></div>
+</div><!-- fragment -->
 <p>A bot modification action. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00537">537</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00567">567</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -831,7 +850,7 @@ Variables</h2></td></tr>
 <div class="line">std::function&lt;void(<a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotEntry.html">BotEntry</a> <span class="keyword">const</span>&amp; entry, <a class="code hl_struct" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a>&amp; <a class="code hl_namespace" href="namespacesuperdex_1_1prefab.html">prefab</a>, superdex::Error&amp; error)&gt;</div>
 <div class="ttc" id="anamespacesuperdex_1_1prefab_html"><div class="ttname"><a href="namespacesuperdex_1_1prefab.html">superdex::prefab</a></div><div class="ttdef"><b>Definition</b> <a href="bot__scene_8h_source.html#l00029">bot_scene.h:29</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1BotEntry_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotEntry.html">superdex::robotics::BotEntry</a></div><div class="ttdoc">A bot (robot) to instantiate in the scene.</div><div class="ttdef"><b>Definition</b> <a href="bot__scene_8h_source.html#l00148">bot_scene.h:148</a></div></div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotPrefab.html">superdex::robotics::BotPrefab</a></div><div class="ttdoc">Complete parameter set for a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00322">superdex_robotics.h:322</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotPrefab.html">superdex::robotics::BotPrefab</a></div><div class="ttdoc">Complete parameter set for a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00323">superdex_robotics.h:323</a></div></div>
 </div><!-- fragment -->
 <p>Changes a declared bot's prefab after it loads, placed and posed as its scene entry declares, and before the bot is created (e.g. </p>
 <p>its links' gravity or mass). It sees the bot's entry, so entries that share one bot file can be changed differently. An edit that sets <code class="param">error</code> stops the bot from being created. </p>
@@ -875,7 +894,7 @@ Variables</h2></td></tr>
 <div class="line">   std::string_view urdfLink,</div>
 <div class="line">   <span class="keywordtype">bool</span> visual,</div>
 <div class="line">   superdex::Error&amp; error)&gt;</div>
-<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotLinkPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">superdex::robotics::BotLinkPrefab</a></div><div class="ttdoc">Parameters describing a single link (body) in a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00201">superdex_robotics.h:201</a></div></div>
+<div class="ttc" id="astructsuperdex_1_1robotics_1_1BotLinkPrefab_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1BotLinkPrefab.html">superdex::robotics::BotLinkPrefab</a></div><div class="ttdoc">Parameters describing a single link (body) in a bot.</div><div class="ttdef"><b>Definition</b> <a href="superdex__robotics_8h_source.html#l00202">superdex_robotics.h:202</a></div></div>
 <div class="ttc" id="astructsuperdex_1_1robotics_1_1SceneUrdfMesh_html"><div class="ttname"><a href="structsuperdex_1_1robotics_1_1SceneUrdfMesh.html">superdex::robotics::SceneUrdfMesh</a></div><div class="ttdef"><b>Definition</b> <a href="file__utils_8h_source.html#l00892">file_utils.h:892</a></div></div>
 </div><!-- fragment -->
 <p class="definition">Definition at line <a class="el" href="file__utils_8h_source.html#l00901">901</a> of file <a class="el" href="file__utils_8h_source.html">file_utils.h</a>.</p>
@@ -1243,7 +1262,7 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="bot__utils_8h_source.html#l00536">536</a> of file <a class="el" href="bot__utils_8h_source.html">bot_utils.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="bot__utils_8h_source.html#l00551">551</a> of file <a class="el" href="bot__utils_8h_source.html">bot_utils.h</a>.</p>
 
 </div>
 </div>
@@ -1274,7 +1293,8 @@ Variables</h2></td></tr>
 <p>Mochi's rule: links joined directly, through hard joints or through links with no shape do not collide (the rule at articulated actor creation). </p>
 </td></tr>
 <tr><td class="fieldname"><a id="a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe" name="a71dededcf1ebd9c3ca694872306d7348ab5b7ba9326740dbcbf02e1a14baf4cfe"></a>Mujoco&#160;</td><td class="fielddoc"><p>MuJoCo's filterparent rule, with the bot's root as its own weld and cycle-joined links excluded (see <a class="el" href="#a989f3f38cbef29cfedd29c5e0e949a0a" title="MujocoFiltersSelfContact">MujocoFiltersSelfContact</a>). </p>
-<p>MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand). </p>
+<p>MuJoCo's filterparent rule: links on one weld (hard joints) and a weld and its parent weld do not collide; the bot's root is its own weld, not the world's, and links joined by a cycle joint do not collide either (MJCF models exclude both by hand).</p>
+<p>A nested soft actor is welded to the links that move it: its link, or the links its skinning binds to. </p>
 </td></tr>
 <tr><td class="fieldname"><a id="a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9" name="a71dededcf1ebd9c3ca694872306d7348ae93f994f01c537c4e2f7d8528c3eb5e9"></a>Count&#160;</td><td class="fielddoc"><p>Number of enum values. </p>
 </td></tr>
@@ -1757,7 +1777,7 @@ Variables</h2></td></tr>
 </div>
 </div>
 <a id="a4f0a10884bce9d59dfd94aa2efa44041" name="a4f0a10884bce9d59dfd94aa2efa44041"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a4f0a10884bce9d59dfd94aa2efa44041">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[1/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a4f0a10884bce9d59dfd94aa2efa44041">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[1/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1805,7 +1825,7 @@ Variables</h2></td></tr>
 </div>
 </div>
 <a id="aa8034af3f0b3d5174b538ec7b29328eb" name="aa8034af3f0b3d5174b538ec7b29328eb"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#aa8034af3f0b3d5174b538ec7b29328eb">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[2/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#aa8034af3f0b3d5174b538ec7b29328eb">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[2/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1852,8 +1872,56 @@ Variables</h2></td></tr>
 
 </div>
 </div>
+<a id="a9a91539726ef6d2525ad6993e32bf469" name="a9a91539726ef6d2525ad6993e32bf469"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a9a91539726ef6d2525ad6993e32bf469">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[3/6]</span></h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void superdex::robotics::ApplyMod </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html">AttachNestedSoftActor</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>mod</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>loader</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>validate</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Apply an <a class="el" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html" title="AttachNestedSoftActor">AttachNestedSoftActor</a> modification to a bot, adding a nested soft actor attached to its links, which must exist. </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in,out]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> parameters to modify. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">mod</td><td>The <a class="el" href="structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html" title="AttachNestedSoftActor">AttachNestedSoftActor</a> modification to apply. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">loader</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> loader, to read the skinning of a nested soft actor without a link. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">validate</td><td>Unused. </td></tr>
+    <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td>Error status. Check Error::IsOK for success. </td></tr>
+  </table>
+  </dd>
+</dl>
+
+</div>
+</div>
 <a id="a8f730d7ff5437ad2019796c49a8ffc28" name="a8f730d7ff5437ad2019796c49a8ffc28"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a8f730d7ff5437ad2019796c49a8ffc28">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[3/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a8f730d7ff5437ad2019796c49a8ffc28">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[4/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1902,7 +1970,7 @@ Variables</h2></td></tr>
 </div>
 </div>
 <a id="a49358274a3ff55cbcec4143e76fdcdde" name="a49358274a3ff55cbcec4143e76fdcdde"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a49358274a3ff55cbcec4143e76fdcdde">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[4/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#a49358274a3ff55cbcec4143e76fdcdde">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[5/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -1950,7 +2018,7 @@ Variables</h2></td></tr>
 </div>
 </div>
 <a id="ab33f3c304e1681a0b35849aa84fe1782" name="ab33f3c304e1681a0b35849aa84fe1782"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#ab33f3c304e1681a0b35849aa84fe1782">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[5/5]</span></h2>
+<h2 class="memtitle"><span class="permalink"><a href="#ab33f3c304e1681a0b35849aa84fe1782">&#9670;&#160;</a></span>ApplyMod() <span class="overload">[6/6]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -2780,8 +2848,8 @@ Variables</h2></td></tr>
 
 </div>
 </div>
-<a id="a148bfe2fc03b9eb3e989a1c32f712e93" name="a148bfe2fc03b9eb3e989a1c32f712e93"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a148bfe2fc03b9eb3e989a1c32f712e93">&#9670;&#160;</a></span>ComputeSkinCoveredLinks()</h2>
+<a id="aa0822268f6bee5230054467d751420e2" name="aa0822268f6bee5230054467d751420e2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa0822268f6bee5230054467d751420e2">&#9670;&#160;</a></span>ComputeSkinCoveredLinks()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -2791,53 +2859,6 @@ Variables</h2></td></tr>
       <table class="memname">
         <tr>
           <td class="memname">DynamicArray&lt; bool &gt; superdex::robotics::ComputeSkinCoveredLinks </td>
-          <td>(</td>
-          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">Span&lt; DynamicString const &gt;</td>          <td class="paramname"><span class="paramname"><em>linkNames</em></span>, </td>
-        </tr>
-        <tr>
-          <td class="paramkey"></td>
-          <td></td>
-          <td class="paramtype">SkinningData const *</td>          <td class="paramname"><span class="paramname"><em>skinning</em></span>&#160;)</td>
-        </tr>
-      </table>
-  </td>
-  <td class="mlabels-right">
-<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
-  </tr>
-</table>
-</div><div class="memdoc">
-
-<p>Find the links whose collision a bot's skin stands in for. </p>
-<p>A collision view or exporter should omit their rigid collision geometry.</p>
-<p>Mirrors ArticulatedSkinParams::nonCollidingLinks. When set, the skin covers exactly the links it names. When unset, no link collides and the skin is the bot's only collider, so it covers every link its collision mesh puts a positive weight on, through <a class="el" href="#aeb71846eb972bd9a0817b19020b74cef" title="ComputeSkinBoneLinkIndices">ComputeSkinBoneLinkIndices</a>. For the links whose render models the skin's render model stands in for, see <a class="el" href="#a16d348c2dde784e5aa224169bf49d804" title="ComputeSkinHiddenLinks">ComputeSkinHiddenLinks</a>.</p>
-<dl class="params"><dt>Parameters</dt><dd>
-  <table class="params">
-    <tr><td class="paramdir">[in]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> whose skin to query. </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname">linkNames</td><td>Link names, in the order of the returned flags. </td></tr>
-    <tr><td class="paramdir">[in]</td><td class="paramname">skinning</td><td>Skinning of the skin's collision mesh (ArticulatedSkinPrefab::shapeFile), or nullptr if it is unavailable. Only read when ArticulatedSkinParams::nonCollidingLinks is unset. </td></tr>
-  </table>
-  </dd>
-</dl>
-<dl class="section return"><dt>Returns</dt><dd>One flag per entry of <code class="param">linkNames</code>, true for a covered link. All false if the bot has no skin or its skin has no collision shape. </dd></dl>
-
-</div>
-</div>
-<a id="a16d348c2dde784e5aa224169bf49d804" name="a16d348c2dde784e5aa224169bf49d804"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a16d348c2dde784e5aa224169bf49d804">&#9670;&#160;</a></span>ComputeSkinHiddenLinks()</h2>
-
-<div class="memitem">
-<div class="memproto">
-<table class="mlabels">
-  <tr>
-  <td class="mlabels-left">
-      <table class="memname">
-        <tr>
-          <td class="memname">DynamicArray&lt; bool &gt; superdex::robotics::ComputeSkinHiddenLinks </td>
           <td>(</td>
           <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span>, </td>
         </tr>
@@ -2854,9 +2875,8 @@ Variables</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p>Find the links whose render models a bot's skin render model stands in for. </p>
-<p>A renderer or exporter should hide them wherever it draws the skin's render model.</p>
-<p>Mirrors ArticulatedSkinPrefab::hiddenLinks. When set, the skin hides exactly the links it names. When unset, the skin hides every link it is skinned over, through ComputeSkinBoneLinkIndices: every link of a standalone skinned bot, or every link of the bot the skin was attached with in a composed bot.</p>
+<p>Find the links whose collision a bot's skin stands in for: those that are not colliding (see ArticulatedLinkParams::isColliding). </p>
+<p>A collision view or exporter should omit their rigid collision geometry.</p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramdir">[in]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> whose skin to query. </td></tr>
@@ -2864,7 +2884,7 @@ Variables</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>One flag per entry of <code class="param">linkNames</code>, true for a hidden link. All false if the bot has no skin or its skin has no render model. </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>One flag per entry of <code class="param">linkNames</code>, true for a covered link. All false if the bot has no skin or its skin has no collision shape. </dd></dl>
 
 </div>
 </div>
@@ -3433,6 +3453,57 @@ Variables</h2></td></tr>
   </dd>
 </dl>
 <dl class="section return"><dt>Returns</dt><dd>Index of the link, or <a class="el" href="#a5d5db01ee2d486f531d7e33de6044856" title="kIndexNone">kIndexNone</a> if not found. </dd></dl>
+
+</div>
+</div>
+<a id="a26e958c2d455a9d725656ed9db2f480e" name="a26e958c2d455a9d725656ed9db2f480e"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a26e958c2d455a9d725656ed9db2f480e">&#9670;&#160;</a></span>FindNestedSoftBoneLinks()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">DynamicArray&lt; int &gt; superdex::robotics::FindNestedSoftBoneLinks </td>
+          <td>(</td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html">BotPrefab</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>botPrefab</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">int</td>          <td class="paramname"><span class="paramname"><em>softIndex</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>loader</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Find the links that move a nested soft actor of a bot, as <a class="el" href="#a733dacf0c4ab73c0775a991e119caa85" title="CreateBot">CreateBot</a> binds them: its link, or for one without a link, the link each bone of its shape's skinning binds to (see <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#ac86f1ec31449ce7498748197ed9690f7" title="BotPrefab::_nestedSoftBoneLinks">BotPrefab::_nestedSoftBoneLinks</a>). </p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramdir">[in]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> parameters. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">softIndex</td><td>Index of the nested soft actor in <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html#a8e4999d23fabf5f5208c376745175c8f" title="BotPrefab::nestedSoftActors">BotPrefab::nestedSoftActors</a>. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">loader</td><td>Loads the shape of a soft whose bones index the bot's links. </td></tr>
+    <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td>Error status. Check Error::IsOK for success. </td></tr>
+  </table>
+  </dd>
+</dl>
+<dl class="section return"><dt>Returns</dt><dd>One link index per bone (one in all for a soft with a link), <a class="el" href="#a5d5db01ee2d486f531d7e33de6044856" title="kIndexNone">kIndexNone</a> for a bone that skins no node. </dd></dl>
 
 </div>
 </div>
@@ -5839,8 +5910,8 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 
 </div>
 </div>
-<a id="a48c4bc67bbbef91e414e3d65c9d284e0" name="a48c4bc67bbbef91e414e3d65c9d284e0"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a48c4bc67bbbef91e414e3d65c9d284e0">&#9670;&#160;</a></span>RemoveLinkAndDescendants() <span class="overload">[1/2]</span></h2>
+<a id="a87ef5770230672947785b8397e96643f" name="a87ef5770230672947785b8397e96643f"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a87ef5770230672947785b8397e96643f">&#9670;&#160;</a></span>RemoveLinkAndDescendants() <span class="overload">[1/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -5859,6 +5930,11 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
           <td class="paramkey"></td>
           <td></td>
           <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>keepParentJoint</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>loader</em></span>, </td>
         </tr>
         <tr>
           <td class="paramkey"></td>
@@ -5884,6 +5960,7 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
     <tr><td class="paramdir">[in,out]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> parameters to modify. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">linkIdx</td><td>Index of the link to remove. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">keepParentJoint</td><td>If true, the parent joint of the remove link will be kept. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">loader</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> loader, to read the skinning of nested soft actors without a link. </td></tr>
     <tr><td class="paramdir">[out]</td><td class="paramname">outNewParentIdx</td><td>Index of the removed link's parent after removal. </td></tr>
     <tr><td class="paramdir">[out]</td><td class="paramname">outConnectingJoint</td><td>Joint that connected the removed link to its parent. </td></tr>
     <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td>Error status. Check Error::IsOK for success. </td></tr>
@@ -5893,8 +5970,8 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
 
 </div>
 </div>
-<a id="a07b9b0c6e55c9f5dde52cec6618f8f17" name="a07b9b0c6e55c9f5dde52cec6618f8f17"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a07b9b0c6e55c9f5dde52cec6618f8f17">&#9670;&#160;</a></span>RemoveLinkAndDescendants() <span class="overload">[2/2]</span></h2>
+<a id="aa9e8a310e014f89cb33c9e1d52e2b72d" name="aa9e8a310e014f89cb33c9e1d52e2b72d"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#aa9e8a310e014f89cb33c9e1d52e2b72d">&#9670;&#160;</a></span>RemoveLinkAndDescendants() <span class="overload">[2/2]</span></h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -5912,6 +5989,11 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
         <tr>
           <td class="paramkey"></td>
           <td></td>
+          <td class="paramtype"><a class="el" href="structsuperdex_1_1robotics_1_1IBotLoader.html">IBotLoader</a> const &amp;</td>          <td class="paramname"><span class="paramname"><em>loader</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
           <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
         </tr>
       </table>
@@ -5922,6 +6004,7 @@ superdex::Error&amp;)</a>, but instantiates only the declared bots named in <cod
   <table class="params">
     <tr><td class="paramdir">[in,out]</td><td class="paramname">botPrefab</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> parameters to modify. </td></tr>
     <tr><td class="paramdir">[in]</td><td class="paramname">linkIdx</td><td>Index of the link to remove. </td></tr>
+    <tr><td class="paramdir">[in]</td><td class="paramname">loader</td><td><a class="el" href="classsuperdex_1_1robotics_1_1Bot.html" title="Runtime interface to a bot instance in a Scene.">Bot</a> loader, to read the skinning of nested soft actors without a link. </td></tr>
     <tr><td class="paramdir">[in,out]</td><td class="paramname">error</td><td>Error status. Check Error::IsOK for success. </td></tr>
   </table>
   </dd>

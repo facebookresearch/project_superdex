@@ -12,7 +12,8 @@ var searchData=
   ['plane_8',['Plane',['../namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dbaa0d3adee051531c15b3509b4d4d75ce7b',1,'superdex']]],
   ['ply_9',['PLY',['../namespacesuperdex.html#a7d2ed7f5d2a22c0f2e66f1dda95c4db2a4a3c9b033e217d93b5841938bc23e3a2',1,'superdex']]],
   ['pointcloud_10',['PointCloud',['../namespacesuperdex.html#adb4f68ea1e9bbc8eb3dab90ea51f3dbaaee9349b5cdfd717c7e1234edce6b72fa',1,'superdex']]],
-  ['preconditionedresiduall2_11',['PreconditionedResidualL2',['../namespacesuperdex.html#ab6f7ba911e492877e344a2746b534475a51eb21828c1f2d295ba2863be81a2e1b',1,'superdex']]],
-  ['prismatic_12',['Prismatic',['../namespacesuperdex.html#a63ad0aa8bee97973da54ef377666a942a35fa8acd1b8b1beb23e6c2e24313570c',1,'superdex']]],
-  ['projection_13',['Projection',['../namespacesuperdex.html#a491eab9f9d0b2c577be392c6a8c7c048a2121e8333850befac5412d69d52306f7',1,'superdex']]]
+  ['posed_11',['Posed',['../namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0',1,'superdex']]],
+  ['preconditionedresiduall2_12',['PreconditionedResidualL2',['../namespacesuperdex.html#ab6f7ba911e492877e344a2746b534475a51eb21828c1f2d295ba2863be81a2e1b',1,'superdex']]],
+  ['prismatic_13',['Prismatic',['../namespacesuperdex.html#a63ad0aa8bee97973da54ef377666a942a35fa8acd1b8b1beb23e6c2e24313570c',1,'superdex']]],
+  ['projection_14',['Projection',['../namespacesuperdex.html#a491eab9f9d0b2c577be392c6a8c7c048a2121e8333850befac5412d69d52306f7',1,'superdex']]]
 ];

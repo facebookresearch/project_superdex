@@ -199,6 +199,8 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:a07fe53d403133994c0de5bfb6d27ef46"><td class="mdescLeft">&#160;</td><td class="mdescRight">Uniform density [kg/m³] of the actor.  <br /></td></tr>
 <tr class="memitem:a9b03710833fcc7f52791e6ab6b6ebead" id="r_a9b03710833fcc7f52791e6ab6b6ebead"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a9b03710833fcc7f52791e6ab6b6ebead">hasGravity</a> = true</td></tr>
 <tr class="memdesc:a9b03710833fcc7f52791e6ab6b6ebead"><td class="mdescLeft">&#160;</td><td class="mdescRight">If true, the link actor will be affected by gravity.  <br /></td></tr>
+<tr class="memitem:a40644235ae9a3e83bb742fcbafdb74a7" id="r_a40644235ae9a3e83bb742fcbafdb74a7"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#a40644235ae9a3e83bb742fcbafdb74a7">isColliding</a> = true</td></tr>
+<tr class="memdesc:a40644235ae9a3e83bb742fcbafdb74a7"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the link generates contact of its own.  <br /></td></tr>
 <tr class="memitem:af73b4c7b242fbe17fd8e63e9a0927c2c" id="r_af73b4c7b242fbe17fd8e63e9a0927c2c"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&#160;</td><td class="memItemRight"><a class="el" href="#af73b4c7b242fbe17fd8e63e9a0927c2c">layer</a></td></tr>
 <tr class="memdesc:af73b4c7b242fbe17fd8e63e9a0927c2c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contact layer name for filtering contacts between actors.  <br /></td></tr>
 <tr class="memitem:ad4caa77847dd4bbb8e9111749c61cdc0" id="r_ad4caa77847dd4bbb8e9111749c61cdc0"><td class="memItemLeft">std::optional&lt; <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ad4caa77847dd4bbb8e9111749c61cdc0">mass</a></td></tr>
@@ -264,7 +266,7 @@ Public Attributes</h2></td></tr>
 <p>Finite element type for boundary discretization. </p>
 <dl class="section note"><dt>Note</dt><dd>Affects accuracy and performance of contact and boundary integrals. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00388">388</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00389">389</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -285,7 +287,7 @@ Public Attributes</h2></td></tr>
 <dd>
 For best performance, combine subsampling with <a class="el" href="#a7d6da5a1c79d5e462bd799fff4efac8f" title="superdex::ArticulatedLinkParams::boundaryElementType">boundaryElementType</a> = <a class="el" href="namespacesuperdex.html#a7ff767caee9a23cb97b864fd2ebb8fa4a34c54e53c7144d38a048f4a75e4f4272" title="superdex::ActorBoundaryElementType::P1Q1">ActorBoundaryElementType::P1Q1</a>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00389">389</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00390">390</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -307,7 +309,7 @@ For best performance, combine subsampling with <a class="el" href="#a7d6da5a1c79
 Usually combined with explicit momentOfInertia.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ae986c5bd97fc33d4b13eaac17a28d0f1" title="superdex::ArticulatedLinkParams::momentOfInertia">momentOfInertia</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00386">386</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00387">387</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -371,7 +373,7 @@ If neither is set, <a class="el" href="namespacesuperdex.html#a8e99edad0be4d2ec5
 Ignored for links without a <a class="el" href="#a264046585e0a56f29e67f6865126cfd3" title="superdex::ArticulatedLinkParams::shape">shape</a>, which have no volume. Use <a class="el" href="#ad4caa77847dd4bbb8e9111749c61cdc0" title="superdex::ArticulatedLinkParams::mass">mass</a> instead.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ad4caa77847dd4bbb8e9111749c61cdc0" title="superdex::ArticulatedLinkParams::mass">mass</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00384">384</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00385">385</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -389,6 +391,27 @@ Ignored for links without a <a class="el" href="#a264046585e0a56f29e67f6865126cf
 
 <p>If true, the link actor will be affected by gravity. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Scene.html#a8f9f303817187294235f7fefa3db3158" title="superdex::Scene::SetGravity">Scene::SetGravity</a> </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00384">384</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+
+</div>
+</div>
+<a id="a40644235ae9a3e83bb742fcbafdb74a7" name="a40644235ae9a3e83bb742fcbafdb74a7"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a40644235ae9a3e83bb742fcbafdb74a7">&#9670;&#160;</a></span>isColliding</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool superdex::ArticulatedLinkParams::isColliding = true</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether the link generates contact of its own. </p>
+<dl class="section note"><dt>Note</dt><dd>If the articulated actor has a skin, consider making this false, so only the skin generates contact where it covers the link. </dd>
+<dd>
+This setting does not affect whether the link acts as a collider; see <a class="el" href="#a2527ff77490d00b155098eb1a0cb607b" title="superdex::ArticulatedLinkParams::colliderType">colliderType</a>. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00383">383</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
@@ -434,7 +457,7 @@ If mass is set, density is computed automatically from volume (and vice versa). 
 A link without a <a class="el" href="#a264046585e0a56f29e67f6865126cfd3" title="superdex::ArticulatedLinkParams::shape">shape</a> is massless unless it sets a positive mass together with <a class="el" href="#ab9159d2cbc976791fcf78fa4a00f7a9c" title="superdex::ArticulatedLinkParams::centerOfMass">centerOfMass</a> and <a class="el" href="#ae986c5bd97fc33d4b13eaac17a28d0f1" title="superdex::ArticulatedLinkParams::momentOfInertia">momentOfInertia</a>. Otherwise its mass properties are ignored.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#a07fe53d403133994c0de5bfb6d27ef46" title="superdex::ArticulatedLinkParams::density">density</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00385">385</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00386">386</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -466,7 +489,7 @@ If not set, computed automatically from geometry and density. </dd>
 Usually combined with explicit centerOfMass.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="#ab9159d2cbc976791fcf78fa4a00f7a9c" title="superdex::ArticulatedLinkParams::centerOfMass">centerOfMass</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00387">387</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00388">388</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -550,7 +573,7 @@ The root link (index 0) must have <span class="tt"><a class="el" href="#a463f1a9
 <p>Optional render model that draws the link, in the link actor's frame. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1RenderModelParams.html" title="superdex::RenderModelParams">RenderModelParams</a>, <a class="el" href="classsuperdex_1_1Actor.html#a1c2a612d5444992628411e19f8c6f164" title="superdex::Actor::GetRenderModel">Actor::GetRenderModel</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00390">390</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00391">391</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -569,7 +592,7 @@ The root link (index 0) must have <span class="tt"><a class="el" href="#a463f1a9
 <p>Shape handle defining the actor's geometry and other metadata. </p>
 <dl class="section note"><dt>Note</dt><dd>A shape can be shared by multiple actors, even actors in different scenes. </dd>
 <dd>
-Dynamic links require a shape with a surface mesh when link contact is enabled. An articulated actor enables link contact when no skin shape is provided. A soft-skinned actor enables link contact when <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a46f8139014a1b9055d28d22b6f7d7ca9" title="superdex::SoftSkinnedActorParams::enableCollidingLinks">SoftSkinnedActorParams::enableCollidingLinks</a> is true. </dd>
+Dynamic links require a shape with a surface mesh when <a class="el" href="#a40644235ae9a3e83bb742fcbafdb74a7" title="superdex::ArticulatedLinkParams::isColliding">isColliding</a> is true. </dd>
 <dd>
 A tetrahedral or triangular mesh shape may have nodes that no element references. The link actor's <a class="el" href="classsuperdex_1_1Actor.html#a88745d7a8c15875010458a15dbd339c3" title="superdex::Actor::GetMesh">Actor::GetMesh</a> omits them. </dd>
 <dd>

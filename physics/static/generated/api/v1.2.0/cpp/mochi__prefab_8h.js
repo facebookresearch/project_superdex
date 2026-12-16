@@ -3,6 +3,7 @@ var mochi__prefab_8h =
 [
     [ "superdex::prefab::ExportParams", "structsuperdex_1_1prefab_1_1ExportParams.html", "structsuperdex_1_1prefab_1_1ExportParams" ],
     [ "superdex::prefab::ModelPlacement", "structsuperdex_1_1prefab_1_1ModelPlacement.html", "structsuperdex_1_1prefab_1_1ModelPlacement" ],
+    [ "superdex::prefab::NestedSoftActorPrefab", "structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html", "structsuperdex_1_1prefab_1_1NestedSoftActorPrefab" ],
     [ "superdex::prefab::AddToScene", "namespacesuperdex_1_1prefab.html#a17eac331a420660520148d46216f2104", null ],
     [ "superdex::prefab::AddToScene", "namespacesuperdex_1_1prefab.html#a4d9b7d18b6e1a0fe549bd1b37d1a2b37", null ],
     [ "superdex::prefab::AddToScene", "namespacesuperdex_1_1prefab.html#a5ee0bb9807d2167ec91cf85998d75ad8", null ],

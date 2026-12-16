@@ -590,70 +590,76 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.BotTaskPrefab" title="superdex.robotics.BotTaskPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">BotTaskPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Complete parameter set for a .superdex_task file.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.TerminationOutcome" title="superdex.robotics.TerminationOutcome"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TerminationOutcome</span></code></a>(*args, **kwargs)</p></td>
-<td><p>Both outcomes of a task.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.CriteriaGroupStatus" title="superdex.robotics.CriteriaGroupStatus"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CriteriaGroupStatus</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Whether one authored interim criteria group of a task is satisfied.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeEntry" title="superdex.robotics.DREpisodeEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.TerminationOutcome" title="superdex.robotics.TerminationOutcome"><code class="xref py py-obj docutils literal notranslate"><span class="pre">TerminationOutcome</span></code></a>(*args, **kwargs)</p></td>
+<td><p>Both outcomes of a task, and the state of its interim criteria.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeEntry" title="superdex.robotics.DREpisodeEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One DR draw: a stable key and its sampled value as a uniform array.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DREpisode" title="superdex.robotics.DREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisode</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DREpisode" title="superdex.robotics.DREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisode</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One episode's sampled DR: seed and the flat keyed values.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeList" title="superdex.robotics.DREpisodeList"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeList</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DREpisodeList" title="superdex.robotics.DREpisodeList"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DREpisodeList</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Resolved schema-2 episodes with opaque producer metadata.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.ResolvedSpawn" title="superdex.robotics.ResolvedSpawn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ResolvedSpawn</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.ResolvedSpawn" title="superdex.robotics.ResolvedSpawn"><code class="xref py py-obj docutils literal notranslate"><span class="pre">ResolvedSpawn</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One entry of a task's reset state, after its randomization was applied.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshotEntry" title="superdex.robotics.AssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshotEntry" title="superdex.robotics.AssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>One file an asset snapshot pins: the bot path a scene's references resolve to, and the bot path of the version to load in its place.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshot" title="superdex.robotics.AssetSnapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshot</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.AssetSnapshot" title="superdex.robotics.AssetSnapshot"><code class="xref py py-obj docutils literal notranslate"><span class="pre">AssetSnapshot</span></code></a>(*args, **kwargs)</p></td>
 <td><p>The contents of a .superdex_scene_snapshot file: every file a scene uses, each mapped to a pinned version.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForceParams" title="superdex.robotics.SensorLinkContactForceParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForceParams</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForceParams" title="superdex.robotics.SensorLinkContactForceParams"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForceParams</span></code></a>(*args, **kwargs)</p></td>
 <td><p>Parameters for reading a link's total contact force.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForce" title="superdex.robotics.SensorLinkContactForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForce</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.SensorLinkContactForce" title="superdex.robotics.SensorLinkContactForce"><code class="xref py py-obj docutils literal notranslate"><span class="pre">SensorLinkContactForce</span></code></a></p></td>
 <td><p>Total contact force on a link, in the sensor frame, including contacts sampled on the other body.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayActuatorHandle" title="superdex.robotics.DynamicArrayActuatorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayActuatorHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayActuatorHandle" title="superdex.robotics.DynamicArrayActuatorHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayActuatorHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayAssetSnapshotEntry" title="superdex.robotics.DynamicArrayAssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayAssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayAssetSnapshotEntry" title="superdex.robotics.DynamicArrayAssetSnapshotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayAssetSnapshotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotActuatorPrefab" title="superdex.robotics.DynamicArrayBotActuatorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotActuatorPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotActuatorPrefab" title="superdex.robotics.DynamicArrayBotActuatorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotActuatorPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotContactOverride" title="superdex.robotics.DynamicArrayBotContactOverride"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotContactOverride</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotContactOverride" title="superdex.robotics.DynamicArrayBotContactOverride"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotContactOverride</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotEntry" title="superdex.robotics.DynamicArrayBotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotEntry" title="superdex.robotics.DynamicArrayBotEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotHandle" title="superdex.robotics.DynamicArrayBotHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotHandle" title="superdex.robotics.DynamicArrayBotHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotHandle</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotJointPrefab" title="superdex.robotics.DynamicArrayBotJointPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotJointPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotJointPrefab" title="superdex.robotics.DynamicArrayBotJointPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotJointPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinearTransmissionPrefab" title="superdex.robotics.DynamicArrayBotLinearTransmissionPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinearTransmissionPrefab</span></code></a>(...)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinearTransmissionPrefab" title="superdex.robotics.DynamicArrayBotLinearTransmissionPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinearTransmissionPrefab</span></code></a>(...)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinkPrefab" title="superdex.robotics.DynamicArrayBotLinkPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinkPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotLinkPrefab" title="superdex.robotics.DynamicArrayBotLinkPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotLinkPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSensorPrefab" title="superdex.robotics.DynamicArrayBotSensorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSensorPrefab</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSensorPrefab" title="superdex.robotics.DynamicArrayBotSensorPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSensorPrefab</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSpatialTendonPrefab" title="superdex.robotics.DynamicArrayBotSpatialTendonPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSpatialTendonPrefab</span></code></a>(*args, ...)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayBotSpatialTendonPrefab" title="superdex.robotics.DynamicArrayBotSpatialTendonPrefab"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayBotSpatialTendonPrefab</span></code></a>(*args, ...)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerEntry" title="superdex.robotics.DynamicArrayControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerEntry</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerEntry" title="superdex.robotics.DynamicArrayControllerEntry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerEntry</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerHandle" title="superdex.robotics.DynamicArrayControllerHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerHandle</span></code></a>(*args, **kwargs)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayControllerHandle" title="superdex.robotics.DynamicArrayControllerHandle"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayControllerHandle</span></code></a>(*args, **kwargs)</p></td>
+<td><p>A resizable array with contiguous storage.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus" title="superdex.robotics.DynamicArrayCriteriaGroupStatus"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayCriteriaGroupStatus</span></code></a>(*args, **kwargs)</p></td>
 <td><p>A resizable array with contiguous storage.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="#superdex.robotics.DynamicArrayDREpisode" title="superdex.robotics.DynamicArrayDREpisode"><code class="xref py py-obj docutils literal notranslate"><span class="pre">DynamicArrayDREpisode</span></code></a>(*args, **kwargs)</p></td>
@@ -1299,15 +1305,15 @@ skin. Overrides are applied on bot actors after spawn using
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotContactOverride.link_a">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_a</span></span><a class="headerlink" href="#superdex.robotics.BotContactOverride.link_a" title="Permalink to this definition"></a></dt>
-<dd><p>The first link in the pair, or <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the
-skin.</p>
+<dd><p>The first link or nested soft actor in the pair, or
+<a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the skin.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotContactOverride.link_b">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_b</span></span><a class="headerlink" href="#superdex.robotics.BotContactOverride.link_b" title="Permalink to this definition"></a></dt>
-<dd><p>The second link in the pair, or <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for
-the skin.</p>
+<dd><p>The second link or nested soft actor in the pair, or
+<a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the skin.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1533,6 +1539,14 @@ instantiation time.</p>
 <dt class="sig sig-object py" id="superdex.robotics.BotPrefab.name">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#superdex.robotics.BotPrefab.name" title="Permalink to this definition"></a></dt>
 <dd><p>Bot name.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.BotPrefab.nested_soft_actors">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">nested_soft_actors</span></span><a class="headerlink" href="#superdex.robotics.BotPrefab.nested_soft_actors" title="Permalink to this definition"></a></dt>
+<dd><p>Nested soft actors, each moving with its link or its shape’s skinning, and
+named, with a uniform scale and neither nodeDisplacements nor flowFile. When
+present, the bot is instantiated as a soft-skinned actor.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -1867,10 +1881,11 @@ view invalidated by graph mutation or destruction; empty while unbuilt.</p>
 <dt class="sig sig-object py" id="superdex.robotics.BotScene.get_termination_outcome">
 <span class="sig-name descname"><span class="pre">get_termination_outcome</span></span><a class="headerlink" href="#superdex.robotics.BotScene.get_termination_outcome" title="Permalink to this definition"></a></dt>
 <dd><p>the first step on
-which either outcome is reached is frozen until the next start or stop.</p>
+which either outcome is reached is frozen, with the interim criteria’s statuses,
+until the next start or stop.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Returns<span class="colon">:</span></dt>
-<dd class="field-odd"><p>Both outcomes.</p>
+<dd class="field-odd"><p>Both outcomes and every authored interim criteria group’s status.</p>
 </dd>
 <dt class="field-even">Type<span class="colon">:</span></dt>
 <dd class="field-even"><p>The outcome of the criteria begun by StartTermination. Sticky</p>
@@ -1989,7 +2004,7 @@ rooted at worldFromInstance; the instance owns it.</p>
 <li><p><strong>instance_name</strong> (<em>str</em>) – Unique, non-empty instance name; must not already be
 live.</p></li>
 <li><p><strong>prefab_name</strong> (<em>str</em>) – Spawnable-prefab name declared in this scene.</p></li>
-<li><p><strong>world_from_instance</strong> (<em>TransformRT</em>) – Instance root pose in world space.</p></li>
+<li><p><strong>world_from_instance</strong> (<em>TransformRTLike</em>) – Instance root pose in world space.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -2012,7 +2027,7 @@ e.g. to rebuild a recorded spawn.</p>
 <li><p><strong>instance_name</strong> (<em>str</em>) – Unique, non-empty instance name; must not already be
 live.</p></li>
 <li><p><strong>prefab_name</strong> (<em>str</em>) – Spawnable-prefab name declared in this scene.</p></li>
-<li><p><strong>world_from_instance</strong> (<em>TransformRT</em>) – Instance root pose in world space.</p></li>
+<li><p><strong>world_from_instance</strong> (<em>TransformRTLike</em>) – Instance root pose in world space.</p></li>
 <li><p><strong>edit</strong> (<em>str</em>) – The fields to set in the prefab, as a JSON object (<cite>DiffPrefab</cite>
 writes one).</p></li>
 </ul>
@@ -3880,6 +3895,25 @@ whether the law uses them [rad/s^2 or m/s^2].</p>
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.CriteriaGroupStatus">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">CriteriaGroupStatus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.CriteriaGroupStatus" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Whether one authored interim criteria group of a task is satisfied.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.CriteriaGroupStatus.met">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">met</span></span><a class="headerlink" href="#superdex.robotics.CriteriaGroupStatus.met" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the group is satisfied.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.CriteriaGroupStatus.name">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#superdex.robotics.CriteriaGroupStatus.name" title="Permalink to this definition"></a></dt>
+<dd><p>The group’s key in the task’s terminationCriteria.interimCriteria.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.robotics.DREpisode">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DREpisode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.DREpisode" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -4727,6 +4761,63 @@ external synchronization if any access mutates the array or its exported storage
 <dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.robotics.DynamicArrayControllerHandle.tolist">
 <span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayControllerHandle.tolist" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArrayCriteriaGroupStatus</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A resizable array with contiguous storage.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Instances are not thread-safe. Concurrent access to the same instance requires
+external synchronization if any access mutates the array or its exported storage.</p>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.append">
+<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.append" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.capacity">
+<span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.capacity" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.clear">
+<span class="sig-name descname"><span class="pre">clear</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.clear" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.empty">
+<span class="sig-name descname"><span class="pre">empty</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.empty" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.extend">
+<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.extend" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.reserve">
+<span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.reserve" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.resize">
+<span class="sig-name descname"><span class="pre">resize</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.resize" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.size">
+<span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.size" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.robotics.DynamicArrayCriteriaGroupStatus.tolist">
+<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.robotics.DynamicArrayCriteriaGroupStatus.tolist" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
 
 </dd></dl>
@@ -6727,7 +6818,7 @@ scene-root actor) until scene spawn transforms are supported.</p>
 <dd><p>Set the sensor’s pose relative to its parent frame.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>parent_from_sensor</strong> (<em>TransformRT</em>) – The new parent-from-sensor transform
+<dd class="field-odd"><p><strong>parent_from_sensor</strong> (<em>TransformRTLike</em>) – The new parent-from-sensor transform
 (aFromB convention).</p>
 </dd>
 </dl>
@@ -8187,11 +8278,12 @@ downsampling.</p>
 <dt class="sig sig-object py" id="superdex.robotics.TerminationOutcome">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">TerminationOutcome</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.robotics.TerminationOutcome" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>Both outcomes of a task.</p>
+<p>Both outcomes of a task, and the state of its interim criteria.</p>
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.TerminationOutcome.failure">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">failure</span></span><a class="headerlink" href="#superdex.robotics.TerminationOutcome.failure" title="Permalink to this definition"></a></dt>
-<dd><p>Whether the failure criteria have held for their validation time.</p>
+<dd><p>Whether the failure criteria have held for their validation time, after their
+prerequisite criteria.</p>
 </dd></dl>
 
 <dl class="py property">
@@ -8201,17 +8293,30 @@ downsampling.</p>
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.TerminationOutcome.interim_criteria">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">interim_criteria</span></span><a class="headerlink" href="#superdex.robotics.TerminationOutcome.interim_criteria" title="Permalink to this definition"></a></dt>
+<dd><p>Every authored interim criteria group, sorted by name.</p>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.TerminationOutcome.success">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">success</span></span><a class="headerlink" href="#superdex.robotics.TerminationOutcome.success" title="Permalink to this definition"></a></dt>
-<dd><p>Whether the success criteria have held for their validation time.</p>
+<dd><p>Whether the success criteria have held for their validation time, after their
+prerequisite criteria.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.TerminationOutcome.success_authored">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">success_authored</span></span><a class="headerlink" href="#superdex.robotics.TerminationOutcome.success_authored" title="Permalink to this definition"></a></dt>
-<dd><p>Whether the task file declares a success outcome at all. When false, the
-consumer keeps whatever predicate it already implements, and
-<a class="reference internal" href="#superdex.robotics.TerminationOutcome.success" title="superdex.robotics.TerminationOutcome.success"><code class="xref py py-attr docutils literal notranslate"><span class="pre">success</span></code></a> is meaningless.</p>
+<dd><p>criteria or
+prerequisite criteria. When false, the consumer keeps whatever predicate it
+already implements, and <a class="reference internal" href="#superdex.robotics.TerminationOutcome.success" title="superdex.robotics.TerminationOutcome.success"><code class="xref py py-attr docutils literal notranslate"><span class="pre">success</span></code></a> is
+meaningless.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Type<span class="colon">:</span></dt>
+<dd class="field-odd"><p>Whether the task file declares a success outcome at all</p>
+</dd>
+</dl>
 </dd></dl>
 
 </dd></dl>
@@ -8884,8 +8989,8 @@ and keep that query registered while reading.</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>actor</strong> (<em>Actor</em>) – Actor whose node-force query is read.</p></li>
-<li><p><strong>world_from_sensor</strong> (<em>TransformRT</em>) – Sensor-frame pose in world space. Pass the
-actor root transform when the actor and sensor frames coincide.</p></li>
+<li><p><strong>world_from_sensor</strong> (<em>TransformRTLike</em>) – Sensor-frame pose in world space. Pass
+the actor root transform when the actor and sensor frames coincide.</p></li>
 <li><p><strong>layout</strong> (<a class="reference internal" href="#superdex.robotics.TactileTaxelLayout" title="superdex.robotics.TactileTaxelLayout"><em>TactileTaxelLayout</em></a>) – Ordered taxel layout matching the actor’s node
 indices.</p></li>
 </ul>
@@ -8935,8 +9040,8 @@ the nominal state. Root-level entries are composed onto worldFromTask.</p>
 <li><p><strong>task</strong> (<a class="reference internal" href="#superdex.robotics.BotTaskPrefab" title="superdex.robotics.BotTaskPrefab"><em>BotTaskPrefab</em></a>) – The task.</p></li>
 <li><p><strong>values</strong> (<em>bots.ArrayLikeDREpisodeEntry</em>) – The episode’s DR values; keys this
 does not read are ignored.</p></li>
-<li><p><strong>world_from_task</strong> (<em>TransformRT</em>) – Where the task’s root-level spawns go; see
-ComputeWorldFromTask.</p></li>
+<li><p><strong>world_from_task</strong> (<em>TransformRTLike</em>) – Where the task’s root-level spawns go;
+see ComputeWorldFromTask.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

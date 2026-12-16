@@ -47,8 +47,10 @@ var searchData=
   ['ndarray_3c_20simd_3c_20real_2c_204_20_3e_2c_204_20_3e_43',['NdArray&lt; Simd&lt; real, 4 &gt;, 4 &gt;',['../classsuperdex_1_1NdArray.html',1,'superdex']]],
   ['ndarray_3c_20simd_3c_20real_2c_204_20_3e_2c_204_2c_203_20_3e_44',['NdArray&lt; Simd&lt; real, 4 &gt;, 4, 3 &gt;',['../classsuperdex_1_1NdArray.html',1,'superdex']]],
   ['ndarray_3c_20uint8_5ft_2c_204_20_3e_45',['NdArray&lt; uint8_t, 4 &gt;',['../classsuperdex_1_1NdArray.html',1,'superdex']]],
-  ['nodecontactforce_46',['NodeContactForce',['../structsuperdex_1_1NodeContactForce.html',1,'superdex']]],
-  ['nonlinearsolverparams_47',['NonLinearSolverParams',['../structsuperdex_1_1NonLinearSolverParams.html',1,'superdex']]],
-  ['notintegral_48',['NotIntegral',['../structsuperdex_1_1Span_1_1NotIntegral.html',1,'superdex::Span']]],
-  ['notsupported_49',['NotSupported',['../structsuperdex_1_1Simd_1_1NotSupported.html',1,'superdex::Simd']]]
+  ['nestedsoftactorparams_46',['NestedSoftActorParams',['../structsuperdex_1_1NestedSoftActorParams.html',1,'superdex']]],
+  ['nestedsoftactorprefab_47',['NestedSoftActorPrefab',['../structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html',1,'superdex::prefab']]],
+  ['nodecontactforce_48',['NodeContactForce',['../structsuperdex_1_1NodeContactForce.html',1,'superdex']]],
+  ['nonlinearsolverparams_49',['NonLinearSolverParams',['../structsuperdex_1_1NonLinearSolverParams.html',1,'superdex']]],
+  ['notintegral_50',['NotIntegral',['../structsuperdex_1_1Span_1_1NotIntegral.html',1,'superdex::Span']]],
+  ['notsupported_51',['NotSupported',['../structsuperdex_1_1Simd_1_1NotSupported.html',1,'superdex::Simd']]]
 ];

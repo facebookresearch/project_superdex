@@ -1,6 +1,5 @@
 // @generated
 var searchData=
 [
-  ['includenestedactors_0',['IncludeNestedActors',['../namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352',1,'superdex']]],
-  ['integrationmethod_1',['IntegrationMethod',['../namespacesuperdex.html#aba7db404f336978480a0790044d1f900',1,'superdex']]]
+  ['gridsdfresolutionmode_0',['GridSdfResolutionMode',['../namespacesuperdex.html#a6076047b3ac8124cc6b6878491279c41',1,'superdex']]]
 ];

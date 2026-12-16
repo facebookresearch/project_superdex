@@ -1,7 +1,6 @@
 // @generated
 var searchData=
 [
-  ['poseconstrainttype_0',['PoseConstraintType',['../namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbd',1,'superdex']]],
-  ['preconditionertype_1',['PreconditionerType',['../namespacesuperdex.html#a890116b675be9355dcb3e543553c658c',1,'superdex']]],
-  ['psdprojectionmode_2',['PsdProjectionMode',['../namespacesuperdex.html#ad9fef8070baadbcc5747e1cc279e952d',1,'superdex']]]
+  ['nonlinearsolverconvergencemode_0',['NonLinearSolverConvergenceMode',['../namespacesuperdex.html#af28ac7f29bed21cbcaa47c2035494994',1,'superdex']]],
+  ['nonlinearsolvertype_1',['NonLinearSolverType',['../namespacesuperdex.html#ab1d786e79c3316df1d5256580898c5cc',1,'superdex']]]
 ];

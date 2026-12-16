@@ -123,6 +123,7 @@ var namespacesuperdex =
     [ "ModelData", "structsuperdex_1_1ModelData.html", "structsuperdex_1_1ModelData" ],
     [ "ModelDataView", "structsuperdex_1_1ModelDataView.html", "structsuperdex_1_1ModelDataView" ],
     [ "NdArray", "classsuperdex_1_1NdArray.html", "classsuperdex_1_1NdArray" ],
+    [ "NestedSoftActorParams", "structsuperdex_1_1NestedSoftActorParams.html", "structsuperdex_1_1NestedSoftActorParams" ],
     [ "NodeContactForce", "structsuperdex_1_1NodeContactForce.html", "structsuperdex_1_1NodeContactForce" ],
     [ "NonLinearSolverParams", "structsuperdex_1_1NonLinearSolverParams.html", "structsuperdex_1_1NonLinearSolverParams" ],
     [ "Obb", "classsuperdex_1_1Obb.html", "classsuperdex_1_1Obb" ],
@@ -408,6 +409,11 @@ var namespacesuperdex =
       [ "BDR", "namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a5ae03878e6855530b34d62207c889b2a", null ],
       [ "BDL", "namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a46187049a76c83031dd5abad6290a90f", null ],
       [ "Default", "namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a7a1920d61156abc05a60135aefe8bc67", null ]
+    ] ],
+    [ "EnergyPoseMode", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9", [
+      [ "Default", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a7a1920d61156abc05a60135aefe8bc67", null ],
+      [ "Posed", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0", null ],
+      [ "Unposed", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181", null ]
     ] ],
     [ "FileFormat", "namespacesuperdex.html#a04004929e2e3497a3bc9f24b1a5f1c69", [
       [ "JSON", "namespacesuperdex.html#a04004929e2e3497a3bc9f24b1a5f1c69a0ecd11c1d7a287401d148a23bbd7a2f8", null ],

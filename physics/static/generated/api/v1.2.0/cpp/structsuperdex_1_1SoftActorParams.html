@@ -175,7 +175,9 @@ Inheritance diagram for superdex::SoftActorParams:</div>
  <div class="center">
   <img src="structsuperdex_1_1SoftActorParams.png" usemap="#superdex_3A_3ASoftActorParams_map" alt=""/>
   <map id="superdex_3A_3ASoftActorParams_map" name="superdex_3A_3ASoftActorParams_map">
-<area href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html" title="Prefab parameters for a soft actor." alt="superdex::prefab::SoftActorPrefab" shape="rect" coords="0,56,204,80"/>
+<area href="structsuperdex_1_1NestedSoftActorParams.html" title="Parameters of a nested soft actor of a soft-skinned actor." alt="superdex::NestedSoftActorParams" shape="rect" coords="0,56,243,80"/>
+<area href="structsuperdex_1_1prefab_1_1SoftActorPrefab.html" title="Prefab parameters for a soft actor." alt="superdex::prefab::SoftActorPrefab" shape="rect" coords="253,56,496,80"/>
+<area href="structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html" title="Nested soft actor prefab: a soft actor prefab with the link it moves rigidly with and the modes of it..." alt="superdex::prefab::NestedSoftActorPrefab" shape="rect" coords="253,112,496,136"/>
   </map>
 </div></div>
 <table class="memberdecls">
@@ -294,7 +296,7 @@ Public Attributes</h2></td></tr>
 </div><div class="memdoc">
 
 <p>If true, actor is affected by gravity. </p>
-<dl class="section note"><dt>Note</dt><dd>Unless the soft actor is part of a soft-skinned actor (<a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#add1074cddd7933006fb30de87748156e" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>), at least one of <a class="el" href="#add14642b281857b072343c323d35c301" title="superdex::SoftActorParams::hasGravity">hasGravity</a>, <a class="el" href="#a48ed225a26541b366fbd76de2a0105b9" title="superdex::SoftActorParams::hasInertia">hasInertia</a> or <a class="el" href="#a2d6164ab165f81b435726ea0b4e68425" title="superdex::SoftActorParams::hasStress">hasStress</a> must be enabled.</dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Unless the soft actor is part of a soft-skinned actor (<a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a4b0200db4a529e73028ef70ed8c512f2" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>), at least one of <a class="el" href="#add14642b281857b072343c323d35c301" title="superdex::SoftActorParams::hasGravity">hasGravity</a>, <a class="el" href="#a48ed225a26541b366fbd76de2a0105b9" title="superdex::SoftActorParams::hasInertia">hasInertia</a> or <a class="el" href="#a2d6164ab165f81b435726ea0b4e68425" title="superdex::SoftActorParams::hasStress">hasStress</a> must be enabled.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Scene.html#a8f9f303817187294235f7fefa3db3158" title="superdex::Scene::SetGravity">Scene::SetGravity</a> </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00221">221</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
@@ -316,7 +318,7 @@ Public Attributes</h2></td></tr>
 <p>If true, actor is affected by inertial forces. </p>
 <dl class="section note"><dt>Note</dt><dd>Disable for quasi-static simulations. </dd>
 <dd>
-Unless the soft actor is part of a soft-skinned actor (<a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#add1074cddd7933006fb30de87748156e" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>), at least one of <a class="el" href="#add14642b281857b072343c323d35c301" title="superdex::SoftActorParams::hasGravity">hasGravity</a>, <a class="el" href="#a48ed225a26541b366fbd76de2a0105b9" title="superdex::SoftActorParams::hasInertia">hasInertia</a> or <a class="el" href="#a2d6164ab165f81b435726ea0b4e68425" title="superdex::SoftActorParams::hasStress">hasStress</a> must be enabled. </dd></dl>
+Unless the soft actor is part of a soft-skinned actor (<a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a4b0200db4a529e73028ef70ed8c512f2" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>), at least one of <a class="el" href="#add14642b281857b072343c323d35c301" title="superdex::SoftActorParams::hasGravity">hasGravity</a>, <a class="el" href="#a48ed225a26541b366fbd76de2a0105b9" title="superdex::SoftActorParams::hasInertia">hasInertia</a> or <a class="el" href="#a2d6164ab165f81b435726ea0b4e68425" title="superdex::SoftActorParams::hasStress">hasStress</a> must be enabled. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00223">223</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
@@ -335,7 +337,7 @@ Unless the soft actor is part of a soft-skinned actor (<a class="el" href="struc
 </div><div class="memdoc">
 
 <p>If true, actor is affected by internal stress/strain forces. </p>
-<dl class="section note"><dt>Note</dt><dd>Unless the soft actor is part of a soft-skinned actor (<a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#add1074cddd7933006fb30de87748156e" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>), at least one of <a class="el" href="#add14642b281857b072343c323d35c301" title="superdex::SoftActorParams::hasGravity">hasGravity</a>, <a class="el" href="#a48ed225a26541b366fbd76de2a0105b9" title="superdex::SoftActorParams::hasInertia">hasInertia</a> or <a class="el" href="#a2d6164ab165f81b435726ea0b4e68425" title="superdex::SoftActorParams::hasStress">hasStress</a> must be enabled. </dd></dl>
+<dl class="section note"><dt>Note</dt><dd>Unless the soft actor is part of a soft-skinned actor (<a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a4b0200db4a529e73028ef70ed8c512f2" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>), at least one of <a class="el" href="#add14642b281857b072343c323d35c301" title="superdex::SoftActorParams::hasGravity">hasGravity</a>, <a class="el" href="#a48ed225a26541b366fbd76de2a0105b9" title="superdex::SoftActorParams::hasInertia">hasInertia</a> or <a class="el" href="#a2d6164ab165f81b435726ea0b4e68425" title="superdex::SoftActorParams::hasStress">hasStress</a> must be enabled. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00225">225</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
@@ -398,7 +400,7 @@ Non-uniform material properties can also be applied after the actor is created. 
 
 <p>Optional actor name. </p>
 <p>Uniqueness of names is not enforced.</p>
-<dl class="section note"><dt>Note</dt><dd>When used in <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#add1074cddd7933006fb30de87748156e" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>, this is interpreted as a nested soft local name. See <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#add1074cddd7933006fb30de87748156e" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a> for additional requirements and defaulting behavior. </dd></dl>
+<dl class="section note"><dt>Note</dt><dd>When used in <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a4b0200db4a529e73028ef70ed8c512f2" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>, this is interpreted as a nested soft local name. See <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a4b0200db4a529e73028ef70ed8c512f2" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a> for additional requirements and defaulting behavior. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00209">209</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
@@ -460,7 +462,7 @@ A shape can be shared by multiple actors, even actors in different scenes.</dd><
 </div><div class="memdoc">
 
 <p>Initial rotation and translation of the actor's local frame with respect to world frame. </p>
-<dl class="section note"><dt>Note</dt><dd>When this struct is used as an entry of <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#add1074cddd7933006fb30de87748156e" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>, this transform must be identity. The soft actor's shape must be defined directly in the reference frame of the articulated actor (see <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a5c6920785b90f4bb2426691662b6a84f" title="superdex::SoftSkinnedActorParams::skeletonParams">SoftSkinnedActorParams::skeletonParams</a>). The soft-skinned actor's placement in the scene world is provided by <a class="el" href="structsuperdex_1_1ArticulatedActorParams.html#a7db5ac54935cc0d85c18211eeffeb5c8" title="superdex::ArticulatedActorParams::worldFromRoot">ArticulatedActorParams::worldFromRoot</a> in <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a5c6920785b90f4bb2426691662b6a84f" title="superdex::SoftSkinnedActorParams::skeletonParams">SoftSkinnedActorParams::skeletonParams</a>. </dd></dl>
+<dl class="section note"><dt>Note</dt><dd>When this struct is used as an entry of <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a4b0200db4a529e73028ef70ed8c512f2" title="superdex::SoftSkinnedActorParams::softParams">SoftSkinnedActorParams::softParams</a>, this transform must be identity. The soft actor's shape must be defined directly in the reference frame of the articulated actor (see <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a5c6920785b90f4bb2426691662b6a84f" title="superdex::SoftSkinnedActorParams::skeletonParams">SoftSkinnedActorParams::skeletonParams</a>). The soft-skinned actor's placement in the scene world is provided by <a class="el" href="structsuperdex_1_1ArticulatedActorParams.html#a7db5ac54935cc0d85c18211eeffeb5c8" title="superdex::ArticulatedActorParams::worldFromRoot">ArticulatedActorParams::worldFromRoot</a> in <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a5c6920785b90f4bb2426691662b6a84f" title="superdex::SoftSkinnedActorParams::skeletonParams">SoftSkinnedActorParams::skeletonParams</a>. </dd></dl>
 
 <p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00213">213</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 

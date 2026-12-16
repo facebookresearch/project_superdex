@@ -18,6 +18,7 @@ var classsuperdex_1_1recorder_1_1Episode =
     [ "IsActive", "classsuperdex_1_1recorder_1_1Episode.html#a65553db050a6a5a0aeb04948f96c7486", null ],
     [ "IsCommitFinished", "classsuperdex_1_1recorder_1_1Episode.html#aa075dd86e1e9dfc661fd96e3f75712c0", null ],
     [ "WaitForCommit", "classsuperdex_1_1recorder_1_1Episode.html#af4588151bb9c026477fd1240b6be538e", null ],
+    [ "WriteAsset3D", "classsuperdex_1_1recorder_1_1Episode.html#a831407f7c48fd97d01cdb23f69a1b5f0", null ],
     [ "WriteConstantIndices", "classsuperdex_1_1recorder_1_1Episode.html#a9130cc8b76f627530c11a57b68051392", null ],
     [ "WriteConstantPose", "classsuperdex_1_1recorder_1_1Episode.html#a3389c622a648fc3b7a158fd516bed7ae", null ],
     [ "WriteConstantPose", "classsuperdex_1_1recorder_1_1Episode.html#ae467dffcadd8a30f9c6a6c6c63802456", null ],

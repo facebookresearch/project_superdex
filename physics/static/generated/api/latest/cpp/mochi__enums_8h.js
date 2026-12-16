@@ -52,6 +52,11 @@ var mochi__enums_8h =
       [ "superdex::ConstraintType::RodElementRotation", "namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9a6c592856198594c3addd2c6a36575329", null ],
       [ "superdex::ConstraintType::Count", "namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9ae93f994f01c537c4e2f7d8528c3eb5e9", null ]
     ] ],
+    [ "superdex::EnergyPoseMode", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9", [
+      [ "superdex::EnergyPoseMode::Default", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a7a1920d61156abc05a60135aefe8bc67", null ],
+      [ "superdex::EnergyPoseMode::Posed", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0", null ],
+      [ "superdex::EnergyPoseMode::Unposed", "namespacesuperdex.html#a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181", null ]
+    ] ],
     [ "superdex::IncludeNestedActors", "namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352", [
       [ "superdex::IncludeNestedActors::No", "namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352abafd7322c6e97d25b6299b5d6fe8920b", null ],
       [ "superdex::IncludeNestedActors::Yes", "namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352a93cba07454f06a4a960172bbd6e2a435", null ],

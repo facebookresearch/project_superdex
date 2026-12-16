@@ -1,5 +1,5 @@
 // @generated
 var searchData=
 [
-  ['gridsdfresolutionmode_0',['GridSdfResolutionMode',['../namespacesuperdex.html#a6076047b3ac8124cc6b6878491279c41',1,'superdex']]]
+  ['fileformat_0',['FileFormat',['../namespacesuperdex.html#a04004929e2e3497a3bc9f24b1a5f1c69',1,'superdex']]]
 ];

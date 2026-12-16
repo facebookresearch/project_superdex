@@ -201,7 +201,7 @@ Sleeping is not supported in differentiable scenes or in scenes owned by an <spa
 <dd>
 With <a class="el" href="namespacesuperdex.html#aba7db404f336978480a0790044d1f900a53cd2918343236914369b2efec79a77b" title="superdex::IntegrationMethod::SymplecticDIRK12">IntegrationMethod::SymplecticDIRK12</a> and <a class="el" href="namespacesuperdex.html#aba7db404f336978480a0790044d1f900a989bf7ccf1461736bfa0a337bdb7b992" title="superdex::IntegrationMethod::SymplecticDIRK22">IntegrationMethod::SymplecticDIRK22</a>, the end-of-step velocity can greatly exceed the actual motion, so islands sleep late or not at all. </dd>
 <dd>
-Islands with an articulated link that has mass but no shape do not sleep, because the motion of its mass cannot be judged.</dd></dl>
+Articulated links with mass but no shape are judged from the motion of their mass.</dd></dl>
 <dl class="section warning"><dt>Warning</dt><dd>Rest is judged from the geometry represented by collision bounds, and may miss motion of other visual geometry.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Scene.html#a664d6eb7044517d28c11362ca5b358ee" title="superdex::Scene::GetSleepParams">Scene::GetSleepParams</a>, <a class="el" href="classsuperdex_1_1Scene.html#a1e2f3fca00ee038a1109b0b50d5f148e" title="superdex::Scene::SetSleepParams">Scene::SetSleepParams</a> </dd></dl>
 

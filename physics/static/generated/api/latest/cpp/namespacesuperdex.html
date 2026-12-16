@@ -306,6 +306,8 @@ Classes</h2></td></tr>
 <tr class="memitem:ModelDataView" id="r_ModelDataView"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1ModelDataView.html">ModelDataView</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">A non-owning view of the contents of a Mochi model file.  <a href="structsuperdex_1_1ModelDataView.html#details">More...</a><br /></td></tr>
 <tr class="memitem:NdArray" id="r_NdArray"><td class="memItemLeft">class &#160;</td><td class="memItemRight"><a class="el" href="classsuperdex_1_1NdArray.html">NdArray</a></td></tr>
+<tr class="memitem:NestedSoftActorParams" id="r_NestedSoftActorParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1NestedSoftActorParams.html">NestedSoftActorParams</a></td></tr>
+<tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Parameters of a nested soft actor of a soft-skinned actor.  <a href="structsuperdex_1_1NestedSoftActorParams.html#details">More...</a><br /></td></tr>
 <tr class="memitem:NodeContactForce" id="r_NodeContactForce"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1NodeContactForce.html">NodeContactForce</a></td></tr>
 <tr class="memdesc:"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contact force applied to a specific node.  <a href="structsuperdex_1_1NodeContactForce.html#details">More...</a><br /></td></tr>
 <tr class="memitem:NonLinearSolverParams" id="r_NonLinearSolverParams"><td class="memItemLeft">struct &#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1NonLinearSolverParams.html">NonLinearSolverParams</a></td></tr>
@@ -564,9 +566,9 @@ Enumerations</h2></td></tr>
 <br />
  }</td></tr>
 <tr class="memdesc:a63ad0aa8bee97973da54ef377666a942"><td class="mdescLeft">&#160;</td><td class="mdescRight">Types of joints in an articulated body.  <a href="#a63ad0aa8bee97973da54ef377666a942">More...</a><br /></td></tr>
-<tr class="memitem:afe2aab01c98295a81c0971ad69bf4217" id="r_afe2aab01c98295a81c0971ad69bf4217"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#afe2aab01c98295a81c0971ad69bf4217">BoundarySubsamplingStrategy</a> { <a class="el" href="#afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158">UniformProbability</a> = 0
-, <a class="el" href="#afe2aab01c98295a81c0971ad69bf4217a7459340a083e8bcde7c43713a59fa7ad">AreaProportional</a> = 1
-, <a class="el" href="#afe2aab01c98295a81c0971ad69bf4217ae93f994f01c537c4e2f7d8528c3eb5e9">Count</a> = 2
+<tr class="memitem:afe2aab01c98295a81c0971ad69bf4217" id="r_afe2aab01c98295a81c0971ad69bf4217"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#afe2aab01c98295a81c0971ad69bf4217">BoundarySubsamplingStrategy</a> { <a class="el" href="#afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158">UniformProbability</a>
+, <a class="el" href="#afe2aab01c98295a81c0971ad69bf4217a7459340a083e8bcde7c43713a59fa7ad">AreaProportional</a>
+, <a class="el" href="#afe2aab01c98295a81c0971ad69bf4217ae93f994f01c537c4e2f7d8528c3eb5e9">Count</a>
  }</td></tr>
 <tr class="memdesc:afe2aab01c98295a81c0971ad69bf4217"><td class="mdescLeft">&#160;</td><td class="mdescRight">Strategy for selecting the active boundary faces when subsampling boundary integrals.  <a href="#afe2aab01c98295a81c0971ad69bf4217">More...</a><br /></td></tr>
 <tr class="memitem:adb4f68ea1e9bbc8eb3dab90ea51f3dba" id="r_adb4f68ea1e9bbc8eb3dab90ea51f3dba"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#adb4f68ea1e9bbc8eb3dab90ea51f3dba">ColliderType</a> { <br />
@@ -694,6 +696,11 @@ Enumerations</h2></td></tr>
 <br />
  }</td></tr>
 <tr class="memdesc:a569effbbe9b57cc9efb15352ac1d06e6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Combination of axis directions for a coordinate space convention.  <a href="#a569effbbe9b57cc9efb15352ac1d06e6">More...</a><br /></td></tr>
+<tr class="memitem:a48532fa27f7328f314928f87486359c9" id="r_a48532fa27f7328f314928f87486359c9"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a48532fa27f7328f314928f87486359c9">EnergyPoseMode</a> { <a class="el" href="#a48532fa27f7328f314928f87486359c9a7a1920d61156abc05a60135aefe8bc67">Default</a>
+, <a class="el" href="#a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0">Posed</a>
+, <a class="el" href="#a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181">Unposed</a>
+ }</td></tr>
+<tr class="memdesc:a48532fa27f7328f314928f87486359c9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether an energy term of a nested soft actor is evaluated on its posed (skinned) or unposed positions.  <a href="#a48532fa27f7328f314928f87486359c9">More...</a><br /></td></tr>
 <tr class="memitem:a04004929e2e3497a3bc9f24b1a5f1c69" id="r_a04004929e2e3497a3bc9f24b1a5f1c69"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a04004929e2e3497a3bc9f24b1a5f1c69">FileFormat</a> { <a class="el" href="#a04004929e2e3497a3bc9f24b1a5f1c69a0ecd11c1d7a287401d148a23bbd7a2f8">JSON</a>
 , <a class="el" href="#a04004929e2e3497a3bc9f24b1a5f1c69a830652084dda69b6b957e2c3a7bd9b18">H5</a>
 , <a class="el" href="#a04004929e2e3497a3bc9f24b1a5f1c69ae93f994f01c537c4e2f7d8528c3eb5e9">Count</a>
@@ -838,9 +845,9 @@ Enumerations</h2></td></tr>
  }</td></tr>
 <tr class="memdesc:ab1d786e79c3316df1d5256580898c5cc"><td class="mdescLeft">&#160;</td><td class="mdescRight">Non-linear solver types.  <a href="#ab1d786e79c3316df1d5256580898c5cc">More...</a><br /></td></tr>
 <tr class="memitem:a71148cce682a3e98045064a7ea82bdbd" id="r_a71148cce682a3e98045064a7ea82bdbd"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="#a71148cce682a3e98045064a7ea82bdbd">PoseConstraintType</a> { <br />
-&#160;&#160;<a class="el" href="#a71148cce682a3e98045064a7ea82bdbdab14c4e12de0d9e54e7b57d5d9a39cb99">Joint</a> = 0
-, <a class="el" href="#a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7">LinkTranslation</a> = 1
-, <a class="el" href="#a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff">LinkRotation</a> = 2
+&#160;&#160;<a class="el" href="#a71148cce682a3e98045064a7ea82bdbdab14c4e12de0d9e54e7b57d5d9a39cb99">Joint</a>
+, <a class="el" href="#a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7">LinkTranslation</a>
+, <a class="el" href="#a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff">LinkRotation</a>
 , <a class="el" href="#a71148cce682a3e98045064a7ea82bdbdae93f994f01c537c4e2f7d8528c3eb5e9">Count</a>
 , <br />
 &#160;&#160;<a class="el" href="#a71148cce682a3e98045064a7ea82bdbda4bbb8f967da6d1a610596d7257179c2b">Invalid</a> = 255
@@ -2068,7 +2075,7 @@ Variables</h2></td></tr>
 
 <p>Signature of a logging callback function. </p>
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00065">65</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00070">70</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -3224,7 +3231,7 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00049">49</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00069">69</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -3263,7 +3270,7 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00067">67</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00100">100</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -3306,7 +3313,7 @@ Variables</h2></td></tr>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00025">25</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00028">28</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -3388,7 +3395,7 @@ Results in more uniform spatial distribution of sample points, independent of me
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00041">41</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00046">46</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -3593,7 +3600,7 @@ Also supported for soft actors via SDF mapping.</dd></dl>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00079">79</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00120">120</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -3721,6 +3728,41 @@ Also supported for soft actors via SDF mapping.</dd></dl>
 
 </div>
 </div>
+<a id="a48532fa27f7328f314928f87486359c9" name="a48532fa27f7328f314928f87486359c9"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a48532fa27f7328f314928f87486359c9">&#9670;&#160;</a></span>EnergyPoseMode</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">enum class <a class="el" href="#a48532fa27f7328f314928f87486359c9">superdex::EnergyPoseMode</a></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel strong">strong</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Whether an energy term of a nested soft actor is evaluated on its posed (skinned) or unposed positions. </p>
+<dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1NestedSoftActorParams.html" title="superdex::NestedSoftActorParams">NestedSoftActorParams</a> </dd></dl>
+<table class="fieldtable">
+<tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a48532fa27f7328f314928f87486359c9a7a1920d61156abc05a60135aefe8bc67" name="a48532fa27f7328f314928f87486359c9a7a1920d61156abc05a60135aefe8bc67"></a>Default&#160;</td><td class="fielddoc"><p>The term's default (see <a class="el" href="structsuperdex_1_1NestedSoftActorParams.html" title="superdex::NestedSoftActorParams">NestedSoftActorParams</a>). </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0" name="a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0"></a>Posed&#160;</td><td class="fielddoc"><p>Evaluated on the posed positions, after skinning: physically accurate. </p>
+</td></tr>
+<tr><td class="fieldname"><a id="a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181" name="a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181"></a>Unposed&#160;</td><td class="fielddoc"><p>Evaluated on the unposed positions, before skinning: cheaper, and exact only when the nested soft actor moves rigidly. </p>
+</td></tr>
+</table>
+
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00427">427</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+
+</div>
+</div>
 <a id="a04004929e2e3497a3bc9f24b1a5f1c69" name="a04004929e2e3497a3bc9f24b1a5f1c69"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a04004929e2e3497a3bc9f24b1a5f1c69">&#9670;&#160;</a></span>FileFormat</h2>
 
@@ -3828,7 +3870,7 @@ Also supported for soft actors via SDF mapping.</dd></dl>
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00166">166</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00412">412</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -4392,10 +4434,12 @@ The algorithm is restarted with the actual dresidual every <a class="el" href="s
 <table class="fieldtable">
 <tr><th colspan="2">Enumerator</th></tr><tr><td class="fieldname"><a id="a71148cce682a3e98045064a7ea82bdbdab14c4e12de0d9e54e7b57d5d9a39cb99" name="a71148cce682a3e98045064a7ea82bdbdab14c4e12de0d9e54e7b57d5d9a39cb99"></a>Joint&#160;</td><td class="fielddoc"><p>Joint constraint. </p>
 </td></tr>
-<tr><td class="fieldname"><a id="a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7" name="a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7"></a>LinkTranslation&#160;</td><td class="fielddoc"><p>Link translation constraint. </p>
+<tr><td class="fieldname"><a id="a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7" name="a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7"></a>LinkTranslation&#160;</td><td class="fielddoc"><p>Link translation constraint. Controls the position of a link. </p>
+<p>Link translation constraint.</p>
 <p>Controls the position of a link. </p>
 </td></tr>
-<tr><td class="fieldname"><a id="a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff" name="a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff"></a>LinkRotation&#160;</td><td class="fielddoc"><p>Link rotation constraint. </p>
+<tr><td class="fieldname"><a id="a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff" name="a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff"></a>LinkRotation&#160;</td><td class="fielddoc"><p>Link rotation constraint. Controls the orientation of a link. </p>
+<p>Link rotation constraint.</p>
 <p>Controls the orientation of a link. </p>
 </td></tr>
 <tr><td class="fieldname"><a id="a71148cce682a3e98045064a7ea82bdbdae93f994f01c537c4e2f7d8528c3eb5e9" name="a71148cce682a3e98045064a7ea82bdbdae93f994f01c537c4e2f7d8528c3eb5e9"></a>Count&#160;</td><td class="fielddoc"><p>Number of pose constraint type enum values. </p>
@@ -4404,7 +4448,7 @@ The algorithm is restarted with the actual dresidual every <a class="el" href="s
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00118">118</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00242">242</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -4653,7 +4697,7 @@ After a step, data corresponds to the last integration stage, see <a class="el" 
 </td></tr>
 </table>
 
-<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00130">130</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__enums_8h_source.html#l00270">270</a> of file <a class="el" href="mochi__enums_8h_source.html">mochi_enums.h</a>.</p>
 
 </div>
 </div>
@@ -7442,7 +7486,7 @@ template&lt;typename InputIt, std::enable_if_t&lt;(std::is_base_of_v&lt; std::in
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00209">209</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00214">214</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -7810,7 +7854,7 @@ template&lt;typename T&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00183">183</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00188">188</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -7837,7 +7881,7 @@ template&lt;typename T&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00097">97</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00102">102</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -7868,7 +7912,7 @@ template&lt;typename T&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00101">101</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00106">106</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -8067,7 +8111,7 @@ template&lt;int iHalf, class T, int N&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00191">191</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00196">196</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -9180,7 +9224,7 @@ template&lt;typename T, size_t N&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00220">220</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00225">225</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -10064,7 +10108,7 @@ template&lt;class V, std::enable_if_t&lt; IsSimd&lt; V &gt;, <a class="el" href=
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00233">233</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00238">238</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>
@@ -15725,7 +15769,7 @@ template&lt;int i, class T, int N&gt; </div>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00201">201</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="log_8h_source.html#l00206">206</a> of file <a class="el" href="log_8h_source.html">log.h</a>.</p>
 
 </div>
 </div>

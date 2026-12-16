@@ -204,6 +204,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:aa075dd86e1e9dfc661fd96e3f75712c0"><td class="mdescLeft">&#160;</td><td class="mdescRight">True after a successful <a class="el" href="#a8d0da223ece55db1f0486068a0c56348" title="CommitSync">CommitSync</a> or a finished <a class="el" href="#a513270f67bb6a1ff0b143eb53322c273" title="CommitAsync">CommitAsync</a>, even on failure.  <br /></td></tr>
 <tr class="memitem:af4588151bb9c026477fd1240b6be538e" id="r_af4588151bb9c026477fd1240b6be538e"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#af4588151bb9c026477fd1240b6be538e">WaitForCommit</a> (superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:af4588151bb9c026477fd1240b6be538e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Waits for a started commit and reports any background failure.  <br /></td></tr>
+<tr class="memitem:a831407f7c48fd97d01cdb23f69a1b5f0" id="r_a831407f7c48fd97d01cdb23f69a1b5f0"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a831407f7c48fd97d01cdb23f69a1b5f0">WriteAsset3D</a> (std::string_view entityPath, superdex::Span&lt; uint8_t const &gt; bytes, std::string_view mediaType, superdex::Span&lt; superdex::TransformRT const &gt; instancePoses, superdex::Span&lt; std::array&lt; float, 3 &gt; const &gt; instanceScales, superdex::Error &amp;error)</td></tr>
+<tr class="memdesc:a831407f7c48fd97d01cdb23f69a1b5f0"><td class="mdescLeft">&#160;</td><td class="mdescRight">Buffers a static 3D model file (such as a binary glTF, media type "model/gltf-binary") drawn at each of <code class="param">instancePoses</code> (relative to the entity's transform) at the matching <code class="param">instanceScales</code>, for render-only scenery that is not simulated.  <br /></td></tr>
 <tr class="memitem:a9130cc8b76f627530c11a57b68051392" id="r_a9130cc8b76f627530c11a57b68051392"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a9130cc8b76f627530c11a57b68051392">WriteConstantIndices</a> (std::string_view entityPath, <a class="el" href="structsuperdex_1_1recorder_1_1ComponentField.html">ComponentField</a> const &amp;field, superdex::Span&lt; uint32_t const &gt; values, superdex::Error &amp;error)</td></tr>
 <tr class="memdesc:a9130cc8b76f627530c11a57b68051392"><td class="mdescLeft">&#160;</td><td class="mdescRight">Buffers a static row of unsigned 32-bit indices, such as mesh triangle indices.  <br /></td></tr>
 <tr class="memitem:a3389c622a648fc3b7a158fd516bed7ae" id="r_a3389c622a648fc3b7a158fd516bed7ae"><td class="memItemLeft">void&#160;</td><td class="memItemRight"><a class="el" href="#a3389c622a648fc3b7a158fd516bed7ae">WriteConstantPose</a> (std::string_view entityPath, <a class="el" href="structsuperdex_1_1recorder_1_1ComponentField.html">ComponentField</a> const &amp;translationField, <a class="el" href="structsuperdex_1_1recorder_1_1ComponentField.html">ComponentField</a> const &amp;quaternionField, std::array&lt; double, 3 &gt; const &amp;translation, std::array&lt; double, 4 &gt; const &amp;quaternionXyzw, superdex::Error &amp;error)</td></tr>
@@ -661,6 +663,50 @@ Friends</h2></td></tr>
 
 </div>
 </div>
+<a id="a831407f7c48fd97d01cdb23f69a1b5f0" name="a831407f7c48fd97d01cdb23f69a1b5f0"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a831407f7c48fd97d01cdb23f69a1b5f0">&#9670;&#160;</a></span>WriteAsset3D()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void superdex::recorder::Episode::WriteAsset3D </td>
+          <td>(</td>
+          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>entityPath</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Span&lt; uint8_t const &gt;</td>          <td class="paramname"><span class="paramname"><em>bytes</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">std::string_view</td>          <td class="paramname"><span class="paramname"><em>mediaType</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Span&lt; superdex::TransformRT const &gt;</td>          <td class="paramname"><span class="paramname"><em>instancePoses</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Span&lt; std::array&lt; float, 3 &gt; const &gt;</td>          <td class="paramname"><span class="paramname"><em>instanceScales</em></span>, </td>
+        </tr>
+        <tr>
+          <td class="paramkey"></td>
+          <td></td>
+          <td class="paramtype">superdex::Error &amp;</td>          <td class="paramname"><span class="paramname"><em>error</em></span>&#160;)</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Buffers a static 3D model file (such as a binary glTF, media type "model/gltf-binary") drawn at each of <code class="param">instancePoses</code> (relative to the entity's transform) at the matching <code class="param">instanceScales</code>, for render-only scenery that is not simulated. </p>
+<p>Both spans are non-empty and the same length; the file is stored in the recording. </p>
+
+</div>
+</div>
 <a id="a9130cc8b76f627530c11a57b68051392" name="a9130cc8b76f627530c11a57b68051392"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9130cc8b76f627530c11a57b68051392">&#9670;&#160;</a></span>WriteConstantIndices()</h2>
 
@@ -983,7 +1029,7 @@ Friends</h2></td></tr>
 </table>
 </div><div class="memdoc">
 
-<p class="definition">Definition at line <a class="el" href="recorder_8h_source.html#l00269">269</a> of file <a class="el" href="recorder_8h_source.html">recorder.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="recorder_8h_source.html#l00281">281</a> of file <a class="el" href="recorder_8h_source.html">recorder.h</a>.</p>
 
 </div>
 </div>

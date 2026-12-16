@@ -1,5 +1,5 @@
 // @generated
 var searchData=
 [
-  ['routingelementtype_0',['RoutingElementType',['../namespacesuperdex.html#a7c34b685be5241d0a3b2ab96e9a90c81',1,'superdex']]]
+  ['querytype_0',['QueryType',['../namespacesuperdex.html#aed26e55b2a9ac698fffe268c8cd9f5eb',1,'superdex']]]
 ];

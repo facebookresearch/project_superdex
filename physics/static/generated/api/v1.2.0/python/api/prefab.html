@@ -1436,7 +1436,7 @@ world-from-local rotation.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Ignored when used in
+<p>Must be identity when used in
 <a class="reference internal" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params" title="superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_params</span></code></a>.</p>
 </div>
 </dd></dl>
@@ -1530,7 +1530,7 @@ world-from-local translation.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Ignored when used in
+<p>Must be zero when used in
 <a class="reference internal" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params" title="superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_params</span></code></a>.</p>
 </div>
 </dd></dl>
@@ -1573,45 +1573,9 @@ attached soft bodies.</p>
 </dd></dl>
 
 <dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.prefab.SoftSkinnedActorPrefab.enable_colliding_links">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">enable_colliding_links</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.enable_colliding_links" title="Permalink to this definition"></a></dt>
-<dd><p>Whether links can collide with each other.</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.prefab.SoftSkinnedActorPrefab.has_gravity">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_gravity</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.has_gravity" title="Permalink to this definition"></a></dt>
-<dd><p>Whether gravity is applied.</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.prefab.SoftSkinnedActorPrefab.has_inertia">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_inertia</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.has_inertia" title="Permalink to this definition"></a></dt>
-<dd><p>Whether inertia is applied.</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.prefab.SoftSkinnedActorPrefab.has_stress">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_stress</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.has_stress" title="Permalink to this definition"></a></dt>
-<dd><p>Whether soft material stress is applied.</p>
-</dd></dl>
-
-<dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.SoftSkinnedActorPrefab.skeleton_params">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">skeleton_params</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.skeleton_params" title="Permalink to this definition"></a></dt>
 <dd><p>Articulated actor parameters for the skeleton.</p>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">soft_attach_links</span></span><a class="headerlink" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links" title="Permalink to this definition"></a></dt>
-<dd><p>Local link names to attach each nested soft actor to. Empty or one entry per
-<a class="reference internal" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params" title="superdex.physics.prefab.SoftSkinnedActorPrefab.soft_params"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_params</span></code></a> element.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If provided, each entry must be non-empty and must match a skeleton link
-local name.</p>
-</div>
 </dd></dl>
 
 <dl class="py property">
@@ -1624,11 +1588,18 @@ local name.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>The <a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.rotation" title="superdex.physics.prefab.SoftActorPrefab.rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation</span></code></a> and
-<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.translation" title="superdex.physics.prefab.SoftActorPrefab.translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">translation</span></code></a> fields for each
-nested soft actor are ignored. Nested soft actor transforms are determined
-by the skeleton’s link attachments (see
-<a class="reference internal" href="#superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links" title="superdex.physics.prefab.SoftSkinnedActorPrefab.soft_attach_links"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_attach_links</span></code></a>).</p>
+<p>Each nested soft actor’s shape and render model are placed in the skeleton’s
+reference frame by its
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.shape_rotation" title="superdex.physics.prefab.SoftActorPrefab.shape_rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_rotation</span></code></a>,
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.shape_translation" title="superdex.physics.prefab.SoftActorPrefab.shape_translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_translation</span></code></a> and
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.scale" title="superdex.physics.prefab.SoftActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a>, and its render model
+fields, whatever its
+<a class="reference internal" href="#superdex.physics.prefab.NestedSoftActorPrefab.link" title="superdex.physics.prefab.NestedSoftActorPrefab.link"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link</span></code></a>: the link only
+chooses what it moves with. The skeleton’s
+<a class="reference internal" href="#superdex.physics.prefab.ArticulatedActorPrefab.scale" title="superdex.physics.prefab.ArticulatedActorPrefab.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a> scales them
+too. Its <a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.rotation" title="superdex.physics.prefab.SoftActorPrefab.rotation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">rotation</span></code></a> and
+<a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab.translation" title="superdex.physics.prefab.SoftActorPrefab.translation"><code class="xref py py-attr docutils literal notranslate"><span class="pre">translation</span></code></a> must be
+identity.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -1685,6 +1656,20 @@ path serialized to JSON. The shape is loaded at instantiation time). Inherited
 link local-name requirements apply: names must not contain forward slash,
 backslash, or embedded NUL characters, and must be unique within the parent
 articulated actor’s nested actor namespace after default-name assignment.</p>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.ArticulatedLinkPrefab.is_rendered">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_rendered</span></span><a class="headerlink" href="#superdex.physics.prefab.ArticulatedLinkPrefab.is_rendered" title="Permalink to this definition"></a></dt>
+<dd><p>Whether visualization tools draw the link’s render model.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>If false, the link’s render model is never drawn, whether or not a skin is.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>SuperDex Physics does not use this field for simulation.</p>
+</div>
+</dd></dl>
+
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.ArticulatedLinkPrefab.render_model_file">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_file</span></span><a class="headerlink" href="#superdex.physics.prefab.ArticulatedLinkPrefab.render_model_file" title="Permalink to this definition"></a></dt>
@@ -1806,31 +1791,6 @@ is empty.</p>
 <a class="reference internal" href="physics.html#superdex.physics.ArticulatedSkinParams.shape" title="superdex.physics.ArticulatedSkinParams.shape"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape</span></code></a> (a runtime
 <a class="reference internal" href="physics.html#superdex.physics.ShapeHandle" title="superdex.physics.ShapeHandle"><code class="xref py py-class docutils literal notranslate"><span class="pre">ShapeHandle</span></code></a>) is replaced by <a class="reference internal" href="#superdex.physics.prefab.ArticulatedSkinPrefab.shape_file" title="superdex.physics.prefab.ArticulatedSkinPrefab.shape_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">shape_file</span></code></a> (a
 path serialized to JSON. The shape is loaded at instantiation time).</p>
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.prefab.ArticulatedSkinPrefab.hidden_links">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">hidden_links</span></span><a class="headerlink" href="#superdex.physics.prefab.ArticulatedSkinPrefab.hidden_links" title="Permalink to this definition"></a></dt>
-<dd><p>Local names of links whose render models the skin’s render model stands in for.</p>
-<p>Visualization tools hide the render models of the listed links wherever they
-draw the skin’s render model.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Unset means the skin’s render model stands in for every link, while an empty
-list means every link keeps its render model. Names that match no link are
-ignored.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Independent of
-<a class="reference internal" href="physics.html#superdex.physics.ArticulatedSkinParams.non_colliding_links" title="superdex.physics.ArticulatedSkinParams.non_colliding_links"><code class="xref py py-attr docutils literal notranslate"><span class="pre">non_colliding_links</span></code></a>.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Ignored if
-<a class="reference internal" href="#superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file" title="superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file"><code class="xref py py-attr docutils literal notranslate"><span class="pre">render_model_file</span></code></a> is
-empty.</p>
-</div>
-</dd></dl>
-
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">render_model_file</span></span><a class="headerlink" href="#superdex.physics.prefab.ArticulatedSkinPrefab.render_model_file" title="Permalink to this definition"></a></dt>
@@ -5574,6 +5534,63 @@ external synchronization if any access mutates the array or its exported storage
 <h2>Not Yet Categorized<a class="headerlink" href="#not-yet-categorized" title="Permalink to this heading"></a></h2>
 <p>Public symbols that are not yet grouped into a section above.</p>
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArrayNestedSoftActorPrefab</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A resizable array with contiguous storage.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Instances are not thread-safe. Concurrent access to the same instance requires
+external synchronization if any access mutates the array or its exported storage.</p>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.append">
+<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.append" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.capacity">
+<span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.capacity" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.clear">
+<span class="sig-name descname"><span class="pre">clear</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.clear" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.empty">
+<span class="sig-name descname"><span class="pre">empty</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.empty" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.extend">
+<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.extend" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.reserve">
+<span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.reserve" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.resize">
+<span class="sig-name descname"><span class="pre">resize</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.resize" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.size">
+<span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.size" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.tolist">
+<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab.tolist" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.physics.prefab.ModelPlacement">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">ModelPlacement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.ModelPlacement" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -5590,6 +5607,58 @@ external synchronization if any access mutates the array or its exported storage
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">transform</span></span><a class="headerlink" href="#superdex.physics.prefab.ModelPlacement.transform" title="Permalink to this definition"></a></dt>
 <dd><p>Rotation and translation, applied after
 <a class="reference internal" href="#superdex.physics.prefab.ModelPlacement.scale" title="superdex.physics.prefab.ModelPlacement.scale"><code class="xref py py-attr docutils literal notranslate"><span class="pre">scale</span></code></a>.</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.prefab.NestedSoftActorPrefab">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">NestedSoftActorPrefab</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.prefab.NestedSoftActorPrefab" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#superdex.physics.prefab.SoftActorPrefab" title="superdex.physics.prefab.SoftActorPrefab"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorPrefab</span></code></a></p>
+<p>Nested soft actor prefab: a soft actor prefab with the link it moves rigidly
+with and the modes of its energy terms.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="physics.html#superdex.physics.NestedSoftActorParams" title="superdex.physics.NestedSoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">NestedSoftActorParams</span></code></a></p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.NestedSoftActorPrefab.gravity_mode">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">gravity_mode</span></span><a class="headerlink" href="#superdex.physics.prefab.NestedSoftActorPrefab.gravity_mode" title="Permalink to this definition"></a></dt>
+<dd><p>How gravity is evaluated (see <a class="reference internal" href="physics.html#superdex.physics.NestedSoftActorParams" title="superdex.physics.NestedSoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">NestedSoftActorParams</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.NestedSoftActorPrefab.inertia_mode">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">inertia_mode</span></span><a class="headerlink" href="#superdex.physics.prefab.NestedSoftActorPrefab.inertia_mode" title="Permalink to this definition"></a></dt>
+<dd><p>How inertia is evaluated (see <a class="reference internal" href="physics.html#superdex.physics.NestedSoftActorParams" title="superdex.physics.NestedSoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">NestedSoftActorParams</span></code></a>).</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.NestedSoftActorPrefab.is_colliding">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_colliding</span></span><a class="headerlink" href="#superdex.physics.prefab.NestedSoftActorPrefab.is_colliding" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the nested soft actor generates contact of its own.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="physics.html#superdex.physics.NestedSoftActorParams.is_colliding" title="superdex.physics.NestedSoftActorParams.is_colliding"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_colliding</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.NestedSoftActorPrefab.link">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link</span></span><a class="headerlink" href="#superdex.physics.prefab.NestedSoftActorPrefab.link" title="Permalink to this definition"></a></dt>
+<dd><p>Optional local name of the skeleton link the nested soft actor moves rigidly
+with.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="physics.html#superdex.physics.NestedSoftActorParams.link" title="superdex.physics.NestedSoftActorParams.link"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.prefab.NestedSoftActorPrefab.stress_mode">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">stress_mode</span></span><a class="headerlink" href="#superdex.physics.prefab.NestedSoftActorPrefab.stress_mode" title="Permalink to this definition"></a></dt>
+<dd><p>How elasticity is evaluated (see
+<a class="reference internal" href="physics.html#superdex.physics.NestedSoftActorParams" title="superdex.physics.NestedSoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">NestedSoftActorParams</span></code></a>).</p>
 </dd></dl>
 
 </dd></dl>

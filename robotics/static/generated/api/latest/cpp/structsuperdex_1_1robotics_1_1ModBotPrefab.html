@@ -176,7 +176,8 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:a05997ebae41dd6b5461870107d665a9f"><td class="mdescLeft">&#160;</td><td class="mdescRight">File path to the base .superdex_bot file.  <br /></td></tr>
 <tr class="memitem:a1a79fc3cdb7f9490da078a96ca57b0e6" id="r_a1a79fc3cdb7f9490da078a96ca57b0e6"><td class="memItemLeft">DynamicArray&lt; <a class="el" href="structsuperdex_1_1robotics_1_1BotContactOverride.html">BotContactOverride</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a1a79fc3cdb7f9490da078a96ca57b0e6">contactOverrides</a></td></tr>
 <tr class="memdesc:a1a79fc3cdb7f9490da078a96ca57b0e6"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contact-filter overrides applied on top of the composed bot, after all modifications.  <br /></td></tr>
-<tr class="memitem:a2dceb2da5d3489b3b9599bdb2528954e" id="r_a2dceb2da5d3489b3b9599bdb2528954e"><td class="memItemLeft">DynamicArray&lt; <a class="el" href="namespacesuperdex_1_1robotics.html#acafa3cc4fc94ecc59d04b4c28567ec4e">BotMod</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a2dceb2da5d3489b3b9599bdb2528954e">modifications</a></td></tr>
+<tr class="memitem:ace89d6a3a7edd2c753997b132b67cf34" id="r_ace89d6a3a7edd2c753997b132b67cf34"><td class="memItemLeft">DynamicArray&lt; <a class="el" href="structsuperdex_1_1robotics_1_1BotLinkOverride.html">BotLinkOverride</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#ace89d6a3a7edd2c753997b132b67cf34">linkOverrides</a></td></tr>
+<tr class="memitem:a2dceb2da5d3489b3b9599bdb2528954e" id="r_a2dceb2da5d3489b3b9599bdb2528954e"><td class="memItemLeft">DynamicArray&lt; <a class="el" href="namespacesuperdex_1_1robotics.html#ae14ca026745eb0514021cb75dfd56717">BotMod</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a2dceb2da5d3489b3b9599bdb2528954e">modifications</a></td></tr>
 <tr class="memdesc:a2dceb2da5d3489b3b9599bdb2528954e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Ordered list of modifications to apply to the base bot.  <br /></td></tr>
 <tr class="memitem:aee36ee4e60378f3b14c1c31bf455bb15" id="r_aee36ee4e60378f3b14c1c31bf455bb15"><td class="memItemLeft">DynamicString&#160;</td><td class="memItemRight"><a class="el" href="#aee36ee4e60378f3b14c1c31bf455bb15">name</a></td></tr>
 <tr class="memdesc:aee36ee4e60378f3b14c1c31bf455bb15"><td class="mdescLeft">&#160;</td><td class="mdescRight">Name for the resulting bot.  <br /></td></tr>
@@ -184,7 +185,7 @@ Public Attributes</h2></td></tr>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p>Recipe for building a <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="BotPrefab">BotPrefab</a> by modifying a base bot. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00542">542</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00594">594</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 </div><a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
 <a id="a05997ebae41dd6b5461870107d665a9f" name="a05997ebae41dd6b5461870107d665a9f"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a05997ebae41dd6b5461870107d665a9f">&#9670;&#160;</a></span>base</h2>
@@ -200,7 +201,7 @@ Public Attributes</h2></td></tr>
 
 <p>File path to the base .superdex_bot file. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00547">547</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00599">599</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -219,7 +220,23 @@ Public Attributes</h2></td></tr>
 <p>Contact-filter overrides applied on top of the composed bot, after all modifications. </p>
 <p>Lets a mod bot opt specific link/skin pairs in or out even though its composed <a class="el" href="structsuperdex_1_1robotics_1_1BotPrefab.html" title="Complete parameter set for a bot.">BotPrefab</a> (and its contactOverrides) is regenerated on every build. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00555">555</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00607">607</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+
+</div>
+</div>
+<a id="ace89d6a3a7edd2c753997b132b67cf34" name="ace89d6a3a7edd2c753997b132b67cf34"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ace89d6a3a7edd2c753997b132b67cf34">&#9670;&#160;</a></span>linkOverrides</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">DynamicArray&lt;<a class="el" href="structsuperdex_1_1robotics_1_1BotLinkOverride.html">BotLinkOverride</a>&gt; superdex::robotics::ModBotPrefab::linkOverrides</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00610">610</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -230,14 +247,14 @@ Public Attributes</h2></td></tr>
 <div class="memproto">
       <table class="memname">
         <tr>
-          <td class="memname">DynamicArray&lt;<a class="el" href="namespacesuperdex_1_1robotics.html#acafa3cc4fc94ecc59d04b4c28567ec4e">BotMod</a>&gt; superdex::robotics::ModBotPrefab::modifications</td>
+          <td class="memname">DynamicArray&lt;<a class="el" href="namespacesuperdex_1_1robotics.html#ae14ca026745eb0514021cb75dfd56717">BotMod</a>&gt; superdex::robotics::ModBotPrefab::modifications</td>
         </tr>
       </table>
 </div><div class="memdoc">
 
 <p>Ordered list of modifications to apply to the base bot. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00550">550</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00602">602</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>
@@ -255,7 +272,7 @@ Public Attributes</h2></td></tr>
 
 <p>Name for the resulting bot. </p>
 
-<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00544">544</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="superdex__robotics_8h_source.html#l00596">596</a> of file <a class="el" href="superdex__robotics_8h_source.html">superdex_robotics.h</a>.</p>
 
 </div>
 </div>

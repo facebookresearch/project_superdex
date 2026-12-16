@@ -3,12 +3,14 @@ var superdex__robotics_8h =
 [
     [ "superdex::robotics::AttachBot", "structsuperdex_1_1robotics_1_1AttachBot.html", "structsuperdex_1_1robotics_1_1AttachBot" ],
     [ "superdex::robotics::AttachLink", "structsuperdex_1_1robotics_1_1AttachLink.html", "structsuperdex_1_1robotics_1_1AttachLink" ],
+    [ "superdex::robotics::AttachNestedSoftActor", "structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html", "structsuperdex_1_1robotics_1_1AttachNestedSoftActor" ],
     [ "superdex::robotics::AttachSkin", "structsuperdex_1_1robotics_1_1AttachSkin.html", "structsuperdex_1_1robotics_1_1AttachSkin" ],
     [ "superdex::robotics::Bot", "classsuperdex_1_1robotics_1_1Bot.html", "classsuperdex_1_1robotics_1_1Bot" ],
     [ "superdex::robotics::BotActuatorPrefab", "structsuperdex_1_1robotics_1_1BotActuatorPrefab.html", "structsuperdex_1_1robotics_1_1BotActuatorPrefab" ],
     [ "superdex::robotics::BotContactOverride", "structsuperdex_1_1robotics_1_1BotContactOverride.html", "structsuperdex_1_1robotics_1_1BotContactOverride" ],
     [ "superdex::robotics::BotJointPrefab", "structsuperdex_1_1robotics_1_1BotJointPrefab.html", "structsuperdex_1_1robotics_1_1BotJointPrefab" ],
     [ "superdex::robotics::BotLinearTransmissionPrefab", "structsuperdex_1_1robotics_1_1BotLinearTransmissionPrefab.html", "structsuperdex_1_1robotics_1_1BotLinearTransmissionPrefab" ],
+    [ "superdex::robotics::BotLinkOverride", "structsuperdex_1_1robotics_1_1BotLinkOverride.html", "structsuperdex_1_1robotics_1_1BotLinkOverride" ],
     [ "superdex::robotics::BotLinkPrefab", "structsuperdex_1_1robotics_1_1BotLinkPrefab.html", "structsuperdex_1_1robotics_1_1BotLinkPrefab" ],
     [ "superdex::robotics::BotModBase", "structsuperdex_1_1robotics_1_1BotModBase.html", "structsuperdex_1_1robotics_1_1BotModBase" ],
     [ "superdex::robotics::BotPrefab", "structsuperdex_1_1robotics_1_1BotPrefab.html", "structsuperdex_1_1robotics_1_1BotPrefab" ],
@@ -18,7 +20,7 @@ var superdex__robotics_8h =
     [ "superdex::robotics::ModBotPrefab", "structsuperdex_1_1robotics_1_1ModBotPrefab.html", "structsuperdex_1_1robotics_1_1ModBotPrefab" ],
     [ "superdex::robotics::ReplaceLink", "structsuperdex_1_1robotics_1_1ReplaceLink.html", "structsuperdex_1_1robotics_1_1ReplaceLink" ],
     [ "superdex::robotics::ReplaceLinkWithBot", "structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html", "structsuperdex_1_1robotics_1_1ReplaceLinkWithBot" ],
-    [ "superdex::robotics::BotMod", "namespacesuperdex_1_1robotics.html#acafa3cc4fc94ecc59d04b4c28567ec4e", null ],
+    [ "superdex::robotics::BotMod", "namespacesuperdex_1_1robotics.html#ae14ca026745eb0514021cb75dfd56717", null ],
     [ "superdex::robotics::BotFileType", "namespacesuperdex_1_1robotics.html#a171858753984e50df1c90fd6774506d2", [
       [ "superdex::robotics::BotFileType::BotPrefab", "namespacesuperdex_1_1robotics.html#a171858753984e50df1c90fd6774506d2a620e4306839385f8a135c72b7e4acb98", null ],
       [ "superdex::robotics::BotFileType::ModBotPrefab", "namespacesuperdex_1_1robotics.html#a171858753984e50df1c90fd6774506d2a17d9b349a489c93c3402a487308d9a2f", null ],

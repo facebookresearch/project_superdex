@@ -242,7 +242,7 @@ Public Attributes</h2></td></tr>
 <dd>
 The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742912aaabafe6e3bfdb191f1d6586" title="superdex::ShellActorParams::name">ShellActorParams::name</a> field need not be unique, but a name shared by more than one actor cannot be used by name-based prefab references. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00160">160</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00172">172</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a1d64ff1750366b258453ccbe43e1b302" name="a1d64ff1750366b258453ccbe43e1b302"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a1d64ff1750366b258453ccbe43e1b302">&#9670;&#160;</a></span>operator==()</h2>
@@ -284,7 +284,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 
 <p>Optional serialized comment. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00161">161</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00173">173</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -304,7 +304,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 <p>Values are expressed in the model frame of <a class="el" href="#aa16d118cdd51876755c4cc90537be81c" title="superdex::prefab::ShellActorPrefab::shapeFile">shapeFile</a>, the same frame as its node positions. The model transform baked into the shape (<a class="el" href="#a5a2596b16a19f500c15d80d842a909bc" title="superdex::prefab::ShellActorPrefab::scale">scale</a>, <a class="el" href="#a9afacf9687c128cdc944b692384f6d13" title="superdex::prefab::ShellActorPrefab::shapeRotation">shapeRotation</a>, and the effective prefab scale) is applied to the displacements too. <a class="el" href="#ae94d81daad299713915f212878956169" title="superdex::prefab::ShellActorPrefab::shapeTranslation">shapeTranslation</a> does not affect them. Displacements for a preset <a class="el" href="structsuperdex_1_1ShellActorParams.html#aee55f76c0d31ff94548098c6964c1de8" title="superdex::ShellActorParams::shape">ShellActorParams::shape</a> are applied unchanged, like its geometry. Applied right after the actor is created, see <a class="el" href="classsuperdex_1_1Actor.html#a09c326787378eee15cf749aa1f5c93de" title="superdex::Actor::SetDisplacements">Actor::SetDisplacements</a>.</p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if unset or empty. Otherwise, must contain 3 finite values per node. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00172">172</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00184">184</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -324,7 +324,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 <p>.glb) for visualization.</p>
 <dl class="section note"><dt>Note</dt><dd>Reserved visualization metadata. SuperDex Physics does not use it for simulation. Ignored if empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00168">168</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00180">180</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -343,7 +343,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 <p>Rotation quaternion [x, y, z, w] to apply to the render model. </p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a5680519e524da1cb336ebccefdbd2d90" title="superdex::prefab::ShellActorPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00170">170</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00182">182</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -363,7 +363,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 <p><a class="el" href="#a5a2596b16a19f500c15d80d842a909bc" title="superdex::prefab::ShellActorPrefab::scale">scale</a> and the enclosing prefab's scale multiply it, as they scale the shape.</p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a5680519e524da1cb336ebccefdbd2d90" title="superdex::prefab::ShellActorPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00169">169</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00181">181</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -383,7 +383,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 <p>In the actor frame, like <a class="el" href="#ae94d81daad299713915f212878956169" title="superdex::prefab::ShellActorPrefab::shapeTranslation">shapeTranslation</a>: <a class="el" href="#a5a2596b16a19f500c15d80d842a909bc" title="superdex::prefab::ShellActorPrefab::scale">scale</a> does not scale it; the enclosing prefab's scale does.</p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a5680519e524da1cb336ebccefdbd2d90" title="superdex::prefab::ShellActorPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00171">171</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00183">183</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -403,7 +403,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 <p>Composes with <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a425bbcd14a8bbc810ad6ce92917de39e" title="superdex::prefab::PrefabParams::rotation">PrefabParams::rotation</a> to produce the final world-from-local rotation.</p>
 <dl class="section note"><dt>Note</dt><dd>Must be finite and non-zero. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00166">166</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00178">178</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -426,7 +426,7 @@ The inherited <a class="el" href="structsuperdex_1_1ShellActorParams.html#a52742
 Must be uniform by absolute value when the shell has a point-cloud collider (see <a class="el" href="structsuperdex_1_1ShellActorParams.html#ae3f98d0d1fe428e949a4eac4ac323781" title="superdex::ShellActorParams::colliderType">ShellActorParams::colliderType</a>).</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a71d6fec67a434de495beeb4c69a3cc59" title="superdex::prefab::PrefabParams::scale">PrefabParams::scale</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00163">163</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00175">175</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -444,7 +444,7 @@ Must be uniform by absolute value when the shell has a point-cloud collider (see
 
 <p>Path to a triangle mesh model file that will be loaded and referenced via <a class="el" href="structsuperdex_1_1ShapeHandle.html" title="superdex::ShapeHandle">ShapeHandle</a>. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00162">162</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00174">174</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -462,7 +462,7 @@ Must be uniform by absolute value when the shell has a point-cloud collider (see
 
 <p>Rotation quaternion [x, y, z, w] to bake into the shape file. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00164">164</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00176">176</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -481,7 +481,7 @@ Must be uniform by absolute value when the shell has a point-cloud collider (see
 <p>Translation [x, y, z] to bake into the shape file, in the actor frame. </p>
 <p><a class="el" href="#a5a2596b16a19f500c15d80d842a909bc" title="superdex::prefab::ShellActorPrefab::scale">scale</a> does not scale it; the enclosing prefab's scale does. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00165">165</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00177">177</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -501,7 +501,7 @@ Must be uniform by absolute value when the shell has a point-cloud collider (see
 <p>Composes with <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a71d6fec67a434de495beeb4c69a3cc59" title="superdex::prefab::PrefabParams::scale">PrefabParams::scale</a>, <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a425bbcd14a8bbc810ad6ce92917de39e" title="superdex::prefab::PrefabParams::rotation">PrefabParams::rotation</a>, and <a class="el" href="structsuperdex_1_1prefab_1_1PrefabParams.html#a349c16572bc7f7f1c5d3c1bb7821d4da" title="superdex::prefab::PrefabParams::translation">PrefabParams::translation</a> to produce the final world-from-local translation.</p>
 <dl class="section note"><dt>Note</dt><dd>Must be finite. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00167">167</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00179">179</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>

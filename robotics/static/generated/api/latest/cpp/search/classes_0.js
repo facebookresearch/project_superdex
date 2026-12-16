@@ -12,5 +12,6 @@ var searchData=
   ['assetsnapshotentry_8',['AssetSnapshotEntry',['../structsuperdex_1_1robotics_1_1AssetSnapshotEntry.html',1,'']]],
   ['attachbot_9',['AttachBot',['../structsuperdex_1_1robotics_1_1AttachBot.html',1,'superdex::robotics']]],
   ['attachlink_10',['AttachLink',['../structsuperdex_1_1robotics_1_1AttachLink.html',1,'superdex::robotics']]],
-  ['attachskin_11',['AttachSkin',['../structsuperdex_1_1robotics_1_1AttachSkin.html',1,'superdex::robotics']]]
+  ['attachnestedsoftactor_11',['AttachNestedSoftActor',['../structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html',1,'superdex::robotics']]],
+  ['attachskin_12',['AttachSkin',['../structsuperdex_1_1robotics_1_1AttachSkin.html',1,'superdex::robotics']]]
 ];

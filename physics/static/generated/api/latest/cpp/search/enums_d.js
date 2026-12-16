@@ -1,5 +1,5 @@
 // @generated
 var searchData=
 [
-  ['verbositylevel_0',['VerbosityLevel',['../namespacesuperdex.html#a28f0913a4c2806aaa581e7eaf2758dd0',1,'superdex']]]
+  ['softmaterialtype_0',['SoftMaterialType',['../namespacesuperdex.html#a3085d1d5955957fec08218f561ea87d1',1,'superdex']]]
 ];

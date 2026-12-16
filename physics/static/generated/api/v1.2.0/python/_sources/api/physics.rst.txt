@@ -811,10 +811,6 @@ Owning array containers and non-owning spans used to exchange bulk data with the
    :members:
    :show-inheritance:
 
-.. autoclass:: superdex.physics.DynamicArraySoftActorParams
-   :members:
-   :show-inheritance:
-
 .. autoclass:: superdex.physics.DynamicArrayString
    :members:
    :show-inheritance:
@@ -936,12 +932,24 @@ Public symbols that are not yet grouped into a section above.
    :members:
    :show-inheritance:
 
+.. autoclass:: superdex.physics.DynamicArrayNestedSoftActorParams
+   :members:
+   :show-inheritance:
+
 .. autoclass:: superdex.physics.DynamicArrayRoutingElement
+   :members:
+   :show-inheritance:
+
+.. autoclass:: superdex.physics.EnergyPoseMode
    :members:
    :show-inheritance:
 
 .. autodata:: superdex.physics.MINUS2_PI_PLUS2_PI
    :no-value:
+
+.. autoclass:: superdex.physics.NestedSoftActorParams
+   :members:
+   :show-inheritance:
 
 .. autodata:: superdex.physics.REAL3_ONES
    :no-value:

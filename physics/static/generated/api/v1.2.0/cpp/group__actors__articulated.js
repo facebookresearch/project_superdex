@@ -63,6 +63,7 @@ var group__actors__articulated =
       [ "contact", "structsuperdex_1_1ArticulatedLinkParams.html#ad6f5e9e9c895c80d34fa8893f70a24f4", null ],
       [ "density", "structsuperdex_1_1ArticulatedLinkParams.html#a07fe53d403133994c0de5bfb6d27ef46", null ],
       [ "hasGravity", "structsuperdex_1_1ArticulatedLinkParams.html#a9b03710833fcc7f52791e6ab6b6ebead", null ],
+      [ "isColliding", "structsuperdex_1_1ArticulatedLinkParams.html#a40644235ae9a3e83bb742fcbafdb74a7", null ],
       [ "layer", "structsuperdex_1_1ArticulatedLinkParams.html#af73b4c7b242fbe17fd8e63e9a0927c2c", null ],
       [ "mass", "structsuperdex_1_1ArticulatedLinkParams.html#ad4caa77847dd4bbb8e9111749c61cdc0", null ],
       [ "momentOfInertia", "structsuperdex_1_1ArticulatedLinkParams.html#ae986c5bd97fc33d4b13eaac17a28d0f1", null ],
@@ -92,7 +93,6 @@ var group__actors__articulated =
       [ "boundarySubsampling", "structsuperdex_1_1ArticulatedSkinParams.html#adf7faf2abfb31b5f185d6511fa408537", null ],
       [ "contact", "structsuperdex_1_1ArticulatedSkinParams.html#ae21ea8a57846ea82099536c6bc3fbb5c", null ],
       [ "layer", "structsuperdex_1_1ArticulatedSkinParams.html#ae7fbe984150a62c652e8c762570ea832", null ],
-      [ "nonCollidingLinks", "structsuperdex_1_1ArticulatedSkinParams.html#a055b3f2696111ad86c0a6c9aaadbf667", null ],
       [ "shape", "structsuperdex_1_1ArticulatedSkinParams.html#a89284d58d080ff2b06ce18bd4ed5bd8e", null ]
     ] ],
     [ "superdex::PoseConstraintInfo", "structsuperdex_1_1PoseConstraintInfo.html", [

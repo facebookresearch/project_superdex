@@ -208,9 +208,9 @@ Enumerations</h2></td></tr>
 <br />
  }</td></tr>
 <tr class="memdesc:ae8e3ce3b2097bdc94e6ff1918fe39674"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type of actor.  <a href="namespacesuperdex.html#ae8e3ce3b2097bdc94e6ff1918fe39674">More...</a><br /></td></tr>
-<tr class="memitem:afe2aab01c98295a81c0971ad69bf4217" id="r_afe2aab01c98295a81c0971ad69bf4217"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217">superdex::BoundarySubsamplingStrategy</a> { <a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158">superdex::UniformProbability</a> = 0
-, <a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217a7459340a083e8bcde7c43713a59fa7ad">superdex::AreaProportional</a> = 1
-, <a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217ae93f994f01c537c4e2f7d8528c3eb5e9">superdex::Count</a> = 2
+<tr class="memitem:afe2aab01c98295a81c0971ad69bf4217" id="r_afe2aab01c98295a81c0971ad69bf4217"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217">superdex::BoundarySubsamplingStrategy</a> { <a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158">superdex::UniformProbability</a>
+, <a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217a7459340a083e8bcde7c43713a59fa7ad">superdex::AreaProportional</a>
+, <a class="el" href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217ae93f994f01c537c4e2f7d8528c3eb5e9">superdex::Count</a>
  }</td></tr>
 <tr class="memdesc:afe2aab01c98295a81c0971ad69bf4217"><td class="mdescLeft">&#160;</td><td class="mdescRight">Strategy for selecting the active boundary faces when subsampling boundary integrals.  <a href="namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217">More...</a><br /></td></tr>
 <tr class="memitem:ab92ef8aafce41557fa7fe97e7aad73a9" id="r_ab92ef8aafce41557fa7fe97e7aad73a9"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9">superdex::ConstraintType</a> { <br />
@@ -239,15 +239,20 @@ Enumerations</h2></td></tr>
 <br />
  }</td></tr>
 <tr class="memdesc:ab92ef8aafce41557fa7fe97e7aad73a9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Type of constraint acting on actors' degrees of freedom.  <a href="namespacesuperdex.html#ab92ef8aafce41557fa7fe97e7aad73a9">More...</a><br /></td></tr>
+<tr class="memitem:a48532fa27f7328f314928f87486359c9" id="r_a48532fa27f7328f314928f87486359c9"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html#a48532fa27f7328f314928f87486359c9">superdex::EnergyPoseMode</a> { <a class="el" href="namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a7a1920d61156abc05a60135aefe8bc67">superdex::Default</a>
+, <a class="el" href="namespacesuperdex.html#a48532fa27f7328f314928f87486359c9a34c27d14381c9fa3bdc57a6402e96cf0">superdex::Posed</a>
+, <a class="el" href="namespacesuperdex.html#a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181">superdex::Unposed</a>
+ }</td></tr>
+<tr class="memdesc:a48532fa27f7328f314928f87486359c9"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether an energy term of a nested soft actor is evaluated on its posed (skinned) or unposed positions.  <a href="namespacesuperdex.html#a48532fa27f7328f314928f87486359c9">More...</a><br /></td></tr>
 <tr class="memitem:a44eb6e17b89d2d95697c0488e578f352" id="r_a44eb6e17b89d2d95697c0488e578f352"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352">superdex::IncludeNestedActors</a> { <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352abafd7322c6e97d25b6299b5d6fe8920b">superdex::No</a>
 , <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352a93cba07454f06a4a960172bbd6e2a435">superdex::Yes</a>
 , <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352ae93f994f01c537c4e2f7d8528c3eb5e9">superdex::Count</a>
  }</td></tr>
 <tr class="memdesc:a44eb6e17b89d2d95697c0488e578f352"><td class="mdescLeft">&#160;</td><td class="mdescRight">Specifies whether actor-contact filtering also applies to nested actors.  <a href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352">More...</a><br /></td></tr>
 <tr class="memitem:a71148cce682a3e98045064a7ea82bdbd" id="r_a71148cce682a3e98045064a7ea82bdbd"><td class="memItemLeft">enum class &#160;</td><td class="memItemRight"><a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbd">superdex::PoseConstraintType</a> { <br />
-&#160;&#160;<a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbdab14c4e12de0d9e54e7b57d5d9a39cb99">superdex::Joint</a> = 0
-, <a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7">superdex::LinkTranslation</a> = 1
-, <a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff">superdex::LinkRotation</a> = 2
+&#160;&#160;<a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbdab14c4e12de0d9e54e7b57d5d9a39cb99">superdex::Joint</a>
+, <a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7">superdex::LinkTranslation</a>
+, <a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbda6669dbf191e4b0319dc2d15afb1cd5ff">superdex::LinkRotation</a>
 , <a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbdae93f994f01c537c4e2f7d8528c3eb5e9">superdex::Count</a>
 , <br />
 &#160;&#160;<a class="el" href="namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbda4bbb8f967da6d1a610596d7257179c2b">superdex::Invalid</a> = 255

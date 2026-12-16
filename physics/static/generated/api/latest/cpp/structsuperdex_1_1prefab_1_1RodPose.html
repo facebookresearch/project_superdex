@@ -186,7 +186,7 @@ Public Attributes</h2></td></tr>
 <p>Values are expressed in the model frame of <a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html#af1ceeb6071b222f344762b6dae238615" title="superdex::prefab::RodActorPrefab::shapeFile">RodActorPrefab::shapeFile</a>, the same frame as its node positions and rest frame axes. The model transform baked into the shape (<a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html#a9bd410f3aea12a2efc827fee4d513971" title="superdex::prefab::RodActorPrefab::scale">RodActorPrefab::scale</a>, <a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html#a6334861a864dbaa8694adbe2bae27f16" title="superdex::prefab::RodActorPrefab::shapeRotation">RodActorPrefab::shapeRotation</a>, and the effective prefab scale) is applied to the pose too: displacements like node positions, and frame axes like the rest frame axes (by the inverse transpose, then renormalized). <a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html#abc53d0918fe5e5c2a57c5fb2f0defe4f" title="superdex::prefab::RodActorPrefab::shapeTranslation">RodActorPrefab::shapeTranslation</a> does not affect them. When <a class="el" href="structsuperdex_1_1prefab_1_1RodActorPrefab.html#af1ceeb6071b222f344762b6dae238615" title="superdex::prefab::RodActorPrefab::shapeFile">RodActorPrefab::shapeFile</a> is empty (a preset <a class="el" href="structsuperdex_1_1RodActorParams.html#afb43b75d740649575f0831c97b2c3ef6" title="superdex::RodActorParams::shape">RodActorParams::shape</a>), the pose is applied unchanged.</p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Actor.html#af85d2d5462aa3f8b73bb568d5acaa355" title="superdex::Actor::GetRodPose">Actor::GetRodPose</a>, <a class="el" href="classsuperdex_1_1Actor.html#a75a4cec806e4eff1e023a5f5bc1c2087" title="superdex::Actor::SetRodPose">Actor::SetRodPose</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00132">132</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00144">144</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a3478495ca195001c2f2e796d32ba3031" name="a3478495ca195001c2f2e796d32ba3031"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a3478495ca195001c2f2e796d32ba3031">&#9670;&#160;</a></span>operator==()</h2>
@@ -229,7 +229,7 @@ Public Attributes</h2></td></tr>
 <p>Element frame axes, flattened as [x0, y0, z0, x1, y1, z1, ...]. </p>
 <p>Must contain 3 finite values per element. After the model transform is applied, each axis is expected to be a unit vector orthogonal to its deformed element, within a tolerance of 1e-3. Geometry violations emit warnings; the supplied pose is still applied. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00134">134</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00146">146</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -248,7 +248,7 @@ Public Attributes</h2></td></tr>
 <p>Node displacements relative to the rest node positions, flattened as [x0, y0, z0, x1, y1, z1, ...]. </p>
 <p>Must contain 3 finite values per node. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00133">133</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00145">145</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>

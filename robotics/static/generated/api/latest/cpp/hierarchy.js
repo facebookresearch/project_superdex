@@ -24,9 +24,11 @@ var hierarchy =
     [ "superdex::robotics::BotArchiveMetadata", "structsuperdex_1_1robotics_1_1BotArchiveMetadata.html", null ],
     [ "superdex::robotics::BotContactOverride", "structsuperdex_1_1robotics_1_1BotContactOverride.html", null ],
     [ "superdex::robotics::BotEntry", "structsuperdex_1_1robotics_1_1BotEntry.html", null ],
+    [ "superdex::robotics::BotLinkOverride", "structsuperdex_1_1robotics_1_1BotLinkOverride.html", null ],
     [ "superdex::robotics::BotModBase", "structsuperdex_1_1robotics_1_1BotModBase.html", [
       [ "superdex::robotics::AttachBot", "structsuperdex_1_1robotics_1_1AttachBot.html", null ],
       [ "superdex::robotics::AttachLink", "structsuperdex_1_1robotics_1_1AttachLink.html", null ],
+      [ "superdex::robotics::AttachNestedSoftActor", "structsuperdex_1_1robotics_1_1AttachNestedSoftActor.html", null ],
       [ "superdex::robotics::AttachSkin", "structsuperdex_1_1robotics_1_1AttachSkin.html", null ],
       [ "superdex::robotics::ReplaceLink", "structsuperdex_1_1robotics_1_1ReplaceLink.html", null ],
       [ "superdex::robotics::ReplaceLinkWithBot", "structsuperdex_1_1robotics_1_1ReplaceLinkWithBot.html", null ]
@@ -82,6 +84,7 @@ var hierarchy =
     [ "superdex::robotics::ControllerOscV3Target", "structsuperdex_1_1robotics_1_1ControllerOscV3Target.html", null ],
     [ "superdex::robotics::ControllerRecordingSink", "classsuperdex_1_1robotics_1_1ControllerRecordingSink.html", null ],
     [ "superdex::robotics::ControllerScalarValues", "structsuperdex_1_1robotics_1_1ControllerScalarValues.html", null ],
+    [ "CriteriaGroupStatus", "structsuperdex_1_1robotics_1_1CriteriaGroupStatus.html", null ],
     [ "superdex::experimental::DisplacementControlActuatorParams", null, [
       [ "superdex::robotics::BotTransmissionPrefab", "structsuperdex_1_1robotics_1_1BotTransmissionPrefab.html", [
         [ "superdex::robotics::BotLinearTransmissionPrefab", "structsuperdex_1_1robotics_1_1BotLinearTransmissionPrefab.html", null ],

@@ -187,6 +187,8 @@ Public Member Functions</h2></td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-attribs" class="groupheader"><a id="pub-attribs" name="pub-attribs"></a>
 Public Attributes</h2></td></tr>
+<tr class="memitem:ad96a5025a6460adf143ee8afdf4418d5" id="r_ad96a5025a6460adf143ee8afdf4418d5"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="#ad96a5025a6460adf143ee8afdf4418d5">isRendered</a> = true</td></tr>
+<tr class="memdesc:ad96a5025a6460adf143ee8afdf4418d5"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether visualization tools draw the link's render model.  <br /></td></tr>
 <tr class="memitem:ac5a084727c1f1397cdc1bb2546d3df90" id="r_ac5a084727c1f1397cdc1bb2546d3df90"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&#160;</td><td class="memItemRight"><a class="el" href="#ac5a084727c1f1397cdc1bb2546d3df90">renderModelFile</a></td></tr>
 <tr class="memdesc:ac5a084727c1f1397cdc1bb2546d3df90"><td class="mdescLeft">&#160;</td><td class="mdescRight">Optional path to a render model file (e.g.  <br /></td></tr>
 <tr class="memitem:a6d472c8598c0e7370b00a539f3caa82a" id="r_a6d472c8598c0e7370b00a539f3caa82a"><td class="memItemLeft"><a class="el" href="classsuperdex_1_1Quaternion.html">Quaternion</a>&#160;</td><td class="memItemRight"><a class="el" href="#a6d472c8598c0e7370b00a539f3caa82a">renderModelRotation</a></td></tr>
@@ -218,6 +220,8 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:a07fe53d403133994c0de5bfb6d27ef46 inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams"><td class="mdescLeft">&#160;</td><td class="mdescRight">Uniform density [kg/m³] of the actor.  <br /></td></tr>
 <tr class="memitem:a9b03710833fcc7f52791e6ab6b6ebead inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams" id="r_a9b03710833fcc7f52791e6ab6b6ebead"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#a9b03710833fcc7f52791e6ab6b6ebead">hasGravity</a> = true</td></tr>
 <tr class="memdesc:a9b03710833fcc7f52791e6ab6b6ebead inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams"><td class="mdescLeft">&#160;</td><td class="mdescRight">If true, the link actor will be affected by gravity.  <br /></td></tr>
+<tr class="memitem:a40644235ae9a3e83bb742fcbafdb74a7 inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams" id="r_a40644235ae9a3e83bb742fcbafdb74a7"><td class="memItemLeft">bool&#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#a40644235ae9a3e83bb742fcbafdb74a7">isColliding</a> = true</td></tr>
+<tr class="memdesc:a40644235ae9a3e83bb742fcbafdb74a7 inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams"><td class="mdescLeft">&#160;</td><td class="mdescRight">Whether the link generates contact of its own.  <br /></td></tr>
 <tr class="memitem:af73b4c7b242fbe17fd8e63e9a0927c2c inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams" id="r_af73b4c7b242fbe17fd8e63e9a0927c2c"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#af73b4c7b242fbe17fd8e63e9a0927c2c">layer</a></td></tr>
 <tr class="memdesc:af73b4c7b242fbe17fd8e63e9a0927c2c inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contact layer name for filtering contacts between actors.  <br /></td></tr>
 <tr class="memitem:ad4caa77847dd4bbb8e9111749c61cdc0 inherit pub_attribs_structsuperdex_1_1ArticulatedLinkParams" id="r_ad4caa77847dd4bbb8e9111749c61cdc0"><td class="memItemLeft">std::optional&lt; <a class="el" href="namespacesuperdex.html#ab1cf40739516aea925c8ebe213131a5d">real</a> &gt;&#160;</td><td class="memItemRight"><a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#ad4caa77847dd4bbb8e9111749c61cdc0">mass</a></td></tr>
@@ -239,7 +243,7 @@ Public Attributes</h2></td></tr>
 <div class="textblock"><p>Link parameters for an articulated actor prefab. </p>
 <p>Extends <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html" title="superdex::ArticulatedLinkParams">ArticulatedLinkParams</a>. The inherited <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#a264046585e0a56f29e67f6865126cfd3" title="superdex::ArticulatedLinkParams::shape">ArticulatedLinkParams::shape</a> (a runtime <a class="el" href="structsuperdex_1_1ShapeHandle.html" title="superdex::ShapeHandle">ShapeHandle</a>) is replaced by <a class="el" href="#a0ea929b2529ba91d606cae5d8a67ad4f" title="superdex::prefab::ArticulatedLinkPrefab::shapeFile">shapeFile</a> (a path serialized to JSON. The shape is loaded at instantiation time). Inherited link local-name requirements apply: names must not contain forward slash, backslash, or embedded NUL characters, and must be unique within the parent articulated actor's nested actor namespace after default-name assignment. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00185">185</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00197">197</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a003de9d0f12d661e11c3b11b0f090984" name="a003de9d0f12d661e11c3b11b0f090984"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a003de9d0f12d661e11c3b11b0f090984">&#9670;&#160;</a></span>operator==()</h2>
@@ -267,6 +271,27 @@ Public Attributes</h2></td></tr>
 </div>
 </div>
 <a name="doc-variable-members" id="doc-variable-members"></a><h2 id="header-doc-variable-members" class="groupheader">Member Data Documentation</h2>
+<a id="ad96a5025a6460adf143ee8afdf4418d5" name="ad96a5025a6460adf143ee8afdf4418d5"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad96a5025a6460adf143ee8afdf4418d5">&#9670;&#160;</a></span>isRendered</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool superdex::prefab::ArticulatedLinkPrefab::isRendered = true</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Whether visualization tools draw the link's render model. </p>
+<dl class="section note"><dt>Note</dt><dd>If false, the link's render model is never drawn, whether or not a skin is. </dd>
+<dd>
+SuperDex Physics does not use this field for simulation. </dd></dl>
+
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00203">203</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+
+</div>
+</div>
 <a id="ac5a084727c1f1397cdc1bb2546d3df90" name="ac5a084727c1f1397cdc1bb2546d3df90"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#ac5a084727c1f1397cdc1bb2546d3df90">&#9670;&#160;</a></span>renderModelFile</h2>
 
@@ -283,7 +308,7 @@ Public Attributes</h2></td></tr>
 <p>.glb) for visualization.</p>
 <dl class="section note"><dt>Note</dt><dd>SuperDex Physics does not use this field for simulation. It provides additional metadata for visualization in supported tools. Ignored if empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00190">190</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00202">202</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -302,7 +327,7 @@ Public Attributes</h2></td></tr>
 <p>Rotation quaternion [x, y, z, w] to apply to the render model. </p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#ac5a084727c1f1397cdc1bb2546d3df90" title="superdex::prefab::ArticulatedLinkPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00192">192</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00205">205</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -321,7 +346,7 @@ Public Attributes</h2></td></tr>
 <p>Scale [x, y, z] to apply to the render model. </p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#ac5a084727c1f1397cdc1bb2546d3df90" title="superdex::prefab::ArticulatedLinkPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00191">191</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00204">204</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -340,7 +365,7 @@ Public Attributes</h2></td></tr>
 <p>Translation [x, y, z] to apply to the render model. </p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#ac5a084727c1f1397cdc1bb2546d3df90" title="superdex::prefab::ArticulatedLinkPrefab::renderModelFile">renderModelFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00193">193</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00206">206</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -359,7 +384,7 @@ Public Attributes</h2></td></tr>
 <p>Path to a simulation model file defining the geometry of the rigid link actor. </p>
 <dl class="section note"><dt>Note</dt><dd>Leave empty for dummy links. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00186">186</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00198">198</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -378,7 +403,7 @@ Public Attributes</h2></td></tr>
 <p>Rotation quaternion [x, y, z, w] to bake into the shape file. </p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a0ea929b2529ba91d606cae5d8a67ad4f" title="superdex::prefab::ArticulatedLinkPrefab::shapeFile">shapeFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00188">188</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00200">200</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -403,7 +428,7 @@ Non-uniform scale is supported only for shape data that supports arbitrary per-a
 <dd>
 If <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#ad4caa77847dd4bbb8e9111749c61cdc0" title="superdex::ArticulatedLinkParams::mass">ArticulatedLinkParams::mass</a>, <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#ab9159d2cbc976791fcf78fa4a00f7a9c" title="superdex::ArticulatedLinkParams::centerOfMass">ArticulatedLinkParams::centerOfMass</a>, or <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#ae986c5bd97fc33d4b13eaac17a28d0f1" title="superdex::ArticulatedLinkParams::momentOfInertia">ArticulatedLinkParams::momentOfInertia</a> are set explicitly, they are transformed consistently with the final per-axis scale applied to the link at <a class="el" href="namespacesuperdex_1_1prefab.html#a4d9b7d18b6e1a0fe549bd1b37d1a2b37" title="superdex::prefab::AddToScene">AddToScene</a>. If they are left unset, they are computed from the scaled shape. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00187">187</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00199">199</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>
@@ -422,7 +447,7 @@ If <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#ad4caa77847d
 <p>Translation [x, y, z] to bake into the shape file. </p>
 <dl class="section note"><dt>Note</dt><dd>Ignored if <a class="el" href="#a0ea929b2529ba91d606cae5d8a67ad4f" title="superdex::prefab::ArticulatedLinkPrefab::shapeFile">shapeFile</a> is empty. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00189">189</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__prefab_8h_source.html#l00201">201</a> of file <a class="el" href="mochi__prefab_8h_source.html">mochi_prefab.h</a>.</p>
 
 </div>
 </div>

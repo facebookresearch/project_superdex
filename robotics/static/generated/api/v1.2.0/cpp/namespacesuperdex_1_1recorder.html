@@ -306,7 +306,7 @@ Variables</h2></td></tr>
 </div><div class="memdoc">
 
 <p>Finds the scene actor of each recorded actor. </p>
-<p>Returns them sorted by path. Scene actors must have unique names. An actor with a recorded spawn name binds by spawn name plus '/' plus runtime name, then spawn name alone, then runtime name; other actors bind by runtime name. Fails if a recorded actor has no scene actor or one of another type, or if two bind to one scene actor. It reads a recording, so it is in superdex_recorder_physics; the rest of this file is in superdex_recorder_banks, which needs no recording reader. </p>
+<p>Returns them sorted by path. Scene actors must have unique names. An actor with a recorded spawn name binds by spawn name plus '/' plus runtime name, then spawn name alone, then runtime name; other actors bind by runtime name. A nested soft actor binds by its local name within the articulated actor its recorded articulated actor binds to. Fails if a recorded actor has no scene actor or one of another type, or if two bind to one scene actor. It reads a recording, so it is in superdex_recorder_physics; the rest of this file is in superdex_recorder_banks, which needs no recording reader. </p>
 
 </div>
 </div>

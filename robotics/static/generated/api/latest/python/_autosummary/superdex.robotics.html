@@ -1305,15 +1305,15 @@ skin. Overrides are applied on bot actors after spawn using
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotContactOverride.link_a">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_a</span></span><a class="headerlink" href="#superdex.robotics.BotContactOverride.link_a" title="Permalink to this definition"></a></dt>
-<dd><p>The first link in the pair, or <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the
-skin.</p>
+<dd><p>The first link or nested soft actor in the pair, or
+<a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the skin.</p>
 </dd></dl>
 
 <dl class="py property">
 <dt class="sig sig-object py" id="superdex.robotics.BotContactOverride.link_b">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link_b</span></span><a class="headerlink" href="#superdex.robotics.BotContactOverride.link_b" title="Permalink to this definition"></a></dt>
-<dd><p>The second link in the pair, or <a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for
-the skin.</p>
+<dd><p>The second link or nested soft actor in the pair, or
+<a class="reference internal" href="#superdex.robotics.BotPrefab.name" title="superdex.robotics.BotPrefab.name"><code class="xref py py-attr docutils literal notranslate"><span class="pre">name</span></code></a> for the skin.</p>
 </dd></dl>
 
 </dd></dl>
@@ -1539,6 +1539,14 @@ instantiation time.</p>
 <dt class="sig sig-object py" id="superdex.robotics.BotPrefab.name">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">name</span></span><a class="headerlink" href="#superdex.robotics.BotPrefab.name" title="Permalink to this definition"></a></dt>
 <dd><p>Bot name.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.robotics.BotPrefab.nested_soft_actors">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">nested_soft_actors</span></span><a class="headerlink" href="#superdex.robotics.BotPrefab.nested_soft_actors" title="Permalink to this definition"></a></dt>
+<dd><p>Nested soft actors, each moving with its link or its shape’s skinning, and
+named, with a uniform scale and neither nodeDisplacements nor flowFile. When
+present, the bot is instantiated as a soft-skinned actor.</p>
 </dd></dl>
 
 <dl class="py property">

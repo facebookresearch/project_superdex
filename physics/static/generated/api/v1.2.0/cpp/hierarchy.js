@@ -188,7 +188,10 @@ var hierarchy =
     [ "superdex::SleepParams", "structsuperdex_1_1SleepParams.html", null ],
     [ "superdex::SmithNeoHookeanMaterialParams", "structsuperdex_1_1SmithNeoHookeanMaterialParams.html", null ],
     [ "superdex::SoftActorParams", "structsuperdex_1_1SoftActorParams.html", [
-      [ "superdex::prefab::SoftActorPrefab", "structsuperdex_1_1prefab_1_1SoftActorPrefab.html", null ]
+      [ "superdex::NestedSoftActorParams", "structsuperdex_1_1NestedSoftActorParams.html", null ],
+      [ "superdex::prefab::SoftActorPrefab", "structsuperdex_1_1prefab_1_1SoftActorPrefab.html", [
+        [ "superdex::prefab::NestedSoftActorPrefab", "structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html", null ]
+      ] ]
     ] ],
     [ "superdex::SoftMaterialParams", "structsuperdex_1_1SoftMaterialParams.html", null ],
     [ "superdex::SoftSkinnedActorParams", "structsuperdex_1_1SoftSkinnedActorParams.html", null ],

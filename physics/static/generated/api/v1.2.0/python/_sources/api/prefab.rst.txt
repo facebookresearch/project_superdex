@@ -360,7 +360,15 @@ Not Yet Categorized
 
 Public symbols that are not yet grouped into a section above.
 
+.. autoclass:: superdex.physics.prefab.DynamicArrayNestedSoftActorPrefab
+   :members:
+   :show-inheritance:
+
 .. autoclass:: superdex.physics.prefab.ModelPlacement
+   :members:
+   :show-inheritance:
+
+.. autoclass:: superdex.physics.prefab.NestedSoftActorPrefab
    :members:
    :show-inheritance:
 

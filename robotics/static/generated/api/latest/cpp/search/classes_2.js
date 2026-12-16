@@ -30,5 +30,6 @@ var searchData=
   ['controlleroscv3params_26',['ControllerOscV3Params',['../structsuperdex_1_1robotics_1_1ControllerOscV3Params.html',1,'superdex::robotics']]],
   ['controlleroscv3target_27',['ControllerOscV3Target',['../structsuperdex_1_1robotics_1_1ControllerOscV3Target.html',1,'superdex::robotics']]],
   ['controllerrecordingsink_28',['ControllerRecordingSink',['../classsuperdex_1_1robotics_1_1ControllerRecordingSink.html',1,'superdex::robotics']]],
-  ['controllerscalarvalues_29',['ControllerScalarValues',['../structsuperdex_1_1robotics_1_1ControllerScalarValues.html',1,'superdex::robotics']]]
+  ['controllerscalarvalues_29',['ControllerScalarValues',['../structsuperdex_1_1robotics_1_1ControllerScalarValues.html',1,'superdex::robotics']]],
+  ['criteriagroupstatus_30',['CriteriaGroupStatus',['../structsuperdex_1_1robotics_1_1CriteriaGroupStatus.html',1,'']]]
 ];

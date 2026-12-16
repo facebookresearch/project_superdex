@@ -690,10 +690,8 @@ error.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>On a nested soft actor (see
-<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>), only supported if
-it is attached to a link with
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.soft_attach_links" title="superdex.physics.SoftSkinnedActorParams.soft_attach_links"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_attach_links</span></code></a>. The
-constraint then also acts on that link, but
+<a class="reference internal" href="#superdex.physics.Actor.get_nested_soft_actors" title="superdex.physics.Actor.get_nested_soft_actors"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_nested_soft_actors()</span></code></a>), the constraint also
+acts on the links that skin the node, but
 <a class="reference internal" href="#superdex.physics.Constraint.get_actor" title="superdex.physics.Constraint.get_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_actor()</span></code></a>,
 <a class="reference internal" href="#superdex.physics.Constraint.get_dof_indices_for_actor" title="superdex.physics.Constraint.get_dof_indices_for_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_dof_indices_for_actor()</span></code></a> and
 <a class="reference internal" href="#superdex.physics.Constraint.get_force" title="superdex.physics.Constraint.get_force"><code class="xref py py-meth docutils literal notranslate"><span class="pre">get_force()</span></code></a> report only the nested soft
@@ -1117,8 +1115,9 @@ error.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>For a blended skin, each vertex pair with a positive nested-soft blend
-weight must have exactly equal rest positions and identical ordered skinning
-indices and weights.</p>
+weight must have the same rest position and the same influences with a
+non-zero weight, in the same order. A nested soft actor with a link is
+skinned by that link alone, whatever its shape stores.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
@@ -4489,7 +4488,7 @@ use the overload that takes an explicit <a class="reference internal" href="#sup
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>file_data</strong> (<em>ArrayLikeChar</em>) – File contents as an in-memory byte array.</p></li>
-<li><p><strong>bake_transform</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – Transform to bake into the shape, or the
+<li><p><strong>bake_transform</strong> (<em>TransformRTLike</em>) – Transform to bake into the shape, or the
 identity transform for no change.</p></li>
 </ul>
 </dd>
@@ -4545,7 +4544,7 @@ use the overload that takes an explicit <a class="reference internal" href="#sup
 <li><p><strong>file_data</strong> (<em>ArrayLikeChar</em>) – File contents as an in-memory byte array.</p></li>
 <li><p><strong>bake_scale</strong> (<em>Real3Like</em>) – Scale to bake into the shape or (1, 1, 1) for no
 change. Negative scale results in mirroring.</p></li>
-<li><p><strong>bake_transform</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – Transform to bake into the shape, or the
+<li><p><strong>bake_transform</strong> (<em>TransformRTLike</em>) – Transform to bake into the shape, or the
 identity transform for no change.</p></li>
 </ul>
 </dd>
@@ -4715,7 +4714,7 @@ and translation.</p>
 <li><p><strong>file_data</strong> (<em>ArrayLikeChar</em>) – File contents as an in-memory byte array.</p></li>
 <li><p><strong>format</strong> (<a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><em>MeshFileType</em></a><em> | </em><em>int</em>) – Mesh file format hint. When <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">LEGACY</span></code></a>, auto-detects between HDF5 and JSON via
 header bytes. When a surface mesh format (<a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLY</span></code></a>, <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">OFF</span></code></a>, <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">STL</span></code></a>, <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">OBJ</span></code></a>), dispatches directly to that reader.</p></li>
-<li><p><strong>bake_transform</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – Transform to bake into the shape, or the
+<li><p><strong>bake_transform</strong> (<em>TransformRTLike</em>) – Transform to bake into the shape, or the
 identity transform for no change.</p></li>
 </ul>
 </dd>
@@ -4771,7 +4770,7 @@ rotation, and translation.</p>
 header bytes. When a surface mesh format (<a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">PLY</span></code></a>, <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">OFF</span></code></a>, <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">STL</span></code></a>, <a class="reference internal" href="#superdex.physics.MeshFileType" title="superdex.physics.MeshFileType"><code class="xref py py-class docutils literal notranslate"><span class="pre">OBJ</span></code></a>), dispatches directly to that reader.</p></li>
 <li><p><strong>bake_scale</strong> (<em>Real3Like</em>) – Scale to bake into the shape or (1, 1, 1) for no
 change. Negative scale results in mirroring.</p></li>
-<li><p><strong>bake_transform</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – Transform to bake into the shape, or the
+<li><p><strong>bake_transform</strong> (<em>TransformRTLike</em>) – Transform to bake into the shape, or the
 identity transform for no change.</p></li>
 </ul>
 </dd>
@@ -4948,7 +4947,7 @@ PLY (.ply), and STL (.stl).</p>
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>file_path</strong> (<em>str</em>) – File path to load (case sensitive on some filesystems).</p></li>
-<li><p><strong>bake_transform</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – Transform to bake into the shape, or the
+<li><p><strong>bake_transform</strong> (<em>TransformRTLike</em>) – Transform to bake into the shape, or the
 identity transform for no change.</p></li>
 </ul>
 </dd>
@@ -5003,7 +5002,7 @@ PLY (.ply), and STL (.stl).</p>
 <li><p><strong>file_path</strong> (<em>str</em>) – File path to load (case sensitive on some filesystems).</p></li>
 <li><p><strong>bake_scale</strong> (<em>Real3Like</em>) – Scale to bake into the shape or (1, 1, 1) for no
 change. Negative scale results in mirroring.</p></li>
-<li><p><strong>bake_transform</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – Transform to bake into the shape, or the
+<li><p><strong>bake_transform</strong> (<em>TransformRTLike</em>) – Transform to bake into the shape, or the
 identity transform for no change.</p></li>
 </ul>
 </dd>
@@ -8695,8 +8694,8 @@ reset to use a non-zero target velocity.</p>
 <dd><p>Set the world-space transform of the actor expressed at the center of mass.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>world_from_com</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – World-space transform at the center of mass to
-set.</p>
+<dd class="field-odd"><p><strong>world_from_com</strong> (<em>TransformRTLike</em>) – World-space transform at the center of
+mass to set.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
@@ -9148,7 +9147,7 @@ axes: each axis should be a unit vector orthogonal to its deformed element.</p>
 <dd><p>Set the actor’s world-from-local transform (root transform).</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
-<dd class="field-odd"><p><strong>world_from_local</strong> (<a class="reference internal" href="#superdex.physics.TransformRT" title="superdex.physics.TransformRT"><em>TransformRT</em></a>) – World-space transform to set.</p>
+<dd class="field-odd"><p><strong>world_from_local</strong> (<em>TransformRTLike</em>) – World-space transform to set.</p>
 </dd>
 <dt class="field-even">Raises<span class="colon">:</span></dt>
 <dd class="field-even"><p><a class="reference internal" href="#superdex.physics.Error" title="superdex.physics.Error"><strong>Error</strong></a> – If an error occurs.</p>
@@ -10044,6 +10043,22 @@ Use <a class="reference internal" href="#superdex.physics.ArticulatedLinkParams.
 </dd></dl>
 
 <dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.ArticulatedLinkParams.is_colliding">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_colliding</span></span><a class="headerlink" href="#superdex.physics.ArticulatedLinkParams.is_colliding" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the link generates contact of its own.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>If the articulated actor has a skin, consider making this false, so only the
+skin generates contact where it covers the link.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This setting does not affect whether the link acts as a collider; see
+<a class="reference internal" href="#superdex.physics.ArticulatedLinkParams.collider_type" title="superdex.physics.ArticulatedLinkParams.collider_type"><code class="xref py py-attr docutils literal notranslate"><span class="pre">collider_type</span></code></a>.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.ArticulatedLinkParams.layer">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">layer</span></span><a class="headerlink" href="#superdex.physics.ArticulatedLinkParams.layer" title="Permalink to this definition"></a></dt>
 <dd><p>Contact layer name for filtering contacts between actors.</p>
@@ -10198,11 +10213,8 @@ link.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Dynamic links require a shape with a surface mesh when link contact is
-enabled. An articulated actor enables link contact when no skin shape is
-provided. A soft-skinned actor enables link contact when
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.enable_colliding_links" title="superdex.physics.SoftSkinnedActorParams.enable_colliding_links"><code class="xref py py-attr docutils literal notranslate"><span class="pre">enable_colliding_links</span></code></a> is
-true.</p>
+<p>Dynamic links require a shape with a surface mesh when
+<a class="reference internal" href="#superdex.physics.ArticulatedLinkParams.is_colliding" title="superdex.physics.ArticulatedLinkParams.is_colliding"><code class="xref py py-attr docutils literal notranslate"><span class="pre">is_colliding</span></code></a> is true.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -10469,40 +10481,6 @@ between that link and the other links.</p>
 <a class="reference internal" href="#superdex.physics.Scene.enable_layer_contact_symmetric" title="superdex.physics.Scene.enable_layer_contact_symmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_layer_contact_symmetric()</span></code></a>,
 <a class="reference internal" href="#superdex.physics.Scene.enable_actor_contact_asymmetric" title="superdex.physics.Scene.enable_actor_contact_asymmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_asymmetric()</span></code></a>,
 <a class="reference internal" href="#superdex.physics.Scene.enable_actor_contact_symmetric" title="superdex.physics.Scene.enable_actor_contact_symmetric"><code class="xref py py-meth docutils literal notranslate"><span class="pre">enable_actor_contact_symmetric()</span></code></a></p>
-</div>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.ArticulatedSkinParams.non_colliding_links">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">non_colliding_links</span></span><a class="headerlink" href="#superdex.physics.ArticulatedSkinParams.non_colliding_links" title="Permalink to this definition"></a></dt>
-<dd><p>Local names of links that do not act as colliding actors.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>A listed link contributes no rigid contact; the skin collides in its place.
-A link that is not listed keeps its own rigid contact, and the skin still
-collides over it, so both can generate contact in the same region.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>On an articulated actor, unset means no link collides and the skin is the
-sole colliding actor, while an empty list means every link collides.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Each entry must be non-empty and must match a skeleton link local name.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>On a soft-skinned actor,
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.enable_colliding_links" title="superdex.physics.SoftSkinnedActorParams.enable_colliding_links"><code class="xref py py-attr docutils literal notranslate"><span class="pre">enable_colliding_links</span></code></a>
-governs every link this list does not name: a link collides only when that
-flag is true and the link is not listed here. Unset therefore leaves that
-flag in sole control.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>This setting does not affect whether the links act as colliders; see
-<a class="reference internal" href="#superdex.physics.ArticulatedLinkParams.collider_type" title="superdex.physics.ArticulatedLinkParams.collider_type"><code class="xref py py-attr docutils literal notranslate"><span class="pre">collider_type</span></code></a>.</p>
 </div>
 </dd></dl>
 
@@ -11827,118 +11805,22 @@ allowing realistic tissue simulation that follows skeletal motion.</p>
 <p><a class="reference internal" href="#superdex.physics.Scene.create_soft_skinned_actor" title="superdex.physics.Scene.create_soft_skinned_actor"><code class="xref py py-meth docutils literal notranslate"><span class="pre">create_soft_skinned_actor()</span></code></a></p>
 </div>
 <dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.SoftSkinnedActorParams.enable_colliding_links">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">enable_colliding_links</span></span><a class="headerlink" href="#superdex.physics.SoftSkinnedActorParams.enable_colliding_links" title="Permalink to this definition"></a></dt>
-<dd><p>Enable internal skeleton links as colliding actors.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If false, only nested soft actors act as colliding actors when no skin is
-present; otherwise, only the articulated actor acts as a colliding actor
-through its skin.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>This setting does not affect whether the links act as colliders.</p>
-</div>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.SoftSkinnedActorParams.has_gravity">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_gravity</span></span><a class="headerlink" href="#superdex.physics.SoftSkinnedActorParams.has_gravity" title="Permalink to this definition"></a></dt>
-<dd><p>Enable gravity evaluation of nested soft actors on posed/skinned positions.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Each <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry must have its
-hasGravity set to false.</p>
-</div>
-<div class="admonition seealso">
-<p class="admonition-title">See also</p>
-<p><a class="reference internal" href="#superdex.physics.Scene.set_gravity" title="superdex.physics.Scene.set_gravity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_gravity()</span></code></a></p>
-</div>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.SoftSkinnedActorParams.has_inertia">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_inertia</span></span><a class="headerlink" href="#superdex.physics.SoftSkinnedActorParams.has_inertia" title="Permalink to this definition"></a></dt>
-<dd><p>Enable inertia evaluation of nested soft actors on posed/skinned positions.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If true, each <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry must have its
-hasInertia set to false.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If true, inertia is applied in the posed (post-skinning) configuration. This
-is the physically correct behavior.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If false, inertia is applied in the unposed configuration for each
-<a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry that has its hasInertia set
-to true. This is an approximation but may improve performance.</p>
-</div>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.SoftSkinnedActorParams.has_stress">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">has_stress</span></span><a class="headerlink" href="#superdex.physics.SoftSkinnedActorParams.has_stress" title="Permalink to this definition"></a></dt>
-<dd><p>Enable elasticity evaluation of nested soft actors on posed/skinned positions.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If true, each <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry must have its
-hasStress set to false.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If true, stress forces are applied in the posed (post-skinning)
-configuration. This is the physically correct behavior.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If false, stress forces are applied in the unposed configuration for each
-<a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry that has its hasStress set
-to true. This is an approximation but may improve performance.</p>
-</div>
-</dd></dl>
-
-<dl class="py property">
 <dt class="sig sig-object py" id="superdex.physics.SoftSkinnedActorParams.skeleton_params">
 <em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">skeleton_params</span></span><a class="headerlink" href="#superdex.physics.SoftSkinnedActorParams.skeleton_params" title="Permalink to this definition"></a></dt>
 <dd><p>Parameters for the articulated skeleton.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>If a skin shape is provided, the skin mesh acts as the colliding surface,
-not the surfaces of individual nested soft actors. The skin shape must
-include blending data to define how the skinned surfaces of the nested soft
-actors are blended with the overarching skin. Each nested soft actor must be
-linked to its corresponding blending data via its effective nested soft
-local name after default-name assignment.</p>
+<p>If a skin shape is provided, its blending data defines how it blends with
+the skinned surfaces of nested soft actors, each linked by its effective
+nested soft local name after default-name assignment. A nested soft actor
+may have no blending data. A skin vertex blended with a nested soft actor’s
+node must have that node’s rest position and the same skinning: the same
+influences with a non-zero weight, in the same order.</p>
 </div>
 <div class="admonition seealso">
 <p class="admonition-title">See also</p>
 <p><a class="reference internal" href="#superdex.physics.ArticulatedActorParams" title="superdex.physics.ArticulatedActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ArticulatedActorParams</span></code></a>,
 <a class="reference internal" href="#superdex.physics.ArticulatedSkinParams" title="superdex.physics.ArticulatedSkinParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">ArticulatedSkinParams</span></code></a></p>
-</div>
-</dd></dl>
-
-<dl class="py property">
-<dt class="sig sig-object py" id="superdex.physics.SoftSkinnedActorParams.soft_attach_links">
-<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">soft_attach_links</span></span><a class="headerlink" href="#superdex.physics.SoftSkinnedActorParams.soft_attach_links" title="Permalink to this definition"></a></dt>
-<dd><p>Optional local names of the rigid links where nested soft actors are attached.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If empty, nested soft actor shapes must include skinning data.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>If provided, must be 1-to-1 with
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.soft_params" title="superdex.physics.SoftSkinnedActorParams.soft_params"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_params</span></code></a>. Each entry
-must be non-empty and must match a skeleton link local name.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Contact is automatically disabled between nested soft actors and their
-attachment links.</p>
 </div>
 </dd></dl>
 
@@ -11952,47 +11834,17 @@ attachment links.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>If a skin shape is provided, the skin mesh acts as the colliding surface,
-not the surfaces of individual nested soft actors.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
 <p>If a skin shape is provided, dynamic hyper-reduction is not allowed on the
 nested soft actors.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>If a <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry has its hasInertia set
-to true, inertia is applied in the unposed configuration of that actor
-(prior to skinning) and this struct’s hasInertia must be false.</p>
+<p>Each nested soft actor must have some DoFs constrained: (a) the constrained
+nodes of its shape for FOM actors, or (b) its ROM subspace for ROM actors.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>If a <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry has its hasStress set
-to true, elasticity is applied in the unposed configuration of that actor
-(prior to skinning) and this struct’s hasStress must be false.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Each <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> entry must have its
-hasGravity set to false (use this struct’s hasGravity instead).</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Each nested soft actor must have some DoFs constrained. This can be
-implemented (a) by constraining nodes in the
-<a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a> shape for FOM actors, or (b) by
-constraining the ROM subspace for ROM actors.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Each nested soft actor must have at least one energy term enabled: either
-this struct’s <a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.has_gravity" title="superdex.physics.SoftSkinnedActorParams.has_gravity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_gravity</span></code></a>,
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.has_inertia" title="superdex.physics.SoftSkinnedActorParams.has_inertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_inertia</span></code></a> or
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.has_stress" title="superdex.physics.SoftSkinnedActorParams.has_stress"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_stress</span></code></a> (applied to
-every entry), or that entry’s own
-<a class="reference internal" href="#superdex.physics.SoftActorParams.has_inertia" title="superdex.physics.SoftActorParams.has_inertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_inertia</span></code></a> or
-<a class="reference internal" href="#superdex.physics.SoftActorParams.has_stress" title="superdex.physics.SoftActorParams.has_stress"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_stress</span></code></a>.</p>
+<p>Each nested soft actor must have at least one energy term enabled.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -12022,12 +11874,6 @@ in scene world is provided by
 <p>For a blended skin, author the skin and nested-soft shapes in the same rest
 frame and use the articulation skin as the canonical source for each
 positively blended vertex’s rest position and ordered skinning data.</p>
-</div>
-<div class="admonition seealso">
-<p class="admonition-title">See also</p>
-<p><a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.has_gravity" title="superdex.physics.SoftSkinnedActorParams.has_gravity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_gravity</span></code></a>,
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.has_inertia" title="superdex.physics.SoftSkinnedActorParams.has_inertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_inertia</span></code></a>,
-<a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.has_stress" title="superdex.physics.SoftSkinnedActorParams.has_stress"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_stress</span></code></a></p>
 </div>
 </dd></dl>
 
@@ -18090,6 +17936,21 @@ and positive Z, respectively. For example, <a class="reference internal" href="#
 </dd></dl>
 
 <dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.TransformRT.transform_direction">
+<span class="sig-name descname"><span class="pre">transform_direction</span></span><a class="headerlink" href="#superdex.physics.TransformRT.transform_direction" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.TransformRT.transform_direction_inverse">
+<span class="sig-name descname"><span class="pre">transform_direction_inverse</span></span><a class="headerlink" href="#superdex.physics.TransformRT.transform_direction_inverse" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.TransformRT.transform_point">
+<span class="sig-name descname"><span class="pre">transform_point</span></span><a class="headerlink" href="#superdex.physics.TransformRT.transform_point" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
 <dt class="sig sig-object py" id="superdex.physics.TransformRT.transform_point_inverse">
 <span class="sig-name descname"><span class="pre">transform_point_inverse</span></span><a class="headerlink" href="#superdex.physics.TransformRT.transform_point_inverse" title="Permalink to this definition"></a></dt>
 <dd></dd></dl>
@@ -19435,63 +19296,6 @@ external synchronization if any access mutates the array or its exported storage
 </dd></dl>
 
 <dl class="py class">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams">
-<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArraySoftActorParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams" title="Permalink to this definition"></a></dt>
-<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
-<p>A resizable array with contiguous storage.</p>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p>Instances are not thread-safe. Concurrent access to the same instance requires
-external synchronization if any access mutates the array or its exported storage.</p>
-</div>
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.append">
-<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.append" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.capacity">
-<span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.capacity" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.clear">
-<span class="sig-name descname"><span class="pre">clear</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.clear" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.empty">
-<span class="sig-name descname"><span class="pre">empty</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.empty" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.extend">
-<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.extend" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.reserve">
-<span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.reserve" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.resize">
-<span class="sig-name descname"><span class="pre">resize</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.resize" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.size">
-<span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.size" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-<dl class="py attribute">
-<dt class="sig sig-object py" id="superdex.physics.DynamicArraySoftActorParams.tolist">
-<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.physics.DynamicArraySoftActorParams.tolist" title="Permalink to this definition"></a></dt>
-<dd></dd></dl>
-
-</dd></dl>
-
-<dl class="py class">
 <dt class="sig sig-object py" id="superdex.physics.DynamicArrayString">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArrayString</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.DynamicArrayString" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -20073,6 +19877,63 @@ external synchronization if any access mutates the array or its exported storage
 </dd></dl>
 
 <dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArrayNestedSoftActorParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>A resizable array with contiguous storage.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Instances are not thread-safe. Concurrent access to the same instance requires
+external synchronization if any access mutates the array or its exported storage.</p>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.append">
+<span class="sig-name descname"><span class="pre">append</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.append" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.capacity">
+<span class="sig-name descname"><span class="pre">capacity</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.capacity" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.clear">
+<span class="sig-name descname"><span class="pre">clear</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.clear" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.empty">
+<span class="sig-name descname"><span class="pre">empty</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.empty" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.extend">
+<span class="sig-name descname"><span class="pre">extend</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.extend" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.reserve">
+<span class="sig-name descname"><span class="pre">reserve</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.reserve" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.resize">
+<span class="sig-name descname"><span class="pre">resize</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.resize" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.size">
+<span class="sig-name descname"><span class="pre">size</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.size" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.DynamicArrayNestedSoftActorParams.tolist">
+<span class="sig-name descname"><span class="pre">tolist</span></span><a class="headerlink" href="#superdex.physics.DynamicArrayNestedSoftActorParams.tolist" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
 <dt class="sig sig-object py" id="superdex.physics.DynamicArrayRoutingElement">
 <em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">DynamicArrayRoutingElement</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.DynamicArrayRoutingElement" title="Permalink to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
@@ -20129,10 +19990,121 @@ external synchronization if any access mutates the array or its exported storage
 
 </dd></dl>
 
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.EnergyPoseMode">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">EnergyPoseMode</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">values</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.EnergyPoseMode" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">Enum</span></code></p>
+<p>Whether an energy term of a nested soft actor is evaluated on its posed
+(skinned) or unposed positions.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.NestedSoftActorParams" title="superdex.physics.NestedSoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">NestedSoftActorParams</span></code></a></p>
+</div>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.EnergyPoseMode.DEFAULT">
+<span class="sig-name descname"><span class="pre">DEFAULT</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">0</span></em><a class="headerlink" href="#superdex.physics.EnergyPoseMode.DEFAULT" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.EnergyPoseMode.POSED">
+<span class="sig-name descname"><span class="pre">POSED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">1</span></em><a class="headerlink" href="#superdex.physics.EnergyPoseMode.POSED" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="superdex.physics.EnergyPoseMode.UNPOSED">
+<span class="sig-name descname"><span class="pre">UNPOSED</span></span><em class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">2</span></em><a class="headerlink" href="#superdex.physics.EnergyPoseMode.UNPOSED" title="Permalink to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="superdex.physics.MINUS2_PI_PLUS2_PI">
 <span class="sig-name descname"><span class="pre">MINUS2_PI_PLUS2_PI</span></span><a class="headerlink" href="#superdex.physics.MINUS2_PI_PLUS2_PI" title="Permalink to this definition"></a></dt>
 <dd><p>The range [-2π, 2π].</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="superdex.physics.NestedSoftActorParams">
+<em class="property"><span class="pre">class</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">NestedSoftActorParams</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">args</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#superdex.physics.NestedSoftActorParams" title="Permalink to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#superdex.physics.SoftActorParams" title="superdex.physics.SoftActorParams"><code class="xref py py-class docutils literal notranslate"><span class="pre">SoftActorParams</span></code></a></p>
+<p>Parameters of a nested soft actor of a soft-skinned actor.</p>
+<p>The nested soft actor is constrained to the skeleton at the constrained nodes of
+its shape. It moves with <a class="reference internal" href="#superdex.physics.NestedSoftActorParams.link" title="superdex.physics.NestedSoftActorParams.link"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link</span></code></a> if set, and with the skinning data of its
+shape otherwise.</p>
+<p>Each energy term is turned on by the inherited
+<a class="reference internal" href="#superdex.physics.SoftActorParams.has_stress" title="superdex.physics.SoftActorParams.has_stress"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_stress</span></code></a>,
+<a class="reference internal" href="#superdex.physics.SoftActorParams.has_inertia" title="superdex.physics.SoftActorParams.has_inertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_inertia</span></code></a> or
+<a class="reference internal" href="#superdex.physics.SoftActorParams.has_gravity" title="superdex.physics.SoftActorParams.has_gravity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_gravity</span></code></a>, and evaluated as its mode
+says: - A term that is off ignores its mode. - Stress: Default is Unposed when
+the nested soft actor moves rigidly and Posed otherwise. Unposed stress is exact
+when it moves rigidly and approximate otherwise. - Inertia: Default is Posed. -
+Gravity: Default is Posed. Unposed gravity is an error.</p>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.SoftSkinnedActorParams.soft_params" title="superdex.physics.SoftSkinnedActorParams.soft_params"><code class="xref py py-attr docutils literal notranslate"><span class="pre">soft_params</span></code></a></p>
+</div>
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.NestedSoftActorParams.gravity_mode">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">gravity_mode</span></span><a class="headerlink" href="#superdex.physics.NestedSoftActorParams.gravity_mode" title="Permalink to this definition"></a></dt>
+<dd><p>How gravity is evaluated, if
+<a class="reference internal" href="#superdex.physics.SoftActorParams.has_gravity" title="superdex.physics.SoftActorParams.has_gravity"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_gravity</span></code></a>.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Unposed is not supported.</p>
+</div>
+<div class="admonition seealso">
+<p class="admonition-title">See also</p>
+<p><a class="reference internal" href="#superdex.physics.Scene.set_gravity" title="superdex.physics.Scene.set_gravity"><code class="xref py py-meth docutils literal notranslate"><span class="pre">set_gravity()</span></code></a></p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.NestedSoftActorParams.inertia_mode">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">inertia_mode</span></span><a class="headerlink" href="#superdex.physics.NestedSoftActorParams.inertia_mode" title="Permalink to this definition"></a></dt>
+<dd><p>How inertia is evaluated, if
+<a class="reference internal" href="#superdex.physics.SoftActorParams.has_inertia" title="superdex.physics.SoftActorParams.has_inertia"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_inertia</span></code></a>.</p>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.NestedSoftActorParams.is_colliding">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">is_colliding</span></span><a class="headerlink" href="#superdex.physics.NestedSoftActorParams.is_colliding" title="Permalink to this definition"></a></dt>
+<dd><p>Whether the nested soft actor generates contact of its own.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Independent of blending: a skin may be blended with the nested soft actor
+whether it collides or not. If it neither collides nor is blended, it has no
+contact surface, e.g. an internal soft shape that only affects the
+mechanical behavior.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.NestedSoftActorParams.link">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">link</span></span><a class="headerlink" href="#superdex.physics.NestedSoftActorParams.link" title="Permalink to this definition"></a></dt>
+<dd><p>Optional local name of the skeleton link the nested soft actor moves rigidly
+with.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>If empty, the shape’s skinning data moves it. If set, the shape’s skinning
+data is ignored.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>By default, the nested soft actor does not contact
+<a class="reference internal" href="#superdex.physics.NestedSoftActorParams.link" title="superdex.physics.NestedSoftActorParams.link"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link</span></code></a>, the links hard-jointed
+to it, or their parent and children; without
+<a class="reference internal" href="#superdex.physics.NestedSoftActorParams.link" title="superdex.physics.NestedSoftActorParams.link"><code class="xref py py-attr docutils literal notranslate"><span class="pre">link</span></code></a>, it is treated like a
+link hard-jointed to each link that skins its constrained nodes.</p>
+</div>
+</dd></dl>
+
+<dl class="py property">
+<dt class="sig sig-object py" id="superdex.physics.NestedSoftActorParams.stress_mode">
+<em class="property"><span class="pre">property</span><span class="w"> </span></em><span class="sig-name descname"><span class="pre">stress_mode</span></span><a class="headerlink" href="#superdex.physics.NestedSoftActorParams.stress_mode" title="Permalink to this definition"></a></dt>
+<dd><p>How elasticity is evaluated, if
+<a class="reference internal" href="#superdex.physics.SoftActorParams.has_stress" title="superdex.physics.SoftActorParams.has_stress"><code class="xref py py-attr docutils literal notranslate"><span class="pre">has_stress</span></code></a>.</p>
+</dd></dl>
+
 </dd></dl>
 
 <dl class="py data">
@@ -20313,8 +20285,8 @@ late or not at all.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Islands with an articulated link that has mass but no shape do not sleep,
-because the motion of its mass cannot be judged.</p>
+<p>Articulated links with mass but no shape are judged from the motion of their
+mass.</p>
 </div>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>

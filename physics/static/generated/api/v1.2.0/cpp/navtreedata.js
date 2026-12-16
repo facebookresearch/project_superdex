@@ -69,14 +69,14 @@ var NAVTREEINDEX =
 "functions_func_p.html",
 "mochi__platform_8h.html#a628d9ef7b74315bd0fb912aacae92ebe",
 "namespacesuperdex.html#a303005d84377f7b22ce242190403c0bd",
-"namespacesuperdex.html#a71148cce682a3e98045064a7ea82bdbda12cc1646e93342df6fa8bdc806e8b1d7",
-"namespacesuperdex.html#aba7db404f336978480a0790044d1f900a7a1920d61156abc05a60135aefe8bc67",
-"namespacesuperdex_1_1colors.html#a9a6e4b5ca231059c6d5ed6e30ae7fa33",
-"structsuperdex_1_1ArticulatedJointFrictionParams.html#a40b1a758f14361f66506002da225990d",
-"structsuperdex_1_1GridSdfParams.html",
-"structsuperdex_1_1RigidActorParams.html#a4917345e8661d57b6bc6e1912d7fda7f",
-"structsuperdex_1_1SolverParams.html#a5bbf1c203ef4d0215188f481b6873f7d",
-"structsuperdex_1_1prefab_1_1ScenePrefab.html#ad25ccadc5211b1e15677aba7790898ce"
+"namespacesuperdex.html#a70bba06528133cd20fd61f844146d1bd",
+"namespacesuperdex.html#aba7db404f336978480a0790044d1f900a13994fc2e5f46621905dfaf24069d6a3",
+"namespacesuperdex_1_1colors.html#a6839a8a9a9dc1f7493b053e24ea9d1c5",
+"structsuperdex_1_1ArticulatedDofInfo.html#aa3c366b9cdd0ee3c89d5782ded310574",
+"structsuperdex_1_1GridSdfDataView.html#add2136eed8ad6b2f5f90ff7096ad40b4",
+"structsuperdex_1_1RenderModelParams.html",
+"structsuperdex_1_1SoftMaterialParams.html#a5623269dafa497a1973b26a3268fd45b",
+"structsuperdex_1_1prefab_1_1RodActorPrefab.html#af1ceeb6071b222f344762b6dae238615"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

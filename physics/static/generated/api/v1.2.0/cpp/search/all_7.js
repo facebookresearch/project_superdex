@@ -160,9 +160,10 @@ var searchData=
   ['global_156',['Global',['../namespacesuperdex.html#af28ac7f29bed21cbcaa47c2035494994a4cc6684df7b4a92b1dec6fce3264fac8',1,'superdex']]],
   ['gmres_157',['GMRES',['../namespacesuperdex.html#abff39d229a5fb631aa4a3d5f40f63aa5ac1bfd84e7215afa3204b8e1cdb21a2bd',1,'superdex']]],
   ['gravity_158',['gravity',['../structsuperdex_1_1prefab_1_1SceneParams.html#a0a19865cd9de39a953b2c85ae5e2a868',1,'superdex::prefab::SceneParams']]],
-  ['grid_5fsdf_5fparams_2eh_159',['grid_sdf_params.h',['../grid__sdf__params_8h.html',1,'']]],
-  ['gridsdfdata_160',['GridSdfData',['../structsuperdex_1_1GridSdfData.html',1,'superdex::GridSdfData'],['../structsuperdex_1_1GridSdfData.html#aec37c8577dc04f29ae20a659f7f725bd',1,'superdex::GridSdfData::GridSdfData()=default'],['../structsuperdex_1_1GridSdfData.html#a973ff147fd873402b21d2a66afa403de',1,'superdex::GridSdfData::GridSdfData(GridSdfDataView const &amp;src)']]],
-  ['gridsdfdataview_161',['GridSdfDataView',['../structsuperdex_1_1GridSdfDataView.html',1,'superdex::GridSdfDataView'],['../structsuperdex_1_1GridSdfDataView.html#ad36535a25d8ce9ea57ccec980490e27b',1,'superdex::GridSdfDataView::GridSdfDataView()=default'],['../structsuperdex_1_1GridSdfDataView.html#aedb659fb34374a36793e97542a6b66ed',1,'superdex::GridSdfDataView::GridSdfDataView(GridSdfData const &amp;src)']]],
-  ['gridsdfparams_162',['GridSdfParams',['../structsuperdex_1_1GridSdfParams.html',1,'superdex']]],
-  ['gridsdfresolutionmode_163',['GridSdfResolutionMode',['../namespacesuperdex.html#a6076047b3ac8124cc6b6878491279c41',1,'superdex']]]
+  ['gravitymode_159',['gravityMode',['../structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html#a5b2b161d526bc36c085be4550d7d6653',1,'superdex::prefab::NestedSoftActorPrefab::gravityMode'],['../structsuperdex_1_1NestedSoftActorParams.html#a5f0975a4f51fcafc9658f904335ce1ac',1,'superdex::NestedSoftActorParams::gravityMode']]],
+  ['grid_5fsdf_5fparams_2eh_160',['grid_sdf_params.h',['../grid__sdf__params_8h.html',1,'']]],
+  ['gridsdfdata_161',['GridSdfData',['../structsuperdex_1_1GridSdfData.html',1,'superdex::GridSdfData'],['../structsuperdex_1_1GridSdfData.html#aec37c8577dc04f29ae20a659f7f725bd',1,'superdex::GridSdfData::GridSdfData()=default'],['../structsuperdex_1_1GridSdfData.html#a973ff147fd873402b21d2a66afa403de',1,'superdex::GridSdfData::GridSdfData(GridSdfDataView const &amp;src)']]],
+  ['gridsdfdataview_162',['GridSdfDataView',['../structsuperdex_1_1GridSdfDataView.html',1,'superdex::GridSdfDataView'],['../structsuperdex_1_1GridSdfDataView.html#ad36535a25d8ce9ea57ccec980490e27b',1,'superdex::GridSdfDataView::GridSdfDataView()=default'],['../structsuperdex_1_1GridSdfDataView.html#aedb659fb34374a36793e97542a6b66ed',1,'superdex::GridSdfDataView::GridSdfDataView(GridSdfData const &amp;src)']]],
+  ['gridsdfparams_163',['GridSdfParams',['../structsuperdex_1_1GridSdfParams.html',1,'superdex']]],
+  ['gridsdfresolutionmode_164',['GridSdfResolutionMode',['../namespacesuperdex.html#a6076047b3ac8124cc6b6878491279c41',1,'superdex']]]
 ];

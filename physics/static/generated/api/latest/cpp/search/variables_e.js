@@ -11,10 +11,9 @@ var searchData=
   ['nodeindexa_7',['nodeIndexA',['../structsuperdex_1_1DeformableNodeToDeformableNodeConstraintParams.html#ac9d08ce007cc90ca6bd8fc478ec5c5c2',1,'superdex::DeformableNodeToDeformableNodeConstraintParams']]],
   ['nodeindexb_8',['nodeIndexB',['../structsuperdex_1_1DeformableNodeToDeformableNodeConstraintParams.html#a8d2b4010feffe08313603231f28ae63c',1,'superdex::DeformableNodeToDeformableNodeConstraintParams']]],
   ['nodesperelement_9',['nodesPerElement',['../structsuperdex_1_1MeshData.html#a6eda616c7e590123360b8ab40b2c48d3',1,'superdex::MeshData::nodesPerElement'],['../structsuperdex_1_1MeshDataView.html#a5cf3ec55b4286650ff1054908e9f4cd6',1,'superdex::MeshDataView::nodesPerElement']]],
-  ['noncollidinglinks_10',['nonCollidingLinks',['../structsuperdex_1_1ArticulatedSkinParams.html#a055b3f2696111ad86c0a6c9aaadbf667',1,'superdex::ArticulatedSkinParams']]],
-  ['nonlinearsolver_11',['nonLinearSolver',['../structsuperdex_1_1SolverParams.html#a2b495266fb11254fdaffe15eb6359a2e',1,'superdex::SolverParams']]],
-  ['normal_12',['normal',['../structsuperdex_1_1ContactPoint.html#a9d29ac2e641ed69d708ec0fc1cbab9c4',1,'superdex::ContactPoint::normal'],['../classsuperdex_1_1Plane.html#a72ab85bc290458923f45f31a521b9a12',1,'superdex::Plane::normal']]],
-  ['normalviscousdampingcoefficient_13',['normalViscousDampingCoefficient',['../structsuperdex_1_1ContactPairParamsOverride.html#a902f5f24039b7bde76a3170fe8b1d2f3',1,'superdex::ContactPairParamsOverride::normalViscousDampingCoefficient'],['../structsuperdex_1_1ContactParams.html#a543cf301af4ca5cfefb19c864a2b5422',1,'superdex::ContactParams::normalViscousDampingCoefficient']]],
-  ['normtype_14',['normType',['../structsuperdex_1_1LinearSolverParams.html#a8f9feaf16ea9351f8e2d367d8febd6cb',1,'superdex::LinearSolverParams']]],
-  ['num_5fdims_15',['num_dims',['../classsuperdex_1_1NdArray.html#a446b27067a69f1a3b197764b2ea2aa10',1,'superdex::NdArray']]]
+  ['nonlinearsolver_10',['nonLinearSolver',['../structsuperdex_1_1SolverParams.html#a2b495266fb11254fdaffe15eb6359a2e',1,'superdex::SolverParams']]],
+  ['normal_11',['normal',['../structsuperdex_1_1ContactPoint.html#a9d29ac2e641ed69d708ec0fc1cbab9c4',1,'superdex::ContactPoint::normal'],['../classsuperdex_1_1Plane.html#a72ab85bc290458923f45f31a521b9a12',1,'superdex::Plane::normal']]],
+  ['normalviscousdampingcoefficient_12',['normalViscousDampingCoefficient',['../structsuperdex_1_1ContactPairParamsOverride.html#a902f5f24039b7bde76a3170fe8b1d2f3',1,'superdex::ContactPairParamsOverride::normalViscousDampingCoefficient'],['../structsuperdex_1_1ContactParams.html#a543cf301af4ca5cfefb19c864a2b5422',1,'superdex::ContactParams::normalViscousDampingCoefficient']]],
+  ['normtype_13',['normType',['../structsuperdex_1_1LinearSolverParams.html#a8f9feaf16ea9351f8e2d367d8febd6cb',1,'superdex::LinearSolverParams']]],
+  ['num_5fdims_14',['num_dims',['../classsuperdex_1_1NdArray.html#a446b27067a69f1a3b197764b2ea2aa10',1,'superdex::NdArray']]]
 ];

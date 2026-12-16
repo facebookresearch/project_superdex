@@ -23,6 +23,7 @@ var namespacesuperdex_1_1prefab =
     [ "JointRotationTrackingConstraintPrefab", "structsuperdex_1_1prefab_1_1JointRotationTrackingConstraintPrefab.html", "structsuperdex_1_1prefab_1_1JointRotationTrackingConstraintPrefab" ],
     [ "LayerContactEntry", "structsuperdex_1_1prefab_1_1LayerContactEntry.html", "structsuperdex_1_1prefab_1_1LayerContactEntry" ],
     [ "ModelPlacement", "structsuperdex_1_1prefab_1_1ModelPlacement.html", "structsuperdex_1_1prefab_1_1ModelPlacement" ],
+    [ "NestedSoftActorPrefab", "structsuperdex_1_1prefab_1_1NestedSoftActorPrefab.html", "structsuperdex_1_1prefab_1_1NestedSoftActorPrefab" ],
     [ "PoseControllerPrefab", "structsuperdex_1_1prefab_1_1PoseControllerPrefab.html", "structsuperdex_1_1prefab_1_1PoseControllerPrefab" ],
     [ "PrefabParams", "structsuperdex_1_1prefab_1_1PrefabParams.html", "structsuperdex_1_1prefab_1_1PrefabParams" ],
     [ "PrefabReference", "structsuperdex_1_1prefab_1_1PrefabReference.html", "structsuperdex_1_1prefab_1_1PrefabReference" ],

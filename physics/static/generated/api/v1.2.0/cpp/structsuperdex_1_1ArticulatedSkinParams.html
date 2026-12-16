@@ -193,8 +193,6 @@ Public Attributes</h2></td></tr>
 <tr class="memdesc:ae21ea8a57846ea82099536c6bc3fbb5c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contact mechanics parameters.  <br /></td></tr>
 <tr class="memitem:ae7fbe984150a62c652e8c762570ea832" id="r_ae7fbe984150a62c652e8c762570ea832"><td class="memItemLeft"><a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&#160;</td><td class="memItemRight"><a class="el" href="#ae7fbe984150a62c652e8c762570ea832">layer</a></td></tr>
 <tr class="memdesc:ae7fbe984150a62c652e8c762570ea832"><td class="mdescLeft">&#160;</td><td class="mdescRight">Contact layer name for filtering contacts between actors.  <br /></td></tr>
-<tr class="memitem:a055b3f2696111ad86c0a6c9aaadbf667" id="r_a055b3f2696111ad86c0a6c9aaadbf667"><td class="memItemLeft">std::optional&lt; <a class="el" href="classsuperdex_1_1DynamicArray.html">DynamicArray</a>&lt; <a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a> &gt; &gt;&#160;</td><td class="memItemRight"><a class="el" href="#a055b3f2696111ad86c0a6c9aaadbf667">nonCollidingLinks</a></td></tr>
-<tr class="memdesc:a055b3f2696111ad86c0a6c9aaadbf667"><td class="mdescLeft">&#160;</td><td class="mdescRight">Local names of links that do not act as colliding actors.  <br /></td></tr>
 <tr class="memitem:a89284d58d080ff2b06ce18bd4ed5bd8e" id="r_a89284d58d080ff2b06ce18bd4ed5bd8e"><td class="memItemLeft"><a class="el" href="structsuperdex_1_1ShapeHandle.html">ShapeHandle</a>&#160;</td><td class="memItemRight"><a class="el" href="#a89284d58d080ff2b06ce18bd4ed5bd8e">shape</a></td></tr>
 <tr class="memdesc:a89284d58d080ff2b06ce18bd4ed5bd8e"><td class="mdescLeft">&#160;</td><td class="mdescRight">Shape handle defining the skinned triangular or tetrahedral mesh.  <br /></td></tr>
 </table>
@@ -204,7 +202,7 @@ Public Attributes</h2></td></tr>
 <dl class="section note"><dt>Note</dt><dd>Contact between the skin and the links of its own articulated actor is disabled by default. To enable it for a link, call <a class="el" href="classsuperdex_1_1Scene.html#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">Scene::EnableActorContactSymmetric</a> with the articulated actor, the link actor and <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352abafd7322c6e97d25b6299b5d6fe8920b" title="superdex::IncludeNestedActors::No">IncludeNestedActors::No</a>. With <a class="el" href="namespacesuperdex.html#a44eb6e17b89d2d95697c0488e578f352a93cba07454f06a4a960172bbd6e2a435" title="superdex::IncludeNestedActors::Yes">IncludeNestedActors::Yes</a>, the call also enables contact between that link and the other links.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1ArticulatedActorParams.html#a330f1004268b6c2e245fb475c2173b97" title="superdex::ArticulatedActorParams::skin">ArticulatedActorParams::skin</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00397">397</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00398">398</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 </div><a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
 <a id="a62fc91e1073bb78ebcaf4407d851be6c" name="a62fc91e1073bb78ebcaf4407d851be6c"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a62fc91e1073bb78ebcaf4407d851be6c">&#9670;&#160;</a></span>operator==()</h2>
@@ -247,7 +245,7 @@ Public Attributes</h2></td></tr>
 <p>Finite element type for boundary discretization. </p>
 <dl class="section note"><dt>Note</dt><dd>Affects accuracy and performance of contact and boundary integrals. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00401">401</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00402">402</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -268,7 +266,7 @@ Public Attributes</h2></td></tr>
 <dd>
 For best performance, combine subsampling with <a class="el" href="#a7671ae19b4055445264a370973e3d2bc" title="superdex::ArticulatedSkinParams::boundaryElementType">boundaryElementType</a> = <a class="el" href="namespacesuperdex.html#a7ff767caee9a23cb97b864fd2ebb8fa4a34c54e53c7144d38a048f4a75e4f4272" title="superdex::ActorBoundaryElementType::P1Q1">ActorBoundaryElementType::P1Q1</a>. </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00402">402</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00403">403</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -286,7 +284,7 @@ For best performance, combine subsampling with <a class="el" href="#a7671ae19b40
 
 <p>Contact mechanics parameters. </p>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00400">400</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00401">401</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -305,34 +303,7 @@ For best performance, combine subsampling with <a class="el" href="#a7671ae19b40
 <p>Contact layer name for filtering contacts between actors. </p>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="classsuperdex_1_1Scene.html#a5474be1c30817e8a85870e6bbea834fc" title="superdex::Scene::EnableLayerContactAsymmetric">Scene::EnableLayerContactAsymmetric</a>, <a class="el" href="classsuperdex_1_1Scene.html#af4f387a0fe7dbd46e2fde2056b815478" title="superdex::Scene::EnableLayerContactSymmetric">Scene::EnableLayerContactSymmetric</a>, <a class="el" href="classsuperdex_1_1Scene.html#a7e629062b7b06e4110ae5449f96ee6c9" title="superdex::Scene::EnableActorContactAsymmetric">Scene::EnableActorContactAsymmetric</a>, <a class="el" href="classsuperdex_1_1Scene.html#a99da767ec8d49664cfdc8e4e6e276542" title="superdex::Scene::EnableActorContactSymmetric">Scene::EnableActorContactSymmetric</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00399">399</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
-
-</div>
-</div>
-<a id="a055b3f2696111ad86c0a6c9aaadbf667" name="a055b3f2696111ad86c0a6c9aaadbf667"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#a055b3f2696111ad86c0a6c9aaadbf667">&#9670;&#160;</a></span>nonCollidingLinks</h2>
-
-<div class="memitem">
-<div class="memproto">
-      <table class="memname">
-        <tr>
-          <td class="memname">std::optional&lt;<a class="el" href="classsuperdex_1_1DynamicArray.html">DynamicArray</a>&lt;<a class="el" href="namespacesuperdex.html#ae0432e9d1fb326fa04d885f714630bfe">DynamicString</a>&gt; &gt; superdex::ArticulatedSkinParams::nonCollidingLinks</td>
-        </tr>
-      </table>
-</div><div class="memdoc">
-
-<p>Local names of links that do not act as colliding actors. </p>
-<dl class="section note"><dt>Note</dt><dd>A listed link contributes no rigid contact; the skin collides in its place. A link that is not listed keeps its own rigid contact, and the skin still collides over it, so both can generate contact in the same region. </dd>
-<dd>
-On an articulated actor, unset means no link collides and the skin is the sole colliding actor, while an empty list means every link collides. </dd>
-<dd>
-Each entry must be non-empty and must match a skeleton link local name. </dd>
-<dd>
-On a soft-skinned actor, <a class="el" href="structsuperdex_1_1SoftSkinnedActorParams.html#a46f8139014a1b9055d28d22b6f7d7ca9" title="superdex::SoftSkinnedActorParams::enableCollidingLinks">SoftSkinnedActorParams::enableCollidingLinks</a> governs every link this list does not name: a link collides only when that flag is true and the link is not listed here. Unset therefore leaves that flag in sole control. </dd>
-<dd>
-This setting does not affect whether the links act as colliders; see <a class="el" href="structsuperdex_1_1ArticulatedLinkParams.html#a2527ff77490d00b155098eb1a0cb607b" title="superdex::ArticulatedLinkParams::colliderType">ArticulatedLinkParams::colliderType</a>. </dd></dl>
-
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00403">403</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00400">400</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>
@@ -358,7 +329,7 @@ The shape must be defined in the reference frame of the articulated actor (see <
 The number of skinning links per vertex impacts performance. Keep it as low as possible to maximize performance, e.g., by clamping tiny skinning weights to zero.</dd></dl>
 <dl class="section see"><dt>See also</dt><dd><a class="el" href="structsuperdex_1_1ShapeHandle.html" title="superdex::ShapeHandle">ShapeHandle</a>, <a class="el" href="classsuperdex_1_1Context.html#afe47833d9b34791e5af8e689f5059aa6" title="superdex::Context::LoadShapeFromFile">Context::LoadShapeFromFile</a> </dd></dl>
 
-<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00398">398</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
+<p class="definition">Definition at line <a class="el" href="mochi__structs_8h_source.html#l00399">399</a> of file <a class="el" href="mochi__structs_8h_source.html">mochi_structs.h</a>.</p>
 
 </div>
 </div>

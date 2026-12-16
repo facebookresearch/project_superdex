@@ -8,7 +8,8 @@ var searchData=
   ['ulb_4',['ULB',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a810c70e3b778948b11227ae987ee980a',1,'superdex']]],
   ['ulf_5',['ULF',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a26bd6bffb1cfef98e4db0e0afcfed60d',1,'superdex']]],
   ['uniformprobability_6',['UniformProbability',['../namespacesuperdex.html#afe2aab01c98295a81c0971ad69bf4217a709777e1a1ab89710b857a9693e00158',1,'superdex']]],
-  ['up_7',['Up',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a258f49887ef8d14ac268c92b02503aaa',1,'superdex']]],
-  ['urb_8',['URB',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6aee731e1f1e2c2ae4ac4d91c9b1667210',1,'superdex']]],
-  ['urf_9',['URF',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a3e7628100f1ffe31e6eaa3c167e437fa',1,'superdex']]]
+  ['unposed_7',['Unposed',['../namespacesuperdex.html#a48532fa27f7328f314928f87486359c9aeac99f50c191f2a53095398397772181',1,'superdex']]],
+  ['up_8',['Up',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a258f49887ef8d14ac268c92b02503aaa',1,'superdex']]],
+  ['urb_9',['URB',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6aee731e1f1e2c2ae4ac4d91c9b1667210',1,'superdex']]],
+  ['urf_10',['URF',['../namespacesuperdex.html#a569effbbe9b57cc9efb15352ac1d06e6a3e7628100f1ffe31e6eaa3c167e437fa',1,'superdex']]]
 ];
