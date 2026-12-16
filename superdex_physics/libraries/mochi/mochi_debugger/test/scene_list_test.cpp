@@ -25,6 +25,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
 #include <string>
 
 using namespace mochi;
@@ -290,23 +291,24 @@ TEST_F(SceneListTest, RemovalNotificationCanAddScenes) {
   server->OnAddScene(removed);
   server->StartInProc();
   auto& messages = server->GetMessageServer_ForTestingOnly();
-  bool sawRemoval = false;
+  std::atomic<bool> sawRemoval = false;
   net::MessageClient client;
   client.Register<protocol::WelcomeMessage>();
   client.Register<protocol::LogMessage>();
   client.Register<protocol::SceneAddRemove>([&](auto&& msg) {
     if (!msg.wasAdded) {
-      sawRemoval = true;
       for (Scene* scene : added) {
         server->OnAddScene(scene);
       }
+      sawRemoval = true;
     }
   });
   client.SetVersion(messages.CalcProtocolVersionHash());
   client.ConnectInProc(messages);
+  test::WaitUntil([&] { return server->HasConnection(); });
 
   server->OnRemoveScene(removed);
-  EXPECT_TRUE(sawRemoval);
+  test::WaitUntil([&] { return sawRemoval.load(); });
   client.Disconnect();
   _client->ConnectInProc(messages);
   test::WaitUntil([&] { return _client->GetStatus() == net::SocketStatus::Connected; });

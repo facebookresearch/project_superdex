@@ -121,17 +121,18 @@ class MessageServer {
   void SetClientCallback(std::function<void(ClientId, ClientEvent)> callback);
 
   /**
-   * @brief Enqueue a message to a specific client. Thread-safe.
+   * @brief Send a message to a specific client. Thread-safe. See @ref ServerSocket::SendTo.
    *
    * @param[in] client Target client ID.
    * @param[in] msg A message to send. Must derive from @ref Message and support reflection
    * serialization.
-   * @return True if the client is connected and the message was enqueued. False otherwise.
+   * @return True if the client is connected and the message was sent or queued. False otherwise.
    */
   bool SendTo(ClientId client, Message const& msg);
 
   /**
-   * @brief Enqueue a message to all connected clients. Thread-safe, fire-and-forget.
+   * @brief Send a message to all connected clients. Thread-safe, fire-and-forget. See
+   * @ref ServerSocket::Broadcast.
    *
    * @param[in] msg A message to send. Must derive from @ref Message and support reflection
    * serialization.

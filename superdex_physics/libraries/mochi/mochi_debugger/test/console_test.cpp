@@ -40,6 +40,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstring>
 #include <future>
 #include <initializer_list>
 #include <memory>
@@ -334,9 +335,20 @@ class ConsoleTest : public MochiDebuggerTest {
     _client->SetSettings(settings);
   }
 
+  // Ignore every message, and record when a console command arrives. Other messages, such as the
+  // scene requests that the client sends on connecting, can still arrive after this call.
   void MakeServerUnresponsive() {
     _server->GetMessageServer_ForTestingOnly().GetSocket_InternalUseOnly().SetReceiveCallback(
-        [this](auto, auto, auto) { _received = true; });
+        [this](net::ClientId, void const* data, size_t size) {
+          // A message starts with its type id (see net::SerializeMessage).
+          uint64_t typeId = 0;
+          if (size >= sizeof(typeId)) {
+            std::memcpy(&typeId, data, sizeof(typeId));
+          }
+          if (typeId == SReflect::GetTypeId<protocol::CommandRequest>().value) {
+            _received = true;
+          }
+        });
   }
 
   ConsoleTestObject _consoleObject;
@@ -632,7 +644,7 @@ TEST_F(ConsoleTest, RemoteCommandsTimeOut) {
   }
   EXPECT_EQ((Lines{error, error}), Run({"cd scenes/A", "ping"}));
   EXPECT_EQ("/", _client->GetCommandPrompt());
-  EXPECT_TRUE(_received);
+  EXPECT_TRUE(test::WaitUntil([&] { return _received.load(); }));
 }
 
 TEST_F(ConsoleTest, DisconnectAndDestructionCancelPendingCommands) {

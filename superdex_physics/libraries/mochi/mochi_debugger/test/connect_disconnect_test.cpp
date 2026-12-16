@@ -169,43 +169,60 @@ TEST_F(MochiDebuggerTest, ShutDownWaitsForCallbacks) {
 }
 
 // A command that is already running when ShutDown starts may still call Disconnect. That call must
-// wait until ShutDown has disconnected the socket, because the socket is not thread safe.
+// wait until ShutDown has disconnected the socket, because the socket is not thread safe. ShutDown
+// disconnects while holding the connection lock, and a blocked receive callback holds it there.
 TEST_F(MochiDebuggerTest, ShutDownSerializesARunningDisconnectCommand) {
+  std::promise<void> callbackEntered;
+  auto hasCallbackEntered = callbackEntered.get_future();
+  std::promise<void> releaseCallback;
+  auto mayReturn = releaseCallback.get_future().share();
   std::promise<void> commandStarted;
   auto hasCommandStarted = commandStarted.get_future();
-  std::promise<void> teardownStarted;
-  auto hasTeardownStarted = teardownStarted.get_future();
-  // Relaxed, so that TSAN also reports the race if the calls overlap.
+  std::promise<void> allowDisconnect;
+  auto mayDisconnect = allowDisconnect.get_future().share();
   std::atomic<bool> commandDisconnected = false;
-  bool disconnectedDuringTeardown = false;
-  net::MessageServer server;
-  server.SetVersion(_client->GetVersion());
-  // The in-process server reports the disconnect on the thread inside ClientSocket::Disconnect.
-  server.SetClientCallback([&](net::ClientId, net::ClientEvent event) {
-    if (event == net::ClientEvent::Disconnected) {
-      teardownStarted.set_value();
-      disconnectedDuringTeardown = test::WaitUntil(
-          [&] { return commandDisconnected.load(std::memory_order_relaxed); }, 0.5f, false);
+  std::future<void> shutdown;
+  bool released = false;
+  MOCHI_DEFER({
+    if (!released) {
+      allowDisconnect.set_value();
+      releaseCallback.set_value();
     }
+    _client->ShutDown();
   });
-  server.StartInProc(1, "test");
-  _client->ConnectInProc(server);
-  test::WaitUntil([&] { return server.GetClients().size() == 1; });
+  _client->Register<protocol::CommandReply>([&](protocol::CommandReply&&) {
+    callbackEntered.set_value();
+    mayReturn.wait();
+  });
+  StartServer();
+  ConnectClient();
+  _server->GetMessageServer_ForTestingOnly().Broadcast(protocol::CommandReply{});
+  ASSERT_EQ(hasCallbackEntered.wait_for(std::chrono::seconds(60)), std::future_status::ready);
   _client->QueueCommand([&] {
     commandStarted.set_value();
-    hasTeardownStarted.wait_for(std::chrono::seconds(60));
+    mayDisconnect.wait();
     _client->Disconnect();
-    commandDisconnected.store(true, std::memory_order_relaxed);
+    commandDisconnected = true;
   });
   ASSERT_EQ(hasCommandStarted.wait_for(std::chrono::seconds(60)), std::future_status::ready);
-  _client->ShutDown();
-  EXPECT_FALSE(disconnectedDuringTeardown);
+
+  // ShutDown waits for the blocked callback while it holds the connection lock.
+  shutdown = std::async(std::launch::async, [&] { _client->ShutDown(); });
+  EXPECT_EQ(shutdown.wait_for(std::chrono::milliseconds(50)), std::future_status::timeout);
+
+  // The command's Disconnect waits for the lock.
+  allowDisconnect.set_value();
+  EXPECT_FALSE(test::WaitUntil([&] { return commandDisconnected.load(); }, 0.05f, false));
+
+  released = true;
+  releaseCallback.set_value();
+  shutdown.get();
   EXPECT_TRUE(commandDisconnected.load());
 }
 
 // Scene requests are served only for the client that the server tracks as active. Stop() clears it
 // and releases the scene debuggers while the transport can still deliver requests, which must then
-// be ignored. Every request below completes synchronously over the in-process transport.
+// be ignored.
 TEST_F(MochiDebuggerTest, SceneRequestsFromInactiveClient) {
   Scene* scene = _context->CreateScene("test");
   ASSERT_NE(scene, nullptr);
@@ -216,8 +233,7 @@ TEST_F(MochiDebuggerTest, SceneRequestsFromInactiveClient) {
 
   // The active client gets an error reply for a missing scene.
   StartServer();
-  _client->ConnectInProc(server);
-  ASSERT_EQ(_client->GetStatus(), net::SocketStatus::Connected);
+  ConnectClient();
   auto const reply =
       _client->SendAndAwaitReply(missingScene, /*timeoutSeconds*/ 60.0, test::ExpectOK{});
   EXPECT_FALSE(reply.error.empty());
@@ -228,8 +244,14 @@ TEST_F(MochiDebuggerTest, SceneRequestsFromInactiveClient) {
   StartServer();
   server.SetClientCallback(nullptr);
   _client->ConnectInProc(server);
-  // The transport is up, but the server never sends the welcome that completes the handshake.
-  ASSERT_EQ(_client->GetStatus(), net::SocketStatus::Pending);
+  // The server answers a console request from any client, but it never sends the welcome that
+  // completes the handshake. Retry until the socket is connected.
+  test::WaitUntil([&] {
+    Error error;
+    _client->SendAndAwaitReply(protocol::CommandRequest{}, /*timeoutSeconds*/ 60.0, error);
+    return error.IsOK();
+  });
+  EXPECT_EQ(_client->GetStatus(), net::SocketStatus::Pending);
   EXPECT_TRUE(_client->Send(existingScene));
-  _client->SendAndAwaitReply(missingScene, /*timeoutSeconds*/ 0.0, test::ExpectNotOK{});
+  _client->SendAndAwaitReply(missingScene, /*timeoutSeconds*/ 0.1, test::ExpectNotOK{});
 }

@@ -109,7 +109,7 @@ static void Connect(ClientT& client, ServerT& server) {
   test::WaitUntil([&] { return server.GetClients().size() > initialClients; });
 }
 
-TEST(NetMessageClient, StatusCallback) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageClient, StatusCallback) {
   MessageServer server;
   MessageClient client;
 
@@ -135,7 +135,7 @@ TEST(NetMessageClient, StatusCallback) {
   EXPECT_FALSE(sawLost.load());
 }
 
-TEST(NetMessageClient, ClientSend) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageClient, ClientSend) {
   MessageServer server;
   MessageClient client;
 
@@ -214,7 +214,7 @@ TEST(NetMessageClient, ClientSend) {
   });
 }
 
-TEST(NetMessageServer, ServerSendTo) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageServer, ServerSendTo) {
   MessageServer server;
   MessageClient client1, client2;
 
@@ -287,7 +287,7 @@ TEST(NetMessageServer, ServerSendTo) {
   });
 }
 
-TEST(NetMessageServer, Broadcast) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageServer, Broadcast) {
   MessageServer server;
   MessageClient client1, client2;
 
@@ -376,7 +376,7 @@ TEST(NetMessageServer, Broadcast) {
   });
 }
 
-TEST(NetMessageClient, DropsMalformedPayload) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageClient, DropsMalformedPayload) {
   // Suppress warnings about invalid messages.
   auto noWarn = test::SuppressLogWarning();
 
@@ -417,7 +417,7 @@ TEST(NetMessageClient, DropsMalformedPayload) {
   });
 }
 
-TEST(NetMessageServer, DropsMalformedPayload) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageServer, DropsMalformedPayload) {
   // Suppress warnings about invalid messages.
   auto noWarn = test::SuppressLogWarning();
 
@@ -459,7 +459,7 @@ TEST(NetMessageServer, DropsMalformedPayload) {
   });
 }
 
-TEST(NetMessageClient, DropsUnregisteredMessage) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageClient, DropsUnregisteredMessage) {
   // Suppress warnings about invalid messages.
   auto noWarn = test::SuppressLogWarning();
 
@@ -495,7 +495,7 @@ TEST(NetMessageClient, DropsUnregisteredMessage) {
   });
 }
 
-TEST(NetMessageServer, DropsUnregisteredMessage) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageServer, DropsUnregisteredMessage) {
   // Suppress warnings about invalid messages.
   auto noWarn = test::SuppressLogWarning();
 
@@ -531,7 +531,7 @@ TEST(NetMessageServer, DropsUnregisteredMessage) {
   });
 }
 
-TEST(NetMessageServer, ClientVersionMismatch) {
+TEST_IF(MOCHI_HAS_THREADS, NetMessageServer, ClientVersionMismatch) {
   MessageServer server;
   MessageClient client;
 
@@ -543,7 +543,6 @@ TEST(NetMessageServer, ClientVersionMismatch) {
   server.StartInProc(/*maxClients*/ 1, "VersionOneServer");
   EXPECT_EQ(SocketStatus::None, client.GetStatus());
   client.ConnectInProc(server.GetSocket_InternalUseOnly());
-  EXPECT_NE(SocketStatus::None, client.GetStatus());
   test::WaitUntil([&]() { return client.GetStatus() == SocketStatus::Lost; });
 }
 
@@ -608,17 +607,26 @@ class NetMessageClient_RequestReply : public ::testing::Test {
     Connect(_client, _server);
   }
 
+  // Stop the network threads before the members that their callbacks use are destroyed.
+  void TearDown() override {
+    _client.Disconnect();
+    _server.Stop();
+  }
+
   template <class RequestT>
   void ServerRegisterRequest() {
     _server.Register<RequestT>([this](ClientId id, auto&& msg) {
       using ReplyT = typename RequestT::Reply;
+      // Counted once the request is visible: before the client can have the reply, and after the
+      // request is recorded.
       if (_serverAutoRespond) {
+        ++_serverRequestCount;
         _server.SendTo(id, ReplyT{msg});
       } else {
         _serverRequests.Mutate(
             [&](auto& list) { list.emplace_back(RequestInfo{msg.requestId, msg.value}); });
+        ++_serverRequestCount;
       }
-      ++_serverRequestCount;
     });
   }
 
@@ -632,7 +640,7 @@ class NetMessageClient_RequestReply : public ::testing::Test {
 };
 } // namespace
 
-TEST_F(NetMessageClient_RequestReply, BasicRoundTrip) {
+TEST_IF_F(MOCHI_HAS_THREADS, NetMessageClient_RequestReply, BasicRoundTrip) {
   _serverAutoRespond = true;
   {
     auto reply = _client.SendAndAwaitReply(TestRequest{123}, kTimeout, test::ExpectOK{});
@@ -646,7 +654,7 @@ TEST_F(NetMessageClient_RequestReply, BasicRoundTrip) {
   }
 }
 
-TEST_F(NetMessageClient_RequestReply, Timeout) {
+TEST_IF_F(MOCHI_HAS_THREADS, NetMessageClient_RequestReply, Timeout) {
   _serverAutoRespond = false;
   [[maybe_unused]] auto reply = _client.SendAndAwaitReply(
       TestRequest{123}, /*timeout*/ 0.001, test::ExpectNotOK{}); // 1ms timeout
@@ -709,7 +717,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, NetMessageClient_RequestReply, ServerDisconnectCanc
   }
 }
 
-TEST_F(NetMessageClient_RequestReply, NotConnected) {
+TEST_IF_F(MOCHI_HAS_THREADS, NetMessageClient_RequestReply, NotConnected) {
   _client.Disconnect();
   [[maybe_unused]] auto reply =
       _client.SendAndAwaitReply(TestRequest{123}, kTimeout, test::ExpectNotOK{});
@@ -746,7 +754,7 @@ TEST_IF_F(MOCHI_HAS_THREADS, NetMessageClient_RequestReply, OutOfOrder) {
   }
 }
 
-TEST_F(NetMessageClient_RequestReply, ReceiveReplyTwoWays) {
+TEST_IF_F(MOCHI_HAS_THREADS, NetMessageClient_RequestReply, ReceiveReplyTwoWays) {
   // Request and reply messages can be used in two ways:
   //  1. Send request via Send. Receive the reply later via normal registered callback.
   //  2. Send request via SendAndAwaitReply. Receive the message synchronously, or time-out.

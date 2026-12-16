@@ -296,8 +296,8 @@ struct LogMessage : net::Message {
 ///
 /// @warning Receiving this notification does not grant ownership of the referenced scene or extend
 /// its lifetime.
-/// @warning For an in-process connection, the receive callback may run on the thread calling
-/// @ref Context::CreateScene or @ref Context::DestroyScene before that call returns. For an add
+/// @warning The receive callback runs on a network thread, possibly before the
+/// @ref Context::CreateScene or @ref Context::DestroyScene call that sent it returns. For an add
 /// notification, do not destroy the announced scene or pass it to an ownership-taking API until
 /// the originating @ref Context::CreateScene call returns, and only then if the caller controls the
 /// scene's lifetime. After a removal notification, do not resolve or access the announced scene.

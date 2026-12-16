@@ -603,11 +603,20 @@ TEST_F(SceneSyncTest, ReenableSyncResendsMeshes) {
     return !error.IsOK() && positions.empty();
   });
 
-  // Re-enabling must start a fresh mesh epoch with complete rigid and deformable meshes.
-  uint64_t const disabledCounter = GetSceneSyncData().counter;
+  // Re-enabling must start a fresh mesh epoch with complete rigid and deformable meshes. The reply
+  // to the disable request can arrive after re-enabling, so wait for the new epoch rather than for
+  // the next sync.
   params.enabled = true;
   SetSceneSyncParams(params);
-  WaitForSync(scene, disabledCounter + 1);
+  test::WaitUntil([&] {
+    scene->UpdateDebugger();
+    bool isNewEpoch = false;
+    _client->GetSceneSyncData([&](SceneSyncData const& data) {
+      isNewEpoch = std::ranges::any_of(
+          data.actorMeshes, [&](auto const& mesh) { return mesh.versionCounter > rigidRevision; });
+    });
+    return isNewEpoch;
+  });
   EXPECT_GT(ExpectActorMeshMatches(scene, rigidActor), rigidRevision);
   EXPECT_GT(ExpectActorMeshMatches(scene, softActor), softRevision);
 }

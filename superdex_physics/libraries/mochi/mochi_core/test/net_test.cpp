@@ -158,7 +158,7 @@ static ClientId IdentifyClient(Sink& serverSink, ClientSocket& client, uint32_t 
 // Connection + round trip
 // -------------------------------------------------------------------------------------------------
 
-TEST(Net, ClientServerRoundTrip) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ClientServerRoundTrip) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -185,7 +185,7 @@ TEST(Net, ClientServerRoundTrip) {
   server.Stop();
 }
 
-TEST(Net, MultipleClients) {
+TEST_IF(MOCHI_HAS_THREADS, Net, MultipleClients) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -219,7 +219,7 @@ TEST(Net, MultipleClients) {
   server.Stop();
 }
 
-TEST(Net, Broadcast) {
+TEST_IF(MOCHI_HAS_THREADS, Net, Broadcast) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -246,7 +246,7 @@ TEST(Net, Broadcast) {
 
 // A multi-kilobyte message survives a round trip intact in both directions, exercising the partial
 // send/recv loops on the real-socket path (the message stays below the internal frame-size cap).
-TEST(Net, LargeMessageRoundTrip) {
+TEST_IF(MOCHI_HAS_THREADS, Net, LargeMessageRoundTrip) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -275,7 +275,7 @@ TEST(Net, LargeMessageRoundTrip) {
 }
 
 // A zero-length client->server message is delivered as an empty message, not dropped.
-TEST(Net, ZeroLengthMessage) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ZeroLengthMessage) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -294,7 +294,7 @@ TEST(Net, ZeroLengthMessage) {
 }
 
 // Zero-length server->client messages (via SendTo and Broadcast) are delivered as empty messages.
-TEST(Net, ServerToClientZeroLengthMessage) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerToClientZeroLengthMessage) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -318,7 +318,7 @@ TEST(Net, ServerToClientZeroLengthMessage) {
 }
 
 // A connected client and server that send nothing observe no spurious messages.
-TEST(Net, NoSpuriousMessages) {
+TEST_IF(MOCHI_HAS_THREADS, Net, NoSpuriousMessages) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -360,15 +360,13 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ServerReceivesMessageCrossThread) {
 // Sending from within callbacks
 // -------------------------------------------------------------------------------------------------
 //
-// It must be legal to call Send / SendTo / Broadcast from inside any transport callback. On TCP
-// this is naturally safe (sends are async and callbacks run on dedicated threads). On the
-// in-process transport the send is deferred until the running callback returns, so the peer's
-// callback never runs synchronously nested inside it. Where a "no reentry" property is asserted, it
-// is checked by comparing thread ids: in-proc runs the peer callback after the current one returns
-// (same thread, not nested); TCP runs it on another thread (concurrency, not reentry).
+// It must be legal to call Send / SendTo / Broadcast from inside any transport callback. Both
+// transports run each endpoint's callbacks on its own thread, so the peer's callback never runs
+// synchronously nested inside the sender's. Where a "no reentry"
+// property is asserted, it is checked by comparing thread ids.
 
 // A client that sends from its status callback (on Connected) reaches the server.
-TEST(Net, ClientSendsFromStatusCallback) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ClientSendsFromStatusCallback) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -394,7 +392,7 @@ TEST(Net, ClientSendsFromStatusCallback) {
 }
 
 // Multiple sends from one callback arrive in the order they were issued (deferred-delivery FIFO).
-TEST(Net, MultipleSendsFromCallbackPreserveFifoOrder) {
+TEST_IF(MOCHI_HAS_THREADS, Net, MultipleSendsFromCallbackPreserveFifoOrder) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -427,7 +425,7 @@ TEST(Net, MultipleSendsFromCallbackPreserveFifoOrder) {
 
 // A client that replies from its receive callback reaches the server, without the server's receive
 // callback running synchronously nested inside the client's.
-TEST(Net, ClientSendsFromReceiveCallbackWithoutReentry) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ClientSendsFromReceiveCallbackWithoutReentry) {
   ServerSocket server;
   Sink serverSink;
   Guarded<std::thread::id> clientCbThread;
@@ -475,7 +473,7 @@ TEST(Net, ClientSendsFromReceiveCallbackWithoutReentry) {
 
 // A server that replies via SendTo from its receive callback reaches the client, without the
 // client's receive callback running synchronously nested inside the server's.
-TEST(Net, ServerSendsToFromReceiveCallbackWithoutReentry) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerSendsToFromReceiveCallbackWithoutReentry) {
   ServerSocket server;
   Sink serverSink;
   auto const echo = MakePayload(4, 0xC1);
@@ -522,7 +520,7 @@ TEST(Net, ServerSendsToFromReceiveCallbackWithoutReentry) {
 
 // A server that broadcasts from its receive callback reaches every client, without any client's
 // receive callback running synchronously nested inside the server's.
-TEST(Net, ServerBroadcastsFromReceiveCallbackWithoutReentry) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerBroadcastsFromReceiveCallbackWithoutReentry) {
   ServerSocket server;
   Sink serverSink;
   auto const echo = MakePayload(4, 0xE1);
@@ -584,17 +582,15 @@ TEST(Net, ServerBroadcastsFromReceiveCallbackWithoutReentry) {
 
 // A server that greets each new client via SendTo from its client-event (Connected) callback
 // reaches the client.
-TEST(Net, ServerSendsFromClientEventCallback) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerSendsFromClientEventCallback) {
   ServerSocket server;
   Sink serverSink;
   server.SetReceiveCallback(
       [&serverSink](ClientId id, void const* d, size_t n) { serverSink.Append(id, d, n); });
   auto const greeting = MakePayload(6, 0xD1);
-  std::atomic<bool> greeted{false};
   server.SetClientCallback([&](ClientId id, ClientEvent event) {
     if (event == ClientEvent::Connected) {
       EXPECT_TRUE(server.SendTo(id, greeting.data(), greeting.size()));
-      greeted.store(true);
     }
   });
 #if MOCHI_TEST_REAL_SOCKETS
@@ -614,7 +610,6 @@ TEST(Net, ServerSendsFromClientEventCallback) {
 
   ASSERT_TRUE(PollUntil([&] { return clientSink.Count() >= 1; }));
   EXPECT_EQ(clientSink.Get(0).data, greeting);
-  EXPECT_TRUE(greeted.load());
 
   client.Disconnect();
   server.Stop();
@@ -624,7 +619,7 @@ TEST(Net, ServerSendsFromClientEventCallback) {
 // Status + callbacks
 // -------------------------------------------------------------------------------------------------
 
-TEST(Net, StatusTransitions) {
+TEST_IF(MOCHI_HAS_THREADS, Net, StatusTransitions) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -642,7 +637,7 @@ TEST(Net, StatusTransitions) {
   server.Stop();
 }
 
-TEST(Net, StatusCallback) {
+TEST_IF(MOCHI_HAS_THREADS, Net, StatusCallback) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -667,48 +662,54 @@ TEST(Net, StatusCallback) {
   server.Stop();
 }
 
-TEST_IF(MOCHI_HAS_THREADS, Net, InProcDisconnectLeavesServerDuringDelivery) {
-  ServerSocket server;
+// The server reports a client's disconnect exactly once, without waiting for a receive callback in
+// progress, while Disconnect waits for that callback and drops the messages queued behind it.
+TEST_IF(MOCHI_HAS_THREADS, Net, DisconnectWaitsForReceiveCallback) {
+  // Declared before the sockets, which join the threads whose callbacks use them.
   std::atomic<int> disconnectCount{0};
-  Guarded<std::thread::id> disconnectThread;
+  std::atomic<bool> release{false};
+  Sink serverSink;
+  Sink clientSink;
+  ServerSocket server;
+  ClientSocket client;
+  MOCHI_DEFER(release.store(true));
+
   server.SetClientCallback([&](ClientId, ClientEvent event) {
     if (event == ClientEvent::Disconnected) {
-      disconnectThread.Store(std::this_thread::get_id());
       ++disconnectCount;
     }
   });
-  server.StartInProc(1, "disconnect");
-
-  ClientSocket client;
-  std::promise<void> entered, release;
-  auto ready = entered.get_future();
-  auto proceed = release.get_future();
-  client.SetReceiveCallback([&](void const*, size_t) {
-    entered.set_value();
-    proceed.wait();
+  StartServer(server, serverSink);
+  ConnectClient(client, server, clientSink);
+  client.SetReceiveCallback([&](void const* d, size_t n) {
+    clientSink.Append(0, d, n);
+    while (!release.load()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
   });
-  client.ConnectInProc(server);
-  auto const clients = server.GetClients();
-  ASSERT_EQ(1u, clients.size());
-  {
-    std::thread sender([&] {
-      char const byte = 0;
-      server.SendTo(clients[0], &byte, sizeof(byte));
-    });
-    MOCHI_DEFER({
-      release.set_value();
-      sender.join();
-    });
-    ASSERT_EQ(std::future_status::ready, ready.wait_for(std::chrono::seconds(5)));
+  ASSERT_TRUE(PollUntil([&] { return server.GetClients().size() == 1u; }));
+  char const byte = 0;
+  ASSERT_TRUE(server.SendTo(server.GetClients()[0], &byte, sizeof(byte)));
+  ASSERT_TRUE(PollUntil([&] { return clientSink.Count() == 1u; }));
+  ASSERT_TRUE(server.SendTo(server.GetClients()[0], &byte, sizeof(byte)));
+
+  std::atomic<bool> disconnected{false};
+  std::thread disconnecter([&] {
     client.Disconnect();
-    EXPECT_EQ(1, disconnectCount.load());
-    EXPECT_EQ(std::this_thread::get_id(), disconnectThread.Load());
-    EXPECT_TRUE(server.GetClients().empty());
-  }
+    disconnected.store(true);
+  });
+  EXPECT_TRUE(PollUntil([&] { return disconnectCount.load() == 1; }));
+  EXPECT_TRUE(server.GetClients().empty());
+  EXPECT_FALSE(disconnected.load());
+  release.store(true);
+  disconnecter.join();
+  EXPECT_EQ(1u, clientSink.Count());
+
+  server.Stop();
   EXPECT_EQ(1, disconnectCount.load());
 }
 
-TEST(Net, ClientEventCallback) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ClientEventCallback) {
   ServerSocket server;
   Sink serverSink;
 
@@ -739,7 +740,7 @@ TEST(Net, ClientEventCallback) {
 // When the server stops while a client is still connected, the server's client callback fires
 // Disconnected for that client. Covers both transports: TcpServerTransport::Stop() and
 // InProcServerTransport teardown.
-TEST(Net, ServerFiresDisconnectOnServerStop) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerFiresDisconnectOnServerStop) {
   ServerSocket server;
   Sink serverSink;
 
@@ -769,7 +770,7 @@ TEST(Net, ServerFiresDisconnectOnServerStop) {
 }
 
 // When the server stops, a connected client transitions to Lost and a subsequent Send fails.
-TEST(Net, ClientObservesLostOnServerStop) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ClientObservesLostOnServerStop) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -794,7 +795,7 @@ TEST(Net, ClientObservesLostOnServerStop) {
 
 // The server tags each received message with the sender's ClientId, matching the ids reported by
 // GetClients().
-TEST(Net, ServerReceiveIdentifiesSender) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ServerReceiveIdentifiesSender) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -834,7 +835,7 @@ TEST(Net, ServerReceiveIdentifiesSender) {
 }
 
 // SendTo delivers only to the targeted client; the other client receives nothing.
-TEST(Net, SendToIsolatedToTargetClient) {
+TEST_IF(MOCHI_HAS_THREADS, Net, SendToIsolatedToTargetClient) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -871,7 +872,7 @@ TEST(Net, SendToIsolatedToTargetClient) {
 
 // Two independent servers, each with its own client. Messages route only to the server the client
 // connected to. In-proc servers report port 0; real-socket servers bind distinct non-zero ports.
-TEST(Net, TwoServersRouting) {
+TEST_IF(MOCHI_HAS_THREADS, Net, TwoServersRouting) {
   ServerSocket serverA;
   ServerSocket serverB;
   Sink sinkA;
@@ -920,7 +921,7 @@ TEST(Net, TwoServersRouting) {
 // -------------------------------------------------------------------------------------------------
 
 // The client list shrinks when a client disconnects, leaving only the remaining client's id.
-TEST(Net, GetClientsShrinksOnClientDisconnect) {
+TEST_IF(MOCHI_HAS_THREADS, Net, GetClientsShrinksOnClientDisconnect) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -947,7 +948,7 @@ TEST(Net, GetClientsShrinksOnClientDisconnect) {
 }
 
 // Stop() and Disconnect() are safe to call when never started, and safe to call repeatedly.
-TEST(Net, StopAndDisconnectIdempotent) {
+TEST_IF(MOCHI_HAS_THREADS, Net, StopAndDisconnectIdempotent) {
   ServerSocket neverStarted;
   neverStarted.Stop(); // no-op on a server that was never started
 
@@ -974,7 +975,7 @@ TEST(Net, StopAndDisconnectIdempotent) {
 
 // Sending before a connection has been initiated is a no-op (returns false, no transport yet) and
 // leaves no stale message; a post-connect send is delivered normally.
-TEST(Net, SendWhileNotConnectedIsNoOp) {
+TEST_IF(MOCHI_HAS_THREADS, Net, SendWhileNotConnectedIsNoOp) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -1004,7 +1005,7 @@ TEST(Net, SendWhileNotConnectedIsNoOp) {
 
 // SendTo reports whether the target client is currently connected, and a Broadcast with no
 // recipients is dropped rather than retained for future clients.
-TEST(Net, SendToMissingClientReturnsFalseAndBroadcastNoRecipientsDrops) {
+TEST_IF(MOCHI_HAS_THREADS, Net, SendToMissingClientReturnsFalseAndBroadcastNoRecipientsDrops) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink);
@@ -1039,7 +1040,7 @@ TEST(Net, SendToMissingClientReturnsFalseAndBroadcastNoRecipientsDrops) {
 // Destroying the ServerSocket while a client is still connected is safe — the client transitions to
 // Lost and a subsequent Send returns false. The shared_ptr/weak_ptr design enforces this rather
 // than relying on the caller to keep the server alive.
-TEST(Net, DestroyServerWhileClientConnected) {
+TEST_IF(MOCHI_HAS_THREADS, Net, DestroyServerWhileClientConnected) {
   ClientSocket client;
   Sink clientSink;
   {
@@ -1061,7 +1062,7 @@ TEST(Net, DestroyServerWhileClientConnected) {
 
 // A client whose connection ended (Disconnect) can be reused to connect to a new server, and the
 // receive callback set once keeps delivering across both connections.
-TEST(Net, ReconnectAfterDisconnect) {
+TEST_IF(MOCHI_HAS_THREADS, Net, ReconnectAfterDisconnect) {
   Sink clientSink;
   ClientSocket client;
   // Set the receive callback exactly once, up front, to prove the holder is reused across both
@@ -1071,10 +1072,10 @@ TEST(Net, ReconnectAfterDisconnect) {
   auto const connect = [&](ServerSocket& server) {
 #if MOCHI_TEST_REAL_SOCKETS
     client.Connect("127.0.0.1", server.GetPort());
-    PollUntil([&] { return client.GetStatus() == SocketStatus::Connected; });
 #else
     client.ConnectInProc(server);
 #endif
+    PollUntil([&] { return client.GetStatus() == SocketStatus::Connected; });
   };
 
   ServerSocket serverA;
@@ -1118,9 +1119,9 @@ TEST(Net, ReconnectAfterDisconnect) {
 }
 
 // A second client beyond maxClients is refused: it ends Lost and the server keeps exactly one
-// client. In-proc rejects synchronously; the real client may briefly TCP-connect before the server
-// drops it, so the terminal status is polled rather than read once.
-TEST(Net, MaxClientsEnforced) {
+// client. The real client may briefly TCP-connect before the server drops it, so the terminal
+// status is polled rather than read once.
+TEST_IF(MOCHI_HAS_THREADS, Net, MaxClientsEnforced) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink, /*maxClients*/ 1);
@@ -1207,9 +1208,8 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ConcurrentSendToSameClient) {
   server.Stop();
 }
 
-// Racing client.Disconnect() against server.Stop() from two threads must never crash or hang. The
-// terminal status is last-writer-wins (None if Disconnect wins, Lost if Stop wins); both are valid.
-// Repeated to shake out ordering races.
+// Racing client.Disconnect() against server.Stop() from two threads must never crash or hang, and
+// Disconnect's None is the final status. Repeated to shake out ordering races.
 TEST_IF(MOCHI_HAS_THREADS, Net, ConcurrentDisconnectAndServerStop) {
   constexpr int kIterations = 50;
   for (int i = 0; i < kIterations; ++i) {
@@ -1227,9 +1227,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ConcurrentDisconnectAndServerStop) {
     stopper.join();
     disconnecter.join();
 
-    SocketStatus const status = client.GetStatus();
-    EXPECT_NE(status, SocketStatus::Connected) << "iteration " << i;
-    EXPECT_NE(status, SocketStatus::Pending) << "iteration " << i;
+    EXPECT_EQ(SocketStatus::None, client.GetStatus()) << "iteration " << i;
   }
 }
 
@@ -1239,7 +1237,7 @@ TEST_IF(MOCHI_HAS_THREADS, Net, ConcurrentDisconnectAndServerStop) {
 
 // Matching user-defined versions on both sides connect successfully. On the real-socket path this
 // exercises the connection handshake carrying the user-defined version.
-TEST(Net, VersionMatchConnects) {
+TEST_IF(MOCHI_HAS_THREADS, Net, VersionMatchConnects) {
   ServerSocket server;
   server.SetVersion(42);
   Sink serverSink;
@@ -1260,7 +1258,7 @@ TEST(Net, VersionMatchConnects) {
 // Mismatched user-defined versions are rejected: the client goes Lost and the server registers no
 // client. On real sockets the client momentarily reaches Connected before Lost, so the terminal
 // state is polled rather than read once.
-TEST(Net, VersionMismatchRejected) {
+TEST_IF(MOCHI_HAS_THREADS, Net, VersionMismatchRejected) {
   ServerSocket server;
   server.SetVersion(42);
   Sink serverSink;
@@ -1280,7 +1278,7 @@ TEST(Net, VersionMismatchRejected) {
 
 // A client that sets a non-zero version is rejected by a server left at the default 0, confirming
 // "no SetVersion" behaves like SetVersion(0).
-TEST(Net, VersionClientNonZeroServerDefaultRejected) {
+TEST_IF(MOCHI_HAS_THREADS, Net, VersionClientNonZeroServerDefaultRejected) {
   ServerSocket server;
   Sink serverSink;
   StartServer(server, serverSink); // no SetVersion -> version 0

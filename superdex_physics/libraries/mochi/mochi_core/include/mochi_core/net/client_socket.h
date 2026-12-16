@@ -51,8 +51,15 @@ enum class SocketStatus {
  * @brief TCP client with support for real sockets and in-process loopback.
  *
  * @details Transport mode is determined by which connection method is called:
- * - @ref Connect uses real TCP sockets (spawns a network thread)
+ * - @ref Connect uses real TCP sockets
  * - @ref ConnectInProc connects within the local process, without a true network socket
+ *
+ * Both transports spawn a network thread that delivers the callbacks. The exceptions are the None
+ * status, which @ref Disconnect delivers on the calling thread, and the Lost status of a TCP
+ * connection that cannot start. @ref Send only queues the message, so a callback never runs inside
+ * a send.
+ *
+ * Calls to @ref Connect, @ref ConnectInProc and @ref Disconnect must not overlap.
  */
 class ClientSocket {
   MOCHI_DECLARE_MOVE_ONLY(ClientSocket);
@@ -76,6 +83,9 @@ class ClientSocket {
 
   /**
    * @brief Connect to a server in the local process, without a true network socket.
+   *
+   * @details Non-blocking, like @ref Connect. SocketStatus transitions: None -> Pending ->
+   * Connected -> Lost, or None -> Pending -> Lost if the server rejects the connection.
    *
    * @param[in] server Server instance to connect to.
    *
@@ -101,8 +111,7 @@ class ClientSocket {
   /**
    * @brief Disconnect and stop the network thread.
    *
-   * @warning Do not call this from a receive or status callback; doing so triggers a
-   * @ref MOCHI_ASSERT (for the in-process transport) or terminates (for TCP).
+   * @warning Do not call this from a receive or status callback; doing so terminates.
    */
   void Disconnect();
 

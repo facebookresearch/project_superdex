@@ -48,6 +48,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/guarded.h>
 #include <mochi_core/utils/log.h>
+#include <mochi_core/utils/span.h>
 
 #include <atomic>
 #include <cerrno>
@@ -63,6 +64,7 @@
 #include <string>
 #include <thread>
 #include <utility>
+#include <variant>
 
 #include <marl/thread.h> // For marl::Thread::setName
 
@@ -821,6 +823,11 @@ static void SetMulticastLoopbackEgress(SocketHandle s) {
 
 namespace {
 
+// Copy a payload into an owned buffer, for a transport that queues it.
+DynamicArray<uint8_t> CopyPayload(void const* data, size_t size) {
+  return DynamicArray<uint8_t>{Span{static_cast<uint8_t const*>(data), size}};
+}
+
 // -------------------------------------------------------------------------------------------------
 // Thread-Safe Payload Queue
 // -------------------------------------------------------------------------------------------------
@@ -1515,75 +1522,99 @@ class TcpServerTransport final : public ServerTransport {
 };
 
 // -------------------------------------------------------------------------------------------------
-// In-Proc Callback Dispatch (reentrancy-safe)
-// -------------------------------------------------------------------------------------------------
-
-// In-proc delivery is synchronous on the calling thread: Send/SendTo/Broadcast normally invoke the
-// peer's callback inline. That makes sending from inside a callback unsafe, because the peer's
-// callback would run nested inside the current one (and a reply-to-a-reply could recurse without
-// bound). To make sending from callbacks safe, all in-proc callbacks on a thread are funneled
-// through one pump:
-//
-//   * The outermost in-proc callback on the thread runs immediately (PumpInProc); when it returns,
-//     the pump flushes a FIFO queue of any deliveries requested while it (or a drained delivery)
-//     was running.
-//   * A Send/SendTo/Broadcast issued while a callback is running does not deliver inline: it copies
-//     its payload and enqueues the delivery (DeferInProc). Nested sends keep enqueuing and are
-//     drained by the same loop, so callbacks never nest and ping-pong cannot overflow the stack.
-//
-// The state is thread_local because in-proc delivery never crosses threads, so no locks are needed
-// and the fast path (no callback running) is a single bool test with no copy or allocation. Only
-// the in-proc transport uses this; TCP delivers on its own threads and needs none of it.
-
-thread_local bool tls_inProcCallback = false;
-thread_local std::deque<std::function<void()>> tls_inProcQueue;
-
-// True while an in-proc callback is running on the calling thread. Disconnect()/Stop() assert on
-// this: tearing a transport down from inside its own callback would destroy an object whose method
-// is still on the stack.
-[[nodiscard]] bool InInProcCallback() {
-  return tls_inProcCallback;
-}
-
-// Run `body` (which invokes one or more in-proc user callbacks) as the outermost dispatch on this
-// thread, then flush, in FIFO order, any deliveries queued while it ran. Precondition: no in-proc
-// callback is already running on this thread.
-template <typename Body>
-void PumpInProc(Body&& body) {
-  MOCHI_ASSERT(!tls_inProcCallback);
-  tls_inProcCallback = true;
-  // On any exit path (normal or exception), drop any not-yet-run deliveries and clear the flag so
-  // the next dispatch on this thread starts clean.
-  MOCHI_DEFER({
-    tls_inProcQueue.clear();
-    tls_inProcCallback = false;
-  });
-  body();
-  while (!tls_inProcQueue.empty()) {
-    std::function<void()> job = std::move(tls_inProcQueue.front());
-    tls_inProcQueue.pop_front();
-    job();
-  }
-}
-
-// Copy `data`/`size` into an owned buffer and enqueue `deliver` (invoked with that buffer) to run
-// when the current in-proc callback returns. Precondition: an in-proc callback is running on this
-// thread (the caller checks InInProcCallback()).
-template <typename Deliver>
-void DeferInProc(void const* data, size_t size, Deliver deliver) {
-  DynamicArray<uint8_t> payload;
-  payload.resize_noinit(size);
-  if (size > 0) {
-    std::memcpy(payload.data(), data, size);
-  }
-  tls_inProcQueue.push_back([payload = std::move(payload), deliver = std::move(deliver)]() {
-    deliver(payload.data(), payload.size());
-  });
-}
-
-// -------------------------------------------------------------------------------------------------
 // In-Proc Transports
 // -------------------------------------------------------------------------------------------------
+
+// Like TCP, each in-process endpoint delivers its callbacks in FIFO order on a thread that it owns,
+// so callbacks never run inside a send, and they may send freely. A send only queues a copy of the
+// payload.
+
+// FIFO of items that a dedicated thread passes, one at a time, to a delivery function.
+template <class Item>
+class InProcInbox {
+  MOCHI_DECLARE_NO_COPY_NO_MOVE(InProcInbox);
+
+ public:
+  InProcInbox() = default;
+
+  ~InProcInbox() {
+    MOCHI_ASSERT_VERBOSE(
+        !_thread.joinable(), "InProcInbox::Join must be called before destruction");
+  }
+
+  template <class Deliver>
+  void Start(char const* threadName, Deliver deliver) {
+    _thread = std::thread([this, threadName, deliver = std::move(deliver)] {
+      marl::Thread::setName("%s", threadName);
+      Item item;
+      while (Pop(item)) {
+        deliver(std::move(item));
+      }
+    });
+  }
+
+  // Queue an item. Returns false, dropping the item, once Close has been called.
+  bool Push(Item item) {
+    {
+      std::scoped_lock lock(_mutex);
+      if (_stopping) {
+        return false;
+      }
+      _items.push_back(std::move(item));
+    }
+    _cv.notify_one();
+    return true;
+  }
+
+  // Stop accepting items. With `drain`, the thread still delivers the items that are already
+  // queued; otherwise they are dropped. Idempotent.
+  void Close(bool drain) {
+    {
+      std::scoped_lock lock(_mutex);
+      _stopping = true;
+      if (!drain) {
+        _items.clear();
+      }
+    }
+    _cv.notify_one();
+  }
+
+  // Wait for the thread to finish. Call after Close.
+  void Join(char const* misuseMessage) {
+    if (_thread.joinable()) {
+      CheckNotCurrentThread(_thread, misuseMessage);
+      _thread.join();
+    }
+  }
+
+ private:
+  // Wait for the next item. Returns false once Close has been called and no items remain.
+  bool Pop(Item& out) {
+    std::unique_lock lock(_mutex);
+    _cv.wait(lock, [this] { return _stopping || !_items.empty(); });
+    if (_items.empty()) {
+      return false;
+    }
+    out = std::move(_items.front());
+    _items.pop_front();
+    return true;
+  }
+
+  std::mutex _mutex;
+  std::condition_variable _cv;
+  std::deque<Item> _items;
+  bool _stopping{false};
+  std::thread _thread;
+};
+
+// A client's status change or a message from the server.
+using InProcClientItem = std::variant<SocketStatus, DynamicArray<uint8_t>>;
+
+// A client's connect/disconnect event or a message from that client.
+struct InProcServerItem {
+  ClientId client{0};
+  std::variant<ClientEvent, DynamicArray<uint8_t>> content;
+};
 
 // Forward-declared so InProcServerTransport can hold weak_ptrs to its connected clients.
 class InProcClientTransport;
@@ -1606,37 +1637,16 @@ class InProcServerTransport final : public ServerTransport,
       s.maxClients = maxClients;
       s.label = std::move(label);
     });
+    _inbox.Start("Mochi Net InProc Server", [this](InProcServerItem&& item) { Deliver(item); });
   }
 
   ~InProcServerTransport() override {
     Stop();
   }
 
-  void Stop() override {
-    // Snapshot connected clients under the lock, release it, then transition each to Lost. Because
-    // the server lock is not held while notifying, the server lock and a client's callback lock are
-    // never held simultaneously (no lock-order inversion with client->server calls).
-    DynamicArray<std::weak_ptr<InProcClientTransport>> clients;
-    DynamicArray<ClientId> clientIds;
-    _state.Mutate([&](State& s) {
-      clients = std::move(s.clients);
-      clientIds = std::move(s.clientIds);
-      s.clients.clear();
-      s.clientIds.clear();
-    });
-    if (clientIds.empty()) {
-      return;
-    }
-    // Fire the server-side disconnect for every still-connected client, matching
-    // TcpServerTransport::Stop(), then transition each client to Lost. Run through the pump so a
-    // send from any of these callbacks is queued rather than reentering user code.
-    PumpInProc([&] {
-      for (ClientId const id : clientIds) {
-        _eventHolder->Deliver(id, ClientEvent::Disconnected);
-      }
-      NotifyServerStopped(clients);
-    });
-  }
+  // Disconnect every client, deliver their Disconnected events, then join the thread. Defined
+  // out-of-line because it touches InProcClientTransport.
+  void Stop() override;
 
   [[nodiscard]] InProcServerTransport* AsInProc() override {
     return this;
@@ -1654,114 +1664,72 @@ class InProcServerTransport final : public ServerTransport,
     return _state.Read(&State::clientIds);
   }
 
-  // Register a connecting client. Returns the assigned ClientId, or 0 if rejected (version mismatch
-  // or at capacity). The Connected event is fired separately by FireConnected so the caller can
-  // publish the client transport first (see ClientSocket::ConnectInProc). Handshake parity with the
-  // real-socket path.
-  ClientId RegisterClient(
-      std::weak_ptr<InProcClientTransport> client,
+  // Register a connecting client, then queue its Connected status and the server's Connected event.
+  // Returns false if the client is rejected (version mismatch, at capacity, or stopped). Handshake
+  // parity with the real-socket path. Defined out-of-line because it touches InProcClientTransport.
+  bool RegisterClient(
+      std::shared_ptr<InProcClientTransport> const& client,
       uint32_t protocolVersion,
-      uint64_t userVersion) {
-    if (protocolVersion != kNetProtocolVersion || userVersion != _version) {
-      return 0;
-    }
-    ClientId id = 0;
-    _state.Mutate([&](State& s) {
-      if (isize(s.clientIds) >= s.maxClients) {
-        return;
-      }
-      id = AllocateClientId();
-      s.clients.push_back(std::move(client));
-      s.clientIds.push_back(id);
-    });
-    return id;
-  }
+      uint64_t userVersion);
 
-  // Fire the Connected event for a client just registered via RegisterClient. Called inside a pump
-  // (see ClientSocket::ConnectInProc) after the client transport is published, so the event
-  // callback -- and any reply it triggers -- sees a fully-connected client. No-op if the client is
-  // already gone (e.g. a concurrent Stop removed it).
-  void FireConnected(ClientId id) {
-    if (HasClient(id)) {
-      _eventHolder->Deliver(id, ClientEvent::Connected);
-    }
-  }
-
-  // Detach a client (on the client's Disconnect). Fires the disconnect event if the client was
-  // still registered.
+  // Unregister a client (on the client's Disconnect) and queue its Disconnected event.
   void RemoveClient(ClientId id) {
-    bool found = false;
     _state.Mutate([&](State& s) {
       for (size_t i = 0; i < s.clientIds.size(); ++i) {
         if (s.clientIds[i] == id) {
           s.clients.erase(s.clients.begin() + static_cast<ptrdiff_t>(i));
           s.clientIds.erase(s.clientIds.begin() + static_cast<ptrdiff_t>(i));
-          found = true;
-          break;
+          // Queued under the lock, so that Stop cannot stop the inbox in between.
+          _inbox.Push({id, ClientEvent::Disconnected});
+          return;
         }
       }
     });
-    if (found) {
-      PumpInProc([&] { _eventHolder->Deliver(id, ClientEvent::Disconnected); });
-    }
   }
 
-  [[nodiscard]] bool HasClient(ClientId id) const {
-    return _state.Read([&](State const& s) { return Contains(s.clientIds, id); });
-  }
-
-  // Resolve client `id` to a live transport, or null if it is gone. Looks up under the server lock,
-  // then locks the weak_ptr (see State::clients).
-  [[nodiscard]] std::shared_ptr<InProcClientTransport> LockClient(ClientId id) const {
-    return _state.Read([&](State const& s) -> std::shared_ptr<InProcClientTransport> {
-      for (size_t i = 0; i < s.clientIds.size(); ++i) {
-        if (s.clientIds[i] == id) {
-          return s.clients[i].lock();
-        }
-      }
-      return {};
+  // Queue a message from a registered client. Returns false otherwise. Queued under the lock, so
+  // the message follows the client's Connected event and precedes its Disconnected event.
+  bool PushFromClient(ClientId id, DynamicArray<uint8_t> payload) {
+    return _state.Read([&](State const& s) {
+      return Contains(s.clientIds, id) && _inbox.Push({id, std::move(payload)});
     });
   }
 
   bool SendTo(ClientId client, void const* data, size_t size) override;
   void Broadcast(void const* data, size_t size) override;
 
-  // Deliver a client->server message to the server's receive callback (invoked with no server lock
-  // held, so the callback may reply without a lock-order inversion). Always called from inside the
-  // pump (a synchronous send or a drained deferred send), so it never reenters user code.
-  void DeliverFromClient(ClientId id, void const* data, size_t size) {
-    _receiveHolder->Deliver(id, data, size);
-  }
-
-  // Re-resolve client `id` and deliver `data` to its receive callback, if still connected. Defined
-  // out-of-line (touches InProcClientTransport). Used by deferred SendTo/Broadcast jobs, which
-  // resolve their target when the pump runs them.
-  void DeliverToClientById(ClientId id, void const* data, size_t size);
-
  private:
   struct State {
     DynamicString label;
     int maxClients{0};
+    bool stopped{false};
     // Parallel arrays: clients[i] is the (weak) transport for clientIds[i]. weak_ptr::lock() is the
-    // single "is this client still alive?" check at delivery time.
+    // single "is this client still alive?" check at send time.
     DynamicArray<std::weak_ptr<InProcClientTransport>> clients;
     DynamicArray<ClientId> clientIds;
   };
 
+  // Runs on the inbox thread. Once Stop is called, only the remaining events are delivered, as a
+  // TCP receive thread stops reading messages.
+  void Deliver(InProcServerItem& item) {
+    if (auto const* event = std::get_if<ClientEvent>(&item.content)) {
+      _eventHolder->Deliver(item.client, *event);
+    } else if (!_state.Read(&State::stopped)) {
+      auto const& payload = std::get<DynamicArray<uint8_t>>(item.content);
+      _receiveHolder->Deliver(item.client, payload.data(), payload.size());
+    }
+  }
+
   ClientId AllocateClientId() {
     return _nextClientId.fetch_add(1);
   }
-
-  // Transition each still-alive client to Lost. Defined out-of-line because it touches the
-  // (still incomplete here) InProcClientTransport.
-  static void NotifyServerStopped(
-      DynamicArray<std::weak_ptr<InProcClientTransport>> const& clients);
 
   std::shared_ptr<ServerReceiveHolder> _receiveHolder;
   std::shared_ptr<ClientEventHolder> _eventHolder;
   uint64_t _version{0};
   Guarded<State> _state;
   std::atomic<uint32_t> _nextClientId{1};
+  InProcInbox<InProcServerItem> _inbox;
 };
 
 class InProcClientTransport final : public ClientTransport,
@@ -1775,137 +1743,143 @@ class InProcClientTransport final : public ClientTransport,
       uint64_t version)
       : _receiveHolder(std::move(receiveHolder)),
         _statusHolder(std::move(statusHolder)),
-        _version(version) {}
+        _version(version) {
+    _inbox.Start("Mochi Net InProc Client", [this](InProcClientItem&& item) { Deliver(item); });
+  }
 
   ~InProcClientTransport() override {
-    // If still connected (transport replaced/destroyed without an explicit Disconnect), leave the
-    // server so it stops referencing us and fires its disconnect event.
-    LeaveServer();
+    Stop();
   }
 
+  // Stop delivering callbacks, then leave the server so it fires its Disconnected event. Like TCP,
+  // the server can observe the disconnect while a client callback is still running.
   void Stop() override {
-    LeaveServer();
-  }
-
-  // Connect to the given in-proc server. Returns the assigned ClientId on success, or 0 if
-  // rejected. Registers with the server but does not fire the Connected event; the caller
-  // (ClientSocket::ConnectInProc) publishes this transport and then drives the connect callbacks.
-  // The caller holds a shared_ptr to the server transport for the duration, so the server cannot be
-  // destroyed mid-connect.
-  ClientId ConnectTo(InProcServerTransport& server) {
-    ClientId const id = server.RegisterClient(shared_from_this(), kNetProtocolVersion, _version);
-    if (id == 0) {
-      return 0;
+    _inbox.Close(/*drain*/ false);
+    auto const server = _server.Exchange({}).lock();
+    if (server) {
+      server->RemoveClient(_clientId);
     }
-    _clientId = id;
-    _server.Store(server.weak_from_this());
-    return id;
+    _inbox.Join("ClientSocket::Disconnect must not be called from an in-process client callback.");
   }
 
+  // Connect to the given in-proc server, or fail if it is null. Queues Pending, then Connected or
+  // Lost, like the TCP connect thread. The caller keeps the server alive for the duration.
+  void ConnectTo(InProcServerTransport* server) {
+    if (!server || !server->RegisterClient(shared_from_this(), kNetProtocolVersion, _version)) {
+      _inbox.Push(SocketStatus::Pending);
+      _inbox.Push(SocketStatus::Lost);
+    }
+  }
+
+  // Called by RegisterClient, under the server lock, when the server accepts this client.
+  void OnRegistered(ClientId id, std::weak_ptr<InProcServerTransport> server) {
+    // Written before _server is stored, and read only after _server is loaded.
+    _clientId = id;
+    _server.Store(std::move(server));
+    _inbox.Push(SocketStatus::Pending);
+    _inbox.Push(SocketStatus::Connected);
+  }
+
+  // Queues the message once the server has accepted this client, even before the Connected status
+  // is delivered, as TCP queues while Pending.
   bool Send(void const* data, size_t size) override {
     // weak_ptr::lock() is the single peer-liveness check: if the server is gone, the lock fails and
     // Send reports failure with no chance of touching freed memory.
-    auto server = _server.Read([](auto& weak) { return weak.lock(); });
-    if (!server || _statusHolder->status.load() != SocketStatus::Connected) {
-      return false;
-    }
-    if (InInProcCallback()) {
-      // A callback is on the stack: defer so we do not synchronously invoke the server's receive
-      // callback from underneath it. The deferred job re-resolves the server when the pump runs it.
-      DeferInProc(data, size, [self = weak_from_this()](void const* d, size_t n) {
-        if (auto client = self.lock()) {
-          client->DeliverToServer(d, n);
-        }
-      });
-    } else {
-      PumpInProc([&] { server->DeliverFromClient(_clientId, data, size); });
-    }
-    return true;
+    auto const server = _server.Read([](auto const& weak) { return weak.lock(); });
+    return server && server->PushFromClient(_clientId, CopyPayload(data, size));
   }
 
-  // Re-resolve the server and deliver `data` to its receive callback, if still connected. Used by
-  // deferred Send jobs, which resolve the server when the pump runs them.
-  void DeliverToServer(void const* data, size_t size) {
-    if (_statusHolder->status.load() != SocketStatus::Connected) {
-      return;
-    }
-    if (auto server = _server.Read([](auto& weak) { return weak.lock(); })) {
-      server->DeliverFromClient(_clientId, data, size);
-    }
+  // Queue a message from the server. Returns false if this client is stopping.
+  bool PushFromServer(DynamicArray<uint8_t> payload) {
+    return _inbox.Push(std::move(payload));
   }
 
-  // Deliver a server->client message to this client's receive callback. Always called from inside
-  // the pump (a synchronous send or a drained deferred send), so it never reenters user code.
-  void DeliverToClient(void const* data, size_t size) {
-    _receiveHolder->Deliver(data, size);
-  }
-
-  // Called by the server (with no server lock held) when it stops. Detaches and goes Lost.
+  // Called by the server (with no server lock held) when it stops. Detaches and queues Lost.
   void OnServerStopped() {
     _server.Store({});
-    _statusHolder->Deliver(SocketStatus::Lost);
-  }
-
-  // Detach from the server (on Disconnect/destruction). Whoever wins the exchange against
-  // OnServerStopped tells the server we are leaving; weak_ptr::lock() guards against a dead server.
-  void LeaveServer() {
-    auto old = _server.Exchange({});
-    if (auto server = old.lock()) {
-      server->RemoveClient(_clientId);
-    }
+    _inbox.Push(SocketStatus::Lost);
   }
 
  private:
+  // Runs on the inbox thread. A message is delivered only while Connected, so one that races with
+  // the server stopping cannot follow Lost.
+  void Deliver(InProcClientItem& item) {
+    if (auto const* status = std::get_if<SocketStatus>(&item)) {
+      _statusHolder->Deliver(*status);
+    } else if (_statusHolder->status.load() == SocketStatus::Connected) {
+      auto const& payload = std::get<DynamicArray<uint8_t>>(item);
+      _receiveHolder->Deliver(payload.data(), payload.size());
+    }
+  }
+
   std::shared_ptr<ClientReceiveHolder> _receiveHolder;
   std::shared_ptr<StatusHolder> _statusHolder;
   uint64_t _version{0};
-  // Assigned once in ConnectTo (from RegisterClient) and read-only thereafter. Nothing reads
-  // it until status reaches Connected, so the brief window before it is set is harmless.
   ClientId _clientId{0};
-  // Guarded so Disconnect (LeaveServer) and server teardown (OnServerStopped) can race safely.
+  // Guarded so Disconnect (Stop) and server teardown (OnServerStopped) can race safely.
   Guarded<std::weak_ptr<InProcServerTransport>> _server;
+  InProcInbox<InProcClientItem> _inbox;
 };
 
-void InProcServerTransport::DeliverToClientById(ClientId id, void const* data, size_t size) {
-  if (auto target = LockClient(id)) {
-    target->DeliverToClient(data, size);
+void InProcServerTransport::Stop() {
+  // Unregister every client and queue its Disconnected event under the lock, so a concurrent
+  // RegisterClient or RemoveClient either completes first or finds nothing. Then notify the clients
+  // outside the lock.
+  DynamicArray<std::weak_ptr<InProcClientTransport>> clients;
+  _state.Mutate([&](State& s) {
+    s.stopped = true;
+    for (ClientId const id : s.clientIds) {
+      _inbox.Push({id, ClientEvent::Disconnected});
+    }
+    clients = std::exchange(s.clients, {});
+    s.clientIds.clear();
+  });
+  for (auto const& weak : clients) {
+    if (auto const client = weak.lock()) {
+      client->OnServerStopped();
+    }
   }
+  _inbox.Close(/*drain*/ true);
+  _inbox.Join("ServerSocket::Stop must not be called from an in-process server callback.");
+}
+
+bool InProcServerTransport::RegisterClient(
+    std::shared_ptr<InProcClientTransport> const& client,
+    uint32_t protocolVersion,
+    uint64_t userVersion) {
+  if (protocolVersion != kNetProtocolVersion || userVersion != _version) {
+    return false;
+  }
+  // Queue both Connected notifications under the lock, so the client sees Connected before any
+  // message that a SendTo or Broadcast queues once the client is registered, and the server sees
+  // Connected before any message from the client (see PushFromClient).
+  return _state.Mutate([&](State& s) {
+    if (s.stopped || isize(s.clientIds) >= s.maxClients) {
+      return false;
+    }
+    ClientId const id = AllocateClientId();
+    s.clients.push_back(client);
+    s.clientIds.push_back(id);
+    client->OnRegistered(id, weak_from_this());
+    _inbox.Push({id, ClientEvent::Connected});
+    return true;
+  });
 }
 
 bool InProcServerTransport::SendTo(ClientId client, void const* data, size_t size) {
-  auto target = LockClient(client);
-  if (!target) {
-    return false;
-  }
-  if (InInProcCallback()) {
-    // Defer so we do not synchronously reenter user code from underneath the running callback; the
-    // deferred job re-resolves the client when the pump runs it. See InProcClientTransport::Send.
-    DeferInProc(data, size, [self = weak_from_this(), client](void const* d, size_t n) {
-      if (auto server = self.lock()) {
-        server->DeliverToClientById(client, d, n);
+  auto const target = _state.Read([&](State const& s) -> std::shared_ptr<InProcClientTransport> {
+    for (size_t i = 0; i < s.clientIds.size(); ++i) {
+      if (s.clientIds[i] == client) {
+        return s.clients[i].lock();
       }
-    });
-  } else {
-    PumpInProc([&] { target->DeliverToClient(data, size); });
-  }
-  return true;
+    }
+    return {};
+  });
+  return target && target->PushFromServer(CopyPayload(data, size));
 }
 
 void InProcServerTransport::Broadcast(void const* data, size_t size) {
-  if (InInProcCallback()) {
-    // Queue one delivery per currently-registered client; each re-resolves its target when the pump
-    // runs it, matching the reentrancy treatment of SendTo.
-    DynamicArray<ClientId> ids = _state.Read(&State::clientIds);
-    for (ClientId const id : ids) {
-      DeferInProc(data, size, [self = weak_from_this(), id](void const* d, size_t n) {
-        if (auto server = self.lock()) {
-          server->DeliverToClientById(id, d, n);
-        }
-      });
-    }
-    return;
-  }
-  // Snapshot all live clients under the lock, release it, then deliver inline under the pump.
+  // Snapshot all live clients under the lock, release it, then queue a copy for each.
   DynamicArray<std::shared_ptr<InProcClientTransport>> targets;
   _state.Read([&](State const& s) {
     for (auto const& weak : s.clients) {
@@ -1914,19 +1888,8 @@ void InProcServerTransport::Broadcast(void const* data, size_t size) {
       }
     }
   });
-  PumpInProc([&] {
-    for (auto& target : targets) {
-      target->DeliverToClient(data, size);
-    }
-  });
-}
-
-void InProcServerTransport::NotifyServerStopped(
-    DynamicArray<std::weak_ptr<InProcClientTransport>> const& clients) {
-  for (auto const& weak : clients) {
-    if (auto client = weak.lock()) {
-      client->OnServerStopped();
-    }
+  for (auto const& target : targets) {
+    target->PushFromServer(CopyPayload(data, size));
   }
 }
 
@@ -1941,22 +1904,20 @@ class TcpClientTransport final : public ClientTransport {
   TcpClientTransport(
       std::shared_ptr<ClientReceiveHolder> receiveHolder,
       std::shared_ptr<StatusHolder> statusHolder,
-      uint64_t version)
+      uint64_t version,
+      std::string address,
+      uint16_t port)
       : _receiveHolder(std::move(receiveHolder)),
         _statusHolder(std::move(statusHolder)),
-        _version(version) {}
+        _version(version),
+        _address(std::move(address)),
+        _port(port) {}
 
   ~TcpClientTransport() override {
     Stop();
   }
 
-  void Start(std::string address, uint16_t port) {
-    // Record the endpoint before any early return so GetAddress reflects the requested target even
-    // if the connection never establishes. Written once here, before this transport is published to
-    // ClientSocket::Impl::transport, so later reads under that guard need no extra synchronization.
-    _address = address;
-    _port = port;
-
+  void Start() {
     // During the connect-retry phase there is no connected socket to shutdown(), so the
     // connect/send threads are woken for teardown only by the wake pipe. Without it Stop() could
     // hang, so report the connection lost instead of starting. A client may warn on socket errors.
@@ -1966,9 +1927,9 @@ class TcpClientTransport final : public ClientTransport {
       return;
     }
     _running.store(true);
-    _thread = std::thread([this, address = std::move(address), port] {
+    _thread = std::thread([this] {
       marl::Thread::setName("Mochi Net Client");
-      RunConnectLoop(address, port);
+      RunConnectLoop(_address, _port);
     });
   }
 
@@ -1981,12 +1942,7 @@ class TcpClientTransport final : public ClientTransport {
     if (!_running.load() || _statusHolder->status.load() == SocketStatus::Lost) {
       return false;
     }
-    DynamicArray<uint8_t> payload;
-    payload.resize_noinit(size);
-    if (size > 0) {
-      std::memcpy(payload.data(), data, size);
-    }
-    _outbox.Push(std::move(payload));
+    _outbox.Push(CopyPayload(data, size));
     return true;
   }
 
@@ -2125,10 +2081,9 @@ class TcpClientTransport final : public ClientTransport {
   std::shared_ptr<StatusHolder> _statusHolder;
   uint64_t _version{0};
 
-  // Target server endpoint, set once in Start before publish and read-only thereafter (empty/0 if
-  // never started).
-  std::string _address;
-  uint16_t _port{0};
+  // Target server endpoint. Read-only after construction.
+  std::string const _address;
+  uint16_t const _port{0};
 
   std::atomic<bool> _running{false};
   std::thread _thread;
@@ -2214,8 +2169,6 @@ void ServerSocket::SetDiscoveryPort(uint16_t discoveryPort) {
 }
 
 void ServerSocket::Stop() {
-  MOCHI_ASSERT(!InInProcCallback(), "ServerSocket::Stop must not be called from a net callback.");
-
   // Exchange under the lock, stop outside it: the old transport's teardown (joining threads,
   // transitioning in-proc clients to Lost) never runs while the Guarded lock is held. Stop it
   // explicitly rather than relying on its destructor, which a send in progress on another thread
@@ -2293,10 +2246,11 @@ void ClientSocket::Connect(std::string_view address, uint16_t port) {
   Disconnect();
   PlatformInit();
   _impl->connectionStarted = true;
-  auto transport = std::make_shared<TcpClientTransport>(
-      _impl->receiveHolder, _impl->statusHolder, _impl->version);
-  transport->Start(std::string(address), port);
-  _impl->transport.Store(std::move(transport));
+  auto const transport = std::make_shared<TcpClientTransport>(
+      _impl->receiveHolder, _impl->statusHolder, _impl->version, std::string(address), port);
+  // Publish the transport before starting, so a Send from a callback finds it.
+  _impl->transport.Store(transport);
+  transport->Start();
 }
 
 void ClientSocket::ConnectInProc(ServerSocket& server) {
@@ -2313,28 +2267,12 @@ void ClientSocket::ConnectInProc(ServerSocket& server) {
       serverTransport == nullptr || inProc != nullptr,
       "ClientSocket::ConnectInProc requires an in-process server (ServerSocket::StartInProc); a "
       "TCP server (ServerSocket::Start) cannot be connected to in-process.");
-  if (inProc == nullptr) {
-    _impl->statusHolder->Deliver(SocketStatus::Lost);
-    return;
-  }
 
-  auto transport = std::make_shared<InProcClientTransport>(
+  auto const transport = std::make_shared<InProcClientTransport>(
       _impl->receiveHolder, _impl->statusHolder, _impl->version);
-  ClientId const id = transport->ConnectTo(*inProc);
-  if (id != 0) {
-    // Publish the transport before delivering any callback, so a Send issued from the Connected
-    // status or client-connected event callback finds it. Deliver the client's Connected status and
-    // then the server's Connected event inside one pump, so sends from either are queued and
-    // flushed in order (and the client sees Connected before any message).
-    _impl->transport.Store(std::move(transport));
-    PumpInProc([&] {
-      _impl->statusHolder->Deliver(SocketStatus::Connected);
-      inProc->FireConnected(id);
-    });
-  } else {
-    // Rejected (server full or version mismatch): transport drops here, never published.
-    PumpInProc([&] { _impl->statusHolder->Deliver(SocketStatus::Lost); });
-  }
+  // Publish the transport before connecting, so a Send from the Connected status callback finds it.
+  _impl->transport.Store(transport);
+  transport->ConnectTo(inProc);
 }
 
 void ClientSocket::SetVersion(uint64_t version) {
@@ -2345,9 +2283,6 @@ void ClientSocket::SetVersion(uint64_t version) {
 }
 
 void ClientSocket::Disconnect() {
-  MOCHI_ASSERT(
-      !InInProcCallback(), "ClientSocket::Disconnect must not be called from a net callback.");
-
   // Exchange under the lock, stop outside it. Stop the old transport here rather than relying on
   // its destructor, which a Send on another thread would delay by holding its own reference. TCP
   // teardown delivers SocketStatus::Lost, so the SocketStatus::None below is the last status.

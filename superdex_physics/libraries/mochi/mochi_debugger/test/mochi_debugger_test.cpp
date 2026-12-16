@@ -59,11 +59,16 @@ void MochiDebuggerTest::StopServer() {
 void MochiDebuggerTest::ConnectClient() {
   _client->ConnectInProc(_server->GetMessageServer_ForTestingOnly());
   test::WaitUntil([this] { return _client->GetStatus() == net::SocketStatus::Connected; });
+  // The server's connect handler can still be running after the client has its welcome. It holds
+  // the lock that HasConnection takes until it has, for example, started forwarding logs.
+  test::WaitUntil([this] { return _server->HasConnection(); });
 }
 
 void MochiDebuggerTest::DisconnectClient() {
   _client->Disconnect();
   test::WaitUntil([this] { return _client->GetStatus() == net::SocketStatus::None; });
+  // The server releases the client when its network thread processes the disconnect.
+  test::WaitUntil([this] { return !_server->HasConnection(); });
 }
 
 bool MochiDebuggerTest::ClientHasScene(SceneHandle handle) const {

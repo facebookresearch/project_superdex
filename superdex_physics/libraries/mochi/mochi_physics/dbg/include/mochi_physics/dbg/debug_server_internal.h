@@ -64,8 +64,7 @@ class DebugServerInternal : public DebugServer {
    * @brief FOR UNIT TESTS ONLY: Get the internal @ref net::MessageServer so that clients can
    * connect to this server after @ref StartInProc.
    *
-   * @warning In-process callbacks may execute synchronously on the sending thread. See
-   * @ref protocol::SceneAddRemove for restrictions on scene-add/remove notifications.
+   * @note See @ref protocol::SceneAddRemove for restrictions on scene-add/remove notifications.
    */
   virtual net::MessageServer& GetMessageServer_ForTestingOnly() = 0;
 

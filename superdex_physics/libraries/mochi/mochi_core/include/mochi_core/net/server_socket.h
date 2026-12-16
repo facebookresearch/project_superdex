@@ -48,8 +48,12 @@ enum class ClientEvent {
  * @brief TCP server with support for real sockets and in-process loopback.
  *
  * Transport mode is determined by which method is used to start hosting.
- * - @ref Start binds a real TCP socket (spawns a network thread)
+ * - @ref Start binds a real TCP socket
  * - @ref StartInProc hosts within the local process, without a true network socket
+ *
+ * Both transports deliver the callbacks on network threads, so a callback never runs inside
+ * @ref SendTo or @ref Broadcast. TCP uses one thread per client, while the in-process transport
+ * delivers every client's callbacks on one thread.
  */
 class ServerSocket final {
   MOCHI_DECLARE_MOVE_ONLY(ServerSocket);
@@ -119,8 +123,7 @@ class ServerSocket final {
    * @details Does not wait for sends in progress on other threads. Over TCP, a send blocked on a
    * client that has stopped reading fails.
    *
-   * @warning Do not call this from a receive or client-event callback; doing so triggers a
-   * @ref MOCHI_ASSERT (for the in-process transport) or terminates (for TCP).
+   * @warning Do not call this from a receive or client-event callback; doing so terminates.
    */
   void Stop();
 
@@ -144,8 +147,10 @@ class ServerSocket final {
    * @param[in] client Target client ID.
    * @param[in] data Pointer to the message payload.
    * @param[in] size Size of the payload [bytes].
-   * @return True if the client is currently connected and the message was enqueued, false
-   * otherwise.
+   * @return True if the client is currently connected and the message was sent (TCP) or queued
+   * (in-process), false otherwise.
+   *
+   * @note Over TCP, this writes to the socket and blocks while the client is not reading.
    */
   bool SendTo(ClientId client, void const* data, size_t size);
 
@@ -154,6 +159,8 @@ class ServerSocket final {
    *
    * @param[in] data Pointer to the message payload.
    * @param[in] size Size of the payload [bytes].
+   *
+   * @note Over TCP, this writes to each socket and blocks while a client is not reading.
    */
   void Broadcast(void const* data, size_t size);
 
