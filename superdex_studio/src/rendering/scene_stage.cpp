@@ -1616,8 +1616,11 @@ bool SceneStage::StageSceneImpl(
   // actor names (and order) align with the base-scene physics actors.
   std::string const baseScenePath{scene.scene.baseScene};
   auto* const baseAsset = manager.FindAssetByPath<MochiPrefabAsset>(Path{baseScenePath});
+  prefab::PrefabParams baseParams;
+  baseParams.name = DynamicString("scene");
   std::vector<ArticulatedData> baseFk;
-  if (baseAsset && ComputeArticulatedLinkTransforms(_scene, baseAsset->GetPrefab(), baseFk)) {
+  if (baseAsset &&
+      ComputeArticulatedLinkTransforms(_scene, baseAsset->GetPrefab(), baseFk, baseParams)) {
     auto const& basePrefab = baseAsset->GetPrefab();
     std::string_view const topSource = basePrefab.sourceFilePath.has_value()
         ? std::string_view(*basePrefab.sourceFilePath)
@@ -1632,7 +1635,7 @@ bool SceneStage::StageSceneImpl(
         stageType,
         baseFk,
         artCursor,
-        std::string("scene"),
+        std::string(baseParams.name),
         -1,
         requests);
   }
