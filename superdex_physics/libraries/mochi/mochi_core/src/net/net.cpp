@@ -50,6 +50,7 @@
 #include <mochi_core/utils/log.h>
 #include <mochi_core/utils/span.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -59,6 +60,7 @@
 #include <deque>
 #include <exception>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -74,6 +76,7 @@
 #include <ifaddrs.h> // getifaddrs / freeifaddrs (POSIX interface enumeration)
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -265,19 +268,26 @@ static void ShutdownSocket(SocketHandle s) {
 
 // Block until `s` is readable or `wakeSocket` is signaled. Returns true if `s` is readable.
 static bool WaitForSocket(SocketHandle s, SocketHandle wakeSocket) {
+#if MOCHI_PLATFORM_WINDOWS
   fd_set readSet;
   FD_ZERO(&readSet);
   FD_SET(s, &readSet);
   FD_SET(wakeSocket, &readSet);
 
-#if MOCHI_PLATFORM_WINDOWS
   select(0, &readSet, nullptr, nullptr, nullptr);
-#else
-  int const maxFd = (s > wakeSocket ? s : wakeSocket) + 1;
-  select(maxFd, &readSet, nullptr, nullptr, nullptr);
-#endif
-
   return FD_ISSET(s, &readSet) != 0;
+#else
+  pollfd fds[] = {
+      {.fd = s, .events = POLLIN, .revents = 0},
+      {.fd = wakeSocket, .events = POLLIN, .revents = 0},
+  };
+  int ready = 0;
+  do {
+    ready = poll(fds, 2, -1);
+  } while (ready < 0 && errno == EINTR);
+
+  return ready > 0 && (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) != 0;
+#endif
 }
 
 static int LastSocketError() {
@@ -310,6 +320,7 @@ static int GetSocketError(SocketHandle s) {
 
 // Wait for a non-blocking connect() to finish or for Stop() to signal `wakeSocket`.
 static bool WaitForConnect(SocketHandle s, SocketHandle wakeSocket) {
+#if MOCHI_PLATFORM_WINDOWS
   fd_set writeSet;
   FD_ZERO(&writeSet);
   FD_SET(s, &writeSet);
@@ -318,7 +329,6 @@ static bool WaitForConnect(SocketHandle s, SocketHandle wakeSocket) {
   FD_ZERO(&readSet);
   FD_SET(wakeSocket, &readSet);
 
-#if MOCHI_PLATFORM_WINDOWS
   // On Windows a failed connect() is reported only via the exception set, never as writable. Watch
   // exceptfds too, otherwise select() blocks forever on a refused/unreachable connect and the retry
   // path is never reached. A failed socket lands in exceptSet (not writeSet), so the writable check
@@ -327,15 +337,28 @@ static bool WaitForConnect(SocketHandle s, SocketHandle wakeSocket) {
   FD_ZERO(&exceptSet);
   FD_SET(s, &exceptSet);
   int const ready = select(0, &readSet, &writeSet, &exceptSet, nullptr);
-#else
-  int const maxFd = (s > wakeSocket ? s : wakeSocket) + 1;
-  int const ready = select(maxFd, &readSet, &writeSet, nullptr, nullptr);
-#endif
   return ready > 0 && FD_ISSET(s, &writeSet) != 0 && GetSocketError(s) == 0;
+#else
+  pollfd fds[] = {
+      {.fd = s, .events = POLLOUT, .revents = 0},
+      {.fd = wakeSocket, .events = POLLIN, .revents = 0},
+  };
+  int ready = 0;
+  do {
+    ready = poll(fds, 2, -1);
+  } while (ready < 0 && errno == EINTR);
+
+  short const socketRevents = fds[0].revents;
+  if (ready <= 0 || (socketRevents & (POLLOUT | POLLERR | POLLHUP | POLLNVAL)) == 0) {
+    return false;
+  }
+  return (socketRevents & POLLOUT) != 0 && GetSocketError(s) == 0;
+#endif
 }
 
 // Block until `s` is writable or `wakeSocket` is signaled. Returns true if `s` is writable.
 static bool WaitForWritableSocket(SocketHandle s, SocketHandle wakeSocket) {
+#if MOCHI_PLATFORM_WINDOWS
   fd_set writeSet;
   FD_ZERO(&writeSet);
   FD_SET(s, &writeSet);
@@ -344,18 +367,28 @@ static bool WaitForWritableSocket(SocketHandle s, SocketHandle wakeSocket) {
   FD_ZERO(&readSet);
   FD_SET(wakeSocket, &readSet);
 
-#if MOCHI_PLATFORM_WINDOWS
   int const ready = select(0, &readSet, &writeSet, nullptr, nullptr);
-#else
-  int const maxFd = (s > wakeSocket ? s : wakeSocket) + 1;
-  int const ready = select(maxFd, &readSet, &writeSet, nullptr, nullptr);
-#endif
   return ready > 0 && FD_ISSET(s, &writeSet) != 0;
+#else
+  pollfd fds[] = {
+      {.fd = s, .events = POLLOUT, .revents = 0},
+      {.fd = wakeSocket, .events = POLLIN, .revents = 0},
+  };
+  int ready = 0;
+  do {
+    ready = poll(fds, 2, -1);
+  } while (ready < 0 && errno == EINTR);
+
+  short const socketRevents = fds[0].revents;
+  return ready > 0 && (socketRevents & POLLOUT) != 0 &&
+      (socketRevents & (POLLERR | POLLHUP | POLLNVAL)) == 0;
+#endif
 }
 
 // Sleep for up to `duration`, returning early if `wakeSocket` becomes readable (signaled). Lets a
 // teardown that signals the wake pipe cut a connect-retry backoff short instead of waiting it out.
 static void SleepInterruptible(SocketHandle wakeSocket, std::chrono::milliseconds duration) {
+#if MOCHI_PLATFORM_WINDOWS
   fd_set readSet;
   FD_ZERO(&readSet);
   FD_SET(wakeSocket, &readSet);
@@ -364,16 +397,30 @@ static void SleepInterruptible(SocketHandle wakeSocket, std::chrono::millisecond
   tv.tv_sec = static_cast<decltype(tv.tv_sec)>(duration.count() / 1000);
   tv.tv_usec = static_cast<decltype(tv.tv_usec)>((duration.count() % 1000) * 1000);
 
-#if MOCHI_PLATFORM_WINDOWS
   select(0, &readSet, nullptr, nullptr, &tv);
 #else
-  select(static_cast<int>(wakeSocket) + 1, &readSet, nullptr, nullptr, &tv);
+  pollfd fd{.fd = wakeSocket, .events = POLLIN, .revents = 0};
+  auto const deadline = std::chrono::steady_clock::now() + duration;
+  while (true) {
+    auto const now = std::chrono::steady_clock::now();
+    if (now >= deadline) {
+      return;
+    }
+
+    auto const remaining = std::chrono::ceil<std::chrono::milliseconds>(deadline - now);
+    int const timeoutMs =
+        static_cast<int>(std::min<int64_t>(remaining.count(), std::numeric_limits<int>::max()));
+    int const ready = poll(&fd, 1, timeoutMs);
+    if (ready >= 0 || errno != EINTR) {
+      return;
+    }
+  }
 #endif
 }
 
 // Create a connected pair of sockets for cross-thread wakeup signaling. Returns false (leaving both
 // ends kInvalidSocket) if the pair could not be created; the owning WakePipe is then left invalid
-// so callers can fail cleanly instead of running a loop whose select() could never be woken for
+// so callers can fail cleanly instead of running a loop whose socket wait could never be woken for
 // teardown.
 static bool CreateWakePipe(SocketHandle& readEnd, SocketHandle& writeEnd) {
   readEnd = kInvalidSocket;
@@ -1242,6 +1289,7 @@ class TcpServerTransport final : public ServerTransport {
     SocketHandle const discoveryFd = _discoverySocket.Get();
 
     while (_running.load()) {
+#if MOCHI_PLATFORM_WINDOWS
       fd_set readSet;
       FD_ZERO(&readSet);
       FD_SET(listenFd, &readSet);
@@ -1250,17 +1298,30 @@ class TcpServerTransport final : public ServerTransport {
         FD_SET(discoveryFd, &readSet);
       }
 
-#if MOCHI_PLATFORM_WINDOWS
       select(0, &readSet, nullptr, nullptr, nullptr);
+      bool const listenReady = FD_ISSET(listenFd, &readSet) != 0;
+      bool const discoveryReady =
+          discoveryFd != kInvalidSocket && FD_ISSET(discoveryFd, &readSet) != 0;
 #else
-      SocketHandle maxFd = listenFd;
-      if (wakeFd > maxFd) {
-        maxFd = wakeFd;
+      pollfd fds[3] = {
+          {.fd = listenFd, .events = POLLIN, .revents = 0},
+          {.fd = wakeFd, .events = POLLIN, .revents = 0},
+      };
+      nfds_t numFds = 2;
+      if (discoveryFd != kInvalidSocket) {
+        fds[numFds++] = {.fd = discoveryFd, .events = POLLIN, .revents = 0};
       }
-      if (discoveryFd > maxFd) {
-        maxFd = discoveryFd;
+      int ready = 0;
+      do {
+        ready = poll(fds, numFds, -1);
+      } while (ready < 0 && errno == EINTR);
+      if (ready <= 0) {
+        continue;
       }
-      select(maxFd + 1, &readSet, nullptr, nullptr, nullptr);
+
+      bool const listenReady = (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) != 0;
+      bool const discoveryReady =
+          discoveryFd != kInvalidSocket && (fds[2].revents & (POLLIN | POLLHUP | POLLERR)) != 0;
 #endif
 
       if (!_running.load()) {
@@ -1269,12 +1330,12 @@ class TcpServerTransport final : public ServerTransport {
 
       // Accept and drain pending clients before servicing discovery, so a burst of best-effort UDP
       // discovery probes can never starve client accepts.
-      if (FD_ISSET(listenFd, &readSet)) {
+      if (listenReady) {
         AcceptPendingClients();
       }
 
       // Discovery is best-effort and lower priority: service at most one datagram per wakeup.
-      if (discoveryFd != kInvalidSocket && FD_ISSET(discoveryFd, &readSet)) {
+      if (discoveryReady) {
         ServiceDiscovery(discoveryFd);
       }
     }
