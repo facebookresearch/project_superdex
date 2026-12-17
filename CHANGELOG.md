@@ -4,14 +4,30 @@ All notable changes to this repository will be documented here.
 
 ## [1.2.0]
 
-This release adds a CPU-based preview for training robot policies, brings shell
-actors into the main physics API, and expands authoring in Studio and Unreal.
+This release adds SuperDex Lab (beta) for training robot policies on the CPU,
+brings shell actors into the main physics API, and expands authoring in Studio
+and Unreal.
 
 ### What's New
 
-- **SuperDex Lab preview.** TODO.
-- **New robots.** TODO.
-- **Example labs.** TODO.
+- **SuperDex Lab (beta).** SuperDex Lab is a framework for training and
+  evaluating RL policies in SuperDex. Describe a task in `.superdex_lab`
+  files, train a policy with `superdex-train` from the new `superdex-learning`
+  package (PPO, or DAgger then PPO), and measure its success with
+  `superdex_eval`, all on the same C++ simulation and controllers used by the
+  rest of SuperDex. CleanRL and RLlib examples in
+  `superdex_lab/examples/integrations/` train on the same C++ runtime. The
+  Gymnasium environments from 1.1.0 are now called SuperDex Gym (still
+  `superdex.lab.gym`).
+- **New robots.** Added the Wuji Hand 2.2, with rigid, soft-pad, skinned, and
+  gloved variants and OpenXR retargeting; the I2RT YAM arm; the Dexmate DexS
+  gripper, with rigid and soft fingers; and the Tianji PRO stand and shoulder
+  for mounting Tianji M6 arms. The Unitree G1 now has render models, and the
+  Allegro Hand V5 has rigid and soft fingertip variants.
+- **Example labs.** 61 release labs in 15 task folders: reach, pose and obstacle
+  reach, lift (FR3 and YAM), grasp, regrasp, throw, cube and object
+  reorientation, in-hand rotation, Baoding balls, a 2x2 speed cube, and hand and
+  Unitree G1 walking.
 - **Lab authoring and evaluation.** Group configuration by robot, control,
   integration, resets, and outputs without giving up flat lab files. Reuse
   link groups from the robot registry, list the kinds and files a lab uses, and
@@ -25,13 +41,27 @@ actors into the main physics API, and expands authoring in Studio and Unreal.
   creep. To opt out, set `can_sleep` to `False` with `scene.set_sleep_params`
   (C++: `SleepParams::canSleep`, `Scene::SetSleepParams`).
   Robots can sleep even with links that have mass but no shape.
-- **New controllers.** TODO.
-- **New task conditions.** TODO.
-- **Browser scenes and episode replays (source preview) - STUB.** Embed live
-  scenes, prefabs, and asset-tuner experiments with `<superdex-scene>`. Visitors
-  can drag simulated objects and switch between visual and collision geometry.
-  Build `superdex_replay_export` to turn recordings into replay bundles;
-  viewers can scrub time and choose episodes, camera shots, and overlays.
+- **New controllers.** The standalone `superdex_control` library
+  (`superdex_robotics/control/`) runs one JSON controller spec unchanged in
+  simulation and on ROS 2 robots. It provides constrained operational-space
+  control, joint-space PD or inverse-dynamics control, the latter optionally
+  solved within effort, velocity, and position limits, and differential IK with
+  optional jerk limits and collision avoidance. SuperDex Robotics runs these
+  specs as the `OSC_V3` and `JSC_V3` controller types and through
+  `JointSpaceIkController`, which drives several arms as one model.
+- **New task conditions.** Success and failure criteria in `.superdex_task`
+  files can check that a band or O-ring is looped around a set of parts
+  (`RingAround`) and combine criteria into either/or alternatives (`Group`), and
+  `AxisAlignment` can require perpendicular axes (`perpendicular`). Named
+  `interimCriteria` stages can gate other criteria through
+  `prerequisiteCriteria`, and their status is reported with each outcome.
+- **Browser scenes and episode replays (source preview).** Build
+  `superdex_web` with the Emscripten SDK to embed live SuperDex scenes,
+  prefabs, and asset-tuner files in web pages with `<superdex-scene>`.
+  Visitors can drag simulated objects and switch between visual and collision
+  geometry. Build `superdex_replay_export` to turn recordings into replay
+  bundles; viewers can scrub time and choose episodes, camera shots, and
+  overlays.
 - **Shell simulation and authoring.** Create thin deformable surfaces as
   regular shell actors and save or load them in prefabs, including their
   deformed pose. In Studio, export open triangle surfaces from the Model Editor

@@ -28,9 +28,8 @@ Visit the [Project SuperDex website](https://projectsuperdex.com/) for more.
 - **SuperDex Studio** — A lightweight desktop GUI authoring and visualization
   application for creating, editing, and validating the simulation assets —
   robots, meshes, task prefabs, and scenes.
-- **SuperDex Lab** — The simulation harness that abstracts the Markov decision
-  process and dynamics-constrained-optimization underpinning RL, MPC, and
-  system-ID.
+- **SuperDex Lab** — A framework for training and evaluating RL policies in
+  SuperDex. This is the policy-learning toolkit of Project SuperDex.
 - **SuperDex Teleop** — Unreal Engine 5 plugins and a ready-to-open project for
   real-time virtual/physical teleoperation and data collection.
 
@@ -64,9 +63,11 @@ Click to learn more about [SuperDex Studio](https://projectsuperdex.com/studio/)
 
 ---
 
-## SuperDex Lab (early preview)
+## SuperDex Lab (beta)
 
-SuperDex Lab connects simulation and policy development through a Gymnasium-style API for reinforcement learning. It is currently in early preview and will receive substantial improvements.
+SuperDex Lab is a framework for training and evaluating RL policies in SuperDex. Describe a task in data, train a policy, and measure its success, all on the same C++ simulation and controllers used by the rest of SuperDex. This is the policy-learning toolkit of Project SuperDex.
+
+SuperDex Lab is in beta. We believe the architecture is stable, but details may evolve. The example environments have not been sim2real validated.
 
 Click to learn more about [SuperDex Lab](https://projectsuperdex.com/lab/).
 
