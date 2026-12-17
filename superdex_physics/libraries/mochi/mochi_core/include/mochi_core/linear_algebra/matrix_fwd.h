@@ -1302,7 +1302,11 @@ class MOCHI_EMPTY_BASE Matrix : public krylov::BaseMatrix<
         }
       }
       MOCHI_ASSERT_VERBOSE(xrows - pos < VType::kSize, "Unexpected number of leftover entries.");
-      partResult += loadX(xData + pos, xrows - pos) * Load<VType>(yData + pos, xrows - pos);
+      if constexpr (kValuesAtCT == krylov::kDynamic || kValuesAtCT % VType::kSize > 0) {
+        if (xrows - pos > 0) {
+          partResult += loadX(xData + pos, xrows - pos) * Load<VType>(yData + pos, xrows - pos);
+        }
+      }
       result = HSum(partResult);
     } else {
       for (int ii = 0; ii < xrows; ++ii) {
