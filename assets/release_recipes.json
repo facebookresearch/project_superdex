@@ -218,12 +218,12 @@
       "train": {
         "lab": "tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab",
         "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
-        "hosts": 12,
+        "hosts": 24,
         "ranks_per_host": 1,
-        "num_envs_per_rank": 1024,
+        "num_envs_per_rank": 512,
         "threads": 88,
         "torch_threads": null,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 12000,
         "stop": "quota",
         "set": [
@@ -231,14 +231,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 12000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 12000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 24 hosts)"
       },
       "pace": {
-        "s_per_iteration": 33.93,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 113.1
+        "s_per_iteration": 11.8,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on 24 CPU-only hosts with 88 threads, mean iteration time over the iterations each seed has run on those hosts so far (11.67, 11.76 and 11.96 s; the seeds are still training)",
+        "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 39.3
       },
       "read": {
         "checkpoint": "model_11999",
@@ -1198,9 +1198,9 @@
         "hosts": 12,
         "ranks_per_host": 1,
         "num_envs_per_rank": 512,
-        "threads": 56,
+        "threads": 88,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 17000,
         "stop": "quota",
         "set": [
@@ -1208,15 +1208,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 17000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
-        "measured_on": "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --torch_threads 16 --iterations 17000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 1.93,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 9.1
+        "s_per_iteration": 1.8,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts with 88 threads, mean iteration time over the iterations each seed kept from those hosts (1.82, 1.84 and 1.74 s); each seed's last segment ran on other hosts at 2.54-2.68 s per iteration and is not included",
+        "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 8.5
       },
       "read": {
         "checkpoint": "model_16999",
@@ -1257,10 +1256,7 @@
             }
           ],
           "machine_checkable": false
-        },
-        "measured_on": [
-          "tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips.superdex_lab"
-        ]
+        }
       }
     },
     "tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1510,14 +1506,14 @@
         }
       }
     },
-    "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab": {
+    "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_knuckle_industrial.superdex_lab": {
       "train": {
-        "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab",
+        "lab": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_knuckle_industrial.superdex_lab",
         "learn": "tasks/grasp/grasp.ppo.superdex_learn",
         "hosts": 12,
         "ranks_per_host": 1,
         "num_envs_per_rank": 512,
-        "threads": 56,
+        "threads": 88,
         "torch_threads": 16,
         "device": "cpu",
         "iterations": 20000,
@@ -1526,14 +1522,13 @@
           "timeout_bootstrap=current_state"
         ],
         "grad_all_reduce": "gloo",
-        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
-        "measured_on": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab"
+        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_knuckle_industrial.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --num_envs 512 --threads 88 --torch_threads 16 --iterations 20000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --set timeout_bootstrap=current_state --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 3.28,
-        "basis": "measured: release-tag run of this recipe, CPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 18.2
+        "s_per_iteration": 2.08,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts with 88 threads, mean iteration time over the iterations each seed ran on those hosts (2.05, 2.20 and 1.99 s); the last segments of seeds 2 and 3 ran on other hosts (learner on CPU) at 3.58 and 2.87 s per iteration and are not included",
+        "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 11.6
       },
       "read": {
         "checkpoint": "model_19999",
@@ -1575,10 +1570,52 @@
             }
           ],
           "machine_checkable": false
+        }
+      }
+    },
+    "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab": {
+      "train_from": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_knuckle_industrial.superdex_lab",
+      "read": {
+        "checkpoint": "model_19999",
+        "labs": [
+          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab"
+        ],
+        "eval": {
+          "variant": null,
+          "episodes": 200,
+          "first": 0,
+          "seed": 0,
+          "threads": 4,
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 4 --out eval.jsonl"
         },
-        "measured_on": [
-          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab"
-        ]
+        "bar": {
+          "text": "success in at least 40% and lifted in at least 70% of episodes, knuckle posture <= 47%",
+          "all_of": [
+            {
+              "row_metric": "grasp/success",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.4,
+              "episode_test": "> 0"
+            },
+            {
+              "row_metric": "grasp/lifted",
+              "reduce": "share_of_episodes",
+              "op": ">=",
+              "value": 0.7,
+              "episode_test": "> 0"
+            }
+          ],
+          "extra_checks": [
+            {
+              "name": "knuckle posture share",
+              "op": "<=",
+              "value": 0.47,
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+            }
+          ],
+          "machine_checkable": false
+        }
       }
     },
     "tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab": {
@@ -1787,7 +1824,7 @@
         "num_envs_per_rank": 512,
         "threads": 56,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "global_budget",
         "set": [
@@ -1796,14 +1833,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --device cpu --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 5.07,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 14.1
+        "s_per_iteration": 3.32,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts, mean iteration time over the iterations each seed ran on those hosts (3.41, 3.29 and 3.25 s); seed 2's last segment ran on other hosts (learner on CPU) at 5.40 s per iteration and is not included",
+        "reference_machine": "per host: one CPU-only host running 56 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 9.2
       },
       "read": {
         "checkpoint": "model_9999",
@@ -1947,7 +1984,7 @@
         "num_envs_per_rank": 512,
         "threads": 56,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "global_budget",
         "set": [
@@ -1956,14 +1993,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --device cpu --num_envs 512 --threads 56 --torch_threads 16 --iterations 10000 --stop global_budget --seed SEED --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 2.04,
-        "basis": "measured: v1.2.0-rc5 release-package runs of this recipe (seeds 1, 2, 3; one segment each), GPU learner, mean wall time per iteration",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 5.67
+        "s_per_iteration": 2.0,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts, mean iteration time over the iterations each seed ran on those hosts (2.04, 1.94 and 2.03 s); seed 1's last segment ran on other hosts (learner on CPU) at 2.50 s per iteration and is not included",
+        "reference_machine": "per host: one CPU-only host running 56 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 5.6
       },
       "read": {
         "checkpoint": "model_9999",
@@ -2103,7 +2140,7 @@
         "num_envs_per_rank": 512,
         "threads": 56,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 15000,
         "stop": "global_budget",
         "set": [
@@ -2112,15 +2149,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 15000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
-        "measured_on": "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --device cpu --num_envs 512 --threads 56 --torch_threads 16 --iterations 15000 --stop global_budget --seed SEED --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 2.4,
-        "basis": "estimated from the release-tag run of its arm-limits training variant (same scene and recipe), GPU learner",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 10.0
+        "s_per_iteration": 2.15,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts, mean iteration time over the iterations each seed kept from those hosts (2.13, 2.17 and 2.15 s); each seed's later segments ran on other hosts (learner on CPU) at 2.68-2.90 s per iteration and are not included",
+        "reference_machine": "per host: one CPU-only host running 56 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 9.0
       },
       "read": {
         "checkpoint": "model_14999",
@@ -2160,10 +2196,7 @@
           ],
           "extra_checks": [],
           "machine_checkable": true
-        },
-        "measured_on": [
-          "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt.superdex_lab"
-        ]
+        }
       },
       "early_checks": [
         {
@@ -2614,9 +2647,9 @@
         "hosts": 12,
         "ranks_per_host": 1,
         "num_envs_per_rank": 512,
-        "threads": 56,
+        "threads": 88,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 15000,
         "stop": "global_budget",
         "set": [
@@ -2625,14 +2658,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 15000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab --learn assets/tasks/throw/throw.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --torch_threads 16 --iterations 15000 --stop global_budget --seed SEED --set timeout_bootstrap=current_state eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 2.14,
-        "basis": "measured: the three v1.2.0-rc5 seeds of this recipe (seeds 1, 2, 3) on 12 hosts each, two segments each; training time = the sum of the logged time/iteration_s over iterations 0-14999 of each seed's final log: 29495 s, 30524 s and 36366 s (1.97, 2.04 and 2.42 s per iteration; seed 3's second segment ran on a slower host group), mean 2.14 s; waits between segments and start-up excluded",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 8.9
+        "s_per_iteration": 2.02,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts with 88 threads, mean iteration time over the iterations each seed kept from those hosts (2.14, 1.97 and 1.94 s); each seed's last segment ran on other hosts and is not included",
+        "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 8.4
       },
       "read": {
         "checkpoint": "model_14999",
