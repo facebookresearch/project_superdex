@@ -827,3 +827,20 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CIslandBackPropSolverStats>(reg);
 }
 } // namespace mochi::differentiable
+
+void mochi::AddRigidPoseGradient(
+    entt::registry& reg,
+    entt::entity e,
+    ColumnVectorView<real const, RigidSize::kDAll> gradPose) {
+  if (ecs::Has<TagStaticActor>(reg, e)) {
+    return;
+  }
+  if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
+    auto const& artEntity = ecs::Get<CArticulatedEntity const>(reg, e);
+    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, artEntity.entity).value;
+    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, artEntity.entity);
+    jacobian.AddLinkTransposeProduct(artEntity.linkIndex, gradPose, stateGrad.value);
+  } else {
+    ecs::Get<CDiffStateGrad>(reg, e).value += gradPose;
+  }
+}

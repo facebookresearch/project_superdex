@@ -261,7 +261,11 @@ def prepare_back_propagate(
     called after :func:`~superdex.physics.diffsim.reset_back_propagation` or
     :func:`~superdex.physics.diffsim.back_propagate`, not twice in a row. The state
     pair must come from a step taken while differentiability was on. A step taken
-    while it was off (e.g. with another integrator) is not supported.
+    while it was off (e.g. with another integrator) is not supported. Register the
+    queries that the output backward functions use before the forward steps of the
+    rollout. Queries cannot be registered or cancelled until
+    :func:`~superdex.physics.diffsim.back_propagate` or
+    :func:`~superdex.physics.diffsim.reset_back_propagation`.
 
     Args:
         scene (Scene): The differentiable scene.
@@ -460,13 +464,15 @@ def get_contact_force_world_backward(
 ) -> None:
     """Backward pass for :meth:`~superdex.physics.Actor.get_contact_force_world`.
 
-    Accumulates the gradient w.r.t. the world-frame total contact force into
-    prepared per-contact force adjoints. Only rigid actors are supported. Must be
-    called after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    Accumulates the gradient w.r.t. the world-frame total contact force. Only
+    dynamic rigid actors are supported (standalone or links), with the
+    :class:`TOTAL_CONTACT_FORCE <superdex.physics.QueryType>` query registered
+    before the forward steps of the rollout. Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
     :func:`~superdex.physics.diffsim.back_propagate`.
 
     Args:
-        actor (Actor): The rigid actor.
+        actor (Actor): The dynamic rigid actor (standalone or link).
         grad_output (ArrayLikeReal): Gradient w.r.t. the total contact force [N] in
             world frame. Must be of size 3.
 
@@ -482,16 +488,41 @@ def get_contact_force_from_actor_world_backward(
     """Backward pass for
     :meth:`~superdex.physics.Actor.get_contact_force_from_actor_world`.
 
-    Accumulates the gradient w.r.t. the world-frame contact force from another actor
-    into prepared per-contact force adjoints. Only rigid actors are supported. Must
-    be called after :func:`~superdex.physics.diffsim.prepare_back_propagate` and
-    before :func:`~superdex.physics.diffsim.back_propagate`.
+    Accumulates the gradient w.r.t. the world-frame contact force from another
+    actor. Only dynamic rigid actors are supported (standalone or links), with the
+    :class:`TOTAL_CONTACT_FORCE <superdex.physics.QueryType>` query registered
+    before the forward steps of the rollout. Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
 
     Args:
-        actor (Actor): The rigid actor receiving the contact force.
+        actor (Actor): The dynamic rigid actor receiving the contact force
+            (standalone or link).
         other (Actor): The actor exerting the contact force.
         grad_output (ArrayLikeReal): Gradient w.r.t. the contact force [N] in world
             frame. Must be of size 3.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def get_contact_torque_world_backward(
+    actor: mochi_physics.Actor,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for :meth:`~superdex.physics.Actor.get_contact_torque_world`.
+
+    Accumulates the gradient w.r.t. the world-frame total contact torque about the
+    center of mass. Only dynamic rigid actors are supported (standalone or links),
+    with the :class:`TOTAL_CONTACT_FORCE <superdex.physics.QueryType>` query
+    registered before the forward steps of the rollout. Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The dynamic rigid actor (standalone or link).
+        grad_output (ArrayLikeReal): Gradient w.r.t. the total contact torque [N·m]
+            in world frame. Must be of size 3.
 
     Raises:
         :class:`~superdex.physics.Error`: If an error occurs.

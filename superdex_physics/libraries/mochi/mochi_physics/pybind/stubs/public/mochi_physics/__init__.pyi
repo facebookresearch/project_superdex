@@ -12623,6 +12623,13 @@ class Actor:
             Registration is all-or-nothing: if registration fails, no query is
             registered.
 
+        Note:
+            Not allowed in a differentiable scene between
+            :func:`~superdex.physics.diffsim.prepare_back_propagate` and
+            :func:`~superdex.physics.diffsim.back_propagate` or
+            :func:`~superdex.physics.diffsim.reset_back_propagation`, while
+            differentiability is on.
+
         See Also:
             :meth:`~superdex.physics.Actor.cancel_query`,
             :meth:`~superdex.physics.Actor.register_query_and_compute`,
@@ -12656,6 +12663,13 @@ class Actor:
             :meth:`~superdex.physics.Scene.update_queries` is another way to force
             queries to update, without advancing the state of the simulation.
 
+        Note:
+            Not allowed in a differentiable scene between
+            :func:`~superdex.physics.diffsim.prepare_back_propagate` and
+            :func:`~superdex.physics.diffsim.back_propagate` or
+            :func:`~superdex.physics.diffsim.reset_back_propagation`, while
+            differentiability is on.
+
         See Also:
             :meth:`~superdex.physics.Actor.register_query`,
             :meth:`~superdex.physics.Actor.cancel_query`
@@ -12675,6 +12689,14 @@ class Actor:
             Cancelling queries may improve memory usage and/or performance if the query
             is no longer needed.
 
+        Note:
+            Not allowed in a differentiable scene between
+            :func:`~superdex.physics.diffsim.prepare_back_propagate` and
+            :func:`~superdex.physics.diffsim.back_propagate` or
+            :func:`~superdex.physics.diffsim.reset_back_propagation`, while
+            differentiability is on. There, it logs an error and leaves the query
+            registered.
+
         See Also:
             :meth:`~superdex.physics.Actor.register_query`,
             :meth:`~superdex.physics.Actor.register_query_and_compute`
@@ -12686,8 +12708,7 @@ class Actor:
             type (QueryType | int): Type of query to check.
 
         Returns:
-            True if :meth:`~superdex.physics.Actor.register_query` would succeed for
-            this query type, false otherwise.
+            True if the query type is supported, false otherwise.
 
         See Also:
             :meth:`~superdex.physics.Actor.register_query`
@@ -14252,6 +14273,13 @@ class Constraint:
             Queries are reference counted internally, so they will be available as long
             as there is one outstanding :class:`~superdex.physics.QueryHandle`.
 
+        Note:
+            Not allowed in a differentiable scene between
+            :func:`~superdex.physics.diffsim.prepare_back_propagate` and
+            :func:`~superdex.physics.diffsim.back_propagate` or
+            :func:`~superdex.physics.diffsim.reset_back_propagation`, while
+            differentiability is on.
+
         See Also:
             :meth:`~superdex.physics.Constraint.cancel_query`,
             :meth:`~superdex.physics.Constraint.is_query_supported`,
@@ -14268,6 +14296,14 @@ class Constraint:
             Cancelling queries may improve memory usage and/or performance if the query
             is no longer needed.
 
+        Note:
+            Not allowed in a differentiable scene between
+            :func:`~superdex.physics.diffsim.prepare_back_propagate` and
+            :func:`~superdex.physics.diffsim.back_propagate` or
+            :func:`~superdex.physics.diffsim.reset_back_propagation`, while
+            differentiability is on. There, it logs an error and leaves the query
+            registered.
+
         See Also:
             :meth:`~superdex.physics.Constraint.register_query`,
             :meth:`~superdex.physics.Actor.cancel_query`
@@ -14279,8 +14315,7 @@ class Constraint:
             type (QueryType | int): Type of query to check.
 
         Returns:
-            True if :meth:`~superdex.physics.Constraint.register_query` would succeed
-            for this query type, false otherwise.
+            True if the query type is supported, false otherwise.
 
         See Also:
             :meth:`~superdex.physics.Constraint.register_query`

@@ -340,7 +340,8 @@ void RegisterQuery(
     bool computeImmediately,
     Error& error);
 
-// Cancel a previous query by QueryHandle
+// Cancel a previous query by QueryHandle. Refused with a logged error between
+// diffsim::PrepareBackPropagate and diffsim::BackPropagate.
 void CancelQuery(entt::registry& reg, entt::entity e, QueryHandle handle);
 
 // Set an error if the QueryHandle is NOT currently registered with the entity's CActiveQuerySet

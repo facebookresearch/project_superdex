@@ -165,7 +165,9 @@ fn diffsim::ResetBackPropagation(Scene* scene) -> void [mochi_error];
 // functions and @ref BackPropagate. Must be called after @ref ResetBackPropagation or
 // @ref BackPropagate, not twice in a row. The state pair must come from a step taken while
 // differentiability was on. A step taken while it was off (e.g. with another integrator) is not
-// supported.
+// supported. Register the queries that the output backward functions use before the forward steps
+// of the rollout. Queries cannot be registered or cancelled until @ref BackPropagate or
+// @ref ResetBackPropagation.
 //
 // @param[in] scene The differentiable scene.
 // @param[in] stateNew State handle at step k (q_k).
@@ -274,25 +276,39 @@ fn diffsim::GetArticulatedLinkTransformsBackward(Actor* actor, Span<real const> 
 
 // @brief Backward pass for @ref Actor::GetContactForceWorld.
 //
-// @details Accumulates the gradient w.r.t. the world-frame total contact force into prepared
-// per-contact force adjoints. Only rigid actors are supported. Must be called after
+// @details Accumulates the gradient w.r.t. the world-frame total contact force. Only dynamic rigid
+// actors are supported (standalone or links), with the @ref QueryType::TotalContactForce query
+// registered before the forward steps of the rollout. Must be called after
 // @ref PrepareBackPropagate and before @ref BackPropagate.
 //
-// @param[in] actor The rigid actor.
+// @param[in] actor The dynamic rigid actor (standalone or link).
 // @param[in] gradOutput Gradient w.r.t. the total contact force [N] in world frame. Must be of
 // size 3.
 fn diffsim::GetContactForceWorldBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
 
 // @brief Backward pass for @ref Actor::GetContactForceFromActorWorld.
 //
-// @details Accumulates the gradient w.r.t. the world-frame contact force from another actor into
-// prepared per-contact force adjoints. Only rigid actors are supported. Must be called after
-// @ref PrepareBackPropagate and before @ref BackPropagate.
+// @details Accumulates the gradient w.r.t. the world-frame contact force from another actor. Only
+// dynamic rigid actors are supported (standalone or links), with the
+// @ref QueryType::TotalContactForce query registered before the forward steps of the rollout.
+// Must be called after @ref PrepareBackPropagate and before @ref BackPropagate.
 //
-// @param[in] actor The rigid actor receiving the contact force.
+// @param[in] actor The dynamic rigid actor receiving the contact force (standalone or link).
 // @param[in] other The actor exerting the contact force.
 // @param[in] gradOutput Gradient w.r.t. the contact force [N] in world frame. Must be of size 3.
 fn diffsim::GetContactForceFromActorWorldBackward(Actor* actor, Actor const* other, Span<real const> gradOutput) -> void [mochi_error];
+
+// @brief Backward pass for @ref Actor::GetContactTorqueWorld.
+//
+// @details Accumulates the gradient w.r.t. the world-frame total contact torque about the center
+// of mass. Only dynamic rigid actors are supported (standalone or links), with the
+// @ref QueryType::TotalContactForce query registered before the forward steps of the rollout.
+// Must be called after @ref PrepareBackPropagate and before @ref BackPropagate.
+//
+// @param[in] actor The dynamic rigid actor (standalone or link).
+// @param[in] gradOutput Gradient w.r.t. the total contact torque [N·m] in world frame. Must be of
+// size 3.
+fn diffsim::GetContactTorqueWorldBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
 
 // @brief Backward pass for @ref Actor::GetArticulatedPose.
 //

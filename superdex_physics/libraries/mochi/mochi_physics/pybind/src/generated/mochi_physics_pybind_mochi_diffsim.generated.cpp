@@ -201,7 +201,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::arg("scene").none().noconvert()
     , nb::arg("state_new")
     , nb::arg("state_old")
-    , "Prepare one simulation step for backward mode differentiation.\n\nValidates the state pair and marks the scene as ready for per-step output\nbackward functions and :func:`~superdex.physics.diffsim.back_propagate`. Must be\ncalled after :func:`~superdex.physics.diffsim.reset_back_propagation` or\n:func:`~superdex.physics.diffsim.back_propagate`, not twice in a row. The state\npair must come from a step taken while differentiability was on. A step taken\nwhile it was off (e.g. with another integrator) is not supported.\n\nArgs:\n    scene (Scene): The differentiable scene.\n    state_new (StateHandle): State handle at step k (q_k).\n    state_old (StateHandle): State handle at step k-1 (q_{k-1}).\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , "Prepare one simulation step for backward mode differentiation.\n\nValidates the state pair and marks the scene as ready for per-step output\nbackward functions and :func:`~superdex.physics.diffsim.back_propagate`. Must be\ncalled after :func:`~superdex.physics.diffsim.reset_back_propagation` or\n:func:`~superdex.physics.diffsim.back_propagate`, not twice in a row. The state\npair must come from a step taken while differentiability was on. A step taken\nwhile it was off (e.g. with another integrator) is not supported. Register the\nqueries that the output backward functions use before the forward steps of the\nrollout. Queries cannot be registered or cancelled until\n:func:`~superdex.physics.diffsim.back_propagate` or\n:func:`~superdex.physics.diffsim.reset_back_propagation`.\n\nArgs:\n    scene (Scene): The differentiable scene.\n    state_new (StateHandle): State handle at step k (q_k).\n    state_old (StateHandle): State handle at step k-1 (q_{k-1}).\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
     , nb::call_guard<nb::gil_scoped_release>()
   );
 
@@ -314,7 +314,7 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
   }
     , nb::arg("actor").none().noconvert()
     , nb::arg("grad_output")
-    , "Backward pass for :meth:`~superdex.physics.Actor.get_contact_force_world`.\n\nAccumulates the gradient w.r.t. the world-frame total contact force into\nprepared per-contact force adjoints. Only rigid actors are supported. Must be\ncalled after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the total contact force [N] in\n        world frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , "Backward pass for :meth:`~superdex.physics.Actor.get_contact_force_world`.\n\nAccumulates the gradient w.r.t. the world-frame total contact force. Only\ndynamic rigid actors are supported (standalone or links), with the\n:class:`TOTAL_CONTACT_FORCE <superdex.physics.QueryType>` query registered\nbefore the forward steps of the rollout. Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The dynamic rigid actor (standalone or link).\n    grad_output (ArrayLikeReal): Gradient w.r.t. the total contact force [N] in\n        world frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m_diffsim.def("get_contact_force_from_actor_world_backward", [](mochi::Actor* actor, mochi::Actor const* other, mochi::Span<mochi::real const> grad_output) {
@@ -327,7 +327,19 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::arg("actor").none().noconvert()
     , nb::arg("other").none()
     , nb::arg("grad_output")
-    , "Backward pass for\n:meth:`~superdex.physics.Actor.get_contact_force_from_actor_world`.\n\nAccumulates the gradient w.r.t. the world-frame contact force from another actor\ninto prepared per-contact force adjoints. Only rigid actors are supported. Must\nbe called after :func:`~superdex.physics.diffsim.prepare_back_propagate` and\nbefore :func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor receiving the contact force.\n    other (Actor): The actor exerting the contact force.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the contact force [N] in world\n        frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+    , "Backward pass for\n:meth:`~superdex.physics.Actor.get_contact_force_from_actor_world`.\n\nAccumulates the gradient w.r.t. the world-frame contact force from another\nactor. Only dynamic rigid actors are supported (standalone or links), with the\n:class:`TOTAL_CONTACT_FORCE <superdex.physics.QueryType>` query registered\nbefore the forward steps of the rollout. Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The dynamic rigid actor receiving the contact force\n        (standalone or link).\n    other (Actor): The actor exerting the contact force.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the contact force [N] in world\n        frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
+  m_diffsim.def("get_contact_torque_world_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {
+    mochi::Error error;
+    mochi::diffsim::GetContactTorqueWorldBackward(actor, grad_output, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("actor").none().noconvert()
+    , nb::arg("grad_output")
+    , "Backward pass for :meth:`~superdex.physics.Actor.get_contact_torque_world`.\n\nAccumulates the gradient w.r.t. the world-frame total contact torque about the\ncenter of mass. Only dynamic rigid actors are supported (standalone or links),\nwith the :class:`TOTAL_CONTACT_FORCE <superdex.physics.QueryType>` query\nregistered before the forward steps of the rollout. Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The dynamic rigid actor (standalone or link).\n    grad_output (ArrayLikeReal): Gradient w.r.t. the total contact torque [N·m]\n        in world frame. Must be of size 3.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
   m_diffsim.def("get_articulated_pose_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {

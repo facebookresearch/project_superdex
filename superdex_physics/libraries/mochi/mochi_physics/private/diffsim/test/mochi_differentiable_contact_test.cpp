@@ -321,3 +321,86 @@ TEST_F(MochiDifferentiableContact, ContactForceBackwardNoContacts) {
   DynamicArray<real> const gradOutput(RigidSize::kDTrans, 1_r);
   GetContactForceWorldBackward(_queryActor, gradOutput, test::ExpectOK{});
 }
+
+// Queries cannot be registered or cancelled between PrepareBackPropagate and BackPropagate,
+// whatever their type, also when the actor already has the query. They can before the rollout and
+// after BackPropagate.
+TEST_F(MochiDifferentiableContact, QueryChangesRefusedBetweenPrepareAndBackPropagate) {
+  MOCHI_DEFER({ _scene->ReleaseAllStates(); });
+
+  LoadScenePrefab(_scene, "rigid_cube_on_plane_frictionless.mochi_scene");
+  _queryActor = FindActorByName(_scene, "Cube");
+  _queryEntity = GetEntity(_queryActor);
+  entt::registry const& reg = test::GetRegistry(_scene);
+  QueryHandle const forceQuery =
+      _queryActor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+  EXPECT_TRUE(forceQuery.IsValid());
+
+  StateHandle preState = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(kDt);
+  StateHandle postState = _scene->CaptureState(test::ExpectOK{});
+  ResetBackPropagation(_scene, test::ExpectOK{});
+  PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
+
+  // Refused registrations change no components.
+  EXPECT_FALSE(
+      _queryActor->RegisterQuery(QueryType::TotalContactForce, test::ExpectNotOK{}).IsValid());
+  EXPECT_FALSE(_queryActor->RegisterQuery(QueryType::ContactPoints, test::ExpectNotOK{}).IsValid());
+  EXPECT_FALSE(_queryActor->RegisterQueryAndCompute(QueryType::ContactPoints, test::ExpectNotOK{})
+                   .IsValid());
+  EXPECT_FALSE(ecs::Has<CQueryContactPoints>(reg, _queryEntity));
+  {
+    test::ExpectLoggingInScope expectError(_mochiContext, LogChannel::Error);
+    _queryActor->CancelQuery(forceQuery);
+  }
+  // The query is still registered, so its dual works.
+  EXPECT_TRUE(ecs::Has<CQueryActorContactForces>(reg, _queryEntity));
+  DynamicArray<real> const gradOutput(RigidSize::kDTrans, 1_r);
+  GetContactForceWorldBackward(_queryActor, gradOutput, test::ExpectOK{});
+  BackPropagate(_scene, test::ExpectOK{});
+
+  QueryHandle const pointsQuery =
+      _queryActor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
+  EXPECT_TRUE(pointsQuery.IsValid());
+  _queryActor->CancelQuery(pointsQuery);
+  _queryActor->CancelQuery(forceQuery);
+  EXPECT_FALSE(ecs::Has<CQueryActorContactForces>(reg, _queryEntity));
+}
+
+// The query reports zero force and torque after a diverged step, so they have no gradient.
+TEST_IF_F(
+    MOCHI_USE_DOUBLE_PRECISION,
+    MochiDifferentiableContact,
+    ContactWrenchBackwardDivergedStep) {
+  MOCHI_DEFER({ _scene->ReleaseAllStates(); });
+  test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
+
+  LoadScenePrefab(_scene, "rigid_cube_on_plane_frictionless.mochi_scene");
+  _queryActor = FindActorByName(_scene, "Cube");
+  _queryActor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+
+  // Zero tolerances and a tiny divergence threshold make the step diverge.
+  SolverParams divergingParams = _scene->GetSolverParams();
+  divergingParams.nonLinearSolver.absTol = 0_r;
+  divergingParams.nonLinearSolver.relTol = 0_r;
+  divergingParams.nonLinearSolver.relStepTol = 0_r;
+  divergingParams.nonLinearSolver.absDivTol = 1e-30_r;
+  _scene->SetSolverParams(divergingParams, test::ExpectOK{});
+
+  StateHandle preState = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(kDt);
+  StateHandle postState = _scene->CaptureState(test::ExpectOK{});
+  ASSERT_EQ(_queryActor->GetConvergenceStatus(), ConvergenceStatus::Diverged);
+  EXPECT_EQ(_queryActor->GetContactForceWorld(test::ExpectOK{}), Real3{});
+  EXPECT_EQ(_queryActor->GetContactTorqueWorld(test::ExpectOK{}), Real3{});
+
+  ResetBackPropagation(_scene, test::ExpectOK{});
+  PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
+  DynamicArray<real> const gradOutput(RigidSize::kDTrans, 1_r);
+  GetContactForceWorldBackward(_queryActor, gradOutput, test::ExpectOK{});
+  GetContactTorqueWorldBackward(_queryActor, gradOutput, test::ExpectOK{});
+  BackPropagate(_scene, test::ExpectOK{});
+  DynamicArray<real> gradTransform(RigidSize::kAll, 1_r);
+  SetCenterOfMassTransformBackward(_queryActor, gradTransform, test::ExpectOK{});
+  EXPECT_EQ(gradTransform, DynamicArray<real>(RigidSize::kAll, 0_r));
+}

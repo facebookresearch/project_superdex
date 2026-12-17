@@ -99,6 +99,14 @@ real TranslationWeight(int index) {
   return entry < RigidSize::kTrans ? static_cast<real>(2 * entry + 1) : 1_r;
 }
 
+// Distinct weights in [1, 3) for the outputSize output values, so that the gradients of two values
+// with opposite contributions do not cancel in the loss.
+std::function<real(int)> DistinctWeights(int outputSize) {
+  return [outputSize](int index) {
+    return 1_r + 2_r * static_cast<real>(index) / static_cast<real>(outputSize);
+  };
+}
+
 /// @brief Base fixture for gradient consistency tests of differentiable I/O backward functions.
 ///
 /// Loads the shared mixed scene (rigid + articulated + contact), makes it differentiable,
@@ -1534,6 +1542,36 @@ TEST_IF_F(
   RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn, TestParams{.tol = 2e-2_r});
 }
 
+// The standalone rigid actors touch links, dynamic colliders, which turn the world forces.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetContactForceWorldBackwardDynamicColliders) {
+  int outputSize = 0;
+  ForEachStandaloneRigidActor([&](Actor* actor, int) {
+    actor->RegisterQuery(QueryType::TotalContactForce, ExpectOK{});
+    outputSize += RigidSize::kDTrans;
+  });
+
+  auto outputFn = [&](Span<real> out) {
+    ForEachStandaloneRigidActor([&](Actor* actor, int index) {
+      auto const force = actor->GetContactForceWorld(ExpectOK{});
+      for (int j = 0; j < RigidSize::kDTrans; ++j) {
+        out[RigidSize::kDTrans * index + j] = force[j];
+      }
+    });
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    ForEachStandaloneRigidActor([&](Actor* actor, int index) {
+      GetContactForceWorldBackward(
+          actor, gradOutput.subspan(RigidSize::kDTrans * index, RigidSize::kDTrans), ExpectOK{});
+    });
+  };
+
+  RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn, TestParams{.tol = 1e-3_r});
+}
+
 TEST_IF_F(
     MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
     DifferentiableFunctionsTest,
@@ -1581,7 +1619,60 @@ TEST_IF_F(
     }
   };
 
-  RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn, TestParams{.tol = 2e-2_r});
+  // With equal weights, the forces between two selected actors would cancel in the loss.
+  RunOutputFunctionTest(
+      outputSize,
+      outputFn,
+      outputBackwardFn,
+      TestParams{.tol = 2e-2_r, .outputWeight = DistinctWeights(outputSize)});
+}
+
+// The torques of all rigid actors, links included, whose contacts act on other actors too.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetContactTorqueWorldBackward) {
+  auto isSelected = [](Actor const* actor) {
+    return !actor->IsStatic() && actor->GetType() == ActorType::Rigid;
+  };
+  int outputSize = 0;
+  _scene->ForEachActor([&](Actor* actor) {
+    if (isSelected(actor)) {
+      actor->RegisterQuery(QueryType::TotalContactForce, ExpectOK{});
+      outputSize += RigidSize::kDRot;
+    }
+  });
+
+  auto outputFn = [&](Span<real> out) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (isSelected(actor)) {
+        auto const torque = actor->GetContactTorqueWorld(ExpectOK{});
+        for (int j = 0; j < RigidSize::kDRot; ++j) {
+          out[offset++] = torque[j];
+        }
+      }
+    });
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (isSelected(actor)) {
+        GetContactTorqueWorldBackward(
+            actor, gradOutput.subspan(offset, RigidSize::kDRot), ExpectOK{});
+        offset += RigidSize::kDRot;
+      }
+    });
+  };
+
+  // With equal weights, the lever arms of a contact between two selected actors would cancel in
+  // the loss.
+  RunOutputFunctionTest(
+      outputSize,
+      outputFn,
+      outputBackwardFn,
+      TestParams{.tol = 1e-3_r, .outputWeight = DistinctWeights(outputSize)});
 }
 
 TEST_IF_F(

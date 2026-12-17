@@ -55,6 +55,14 @@ struct CBackPropagationPhase {
   BackPropagationPhase value = BackPropagationPhase::Idle;
 };
 
+// Whether a differentiable scene with differentiability on is between PrepareBackPropagate and
+// BackPropagate, where the output duals read the queries of the prepared step.
+inline bool IsBackPropagationPrepared(entt::registry const& reg) {
+  auto const* phase = reg.try_ctx<CBackPropagationPhase const>();
+  return phase && phase->value == BackPropagationPhase::Prepared &&
+      reg.try_ctx<TagDifferentiabilityEnabled const>();
+}
+
 // The backward step set up by PrepareBackPropagate: the state before the step and its dt.
 struct CBackPropagationStep {
   StateHandle stateOld;
@@ -309,6 +317,25 @@ void PrepareContactForceAdjoints(
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& outActiveCollisionsAsync,
     CActiveCollisions</*kIsSync*/ true, TimeStep::Current>& outActiveCollisionsSync,
     CCollJacs<CollRole::Collider>* outColliderJacs);
+
+// Adds a gradient wrt the pose of a rigid actor, the translation of its CoM and a world-frame
+// rotation increment, to its state adjoint. A link adds it through its forward kinematics to the
+// state adjoint of its articulated actor. Static actors have no state adjoint.
+void AddRigidPoseGradient(
+    entt::registry& reg,
+    entt::entity e,
+    ColumnVectorView<real const, RigidSize::kDAll> gradPose);
+
+// Accumulates the adjoints gradForce and gradTorque of the world-frame total contact force and
+// torque about the CoM of the dynamic rigid actor e (see UpdateQueryActorContactForces), from its
+// collisions with exclusiveCollider, or all of them if it is entt::null. Must be called after
+// PrepareBackPropagate and before BackPropagate.
+void AddContactWrenchWorldAdjoints(
+    entt::registry& reg,
+    entt::entity e,
+    entt::entity exclusiveCollider,
+    Vec4r gradForce,
+    Vec4r gradTorque);
 
 // System to accumulate contact force adjoints to actor level. With elasto-plastic friction, it also
 // adds the direct dependence of the queried contact forces on the anchor offsets that the step

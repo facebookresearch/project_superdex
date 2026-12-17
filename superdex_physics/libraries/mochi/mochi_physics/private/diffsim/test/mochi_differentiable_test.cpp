@@ -144,12 +144,25 @@ static DynamicArray<int> GetForceDofs(Actor const* actor, ActorType type, int /*
   return result;
 }
 
+Real3 constexpr kContactTorqueWeights{1_r, -2_r, 3_r};
+
+static real LastStepContactTorqueLoss(Actor const* target) {
+  return Dot(kContactTorqueWeights, target->GetContactTorqueWorld(test::ExpectOK{}));
+}
+
+static void LastStepContactTorqueGradient(Actor* target) {
+  GetContactTorqueWorldBackward(target, kContactTorqueWeights, test::ExpectOK{});
+}
+
 namespace {
 LossAndGradientEvalPair lastStepTranslationError =
     std::make_pair(LastStepTranslationErrorLoss, LastStepTranslationErrorGradient);
 
 LossAndGradientEvalPair lastStepRotationError =
     std::make_pair(LastStepRotationErrorLoss, LastStepRotationErrorGradient);
+
+LossAndGradientEvalPair lastStepContactTorque =
+    std::make_pair(LastStepContactTorqueLoss, LastStepContactTorqueGradient);
 
 // Test fixture for differentiable tests
 struct MochiDifferentiableTestParam {
@@ -654,6 +667,19 @@ TEST_IF_P(
       lastStepTranslationError, lastStepRotationError};
   TestParams params{.gradEpsFiniteDiff = 1e-6_r, .forceSpeed = 0.1_r};
   RunGradientConsistencyTest(lossTerms, target, 10, params);
+}
+
+// The contact torque on the cube, with the friction anchors of elasto-plastic friction. Its contact
+// with the static incline is async.
+TEST_IF_P(
+    MOCHI_USE_DOUBLE_PRECISION,
+    MochiDifferentiable,
+    SingleRigidActorContactCoulombFriction_LastStepContactTorque) {
+  auto* target =
+      LoadScenePrefab(_scene, "rigid_cube_on_plane_coulomb_friction.mochi_scene", "Cube");
+  target->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+  TestParams params{.gradEpsFiniteDiff = 1e-6_r, .forceSpeed = 0.1_r};
+  RunGradientConsistencyTest(MakeSingletonConstSpan(lastStepContactTorque), target, 10, params);
 }
 
 // The cube falls on the incline on step 10, then it slides for 10 more steps.

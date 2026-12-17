@@ -19,6 +19,7 @@
 #include "mochi_common_components.h"
 #include "mochi_constraint.h"
 #include "mochi_contact.h"
+#include "mochi_differentiable.h"
 #include "mochi_discretization_components.h"
 #include "mochi_discretization_functions.h"
 #include "mochi_ecs.h"
@@ -302,6 +303,12 @@ void mochi::RegisterQuery(
 
   // Check QueryType requirements
   SetErrorIfQueryNotSupported(reg, e, queryType, error);
+  MOCHI_ERROR_IF(
+      IsBackPropagationPrepared(reg),
+      error,
+      "Queries cannot be registered between diffsim::PrepareBackPropagate and "
+      "diffsim::BackPropagate. Register them before the forward steps, or call "
+      "diffsim::BackPropagate or diffsim::ResetBackPropagation first.");
   MOCHI_ERROR_RETURN(error);
 
   // Store the handle on CActiveQuerySet component (create it the first time)
@@ -336,12 +343,19 @@ void mochi::CancelQuery(entt::registry& reg, entt::entity e, QueryHandle handle)
   if (!querySet) {
     return; // No queries registered. Must be invalid.
   }
-
-  // Remove it from the set
-  size_t wasRemoved = querySet->handles.erase(handle.value);
-  if (!wasRemoved) {
+  auto const it = querySet->handles.find(handle.value);
+  if (it == querySet->handles.end()) {
     return; // Not in the set. Must be invalid or already canceled.
   }
+  if (IsBackPropagationPrepared(reg)) {
+    MOCHI_LOG_ERROR(
+        "Queries cannot be cancelled between diffsim::PrepareBackPropagate and "
+        "diffsim::BackPropagate. The query stays registered.");
+    return;
+  }
+
+  // Remove it from the set
+  querySet->handles.erase(it);
 
   // Decrement the reference count on the associated component(s)
   QueryType type = GetQueryType(handle);

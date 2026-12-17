@@ -250,6 +250,185 @@ static void AccumulateRigidContactForceAdjoints(
   }
 }
 
+// Computes the contact forces per unit area of a collision of a rigid colliding actor, in the frame
+// of the collider, at the prepared step. They are the forces that the contact force query reported.
+// During back-propagation, ContactDetectionResult::forcePerUnitArea holds their adjoints instead.
+static void ComputeContactForcesPerUnitArea(
+    entt::registry const& reg,
+    entt::entity colliding,
+    entt::entity collider,
+    ContactDetectionResult const& query,
+    CollisionResponseResult& outResponse) {
+  MOCHI_ASSERT_VERBOSE(
+      ecs::Has<TagRigidActor>(reg, colliding), "Only rigid colliding actors are supported.");
+  ContactParams const params = GetContactPairParams(reg, colliding, collider);
+  ContactEvalConfig const config = MakeContactEvalConfigForCollider(
+      MakeContactEvalConfigForColliding(
+          reg.ctx<CSimulationParams const>(),
+          reg,
+          colliding,
+          /*psdDRes*/ false,
+          /*useFittedHessian*/ false),
+      reg,
+      collider,
+      params);
+  outResponse.ResizeNoInit(isize(query.sampleIndices), false, true, false);
+  ComputeCollisionResponse<GradTarget::Current>(
+      query,
+      params,
+      config,
+      ecs::Get<CTimeIntegratorState const>(reg, colliding).dtStage,
+      false,
+      true,
+      false,
+      /*assemDForceAnchor*/ false,
+      outResponse);
+}
+
+// Contact i of a collision adds F_i = w_i R f_i to the world force on the actor e, and
+// (p_i - c) x F_i to its torque about its CoM c, with w_i the weight of the colliding sample, p_i
+// its world position, R the rotation of the collider and f_i its force per unit area (see
+// UpdateQueryActorContactForces). Given the adjoints gradForce and gradTorque of the force and the
+// torque, the adjoint of F_i is g_i = gradForce + gradTorque x (p_i - c), which adds w_i R^T g_i
+// to the adjoint of f_i. F_i also turns with a dynamic collider, which adds the sum of F_i x g_i
+// to the gradient wrt its rotation, (sum of F_i) x gradForce plus the lever-arm terms. The lever
+// arm adds F_i x gradTorque to the gradient wrt p_i, which moves with the colliding actor, and its
+// opposite to the gradient wrt c.
+static void AccumulateContactWrenchWorldAdjoints(
+    entt::registry& reg,
+    entt::entity e,
+    entt::entity colliding,
+    entt::entity collider,
+    ContactDetectionResult& collisionResult,
+    Vec4r gradForce,
+    Vec4r gradTorque) {
+  int const numContacts = isize(collisionResult.posColliding);
+  if (numContacts == 0) {
+    // Broad-phase pairs are retained without contacts (e.g. for warm-starting). Such entries have
+    // an empty `jacColliderFromWorld`, so there is nothing to accumulate and `[0]` would be
+    // invalid.
+    return;
+  }
+  MOCHI_ASSERT_VERBOSE(
+      numContacts == isize(collisionResult.forcePerUnitArea),
+      "Expected prepared force adjoints for every contact point.");
+  MOCHI_ASSERT_VERBOSE(
+      collisionResult.jacColliderFromWorld.size() == 1,
+      "Deformable colliders not supported in differentiability");
+
+  // Only dynamic actors collide, and differentiable scenes only have rigid and articulated actors
+  // (see ValidateDifferentiableScene), so the colliding actor is a dynamic rigid actor or link.
+  MOCHI_ASSERT_VERBOSE(
+      ecs::Has<TagRigidActor>(reg, colliding) && !ecs::Has<TagStaticActor>(reg, colliding),
+      "The colliding actor must be a dynamic rigid actor or link.");
+
+  bool const turnsForces = !ecs::Has<TagStaticActor>(reg, collider);
+  bool const hasLeverArms = ToReal3(gradTorque) != Real3{};
+  bool const needsForces = turnsForces || hasLeverArms;
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 16 * 1024);
+  CollisionResponseResult response(&allocator);
+  if (needsForces) {
+    ComputeContactForcesPerUnitArea(reg, colliding, collider, collisionResult, response);
+  }
+
+  auto const& jacColliderFromWorld = collisionResult.jacColliderFromWorld[0];
+  auto const weights = GetContactSampleWeights(reg, colliding);
+  auto const& collidingSamples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
+  // The lever arms need the contact positions and the centers of mass.
+  TransformRT worldFromColliding;
+  Vec4r com = {};
+  Vec4r collidingCom = {};
+  if (hasLeverArms) {
+    worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).worldFromLocal;
+    com = ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value.VGetTranslation();
+    collidingCom =
+        ecs::Get<CRigidState<TimeStep::Current> const>(reg, colliding).value.VGetTranslation();
+  }
+  Vec4r totalForce = {};
+  Vec4r gradColliderRotation = {};
+  Vec4r gradPosition = {};
+  Vec4r gradCollidingRotation = {};
+  for (int i = 0; i < numContacts; ++i) {
+    int const sample = collisionResult.sampleIndices[i];
+    real const weight = weights[sample];
+    Vec4r position = {};
+    Vec4r gradForceFromTorque = {};
+    if (hasLeverArms) {
+      position = ToSimd(worldFromColliding.TransformPoint(collidingSamples.positions[sample]));
+      gradForceFromTorque = Cross3(gradTorque, position - com);
+    }
+    collisionResult.forcePerUnitArea[i] +=
+        ToReal3(weight * DotMatVec3x3(jacColliderFromWorld, gradForce + gradForceFromTorque));
+    if (needsForces) {
+      Vec4r const force = DotVecMat3x3(weight * ToSimd(response.force[i]), jacColliderFromWorld);
+      totalForce += force;
+      if (hasLeverArms) {
+        gradColliderRotation += Cross3(force, gradForceFromTorque);
+        Vec4r const gradContactPosition = Cross3(force, gradTorque);
+        gradPosition += gradContactPosition;
+        gradCollidingRotation += Cross3(position - collidingCom, gradContactPosition);
+      }
+    }
+  }
+  gradColliderRotation += Cross3(totalForce, gradForce);
+
+  auto addPoseGradient = [&](entt::entity actor, Vec4r const& gradTrans, Vec4r const& gradRot) {
+    ColumnVector<real, RigidSize::kDAll> gradPose;
+    Store<RigidSize::kDTrans>(gradPose.data(), gradTrans);
+    Store<RigidSize::kDRot>(gradPose.data() + RigidSize::kDTrans, gradRot);
+    AddRigidPoseGradient(reg, actor, gradPose);
+  };
+  if (turnsForces) {
+    addPoseGradient(collider, Vec4r{}, gradColliderRotation);
+  }
+  if (hasLeverArms) {
+    if (colliding == e) {
+      // The contact points translate with the center of mass, so only rotations move the lever
+      // arms.
+      addPoseGradient(e, Vec4r{}, gradCollidingRotation);
+    } else {
+      addPoseGradient(colliding, gradPosition, gradCollidingRotation);
+      addPoseGradient(e, -gradPosition, Vec4r{});
+    }
+  }
+}
+
+void mochi::AddContactWrenchWorldAdjoints(
+    entt::registry& reg,
+    entt::entity e,
+    entt::entity exclusiveCollider,
+    Vec4r gradForce,
+    Vec4r gradTorque) {
+  auto const accepts = [&](entt::entity other) {
+    return exclusiveCollider == entt::null || other == exclusiveCollider;
+  };
+
+  // Collisions where the actor is the colliding one.
+  auto const accumulateOwn = [&](auto* collisions) {
+    if (!collisions) {
+      return;
+    }
+    for (auto& collision : *collisions) {
+      if (accepts(collision.colliderEntity)) {
+        AccumulateContactWrenchWorldAdjoints(
+            reg, e, e, collision.colliderEntity, collision.collisionResult, gradForce, gradTorque);
+      }
+    }
+  };
+  accumulateOwn(ecs::TryGet<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(reg, e));
+  accumulateOwn(ecs::TryGet<CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(reg, e));
+
+  // Collisions where the actor is the collider, which receives the reaction.
+  if (auto* colliderJacs = ecs::TryGet<CCollJacs<CollRole::Collider>>(reg, e)) {
+    for (auto& jac : *colliderJacs) {
+      if (accepts(jac.otherEntity)) {
+        AccumulateContactWrenchWorldAdjoints(
+            reg, e, jac.otherEntity, e, *jac.query, -gradForce, -gradTorque);
+      }
+    }
+  }
+}
+
 // Sync contact also writes the contact gradients of the collider, so the actors are processed one
 // after the other.
 template <GradTarget kGradTarget>

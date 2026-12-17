@@ -3113,16 +3113,7 @@ static void AddRigidTransformGradient(
         AsColumnVectorView<RigidSize::kDRot>(gradRotationFromTranslation);
   }
 
-  if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
-    // For link actors, project through the FK Jacobian to the parent articulated actor's DoFs.
-    auto const& artEntity = ecs::Get<CArticulatedEntity const>(reg, e);
-    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, artEntity.entity).value;
-    auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, artEntity.entity);
-    jacobian.AddLinkTransposeProduct(artEntity.linkIndex, gradLie, stateGrad.value);
-  } else {
-    // For standalone rigid actors, accumulate directly.
-    ecs::Get<CDiffStateGrad>(reg, e).value += gradLie;
-  }
+  AddRigidPoseGradient(reg, e, gradLie);
 }
 
 static void GetRigidTransformBackward(
@@ -3179,47 +3170,19 @@ void diffsim::GetArticulatedLinkTransformsBackward(
   }
 }
 
-static void AccumulateContactForceWorldAdjoints(
-    entt::registry& reg,
-    entt::entity colliding,
-    ContactDetectionResult& collisionResult,
-    Vec4r gradForce) {
-  int const numContacts = isize(collisionResult.posColliding);
-  if (numContacts == 0) {
-    // Broad-phase pairs are retained without contacts (e.g. for warm-starting). Such entries have
-    // an empty `jacColliderFromWorld`, so there is nothing to accumulate and `[0]` would be
-    // invalid.
-    return;
-  }
-  MOCHI_ASSERT_VERBOSE(
-      numContacts == isize(collisionResult.forcePerUnitArea),
-      "Expected prepared force adjoints for every contact point.");
-  MOCHI_ASSERT_VERBOSE(
-      collisionResult.jacColliderFromWorld.size() == 1,
-      "Deformable colliders not supported in differentiability");
-
-  // Transform to collider space
-  gradForce = DotMatVec3x3(collisionResult.jacColliderFromWorld[0], gradForce);
-
-  // Accumulate into each contact's adjoint
-  auto const weights = GetContactSampleWeights(reg, colliding);
-  for (int i = 0; i < numContacts; ++i) {
-    // Multiply by the contact weight of the colliding actor's sample
-    int const sample = collisionResult.sampleIndices[i];
-    collisionResult.forcePerUnitArea[i] += ToReal3(weights[sample] * gradForce);
-  }
-}
-
-static void GetContactForceWorldBackwardImpl(
+// Accumulates the gradient wrt the world-frame total contact force, or torque, of a dynamic rigid
+// actor, from its collisions with exclusiveCollider, or all of them if it is null.
+static void GetContactWrenchWorldBackwardImpl(
     Actor* actor,
     Actor const* exclusiveCollider,
     Span<real const> gradOutput,
+    bool isTorque,
     Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
   MOCHI_ERROR_IF(
-      actor->GetType() != ActorType::Rigid || !ecs::Has<CRigidBodyInertia>(reg, actorImpl->e),
+      actor->GetType() != ActorType::Rigid || !ecs::Has<CRigidBodyInertia>(reg, e),
       error,
-      "Only rigid actors (including links) are supported.");
+      "Only dynamic rigid actors (including links) are supported.");
   MOCHI_ERROR_IF_NOT(isize(gradOutput) == RigidSize::kDTrans, error, "gradOutput size must be 3.");
   MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
   MOCHI_ERROR_IF_NOT(ecs::Has<CQueryActorContactForces>(reg, e), error, "No contact query.");
@@ -3229,37 +3192,24 @@ static void GetContactForceWorldBackwardImpl(
       exclusiveCollider ? GetEntity(reg, exclusiveCollider->GetHandle(), error) : entt::null;
   MOCHI_ERROR_RETURN(error);
 
-  Vec4r const gradForceWorld = Load<RigidSize::kDTrans, Vec4r>(gradOutput.data());
-  if (auto* collisionsAsync =
-          ecs::TryGet<CActiveCollisions</*kIsSync*/ false, TimeStep::Current>>(reg, e)) {
-    for (auto& collision : *collisionsAsync) {
-      if (exclusiveEntity == entt::null || collision.colliderEntity == exclusiveEntity) {
-        AccumulateContactForceWorldAdjoints(reg, e, collision.collisionResult, gradForceWorld);
-      }
-    }
+  // The query reports zero force and torque after a diverged step (see
+  // UpdateQueryActorContactForces).
+  auto const* convergence = ecs::TryGet<CConvergenceStatus const>(reg, e);
+  if (convergence && convergence->stepStatus == ConvergenceStatus::Diverged) {
+    return;
   }
-  if (auto* collisionsSync =
-          ecs::TryGet<CActiveCollisions</*kIsSync*/ true, TimeStep::Current>>(reg, e)) {
-    for (auto& collision : *collisionsSync) {
-      if (exclusiveEntity == entt::null || collision.colliderEntity == exclusiveEntity) {
-        AccumulateContactForceWorldAdjoints(reg, e, collision.collisionResult, gradForceWorld);
-      }
-    }
-  }
-  if (auto* colliderJacs = ecs::TryGet<CCollJacs<CollRole::Collider>>(reg, e)) {
-    for (auto& jac : *colliderJacs) {
-      if (exclusiveEntity == entt::null || jac.otherEntity == exclusiveEntity) {
-        AccumulateContactForceWorldAdjoints(reg, jac.otherEntity, *jac.query, -gradForceWorld);
-      }
-    }
-  }
+
+  Vec4r const grad = Load<RigidSize::kDTrans, Vec4r>(gradOutput.data());
+  AddContactWrenchWorldAdjoints(
+      reg, e, exclusiveEntity, isTorque ? Vec4r{} : grad, isTorque ? grad : Vec4r{});
 }
 
 void diffsim::GetContactForceWorldBackward(
     Actor* actor,
     Span<real const> gradOutput,
     Error& error) {
-  GetContactForceWorldBackwardImpl(actor, /*exclusiveCollider*/ nullptr, gradOutput, error);
+  GetContactWrenchWorldBackwardImpl(
+      actor, /*exclusiveCollider*/ nullptr, gradOutput, /*isTorque*/ false, error);
 }
 
 void diffsim::GetContactForceFromActorWorldBackward(
@@ -3269,7 +3219,16 @@ void diffsim::GetContactForceFromActorWorldBackward(
     Error& error) {
   MOCHI_ERROR_IF(!other, error, "Invalid actor");
   MOCHI_ERROR_RETURN(error);
-  GetContactForceWorldBackwardImpl(actor, /*exclusiveCollider*/ other, gradOutput, error);
+  GetContactWrenchWorldBackwardImpl(
+      actor, /*exclusiveCollider*/ other, gradOutput, /*isTorque*/ false, error);
+}
+
+void diffsim::GetContactTorqueWorldBackward(
+    Actor* actor,
+    Span<real const> gradOutput,
+    Error& error) {
+  GetContactWrenchWorldBackwardImpl(
+      actor, /*exclusiveCollider*/ nullptr, gradOutput, /*isTorque*/ true, error);
 }
 
 void diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput, Error& error) {

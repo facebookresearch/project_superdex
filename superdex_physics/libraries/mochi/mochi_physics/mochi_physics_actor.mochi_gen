@@ -1195,6 +1195,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Queries are reference counted internally, so they will be available as long as there is
   // one outstanding @ref QueryHandle.
   // @note Registration is all-or-nothing: if registration fails, no query is registered.
+  // @note Not allowed in a differentiable scene between @ref diffsim::PrepareBackPropagate and
+  // @ref diffsim::BackPropagate or @ref diffsim::ResetBackPropagation, while differentiability is on.
   //
   // @see CancelQuery, RegisterQueryAndCompute, IsQuerySupported, Constraint::RegisterQuery
   fn RegisterQuery(QueryType type) -> QueryHandle [pure, virtual, mochi_error, batchable];
@@ -1213,6 +1215,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // computation.
   // @note @ref Scene::UpdateQueries is another way to force queries to update, without advancing the
   // state of the simulation.
+  // @note Not allowed in a differentiable scene between @ref diffsim::PrepareBackPropagate and
+  // @ref diffsim::BackPropagate or @ref diffsim::ResetBackPropagation, while differentiability is on.
   //
   // @see RegisterQuery, CancelQuery
   fn RegisterQueryAndCompute(QueryType type) -> QueryHandle [pure, virtual, mochi_error, batchable];
@@ -1224,6 +1228,9 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Cancelling an invalid or already-cancelled handle has no effect.
   // @note Cancelling queries may improve memory usage and/or performance if the query is no longer
   // needed.
+  // @note Not allowed in a differentiable scene between @ref diffsim::PrepareBackPropagate and
+  // @ref diffsim::BackPropagate or @ref diffsim::ResetBackPropagation, while differentiability is on.
+  // There, it logs an error and leaves the query registered.
   //
   // @see RegisterQuery, RegisterQueryAndCompute
   fn CancelQuery(QueryHandle handle) -> void [pure, virtual, batchable];
@@ -1232,7 +1239,7 @@ class Actor [no_init, no_destruct, use_scene] {
   //
   // @param[in] type Type of query to check.
   //
-  // @return True if @ref RegisterQuery would succeed for this query type, false otherwise.
+  // @return True if the query type is supported, false otherwise.
   //
   // @see RegisterQuery
   fn IsQuerySupported(QueryType type) -> bool [pure, virtual, const, nodiscard];

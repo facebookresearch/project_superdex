@@ -288,6 +288,8 @@ class Constraint [no_init, no_destruct, use_scene] {
   // @note Call @ref CancelQuery when the query is not needed again in the future.
   // @note Queries are reference counted internally, so they will be available as long as there is
   // one outstanding @ref QueryHandle.
+  // @note Not allowed in a differentiable scene between @ref diffsim::PrepareBackPropagate and
+  // @ref diffsim::BackPropagate or @ref diffsim::ResetBackPropagation, while differentiability is on.
   //
   // @see CancelQuery, IsQuerySupported, Actor::RegisterQuery
   fn RegisterQuery(QueryType type) -> QueryHandle [pure, virtual, mochi_error];
@@ -298,6 +300,9 @@ class Constraint [no_init, no_destruct, use_scene] {
   //
   // @note Cancelling queries may improve memory usage and/or performance if the query is no longer
   // needed.
+  // @note Not allowed in a differentiable scene between @ref diffsim::PrepareBackPropagate and
+  // @ref diffsim::BackPropagate or @ref diffsim::ResetBackPropagation, while differentiability is on.
+  // There, it logs an error and leaves the query registered.
   //
   // @see RegisterQuery, Actor::CancelQuery
   fn CancelQuery(QueryHandle handle) -> void [pure, virtual];
@@ -306,7 +311,7 @@ class Constraint [no_init, no_destruct, use_scene] {
   //
   // @param[in] type Type of query to check.
   //
-  // @return True if @ref RegisterQuery would succeed for this query type, false otherwise.
+  // @return True if the query type is supported, false otherwise.
   //
   // @see RegisterQuery
   fn IsQuerySupported(QueryType type) -> bool [pure, virtual, const, nodiscard];

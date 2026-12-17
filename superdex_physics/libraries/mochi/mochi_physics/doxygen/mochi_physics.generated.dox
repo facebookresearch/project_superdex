@@ -4934,6 +4934,7 @@
 /// @note Call @ref mochi::Actor::CancelQuery "CancelQuery" when the query is not needed again in the future.
 /// @note Queries are reference counted internally, so they will be available as long as there is one outstanding @ref mochi::QueryHandle "QueryHandle".
 /// @note Registration is all-or-nothing: if registration fails, no query is registered.
+/// @note Not allowed in a differentiable scene between `diffsim::PrepareBackPropagate` and `diffsim::BackPropagate` or `diffsim::ResetBackPropagation`, while differentiability is on.
 ///
 /// @see @ref mochi::Actor::CancelQuery "CancelQuery", @ref mochi::Actor::RegisterQueryAndCompute "RegisterQueryAndCompute", @ref mochi::Actor::IsQuerySupported "IsQuerySupported", @ref mochi::Constraint::RegisterQuery "Constraint::RegisterQuery"
 ///
@@ -4949,6 +4950,7 @@
 /// @note Same as @ref mochi::Actor::RegisterQuery "RegisterQuery", except that the data is computed immediately (blocking) rather than at the next simulation step.
 /// @note Immediate computation is not supported for all query types. For unsupported types, the query is still registered successfully, immediate computation is skipped, and data becomes available after the next simulation step. See @ref mochi::QueryType "QueryType" documentation for which types support immediate computation.
 /// @note @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries" is another way to force queries to update, without advancing the state of the simulation.
+/// @note Not allowed in a differentiable scene between `diffsim::PrepareBackPropagate` and `diffsim::BackPropagate` or `diffsim::ResetBackPropagation`, while differentiability is on.
 ///
 /// @see @ref mochi::Actor::RegisterQuery "RegisterQuery", @ref mochi::Actor::CancelQuery "CancelQuery"
 ///
@@ -4961,6 +4963,7 @@
 ///
 /// @note Cancelling an invalid or already-cancelled handle has no effect.
 /// @note Cancelling queries may improve memory usage and/or performance if the query is no longer needed.
+/// @note Not allowed in a differentiable scene between `diffsim::PrepareBackPropagate` and `diffsim::BackPropagate` or `diffsim::ResetBackPropagation`, while differentiability is on. There, it logs an error and leaves the query registered.
 ///
 /// @see @ref mochi::Actor::RegisterQuery "RegisterQuery", @ref mochi::Actor::RegisterQueryAndCompute "RegisterQueryAndCompute"
 ///
@@ -4970,7 +4973,7 @@
 /// @brief Check whether a query type is supported for this actor.
 ///
 /// @param[in] type Type of query to check.
-/// @return True if @ref mochi::Actor::RegisterQuery "RegisterQuery" would succeed for this query type, false otherwise.
+/// @return True if the query type is supported, false otherwise.
 ///
 /// @see @ref mochi::Actor::RegisterQuery "RegisterQuery"
 ///
@@ -5844,6 +5847,7 @@
 /// @note Results correspond to the last simulation step. They may become stale after API calls that modify the simulation state, e.g. setters or state restoration.
 /// @note Call @ref mochi::Constraint::CancelQuery "CancelQuery" when the query is not needed again in the future.
 /// @note Queries are reference counted internally, so they will be available as long as there is one outstanding @ref mochi::QueryHandle "QueryHandle".
+/// @note Not allowed in a differentiable scene between `diffsim::PrepareBackPropagate` and `diffsim::BackPropagate` or `diffsim::ResetBackPropagation`, while differentiability is on.
 ///
 /// @see @ref mochi::Constraint::CancelQuery "CancelQuery", @ref mochi::Constraint::IsQuerySupported "IsQuerySupported", @ref mochi::Actor::RegisterQuery "Actor::RegisterQuery"
 ///
@@ -5855,6 +5859,7 @@
 /// @param[in] handle @ref mochi::QueryHandle "QueryHandle" from a previous @ref mochi::Constraint::RegisterQuery "RegisterQuery" call.
 ///
 /// @note Cancelling queries may improve memory usage and/or performance if the query is no longer needed.
+/// @note Not allowed in a differentiable scene between `diffsim::PrepareBackPropagate` and `diffsim::BackPropagate` or `diffsim::ResetBackPropagation`, while differentiability is on. There, it logs an error and leaves the query registered.
 ///
 /// @see @ref mochi::Constraint::RegisterQuery "RegisterQuery", @ref mochi::Actor::CancelQuery "Actor::CancelQuery"
 ///
@@ -5864,7 +5869,7 @@
 /// @brief Check whether a query type is supported for this constraint.
 ///
 /// @param[in] type Type of query to check.
-/// @return True if @ref mochi::Constraint::RegisterQuery "RegisterQuery" would succeed for this query type, false otherwise.
+/// @return True if the query type is supported, false otherwise.
 ///
 /// @see @ref mochi::Constraint::RegisterQuery "RegisterQuery"
 ///
