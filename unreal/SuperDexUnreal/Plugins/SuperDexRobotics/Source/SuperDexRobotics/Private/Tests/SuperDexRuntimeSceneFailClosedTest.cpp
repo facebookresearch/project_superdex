@@ -129,10 +129,9 @@ bool FSuperDexRuntimeSceneFailClosedTest::RunTest(const FString& Parameters) {
        true,
        true},
   };
+  AddExpectedError(TEXT("Failed to load '"), EAutomationExpectedErrorFlags::Contains, 4);
   AddExpectedError(
-      TEXT("SuperDexBotSceneSubsystem: failed to load"),
-      EAutomationExpectedErrorFlags::Contains,
-      4);
+      TEXT("\\] Bot scene file not found"), EAutomationExpectedErrorFlags::Contains, 1);
   for (const FCase& Case : Cases) {
     FCommandLine::Set(*(TestCommandLine + Case.Arguments));
     UGameInstance* GameInstance = NewObject<UGameInstance>(GEngine);
