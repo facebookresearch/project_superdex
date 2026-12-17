@@ -107,5 +107,5 @@ It does not load actors, place static actors or set scene gravity.
 - Actors spawned or destroyed during an episode are not supported. Recorders
   capture the actor set at construction.
 - Shell actors are skipped, so a scene containing them cannot be fully restored.
-  Nested soft actors follow their articulation, but their independent deformation
-  is not recorded.
+  Nested soft actors restore their recorded deformation at zero deformation
+  velocity, since that velocity is not recorded.

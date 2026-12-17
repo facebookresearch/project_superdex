@@ -40,10 +40,11 @@ without changing the physics engine. Its fields:
 | `links` | [`BotLinkPrefab[]`](#botlinkprefab) | Link parameters for each link in the articulation ([see below](#botlinkprefab)). |
 | `worldFromRoot` | `TransformRT` | Transform from the root link to the world frame. |
 | `defaultPose` (optional) | `real[]` | Default pose used when spawning the bot: one value per joint DOF — radians for revolute joints, meters for prismatic joints. If empty, all DOFs default to zero. |
-| `contactOverrides` (optional) | `BotContactOverride[]` | Contact overrides between pairs of links, or between the skin and a link. Each entry names `linkA`, `linkB` and `enable`. The bot's `name` refers to the skin. |
+| `contactOverrides` (optional) | `BotContactOverride[]` | Contact overrides between pairs of links, or between the skin or a nested soft actor and a link. Each entry names `linkA`, `linkB` and `enable`. The bot's `name` refers to the skin. |
 | `cycles` (optional) | `ArticulatedCycleJointParams[]` | Cycle-closing joints for closed-loop mechanisms (e.g. four-bar linkages, parallel grippers). |
 | `linearTransmissions` / `spatialTendons` (optional) | transmission / tendon arrays | Authored coupling and routing for displacement-control actuation; see [Mechanical coupling](#mechanical-coupling). |
 | `skin` (optional) | `ArticulatedSkinPrefab` | A collision/render skin following the links; see [Bot Skinning](./bot_skinning.mdx). |
+| `nestedSoftActors` (optional) | `NestedSoftActorPrefab[]` | Experimental. Deformable volumes, such as soft pads, that move with the links; see [Nested Soft Actors](./bot_nested_soft_actors.mdx). |
 
 :::note Joint / Link Sizes
 In contrast to some conventions (e.g. URDF), the `joints` and `links` arrays are always the same length — joint `i` is the
@@ -128,6 +129,8 @@ of the inherited engine fields.
 | `colliderType` | `ColliderType` | Collision-detection geometry — determines how other actors detect contact with this link (default `Auto`). |
 | `contact` | `ContactParams` | Contact-mechanics parameters. |
 | `hasGravity` | `bool` | Whether the link is affected by gravity (default `true`). |
+| `isColliding` (optional) | `bool` | When `false`, the link has no contact of its own, so a skin can collide in its place (default `true`). |
+| `isRendered` (optional) | `bool` | When `false`, the link's render model is never drawn (default `true`). |
 | `density` (optional) | `real` | Uniform density `[kg/m³]` (positive). Specify either `density` or `mass`; if neither, the default `1000 kg/m³` is used. |
 | `mass` (optional) | `real` | Total mass `[kg]` (positive). Specify either `mass` or `density`. |
 | `centerOfMass` (optional) | `real[3]` | Center of mass `[m]` in the link's local frame. If unset, computed from geometry. |

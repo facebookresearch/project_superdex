@@ -64,6 +64,7 @@ module.exports = {
     'bots',
     'modifying_bots',
     'bot_skinning',
+    'bot_nested_soft_actors',
     'bot_context_lifetime',
     'bot_components',
     {

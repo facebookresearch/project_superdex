@@ -1,0 +1,228 @@
+---
+title: Nested Soft Actors
+sidebar_label: Nested Soft Actors
+sidebar_position: 4
+---
+
+import Figure, {FigureRow} from '@site/src/components/Figure';
+import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
+
+# Nested Soft Actors
+
+:::warning Experimental
+Nested soft actors on bots are currently experimental, so their fields and
+behavior may still change.
+:::
+
+A bot can carry **nested soft actors**: deformable volumes, such as silicone
+fingertips or palm pads, that move with the bot's links and deform under
+contact. A bot with nested soft actors is created as a SuperDex Physics
+<ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/">soft-skinned actor</ProjectSuperdexLink>:
+its links are the skeleton and each nested soft actor is a soft volume attached
+to it. That page explains how the volumes are skinned and how their energy terms
+are evaluated.
+
+<FigureRow cols={2}>
+  <Figure
+    src="/img/bots/allegro_v5_soft_tips_left.png"
+    alt="An Allegro Hand v5 with four translucent blue silicone fingertips, each a nested soft actor."
+    caption="allegro_v5_soft_tips_left: a silicone fingertip on each finger."
+  />
+  <Figure
+    src="/img/bots/wuji_hand2_2_soft_pads_right_collision.png"
+    alt="The palm side of a Wuji Hand 2.2 in the collision view, with soft pads on the palm and on each finger segment."
+    caption="wuji_hand2_2_soft_pads_right in the collision view: 17 soft pads."
+  />
+</FigureRow>
+
+## Nested Soft Actors in a Bot
+
+`BotPrefab.nestedSoftActors` lists the bot's nested soft actors. Each entry is
+a SuperDex Physics `NestedSoftActorPrefab`, the same entry a prefab's
+soft-skinned actor uses:
+
+| Field | Description |
+|-------|-------------|
+| `name` | Required, and unique among the bot's links and joints. Contact and link overrides refer to it by this name. |
+| `link` (optional) | The link the nested soft actor moves rigidly with. Without one, it moves by its shape's skinning, which can bind it to several links. |
+| `shape` | A tetrahedral `.mochi.h5` model with **constrained nodes**, the nodes held fixed to the link (or links). Without a `link`, the model also carries the skinning weights. |
+| `shapeRotation` / `shapeTranslation` / `scale` | Place the shape in the bot's root frame at the zero pose, whether or not it has a `link`. The scale must be uniform, and `rotation` and `translation` must stay identity. |
+| `renderModel` and its offsets | A GLB drawn in place of the soft model, placed the same way. It deforms with the soft model when it is the visual mesh embedded in the model. |
+| `material`, `layer`, `contact` | As for a soft actor. |
+| `isColliding` (optional) | Whether the nested soft actor generates contact of its own (default `true`). |
+| `hasStress` / `hasInertia` / `hasGravity` and `stressMode` / `inertiaMode` / `gravityMode` | Which energy terms are on, and whether each is evaluated posed or unposed; see <ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/#energy-formulations">Energy Formulations</ProjectSuperdexLink>. |
+
+A bot with nested soft actors keeps `scale` at `1`. Its nested soft actors
+cannot use `nodeDisplacements` or a `flowFile`. Sensors and actuators stay on
+links. A bot none of whose links has gravity, such as a scene bot with gravity
+turned off, gets its nested soft actors without gravity too.
+
+## Attaching Nested Soft Actors with a Mod
+
+Like a skin, a nested soft actor is usually added to an existing bot with an
+**`AttachNestedSoftActor`** modification, so the base bot stays rigid. The
+shipped `allegro_v5_soft_tips_left` adds one silicone fingertip per finger to
+the bare `allegro_v5_left` hand (one of four shown):
+
+```json
+{
+  "name": "allegro_v5_soft_tips_left",
+  "base": "allegro_v5_left.superdex_bot",
+  "modifications": [
+    {
+      "AttachNestedSoftActor": {
+        "name": "allegro_link_3_tip",
+        "nestedSoftActor": {
+          "name": "allegro_link_3_tip",
+          "link": "allegro_link_3",
+          "shape": "collision/Tip_soft_collision.mochi.h5",
+          "shapeTranslation": [0.0534, 0.0057, 0.2225],
+          "shapeRotation": [0, 0.0436, 0, 0.999],
+          "renderModel": "render/Tip_render.glb",
+          "renderModelTranslation": [0.0534, 0.0057, 0.2225],
+          "renderModelRotation": [0, 0.0436, 0, 0.999],
+          "material": {
+            "neoHookean": {"youngsModulus": 500000, "poissonRatio": 0.45},
+            "density": 1100
+          }
+        }
+      }
+    },
+    ...
+  ]
+}
+```
+
+The link a nested soft actor names must exist when its modification applies.
+Composing keeps nested soft actors with their links:
+
+- `AttachBot` prefixes the attached bot's nested soft actors and their links
+  like its links, and re-poses their shapes and render models into the new
+  bot's root frame, so an attached soft bot looks and collides as it does on
+  its own.
+- Removing links, with `ReplaceLink` or `ReplaceLinkWithBot`, drops only the
+  nested soft actors that move with a removed link.
+- The serialized `nestedSoftBoneLinks` records which links an unlinked nested
+  soft actor's skinning binds to. Do not edit it by hand.
+
+The bot editor in
+<ProjectSuperdexLink site="studio" path="docs/bot_editor/nested_soft_actors/">SuperDex Studio</ProjectSuperdexLink>
+authors nested soft actors and writes their constrained nodes into their
+models.
+
+## Contact
+
+By default, a nested soft actor does not contact its `link`, the links
+hard-jointed to it, or their parents and children. Without a `link`, it is
+treated as if hard-jointed to each link that skins its constrained nodes. Other
+pairs collide.
+
+- A [contact override](./bots.mdx#botprefab) can name a nested soft actor as
+  `linkA` or `linkB`, like a link.
+- A mod bot's [`linkOverrides`](./modifying_bots.mdx#modbotprefab-pythonc) can
+  set a nested soft actor's `isColliding`, as for a link.
+- Under the `Mujoco` self-contact filter, a nested soft actor is treated as
+  welded to the links that move it.
+
+## Blended Skin
+
+A bot can have both a [skin](./bot_skinning.mdx) and nested soft actors. The skin
+is then **blended** with the nested soft actors its blending data names: over
+them it deforms with the nested soft actors, and elsewhere it follows the links
+as a skin does, so the bot presents one continuous surface. Compared with bare
+soft pads, the blended skin is the bot's contact surface and its look, and the
+pads beneath it give the skin its softness.
+
+:::warning
+A blended skin moves each of its vertices with one node of a nested soft actor,
+so the skin and the nested soft actors it blends over must share those vertices.
+That is why the gloved Wuji Hand 2.2 has its own pads,
+`wuji_hand2_2_glove_pads_<side>`, each cut from the glove's mesh, instead of the
+soft pads of `wuji_hand2_2_soft_pads_<side>` pictured above.
+:::
+
+The gloved soft Wuji Hand 2.2 is built this way in two steps:
+
+1. `wuji_hand2_2_glove_pads_<side>` adds ten pads to the bare hand with
+   `AttachNestedSoftActor`. Each pad is the glove's patch over it, thickened
+   inward into the bones that hold it. Most move with one link; the palm and
+   the thumb's middle pad have no `link` and are skinned to several.
+2. `wuji_hand2_2_soft_glove_<side>` attaches the glove to that bot with
+   `AttachSkin`. The glove's collision model carries the blending data that ties
+   its vertices to the pads, and its `linkOverrides` turn off the pads' own
+   contact, so the glove collides in their place, and hide the links it covers:
+
+```json
+{
+  "name": "wuji_hand2_2_soft_glove_right",
+  "base": "wuji_hand2_2_glove_pads_right.superdex_bot",
+  "modifications": [
+    {
+      "AttachSkin": {
+        "name": "glove",
+        "skin": {
+          "shape": "collision/soft_glove_collision.mochi.h5",
+          "renderModel": "render/soft_glove_render.glb"
+        }
+      }
+    }
+  ],
+  "linkOverrides": [
+    {"link": "palm_pad", "isColliding": false},
+    {"link": "link_02_thumb_proximal", "isRendered": false},
+    ...
+  ]
+}
+```
+
+<FigureRow cols={3}>
+  <Figure
+    src="/img/bots/wuji_blended_skin_bare_render.png"
+    alt="The bare Wuji Hand 2.2, palm side: aluminum links with black fingertips under its mount."
+    caption="wuji_hand2_2_right: the bare hand."
+  />
+  <Figure
+    src="/img/bots/wuji_blended_skin_glove_pads_render.png"
+    alt="The same hand with ten black pads: one over the palm and the thumb's first links, and one on each finger segment."
+    caption="wuji_hand2_2_glove_pads_right: the pads cut from the glove."
+  />
+  <Figure
+    src="/img/bots/wuji_blended_skin_soft_glove_render.png"
+    alt="The same hand in one continuous black glove up to the mount."
+    caption="wuji_hand2_2_soft_glove_right: the glove blended over the pads."
+  />
+  <Figure
+    src="/img/bots/wuji_blended_skin_bare_collision.png"
+    alt="The bare hand in Collision Only: each link's collision mesh in its own color."
+    caption="Collision Only: the links."
+  />
+  <Figure
+    src="/img/bots/wuji_blended_skin_glove_pads_collision.png"
+    alt="The glove pads bot in Collision Only: the pads' tetrahedral meshes in their own colors over the links, the palm pad in blue."
+    caption="Collision Only: the pads over the links."
+  />
+  <Figure
+    src="/img/bots/wuji_blended_skin_soft_glove_collision.png"
+    alt="The gloved hand in Collision Only: the glove's light green mesh covers the hand, with only the mount above it."
+    caption="Collision Only: the glove, colliding in the pads' place."
+  />
+</FigureRow>
+
+Under a drawn skin, the nested soft actors it blends are hidden like the links it
+covers. The skin's render model is skinned to the links, and in Studio it also
+follows the skin's deformation, so the glove shows its pads' dents with its own
+material. `AttachBot` cannot prefix a bot that has both a skin and nested soft
+actors, because the skin refers to its nested soft actors by name.
+
+## Shipped Examples
+
+| Bot | What it shows |
+|-----|---------------|
+| `allegro_v5_soft_tips_<side>` | One silicone fingertip per finger, each moving with its distal link. `allegro_v5_rigid_tips_<side>` attaches the rigid tips instead. |
+| `wuji_hand2_2_soft_pads_<side>` | 17 soft pads on the Wuji Hand 2.2. The four palm pads that span two links have no `link` and are skinned to both. |
+| `wuji_hand2_2_glove_pads_<side>` and `wuji_hand2_2_soft_glove_<side>` | Ten pads cut from a glove, alone and under the glove they blend with. |
+| `dexs_gripper_soft` | A DexGripperS whose fingers carry soft Fin Ray fins. `dexs_gripper_rigid` is the rigid gripper to compare with. |
+
+See [Bot Assets](./assets/bot_assets.mdx#hands) for the full list.
+[Recordings](./recorder/overview.mdx) capture each nested soft actor's
+deformation, and restoring an episode restores it.

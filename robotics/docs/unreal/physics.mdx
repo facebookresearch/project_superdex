@@ -50,7 +50,8 @@ Blueprint import drops scene settings (the importer warns about it).
 :::warning What the importers do not bring over
 The importers log a warning and skip what Unreal cannot represent yet:
 
-- **Prefabs:** soft skinned actors, rod constraints, the initial poses of rod actors, the node
+- **Prefabs:** the nested soft actors of soft-skinned actors (their skeletons import as
+  articulations), rod constraints, the initial poses of rod actors, the node
   displacements of soft and shell actors, pose controllers, contact pair params overrides, initial
   velocities, flow on soft actors, soft actors with inertia or stress disabled, and actor contact
   filters other than symmetric filters between two links of one articulation.
