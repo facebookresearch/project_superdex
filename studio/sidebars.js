@@ -60,6 +60,7 @@ module.exports = {
         'bot_editor/editing',
         'bot_editor/modding',
         'bot_editor/skinning',
+        'bot_editor/nested_soft_actors',
         'bot_editor/visualization',
         'bot_editor/simulation_and_control',
         'bot_editor/archive_and_export',

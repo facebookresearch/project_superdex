@@ -64,13 +64,13 @@ The prefab format can express more than this editor can author.
 - **Collision and render models** for rigid actors, soft actors, and articulated links. Rods draw their centerline or an embedded surface, and shells their surface or an embedded one.
 - **[Inertial properties](#inertial-properties)**, either derived from the collision geometry or given outright.
 - **Joints within one articulated actor**: prismatic, revolute, spherical, and hard, plus an optional skin.
+- **[Nested soft actors](#nested-soft-actors)** on articulated actors (experimental).
 - **[Constraints](#constraints)**: joint springs and ranges, joints between rigid actors, pivots, and deformable node attachments.
 - **[Contact filtering](#contact-filter)** by actor pair or by layer.
 - **[Scene settings](#scene-settings)**: gravity and solver, on a scene prefab.
 
 :::info Not Yet Supported
 - <strong><ProjectSuperdexLink site="physics" path="docs/concepts/pose_controller/">Pose controllers</ProjectSuperdexLink></strong> for articulated actors.
-- <strong><ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/">Soft-skinned actors</ProjectSuperdexLink></strong>, which are neither listed in the hierarchy nor drawn in the viewport.
 - **Closed-loop articulations** and initial joint velocities.
 - **Embedding a contact skin or visual mesh in a shell**. Shells draw those embedded elsewhere.
 - <strong><ProjectSuperdexLink site="physics" path="docs/concepts/transmissions/">Tendons</ProjectSuperdexLink></strong>, which the prefab format itself cannot express yet, so they need format work before Studio can author them.
@@ -95,6 +95,7 @@ open by default; open the others from the **Window** menu.
 | **Details** | Everything about the selected actor or constraint. Its sections change with what is selected. |
 | **Contact Filter** | Which actors and layers are allowed to collide. Hidden by default. |
 | **Physics Settings** | This editor's simulation and debug draw settings. Hidden by default. |
+| **Nested Soft Actors** | The [nested soft actors](#nested-soft-actors) of the selected articulated actor. Opens when you select one. |
 
 {/* FIGURE 3: prefab_windows — variant="full", annotated with callouts 1-4
     matching the table above. Must show the playback transport in the viewport
@@ -321,6 +322,34 @@ model deformed by the links underneath it.
 This page covers creation of articulations for simple objects without a controller. The field-by-field reference for joint limits, dynamics, and drives lives
 in the [Bot Editor Guide](./bot_editor/index.mdx), which is the same editing model.
 :::
+
+## Nested Soft Actors
+
+:::warning Experimental
+Nested soft actors are currently experimental, so their fields and behavior may
+still change.
+:::
+
+An articulated actor can carry
+<ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/">nested soft actors</ProjectSuperdexLink>,
+deformable volumes such as pads that move with its links. Right-click a link and
+choose **Add Nested Soft Actor...**, or select the actor and press **Add...** in
+the **Nested Soft Actors** window. The window lists the actor's nested soft
+actors and edits the selected one, as the Bot Editor's Details does: its energy
+terms, models, material, contact, and constrained nodes, with **Rebuild
+Models**. See [Nested Soft Actors](./bot_editor/nested_soft_actors.mdx) in the
+Bot Editor guide for the settings.
+
+The hierarchy lists each nested soft actor under its link. An articulated actor
+with nested soft actors is saved as a soft-skinned actor; deleting its last
+nested soft actor makes it an articulated actor again. The kitchen sponge and the
+headphones' ear pads are examples.
+
+<Figure
+  src="../../img/prefab_editor/nested_soft_actor_sponge_editor.webp"
+  alt="The kitchen sponge in the Prefab Editor: its soft-skinned actor expands into the grip link and, under it, the pad, a nested soft actor, which is selected. The viewport highlights the foam pad under the blue grip and draws its constrained nodes as spheres; the Nested Soft Actors window lists the pad and shows its settings, down to 115 constrained nodes on the grip."
+  caption="The sponge's pad, a nested soft actor under the grip link, selected: the Nested Soft Actors window shows its settings and its 115 constrained nodes."
+/>
 
 ## Nested Prefabs
 

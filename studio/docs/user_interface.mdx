@@ -437,7 +437,7 @@ viewport in both directions.
 | Columns | Link · Joint | Name · Type |
 | Structure | The link tree (or a flat list, via the cog) | Rigid, soft, rod, and shell actors, articulated actors, and nested prefabs; articulated actors expand |
 | Selection | Single | Multiple, with `Ctrl` and `Shift` |
-| Add | **Add Child Link**, from the `Right-click` menu | **+ Actor**, or `Right-click` on empty space: **Create Rigid / Soft / Rod / Shell / Articulated / Nested Prefab** |
+| Add | **+ Add**: **Add Child Link**, **Add Nested Soft Actor...**, **Add Skin**; `Right-click` a link for the first two | **+ Actor**, or `Right-click` on empty space: **Create Rigid / Soft / Rod / Shell / Articulated / Nested Prefab** |
 | While simulating | Disabled | Read-only, but selection still works |
 
 The Bot Hierarchy flags validation problems with a warning badge on the offending
@@ -469,7 +469,7 @@ fight for the same space.
 | Panel | Scope | Holds |
 |-------|-------|-------|
 | **Bot Details** | The whole bot | Name, world transform, cycle joints, default pose. For a Mod Bot, the base bot and its modification list instead. |
-| **Details** | The selected link | Its parent, its inbound joint, and the link's own mass, inertia, and model slots. |
+| **Details** | The selected link, skin, or nested soft actor | For a link: its parent, its inbound joint, and its own mass, inertia, and model slots. For the skin or a nested soft actor: its own settings. |
 | **Prefab Details** | The whole prefab | Scene settings: gravity, solver, and friends. |
 | **Details** | The selected actor or constraint | Sections that change with what is selected: a rigid, deformable, articulated, or nested prefab actor, or a constraint. |
 
