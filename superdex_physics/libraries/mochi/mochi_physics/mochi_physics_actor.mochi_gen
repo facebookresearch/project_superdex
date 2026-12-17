@@ -1778,12 +1778,13 @@ class Actor [no_init, no_destruct, use_scene] {
   //
   // @details At the start of the next step that advances time, once islands are merged for that
   // step, the actor's island goes to sleep, or stays asleep, regardless of its motion, if every
-  // dynamic actor in it requested sleep since the last such step. Requests win over every change
-  // made before that step, in any order, that would otherwise wake the island, such as creating or
-  // changing its actors through the API, or changing static actors near it. A step of zero duration
-  // leaves requests pending. Use it for actors placed where they are already at rest, such as
-  // a settled environment exported to a prefab, so that they do not simulate until they fall asleep,
-  // or to stop simulating actors that do not matter for now.
+  // dynamic actor in it requested sleep since the last such step and every actor in it can sleep
+  // (see @ref SetCanSleep). Requests win over every change made before that step, in any order,
+  // that would otherwise wake the island, such as creating or changing its actors through the API,
+  // or changing static actors near it. A step of zero duration leaves requests pending. Use it for
+  // actors placed where they are already at rest, such as a settled environment exported to a
+  // prefab, so that they do not simulate until they fall asleep, or to stop simulating actors that
+  // do not matter for now.
   //
   // @note Applies to the actor and the actors it contains, such as the links of an articulated
   // actor and the soft actors of a soft skinned actor.
@@ -1797,6 +1798,35 @@ class Actor [no_init, no_destruct, use_scene] {
   // actor that has never been stepped has no query results until it wakes. @ref Scene::UpdateQueries
   // and steps of zero duration do update them.
   //
-  // @see SleepParams
+  // @see SetCanSleep, SleepParams
   fn RequestSleep() -> void [pure, virtual, batchable];
+
+  // @brief Check whether the actor lets its island go to sleep.
+  //
+  // @return False if sleep was disabled with @ref SetCanSleep, true otherwise.
+  //
+  // @see SetCanSleep
+  fn CanSleep() -> bool [pure, virtual, const, batchable, nodiscard, reflection_getter("canSleep")];
+
+  // @brief Let the actor's island go to sleep when it is at rest, or keep it awake.
+  //
+  // @details An island sleeps only if the scene allows it (@ref SleepParams::canSleep) and every
+  // actor in it can sleep. So an actor that cannot sleep keeps every actor in its island awake,
+  // while other islands still sleep. Use it for an actor whose motion must always be simulated,
+  // such as a robot, or for one that the rest heuristics put to sleep too early.
+  //
+  // @param[in] canSleep False to keep the actor's island awake. True, the default, to let it sleep.
+  //
+  // @note Disabling sleep wakes the island. Allowing it again wakes nothing. The island then goes
+  // to sleep after a full rest window (see @ref SleepParams), or at the next step if all of its
+  // dynamic actors requested it (see @ref RequestSleep).
+  // @note Wins over @ref RequestSleep.
+  // @note Has the same effect on an articulated or soft skinned actor as on any of the actors it
+  // contains, including static links, since they share an island. Has no effect on other static
+  // actors, which are in no island.
+  // @note Not part of the captured state, so @ref Scene::RestoreState keeps the current value, and
+  // wakes the island if it restores it asleep.
+  //
+  // @see CanSleep, RequestSleep, SleepParams
+  fn SetCanSleep(bool canSleep) -> void [pure, virtual, batchable, reflection_setter("canSleep")];
 };

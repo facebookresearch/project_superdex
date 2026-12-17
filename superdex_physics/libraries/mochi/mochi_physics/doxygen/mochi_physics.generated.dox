@@ -731,6 +731,7 @@
 /// An island goes to sleep once it has been at rest for both @ref mochi::SleepParams::minRestSteps "minRestSteps" consecutive steps and @ref mochi::SleepParams::minRestTime "minRestTime". Two heuristics judge rest. A velocity-based heuristic requires that the geometry of every actor in the island is barely moving at the end of each step. A second heuristic prevents drift by comparing the actors' positions over the rest window, so motion too slow to notice in any single step, but that adds up over time, keeps the island awake. Both allow for floating-point rounding, which makes resting geometry jitter more the farther it is from the origin, especially in single precision. Steps in which the solver diverged never count. Quasistatic steps do not count because they have no finite duration.
 ///
 /// @note Sleeping is enabled by default. The rest heuristics may be tuned in future releases, which can change when islands fall asleep.
+/// @note @ref mochi::Actor::SetCanSleep "Actor::SetCanSleep" keeps the island of an actor awake while other islands sleep.
 /// @note Changing the sleep parameters wakes all islands.
 /// @note Quasistatic (infinite-timestep) scene steps wake all islands when sleeping is enabled.
 /// @note Sleeping islands are excluded from @ref mochi::SolverStats "SolverStats" and `experimental::DebugStats`, and their actors report @ref mochi::ConvergenceStatus::None "ConvergenceStatus::None" from @ref mochi::Actor::GetConvergenceStatus "Actor::GetConvergenceStatus".
@@ -747,6 +748,8 @@
 /// @var mochi::SleepParams::canSleep
 ///
 /// @brief Whether islands are allowed to sleep.
+///
+/// @details An island sleeps only if this is true and every actor in it can sleep: see @ref mochi::Actor::SetCanSleep "Actor::SetCanSleep".
 ///
 
 /// @var mochi::SleepParams::minRestSteps
@@ -5538,14 +5541,39 @@
 ///
 /// @brief Request that the actor go to sleep at the start of the next step.
 ///
-/// @details At the start of the next step that advances time, once islands are merged for that step, the actor's island goes to sleep, or stays asleep, regardless of its motion, if every dynamic actor in it requested sleep since the last such step. Requests win over every change made before that step, in any order, that would otherwise wake the island, such as creating or changing its actors through the API, or changing static actors near it. A step of zero duration leaves requests pending. Use it for actors placed where they are already at rest, such as a settled environment exported to a prefab, so that they do not simulate until they fall asleep, or to stop simulating actors that do not matter for now.
+/// @details At the start of the next step that advances time, once islands are merged for that step, the actor's island goes to sleep, or stays asleep, regardless of its motion, if every dynamic actor in it requested sleep since the last such step and every actor in it can sleep (see @ref mochi::Actor::SetCanSleep "SetCanSleep"). Requests win over every change made before that step, in any order, that would otherwise wake the island, such as creating or changing its actors through the API, or changing static actors near it. A step of zero duration leaves requests pending. Use it for actors placed where they are already at rest, such as a settled environment exported to a prefab, so that they do not simulate until they fall asleep, or to stop simulating actors that do not matter for now.
 ///
 /// @note Applies to the actor and the actors it contains, such as the links of an articulated actor and the soft actors of a soft skinned actor.
 /// @note The island stays awake if it also contains an actor that did not request sleep, such as an existing actor that a new actor touches. All requests are cleared at the next step that advances time, whether or not their islands went to sleep.
 /// @note Ignored for static actors, and if islands cannot sleep at the next step: see @ref mochi::SleepParams::canSleep "SleepParams::canSleep". Also ignored if the next step is quasistatic.
 /// @note A moving actor stops where it is and starts from rest when it wakes up. Like those of any sleeping actor, its queries are not updated by steps that advance time while it sleeps, so an actor that has never been stepped has no query results until it wakes. @ref mochi::Scene::UpdateQueries "Scene::UpdateQueries" and steps of zero duration do update them.
 ///
-/// @see @ref mochi::SleepParams "SleepParams"
+/// @see @ref mochi::Actor::SetCanSleep "SetCanSleep", @ref mochi::SleepParams "SleepParams"
+///
+
+/// @fn bool mochi::Actor::CanSleep() const
+///
+/// @brief Check whether the actor lets its island go to sleep.
+///
+/// @return False if sleep was disabled with @ref mochi::Actor::SetCanSleep "SetCanSleep", true otherwise.
+///
+/// @see @ref mochi::Actor::SetCanSleep "SetCanSleep"
+///
+
+/// @fn void mochi::Actor::SetCanSleep(bool canSleep)
+///
+/// @brief Let the actor's island go to sleep when it is at rest, or keep it awake.
+///
+/// @details An island sleeps only if the scene allows it (@ref mochi::SleepParams::canSleep "SleepParams::canSleep") and every actor in it can sleep. So an actor that cannot sleep keeps every actor in its island awake, while other islands still sleep. Use it for an actor whose motion must always be simulated, such as a robot, or for one that the rest heuristics put to sleep too early.
+///
+/// @param[in] canSleep False to keep the actor's island awake. True, the default, to let it sleep.
+///
+/// @note Disabling sleep wakes the island. Allowing it again wakes nothing. The island then goes to sleep after a full rest window (see @ref mochi::SleepParams "SleepParams"), or at the next step if all of its dynamic actors requested it (see @ref mochi::Actor::RequestSleep "RequestSleep").
+/// @note Wins over @ref mochi::Actor::RequestSleep "RequestSleep".
+/// @note Has the same effect on an articulated or soft skinned actor as on any of the actors it contains, including static links, since they share an island. Has no effect on other static actors, which are in no island.
+/// @note Not part of the captured state, so @ref mochi::Scene::RestoreState "Scene::RestoreState" keeps the current value, and wakes the island if it restores it asleep.
+///
+/// @see @ref mochi::Actor::CanSleep "CanSleep", @ref mochi::Actor::RequestSleep "RequestSleep", @ref mochi::SleepParams "SleepParams"
 ///
 
 /// @class mochi::Constraint

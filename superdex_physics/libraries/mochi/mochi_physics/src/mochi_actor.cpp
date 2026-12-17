@@ -2681,6 +2681,14 @@ class ActorInterfaceImpl : public ActorInterface {
     sleep::RequestSleep(reg, e);
   }
 
+  bool CanSleep() const override {
+    return sleep::CanSleep(reg, e);
+  }
+
+  void SetCanSleep(bool canSleep) override {
+    sleep::SetCanSleep(reg, e, canSleep);
+  }
+
   MOCHI_STRUCT_BEGIN(mochi::ActorInterfaceImpl)
   MOCHI_BASE_CLASS(mochi::Actor)
   MOCHI_STRUCT_END()

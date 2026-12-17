@@ -373,6 +373,10 @@ class Actor {
 
   virtual void RequestSleep() = 0;
 
+  [[nodiscard]] virtual bool CanSleep() const = 0;
+
+  virtual void SetCanSleep(bool canSleep) = 0;
+
  protected:
   // Don't delete the Actor pointer. Call Scene::DestroyActor.
   virtual ~Actor() = default;

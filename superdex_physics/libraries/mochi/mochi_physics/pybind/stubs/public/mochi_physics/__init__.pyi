@@ -5481,6 +5481,10 @@ class SleepParams:
         releases, which can change when islands fall asleep.
 
     Note:
+        :meth:`~superdex.physics.Actor.set_can_sleep` keeps the island of an actor
+        awake while other islands sleep.
+
+    Note:
         Changing the sleep parameters wakes all islands.
 
     Note:
@@ -5522,7 +5526,11 @@ class SleepParams:
         :meth:`~superdex.physics.Scene.set_sleep_params`
     """
     can_sleep: bool
-    """Whether islands are allowed to sleep."""
+    """Whether islands are allowed to sleep.
+
+    An island sleeps only if this is true and every actor in it can sleep: see
+    :meth:`~superdex.physics.Actor.set_can_sleep`.
+    """
     min_rest_steps: int
     """Number of consecutive rest steps required before an island goes to sleep.
 
@@ -13707,13 +13715,15 @@ class Actor:
 
         At the start of the next step that advances time, once islands are merged for
         that step, the actor's island goes to sleep, or stays asleep, regardless of its
-        motion, if every dynamic actor in it requested sleep since the last such step.
-        Requests win over every change made before that step, in any order, that would
-        otherwise wake the island, such as creating or changing its actors through the
-        API, or changing static actors near it. A step of zero duration leaves requests
-        pending. Use it for actors placed where they are already at rest, such as a
-        settled environment exported to a prefab, so that they do not simulate until
-        they fall asleep, or to stop simulating actors that do not matter for now.
+        motion, if every dynamic actor in it requested sleep since the last such step
+        and every actor in it can sleep (see
+        :meth:`~superdex.physics.Actor.set_can_sleep`). Requests win over every change
+        made before that step, in any order, that would otherwise wake the island, such
+        as creating or changing its actors through the API, or changing static actors
+        near it. A step of zero duration leaves requests pending. Use it for actors
+        placed where they are already at rest, such as a settled environment exported to
+        a prefab, so that they do not simulate until they fall asleep, or to stop
+        simulating actors that do not matter for now.
 
         Note:
             Applies to the actor and the actors it contains, such as the links of an
@@ -13738,6 +13748,56 @@ class Actor:
             and steps of zero duration do update them.
 
         See Also:
+            :meth:`~superdex.physics.Actor.set_can_sleep`,
+            :class:`~superdex.physics.SleepParams`
+        """
+    def can_sleep(self) -> bool:
+        """Check whether the actor lets its island go to sleep.
+
+        Returns:
+            False if sleep was disabled with
+            :meth:`~superdex.physics.Actor.set_can_sleep`, true otherwise.
+
+        See Also:
+            :meth:`~superdex.physics.Actor.set_can_sleep`
+        """
+    def set_can_sleep(self, can_sleep: bool) -> None:
+        """Let the actor's island go to sleep when it is at rest, or keep it awake.
+
+        An island sleeps only if the scene allows it
+        (:attr:`~superdex.physics.SleepParams.can_sleep`) and every actor in it can
+        sleep. So an actor that cannot sleep keeps every actor in its island awake,
+        while other islands still sleep. Use it for an actor whose motion must always be
+        simulated, such as a robot, or for one that the rest heuristics put to sleep too
+        early.
+
+        Args:
+            can_sleep (bool): False to keep the actor's island awake. True, the default,
+                to let it sleep.
+
+        Note:
+            Disabling sleep wakes the island. Allowing it again wakes nothing. The
+            island then goes to sleep after a full rest window (see
+            :class:`~superdex.physics.SleepParams`), or at the next step if all of its
+            dynamic actors requested it (see
+            :meth:`~superdex.physics.Actor.request_sleep`).
+
+        Note:
+            Wins over :meth:`~superdex.physics.Actor.request_sleep`.
+
+        Note:
+            Has the same effect on an articulated or soft skinned actor as on any of the
+            actors it contains, including static links, since they share an island. Has
+            no effect on other static actors, which are in no island.
+
+        Note:
+            Not part of the captured state, so
+            :meth:`~superdex.physics.Scene.restore_state` keeps the current value, and
+            wakes the island if it restores it asleep.
+
+        See Also:
+            :meth:`~superdex.physics.Actor.can_sleep`,
+            :meth:`~superdex.physics.Actor.request_sleep`,
             :class:`~superdex.physics.SleepParams`
         """
 

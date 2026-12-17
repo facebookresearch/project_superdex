@@ -279,11 +279,25 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
   }
 }
 
-// True if every dynamic actor in the island requested sleep. Compounds do not count, so
-// articulations and automatic compounds qualify if their members requested it.
-[[nodiscard]] static bool AreAllDynamicActorsRequestingSleep(
+// True if any actor in the island cannot sleep, including compounds and static articulated links.
+[[nodiscard]] static bool HasActorThatCannotSleep(
     entt::registry const& reg,
     CIslandDescendants const& descendants) {
+  auto const& cannotSleep = reg.storage<TagCannotSleep>();
+  return !cannotSleep.empty() && std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+    return cannotSleep.contains(e);
+  });
+}
+
+// True if the island goes to sleep on request: every dynamic actor in it requested sleep, and every
+// actor in it can sleep. Compounds need no request, so articulations and automatic compounds
+// qualify if their members requested it.
+[[nodiscard]] static bool ShouldSleepOnRequest(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants) {
+  if (HasActorThatCannotSleep(reg, descendants)) {
+    return false;
+  }
   auto const& requested = reg.storage<TagSleepRequested>();
   bool hasRequest = false;
   for (entt::entity e : descendants.actors) {
@@ -305,14 +319,13 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
 }
 
 // Wake the tagged islands and restart their quiet windows. Sleep requests win over the wake
-// requests made before the step, so islands whose dynamic actors all requested sleep are left for
-// PreStep, which puts them to sleep. This keeps capturing, which applies wakes early, from changing
-// the outcome.
+// requests made before the step, so islands that go to sleep on request are left for PreStep, which
+// puts them to sleep. This keeps capturing, which applies wakes early, from changing the outcome.
 void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
   if (CanHonorSleepRequests(reg)) {
     // Removing the current entity does not invalidate the view's iteration.
     for (auto&& [island, descendants] : reg.view<TagWakeUp, CIslandDescendants const>().each()) {
-      if (AreAllDynamicActorsRequestingSleep(reg, descendants)) {
+      if (ShouldSleepOnRequest(reg, descendants)) {
         reg.remove<TagWakeUp>(island);
       }
     }
@@ -826,7 +839,7 @@ static void ForEachJudgedActor(
 
 // Judge each awake island's last solve, now that CConservativeStepBounds::maxGeometrySpeed has been
 // computed from its final velocities. The time has already advanced, so the last solve's time step
-// is DeltaTimePrev().
+// is DeltaTimePrev(). Islands with an actor that cannot sleep are never at rest.
 static void JudgeLastSolves(entt::registry& reg) {
   auto const& params = reg.ctx<CSleepParams const>();
   if (!params.canSleep) {
@@ -839,7 +852,8 @@ static void JudgeLastSolves(entt::registry& reg) {
   bool const areSpeedsValid = timeStep > 0.0 && IsFinite(timeStep) && IsFinite(time.DeltaTime());
   for (auto&& [island, state, descendants] :
        reg.view<CIslandSleepState, CIslandDescendants const, TagIslandIsAwake const>().each()) {
-    if (areSpeedsValid && AreAllActorsAtRest(reg, descendants, params, timeStep)) {
+    if (areSpeedsValid && !HasActorThatCannotSleep(reg, descendants) &&
+        AreAllActorsAtRest(reg, descendants, params, timeStep)) {
       CountRestSolve(params, state, timeStep);
     } else {
       ResetRestHistory(state);
@@ -1023,15 +1037,34 @@ void sleep::RequestSleep(entt::registry& reg, entt::entity actor) {
   }
 }
 
-// Put islands whose dynamic actors all requested sleep to sleep, regardless of motion and of the
-// wake requests gathered so far, or keep them asleep, then clear all requests.
+void sleep::SetCanSleep(entt::registry& reg, entt::entity actor, bool canSleep) {
+  if (canSleep) {
+    reg.remove<TagCannotSleep>(actor);
+    return;
+  }
+  if (ecs::Has<TagCannotSleep>(reg, actor)) {
+    return;
+  }
+  reg.emplace<TagCannotSleep>(actor);
+  // Nothing outside the actor's island is affected. Static actors outside articulations have none.
+  if (auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, actor)) {
+    reg.emplace_or_replace<TagWakeUp>(memberInfo->island);
+  }
+}
+
+bool sleep::CanSleep(entt::registry const& reg, entt::entity actor) {
+  return !ecs::Has<TagCannotSleep>(reg, actor);
+}
+
+// Put islands that go to sleep on request to sleep, regardless of motion and of the wake requests
+// gathered so far, or keep them asleep, then clear all requests.
 static void PutRequestedIslandsToSleep(entt::registry& reg) {
   // A quasistatic step solves every island.
   if (CanHonorSleepRequests(reg) && IsFinite(reg.ctx<CSceneTime const>().DeltaTime())) {
     auto const& awakeActors = reg.storage<TagActorIsAwake>();
     for (auto&& [island, state, descendants] :
          reg.view<CIslandSleepState, CIslandDescendants const>().each()) {
-      if (AreAllDynamicActorsRequestingSleep(reg, descendants)) {
+      if (ShouldSleepOnRequest(reg, descendants)) {
         reg.remove<TagWakeUp>(island);
         reg.remove<TagIslandIsAwake>(island);
         ResetRestHistory(state);
@@ -1088,12 +1121,20 @@ static void ParkSleepingActorsAfterRestore(entt::registry& reg, Error& error) {
   reg.set<TagParkedStepBoundsStale>();
 }
 
+// A restore brings back the captured sleep state, but not the configuration that keeps islands
+// awake. Must come after the islands are restored.
 static void WakeIslandsIfTheyCannotSleep(entt::registry& reg, Error& error) {
   MOCHI_ERROR_RETURN(error);
   if (!reg.ctx<CSleepParams const>().canSleep) {
     reg.ctx<CWakeUpRequests>().regions.clear();
     reg.ctx<CCapturedIslands>().snapshot.reset();
   } else if (!reg.try_ctx<TagSceneRecordingEnabled>()) {
+    // Also restarts the rest windows that awake islands were captured with.
+    for (auto&& [e, memberInfo] :
+         reg.view<TagCannotSleep const, CIslandMemberInfo const>().each()) {
+      reg.emplace_or_replace<TagWakeUp>(memberInfo.island);
+    }
+    sleep::ApplyTaggedWakeRequests(reg);
     return;
   }
   sleep::EnsureAllIslandsAwake(reg);
@@ -1108,6 +1149,7 @@ void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagActorIsAwake>(reg);
   ecs::RegisterComponent<TagParkedStepBoundsStale>(reg);
   ecs::RegisterComponent<TagSleepRequested>(reg);
+  ecs::RegisterComponent<TagCannotSleep>(reg);
   reg.set<CSleepParams>();
   reg.set<CWakeUpRequests>();
   // Previous states and step bounds are not captured. Must come before

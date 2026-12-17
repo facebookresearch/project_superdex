@@ -55,8 +55,13 @@
   their radius of gyration about the rotation axis. The coordinates of their mass set their rounding
   noise.
 
-  Everything the judgment reads (velocities, convergence status and scene time) is captured state,
-  so a restored scene judges its last solve exactly as the original would.
+  An island with an actor that cannot sleep (see SetCanSleep) counts no rest solves, and sleep
+  requests do not apply to it.
+
+  Everything else the judgment reads (velocities, convergence status and scene time) is captured
+  state, so a restored scene judges its last solve exactly as the original would. Whether actors can
+  sleep is configuration instead, so a restore wakes the islands of actors that cannot sleep and
+  restarts their rest windows, as their next judgment would.
 
   Per-actor step systems that require TagActorIsAwake skip sleeping actors. When an island goes to
   sleep, its actors lose the tag and are parked in a steady state that those systems would leave
@@ -135,6 +140,9 @@ struct TagSleepRequested {
   MOCHI_ATTRIBUTE(CaptureState);
   MOCHI_STRUCT_END();
 };
+
+// Marks an actor that keeps its island awake. See SetCanSleep.
+struct TagCannotSleep {};
 
 // Per-island rest tracking.
 struct CIslandSleepState : NoCopy {
@@ -223,9 +231,16 @@ void PreStep(entt::registry& reg);
 
 // Requests that the actor and the actors it contains go to sleep at the next PreStep. Their island
 // goes to sleep, regardless of motion and of other wake requests, if every dynamic actor in it
-// requested sleep, unless islands cannot sleep or the step is quasistatic. All requests are cleared
-// at the next PreStep. Static actors are ignored.
+// requested sleep, unless an actor in it cannot sleep, islands cannot sleep or the step is
+// quasistatic. All requests are cleared at the next PreStep. Static actors are ignored.
 void RequestSleep(entt::registry& reg, entt::entity actor);
+
+// Lets the actor's island sleep, or keeps it awake. Disabling sleep wakes the island. Any actor in
+// an island can keep it awake, including compounds and static articulated links.
+void SetCanSleep(entt::registry& reg, entt::entity actor, bool canSleep);
+
+// Returns false if sleep was disabled for the actor with SetCanSleep.
+[[nodiscard]] bool CanSleep(entt::registry const& reg, entt::entity actor);
 
 // FOR UNIT TESTS ONLY: Put an island to sleep immediately. The next PreStep parks its actors.
 void ForceSleep(entt::registry& reg, entt::entity island);

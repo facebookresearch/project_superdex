@@ -489,6 +489,19 @@ class SceneSleep : public test::MochiSceneTestBase {
     }
   }
 
+  // Disallow sleep for the actor and step for as long as the island of islandMate could take to
+  // fall asleep, failing if it does. Then allow sleep again and step until it falls asleep, failing
+  // if it does so before a full rest window.
+  void ExpectAwakeWhileCannotSleep(Actor* actor, Actor const* islandMate) {
+    actor->SetCanSleep(false);
+    ASSERT_FALSE(actor->CanSleep());
+    ASSERT_NO_FATAL_FAILURE(StepExpectAwake(islandMate, kMaxStepsToSleep));
+    actor->SetCanSleep(true);
+    ASSERT_TRUE(actor->CanSleep());
+    // The rest window starts with the solve of the last step.
+    StepUntilAsleep(islandMate, kMaxStepsToSleep, /*wasSolvedWhenWoken=*/true);
+  }
+
   // Apply pending wake-up requests without simulating, as the next step would.
   void ApplyWakeRequests() {
     sleep::PreStep(GetRegistry());
@@ -2039,6 +2052,114 @@ TEST_F(SceneSleep, RequestSleepAfterSetDisplacementsReportsZeroVelocity) {
 }
 
 /***************************************************************************************************
+  Actors that cannot sleep
+*/
+
+TEST_P(SceneSleepPerType, ActorThatCannotSleepKeepsItsIslandAwake) {
+  Actor* actor = CreateTestActor(GetParam());
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  actor->SetCanSleep(true);
+  Step();
+  EXPECT_FALSE(IsAwake(actor)) << "Allowing sleep, the default, should not wake the island.";
+  ASSERT_NO_FATAL_FAILURE(ExpectAwakeWhileCannotSleep(actor, actor));
+}
+
+TEST_F(SceneSleep, ActorThatCannotSleepKeepsOnlyItsIslandAwake) {
+  Actor* bottom = CreateTestActor(ActorType::Rigid);
+  real const bottomTop = bottom->GetAabbWorld(test::ExpectOK{}).GetMax()[1];
+  Actor* top = CreateTestActor(ActorType::Rigid, bottomTop);
+  Actor* distant = CreateTestActor(ActorType::Rigid);
+  distant->SetRootTransform(
+      TransformRT{distant->GetRootTransform().GetTranslation() + Real3{2_r, 0_r, 0_r}},
+      test::ExpectOK{});
+  top->SetCanSleep(false);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(distant));
+  ASSERT_EQ(GetIsland(top), GetIsland(bottom));
+  // The stack would fall asleep within this many steps if both actors could sleep.
+  ASSERT_NO_FATAL_FAILURE(StepExpectAwake(bottom, kMaxStepsToSleep));
+
+  bottom->SetCanSleep(false);
+  Step();
+  EXPECT_FALSE(IsAwake(distant)) << "Disallowing sleep should wake only the actor's island.";
+}
+
+TEST_F(SceneSleep, ActorThatCannotSleepWinsOverRequestSleep) {
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  actor->RequestSleep();
+  actor->SetCanSleep(false);
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, StaticActorThatCannotSleepWakesNothing) {
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  _ground->SetCanSleep(false);
+  Step();
+  EXPECT_FALSE(IsAwake(actor)) << "A static actor outside articulations is in no island.";
+}
+
+TEST_F(SceneSleep, StaticLinkThatCannotSleepKeepsItsArticulationAwake) {
+  _scene->SetGravity(Real3{});
+  ArticulatedActorParams params;
+  params.worldFromRoot.SetTranslation(Real3{0_r, 1_r, 0_r});
+  params.joints = {
+      {.type = ArticulatedJointType::Hard},
+      {.type = ArticulatedJointType::Revolute, .axis = Real3{0_r, 0_r, 1_r}}};
+  params.links = {
+      {.parentLink = -1},
+      {.parentLink = 0, .shape = CreateCubeShape(0.1_r), .colliderType = ColliderType::Box}};
+  Actor* articulation = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  auto const links = articulation->GetNestedLinkActors(test::ExpectOK{});
+  Actor* base = _scene->GetActor(links[0]);
+  ASSERT_TRUE(base->IsStatic());
+  ASSERT_NO_FATAL_FAILURE(ExpectAwakeWhileCannotSleep(base, _scene->GetActor(links[1])));
+}
+
+TEST_F(SceneSleep, NestedSoftActorThatCannotSleepKeepsItsSoftSkinnedActorAwake) {
+  _scene->SetGravity(Real3{});
+  SoftSkinnedActorParams params;
+  params.skeletonParams.joints = {{.type = ArticulatedJointType::Free}};
+  params.skeletonParams.links = {
+      {.parentLink = -1,
+       .shape = test::CreateUnitCubeTetMeshShape(_mochiContext),
+       .colliderType = ColliderType::None}};
+  params.skeletonParams.worldFromRoot.SetTranslation(Real3{0_r, 1_r, 0_r});
+  params.softParams.push_back().shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+  Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  // Before the first step, which moves the soft actor into the soft skinned actor's island.
+  Actor* soft = _scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+  ASSERT_NO_FATAL_FAILURE(ExpectAwakeWhileCannotSleep(soft, actor));
+}
+
+TEST_F(SceneSleep, RestoreStateWakesIslandOfActorThatCannotSleep) {
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  StateHandle const asleep = _scene->CaptureState(test::ExpectOK{});
+  actor->SetCanSleep(false);
+  _scene->RestoreState(asleep, /*releaseImmediately=*/true, test::ExpectOK{});
+  EXPECT_FALSE(actor->CanSleep()) << "Restoring a state should keep the configuration.";
+  EXPECT_TRUE(IsAwake(actor));
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, RestoreStateRestartsRestWindowOfActorThatCannotSleep) {
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  ApplyWakeRequests();
+  ASSERT_NO_FATAL_FAILURE(FillRestWindow(GetIsland(actor)));
+  StateHandle const almostAsleep = _scene->CaptureState(test::ExpectOK{});
+  actor->SetCanSleep(false);
+  _scene->RestoreState(almostAsleep, /*releaseImmediately=*/true, test::ExpectOK{});
+  actor->SetCanSleep(true);
+  Step();
+  EXPECT_TRUE(IsAwake(actor)) << "Once it can sleep again, the island needs a full rest window.";
+}
+
+/***************************************************************************************************
   Waking up
 */
 
@@ -2396,6 +2517,14 @@ static DynamicArray<WakeCase> const& GetWakeCases() {
          c.actor->SetArticulatedJointVelocities(MakeConstSpan(velocities), test::ExpectOK{});
        }},
       // Actor properties
+      {"SetCanSleep",
+       kAll,
+       OnRepeat::WakeUp,
+       // An actor that cannot sleep keeps its island awake, so allow sleep again before repeating.
+       [](WakeContext& c) {
+         c.actor->SetCanSleep(false);
+         c.actor->SetCanSleep(true);
+       }},
       {"SetDensity",
        kRigidAndSoft,
        OnRepeat::NoWake,
