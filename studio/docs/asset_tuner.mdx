@@ -263,7 +263,9 @@ in **Output Folder** holding the resolved tuner (`tuner.resolved.json`), every
 channel as `signals.csv` (a `t` column plus one column per channel), and a `summary.json` (per-channel
 min/max/final, whether `sim.rrd` was written, and a task's result). When simulation recording is
 enabled, the default Studio build also writes `sim.rrd`, a Rerun recording of
-the simulation. A source build with `-DSUPERDEX_BUILD_RECORDER=OFF` still writes
+the simulation; for a bot scene it also records each bot's commands and efforts,
+the links it hides and its skin, so replays draw bots as Studio does. A source
+build with `-DSUPERDEX_BUILD_RECORDER=OFF` still writes
 the other run files. **Stop at Duration** pauses the run and ends its recording
 at the run's duration. **Last Run** and **Copy Path** point at the most recent
 folder.

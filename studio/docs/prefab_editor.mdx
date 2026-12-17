@@ -234,6 +234,13 @@ their parameters are documented in <ProjectSuperdexLink site="physics" path="doc
 
 ## Rod Actors
 
+<Figure
+  src="../../img/prefab_editor/rod_headphones_thumbnail.webp"
+  alt="The headphones set: a pair of black headphones beside their wooden stand, and the cable lying straight beside them with a plug at each end."
+  caption="The headphones' cable is a rod."
+  variant="float"
+/>
+
 A rod simulates a slender body, such as a cable or rubber band, as a polyline
 that bends and twists. Unlike a [soft actor](#soft-actors), it does not need a
 tetrahedral volume mesh.
@@ -249,9 +256,10 @@ tetrahedral volume mesh.
    centerline node. Use **Show → Rod Frame Axes** to see how its segment frames
    turn as the rod twists.
 
-**Rendered As** reports what Studio draws: the embedded, skinned visual mesh
-if there is one, otherwise the contact skin, otherwise the centerline. Studio
-does not draw a separate render model for a rod. **Collision Only** (`2`)
+**Rendered As** reports what Studio draws: its render model, the embedded,
+skinned visual mesh if there is one, otherwise the contact skin, otherwise the
+centerline. Like a soft actor, a rod has a **Render Model** slot: a GLB that is
+the rod's embedded visual mesh is drawn deformed with the rod. **Collision Only** (`2`)
 shows the contact skin when **Use Contact Skin** is on and the model has one;
 otherwise it shows the centerline. **Collider (Collision Fallback)** (`4`)
 shows the point-cloud collider, when configured, as spheres along the rod.
@@ -273,6 +281,13 @@ For the physics and material parameters, see
 <ProjectSuperdexLink site="physics" path="docs/concepts/actors/rod/">Rods</ProjectSuperdexLink>.
 
 ## Shell Actors
+
+<Figure
+  src="../../img/prefab_editor/shell_tshirt_thumbnail.webp"
+  alt="A navy T-shirt printed with Project SuperDex, hanging as if worn."
+  caption="The T-shirt is a shell."
+  variant="float"
+/>
 
 A shell simulates a thin sheet, such as cloth or a membrane, as a triangle
 surface that stretches and bends. Unlike a [soft actor](#soft-actors), it does
@@ -314,9 +329,11 @@ constraints on a link's joint are listed under the link.
 Beyond structure, an articulated actor carries an optional **Skin**, a render
 model deformed by the links underneath it.
 
-{/* FIGURE 8: actor_articulated — variant="inset".
-    A hinged fixture in the viewport with its expanded sub-tree alongside, so
-    one actor row visibly contains many links. */}
+<Figure
+  src="../../img/prefab_editor/articulated_midi_hierarchy.webp"
+  alt="The MIDI keyboard prefab in the Prefab Editor: the keyboard in the viewport, and the Prefab Hierarchy expanding its one articulated actor, midi, into the housing link and a link for each key, each key with its Joint Target constraint."
+  caption="The MIDI keyboard is one articulated actor: a housing and a link for each key."
+/>
 
 :::note
 This page covers creation of articulations for simple objects without a controller. The field-by-field reference for joint limits, dynamics, and drives lives
@@ -356,6 +373,12 @@ headphones' ear pads are examples.
 A nested prefab is another prefab placed by reference, with its own transform. It
 is not a copy: the nested asset stays a separate file, and the reference is what
 gets saved. Build simpler prefabs once and nest them wherever they are needed. Fixes in the original prefab will be picked up by its nested versions.
+
+<Figure
+  src="../../img/prefab_editor/nested_prefab_kitchen_editor.webp"
+  alt="The kitchen in the Prefab Editor: the viewport shows the sink cabinet, backsplash and wall cabinet, with the wall cabinet selected under the transform gizmo. The Prefab Hierarchy lists the kitchen's nested prefabs, from backsplash and cabinet to sink and sponge, and Details shows the cabinet as a Nested Prefab with its Prefab slot holding cabinet.mochi_prefab and its own transform."
+  caption="The kitchen is built from nested prefabs. Details shows the selected cabinet's reference and its transform."
+/>
 
 ## Contact Filter
 

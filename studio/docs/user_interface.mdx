@@ -82,6 +82,11 @@ its consequences appear together.
   alt="The Omega NIST task board and its kit tray of parts rendered in the Studio viewport, seen from a raised three-quarter angle."
 />
 
+Studio loads its environment map, mesh helper and processing presets from next
+to its executable. When one is missing, a warning appears in the viewport, or in
+the Model Processing panel for the presets; hover it for the reason. Without the
+environment map, metallic materials render black.
+
 ### Navigate Viewport
 
 There are two ways to work the camera: drag it around by hand, or snap it to a
@@ -165,8 +170,10 @@ to compare what you render with what you simulate.
 | Physics Debug Draw | `P` | The physics debug overlay, on top of the current mode. |
 
 The menu's contents depend on the editor. Every viewport's menu has **Grid**
-(`G`), **Measure Tool** (`Ctrl+M`, see [Measuring](#measuring)), and
-**Section Tool**, which is available only in the Model Editor (see
+(`G`): with **Ground Grid → Fit to Scene** on in **File → Settings → Viewport**
+(the default), the grid sizes itself to the scene, with a stronger line every
+metre; off, it is a square **Grid Extents** wide at the origin. It also has
+**Measure Tool** (`Ctrl+M`, see [Measuring](#measuring)) and **Section Tool**, which is available only in the Model Editor (see
 [Section Tool](./model_editor.mdx#section-tool)). The Bot
 Editor adds toggles for joint limits, transmissions, link transforms, inertia,
 center of mass, and skin-covered links; the Prefab Editor adds **Constraints**
@@ -278,10 +285,37 @@ variable steps can change physics results; use fixed stepping when comparing run
 **Step** still advances one unscaled fixed step. The multiplier is not saved
 to the asset.
 
-The lower-left overlay reports render FPS and physics SPS (steps per wall-clock
-second). While playing at a speed other than **1x** with a variable time step,
-the italic **SPsS** line estimates steps per simulated second by dividing SPS by
-the playback multiplier.
+The overlay in the viewport's lower-left corner reports how fast Studio is running:
+
+<Figure
+  src="../../img/user_interface/stats_overlay_playback_speed.webp"
+  alt="The viewport's lower-left overlay while a bot plays at 4x with a variable time step: Render 210 FPS, Physics 996 SPS, and an italic line below reading 249 SPsS."
+  variant="inset"
+  maxWidth={148}
+  caption="At 4x with a variable time step, 996 SPS is 249 steps per simulated second."
+/>
+
+| Line | What it shows |
+|------|---------------|
+| **Sim time** | Simulated time of the run, in the Asset Tuner. |
+| **Render** | Frames drawn per wall-clock second (FPS). |
+| **Physics** | Simulation steps completed per wall-clock second (SPS), smoothed over recent samples. |
+| **SPsS** (italic) | Steps per simulated second: SPS divided by the playback speed. Shown only while playing with a variable time step at a speed other than **1x**. |
+
+How playback speed shows up in these numbers depends on the time step:
+
+- **Fixed time step**: whenever **Throttle to Real Time** is on or the speed is
+  not **1x**, Studio starts one step every fixed time step divided by the speed
+  of wall-clock time. SPS then aims for the speed divided by the time step: 500
+  SPS for a 2 ms step at **1x**, 1000 at **2x**. When your machine cannot keep up,
+  SPS stays below that target and the run is slower than requested; Studio does
+  not catch up on missed steps. Every simulated second takes the same number of
+  steps, so SPsS is not shown.
+- **Variable time step**: steps start at their usual wall-clock pace, so SPS
+  barely changes with the speed, but each step covers its wall-clock time times
+  the speed. SPsS shows how finely each simulated second is resolved: at **4x**,
+  200 SPS is 50 steps per simulated second, steps four times longer than at
+  **1x**. Those longer steps are why the results can change.
 
 <FigureVideo
   src="../../img/user_interface/force_drag.mp4"
@@ -373,7 +407,10 @@ the workspace holds, and how many of them are currently loaded.
 **Duplicate**, **Batch Rename…** when several are selected, and **Replace
 With…**. Below those sit the clipboard actions, **Cut**, **Copy**, and
 **Delete**, followed by **Copy Filename**, **Copy Path**, and **Save
-Thumbnail**, and finally **Open in File Browser**.
+Thumbnail**, and finally **Open in File Browser**. **Save Thumbnail** writes the
+asset's browser thumbnail as a transparent PNG, 64 to 2048 pixels square. The
+cogwheel's **Save Thumbnails** writes one for every visible, loaded asset into a
+folder.
 
 `Right-click` a folder for the same menu without the asset-specific
 entries: **Rename** and **Duplicate**, the clipboard group with **Paste**
