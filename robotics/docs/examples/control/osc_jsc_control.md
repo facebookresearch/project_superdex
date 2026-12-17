@@ -7,7 +7,7 @@ sidebar_position: 4
 # OSC + JSC Control
 
 Runs the OSC and JSC examples at the same time on one arm-hand combo: an FR3 arm
-with a DG5F short-seed hand at its tip. OSC tracks a planar circle with the wrist
+with a DG5F short hand at its tip. OSC tracks a planar circle with the wrist
 while JSC waves the hand's knuckles.
 
 **Source**: `examples/control/example_osc_jsc_control.py`

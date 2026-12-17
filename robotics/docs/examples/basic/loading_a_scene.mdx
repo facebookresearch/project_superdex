@@ -15,7 +15,7 @@ started in its own joint pose, plus a task
 (a box of blocks) positioned in front of them.
 
 It is also possible to describe the workcell once in a
-[BotScene](../../superdex_scenes.mdx) and load its combined configuration. This example
+[SuperDex scene](../../superdex_scenes.mdx) and load its combined configuration. This example
 keeps the separate-asset approach so each creation and placement is explicit.
 
 **Source**: `examples/basic/example_scene_loading.py`
@@ -120,6 +120,7 @@ A `.mochi_prefab` drops a whole bundle of actors into the scene in one call.
 `root_path`:
 
 ```python
+assets_root = str(resolve_asset_root(TASK_PREFAB))
 prefab_result = physics.prefab.add_to_scene(
     prefab_path=str(resolve_asset(TASK_PREFAB)),
     root_path=assets_root,
@@ -134,9 +135,9 @@ prefab_result = physics.prefab.add_to_scene(
 
 ### Simulating with the Debugger
 
-Simulate at 200 Hz (each step advances 1/200 of a second). Nothing is driving the
-arms (this example is only about getting the scene assembled), so they are free
-to fall under gravity along with the blocks:
+Simulate at 200 Hz (each step advances 1/200 of a second). Each bot gets a
+`MOCHI_ARTICULATED_POSE` controller that holds its starting pose, while the
+loose blocks fall under gravity:
 
 ```python
 time_step = 1.0 / 200.0

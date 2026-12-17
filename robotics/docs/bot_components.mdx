@@ -84,7 +84,7 @@ It does **not** run your controllers or actuators. Nothing feeds observations
 to a controller, chooses targets, computes actuator efforts or applies the
 resulting efforts to the articulation. **That control glue is yours to write.**
 
-Graph-native sensors are the exception: a [BotScene](./superdex_scenes.mdx) can
+Graph-native sensors are the exception: a [SuperDex scene](./superdex_scenes.mdx) can
 acquire its selected numeric [Sensor Graph](./sensor_graphs.mdx) outputs after
 each physics step. The graph does not route those samples into controllers for
 you. Sensors created outside a graph can still expose specialized read methods,
@@ -316,7 +316,7 @@ The built-in components cover common cases; beyond them you write your own types
 or use types created by others. You can **register** your new types with the
 `RoboticsContext` under a type name, and from then on your new component is
 created by that name exactly like a built-in component. This includes being
-declared in a `.superdex_bot` link or in a [BotScene](./superdex_scenes.mdx).
+declared in a `.superdex_bot` link or in a [SuperDex scene](./superdex_scenes.mdx).
 Built-in types are registered automatically by the context in its constructor.
 
 Every type you write supplies the same four things:
@@ -830,7 +830,7 @@ and `get_python_actuator` do the same for their kinds.
 
 A Python type uses the same registered type string and factory as its C++
 counterpart. Custom components can be declared on bot links, and controllers
-and scene-level sensors can be declared in a [BotScene](./superdex_scenes.mdx).
+and scene-level sensors can be declared in a [SuperDex scene](./superdex_scenes.mdx).
 The Python shim shown here forwards specialized application-driven reads; it
 does not make the class a numeric graph node. C++ graph sensors additionally
 implement `InitSensor`, `Step` and `ResetSensor`; see

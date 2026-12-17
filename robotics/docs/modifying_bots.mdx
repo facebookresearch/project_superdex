@@ -78,7 +78,8 @@ same bot — for example, attaching two identical arms to a torso with `left_` a
 
 One of the most common modifications is attaching a hand or gripper to an arm. A
 combined bot such as `fr3_v2_2f_85` is expressed as a base arm plus an `AttachBot`
-modification that attaches a gripper to the arm's wrist link:
+modification that attaches a gripper to the arm's wrist link (abbreviated: the
+shipped file also attaches a wrist camera link):
 
 ```json
 {
@@ -95,7 +96,8 @@ modification that attaches a gripper to the arm's wrist link:
         "parentLinkName": "fr3_link8",
         "path": "//grippers/2f_85/2f_85.superdex_bot"
       }
-    }
+    },
+    ...
   ],
   "name": "fr3_v2_2f_85"
 }

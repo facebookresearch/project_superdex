@@ -65,12 +65,12 @@ the packaged executable.
 
 ## 4. Check the Load
 
-The output log reports the result:
+The output log reports the result under `LogSuperDexRobotics`:
 
-- `SuperDexBotSceneSubsystem: loaded '<path>' - <N> actors, <M> bots declared with <K> controllers (none initialized yet), <T> task spawn(s)`
+- `Loaded '<path>' - <N> actors, <M> bots declared with <K> controllers (none initialized yet), <T> task spawn(s)`
   means the scene is live. The visualization builds its meshes, from the file's `.glb` render
   models where it has them; add `-NoRenderModels` to draw collision shapes instead.
-- `SuperDexBotSceneSubsystem: failed to load '<path>': <reason>` means it is not. The session
+- `Failed to load '<path>': <reason>` means it is not. The session
   then runs without physics rather than falling back to the level's own.
 
 <Figure

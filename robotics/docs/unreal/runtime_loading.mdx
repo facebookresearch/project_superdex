@@ -47,7 +47,7 @@ shell's working directory. The subsystem then:
    scene requested), `Loaded`, or `Failed`. `Failed` is terminal: the session does not quietly fall
    back to level physics, even when the request fails before loading, as with an empty
    `-SuperDexSceneFile=` path or a `-SuperDexTaskFolder=` that holds no tasks. The reason is in the
-   log, prefixed `SuperDexBotSceneSubsystem:`.
+   log, under `LogSuperDexRobotics`, as `Failed to load '<path>': <reason>`.
 
 Without `-SuperDexSceneFile=`, the subsystem stays `Disabled` and levels simulate their own
 components as usual.
