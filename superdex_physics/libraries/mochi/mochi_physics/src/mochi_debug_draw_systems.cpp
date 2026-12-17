@@ -285,7 +285,7 @@ static void RegisterDebugDrawSystem_MeshSurface(DebugDrawInternal& debugDraw) {
               color ? color->value : colors::kWhite);
         }
       };
-  debugDraw.RegisterSystem<CSurfaceMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CSurfaceMesh>(system);
 }
 
 static void RegisterDebugDrawSystem_ActiveBoundaryFaces(DebugDrawInternal& debugDraw) {
@@ -323,7 +323,7 @@ static void RegisterDebugDrawSystem_ActiveBoundaryFaces(DebugDrawInternal& debug
       }
     }
   };
-  debugDraw.RegisterSystem<CSimplicialMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CSimplicialMesh>(system);
 }
 
 static void RegisterDebugDrawSystem_RodPolyline(DebugDrawInternal& debugDraw) {
@@ -370,8 +370,7 @@ static void RegisterDebugDrawSystem_RodPolyline(DebugDrawInternal& debugDraw) {
           {.position = localPos0, .color = rodColor}, {.position = localPos1, .color = rodColor});
     }
   };
-  debugDraw.RegisterSystem<CPolylineMesh, TagRodActor, CRodPose<TimeStep::Current>>(
-      system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CPolylineMesh, TagRodActor, CRodPose<TimeStep::Current>>(system);
 }
 
 static void RegisterDebugDrawSystem_RodElementFrameAxes(DebugDrawInternal& debugDraw) {
@@ -415,8 +414,7 @@ static void RegisterDebugDrawSystem_RodElementFrameAxes(DebugDrawInternal& debug
               {.position = localPos0 + kScale * axis, .color = colors::kRed});
         }
       };
-  debugDraw.RegisterSystem<CPolylineMesh, TagRodActor, CRodPose<TimeStep::Current>>(
-      system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CPolylineMesh, TagRodActor, CRodPose<TimeStep::Current>>(system);
 }
 
 static Color RedBlueColorMap(real val, real minVal, real maxVal) {
@@ -488,7 +486,7 @@ static void RegisterDebugDrawSystem_BshDistanceSamples(DebugDrawInternal& debugD
       }
     }
   };
-  debugDraw.RegisterSystem<CSimplicialMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CSimplicialMesh>(system);
 }
 
 static void RegisterDebugDrawSystem_BshProxyValues(DebugDrawInternal& debugDraw) {
@@ -531,7 +529,7 @@ static void RegisterDebugDrawSystem_BshProxyValues(DebugDrawInternal& debugDraw)
       }
     }
   };
-  debugDraw.RegisterSystem<CSimplicialMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CSimplicialMesh>(system);
 }
 
 static void RegisterDebugDrawSystem_BshStructure(DebugDrawInternal& debugDraw) {
@@ -568,7 +566,7 @@ static void RegisterDebugDrawSystem_BshStructure(DebugDrawInternal& debugDraw) {
       }
     }
   };
-  debugDraw.RegisterSystem<CSimplicialMesh>(system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+  debugDraw.RegisterSystem<CSimplicialMesh>(system);
 }
 
 // Component used by RegisterDebugDrawSystem_MeshSurfaceLocal to remember each actor's transform, as
@@ -1507,7 +1505,7 @@ static void RegisterDebugDrawSystem_ArticulatedTargetPose(DebugDrawInternal& deb
 
   // Register with required components - only for articulated actors with pose controllers
   debugDraw.RegisterSystem<CArticulatedProps, CGroupMembers, CControllerTarget<TimeStep::Current>>(
-      system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+      system);
 }
 
 // Arrowhead is a small wireframe "X" of 4 line segments fanning back from the tip; it is sized as
@@ -1730,8 +1728,7 @@ static void RegisterDebugDrawSystem_SpatialTendon(DebugDrawInternal& debugDraw) 
       CArticulatedBodyShape,
       CArticulatedJointPoseInfo,
       CArticulatedRestTransforms,
-      CArticulatedReducedPose<TimeStep::Current>>(
-      system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+      CArticulatedReducedPose<TimeStep::Current>>(system);
 }
 
 static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugDraw) {
@@ -1801,8 +1798,7 @@ static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugD
       CArticulatedBodyShape,
       CArticulatedJointPoseInfo,
       CArticulatedRestTransforms,
-      CArticulatedReducedPose<TimeStep::Current>>(
-      system, ecs::Excluded<TagExcludedFromDebugDraw>{});
+      CArticulatedReducedPose<TimeStep::Current>>(system);
 }
 
 // Called once by mochi::Scene to register all the DebugDrawSystems.

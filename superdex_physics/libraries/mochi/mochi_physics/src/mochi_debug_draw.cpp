@@ -736,7 +736,14 @@ void DebugDrawImpl::RegisterSystemImpl(
   Append(systemImpl->observeRequiredOnConstruct, onRequiredConstruct);
   Append(systemImpl->observeRequiredOnDestroy, onRequiredDestroy);
 
-  // Excluded components
+  // EnableActor applies to both drawing and the queries a feature holds for an actor.
+  systemImpl->excludedComponentTypes.push_back(&_registry.storage<TagExcludedFromDebugDraw>());
+  systemImpl->observeExcludedOnConstruct.emplace_back(
+      _registry.on_construct<TagExcludedFromDebugDraw>());
+  systemImpl->observeExcludedOnDestroy.emplace_back(
+      _registry.on_destroy<TagExcludedFromDebugDraw>());
+
+  // Feature-specific exclusions
   Append(systemImpl->excludedComponentTypes, excludedTypes);
   Append(systemImpl->observeExcludedOnConstruct, onExcludedConstruct);
   Append(systemImpl->observeExcludedOnDestroy, onExcludedDestroy);

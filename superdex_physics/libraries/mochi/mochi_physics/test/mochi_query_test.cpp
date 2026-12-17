@@ -2546,6 +2546,61 @@ TEST_F(ActorQueryTest, AssemblyQueriesAreRefCounted) {
   actor->CancelQuery(nodePositions);
 }
 
+TEST_F(ActorQueryTest, DebugDrawRespectsActorVisibility) {
+  Actor* const soft = CreateSoftCube(_scene, 1_r, Real3{});
+  Actor* const rigid = CreateRigidCube(_scene, 1_r, Real3{3_r, 0_r, 0_r});
+  auto& draw = _scene->GetDebugDraw();
+  draw.Enable(true);
+  draw.EnableActor(rigid->GetHandle(), false, test::ExpectOK{});
+  draw.EnableFeature(draw.FindFeature("Actor Contact Samples"), true);
+  draw.EnableFeature(draw.FindFeature("Actor Root Transform"), true);
+  draw.EnableFeature(draw.FindFeature("Actor AABB World (tight fit)"), true);
+  EXPECT_FALSE(GetRegistry().all_of<CQueryContactSamples>(GetEntity(rigid)));
+
+  _scene->Step(0.01);
+  auto const visible = draw.GatherData();
+  int const softCount = isize(visible.spheres.positions);
+  ASSERT_GT(softCount, 0);
+  ASSERT_FALSE(visible.lineVertices.positions.empty());
+
+  draw.EnableActor(soft->GetHandle(), false, test::ExpectOK{});
+  EXPECT_FALSE(GetRegistry().all_of<CQueryContactSamples>(GetEntity(soft)));
+  auto const hidden = draw.GatherData();
+  EXPECT_TRUE(hidden.spheres.positions.empty());
+  EXPECT_TRUE(hidden.lineVertices.positions.empty());
+
+  draw.EnableActor(rigid->GetHandle(), true, test::ExpectOK{});
+  _scene->Step(0.01);
+  int const rigidCount = isize(draw.GatherData().spheres.positions);
+  ASSERT_GT(rigidCount, 0);
+
+  draw.EnableActor(soft->GetHandle(), true, test::ExpectOK{});
+  _scene->Step(0.01);
+  EXPECT_EQ(softCount + rigidCount, isize(draw.GatherData().spheres.positions));
+}
+
+TEST_F(ActorQueryTest, HidingActorReleasesOnlyDebugQueries) {
+  Actor* const actor = CreateSoftCube(_scene, 1_r, Real3{});
+  entt::entity const e = GetEntity(actor);
+  auto const& reg = GetRegistry();
+  auto& draw = _scene->GetDebugDraw();
+  draw.Enable(true);
+  draw.EnableFeature(draw.FindFeature("Actor Node Contact Forces"), true);
+  ASSERT_TRUE(reg.all_of<CQueryNodeContactForces>(e));
+
+  auto const query = actor->RegisterQuery(QueryType::NodeContactForces, test::ExpectOK{});
+  draw.EnableActor(actor->GetHandle(), false, test::ExpectOK{});
+  draw.Enable(false);
+  EXPECT_TRUE(reg.all_of<CQueryNodeContactForces>(e));
+  draw.Enable(true);
+  EXPECT_TRUE(reg.all_of<CQueryNodeContactForces>(e));
+  actor->CancelQuery(query);
+  EXPECT_FALSE(reg.all_of<CQueryNodeContactForces>(e));
+
+  draw.EnableActor(actor->GetHandle(), true, test::ExpectOK{});
+  EXPECT_TRUE(reg.all_of<CQueryNodeContactForces>(e));
+}
+
 // Contact debug views enabled between steps draw node contact forces once the next step computes
 // the positions of their nodes, and skip colliders destroyed between steps.
 TEST_F(ActorQueryTest, ContactDebugViewsGatheredBetweenSteps) {

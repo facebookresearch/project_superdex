@@ -25,9 +25,12 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 
 namespace mochi {
+
+struct TagExcludedFromDebugDraw;
 
 /**
  * Represents a sphere for debug visualization.
@@ -168,7 +171,8 @@ class DebugDrawInternal : public DebugDraw {
   template <class... RequiredComponentT>
   void RegisterSystem(DebugDrawSystem system);
 
-  // Register your DebugDrawSystem with an additional list of excluded components/tags.
+  // Register your DebugDrawSystem with an additional list of excluded components/tags. Actors
+  // hidden with EnableActor are always excluded.
   template <class... RequiredComponentT, class... ExcludedComponentTypes>
   void RegisterSystem(DebugDrawSystem system, ecs::Excluded<ExcludedComponentTypes...>);
 
@@ -221,6 +225,9 @@ inline void DebugDrawInternal::RegisterSystem(
     DebugDrawSystem system,
     ecs::Excluded<ExcludedComponentTypes...>) {
   static_assert(sizeof...(ExcludedComponentTypes) > 0);
+  static_assert(
+      (!std::is_same_v<ExcludedComponentTypes, TagExcludedFromDebugDraw> && ...),
+      "Actors hidden with EnableActor are always excluded.");
   entt::registry& reg = GetRegistry();
   EcsComponentSet excludedTypes[] = {&reg.storage<ExcludedComponentTypes>()...};
   EcsComponentObserver onExcludedConstruct[] = {reg.on_construct<ExcludedComponentTypes>()...};
