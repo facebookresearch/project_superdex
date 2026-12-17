@@ -1843,6 +1843,9 @@ TEST(ArticulatedBody, ChainJointVelocityGradientFiniteRotationSteps) {
   velocities[0].SetOmega({20_r, -30_r, 40_r});
   velocities[1].SetOmegaWithZeroVSym({0_r, 0_r, 70_r});
   velocities[3].SetOmega({-50_r, 10_r, 30_r});
+  // The finite rotation steps of the joints, as a step sets them.
+  velocities[0].UpdateVSymIfDirty(kDt);
+  velocities[3].UpdateVSymIfDirty(kDt);
   auto rng = RandomGenerator(48);
   ColumnVector<real> seed(GetReducedDofsSize(dofInfo));
   SetRandom(rng, -1_r, 1_r, seed.GetSpan());

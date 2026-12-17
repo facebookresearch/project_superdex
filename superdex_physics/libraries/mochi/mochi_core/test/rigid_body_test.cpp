@@ -401,7 +401,8 @@ TEST(RigidBodyUtils, ChainOmegaGradientToFiniteRotationStepFiniteDifference) {
   std::uniform_real_distribution<real> component(-1_r, 1_r);
   for (real dt : {0.005_r, 0.03_r}) {
     real const eps = kEps * Max(1_r, 0.01_r / dt);
-    for (real angle : {1e-5_r, 0.017_r, 0.3_r, 1.1_r}) {
+    // Steps beyond a quarter turn have a negative cosine.
+    for (real angle : {1e-5_r, 0.017_r, 0.3_r, 1.1_r, 2_r, 2.8_r}) {
       for (int sample = 0; sample < 10; ++sample) {
         Real3 step{component(random), component(random), component(random)};
         step *= angle / Norm(step);
@@ -433,11 +434,14 @@ TEST(RigidBodyUtils, ChainOmegaGradientToFiniteRotationStepFiniteDifference) {
             Norm(ToReal3(gradient) - finiteDiff) / Max(Norm(ToReal3(gradient)), Norm(finiteDiff)),
             0_r,
             MOCHI_USE_DOUBLE_PRECISION ? 2e-5_r : 5e-3_r);
-        // It inverts ChainFiniteRotationStepGradientToOmega.
-        EXPECT_NEAR_TOL(
-            ToReal3(ChainFiniteRotationStepGradientToOmega(velocity, dt, gradient)),
-            ToReal3(seed),
-            MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r);
+        // It inverts ChainFiniteRotationStepGradientToOmega, whose steps turn by up to a quarter
+        // turn.
+        if (angle < 0.5_r * kPI) {
+          EXPECT_NEAR_TOL(
+              ToReal3(ChainFiniteRotationStepGradientToOmega(velocity, dt, gradient)),
+              ToReal3(seed),
+              MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r);
+        }
       }
     }
   }

@@ -589,16 +589,15 @@ inline void ChainFiniteRotationStepGradientToOmega(
 }
 
 // Pull an omega covector back to a finite-rotation-step-per-time covector in RigidBodyVel's
-// convention. Inverse of ChainFiniteRotationStepGradientToOmega. It scales the component along rho
-// by c and maps the plane normal to rho by ((1 + c) I + skew(rho)) / 2.
+// convention. With G = (R - Rold) R^T / dt, whose skew and symmetric parts omega and vsym store,
+// the transpose of d(omega)/d(step) is c I + dt G / 2, where c = 1 - dt tr(G) / 2 is the cosine of
+// the step angle. vsym keeps the sign of c, so it holds for steps of any angle. For steps of up to
+// a quarter turn, it inverts ChainFiniteRotationStepGradientToOmega.
 inline Vec4r
 ChainOmegaGradientToFiniteRotationStep(RigidBodyVel const& velocity, real dt, Vec4r gradient) {
-  Vec4r const rho = dt * velocity.GetOmegaAndVSym().first;
-  // |dt * omega| > 1 is unsupported. Clamp c like the forward.
-  real const c = Sqrt(Max(0_r, 1_r - NormSqr<3>(rho)));
-  real const onePlusC = 1_r + c;
-  return 0.5_r *
-      (onePlusC * gradient + Cross3(rho, gradient) - (Dot<3>(rho, gradient) / onePlusC) * rho);
+  VMatrix3x3r const gradientT = velocity.GetFiniteRotationVelocityGradientT();
+  real const c = 1_r - 0.5_r * dt * Trace3x3(gradientT);
+  return c * gradient + (0.5_r * dt) * DotVecMat3x3(gradient, gradientT);
 }
 
 // In-place version on a 3-component rotational block.
