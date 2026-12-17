@@ -235,7 +235,7 @@ const projectSuperdexUrl = projectSuperdexUrls.landing;
 (module.exports = {
   title: 'SuperDex Lab',
   tagline:
-    'The research and experimentation hub for SuperDex — RL environments, training, and benchmarking.',
+    'Train and evaluate RL policies in SuperDex.',
   url: siteUrl,
   baseUrl: siteBaseUrl,
   onBrokenLinks: 'throw',

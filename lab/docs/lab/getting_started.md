@@ -1,5 +1,5 @@
 ---
-title: Getting Started with the Lab Preview
+title: Getting Started with SuperDex Lab
 sidebar_label: Getting Started
 ---
 

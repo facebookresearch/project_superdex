@@ -3,9 +3,8 @@
 A [Docusaurus](https://docusaurus.io/) site for **SuperDex Lab**
 (`superdex_lab`).
 
-SuperDex Lab is the simulation harness that abstracts the Markov decision
-process and dynamics-constrained-optimization underpinning RL, MPC, and
-system-ID.
+SuperDex Lab is a framework for training and evaluating RL policies in
+SuperDex. It is in beta.
 
 ## Quick start
 
@@ -37,8 +36,10 @@ configuration.
 
 ## Structure
 
-- `docs/overview.mdx` — the Docs landing page: an overview of the SuperDex Lab
-  simulation harness and its components.
+- `docs/overview.mdx` — the Docs landing page: an overview of SuperDex Lab and
+  its components.
+- `docs/lab/` — the SuperDex Lab docs: getting started, task files,
+  training, evaluation, and the example tasks.
 - `docs/superdex_gym/` — the SuperDex Gym docs: intro, setup, environment
   reference, examples, benchmarking, custom environments, batching, RLlib
   training, rendering, and training-history visualization.

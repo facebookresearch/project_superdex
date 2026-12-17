@@ -11,9 +11,9 @@ is [RSL-RL](https://github.com/leggedrobotics/rsl_rl)'s PPO update, fed a whole 
 at once. With several processes, their gradients are averaged, weighted by the decisions each
 collected, and advantages are normalized over the decisions of all processes.
 
-The released policies were trained with an earlier version of the trainer. The current version
-changes some details of the PPO update (among them, how episodes cut off by the time limit are
-bootstrapped), so training with it can give different learning curves.
+The results quoted in the task READMEs come from runs on an earlier version of the trainer. The
+current version changes some details of the PPO update (among them, how episodes cut off by the
+time limit are bootstrapped), so a run with it can give different learning curves.
 
 ```bash
 superdex-train --lab path/to/task.superdex_lab \

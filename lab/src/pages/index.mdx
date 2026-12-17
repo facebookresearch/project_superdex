@@ -1,6 +1,6 @@
 ---
 title: SuperDex Lab
-description: The research and experimentation hub for SuperDex — RL environments, training, and benchmarking.
+description: Train and evaluate RL policies in SuperDex.
 hide_table_of_contents: true
 ---
 
@@ -75,18 +75,17 @@ export function SimToRealMedia() {
                 Welcome to SuperDex Lab.
               </h1>
               <span className={`sdx-tag ${styles.previewTag}`}>
-                Early Preview
+                Beta
               </span>
             </div>
           </div>
           <div className={styles.layerIntroCol}>
             <p className="sdx-body">
-              SuperDex Lab connects simulation and policy development through a
-              Gymnasium-style API for reinforcement learning. It is currently in
-              early preview and will receive substantial improvements. A general
-              abstraction for partially observable Markov decision processes will
-              underpin applications in reinforcement learning, system identification,
-              and model predictive control.
+              SuperDex Lab is a framework for training and evaluating RL policies
+              in SuperDex. Describe a task in data, train a policy, and measure
+              its success, all on the same C++ simulation and controllers used by
+              the rest of SuperDex. This is the policy-learning toolkit of Project
+              SuperDex.
             </p>
           </div>
         </div>
@@ -100,19 +99,48 @@ export function SimToRealMedia() {
 
           <div className={styles.features}>
             <div className={styles.feature}>
-              <h3>SuperDex Gym</h3>
+              <h3>Declarative Tasks</h3>
               <p>
-                A Gymnasium-compatible reinforcement-learning framework built on the
-                SuperDex Physics engine. Train agent controllers in high-fidelity
-                simulation with a suite of classic-control and locomotion
-                environments.
+                A task is a small set of <code>.superdex_lab</code> JSON files: the
+                scene and robots, observations, actions, rewards, terminations, and
+                randomization. Conventions follow mjlab and Isaac Lab, so existing
+                formulations map cleanly. Change a task by editing files, not code.
               </p>
             </div>
             <div className={styles.feature}>
-              <h3>RLlib Training</h3>
+              <h3>Mix-and-Match Robots and Tasks</h3>
               <p>
-                An off-the-shelf Ray/RLlib integration for RL training straight from
-                the Gym environments.
+                61 example environments across 15 tasks span arms, grippers,
+                dexterous hands, and a humanoid. Compose new robot combinations in
+                SuperDex Studio, extend a task from a fixed hand to a hand on an arm,
+                or teach a hand to walk.
+              </p>
+            </div>
+            <div className={styles.feature}>
+              <h3>Learning and Adapters</h3>
+              <p>
+                Start training quickly with PPO and DAgger implementations, kept
+                decoupled from specific environments. Adapters connect SuperDex Lab
+                to the external RL frameworks CleanRL and RLlib.
+              </p>
+            </div>
+            <div className={styles.feature}>
+              <h3>Real-Robot Controllers</h3>
+              <p>
+                Lab tasks drive <code>superdex_control</code>, the new C++ control
+                library in SuperDex Robotics. It runs the same control logic on
+                virtual and real robots, from collision-aware differential inverse
+                kinematics to actuator-constrained inverse dynamics. Running the same
+                controllers in sim and on hardware helps narrow the sim2real gap.
+              </p>
+            </div>
+            <div className={styles.feature}>
+              <h3>Efficient C++ Runtime</h3>
+              <p>
+                Step any number of environments across a thread pool in a single
+                process. The full MDP loop (actions, resets, events, and
+                observations) stays in C++, and Python only sees finished rollout
+                windows.
               </p>
             </div>
             <VersionedDocLink docId="overview" className={styles.layerLink}>

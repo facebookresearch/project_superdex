@@ -68,8 +68,7 @@ export default function Footer() {
           <div className={styles.brandCol}>
             <div className={styles.brandName}>SuperDex Lab</div>
             <p className={styles.brandDesc}>
-              The research and experimentation hub for SuperDex — RL
-              environments, training, and benchmarking. Built by Meta Reality
+              Train and evaluate RL policies in SuperDex. Built by Meta Reality
               Labs Research.
             </p>
           </div>

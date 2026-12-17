@@ -7,33 +7,42 @@ import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
 
 # SuperDex Lab
 
-SuperDex Lab connects simulation and policy development through a Gymnasium-style
-API for reinforcement learning.
+SuperDex Lab is a framework for training and evaluating RL policies in
+SuperDex.
 
-:::info Early Preview
-SuperDex Lab is currently in early preview and will receive substantial
-improvements.
+:::info Beta
+SuperDex Lab is in beta. We believe the architecture is stable, but details may
+evolve. The example environments have not been sim2real validated.
 :::
 
 ## What's Included
 
+### SuperDex Lab
+
+Describe a task in `.superdex_lab` JSON files, train a policy, and score it with
+`superdex_eval`. Example tasks cover reaching, lifting, grasping, throwing,
+in-hand reorientation and rotation, Baoding balls, a 2x2 speed cube, and hand
+and humanoid walking.
+
+Start with the [Lab overview](./lab/overview.md), then
+[Getting Started](./lab/getting_started.md).
+
+### Learning and Adapters
+
+PPO and DAgger implementations, plus adapters for
+[CleanRL](https://docs.cleanrl.dev/) and
+[Ray/RLlib](https://docs.ray.io/en/latest/rllib/index.html). See
+[Training](./lab/training.md) and the
+[integrations README](https://github.com/facebookresearch/project_superdex/tree/stable/superdex_lab/examples/integrations).
+
+### Controllers
+
+Lab tasks use `superdex_control`, the C++ control library in SuperDex Robotics
+that runs the same controllers on virtual and real robots. See <ProjectSuperdexLink site="robotics" path="docs/bot_components/">Controllers, Sensors & Actuators</ProjectSuperdexLink>.
+
 ### SuperDex Gym
 
-A [Gymnasium](https://gymnasium.farama.org/)-compatible reinforcement-learning
-framework built on the <ProjectSuperdexLink site="physics">SuperDex Physics</ProjectSuperdexLink>
-engine. Train agent controllers in high-fidelity simulation with a suite of
-manipulation and locomotion environments.
-
-Start with the [SuperDex Gym introduction](./superdex_gym/intro.md), then
-[install and set it up](./superdex_gym/setup.md).
-
-### RLlib Training
-
-An off-the-shelf [Ray/RLlib](https://docs.ray.io/en/latest/rllib/index.html)
-integration for RL training straight from the Gym environments. See
-[Training with Ray/RLlib](./superdex_gym/rllib.md).
-
-### Benchmarking
-
-Benchmark control and simulation throughput and approximate memory usage across
-worker and environment configurations. See [Benchmarking](./superdex_gym/benchmarking.md).
+The earlier [Gymnasium](https://gymnasium.farama.org/)-compatible Python
+interface. It includes [Ray/RLlib training](./superdex_gym/rllib.md) and
+[benchmarking](./superdex_gym/benchmarking.md). Start with the
+[SuperDex Gym introduction](./superdex_gym/intro.md).

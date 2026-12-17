@@ -76,7 +76,7 @@ export default function HeroSection() {
             className="group mb-6 inline-flex items-center gap-2 self-start rounded-full border border-border bg-background py-1 pl-1 pr-3 text-xs font-medium text-foreground no-underline transition-colors hover:border-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             style={{ fontFamily: "'DM Sans', sans-serif" }}
           >
-            <span className="tag preview-surface shrink-0">Preview</span>
+            <span className="tag preview-surface shrink-0">Beta</span>
             <span>
               SuperDex Teleop
               <span className="hidden sm:inline"> is now available</span>

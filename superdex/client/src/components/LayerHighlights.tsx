@@ -372,9 +372,9 @@ const LAYER_HIGHLIGHTS: readonly LayerHighlight[] = [
     id: "lab",
     eyebrow: "The research layer of SuperDex",
     heading: "SuperDex Lab.",
-    statusLabel: "Early Preview",
+    statusLabel: "Beta",
     intro:
-      "SuperDex Lab connects simulation and policy development through a Gymnasium-style API for reinforcement learning. It is currently in early preview and will receive substantial improvements. A general abstraction for partially observable Markov decision processes will underpin applications in reinforcement learning, system identification, and model predictive control.",
+      "SuperDex Lab is a framework for training and evaluating RL policies in SuperDex. Describe a task in data, train a policy, and measure its success, all on the same C++ simulation and controllers used by the rest of SuperDex. This is the policy-learning toolkit of Project SuperDex.",
     media: [
       {
         kind: "video",
@@ -401,14 +401,42 @@ const LAYER_HIGHLIGHTS: readonly LayerHighlight[] = [
     ],
     features: [
       {
-        title: "SuperDex Gym",
-        description:
-          "A Gymnasium-compatible reinforcement-learning framework built on the SuperDex Physics engine. Train agent controllers in high-fidelity simulation with a suite of manipulation and locomotion environments.",
+        title: "Declarative Tasks",
+        description: (
+          <>
+            A task is a small set of <code>.superdex_lab</code> JSON files: the
+            scene and robots, observations, actions, rewards, terminations, and
+            randomization. Conventions follow mjlab and Isaac Lab, so existing
+            formulations map cleanly. Change a task by editing files, not code.
+          </>
+        ),
       },
       {
-        title: "RLlib Training",
+        title: "Mix-and-Match Robots and Tasks",
         description:
-          "An off-the-shelf Ray/RLlib integration for RL training straight from the Gym environments.",
+          "61 example environments across 15 tasks span arms, grippers, dexterous hands, and a humanoid. Compose new robot combinations in SuperDex Studio, extend a task from a fixed hand to a hand on an arm, or teach a hand to walk.",
+      },
+      {
+        title: "Learning and Adapters",
+        description:
+          "Start training quickly with PPO and DAgger implementations, kept decoupled from specific environments. Adapters connect SuperDex Lab to the external RL frameworks CleanRL and RLlib.",
+      },
+      {
+        title: "Real-Robot Controllers",
+        description: (
+          <>
+            Lab tasks drive <code>superdex_control</code>, the new C++ control
+            library in SuperDex Robotics. It runs the same control logic on
+            virtual and real robots, from collision-aware differential inverse
+            kinematics to actuator-constrained inverse dynamics. Running the same
+            controllers in sim and on hardware helps narrow the sim2real gap.
+          </>
+        ),
+      },
+      {
+        title: "Efficient C++ Runtime",
+        description:
+          "Step any number of environments across a thread pool in a single process. The full MDP loop (actions, resets, events, and observations) stays in C++, and Python only sees finished rollout windows.",
       },
     ],
     cta: "Get started with SuperDex Lab",

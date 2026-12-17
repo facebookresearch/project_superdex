@@ -56,7 +56,7 @@ export const LAYERS: readonly Layer[] = [
     title: "SuperDex Lab",
     icon: `${ICON_BASE}lab.png`,
     blurb:
-      "The simulation harness that abstracts the Markov decision process and dynamics-constrained optimization underpinning RL, MPC, and system-ID.",
+      "A framework for training and evaluating RL policies in SuperDex. This is the policy-learning toolkit of Project SuperDex.",
   },
   {
     href: TELEOP_DOCS_HREF,

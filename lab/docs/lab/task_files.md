@@ -5,7 +5,7 @@ sidebar_label: Task Files
 
 # Task Files
 
-A Lab Preview task is data, not code. Six kinds of file describe it:
+A SuperDex Lab task is data, not code. Six kinds of file describe it:
 
 | File | Describes |
 | :---- | :---- |

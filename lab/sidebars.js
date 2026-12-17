@@ -83,8 +83,8 @@ function internalCategoryItems() {
  * Sidebars are defined explicitly (rather than filesystem-generated) so the
  * page order is obvious and stable. A single sidebar backs the Docs tab.
  *
- * SuperDex Lab is the umbrella for SuperDex's research & experimentation
- * tooling. The Lab Preview category documents the C++ task runtime, its task
+ * SuperDex Lab is the policy-learning toolkit of Project SuperDex. The
+ * SuperDex Lab category documents the C++ task runtime, its task
  * files, the superdex-train trainer, the eval tool and the example tasks. The
  * SuperDex Gym category documents the earlier Gymnasium
  * environments, the RLlib training scripts and the benchmarking tools.
@@ -94,28 +94,28 @@ module.exports = {
     'overview',
     {
       type: 'category',
-      label: 'Lab Preview',
+      label: 'SuperDex Lab',
       collapsed: false,
-      link: {type: 'doc', id: 'lab_preview/overview'},
+      link: {type: 'doc', id: 'lab/overview'},
       items: [
-        'lab_preview/getting_started',
-        'lab_preview/task_files',
-        'lab_preview/training',
-        'lab_preview/evaluation',
-        'lab_preview/environments',
+        'lab/getting_started',
+        'lab/task_files',
+        'lab/training',
+        'lab/evaluation',
+        'lab/environments',
         {
           type: 'category',
           label: 'Example Tasks',
           collapsed: false,
           items: [
-            'lab_preview/tasks/reach',
-            'lab_preview/tasks/lift',
-            'lab_preview/tasks/wuji_reorient',
-            'lab_preview/tasks/tianji',
-            'lab_preview/tasks/walk',
+            'lab/tasks/reach',
+            'lab/tasks/lift',
+            'lab/tasks/wuji_reorient',
+            'lab/tasks/tianji',
+            'lab/tasks/walk',
           ],
         },
-        'lab_preview/acknowledgements',
+        'lab/acknowledgements',
       ],
     },
     {

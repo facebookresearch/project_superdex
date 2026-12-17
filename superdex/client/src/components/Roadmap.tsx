@@ -27,8 +27,8 @@ const ICON_BASE = `${import.meta.env.BASE_URL}img/icons/`;
 
 type ReleaseStatus =
   | { readonly status: "Released"; readonly statusTone: "released" }
-  | { readonly status: "Early Preview"; readonly statusTone: "preview" }
-  | { readonly status: "Preview"; readonly statusTone: "preview" }
+  | { readonly status: "Alpha"; readonly statusTone: "preview" }
+  | { readonly status: "Beta"; readonly statusTone: "preview" }
   | { readonly status: "Upcoming"; readonly statusTone: "upcoming" };
 
 type Release = {
@@ -70,8 +70,8 @@ const RELEASES: readonly Release[] = [
     icon: `${ICON_BASE}lab.png`,
     title: "SuperDex Lab",
     description:
-      "The simulation harness that abstracts the Markov decision process and dynamics-constrained optimization underpinning RL, MPC, and system-ID.",
-    status: "Early Preview",
+      "A framework for training and evaluating RL policies in SuperDex. This is the policy-learning toolkit of Project SuperDex.",
+    status: "Beta",
     statusTone: "preview",
     href: docHref("lab"),
   },
@@ -80,7 +80,7 @@ const RELEASES: readonly Release[] = [
     title: "SuperDex Teleop",
     description:
       "A VR teleoperation toolkit for collecting dexterous demonstrations in simulation with a Meta Quest headset, where the operator's tracked hand drives the robot's hand in real time, with no physical robot required.",
-    status: "Preview",
+    status: "Beta",
     statusTone: "preview",
     href: TELEOP_DOCS_HREF,
   },

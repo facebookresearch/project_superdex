@@ -48,8 +48,8 @@ const pillars = [
     title: "Train",
     subtitle: "Reinforcement learning at scale",
     description:
-      "Run batched simulations with Gymnasium-compatible APIs and Ray/RLlib integration. Train manipulation policies across vectorized environments with scene sharing and multi-threaded execution.",
-    tags: ["Batched Simulation", "Gymnasium API", "Ray / RLlib", "Vectorized Training"],
+      "Describe a task in data, train a policy, and measure its success, all on the same C++ simulation and controllers used by the rest of SuperDex. Step any number of environments across a thread pool in a single process.",
+    tags: ["Declarative Tasks", "Real-Robot Controllers", "C++ Runtime", "Policy Evaluation"],
   },
 ];
 

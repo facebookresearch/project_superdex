@@ -1,15 +1,15 @@
 ---
-title: Lab Preview Overview
+title: SuperDex Lab
 sidebar_label: Overview
 ---
 
-# SuperDex Lab Preview
+# SuperDex Lab
 
-The SuperDex Lab Preview is a way to train robot control policies with reinforcement learning on
+SuperDex Lab is a way to train robot control policies with reinforcement learning on
 SuperDex Physics. A task is written as data files, the simulation and the task logic run in C++,
 and a Python trainer learns from batches of simulated episodes.
 
-The Preview has three parts:
+SuperDex Lab has three parts:
 
 - **Task files.** A task is a small set of JSON files beside its assets: the scene and robots, what
   the policy observes, what its actions do, the rewards, how an episode ends, and what to
@@ -38,7 +38,7 @@ hand walk on two fingers.
   result with another simulator or with a published number.
 
 The [SuperDex Gym](../superdex_gym/intro.md) pages further down the sidebar describe the earlier
-Python Gymnasium interface. It is a separate interface from the Lab Preview.
+Python Gymnasium interface. It is separate from the interface these pages describe.
 
 ## Packages
 
