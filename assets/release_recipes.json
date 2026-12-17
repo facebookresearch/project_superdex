@@ -962,7 +962,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1010,7 +1010,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1140,7 +1140,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1184,7 +1184,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1252,7 +1252,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1380,7 +1380,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1566,7 +1566,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1611,7 +1611,7 @@
               "name": "knuckle posture share",
               "op": "<=",
               "value": 0.47,
-              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 0, 4, 8, 12) is below -20 degrees, over all steps, reported as an integer percent"
+              "how": "superdex_lab_cli step --lab LAB (plus a record 'hand_joints' = end_effector.joints) --variant play --episode E --steps 5000 --policy POLICY --features hand_joints for E = 0..4; share of steps where any of the four finger MCP flex joints (hand_joints indices 4, 8, 12, 16 of the 20-joint vector; thumb joints 0-3 excluded) is below -20 degrees, over all steps, reported as an integer percent"
             }
           ],
           "machine_checkable": false
@@ -1740,19 +1740,18 @@
         "num_envs_per_rank": 512,
         "threads": 56,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 20000,
         "stop": "global_budget",
         "set": [],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
-        "measured_on": "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab --learn assets/tasks/baoding/baoding.ppo.superdex_learn --device cpu --num_envs 512 --threads 56 --torch_threads 16 --iterations 20000 --stop global_budget --seed SEED --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 3.11,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 17.3
+        "s_per_iteration": 2.77,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts, mean iteration time over all 20000 iterations of each seed (2.73, 2.83 and 2.75 s)",
+        "reference_machine": "per host: one CPU-only host running 56 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 15.4
       },
       "read": {
         "checkpoint": "model_19999",
@@ -1799,10 +1798,7 @@
             "SUPERDEX_PRECISION"
           ],
           "command": "MOCHI_PRECISION=single superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --episodes 200 --first 0 --seed 0 --threads 8 --out eval.jsonl"
-        },
-        "measured_on": [
-          "tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab"
-        ]
+        }
       },
       "early_checks": [
         {
