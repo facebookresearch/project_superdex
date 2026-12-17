@@ -661,7 +661,7 @@ TEST_F(DMapTest, RigidCollider) {
   };
 
   auto detectionResultAfterRigid = CreateDetectionResultAfterRigid(kPoints, kInds);
-  DMapRTOutput dtransform(0, kRigidState, {}, 0);
+  DMapRTOutput dtransform(0, kRigidState.GetRotation(), Vec4r{}, 0);
   DMap<DMapRTOutput> dmap(&dtransform);
   dtransform.SetData(&detectionResultAfterRigid);
   std::vector<int> inds(detectionResultAfterRigid.posColliding.size());
@@ -671,16 +671,18 @@ TEST_F(DMapTest, RigidCollider) {
 }
 
 TEST_F(DMapTest, RigidColliding) {
-  auto addEpsAndMap = [this](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
+  // The points are in the local frame, whose origin isn't the center of mass.
+  Real3 const comLocal{0.1_r, -0.2_r, 0.3_r};
+  auto addEpsAndMap = [&](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
     TransformRT state = DMapTest::kRigidState;
     AddEpsRigid(i, eps, state);
     std::vector<Real3> afterRigid(points.size());
-    ApplyRigid(state, points, afterRigid);
+    ApplyRigid(state * TransformRT{-comLocal}, points, afterRigid);
     SelectOutput(afterRigid, kInds, out);
   };
 
   for (auto toCollider : kToCollider) {
-    DMapRTInput dtransform(0, kRigidState, kRigidTransform, 0, kPoints, toCollider);
+    DMapRTInput dtransform(0, kRigidState.GetRotation(), ToSimd(comLocal), 0, kPoints, toCollider);
     DMap<DMapRTInput> dmap(&dtransform);
     TestConsistency<1>(dmap, {RigidSize::kDAll}, kInds, {addEpsAndMap}, toCollider);
   }
@@ -702,7 +704,7 @@ TEST_F(DMapTest, LinkCollider) {
     TransformRT const& linkState = skeletonState[boneId];
     VMatrix3x3r const toLinkCollider = CreateToRigidCollider(linkState);
     auto detectionResultAfterLink = CreateDetectionResultAfterRigid(kPoints, kInds);
-    DMapRTOutput dtransform(0, linkState, {}, 0);
+    DMapRTOutput dtransform(0, linkState.GetRotation(), Vec4r{}, 0);
     DMap<DMapRTOutput> dmap(&dtransform);
     dtransform.SetData(&detectionResultAfterLink);
     std::vector<int> inds(detectionResultAfterLink.posColliding.size());
@@ -718,20 +720,22 @@ TEST_F(DMapTest, LinkCollider) {
 }
 
 TEST_F(DMapTest, LinkColliding) {
+  // As in RigidColliding, the points are in the link frame, whose origin isn't the center of mass.
+  Real3 const comLocal{0.1_r, -0.2_r, 0.3_r};
   auto const skeletonState = ArticulatedToSkeleton(kArticulatedState);
   for (int boneId = 0; boneId < kBones; ++boneId) {
-    auto addEpsAndMap = [this, boneId](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
+    auto addEpsAndMap = [&, boneId](int i, real eps, Span<Real3 const> points, Span<Real3> out) {
       ColumnVector<real, kArticulatedSize> state = kArticulatedState;
       AddEpsArticulated(i, eps, state);
       std::vector<Real3> afterLink(points.size());
-      ApplyRigid(ArticulatedToSkeleton(state)[boneId], points, afterLink);
+      ApplyRigid(ArticulatedToSkeleton(state)[boneId] * TransformRT{-comLocal}, points, afterLink);
       SelectOutput(afterLink, kInds, out);
     };
 
     TransformRT const& linkState = skeletonState[boneId];
     std::array<int, 1> const linkIds{boneId};
     for (auto toCollider : kToCollider) {
-      DMapRTInput dtransform(0, linkState, linkState, 0, kPoints, toCollider);
+      DMapRTInput dtransform(0, linkState.GetRotation(), ToSimd(comLocal), 0, kPoints, toCollider);
       DMap<DMapRTInput> dmap(&dtransform);
       TestConsistency<1>(
           WithBoneJacAux(dmap, 0, linkIds), {kArticulatedSize}, kInds, {addEpsAndMap}, toCollider);

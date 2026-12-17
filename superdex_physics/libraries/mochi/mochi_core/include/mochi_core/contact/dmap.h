@@ -215,15 +215,15 @@ class DMapRTConst final : public DMapImpl {
 
 /**************************************************************************************************
  * Differentiable map for a rigid transform for which the output points are known. It is initialized
- * with the state slice, the state, the DoF offset, and the local position of the center of mass.
- * The method SetData() must be called before computing the Jacobian, to pass the output points
- * (expressed wrt the root transform). This class is used for collider rigid and articulated-rigid
- * actors, and it maps world-space query points to the rigid collider's local frame.
+ * with the state slice, the state rotation, the center of mass in the local frame, and the DoF
+ * offset. The method SetData() must be called before computing the Jacobian, to pass the output
+ * points (in the local frame). This class is used for collider rigid and articulated-rigid actors,
+ * and it maps world-space query points to the rigid collider's local frame.
  */
 class DMapRTOutput final : public DMapImpl {
  public:
-  DMapRTOutput(int slice, TransformRT const& state, int offset, Vec4r com)
-      : _slice(slice), _state(state), _offset(offset), _com(com) {}
+  DMapRTOutput(int slice, Quaternion const& rotation, Vec4r const& comLocal, int offset)
+      : _slice(slice), _rotation(rotation), _comLocal(comLocal), _offset(offset) {}
 
   void SetData(ContactDetectionResult const* query) {
     _query = query;
@@ -237,15 +237,15 @@ class DMapRTOutput final : public DMapImpl {
     // The stores below can't alias these locals, so the loop needn't reload them.
     Span<Real3 const> const posColliding = MakeConstSpan(_query->posColliding);
     outJacY.Resize(true, false, RigidSize::kDAll, isize(posColliding));
-    Vec4r const com = _com;
+    Vec4r const comLocal = _comLocal;
 
     // Compute partial derivatives wrt state
-    VMatrix3x3r rotT = ToVMatrix3x3Transpose(_state.GetRotation());
+    VMatrix3x3r rotT = ToVMatrix3x3Transpose(_rotation);
     Matrix<real, 3, 3> jacTrans = AsMatrixView(-rotT);
     for (int i = 0; i < isize(posColliding); i++) {
       auto jacY = outJacY.Jac(i);
       jacY.template LeftCols<3>(3) = jacTrans;
-      auto radiusVecLocal = ToSimd(posColliding[i]) - com;
+      auto radiusVecLocal = ToSimd(posColliding[i]) - comLocal;
       jacY.template MiddleCols<3>(3, 3) = AsMatrixView(lie::DMultRotTVecDRot(rotT, radiusVecLocal));
     }
 
@@ -255,32 +255,31 @@ class DMapRTOutput final : public DMapImpl {
 
  private:
   int const _slice; // State slice
-  TransformRT const& _state; // Ref to the state
+  Quaternion const _rotation; // State rotation
+  Vec4r const _comLocal; // Center of mass in the local frame
   int const _offset; // Offset for the DoFs
-  Vec4r const _com; // Local position of the center of mass
   ContactDetectionResult const* _query =
       nullptr; // Contact detection result including contact points
 };
 
 /**************************************************************************************************
  * Differentiable map for a rigid transform for which the input points are known. It is initialized
- * with the state slice, the state, the root transform, the DoF offset, the input set, and Jacobians
- * mapping world positions to the collider's local frame. For convenience, the input is expressed
- * wrt the root transform, which is not the same as the state. A translation is applied to remap the
- * input wrt the state. This class is used for colliding rigid and articulated-rigid actors.
+ * with the state slice, the state rotation, the center of mass in the local frame, the DoF offset,
+ * the input points in the local frame, and Jacobians mapping world positions to the collider's
+ * local frame. This class is used for colliding rigid and articulated-rigid actors.
  */
 class DMapRTInput final : public DMapImpl {
  public:
   DMapRTInput(
       int slice,
-      TransformRT const& state,
-      TransformRT const& transform,
+      Quaternion const& rotation,
+      Vec4r const& comLocal,
       int offset,
       Span<Real3 const> input,
       Span<VMatrix3x3r const> toColliderJacs)
       : _slice(slice),
-        _state(state),
-        _transform(transform),
+        _rotation(rotation),
+        _comLocal(comLocal),
         _offset(offset),
         _input(input),
         _toColliderJacs(toColliderJacs) {}
@@ -298,15 +297,15 @@ class DMapRTInput final : public DMapImpl {
     outJacY.Resize(true, false, RigidSize::kDAll, isize(indsY));
 
     // Compute partial derivatives wrt state
-    auto rotT = ToVMatrix3x3Transpose(_transform.GetRotation());
-    auto delta = _transform.VGetTranslation() - _state.VGetTranslation();
+    auto rotT = ToVMatrix3x3Transpose(_rotation);
+    Vec4r const comLocal = _comLocal;
     for (int i = 0, l = 0, dl = (_toColliderJacs.size() == 1 ? 0 : 1); i < outJacY.nContacts;
          i++, l += dl) {
       // A local copy can't alias outJacY, so the product needn't reload it after the stores.
       VMatrix3x3r const toCollider = _toColliderJacs[l];
       auto jacY = outJacY.Jac(i);
       jacY.template LeftCols<3>(3) = AsMatrixView(toCollider);
-      auto radiusVec = DotVecMat3x3(ToSimd(_input[indsY[i]]), rotT) + delta;
+      auto radiusVec = DotVecMat3x3(ToSimd(_input[indsY[i]]) - comLocal, rotT);
       jacY.template MiddleCols<3>(3, 3) =
           AsMatrixView(Dot3x3(toCollider, lie::DMultRotVecDRot(radiusVec)));
     }
@@ -317,8 +316,8 @@ class DMapRTInput final : public DMapImpl {
 
  private:
   int const _slice;
-  TransformRT const& _state;
-  TransformRT const& _transform;
+  Quaternion const _rotation;
+  Vec4r const _comLocal;
   int const _offset;
   Span<Real3 const> _input{};
   Span<VMatrix3x3r const> _toColliderJacs;

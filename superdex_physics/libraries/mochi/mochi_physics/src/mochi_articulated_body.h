@@ -1086,20 +1086,18 @@ template <TimeStep kTimeStep>
 MOCHI_FORCE_INLINE void SetupCollidingJacobians(
     ecs::RequiredTag<TagArticulatedLinkActor>,
     CRigidState<kTimeStep> const& state,
-    CRootTransform const& transform,
     ecs::PartialRegistry<CDofOffset const, CArticulatedJacobian const> reg,
     CArticulatedEntity const& entArticulated,
     CDofOffset const& linkDofOffset,
+    CRigidBodyInertia const& rigidInertia,
     CContactSamples<TimeStep::Current> const& samples, // Not templatized, they are constant
     CCollJacs<CollRole::Colliding>& outJacobians) {
-  static_assert(kTimeStep == TimeStep::Current || kTimeStep == TimeStep::StageStart);
   auto const linkJacobian = reg.get<CArticulatedJacobian const>(entArticulated.entity)
                                 .value.Link(entArticulated.linkIndex);
   mochi::rigid::SetupCollidingJacobiansImpl(
       state.value,
-      kTimeStep == TimeStep::Current ? transform.worldFromLocal
-                                     : transform.worldFromLocalStageStart,
       reg.get<CDofOffset const>(entArticulated.entity),
+      rigidInertia,
       samples,
       outJacobians,
       linkJacobian.block,

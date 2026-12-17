@@ -479,8 +479,8 @@ void mochi::rigid::EntityPostLastStage(
 
 void rigid::SetupCollidingJacobiansImpl(
     TransformRT const& state,
-    TransformRT const& transform,
     CDofOffset const& dofOffset,
+    CRigidBodyInertia const& rigidInertia,
     CContactSamples<TimeStep::Current> const& samples,
     CCollJacs<CollRole::Colliding>& outJacobians,
     ContactJac::AuxView jacAux,
@@ -505,8 +505,8 @@ void rigid::SetupCollidingJacobiansImpl(
       // Create regular differentiable map
       DMapRTInput dtransform(
           0,
-          state,
-          transform,
+          state.GetRotation(),
+          rigidInertia.GetCenterOfMassLocal(),
           dofOffset.dofsOffset,
           samples.positions,
           jac.query->jacColliderFromWorld);
@@ -531,7 +531,8 @@ void rigid::SetupColliderJacobiansImpl(
   MOCHI_PROFILE_SCOPE();
 
   // Create differentiable maps
-  DMapRTOutput dtransform(0, state, dofOffset.dofsOffset, rigidInertia.GetCenterOfMassLocal());
+  DMapRTOutput dtransform(
+      0, state.GetRotation(), rigidInertia.GetCenterOfMassLocal(), dofOffset.dofsOffset);
   DMap<DMapRTOutput> dmap(&dtransform);
   DMapRigidStructure drigidStructure(0, dofOffset.dofsOffset);
   DMap<DMapRigidStructure> dmapRigidStructure(&drigidStructure);

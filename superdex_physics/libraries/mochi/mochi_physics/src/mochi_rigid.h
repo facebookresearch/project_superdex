@@ -334,8 +334,8 @@ void SetupActiveCollisionNormals(
 // Compute the contact Jacobians as colliding actor
 void SetupCollidingJacobiansImpl(
     TransformRT const& state,
-    TransformRT const& transform,
     CDofOffset const& dofOffset,
+    CRigidBodyInertia const& rigidInertia,
     CContactSamples<TimeStep::Current> const& samples,
     CCollJacs<CollRole::Colliding>& outJacobians,
     ContactJac::AuxView jacAux = {},
@@ -347,18 +347,11 @@ MOCHI_FORCE_INLINE void SetupCollidingJacobians(
     ecs::Included<TagRigidActor>,
     ecs::Excluded<TagArticulatedLinkActor>,
     CRigidState<kTimeStep> const& state,
-    CRootTransform const& transform,
     CDofOffset const& dofOffset,
+    CRigidBodyInertia const& rigidInertia,
     CContactSamples<TimeStep::Current> const& samples, // Not templatized, they are constant
     CCollJacs<CollRole::Colliding>& outJacobians) {
-  static_assert(kTimeStep == TimeStep::Current || kTimeStep == TimeStep::StageStart);
-  SetupCollidingJacobiansImpl(
-      state.value,
-      kTimeStep == TimeStep::Current ? transform.worldFromLocal
-                                     : transform.worldFromLocalStageStart,
-      dofOffset,
-      samples,
-      outJacobians);
+  SetupCollidingJacobiansImpl(state.value, dofOffset, rigidInertia, samples, outJacobians);
 }
 
 // Compute the contact Jacobians as collider actor
