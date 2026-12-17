@@ -251,7 +251,15 @@ FeatureScene TaskEnv::Impl::Features() {
   for (RobotUnit const* unit : units) {
     AddJointGroups(*unit, featureScene);
   }
+  rigidEntities.clear();
   for (auto const& [role, actor] : entityActors) {
+    if (actor->GetType() == ActorType::Rigid) {
+      rigidEntities.emplace_back(role, actor);
+      if (!actor->IsStatic()) {
+        featureScene.velocities.emplace(
+            role, [this, a = actor] { return TwistFromBase(a, Real3{}); });
+      }
+    }
     if (featureScene.jointGroups.contains(role) ||
         !featureScene.poses
              .emplace(role, [this, a = actor] { return FromFrame(a->GetRootTransform()); })
@@ -284,7 +292,7 @@ bool TaskEnv::Impl::BindEntities(std::string& error) {
   std::sort(roles.begin(), roles.end());
   for (std::string const& role : roles) {
     std::string problem;
-    Actor const* const actor = FindActor(config.entities.at(role), problem);
+    Actor* const actor = FindActor(config.entities.at(role), problem);
     if (role.empty() || actor == nullptr) {
       return Refuse(
           error, "entities: '" + role + "': " + (role.empty() ? "a role needs a name" : problem));
@@ -607,6 +615,13 @@ FeatureReader TaskEnv::Impl::ReaderOf(
               std::copy(basePoseOffset.begin(), basePoseOffset.end(), out.begin());
             }};
   }
+  if (constexpr std::string_view kSubsteps = "substeps:"; name.starts_with(kSubsteps)) {
+    return SubstepsReader(name.substr(kSubsteps.size()), options, error);
+  }
+  if (constexpr std::string_view kJointWrench = ".joint_wrench"; name.ends_with(kJointWrench)) {
+    return JointWrenchReader(
+        name, name.substr(0, name.size() - kJointWrench.size()), options, error);
+  }
   if (FeatureReader reader = TermStateReader(name)) {
     return reader;
   }
@@ -642,6 +657,17 @@ FeatureReader TaskEnv::Impl::ReaderOf(
     if (!problem.empty()) {
       error = problem;
       return {};
+    }
+  }
+  for (auto const& entity : rigidEntities) {
+    std::string_view const role = entity.first;
+    if (name.size() > role.size() && name.starts_with(role) && name[role.size()] == '.') {
+      if (!entityFeatures) {
+        entityFeatures = features;
+        entityFeatures->objects.insert(
+            entityFeatures->objects.end(), rigidEntities.begin(), rigidEntities.end());
+      }
+      return MakeFeatureReader(name, *entityFeatures, options, error);
     }
   }
   return MakeFeatureReader(name, features, options, error);
@@ -719,6 +745,71 @@ FeatureReader TaskEnv::Impl::SubstepsAboveReader(
             }
             out[0] = p->peak[0];
           }};
+}
+
+FeatureReader TaskEnv::Impl::SubstepsReader(
+    std::string_view name,
+    FeatureOptions const& options,
+    std::string& error) const {
+  FeatureReader reader = ReaderOf(name, options, error);
+  if (!reader) {
+    return {};
+  }
+  auto const width = static_cast<std::size_t>(reader.width);
+  auto feature = std::make_unique<Substeps>();
+  feature->reader = std::move(reader);
+  feature->values.resize(width * static_cast<std::size_t>(substeps));
+  Substeps const* const f = feature.get();
+  int64_t const* const now = &step;
+  substepFeatures.push_back(std::move(feature));
+  // The substeps the decision sampled, then the feature now for any it did not run (all of them
+  // before an episode's first step or after a decision that ran no physics).
+  return {static_cast<int>(f->values.size()), [f, now, width](Span<float> out) {
+            std::size_t const sampled =
+                f->step == *now ? static_cast<std::size_t>(f->count) * width : 0;
+            std::copy_n(f->values.begin(), sampled, out.begin());
+            for (std::size_t i = sampled; i < out.size(); i += width) {
+              f->reader.read(out.subspan(i, width));
+            }
+          }};
+}
+
+FeatureReader TaskEnv::Impl::JointWrenchReader(
+    std::string_view name,
+    std::string_view link,
+    FeatureOptions const& options,
+    std::string& error) const {
+  if (!options.record) {
+    error = "'" + std::string{name} + "' is a record feature";
+    return {};
+  }
+  for (RobotUnit const* unit : units) {
+    Error status;
+    ArticulatedShapeInfo const shape = unit->robot->GetArticulatedShapeInfo(status);
+    for (std::size_t l = 0; status.IsOK() && l < shape.linkNames.size(); ++l) {
+      if (unit->prefix + std::string{std::string_view{shape.linkNames[l]}} != link) {
+        continue;
+      }
+      Actor* const robot = unit->robot;
+      robot->RegisterQuery(QueryType::ArticulatedJointWrenches, status);
+      if (!status.IsOK()) {
+        error = "'" + std::string{name} + "': " + status.GetDescription();
+        return {};
+      }
+      int const joint = static_cast<int>(l);
+      return {6, [robot, joint](Span<float> out) {
+                Error unsolved;
+                Real3 const force = robot->GetArticulatedJointForce(joint, unsolved);
+                Real3 const torque = robot->GetArticulatedJointTorque(joint, unsolved);
+                for (int i = 0; i < 3; ++i) {
+                  out[i] = unsolved.IsOK() ? static_cast<float>(force[i]) : 0.0f;
+                  out[3 + i] = unsolved.IsOK() ? static_cast<float>(torque[i]) : 0.0f;
+                }
+              }};
+    }
+  }
+  error = "'" + std::string{name} + "' names no robot link";
+  return {};
 }
 
 FeatureReader TaskEnv::Impl::RobotReader(

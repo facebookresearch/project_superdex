@@ -28,7 +28,7 @@
 //   also builds the envs, so a last line sums the windows after it. --consecutive-decisions sets
 //   the most decisions a worker takes in a row on one env (CollectorScheduling).
 // superdex_lab_cli step --lab LAB.superdex_lab [--variant train] [--episode 0] [--steps K]
-// [--policy ...]
+// [--policy ...] [--actions ACTIONS.f32|-]
 //     [--action-std S] [--seed 1] [--features NAME,...] [--bank BANK.superdex_framebank
 //     [--bank-episode E] [--frame F]] [--dr-values DR.json]
 //   --seed seeds only the noise step adds to the policy's actions (--action-std, or --policy
@@ -42,7 +42,9 @@
 //   restored state and the recorded one. The resume binds the bank without skipPoseDr, so
 //   the lab's pose DR (e.g. joint offsets) is applied after it and shows in the differences. With
 //   --dr-values the episode takes its DR values from DR.json, a robotics DREpisodeList (see
-//   LabConfig::drValues), instead of drawing them.
+//   LabConfig::drValues), instead of drawing them. --actions - reads the action rows from stdin,
+//   one JSON array per line, and prints each step as it is taken, for a driver that closes the
+//   loop.
 // superdex_lab_cli frames --lab LAB.superdex_lab [--variant train] --bank BANK.superdex_framebank
 // --bank-episode E
 //     --out ROWS.f32
@@ -124,6 +126,7 @@
 #include <fstream>
 #include <functional>
 #include <initializer_list>
+#include <iostream>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -165,7 +168,8 @@ struct Options {
   int64_t frame = 0;
   int64_t bankEpisode = 0;
   std::string drValues;
-  // step: actions to take, float32 rows of the action width, instead of the policy's.
+  // step: actions to take, float32 rows of the action width (`-`: JSON rows from stdin), instead
+  // of the policy's.
   std::string actions;
   /// `resets`: how many episodes' resets to run, and how often to build the env again (its startup
   /// DR drawn for the chunk's first episode), so the sample spans the startup draws too.
@@ -327,6 +331,40 @@ std::shared_ptr<MlpPolicy const> LoadPolicy(Options const& options, EnvSpec cons
 
 double ActionStd(Options const& options) {
   return options.actionStd.value_or(options.policy == "random" ? 1.0 : 0.0);
+}
+
+/* The next row of `--actions -`: one JSON array of finite numbers per stdin line, nothing but
+   whitespace after it; false at the end of input or for an empty or malformed row (logged). */
+bool ReadStdinAction(int width, std::size_t index, std::vector<float>& action) {
+  std::string line;
+  if (!std::getline(std::cin, line)) {
+    return false;
+  }
+  if (line.empty()) {
+    MOCHI_LOG_ERROR("superdex_lab_cli: --actions row %zu is an empty line", index);
+    return false;
+  }
+  picojson::value row;
+  std::istringstream stream{line};
+  if (!picojson::parse(row, stream).empty() || !row.is<picojson::array>() ||
+      std::cmp_not_equal(row.get<picojson::array>().size(), width)) {
+    MOCHI_LOG_ERROR("superdex_lab_cli: --actions row %zu needs %d values", index, width);
+    return false;
+  }
+  stream >> std::ws;
+  if (stream.peek() != std::char_traits<char>::eof()) {
+    MOCHI_LOG_ERROR("superdex_lab_cli: --actions row %zu has text after its JSON array", index);
+    return false;
+  }
+  action.clear();
+  for (picojson::value const& element : row.get<picojson::array>()) {
+    if (!element.is<double>() || !std::isfinite(static_cast<float>(element.get<double>()))) {
+      MOCHI_LOG_ERROR("superdex_lab_cli: --actions row %zu needs finite numbers", index);
+      return false;
+    }
+    action.push_back(static_cast<float>(element.get<double>()));
+  }
+  return true;
 }
 
 std::string Outcomes(std::span<int64_t const> counts) {
@@ -665,9 +703,14 @@ int RunStep(
     }
     columns.push_back(*column);
   }
-  std::shared_ptr<MlpPolicy const> const policy = LoadPolicy(options, spec);
-  if (policy == nullptr) {
-    return 1;
+  // Replayed and streamed rows act without a policy, so a lab whose policies read only camera
+  // images (no observation features) can take them.
+  std::shared_ptr<MlpPolicy const> policy;
+  if (options.actions.empty()) {
+    policy = LoadPolicy(options, spec);
+    if (policy == nullptr) {
+      return 1;
+    }
   }
   double const noiseStd = ActionStd(options);
   if (std::string const warning =
@@ -675,12 +718,20 @@ int RunStep(
       !warning.empty()) {
     MOCHI_LOG_WARNING("superdex_lab_cli: %s", warning.c_str());
   }
+  bool const interactive = options.actions == "-";
   std::vector<float> rows;
-  if (!options.actions.empty()) {
+  if (!options.actions.empty() && !interactive) {
     std::ifstream in{options.actions, std::ios::binary};
     in.seekg(0, std::ios::end);
     std::streamsize const bytes = in.tellg();
     in.seekg(0);
+    // No policy is loaded for replayed rows, so a file without a row has nothing to act on.
+    if (!in || bytes <= 0) {
+      MOCHI_LOG_ERROR(
+          "superdex_lab_cli: --actions %s is missing or holds no action rows",
+          options.actions.c_str());
+      return 1;
+    }
     rows.resize(static_cast<std::size_t>(bytes) / sizeof(float));
     in.read(reinterpret_cast<char*>(rows.data()), bytes);
     if (!in || rows.size() % spec.action.Dim() != 0) {
@@ -703,12 +754,19 @@ int RunStep(
       line += ", \"" + column.name + "\": [";
       float const* const values = (column.record ? record : observation).data() + column.offset;
       for (int i = 0; i < column.width; ++i) {
-        std::snprintf(number.data(), number.size(), "%s%.6g", i > 0 ? ", " : "", values[i]);
+        // Stdin streaming prints float32 precision for its driver; file and policy runs keep
+        // the six digits step comparisons expect.
+        if (interactive) {
+          std::snprintf(number.data(), number.size(), "%s%.9g", i > 0 ? ", " : "", values[i]);
+        } else {
+          std::snprintf(number.data(), number.size(), "%s%.6g", i > 0 ? ", " : "", values[i]);
+        }
         line += number.data();
       }
       line += "]";
     }
     std::printf("%s}\n", line.c_str());
+    std::fflush(stdout);
   };
   if (options.bank.empty()) {
     env->Reset(options.episode, error);
@@ -720,7 +778,14 @@ int RunStep(
   }
   for (int step = 0; error.IsOK() && !env->Done() && (!options.steps || step < *options.steps);
        ++step) {
-    if (!rows.empty()) {
+    if (interactive) {
+      if (std::cin.peek() == std::char_traits<char>::eof()) {
+        break;
+      }
+      if (!ReadStdinAction(spec.action.Dim(), static_cast<std::size_t>(step), action)) {
+        return 1;
+      }
+    } else if (!options.actions.empty()) {
       std::size_t const at = static_cast<std::size_t>(step) * action.size();
       if (at >= rows.size()) {
         break;
@@ -1157,7 +1222,8 @@ int main(int argc, char** argv) {
       "   or: superdex_lab_cli step --lab LAB.superdex_lab [--variant train] [--episode 0] [--steps K]\n"
       "           [--policy random|zero|POLICY.superdex_policy] [--action-std S] [--seed 1]\n"
       "           [--features NAME,...] [--bank BANK.superdex_framebank [--bank-episode E] [--frame F]]\n"
-      "           [--dr-values DR.json]   (step's --seed seeds only its action noise)\n"
+      "           [--dr-values DR.json] [--actions ACTIONS.f32|-]\n"
+      "           (step's --seed seeds only its action noise)\n"
       "   or: superdex_lab_cli frames --lab LAB.superdex_lab [--variant train] --bank BANK.superdex_framebank --bank-episode E\n"
       "           --out ROWS.f32\n"
       "   or: superdex_lab_cli dump --lab LAB.superdex_lab [--variant train]\n"

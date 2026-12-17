@@ -1252,6 +1252,7 @@ int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error
   for (std::unique_ptr<Peak> const& p : peaks) {
     p->step = -1;
   }
+  ClearSubsteps();
   ClearLimits(error);
   for (int i = 0; i < substeps; ++i) {
     if (sample &&
@@ -1289,9 +1290,24 @@ int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error
         }
         p->step = step;
       }
+      for (std::unique_ptr<Substeps> const& f : substepFeatures) {
+        auto const width = static_cast<std::size_t>(f->reader.width);
+        f->reader.read(
+            Span<float>{f->values.data(), f->values.size()}.subspan(
+                static_cast<std::size_t>(i) * width, width));
+        f->step = step;
+        f->count = i + 1;
+      }
     }
   }
   return substeps;
+}
+
+void TaskEnv::Impl::ClearSubsteps() {
+  for (std::unique_ptr<Substeps> const& f : substepFeatures) {
+    f->step = -1;
+    f->count = 0;
+  }
 }
 
 void TaskEnv::Impl::Decide(Span<float const> action, Error& error) {
@@ -1304,6 +1320,9 @@ void TaskEnv::Impl::Decide(Span<float const> action, Error& error) {
   }
   std::swap(previousAction, lastAction);
   std::copy(action.begin(), action.end(), lastAction.begin());
+  // A decision that ends before its physics (a rejected effect, a non-finite action or targets)
+  // has no substep samples of its own.
+  ClearSubsteps();
   if (!rejectedEffect.empty()) {
     ++result.steps;
     EndNonFinite(kNonFiniteEffect, rejectedEffect);

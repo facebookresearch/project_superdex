@@ -696,6 +696,8 @@ void TaskEnv::Impl::StepSharedIk(Error& error) {
 
 bool TaskEnv::Impl::BindSharedIk(BotScenePrefab const& scenePrefab, std::string& error) {
   BotScenePrefab model = scenePrefab;
+  model.scene = {};
+  model.sensors.clear();
   model.bots.clear();
   model.slots.clear();
   for (RobotUnit const* unit : units) {

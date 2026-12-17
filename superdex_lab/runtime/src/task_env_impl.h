@@ -851,6 +851,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<float> recordStage;
   std::vector<float> recordRow;
   FeatureScene features;
+  /// The rigid scene entities (LabConfig::entities) by role, for their own contact features. They
+  /// read through entityFeatures, `features` with them among its objects, so that every other
+  /// feature (a skinned link's contacts with an entity's actor included) reads as without them.
+  std::vector<std::pair<std::string, Actor*>> rigidEntities;
+  mutable std::optional<FeatureScene> entityFeatures;
   std::unique_ptr<ComponentRunner> components;
   /// The lab file's terminations, their features read live.
   Terminations terminations;
@@ -872,6 +877,16 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     std::optional<float> above;
   };
   mutable std::vector<std::unique_ptr<Peak>> peaks;
+  /// The `substeps:<feature>` readers, with one sample per physics substep in the last decision:
+  /// the physics step of its last sample (-1 before the decision's first) and how many substeps
+  /// it sampled (fewer than `substeps` when the decision's physics ended early).
+  struct Substeps {
+    FeatureReader reader;
+    std::vector<float> values;
+    int64_t step = -1;
+    int count = 0;
+  };
+  mutable std::vector<std::unique_ptr<Substeps>> substepFeatures;
   /// The lab file's reward, metric and curriculum terms.
   std::unique_ptr<Terms> terms;
   /// The globals' names and values, the eval values until SetGlobals.
@@ -1040,7 +1055,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// The diff_ik filter's IK, which the filter owns; null without one.
   control::IkReferenceGenerator const* diffIk = nullptr;
   /// LabConfig::entities' actors by role.
-  std::vector<std::pair<std::string, Actor const*>> entityActors;
+  std::vector<std::pair<std::string, Actor*>> entityActors;
   /// A pose a `displacement` feature measures and the pose at the end of the episode's reset.
   struct StartPose {
     std::function<TransformRT()> pose;
@@ -1303,6 +1318,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
      the action at every physics step apply the last action again before each substep after the
      first, as at decision (or settle step) `*reapply`. */
   int RunControlStep(bool sample, std::optional<int> reapply, Error& error);
+  /// Marks every `substeps:` feature as not yet sampled in the decision.
+  void ClearSubsteps();
 
   /* Takes one decision: a non-finite action, one whose targets are not finite, or a component
      effect refused since the last decision for a non-finite value, ends the episode without
@@ -1400,6 +1417,19 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   FeatureReader SubstepsAboveReader(
       std::string_view full,
       std::string_view rest,
+      FeatureOptions const& options,
+      std::string& error) const;
+
+  /* The reader of `substeps:<name>`: samples after each physics substep, in order. Before
+     the first decision, it repeats the current sample. */
+  FeatureReader
+  SubstepsReader(std::string_view name, FeatureOptions const& options, std::string& error) const;
+
+  /* The record reader of `<link>.joint_wrench`: the force and torque (world axes, N and N.m)
+     of the joint of robot link `<link>` on that link, as the last physics solve found them. */
+  FeatureReader JointWrenchReader(
+      std::string_view name,
+      std::string_view link,
       FeatureOptions const& options,
       std::string& error) const;
 
