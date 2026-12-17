@@ -793,9 +793,10 @@ struct CFinalDisplacementRef : public VectorComponentRef {
 };
 
 // Bounding volume that contains the entire actor. For actors with a deforming surface, this
-// component is scratch state overwritten with bounds for the state being evaluated. For actors with
-// a rigid surface, the actor-local bounds are immutable. Not captured: deforming bounds are derived
-// state, recomputed after restore (see step::InitializeOnce).
+// component is scratch state overwritten with bounds for the state being evaluated, except that
+// during the solve an actor that has no conservative potential colliders and isn't one keeps its
+// last bounds. For actors with a rigid surface, the actor-local bounds are immutable. Not captured:
+// deforming bounds are derived state, recomputed after restore (see step::InitializeOnce).
 struct CBoundingVolume : public NoCopy {
   CBoundingVolume() = default;
 

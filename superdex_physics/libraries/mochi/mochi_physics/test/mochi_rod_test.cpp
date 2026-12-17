@@ -2104,6 +2104,10 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
       /*includeVisualMesh=*/false, /*isClosedLoop=*/layout == ContactSkinLayout::ClosedLoop);
   RodActorParams params =
       GetRodActorParams(shape, /*useContactSkin=*/true, ActorBoundaryElementType::P1Q3);
+  // A self-colliding point cloud is its own candidate, so the detection passes below update its
+  // samples.
+  params.colliderType = ColliderType::PointCloud;
+  params.pointCloudCollider.selfContact = true;
   params.worldFromLocal =
       TransformRT{Quaternion::FromAxisAngle(Normalize(Real3{1_r, -2_r, 0.5_r}), 0.7_r)};
   Actor* const actor = _scene->CreateRodActor(params, test::ExpectOK{});

@@ -5314,16 +5314,9 @@ void mochi::CheckConservativeStepBounds(entt::registry const& reg, entt::entity 
       [[maybe_unused]] auto const* actorInfo = ecs::TryGet<CActorInfo const>(reg, e);
 
       // TODO: Use MOCHI_LOG_WARNING here so that it causes unit tests to fail.
-      //       It isn't a critical failure yet because:
-      //
-      //        1) All our current samples and demos force actors into the same compound, and thus
-      //           the same island. That island will not be dynamically split even if
-      //           CConservativeStepBounds was wrong.
-      //
-      //        2) We still recompute bounds and CPotentialColliders for every actor every time we
-      //           assemble contact. Thus, contact assembly will still work even if
-      //           CConservativeStepBounds was wrong.
-      //
+      //       It isn't a critical failure yet because all our current samples and demos force
+      //       actors into the same compound, and thus the same island. That island will not be
+      //       dynamically split even if CConservativeStepBounds was wrong.
       MOCHI_LOG(
           "[WARNING] Actor %u (\"%s\") has moved outside of the expected CConservativeStepBounds by a "
           "distance of %g. Island culling may be incorrect.",
@@ -5842,6 +5835,101 @@ void mochi::contact::FlagPotentialSyncColliders(entt::registry& reg) {
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 }
 
+namespace {
+// Actors that one collision detection or stage-start update processes. The four typed lists hold
+// the actors with a deforming surface whose bounds and contact samples need updating: colliding
+// actors with candidates, and other actors' candidates. geometryActors is their union.
+// detectOnlyActors holds the colliding actors whose samples aren't updated: rigid actors, whose
+// samples are fixed, and colliding actors with a deforming surface in no candidate pair, whose
+// detection only clears old contacts. The spans view the caller's scratch, or the island's rigid
+// actors.
+struct ContactWork {
+  Span<entt::entity const> softActors;
+  Span<entt::entity const> compoundActors;
+  Span<entt::entity const> shellActors;
+  Span<entt::entity const> rodActors;
+  Span<entt::entity const> geometryActors;
+  Span<entt::entity const> detectOnlyActors;
+};
+} // namespace
+
+// Candidates are fixed for the step, so the stage-start and current passes select the same actors.
+[[nodiscard]] static ContactWork SelectContactWork(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants,
+    bool detectCollisions,
+    DynamicArray<entt::entity>& scratch) {
+  ContactWork work;
+  auto const& usesContact = ecs::FindPool<TagUseContact>(reg);
+  size_t const numWithDeformingSurface = descendants.softActors.size() +
+      descendants.compoundActors.size() + descendants.shellActors.size() +
+      descendants.rodActors.size();
+  MOCHI_ASSERT_VERBOSE(
+      descendants.actors.size() == numWithDeformingSurface + descendants.rigidActors.size(),
+      "The compound, rigid, soft, shell and rod lists must partition the island's actors.");
+
+  // Rigid-only islands update no samples, and need no filtering when every rigid actor uses
+  // contact.
+  if (numWithDeformingSurface == 0) {
+    if (!detectCollisions) {
+      return work;
+    }
+
+    if (std::ranges::all_of(
+            descendants.rigidActors, [&](auto e) { return usesContact.contains(e); })) {
+      work.detectOnlyActors = descendants.rigidActors;
+      return work;
+    }
+  }
+
+  // An empty array frees its old block before growing, as FILO allocators require.
+  scratch.clear();
+  scratch.resize_noinit(
+      numWithDeformingSurface + (detectCollisions ? descendants.rigidActors.size() : 0));
+  auto const& colliderWorldBounds = ecs::FindPool<CColliderWorldBounds>(reg);
+  auto const& asyncConservative =
+      ecs::FindPool<CConservativePotentialColliders</*kIsSync*/ false>>(reg);
+  auto const& syncConservative =
+      ecs::FindPool<CConservativePotentialColliders</*kIsSync*/ true>>(reg);
+
+  // Pack the typed geometry ranges from the front and the remaining colliding actors from the
+  // back. Each input contributes at most one entry.
+  size_t front = 0;
+  size_t back = scratch.size();
+  auto const select = [&](Span<entt::entity const> actors) MOCHI_FORCE_INLINE_LAMBDA {
+    size_t const begin = front;
+    for (auto e : actors) {
+      bool const isColliding = usesContact.contains(e);
+      // Detection reads this geometry for the actor's own candidates, or when another actor's sync
+      // list holds it. Async lists hold only static colliders, which never deform.
+      if ((isColliding &&
+           (!asyncConservative.get(e).empty() || !syncConservative.get(e).empty())) ||
+          IsPotentialSyncCollider(colliderWorldBounds, e)) {
+        scratch[front++] = e;
+      } else if (isColliding && detectCollisions) {
+        scratch[--back] = e;
+      }
+    }
+    return MakeConstSpan(scratch).subspan(begin, front - begin);
+  };
+
+  work.softActors = select(descendants.softActors);
+  work.compoundActors = select(descendants.compoundActors);
+  work.shellActors = select(descendants.shellActors);
+  work.rodActors = select(descendants.rodActors);
+  if (detectCollisions) {
+    for (auto e : descendants.rigidActors) {
+      if (usesContact.contains(e)) {
+        scratch[--back] = e;
+      }
+    }
+  }
+
+  work.geometryActors = MakeConstSpan(scratch).subspan(0, front);
+  work.detectOnlyActors = MakeConstSpan(scratch).subspan(back);
+  return work;
+}
+
 // Like ecs::ScheduleInvokeForEach with first, but invokes second on each actor right after first,
 // so that second can read what first writes. second must apply to every actor that first applies
 // to.
@@ -5876,12 +5964,16 @@ void mochi::UpdateStageStartDataPipeline(
     }
   }
 
+  TaskSemaphore sem;
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 4096);
+  DynamicArray<entt::entity> scratch(&allocator);
+  auto const work = SelectContactWork(reg, descendants, /*detectCollisions=*/false, scratch);
+
   // Update stage-start contact samples of soft and compound actors (with a tet-mesh skin).
   // TODO: When the Newton solve starts at the stage-start state, the initial current contact
   // samples match the stage-start ones, so they could just be copied over.
-  TaskSemaphore sem;
   std::array<Span<entt::entity const>, 2> softAndCompoundActors = {
-      descendants.softActors, descendants.compoundActors};
+      work.softActors, work.compoundActors};
   for (auto actors : softAndCompoundActors) {
     ecs::ScheduleInvokeForEach(
         sem,
@@ -5900,9 +5992,9 @@ void mochi::UpdateStageStartDataPipeline(
       &rod::UpdateContactSkinNodes<TimeStep::StageStart>,
       &UpdateContactSkinSamplePositions<TimeStep::StageStart>,
       reg,
-      descendants.rodActors);
+      work.rodActors);
   std::array<Span<entt::entity const>, 2> linearContactSkinActors = {
-      descendants.softActors, descendants.shellActors};
+      work.softActors, work.shellActors};
   for (auto actors : linearContactSkinActors) {
     ecs::ScheduleInvokeForEach(
         sem,
@@ -5913,7 +6005,7 @@ void mochi::UpdateStageStartDataPipeline(
   }
   // Update stage-start contact samples of shell and compound actors (with a tri-mesh skin).
   std::array<Span<entt::entity const>, 2> shellAndCompoundActors = {
-      descendants.shellActors, descendants.compoundActors};
+      work.shellActors, work.compoundActors};
   for (auto actors : shellAndCompoundActors) {
     ecs::ScheduleInvokeForEach(
         sem,
@@ -5930,7 +6022,7 @@ void mochi::UpdateStageStartDataPipeline(
           TimeStep::StageStart,
           (kSpaceDim3 + 1)>,
       reg,
-      descendants.rodActors);
+      work.rodActors);
   sem.Wait();
 }
 
@@ -6025,18 +6117,22 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
   // Pre-Collision Setup
   ////////////////////////////////////////////////////////////////////////////////
 
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 4096);
+  DynamicArray<entt::entity> scratch(&allocator);
+  auto const work = SelectContactWork(reg, descendants, /*detectCollisions=*/true, scratch);
+
   // Update the local-space bounds of actors that deform
   {
     MOCHI_PROFILE_SCOPE_N("InvokeForEach UpdateBounds");
     // Soft and compound actors with a skinned tet mesh.
     std::array<Span<entt::entity const>, 2> softAndCompoundActors = {
-        descendants.softActors, descendants.compoundActors};
+        work.softActors, work.compoundActors};
     for (auto actors : softAndCompoundActors) {
       ecs::ScheduleInvokeForEach(
           sem, "soft::UpdateBounds", &soft::UpdateBounds<kTimeStep>, reg, actors);
     }
     std::array<Span<entt::entity const>, 2> linearContactSkinActors = {
-        descendants.softActors, descendants.shellActors};
+        work.softActors, work.shellActors};
     for (auto actors : linearContactSkinActors) {
       ecs::ScheduleInvokeForEach(
           sem,
@@ -6051,9 +6147,9 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
         "articulated::compound::UpdateBounds",
         &articulated::compound::UpdateBounds<kTimeStep>,
         reg,
-        descendants.compoundActors);
+        work.compoundActors);
     ecs::ScheduleInvokeForEach(
-        sem, "shell::UpdateBounds", &shell::UpdateBounds<kTimeStep>, reg, descendants.shellActors);
+        sem, "shell::UpdateBounds", &shell::UpdateBounds<kTimeStep>, reg, work.shellActors);
     // Schedule contact-skin bounds first, then centerline bounds.
     // ECS component matching ensures rod actors with TagUseDeformableContactSkin match
     // UpdateContactSkinNodes; those without match UpdateBounds. The contact-skin bounds and the
@@ -6064,9 +6160,9 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
         &rod::UpdateContactSkinNodes<kTimeStep>,
         &rod::UpdateSurfaceContactBounds<kTimeStep>,
         reg,
-        descendants.rodActors);
+        work.rodActors);
     ecs::ScheduleInvokeForEach(
-        sem, "rod::UpdateBounds", &rod::UpdateBounds<kTimeStep>, reg, descendants.rodActors);
+        sem, "rod::UpdateBounds", &rod::UpdateBounds<kTimeStep>, reg, work.rodActors);
   }
 
   auto const& colliderWorldBounds = std::as_const(reg).storage<CColliderWorldBounds>();
@@ -6174,25 +6270,10 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
     return true;
   };
 
-  // Tasks read this list until sem.Wait() below returns, so it can live on the stack.
-  MOCHI_FILO_STACK_ALLOCATOR(filoAllocator, 4096);
-  DynamicArray<entt::entity> contactRigidActors(&filoAllocator);
-  contactRigidActors.reserve(descendants.rigidActors.size());
-
-  // Loop over colliding actors and find collisions with colliders. Deformable actors update their
-  // contact samples first, while rigid actors' samples are fixed in their local frame, so the rigid
-  // actors' asyncCollisionAndResponse and syncCollisionAndResponse run through ScheduleForN after
-  // the loop. Both write only their actor's contact data, so deferring them doesn't change results.
-  auto const& usesContact = reg.storage<TagUseContact>();
-  auto const& rigidActors = reg.storage<TagRigidActor>();
-  for (auto e : descendants.actors) {
+  auto const& usesContact = ecs::FindPool<TagUseContact>(constReg);
+  for (auto e : work.geometryActors) {
     if (!usesContact.contains(e)) {
-      continue;
-    }
-
-    if (rigidActors.contains(e)) {
-      contactRigidActors.push_back(e);
-      continue;
+      continue; // Collider only.
     }
 
     [[maybe_unused]] bool const scheduled =
@@ -6210,17 +6291,23 @@ void mochi::CollisionDetectionPipeline(entt::registry& reg, CIslandDescendants c
             "UpdateCollisionSamplePositions<CFemSegmentDiscretization>",
             &UpdateCollisionSamplePositions<CFemSegmentDiscretization, kTimeStep, (kSpaceDim3 + 1)>,
             e);
-    MOCHI_ASSERT(scheduled, "Contact actors must be rigid or update their contact samples.");
+    MOCHI_ASSERT(
+        scheduled, "Colliding actors with a deforming surface must update their contact samples.");
   }
 
-  // Each rigid actor's asyncCollisionAndResponse and syncCollisionAndResponse are separate items,
-  // so they can run concurrently.
+  // Rigid samples are fixed. Colliding actors without candidates still clear old contacts and
+  // signal async completion, neither of which reads geometry.
   ScheduleForN(
       sem,
-      "RigidCollisionAndResponse",
-      2 * isize(contactRigidActors),
+      "CollisionAndResponseWithoutSampleUpdate",
+      2 * isize(work.detectOnlyActors),
       [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
-        entt::entity const e = contactRigidActors[i / 2];
+        entt::entity const e = work.detectOnlyActors[i / 2];
+        MOCHI_ASSERT_VERBOSE(
+            ecs::Has<TagRigidActor>(reg, e) ||
+                (!IsPotentialSyncCollider(colliderWorldBounds, e) &&
+                 asyncConservative.get(e).empty() && syncConservative.get(e).empty()),
+            "Cannot skip geometry for a deformable actor in a candidate pair.");
         if (i % 2 == 0) {
           asyncCollisionAndResponse(e);
         } else {

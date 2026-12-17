@@ -27,7 +27,9 @@
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
+#include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_physics/src/mochi_active_collisions.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_blended.h>
 #include <mochi_physics/src/mochi_constraint.h>
@@ -3498,23 +3500,12 @@ TEST_F(CreateSkinnedArticulatedActorTest, SkinWithoutValidShapeIsRejected) {
   }
 }
 
-class CreateBlendedActorTest : public test::MochiSceneTestBase {
+class CreateBlendedActorTest : public CreateSkinnedArticulatedActorTest {
  protected:
-  // Build minimal SoftSkinnedActorParams describing a one-bone articulated skeleton with
-  // one soft-body actor and the given shape used as the blended skin shape. Subsampling is
-  // enabled.
+  // Add a nested soft body to the one-bone skeleton, using the given shape as its blended skin.
   SoftSkinnedActorParams MakeMinimalBlendedParams(ShapeHandle blendedSkinShape) {
     SoftSkinnedActorParams params;
-    auto& skeleton = params.skeletonParams;
-    skeleton.joints = {{.type = ArticulatedJointType::Free}};
-    skeleton.links = {
-        {.parentLink = -1,
-         .shape = test::CreateUnitCubeTetMeshShape(_mochiContext),
-         .colliderType = ColliderType::None}};
-    ArticulatedSkinParams skin;
-    skin.shape = blendedSkinShape;
-    skin.boundarySubsampling = MakeSubsampling();
-    skeleton.skin = skin;
+    params.skeletonParams = MakeMinimalSkinnedParams(blendedSkinShape);
     NestedSoftActorParams softParams;
     softParams.name = "soft";
     softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
@@ -4095,3 +4086,210 @@ TEST_F(CreateBlendedActorTest, FailedCreationLeavesSceneUnchanged) {
 
   _scene->Step(1e-2_r);
 }
+
+enum class NonCollider {
+  TriangleSkin,
+  BlendedSkin,
+  NestedSoft,
+  Soft,
+  ContactSkinSoft,
+  Shell,
+  ContactSkinShell,
+  Rod,
+  ContactSkinRod,
+};
+
+// Vary the colliding geometry, static vs. dynamic collider and explicit vs. implicit normals.
+class NonColliderContactInputsTest
+    : public CreateBlendedActorTest,
+      public ::testing::WithParamInterface<std::tuple<NonCollider, bool, bool>> {
+ protected:
+  Actor* CreateFallingActor(Scene* scene) {
+    NonCollider const kind = std::get<0>(GetParam());
+    switch (kind) {
+      case NonCollider::TriangleSkin: {
+        auto params =
+            MakeMinimalSkinnedParams(CreateUnitCubeTriMeshShapeWithSkinning(_mochiContext));
+        params.links[0].isColliding = false;
+        return scene->CreateArticulatedActor(params, test::ExpectOK{});
+      }
+      case NonCollider::BlendedSkin:
+      case NonCollider::NestedSoft: {
+        auto params = MakeMinimalBlendedParams(
+            CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
+        params.skeletonParams.links[0].isColliding = false;
+        if (kind == NonCollider::NestedSoft) {
+          params.skeletonParams.skin.reset();
+          params.softParams[0].isColliding = true;
+        }
+        return scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+      }
+      case NonCollider::Soft:
+      case NonCollider::ContactSkinSoft: {
+        SoftActorParams params;
+        params.useContactSkin = kind == NonCollider::ContactSkinSoft;
+        params.shape = params.useContactSkin
+            ? _mochiContext->CreateModelShape(
+                  test::CreateUnitCubeContactSkinModel(), test::ExpectOK{})
+            : test::CreateUnitCubeTetMeshShape(_mochiContext);
+        return scene->CreateSoftActor(params, test::ExpectOK{});
+      }
+      case NonCollider::Shell:
+      case NonCollider::ContactSkinShell: {
+        // Use the cube surface as both the shell and its optional contact skin.
+        ModelData model = test::CreateUnitCubeContactSkinModel();
+        model.mesh = model.contactSkinMesh;
+        model.mesh->skinning.reset();
+        ShellActorParams params;
+        params.colliderType = ColliderType::None;
+        params.useContactSkin = kind == NonCollider::ContactSkinShell;
+        if (!params.useContactSkin) {
+          model.contactSkinMesh.reset();
+        }
+        params.shape = _mochiContext->CreateModelShape(model, test::ExpectOK{});
+        return scene->CreateShellActor(params, test::ExpectOK{});
+      }
+      case NonCollider::Rod:
+      case NonCollider::ContactSkinRod: {
+        // A V spanning the same unit cube.
+        DynamicArray<Real3> const nodes = {
+            Real3{0_r, 1_r, 0.5_r},
+            Real3{0.25_r, 0.5_r, 0.5_r},
+            Real3{0.5_r, 0_r, 0.5_r},
+            Real3{0.75_r, 0.5_r, 0.5_r},
+            Real3{1_r, 1_r, 0.5_r}};
+        DynamicArray<Real3> const axes(isize(nodes) - 1, Real3{0_r, 0_r, 1_r});
+        RodActorParams params;
+        params.useContactSkin = kind == NonCollider::ContactSkinRod;
+        params.shape = params.useContactSkin
+            ? _mochiContext->CreateModelShape(
+                  experimental::GenerateTubularRodModelData(
+                      nodes,
+                      axes,
+                      /*radius*/ 0.01_r,
+                      /*numCrossSectionSegments*/ 8,
+                      /*isClosedLoop*/ false,
+                      test::ExpectOK{}),
+                  test::ExpectOK{})
+            : experimental::CreatePolylineShape(
+                  _mochiContext, nodes, axes, /*isClosedLoop*/ false, test::ExpectOK{});
+        return scene->CreateRodActor(params, test::ExpectOK{});
+      }
+    }
+    return nullptr;
+  }
+
+  Actor* CreateBox(Scene* scene, Real3 const& position, bool isStatic) {
+    RigidActorParams params;
+    params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+    params.colliderType = ColliderType::Box;
+    params.isStatic = isStatic;
+    params.hasGravity = false;
+    params.worldFromLocal = TransformRT{position};
+    return scene->CreateRigidActor(params, test::ExpectOK{});
+  }
+};
+
+TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
+  auto const [kind, staticCollider, explicitNormals] = GetParam();
+  Scene* const reference = _mochiContext->CreateScene("Reference");
+  ASSERT_NE(nullptr, reference);
+  MOCHI_DEFER(_mochiContext->DestroyScene(reference));
+  auto const setup = [&](Scene* scene) {
+    scene->SetGravity(kDefaultGravity);
+    SolverParams params = scene->GetSolverParams();
+    params.integrationMethod = IntegrationMethod::BackwardEuler;
+    params.experimentalEval.explicitNormals = explicitNormals;
+    scene->SetSolverParams(params, test::ExpectOK{});
+    Actor* const floor = CreateBox(scene, Real3{0_r, -1.15_r, 0_r}, staticCollider);
+    Actor* const root = CreateFallingActor(scene);
+    Actor* const actor = kind == NonCollider::NestedSoft
+        ? scene->GetActor(root->GetNestedSoftActors(test::ExpectOK{})[0])
+        : root;
+    actor->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+    return std::tuple{actor, root, floor};
+  };
+  auto const [actor, root, floor] = setup(_scene);
+  auto const [refActor, refRoot, refFloor] = setup(reference);
+  // The extra box is within the conservative margin, but never touches the falling actor.
+  Actor* const box = CreateBox(reference, Real3{-1.02_r, 0_r, 0_r}, /*isStatic*/ true);
+  auto& reg = GetRegistry();
+  auto& refReg = test::GetRegistry(reference);
+  entt::entity const e = GetEntity(actor);
+  entt::entity const ref = mochi::GetEntity(refReg, refActor->GetHandle(), test::ExpectOK{});
+  entt::entity const side = mochi::GetEntity(refReg, box->GetHandle(), test::ExpectOK{});
+  auto const step = [&]() {
+    _scene->Step(CSceneTime::kDefaultTimeStep);
+    reference->Step(CSceneTime::kDefaultTimeStep);
+    EXPECT_TRUE(
+        Contains(ecs::Get<CConservativePotentialColliders<false> const>(refReg, ref), side));
+    EXPECT_FALSE(Contains(ecs::Get<CPotentialColliders<false> const>(refReg, ref), side));
+    bool const hasCandidate =
+        !ecs::Get<CConservativePotentialColliders<false> const>(reg, e).empty() ||
+        !ecs::Get<CConservativePotentialColliders<true> const>(reg, e).empty();
+    EXPECT_EQ(test::GetDofValues(*refRoot), test::GetDofValues(*root));
+    if (actor->GetType() != ActorType::Rod) {
+      EXPECT_SPAN_EQ(
+          refActor->GetDisplacements(test::ExpectOK{}), actor->GetDisplacements(test::ExpectOK{}));
+    }
+    EXPECT_EQ(
+        refActor->GetContactForceWorld(test::ExpectOK{}),
+        actor->GetContactForceWorld(test::ExpectOK{}));
+    return hasCandidate;
+  };
+
+  // The first step relaxes new actors' conservative bounds. Then the floor is out of range
+  // until the actor has fallen far enough to pick it up again.
+  EXPECT_TRUE(step());
+  auto const& current = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e).positions;
+  auto const& start = ecs::Get<CContactSamples<TimeStep::StageStart> const>(reg, e).positions;
+  auto const initialCurrent = current;
+  auto const initialStart = start;
+
+  EXPECT_FALSE(step());
+  EXPECT_EQ(initialCurrent, current);
+  EXPECT_EQ(initialStart, start);
+  EXPECT_EQ(0_r, Norm(actor->GetContactForceWorld(test::ExpectOK{})));
+  for (int i = 0; Norm(refActor->GetContactForceWorld(test::ExpectOK{})) == 0_r; ++i) {
+    ASSERT_LT(i, 50);
+    step();
+  }
+  // Start one more step in contact so explicit normals also have stage-start records to clear.
+  EXPECT_TRUE(step());
+  auto const& currentAsync = ecs::Get<CActiveCollisions<false, TimeStep::Current> const>(reg, e);
+  auto const& currentSync = ecs::Get<CActiveCollisions<true, TimeStep::Current> const>(reg, e);
+  auto const& startAsync = ecs::Get<CActiveCollisions<false, TimeStep::StageStart> const>(reg, e);
+  auto const& startSync = ecs::Get<CActiveCollisions<true, TimeStep::StageStart> const>(reg, e);
+  ASSERT_TRUE(staticCollider ? currentAsync.HasContact() : currentSync.HasContact());
+  EXPECT_EQ(explicitNormals, startAsync.HasColliders() || startSync.HasColliders());
+  for (auto const& [scene, a, other] :
+       {std::tuple{_scene, root, floor}, std::tuple{reference, refRoot, refFloor}}) {
+    scene->EnableActorContactSymmetric(
+        a->GetHandle(),
+        other->GetHandle(),
+        /*enable*/ false,
+        IncludeNestedActors::Yes,
+        test::ExpectOK{});
+  }
+  EXPECT_FALSE(step());
+  EXPECT_EQ(0_r, Norm(actor->GetContactForceWorld(test::ExpectOK{})));
+  EXPECT_FALSE(currentAsync.HasColliders() || currentSync.HasColliders());
+  EXPECT_FALSE(startAsync.HasColliders() || startSync.HasColliders());
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    GeometryColliderAndNormals,
+    NonColliderContactInputsTest,
+    ::testing::Combine(
+        ::testing::Values(
+            NonCollider::TriangleSkin,
+            NonCollider::BlendedSkin,
+            NonCollider::NestedSoft,
+            NonCollider::Soft,
+            NonCollider::ContactSkinSoft,
+            NonCollider::Shell,
+            NonCollider::ContactSkinShell,
+            NonCollider::Rod,
+            NonCollider::ContactSkinRod),
+        ::testing::Bool(),
+        ::testing::Bool()));

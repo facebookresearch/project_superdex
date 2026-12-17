@@ -307,8 +307,8 @@ struct ContactSamples : public NoCopy {
   std::optional<std::vector<Real3>> normals;
 
   /// @brief Physical positions and indices of the sample points on active boundary faces,
-  /// satisfying activePositions[i] = positions[activeIndices[i]]. Only populated if the actor has
-  /// CActiveBoundaryFaces component. Empty otherwise.
+  /// satisfying activePositions[i] = positions[activeIndices[i]]. The last update populates them if
+  /// the actor has a CActiveBoundaryFaces component, and empties them otherwise.
   std::vector<Real3> activePositions;
   std::vector<int> activeIndices;
 
@@ -406,9 +406,11 @@ struct CDeformedContactSkinNodes : public NoCopy {
  *
  * @note Actors whose sample points are fixed (i.e. rigid actors) use
  * CContactSamples<TimeStep::Current> for all time slices. Actors with a deforming surface need
- * CContactSamples<TimeStep::Current> and CContactSamples<TimeStep::StageStart>. The latter is
- * updated every stage: each contact found at the current time is also evaluated at its stage-start
- * position, and ExperimentalEvalParams.explicitNormals = true detects contacts at stage start too.
+ * CContactSamples<TimeStep::Current> and CContactSamples<TimeStep::StageStart>. The latter holds
+ * stage-start positions: each contact found at the current time is also evaluated at its
+ * stage-start position, and ExperimentalEvalParams.explicitNormals = true detects contacts at stage
+ * start too. Both hold collision detection's last evaluation, not the actor's state: during the
+ * solve, an actor updates neither unless it has conservative potential colliders or is one.
  */
 template <TimeStep kStep>
 struct CContactSamples : public ContactSamples {};

@@ -929,19 +929,27 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
   // A cube with a mapped SDF falling through empty space.
   Actor* const cube = CreateSoftCube(Real3{0_r, 1_r, 0_r}, ColliderType::Sdf);
   entt::entity const e = GetEntity(cube);
+  auto const& current = GetRegistry().get<CContactSamples<TimeStep::Current> const>(e).positions;
+  auto const& start = GetRegistry().get<CContactSamples<TimeStep::StageStart> const>(e).positions;
+  auto const initialCurrent = current;
+  auto const initialStart = start;
   for (int step = 0; step < 10; ++step) {
     _scene->Step(0.01_r);
   }
   EXPECT_FALSE(IsPotentialCollider(e));
 
-  // No actor lists the cube, so both its maps kept their rest pose while it fell about 5 cm.
+  // No actor lists the cube, so both its maps kept their rest pose while it fell about 5 cm, and
+  // neither sample slice was updated.
   for (real const error :
        {GetMapError<TimeStep::Current>(e), GetMapError<TimeStep::StageStart>(e)}) {
     EXPECT_GT(error, kMapErrorTol);
     EXPECT_LT(error, 0.5_r * kCubeSide);
   }
+  EXPECT_EQ(initialCurrent, current);
+  EXPECT_EQ(initialStart, start);
 
-  // An actor that lists the cube makes its maps follow it again.
+  // An actor that lists the cube, while the cube lists no actor, makes its maps and samples follow
+  // it again.
   Real3 const cubeMin = cube->GetAabbWorld(ExpectOK{}).GetMin();
   if (GetParam() == MapLister::NearbyCube) {
     CreateSoftCube(cubeMin - Real3{0_r, kCubeSide + 0.001_r, 0_r}, ColliderType::None);
@@ -956,6 +964,8 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
   ASSERT_TRUE(IsPotentialCollider(e));
   EXPECT_LT(GetMapError<TimeStep::Current>(e), kMapErrorTol);
   EXPECT_LT(GetMapError<TimeStep::StageStart>(e), kMapErrorTol);
+  EXPECT_NE(initialCurrent, current);
+  EXPECT_NE(initialStart, start);
 }
 
 INSTANTIATE_TEST_SUITE_P(

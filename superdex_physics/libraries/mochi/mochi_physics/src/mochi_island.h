@@ -52,7 +52,8 @@ struct CIslandDescendants : NoCopy {
   // All entities in the island
   std::vector<entt::entity> actors;
 
-  // Entities of specific types
+  // Entities of specific types. The compound, rigid, soft, shell and rod lists partition actors;
+  // the others are subsets of them.
   std::vector<entt::entity> compoundActors; // TagCompoundActor (includes articulated actors)
   std::vector<entt::entity> rigidActors; // TagRigidActor (includes articulated links)
   std::vector<entt::entity> articulatedLinkActors; // TagArticulatedLinkActor

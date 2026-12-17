@@ -681,6 +681,11 @@ static void UpdateIslandDescendants(
     if (ecs::Has<TagBlendedActor>(reg, e)) {
       outDescendants.blendedActors.push_back(e);
     }
+    MOCHI_ASSERT_VERBOSE(
+        (ecs::Has<TagCompoundActor>(reg, e) + ecs::Has<TagRigidActor>(reg, e) +
+         ecs::Has<TagSoftActor>(reg, e) + ecs::Has<TagShellActor>(reg, e) +
+         ecs::Has<TagRodActor>(reg, e)) == 1,
+        "An actor must be exactly one of compound, rigid, soft, shell and rod.");
   });
 }
 
