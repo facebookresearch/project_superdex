@@ -134,9 +134,12 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
     :func:`~superdex.physics.experimental.apply_improved_convergence_settings`, and
     it logs warnings when overriding non-default scene or actor settings selected by
     the user. Consider changing those settings to retain the same simulation
-    behavior if the scene is used elsewhere. It also disables island sleeping
-    (:attr:`~superdex.physics.SleepParams.can_sleep`), which differentiable scenes
-    do not support. For more accurate gradients, use
+    behavior if the scene is used elsewhere. Then it applies, without warnings, the
+    solver settings of :func:`~superdex.physics.diffsim.get_default_solver_params`
+    that differ from Mochi's defaults. Change them afterwards with
+    :meth:`~superdex.physics.Scene.set_solver_params`. It also disables island
+    sleeping (:attr:`~superdex.physics.SleepParams.can_sleep`), which differentiable
+    scenes do not support. For more accurate gradients, use
     :attr:`~superdex.physics.ContactParams.friction_with_collider_normal` true (the
     default); :func:`~superdex.physics.diffsim.prepare_back_propagate` warns
     otherwise.
@@ -163,6 +166,19 @@ def make_scene_not_differentiable(scene: mochi_physics.Scene) -> None:
 
     Raises:
         :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
+def get_default_solver_params() -> mochi_physics.SolverParams:
+    """Get DiffSim's default solver settings.
+
+    Mochi's defaults with the settings of
+    :func:`~superdex.physics.experimental.apply_improved_convergence_settings` and
+    DiffSim's deviations, which
+    :func:`~superdex.physics.diffsim.make_scene_differentiable` applies to the
+    scene.
+
+    Returns:
+        DiffSim's default solver settings.
     """
 
 def get_back_propagation_solver_params(

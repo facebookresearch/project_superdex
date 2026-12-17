@@ -119,9 +119,6 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
     auto simParams = _scene->GetSolverParams();
     simParams.nonLinearSolver.maxIter = kSolverMaxIter;
     simParams.nonLinearSolver.absTol = kSolverAbsTol;
-    simParams.nonLinearSolver.relTol = BackPropagationSolverParams{}.outerSolverRelTol;
-    simParams.linearSolver.absTol = BackPropagationSolverParams{}.innerSolverAbsTol;
-    simParams.experimentalEval.fittedSaturationHessian = SaturationHessianParams::All(false);
     _scene->SetSolverParams(simParams, test::ExpectOK{});
 
     auto diffParams = GetBackPropagationSolverParams(_scene, test::ExpectOK{});

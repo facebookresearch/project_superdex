@@ -144,12 +144,6 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     _numWorkerThreads = GetParam();
     test::MochiSceneTestBase::SetUp();
     test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
-    auto params = _scene->GetSolverParams();
-    params.nonLinearSolver.maxIter = 30;
-    params.nonLinearSolver.absTol = 1e-10_r;
-    params.nonLinearSolver.relTol = 1e-10_r;
-    params.experimentalEval.fittedSaturationHessian.contactFriction = false;
-    _scene->SetSolverParams(params, test::ExpectOK{});
   }
 
   Actor* CreateBox(
@@ -202,9 +196,14 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     return actor;
   }
 
-  // Makes the scene differentiable, with a back-propagation solve as tight as the forward one.
+  // Makes the scene differentiable, with a tight forward solve and a back-propagation solve as
+  // tight.
   void MakeDifferentiable() {
     MakeSceneDifferentiable(_scene, test::ExpectOK{});
+    auto solverParams = _scene->GetSolverParams();
+    solverParams.nonLinearSolver.maxIter = 30;
+    solverParams.nonLinearSolver.absTol = 1e-10_r;
+    _scene->SetSolverParams(solverParams, test::ExpectOK{});
     auto params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
     params.outerSolverMaxIter = 30;
     params.outerSolverAbsTol = 1e-10_r;

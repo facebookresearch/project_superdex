@@ -28,6 +28,8 @@ MOCHI_API void MakeSceneDifferentiable(Scene* scene, Error& error);
 
 MOCHI_API void MakeSceneNotDifferentiable(Scene* scene, Error& error);
 
+[[nodiscard]] MOCHI_API SolverParams GetDefaultSolverParams();
+
 [[nodiscard]] MOCHI_API BackPropagationSolverParams
 GetBackPropagationSolverParams(Scene const* scene, Error& error);
 

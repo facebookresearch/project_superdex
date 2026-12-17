@@ -25,14 +25,6 @@
 // Scene setup shared by the tests of back-propagation through elasto-plastic friction anchors.
 namespace mochi::test {
 
-// Uses the exact friction Hessian, which back-propagation needs, for the elasto-plastic friction of
-// contacts with rigid colliders, the default.
-inline void UseExactFrictionHessian(Scene* scene) {
-  auto params = scene->GetSolverParams();
-  params.experimentalEval.fittedSaturationHessian.contactFriction = false;
-  scene->SetSolverParams(params, ExpectOK{});
-}
-
 // A static ground plane y = 0.
 inline Actor* CreateGroundPlane(Context* context, Scene* scene) {
   RigidActorParams params;

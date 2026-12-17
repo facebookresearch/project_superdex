@@ -124,15 +124,10 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     prefab::AddToScene(GetAssetPath(kAssetPath), GetAssetPath(""), _scene, params, ExpectOK{});
     MakeSceneDifferentiable(_scene, ExpectOK{});
 
-    // Configure solver for differentiability
+    // Tighten the forward solve. MakeSceneDifferentiable applied DiffSim's other settings.
     auto simParams = _scene->GetSolverParams();
-    simParams.experimentalEval.fittedSaturationHessian = {
-        .contactFriction = false, .jointFriction = false, .constraintSaturation = false};
     simParams.nonLinearSolver.maxIter = kSolverMaxIter;
-    // TODO(T273020090): Enable NonLinearSolverConvergenceMode::PerActorWeighted.
-    simParams.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::Global;
     simParams.nonLinearSolver.absTol = kSolverAbsTol;
-    simParams.nonLinearSolver.relTol = 1e-10_r;
     _scene->SetSolverParams(simParams, ExpectOK{});
 
     auto diffParams = GetBackPropagationSolverParams(_scene, ExpectOK{});

@@ -1477,6 +1477,40 @@ experimental::DebugStats SceneImpl::GetDebugStats() const {
   return _lastDebugStats;
 }
 
+// The solver part of the improved convergence settings: no implicit normal force for dissipation,
+// explicit normals, and a merit-based line search with at least one iteration.
+static void ApplyImprovedConvergenceSolverDefaults(SolverParams& outParams) {
+  outParams.experimentalEval.implicitNormalForceForDissipation = false;
+  outParams.experimentalEval.explicitNormals = true;
+  if (!LineSearchUsesMerit(outParams.nonLinearSolver.lineSearchType)) {
+    outParams.nonLinearSolver.lineSearchType = LineSearchType::WolfeStrong;
+  }
+  outParams.nonLinearSolver.lineSearchMaxIter = Max(1, outParams.nonLinearSolver.lineSearchMaxIter);
+}
+
+// DiffSim's solver settings: the improved convergence settings, and DiffSim's deviations from
+// Mochi's defaults, each with its reason. Mochi's other defaults apply, nonLinearSolver.absTol
+// (1e-3) included.
+static void ApplyDiffSimSolverDefaults(SolverParams& outParams) {
+  ApplyImprovedConvergenceSolverDefaults(outParams);
+  auto& nonLinear = outParams.nonLinearSolver;
+  // Allows hard steps up to 15 Newton iterations instead of 4 (not measured yet).
+  nonLinear.maxIter = 15;
+  // Also stops a solve at 1e-10 of its initial residual (Mochi: off). It matters only with a
+  // tightened absTol (not measured yet).
+  nonLinear.relTol = 1e-10_r;
+  // DiffSim stops the forward solve on the force residual of the island, because the gradient error
+  // follows the residual force. The per-actor weighted mode measures accelerations, over-tightens
+  // light bodies (stalls, rejected rollouts) and gives less accurate gradients at the same
+  // tolerance.
+  nonLinear.convergenceMode = NonLinearSolverConvergenceMode::Global;
+  // Linear absolute tolerance 1e-10 instead of 1e-9 (not measured yet).
+  outParams.linearSolver.absTol = 1e-10_r;
+  // Exact saturation Hessians in the forward solve. Mochi fits those of contact friction and
+  // constraint saturation (not measured yet).
+  outParams.experimentalEval.fittedSaturationHessian = SaturationHessianParams::All(false);
+}
+
 void SceneImpl::ApplyImprovedConvergenceSettings(bool logWarnings) {
   // Set EnableNewtonEulerInertia(false).
   // Possibly log warning if value was non-default.
@@ -1491,36 +1525,20 @@ void SceneImpl::ApplyImprovedConvergenceSettings(bool logWarnings) {
     }
   });
 
-  // Set SolverParams.experimentalEval.implicitNormalForceForDissipation = false.
-  // Possibly log warnings if value was non-default.
+  // Possibly log warnings for the solver settings overridden below. explicitNormals = true is not
+  // the default and is not warned about.
   auto solverParams = GetSolverParams();
   if (logWarnings && solverParams.experimentalEval.implicitNormalForceForDissipation) {
     MOCHI_LOG_WARNING_ONCE(
         "\nOverriding SolverParams.experimentalEval.implicitNormalForceForDissipation = true. Setting to false");
   }
-  solverParams.experimentalEval.implicitNormalForceForDissipation = false;
-
-  // Set SolverParams.experimentalEval.explicitNormals = true.
-  // Do not log warning; this is a non-default value.
-  solverParams.experimentalEval.explicitNormals = true;
-
-  // Set SolverParams.nonlinearSolver.lineSearchType = LineSearchType::WolfeStrong if the line
-  // search doesn't use the merit.
-  // Possibly log warning if the value is overridden.
-  if (!LineSearchUsesMerit(solverParams.nonLinearSolver.lineSearchType)) {
-    if (logWarnings) {
-      MOCHI_LOG_WARNING_ONCE(
-          "\nOverriding SolverParams.nonLinearSolver.lineSearchType = LineSearchType::%s. Setting "
-          "to LineSearchType::WolfeStrong.",
-          SReflect::EnumToString(solverParams.nonLinearSolver.lineSearchType));
-    }
-    solverParams.nonLinearSolver.lineSearchType = LineSearchType::WolfeStrong;
+  if (logWarnings && !LineSearchUsesMerit(solverParams.nonLinearSolver.lineSearchType)) {
+    MOCHI_LOG_WARNING_ONCE(
+        "\nOverriding SolverParams.nonLinearSolver.lineSearchType = LineSearchType::%s. Setting "
+        "to LineSearchType::WolfeStrong.",
+        SReflect::EnumToString(solverParams.nonLinearSolver.lineSearchType));
   }
-
-  // Set at least one line search iteration (required by merit-based line searches).
-  solverParams.nonLinearSolver.lineSearchMaxIter =
-      Max(1, solverParams.nonLinearSolver.lineSearchMaxIter);
-
+  ApplyImprovedConvergenceSolverDefaults(solverParams);
   SetSolverParams(solverParams, ErrorAssert{});
 }
 
@@ -3712,6 +3730,11 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
   // Apply robust convergence settings. Log warnings if scene or actor settings are overridden.
   sceneImpl->ApplyImprovedConvergenceSettings(/*logWarnings*/ true);
 
+  // Apply DiffSim's solver settings, silently.
+  auto solverParams = sceneImpl->GetSolverParams();
+  ApplyDiffSimSolverDefaults(solverParams);
+  sceneImpl->SetSolverParams(solverParams, ErrorAssert{});
+
   // Loop through the scene actors and emplace differentiability components.
   sceneImpl->ForEachActor([&](Actor* actor) {
     auto e = GetEntity(reg, actor->GetHandle(), ErrorAssert{});
@@ -3759,6 +3782,12 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
 
 void diffsim::MakeSceneDifferentiable(Scene* scene, Error& error) {
   MakeSceneDifferentiableInternal(scene, error);
+}
+
+SolverParams diffsim::GetDefaultSolverParams() {
+  SolverParams params{};
+  ApplyDiffSimSolverDefaults(params);
+  return params;
 }
 
 void diffsim::MakeSceneNotDifferentiable(Scene* scene, Error& error) {

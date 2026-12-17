@@ -244,16 +244,10 @@ class MochiDifferentiable : public MochiSceneTestBase,
     // Make the scene differentiable (in case it's not already)
     MakeSceneDifferentiable(_scene, test::ExpectOK{});
 
-    // Set the forward simulation solver settings.
+    // Tighten the forward solve. MakeSceneDifferentiable applied DiffSim's other settings.
     auto simParams = _scene->GetSolverParams();
-    // Special settings for differentiability
     simParams.nonLinearSolver.maxIter = params.solverMaxIter;
     simParams.nonLinearSolver.absTol = kSolverAbsTol;
-    simParams.nonLinearSolver.relTol = BackPropagationSolverParams{}.outerSolverRelTol;
-    // TODO(T273020090): Enable NonLinearSolverConvergenceMode::PerActorWeighted.
-    simParams.nonLinearSolver.convergenceMode = NonLinearSolverConvergenceMode::Global;
-    simParams.linearSolver.absTol = BackPropagationSolverParams{}.innerSolverAbsTol;
-    simParams.experimentalEval.fittedSaturationHessian = SaturationHessianParams::All(false);
     _scene->SetSolverParams(simParams, test::ExpectOK{});
     // Set the back-propagation solver settings.
     auto diffParams = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
@@ -1006,6 +1000,62 @@ TEST_F(MochiDifferentiableSettings, SetBackPropagationSolverParams_RejectsInvali
   EXPECT_EQ(
       GetBackPropagationSolverParams(_scene, test::ExpectOK{}).outerSolverMaxIter,
       before.outerSolverMaxIter);
+}
+
+// Copies DiffSim's deviations from Mochi's default solver settings, as GetDefaultSolverParams lists
+// them.
+static void CopyDiffSimDeviations(SolverParams const& from, SolverParams& outTo) {
+  outTo.nonLinearSolver.maxIter = from.nonLinearSolver.maxIter;
+  outTo.nonLinearSolver.relTol = from.nonLinearSolver.relTol;
+  outTo.nonLinearSolver.convergenceMode = from.nonLinearSolver.convergenceMode;
+  outTo.linearSolver.absTol = from.linearSolver.absTol;
+  outTo.experimentalEval.fittedSaturationHessian = from.experimentalEval.fittedSaturationHessian;
+}
+
+// GetDefaultSolverParams is Mochi's default with the improved convergence settings and DiffSim's
+// deviations, and each listed deviation differs from Mochi's default.
+TEST_F(MochiDifferentiableSettings, GetDefaultSolverParams_DeviatesOnlyInTheListedSettings) {
+  experimental::ApplyImprovedConvergenceSettings(_scene, test::ExpectOK{});
+  auto expected = _scene->GetSolverParams();
+  SolverParams const diffSimDefaults = GetDefaultSolverParams();
+  CopyDiffSimDeviations(diffSimDefaults, expected);
+  EXPECT_EQ(diffSimDefaults, expected);
+
+  SolverParams const mochiDefaults{};
+  EXPECT_NE(diffSimDefaults.nonLinearSolver.maxIter, mochiDefaults.nonLinearSolver.maxIter);
+  EXPECT_NE(diffSimDefaults.nonLinearSolver.relTol, mochiDefaults.nonLinearSolver.relTol);
+  EXPECT_NE(
+      diffSimDefaults.nonLinearSolver.convergenceMode,
+      mochiDefaults.nonLinearSolver.convergenceMode);
+  EXPECT_NE(diffSimDefaults.linearSolver.absTol, mochiDefaults.linearSolver.absTol);
+  EXPECT_NE(
+      diffSimDefaults.experimentalEval.fittedSaturationHessian,
+      mochiDefaults.experimentalEval.fittedSaturationHessian);
+}
+
+// MakeSceneDifferentiable applies DiffSim's deviations without warnings and keeps the user's other
+// solver settings. Turning differentiability back on keeps the settings changed afterwards.
+TEST_F(MochiDifferentiableSettings, MakeSceneDifferentiable_AppliesDiffSimSolverDefaults) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  experimental::ApplyImprovedConvergenceSettings(_scene, test::ExpectOK{});
+  auto userParams = _scene->GetSolverParams();
+  userParams.nonLinearSolver.absTol = 2e-3_r;
+  userParams.linearSolver.relTol = 1e-6_r;
+  userParams.nonLinearSolver.maxIter = 40;
+  _scene->SetSolverParams(userParams, test::ExpectOK{});
+
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  auto expected = userParams;
+  CopyDiffSimDeviations(GetDefaultSolverParams(), expected);
+  EXPECT_EQ(_scene->GetSolverParams(), expected);
+  EXPECT_EQ(_scene->GetSolverParams().nonLinearSolver.absTol, 2e-3_r);
+
+  auto changed = expected;
+  changed.nonLinearSolver.maxIter = 30;
+  _scene->SetSolverParams(changed, test::ExpectOK{});
+  MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  EXPECT_EQ(_scene->GetSolverParams(), changed);
 }
 
 // A failed restore leaves no prepared pair; it does not roll back the partially restored state.

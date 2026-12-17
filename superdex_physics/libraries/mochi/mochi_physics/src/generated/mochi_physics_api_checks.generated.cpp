@@ -1518,6 +1518,9 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::MakeSceneDifferentiable),
 // free function mochi::diffsim::MakeSceneNotDifferentiable
 static_assert(std::is_same_v<decltype(&mochi::diffsim::MakeSceneNotDifferentiable), void (*)(mochi::Scene*, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::MakeSceneNotDifferentiable is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function mochi::diffsim::GetDefaultSolverParams
+static_assert(std::is_same_v<decltype(&mochi::diffsim::GetDefaultSolverParams), mochi::SolverParams (*)()>, "\n  ERROR: Function mochi::diffsim::GetDefaultSolverParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // free function mochi::diffsim::GetBackPropagationSolverParams
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetBackPropagationSolverParams), mochi::diffsim::BackPropagationSolverParams (*)(mochi::Scene const*, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetBackPropagationSolverParams is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
