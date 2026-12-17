@@ -251,6 +251,10 @@ void CompleteDeferredMaintenance(entt::registry& reg);
 // Debugging feature exposed to the public API as Scene::GetForceSingleIsland.
 bool GetForceSingleIsland(entt::registry const& reg);
 
+// Whether the next PreStep merges any island into the global island, which the application, the
+// debugger, or TagForceSingleIsland can force.
+[[nodiscard]] bool WillMergeIntoGlobalIsland(entt::registry const& reg);
+
 // Debugging feature exposed to the public API as Scene::SetForceSingleIsland.
 void SetForceSingleIsland(entt::registry& reg, bool forceSingleIsland);
 

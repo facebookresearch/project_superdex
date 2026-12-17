@@ -160,6 +160,11 @@ struct CWakeUpRequests : NoCopy {
   MOCHI_STRUCT_END();
 };
 
+// Set on the registry context (not on actors) when the parked step bounds of all sleeping actors
+// are stale, because a restore captures neither them nor CBoundingVolume. The next step recomputes
+// them once CBoundingVolume is up to date, then unsets it.
+struct TagParkedStepBoundsStale {};
+
 } // namespace mochi
 
 namespace mochi::sleep {
@@ -188,8 +193,17 @@ void ApplyTaggedWakeRequests(entt::registry& reg);
 
 // Adds TagActorIsAwake to the actors of the given islands that lack it, in sorted entity order, so
 // that the storage order does not depend on the order in which islands are visited, which a restore
-// does not reproduce.
-void TagActorsOfIslands(entt::registry& reg, entt::sparse_set const& islands);
+// does not reproduce. If outTagged is given, appends the actors tagged, in that order.
+void TagActorsOfIslands(
+    entt::registry& reg,
+    entt::sparse_set const& islands,
+    DynamicArray<entt::entity>* outTagged = nullptr);
+
+// Adds TagWakeUp to the islands that must wake for reasons known before the broadphase: all of them
+// if WakeAll was requested or they merge into a forced global island, otherwise those with actors
+// overlapping a wake region or whose composition changed. Consumes the wake regions, unless all
+// islands wake. Must come after the step bounds of awake actors are updated.
+void GatherWakeRequestsBeforeBroadphase(entt::registry& reg);
 
 // Applies pending wake requests, judges the last solves from actor speeds, then puts islands to
 // sleep if they have been at rest long enough. Must be called after islands have been merged and

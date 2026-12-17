@@ -31,6 +31,14 @@ namespace mochi {
 // velocities must have clean vsym; PreStepEcs prepares it before calling this function.
 void UpdateMaxGeometrySpeeds(entt::registry& reg);
 
+// Updates the dynamic actor's conservative step bounds for the current time step from its maximum
+// geometry speed.
+void UpdateConservativeStepBounds(entt::registry& reg, entt::entity e);
+
+// Sets the dynamic actor's conservative step bounds to those of an actor at rest: its current
+// bounds, padded only for contact. Sleeping actors keep them, independently of the time step.
+void ParkConservativeStepBounds(entt::registry& reg, entt::entity e);
+
 /**
  * @brief Runs the scene-wide pre-step pipeline to prepare all scene entities for the next
  * simulation step.

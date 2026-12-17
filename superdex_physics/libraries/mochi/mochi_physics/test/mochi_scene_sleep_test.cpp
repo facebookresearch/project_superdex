@@ -17,6 +17,7 @@
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/math_utils.h>
@@ -34,6 +35,7 @@
 #include <mochi_physics/src/mochi_group.h>
 #include <mochi_physics/src/mochi_integration.h>
 #include <mochi_physics/src/mochi_island.h>
+#include <mochi_physics/src/mochi_query.h>
 #include <mochi_physics/src/mochi_rod_pose.h>
 #include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_sleep.h>
@@ -1844,6 +1846,121 @@ TEST_F(SceneSleep, FallingActorWakesSleepingActor) {
   StepUntilAsleep(bottom);
 }
 
+// An actor that could touch a sleeping actor wakes the sleeping actor's island before the islands
+// are updated. The woken actors' step bounds then account for the time step, and can wake more
+// islands in the same step.
+TEST_F(SceneSleep, BroadphaseWakesSleepingIslandsInCascade) {
+  _scene->SetGravity(Real3{});
+  constexpr real kSize = 1_r; // [m]
+  RigidActorParams params;
+  params.shape = CreateCubeShape(kSize);
+  params.colliderType = ColliderType::Box;
+  auto const createBoxAt = [&](real x) {
+    params.worldFromLocal.SetTranslation(Real3{x, 1_r, 0_r});
+    return _scene->CreateRigidActor(params, test::ExpectOK{});
+  };
+  // Gaps of 0.2 m and 0.5 m are too wide for the step bounds to overlap at kDt, so each actor is
+  // its own island. At kLargeDt, awake actors' step bounds grow by 400 m/s^2 * kLargeDt^2 = 1 m.
+  constexpr double kLargeDt = 0.05;
+  Actor* mover = createBoxAt(-kSize - 0.2_r);
+  Actor* nearActor = createBoxAt(0_r);
+  Actor* farActor = createBoxAt(kSize + 0.5_r);
+  // The mover moves slowly enough not to approach, but too fast to sleep.
+  SetVelocity(mover, Real3{0_r, 0_r, 1e-3_r});
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(nearActor));
+  ASSERT_FALSE(IsAwake(farActor));
+  ASSERT_TRUE(IsAwake(mover));
+  ASSERT_NE(GetIsland(mover), GetIsland(nearActor));
+  ASSERT_NE(GetIsland(nearActor), GetIsland(farActor));
+
+  // The mover's step bounds reach the near actor but not the far one, which only the near actor's
+  // step bounds reach once it is awake.
+  _scene->Step(kLargeDt);
+  EXPECT_TRUE(IsAwake(nearActor));
+  EXPECT_TRUE(IsAwake(farActor));
+  EXPECT_EQ(GetIsland(mover), GetIsland(nearActor));
+  EXPECT_EQ(GetIsland(mover), GetIsland(farActor));
+}
+
+// Forcing a single island moves every island into the global island after the broadphase, waking
+// the sleeping ones, even a lone one. They wake before the broadphase, so that their first solve
+// has their conservative potential colliders.
+TEST_F(SceneSleep, ForcingSingleIslandWakesBeforeBroadphase) {
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  _scene->SetForceSingleIsland(true);
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+  auto const& colliders = GetRegistry().get<CConservativePotentialColliders</*kIsSync*/ false>>(
+      GetEntity(actor->GetHandle()));
+  EXPECT_TRUE(Contains(colliders, GetEntity(_ground->GetHandle())));
+}
+
+// An actor added to a sleeping global island wakes it before the broadphase.
+TEST_F(SceneSleep, ActorJoiningSleepingGlobalIslandWakesItBeforeBroadphase) {
+  _scene->SetForceSingleIsland(true);
+  Actor const* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  CreateTestActor(ActorType::Rigid, /*bottomHeight=*/5_r);
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+  auto const& colliders = GetRegistry().get<CConservativePotentialColliders</*kIsSync*/ false>>(
+      GetEntity(actor->GetHandle()));
+  EXPECT_TRUE(Contains(colliders, GetEntity(_ground->GetHandle())));
+}
+
+// A pending WakeAll wakes the islands before the broadphase, so an island it wakes can split in the
+// same step, here once contact between its two actors is disabled.
+TEST_F(SceneSleep, WakeAllLetsWokenIslandsSplitInSameStep) {
+  Actor* bottom = CreateTestActor(ActorType::Rigid);
+  Actor* top = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/0.22_r);
+  bottom->SetContactLayer("Bottom");
+  top->SetContactLayer("Top");
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(top));
+  ASSERT_EQ(GetIsland(top), GetIsland(bottom));
+  _scene->EnableLayerContactSymmetric("Bottom", "Top", false, test::ExpectOK{});
+  ASSERT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
+  Step();
+  EXPECT_TRUE(IsAwake(top));
+  EXPECT_TRUE(IsAwake(bottom));
+  EXPECT_NE(GetIsland(top), GetIsland(bottom));
+}
+
+// Point-cloud colliders pair outside the sweep, and wake sleeping point-cloud colliders that an
+// awake one could touch in the same way.
+TEST_F(SceneSleep, BroadphaseWakesSleepingPointCloudColliders) {
+  _scene->SetGravity(Real3{});
+  auto const createShellAt = [&](real x) {
+    Actor* shell = CreateTestActor(ActorType::Shell);
+    shell->SetRootTransform(TransformRT{Real3{x, 1_r, 0_r}}, test::ExpectOK{});
+    return shell;
+  };
+  Actor* nearShell = createShellAt(0_r);
+  Actor* farShell = createShellAt(2_r);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(nearShell));
+  ASSERT_FALSE(IsAwake(farShell));
+
+  // The shells are 0.16 m wide. A new actor's first step bounds are relaxed by three times its
+  // size, which reaches the near shell but not the far one.
+  Actor* newShell = createShellAt(0.4_r);
+  // The broadphase wakes the near shell, before the islands merge.
+  auto& reg = GetRegistry();
+  int numUpdates = 0;
+  island::SetTestCallback_PreIslandUpdate(reg, [&] {
+    ++numUpdates;
+    EXPECT_TRUE(reg.all_of<TagActorIsAwake>(GetEntity(nearShell->GetHandle())));
+  });
+  MOCHI_DEFER(island::SetTestCallback_PreIslandUpdate(reg, {}));
+  Step();
+  EXPECT_EQ(1, numUpdates);
+  EXPECT_TRUE(IsAwake(nearShell));
+  EXPECT_EQ(GetIsland(newShell), GetIsland(nearShell));
+  auto const& colliders =
+      reg.get<CConservativePotentialColliders</*kIsSync*/ true>>(GetEntity(newShell->GetHandle()));
+  EXPECT_TRUE(Contains(colliders, GetEntity(nearShell->GetHandle())));
+  EXPECT_FALSE(IsAwake(farShell));
+}
+
 TEST_F(SceneSleep, DestroyingSupportWakesStack) {
   Actor* bottom = CreateTestActor(ActorType::Rigid);
   Aabb const support = bottom->GetAabbWorld(test::ExpectOK{});
@@ -2617,11 +2734,21 @@ TEST_P(SceneSleepSkippingPerType, MatchesRunningOnAllActors) {
       StepAndRecord(runOnAllActors);
     }
 
-    CreateTestActor(ActorType::Rigid, 0.5_r);
+    // Drop an actor from within the sleeping actor's parked step bounds, so that it wakes the
+    // sleeping actor in its first step. Running the systems on all actors gives the sleeping actor
+    // step bounds for the time step, which would reach an actor approaching from farther sooner.
+    real top = -kInf;
+    for (entt::entity e : GetRegistry().get<CIslandDescendants const>(GetIsland(actor)).actors) {
+      if (auto const* stepBounds = GetRegistry().try_get<CConservativeStepBounds const>(e)) {
+        top = Max(top, stepBounds->worldAabb.GetMax()[1]);
+      }
+    }
+    CreateTestActor(ActorType::Rigid, top - 0.005_r);
     for (int i = 0; i < 100; ++i) {
       StepAndRecord(runOnAllActors);
     }
-    CreateStaticBox(Real3{1.15_r, 0_r, 0_r}, 0.2_r);
+    // Within the contact padding of the sleeping actor's parked step bounds, so that it wakes.
+    CreateStaticBox(Real3{1.105_r, 0_r, 0_r}, 0.2_r);
     for (int i = 0; i < 20; ++i) {
       StepAndRecord(runOnAllActors);
     }
@@ -2771,6 +2898,107 @@ INSTANTIATE_TEST_SUITE_P(
     testing::ValuesIn(GetAllActorTypes()),
     ActorTypeName);
 
+namespace {
+class SceneSleepParkedBounds : public SceneSleepParking {
+ public:
+  // Exceeds the default contact padding [m].
+  static constexpr real kContactPadding = 0.05_r;
+
+  // Creates a test actor whose contact parameters, or those of its links if it is articulated, have
+  // kContactPadding.
+  Actor* CreatePaddedTestActor() {
+    Actor* actor = CreateTestActor(GetParam());
+    auto const pad = [](Actor* a) {
+      ContactParams contact = a->GetContactParams(test::ExpectOK{});
+      contact.collidingPenaltyThresholdPadding = kContactPadding;
+      a->SetContactParams(contact, test::ExpectOK{});
+    };
+    if (GetParam() == ActorType::Articulated) {
+      for (ActorHandle link : actor->GetNestedLinkActors(test::ExpectOK{})) {
+        pad(_scene->GetActor(link));
+      }
+    } else {
+      pad(actor);
+    }
+    return actor;
+  }
+
+  // Step bounds of the island's actors, which are expected to be parked.
+  DynamicArray<Aabb> GetParkedStepBounds(entt::entity island) {
+    auto& reg = GetRegistry();
+    DynamicArray<Aabb> bounds;
+    for (entt::entity e : reg.get<CIslandDescendants const>(island).actors) {
+      if (auto const* stepBounds = reg.try_get<CConservativeStepBounds const>(e)) {
+        Aabb const before = stepBounds->worldAabb;
+        // Independently of ParkConservativeStepBounds, parked bounds pad the actor's tight bounds
+        // by at least its contact padding, if it has contact parameters, and the 1 cm absolute
+        // padding, without the much larger padding for motion.
+        Aabb const tight = GetAabb(TransformShape(
+            reg.get<CRootTransform const>(e).worldFromLocal,
+            reg.get<CBoundingVolume const>(e).localShape));
+        real const contactPadding = reg.all_of<CContactParams>(e) ? kContactPadding : 0_r;
+        real const minPadding = contactPadding + 0.01_r - 1e-5_r;
+        real const maxPadding = contactPadding + 0.1_r;
+        for (int k = 0; k < 3; ++k) {
+          EXPECT_LE(before.GetMin()[k], tight.GetMin()[k] - minPadding);
+          EXPECT_GE(before.GetMax()[k], tight.GetMax()[k] + minPadding);
+          EXPECT_GE(before.GetMin()[k], tight.GetMin()[k] - maxPadding);
+          EXPECT_LE(before.GetMax()[k], tight.GetMax()[k] + maxPadding);
+        }
+        ParkConservativeStepBounds(reg, e);
+        EXPECT_EQ(before.GetMin(), stepBounds->worldAabb.GetMin());
+        EXPECT_EQ(before.GetMax(), stepBounds->worldAabb.GetMax());
+        bounds.push_back(before);
+      }
+    }
+    EXPECT_FALSE(bounds.empty());
+    return bounds;
+  }
+
+  static void ExpectSameBounds(
+      DynamicArray<Aabb> const& expected,
+      DynamicArray<Aabb> const& actual) {
+    ASSERT_EQ(expected.size(), actual.size());
+    for (int i = 0; i < isize(expected); ++i) {
+      EXPECT_EQ(expected[i].GetMin(), actual[i].GetMin());
+      EXPECT_EQ(expected[i].GetMax(), actual[i].GetMax());
+    }
+  }
+};
+} // namespace
+
+// A sleeping actor's step bounds are its current bounds padded only for contact, whatever the time
+// step.
+TEST_P(SceneSleepParkedBounds, IgnoreTimeStep) {
+  Actor* actor = CreatePaddedTestActor();
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  auto const parked = GetParkedStepBounds(GetIsland(actor));
+  _scene->Step(10 * kDt);
+  ASSERT_FALSE(IsAwake(actor));
+  ExpectSameBounds(parked, GetParkedStepBounds(GetIsland(actor)));
+}
+
+// Step bounds are not captured. The first step after a restore parks them again.
+TEST_P(SceneSleepParkedBounds, RecomputedAfterRestore) {
+  Actor* actor = CreatePaddedTestActor();
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  auto const parked = GetParkedStepBounds(GetIsland(actor));
+  StateHandle const asleep = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(asleep));
+  SetVelocity(actor, Real3{0_r, 0.5_r, 0_r});
+  Step(10);
+  _scene->RestoreState(asleep, /*releaseImmediately=*/false, test::ExpectOK{});
+  Step();
+  ASSERT_FALSE(IsAwake(actor));
+  ExpectSameBounds(parked, GetParkedStepBounds(GetIsland(actor)));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    AllTypes,
+    SceneSleepParkedBounds,
+    testing::ValuesIn(GetAllActorTypes()),
+    ActorTypeName);
+
 // A WakeAll does not stop an API change from waking its island, so that a capture before the step
 // records the island awake, and a restore keeps the change instead of parking the actor. The
 // WakeAll covers the wake regions of static actors, which are not queued.
@@ -2787,27 +3015,6 @@ TEST_F(SceneSleep, ChangeWhileWakeAllIsPendingSurvivesRestore) {
   _scene->RestoreState(state, /*releaseImmediately=*/true, test::ExpectOK{});
   EXPECT_TRUE(IsAwake(actor));
   EXPECT_EQ(velocity, actor->GetLinearVelocity(test::ExpectOK{}));
-}
-
-// Sleeping actors' step bounds pad for the current time step, so that they cover the step if the
-// island wakes after the bounds were computed.
-TEST_F(SceneSleep, SleepingStepBoundsFollowTimeStep) {
-  Actor const* actor = CreateTestActor(ActorType::Rigid);
-  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
-  auto const& stepBounds =
-      GetRegistry().get<CConservativeStepBounds const>(GetEntity(actor->GetHandle()));
-  Aabb const full = stepBounds.worldAabb;
-  _scene->Step(0.5 * kDt);
-  ASSERT_FALSE(IsAwake(actor));
-  Aabb const half = stepBounds.worldAabb;
-  for (int k = 0; k < 3; ++k) {
-    EXPECT_LT(full.GetMin()[k], half.GetMin()[k]);
-    EXPECT_GT(full.GetMax()[k], half.GetMax()[k]);
-  }
-  _scene->Step(kDt);
-  ASSERT_FALSE(IsAwake(actor));
-  EXPECT_EQ(full.GetMin(), stepBounds.worldAabb.GetMin());
-  EXPECT_EQ(full.GetMax(), stepBounds.worldAabb.GetMax());
 }
 
 TEST_F(SceneSleep, ReadingStateDoesNotWake) {
@@ -3971,7 +4178,8 @@ TEST_F(SceneSleep, DestroyingStaticArticulatedLinkWakesActor) {
 // Step(0.0) reproduces the forces of the last step and leaves the sleep state as it found it, so
 // the next step resumes as if Step(0.0) had not been called.
 TEST_F(SceneSleep, ZeroStepPreservesSleepState) {
-  Actor const* sleeper = CreateTestActor(ActorType::Rigid);
+  Actor* sleeper = CreateTestActor(ActorType::Rigid);
+  sleeper->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(sleeper));
   // High enough to stay awake, and in its own island, for the rest of the test.
   Actor* faller = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/3_r);
@@ -4001,6 +4209,8 @@ TEST_F(SceneSleep, ZeroStepPreservesSleepState) {
   int const sleeperRestSteps = getRestSteps(sleeper);
   int const fallerRestSteps = getRestSteps(faller);
   residuals.clear();
+  // Step(0.0) must recompute the sleeper's contact force, not keep the one of its last solve.
+  reg.get<CQueryActorContactForces>(GetEntity(sleeper->GetHandle())).Clear();
 
   _scene->Step(0.0);
 
@@ -4011,6 +4221,9 @@ TEST_F(SceneSleep, ZeroStepPreservesSleepState) {
     EXPECT_EQ(forces[i], zeroStepForces[i]) << "DOF " << i;
   }
   EXPECT_EQ(1u, residuals.count(GetIsland(sleeper))) << "Step(0.0) must evaluate sleeping islands";
+  // Including the sleeper's contact with the ground, which supports its weight.
+  real const weight = sleeper->GetMass(test::ExpectOK{}) * Norm(_scene->GetGravity());
+  EXPECT_NEAR(weight, sleeper->GetContactForceWorld(test::ExpectOK{})[1], 0.05_r * weight);
   EXPECT_FALSE(IsAwake(sleeper));
   EXPECT_TRUE(IsAwake(faller));
   EXPECT_EQ(sleeperRestSteps, getRestSteps(sleeper));

@@ -35,9 +35,11 @@
 #include "mochi_shell.h"
 #include "mochi_simulation.h"
 #include "mochi_skinned_contact.h"
+#include "mochi_sleep.h"
 #include "mochi_soft.h"
 #include "mochi_soft_rom_systems.h"
 #include "mochi_soft_skinned.h"
+#include "mochi_step.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/geometry/batch_sphere.h>
@@ -5347,7 +5349,11 @@ struct CTempPotentialColliderData {
   std::vector<entt::entity> dynamicEntities;
   std::vector<Aabb> dynamicBounds;
   std::vector<uint8_t> dynamicHasCollider;
+  DynamicArray<uint8_t> dynamicIsAwake;
   DynamicArray<std::pair<real, int>> dynamicSweepOrder; // (lower bound, index in dynamicBounds)
+  DynamicArray<int> awakeSweepIndices; // Positions of awake actors in dynamicSweepOrder
+  DynamicArray<int> sleepingSweepIndices; // Positions of sleeping actors in dynamicSweepOrder
+  DynamicArray<entt::entity> wokenActors;
 };
 } // namespace
 
@@ -5466,26 +5472,46 @@ size_t mochi::contact::SelectSweepAxis(Span<Aabb const> bounds) {
   return ArgMax(count * sumSqr - sum * sum);
 }
 
-void mochi::contact::UpdateConservativePotentialColliders(entt::registry& reg) {
-  MOCHI_PROFILE_SCOPE();
+// Tags the actors of the islands that wake up in this step awake, and updates the step bounds of
+// those it tags.
+static void WakeActorsOfWakingIslands(entt::registry& reg) {
+  auto& wokenActors = reg.ctx<CTempPotentialColliderData>().wokenActors;
+  wokenActors.clear();
+  sleep::TagActorsOfIslands(reg, reg.storage<TagWakeUp>(), &wokenActors);
+  auto const& stepBounds = reg.storage<CConservativeStepBounds>();
+  auto const& statics = reg.storage<TagStaticActor>();
+  for (entt::entity e : wokenActors) {
+    if (stepBounds.contains(e) && !statics.contains(e)) {
+      UpdateConservativeStepBounds(reg, e);
+    }
+  }
+}
 
-  // Contact filtering
+// Updates CConservativePotentialColliders for every pair that involves an awake actor. Pairs of
+// sleeping actors are skipped, so a sleeping actor's conservative potential colliders are awake
+// actors, and only awake actors have sleeping ones.
+// If canWake, then the islands of sleeping actors in such pairs are tagged to wake up. Returns the
+// number of islands tagged. Otherwise, all actors count as awake, as a solve-free assembly
+// reproduces the contact queries of sleeping actors too.
+static int SweepActors(entt::registry& reg, bool canWake) {
   auto const& contactTable = reg.ctx<CContactFilterTable const>();
-
-  // Recycled memory storage
   auto& ctx = reg.ctx<CTempPotentialColliderData>();
-  auto& staticColliders = ctx.staticColliders;
-  auto& staticBounds = ctx.staticBounds;
+  auto const& staticColliders = ctx.staticColliders;
+  auto const& staticBounds = ctx.staticBounds;
   auto& dynamicEntities = ctx.dynamicEntities;
   auto& dynamicBounds = ctx.dynamicBounds;
   auto& dynamicHasCollider = ctx.dynamicHasCollider;
+  auto& dynamicIsAwake = ctx.dynamicIsAwake;
   auto& dynamicSweepOrder = ctx.dynamicSweepOrder;
-  staticColliders.clear();
-  staticBounds.clear();
+  auto& awakeSweepIndices = ctx.awakeSweepIndices;
+  auto& sleepingSweepIndices = ctx.sleepingSweepIndices;
   dynamicEntities.clear();
   dynamicBounds.clear();
   dynamicHasCollider.clear();
+  dynamicIsAwake.clear();
   dynamicSweepOrder.clear();
+  awakeSweepIndices.clear();
+  sleepingSweepIndices.clear();
 
   // Clear CConservativePotentialColliders for all actors
   reg.view<CConservativePotentialColliders</*kIsSync*/ false>>().each(
@@ -5494,6 +5520,222 @@ void mochi::contact::UpdateConservativePotentialColliders(entt::registry& reg) {
       [](auto& colliders) { colliders.clear(); });
 
   auto& colliderWorldBounds = reg.storage<CColliderWorldBounds>();
+  auto const& awakeActors = reg.storage<TagActorIsAwake>();
+
+  // Find all dynamic actors that participate in contact (colliding and/or collider)
+  for (auto&& [e, bounds, membership, layer] :
+       reg.view<CConservativeStepBounds const, CIslandMemberInfo const, CContactLayer const>(
+              entt::exclude_t<TagStaticActor>())
+           .each()) {
+    auto const* cinfo = ecs::TryGet<CColliderInfo>(reg, e);
+    // NOTE: Point-cloud colliders are excluded here, since they only collide with each other (and
+    // potentially themselves). Their conservative potential colliders are updated separately.
+    bool hasCollider =
+        cinfo && (cinfo->type != ColliderType::None) && (cinfo->type != ColliderType::PointCloud);
+    dynamicEntities.push_back(e);
+    dynamicBounds.push_back(bounds.worldAabb);
+    dynamicHasCollider.push_back(hasCollider ? 1 : 0);
+    dynamicIsAwake.push_back(!canWake || awakeActors.contains(e) ? 1 : 0);
+    // Islands set CColliderWorldBounds concurrently, so it is emplaced here. Unlike hasCollider,
+    // this includes point-cloud colliders, which the point-cloud loop below adds to sync lists.
+    if (cinfo && (cinfo->type != ColliderType::None) && !colliderWorldBounds.contains(e)) {
+      colliderWorldBounds.emplace(e);
+    }
+  }
+
+  auto const& memberInfos = reg.storage<CIslandMemberInfo>();
+  auto const& wakeUps = reg.storage<TagWakeUp>();
+  int numIslandsToWake = 0;
+  auto const wakeIslandOf = [&](entt::entity e) {
+    entt::entity const island = memberInfos.get(e).island;
+    if (!wakeUps.contains(island)) {
+      reg.emplace<TagWakeUp>(island);
+      ++numIslandsToWake;
+    }
+  };
+
+  // Find pairs of overlapping actors and update CConservativePotentialColliders
+  auto const& layers = reg.storage<CContactLayer>();
+  auto const& usesContact = reg.storage<TagUseContact>();
+  auto& asyncColliders = reg.storage<CConservativePotentialColliders</*kIsSync*/ false>>();
+  auto& syncColliders = reg.storage<CConservativePotentialColliders</*kIsSync*/ true>>();
+  CConservativePotentialColliders</*kIsSync*/ false>* iAsync = nullptr;
+  CConservativePotentialColliders</*kIsSync*/ true>* iSync = nullptr;
+  int const numDynamic = isize(dynamicEntities);
+  int const numStatic = isize(staticColliders);
+  size_t const axis = contact::SelectSweepAxis(dynamicBounds);
+
+  // Sort the dynamic actors by lower bound on that axis, then by index so that the order does not
+  // depend on the sort implementation. A NaN must not reach the comparator (undefined behavior),
+  // and NaN bounds overlap nothing, so they sort last.
+  for (int i = 0; i < numDynamic; ++i) {
+    real const lower = dynamicBounds[i].GetMin()[axis];
+    dynamicSweepOrder.emplace_back(std::isnan(lower) ? kInf : lower, i);
+  }
+  std::ranges::sort(dynamicSweepOrder);
+
+  // Split the sweep into awake and sleeping actors, so that sleeping actors only scan awake ones.
+  for (int iSweep = 0; iSweep < numDynamic; ++iSweep) {
+    auto& indices =
+        dynamicIsAwake[dynamicSweepOrder[iSweep].second] ? awakeSweepIndices : sleepingSweepIndices;
+    indices.push_back(iSweep);
+  }
+  int const numAwake = isize(awakeSweepIndices);
+  int const numSleeping = isize(sleepingSweepIndices);
+
+  // Positions in awakeSweepIndices and sleepingSweepIndices of the first actors after iSweep.
+  int nextAwake = 0;
+  int nextSleeping = 0;
+  for (int iSweep = 0; iSweep < numDynamic; ++iSweep) {
+    int const i = dynamicSweepOrder[iSweep].second;
+    bool const iAwake = dynamicIsAwake[i];
+    if (iAwake) {
+      ++nextAwake;
+    } else {
+      ++nextSleeping;
+    }
+    entt::entity ie = dynamicEntities[i];
+    Aabb const iBounds = dynamicBounds[i];
+    auto iLayer = layers.get(ie).id;
+    bool iUseContact = usesContact.contains(ie);
+    if (iUseContact) {
+      iAsync = &asyncColliders.get(ie);
+      iSync = &syncColliders.get(ie);
+
+      // Find static actors that overlap entity ie. Sleeping actors wake when a static actor that
+      // could touch them changes.
+      for (int j = 0; iAwake && j < numStatic; ++j) {
+        if (HasOverlap(iBounds, staticBounds[j])) {
+          entt::entity je = staticColliders[j];
+          ContactLayerId jLayer = layers.get(je).id;
+          if (contactTable.IsContactEnabled(ie, je, iLayer, jLayer)) {
+            MOCHI_ASSERT_VERBOSE(iAsync != nullptr);
+            iAsync->emplace_back(je); // NOLINT(facebook-hte-NullableDereference)
+          }
+        }
+      }
+    }
+
+    // Iterate over the later dynamic actors in the sweep that overlap entity ie on the sweep axis,
+    // in sweep order, skipping sleeping ones if ie is asleep. They may contact entity ie even if it
+    // doesn't contact them.
+    real const iUpper = iBounds.GetMax()[axis];
+    int a = nextAwake;
+    int s = iAwake ? nextSleeping : numSleeping;
+    while (true) {
+      bool const hasAwake = a < numAwake && dynamicSweepOrder[awakeSweepIndices[a]].first <= iUpper;
+      bool const hasSleeping =
+          s < numSleeping && dynamicSweepOrder[sleepingSweepIndices[s]].first <= iUpper;
+      int jSweep = 0;
+      if (hasAwake && (!hasSleeping || awakeSweepIndices[a] < sleepingSweepIndices[s])) {
+        jSweep = awakeSweepIndices[a++];
+      } else if (hasSleeping) {
+        jSweep = sleepingSweepIndices[s++];
+      } else {
+        break;
+      }
+      int const j = dynamicSweepOrder[jSweep].second;
+      if (HasOverlap(iBounds, dynamicBounds[j])) {
+        entt::entity je = dynamicEntities[j];
+        ContactLayerId jLayer = layers.get(je).id;
+        bool isConservativePotentialCollider = false;
+
+        // Consider i-vs-j
+        if (iUseContact && dynamicHasCollider[j]) {
+          if (contactTable.IsContactEnabled(ie, je, iLayer, jLayer)) {
+            MOCHI_ASSERT_VERBOSE(iSync != nullptr);
+            iSync->emplace_back(je); // NOLINT(facebook-hte-NullableDereference)
+            isConservativePotentialCollider = true;
+          }
+        }
+
+        // Consider j-vs-i
+        if (usesContact.contains(je) && dynamicHasCollider[i]) {
+          if (contactTable.IsContactEnabled(je, ie, jLayer, iLayer)) {
+            auto& jSync = syncColliders.get(je);
+            jSync.emplace_back(ie);
+            isConservativePotentialCollider = true;
+          }
+        }
+
+        if (canWake && isConservativePotentialCollider && !(iAwake && dynamicIsAwake[j])) {
+          wakeIslandOf(iAwake ? je : ie);
+        }
+      }
+    }
+  }
+
+  // All point-cloud colliders with overlapping conservative step bounds are potential colliders
+  // with each other (including themselves, if self-contact is active), and point-cloud colliders
+  // with overlapping conservative step bounds must be grouped into the same island. Additionally,
+  // point-cloud colliders cannot be colliders for any other type of actor. These potential collider
+  // relationships are excluded from the above process and added separately here, to enforce the
+  // specialized logic for point-cloud collisions. As above, pairs of sleeping actors are skipped.
+  reg.view<TagUsePointCloudContact const, CConservativeStepBounds const>().each(
+      [&](entt::entity collidingEntity, CConservativeStepBounds const& collidingStepBounds) {
+        bool const isCollidingAwake = !canWake || awakeActors.contains(collidingEntity);
+        auto const& collidingLayer = layers.get(collidingEntity);
+        auto const& collidingPointCloudColliderParams =
+            ecs::Get<CPointCloudColliderParams>(reg, collidingEntity);
+        // Only sync contact is supported for point-cloud collisions.
+        auto& potentialColliders = syncColliders.get(collidingEntity);
+        // Point-cloud colliders with overlapping conservative step bounds are potential colliders
+        // with each other (including themselves)
+        reg.view<TagUsePointCloudContact const, CConservativeStepBounds const>().each(
+            [&](entt::entity colliderEntity, CConservativeStepBounds const& colliderStepBounds) {
+              bool const isColliderAwake = !canWake || awakeActors.contains(colliderEntity);
+              if (!isCollidingAwake && !isColliderAwake) {
+                return;
+              }
+              // Skip self-collisions if indicated by the point-cloud collider parameters.
+              bool const isSelfContact = (colliderEntity == collidingEntity);
+              if (isSelfContact && !collidingPointCloudColliderParams.selfContact) {
+                return;
+              }
+              if (!HasOverlap(collidingStepBounds.worldAabb, colliderStepBounds.worldAabb)) {
+                return;
+              }
+              auto const& colliderLayer = layers.get(colliderEntity);
+              if (contactTable.IsContactEnabled(
+                      collidingEntity, colliderEntity, collidingLayer.id, colliderLayer.id)) {
+                potentialColliders.emplace_back(colliderEntity);
+                if (canWake && !(isCollidingAwake && isColliderAwake)) {
+                  wakeIslandOf(isCollidingAwake ? colliderEntity : collidingEntity);
+                }
+              }
+            });
+      });
+  return numIslandsToWake;
+}
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+static void CheckSleepingActorsHaveNoConservativePotentialColliders(entt::registry const& reg) {
+  auto const& awakeActors = reg.storage<TagActorIsAwake>();
+  auto const check = [&](entt::entity e, auto const& colliders) {
+    if (!awakeActors.contains(e)) {
+      MOCHI_ASSERT_VERBOSE(
+          colliders.empty(), "A sleeping actor has conservative potential colliders.");
+    }
+    for (entt::entity collider : colliders) {
+      MOCHI_ASSERT_VERBOSE(
+          awakeActors.contains(collider) || ecs::Has<TagStaticActor>(reg, collider),
+          "An awake actor has a sleeping actor as a conservative potential collider.");
+    }
+  };
+  reg.view<CConservativePotentialColliders</*kIsSync*/ false> const>().each(check);
+  reg.view<CConservativePotentialColliders</*kIsSync*/ true> const>().each(check);
+}
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
+void mochi::contact::UpdateConservativePotentialColliders(entt::registry& reg) {
+  MOCHI_PROFILE_SCOPE();
+
+  // Recycled memory storage
+  auto& ctx = reg.ctx<CTempPotentialColliderData>();
+  auto& staticColliders = ctx.staticColliders;
+  auto& staticBounds = ctx.staticBounds;
+  staticColliders.clear();
+  staticBounds.clear();
 
   // Find all static colliders
   // TODO: These rarely change. We could cache this information and update it incrementally.
@@ -5516,130 +5758,23 @@ void mochi::contact::UpdateConservativePotentialColliders(entt::registry& reg) {
     }
   }
 
-  // Find all dynamic actors that participate in contact (colliding and/or collider)
-  for (auto&& [e, bounds, membership, layer] :
-       reg.view<CConservativeStepBounds const, CIslandMemberInfo const, CContactLayer const>(
-              entt::exclude_t<TagStaticActor>())
-           .each()) {
-    auto const* cinfo = ecs::TryGet<CColliderInfo>(reg, e);
-    // NOTE: Point-cloud colliders are excluded here, since they only collide with each other (and
-    // potentially themselves). Their conservative potential colliders are updated separately.
-    bool hasCollider =
-        cinfo && (cinfo->type != ColliderType::None) && (cinfo->type != ColliderType::PointCloud);
-    dynamicEntities.push_back(e);
-    dynamicBounds.push_back(bounds.worldAabb);
-    dynamicHasCollider.push_back(hasCollider ? 1 : 0);
-    // Islands set CColliderWorldBounds concurrently, so it is emplaced here. Unlike hasCollider,
-    // this includes point-cloud colliders, which the point-cloud loop below adds to sync lists.
-    if (cinfo && (cinfo->type != ColliderType::None) && !colliderWorldBounds.contains(e)) {
-      colliderWorldBounds.emplace(e);
-    }
+  // Sleeping actors keep their parked step bounds, and only pairs involving an awake actor are
+  // considered. A sleeping actor that could touch an awake one wakes up with its island, which
+  // updates the step bounds of its actors, so the sweep repeats until it wakes no more islands. A
+  // solve-free assembly does not change the sleep state.
+  bool const canWake = !reg.try_ctx<TagAssemblyPreserveHistory>();
+  if (canWake) {
+    sleep::GatherWakeRequestsBeforeBroadphase(reg);
+    WakeActorsOfWakingIslands(reg);
   }
-
-  // Find pairs of overlapping actors and update CConservativePotentialColliders
-  auto const& layers = reg.storage<CContactLayer>();
-  auto const& usesContact = reg.storage<TagUseContact>();
-  auto& asyncColliders = reg.storage<CConservativePotentialColliders</*kIsSync*/ false>>();
-  auto& syncColliders = reg.storage<CConservativePotentialColliders</*kIsSync*/ true>>();
-  CConservativePotentialColliders</*kIsSync*/ false>* iAsync = nullptr;
-  CConservativePotentialColliders</*kIsSync*/ true>* iSync = nullptr;
-  int const numDynamic = isize(dynamicEntities);
-  int const numStatic = isize(staticColliders);
-  size_t const axis = SelectSweepAxis(dynamicBounds);
-
-  // Sort the dynamic actors by lower bound on that axis, then by index so that the order does not
-  // depend on the sort implementation. A NaN must not reach the comparator (undefined behavior),
-  // and NaN bounds overlap nothing, so they sort last.
-  for (int i = 0; i < numDynamic; ++i) {
-    real const lower = dynamicBounds[i].GetMin()[axis];
-    dynamicSweepOrder.emplace_back(std::isnan(lower) ? kInf : lower, i);
+  while (SweepActors(reg, canWake) > 0) {
+    WakeActorsOfWakingIslands(reg);
   }
-  std::ranges::sort(dynamicSweepOrder);
-
-  for (int iSweep = 0; iSweep < numDynamic; ++iSweep) {
-    int const i = dynamicSweepOrder[iSweep].second;
-    entt::entity ie = dynamicEntities[i];
-    Aabb const iBounds = dynamicBounds[i];
-    auto iLayer = layers.get(ie).id;
-    bool iUseContact = usesContact.contains(ie);
-    if (iUseContact) {
-      iAsync = &asyncColliders.get(ie);
-      iSync = &syncColliders.get(ie);
-
-      // Find static actors that overlap entity ie.
-      for (int j = 0; j < numStatic; ++j) {
-        if (HasOverlap(iBounds, staticBounds[j])) {
-          entt::entity je = staticColliders[j];
-          ContactLayerId jLayer = layers.get(je).id;
-          if (contactTable.IsContactEnabled(ie, je, iLayer, jLayer)) {
-            MOCHI_ASSERT_VERBOSE(iAsync != nullptr);
-            iAsync->emplace_back(je); // NOLINT(facebook-hte-NullableDereference)
-          }
-        }
-      }
-    }
-
-    // Iterate over the later dynamic actors in the sweep that overlap entity ie on the sweep axis.
-    // They may contact entity ie even if it doesn't contact them.
-    real const iUpper = iBounds.GetMax()[axis];
-    for (int jSweep = iSweep + 1; jSweep < numDynamic && dynamicSweepOrder[jSweep].first <= iUpper;
-         ++jSweep) {
-      int const j = dynamicSweepOrder[jSweep].second;
-      if (HasOverlap(iBounds, dynamicBounds[j])) {
-        entt::entity je = dynamicEntities[j];
-        ContactLayerId jLayer = layers.get(je).id;
-
-        // Consider i-vs-j
-        if (iUseContact && dynamicHasCollider[j]) {
-          if (contactTable.IsContactEnabled(ie, je, iLayer, jLayer)) {
-            MOCHI_ASSERT_VERBOSE(iSync != nullptr);
-            iSync->emplace_back(je); // NOLINT(facebook-hte-NullableDereference)
-          }
-        }
-
-        // Consider j-vs-i
-        if (usesContact.contains(je) && dynamicHasCollider[i]) {
-          if (contactTable.IsContactEnabled(je, ie, jLayer, iLayer)) {
-            auto& jSync = syncColliders.get(je);
-            jSync.emplace_back(ie);
-          }
-        }
-      }
-    }
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  if (canWake) {
+    CheckSleepingActorsHaveNoConservativePotentialColliders(reg);
   }
-
-  // All point-cloud colliders with overlapping conservative step bounds are potential colliders
-  // with each other (including themselves, if self-contact is active), and point-cloud colliders
-  // with overlapping conservative step bounds must be grouped into the same island. Additionally,
-  // point-cloud colliders cannot be colliders for any other type of actor. These potential collider
-  // relationships are excluded from the above process and added separately here, to enforce the
-  // specialized logic for point-cloud collisions.
-  reg.view<TagUsePointCloudContact const, CConservativeStepBounds const>().each(
-      [&](entt::entity collidingEntity, CConservativeStepBounds const& collidingStepBounds) {
-        auto const& collidingLayer = layers.get(collidingEntity);
-        auto const& collidingPointCloudColliderParams =
-            ecs::Get<CPointCloudColliderParams>(reg, collidingEntity);
-        // Only sync contact is supported for point-cloud collisions.
-        auto& potentialColliders = syncColliders.get(collidingEntity);
-        // Point-cloud colliders with overlapping conservative step bounds are potential colliders
-        // with each other (including themselves)
-        reg.view<TagUsePointCloudContact const, CConservativeStepBounds const>().each(
-            [&](entt::entity colliderEntity, CConservativeStepBounds const& colliderStepBounds) {
-              // Skip self-collisions if indicated by the point-cloud collider parameters.
-              bool const isSelfContact = (colliderEntity == collidingEntity);
-              if (isSelfContact && !collidingPointCloudColliderParams.selfContact) {
-                return;
-              }
-              if (!HasOverlap(collidingStepBounds.worldAabb, colliderStepBounds.worldAabb)) {
-                return;
-              }
-              auto const& colliderLayer = layers.get(colliderEntity);
-              if (contactTable.IsContactEnabled(
-                      collidingEntity, colliderEntity, collidingLayer.id, colliderLayer.id)) {
-                potentialColliders.emplace_back(colliderEntity);
-              }
-            });
-      });
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
   FlagPotentialSyncColliders(reg);
 }

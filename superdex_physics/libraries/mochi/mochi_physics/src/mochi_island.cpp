@@ -389,7 +389,10 @@ static void TryMergeIslands(entt::registry& reg) {
   }
 }
 
-static void TrySplitIslands(entt::registry& reg) {
+// Sleeping islands are not split: their actors have no conservative potential colliders. Islands
+// that wake up in this step can split if their actors are awake, which they are once the broadphase
+// has woken them.
+static void TrySplitIslands(entt::registry& reg, bool canSplitWakingIslands) {
   MOCHI_PROFILE_SCOPE();
 
   // Recycle memory stored on CTempIslandPartitioningData
@@ -398,8 +401,11 @@ static void TrySplitIslands(entt::registry& reg) {
   islands.clear();
 
   // Find all islands that might need to split
+  auto const& awakeIslands = reg.storage<TagIslandIsAwake>();
+  auto const& wakeUps = reg.storage<TagWakeUp>();
   for (auto&& [e, members] : reg.view<CIslandMembers>().each()) {
-    if (members.actors.size() > 1) {
+    bool const isAwake = awakeIslands.contains(e) || (canSplitWakingIslands && wakeUps.contains(e));
+    if (isAwake && members.actors.size() > 1) {
       islands.push_back(e);
     }
   }
@@ -575,20 +581,39 @@ static void UpdateIslandDiffInputInfo(
   outInputInfo.size = inputSizeFound;
 }
 
+// We need one global island if the user or debugger requested it, or TagForceSingleIsland is
+// present.
+static bool NeedsGlobalIsland(entt::registry const& reg) {
+  auto const& global = reg.ctx<CGlobalIsland const>();
+  return global.forceSingleIslandByUserRequest || global.forceSingleIslandByDebugger ||
+      !reg.view<TagForceSingleIsland>().empty();
+}
+
+static bool IsGlobalIslandValid(entt::registry const& reg, entt::entity globalIsland) {
+  // The handle may outlive the island, and once the entity's version wraps around, it can refer to
+  // an unrelated entity.
+  return reg.valid(globalIsland) && ecs::Has<TagIsland>(reg, globalIsland);
+}
+
+bool island::WillMergeIntoGlobalIsland(entt::registry const& reg) {
+  if (!NeedsGlobalIsland(reg)) {
+    return false;
+  }
+  // Every island other than an existing global island merges into the global island, which is
+  // created if needed.
+  bool const hasGlobalIsland = IsGlobalIslandValid(reg, reg.ctx<CGlobalIsland const>().island);
+  return reg.storage<TagIsland>().size() > (hasGlobalIsland ? 1u : 0u);
+}
+
 // If we are required to force all entities into a single island, then this function will make it so
 // and return true.
 static bool UpdateForceGlobalIsland(entt::registry& reg) {
   auto& global = reg.ctx<CGlobalIsland>();
-
-  // We need one global island if the user or debugger requested it, or TagForceSingleIsland is
-  // present.
-  bool needsGlobalIsland = global.forceSingleIslandByUserRequest ||
-      global.forceSingleIslandByDebugger || !reg.view<TagForceSingleIsland>().empty();
+  bool const needsGlobalIsland = NeedsGlobalIsland(reg);
 
   if (needsGlobalIsland) {
-    // Ensure that the global island exists, unless it would be empty. The handle may outlive the
-    // island, and once the entity's version wraps around, it can refer to an unrelated entity.
-    if (!reg.valid(global.island) || !ecs::Has<TagIsland>(reg, global.island)) {
+    // Ensure that the global island exists, unless it would be empty.
+    if (!IsGlobalIslandValid(reg, global.island)) {
       global.island = reg.view<TagIsland>().empty() ? entt::null : island::CreateEmpty(reg);
     }
 
@@ -960,8 +985,8 @@ void island::PreStep(entt::registry& reg, bool updateSleepState) {
     TryMergeIslands(reg);
 
     // Split islands if we can find a subset of the actors that do not interact with the others via
-    // sync contact
-    TrySplitIslands(reg);
+    // sync contact. A solve-free assembly does not wake islands, so their actors stay asleep.
+    TrySplitIslands(reg, /*canSplitWakingIslands*/ updateSleepState);
   }
 
   UpdateChangedIslands(reg, /*queueWakeUp*/ true);

@@ -101,95 +101,112 @@ void mochi::UpdateMaxGeometrySpeeds(entt::registry& reg) {
 #endif
 }
 
-static void UpdateConservativeStepBounds(entt::registry& reg) {
-  MOCHI_PROFILE_SCOPE();
+// Tight world-space bounds of the actor's current geometry.
+static Aabb GetCurrentWorldAabb(entt::registry const& reg, entt::entity e) {
+  // Every actor with CConservativeStepBounds should have these
+  auto const& root = ecs::Get<CRootTransform const>(reg, e);
+  auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
+  return GetAabb(TransformShape(root.worldFromLocal, bounds.localShape));
+}
 
-  // Global context
-  auto const& time = reg.ctx<CSceneTime const>();
-  real const currTimeStep = static_cast<real>(time.DeltaTime());
-  auto const stepBoundsView = reg.view<CConservativeStepBounds>(entt::exclude<TagStaticActor>);
+// Pads step bounds for contact penalty falloff (if any) and a small absolute margin.
+static Aabb PadStepBoundsForContact(entt::registry const& reg, entt::entity e, Aabb stepBounds) {
+  stepBounds = ExpandConservativeBoundsWithContactPadding(stepBounds, reg, e);
+  static real kAbsPadding = 0.01_r;
+  return ExpandShape(stepBounds, kAbsPadding);
+}
+
+static Aabb GetInfiniteAabb() {
+  constexpr real kInfinity = std::numeric_limits<real>::infinity();
+  Aabb aabb;
+  aabb.SetMin(Real3{-kInfinity, -kInfinity, -kInfinity});
+  aabb.SetMax(Real3{kInfinity, kInfinity, kInfinity});
+  return aabb;
+}
+
+void mochi::UpdateConservativeStepBounds(entt::registry& reg, entt::entity e) {
+  auto& outStepBounds = ecs::Get<CConservativeStepBounds>(reg, e);
 
   // If timestep is infinity, then we are doing quasistatic optimization, simply set all the bounds
   // to be infinity, because actors can move over arbitrarily large distances, as determined by the
   // optimizer, so we cannot use current configuration to determine a reasonable bound.
+  real const currTimeStep = static_cast<real>(reg.ctx<CSceneTime const>().DeltaTime());
   if (!IsFinite(currTimeStep)) {
-    for (auto&& [e, outStepBounds] : stepBoundsView.each()) {
-      outStepBounds.worldAabb.SetMin(
-          Real3{
-              -std::numeric_limits<real>::infinity(),
-              -std::numeric_limits<real>::infinity(),
-              -std::numeric_limits<real>::infinity()});
-      outStepBounds.worldAabb.SetMax(
-          Real3{
-              std::numeric_limits<real>::infinity(),
-              std::numeric_limits<real>::infinity(),
-              std::numeric_limits<real>::infinity()});
-    }
+    outStepBounds.worldAabb = GetInfiniteAabb();
     return;
   }
 
-  UpdateMaxGeometrySpeeds(reg);
+  // NOTE: The conservative step bounds are heuristics based on geometry velocities, simple
+  // acceleration padding, one-step actor-size relaxation after state discontinuities, etc.
+  //
+  // TODO: Known gaps:
+  // - Contact-generated motion, especially from off-center impacts or collisions between actors
+  //   whose masses differ by orders of magnitude.
+  // - Force-driven motion from transmission actuators and non-target constraints such as joint
+  //   limits.
 
-  Vec4r const gravityAccel = reg.ctx<CSceneGravity const>().accel;
-  real const gravitySpeedDelta = Norm<3>(gravityAccel) * currTimeStep;
+  // Start with tight fitting world-space bounds.
+  Aabb const currWorldAabb = GetCurrentWorldAabb(reg, e);
+  Aabb stepBounds = currWorldAabb;
 
-  // For each dynamic entity with CConservativeStepBounds, including sleeping actors, whose bounds
-  // depend on the time step. A merge can wake them after this, before their solve.
-  for (auto&& [e, outStepBounds] : stepBoundsView.each()) {
-    // NOTE: The conservative step bounds are heuristics based on geometry velocities, simple
-    // acceleration padding, one-step actor-size relaxation after state discontinuities, etc.
-    //
-    // TODO: Known gaps:
-    // - Contact-generated motion, especially from off-center impacts or collisions between actors
-    //   whose masses differ by orders of magnitude.
-    // - Force-driven motion from transmission actuators and non-target constraints such as joint
-    //   limits.
+  // Exaggerate the speed.
+  static real kSpeedScalar = 2_r;
+  real predictedMaxSpeed = kSpeedScalar * outStepBounds.maxGeometrySpeed;
 
-    // Every actor with CConservativeStepBounds should have these
-    auto const& root = ecs::Get<CRootTransform const>(reg, e);
-    auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
+  // Add some additional acceleration. This will have the effect of expanding the step bounds even
+  // if the actor was not originally moving. The amount of expansion will depend on the time step.
+  static real kMaxPredicatedAccel = 400_r;
+  predictedMaxSpeed += kMaxPredicatedAccel * currTimeStep;
 
-    // Start with tight fitting world-space bounds.
-    Aabb const currWorldAabb = GetAabb(TransformShape(root.worldFromLocal, bounds.localShape));
-    Aabb stepBounds = currWorldAabb;
+  // Add the acceleration of gravity
+  if (ecs::Has<TagUseGravity>(reg, e)) {
+    predictedMaxSpeed += Norm<3>(reg.ctx<CSceneGravity const>().accel) * currTimeStep;
+  }
 
-    // Exaggerate the speed.
-    static real kSpeedScalar = 2_r;
-    real predictedMaxSpeed = kSpeedScalar * outStepBounds.maxGeometrySpeed;
+  // Extend stepBounds to account for speed. To be conservative, we extend it in all directions
+  // because the kinetic energy could be redirected (e.g. elastic collision).
+  stepBounds = ExpandShape(stepBounds, predictedMaxSpeed * currTimeStep);
 
-    // Add some additional acceleration. This will have the effect of expanding the step bounds even
-    // if the actor was not originally moving. The amount of expansion will depend on the time step.
-    static real kMaxPredicatedAccel = 400_r;
-    predictedMaxSpeed += kMaxPredicatedAccel * currTimeStep;
+  stepBounds = PadStepBoundsForContact(reg, e, stepBounds);
 
-    // Add the acceleration of gravity
-    if (ecs::Has<TagUseGravity>(reg, e)) {
-      predictedMaxSpeed += gravitySpeedDelta;
+  // A newly-created actor may be far from equilibrium, and an externally reset actor may have a
+  // discontinuous state. Apply a finite, actor-size-based relaxation for this step only, then
+  // clear the flag.
+  if (outStepBounds.needsNextStepRelaxation) {
+    constexpr real kNextStepRelaxationScale = 3_r; // Empirical value.
+    real const actorDiagonal = Norm(currWorldAabb.GetMax() - currWorldAabb.GetMin());
+    stepBounds = ExpandShape(stepBounds, kNextStepRelaxationScale * actorDiagonal);
+    outStepBounds.needsNextStepRelaxation = false;
+  }
+
+  // Store
+  outStepBounds.worldAabb = stepBounds;
+}
+
+void mochi::ParkConservativeStepBounds(entt::registry& reg, entt::entity e) {
+  ecs::Get<CConservativeStepBounds>(reg, e).worldAabb =
+      PadStepBoundsForContact(reg, e, GetCurrentWorldAabb(reg, e));
+}
+
+// Updates the step bounds of awake actors. Sleeping actors keep their parked bounds, which do not
+// depend on the time step, unless a restore has made them stale.
+static void UpdateAwakeConservativeStepBounds(entt::registry& reg) {
+  MOCHI_PROFILE_SCOPE();
+
+  if (reg.try_ctx<TagParkedStepBoundsStale>()) {
+    for (entt::entity e :
+         reg.view<CConservativeStepBounds>(entt::exclude<TagStaticActor, TagActorIsAwake>)) {
+      ParkConservativeStepBounds(reg, e);
     }
+    reg.unset<TagParkedStepBoundsStale>();
+  }
 
-    // Extend stepBounds to account for speed. To be conservative, we extend it in all directions
-    // because the kinetic energy could be redirected (e.g. elastic collision).
-    stepBounds = ExpandShape(stepBounds, predictedMaxSpeed * currTimeStep);
-
-    // Extend stepBounds to account for contact penalty falloff (if any)
-    stepBounds = ExpandConservativeBoundsWithContactPadding(stepBounds, reg, e);
-
-    // On top of everything else, add some small padding in absolute coordinates.
-    static real kAbsPadding = 0.01_r;
-    stepBounds = ExpandShape(stepBounds, kAbsPadding);
-
-    // A newly-created actor may be far from equilibrium, and an externally reset actor may have a
-    // discontinuous state. Apply a finite, actor-size-based relaxation for this step only, then
-    // clear the flag.
-    if (outStepBounds.needsNextStepRelaxation) {
-      constexpr real kNextStepRelaxationScale = 3_r; // Empirical value.
-      real const actorDiagonal = Norm(currWorldAabb.GetMax() - currWorldAabb.GetMin());
-      stepBounds = ExpandShape(stepBounds, kNextStepRelaxationScale * actorDiagonal);
-      outStepBounds.needsNextStepRelaxation = false;
-    }
-
-    // Store
-    outStepBounds.worldAabb = stepBounds;
+  if (IsFinite(reg.ctx<CSceneTime const>().DeltaTime())) {
+    UpdateMaxGeometrySpeeds(reg);
+  }
+  for (entt::entity e :
+       reg.view<CConservativeStepBounds, TagActorIsAwake const>(entt::exclude<TagStaticActor>)) {
+    UpdateConservativeStepBounds(reg, e);
   }
 }
 
@@ -220,9 +237,10 @@ void mochi::PreStepEcs(entt::registry& reg) {
   ForEachCurrentBoundsUpdateSystem(
       [&](auto const& system) { ecs::InvokeForEachGlobal(system, reg); });
 
-  // Update conservative step bounds for all dynamic actors. This also updates velocity-based bounds
-  // for finite time steps. Must come before current velocities are cleared.
-  UpdateConservativeStepBounds(reg);
+  // Update conservative step bounds for all awake dynamic actors. This also updates velocity-based
+  // bounds for finite time steps. Must come before current velocities are cleared. The broadphase
+  // updates the bounds of actors that it wakes.
+  UpdateAwakeConservativeStepBounds(reg);
 
   // Set CRootTransform.worldFromLocalPrev equal to the current state. Must come before previous
   // state reconstruction, so worldFromLocalPrev is overwritten for rigid actors. Standalone static

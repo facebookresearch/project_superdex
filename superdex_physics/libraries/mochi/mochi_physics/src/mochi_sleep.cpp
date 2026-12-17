@@ -32,6 +32,7 @@
 #include "mochi_rod_pose.h"
 #include "mochi_scene_recorder.h"
 #include "mochi_shape.h"
+#include "mochi_step.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
 #include <mochi_core/geometry/geometry_utils.h>
@@ -186,7 +187,10 @@ void sleep::WakeAll(entt::registry& reg) {
 }
 
 // Walks CIslandMembers, since CIslandDescendants may be out of date between steps.
-void sleep::TagActorsOfIslands(entt::registry& reg, entt::sparse_set const& islands) {
+void sleep::TagActorsOfIslands(
+    entt::registry& reg,
+    entt::sparse_set const& islands,
+    DynamicArray<entt::entity>* outTagged) {
   auto const& tags = reg.storage<TagActorIsAwake>();
   auto const forEachUntagged = [&](auto&& fn) {
     for (entt::entity island : islands) {
@@ -210,6 +214,9 @@ void sleep::TagActorsOfIslands(entt::registry& reg, entt::sparse_set const& isla
   std::ranges::sort(actors);
   for (entt::entity e : actors) {
     reg.emplace<TagActorIsAwake>(e);
+  }
+  if (outTagged) {
+    outTagged->append(actors);
   }
 }
 
@@ -250,6 +257,25 @@ static void GatherWakeRequests(entt::registry& reg) {
   }
 }
 
+void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
+  auto& requests = reg.ctx<CWakeUpRequests>();
+  // Also wakes the islands that merge into a forced global island after the broadphase.
+  if (requests.wakeAll || island::WillMergeIntoGlobalIsland(reg)) {
+    for (entt::entity island : reg.view<TagIsland>(entt::exclude<TagWakeUp>)) {
+      reg.emplace<TagWakeUp>(island);
+    }
+    return;
+  }
+  if (!requests.regions.empty()) {
+    EmplaceTagWakeUpOnOverlappingIslands(reg, MakeConstSpan(requests.regions));
+    requests.regions.clear();
+  }
+  for (entt::entity island :
+       reg.view<TagIslandCompositionChanged>(entt::exclude<TagIslandIsAwake, TagWakeUp>)) {
+    reg.emplace<TagWakeUp>(island);
+  }
+}
+
 // Wake the tagged islands and restart their quiet windows.
 void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
   TagActorsOfIslands(reg, reg.storage<TagWakeUp>());
@@ -268,6 +294,7 @@ static void ApplyWakeRequests(entt::registry& reg) {
 }
 
 // Parks a sleeping actor in a steady state that the per-actor step systems would leave unchanged.
+// Its step bounds are parked separately, once its CBoundingVolume is up to date.
 static void PutActorToSleep(entt::registry& reg, entt::entity e) {
   if (auto* convergence = ecs::TryGet<CConvergenceStatus>(reg, e)) {
     convergence->stageStatus = ConvergenceStatus::None;
@@ -279,6 +306,10 @@ static void PutActorToSleep(entt::registry& reg, entt::entity e) {
   }
 }
 
+static bool HasDynamicStepBounds(entt::registry const& reg, entt::entity e) {
+  return ecs::Has<CConservativeStepBounds>(reg, e) && !ecs::Has<TagStaticActor>(reg, e);
+}
+
 // Puts the tagged actors of sleeping islands to sleep and removes their TagActorIsAwake, in storage
 // order, which a restore reproduces.
 static void UntagActorsOfSleepingIslands(entt::registry& reg) {
@@ -288,6 +319,9 @@ static void UntagActorsOfSleepingIslands(entt::registry& reg) {
     auto const* memberInfo = ecs::TryGet<CIslandMemberInfo const>(reg, e);
     if (memberInfo && !awakeIslands.contains(memberInfo->island)) {
       PutActorToSleep(reg, e);
+      if (HasDynamicStepBounds(reg, e)) {
+        ParkConservativeStepBounds(reg, e);
+      }
       reg.remove<TagActorIsAwake>(e);
     }
   }
@@ -962,6 +996,7 @@ static void ParkSleepingActorsAfterRestore(entt::registry& reg, Error& error) {
       PutActorToSleep(reg, e);
     }
   }
+  reg.set<TagParkedStepBoundsStale>();
 }
 
 static void WakeIslandsIfTheyCannotSleep(entt::registry& reg, Error& error) {
@@ -982,9 +1017,10 @@ void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagIslandIsAwake>(reg);
   ecs::RegisterComponent<TagWakeUp>(reg);
   ecs::RegisterComponent<TagActorIsAwake>(reg);
+  ecs::RegisterComponent<TagParkedStepBoundsStale>(reg);
   reg.set<CSleepParams>();
   reg.set<CWakeUpRequests>();
-  // Previous states and geometry speeds are not captured. Must come before
+  // Previous states and step bounds are not captured. Must come before
   // WakeIslandsIfTheyCannotSleep.
   capture::details::RegisterPostRestoreCallback(reg, &ParkSleepingActorsAfterRestore);
   capture::details::RegisterPostRestoreCallback(reg, &WakeIslandsIfTheyCannotSleep);

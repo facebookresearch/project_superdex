@@ -764,6 +764,8 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
     SolverParams solverParams = _scene->GetSolverParams();
     solverParams.experimentalEval.explicitNormals = params.explicitNormals;
     _scene->SetSolverParams(solverParams, ErrorAssert{});
+    // The test assembles contact in the final configuration, which needs the island awake.
+    _scene->SetSleepParams({.canSleep = false}, ErrorAssert{});
     Quaternion const& rotation = params.rotation;
     int const upAxis = params.upAxis;
 
@@ -1102,6 +1104,8 @@ class MochiShellSelfContactScene : public test::MochiSceneTestBase,
     SolverParams solverParams = _scene->GetSolverParams();
     solverParams.experimentalEval.explicitNormals = params.explicitNormals;
     _scene->SetSolverParams(solverParams, ErrorAssert{});
+    // The test assembles contact in the final configuration, which needs the island awake.
+    _scene->SetSleepParams({.canSleep = false}, ErrorAssert{});
 
     auto& reg = GetRegistry();
 
