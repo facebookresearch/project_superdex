@@ -144,9 +144,9 @@ void PrefabEditor::ShowNestedSoftActorsWindow(bool* open) {
     // keys
     auto const forSoft = [&](std::string const& key, auto const& fn) {
       for (auto& skinned : _prefabAsset->GetPrefab().actors.softSkinned) {
-        for (auto& soft : skinned.softParams) {
-          if (ConstrainedNodesKey(skinned.skeletonParams, soft) == key) {
-            fn(skinned.skeletonParams, soft);
+        for (auto& softParam : skinned.softParams) {
+          if (ConstrainedNodesKey(skinned.skeletonParams, softParam) == key) {
+            fn(skinned.skeletonParams, softParam);
           }
         }
       }
