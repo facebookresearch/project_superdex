@@ -17,6 +17,7 @@
 #include "terminal.h"
 
 #include <mochi_core/mochi_platform.h>
+#include <mochi_core/utils/defer.h>
 #include <mochi_debugger/lib/terminal_text.h>
 
 #include <algorithm>
@@ -32,6 +33,7 @@
 #endif
 #include <Windows.h>
 #else
+#include <signal.h>
 #include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -122,13 +124,66 @@ struct Terminal::InputReader {
 
   bool EnableRawMode();
   void DisableRawMode();
+  // While enabled, a signal that ends the process first restores the original terminal settings
+  // and ends the current line, so the shell's prompt starts on a fresh line.
+  void RestoreOnSignals();
+  static void StopRestoringOnSignals();
   int ReadCharBlocking();
   Key ReadKey();
 };
 
 #if MOCHI_PLATFORM_WINDOWS
 
+namespace {
+
+struct ConsoleModeRestore {
+  HANDLE handle = nullptr;
+  DWORD mode = 0;
+  UINT codePage = 0;
+  bool input = false;
+
+  void Restore() {
+    if (handle != nullptr) {
+      SetConsoleMode(handle, mode);
+      if (codePage != 0) {
+        if (input) {
+          SetConsoleCP(codePage);
+        } else {
+          SetConsoleOutputCP(codePage);
+        }
+      }
+      handle = nullptr;
+    }
+  }
+};
+
+SRWLOCK gConsoleRestoreLock = SRWLOCK_INIT;
+struct {
+  ConsoleModeRestore input;
+  ConsoleModeRestore output;
+  bool registered = false;
+  bool interrupted = false;
+} gConsoleRestore;
+
+BOOL WINAPI RestoreConsoleOnControlEvent(DWORD event) {
+  if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) {
+    AcquireSRWLockExclusive(&gConsoleRestoreLock);
+    MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
+    gConsoleRestore.interrupted = true;
+    gConsoleRestore.input.Restore();
+    gConsoleRestore.output.Restore();
+  }
+  return FALSE;
+}
+
+} // namespace
+
 bool Terminal::InputReader::EnableRawMode() {
+  AcquireSRWLockExclusive(&gConsoleRestoreLock);
+  MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
+  if (!gConsoleRestore.registered || gConsoleRestore.interrupted) {
+    return false;
+  }
   HANDLE const in = GetStdHandle(STD_INPUT_HANDLE);
   HANDLE const out = GetStdHandle(STD_OUTPUT_HANDLE);
   if (in == INVALID_HANDLE_VALUE || out == INVALID_HANDLE_VALUE) {
@@ -146,27 +201,55 @@ bool Terminal::InputReader::EnableRawMode() {
   if (!SetConsoleMode(in, inMode)) {
     return false;
   }
+  gConsoleRestore.input = ConsoleModeRestore{
+      .handle = in, .mode = originalInputMode, .codePage = originalInputCodePage, .input = true};
   if (!SetConsoleMode(out, originalOutputMode | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
     // Roll back the input mode we just changed so a partial failure doesn't leave the console
     // altered.
-    SetConsoleMode(in, originalInputMode);
+    if (SetConsoleMode(in, originalInputMode)) {
+      gConsoleRestore.input.handle = nullptr;
+    }
     return false;
   }
+  gConsoleRestore.output = ConsoleModeRestore{
+      .handle = out,
+      .mode = originalOutputMode,
+      .codePage = originalOutputCodePage,
+      .input = false};
   if (!SetConsoleCP(CP_UTF8) || !SetConsoleOutputCP(CP_UTF8)) {
-    SetConsoleCP(originalInputCodePage);
-    SetConsoleOutputCP(originalOutputCodePage);
-    SetConsoleMode(in, originalInputMode);
-    SetConsoleMode(out, originalOutputMode);
+    gConsoleRestore.input.Restore();
+    gConsoleRestore.output.Restore();
     return false;
   }
   return true;
 }
 
 void Terminal::InputReader::DisableRawMode() {
-  SetConsoleMode(GetStdHandle(STD_INPUT_HANDLE), originalInputMode);
-  SetConsoleMode(GetStdHandle(STD_OUTPUT_HANDLE), originalOutputMode);
-  SetConsoleCP(originalInputCodePage);
-  SetConsoleOutputCP(originalOutputCodePage);
+  AcquireSRWLockExclusive(&gConsoleRestoreLock);
+  MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
+  gConsoleRestore.input.Restore();
+  gConsoleRestore.output.Restore();
+}
+
+void Terminal::InputReader::RestoreOnSignals() {
+  AcquireSRWLockExclusive(&gConsoleRestoreLock);
+  MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
+  gConsoleRestore = {};
+  gConsoleRestore.registered = SetConsoleCtrlHandler(RestoreConsoleOnControlEvent, TRUE) != FALSE;
+}
+
+void Terminal::InputReader::StopRestoringOnSignals() {
+  bool registered = false;
+  {
+    AcquireSRWLockExclusive(&gConsoleRestoreLock);
+    MOCHI_DEFER(ReleaseSRWLockExclusive(&gConsoleRestoreLock));
+    gConsoleRestore.input.Restore();
+    gConsoleRestore.output.Restore();
+    registered = std::exchange(gConsoleRestore.registered, false);
+  }
+  if (registered) {
+    SetConsoleCtrlHandler(RestoreConsoleOnControlEvent, FALSE);
+  }
 }
 
 // Read a UTF-8 byte, blocking. The console read buffer can hold a complete code point.
@@ -199,6 +282,56 @@ bool Terminal::InputReader::EnableRawMode() {
 
 void Terminal::InputReader::DisableRawMode() {
   tcsetattr(STDIN_FILENO, TCSANOW, &originalTermios);
+}
+
+namespace {
+
+struct SignalRestore {
+  int signal = 0;
+  struct sigaction previous{};
+  bool isInstalled = false;
+};
+
+// Signal handlers can only reach globals. Both are written before the handlers are installed.
+SignalRestore gSignalRestores[] = {
+    {.signal = SIGHUP},
+    {.signal = SIGINT},
+    {.signal = SIGQUIT},
+    {.signal = SIGTERM}};
+termios gTermiosToRestore{};
+
+// Uses only async-signal-safe calls.
+void RestoreTerminalAndReraise(int signal) {
+  tcsetattr(STDIN_FILENO, TCSANOW, &gTermiosToRestore);
+  [[maybe_unused]] ssize_t const written = write(STDOUT_FILENO, "\n", 1);
+  raise(signal); // SA_RESETHAND restored the default action, which ends the process.
+}
+
+} // namespace
+
+void Terminal::InputReader::RestoreOnSignals() {
+  gTermiosToRestore = originalTermios;
+  struct sigaction action{};
+  action.sa_handler = RestoreTerminalAndReraise;
+  action.sa_flags = SA_RESETHAND;
+  sigemptyset(&action.sa_mask);
+  for (auto& restore : gSignalRestores) {
+    struct sigaction previous{};
+    // A signal the parent ignores, such as SIGHUP under nohup, stays ignored.
+    if (sigaction(restore.signal, nullptr, &previous) == 0 &&
+        (previous.sa_flags & SA_SIGINFO) == 0 && previous.sa_handler == SIG_DFL) {
+      restore.isInstalled = sigaction(restore.signal, &action, &restore.previous) == 0;
+    }
+  }
+}
+
+void Terminal::InputReader::StopRestoringOnSignals() {
+  for (auto& restore : gSignalRestores) {
+    if (restore.isInstalled) {
+      sigaction(restore.signal, &restore.previous, nullptr);
+      restore.isInstalled = false;
+    }
+  }
 }
 
 // Read a single character, blocking. Returns -1 on EOF/error.
@@ -392,7 +525,15 @@ static size_t NextCharacter(std::string_view text, size_t cursor) {
 
 Terminal::Terminal()
     : _input(std::make_unique<InputReader>()), _suggestionStyle(GetSuggestionStyle()) {
+#if MOCHI_PLATFORM_WINDOWS
+  _input->RestoreOnSignals();
+#endif
   bool const enabled = _input->EnableRawMode();
+#if !MOCHI_PLATFORM_WINDOWS
+  if (enabled) {
+    _input->RestoreOnSignals();
+  }
+#endif
   _state.Mutate([enabled](State& state) { state.rawModeEnabled = enabled; });
 }
 
@@ -402,7 +543,13 @@ Terminal::~Terminal() {
     WriteRaw(kClearLine);
     Flush();
     _input->DisableRawMode();
+#if !MOCHI_PLATFORM_WINDOWS
+    InputReader::StopRestoringOnSignals();
+#endif
   }
+#if MOCHI_PLATFORM_WINDOWS
+  InputReader::StopRestoringOnSignals();
+#endif
 }
 
 void Terminal::Redraw(State const& state) const {
