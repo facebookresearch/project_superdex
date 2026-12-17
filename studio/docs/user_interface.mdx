@@ -67,8 +67,8 @@ it has unsaved changes. Click a tab to switch, or use `PgUp` and `PgDn`. Note
 that `PgUp` moves *right* along the bar. `Ctrl+W` closes the active tab.
 
 <Figure
-  src="../../img/user_interface/menu_tab_bar.webp"
-  alt="The menu bar reading File, Edit, Window, above a tab bar with two tabs: fr3_dg5f_short_right, and nist_task_board_1 which is active and underlined."
+  src="../../img/user_interface/menu_tab_bar_omega_nist.webp"
+  alt="The menu bar reading File, Edit, Window, Prefab, above a tab bar with two tabs: dg5f_short_right, and omega_nist_taskboard1_task_static, which is active and underlined."
 />
 
 ## Viewport
@@ -78,8 +78,8 @@ the editors that support it, physics runs live in the same view, so an edit and
 its consequences appear together.
 
 <Figure
-  src="../../img/user_interface/viewport.webp"
-  alt="A NIST task board rendered in the Studio viewport, seen from a raised three-quarter angle."
+  src="../../img/user_interface/viewport_omega_nist.webp"
+  alt="The Omega NIST task board and its kit tray of parts rendered in the Studio viewport, seen from a raised three-quarter angle."
 />
 
 ### Navigate Viewport
@@ -179,7 +179,7 @@ instead.
 <FigureRow cols={3}>
   <Figure
     src="../../img/user_interface/view_render_model.webp"
-    alt="A bolt on the NIST board drawn with its render mesh: smooth, shaded, and textured."
+    alt="A bolt on the task board drawn with its render mesh: smooth, shaded, and textured."
     caption={<><FigureLabel>Render Model</FigureLabel>What ships to the renderer.</>}
   />
   <Figure
@@ -313,8 +313,8 @@ the import wizard. The mouse's back and forward buttons navigate folder history.
 
 <Figure
   src="../../img/user_interface/asset_browser.webp"
-  alt="The Asset Browser showing the nist/task_board_1 folder: a folder tree on the left, a column of type filters in the middle, and a grid holding the cad, collision, intermediates and render subfolders alongside three prefab tiles."
-  caption="The task_board_1 folder with no filter applied: four subfolders and three prefabs."
+  alt="The Asset Browser showing a task board's folder: a folder tree on the left, a column of type filters in the middle, and a grid holding the cad, collision, intermediates and render subfolders alongside three prefab tiles."
+  caption="A prefab folder with no filter applied: four subfolders and three prefabs."
 />
 
 The roots of that tree are your workspace. **File → Add Folder to
@@ -435,9 +435,9 @@ viewport in both directions.
 |  | Bot Hierarchy | Prefab Hierarchy |
 |--|---------------|------------------|
 | Columns | Link · Joint | Name · Type |
-| Structure | The link tree (or a flat list, via the cog) | Rigid actors, soft actors, rods, articulated actors, and nested prefabs; articulated actors expand |
+| Structure | The link tree (or a flat list, via the cog) | Rigid, soft, rod, and shell actors, articulated actors, and nested prefabs; articulated actors expand |
 | Selection | Single | Multiple, with `Ctrl` and `Shift` |
-| Add | **Add Child Link**, from the `Right-click` menu | **Create Rigid / Soft / Rod / Articulated / Nested Prefab**, by `Right-click` on empty space |
+| Add | **Add Child Link**, from the `Right-click` menu | **+ Actor**, or `Right-click` on empty space: **Create Rigid / Soft / Rod / Shell / Articulated / Nested Prefab** |
 | While simulating | Disabled | Read-only, but selection still works |
 
 The Bot Hierarchy flags validation problems with a warning badge on the offending

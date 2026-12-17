@@ -16,8 +16,8 @@ collision and render geometry, decide what collides with what, then press
 panel edits which part of it, and how to arrange actors with ease.
 
 <Figure
-  src="../../img/prefab_editor/prefab_main.webp"
-  alt="The SuperDex Studio window with the nist_task_board_1 prefab open: the task board in the viewport with a transform gizmo on a selected bolt, the Prefab Hierarchy listing its parts on the right, and Details below showing the selected nut."
+  src="../../img/prefab_editor/prefab_main_omega_nist.webp"
+  alt="The SuperDex Studio window with the Omega NIST task board prefab open: the board and its kit tray of parts in the viewport with a transform gizmo on the selected M16 nut, the Prefab Hierarchy listing the nested prefabs on the right, and Details below showing the nut."
 />
 
 ## What is a Prefab?
@@ -85,8 +85,8 @@ velocities.
 
 ## Editor Windows
 
-The Prefab Editor adds four windows to the Studio frame. Three are open by
-default; the Contact Filter is not, and you open it from the **Window** menu.
+The Prefab Editor adds these windows to the Studio frame. The first three are
+open by default; open the others from the **Window** menu.
 
 | Window | What you do there |
 |--------|-------------------|
@@ -94,6 +94,7 @@ default; the Contact Filter is not, and you open it from the **Window** menu.
 | **Prefab Details** | Settings for the prefab as a whole. See [Scene Settings](#scene-settings). |
 | **Details** | Everything about the selected actor or constraint. Its sections change with what is selected. |
 | **Contact Filter** | Which actors and layers are allowed to collide. Hidden by default. |
+| **Physics Settings** | This editor's simulation and debug draw settings. Hidden by default. |
 
 {/* FIGURE 3: prefab_windows — variant="full", annotated with callouts 1-4
     matching the table above. Must show the playback transport in the viewport
@@ -107,14 +108,15 @@ the viewport, described in
 
 **Prefab Details** currently only contains a **Scene Prefab** toggle. Turning it on
 attaches a block of scene settings to the prefab, covering gravity and solver
-configuration. Turning it off strips them again.
+configuration, starting from Studio's physics defaults. Turning it off strips them
+again.
 
 <Figure
-  src="../../img/prefab_editor/prefab_details_scene.webp"
-  alt="The Prefab Details panel for nist_task_board_1 with the Scene Prefab box checked, and a Scene Settings group below it holding rows for _comment, Description, Gravity, and Solver, each with its own enable box left unchecked and its value field grayed out."
+  src="../../img/prefab_editor/prefab_details_scene_omega_nist.webp"
+  alt="The Prefab Details panel for the Omega NIST task board with the Scene Prefab box checked: an open Scene section with an empty Description and Gravity of 0, 0, -9.8 m/s^2, and a collapsed Solver section."
   variant="inset"
-  maxWidth={575}
-  caption="Prefab Details for a scene prefab. The settings appear once the toggle is on, and each one is left to its default until you enable it."
+  maxWidth={576}
+  caption="Prefab Details for a scene prefab. The Scene and Solver sections appear once the toggle is on."
 />
 
 Scene settings only apply to the prefab at the top of the tree. Nest a scene
