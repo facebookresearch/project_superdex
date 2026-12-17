@@ -443,14 +443,24 @@ bool FSuperDexBotKinematicsTest::RunTest(const FString& Parameters) {
   if (!TestEqual(TEXT("Bot DOFs"), Bot->GetNumDofs(), Articulation->GetNumDofs())) {
     return false;
   }
-  // USuperDexBot and UMochiArticulation agree, in both directions, on and off axis.
+  // USuperDexBot and UMochiArticulation agree, in both directions, on and off axis. The bot
+  // reads spherical joint positions in the native SuperDex joint frame while the articulation
+  // reads them in the Unreal joint frame, so they are converted between the two for comparison.
   std::mt19937 Rng(23);
   const FKinematicsChecker BotChecker{*this, *Bot};
+  TArray<EMochiArticulatedJointType> JointTypes;
+  for (const FChainJoint& Joint : Chain) {
+    JointTypes.Add(::ToUnreal(Joint.Type));
+  }
+  const FMochiToUnrealConverter M2U(SuperDexSpace);
+  const FUnrealToMochiConverter U2M(SuperDexSpace);
   for (const bool bSpace : {false, true}) {
     const TArray<double> JointPositions = BotChecker.RandomJointPositions(Rng);
     const TArray<FTransform> BotLinks = BotChecker.Forward(JointPositions, bSpace);
+    TArray<double> UnrealPositions = JointPositions;
+    ConvertArticulatedDofsToUnreal(JointTypes, false, UnrealPositions, M2U);
     const TArray<FTransform> ArticulationLinks =
-        ArticulationChecker.Forward(JointPositions, bSpace);
+        ArticulationChecker.Forward(UnrealPositions, bSpace);
     if (!TestEqual(TEXT("Link count"), BotLinks.Num(), ArticulationLinks.Num())) {
       return false;
     }
@@ -459,12 +469,14 @@ bool FSuperDexBotKinematicsTest::RunTest(const FString& Parameters) {
           BotLinks[i], ArticulationLinks[i], FString::Printf(TEXT("Link %d"), i));
     }
     const TArray<FTransform> Targets = BotChecker.RandomOffAxisLinksToParent(Rng);
+    TArray<double> ArticulationInverse = ArticulationChecker.Inverse(Targets, false);
+    ConvertArticulatedDofsToMochi(JointTypes, false, ArticulationInverse, U2M);
     BotChecker.ExpectSameJointPositions(
-        BotChecker.Inverse(Targets, false),
-        ArticulationChecker.Inverse(Targets, false),
-        TEXT("Off-axis inverse"));
+        BotChecker.Inverse(Targets, false), ArticulationInverse, TEXT("Off-axis inverse"));
   }
   AddInfo(TEXT("USuperDexBot"));
+  // The wrong-transform-count check logs this error on purpose.
+  AddExpectedError(TEXT("!= NumLinks"), EAutomationExpectedErrorFlags::Contains, 1);
   BotChecker.Run();
 #endif
   return true;
