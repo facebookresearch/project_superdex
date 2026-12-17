@@ -16326,6 +16326,9 @@ class DebugDraw:
         Debug draw is disabled by default.
 
     Note:
+        Owned by its :class:`~superdex.physics.Scene`; never destroy it directly.
+
+    Note:
         If consuming the data on a different thread, the client must deep-copy the
         underlying data into client-owned buffers before the scene thread calls
         :meth:`gather_data` again or modifies the :class:`~superdex.physics.Scene`.

@@ -24,6 +24,7 @@
 //
 // @note Must be accessed on the same thread as the owning @ref Scene.
 // @note Debug draw is disabled by default.
+// @note Owned by its @ref Scene; never destroy it directly.
 // @note If consuming the data on a different thread, the client must deep-copy the underlying
 // data into client-owned buffers before the scene thread calls @ref GatherData again or modifies
 // the @ref Scene. Copying @ref DebugDrawData itself is a shallow copy of @ref Span views into

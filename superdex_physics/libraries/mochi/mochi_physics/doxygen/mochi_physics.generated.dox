@@ -7061,6 +7061,7 @@
 ///
 /// @note Must be accessed on the same thread as the owning @ref mochi::Scene "Scene".
 /// @note Debug draw is disabled by default.
+/// @note Owned by its @ref mochi::Scene "Scene"; never destroy it directly.
 /// @note If consuming the data on a different thread, the client must deep-copy the underlying data into client-owned buffers before the scene thread calls @ref mochi::DebugDraw::GatherData "GatherData" again or modifies the @ref mochi::Scene "Scene". Copying @ref mochi::DebugDrawData "DebugDrawData" itself is a shallow copy of @ref mochi::Span "Span" views into internal buffers and does not transfer ownership.
 ///
 /// @warning Debug drawing has significant performance overhead due to geometry generation and data gathering.
