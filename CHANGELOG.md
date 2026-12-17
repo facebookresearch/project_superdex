@@ -11,82 +11,100 @@ and Unreal.
 ### What's New
 
 - **SuperDex Lab (beta).** SuperDex Lab is a framework for training and
-  evaluating RL policies in SuperDex. Describe a task in `.superdex_lab`
-  files, train a policy with `superdex-train` from the new `superdex-learning`
-  package (PPO, or DAgger then PPO), and measure its success with
-  `superdex_eval`, all on the same C++ simulation and controllers used by the
-  rest of SuperDex. CleanRL and RLlib examples in
-  `superdex_lab/examples/integrations/` train on the same C++ runtime. The
-  Gymnasium environments from 1.1.0 are now called SuperDex Gym (still
-  `superdex.lab.gym`).
-- **New robots.** Added the Wuji Hand 2.2, with rigid, soft-pad, skinned, and
-  gloved variants and OpenXR retargeting; the I2RT YAM arm; the Dexmate DexS
-  gripper, with rigid and soft fingers; and the Tianji PRO stand and shoulder
-  for mounting Tianji M6 arms. The Unitree G1 now has render models, and the
-  Allegro Hand V5 has rigid and soft fingertip variants.
-- **Example labs.** 61 release labs in 15 task folders: reach, pose and obstacle
-  reach, lift (FR3 and YAM), grasp, regrasp, throw, cube and object
-  reorientation, in-hand rotation, Baoding balls, a 2x2 speed cube, and hand and
-  Unitree G1 walking.
+  evaluating reinforcement learning (RL) policies in SuperDex. Describe a task
+  in `.superdex_lab` files, train a policy with `superdex-train` from the new
+  `superdex-learning` package (using PPO or DAgger followed by PPO), and
+  measure the policy's success with `superdex_eval`. This workflow uses the
+  same C++ simulation and controllers as the rest of SuperDex. The CleanRL and
+  RLlib examples in `superdex_lab/examples/integrations/` train on the same
+  C++ runtime. The Gymnasium environments from 1.1.0 are now called SuperDex
+  Gym and are still available at `superdex.lab.gym`.
+- **New robots.** New additions include the Wuji Hand 2.2, the I2RT YAM arm,
+  the Dexmate DexS gripper, and the Tianji PRO stand and shoulder for mounting
+  Tianji M6 arms. The Wuji hand comes in rigid, soft-pad, skinned, and gloved
+  variants and supports OpenXR retargeting. The DexS has rigid and soft
+  fingers. The Unitree G1 now has render models, and the Allegro Hand V5 has
+  rigid and soft fingertip variants.
+- **Example labs.** The release includes 61 labs in 15 task folders. They cover
+  reach, pose and obstacle reach, lift (FR3 and YAM), grasp, regrasp, throw,
+  cube and object reorientation, in-hand rotation, Baoding balls, a 2x2 speed
+  cube, hand walking, and Unitree G1 walking.
 - **Lab authoring and evaluation.** Group configuration by robot, control,
   integration, resets, and outputs without giving up flat lab files. Reuse
   link groups from the robot registry, list the kinds and files a lab uses, and
   optionally reject or adjust intersecting reset poses. `superdex_eval`
   reports success rates for labs that name a success metric; reorientation
-  tasks count success when a goal is reached.
+  tasks count reaching a goal as a success.
 - **Island sleeping on by default.** Islands whose actors have come to rest are
   no longer simulated until something wakes them, so scenes with many resting
   actors step much faster. A new rest heuristic puts an island to sleep only
-  once its actors reach a steady state, tolerating float jitter but not slow
-  creep. To opt out, set `can_sleep` to `False` with `scene.set_sleep_params`
-  (C++: `SleepParams::canSleep`, `Scene::SetSleepParams`).
-  Robots can sleep even with links that have mass but no shape.
+  once its actors reach a steady state, tolerating floating-point jitter but not
+  slow creep. To opt out, set `can_sleep` to `False` with
+  `scene.set_sleep_params()` (C++: `SleepParams::canSleep`,
+  `Scene::SetSleepParams`). Robots can sleep even if some links have mass but
+  no shape.
 - **New controllers.** The standalone `superdex_control` library
-  (`superdex_robotics/control/`) runs one JSON controller spec unchanged in
-  simulation and on ROS 2 robots. It provides constrained operational-space
-  control, joint-space PD or inverse-dynamics control, the latter optionally
-  solved within effort, velocity, and position limits, and differential IK with
-  optional jerk limits and collision avoidance. SuperDex Robotics runs these
-  specs as the `OSC_V3` and `JSC_V3` controller types and through
+  (`superdex_robotics/control/`) runs the same JSON controller specification
+  in simulation and on ROS 2 robots without changes. It provides constrained
+  operational-space control, joint-space PD or inverse-dynamics control, and
+  differential IK. Inverse-dynamics control can be solved within effort,
+  velocity, and position limits. Differential IK supports jerk limits and
+  collision avoidance, both optional. SuperDex Robotics runs these
+  specifications as the `OSC_V3` and `JSC_V3` controller types and through
   `JointSpaceIkController`, which drives several arms as one model.
-- **New task conditions.** Success and failure criteria in `.superdex_task`
-  files can check that a band or O-ring is looped around a set of parts
-  (`RingAround`) and combine criteria into either/or alternatives (`Group`), and
+- **New task conditions.** In `.superdex_task` files, success and failure
+  criteria can check whether a band or O-ring loops around a set of parts
+  (`RingAround`) and combine criteria into either/or alternatives (`Group`).
   `AxisAlignment` can require perpendicular axes (`perpendicular`). Named
-  `interimCriteria` stages can gate other criteria through
-  `prerequisiteCriteria`, and their status is reported with each outcome.
-- **Browser scenes and episode replays (source preview).** Build
-  `superdex_web` with the Emscripten SDK to embed live SuperDex scenes,
-  prefabs, and asset-tuner files in web pages with `<superdex-scene>`.
-  Visitors can drag simulated objects and switch between visual and collision
-  geometry. Build `superdex_replay_export` to turn recordings into replay
-  bundles; viewers can scrub time and choose episodes, camera shots, and
-  overlays.
-- **Shell simulation and authoring.** Create thin deformable surfaces as
+  `interimCriteria` stages can act as prerequisites for other criteria via
+  `prerequisiteCriteria`. Each outcome reports the status of those stages.
+- **Browser scenes and episode replays (source preview).** Build `superdex_web`
+  with the Emscripten SDK to embed live SuperDex scenes, prefabs, and Asset
+  Tuner files in web pages with `<superdex-scene>`. Visitors can drag simulated
+  objects and switch between visual and collision geometry. Build
+  `superdex_replay_export` to turn recordings into replay bundles. Viewers can
+  scrub through time and choose episodes, camera shots, and overlays.
+- **Shell simulation and authoring.** Create thin, deformable surfaces as
   regular shell actors and save or load them in prefabs, including their
   deformed pose. In Studio, export open triangle surfaces from the Model Editor
   without a signed distance field, then constrain and simulate shells in the
   Prefab Editor. Try the textured T-shirt, cereal box, and plastic bag examples.
-- **Physics Debugger.** Read and change experimental scene and actor settings
-  from the console, in addition to everything else. The debugger forwards logs
-  without replacing the host application's log callback.
-- **Clearer Studio mesh inspection.** Use the Section tool to look inside
+- **Soft parts on robots and articulated objects.** In Studio's Bot and Prefab
+  Editors, attach deformable soft actors to one or more links and preview their
+  contact and deformation. The sponge and headphones now demonstrate nested
+  pads.
+- **NIST Task Board 1.** The simulation-ready SuperDex version of NIST Task
+  Board 1 is now available under `prefabs/omega_nist`. It was built by hand
+  from accurate measurements of real parts and tuned to reproduce how the
+  parts interact during tasks.
+- **Physics Debugger.** The console now also lets you read and change
+  experimental scene and actor settings. The debugger forwards logs without
+  replacing the host application's log callback.
+- **Clearer Studio mesh inspection.** Use the **Section** tool to look inside
   tetrahedral meshes. The Model Editor now shows the generated result by
-  default, and Alt-clicking the mesh/wireframe button isolates that processing
-  modifier's mesh.
+  default. Alt-click the mesh/wireframe button to isolate the mesh for that
+  processing modifier.
+- **Studio playback speed.** Each editor viewport has a speed multiplier that
+  you can adjust while simulation, IK previews, or recording playback is
+  running.
+- **Studio warns about missing assets.** Studio now flags missing assets, such
+  as the environment map, so you can catch errors sooner.
 - **Deformables in SuperDex Teleop.** Import shell actors from prefabs in the
   Unreal Editor. At runtime, loaded soft bodies, shells, and rods can deform
   their render meshes where runtime mesh import is supported.
-- **More flexible Unreal spawners.** Spawners extracted into dedicated C++
-  classes for maintenance and robustness. Easier to set spawn arrays, spawn
-  event hooks, local transforms for each prefab and robot option, more consistent
-  API. The Sampler and Kitchen examples use the new settings.
+- **More flexible Unreal spawners.** Spawners now use dedicated C++ classes to
+  make them easier to maintain and more robust. The API is more consistent,
+  and it's easier to set spawn arrays, spawn event hooks, and local transforms
+  for each prefab and robot option. The Sampler and Kitchen examples use the
+  new settings.
 - **Regenerated Unreal physics debug draw flags.** Draw contact skins and their
   normals, point-cloud colliders, transmission terms, and spatial tendons.
 - **VR controller pose source for Unreal.** Blend authored robot poses with
-  triggers, grips, or other controller inputs. Pick named pose sources per
-  hand, with multiple configurations from one plugin. OpenXR proxy hands now
-  track finger joint angles to avoid folding backward.
+  triggers, grips, or other controller inputs. Choose a named pose source for
+  each hand, with multiple configurations available from one plugin. OpenXR
+  proxy hands now track finger joint angles to avoid folding backward. Proxy
+  hands use the low-poly bot mesh, with mirrored render meshes and cleaner
+  wrist colliders.
 - **Training recordings.** Record episodes from checkpoints during training with
   the `record_every` and `record_episodes` run options, and optionally export
   replay bundles or videos. Recording uses `superdex_record_episodes` and
@@ -106,92 +124,115 @@ contact are up to 2x faster. Gains depend on the scene and settings.
 - Reduced per-step overhead, mostly in rigid and articulated scenes.
 - Reduced skinning work for articulated actors and nested soft actors.
 - Faster contact skins on soft actors, articulations, and rods.
-- Faster point-cloud contact for shell and rods.
+- Faster point-cloud contact detection for shells and rods, particularly on x86
+  architectures.
+- Much faster contact with plane, sphere, and box colliders on Intel CPUs.
 - Faster contact queries against signed distance fields.
 - Parallelized more of the contact work for deformable actors.
 - Much faster `LDLT` linear solves for large sparse systems.
-- New Studio Tetrahedralize stages number mesh nodes and elements for memory
-  locality, so soft actors made from them simulate faster. Reorder your own
-  meshes with `model_utils::ReorderForLocality` (Python:
-  `superdex.physics.model.reorder_for_locality`).
+- New **Tetrahedralize** stages in Studio number mesh nodes and elements for
+  memory locality, so soft actors built from those meshes simulate faster.
+  Reorder your own meshes with `model_utils::ReorderForLocality` (Python:
+  `superdex.physics.model.reorder_for_locality()`).
 
 ### Fixes
 
 - Rigid actors and links that subsample their surfaces now weight their
   remaining samples to represent the full surface, so they no longer sink
-  deeper into contact than unsubsampled ones. `UniformProbability` subsampling
-  no longer leaves whole regions of a regularly ordered surface without
-  samples.
-- Episode recording and restore now preserve the poses of static actors that
-  move during an episode, instead of using their initial poses throughout.
+  deeper into contact than those that keep all their surface samples.
+  `UniformProbability` subsampling no longer leaves whole regions of a
+  regularly ordered surface without samples.
+- Episode recording and restoration now preserve the poses of static actors
+  that move during an episode, instead of using their initial poses throughout.
 - The default per-actor Newton convergence criterion now accounts for joint
   inertia, such as actuator armature. Robots with armature were previously
   solved to a much stricter tolerance than intended.
-- Rigid actors with signed-distance-field colliders, including mesh shapes with
+- Rigid actors with signed distance field colliders, including mesh shapes with
   the default `Auto` collider, can now be created with a negative contact
   threshold.
-- Prefab export keeps the sphere shapes of articulated links, which used to
-  reload massless and without a collider.
+- Prefab export preserves sphere shapes on articulated links. Previously, those
+  links reloaded without mass or a collider.
 - Capturing state with island sleeping enabled no longer corrupts memory when a
   scene has nine or more islands.
 - Python no longer aborts when indexing, iterating over, or calling `tolist()`
-  on a sequence of engine objects, such as
+  on a sequence of engine objects, such as the one returned by
   `Actor.get_articulated_joint_limit_constraints()`.
 - Spans and references returned by `BotScene` and `JointSpaceIkController`
-  methods, such as `get_bot_scene_prefab()`, keep their object alive instead of
-  reading freed memory.
+  methods, such as `get_bot_scene_prefab()`, now keep their associated objects
+  alive, preventing reads from freed memory.
 - Improved hole handling for the isotropic STEP file mesher.
-- ACVD remeshing, Studio's default Remesh method, now gives the same mesh for
-  the same input, so rebuilds keep the node indices that prefab constraints
+- ACVD remeshing, Studio's default **Remesh** method, now gives the same mesh
+  for the same input, so rebuilds keep the node indices that prefab constraints
   refer to.
 - Deformable actors in SuperDex scenes now update visually in Studio.
 - Deformable node constraints that use `findClosest`, the default for new
   constraints in Studio and for **Closest** node selection in Unreal, now
-  attach the soft actor's nearest boundary node instead of a vertex of the
-  closest boundary face, which could be up to an edge length farther away.
+  attach to the soft actor's nearest boundary node. Previously, they attached
+  to a vertex of the closest boundary face, which could be up to an edge length
+  farther away.
 
 ### API Changes
 
 - Recorder episode schema 1.2 can store more than one pose row for a static
-  actor and no longer stores static-actor velocity rows. Existing recordings
-  and frame banks still load; older builds cannot load new frame banks that
-  contain moving static actors.
-- Create shells with `Scene::CreateShellActor` or `scene.create_shell_actor`
+  actor and no longer stores velocity rows for static actors. Existing
+  recordings and frame banks still load. Older builds cannot load new frame
+  banks that contain moving static actors.
+- Create shells with `Scene::CreateShellActor` or `scene.create_shell_actor()`
   instead of the experimental free function. `ShellActorParams` and
-  `ShellMaterialParams` move to the main API. Rename shell material `density`
-  to `arealDensity` in C++ and prefab JSON, or `areal_density` in Python.
-- Tetrahedralize stages created in this version number nodes and tetrahedra
-  differently from 1.1.0, unless Constrained Delaunay's **Keep Input Vertex
-  Indices** is checked. Author index-based data, such as `deformableNodeIndex`
-  constraints, against meshes from this version. Pipelines saved with 1.1.0
-  keep their numbering, even when saved again.
-- Recheck contact tuning in existing scenes. Articulated self-contact defaults
-  have been revised. Contact is disabled between links that are adjacent or
-  connected only through hard joints or shapeless links. Use
-  `Scene::IsContactEnabled` to query contact settings of two links, and
-  `Scene::EnableActorContactSymmetric` (in prefabs,
-  `contactFilter.actorContactSymmetric` entries) to override the defaults.
+  `ShellMaterialParams` move to the main API. Rename the shell material field
+  `density` to `arealDensity` in C++ and prefab JSON, or to `areal_density` in
+  Python.
+- **Tetrahedralize** stages created in this version number nodes and tetrahedra
+  differently from 1.1.0 unless Constrained Delaunay's **Keep Input Vertex
+  Indices** is checked. Use meshes from this version when authoring index-based
+  data such as `deformableNodeIndex` constraints. Pipelines saved with 1.1.0
+  keep their numbering even when saved again.
+- Recheck contact tuning in existing scenes. The defaults for articulated
+  self-contact have changed. Contact is disabled between links that are
+  adjacent or connected only through hard joints or shapeless links. Use
+  `Scene::IsContactEnabled` to check contact settings for a pair of links. To
+  override the defaults, use `Scene::EnableActorContactSymmetric` or, in
+  prefabs, `contactFilter.actorContactSymmetric` entries.
 - Python views, such as `MeshDataView` and `SdfDistances`, can no longer be
-  built with keyword arguments, and their borrowed fields are read-only, so
-  they can't point into freed memory. Pass an owning type such as `MeshData`,
-  construct the view with `MeshDataView(src=data)`, or use a view returned by
-  the engine.
+  built with keyword arguments, and their borrowed fields are read-only so they
+  can't point into freed memory. Pass an owning type such as `MeshData`,
+  construct a view with `MeshDataView(src=data)`, or use a view returned by the
+  engine.
 - `superdex-physics` and `superdex-recorder` now use Rerun SDK 0.40.0. The
   recorder still reads recordings written with Rerun SDK 0.33.0.
-- SuperDex Lab now preserves registered environment defaults when `gym.make`
+- SuperDex Lab now preserves registered environment defaults when `gym.make()`
   receives a partial dictionary as `cfg`. A dataclass configuration replaces
   those defaults, and explicit keyword arguments take precedence in either case.
-- `SetArticulatedJointInertiaParams` rejects nonzero inertia on free joints,
-  which it used to add to the floating base as extra mass and inertia.
+- `SetArticulatedJointInertiaParams` now rejects nonzero inertia on free joints.
+  Previously, it added that inertia to the floating base as extra mass and
+  inertia.
 - Configure island sleeping with `Scene::GetSleepParams` and
   `Scene::SetSleepParams` (Python: `scene.get_sleep_params()` and
   `scene.set_sleep_params()`) instead of the experimental free functions.
-  `SleepParams` moves to the main API, renames `minStepsBeforeSleep` to
-  `minRestSteps`, and replaces `sleepThreshold` with built-in rest checks.
-  Islands must also rest for the new `minRestTime` (0.2 s by default) before
-  they sleep.
+  `SleepParams` moves to the main API. `minStepsBeforeSleep` becomes
+  `minRestSteps`, and built-in rest checks replace `sleepThreshold`. Islands
+  must also rest for the new `minRestTime` (0.2 s by default) before they sleep.
 - The Recorder's `superdex_recorder/formatted_error.h` is no longer exposed
   as a public header.
+- **Articulated links:** Set `isColliding` and `isRendered` on each link
+  instead of using `nonCollidingLinks`, `enableCollidingLinks`, or
+  `hiddenLinks`. Composed bots can change inherited settings with
+  `linkOverrides`.
+- **Nested soft actors:** Set `link` on each nested body instead of using
+  `softAttachLinks`. Set `hasStress`, `hasInertia`, and `hasGravity` per
+  nested body, not on the parent. To keep the old unposed behavior where
+  needed, set `inertiaMode: "Unposed"` and also set `stressMode: "Unposed"`
+  for shape-skinned parts. Recheck contact with links near the attachment.
+- **Allegro V5 assets:** Use `allegro_v5_rigid_tips_left` or
+  `allegro_v5_rigid_tips_right` to keep the old rigid fingertip links. The
+  base bot files no longer include the tips. Try the new
+  `allegro_v5_soft_tips_left/right` if you want soft tips.
+- **Unreal proxy hand assets:** Use `SKM_openxr_hand_lowpoly_*` in place of
+  the removed `SK_openxr_proxy_hand_*` meshes. The standalone
+  `PHYS_openxr_proxy_hand_*` physics assets are also removed.
+- **Primitive asset paths:** Look under `assets/prefabs/simple_shapes/` for
+  shared shapes. For example, update `prefabs/sphere/sphere.mochi_prefab`
+  references to `prefabs/simple_shapes/sphere/sphere.mochi_prefab`.
 
 
 ## [1.1.0]
