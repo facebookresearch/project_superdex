@@ -83,6 +83,7 @@ struct PairSpinParams {
   std::optional<double> minPlanarSeparation;
   std::optional<double> directionBalanceMax;
   std::optional<double> directionBalanceDecay;
+  std::optional<bool> balanceNewTurnsOnly;
   std::optional<double> stackedPlanar;
   std::optional<double> stackedVertical;
 
@@ -94,6 +95,7 @@ struct PairSpinParams {
   MOCHI_FIELD(minPlanarSeparation)
   MOCHI_FIELD(directionBalanceMax)
   MOCHI_FIELD(directionBalanceDecay)
+  MOCHI_FIELD(balanceNewTurnsOnly)
   MOCHI_FIELD(stackedPlanar)
   MOCHI_FIELD(stackedVertical)
   MOCHI_STRUCT_END()
@@ -103,6 +105,12 @@ struct PairSpinParams {
 } // namespace dexhand
 
 namespace {
+
+double NewTurnRate(double turns, double dt, double guarded, double& furthest) {
+  double const advance = std::max(0.0, turns - furthest);
+  furthest = std::max(furthest, turns);
+  return dt > 0.0 ? std::min(std::max(0.0, guarded), advance * (2.0 * std::numbers::pi) / dt) : 0.0;
+}
 
 class PairSpin final : public Component {
  public:
@@ -130,6 +138,10 @@ class PairSpin final : public Component {
       ctx.Fail("directionBalanceDecay needs directionBalanceMax and must be in [0, 1)");
       return nullptr;
     }
+    if (p.balanceNewTurnsOnly.value_or(false) && !p.directionBalanceMax) {
+      ctx.Fail("balanceNewTurnsOnly needs directionBalanceMax");
+      return nullptr;
+    }
     if (p.stackedPlanar.has_value() != p.stackedVertical.has_value() ||
         (p.stackedPlanar && (!(*p.stackedPlanar > 0.0) || !(*p.stackedVertical >= 0.0)))) {
       ctx.Fail("needs both stackedPlanar (above 0) and stackedVertical (at least 0), or neither");
@@ -142,6 +154,7 @@ class PairSpin final : public Component {
     spin->_minPlanarSeparation = p.minPlanarSeparation.value_or(0.0);
     spin->_balanceMax = p.directionBalanceMax.value_or(1.0);
     spin->_balanceDecay = p.directionBalanceDecay.value_or(kDefaultBalanceDecay);
+    spin->_balanceNewTurnsOnly = p.balanceNewTurnsOnly.value_or(false);
     spin->_stacked = p.stackedPlanar.has_value();
     spin->_stackedPlanar = p.stackedPlanar.value_or(0.0);
     spin->_stackedVertical = p.stackedVertical.value_or(0.0);
@@ -204,7 +217,10 @@ class PairSpin final : public Component {
     _turns += progress / (2.0 * std::numbers::pi);
     double const dt = ctx.Dt();
     double const rate = dt > 0.0 ? std::clamp(progress / dt, -_maxRate, _maxRate) : 0.0;
-    _episodeGuardedSum += Guarded(a, b, rate);
+    double const guarded = Guarded(a, b, rate);
+    _balanceScore =
+        _balanceNewTurnsOnly ? NewTurnRate(_turns, dt, guarded, _furthestTurns) : guarded;
+    _episodeGuardedSum += _balanceScore;
     ++_episodeSteps;
     Write(ctx, a, b, rate);
   }
@@ -300,6 +316,8 @@ class PairSpin final : public Component {
     _rest = Scaled({a[0] + b[0], a[1] + b[1], a[2] + b[2]}, 0.5);
     _heading = Heading(a, b);
     _turns = 0.0;
+    _furthestTurns = 0.0;
+    _balanceScore = 0.0;
     WriteRest(ctx);
     WriteIndicator(ctx);
     Write(ctx, a, b, 0.0);
@@ -336,7 +354,7 @@ class PairSpin final : public Component {
     ctx.Output(_rateOut)[0] = static_cast<float>(rate);
     double const guarded = Guarded(a, b, rate);
     ctx.Output(_guardedRateOut)[0] = static_cast<float>(guarded);
-    ctx.Output(_balancedRateOut)[0] = static_cast<float>(guarded * _balanceWeight);
+    ctx.Output(_balancedRateOut)[0] = static_cast<float>(_balanceScore * _balanceWeight);
     Vec3 const apart = Sub(b, a);
     bool const stacked = _stacked && PlanarSeparation(a, b) < _stackedPlanar &&
         std::abs(Dot(apart, _up)) >= _stackedVertical;
@@ -364,6 +382,7 @@ class PairSpin final : public Component {
   double _minPlanarSeparation = 0.0;
   double _balanceMax = 1.0;
   double _balanceDecay = kDefaultBalanceDecay;
+  bool _balanceNewTurnsOnly = false;
   bool _stacked = false;
   double _stackedPlanar = 0.0;
   double _stackedVertical = 0.0;
@@ -389,6 +408,8 @@ class PairSpin final : public Component {
   Vec3 _rest{};
   double _heading = 0.0;
   double _turns = 0.0;
+  double _furthestTurns = 0.0;
+  double _balanceScore = 0.0;
   double _episodeGuardedSum = 0.0;
   int64_t _episodeSteps = 0;
   double _balanceWeight = 1.0;
