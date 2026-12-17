@@ -52,6 +52,9 @@ base type or DOF count.
 
 The loader converts a robot description, **not a whole MuJoCo environment**:
 
+- Geoms whose default class is, or inherits from, `visual` are only rendered,
+  and `collision` geoms only collide. Other geoms follow MuJoCo's contact and
+  visibility rules.
 - Only mesh geoms are assigned by the convenience runtime loader. Primitive
   boxes, capsules, spheres, cylinders and ellipsoids need conversion to shape
   assets; use Studio rather than expecting them to collide at runtime.

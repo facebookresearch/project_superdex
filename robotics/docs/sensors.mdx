@@ -61,7 +61,8 @@ for the ownership of bots and their components.
 | `SENSOR_OUTLIER_INJECTION` | [Signal processing](./sensor_graphs.mdx#noise-delay-and-history) | Whole samples replaced by outliers at a fixed probability. |
 | `SENSOR_DELAY_LINE` | [Signal processing](./sensor_graphs.mdx#noise-delay-and-history) | Its input, released after a fixed delay. |
 | `SENSOR_TEMPORAL_WINDOW` | [Signal processing](./sensor_graphs.mdx#noise-delay-and-history) | A rolling history of its input; C++ registration required. |
-| `SENSOR_CAMERA` | Camera | Camera pose and intrinsics for a renderer. It does not publish images and is not a sensor-graph node. |
+| `SENSOR_SCENE_STATE` | Scene | World poses `[N, 7]` of chosen scene actors on a periodic trigger: a capture clock for cameras. |
+| `SENSOR_CAMERA` | Camera | Camera pose and intrinsics for a renderer. In a graph it republishes each capture from its clock input with its capture time; it never publishes images. |
 
 All except `SENSOR_TEMPORAL_WINDOW` are registered in the public
 `RoboticsContext`. To add your own type, see

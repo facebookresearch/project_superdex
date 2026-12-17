@@ -44,6 +44,7 @@ without changing the physics engine. Its fields:
 | `cycles` (optional) | `ArticulatedCycleJointParams[]` | Cycle-closing joints for closed-loop mechanisms (e.g. four-bar linkages, parallel grippers). |
 | `linearTransmissions` / `spatialTendons` (optional) | transmission / tendon arrays | Authored coupling and routing for displacement-control actuation; see [Mechanical coupling](#mechanical-coupling). |
 | `skin` (optional) | `ArticulatedSkinPrefab` | A collision/render skin following the links; see [Bot Skinning](./bot_skinning.mdx). |
+| `selfContactFilter` (optional) | `SelfContactFilter` | Which of the bot's own link pairs start without contact: `Mochi` (default) or `Mujoco`; see the contact overrides tip below. |
 | `nestedSoftActors` (optional) | `NestedSoftActorPrefab[]` | Experimental. Deformable volumes, such as soft pads, that move with the links; see [Nested Soft Actors](./bot_nested_soft_actors.mdx). |
 
 :::note Joint / Link Sizes
@@ -66,8 +67,15 @@ base DOFs here. Per-joint contributions:
 :::
 
 :::tip Contact overrides
-By default, a bot spawns with contact **disabled** between each link and its
-nearest physics-bearing ancestor (i.e. adjacent, parent-child links).
+By default, a bot spawns with the rule SuperDex Physics applies to every
+articulated actor: contact is **disabled** between two links with a shape when
+one reaches the other through a joint, either directly (adjacent, parent-child
+links) or through links attached by a `Hard` joint or without a shape. Cycle
+joints count too, and the rule is symmetric. With `selfContactFilter` set to
+`Mujoco`, the bot uses MuJoCo's parent filter instead: links welded together by
+`Hard` joints, and each weld and its parent weld, do not collide; the bot's root
+is its own weld, and links joined by a cycle joint do not collide. A combined
+bot has one rule, and `contactOverrides` apply after it.
 `contactOverrides` lets you override this per link pair: **disable** contact
 between links that are not adjacent, or **re-enable** it for adjacent pairs that
 are implicitly disabled (set `enable` accordingly).
