@@ -401,7 +401,7 @@ TEST(JointQpTest, AWorldBodyRefusesAPoseThatIsNotFinite) {
         MakeState(Eigen::Vector3d{0.2, -0.4, 0.6}, Eigen::Vector3d::Zero(), 0.0, 0.0),
         goal,
         3000,
-        [&](int, JointReference const& out) { positions.push_back(out.position); });
+        [&](int, JointReference const& out) { positions.emplace_back(out.position); });
   }
   EXPECT_EQ(references[0], references[1]);
 }
