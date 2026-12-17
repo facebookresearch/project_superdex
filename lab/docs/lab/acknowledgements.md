@@ -33,11 +33,10 @@ in `superdex_lab/thirdparty_licenses/` and `superdex_learning/thirdparty_license
 | openarm_isaac_lab (Enactic, Inc.) | The pose-reaching lab in `assets/tasks/policyik/`, through PolicyIK, which builds on it | [github.com/enactic/openarm_isaac_lab](https://github.com/enactic/openarm_isaac_lab) | `bad82e23` | Apache-2.0 |
 | unitree_rl_mjlab | [Hand Walking](./tasks/walk.md): the velocity-tracking task Unitree-G1-Flat (its terms, rewards, fall ending and PPO settings), remapped to the hands; the Unitree G1 walking labs in `assets/tasks/g1_velocity_flat/`; adapted C++ code (`superdex_lab/tasks/locomotion/`), much of it mjlab's | [github.com/unitreerobotics/unitree_rl_mjlab](https://github.com/unitreerobotics/unitree_rl_mjlab) | `1425b15` | Apache-2.0 |
 | mjlab | The `mjlab` diff-IK action filter: adapted C++ code; the YAM lift-cube lab in `assets/tasks/yam_lift_cube/`: its task, terms and constants and the YAM actuator gains | [github.com/mujocolab/mjlab](https://github.com/mujocolab/mjlab) | Release [v1.6.0](https://github.com/mujocolab/mjlab/releases/tag/v1.6.0) | Apache-2.0 |
-| mjlab_hand | The dexterous-hand task family in `superdex_lab/tasks/dexhand/`: adapted C++ code; its labs in `assets/tasks/` (`baoding`, `grasp`, `inhand_rotation`, `object_reorientation`, `regrasp`, `throw`, `wuji_floating`), including the Sharpa Wave labs (InHand-Rotation-Sharpa-Right, Baoding-Sharpa-Tilt) | [github.com/ruoyiqiao/mjlab_hand](https://github.com/ruoyiqiao/mjlab_hand) | `28427c4` | Apache-2.0 |
+| mjlab_hand | The dexterous-hand task family in `superdex_lab/tasks/dexhand/`: adapted C++ code; its labs in `assets/tasks/` (`baoding`, `grasp`, `inhand_rotation`, `object_reorientation`, `regrasp`, `throw`, `wuji_floating`), including the Sharpa Wave labs (`InHand-Rotation-Sharpa-Right`, `Baoding-Sharpa-Tilt`) | [github.com/ruoyiqiao/mjlab_hand](https://github.com/ruoyiqiao/mjlab_hand) | `28427c4` | Apache-2.0 |
 | IsaacGymEnvs (NVIDIA) | The DexPBT tracker and throw stages of the dexterous-hand task family, through mjlab_hand: re-implemented, no code copied | [github.com/isaac-sim/IsaacGymEnvs](https://github.com/isaac-sim/IsaacGymEnvs) | `aeed298` | BSD-3-Clause |
 
-Project SuperDex's own tasks, built on the sources above: the 2x2 speed cube, hand walking,
-obstacle reach, and the versions of the hand tasks on the FR3 and Tianji M6 arms.
+Project SuperDex's own tasks build on the ones above: the 2x2 speed cube (`assets/tasks/cube2x2/`), hand walking (`wuji_walk`, `sharpa_walk`, on Unitree-G1-Flat), obstacle reach (on PolicyIK), and the FR3 and Tianji M6 arm versions of the Wuji reorientation and mjlab_hand tasks.
 
 ## Robot Models
 
@@ -53,18 +52,13 @@ The other robots' sources and licences are in each robot's README and LICENSE in
 
 ## Images
 
-The example task pages and the Environments page show renders in the
-[“Modern Scandinavian Kitchen Island”](https://sketchfab.com/3d-models/modern-scandinavian-kitchen-island-a9738f4e651b4779acdddcfbb89516f6) room model by QuarizonStudio on Sketchfab, licensed
-CC BY (version as stated on the model page). The model was simplified and re-textured for the
-renders. The room, stands and props are illustrative and are not part of the tasks' scenes.
-
-The renders also use these object models:
+The stills on the Environments and example task pages are renders of the release labs in a lab room (`assets/prefabs/r3_lab_dressing/`) with the lab fixtures (`assets/prefabs/lab_fixtures/`). The room is visual only. In the `_industrial` labs the lab table and the trash can are part of the physics.
 
 | Model | Shown in | Source | Licence |
 | :---- | :---- | :---- | :---- |
-| Workbench | Every render: the bench, drawn in place of the task's table | Meta Platforms, Inc. The oak texture is derived from [Oak Veneer 05](https://polyhaven.com/a/oak_veneer_05) by Jenelle van Heerden, Poly Haven (CC0 1.0). | CC BY 4.0 |
-| Box and Block Test blocks | [Lift](./tasks/lift.md): the red cube | Meta Platforms, Inc. Modelled after a commercial Sammons Preston Box and Block Test kit; the geometry is Meta's own. | CC BY 4.0 |
+| Storage racks, utility bench | Every render | NVIDIA SimReady (`simready-rack_f10`, `simready-furniture_workbench_standard_d01`) via the [Sand3D SimReady dataset](https://huggingface.co/datasets/Sandflow/sand3d-simready), retextured and rescaled | CC BY 4.0 |
+| Chair, cartons | Every render | NVIDIA SimReady (`simready_chair_surgical_a01`, `simready-box_flat_brown_b09`), rescaled | See `assets/prefabs/r3_lab_dressing/README.md` |
+| Room walls and floor, lab table | Every render | Meta Platforms, Inc. | See the folders' READMEs |
+| Trash can | Throw labs | [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) by Yury Misiyuk, retextured and resized | CC BY 4.0 |
 
-Arm stand: Tianji stand simulation assets derived from CAD supplied by Tianji Intelligent System Co., LTD. Adapted by Meta for Project SuperDex. Licensed under CC BY 4.0. On the Environments page and the Reach, Lift and Wuji In-Hand Reorientation pages it is drawn scaled (about 15% shorter) under every arm, including the FR3; those training environments do not mount the arms on it. The side-mounted Tianji M6 labs do mount the arm on the stand and its shoulder (see [Tianji M6 Arm](./tasks/tianji.md)).
-
-The workbench and block models' README and LICENSE are in their folders under `assets/prefabs/`.
+The side-mount and shoulder-mount Tianji M6 labs mount the arm on the Tianji PRO stand (credited under Robot Models). The palm-down reorientation lab has the arm on its own, with no stand.

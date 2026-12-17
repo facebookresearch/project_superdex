@@ -13,23 +13,20 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | Robot |
 | :---- | :---- |
-| `reach_fr3.superdex_lab` | FR3 arm, its flange as the tool point |
-| `reach_fr3_2f85.superdex_lab` | FR3 arm + Robotiq 2F-85 gripper |
-| `reach_fr3_wuji.superdex_lab` | FR3 arm + Wuji hand (right) |
-| `reach_fr3_wuji_left.superdex_lab` | FR3 arm + left Wuji hand, in the scene's left slot, posed as the mirror image of the right one |
-| `reach_fr3_wuji_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + Wuji Hand 2.2 (right), skin, rigid fingertips |
-| `reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + left Wuji Hand 2.2, skin, rigid fingertips |
+| `reach_fr3_industrial.superdex_lab` | FR3 arm, its flange as the tool point |
+| `reach_fr3_2f85_industrial.superdex_lab` | FR3 arm + Robotiq 2F-85 gripper |
+| `reach_fr3_wuji_wuji22_skinned_rigidtips_industrial.superdex_lab` | FR3 arm + Wuji Hand 2.2 (right), skin, rigid fingertips |
+| `reach_fr3_wuji_left_wuji22_skinned_rigidtips_industrial.superdex_lab` | FR3 arm + left Wuji Hand 2.2, skin, rigid fingertips, in the scene's left slot, posed as the mirror image of the right one |
 
-All six labs share one task file (`reach.superdex_task`) and one learn file
-(`reach.ppo.superdex_learn`). They differ only in the robot. The release labs are the `_industrial`
-versions of `reach_fr3`, `reach_fr3_2f85` and the two Wuji Hand 2.2 labs, with the table replaced
-by a model of an industrial lab table at the same height (see [Environments](../environments.mdx)). The files are in
+These are the release labs; each is a lab of the same name without `_industrial`, on the industrial
+lab table (see [Environments](../environments.mdx)). All these labs share one task file (`reach.superdex_task`) and one learn file
+(`reach.ppo.superdex_learn`). They differ only in the robot. The files are in
 [`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/reach).
 
-![Reach on the FR3 + 2F-85](./media/reach_fr3_2f85_wide.jpg)
-![Reach on the FR3 + Wuji hand](./media/reach_fr3_wuji_wide.jpg)
+![Reach on the FR3 + 2F-85](./media/reach_fr3_2f85_industrial.jpg)
+![Reach on the FR3 + Wuji Hand 2.2](./media/reach_fr3_wuji22_industrial.jpg)
 
-*Illustrative render: the room, bench, stand and props are staging and are not part of the task's scene. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## What the Policy Does
 
@@ -54,18 +51,18 @@ by a model of an industrial lab table at the same height (see [Environments](../
 ## Train and Evaluate
 
 ```bash
-superdex-train --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab \
+superdex-train --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
   --learn assets/tasks/reach/reach.ppo.superdex_learn \
   --iterations 1500 --num_envs 256 --threads 16 \
-  --log_dir runs/reach_fr3_2f85
-superdex_eval --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab \
+  --log_dir runs/reach_fr3_2f85_industrial
+superdex_eval --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
   --variant eval \
-  --policy runs/reach_fr3_2f85/model_<iteration>.superdex_policy \
-  --episodes 256 --seed 0 --out eval/reach_fr3_2f85.jsonl
+  --policy runs/reach_fr3_2f85_industrial/model_<iteration>.superdex_policy \
+  --episodes 256 --seed 0 --out eval/reach_fr3_2f85_industrial.jsonl
 ```
 
-For the other robots, use `reach_fr3.superdex_lab`, `reach_fr3_wuji.superdex_lab` or
-`reach_fr3_wuji_left.superdex_lab`. The learn file trains for 1500 iterations.
+For the other robots, use `reach_fr3_industrial.superdex_lab` or one of the two Wuji Hand 2.2 labs
+in the table above. The learn file trains for 1500 iterations.
 
 ## Known Limitations
 

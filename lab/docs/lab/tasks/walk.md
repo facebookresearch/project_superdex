@@ -9,24 +9,24 @@ A free robot hand, turned upside down, walks on two fingertips at a commanded sp
 The other three fingers do not touch the ground; they are carried as arms. The task is a
 legged velocity-tracking task scaled down to the hand: its gait and rewards are the upstream task's,
 scaled to the length of a finger. It keeps the upstream fall ending and adds one for ground contact
-by any part other than the walking fingers. Two hands run it: a Wuji hand and a Sharpa Wave
+by any part other than the walking fingers. Two hands run it: a Wuji Hand 2.2 and a Sharpa Wave
 hand.
 
 Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | Robot | Setup |
 | :---- | :---- | :---- |
-| `wuji_walk_mr.superdex_lab` | Wuji Hand 2 (Beta 1, right), upside down | Walks on the middle and ring fingers; thumb, index and pinky are arms |
-| `wuji_walk_im.superdex_lab` | Wuji Hand 2 (Beta 1, right), upside down | Walks on the index and middle fingers; thumb, ring and pinky are arms |
+| `wuji_walk_mr.superdex_lab` | Wuji Hand 2 (Beta 1, right), upside down | Walks on the middle and ring fingers; thumb, index and pinky are arms. Not in the release |
+| `wuji_walk_im.superdex_lab` | Wuji Hand 2 (Beta 1, right), upside down | Walks on the index and middle fingers; thumb, ring and pinky are arms. Not in the release |
 | `wuji_walk_mr_wuji22.superdex_lab` | Wuji Hand 2.2 (right), no skin, upside down | As `wuji_walk_mr`, on the 2.2 hand |
 | `wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab` | Wuji Hand 2.2 (right), skin, rigid fingertips, upside down | As `wuji_walk_mr`, on the skinned 2.2 hand; skin contact counts for the links under it, and the episode starts out of contact (see below) |
 | `sharpa_walk_mr.superdex_lab` | Sharpa Wave (right), upside down | Walks on the middle and ring fingers; thumb, index and pinky are arms |
-| `sharpa_walk_im.superdex_lab` | Sharpa Wave (right), upside down | Walks on the index and middle fingers; thumb, ring and pinky are arms |
+| `sharpa_walk_im.superdex_lab` | Sharpa Wave (right), upside down | Walks on the index and middle fingers; thumb, ring and pinky are arms. Not in the release |
 
 The names say what each lab is:
 
 - `mr` and `im`: the two walking fingers, middle and ring or index and middle.
-- `wuji22`: the Wuji Hand 2.2. The labs without it use the Wuji Hand 2 (Beta 1).
+- `wuji22`: the Wuji Hand 2.2. The labs without it use the Wuji Hand 2 (Beta 1) and are not in the release.
 - `skinned`: the 2.2 hand with its deformable skin. `rigidtips`: its five fingertip pads are rigid
   links with their own collision meshes, and the skin is cut away there.
 - `skinbones`: the robot slot sets `skinContactBones`, so the skin's contact points count for the
@@ -43,7 +43,7 @@ Each train lab has these evaluation labs:
 
 | Train lab | Evaluation labs |
 | :---- | :---- |
-| `wuji_walk_mr`, `wuji_walk_im` | `_eval`, `_eval_abd02`, `_eval_full_range` |
+| `wuji_walk_mr`, `wuji_walk_im` (not in the release) | `_eval`, `_eval_abd02`, `_eval_full_range` |
 | `wuji_walk_mr_wuji22` | `wuji_walk_mr_wuji22_eval`, `wuji_walk_mr_wuji22_eval_abd02` |
 | `wuji_walk_mr_wuji22_skinned_skinbones_rigidtips` | `wuji_walk_mr_wuji22_skinned_skinbones_eval_rigidtips`, `wuji_walk_mr_wuji22_skinned_skinbones_eval_abd02_rigidtips` |
 | `sharpa_walk_mr`, `sharpa_walk_im` | `_eval`, `_eval_abd02`, `_eval_full_range` |
@@ -59,9 +59,9 @@ Hand 2 (Beta 1) labs, and the Sharpa one also writes the walking bot,
 and
 [`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/sharpa_walk).
 
-The release checks load and step `wuji_walk_mr_wuji22`, `wuji_walk_mr_wuji22_eval`,
-`wuji_walk_mr_wuji22_eval_abd02`, `wuji_walk_mr_wuji22_skinned_skinbones_rigidtips` and
-`sharpa_walk_mr`, and train each for two iterations with its folder's learn file.
+The release checks load and step `wuji_walk_mr_wuji22`, `wuji_walk_mr_wuji22_skinned_skinbones_rigidtips`,
+`wuji_walk_mr_wuji22_eval`, `wuji_walk_mr_wuji22_eval_abd02` and `sharpa_walk_mr`, and train each for
+two iterations with its folder's learn file.
 
 ## The Two Hands
 

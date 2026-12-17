@@ -13,7 +13,7 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 | Lab file | What it is |
 | :---- | :---- |
 | `lift_fr3_2f85.superdex_lab` | The lab, with each actor's default friction model (elasto-plastic friction on) |
-| `lift_fr3_2f85_industrial.superdex_lab` | The release lab: the same, with the table replaced by a model of an industrial lab table at the same height |
+| `lift_fr3_2f85_industrial.superdex_lab` | The release lab: the lab above on the industrial lab table, at the same height |
 
 Both use `lift.superdex_task` and `lift.ppo.superdex_learn`. The files are in
 [`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/lift).
@@ -25,9 +25,9 @@ and the commands below don't establish a success benchmark.
 
 :::
 
-![Lift on the FR3 + 2F-85](./media/lift_fr3_home_wide.jpg)
+![Lift on the FR3 + 2F-85](./media/lift_fr3_2f85_industrial.jpg)
 
-*Illustrative render: the room, bench, stand and props are staging and are not part of the task's scene. Image credits are in [Acknowledgements](../acknowledgements.md#images).* The image is from a run that starts with the arm's elbow out, not from the lab above.
+*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## What the Policy Does
 

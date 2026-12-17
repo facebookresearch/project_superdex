@@ -5,7 +5,7 @@ sidebar_label: Wuji In-Hand Reorientation
 
 # Wuji In-Hand Reorientation
 
-A Wuji Hand 2 turns a 5.4 cm cube to a sequence of goal orientations without dropping it. Each
+A Wuji Hand 2.2 turns a 5.4 cm cube to a sequence of goal orientations without dropping it. Each
 time the cube holds a goal, a new one follows. The task follows wuji-mjlab's `WujiHand2_Reorient`
 and `WujiHand2_Reorient_PalmDown` tasks, written as SuperDex Lab data with their terms in C++.
 
@@ -13,52 +13,36 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | Robot | Setup |
 | :---- | :---- | :---- |
-| `wuji_reorient.superdex_lab` | Wuji hand (right), palm up | Keeps wuji-mjlab's contact and joint settings, for comparison with it |
-| `wuji_reorient_palm_down.superdex_lab` | Wuji hand (right), palm down | The cube is handed into the palm-down hand by a force that fades out over the first 10 decisions, and gravity is phased in during training |
-| `wuji_reorient_skinned.superdex_lab` | Wuji hand (right) with its skin, palm up | A deformable skin stands in for the fingers' proximal, middle and tip links. Its contacts with the cube count toward the finger link whose bone lies nearest, so the hand's contact terms see them |
-| `wuji_arm_reorient_fr3.superdex_lab` | FR3 arm + Wuji hand (right), palm up | The policy also moves the arm's flange, 1 cm and 0.05 rad per unit of action each decision, kept within a 10 cm box and a 0.6 rad tilt of its start. The arm's IK controller tracks it |
-| `wuji_arm_reorient_fr3_left.superdex_lab` | FR3 arm + left Wuji hand | As above, for the left hand |
+| `wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab` | Wuji Hand 2.2 (right), skin, rigid fingertips, palm up | Adds a `play_release` variant (see below) |
+| `wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab` | Wuji Hand 2.2 (right), skin, rigid fingertips, palm down | The cube is handed into the palm-down hand by a force that fades out over the first 10 decisions, and gravity is phased in during training |
+| `wuji_reorient_palm_down_wuji22.superdex_lab` | Wuji Hand 2.2 (right), no skin, palm down | As above |
+| `wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + Wuji Hand 2.2 (right), skin, rigid fingertips, palm up | The policy also moves the arm's flange, 1 cm and 0.05 rad per unit of action each decision, kept within a 10 cm box and a 0.6 rad tilt of its start. The arm's IK controller tracks it |
+| `wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + left Wuji Hand 2.2, skin, rigid fingertips | As above, for the left hand |
+| `wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab` | Tianji M6, side mount + Wuji Hand 2.2 (right), skin, rigid fingertips, palm up | As the FR3 arm lab; the arm and mount as in the [Tianji M6](tianji.md) side-mount lab |
+| `wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab` | Tianji M6 arm alone + Wuji Hand 2.2 (right), skin, rigid fingertips, palm down | See [Tianji M6 Arm](tianji.md) |
 
 Every lab builds on `wuji_reorient.base.superdex_lab`, the task they share, and trains with
-`wuji_reorient.ppo.superdex_learn` (5000 iterations, sized for 8,192 environments in all). The
-palm-down, skinned and arm labs use the robots' own contact and joint settings. The files are in
+`wuji_reorient.ppo.superdex_learn` (5000 iterations, sized for 8,192 environments in all). The labs
+use the robots' own contact and joint settings. The files are in
 [`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_reorient).
 
-:::note[Hand model]
+![Wuji Hand 2.2, palm up](./media/wuji22_reorient_palm_up.jpg)
+![Wuji Hand 2.2, palm down](./media/wuji22_reorient_palm_down.jpg)
+![FR3 + Wuji Hand 2.2](./media/wuji22_arm_reorient_fr3.jpg)
 
-These labs use the Wuji Hand 2 model.
-
-:::
-
-![Wuji hand, palm up](./media/wuji_reorient_wide.jpg)
-![Wuji hand, palm down](./media/wuji_reorient_palm_down_wide.jpg)
-![FR3 + Wuji hand](./media/wuji_arm_reorient_fr3_wide.jpg)
-
-*Illustrative render: the room, bench, stand and props are staging and are not part of the task's scene. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## On the Wuji Hand 2.2
 
-The same tasks also run on the Wuji Hand 2.2. The labs build on the same base lab and task files,
-so the task, its rewards and its metrics are as above; apart from the start check and the extra
-play variant below, only the hand differs. Most labs use the 2.2 hand with its deformable skin and
-five rigid fingertip pads (`_skinned_rigidtips`); one palm-down lab uses the hand without skin.
-
-| Lab file | Robot | Hand |
-| :---- | :---- | :---- |
-| `wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab` | Wuji hand (right), palm up | 2.2, skin, rigid fingertips |
-| `wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab` | Wuji hand (right), palm down | 2.2, skin, rigid fingertips |
-| `wuji_reorient_palm_down_wuji22.superdex_lab` | Wuji hand (right), palm down | 2.2, no skin |
-| `wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + Wuji hand (right), palm up | 2.2, skin, rigid fingertips |
-| `wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + left Wuji hand | 2.2, skin, rigid fingertips |
-| `wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab` | Tianji M6, side mount + Wuji hand (right), palm up; the arm and mount as in the [Tianji M6](tianji.md) side-mount lab | 2.2, skin, rigid fingertips |
+Most labs use the 2.2 hand with its deformable skin and five rigid fingertip pads
+(`_skinned_rigidtips`); one palm-down lab uses the hand without skin. Apart from the start check
+and the extra play variant below, the labs share the task, its rewards and its metrics.
 
 The palm-up hand lab adds a `play_release` variant with the `play` settings of
 `wuji_reorient.superdex_lab`: 60 s episodes, with no observation noise, no randomization drawn at
-startup, no pushes and no encoder offset. Its own `play` variant keeps the pushes. The three arm labs
-check starts more strictly: a start with a cube corner inside any rigid hand link is redrawn (up to
-100 times). The lab files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_reorient);
-the shared robot files are in
+startup, no pushes and no encoder offset. Its own `play` variant keeps the pushes. The FR3 and
+side-mount arm labs check starts more strictly: a start with a cube corner inside any rigid hand
+link is redrawn (up to 100 times). The shared robot files are in
 [`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji22).
 
 ## What the Policy Does
@@ -87,19 +71,19 @@ the shared robot files are in
 
 ```bash
 superdex-train \
-  --lab assets/tasks/wuji_reorient/wuji_reorient.superdex_lab \
+  --lab assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab \
   --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn \
   --iterations 5000 --num_envs 256 --threads 16 \
-  --log_dir runs/wuji_reorient
+  --log_dir runs/wuji_reorient_wuji22_skinned_rp_rigidtips
 superdex_eval \
-  --lab assets/tasks/wuji_reorient/wuji_reorient.superdex_lab \
+  --lab assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab \
   --variant eval \
-  --policy runs/wuji_reorient/model_<iteration>.superdex_policy \
-  --episodes 256 --seed 0 --out eval/wuji_reorient.jsonl
+  --policy runs/wuji_reorient_wuji22_skinned_rp_rigidtips/model_<iteration>.superdex_policy \
+  --episodes 256 --seed 0 --out eval/wuji_reorient_wuji22_skinned_rp_rigidtips.jsonl
 ```
 
 Use the same learn file for the other labs. The `play` variant, for watching a policy, drops noise
-and startup randomization. In `wuji_reorient.superdex_lab` it also drops pushes and runs 60 s
+and startup randomization. The palm-up lab's `play_release` variant also drops pushes and runs 60 s
 episodes.
 
 ## Known Limitations
@@ -113,9 +97,8 @@ episodes.
 - **The palm-down start differs from wuji-mjlab.** The palm tilt turns gravity but not the cube's
   spawn point, so the cube is handed into the tilted hand at a fixed point in the wrist frame. The
   reset grasp also opens wider. Both make more starts hold the cube.
-- **`successRate` counts one goal, or reads 0.** The five Wuji Hand 2 (Beta 1) labs on this page
-  (`wuji_reorient`, `wuji_reorient_palm_down`, `wuji_reorient_skinned`, `wuji_arm_reorient_fr3` and
-  `wuji_arm_reorient_fr3_left`) name `reorient_command/goal_reach_count` as their `successMetric`,
-  so `superdex_eval`'s summary `successRate` is the share of episodes that reach at least one goal.
-  The six Wuji Hand 2.2 labs name none and have no success ending, so their `successRate` is always
-  0. In every lab, report `reorient_command/goal_reach_count` itself.
+- **`successRate` counts one goal, or reads 0.** Of the labs on this page, only
+  `wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips` names `reorient_command/goal_reach_count`
+  as its `successMetric`, so its `superdex_eval` summary `successRate` is the share of episodes that
+  reach at least one goal. The other six name none and have no success ending, so their
+  `successRate` is always 0. In every lab, report `reorient_command/goal_reach_count` itself.
