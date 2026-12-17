@@ -20,9 +20,9 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/span.h>
 #include <mochi_core/utils/task_scheduler.h>
+#include <mochi_physics/src/dbg/mochi_scene_debugger.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_scene.h>
-#include <mochi_physics/src/mochi_scene_debugger.h>
 
 #include <gtest/gtest.h>
 

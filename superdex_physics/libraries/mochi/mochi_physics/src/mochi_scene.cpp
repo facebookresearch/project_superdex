@@ -16,6 +16,7 @@
 
 #include "mochi_scene.h"
 
+#include "dbg/mochi_scene_debugger.h"
 #include "mochi_actor.h"
 #include "mochi_actor_convergence.h"
 #include "mochi_actor_preconditioner_policy.h"
@@ -44,7 +45,6 @@
 #include "mochi_query.h"
 #include "mochi_rigid.h"
 #include "mochi_rod.h"
-#include "mochi_scene_debugger.h"
 #include "mochi_shape.h"
 #include "mochi_shell_init.h"
 #include "mochi_simulation.h"

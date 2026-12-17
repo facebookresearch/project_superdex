@@ -15,16 +15,17 @@
  */
 
 #include "mochi_scene_debugger.h"
-#include "mochi_active_collisions.h"
-#include "mochi_common_components.h"
-#include "mochi_constraint.h"
-#include "mochi_ecs.h"
-#include "mochi_ecs_utils.h"
-#include "mochi_island.h"
-#include "mochi_scene.h"
+
+#include "../mochi_active_collisions.h"
+#include "../mochi_common_components.h"
+#include "../mochi_constraint.h"
+#include "../mochi_ecs.h"
+#include "../mochi_ecs_utils.h"
+#include "../mochi_island.h"
+#include "../mochi_scene.h"
+#include "../mochi_sleep.h"
 #include "mochi_scene_console.h"
 #include "mochi_scene_profiler.h"
-#include "mochi_sleep.h"
 
 #include <mochi_core/geometry/mesh_data.h>
 #include <mochi_core/net/message_dispatcher.h>

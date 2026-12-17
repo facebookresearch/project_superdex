@@ -16,6 +16,7 @@
 
 #include "mochi_step.h"
 
+#include "dbg/mochi_scene_profiler.h"
 #include "mochi_articulated_body.h"
 #include "mochi_blended.h"
 #include "mochi_capture.h"
@@ -35,7 +36,6 @@
 #include "mochi_query.h"
 #include "mochi_rigid.h"
 #include "mochi_rod.h"
-#include "mochi_scene_profiler.h"
 #include "mochi_shell.h"
 #include "mochi_sleep.h"
 #include "mochi_snle.h"

@@ -22,11 +22,11 @@
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_physics/dbg/protocol.h>
 #include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/src/dbg/mochi_scene_debugger.h>
+#include <mochi_physics/src/dbg/mochi_scene_profiler.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_scene.h>
-#include <mochi_physics/src/mochi_scene_debugger.h>
-#include <mochi_physics/src/mochi_scene_profiler.h>
 #include <mochi_physics/src/mochi_shape.h>
 #include <mochi_physics/src/mochi_sleep.h>
 

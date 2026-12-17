@@ -17,9 +17,9 @@
 #include "mochi_debugger_test.h"
 
 #include <mochi_core/test/wait_until.h>
+#include <mochi_physics/src/dbg/mochi_scene_debugger.h>
+#include <mochi_physics/src/dbg/mochi_scene_profiler.h>
 #include <mochi_physics/src/mochi_scene.h>
-#include <mochi_physics/src/mochi_scene_debugger.h>
-#include <mochi_physics/src/mochi_scene_profiler.h>
 
 #include <gtest/gtest.h>
 

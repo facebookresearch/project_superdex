@@ -16,6 +16,7 @@
 
 #include "mochi_simulation.h"
 
+#include "dbg/mochi_scene_profiler.h"
 #include "mochi_actor_convergence.h"
 #include "mochi_articulated_body.h"
 #include "mochi_contact_anchors.h"
@@ -24,7 +25,6 @@
 #include "mochi_island.h"
 #include "mochi_joint_friction.h"
 #include "mochi_rigid.h"
-#include "mochi_scene_profiler.h"
 #include "mochi_soft.h"
 #include "mochi_solve.h"
 

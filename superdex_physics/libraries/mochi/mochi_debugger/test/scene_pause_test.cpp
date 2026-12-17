@@ -21,8 +21,8 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/dbg/protocol.h>
 #include <mochi_physics/mochi_physics.h>
+#include <mochi_physics/src/dbg/mochi_scene_debugger.h>
 #include <mochi_physics/src/mochi_scene.h>
-#include <mochi_physics/src/mochi_scene_debugger.h>
 
 #include <atomic>
 #include <memory>

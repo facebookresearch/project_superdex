@@ -16,9 +16,9 @@
 
 #include "mochi_physics_test_fixture.h"
 
+#include <mochi_physics/src/dbg/mochi_scene_profiler.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_query.h>
-#include <mochi_physics/src/mochi_scene_profiler.h>
 #include <mochi_physics/src/mochi_sleep.h>
 
 #include <gtest/gtest.h>

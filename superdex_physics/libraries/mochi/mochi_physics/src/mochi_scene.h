@@ -16,11 +16,11 @@
 
 #pragma once
 
+#include "dbg/mochi_scene_debugger.h"
 #include "generated/mochi_physics_reflection_declarations.generated.h"
 #include "mochi_callback_set.h"
 #include "mochi_common_components.h"
 #include "mochi_ecs.h"
-#include "mochi_scene_debugger.h"
 #include "mochi_scene_recorder.h"
 #include "mochi_sleep.h"
 

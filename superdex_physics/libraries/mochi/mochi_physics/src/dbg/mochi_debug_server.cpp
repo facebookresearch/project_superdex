@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-#include "mochi_context.h"
-#include "mochi_debug_draw.h"
-#include "mochi_ecs.h"
-#include "mochi_scene.h"
+#include "../mochi_context.h"
+#include "../mochi_debug_draw.h"
+#include "../mochi_ecs.h"
+#include "../mochi_scene.h"
 #include "mochi_scene_console.h"
 #include "mochi_scene_debugger.h"
 

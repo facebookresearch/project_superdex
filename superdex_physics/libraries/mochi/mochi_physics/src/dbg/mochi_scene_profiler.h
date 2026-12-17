@@ -16,7 +16,7 @@
 
 #pragma once
 
-#include "mochi_ecs.h"
+#include "../mochi_ecs.h"
 
 #include <mochi_core/utils/no_copy.h>
 #include <mochi_core/utils/time.h>

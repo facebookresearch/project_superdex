@@ -25,10 +25,10 @@
 #include <mochi_core/utils/string_utils.h>
 #include <mochi_debugger/lib/auto_completer.h>
 #include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/src/dbg/mochi_scene_console.h>
+#include <mochi_physics/src/dbg/mochi_scene_debugger.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_scene.h>
-#include <mochi_physics/src/mochi_scene_console.h>
-#include <mochi_physics/src/mochi_scene_debugger.h>
 
 #include <picojson/picojson.h>
 #include <simple_reflection/simple_reflection.h>

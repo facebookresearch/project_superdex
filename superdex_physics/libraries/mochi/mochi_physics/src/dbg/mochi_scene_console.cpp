@@ -15,14 +15,15 @@
  */
 
 #include "mochi_scene_console.h"
-#include "mochi_actor.h"
-#include "mochi_common_components.h"
-#include "mochi_constraint_interface.h"
-#include "mochi_context.h"
-#include "mochi_debug_draw.h"
-#include "mochi_ecs.h"
-#include "mochi_ecs_utils.h"
-#include "mochi_scene.h"
+
+#include "../mochi_actor.h"
+#include "../mochi_common_components.h"
+#include "../mochi_constraint_interface.h"
+#include "../mochi_context.h"
+#include "../mochi_debug_draw.h"
+#include "../mochi_ecs.h"
+#include "../mochi_ecs_utils.h"
+#include "../mochi_scene.h"
 
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/dynamic_array.h>

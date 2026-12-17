@@ -16,6 +16,7 @@
 
 #include "mochi_island.h"
 
+#include "dbg/mochi_scene_profiler.h"
 #include "mochi_actor_preconditioner_policy.h"
 #include "mochi_capture.h"
 #include "mochi_common_components.h"
@@ -24,7 +25,6 @@
 #include "mochi_contact_filter.h"
 #include "mochi_differentiable.h"
 #include "mochi_ecs.h"
-#include "mochi_scene_profiler.h"
 #include "mochi_simulation.h"
 #include "mochi_sleep.h"
 #include "mochi_snle.h"

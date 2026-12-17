@@ -16,8 +16,8 @@
 
 #include "mochi_scene_profiler.h"
 
-#include "mochi_ecs_registry.h"
-#include "mochi_island.h"
+#include "../mochi_ecs_registry.h"
+#include "../mochi_island.h"
 
 namespace mochi::profiler {
 
