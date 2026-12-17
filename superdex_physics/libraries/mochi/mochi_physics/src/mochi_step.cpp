@@ -480,7 +480,8 @@ UpdateActorNonAssemblyQueriesAsync(TaskSemaphore const& sem, entt::registry& reg
   ecs::TryScheduleInvokeOnEntity(
       sem, "UpdateQueryContactSkin", &UpdateQueryContactSkinNodePositionsAndNormals, reg, e);
 
-  // Soft or Rigid
+  // Actors with contact samples
+  // Reads CDeformedContactSkinNodes, updated with the bounds above
   // Writes CQueryContactSamples
   ecs::TryScheduleInvokeOnEntity(
       sem, "UpdateQueryContactSamples", &UpdateQueryContactSamples, reg, e);

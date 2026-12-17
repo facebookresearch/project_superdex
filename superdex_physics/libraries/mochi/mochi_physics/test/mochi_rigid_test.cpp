@@ -746,7 +746,7 @@ TEST_F(RigidActorParamsTest, InvalidParams) {
 }
 
 // The active samples of a subsampled rigid actor integrate its whole surface, as all its samples do
-// without subsampling.
+// without subsampling. The contact samples view draws only them.
 TEST_F(RigidActorParamsTest, SubsampledSamplesIntegrateSurface) {
   RigidActorParams params;
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
@@ -772,4 +772,21 @@ TEST_F(RigidActorParamsTest, SubsampledSamplesIntegrateSurface) {
     }
   }
 #endif
+
+  auto& debugDraw = _scene->GetDebugDraw();
+  debugDraw.Enable(true);
+  debugDraw.EnableFeature(debugDraw.FindFeature("Actor Contact Samples"), true);
+  _scene->UpdateQueries(test::ExpectOK{});
+  auto const spheres = debugDraw.GatherData().spheres.positions;
+  auto const& active = ecs::Get<CActiveBoundaryFaces const>(GetRegistry(), GetEntity(actor));
+  int const numQuads = active.NumQuadPerFace();
+  ASSERT_EQ(isize(active.ViewIndices()) * numQuads, isize(spheres));
+  int sample = 0;
+  for (int face : active.ViewIndices()) {
+    for (int q = 0; q < numQuads; ++q) {
+      EXPECT_NEAR_EQ(
+          actor->GetRootTransform().TransformPoint(samples.positions[face * numQuads + q]),
+          spheres[sample++]);
+    }
+  }
 }

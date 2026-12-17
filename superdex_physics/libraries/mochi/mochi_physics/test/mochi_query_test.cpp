@@ -15,6 +15,7 @@
  */
 
 #include "mochi_physics_test_fixture.h"
+#include "mochi_test_scene_builders.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/mesh_data_utils.h>
@@ -23,6 +24,7 @@
 
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_constraint.h>
+#include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_discretization_components.h>
 #include <mochi_physics/src/mochi_query.h>
 #include <mochi_physics/src/mochi_rigid.h>
@@ -1565,7 +1567,7 @@ TEST_F(ActorQueryTest, VisualNodePositionsAndNormals) {
 }
 
 // Shell whose unit-square physics mesh embeds a 3-node, 1-triangle contact skin.
-static Actor* CreateSkinnedShell(Scene* scene, Real3 const& position) {
+static Actor* CreateSkinnedShell(Scene* scene, Real3 const& position, bool useContactSkin = false) {
   ModelData modelData;
   modelData.mesh.emplace();
   modelData.mesh->nodesPerElement = 3;
@@ -1584,6 +1586,7 @@ static Actor* CreateSkinnedShell(Scene* scene, Real3 const& position) {
   params.shape = scene->GetContext()->CreateModelShape(modelData, ErrorAssert{});
   params.material.arealDensity = 1_r;
   params.layer = kDefaultLayer;
+  params.useContactSkin = useContactSkin;
   params.worldFromLocal.SetTranslation(position);
   return scene->CreateShellActor(params, ErrorAssert{});
 }
@@ -2665,4 +2668,59 @@ TEST_F(ActorQueryTest, ContactDebugViewsGatheredBetweenSteps) {
   checkViews(
       CreateSkinnedSoftCube(_scene, 0.1_r, Real3{}), &Actor::GetContactSkinMeshNodePositionsLocal);
   checkViews(CreateRigidCube(_scene, 0.1_r, Real3{}), &Actor::GetSurfaceMeshNodePositionsLocal);
+}
+
+// The contact samples view interpolates deformable samples from the queried displacements, or from
+// the contact skin, so they follow an affine deformation of the nodes without a solve. The shell's
+// skin nodes average several physics nodes. Rods are stretched along their axis, which keeps their
+// frame axes valid.
+TEST_F(ActorQueryTest, ContactSamplesFollowNodeDisplacements) {
+  auto& debugDraw = _scene->GetDebugDraw();
+  debugDraw.Enable(true);
+  debugDraw.EnableFeature(debugDraw.FindFeature("Actor Contact Samples"), true);
+
+  // Moves every node from its local position x to x + kOffset + stretch * x, then expects every
+  // sample at its reference position moved the same way.
+  auto const expectSamplesFollow = [&](Actor* actor, Real3 const& stretch) {
+    Real3 constexpr kOffset{0.01_r, -0.02_r, 0.03_r};
+    auto const moved = [&](Real3 const& local) { return local + kOffset + stretch * local; };
+    _scene->UpdateQueries(test::ExpectOK{});
+    ASSERT_FALSE(debugDraw.GatherData().spheres.positions.empty());
+
+    MeshDataView const mesh = actor->GetMesh();
+    DynamicArray<real> displacements(mesh.coordinates.size());
+    auto const nodes = Unflatten<Real3 const>(mesh.coordinates);
+    auto const nodeDisplacements = Unflatten<Real3>(MakeSpan(displacements));
+    for (int i = 0; i < isize(nodes); ++i) {
+      nodeDisplacements[i] = moved(nodes[i]) - nodes[i];
+    }
+    if (actor->GetType() == ActorType::Rod) {
+      actor->SetRodPose(displacements, test::GetRodPose(*actor).elementFrameAxes, test::ExpectOK{});
+    } else {
+      actor->SetDisplacements(displacements, test::ExpectOK{});
+    }
+    _scene->UpdateQueries(test::ExpectOK{});
+
+    auto const drawn = debugDraw.GatherData().spheres.positions;
+    TransformRT const root = actor->GetRootTransform();
+    VisitContactDiscretization(GetRegistry(), GetEntity(actor), [&](auto const& discretization) {
+      ASSERT_EQ(discretization.GetNumQuadPoints(), isize(drawn));
+      int sample = 0;
+      discretization.Visit([&](auto const& disc) {
+        for (auto const& element : disc.femElements) {
+          for (Real3 const& reference : element.mapEvaluated) {
+            EXPECT_NEAR_EQ(root.TransformPoint(moved(reference)), drawn[sample++]);
+          }
+        }
+      });
+    });
+    _scene->DestroyActor(actor);
+  };
+
+  Real3 constexpr kRodStretch{0_r, 0_r, 0.1_r};
+  expectSamplesFollow(
+      CreateSkinnedShell(_scene, Real3{}, /*useContactSkin=*/true), Real3{0.1_r, -0.05_r, 0.2_r});
+  expectSamplesFollow(test::AddRod(_scene), kRodStretch);
+  expectSamplesFollow(
+      test::AddRod(_scene, /*offsetX=*/nullptr, /*useContactSkin=*/true), kRodStretch);
 }

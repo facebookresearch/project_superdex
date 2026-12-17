@@ -3126,7 +3126,7 @@ template <
     bool kNodeValuesArePositions,
     int kNumFields,
     typename ElementT>
-static void InterpolateCollisionSamples(
+static MOCHI_FORCE_INLINE void InterpolateCollisionSamples(
     Span<ElementT const> elements,
     Span<int const> activeFaces,
     Span<real const> nodeValues,
@@ -3410,13 +3410,69 @@ void mochi::UpdateQuerySdfSurface(
   }
 }
 
+// Interpolates every sample of the discretization to the query, in sample order.
+template <bool kNodeValuesArePositions, int kNumFields, typename DiscretizationT>
+static void InterpolateQuerySamples(
+    DiscretizationT const& discretization,
+    Span<real const> nodeValues,
+    CQueryContactSamples& outQuery) {
+  outQuery.positions.resize_noinit(discretization.GetNumQuadPoints());
+  discretization.Visit([&](auto const& disc) {
+    InterpolateCollisionSamples<
+        /*kUpdateOnlyActiveFaces=*/false,
+        kNodeValuesArePositions,
+        kNumFields>(
+        MakeConstSpan(disc.femElements),
+        /*activeFaces=*/{},
+        nodeValues,
+        MakeSpan(outQuery.positions),
+        /*outActivePositions=*/{},
+        /*outActiveIndices=*/{},
+        /*begin=*/0,
+        /*end=*/isize(disc.femElements));
+  });
+}
+
 void mochi::UpdateQueryContactSamples(
-    CContactSamples<TimeStep::Current> const& samplePositions,
+    QueryContactSamplesReg reg,
+    entt::entity e,
+    CContactSamples<TimeStep::Current> const& samples,
+    CFinalDisplacementRef<TimeStep::Current> const* displacements,
+    CDeformedContactSkinNodes const* skin,
+    ecs::OptionalTag<TagRigidActor> isRigid,
+    ecs::OptionalTag<TagRodActor> isRod,
     CQueryContactSamples& outQuery) {
   MOCHI_PROFILE_SCOPE();
+  // Rigid samples are fixed in local space, so the query is only filled once.
+  if (isRigid) {
+    if (outQuery.positions.empty()) {
+      outQuery.positions.assign(samples.positions.begin(), samples.positions.end());
+    }
+    return;
+  }
 
-  auto flatPositions = Flatten(Span<Real3 const>(samplePositions.positions));
-  outQuery.contactSamples.assign(flatPositions.begin(), flatPositions.end());
+  if (skin) {
+    InterpolateQuerySamples</*kNodeValuesArePositions=*/true, kSpaceDim3>(
+        reg.get<CFemSurfaceDiscretization const>(e), skin->positions, outQuery);
+    return;
+  }
+
+  MOCHI_ASSERT_VERBOSE(displacements, "Deformable actors have displacements.");
+  auto const nodeValues = displacements->value.GetConstSpan();
+  if (isRod) {
+    // Rod displacements carry the twist of each centerline node after its translation.
+    InterpolateQuerySamples</*kNodeValuesArePositions=*/false, fem::kNumRodFields>(
+        reg.get<CFemSegmentDiscretization const>(e), nodeValues, outQuery);
+    return;
+  }
+
+  MOCHI_ASSERT_VERBOSE(
+      (reg.any_of<TagSoftActor, TagShellActor, TagSkinnedArticulatedActor, TagBlendedActor>(e)),
+      "Only soft, shell, skinned articulated and blended actors have 3 displacements per node.");
+  VisitContactDiscretization(reg, e, [&](auto const& disc) {
+    InterpolateQuerySamples</*kNodeValuesArePositions=*/false, kSpaceDim3>(
+        disc, nodeValues, outQuery);
+  });
 }
 
 namespace {

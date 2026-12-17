@@ -924,21 +924,41 @@ static void RegisterDebugDrawSystem_ContactSkinNormals(DebugDrawInternal& debugD
 static void RegisterDebugDrawSystem_ContactSamples(DebugDrawInternal& debugDraw) {
   DebugDrawSystem system;
   system.name = "Actor Contact Samples";
-  system.description = "Draw a little grey box at each potential contact sample";
+  system.description = "Draw active contact samples from the last query refresh as grey spheres";
   system.onEntityEnable = [](entt::registry& reg, entt::entity e, bool enabled) {
     // Ref count required components when enabled
     AddRemoveOrRefComponent<CQueryContactSamples>(reg, e, enabled); // not a public QueryType
   };
-  system.onDrawEntityLocalSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const* samplesQuery = ecs::TryGet<CQueryContactSamples const>(reg, e);
-        if (samplesQuery && !samplesQuery->contactSamples.empty()) {
-          Span<Real3 const> points = Unflatten<Real3 const>(MakeSpan(samplesQuery->contactSamples));
-          for (auto const& point : points) {
-            out.AddSphere(DebugDrawSphere{point, 0.0005_r, colors::kGrey});
-          }
+  system.onDrawEntityLocalSpace = [](entt::registry const& reg,
+                                     entt::entity e,
+                                     DebugDrawCollector& out) {
+    auto const& positions = ecs::Get<CQueryContactSamples const>(reg, e).positions;
+    // Empty from enabling the view until this actor's queries next update. That happens after a
+    // step that simulates the actor, or in Scene::UpdateQueries().
+    if (positions.empty()) {
+      return;
+    }
+
+    auto const drawSample = [&](Real3 const& point) {
+      out.AddSphere(DebugDrawSphere{.position = point, .radius = 0.0005_r, .color = colors::kGrey});
+    };
+
+    // The active faces are read here, so that the query doesn't depend on them.
+    auto const* active = ecs::TryGet<CActiveBoundaryFaces const>(reg, e);
+    if (active) {
+      int const numQuads = active->NumQuadPerFace();
+      MOCHI_ASSERT_VERBOSE(
+          isize(positions) == isize(active->ViewIsActive()) * numQuads,
+          "The query must hold the samples of every boundary face.");
+      for (int face : active->ViewIndices()) {
+        for (int q = 0; q < numQuads; ++q) {
+          drawSample(positions[face * numQuads + q]);
         }
-      };
+      }
+    } else {
+      std::ranges::for_each(positions, drawSample);
+    }
+  };
   debugDraw.RegisterSystem<CContactSamples<TimeStep::Current>>(system);
 }
 

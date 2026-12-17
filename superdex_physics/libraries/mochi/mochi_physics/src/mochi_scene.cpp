@@ -3620,6 +3620,10 @@ void SceneImpl::ValidateNewActorComposition(entt::entity e) const {
     MOCHI_ASSERT(
         usesContactSkin != ecs::Has<CFemSegmentDiscretization>(_registry, e),
         "Rod contact must use exactly one of contact-skin or centerline discretization.");
+  } else {
+    MOCHI_ASSERT(
+        !ecs::Has<CFemSegmentDiscretization>(_registry, e),
+        "Only rods have a centerline discretization.");
   }
   if (ecs::Has<TagShellActor>(_registry, e)) {
     bool const hasDirectContactAssembly =

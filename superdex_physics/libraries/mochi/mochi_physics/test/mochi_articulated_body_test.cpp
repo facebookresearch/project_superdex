@@ -31,6 +31,7 @@
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_blended.h>
 #include <mochi_physics/src/mochi_constraint.h>
+#include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
 #include <mochi_physics/src/mochi_contact_partition.h>
 #include <mochi_physics/src/mochi_context.h>
@@ -3048,6 +3049,67 @@ class CreateSkinnedArticulatedActorTest : public test::MochiSceneTestBase {
     });
   }
 };
+
+// The contact samples view draws the samples of the active faces, in their order, from the last
+// query refresh. Refreshing moves them with the skeleton, without a solve or a write to the
+// collision samples. A change of the active faces, as in a ROM swap, needs no refresh.
+TEST_F(CreateSkinnedArticulatedActorTest, DebugSamplesFollowTheQueriedPose) {
+  auto params = MakeMinimalSkinnedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
+  params.links[0].isColliding = false; // Only the skin has samples.
+  auto* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  entt::entity const e = GetEntity(actor);
+  auto& reg = GetRegistry();
+  auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
+  auto const before = samples.positions;
+
+  auto& debugDraw = _scene->GetDebugDraw();
+  debugDraw.Enable(true);
+  debugDraw.EnableFeature(debugDraw.FindFeature("Actor Contact Samples"), true);
+  EXPECT_TRUE(debugDraw.GatherData().spheres.positions.empty());
+
+  // Expects the samples of the active faces at their reference positions, translated locally.
+  auto& active = ecs::Get<CActiveBoundaryFaces>(reg, e);
+  auto const& boundary = ecs::Get<CFemBoundaryDiscretization const>(reg, e);
+  auto const expectDrawnAt = [&](Real3 const& translation) {
+    auto const drawn = debugDraw.GatherData().spheres.positions;
+    TransformRT const root = actor->GetRootTransform();
+    ASSERT_EQ(isize(active.ViewIndices()) * active.NumQuadPerFace(), isize(drawn));
+    boundary.Visit([&](auto const& disc) {
+      int sample = 0;
+      for (int face : active.ViewIndices()) {
+        for (Real3 const& reference : disc.femElements[face].mapEvaluated) {
+          EXPECT_NEAR_TOL(
+              root.TransformPoint(reference + translation), drawn[sample++], kTolerance);
+        }
+      }
+    });
+  };
+  _scene->UpdateQueries(test::ExpectOK{});
+  expectDrawnAt(Real3{});
+
+  DynamicArray<real> pose(actor->GetNumDofs());
+  actor->GetArticulatedPose(pose, test::ExpectOK{});
+  Real3 constexpr kTranslation{0.25_r, 0_r, 0_r};
+  pose[0] += kTranslation[0];
+  actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
+  _scene->UpdateQueries(test::ExpectOK{});
+  expectDrawnAt(kTranslation);
+
+  // Activate every face, in reverse order, then none.
+  DynamicArray<int> faces(active.ViewIsActive().size());
+  std::iota(faces.begin(), faces.end(), 0);
+  std::ranges::reverse(faces);
+  boundary.Visit([&](auto const& disc) {
+    active.Recompute(MakeConstSpan(faces), MakeConstSpan(disc.femElements));
+  });
+  expectDrawnAt(kTranslation);
+  boundary.Visit([&](auto const& disc) {
+    active.Recompute(Span<int const>{}, MakeConstSpan(disc.femElements));
+  });
+  EXPECT_TRUE(debugDraw.GatherData().spheres.positions.empty());
+  EXPECT_EQ(before, samples.positions);
+}
 
 // Guards joint-pose resets from leaving skin-only public displacements stale.
 TEST_F(CreateSkinnedArticulatedActorTest, JointPosePublishesSkinBeforeStep) {

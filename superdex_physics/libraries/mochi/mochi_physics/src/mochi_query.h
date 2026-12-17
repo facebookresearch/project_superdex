@@ -115,9 +115,10 @@ struct CQuerySdfSurface : RefCounted {
   DynamicArray<Real3> normals;
 };
 
-// Indicates that actor's potential contact samples should be computed and stored.
+// Debug positions of an actor's contact samples, in local space and sample order, including the
+// samples of inactive faces.
 struct CQueryContactSamples : RefCounted {
-  DynamicArray<real> contactSamples; // 3 * num contact samples
+  DynamicArray<Real3> positions;
 };
 
 // Helper component to handle alternatively CQueryContactPoints, CQueryNodeContactForces and/or

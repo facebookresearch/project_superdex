@@ -235,6 +235,30 @@ struct CDeformableAsyncContactResponses : NoCopy {
   DynamicArray<ElementContactRange> _elementRanges;
 };
 
+using ContactDiscretizationReg = ecs::PartialRegistry<
+    CFemBoundaryDiscretization const,
+    CFemSurfaceDiscretization const,
+    CFemSegmentDiscretization const>;
+
+// Calls visit with the discretization whose quadrature points are the deformable's contact samples.
+// There is exactly one, and contact skins use the surface, even on rods.
+template <typename Fn>
+decltype(auto)
+VisitContactDiscretization(ContactDiscretizationReg reg, entt::entity e, Fn&& visit) {
+  MOCHI_ASSERT_VERBOSE(
+      (reg.all_of<CFemBoundaryDiscretization>(e) + reg.all_of<CFemSurfaceDiscretization>(e) +
+       reg.all_of<CFemSegmentDiscretization>(e)) == 1,
+      "Expected exactly one contact discretization.");
+
+  if (auto const* boundary = reg.try_get<CFemBoundaryDiscretization const>(e)) {
+    return visit(*boundary);
+  } else if (auto const* surface = reg.try_get<CFemSurfaceDiscretization const>(e)) {
+    return visit(*surface);
+  } else {
+    return visit(reg.get<CFemSegmentDiscretization const>(e));
+  }
+}
+
 // Quadrature weights of the contact samples in sample order: the area, or the length on rod
 // centerlines, that each sample integrates. Independent of the pose and time slice. Read them
 // through GetContactSampleWeights, which selects the face-scaled weights of actors with active
@@ -1084,9 +1108,27 @@ void UpdateQuerySdfSurface(
     CBoundingVolume const& bounds,
     CQuerySdfSurface& outQuery);
 
-// Update CQueryContactSamples which is used for debug drawing of contact samples.
+// Contact discretizations, and the tags of the deformable actors whose nodes have 3 displacements.
+using QueryContactSamplesReg = ecs::PartialRegistry<
+    CFemBoundaryDiscretization const,
+    CFemSurfaceDiscretization const,
+    CFemSegmentDiscretization const,
+    TagSoftActor const,
+    TagShellActor const,
+    TagSkinnedArticulatedActor const,
+    TagBlendedActor const>;
+
+// Update CQueryContactSamples, used for debug drawing, with the actor's contact samples at the
+// queried pose. Deformable samples are interpolated from the displacements or, with a contact skin,
+// from the skin nodes, so call it after the Current bounds update.
 void UpdateQueryContactSamples(
-    CContactSamples<TimeStep::Current> const& samplePositions,
+    QueryContactSamplesReg reg,
+    entt::entity e,
+    CContactSamples<TimeStep::Current> const& samples,
+    CFinalDisplacementRef<TimeStep::Current> const* displacements,
+    CDeformedContactSkinNodes const* skin,
+    ecs::OptionalTag<TagRigidActor> isRigid,
+    ecs::OptionalTag<TagRodActor> isRod,
     CQueryContactSamples& outQuery);
 
 // Update CQuerySdfDistances with the signed distances of the samples in contact.

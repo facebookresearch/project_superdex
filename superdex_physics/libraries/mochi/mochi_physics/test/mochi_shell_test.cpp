@@ -1675,8 +1675,7 @@ TEST_F(MochiShellContactSkinTest, RecenteringKeepsContactQueriesConsistent) {
   auto const contactPoints = shellActor->GetContactPointsWorld(test::ExpectOK{});
   ASSERT_FALSE(contactPoints.empty());
   SdfDistances const sdfDistances = shellActor->GetSdfDistances(test::ExpectOK{});
-  auto const samplesLocal = Unflatten<Real3 const>(
-      MakeConstSpan(reg.get<CQueryContactSamples const>(entity).contactSamples));
+  auto const& samplesLocal = ecs::Get<CQueryContactSamples const>(reg, entity).positions;
   for (ContactPoint const& contactPoint : contactPoints) {
     Int3 const triangle = kPhysicsTriangles[contactPoint.elementIndex];
     Real3 expected{};
