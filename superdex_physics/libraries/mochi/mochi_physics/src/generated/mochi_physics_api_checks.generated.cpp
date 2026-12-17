@@ -697,6 +697,7 @@ static_assert(std::is_same_v<decltype(&mochi::Actor::IsNestedLinkActor), bool (m
 static_assert(std::is_same_v<decltype(&mochi::Actor::IsNestedSoftActor), bool (mochi::Actor::*)() const>, "\n  ERROR: Function mochi::Actor::IsNestedSoftActor is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Actor::GetArticulatedActor), mochi::ActorHandle (mochi::Actor::*)(mochi::Error&) const>, "\n  ERROR: Function mochi::Actor::GetArticulatedActor is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::Actor::GetArticulatedJacobian), mochi::Span<mochi::real const> (mochi::Actor::*)(mochi::Error&) const>, "\n  ERROR: Function mochi::Actor::GetArticulatedJacobian is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Actor::RequestSleep), void (mochi::Actor::*)()>, "\n  ERROR: Function mochi::Actor::RequestSleep is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
 // class mochi::Constraint
 static_assert(std::is_same_v<decltype(&mochi::Constraint::GetType), mochi::ConstraintType (mochi::Constraint::*)() const>, "\n  ERROR: Function mochi::Constraint::GetType is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");

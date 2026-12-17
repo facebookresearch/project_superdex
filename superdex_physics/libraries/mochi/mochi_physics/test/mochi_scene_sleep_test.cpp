@@ -1833,6 +1833,212 @@ TEST_F(SceneSleep, DisablingSleepWakesAllIslands) {
 }
 
 /***************************************************************************************************
+  Sleep requests
+*/
+
+TEST_P(SceneSleepPerType, RequestSleepSleepsInTheNextStep) {
+  Actor* actor = CreateTestActor(GetParam(), /*bottomHeight=*/0.5_r);
+  actor->RequestSleep();
+  Real3 const position = GetPosition(actor);
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+  EXPECT_EQ(position, GetPosition(actor)) << "A sleeping actor should not fall.";
+}
+
+TEST_F(SceneSleep, RequestSleepSoftSkinnedActorSleepsInTheNextStep) {
+  SoftSkinnedActorParams params;
+  params.skeletonParams.joints = {{.name = "", .type = ArticulatedJointType::Free}};
+  params.skeletonParams.links = {
+      {.name = "",
+       .parentLink = -1,
+       .shape = test::CreateUnitCubeTetMeshShape(_mochiContext),
+       .colliderType = ColliderType::None}};
+  params.skeletonParams.worldFromRoot.SetTranslation(Real3{0_r, 1_r, 0_r});
+  auto& softParams = params.softParams.push_back();
+  softParams.shape = test::CreateUnitCubeTetSoftShape(_mochiContext);
+  softParams.hasGravity = false;
+  Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  actor->RequestSleep();
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, RequestSleepStackStaysAsleepAfterMerging) {
+  // Two touching new actors, whose islands merge in the next step.
+  Actor* bottom = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/0_r);
+  real const bottomTop = bottom->GetAabbWorld(test::ExpectOK{}).GetMax()[1];
+  Actor* top = CreateTestActor(ActorType::Rigid, bottomTop);
+  bottom->RequestSleep();
+  top->RequestSleep();
+  Step(3);
+  EXPECT_EQ(GetIsland(top), GetIsland(bottom));
+  EXPECT_FALSE(IsAwake(bottom));
+}
+
+TEST_F(SceneSleep, RequestSleepNeedsEveryActorOfTheIsland) {
+  Actor* bottom = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(bottom));
+  real const bottomTop = bottom->GetAabbWorld(test::ExpectOK{}).GetMax()[1];
+  Actor* top = CreateTestActor(ActorType::Rigid, bottomTop);
+  top->RequestSleep();
+  Step();
+  EXPECT_EQ(GetIsland(top), GetIsland(bottom));
+  EXPECT_TRUE(IsAwake(top)) << "The existing actor did not request sleep.";
+  bottom->RequestSleep();
+  Step();
+  EXPECT_TRUE(IsAwake(top)) << "Requests last only until the next step.";
+}
+
+TEST_F(SceneSleep, RequestSleepFreezesAMovingActor) {
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  Step(3);
+  actor->RequestSleep();
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+  EXPECT_EQ(Real3{}, actor->GetLinearVelocity(test::ExpectOK{}));
+  Real3 const frozen = GetPosition(actor);
+  Step(3);
+  EXPECT_EQ(frozen, GetPosition(actor));
+
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_LT(GetPosition(actor)[1], frozen[1]);
+}
+
+TEST_F(SceneSleep, RequestSleepWokenActorDoesNotResumeMotionFromBeforeSleep) {
+  // Multistep integrators extrapolate from earlier steps, which predate the sleep.
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BDF2);
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  actor->SetVelocity(Real3{0_r, 1_r, 0_r}, Real3{}, test::ExpectOK{});
+  Step(3);
+  actor->RequestSleep();
+  Step(2);
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  Step();
+  EXPECT_NEAR(0_r, Norm(actor->GetLinearVelocity(test::ExpectOK{})), 1e-3_r);
+}
+
+TEST_F(SceneSleep, RequestSleepWinsOverChangesBeforeTheStep) {
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/0.5_r);
+  Step();
+  actor->SetVelocity(Real3{}, Real3{}, test::ExpectOK{});
+  actor->RequestSleep();
+  actor->SetRootTransform(actor->GetRootTransform(), test::ExpectOK{});
+  _scene->SetGravity(Real3{0_r, -10_r, 0_r}); // Wakes all islands
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, RequestSleepIgnoredWhenIslandsCannotSleep) {
+  _scene->SetSleepParams({.canSleep = false}, test::ExpectOK{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/0.5_r);
+  actor->RequestSleep();
+  Step();
+  _scene->SetSleepParams({.canSleep = true}, test::ExpectOK{});
+  Step();
+  EXPECT_TRUE(IsAwake(actor)) << "Requests last only until the next step.";
+}
+
+TEST_F(SceneSleep, RequestSleepIgnoredInAQuasistaticStep) {
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  actor->RequestSleep();
+  _scene->Step(std::numeric_limits<double>::infinity());
+  EXPECT_TRUE(IsAwake(actor)) << "A quasistatic step solves every island.";
+}
+
+TEST_F(SceneSleep, RequestSleepIsCaptured) {
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/0.5_r);
+  StateHandle const withoutRequest = _scene->CaptureState(test::ExpectOK{});
+  actor->RequestSleep();
+  StateHandle const withRequest = _scene->CaptureState(test::ExpectOK{});
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+
+  _scene->RestoreState(withRequest, /*releaseImmediately=*/true, test::ExpectOK{});
+  Step();
+  EXPECT_FALSE(IsAwake(actor)) << "Restoring a state restores its pending request.";
+
+  actor->RequestSleep();
+  _scene->RestoreState(withoutRequest, /*releaseImmediately=*/true, test::ExpectOK{});
+  Step();
+  EXPECT_TRUE(IsAwake(actor)) << "Restoring a state removes requests made since.";
+}
+
+class SceneSleepRequestOnAsleepIsland : public SceneSleep,
+                                        public testing::WithParamInterface<bool> {};
+
+TEST_P(SceneSleepRequestOnAsleepIsland, KeepsItAsleepDespiteEarlierWakes) {
+  bool const captureBeforeStep = GetParam();
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  actor->SetVelocity(Real3{0_r, 1_r, 0_r}, Real3{}, test::ExpectOK{});
+  actor->RequestSleep();
+  actor->SetRootTransform(actor->GetRootTransform(), test::ExpectOK{});
+  if (captureBeforeStep) {
+    // Capturing must not change the outcome.
+    _scene->ReleaseState(_scene->CaptureState(test::ExpectOK{}));
+  }
+  Real3 const position = GetPosition(actor);
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+  EXPECT_EQ(position, GetPosition(actor));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    CaptureBeforeStep,
+    SceneSleepRequestOnAsleepIsland,
+    testing::Bool(),
+    [](auto const& info) { return info.param ? "Capture" : "NoCapture"; });
+
+TEST_F(SceneSleep, RequestSleepWinsOverNearbyStaticChanges) {
+  Actor* actor = CreateTestActor(ActorType::Rigid);
+  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
+  // Wakes the actor without a request: see AddingStaticActorNearbyWakesActor.
+  Aabb const aabb = actor->GetAabbWorld(test::ExpectOK{});
+  CreateStaticBox(Real3{aabb.GetMax()[0] + 0.001_r, 0_r, aabb.GetMin()[2]}, aabb.GetSize()[0]);
+  actor->RequestSleep();
+  Step();
+  EXPECT_FALSE(IsAwake(actor));
+}
+
+TEST_F(SceneSleep, RequestSleepStopsArticulatedLinks) {
+  Actor* actor = CreateTestActor(ActorType::Articulated, /*bottomHeight=*/1_r);
+  Step(3);
+  actor->RequestSleep();
+  Step();
+  ASSERT_FALSE(IsAwake(actor));
+  // Contact skins and gradients read the links' velocities from this copy.
+  auto const& linkVels = GetRegistry().get<CArticulatedLinkVels>(GetEntity(actor->GetHandle()));
+  for (auto const& linkVel : linkVels) {
+    ColumnVector<real, RigidBodyVel::kRawSize> raw;
+    linkVel.ToRawValues(raw);
+    for (int i = 0; i < RigidBodyVel::kRawSize; ++i) {
+      EXPECT_EQ(0_r, raw[i]);
+    }
+  }
+}
+
+TEST_F(SceneSleep, RequestSleepAfterSetDisplacementsReportsZeroVelocity) {
+  Actor* actor = CreateTestActor(ActorType::Soft, /*bottomHeight=*/0.5_r);
+  Step(2);
+  DynamicArray<real> displacements;
+  displacements.assign(
+      actor->GetDisplacements(test::ExpectOK{}).begin(),
+      actor->GetDisplacements(test::ExpectOK{}).end());
+  for (int i = 0; i < isize(displacements); i += 3) {
+    displacements[i] += 0.1_r;
+  }
+  actor->SetDisplacements(MakeConstSpan(displacements), test::ExpectOK{});
+  actor->RequestSleep();
+  Step(2);
+  ASSERT_FALSE(IsAwake(actor));
+  EXPECT_EQ(Real3{}, actor->GetLinearVelocity(test::ExpectOK{}));
+}
+
+/***************************************************************************************************
   Waking up
 */
 

@@ -371,6 +371,8 @@ class Actor {
 
   [[nodiscard]] virtual Span<real const> GetArticulatedJacobian(Error& error) const = 0;
 
+  virtual void RequestSleep() = 0;
+
  protected:
   // Don't delete the Actor pointer. Call Scene::DestroyActor.
   virtual ~Actor() = default;

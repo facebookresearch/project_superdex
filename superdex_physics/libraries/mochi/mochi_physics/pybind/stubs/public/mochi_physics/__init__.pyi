@@ -13702,6 +13702,44 @@ class Actor:
         See Also:
             :meth:`~superdex.physics.Actor.is_nested_link_actor`
         """
+    def request_sleep(self) -> None:
+        """Request that the actor go to sleep at the start of the next step.
+
+        At the start of the next step that advances time, once islands are merged for
+        that step, the actor's island goes to sleep, or stays asleep, regardless of its
+        motion, if every dynamic actor in it requested sleep since the last such step.
+        Requests win over every change made before that step, in any order, that would
+        otherwise wake the island, such as creating or changing its actors through the
+        API, or changing static actors near it. A step of zero duration leaves requests
+        pending. Use it for actors placed where they are already at rest, such as a
+        settled environment exported to a prefab, so that they do not simulate until
+        they fall asleep, or to stop simulating actors that do not matter for now.
+
+        Note:
+            Applies to the actor and the actors it contains, such as the links of an
+            articulated actor and the soft actors of a soft skinned actor.
+
+        Note:
+            The island stays awake if it also contains an actor that did not request
+            sleep, such as an existing actor that a new actor touches. All requests are
+            cleared at the next step that advances time, whether or not their islands
+            went to sleep.
+
+        Note:
+            Ignored for static actors, and if islands cannot sleep at the next step: see
+            :attr:`~superdex.physics.SleepParams.can_sleep`. Also ignored if the next
+            step is quasistatic.
+
+        Note:
+            A moving actor stops where it is and starts from rest when it wakes up. Like
+            those of any sleeping actor, its queries are not updated by steps that
+            advance time while it sleeps, so an actor that has never been stepped has no
+            query results until it wakes. :meth:`~superdex.physics.Scene.update_queries`
+            and steps of zero duration do update them.
+
+        See Also:
+            :class:`~superdex.physics.SleepParams`
+        """
 
 class Constraint:
     """Represents a constraint that restricts the degrees of freedom of one or more

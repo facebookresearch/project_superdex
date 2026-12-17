@@ -4001,6 +4001,10 @@ void InitializeOnce(entt::registry& reg) {
   capture::RegisterPostRestoreSystem(&UpdateLinkVelocityArray, reg);
 }
 
+void compound::SyncLinkVelocities(entt::registry& reg, entt::entity compound) {
+  ecs::InvokeOnEntity(&UpdateLinkVelocityArray, reg, compound);
+}
+
 real GetActorMass(entt::registry const& reg, entt::entity actor) {
   MOCHI_ASSERT(ecs::Has<TagArticulatedActor>(reg, actor), "Expected articulated actor.");
   auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, actor);

@@ -2677,6 +2677,10 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 #undef MOCHI_ERROR_RETURN_IF_NOT_LINK
 
+  void RequestSleep() override {
+    sleep::RequestSleep(reg, e);
+  }
+
   MOCHI_STRUCT_BEGIN(mochi::ActorInterfaceImpl)
   MOCHI_BASE_CLASS(mochi::Actor)
   MOCHI_STRUCT_END()

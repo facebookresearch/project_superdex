@@ -1156,6 +1156,11 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
     TransformRT const* transform = {};
     DynamicArray<Real3> shellContactPositions;
     bool const isRodActor = ecs::Has<TagRodActor>(reg, e);
+    // Contacts are from the last solve. Actors put to sleep, or whose state was set since, have no
+    // solve status, and their contacts may predate a change of their state.
+    auto const* convergence = ecs::TryGet<CConvergenceStatus const>(reg, e);
+    bool const areContactsFromLastState =
+        !convergence || convergence->stepStatus != ConvergenceStatus::None;
     // Contact samples are computed from the DIRK stage variable during the Newton
     // solve, while surface node positions reflect the full-step displacement computed
     // in PostLastStageLocalPipeline. These differ when the stage variable is not the
@@ -1164,7 +1169,7 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
       auto const* intState = ecs::TryGet<CTimeIntegratorState const>(reg, e);
       return intState && isize(intState->bTilde) == 1 && intState->bTilde[0] == 1_r;
     }();
-    if (!isRodActor && stageEqualsStepEnd) {
+    if (!isRodActor && stageEqualsStepEnd && areContactsFromLastState) {
       if (ecs::Has<TagUseDeformableContactSkin>(reg, e)) {
         auto const& contactSkinMesh = ecs::Get<CContactSkinMesh const>(reg, e).mesh;
         coords =
@@ -1202,8 +1207,9 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
       }
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-      // There are no coordinates for rods, for integrators with stages other than the step end, or
-      // for surface node positions not yet computed by the actor's next step.
+      // There are no coordinates for rods, for integrators with stages other than the step end, for
+      // contacts that may predate the actor's state, or for surface node positions not yet computed
+      // by the actor's next step.
       if (coords.empty()) {
         continue;
       }

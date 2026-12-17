@@ -16,6 +16,8 @@
 
 #include "mochi_sleep.h"
 
+#include "mochi_articulated_body.h"
+#include "mochi_blended.h"
 #include "mochi_capture.h"
 #include "mochi_common_components.h"
 #include "mochi_compound.h"
@@ -32,6 +34,7 @@
 #include "mochi_rod_pose.h"
 #include "mochi_scene_recorder.h"
 #include "mochi_shape.h"
+#include "mochi_soft.h"
 #include "mochi_step.h"
 
 #include <mochi_core/element_operations/fem_rod.h>
@@ -276,8 +279,44 @@ void sleep::GatherWakeRequestsBeforeBroadphase(entt::registry& reg) {
   }
 }
 
-// Wake the tagged islands and restart their quiet windows.
+// True if every dynamic actor in the island requested sleep. Compounds do not count, so
+// articulations and automatic compounds qualify if their members requested it.
+[[nodiscard]] static bool AreAllDynamicActorsRequestingSleep(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants) {
+  auto const& requested = reg.storage<TagSleepRequested>();
+  bool hasRequest = false;
+  for (entt::entity e : descendants.actors) {
+    if (ecs::Has<TagCompoundActor>(reg, e) || ecs::Has<TagStaticActor>(reg, e)) {
+      continue;
+    }
+    if (!requested.contains(e)) {
+      return false;
+    }
+    hasRequest = true;
+  }
+  return hasRequest;
+}
+
+// Sleep requests are ignored where islands cannot sleep. Quasistatic steps also ignore them.
+[[nodiscard]] static bool CanHonorSleepRequests(entt::registry const& reg) {
+  return !reg.storage<TagSleepRequested>().empty() && reg.ctx<CSleepParams const>().canSleep &&
+      !reg.try_ctx<TagSceneRecordingEnabled>();
+}
+
+// Wake the tagged islands and restart their quiet windows. Sleep requests win over the wake
+// requests made before the step, so islands whose dynamic actors all requested sleep are left for
+// PreStep, which puts them to sleep. This keeps capturing, which applies wakes early, from changing
+// the outcome.
 void sleep::ApplyTaggedWakeRequests(entt::registry& reg) {
+  if (CanHonorSleepRequests(reg)) {
+    // Removing the current entity does not invalidate the view's iteration.
+    for (auto&& [island, descendants] : reg.view<TagWakeUp, CIslandDescendants const>().each()) {
+      if (AreAllDynamicActorsRequestingSleep(reg, descendants)) {
+        reg.remove<TagWakeUp>(island);
+      }
+    }
+  }
   TagActorsOfIslands(reg, reg.storage<TagWakeUp>());
   for (auto&& [island, state] : reg.view<TagWakeUp, CIslandSleepState>().each()) {
     ResetRestHistory(state);
@@ -304,6 +343,12 @@ static void PutActorToSleep(entt::registry& reg, entt::entity e) {
   if (auto* stepBounds = ecs::TryGet<CConservativeStepBounds>(reg, e)) {
     stepBounds->maxGeometrySpeed = 0_r;
   }
+  // Caches that are otherwise updated only by a solve or by preparing the island for one, which a
+  // sleep request can skip after the actor's state was set through the API.
+  if (ecs::Has<TagArticulatedActor>(reg, e)) {
+    articulated::compound::SyncLinkVelocities(reg, e);
+  }
+  ecs::TryInvokeOnEntity(&soft::UpdateRigidTransformEval, reg, e);
 }
 
 static bool HasDynamicStepBounds(entt::registry const& reg, entt::entity e) {
@@ -963,9 +1008,53 @@ static void SleepRestingIslands(entt::registry& reg) {
   }
 }
 
+void sleep::RequestSleep(entt::registry& reg, entt::entity actor) {
+  auto const request = [&](entt::entity e) {
+    if (!ecs::Has<TagStaticActor>(reg, e)) {
+      reg.emplace_or_replace<TagSleepRequested>(e);
+    }
+  };
+  ForEntityAndEachDescendant(reg, actor, request);
+  // A soft skinned actor's soft actors join its compound only at the next step.
+  if (auto const* blended = ecs::TryGet<CBlendedComposition const>(reg, actor)) {
+    for (entt::entity soft : blended->soft) {
+      ForEntityAndEachDescendant(reg, soft, request);
+    }
+  }
+}
+
+// Put islands whose dynamic actors all requested sleep to sleep, regardless of motion and of the
+// wake requests gathered so far, or keep them asleep, then clear all requests.
+static void PutRequestedIslandsToSleep(entt::registry& reg) {
+  // A quasistatic step solves every island.
+  if (CanHonorSleepRequests(reg) && IsFinite(reg.ctx<CSceneTime const>().DeltaTime())) {
+    auto const& awakeActors = reg.storage<TagActorIsAwake>();
+    for (auto&& [island, state, descendants] :
+         reg.view<CIslandSleepState, CIslandDescendants const>().each()) {
+      if (AreAllDynamicActorsRequestingSleep(reg, descendants)) {
+        reg.remove<TagWakeUp>(island);
+        reg.remove<TagIslandIsAwake>(island);
+        ResetRestHistory(state);
+        // The actors of islands that were awake go to sleep once untagged. Those of islands that
+        // were asleep go to sleep again, since their state may have been set since.
+        for (entt::entity e : descendants.actors) {
+          if (!awakeActors.contains(e) && !compound::IsAutoCompound(reg, e)) {
+            PutActorToSleep(reg, e);
+            if (HasDynamicStepBounds(reg, e)) {
+              ParkConservativeStepBounds(reg, e);
+            }
+          }
+        }
+      }
+    }
+  }
+  reg.clear<TagSleepRequested>();
+}
+
 void sleep::PreStep(entt::registry& reg) {
   MOCHI_PROFILE_SCOPE();
   GatherWakeRequests(reg);
+  PutRequestedIslandsToSleep(reg);
   ApplyWakeRequests(reg);
   // Islands can also wake when they merge, or when their composition changes.
   TagActorsOfIslands(reg, reg.storage<TagIslandIsAwake>());
@@ -1018,6 +1107,7 @@ void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagWakeUp>(reg);
   ecs::RegisterComponent<TagActorIsAwake>(reg);
   ecs::RegisterComponent<TagParkedStepBoundsStale>(reg);
+  ecs::RegisterComponent<TagSleepRequested>(reg);
   reg.set<CSleepParams>();
   reg.set<CWakeUpRequests>();
   // Previous states and step bounds are not captured. Must come before

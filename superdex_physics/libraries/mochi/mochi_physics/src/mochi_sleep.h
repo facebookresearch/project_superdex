@@ -129,6 +129,13 @@ struct TagActorIsAwake {
   MOCHI_STRUCT_END();
 };
 
+// Marks a dynamic actor that requested sleep since the last PreStep. See RequestSleep.
+struct TagSleepRequested {
+  MOCHI_STRUCT_BEGIN(mochi::TagSleepRequested);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_STRUCT_END();
+};
+
 // Per-island rest tracking.
 struct CIslandSleepState : NoCopy {
   // Number of consecutive solves in which the island was at rest.
@@ -205,13 +212,20 @@ void TagActorsOfIslands(
 // islands wake. Must come after the step bounds of awake actors are updated.
 void GatherWakeRequestsBeforeBroadphase(entt::registry& reg);
 
-// Applies pending wake requests, judges the last solves from actor speeds, then puts islands to
-// sleep if they have been at rest long enough. Must be called after islands have been merged and
-// split for this step, and after CConservativeStepBounds::maxGeometrySpeed has been updated.
+// Puts islands to sleep whose dynamic actors all requested it, applies pending wake requests,
+// judges the last solves from actor speeds, then puts islands to sleep if they have been at rest
+// long enough. Must be called after islands have been merged and split for this step, and after
+// CConservativeStepBounds::maxGeometrySpeed has been updated.
 void PreStep(entt::registry& reg);
 
 // Returns true if the island has TagIslandIsAwake.
 [[nodiscard]] bool IsIslandAwake(entt::registry const& reg, entt::entity island);
+
+// Requests that the actor and the actors it contains go to sleep at the next PreStep. Their island
+// goes to sleep, regardless of motion and of other wake requests, if every dynamic actor in it
+// requested sleep, unless islands cannot sleep or the step is quasistatic. All requests are cleared
+// at the next PreStep. Static actors are ignored.
+void RequestSleep(entt::registry& reg, entt::entity actor);
 
 // FOR UNIT TESTS ONLY: Put an island to sleep immediately. The next PreStep parks its actors.
 void ForceSleep(entt::registry& reg, entt::entity island);

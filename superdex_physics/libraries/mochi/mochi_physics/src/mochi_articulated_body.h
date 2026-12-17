@@ -908,6 +908,12 @@ void ProjectFullResidual(
 void PreStepPipeline(entt::registry& reg);
 
 /*
+ * Copies the links' current velocities to the compound's CArticulatedLinkVels, which is otherwise
+ * updated only after a solve.
+ */
+void SyncLinkVelocities(entt::registry& reg, entt::entity compound);
+
+/*
  * Reconstructs the begin-of-step @ref TimeStep::Previous state from the integration history if
  * history is present and the integration method allows, otherwise it estimates the state from
  * constant velocity.
