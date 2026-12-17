@@ -844,9 +844,9 @@
         "hosts": 12,
         "ranks_per_host": 1,
         "num_envs_per_rank": 512,
-        "threads": 56,
+        "threads": 88,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 12000,
         "stop": "global_budget",
         "set": [
@@ -854,14 +854,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 12000 --stop global_budget --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --torch_threads 16 --iterations 12000 --stop global_budget --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 2.82,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 9.4
+        "s_per_iteration": 2.17,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on CPU-only hosts with 88 threads, mean iteration time over the iterations each seed kept from those hosts (2.00, 2.32 and 2.18 s); each seed's last segment ran on other hosts at 3.70-4.45 s per iteration and is not included",
+        "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 7.2
       },
       "read": {
         "checkpoint": "model_11999",
@@ -2193,10 +2193,10 @@
         "command": "superdex-train ppo --lab assets/tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab --learn assets/tasks/policyik/policyik.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cpu --grad_all_reduce gloo --log_dir LOG_DIR"
       },
       "pace": {
-        "s_per_iteration": 1.71,
-        "basis": "measured: the three rc5 (v1.2.0-rc5) seeds of this recipe that passed 3 of 3, one host each, mean iteration time over their 10000 iterations (1.707, 1.694 and 1.716 s)",
+        "s_per_iteration": 1.68,
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe that passed 3 of 3, one host each, mean iteration time over their 10000 iterations (1.713, 1.654 and 1.686 s)",
         "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 4.8
+        "wall_hours_one_seed": 4.7
       },
       "read": {
         "checkpoint": "model_9999",
@@ -2433,7 +2433,7 @@
       },
       "pace": {
         "s_per_iteration": 1.51,
-        "basis": "measured: the three rc5 seeds of this recipe on 2 hosts each, training wall time over 20000 iterations in 2 resumed segments (30129-30157 s, 1.506-1.508 s per iteration), waits between links excluded",
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on 2 hosts each, training time over 20000 iterations as the sum of logged iteration times (29985, 29910 and 30830 s; 1.499, 1.496 and 1.542 s per iteration; seed 1 in 3 resumed segments, seeds 2 and 3 in 2), waits between links excluded",
         "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
         "wall_hours_one_seed": 8.4
       },
