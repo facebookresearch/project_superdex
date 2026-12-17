@@ -13,9 +13,10 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 | Lab file | What it is |
 | :---- | :---- |
 | `lift_fr3_2f85.superdex_lab` | The lab, with each actor's default friction model (elasto-plastic friction on) |
+| `lift_fr3_2f85_industrial.superdex_lab` | The release lab: the same, with the table replaced by a model of an industrial lab table at the same height |
 
-It uses `lift.superdex_task` and `lift.ppo.superdex_learn`. The files are in
-[`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/lift).
+Both use `lift.superdex_task` and `lift.ppo.superdex_learn`. The files are in
+[`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/lift).
 
 :::note[Example task]
 

@@ -27,19 +27,20 @@ on the CPU.
 The packages do not include the task files or the robot and scene assets. Clone the repository:
 
 ```bash
-git clone https://github.com/facebookresearch/project_superdex.git
+git clone --branch stable https://github.com/facebookresearch/project_superdex.git
 cd project_superdex
 ```
 
-Every example task lives in `assets/tasks/<task>/`. Reach is in `assets/tasks/reach/`.
+The `stable` branch matches the latest published release, so its task files match the packages you
+installed. Every example task lives in `assets/tasks/<task>/`. Reach is in `assets/tasks/reach/`.
 
 ## 3. Train
 
 ```bash
-superdex-train --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab \
+superdex-train --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
   --learn assets/tasks/reach/reach.ppo.superdex_learn \
   --iterations 1500 --num_envs 256 --threads 16 \
-  --log_dir runs/reach_fr3_2f85
+  --log_dir runs/reach_fr3_2f85_industrial
 ```
 
 :::note[Run length]
@@ -55,18 +56,21 @@ directory and every option.
 
 ## 4. Build the Evaluation Tool
 
-`superdex_eval` is not in the packages yet. Build it with CMake from the
-repository root (see the repository README for the compiler and tool requirements):
+`superdex_eval` is not in the packages yet. Build it with CMake 3.26 or newer from the
+repository root, with Ninja. On Linux the build needs Clang 17 or newer, which CMake finds on your
+`PATH` by itself unless `CC` or `CXX` is set; if they are, point them at Clang 17 or newer.
+Configuring downloads some dependencies, so it needs network access and `git`. The repository
+README gives the requirements on each platform.
 
 ```bash
-cmake -S . -B build -DSUPERDEX_BUILD_LAB=ON -DMOCHI_USE_PYBIND=OFF -DMOCHI_BUILD_DEBUGGER=OFF
+cmake -S . -B build -G Ninja -DSUPERDEX_BUILD_LAB=ON -DMOCHI_USE_PYBIND=OFF -DMOCHI_BUILD_DEBUGGER=OFF
 cmake --build build --target superdex_eval
 ```
 
-`-DMOCHI_USE_PYBIND=OFF` skips the Python bindings, which `superdex_eval` does not use and which
-would otherwise need the Python development headers. `-DMOCHI_BUILD_DEBUGGER=OFF` skips the
-SuperDex Physics Debugger and its GUI library, which would otherwise need the X11 development
-packages, so the tool also builds on a headless machine. The program is written to `build/bin/superdex_eval`.
+The two `OFF` options leave out the Python bindings, which `superdex_eval` does not use and which
+would otherwise need the Python development headers, and the SuperDex Physics Debugger and its GUI
+library, which would otherwise need the X11 development packages, so the tool also builds on a
+headless machine. The program is written to `build/bin/superdex_eval`.
 
 ## 5. Score the Policy
 
@@ -75,9 +79,9 @@ changed the run length, use the final `.superdex_policy` from your run. Score it
 
 ```bash
 build/bin/superdex_eval \
-  --lab assets/tasks/reach/reach_fr3_2f85.superdex_lab --variant eval \
-  --policy runs/reach_fr3_2f85/model_1499.superdex_policy \
-  --episodes 256 --seed 0 --out eval/reach_fr3_2f85.jsonl
+  --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab --variant eval \
+  --policy runs/reach_fr3_2f85_industrial/model_1499.superdex_policy \
+  --episodes 256 --seed 0 --out eval/reach_fr3_2f85_industrial.jsonl
 ```
 
 Pass `--variant eval`: without it, `superdex_eval` runs the training settings. Each line of the

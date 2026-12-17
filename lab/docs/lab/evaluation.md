@@ -23,6 +23,7 @@ superdex_eval --lab LAB.superdex_lab --variant eval \
 | `--variant` | The lab variant to run. Pass `eval`: the default is `train` |
 | `--episodes`, `--first` | How many episodes, and the first episode's number |
 | `--seed` | The seed for goals, placements and randomization. The same seed gives the same episodes |
+| `--action-std` | Adds Gaussian noise of this standard deviation to each value of the policy's action |
 | `--threads` | CPU threads |
 | `--out` | The output file: one JSON line per episode |
 | `--describe` | Print the lab's policy interface (observation and action sizes) instead of running |
@@ -36,8 +37,8 @@ writes `eval/rows.resolved.superdex_lab` and `eval/rows.run.json`.
 
 ### Which Number to Read
 
-Read the task's own success metric, named on each task page: `reach/episode_success` for Reach,
-`lift/episode_success` for Lift. Its mean in the summary is the success rate.
+Read the task's own success metric, named on each task page or, for a task without one, in its
+folder's README: `reach/episode_success` for Reach, `lift/episode_success` for Lift. Its mean in the summary is the success rate.
 
 :::warning `successRate` reads 0 in a lab that names no `successMetric`
 A lab can name one of its metrics as its `successMetric`. Then `successRate` and `successWilson95`
@@ -49,15 +50,22 @@ episode of a run ends at its time limit, both tools print a warning saying so.
 
 | Task | Labs that name a `successMetric` | Labs where `successRate` reads 0 |
 | :---- | :---- | :---- |
-| Reach | `reach_tianji_wuji` (`reach/episode_success`) | `reach_fr3`, `reach_fr3_2f85`, `reach_fr3_wuji`, `reach_fr3_wuji_left`, `reach_tianji_wuji_side_stationy` and the three Wuji Hand 2.2 versions of these labs |
-| Lift | `lift_fr3_2f85` (`lift/episode_success`) | None |
-| Wuji in-hand reorientation | `wuji_reorient`, `wuji_reorient_palm_down`, `wuji_reorient_skinned`, `wuji_arm_reorient_fr3`, `wuji_arm_reorient_fr3_left`, `wuji_arm_reorient_tianji`, `wuji_arm_reorient_palm_down` (`reorient_command/goal_reach_count`, so an episode counts when it reaches at least one goal) | `wuji_arm_reorient_tianji_side` and the six Wuji Hand 2.2 labs |
-| Hand walking | None | All six |
+| Reach | None | All five: `reach_fr3_industrial`, `reach_fr3_2f85_industrial`, and the FR3 and Tianji M6 Wuji Hand 2.2 labs |
+| Lift | `lift_fr3_2f85_industrial` (`lift/episode_success`), `yam_lift_cube` and `yam_lift_cube_eval1cmd` (`lift_height/episode_success`) | None |
+| Wuji in-hand reorientation | `wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips` (`reorient_command/goal_reach_count`, so an episode counts when it reaches at least one goal) | The other six |
+| Hand walking | None | All five |
 | Obstacle reach | `policyik_fr3_2f85_obstacles_jqp`, `policyik_fr3_2f85_obstacles_jqp_eval` (`pose/strict_success`) | None |
+| Every other environment on the [Environments](./environments.mdx) page: pose reach, grasp, regrasp, throw, object reorientation, in-hand rotation, Baoding balls, humanoid walking and the 2x2 speed cube | None | All |
 
-The obstacle reach bar also counts coarse success and the filter faults; see its task page.
+The obstacle reach bar also counts coarse success and the filter faults; see the
+[PolicyIK README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/policyik/README.md#obstacle-reach).
+Score the YAM lift on `yam_lift_cube_eval1cmd`, an evaluation-only copy of `yam_lift_cube` that
+keeps the goal drawn at reset. On `yam_lift_cube` each new goal re-places the cube and the metric
+reads the last goal, so a goal drawn in an episode's last second cannot be reached, which caps the
+success rate near 78%.
 
-Lab names are given without `.superdex_lab`.
+Lab names are given without `.superdex_lab`. A lab's `_industrial` version (see
+[Environments](./environments.mdx)) names the same `successMetric` as the lab.
 :::
 
 Metric names are the lab's. Some names say "success" but measure something narrower, such as being
@@ -67,7 +75,15 @@ at the goal at the last decision only. Each task page says what its metrics mean
 
 | Tool | Job |
 | :---- | :---- |
-| `superdex_lab_cli` | `dump` and `engine-defaults` show a lab's settings; `step` prints the observed values after each decision; `collect` measures collection speed |
-| `superdex_record_episodes` | Records a policy's episodes as `.rrd` files for the Rerun viewer, one per episode. Without `--all`, only the episodes that end with the task's success ending (see the warning above) |
+| `superdex_lab_cli` | `dump` and `engine-defaults` show a lab's settings; `files` lists the files a lab reads; `step` prints the observed values after each decision; `collect` measures collection speed |
+| `superdex_record_episodes` | Runs a policy's episodes, 100 unless you pass `--episodes`, and records them as `.rrd` files for the Rerun viewer, one per episode. Without `--all`, it keeps only the successful episodes (see the warning above) |
 
-The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/main/superdex_lab/runtime/README.md#tools) lists every option.
+`superdex_eval` and `superdex_record_episodes` take a policy file as `--policy`. The
+`superdex_lab_cli` commands that take `--policy`, `collect` and `step`, also accept `zero`, which
+acts with zero actions, and `random`, their default, which adds Gaussian noise of standard
+deviation 1 to zero actions. Build these tools as in
+[Getting Started](./getting_started.md#4-build-the-evaluation-tool), with
+`--target superdex_lab_cli` or `--target superdex_record_episodes`; they are written to
+`build/bin/`.
+
+The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/stable/superdex_lab/runtime/README.md#tools) lists every option.

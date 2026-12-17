@@ -21,8 +21,10 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 | `reach_fr3_wuji_left_wuji22_skinned_rigidtips.superdex_lab` | FR3 arm + left Wuji Hand 2.2, skin, rigid fingertips |
 
 All six labs share one task file (`reach.superdex_task`) and one learn file
-(`reach.ppo.superdex_learn`). They differ only in the robot. The files are in
-[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
+(`reach.ppo.superdex_learn`). They differ only in the robot. The release labs are the `_industrial`
+versions of `reach_fr3`, `reach_fr3_2f85` and the two Wuji Hand 2.2 labs, with the table replaced
+by a model of an industrial lab table at the same height (see [Environments](../environments.mdx)). The files are in
+[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/reach).
 
 ![Reach on the FR3 + 2F-85](./media/reach_fr3_2f85_wide.jpg)
 ![Reach on the FR3 + Wuji hand](./media/reach_fr3_wuji_wide.jpg)

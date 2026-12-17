@@ -26,14 +26,19 @@ page under **Example Tasks** in the sidebar: [Reach](./tasks/reach.md), [Lift](.
 and [Wuji In-Hand Reorientation](./tasks/wuji_reorient.md); [Tianji M6 Arm](./tasks/tianji.md) covers
 Reach and Wuji in-hand reorientation on a Tianji M6 arm, and [Hand Walking](./tasks/walk.md) has a
 hand walk on two fingers.
-[Environments](./environments.mdx) lists the environments whose files are public, and
-[Acknowledgements](./acknowledgements.md) credits the projects the framework and tasks come from.
+[Environments](./environments.mdx) lists all 61 release environments, including grasp, regrasp,
+throw, object reorientation, in-hand rotation, Baoding balls, the 2x2 speed cube and Unitree G1
+walking, which have no example page yet. [Acknowledgements](./acknowledgements.md) credits the
+projects the framework and tasks come from.
 
 ## What This Release Does and Does not Include
 
 - It trains and evaluates in simulation. It makes no claim that a policy trained here works on a
   real robot.
 - It ships no renderer; we will release a bespoke CUDA-based renderer in Q1 2027.
+- It ships no trained policies. Train your own with `superdex-train` (see
+  [Getting Started](./getting_started.md)). Results quoted in the task READMEs come from our own
+  training runs; those policies are not distributed.
 - Every example task page has a **Known Limitations** section. Read it before you compare a
   result with another simulator or with a published number.
 

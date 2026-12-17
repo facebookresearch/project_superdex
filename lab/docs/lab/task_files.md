@@ -118,6 +118,6 @@ Every run also writes the settings it ran beside its output, so you can compare 
 
 ## Full Reference
 
-The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/main/superdex_lab/runtime/README.md) lists every lab file key,
+The [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/stable/superdex_lab/runtime/README.md) lists every lab file key,
 every randomizable field, and how to add your own C++ reward, command or event kind. Each example
 task's README gives where its constants come from.
