@@ -80,6 +80,7 @@ Windows (Win64) is the supported platform; Linux is for development. Android is 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import logging
 import os
 import platform
@@ -804,6 +805,16 @@ def hydrate(
     return problems
 
 
+def default_build_dir(roots: Roots, android: bool) -> Path:
+    """The temp-directory build folder for this checkout. A CMake cache belongs to one source
+    tree, so each checkout gets its own folder instead of sharing one."""
+    checkout = hashlib.sha256(
+        os.path.normcase(str(roots.superdex)).encode()
+    ).hexdigest()[:8]
+    name = "superdex-unreal-build-android" if android else "superdex-unreal-build"
+    return Path(tempfile.gettempdir()) / f"{name}-{checkout}"
+
+
 def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -818,8 +829,8 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--build-dir",
         type=Path,
         default=None,
-        help="CMake build directory (default: superdex-unreal-build, or "
-        "superdex-unreal-build-android with --android, in the temp directory)",
+        help="CMake build directory (default: superdex-unreal-build-<checkout hash>, or "
+        "superdex-unreal-build-android-<checkout hash> with --android, in the temp directory)",
     )
     parser.add_argument(
         "--android",
@@ -845,9 +856,7 @@ def main(argv: list[str] | None = None) -> int:
         roots = resolve_roots()
         plat: Platform = "Android" if args.android else host_platform()
         ndk = find_android_ndk(args.android_ndk) if args.android else None
-        build_dir = args.build_dir or Path(tempfile.gettempdir()) / (
-            "superdex-unreal-build-android" if args.android else "superdex-unreal-build"
-        )
+        build_dir = args.build_dir or default_build_dir(roots, args.android)
         problems = hydrate(
             roots,
             plat=plat,
