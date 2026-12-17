@@ -54,7 +54,7 @@ TEST_P(LoadAllBotsShardTest, LoadAndAddToScene) {
   bool const warningsWereEnabled = IsLogChannelEnabled(LogChannel::Warning);
   MOCHI_DEFER(EnableLogChannel(LogChannel::Warning, warningsWereEnabled));
 
-  for (size_t i = static_cast<size_t>(shard); i < botFiles.size(); i += kNumShards) {
+  for (auto i = static_cast<size_t>(shard); i < botFiles.size(); i += kNumShards) {
     auto const& botPath = botFiles[i];
     SCOPED_TRACE(botPath.string());
     BotPrefab botPrefab = LoadBotPrefabFromFile(botPath.string(), ExpectOK{});
