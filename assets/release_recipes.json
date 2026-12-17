@@ -236,7 +236,7 @@
       },
       "pace": {
         "s_per_iteration": 11.8,
-        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on 24 CPU-only hosts with 88 threads, mean iteration time over the iterations each seed has run on those hosts so far (11.67, 11.76 and 11.96 s; the seeds are still training)",
+        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on 24 CPU-only hosts with 88 threads, mean iteration time over the iterations each seed has run on those hosts so far (11.67, 11.76 and 11.96 s; the seeds are still training; the line passed 3 of 3 at its registered verdict checkpoint, iteration 3000 of 12000)",
         "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
         "wall_hours_one_seed": 39.3
       },
@@ -259,7 +259,8 @@
         "bar": {
           "text": "mean goals per episode >= 27.965 - 2*sqrt(0.183^2 + SE^2)",
           "machine_checkable": false
-        }
+        },
+        "note": "the release verdict and the shipped policy used the registered early-verdict checkpoint model_3000 (3 of 3); the seed 1 model_11999 read is added when it lands, and the pointer moves to it if it meets the same bar"
       }
     },
     "tasks/reach/reach_fr3_industrial.superdex_lab": {
@@ -906,9 +907,9 @@
         "hosts": 12,
         "ranks_per_host": 1,
         "num_envs_per_rank": 512,
-        "threads": 56,
+        "threads": 88,
         "torch_threads": 16,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 24000,
         "stop": "quota",
         "set": [
@@ -916,15 +917,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --num_envs 512 --threads 56 --torch_threads 16 --iterations 24000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 12 hosts)",
-        "measured_on": "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips.superdex_lab"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab --learn assets/tasks/grasp/grasp.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --torch_threads 16 --iterations 24000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 12 hosts)"
       },
       "pace": {
-        "s_per_iteration": 2.65,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 17.7
+        "s_per_iteration": 2.07,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts with 88 threads, mean of time/iteration_s over the iterations each seed ran on those hosts (2.09, 1.97 and 2.15 s); each seed's last segment ran on other hosts and is not included",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 13.8
       },
       "read": {
         "checkpoint": "model_23999",
@@ -966,10 +966,7 @@
             }
           ],
           "machine_checkable": false
-        },
-        "measured_on": [
-          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab"
-        ]
+        }
       }
     },
     "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab": {
@@ -1014,10 +1011,7 @@
             }
           ],
           "machine_checkable": false
-        },
-        "measured_on": [
-          "tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips.superdex_lab"
-        ]
+        }
       }
     },
     "tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips_industrial.superdex_lab": {
