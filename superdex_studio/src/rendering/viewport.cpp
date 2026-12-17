@@ -978,11 +978,15 @@ void Viewport::SetCameraLookAt(mochi::Real3 const& eye, mochi::Real3 const& targ
 
 std::pair<mochi::Real3, mochi::Real3> Viewport::GetCameraLookAt() const {
   auto const& converter = _studio->GetRendererToEditorSpaceConverter();
+  filament::math::double3 const eye = _renderScene->GetCameraPosition();
+  // Scrolling in can move the camera past the orbit point, so use the point straight ahead at the
+  // same distance. Otherwise the target can end up behind the camera.
+  double const distance = length(_cameraController->GetOrbitPosition() - eye);
+  filament::math::double3 const target =
+      eye + filament::math::double3{GetCameraFrame(*_renderScene).forward} * distance;
   return {
-      converter.TranslationToOutput(
-          mochi_renderer::ToMochi<mochi::real>(_renderScene->GetCameraPosition())),
-      converter.TranslationToOutput(
-          mochi_renderer::ToMochi<mochi::real>(_cameraController->GetOrbitPosition()))};
+      converter.TranslationToOutput(mochi_renderer::ToMochi<mochi::real>(eye)),
+      converter.TranslationToOutput(mochi_renderer::ToMochi<mochi::real>(target))};
 }
 
 bool Viewport::IsShown(SceneObject const* object) const {

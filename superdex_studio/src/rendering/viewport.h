@@ -231,7 +231,7 @@ class Viewport {
   [[nodiscard]] bool HasVisibleGeometry() const;
   // Places the camera at @p eye looking at @p target, both in editor space, at once.
   void SetCameraLookAt(mochi::Real3 const& eye, mochi::Real3 const& target) const;
-  // The camera position and the point it orbits, in editor space.
+  // The camera position and the point straight ahead of it at the orbit distance, in editor space.
   std::pair<mochi::Real3, mochi::Real3> GetCameraLookAt() const;
   // True while the camera animates or the user moves it.
   bool IsCameraMoving() const;

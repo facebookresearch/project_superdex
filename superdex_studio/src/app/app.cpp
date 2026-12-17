@@ -27,6 +27,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/path.h>
+#include <mochi_core/utils/reflection.h>
 #include <mochi_mesh/mesh_cli_control.h>
 #include <mochi_renderer/image_io.h>
 #include <mochi_renderer/type_conversions.h>
@@ -108,6 +109,60 @@ static int GetMcpPort() {
   return selection.port;
 }
 #endif
+
+// Viewport camera for Edit > Copy/Apply Camera Transform.
+struct CameraTransform {
+  mochi::Real3 eye;
+  mochi::Real3 target;
+  std::string projection; // "perspective" or "orthographic"
+  float orthoHeight = 0.0f;
+
+  MOCHI_STRUCT_BEGIN(superdex::studio::CameraTransform)
+  MOCHI_FIELD(eye)
+  MOCHI_FIELD(target)
+  MOCHI_FIELD(projection)
+  MOCHI_FIELD_NAME(orthoHeight, "ortho_height")
+  MOCHI_STRUCT_END()
+};
+
+static CameraTransform GetCameraTransform(Viewport const& viewport) {
+  mochi_renderer::Scene const* const scene = viewport.GetRenderScene();
+  auto const [eye, target] = viewport.GetCameraLookAt();
+  bool const orthographic = scene->GetCameraMode() == mochi_renderer::CameraMode::Orthographic;
+  return {
+      eye, target, orthographic ? "orthographic" : "perspective", scene->GetOrthographicHeight()};
+}
+
+// Values past 1e6 (or inf/NaN) would break the camera.
+static bool IsValidCameraTransform(CameraTransform const& camera) {
+  auto const inRange = [](mochi::Real3 const& p) {
+    return std::abs(p[0]) <= 1e6f && std::abs(p[1]) <= 1e6f && std::abs(p[2]) <= 1e6f;
+  };
+  return inRange(camera.eye) && inRange(camera.target) && !(camera.eye == camera.target) &&
+      (camera.projection == "perspective" || camera.projection == "orthographic") &&
+      camera.orthoHeight > 0.0f && camera.orthoHeight <= 1e6f;
+}
+
+// Fields missing from the clipboard JSON keep their current values.
+static void ApplyCameraTransformFromClipboard(Viewport const& viewport) {
+  char const* const clipboard = ImGui::GetClipboardText();
+  CameraTransform const current = GetCameraTransform(viewport);
+  CameraTransform camera = current;
+  if (clipboard == nullptr ||
+      !SReflect::FromJsonString(camera, clipboard, SReflect::DeserializeFlags{}) ||
+      !IsValidCameraTransform(camera)) {
+    MOCHI_LOG_ERROR("The clipboard holds no valid camera transform.");
+    return;
+  }
+  mochi_renderer::Scene* const scene = viewport.GetRenderScene();
+  if (!(camera.eye == current.eye && camera.target == current.target)) {
+    viewport.SetCameraLookAt(camera.eye, camera.target);
+  }
+  scene->SetCameraMode(
+      camera.projection == "orthographic" ? mochi_renderer::CameraMode::Orthographic
+                                          : mochi_renderer::CameraMode::Perspective);
+  scene->SetOrthographicHeight(camera.orthoHeight);
+}
 
 static std::filesystem::path GetIblRootDir() {
   return SuperDexStudio::GetExecutableDir() / "assets" / "ibl";
@@ -1940,6 +1995,16 @@ void SuperDexStudio::ShowMainMenu() {
       }
       if (ImGui::MenuItem("Redo", "Ctrl+Y", false, canRedo)) {
         editor->GetUndoStack().Redo();
+      }
+      ImGui::Separator(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
+      Viewport const* const viewport = editor ? editor->GetViewport() : nullptr;
+      if (ImGui::MenuItem("Copy Camera Transform", nullptr, false, viewport != nullptr)) {
+        ImGui::SetClipboardText(
+            SReflect::ToJsonString(GetCameraTransform(*viewport), false).c_str());
+      }
+      if (ImGui::MenuItem(
+              "Apply Camera Transform from Clipboard", nullptr, false, viewport != nullptr)) {
+        ApplyCameraTransformFromClipboard(*viewport);
       }
       ImGui::EndMenu();
     }
