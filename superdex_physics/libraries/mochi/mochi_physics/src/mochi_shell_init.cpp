@@ -74,7 +74,6 @@ static void EmplaceShellActorContact(
     entt::entity e,
     ShellActorParams const& params,
     std::shared_ptr<TriangularMeshShape const> shape,
-    int numCollidingSamples,
     Error& error) {
   reg.emplace<CBoundingVolume>(e, shape->GetMesh()->GetObb());
 
@@ -94,7 +93,7 @@ static void EmplaceShellActorContact(
   reg.emplace<CContactParams>(e, params.contact);
 
   // Components to detect and compute contact against other actors
-  deformable::EmplaceContactComponents(reg, e, numCollidingSamples, /*numContactPartitions*/ 1);
+  deformable::EmplaceContactComponents(reg, e, /*numContactPartitions*/ 1);
   reg.emplace<CDeformableAsyncContactResponses>(e);
 
   reg.emplace<CActorAsyncContactSemaphore>(e);
@@ -309,8 +308,7 @@ void mochi::InitShellActor(
         e, NodalBasedStructure(GraphFromRangeOfRanges<int, int>(triConnectivity), nbs.GetNToN()));
   }
 
-  int const numCollidingSamples = contactDisc.GetNumQuadPoints();
-  EmplaceShellActorContact(reg, e, params, shapePtr, numCollidingSamples, error);
+  EmplaceShellActorContact(reg, e, params, shapePtr, error);
   MOCHI_ERROR_RETURN(error);
 
   EmplaceShellShellContact(reg, e, params, actorTriMesh, error);

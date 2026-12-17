@@ -3117,8 +3117,7 @@ void mochi::AssembleCollisionResponse(
 }
 
 // Interpolates the samples of the elements, or of the active faces, in [begin, end) from their node
-// values: positions, or displacements added to the reference samples. Sets their weights to the
-// quadrature weights, scaled by the face weights for active faces, and copies the active-face
+// values: positions, or displacements added to the reference samples. Copies the active-face
 // samples and their indices, in the order of the active faces, to the active positions and indices.
 // The spans are passed by value: read through captured references, they would be reloaded after
 // every store that may alias them.
@@ -3130,10 +3129,8 @@ template <
 static void InterpolateCollisionSamples(
     Span<ElementT const> elements,
     Span<int const> activeFaces,
-    Span<real const> faceWeights,
     Span<real const> nodeValues,
     Span<Real3> outPositions,
-    Span<real> outWeights,
     Span<Real3> outActivePositions,
     Span<int> outActiveIndices,
     int begin,
@@ -3168,11 +3165,6 @@ static void InterpolateCollisionSamples(
         outActiveIndices[activeSample] = sampleOffset + q;
       }
     }
-
-    real const faceWeight = kUpdateOnlyActiveFaces ? faceWeights[elementIndex] : 1_r;
-    for (int q = 0; q < kNumQuads; ++q) {
-      outWeights[sampleOffset + q] = element.quadWeights[q] * faceWeight;
-    }
   }
 }
 
@@ -3198,8 +3190,6 @@ static void UpdateCollisionSamplePositionsImplInternal(
     Span<ElementT const> const elements = MakeConstSpan(disc.femElements);
     Span<int const> const activeFaces =
         kUpdateOnlyActiveFaces ? activeBoundaryFaces->ViewIndices() : Span<int const>{};
-    Span<real const> const faceWeights =
-        kUpdateOnlyActiveFaces ? activeBoundaryFaces->ViewWeights() : Span<real const>{};
     int const numElementsToUpdate = kUpdateOnlyActiveFaces ? isize(activeFaces) : isize(elements);
 
     if constexpr (kUpdateOnlyActiveFaces) {
@@ -3213,7 +3203,6 @@ static void UpdateCollisionSamplePositionsImplInternal(
 
     Span<real const> const values = nodeValues.GetConstSpan();
     Span<Real3> const positions = MakeSpan(outSamples.positions);
-    Span<real> const weights = MakeSpan(outSamples.weights);
     Span<Real3> const activePositions = MakeSpan(outSamples.activePositions);
     Span<int> const activeIndices = MakeSpan(outSamples.activeIndices);
 
@@ -3227,16 +3216,7 @@ static void UpdateCollisionSamplePositionsImplInternal(
         INT_MAX,
         [&](int begin, int end) {
           InterpolateCollisionSamples<kUpdateOnlyActiveFaces, kNodeValuesArePositions, kNumFields>(
-              elements,
-              activeFaces,
-              faceWeights,
-              values,
-              positions,
-              weights,
-              activePositions,
-              activeIndices,
-              begin,
-              end);
+              elements, activeFaces, values, positions, activePositions, activeIndices, begin, end);
         });
   });
 
@@ -3608,6 +3588,7 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
       TransformRT const transformStageStart =
           GetRootTransform<TimeStep::StageStart>(intStateColliding, reg, colliding, rootColliding);
       auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
+      auto const weights = GetContactSampleWeights(reg, colliding);
       auto const* samplesStageStart =
           ecs::TryGet<CContactSamples<TimeStep::StageStart> const>(reg, colliding);
       auto const* boundaryDiscretization =
@@ -3633,7 +3614,7 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
         auto const& jacColliderFromWorld = collisionResult.jacColliderFromWorld[iJac];
 
         // Fetch the integration weight
-        real weight = samples.weights[sampleIndex];
+        real const weight = weights[sampleIndex];
 
         // Fetch the force and scale by the integration weight
         Real3 force = weight * collisionResult.forcePerUnitArea[iContact];
@@ -3818,7 +3799,7 @@ void mochi::UpdateQueryActorContactForces(
         numContacts == collisionResult.forcePerUnitArea.size(),
         "Expected a force vector for every contact between this pair of entities");
 
-    // Define the source entity's samples.
+    auto const weights = GetContactSampleWeights(reg, colliding);
     auto const& collidingSamples = !isColliderRole
         ? samples
         : ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
@@ -3842,8 +3823,7 @@ void mochi::UpdateQueryActorContactForces(
       int sampleIndex = collisionResult.sampleIndices[iContact];
 
       // Fetch the force and scale by the integration weight.
-      Vec4r force = collidingSamples.weights[sampleIndex] *
-          ToSimd(collisionResult.forcePerUnitArea[iContact]);
+      Vec4r force = weights[sampleIndex] * ToSimd(collisionResult.forcePerUnitArea[iContact]);
 
       // Transform the force to world space. See @ref IsQueryForceCollidingLocal.
       if (forceIsCollidingLocal) {
@@ -4502,7 +4482,7 @@ static void AssembleContactPairRanges(
       bool const useContactSums = pair.useContactSums;
       int const numContacts = isize(pair.collision->collisionResult.sampleIndices);
       real const dtStage = ecs::Get<CTimeIntegratorState const>(reg, entity0).dtStage;
-      auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, entity0);
+      auto const weights = GetContactSampleWeights(reg, entity0);
 
       // Compute collision response and assemble it
       auto const& query = pair.collision->collisionResult;
@@ -4551,7 +4531,7 @@ static void AssembleContactPairRanges(
             contactParams,
             configPair,
             dtStage,
-            samples.weights,
+            weights,
             comBLocal,
             assemObj,
             assemRes,
@@ -4601,7 +4581,7 @@ static void AssembleContactPairRanges(
             contactParams,
             configPair,
             dtStage,
-            samples.weights,
+            weights,
             slices,
             assemObj,
             assemRes,
@@ -4663,7 +4643,7 @@ static void AssembleContactPairRanges(
                 *pair.linearElementMap,
                 ecs::Get<CFemSurfaceDiscretization const>(reg, entity0),
                 ecs::Get<CRootTransform const>(reg, entity0),
-                samples.weights,
+                weights,
                 ecs::Get<CDofOffset const>(reg, entity0).dofsOffset,
                 pairWork.pointRange,
                 anyResponse,
@@ -4685,7 +4665,7 @@ static void AssembleContactPairRanges(
                 pairWork.pointRange,
                 query,
                 anyResponse,
-                samples.weights,
+                weights,
                 jacs,
                 &taskLocalAlloc,
                 pair.UsesLinearElementMap() ? nullptr : obj,
@@ -5400,6 +5380,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CCollJacs<CollRole::Colliding>>(reg);
   ecs::RegisterComponent<CContactPairParamsOverrideTable>(reg);
   ecs::RegisterComponent<CContactPartitions>(reg);
+  ecs::RegisterComponent<CContactQuadratureWeights>(reg);
   ecs::RegisterComponent<CContactSamples<TimeStep::Current>>(reg);
   ecs::RegisterComponent<CContactSamples<TimeStep::StageStart>>(reg);
   ecs::RegisterComponent<CFrictionAnchors<AnchorSet::Active>>(reg);

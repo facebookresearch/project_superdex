@@ -756,19 +756,20 @@ TEST_F(RigidActorParamsTest, SubsampledSamplesIntegrateSurface) {
 
   auto const& samples =
       GetRegistry().get<CContactSamples<TimeStep::Current> const>(GetEntity(actor));
+  auto const weights = GetContactSampleWeights(GetRegistry(), GetEntity(actor));
   real activeMeasure = 0_r;
   for (int const sample : samples.activeIndices) {
-    activeMeasure += samples.weights[sample];
+    activeMeasure += weights[sample];
   }
   real constexpr kCubeArea = 6_r;
   EXPECT_NEAR(kCubeArea, activeMeasure, 1e-5_r * kCubeArea);
 
-  // Contact detection never visits the other samples, whose weights are 0 (NaN with verbose
-  // asserts).
-  for (int sample = 0; sample < isize(samples.weights); ++sample) {
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  // Contact detection never visits the other samples, whose weights are NaN.
+  for (int sample = 0; sample < isize(weights); ++sample) {
     if (!Contains(samples.activeIndices, sample)) {
-      real const weight = samples.weights[sample];
-      EXPECT_TRUE(MOCHI_ASSERT_VERBOSE_ENABLED ? std::isnan(weight) : weight == 0_r);
+      EXPECT_TRUE(std::isnan(weights[sample]));
     }
   }
+#endif
 }

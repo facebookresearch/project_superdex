@@ -26,6 +26,7 @@
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/mesh_embedding.h>
 
 #include <algorithm>
@@ -596,6 +597,10 @@ class CActiveBoundaryFaces : public NoCopy {
   // contain arbitrary values.
   std::vector<real> _weights = {};
 
+  // Quadrature weights scaled by the face weights, at index face * _numQuadPerFace + q. Only
+  // active entries are valid. In builds with verbose asserts, inactive entries are NaN.
+  DynamicArray<real> _sampleWeights;
+
   // [Optional] Indices of the nodes in the volume mesh (NOT in the boundary mesh) that belong to
   // the active boundary faces. Does not contain duplicate indices. Only populated if an interior
   // mesh is provided in the constructor.
@@ -653,6 +658,10 @@ class CActiveBoundaryFaces : public NoCopy {
     return _activeBoundaryFaceInds.empty() ? Span<real const>{} : _weights;
   }
 
+  [[nodiscard]] Span<real const> ViewSampleWeights() const {
+    return _sampleWeights;
+  }
+
   [[nodiscard]] int NumQuadPerFace() const {
     return _numQuadPerFace;
   }
@@ -690,6 +699,7 @@ class CActiveBoundaryFaces : public NoCopy {
     UpdateActiveSet(newActiveFaceIndices);
     UpdateInterior(boundaryFaces);
     UpdateWeights(newActiveFaceIndices, newActiveFaceWeights);
+    UpdateSampleWeights(boundaryFaces);
   }
 
  private:
@@ -700,6 +710,7 @@ class CActiveBoundaryFaces : public NoCopy {
     _activeBoundaryFaceInds.reserve(numFaces);
     _isActive.resize(numFaces, 0);
     _weights.resize(numFaces, 0_r);
+    _sampleWeights.resize(numFaces * _numQuadPerFace, 0_r);
 
     Recompute(activeIdx, faces, weights);
   }
@@ -756,6 +767,19 @@ class CActiveBoundaryFaces : public NoCopy {
       // Only need to store the weights for the active boundary faces.
       for (int i = 0; i < isize(newActiveFaceIndices); ++i) {
         _weights[newActiveFaceIndices[i]] = newActiveFaceWeights[i];
+      }
+    }
+  }
+
+  template <typename BoundaryFaceT>
+  void UpdateSampleWeights(Span<BoundaryFaceT const> boundaryFaces) {
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+    std::ranges::fill(_sampleWeights, std::numeric_limits<real>::quiet_NaN());
+#endif
+    for (int const face : _activeBoundaryFaceInds) {
+      for (int q = 0; q < BoundaryFaceT::kNumQuadPoints; ++q) {
+        _sampleWeights[face * BoundaryFaceT::kNumQuadPoints + q] =
+            boundaryFaces[face].quadWeights[q] * _weights[face];
       }
     }
   }

@@ -659,18 +659,17 @@ TEST_F(MochiSoftContactSkin, UseContactSkinSelectsContactRepresentation) {
   int const numElements = reg.get<CContactSkinMesh const>(skin).mesh->GetNumElements();
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(skin);
   ASSERT_EQ(kNumQuads * numElements, isize(samples.positions));
-  ASSERT_EQ(kNumQuads * numElements, isize(samples.weights));
+  auto const weights = GetContactSampleWeights(reg, skin);
+  ASSERT_EQ(kNumQuads * numElements, isize(weights));
   auto const& elementMap = reg.get<CLinearContactSkinElementMap const>(skin);
   ASSERT_EQ(kNumQuads, elementMap.samplesPerElement);
   EXPECT_EQ(numElements, elementMap.NumElements());
 
-  // The six quadrature points have unequal weights, which their samples carry.
-  ecs::InvokeOnEntity(linear_contact_skin::UpdatePositionsAndSamples<TimeStep::Current>, reg, skin);
+  // The six quadrature points have unequal weights.
   reg.get<CFemSurfaceDiscretization const>(skin).Visit([&](auto const& disc) {
     for (int element = 0; element < numElements; ++element) {
       for (int q = 0; q < kNumQuads; ++q) {
-        EXPECT_EQ(
-            disc.femElements[element].quadWeights[q], samples.weights[kNumQuads * element + q]);
+        EXPECT_EQ(disc.femElements[element].quadWeights[q], weights[kNumQuads * element + q]);
       }
     }
   });

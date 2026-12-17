@@ -443,7 +443,6 @@ void EntityAssemble(
     CVelocityConstructionStep const* velocityStep,
     CRigidBodyInertia const& rigidInertia,
     CExternalForces const& externalForces,
-    CContactSamples<TimeStep::Current> const* contactSample,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>* activeCollisions);
 
 /*

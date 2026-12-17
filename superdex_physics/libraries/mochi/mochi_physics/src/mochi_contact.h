@@ -235,17 +235,44 @@ struct CDeformableAsyncContactResponses : NoCopy {
   DynamicArray<ElementContactRange> _elementRanges;
 };
 
-/// @brief Contains a vector of potential contact points of an actor in local space.
-struct ContactSamples : public NoCopy {
-  /// @brief Non-default constructor for sizing of members used by all actor types.
-  ContactSamples(int numSamples) {
-    weights.resize(numSamples);
-    positions.resize(numSamples);
+// Quadrature weights of the contact samples in sample order: the area, or the length on rod
+// centerlines, that each sample integrates. Independent of the pose and time slice. Read them
+// through GetContactSampleWeights, which selects the face-scaled weights of actors with active
+// faces. Subsampled rigid actors, whose active faces never change, don't have this component.
+class CContactQuadratureWeights : public NoCopy {
+ public:
+  template <typename DiscretizationT>
+  explicit CContactQuadratureWeights(DiscretizationT const& discretization) {
+    _weights.reserve(discretization.GetNumQuadPoints());
+    discretization.Visit([&](auto const& disc) {
+      for (auto const& element : disc.femElements) {
+        _weights.append(MakeConstSpan(element.quadWeights));
+      }
+    });
   }
 
-  /// @brief Quadrature weights for surface integration
-  /// The weights carry the area info.
-  std::vector<real> weights;
+  [[nodiscard]] Span<real const> View() const {
+    return _weights;
+  }
+
+ private:
+  DynamicArray<real> _weights;
+};
+
+// Integration weights of the contact samples, in sample order. For actors with active faces, these
+// are the quadrature weights scaled by the face weights, and only the active samples' are valid.
+[[nodiscard]] inline Span<real const> GetContactSampleWeights(
+    ecs::PartialRegistry<CActiveBoundaryFaces const, CContactQuadratureWeights const> reg,
+    entt::entity e) {
+  if (auto const* active = reg.try_get<CActiveBoundaryFaces const>(e)) {
+    return active->ViewSampleWeights();
+  }
+  return reg.get<CContactQuadratureWeights const>(e).View();
+}
+
+/// @brief Contains a vector of potential contact points of an actor in local space.
+struct ContactSamples : public NoCopy {
+  ContactSamples(int numSamples) : positions(numSamples) {}
 
   /// @brief Physical position of sample point
   std::vector<Real3> positions;
@@ -612,6 +639,8 @@ inline void ValidateContactParams(ContactParams const& params, Error& error) {
 // Registry access of contact assembly, extended with the given access.
 template <typename... ExtraAccessT>
 using ContactAssemblyRegWith = ecs::PartialRegistry<
+    CActiveBoundaryFaces const,
+    CContactQuadratureWeights const,
     CContactPairParamsOverrideTable const,
     CContactParams const,
     CPointCloudColliderParams const,

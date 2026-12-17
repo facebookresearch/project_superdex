@@ -681,8 +681,16 @@ void deformable::SetupColliderJacobians(
 void deformable::EmplaceContactComponents(
     entt::registry& reg,
     entt::entity e,
-    int numCollidingSamples,
     int numContactPartitions) {
+  if (auto const* boundary = ecs::TryGet<CFemBoundaryDiscretization const>(reg, e)) {
+    reg.emplace<CContactQuadratureWeights>(e, *boundary);
+  } else if (auto const* surface = ecs::TryGet<CFemSurfaceDiscretization const>(reg, e)) {
+    reg.emplace<CContactQuadratureWeights>(e, *surface);
+  } else {
+    reg.emplace<CContactQuadratureWeights>(e, ecs::Get<CFemSegmentDiscretization const>(reg, e));
+  }
+
+  int const numCollidingSamples = isize(ecs::Get<CContactQuadratureWeights const>(reg, e).View());
   reg.emplace<TagUseContact>(e);
   reg.emplace<CConservativePotentialColliders</*kIsSync*/ false>>(e);
   reg.emplace<CConservativePotentialColliders</*kIsSync*/ true>>(e);

@@ -392,13 +392,8 @@ void SetupColliderJacobians(
     CDofOffset const& dofOffset,
     CCollJacs<CollRole::Collider>& outJacobians);
 
-// Emplace components needed for contact of all deformable actors. Sub-types (soft volume, shell,
-// articulated skin, etc.) may need additional components.
-void EmplaceContactComponents(
-    entt::registry& reg,
-    entt::entity e,
-    int numCollidingSamples,
-    int numContactPartitions);
+// Emplace the contact components after the boundary, surface or segment discretization.
+void EmplaceContactComponents(entt::registry& reg, entt::entity e, int numContactPartitions);
 
 void RecordState(
     CDisplacementSlice<real, TimeStep::Current> const* disp,

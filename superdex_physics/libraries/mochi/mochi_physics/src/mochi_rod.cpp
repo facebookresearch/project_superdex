@@ -1056,7 +1056,6 @@ static void EmplaceRodActorContact(
     RodActorParams const& params,
     PolylineShape const& shape,
     CFemSegmentDiscretization const& segmentDisc,
-    int numCollidingSamples,
     Error& error) {
   Obb const meshObb = CalcObb(MakeConstSpan(shape.GetNodes()));
   reg.emplace<CBoundingVolume>(e, meshObb);
@@ -1069,7 +1068,7 @@ static void EmplaceRodActorContact(
   reg.emplace<CContactParams>(e, params.contact);
 
   // Components to detect and compute contact against other actors
-  deformable::EmplaceContactComponents(reg, e, numCollidingSamples, /*numContactPartitions*/ 1);
+  deformable::EmplaceContactComponents(reg, e, /*numContactPartitions*/ 1);
   reg.emplace<CDeformableAsyncContactResponses>(e);
 
   reg.emplace<CActorAsyncContactSemaphore>(e);
@@ -1322,12 +1321,10 @@ void mochi::InitRodActor(
   // FEM discretization for contact
   auto segmentDisc = CFemSegmentDiscretization::Create(
       params.contactElementType, shapePtr->GetNodes(), shapePtr->IsClosedLoop());
-  int numCollidingSamples = segmentDisc.GetNumQuadPoints();
 
   if (params.useContactSkin) {
     auto const& surfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
         e, CFemSurfaceDiscretization::Create(params.contactSkinElementType, *shapeContactSkinMesh));
-    numCollidingSamples = surfaceDisc.GetNumQuadPoints();
 
     auto& skinningData = reg.emplace<CContactSkinningData>(e);
     rod::InitializeContactSkinningJacobian(
@@ -1346,8 +1343,12 @@ void mochi::InitRodActor(
         static_cast<size_t>(kSpaceDim3) * shapeContactSkinMesh->GetNumNodes());
   }
 
-  // Contact. The point-cloud collider remains discretized on the rod centerline.
-  EmplaceRodActorContact(reg, e, params, *shapePtr, segmentDisc, numCollidingSamples, error);
+  // The point-cloud collider remains discretized on the centerline. Only centerline contact keeps
+  // the segment discretization, which the contact components read, so emplace it first.
+  auto const& centerlineDisc = params.useContactSkin
+      ? segmentDisc
+      : reg.emplace<CFemSegmentDiscretization>(e, std::move(segmentDisc));
+  EmplaceRodActorContact(reg, e, params, *shapePtr, centerlineDisc, error);
   MOCHI_ERROR_RETURN(error);
 
   if (params.useContactSkin) {
@@ -1373,10 +1374,6 @@ void mochi::InitRodActor(
         e,
         NodalBasedStructure(
             GraphFromRangeOfRanges<int, int>(MakeConstSpan(segmentConnectivity)), nbs.GetNToN()));
-
-    // Emplace CFemSegmentDiscretization (after EmplaceRodActorContact has used it for collider
-    // setup).
-    reg.emplace<CFemSegmentDiscretization>(e, std::move(segmentDisc));
   }
 
   // Assemble nodal lumped masses; just add these directly to the DResidual diagonal during

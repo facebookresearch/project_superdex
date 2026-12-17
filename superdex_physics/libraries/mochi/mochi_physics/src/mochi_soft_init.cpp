@@ -132,7 +132,6 @@ static void EmplaceSoftActorContact(
     SoftActorParams const& params,
     ExperimentalSoftActorParams const& experimentalParams,
     bool useContact,
-    int numCollidingSamples,
     std::shared_ptr<TetrahedralMeshShape const> shape,
     Error& error,
     std::shared_ptr<DeepFlowShape const> flow) {
@@ -174,7 +173,7 @@ static void EmplaceSoftActorContact(
 
   // Components to detect and compute contact against other actors
   if (useContact) {
-    deformable::EmplaceContactComponents(reg, e, numCollidingSamples, /*numContactPartitions*/ 1);
+    deformable::EmplaceContactComponents(reg, e, /*numContactPartitions*/ 1);
     reg.emplace<CDeformableAsyncContactResponses>(e);
   }
   if (collider.type != ColliderType::None) {
@@ -352,14 +351,12 @@ void mochi::InitSoftActor(
     EmplaceSoftActorRigidPivotAndRecentering(reg, e, actorTetMesh, femVolDisc);
   }
 
-  int numCollidingSamples = 0;
   if (params.useContactSkin) {
     auto const& contactSkin = *shapePtr->GetContactSkin();
     auto const& surfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
         e, CFemSurfaceDiscretization::Create(params.boundaryElementType, contactSkin));
     reg.emplace<CFemSurfaceDiscretizationLite>(
         e, CFemSurfaceDiscretizationLite::Create(params.boundaryElementType, contactSkin));
-    numCollidingSamples = surfaceDisc.GetNumQuadPoints();
     linear_contact_skin::EmplaceComponents(
         reg,
         e,
@@ -371,7 +368,6 @@ void mochi::InitSoftActor(
     auto const& boundaryDisc = reg.emplace<CFemBoundaryDiscretization>(
         e,
         CFemBoundaryDiscretization::Create(actorTetMesh, femVolDisc, params.boundaryElementType));
-    numCollidingSamples = boundaryDisc.GetNumQuadPoints();
 
     boundaryDisc.Visit([&](auto const& disc) {
       BoundaryAssemblyData bdData(
@@ -384,8 +380,7 @@ void mochi::InitSoftActor(
     });
   }
 
-  EmplaceSoftActorContact(
-      reg, e, params, experimentalParams, useContact, numCollidingSamples, shapePtr, error, flow);
+  EmplaceSoftActorContact(reg, e, params, experimentalParams, useContact, shapePtr, error, flow);
   MOCHI_ERROR_RETURN(error);
 
   if (params.useContactSkin) {

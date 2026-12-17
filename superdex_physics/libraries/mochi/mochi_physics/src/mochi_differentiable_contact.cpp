@@ -475,7 +475,6 @@ void AccumulateSolveAnchorAdjoints(
     CActiveCollisions<kIsSync, TimeStep::Current> const& activeCollisions,
     CFrictionAnchors<AnchorSet::Active> const& activeAnchors,
     CFrictionAnchorIndex<AnchorSet::Active> const& index,
-    CContactSamples<TimeStep::Current> const& samples,
     CTimeIntegratorState const& intState,
     CDiffSolveAdjoint const& solveAdjoint,
     CDiffFrictionAnchorGrad<AnchorSet::Active>& outActiveGrad) {
@@ -483,6 +482,9 @@ void AccumulateSolveAnchorAdjoints(
   if (activeCollisions.empty() || anchors.empty()) {
     return;
   }
+
+  auto const weights = GetContactSampleWeights(reg, e);
+
   // The VJP needs the derivative of the actual force: no PSD projection or fitted Hessian.
   ContactEvalConfig const config = MakeContactEvalConfigForColliding(
       simParams.value, reg, e, /*psdDRes*/ false, /*useFittedHessian*/ false);
@@ -548,8 +550,7 @@ void AccumulateSolveAnchorAdjoints(
       }
       Vec4r const dp = translation + Cross3(rotation, ToSimd(result.posColliding[i]) - frame.pivot);
       outActiveGrad.grads[anchor] -=
-          ToReal3(DotVecMat3x3(dp, SimdSymToFull(response.dforceAnchor[i]))) *
-          samples.weights[sample];
+          ToReal3(DotVecMat3x3(dp, SimdSymToFull(response.dforceAnchor[i]))) * weights[sample];
     }
   }
 }

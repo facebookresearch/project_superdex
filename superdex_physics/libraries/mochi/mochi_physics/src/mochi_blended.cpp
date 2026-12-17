@@ -107,7 +107,7 @@ static void InitBlendedMesh(
   MOCHI_PROFILE_SCOPE();
 
   // Create the surface discretization for contact
-  int numCollidingSamples = InitDiscretizationSkinMesh(
+  InitDiscretizationSkinMesh(
       reg, e, *shape, params.boundarySubsampling, params.boundaryElementType, error);
   MOCHI_ERROR_RETURN(error);
   reg.emplace<CNodePositions>(
@@ -174,7 +174,7 @@ static void InitBlendedMesh(
   // Initialize components for colliding-actor role.
   std::array<ContactPartitionStrategy, 2> strategies = {
       ContactPartitionStrategy::SharedBones, ContactPartitionStrategy::SoftActorId};
-  InitCollidingSkinMesh(reg, e, e, *shape, strategies, params.contact, numCollidingSamples);
+  InitCollidingSkinMesh(reg, e, e, *shape, strategies, params.contact);
 }
 
 /*

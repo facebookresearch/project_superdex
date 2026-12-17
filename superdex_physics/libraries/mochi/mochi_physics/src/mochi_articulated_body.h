@@ -357,8 +357,9 @@ void InitSkinnedMesh(
     std::shared_ptr<Shape const> shape,
     Error& error);
 
-// Emplace boundary discretization of a skinned mesh. Returns the number of quad points.
-int InitDiscretizationSkinMesh(
+// Emplace the boundary (tetrahedral skins) or surface (triangle skins) discretization of a skinned
+// mesh, and its active faces when subsampling.
+void InitDiscretizationSkinMesh(
     entt::registry& reg,
     entt::entity e,
     Shape const& shape,
@@ -366,15 +367,15 @@ int InitDiscretizationSkinMesh(
     ActorBoundaryElementType elementType,
     Error& error);
 
-// Emplace data to process a colliding skinned mesh.
+// Emplace data to process a colliding skinned mesh, whose boundary or surface discretization must
+// already be emplaced.
 void InitCollidingSkinMesh(
     entt::registry& reg,
     entt::entity e,
     entt::entity articulated,
     Shape const& shape,
     Span<ContactPartitionStrategy const> strategies,
-    ContactParams const& contactParams,
-    int numCollidingSamples);
+    ContactParams const& contactParams);
 
 // Initialize the bone bounds of a skinned mesh from its rest positions.
 void InitSkinBoneBounds(

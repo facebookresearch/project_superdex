@@ -283,20 +283,12 @@ InitSoftSkinnedMesh(entt::registry& reg, entt::entity e, bool useContact, Error&
   MOCHI_ASSERT(
       ecs::Has<CFemBoundaryDiscretization>(reg, e),
       "Nested soft actor with contact must have a boundary discretization");
-  int const numCollidingSamples =
-      ecs::Get<CFemBoundaryDiscretization const>(reg, e).GetNumQuadPoints();
 
   // Initialize components for colliding-actor role.
   auto strategy = ContactPartitionStrategy::SharedBones;
   auto const& contactParams = ecs::Get<CContactParams>(reg, e);
   InitCollidingSkinMesh(
-      reg,
-      e,
-      articulated,
-      *shapePtr,
-      MakeSingletonConstSpan(strategy),
-      contactParams,
-      numCollidingSamples);
+      reg, e, articulated, *shapePtr, MakeSingletonConstSpan(strategy), contactParams);
 }
 
 static VariantJacobian::MatrixBlockDiag CreateSkinningJacobianRest(int nNodes) {

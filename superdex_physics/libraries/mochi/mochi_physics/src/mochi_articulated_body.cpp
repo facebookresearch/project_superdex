@@ -1555,14 +1555,14 @@ void mochi::InitSkinnedMesh(
   EmplaceArticulatedSkinningData(reg, entity, articulated, restCoords, *skinningData);
 }
 
-int mochi::InitDiscretizationSkinMesh(
+void mochi::InitDiscretizationSkinMesh(
     entt::registry& reg,
     entt::entity e,
     Shape const& shape,
     std::optional<BoundarySubsamplingParams> boundarySubsampling,
     ActorBoundaryElementType elementType,
     Error& error) {
-  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_RETURN(error);
 
   auto const* tetShape = dynamic_cast<TetrahedralMeshShape const*>(&shape);
   auto const* triShape = dynamic_cast<TriangularMeshShape const*>(&shape);
@@ -1580,7 +1580,7 @@ int mochi::InitDiscretizationSkinMesh(
         boundarySubsampling->strategy == BoundarySubsamplingStrategy::Count,
         error,
         "Invalid boundary subsampling strategy.");
-    MOCHI_ERROR_RETURN(error, {});
+    MOCHI_ERROR_RETURN(error);
   }
 
   // Branch on the runtime skin-mesh type.
@@ -1608,8 +1608,6 @@ int mochi::InitDiscretizationSkinMesh(
           tetMesh, Span<int const>{}); // Dummy empty volume elements
       reg.emplace<CActiveUniqueNodes>(e, tetMesh, activeVolElems, *activeBoundaryFaces);
     }
-
-    return femBoundaryDisc.GetNumQuadPoints();
   } else {
     // Tri skin: emplace a CFemSurfaceDiscretization directly. No volumetric components.
     auto const& triMesh = triShape->GetMesh();
@@ -1624,8 +1622,6 @@ int mochi::InitDiscretizationSkinMesh(
       reg.emplace<CActiveBoundaryFaces>(
           e, CreateActiveBoundaryFaces(*boundarySubsampling, triMesh, femSurfaceDisc));
     }
-
-    return femSurfaceDisc.GetNumQuadPoints();
   }
 }
 
@@ -1719,8 +1715,7 @@ void mochi::InitCollidingSkinMesh(
     entt::entity articulated,
     Shape const& shape,
     Span<ContactPartitionStrategy const> strategies,
-    ContactParams const& contactParams,
-    int numCollidingSamples) {
+    ContactParams const& contactParams) {
   reg.emplace_or_replace<CContactParams>(e, contactParams);
 
   // Needed for skinned contact assembly.
@@ -1751,7 +1746,7 @@ void mochi::InitCollidingSkinMesh(
   }
 
   // Other components for collision detection (as colliding object, not as collider).
-  deformable::EmplaceContactComponents(reg, e, numCollidingSamples, isize(contactPartitions));
+  deformable::EmplaceContactComponents(reg, e, isize(contactPartitions));
   reg.emplace_or_replace<CConservativeStepBounds>(e);
 }
 
@@ -1842,13 +1837,12 @@ static void InitSkinMesh(
     return;
   }
 
-  int const numCollidingSamples = InitDiscretizationSkinMesh(
+  InitDiscretizationSkinMesh(
       reg, e, *shape, params.boundarySubsampling, params.boundaryElementType, error);
   MOCHI_ERROR_RETURN(error);
 
   auto strategy = ContactPartitionStrategy::SharedBones;
-  InitCollidingSkinMesh(
-      reg, e, e, *shape, MakeSingletonConstSpan(strategy), params.contact, numCollidingSamples);
+  InitCollidingSkinMesh(reg, e, e, *shape, MakeSingletonConstSpan(strategy), params.contact);
 }
 
 void mochi::articulated::compound::UpdateFullDofInfo(entt::registry& reg, entt::entity e) {

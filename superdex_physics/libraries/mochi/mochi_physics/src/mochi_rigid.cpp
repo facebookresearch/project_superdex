@@ -43,7 +43,6 @@
 #include <mochi_core/utils/spmat_utils.h>
 
 #include <functional>
-#include <limits>
 #include <memory>
 #include <string>
 #include <tuple>
@@ -107,7 +106,6 @@ template <GradTarget kGradTarget>
     entt::entity e,
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     ContactEvalConfig const& config,
-    ContactSamples const& sample,
     CTimeIntegratorState const& intState,
     TransformRT const& pose,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
@@ -136,6 +134,8 @@ template <GradTarget kGradTarget>
   bool const assemHessian = (outHessian != nullptr);
   bool const storeForces = assemGradient && queryActiveContacts;
   bool reportedNonPotential = false;
+
+  auto const weights = GetContactSampleWeights(reg, e);
 
   // Gradient and Hessian accumulation terms across all colliders
   Vec4r outGradientCom = {};
@@ -207,7 +207,7 @@ template <GradTarget kGradTarget>
         contactParams,
         MakeContactEvalConfigForCollider(config, reg, collision.colliderEntity, contactParams),
         intState.dtStage,
-        sample.weights,
+        weights,
         comColliderSpace,
         assemEnergy,
         assemGradient,
@@ -700,7 +700,6 @@ void mochi::rigid::EntityAssemble(
     CVelocityConstructionStep const* velocityStep,
     CRigidBodyInertia const& rigidInertia,
     CExternalForces const& externalForces,
-    CContactSamples<TimeStep::Current> const* contactSample,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>* activeCollisions) {
   MOCHI_PROFILE_SCOPE();
 
@@ -743,7 +742,6 @@ void mochi::rigid::EntityAssemble(
       IsAssemblyNeeded(StateDependency::FirstOrder, false /*inputDependency*/, gradTarget) &&
       activeCollisions->HasContact();
   if (bContactEnabled) {
-    MOCHI_ASSERT_VERBOSE(contactSample, "Contact sample must exist for contact.");
     MOCHI_ASSERT(
         gradTarget == GradTarget::Current || !params.assemDRes,
         "The contact DResidual only supports GradTarget::Current.");
@@ -759,7 +757,6 @@ void mochi::rigid::EntityAssemble(
         e,
         queryActiveContacts,
         config,
-        *contactSample,
         intState,
         pose,
         *activeCollisions,
@@ -1109,6 +1106,10 @@ static void InitRigidActor_Dynamic(
       }
     }
 
+    if (!activeBoundaryFaces) {
+      reg.emplace<CContactQuadratureWeights>(e, surfDiscr);
+    }
+
     // Initialize contact sample with respect to the root transform.
     int const numSamples = surfDiscr.GetNumQuadPoints();
     auto& contactSamples = reg.emplace<CContactSamples<TimeStep::Current>>(e, numSamples);
@@ -1122,24 +1123,14 @@ static void InitRigidActor_Dynamic(
         contactSamples.activeIndices.reserve(numSamples);
       }
 
-      // The face weights make the active samples integrate the whole surface. Inactive samples,
-      // which contact detection never visits, get a weight of 0, or NaN in builds with verbose
-      // asserts to catch any use.
-      real constexpr kInactiveSampleWeight =
-          MOCHI_ASSERT_VERBOSE_ENABLED ? std::numeric_limits<real>::quiet_NaN() : 0_r;
-
       // Add trace samples
       int count = 0;
       for (int i = 0; i < numBoundFaces; ++i) {
         bool const storePointAsActive = activeBoundaryFaces && activeBoundaryFaces->Contains(i);
-        real const faceWeight = storePointAsActive ? activeBoundaryFaces->ViewWeights()[i]
-            : activeBoundaryFaces                  ? kInactiveSampleWeight
-                                                   : 1_r;
         auto& posLocalQuads = discrImpl.femElements[i].mapEvaluated;
         Real3 const normalLocal = discrImpl.femElements[i].Normal();
         for (int j = 0; j < kNumQuadsPerFace; ++j) {
           contactSamples.positions[count] = posLocalQuads[j];
-          contactSamples.weights[count] = discrImpl.femElements[i].quadWeights[j] * faceWeight;
           (*contactSamples.normals)[count] = normalLocal;
           if (storePointAsActive) {
             contactSamples.activePositions.push_back(posLocalQuads[j]);

@@ -27,7 +27,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
 #include <numeric>
 #include <set>
@@ -546,7 +548,7 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
   std::array constexpr kSampledFaces = {8, 1, 6};
   std::array constexpr kFaceWeights = {0.5_r, 2_r, 3_r};
   boundaryDisc.Visit([&](auto const& disc) {
-    CActiveBoundaryFaces const sampledFaces(
+    CActiveBoundaryFaces sampledFaces(
         mesh,
         MakeConstSpan(kSampledFaces),
         MakeConstSpan(disc.femElements),
@@ -566,9 +568,34 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
         EXPECT_EQ(sample, samples.activeIndices[kNumQuads * j + q]);
         EXPECT_EQ(disc.femElements[face].mapEvaluated[q], samples.positions[sample]);
         EXPECT_EQ(samples.positions[sample], samples.activePositions[kNumQuads * j + q]);
-        EXPECT_EQ(disc.femElements[face].quadWeights[q] * kFaceWeights[j], samples.weights[sample]);
+        EXPECT_EQ(
+            disc.femElements[face].quadWeights[q] * kFaceWeights[j],
+            sampledFaces.ViewSampleWeights()[sample]);
       }
     }
+
+    // Reusing a face with a different weight and activating another both update their samples.
+    std::array constexpr kNewFaces = {6, 2};
+    std::array constexpr kNewWeights = {0.25_r, 4_r};
+    sampledFaces.Recompute(
+        MakeConstSpan(kNewFaces), MakeConstSpan(disc.femElements), MakeConstSpan(kNewWeights));
+    for (int j = 0; j < isize(kNewFaces); ++j) {
+      int const face = kNewFaces[j];
+      for (int q = 0; q < kNumQuads; ++q) {
+        EXPECT_EQ(
+            disc.femElements[face].quadWeights[q] * kNewWeights[j],
+            sampledFaces.ViewSampleWeights()[kNumQuads * face + q]);
+      }
+    }
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+    // The samples of the deactivated faces turn NaN.
+    for (int const face : {8, 1}) {
+      for (int q = 0; q < kNumQuads; ++q) {
+        EXPECT_TRUE(std::isnan(sampledFaces.ViewSampleWeights()[kNumQuads * face + q]));
+      }
+    }
+#endif
   });
 }
 

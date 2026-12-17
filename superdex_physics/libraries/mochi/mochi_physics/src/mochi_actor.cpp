@@ -3202,11 +3202,11 @@ static void AccumulateContactForceWorldAdjoints(
   gradForce = DotMatVec3x3(collisionResult.jacColliderFromWorld[0], gradForce);
 
   // Accumulate into each contact's adjoint
-  auto const& collidingSamples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
+  auto const weights = GetContactSampleWeights(reg, colliding);
   for (int i = 0; i < numContacts; ++i) {
     // Multiply by the contact weight of the colliding actor's sample
     int const sample = collisionResult.sampleIndices[i];
-    collisionResult.forcePerUnitArea[i] += ToReal3(collidingSamples.weights[sample] * gradForce);
+    collisionResult.forcePerUnitArea[i] += ToReal3(weights[sample] * gradForce);
   }
 }
 
