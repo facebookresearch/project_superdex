@@ -323,8 +323,8 @@ void BotEditor::ShowNestedSoftActorDetails() {
         set.bone = bone == order.end() ? kIndexNone : static_cast<int>(bone - order.begin());
       },
       [&](std::string const& name, std::string const& link) {
-        if (auto* const soft = editable(name, nullptr)) {
-          soft->link = mochi::DynamicString(link);
+        if (auto* const namedSoft = editable(name, nullptr)) {
+          namedSoft->link = mochi::DynamicString(link);
         }
       },
       [&](std::string const& name) {
