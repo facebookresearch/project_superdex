@@ -795,7 +795,13 @@ void mochi::AccumulateContactForceAdjoints(entt::registry& reg) {
       });
 
   reg.view<CIslandDescendants const>().each([&](CIslandDescendants const& descendants) {
-    AccumulateIslandContactForceAdjoints<GradTarget::Current>(reg, descendants);
-    AccumulateIslandContactForceAdjoints<GradTarget::Previous>(reg, descendants);
+    // Only islands with contact-force queries have contact-force adjoints. PrepareBackPropagation
+    // may leave the others the contacts of another step: a collision with a queried actor, now in
+    // another island, would pass the query check of AccumulateRigidContactForceAdjoints, and its
+    // forces would be read as adjoints.
+    if (HasContactForceQueries(reg, descendants)) {
+      AccumulateIslandContactForceAdjoints<GradTarget::Current>(reg, descendants);
+      AccumulateIslandContactForceAdjoints<GradTarget::Previous>(reg, descendants);
+    }
   });
 }

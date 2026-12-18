@@ -274,6 +274,10 @@ Real3 const& GetCollidingPosition(ContactDetectionResult const& data, int contac
   Back-propagation operations
 */
 
+[[nodiscard]] bool HasContactForceQueries(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants);
+
 void PrepareBackPropagation(entt::registry& reg);
 
 void BackPropagationSolve(entt::registry& reg);

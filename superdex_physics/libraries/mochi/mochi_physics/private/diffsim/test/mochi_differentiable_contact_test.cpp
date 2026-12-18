@@ -310,6 +310,47 @@ TEST_F(MochiDifferentiableContact, ContactForceBackwardNoContacts) {
   GetContactForceWorldBackward(_queryActor, gradOutput, test::ExpectOK{});
 }
 
+// A step back-propagated after the rollout went on reads none of the later contacts, such as those
+// of an actor without contact-force query that hits the queried actor only later.
+TEST_F(MochiDifferentiableContact, ContactForceBackwardIgnoresLaterContacts) {
+  MOCHI_DEFER({ _scene->ReleaseAllStates(); });
+
+  _scene->SetGravity(Real3{});
+  real constexpr kSize = 0.2_r;
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext, Real3{kSize, kSize, kSize});
+  params.colliderType = ColliderType::Box;
+  Actor* const queried = _scene->CreateRigidActor(params, test::ExpectOK{});
+  queried->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+  params.worldFromLocal.SetTranslation(Real3{0_r, 4_r * kSize, 0_r});
+  Actor* const other = _scene->CreateRigidActor(params, test::ExpectOK{});
+  other->SetVelocity(Real3{0_r, -2_r, 0_r}, Real3{}, test::ExpectOK{});
+
+  // Not the first step, whose step bounds, relaxed after creation, put both cubes in one island.
+  _scene->Step(kDt);
+  StateHandle const preState = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(kDt);
+  StateHandle const postState = _scene->CaptureState(test::ExpectOK{});
+  for (int i = 0; i < 50 && queried->GetContactForceWorld(test::ExpectOK{}) == Real3{}; ++i) {
+    _scene->Step(kDt);
+  }
+  ASSERT_NE(queried->GetContactForceWorld(test::ExpectOK{}), Real3{});
+
+  // Without output gradients, the input gradients are zero.
+  ResetBackPropagation(_scene, test::ExpectOK{});
+  PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
+  entt::registry const& reg = test::GetRegistry(_scene);
+  ASSERT_NE(
+      reg.get<CIslandMemberInfo const>(GetEntity(queried)).island,
+      reg.get<CIslandMemberInfo const>(GetEntity(other)).island);
+  BackPropagate(_scene, test::ExpectOK{});
+  for (Actor* actor : {queried, other}) {
+    DynamicArray<real> gradTransform(RigidSize::kAll, 1_r);
+    SetCenterOfMassTransformBackward(actor, gradTransform, test::ExpectOK{});
+    EXPECT_EQ(gradTransform, DynamicArray<real>(RigidSize::kAll, 0_r));
+  }
+}
+
 // Queries cannot be registered or cancelled between PrepareBackPropagate and BackPropagate,
 // whatever their type, also when the actor already has the query. They can before the rollout and
 // after BackPropagate.

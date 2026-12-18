@@ -511,14 +511,26 @@ static void SetLinkSolveAdjoint(
   }
 }
 
-// Whether the back-propagation of the step of an actor goes through friction anchors: those the
+bool mochi::HasContactForceQueries(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants) {
+  return std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+    return ecs::Has<CQueryActorContactForces>(reg, e);
+  });
+}
+
+// Whether the back-propagation of the step of an island goes through friction anchors: those the
 // step read (Active) or produced (Pending). Their adjoints need the contacts at the solution.
-static bool HasFrictionAnchorAdjoints(entt::registry const& reg, entt::entity e) {
-  if (!ecs::Has<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg, e)) {
-    return false;
-  }
-  return !ecs::Get<CFrictionAnchors<AnchorSet::Active> const>(reg, e).anchors.empty() ||
-      !ecs::Get<CFrictionAnchors<AnchorSet::Pending> const>(reg, e).anchors.empty();
+[[nodiscard]] static bool HasFrictionAnchorAdjoints(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants) {
+  return std::ranges::any_of(descendants.actors, [&](entt::entity e) {
+    if (!ecs::Has<CDiffFrictionAnchorGrad<AnchorSet::Active>>(reg, e)) {
+      return false;
+    }
+    return !ecs::Get<CFrictionAnchors<AnchorSet::Active> const>(reg, e).anchors.empty() ||
+        !ecs::Get<CFrictionAnchors<AnchorSet::Pending> const>(reg, e).anchors.empty();
+  });
 }
 
 static void PrepareBackPropagationIslandAsync(
@@ -551,9 +563,7 @@ static void PrepareBackPropagationIslandAsync(
 
   // Run collision detection if some actor has queries enabled or friction anchors, whose adjoint
   // reads the current contacts.
-  if (std::ranges::any_of(descendants.actors, [&](auto const& e) {
-        return ecs::Has<CQueryActorContactForces>(reg, e) || HasFrictionAnchorAdjoints(reg, e);
-      })) {
+  if (HasContactForceQueries(reg, descendants) || HasFrictionAnchorAdjoints(reg, descendants)) {
     // We must visit the full island, to account for cases where the queried actors act as
     // colliders.
     solver::UpdateDerivedStateBeforeAssembly(reg, island, GradTarget::Current, descendants);
