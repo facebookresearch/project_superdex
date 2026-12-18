@@ -57,7 +57,7 @@
         "num_envs_per_rank": 1024,
         "threads": 88,
         "torch_threads": null,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "quota",
         "set": [
@@ -65,14 +65,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 8 hosts)"
       },
       "pace": {
-        "s_per_iteration": 29.45,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 81.8
+        "s_per_iteration": 16.34,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations of each seed (16.61, 16.44 and 15.98 s)",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 1024 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 45.4
       },
       "read": {
         "checkpoint": "model_9999",
@@ -126,18 +126,19 @@
           "text": "mean goals per episode >= 21.13",
           "machine_checkable": false
         }
-      }
+      },
+      "note": "The released policy (6684f91f) was trained from scratch on 8 hosts x 1024 environments for 10000 iterations at a pre-release revision of this lab, not a release tag; its learner device is not recorded here. 3 of 3 seeds of that set passed then; on the current release lab it reads 27.86 +- 0.38 goals per episode (v1.2.0-rc7 evaluation binary). A v1.2.0-rc7 CPU-learner set of this recipe was 2 of 3 from scratch and did not beat it by more than 2 SE."
     },
     "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab": {
       "train": {
         "lab": "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab",
         "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
-        "hosts": 8,
+        "hosts": 16,
         "ranks_per_host": 1,
-        "num_envs_per_rank": 1024,
+        "num_envs_per_rank": 512,
         "threads": 88,
         "torch_threads": null,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "quota",
         "set": [
@@ -145,14 +146,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 16 hosts)"
       },
       "pace": {
-        "s_per_iteration": 33.7,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 93.6
+        "s_per_iteration": 11.62,
+        "basis": "measured: seed 3 of the v1.2.0-rc7 set of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations (11.62 s); seed 2's run included a segment on other hosts and seed 1 diverged, so neither is included",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 32.3
       },
       "read": {
         "checkpoint": "model_9999",
@@ -169,7 +170,8 @@
           "text": "mean goals per episode >= 25.26 - 2*sqrt(0.16^2 + SE^2)",
           "machine_checkable": false
         }
-      }
+      },
+      "note": "This recipe was 2 of 3 from scratch on v1.2.0-rc7: seed 1 failed after a late training divergence; the released policy (96bfa406) is seed 3, the higher-scoring of the two passing seeds."
     },
     "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab": {
       "train": {
@@ -1665,7 +1667,7 @@
         }
       ],
       "early_checks_note": "A window with missing rows never stops the run. The figures for a healthy run are from the earlier GPU recipe on the plain lab baoding_sharpa_tilt_fixed_bbdamp: length 500, dropped 0.000, spin 5.99.",
-      "note": "The released Sharpa Baoding policy is a fine-tune (fe9a1c8b) on the plain lab baoding_sharpa_tilt_fixed_bbdamp, not trained with this recipe."
+      "note": "The released policy (63aec1a8) was trained from scratch on v1.2.0-rc8 with a GPU device variant of this recipe (CUDA learner, radix all-reduce, 24 hosts x 256 environments, 56 threads, 16 torch threads; same lab, learner, iterations, stop rule and options, including algorithm.gamma=0.998); that variant set was 2 of 3 from scratch. This CPU recipe was 3 of 3 from scratch on v1.2.0-rc7 (trained on a copy of this lab identical except for its name and description) on the same release read. The row's release read is on the plain lab baoding_sharpa_tilt_fixed_bbdamp; for the same policy and seed the rollouts on the two labs are identical (an 18 Dec check of four episodes, both spin directions; and all 200 release-read episodes of the released policy), so the two reads give the same figures; the spin-guard lab's read rows also log three extra metrics (spin/balanced_rate, spin/guarded_rate, spin/stacked)."
     },
     "tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab": {
       "train": {
@@ -2561,7 +2563,8 @@
           "stop_if": "mean over any 100 consecutive iterations, in windows starting at iteration 2001 or later, of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
           "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
         }
-      ]
+      ],
+      "note": "The released policy (a08d1322) is seed 4 of three seeds trained from scratch with this recipe on the v1.2.0-rc5 package with this lab added (its only other difference from that package: 3 regenerated standard-library bytecode files for unchanged sources; no source, library or binary differs), not a v1.2.0-rc7 or v1.2.0-rc8 tag; all three passed the row bar (3 of 3), on the v1.2.0-rc5 and on the v1.2.0-rc7 evaluation binaries."
     },
     "tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab": {
       "train": {
