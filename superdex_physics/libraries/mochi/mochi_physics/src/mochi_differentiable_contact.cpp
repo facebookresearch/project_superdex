@@ -118,13 +118,16 @@ void AddRigidContactAdjointSums(
 } // namespace
 
 // Registry access of the back-propagation of the queried contact forces: contact assembly and,
-// for sync contact, the contact queries of both actors and the contact gradients of the dynamic
-// colliders. Async colliders are static, and per-entity systems, which run async contact, cannot
-// write through a registry.
+// for sync contact, the contact queries of both actors, the collider Jacobians and the contact
+// gradients of the dynamic colliders. Async colliders are static, and per-entity systems, which run
+// async contact, cannot write through a registry.
 template <GradTarget kGradTarget, bool kIsSync>
 using ContactForceAdjointReg = std::conditional_t<
     kIsSync,
-    ContactAssemblyRegWith<CQueryActorContactForces const, CDiffContactGrad<kGradTarget>>,
+    ContactAssemblyRegWith<
+        CQueryActorContactForces const,
+        CCollJacs<CollRole::Collider> const,
+        CDiffContactGrad<kGradTarget>>,
     ContactAssemblyReg>;
 
 // Actors whose queried contact forces are back-propagated. Async contacts are reported only by the
@@ -196,6 +199,17 @@ static void AccumulateRigidContactForceAdjoints(
         isize(query.forcePerUnitArea) == numContacts, "Expected prepared contact-force adjoints.");
     CDiffContactGrad<kGradTarget>* outColliderGrad = nullptr;
     if constexpr (kIsSync) {
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+      // The adjoints of a collision that only the collider's query reports are prepared through the
+      // collider's contact Jacobians, which point to the collisions of the prepared step.
+      auto const& colliderJacs = reg.template get<CCollJacs<CollRole::Collider> const>(collider);
+      MOCHI_ASSERT_VERBOSE(
+          reg.template all_of<CQueryActorContactForces>(e) ||
+              (collision.colliderJacId < isize(colliderJacs) &&
+               colliderJacs[collision.colliderJacId].query == &query),
+          "Expected a collision of the prepared step.");
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
       outColliderGrad = &reg.template get<CDiffContactGrad<kGradTarget>>(collider);
     }
 
@@ -795,10 +809,10 @@ void mochi::AccumulateContactForceAdjoints(entt::registry& reg) {
       });
 
   reg.view<CIslandDescendants const>().each([&](CIslandDescendants const& descendants) {
-    // Only islands with contact-force queries have contact-force adjoints. PrepareBackPropagation
-    // may leave the others the contacts of another step: a collision with a queried actor, now in
-    // another island, would pass the query check of AccumulateRigidContactForceAdjoints, and its
-    // forces would be read as adjoints.
+    // Only islands with contact-force queries have contact-force adjoints. The others may keep the
+    // contacts of another step, as PrepareBackPropagation updates them only for friction anchors: a
+    // collision with a queried actor, now in another island, would pass the query check of
+    // AccumulateRigidContactForceAdjoints, and its `forcePerUnitArea` would be read as adjoints.
     if (HasContactForceQueries(reg, descendants)) {
       AccumulateIslandContactForceAdjoints<GradTarget::Current>(reg, descendants);
       AccumulateIslandContactForceAdjoints<GradTarget::Previous>(reg, descendants);

@@ -561,8 +561,8 @@ static void PrepareBackPropagationIslandAsync(
   solver::PreFirstStageLocalPipeline(reg, descendants);
   solver::PreStageLocalPipeline(reg, island, descendants, problem);
 
-  // Run collision detection if some actor has queries enabled or friction anchors, whose adjoint
-  // reads the current contacts.
+  // Run collision detection if some actor has contact-force queries or friction anchors, whose
+  // adjoints read the current contacts.
   if (HasContactForceQueries(reg, descendants) || HasFrictionAnchorAdjoints(reg, descendants)) {
     // We must visit the full island, to account for cases where the queried actors act as
     // colliders.

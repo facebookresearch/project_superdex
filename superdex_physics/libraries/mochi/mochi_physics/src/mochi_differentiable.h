@@ -274,6 +274,8 @@ Real3 const& GetCollidingPosition(ContactDetectionResult const& data, int contac
   Back-propagation operations
 */
 
+// Whether some actor of an island has contact-force queries. Only such islands have contact-force
+// adjoints, which need the contacts at the solution.
 [[nodiscard]] bool HasContactForceQueries(
     entt::registry const& reg,
     CIslandDescendants const& descendants);
