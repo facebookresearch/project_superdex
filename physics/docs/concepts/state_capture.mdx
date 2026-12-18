@@ -20,6 +20,7 @@ A snapshot includes dynamic simulation data required to continue stepping consis
 - Time-integration history.
 - Current and previous controller and constraint targets.
 - External forces.
+- Dirichlet boundary conditions set through the actor API. Restoring replaces both clearable and permanent entries.
 - Scene time, including total simulation time and the most recent positive time step.
 
 State capture does not reconstruct scene topology or restore persistent configuration. It does not create or destroy actors and constraints, or restore shapes, materials, scene parameters, or application-owned state. Captured mutable state on an existing actor, including a static actor's root transform, is restored. If topology or persistent configuration differs after capture, subsequent simulation can diverge even when restoration succeeds.
