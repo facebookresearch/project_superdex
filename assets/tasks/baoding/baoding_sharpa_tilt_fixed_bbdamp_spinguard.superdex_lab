@@ -2,7 +2,7 @@
   "base": "baoding.base.superdex_lab",
   "metadata": {
     "name": "Baoding balls, Sharpa Wave (left), tilted, fixed defaults, ball-ball contact damping 50 s/m, spin guard (30 mm)",
-    "description": "baoding_sharpa_tilt_fixed_bbdamp.superdex_lab with a spin guard: the spin command's minPlanarSeparation is 0.03 m, the spin reward reads spin.guarded_rate (the spin rate only while the two balls are at least 30 mm apart in the palm plane, else 0) instead of spin.rate, and the metrics add spin/guarded_rate. spin/rate stays the unguarded rate. The guard keeps the balls from earning spin while stacked. Everything else is that lab's; the commands, rewards and metrics lists are otherwise baoding.base.superdex_lab's."
+    "description": "Reward rotation beyond the previous best in the commanded direction while the balls are at least 30 mm apart in the palm plane. Give more weight to the slower direction and penalize stacking."
   },
   "commands": [
     {
@@ -16,7 +16,11 @@
         "maxRate": 6.0,
         "dropRadius": 0.12,
         "dropBelow": 0.06,
-        "minPlanarSeparation": 0.03
+        "minPlanarSeparation": 0.03,
+        "directionBalanceMax": 10.0,
+        "stackedPlanar": 0.02,
+        "stackedVertical": 0.03,
+        "balanceNewTurnsOnly": true
       }
     }
   ],
@@ -25,9 +29,17 @@
       "name": "spin",
       "kind": "feature",
       "params": {
-        "feature": "spin.guarded_rate"
+        "feature": "spin.balanced_rate"
       },
       "weight": 2.5
+    },
+    {
+      "name": "stacked",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.stacked"
+      },
+      "weight": -2.5
     },
     {
       "name": "center",
@@ -96,6 +108,20 @@
       "kind": "feature",
       "params": {
         "feature": "spin.guarded_rate"
+      }
+    },
+    {
+      "name": "spin/balanced_rate",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.balanced_rate"
+      }
+    },
+    {
+      "name": "spin/stacked",
+      "kind": "feature",
+      "params": {
+        "feature": "spin.stacked"
       }
     }
   ],
