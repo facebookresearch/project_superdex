@@ -165,6 +165,10 @@ class TunerView final : public ViewerScene {
     return _source->GetSceneTime();
   }
 
+  bool UsesStudioLighting() const override {
+    return !_options.backdrop.empty();
+  }
+
   // A room is drawn as its replays are (RoomLighting).
   bool UsesRoomLighting() const override {
     return !_description.room.empty();
@@ -194,6 +198,9 @@ class TunerView final : public ViewerScene {
           body.renderModelFile.empty() || body.hidden
               ? nullptr
               : AddRenderModel(render, body.renderModelFile));
+    }
+    if (!_options.backdrop.empty()) {
+      AddBackdrop(render);
     }
     // The room stands still in the view's frame.
     for (TunerRoomModel const& model : _description.room) {
@@ -486,6 +493,32 @@ class TunerView final : public ViewerScene {
   }
 
  private:
+  void AddBackdrop(RenderContext const& render) {
+    auto* backdrop = AddRenderModel(render, _options.backdrop);
+    if (backdrop == nullptr) {
+      return;
+    }
+    mochi::Real3 origin{};
+    mochi::real yaw = 0_r;
+    if (_options.backdropAnchor == TunerViewOptions::BackdropAnchor::Scene) {
+      // Face the initial camera, at or below the scene's lowest point.
+      yaw = static_cast<mochi::real>(GetInitialCamera().yaw + M_PI / 2);
+      origin = _viewFromScene.TransformPoint(_description.bounds.GetCenter());
+      origin[2] = 0_r;
+      for (auto const& corner : Corners(_description.bounds)) {
+        origin[2] = std::min(origin[2], _viewFromScene.TransformPoint(corner)[2]);
+      }
+    }
+    backdrop->SetLocalTransform(
+        mochi::Quaternion::FromAxisAngle(mochi::Real3{0_r, 0_r, 1_r}, yaw),
+        origin,
+        render.toRender);
+    backdrop->SetShadows(false, false);
+    _roomObjects.push_back(backdrop);
+    render.scene->SetGroundPlaneHeight(origin[2] + 0.0005f);
+    render.scene->SetGroundShadowStrength(0.36f);
+  }
+
   // The soft or rod actor whose drawn surface a ray (in the scene's world) passes nearest a node
   // of, within kDeformablePickRadius, or -1, and how far along the ray that node is.
   int PickDeformable(SceneFrame const& frame, PointerRay const& ray, mochi::real& outDistance)

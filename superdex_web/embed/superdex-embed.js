@@ -182,8 +182,10 @@
     }
 
     // The packs a scene needs, the base pack (light, markers) first.
-    packKeys(src) {
-      return [...new Set([...this.index.base, ...this.scene(src).packs])];
+    packKeys(src, includeBackground = true) {
+      const scene = this.scene(src);
+      const packs = includeBackground ? scene.packs : scene.packs.filter(key => key !== scene.background);
+      return [...new Set([...this.index.base, ...packs])];
     }
   }
 
@@ -787,9 +789,9 @@
       return group.some(variant => variant.src === this.src) ? group : [];
     }
 
-    // Replaces the scene. `options` can set its rate, loop and camera, as create() does.
+    // Replaces the scene. `options` can set its rate, loop, camera and scene, as create() does.
     async load(src, options) {
-      for (const name of ['rate', 'loop', 'camera']) {
+      for (const name of ['rate', 'loop', 'camera', 'scene']) {
         if (options && name in options) {
           this.options[name] = options[name];
         }
@@ -1521,6 +1523,11 @@
       this._frame.classList.remove('revealed');
     }
 
+    // A page can hide the packed backdrop, but cannot fetch a different room from the assets tree.
+    _usesBackdrop(scene) {
+      return !!scene.background && this.options.scene !== 'none';
+    }
+
     _sceneSpec(src) {
       if (this._isBuiltIn(src)) {
         return src;
@@ -1540,30 +1547,28 @@
         }
         return spec;
       }
-      // A lab plays by its policy at its own rate, without looping or overrides.
+      const spec = scene.lab
+        ? {lab: '/assets/' + src, policy: scene.lab.policy, variant: scene.lab.variant}
+        : {file: '/assets/' + src};
+      if (scene.lab) spec.scene = 'none';
+      if (this._usesBackdrop(scene)) {
+        spec.backdrop = scene.backdrop;
+        spec.backdropAnchor = scene.backdropAnchor;
+      }
       const camera = this.options.camera || scene.camera;
+      if (camera) {
+        spec.camera = camera;
+      }
+      // A lab plays by its policy at its own rate, without looping or overrides.
       if (scene.lab) {
-        const spec = {lab: '/assets/' + src, policy: scene.lab.policy, variant: scene.lab.variant};
-        if (camera) {
-          spec.camera = camera;
-        }
-        // The render-only room around the lab: "auto" (the runtime's default), "none" or a name.
-        const room = this.options.scene || scene.lab.scene;
-        if (room) {
-          spec.scene = room;
-        }
         return spec;
       }
-      const spec = {file: '/assets/' + src};
       if (this.options.rate) {
         spec.rate = Number(this.options.rate);
       }
       const loop = this.options.loop !== undefined ? this.options.loop : (scene.view || {}).loop;
       if (loop !== undefined) {
         spec.loop = loop;
-      }
-      if (camera) {
-        spec.camera = camera;
       }
       if (this.options.unstable_overrides) {
         spec.overrides = this.options.unstable_overrides;
@@ -1680,7 +1685,9 @@
     // `check` throws if the scene stopped while its packs were fetched.
     async _sendPacks(src, check = () => {}, port = this._runtime) {
       const sent = port === this._simulation ? this._simulationPacks : this._sentPacks;
-      const keys = this._bundle.packKeys(src).filter(key => !sent.has(key));
+      const scene = this._bundle.scene(src);
+      const drawBackground = port !== this._simulation && this._usesBackdrop(scene);
+      const keys = this._bundle.packKeys(src, drawBackground).filter(key => !sent.has(key));
       const packs = await Promise.all(keys.map(key => this._bundle.pack(key)));
       check();
       if (packs.length > 0) {
@@ -1838,7 +1845,8 @@
       close.addEventListener('click', () => (this._credits.hidden = true));
       element('h3', null, this._credits).textContent = 'Credits';
       const list = element('div', null, this._credits);
-      for (const key of this._bundle.packKeys(this.src)) {
+      const scene = this._bundle.scene(this.src);
+      for (const key of this._bundle.packKeys(this.src, this._usesBackdrop(scene))) {
         const credits = (index.packs[key] && index.packs[key].credits) || {};
         const item = element('div', null, list);
         element('b', null, item).textContent = credits.title || key;

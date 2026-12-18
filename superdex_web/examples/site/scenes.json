@@ -58,6 +58,7 @@
   },
   "prefabs/kitchen/tuning/rest.superdex_tuner": {
     "label": "the kitchen",
+    "scene": "none",
     "alt": "A kitchen counter with an inset sink, a faucet, a soap dispenser, a light switch on a tiled wall and a wall cabinet, with a jar, a sponge and plates; the props settle where they are placed.",
     "poster": "./posters/kitchen_rest.webp",
     "posterTime": 1.0,
@@ -117,6 +118,7 @@
   },
   "tasks/box_and_blocks/pick_place_red.superdex_tuner": {
     "label": "pick and place",
+    "scene": "none",
     "alt": "An FR3 arm with a two-finger gripper picks the red block out of one compartment of a box, lifts it over the partition and places it in the other.",
     "poster": "./posters/box_and_blocks_pick_place_red.webp",
     "posterTime": 5.4,

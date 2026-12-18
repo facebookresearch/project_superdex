@@ -82,6 +82,10 @@ std::string Text(picojson::object const& fields, char const* name, char const* f
 TunerViewOptions ParseViewOptions(picojson::object const& fields) {
   TunerViewOptions options;
   options.path = Text(fields, "file", "");
+  options.backdrop = Text(fields, "backdrop", "");
+  if (Text(fields, "backdropAnchor", "") == "scene") {
+    options.backdropAnchor = TunerViewOptions::BackdropAnchor::Scene;
+  }
   if (auto const* rate = Field(fields, "rate");
       rate != nullptr && rate->is<double>() && rate->get<double>() > 0.0) {
     options.scene.timeStep = 1.0 / rate->get<double>();

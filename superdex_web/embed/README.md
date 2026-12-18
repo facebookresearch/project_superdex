@@ -47,6 +47,16 @@ the page belong to the page. A few scenes are C++ programs built into the runtim
 examples (`examples/built_in_scenes.*`), such as the proxy hand scenes (`hands_press`: a hand
 pressing on a workbench); their settings are their own.
 
+## Backgrounds
+
+File scenes and live labs default to `research_pavilion` when available, centered under the
+scene. Use `--scene none` to omit the background or pass a self-contained GLB path relative to
+the asset root to draw it at the world origin (Z up). Backgrounds are render-only.
+
+A `scene` in `scenes.json` overrides the lab spec's `scene`, which overrides `--scene`.
+Set `scene="none"` on the element to hide a packed background. Built-in scenes and replays
+keep their own staging.
+
 ## Replays
 
 A replay plays back recorded episodes, as `superdex_replay_export` writes them (see
@@ -89,14 +99,14 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 | `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
 | `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead; `both` draws both, the render models see-through |
 | `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies and a lab's goal, at least 1 m wide as replays' shots are (a replay starts on its first shot) |
-| `scene` | a lab's render-only room (`../replay/README.md`, "Scenes"): `auto` (the default, also its spec's `"scene"`) draws the room replays of the lab are drawn in, with Studio's room lighting, when the page carries it; `none` draws no room, a barebones render; a scene's name draws that scene if the table stages the lab in it. Nothing simulated changes |
+| `scene` | `auto` shows the packed room, `none` hides it. See [Backgrounds](#backgrounds). A replay can show or hide the room it was exported with. |
 | `autoplay` | start when visible, without a click |
 | `paused` | load with the physics paused (the page steps it); such a scene simulates where it is drawn, so that `step(n)` steps it at once |
 | `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (and the physics rate), or `none` |
 | `status` | show the simulation time and speed |
 | `label`, `poster`, `start-label` | replace the title shown over the scene, its poster image, and the start button's text |
 | `worker` | `off` draws the scene on the page's thread |
-| `sim-worker` | `off` simulates the scene where it is drawn, as replays and built-in scenes are. Both workers get the scene's assets. Where a second worker cannot start, the scene simulates where it is drawn |
+| `sim-worker` | `off` simulates the scene where it is drawn, as replays and built-in scenes are. Only the drawing worker gets the background pack. Where a second worker cannot start, the scene simulates where it is drawn |
 
 Size the element with CSS; it is 16:10 and as wide as its container by default, and at most 85% of
 the window's height, so it fits a phone held sideways.
@@ -110,7 +120,7 @@ the attributes as options (`autoplay: true`, `rate: 240`, ...). The element's me
 |---|---|
 | `start()` | loads the scene and runs it; resolves with its loads, bodies and camera. Every command starts the scene first. |
 | `play()`, `pause()`, `step(n)` | run, pause, or advance `n` steps |
-| `reset()`, `load(src, {rate, loop, camera})`, `setVariant(label)`, `variants()` | change the scene |
+| `reset()`, `load(src, {rate, loop, camera, scene})`, `setVariant(label)`, `variants()` | change the scene |
 | `setRate(hz)`, `setSpeed(fraction)` | physics rate; fraction of real time |
 | `getCamera()`, `setCamera({target, yaw, pitch, distance})` | the camera |
 | `drive(load, value)`, `release(load)` | apply a load live (a magnitude, or `[x, y, z]` for a pose path) or put it back on its script |

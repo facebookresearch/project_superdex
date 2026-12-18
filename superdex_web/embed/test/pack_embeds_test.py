@@ -30,6 +30,7 @@ from arvr.projects.superdex.superdex_web.embed import pack_embeds
 
 _CC_BY = "Attribution 4.0 International\n\nThe license text.\n"
 _CC0 = "Creative Commons Legal Code\n\nCC0 1.0 Universal\n"
+_PAVILION = "backgrounds/research_pavilion/render/research_pavilion.glb"
 _STAND = "prefabs/box/tuning/stand.superdex_tuner"
 _PUSH = "prefabs/box/tuning/push.superdex_tuner"
 _CAMERA = {"target": [0, 0, 0.1], "yaw": 30, "pitch": 20, "distance": 0.5}
@@ -189,6 +190,57 @@ class PackEmbedsTest(unittest.TestCase):
             sorted(base),
             ["/assets/.superdex_root", "/assets/ibl/studio_small_08_1k.hdr"],
         )
+
+    def test_files_share_only_the_pavilion_render_asset(self) -> None:
+        _write(self.assets, _PAVILION, b"pavilion")
+        _write(
+            self.assets,
+            "backgrounds/research_pavilion/internal/source.blend",
+            b"private",
+        )
+        index, files = self._pack(_STAND, _PUSH, public=True)
+        stand, push = index["scenes"][_STAND], index["scenes"][_PUSH]
+        key = stand["background"]
+        self.assertEqual(key, push["background"])
+        self.assertIn(key, stand["packs"])
+        self.assertIn(key, push["packs"])
+        self.assertNotIn(key, index["base"])
+        self.assertEqual(
+            {"/assets/" + _PAVILION: b"pavilion"},
+            _unpack(files[index["packs"][key]["file"]]),
+        )
+
+    def test_a_site_can_disable_the_background_for_one_variant(self) -> None:
+        _write(self.assets, _PAVILION, b"pavilion")
+        self._settings(
+            {_STAND: {"variants": [_PUSH]}, _PUSH: {"label": "push", "scene": "none"}}
+        )
+        index, _ = self._pack(_STAND)
+        stand, push = index["scenes"][_STAND], index["scenes"][_PUSH]
+        self.assertNotIn("background", push)
+        self.assertNotIn(stand["background"], push["packs"])
+
+    def test_custom_backdrops_are_checked_asset_paths(self) -> None:
+        path = "backgrounds/stage/render/stage.glb"
+        _write(self.assets, path, b"stage")
+        self._settings({_STAND: {"scene": path}})
+        index, files = self._pack(_STAND, public=True)
+        entry = index["scenes"][_STAND]
+        self.assertEqual(entry["backdrop"], "/assets/" + path)
+        self.assertEqual(entry["backdropAnchor"], "origin")
+        pack = index["packs"][entry["background"]]
+        self.assertEqual(_unpack(files[pack["file"]]), {entry["backdrop"]: b"stage"})
+        private = "backgrounds/internal/stage.glb"
+        _write(self.assets, private, b"private")
+        for room in ("pavillion", "r3_lab", "../stage.glb", private):
+            self._settings({_STAND: {"scene": room}})
+            with self.subTest(room=room), self.assertRaises(SystemExit):
+                self._pack(_STAND, public=True)
+
+    def test_a_missing_explicit_pavilion_is_an_error(self) -> None:
+        self._settings({_STAND: {"scene": "research_pavilion"}})
+        with self.assertRaisesRegex(SystemExit, "missing background"):
+            self._pack(_STAND)
 
     def test_the_site_settings_bring_variants_a_poster_and_a_camera(self) -> None:
         self._settings(
@@ -748,6 +800,16 @@ class PackEmbedsTest(unittest.TestCase):
             own["/assets/replay/lift/assets/0123456789abcdef.glb"], b"older glb"
         )
 
+    def test_replays_keep_their_exported_staging_without_a_pavilion_pack(self) -> None:
+        _write(self.assets, _PAVILION, b"pavilion")
+        folder = os.path.join(self.root, "lift")
+        _replay(folder, "assets/prefabs/box/render/box.glb")
+        self._settings({"replay/lift": {"scene": "none"}})
+        index, _ = self._pack_replays({"lift": folder})
+        replay = index["scenes"]["replay/lift"]
+        self.assertNotIn("background", replay)
+        self.assertEqual("none", replay["view"]["scene"])
+
     def test_a_public_bundle_refuses_replays(self) -> None:
         _replay(os.path.join(self.root, "lift"), "assets/prefabs/box/render/box.glb")
         with self.assertRaises(SystemExit):
@@ -811,47 +873,6 @@ class PackEmbedsTest(unittest.TestCase):
             "Policy: run lift_s1, model_9999",
         )
 
-    def _scene_table(
-        self, staged: bool, prop: str = "prefabs/lab_fixtures/table.glb"
-    ) -> list[str]:
-        """A scene table (replay/README.md, "Scenes") at the public room's path with lift's entry,
-        staged or not, a room prefab of one model and a prop at `prop`; returns the room's files
-        under the assets."""
-        room = "prefabs/r3_lab_dressing/"
-        _write(self.assets, room + "README.md", "# R3 lab dressing\n")
-        _write(self.assets, room + "render/room.glb", b"room")
-        _write(self.assets, prop, b"table")
-        actor = {
-            "name": "room",
-            "translation": [0, 0, 0],
-            "rotation": [0, 0, 0, 1],
-            "joints": [{"type": "Hard"}],
-            "links": [{"colliderType": "None", "renderModel": "render/room.glb"}],
-        }
-        _write(
-            self.assets,
-            room + "r3_lab_dressing.superdex_prefab",
-            {"actors": {"articulated": [actor]}},
-        )
-        lab = {"lab": "tasks/lift/lift.superdex_lab", "scene": "r3_lab"}
-        if staged:
-            lab |= {
-                "floorZ": -1.0,
-                "roomOrigin": [0.1, 0.2],
-                "props": [{"name": "table", "model": os.path.relpath(prop, room)}],
-            }
-        table = {
-            "scenes": [{"name": "r3_lab", "prefab": "r3_lab_dressing.superdex_prefab"}],
-            "labs": [lab],
-        }
-        _write(self.assets, room + "render_scenes.json", table)
-        return [
-            "/assets/" + room + "render_scenes.json",
-            "/assets/" + room + "r3_lab_dressing.superdex_prefab",
-            "/assets/" + prop,
-            "/assets/" + room + "render/room.glb",
-        ]
-
     def _packed_files(
         self, index: dict[str, object], packed: dict[str, bytes]
     ) -> set[str]:
@@ -862,60 +883,19 @@ class PackEmbedsTest(unittest.TestCase):
             for name in _unpack(packed[index["packs"][key]["file"]])
         }
 
-    def test_a_lab_the_scene_table_stages_brings_its_public_room_public_bundle_or_not(
-        self,
-    ) -> None:
-        room = self._scene_table(staged=True)
+    def test_labs_use_the_default_backdrop_unless_overridden(self) -> None:
+        _write(self.assets, _PAVILION, b"pavilion")
         files = self._lab_files()
-        _write(self.assets, "tasks/lift/policies/lift.superdex_policy", "{}")
-        policy = os.path.join(self.assets, "tasks/lift/policies/lift.superdex_policy")
-
-        packed = self._packed_files(*self._pack_lab(files))
-        public = self._packed_files(*self._pack_lab(files, policy, public=True))
-
-        self.assertLessEqual(set(room), packed)
-        self.assertLessEqual(set(room), public)
-
-    def test_a_room_with_an_internal_file_stays_out_of_a_public_bundle(self) -> None:
-        room = self._scene_table(
-            staged=True, prop="prefabs/internal/lab_fixtures/table.glb"
-        )
-        files = self._lab_files()
-        _write(self.assets, "tasks/lift/policies/lift.superdex_policy", "{}")
-        policy = os.path.join(self.assets, "tasks/lift/policies/lift.superdex_policy")
-
-        public = self._packed_files(*self._pack_lab(files, policy, public=True))
-
-        self.assertFalse(set(room) & public)
-
-    def test_a_lab_spec_with_scene_none_brings_no_room_and_says_so(self) -> None:
-        room = self._scene_table(staged=True)
-        files = self._lab_files()
-        _write(self.root, "lift.files", "\n".join(files) + "\n")
-        _write(self.root, "model_9999.superdex_policy", "{}")
-        spec = {
-            "lab": "tasks/lift/lift.superdex_lab",
-            "variant": "play",
-            "policy": "model_9999.superdex_policy",
-            "files": "lift.files",
-            "source": "run lift_s1, model_9999",
-            "scene": "none",
-        }
-        _write(self.root, "lift.json", spec)
+        index, packed = self._pack_lab(files)
+        self.assertIn("/assets/" + _PAVILION, self._packed_files(index, packed))
+        lab = "tasks/lift/lift.superdex_lab"
+        self.assertEqual(index["scenes"][lab]["backdropAnchor"], "scene")
+        spec = os.path.join(self.root, "lift.json")
         packer = pack_embeds.Packer(
-            self.assets, False, self.ibl, labs=[os.path.join(self.root, "lift.json")]
+            self.assets, False, self.ibl, labs=[spec], scene="none"
         )
-        packer.add("tasks/lift/lift.superdex_lab")
-        index, packed = packer.files(self.runtime, None, None)
-        self.assertFalse(set(room) & self._packed_files(index, packed))
-        self.assertEqual(
-            index["scenes"]["tasks/lift/lift.superdex_lab"]["lab"]["scene"], "none"
-        )
-
-    def test_a_lab_the_scene_table_does_not_stage_brings_no_room(self) -> None:
-        room = self._scene_table(staged=False)
-        packed = self._packed_files(*self._pack_lab(self._lab_files()))
-        self.assertFalse(set(room) & packed)
+        packer.add(lab)
+        self.assertNotIn("background", packer.scenes[lab])
 
     def test_a_labs_files_must_be_its_lab_and_files_in_the_assets(self) -> None:
         files = self._lab_files()

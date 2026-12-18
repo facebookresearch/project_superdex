@@ -22,10 +22,10 @@ SuperDex Lab file played live by its policy, given with --lab SPEC, as the scene
 is a JSON file {"lab": <the lab file, under the assets>, "variant": <its variant, such as play>,
 "policy": <a .superdex_policy file>, "files": <a file of the paths `superdex_lab_cli files
 --lab LAB --variant VARIANT` prints>, "source": <where the policy comes from, e.g. its training run
-and checkpoint, for the credits>, optionally "scene": <"auto", the default: the render-only room
-replays of the lab are drawn in (replay/README.md, "Scenes"), packed with it; "none": no room, a
-barebones render; or a scene's name>}, its paths relative to it. A page's `scene` attribute
-overrides it. Playing labs needs a runtime built with SuperDex Lab (the Buck viewer).
+and checkpoint, for the credits>, optionally "scene": <override --scene for this lab>}, its paths
+relative to it. File scenes and live labs default to the Research Pavilion when available. Use
+--scene none for a bare render or pass an asset-relative GLB path. A page can hide
+the packed room with scene="none". Playing labs needs a runtime built with SuperDex Lab (the Buck viewer).
 
   bundle: index.json, superdex-embed.js, the runtime, the asset packs and posters, to host anywhere:
     pack_embeds.py bundle --runtime <viewer output dir> --out <dir> [--site <dir>] [--public] [SCENE ...]
@@ -64,7 +64,16 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _SUPERDEX_ROOT = os.path.normpath(os.path.join(_HERE, "..", ".."))
 _BUILT_IN_SCENES = os.path.join(_HERE, "..", "examples", "built_in_scenes.json")
 _SETTINGS = "scenes.json"
-_SETTINGS_KEYS = ("label", "alt", "poster", "posterTime", "camera", "loop", "variants")
+_SETTINGS_KEYS = (
+    "label",
+    "alt",
+    "poster",
+    "posterTime",
+    "camera",
+    "loop",
+    "variants",
+    "scene",
+)
 _SCRIPT = os.path.join(_HERE, "superdex-embed.js")
 _SOURCE_URL = "https://github.com/facebookresearch/project_superdex/tree/main/"
 # Studio's environment light, in every bundle's base pack.
@@ -105,8 +114,14 @@ _REPLAY_SAMPLES = ("times.f64", "poses.f32")
 # A lab's policy pack: its key's prefix before the lab's scene, and where its policy goes in the
 # runtime's file system.
 _POLICY_PACK = "policy/"
-# The render-only scene table under the assets (replay/README.md, "Scenes"), internal assets.
-_SCENE_TABLE = "prefabs/r3_lab_dressing/render_scenes.json"
+# Named backgrounds: GLB and anchor ("scene" centers it under the scene, "origin" does not move it).
+_DEFAULT_BACKDROP = "research_pavilion"
+_BACKDROPS = {
+    _DEFAULT_BACKDROP: (
+        "backgrounds/research_pavilion/render/research_pavilion.glb",
+        "scene",
+    ),
+}
 _POLICY_ROOT = "/assets/policies/"
 _LICENSE_NAMES = (
     ("Attribution 4.0 International", "CC BY 4.0"),
@@ -144,7 +159,9 @@ class Packer:
         site: str | None = None,
         replays: dict[str, str] | None = None,
         labs: list[str] | None = None,
+        scene: str = "auto",
     ) -> None:
+        self.default_scene = scene
         self.assets = os.path.abspath(assets)
         self.public = public
         self.ibl_folder = ibl_folder
@@ -161,6 +178,7 @@ class Packer:
         # Scene id -> index entry; pack key -> {destination: source file or its bytes}.
         self.scenes: dict[str, dict[str, object]] = {}
         self.pack_files: dict[str, dict[str, str | bytes]] = {"base": {}}
+        self.backgrounds: dict[str, str] = {}
         self.posters: dict[str, str] = {}
         self.pack_files["base"][_IBL[1]] = os.path.join(ibl_folder, _IBL[0])
 
@@ -225,8 +243,10 @@ class Packer:
             )
         found = {self._superdex_root(path)}
         self._referenced_files(path, found)
-        keys = sorted({self._add_asset(file) for file in found})
-        entry: dict[str, object] = {"title": self._title(path), "packs": keys}
+        keys = {self._add_asset(file) for file in found}
+        entry: dict[str, object] = {"title": self._title(path)}
+        self._add_room(scene, entry, keys)
+        entry["packs"] = sorted(keys)
         self.scenes[scene] = entry
         if scene in self.settings:
             self._apply_settings(scene, entry)
@@ -249,6 +269,10 @@ class Packer:
             "loop": settings.get("loop", False),
             "variants": variants,
         }
+        if "replay" in entry and "scene" in settings:
+            if settings["scene"] not in ("auto", "none"):
+                raise SystemExit(f"{scene}: a replay only supports scene auto or none")
+            entry["view"]["scene"] = settings["scene"]
         if "camera" in settings:
             entry["camera"] = settings["camera"]
         if settings.get("poster"):
@@ -369,9 +393,6 @@ class Packer:
                     f"{spec['files']}: {file} is not a file under {self.assets}"
                 )
             keys.add(self._add_asset(file))
-        room = spec.get("scene", "auto")
-        for file in self._room_files(scene, room) if room != "none" else []:
-            keys.add(self._add_asset(file))
         policy = spec["policy"]
         # Outside the assets folder, the public checks (licenses, no internal or experimental
         # files) cannot vouch for a policy.
@@ -388,67 +409,48 @@ class Packer:
         keys.add(key)
         entry: dict[str, object] = {
             "title": self._title(os.path.join(self.assets, scene)),
-            "packs": sorted(keys),
             "lab": {"policy": destination, "variant": spec["variant"]},
         }
-        if "scene" in spec:
-            entry["lab"]["scene"] = room
+        self._add_room(scene, entry, keys)
+        entry["packs"] = sorted(keys)
         self.scenes[scene] = entry
         if scene in self.settings:
             self._apply_settings(scene, entry)
 
-    def _room_files(self, lab: str, room: str = "auto") -> list[str]:
-        """The files of the render-only room the scene table stages `lab` in (replay/README.md,
-        "Scenes"): the table, its scene's prefab and every model, which the runtime draws around
-        the lab when they are all there: the table's own room for `room` "auto", else the scene
-        of that name (its spec's "scene"; "none" packs none). A lab the table
-        does not stage, a room missing a file, or an internal room in a public bundle, brings
-        nothing."""
-        table = os.path.join(self.assets, _SCENE_TABLE)
-        if not os.path.isfile(table):
-            return []
-        data = self._json(table)
-        entry = next(
-            (
-                e
-                for e in data.get("labs", [])
-                if e.get("lab") == lab and room in ("auto", e.get("scene"))
-            ),
-            None,
+    def _add_room(self, scene: str, entry: dict[str, object], keys: set[str]) -> None:
+        spec = self.labs.get(scene, {})
+        room = self.settings.get(scene, {}).get(
+            "scene", spec.get("scene", self.default_scene)
         )
-        if not entry or "floorZ" not in entry or len(entry.get("roomOrigin", [])) != 2:
-            return []
-        scene = next(
-            (s for s in data.get("scenes", []) if s.get("name") == entry.get("scene")),
-            None,
+        if room == "none":
+            return
+        if not isinstance(room, str) or not room:
+            raise SystemExit(f"{scene}: expected a background name or GLB path")
+        name = _DEFAULT_BACKDROP if room == "auto" else room
+        relative, anchor = _BACKDROPS.get(name, (name, "origin"))
+        if (
+            not relative.endswith(".glb")
+            or os.path.isabs(relative)
+            or ".." in relative.split("/")
+        ):
+            raise SystemExit(f"{scene}: invalid background {room}")
+        path = os.path.realpath(os.path.join(self.assets, relative))
+        if not self._asset_file(path):
+            if room == "auto":
+                return
+            raise SystemExit(f"{scene}: missing background {relative}")
+        self._check_public(path)
+        relative = self._id(path)
+        key = "backgrounds/" + (
+            name if name in _BACKDROPS else _hash(relative.encode())
         )
-        if not scene:
-            return []
-        folder = os.path.dirname(table)
-        prefab = os.path.normpath(os.path.join(folder, scene["prefab"]))
-        if not os.path.isfile(prefab):
-            return []
-        files = [table, prefab] + [
-            os.path.normpath(os.path.join(folder, prop["model"]))
-            for prop in entry.get("props", [])
-        ]
-        for actor in self._json(prefab).get("actors", {}).get("articulated", []):
-            for link in actor.get("links", []):
-                if link.get("renderModel"):
-                    files.append(
-                        os.path.normpath(
-                            os.path.join(os.path.dirname(prefab), link["renderModel"])
-                        )
-                    )
-        if not all(self._asset_file(file) for file in files):
-            return []
-        # A public bundle takes no internal or experimental file (the room itself is public).
-        private = any(
-            part in _PRIVATE_FOLDERS
-            for file in files
-            for part in self._id(file).split("/")
-        )
-        return [] if self.public and private else files
+        destination = "/assets/" + relative
+        self.pack_files[key] = {destination: path}
+        self.backgrounds[key] = self._pack_key(path)
+        keys.add(key)
+        entry["background"] = key
+        entry["backdrop"] = destination
+        entry["backdropAnchor"] = anchor
 
     def _replay_asset(
         self,
@@ -704,7 +706,7 @@ class Packer:
                 ("https://polyhaven.com/a/studio_small_08"),
             )
         else:
-            folder = os.path.join(self.assets, key)
+            folder = os.path.join(self.assets, self.backgrounds.get(key, key))
             title = key.split("/")[-1].replace("_", " ").capitalize()
             source = _SOURCE_URL + os.path.relpath(folder, _SUPERDEX_ROOT).replace(
                 os.sep, "/"
@@ -923,6 +925,11 @@ def main() -> None:
             help="a replay bundle, as the scene replay/NAME (added to the scenes)",
         )
         command.add_argument(
+            "--scene",
+            default="auto",
+            help="background for files and live labs: preset, asset-relative GLB or none",
+        )
+        command.add_argument(
             "--lab",
             action="append",
             default=[],
@@ -965,6 +972,7 @@ def main() -> None:
         site=site,
         replays=replays,
         labs=args.lab,
+        scene=args.scene,
     )
     if args.command == "page":
         scenes = _page_scenes(args.page) + args.scenes

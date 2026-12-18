@@ -54,7 +54,8 @@ its scenes' settings
   with `check_site.mjs`, which checks its pages through the public API, and `capture_posters.mjs`.
 - `embed/`: `superdex-embed.js` (the `<superdex-scene>` element and the JavaScript API) and
   `pack_embeds.py`, which bundles the runtime with the scenes' assets for hosting, or into one
-  self-contained page.
+  self-contained page. File scenes and live labs default to the [Research Pavilion](embed/README.md#backgrounds);
+  pass `--scene none` for a plain view.
 - `tools/`: headless Chromium scripts over the DevTools protocol (Node 22, no dependencies).
 - `test/`: tests, which run natively and, in SuperDex's web mode, in WebAssembly under node.
 

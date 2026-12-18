@@ -38,19 +38,14 @@ struct TunerViewOptions {
   /* @brief Draw each rigid body without a render model as its collision surface, as replays do,
    * instead of the edges of its bounds. */
   bool collisionStandIns = false;
+  // Render-only GLB in the viewer's Z-up frame, at the origin or centered under the scene.
+  std::string backdrop;
+  enum class BackdropAnchor { Origin, Scene };
+  BackdropAnchor backdropAnchor = BackdropAnchor::Origin;
 };
 
-/* @brief The viewer scene a "load" command names, or null with @p outError set: a scene built in
- * from the examples (see built_in_scenes.h), the path of a `.superdex_tuner` file or prefab, or a
- * JSON object with the file and options: {"file": <path>, "rate": <Hz>, "loop": <bool>, "camera":
- * {"target": [x, y, z], "yaw": <deg>, "pitch": <deg>, "distance": <m>}, "overrides": [[<JSON
- * path>, <value>], ...]}, or a replay bundle: {"replay": <manifest path>, "loop": <bool, true by
- * default>, "scene": <"auto" by default, or "none" for a barebones view without the render-only
- * room>} (see replay_scene.h), or a SuperDex Lab file played by its policy: {"lab": <path>,
- * "policy": <path, empty for zero actions>, "variant": <name, "train" by default>, "scene": <"auto"
- * by default, the room replays of the lab are drawn in; "none" for none; or a scene's name>,
- * "camera": ...} (see lab_scene.h). A camera's missing fields keep the default orbit. Paths are in
- * the module's file system. */
+/* @brief Create a built-in scene, file, lab or replay from a load command.
+ * Paths are in the module's file system. */
 std::unique_ptr<ViewerScene> CreateViewerScene(std::string_view scene, std::string& outError);
 
 std::unique_ptr<ViewerScene> CreateTunerView(

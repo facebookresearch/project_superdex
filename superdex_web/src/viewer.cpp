@@ -345,8 +345,9 @@ void Viewer::Load(picojson::object const& args, picojson::object& result) {
     _lighting = loaded ? lighting : nullptr;
   }
   _render.scene->DestroyAllSceneObjects();
-  // A replay moves the ground to its stage's.
+  // Restore the shadow catcher before the next scene positions it.
   _render.scene->SetGroundPlaneHeight(0.0f);
+  _render.scene->SetGroundShadowStrength(0.75f);
   _scene = std::move(scene);
   _camera = _scene->GetInitialCamera();
   _following = false;
