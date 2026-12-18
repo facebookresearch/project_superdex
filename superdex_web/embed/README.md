@@ -59,6 +59,26 @@ A `scene` in `scenes.json` overrides the lab spec's `scene`, which overrides `--
 Set `scene="none"` on the element to hide a packed background. Built-in scenes and replays
 keep their own staging.
 
+## Standard player and preview gallery
+
+Use the same element for one scene or a gallery. Give `src` the first scene and `gallery` the
+other scene IDs, separated by spaces. Put **all** IDs in the page's pack list. For example:
+
+```html
+<meta name="superdex-scenes" content="prefabs/house_of_cards/tuning/stand.superdex_tuner prefabs/puzzle_cube/tuning/solve.superdex_tuner">
+<script src="superdex-embed.js"></script>
+<superdex-scene controls="full"
+  src="prefabs/house_of_cards/tuning/stand.superdex_tuner"
+  gallery="prefabs/puzzle_cube/tuning/solve.superdex_tuner"></superdex-scene>
+```
+
+Run `python3 pack_embeds.py bundle --runtime build --site my_site --out embed` with that page in
+`my_site`. Set `label`, `poster`, `camera` and, for a tuner file, its physics `rate` per scene in
+`my_site/scenes.json`. Only the index
+and posters load up front. A click starts the selected scene in the same player. Two players can
+share one bundle, compiled runtime and asset downloads. In `SuperDex.create`, pass `gallery` as an
+array of IDs. [Backgrounds](#backgrounds) are chosen at pack time, not by the gallery.
+
 ## Replays
 
 A replay plays back recorded episodes, as `superdex_replay_export` writes them (see
@@ -77,7 +97,21 @@ once the bundle has it (`pack_embeds.py ... --lab g1.json`, see below) and its r
 viewer, which has SuperDex Lab. Episodes follow one another, the lab's goal shows as replays show
 it (in its object's colors, lifted beside the object for an episode that starts with it there), a
 walking robot keeps the camera, and visitors can drag its objects and robots. Its controls are those
-of a tuner file without a script, at the lab's own physics rate.
+of a tuner file without a script. A `--lab` JSON spec can opt into:
+
+- `"physicsRates": [200, 100, 400]`: the first rate is the default. Choose tested rates compatible
+  with the policy's control period and controller. Selecting a rate restarts the lab, changing only
+  its physics rate. Playback speed changes the wall clock, not the step size.
+- `"failureHoldS": {"fell_over": 2}`: keep showing the last pose for two seconds of playback
+  before resetting that failure. No extra inference or physics; other endings reset normally.
+- `"recordContacts": true`: collect all contact samples with each physics frame, even when hidden.
+  Show their positions, or arrows for their sliding velocities or forces, also while paused. Arrow
+  color and length use fixed logarithmic scales per sample: 1 µm/s to 1 m/s and 10 µN to 10 N.
+  A body's contacts with itself, such as inside a puzzle cube or between a hand's fingers, are
+  left out unless the spec also sets `"selfContacts": true`.
+
+Use the same checkout for the runtime, lab file list and pack. None of these options edits the
+lab or checkpoint.
 
 ## Three ways to use a scene
 
@@ -104,7 +138,7 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 | `scene` | `auto` shows the packed room, `none` hides it. See [Backgrounds](#backgrounds). A replay can show or hide the room it was exported with. |
 | `autoplay` | start when visible, without a click |
 | `paused` | load with the physics paused (the page steps it); such a scene simulates where it is drawn, so that `step(n)` steps it at once |
-| `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (and the physics rate), or `none` |
+| `controls` | `minimal` (play and pause, restart, variants, render or collision geometry, and for a tuner file with loads a script switch: with the script off, a button per force, torque or joint-effort load applies it while held), `full` (adds speed and, where supported, physics rate), or `none` |
 | `status` | show the simulation time and speed |
 | `label`, `poster`, `start-label` | replace the title shown over the scene, its poster image, and the start button's text |
 | `worker` | `off` draws the scene on the page's thread |

@@ -73,6 +73,7 @@ _SETTINGS_KEYS = (
     "loop",
     "variants",
     "scene",
+    "rate",
 )
 _SCRIPT = os.path.join(_HERE, "superdex-embed.js")
 _SOURCE_URL = "https://github.com/facebookresearch/project_superdex/tree/main/"
@@ -309,6 +310,18 @@ class Packer:
             if settings["scene"] not in ("auto", "none"):
                 raise SystemExit(f"{scene}: a replay only supports scene auto or none")
             entry["view"]["scene"] = settings["scene"]
+        if "rate" in settings:
+            rate = settings["rate"]
+            if (
+                "lab" in entry
+                or "replay" in entry
+                or type(rate) not in (int, float)
+                or rate < 60
+            ):
+                raise SystemExit(
+                    f"{scene}: rate is a file scene's physics rate, at least 60 Hz"
+                )
+            entry["view"]["rate"] = rate
         if "camera" in settings:
             entry["camera"] = settings["camera"]
         if settings.get("poster"):

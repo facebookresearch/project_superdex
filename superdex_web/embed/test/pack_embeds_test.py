@@ -251,6 +251,15 @@ class PackEmbedsTest(unittest.TestCase):
         self.assertNotIn(stand["background"], push["packs"])
         self.assertNotIn(push["background"], stand["packs"])
 
+    def test_a_file_scene_can_set_its_physics_rate(self) -> None:
+        self._settings({_STAND: {"rate": 240}})
+        index, _ = self._pack(_STAND)
+        self.assertEqual(index["scenes"][_STAND]["view"]["rate"], 240)
+        for rate in (30, "240", True):
+            self._settings({_STAND: {"rate": rate}})
+            with self.subTest(rate=rate), self.assertRaisesRegex(SystemExit, "rate"):
+                self._pack(_STAND)
+
     def test_a_missing_explicit_pavilion_is_an_error(self) -> None:
         self._settings({_STAND: {"scene": "research_pavilion"}})
         with self.assertRaisesRegex(SystemExit, "missing background"):

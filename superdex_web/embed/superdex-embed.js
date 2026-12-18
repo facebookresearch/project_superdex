@@ -509,7 +509,59 @@
     .credits a { color: #ffb347; }
     .credits pre { white-space: pre-wrap; font-size: 11px; color: #aaa; }
     .credits .close { position: absolute; right: 10px; top: 8px; }
-    .bar.replay { right: 38px; flex-wrap: wrap; }
+    .bar { max-width: calc(100% - 56px); flex-wrap: wrap; }
+    .bar.replay { right: 38px; }
+    :host([gallery]) { aspect-ratio: 2; min-height: min(400px, 85svh); }
+    .frame { container: frame / inline-size; }
+    .deck { position: absolute; inset: 0; container: deck / inline-size; }
+    .deck .frame { right: 21%; }
+    .deck .message { top: 50%; bottom: auto; pointer-events: none; }
+    .deck .label { padding: 3px 7px; border-radius: 4px; background: #16171a99; color: white; }
+    .frame:not(.revealed) .bar { visibility: hidden; }
+    .bar { bottom: 18px; left: 16px; gap: 7px; max-width: calc(100% - 72px);
+                 background: none; pointer-events: none; }
+    .frame.revealed .bar { opacity: 1; }
+    .bar :is(button, select, input, .time) { pointer-events: auto; }
+    .bar :is(button, select), .bar.replay .row:first-child {
+      background: #191b20eb; color: white; border: 1px solid #ffffff61; border-radius: 8px;
+      box-shadow: 0 2px 5px #0005, inset 0 1px #ffffff15; font-weight: 600; }
+    .bar :is(button, select) { padding: 6px 10px; min-height: 36px; max-width: 100%; }
+    .bar :is(button, select):hover { border-color: white; background: #353840; }
+    .bar :focus-visible { outline: 2px solid white; outline-offset: 2px; }
+    .bar :is(.playback, button[aria-pressed=true], button.held) {
+      background: #ffb347; border-color: #ffcb81; color: #16171a; }
+    .bar .playback:hover { background: #ffc56f; }
+    .bar button:active { transform: translateY(1px); }
+    .bar :is(.playback, .restart)::after { content: ' ' attr(aria-label); }
+    .bar.replay .row:first-child { padding: 4px 8px 4px 4px; }
+    .bar.replay input { width: 0; }
+    .status { top: 42px; bottom: auto; pointer-events: none; }
+    .deck[aria-busy=true] .bar { pointer-events: none; opacity: 0.4; }
+    .gallery { position: absolute; inset: 0 0 0 79%; display: flex; flex-direction: column;
+               gap: 5px; padding: 5px; overflow: auto; }
+    .gallery button { position: relative; flex: 1; min-height: 72px; padding: 0; overflow: hidden;
+                      border: 0; border-radius: 4px; background: #303338; color: white; cursor: pointer; }
+    .gallery img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .gallery span { position: absolute; inset: auto 0 0; text-align: left; padding: 24px 9px 8px;
+                    background: linear-gradient(transparent, #000c); font: 600 13px system-ui; }
+    .gallery button::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+    .gallery button[aria-pressed=true]::after { box-shadow: inset 0 0 0 3px #ffb347; }
+    .gallery button:hover::after, .gallery button:focus-visible::after { border: 2px solid white; }
+    @container deck (max-width: 730px) {
+      .deck .frame { right: 0; bottom: 92px; }
+      .gallery { inset: auto 0 0; flex-direction: row; height: 82px; }
+      .gallery button { min-width: 82px; }
+      .gallery span { font-size: 11px; padding: 15px 5px 4px; }
+      .deck .label { max-width: 48%; }
+    }
+    @container frame (max-width: 600px) {
+      .bar { gap: 5px; bottom: 6px; left: 6px; max-width: calc(100% - 48px); }
+      .bar :is(button, select) { font-size: 12px; padding: 4px 6px; min-height: 33px; }
+      .bar :is(.playback, .restart) { min-width: 34px; }
+      .bar :is(.playback, .restart)::after { content: none; }
+      .bar.replay .row { gap: 4px; }
+      .bar .time { font-size: 10px; }
+    }
     .bar.replay .row { display: flex; gap: 6px; align-items: center; flex: 1 1 100%; flex-wrap: wrap; }
     .bar input[type=range] { flex: 1; min-width: 60px; accent-color: #ffb347; cursor: pointer; }
     .bar button.icon { white-space: nowrap; }
@@ -641,8 +693,10 @@
       return result;
     }
 
-    setSpeed(speed) {
-      return this.command({op: 'speed', speed});
+    async setSpeed(speed) {
+      const result = await this.command({op: 'speed', speed});
+      this.options.speed = speed;
+      return result;
     }
 
     async setCamera(camera) {
@@ -722,6 +776,7 @@
       if (this.options.show && info.show && this.options.show !== info.show) {
         info.show = (await apply({op: 'show', mode: this.options.show})).show;
       }
+      if (this.options.speed) await apply({op: 'speed', speed: this.options.speed});
       if (info.contacts && this.options.contacts) {
         await apply({op: 'contacts', mode: this.options.contacts});
       }
@@ -863,7 +918,8 @@
       this._root = this.host.shadowRoot || this.host.attachShadow({mode: 'open'});
       this._root.innerHTML = '';
       element('style', null, this._root).textContent = STYLE;
-      this._frame = element('div', 'frame', this._root);
+      this._deck = this.options.gallery?.length ? element('div', 'deck', this._root) : null;
+      this._frame = element('div', 'frame', this._deck || this._root);
       this._frame.tabIndex = 0;
       this._frame.setAttribute('role', 'application');
       this._canvas = element('canvas', null, this._frame);
@@ -914,6 +970,47 @@
       }
     }
 
+    _buildGallery() {
+      const rail = element('div', 'gallery', this._deck);
+      this._gallery = rail;
+      for (const src of new Set([this.options.src, ...this.options.gallery])) {
+        const scene = this._bundle.index.scenes[src];
+        if (!scene) {
+          console.warn('Skipping unpacked gallery scene:', src);
+          continue;
+        }
+        const button = element('button', null, rail);
+        button.dataset.src = src;
+        const overrides = src === this.options.src ? this.options : {};
+        if (overrides.poster || scene.poster) {
+          const image = element('img', null, button);
+          image.alt = '';
+          if (overrides.poster) image.src = overrides.poster;
+          else this._bundle.fileURL(scene.poster).then(url => { image.src = url; });
+        }
+        const label = overrides.label || scene.view?.label || scene.title || src;
+        element('span', null, button).textContent = label;
+        button.onclick = () => this._switchScene(src, label);
+      }
+    }
+
+    async _switchScene(src, label) {
+      if (this._deck.getAttribute('aria-busy') === 'true') return;
+      this._deck.setAttribute('aria-busy', 'true');
+      this._bar.inert = true;
+      this._setMessage('Loading ' + label + '…');
+      try {
+        if (src === this.src) await this.start();
+        else await this.load(src, {rate: undefined});
+        this._setMessage('');
+      } catch (error) {
+        this._setMessage(error.message);
+      } finally {
+        this._bar.inert = false;
+        this._deck.setAttribute('aria-busy', 'false');
+      }
+    }
+
     _showSceneInfo() {
       if (!this._bundle || !this.src) {
         return;
@@ -925,16 +1022,23 @@
         this._fail(error);
         return;
       }
+      if (this._deck) {
+        if (!this._gallery) this._buildGallery();
+        for (const button of this._gallery.children) {
+          button.setAttribute('aria-pressed', String(button.dataset.src === this.src));
+        }
+      }
       const view = scene.view || {};
-      const title = this.options.label !== undefined ? this.options.label : scene.title || '';
+      const overrides = !this._deck || this.src === this.options.src ? this.options : {};
+      const title = overrides.label ?? ((this._deck && view.label) || scene.title || '');
       this._label.textContent = this.options.controls === 'none' ? '' : title;
       this._frame.setAttribute('aria-label', [title, view.alt].filter(Boolean).join(': ') || 'SuperDex scene');
-      const poster = this.options.poster || (scene.poster && new URL(scene.poster, this._bundle.url).href);
+      const poster = overrides.poster || (scene.poster && new URL(scene.poster, this._bundle.url).href);
       if (poster !== this._posterSource) {
         this._posterSource = poster;
         this._posterImage.hidden = !poster;
         this._posterImage.removeAttribute('src');
-        if (poster && this._bundle._inline && scene.poster && !this.options.poster) {
+        if (poster && this._bundle._inline && scene.poster && !overrides.poster) {
           this._bundle.fileURL(scene.poster).then(url => {
             if (this._posterSource === poster) {
               this._posterImage.src = url;
@@ -961,7 +1065,7 @@
         return;
       }
       this._buildPauseButton();
-      const reset = element('button', 'icon', this._bar);
+      const reset = element('button', 'icon restart', this._bar);
       reset.textContent = '\u21BA';
       reset.title = 'Restart (R)';
       reset.setAttribute('aria-label', 'Restart');
@@ -1185,12 +1289,25 @@
     }
 
     _buildPauseButton(parent = this._bar) {
-      const pause = element('button', 'icon', parent);
+      const pause = element('button', 'icon playback', parent);
       pause.textContent = this.options.paused ? '\u25B6' : '\u275A\u275A';
       pause.title = 'Play or pause (space)';
       pause.setAttribute('aria-label', this.options.paused ? 'Play' : 'Pause');
       pause.addEventListener('click', () => this._togglePause().catch(() => {}));
       this._pauseButton = pause;
+      if (this.options.controls === 'full') {
+        const speed = element('select', null, parent);
+        speed.title = 'Playback speed';
+        speed.setAttribute('aria-label', speed.title);
+        for (const value of [0.1, 0.25, 0.5, 1, 1.5, 2]) {
+          speed.add(new Option(value + '×', value));
+        }
+        speed.value = this.options.speed || 1;
+        speed.onchange = () => this.setSpeed(Number(speed.value)).catch(error => {
+          speed.value = this.options.speed || 1;
+          this._setMessage(error.message);
+        });
+      }
     }
 
     // A switch for the tuner file's script, or its hands' motion, and with it off a hold button
@@ -1627,8 +1744,9 @@
         }
         return spec;
       }
-      if (this.options.rate) {
-        spec.rate = Number(this.options.rate);
+      const rate = this.options.rate || (scene.view || {}).rate;
+      if (rate) {
+        spec.rate = Number(rate);
       }
       const loop = this.options.loop !== undefined ? this.options.loop : (scene.view || {}).loop;
       if (loop !== undefined) {
@@ -1949,6 +2067,7 @@
     const get = name => node.getAttribute(name);
     const options = {
       src: get('src'),
+      gallery: get('gallery')?.trim().split(/\s+/).filter(Boolean),
       bundle: get('bundle') || undefined,
       controls: get('controls') || 'minimal',
       autoplay: has('autoplay'),

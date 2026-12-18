@@ -145,6 +145,50 @@ async function attempt(name, body) {
   }
 }
 
+await attempt('previews', async () => {
+  const page = await open('index.html');
+  const result = await page.run(`
+    const el = document.createElement('superdex-scene');
+    const next = 'prefabs/house_of_cards/tuning/stand.superdex_tuner';
+    el.setAttribute('src', 'prefabs/house_of_cards/tuning/pull.superdex_tuner');
+    el.setAttribute('gallery', 'missing ' + next);
+    el.setAttribute('label', 'Only the first scene');
+    el.setAttribute('controls', 'full');
+    document.body.replaceChildren(el);
+    await SuperDex.scenes();
+    const buttons = el.shadowRoot.querySelectorAll('.gallery button');
+    const before = !!el.scene.info;
+    const loaded = wait(el, 'loaded');
+    buttons[1].click();
+    await loaded;
+    const frame = el.shadowRoot.querySelector('canvas').getBoundingClientRect();
+    const bar = el.shadowRoot.querySelector('.bar').getBoundingClientRect();
+    return {before, selected: el.scene.src === next && buttons[1].getAttribute('aria-pressed') === 'true',
+      inside: bar.top >= frame.top && bar.bottom <= frame.bottom && bar.right <= frame.right,
+      label: el.shadowRoot.querySelector('.label').textContent,
+      speed: el.shadowRoot.querySelector('[aria-label="Playback speed"]').value};`);
+  check('previews: click to load a different scene at normal speed',
+    !result.before && result.selected && result.speed === '1' && result.inside &&
+    result.label && result.label !== 'Only the first scene', JSON.stringify(result));
+  const single = await page.run(`
+    const el = document.createElement('superdex-scene');
+    el.setAttribute('src', 'prefabs/house_of_cards/tuning/pull.superdex_tuner');
+    document.body.replaceChildren(el);
+    const revealed = wait(el, 'revealed');
+    await el.start();
+    await revealed;
+    await new Promise(resolve => setTimeout(resolve, 500));
+    const frame = el.shadowRoot.querySelector('canvas').getBoundingClientRect();
+    const bar = el.shadowRoot.querySelector('.bar');
+    const box = bar.getBoundingClientRect();
+    return {rail: !!el.shadowRoot.querySelector('.gallery'), width: frame.width,
+      hostWidth: el.getBoundingClientRect().width, shown: getComputedStyle(bar).opacity === '1',
+      inside: box.top >= frame.top && box.bottom <= frame.bottom && box.right <= frame.right};`);
+  check('previews: a single scene has no rail and keeps its controls on the canvas',
+    !single.rail && single.width === single.hostWidth && single.shown && single.inside,
+    JSON.stringify(single));
+});
+
 // index.html: start, reveal, drag a card, variants, credits.
 await attempt('index', async () => {
   const page = await open('index.html');
