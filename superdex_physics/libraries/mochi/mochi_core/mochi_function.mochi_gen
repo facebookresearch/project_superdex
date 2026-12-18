@@ -13,7 +13,7 @@
 # limitations under the License.
 
 // @brief Generic callable wrapper, templatized by return type and argument types.
-// Models @code std::function<Ret(Args...)> @endcode from C++.
+// Models `std::function<Ret(Args...)>` from C++.
 //
 // @tparam Ret Return type.
 // @tparam Args Argument types.

@@ -249,7 +249,7 @@ struct ArticulatedShapeInfo [no_capi] {
   // @brief Parent link indices defining a tree-like joint structure with no cycles. Size must equal
   // the number of links.
   //
-  // @note @code parent[i] < i @endcode (parent must come before child in the array).
+  // @note `parent[i] < i` (parent must come before child in the array).
   // @note Use -1 for links with no parent.
   Span<int const> parents;
 
@@ -431,11 +431,11 @@ struct RigidActorParams [equality(default)] {
   //
   // @details Stored as [ixx, ixy, ixz, iyy, iyz, izz] using negative tensor notation:
   //
-  // @code
+  // ```
   //      [ixx, ixy, ixz]   [ +∫(y²+z²)dm,  -∫(xy)dm,    -∫(xz)dm    ]
   //  I = [ixy, iyy, iyz] = [ -∫(xy)dm,     +∫(x²+z²)dm, -∫(yz)dm    ]
   //      [ixz, iyz, izz]   [ -∫(xz)dm,     -∫(yz)dm,    +∫(x²+y²)dm ]
-  // @endcode
+  // ```
   //
   // @note Uses negative tensor notation consistent with e.g. robotics URDF files.
   // @note Many CAD tools (e.g., Solidworks) use positive tensor notation requiring negation of
@@ -1023,9 +1023,9 @@ struct ArticulatedLinkParams [equality(default)] {
 
   // @brief Index of the parent link in @ref ArticulatedActorParams::links, or -1 for the root.
   //
-  // @note Links must be listed in parent-first order: @code parentLink < i @endcode for the i-th
+  // @note Links must be listed in parent-first order: `parentLink < i` for the i-th
   // link.
-  // @note The root link (index 0) must have @code parentLink == -1 @endcode.
+  // @note The root link (index 0) must have `parentLink == -1`.
   int parentLink = -1;
 
   // @brief Rotation and translation of the link with respect to the parent joint.
@@ -1104,11 +1104,11 @@ struct ArticulatedLinkParams [equality(default)] {
   //
   // @details Stored as [ixx, ixy, ixz, iyy, iyz, izz] using negative tensor notation:
   //
-  // @code
+  // ```
   //      [ixx, ixy, ixz]   [ +∫(y²+z²)dm,  -∫(xy)dm,    -∫(xz)dm    ]
   //  I = [ixy, iyy, iyz] = [ -∫(xy)dm,     +∫(x²+z²)dm, -∫(yz)dm    ]
   //      [ixz, iyz, izz]   [ -∫(xz)dm,     -∫(yz)dm,    +∫(x²+y²)dm ]
-  // @endcode
+  // ```
   //
   // @note Uses negative tensor notation consistent with e.g. robotics URDF files.
   // @note Many CAD tools (e.g., Solidworks) use positive tensor notation requiring negation of

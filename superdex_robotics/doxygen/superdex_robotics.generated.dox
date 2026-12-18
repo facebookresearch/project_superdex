@@ -2467,7 +2467,7 @@
 
 /// @var superdex::robotics::JointSpaceIkDiagnostics::commandDeviation
 ///
-/// @brief |q_d - q| [rad].
+/// @brief `|q_d - q|` [rad].
 ///
 
 /// @var superdex::robotics::JointSpaceIkDiagnostics::jointBoundActive

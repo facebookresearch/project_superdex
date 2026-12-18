@@ -458,12 +458,12 @@ fn experimental::ShellMaterialParamsFrom3dIsotropic(real youngsModulus3d, real p
 // restitution (CoR).
 //
 // @details The effective CoR of normal viscous damping is velocity-dependent. For damping
-// coefficient c and impact velocity v, let @code alpha = c * v @endcode. The approximate CoR e
-// satisfies @code alpha = (1 - e) * (1 + a*e) / (e * (1 + b*e)) @endcode, where
-// @code a = 9/2 @endcode and @code b = 8/3 @endcode define a rational fit that matches
+// coefficient c and impact velocity v, let `alpha = c * v`. The approximate CoR e
+// satisfies `alpha = (1 - e) * (1 + a*e) / (e * (1 + b*e))`, where
+// `a = 9/2` and `b = 8/3` define a rational fit that matches
 // the analytic limits. Evaluating this relation for the requested CoR gives alpha and hence
-// @code c = alpha / v @endcode. @ref EffectiveCoefficientOfRestitution is its exact inverse.
-// As @code e -> 0 @endcode, @code alpha -> 1/e @endcode, so c diverges for fully inelastic
+// `c = alpha / v`. @ref EffectiveCoefficientOfRestitution is its exact inverse.
+// As `e -> 0`, `alpha -> 1/e`, so c diverges for fully inelastic
 // collisions.
 //
 // @param[in] cor Target coefficient of restitution. Must be finite and in (0, 1].
@@ -479,12 +479,12 @@ fn experimental::CalibrateNormalViscousDampingCoefficient(real cor, real impactV
 //
 // @details Exact inverse of @ref CalibrateNormalViscousDampingCoefficient: solves the calibration
 // relation for the positive root:
-// @code
+// ```
 // e = (-B + sqrt(B^2 + 4A)) / (2A)
 // A = a + b*alpha
 // B = alpha + 1 - a
 // alpha = c * v
-// @endcode
+// ```
 // where a = 9/2 and b = 8/3.
 //
 // @param[in] normalViscousDampingCoefficient Normal viscous damping coefficient [s/m]. Must be

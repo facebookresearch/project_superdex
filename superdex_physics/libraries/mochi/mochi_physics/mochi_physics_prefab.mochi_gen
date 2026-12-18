@@ -1398,11 +1398,11 @@ struct prefab::PrefabParams [no_reflection] {
   //     scales by the absolute effective volume scale, moment of inertia uses
   //     the corresponding diagonal inertia transform. For a purely uniform
   //     effective scale s, this reduces to:
-  // @code
+  // ```
   // centerOfMass *= s
   // mass *= s^3
   // momentOfInertia *= s^5
-  // @endcode
+  // ```
   //
   // The mass and moment of inertia formulas preserve the user's authored density.
   //
@@ -1848,10 +1848,10 @@ struct prefab::ExportParams [no_reflection] {
 //
 // @param[in] scene The @ref Scene to export.
 // @param[in] exportName Name for the exported prefab. Used both for the export
-// subdirectory and for the prefab filename (@code <exportName>.mochi_scene @endcode).
+// subdirectory and for the prefab filename (`<exportName>.mochi_scene`).
 // @param[in] outputDir Directory where the export folder will be created. The
-// subdirectories @code <outputDir>/<exportName> @endcode and
-// @code <outputDir>/<exportName>/generated_assets @endcode are created automatically.
+// subdirectories `<outputDir>/<exportName>` and
+// `<outputDir>/<exportName>/generated_assets` are created automatically.
 // @param[in] params Export options, see @ref ExportParams. Can optionally be omitted in Python.
 //
 // @warning Constraints and pose controllers are NOT exported.
@@ -1886,17 +1886,17 @@ fn prefab::ExportScene(Scene const* scene, StringView exportName, StringView out
 fn prefab::ExportScene(Scene const* scene, StringView exportName, StringView outputDir) -> void [overloaded, mochi_error];
 
 // @brief Export a single actor to a prefab file under
-// @code outputDir/exportName/<exportName>.mochi_scene @endcode.
+// `outputDir/exportName/<exportName>.mochi_scene`.
 //
 // Extracts creation parameters from the actor and writes the prefab plus any generated shape assets
 // to disk.
 //
 // @param[in] actor The actor to export. Must not be null.
 // @param[in] exportName Label used for the actor's name, the export subdirectory, and the
-// prefab filename (@code <exportName>.mochi_scene @endcode).
+// prefab filename (`<exportName>.mochi_scene`).
 // @param[in] outputDir Parent directory for the export. The subdirectories
-// @code <outputDir>/<exportName> @endcode and
-// @code <outputDir>/<exportName>/generated_assets @endcode are created automatically.
+// `<outputDir>/<exportName>` and
+// `<outputDir>/<exportName>/generated_assets` are created automatically.
 // @param[in] params Export options, see @ref ExportParams. Can optionally be omitted in Python.
 //
 // @warning Not supported for soft-skinned actors or for nested link and soft actors.

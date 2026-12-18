@@ -347,12 +347,12 @@ fn bots::LoadBotPrefabFromFile(StringView path) -> bots::BotPrefab [export, moch
 // on-disk paths in the returned prefab. Collision meshes may be any format the shape loader
 // accepts (e.g. .stl, .obj, .ply, .off, .mochi.h5); when a collision mesh carries no baked
 // SDF, one is generated on demand at bot creation. A free `world_joint` is injected at index 0.
-// A link with several mesh @code <collision> @endcode or @code <visual> @endcode elements gets one
+// A link with several mesh `<collision>` or `<visual>` elements gets one
 // Hard-jointed child link per extra mesh, named after the link with a `_collision_k` or
 // `_visual_k` suffix and appended after the existing links.
 //
-// @note Only @code <mesh> @endcode geometry is assigned. Primitive URDF shapes
-// (@code <box> @endcode, @code <cylinder> @endcode, @code <sphere> @endcode) have no file to point
+// @note Only `<mesh>` geometry is assigned. Primitive URDF shapes
+// (`<box>`, `<cylinder>`, `<sphere>`) have no file to point
 // at and are skipped.
 //
 // @param[in] path Path to the .urdf file.
@@ -362,7 +362,7 @@ fn bots::LoadBotPrefabFromUrdfFile(StringView path) -> bots::BotPrefab [export, 
 
 // @brief Load bot parameters from an MJCF (MuJoCo XML) file.
 //
-// @details Bodies become links and joints, @code <inertial> @endcode becomes explicit link inertia, and mesh
+// @details Bodies become links and joints, `<inertial>` becomes explicit link inertia, and mesh
 // geoms are assigned as link shapes and render models. A body with several collision or visual
 // geoms gets one Hard-jointed child link per extra geom. Primitive geoms (boxes, capsules, ...) are
 // not assigned; import the MJCF in SuperDex Studio to convert them. MJCF content without a SuperDex
@@ -434,7 +434,7 @@ class bots::RoboticsContext [no_init, no_destruct] {
 
   // @brief Get the sensor associated with the given handle. Returns None if invalid. Downcast
   // to the concrete sensor type as needed (e.g.
-  // @code static_cast<SensorCamera*>(GetSensor(handle)) @endcode).
+  // `static_cast<SensorCamera*>(GetSensor(handle))`).
   //
   // @param[in] handle Sensor handle to resolve.
   // @return Context-owned sensor, or None if the handle is invalid or stale.
@@ -1702,7 +1702,7 @@ class bots::SensorConcat(bots::SensorBase) [no_init, no_destruct, no_reflection]
 // (validity, actor, destroy). No concrete actuators exist yet; this establishes the contract early
 // so the first actuator follows the same shape as controllers and sensors.
 //
-// Registration contract (a @code RoboticsContext::RegisterActuator<T> @endcode template lands with
+// Registration contract (a `RoboticsContext::RegisterActuator<T>` template lands with
 // the first concrete actuator, mirroring RegisterController/RegisterSensor): every actuator must
 // declare
 //   static constexpr std::string_view TypeName() { return "..."; }
@@ -2188,7 +2188,7 @@ struct bots::JointSpaceIkDiagnostics {
   real maxPositionError;
   // @brief Largest task orientation error at the commanded configuration [rad].
   real maxOrientationError;
-  // @brief |q_d - q| [rad].
+  // @brief `|q_d - q|` [rad].
   real commandDeviation;
   // @brief Whether a joint velocity or position bound was active.
   bool jointBoundActive;
@@ -2519,7 +2519,7 @@ struct bots::SceneUrdfOptions [no_reflection] {
 // Y down): it gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103
 // (X forward, Z up). Intrinsics are not exported.
 //
-// No @code <visual> @endcode or @code <collision> @endcode elements are written. SuperDex Studio's
+// No `<visual>` or `<collision>` elements are written. SuperDex Studio's
 // `scene_to_urdf` exports the meshes too, as STL.
 //
 // @param[in] scene Path-resolved scene, as returned by @ref LoadBotScenePrefabFromFile.
@@ -2907,7 +2907,7 @@ struct bots::TerminationOutcome [no_reflection] {
 
 // @brief One DR draw: a stable key and its sampled value as a uniform array.
 //
-// `value` is always a list so it maps to a @code DynamicArray<real> @endcode;
+// `value` is always a list so it maps to a `DynamicArray<real>`;
 // a scalar draw rides as a length-1 list flagged by `scalar`. The flag lets a
 // reader recover the exact scalar-vs-vector shape with no registry.
 struct bots::DREpisodeEntry [no_reflection] {
@@ -2919,7 +2919,7 @@ struct bots::DREpisodeEntry [no_reflection] {
 // @brief One episode's sampled DR: seed and the flat keyed values.
 //
 // Per-spawn pose DR is not a separate field — it rides in `values` under
-// @code dr/spawn/<name>/<dr_class>/pose @endcode keys, so a reader consumes it
+// `dr/spawn/<name>/<dr_class>/pose` keys, so a reader consumes it
 // through the same generic `{key -> value}` path. `episodeSeed` is a decimal
 // string to preserve all uint64 bits across JSON consumers; parse it with
 // ParseSeed.
@@ -2989,13 +2989,13 @@ fn bots::ValidateDREpisodeList(bots::DREpisodeList const& list) -> void [export,
 //
 // @param[in] spawnName The reset-state entry's name.
 // @param[in] domainRandomizationClass Its PoseRandomization class.
-// @return @code dr/spawn/<spawnName>/<domainRandomizationClass>/pose @endcode
+// @return `dr/spawn/<spawnName>/<domainRandomizationClass>/pose`
 fn bots::SpawnPoseDRKey(StringView spawnName, StringView domainRandomizationClass) -> String [export];
 
 // @brief The DR episode key an entry's PrefabSelection is drawn under.
 //
 // @param[in] spawnName The reset-state entry's name.
-// @return @code dr/spawn/<spawnName>/prefab @endcode
+// @return `dr/spawn/<spawnName>/prefab`
 fn bots::SpawnPrefabDRKey(StringView spawnName) -> String [export];
 
 // @brief The DR class of an entry's PoseRandomization.

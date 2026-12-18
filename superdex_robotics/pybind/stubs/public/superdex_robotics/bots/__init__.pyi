@@ -688,10 +688,10 @@ class BotSensorPrefab:
     """Human-readable, findable identifier for this sensor instance."""
     @property
     def inputs(self) -> mochi_physics.DynamicArrayString:
-        """Sensor graph inputs. `./sensor` names a sensor on this sensor's link,
-        `../link/sensor` a sensor on another link of the same bot, and any name not
-        starting with `.` is a complete graph node name (`bot/link/sensor` or a scene
-        sensor's name). Other relative forms are rejected.
+        """Sensor graph inputs. ``./sensor`` names a sensor on this sensor's link,
+        ``../link/sensor`` a sensor on another link of the same bot, and any name not
+        starting with ``.`` is a complete graph node name (``bot/link/sensor`` or a
+        scene sensor's name). Other relative forms are rejected.
         """
     @inputs.setter
     def inputs(self, value: mochi_physics.ArrayLikeString) -> None: ...
@@ -1096,14 +1096,14 @@ def load_bot_prefab_from_urdf_file(path: str) -> BotPrefab:
     """Load bot parameters from a URDF file.
 
     Parses the URDF and resolves each link's visual and collision mesh references
-    relative to the URDF location (ROS `package://` URIs are supported), storing the
-    resolved on-disk paths in the returned prefab. Collision meshes may be any
+    relative to the URDF location (ROS ``package://`` URIs are supported), storing
+    the resolved on-disk paths in the returned prefab. Collision meshes may be any
     format the shape loader accepts (e.g. .stl, .obj, .ply, .off, .mochi.h5); when a
     collision mesh carries no baked SDF, one is generated on demand at bot creation.
-    A free `world_joint` is injected at index 0. A link with several mesh
+    A free ``world_joint`` is injected at index 0. A link with several mesh
     ``<collision>`` or ``<visual>`` elements gets one Hard-jointed child link per
-    extra mesh, named after the link with a `_collision_k` or `_visual_k` suffix and
-    appended after the existing links.
+    extra mesh, named after the link with a ``_collision_k`` or ``_visual_k`` suffix
+    and appended after the existing links.
 
     Args:
         path (str): Path to the .urdf file.
@@ -4441,7 +4441,7 @@ class JointSpaceIkDiagnostics:
     max_orientation_error: float
     """Largest task orientation error at the commanded configuration [rad]."""
     command_deviation: float
-    """|q_d - q| [rad]."""
+    """``|q_d - q|`` [rad]."""
     joint_bound_active: bool
     """Whether a joint velocity or position bound was active."""
     min_singular_value: float
@@ -4844,7 +4844,8 @@ class SceneSensorEntry:
     """Unique instance name for runtime lookup."""
     @property
     def inputs(self) -> mochi_physics.DynamicArrayString:
-        """Canonical sensor graph inputs. Use `bot/link/sensor` for a bot-owned node and
+        """Canonical sensor graph inputs. Use ``bot/link/sensor`` for a bot-owned node
+        and
         the scene sensor's own name for a scene-owned node. Scene sensors have no
         bot/link context for shortening.
         """
@@ -4973,7 +4974,7 @@ class SceneUrdfOptions:
     Defaults to "real".
     """
     strip_index_prefixes: bool
-    """Strip a leading `link_NN_` or `joint_NN_` index from SuperDex names."""
+    """Strip a leading ``link_NN_`` or ``joint_NN_`` index from SuperDex names."""
     @property
     def joint_velocity_limits(self) -> DynamicArraySceneUrdfJointVelocityLimit:
         """Velocity limits by joint name. :class:`~superdex.robotics.BotJointPrefab` has
@@ -4987,7 +4988,7 @@ class SceneUrdfOptions:
     require_velocity_limits: bool
     """Fail if a joint with position limits has no entry in
     :attr:`~superdex.robotics.SceneUrdfOptions.joint_velocity_limits`. When false,
-    such joints get a placeholder velocity of 1, as `SaveToUrdfFile` writes.
+    such joints get a placeholder velocity of 1, as ``SaveToUrdfFile`` writes.
     """
     @property
     def link_aliases(self) -> DynamicArraySceneUrdfLinkAlias:
@@ -5015,32 +5016,32 @@ def save_bot_scene_to_urdf_string(
 ) -> str:
     """Export a bot scene to a URDF XML string, without meshes.
 
-    The URDF is rooted at a `world` link, the scene root. Each bot entry, base-scene
-    articulated actor and static rigid actor hangs from it by a `fixed` joint named
-    `{root link}_placement`, with its own links and joints unchanged below. Dynamic
-    and soft actors, tasks and spawnable prefabs are skipped, and skins are not
-    exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs joint names
-    to differ from link names, so a joint named like a link (e.g. "joint_01_wrist"
-    beside "link_01_wrist", with
+    The URDF is rooted at a ``world`` link, the scene root. Each bot entry,
+    base-scene articulated actor and static rigid actor hangs from it by a ``fixed``
+    joint named ``{root link}_placement``, with its own links and joints unchanged
+    below. Dynamic and soft actors, tasks and spawnable prefabs are skipped, and
+    skins are not exported, so a skinned hand is rigid. SuperDex, unlike URDF, needs
+    joint names to differ from link names, so a joint named like a link (e.g.
+    "joint_01_wrist" beside "link_01_wrist", with
     :attr:`~superdex.robotics.SceneUrdfOptions.strip_index_prefixes`) gets a
-    `_joint` suffix.
+    ``_joint`` suffix.
 
-    Each sensor becomes a `{name}_frame` link at its parentFromSensor on its link
-    (bot sensors) or on `world` (scene sensors). A sensor whose name another sensor
-    shares takes its bot's prefix, as the bot's links do, and an unnamed sensor is
-    named `{link}_sensor_{index}`, after its URDF link and its index on that link. A
-    camera's parentFromSensor is its optical frame (Z forward, X right, Y down): it
-    gets a `{name}_optical_frame` link there, and `{name}_frame` follows ROS REP-103
-    (X forward, Z up). Intrinsics are not exported.
+    Each sensor becomes a ``{name}_frame`` link at its parentFromSensor on its link
+    (bot sensors) or on ``world`` (scene sensors). A sensor whose name another
+    sensor shares takes its bot's prefix, as the bot's links do, and an unnamed
+    sensor is named ``{link}_sensor_{index}``, after its URDF link and its index on
+    that link. A camera's parentFromSensor is its optical frame (Z forward, X right,
+    Y down): it gets a ``{name}_optical_frame`` link there, and ``{name}_frame``
+    follows ROS REP-103 (X forward, Z up). Intrinsics are not exported.
 
     No ``<visual>`` or ``<collision>`` elements are written. SuperDex Studio's
-    `scene_to_urdf` exports the meshes too, as STL.
+    ``scene_to_urdf`` exports the meshes too, as STL.
 
     Args:
         scene (BotScenePrefab): Path-resolved scene, as returned by
             :func:`~superdex.robotics.load_bot_scene_prefab_from_file`.
         root_path (str): Root directory for the base scene's relative paths (see
-            `GetBotSceneBaseRoot`).
+            ``GetBotSceneBaseRoot``).
         options (SceneUrdfOptions): Export options.
 
     Returns:
@@ -5174,8 +5175,8 @@ class BotScene:
                 live.
             prefab_name (str): Spawnable-prefab name declared in this scene.
             world_from_instance (TransformRTLike): Instance root pose in world space.
-            edit (str): The fields to set in the prefab, as a JSON object (`DiffPrefab`
-                writes one).
+            edit (str): The fields to set in the prefab, as a JSON object
+                (``DiffPrefab`` writes one).
 
         Returns:
             Actor handles in prefab AddToScene order, or empty on error. Valid until the
@@ -5219,7 +5220,7 @@ class BotScene:
         actuators, sensors, and articulated actor (actuators and sensors hold link-actor
         pointers, so they are destroyed before the actor), then erase it from the bot
         registry so scene teardown does not double-destroy it. Errors if no bot named
-        `name` is loaded.
+        ``name`` is loaded.
 
         Args:
             name (str): Exact declared name of the loaded bot to remove.
@@ -5241,7 +5242,7 @@ class BotScene:
         or
         left out when the scene was loaded -- together with its controllers, at its
         declared placement and initial pose. Errors, creating nothing, if no bot named
-        `name` is selected, it is already loaded, or it fails to instantiate.
+        ``name`` is selected, it is already loaded, or it fails to instantiate.
 
         Args:
             name (str): Exact declared name of the bot to initialize.
@@ -5427,7 +5428,7 @@ def load_bot_scene(
         path (str): File path to the .superdex_scene file.
         bots (ArrayLikeString): The bots to instantiate.
         edits (str): The fields to set in each bot's prefab, as a JSON object of
-            edits by bot name (`DiffPrefab` writes each), or empty for none.
+            edits by bot name (``DiffPrefab`` writes each), or empty for none.
         bots_ctx (RoboticsContext): RoboticsContext for controller creation and
             lifetime management.
 
@@ -5658,9 +5659,9 @@ class TerminationOutcome:
 class DREpisodeEntry:
     """One DR draw: a stable key and its sampled value as a uniform array.
 
-    `value` is always a list so it maps to a ``DynamicArray<real>``; a scalar draw
-    rides as a length-1 list flagged by `scalar`. The flag lets a reader recover the
-    exact scalar-vs-vector shape with no registry.
+    ``value`` is always a list so it maps to a ``DynamicArray<real>``; a scalar draw
+    rides as a length-1 list flagged by ``scalar``. The flag lets a reader recover
+    the exact scalar-vs-vector shape with no registry.
     """
     key: str
     scalar: bool
@@ -5682,9 +5683,9 @@ class DREpisodeEntry:
 class DREpisode:
     """One episode's sampled DR: seed and the flat keyed values.
 
-    Per-spawn pose DR is not a separate field — it rides in `values` under
+    Per-spawn pose DR is not a separate field — it rides in ``values`` under
     ``dr/spawn/<name>/<dr_class>/pose`` keys, so a reader consumes it through the
-    same generic `{key -> value}` path. `episodeSeed` is a decimal string to
+    same generic ``{key -> value}`` path. ``episodeSeed`` is a decimal string to
     preserve all uint64 bits across JSON consumers; parse it with ParseSeed.
     """
     index: int
@@ -5939,8 +5940,8 @@ def resolve_reset_state(
 
 class AssetSnapshotEntry:
     """One file an asset snapshot pins: the bot path a scene's references resolve to,
-    and the bot path of the version to load in its place. Both are `//`- or
-    `@tag/`-prefixed, relative to the scene's .superdex_root.
+    and the bot path of the version to load in its place. Both are ``//``\\- or
+    ``@tag/``\\-prefixed, relative to the scene's .superdex_root.
     """
     file: str
     version: str

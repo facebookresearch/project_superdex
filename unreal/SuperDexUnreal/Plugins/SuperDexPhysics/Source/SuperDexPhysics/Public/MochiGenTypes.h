@@ -1385,8 +1385,8 @@ struct SUPERDEXPHYSICS_API FMochiBlendingData {
   /**
    * Nested-soft source vertex indices for each target vertex.
    *
-   * Entry `i` identifies the vertex in the nested soft shape for target vertex `i`. The index is
-   *   ignored when `weights[i]` is zero. The size equals the number of target vertices.
+   * Entry i identifies the vertex in the nested soft shape for target vertex i. The index is
+   *   ignored when weights[i] is zero. The size equals the number of target vertices.
    */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Physics")
   TArray<int32> Indices{};
@@ -1394,8 +1394,8 @@ struct SUPERDEXPHYSICS_API FMochiBlendingData {
   /**
    * Nested-soft blend weights for each target vertex.
    *
-   * Entry `i` is in `[0, 1]`, where zero is purely articulated and one is fully nested-soft. The
-   *   size equals the number of target vertices.
+   * Entry i is in [0, 1], where zero is purely articulated and one is fully nested-soft. The size
+   *   equals the number of target vertices.
    */
   UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SuperDex Physics")
   TArray<float> Weights{};
@@ -2076,15 +2076,14 @@ SUPERDEXPHYSICS_API FMochiPlane ToUnreal(mochi::Plane const& Value);
  * [Experimental] Controls whether force-saturation terms use a fitted quadratic Hessian
  *   independently for each saturation pathway.
  *
- * For each flag, `true` selects the fitted Hessian, which is more stable. `false` selects the exact
+ * For each flag, true selects the fitted Hessian, which is more stable. false selects the exact
  *   analytical Hessian, which may converge faster but is less stable.
  *
- * @note When a flag is `false`, the solver will try first with the true Hessian for that pathway.
- *   If a Newton attempt fails, the solver retries with fitted Hessians for all pathways and keeps
- *   them for the rest of that nonlinear solve. With the exact contact-friction or joint-friction
- *   Hessian and a line search, it also switches to them when an iteration starts with an
- *   elasto-plastic contact or joint at or past reverse presliding yield. Each solve starts from
- *   these flags.
+ * @note When a flag is false, the solver will try first with the true Hessian for that pathway. If
+ *   a Newton attempt fails, the solver retries with fitted Hessians for all pathways and keeps them
+ *   for the rest of that nonlinear solve. With the exact contact-friction or joint-friction Hessian
+ *   and a line search, it also switches to them when an iteration starts with an elasto-plastic
+ *   contact or joint at or past reverse presliding yield. Each solve starts from these flags.
  *
  * @warning This is an experimental feature. It may be changed or removed in the future. Use at your
  *   own risk.

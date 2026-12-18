@@ -453,7 +453,7 @@ enum VerbosityLevel [from_mochi_core] {
 
 // @brief Convergence status of the non-linear solver.
 //
-// @note Values are ordered by severity: @code None < Converged < Stopped < Diverged @endcode.
+// @note Values are ordered by severity: `None < Converged < Stopped < Diverged`.
 enum ConvergenceStatus [from_mochi_core] {
   // @brief Convergence status has not been set.
   None,
@@ -596,7 +596,7 @@ enum MaterialPsdStrategy [from_mochi_core] {
   // the Poisson ratio is negative (auxetic materials). Use @ref MaterialPsdStrategy::Projection or
   // @ref MaterialPsdStrategy::AbsEigenProjection instead.
   Fast,
-  // @brief Absolute eigenvalue projection: U * Max(@code |Λ| @endcode, ε) * U^T.
+  // @brief Absolute eigenvalue projection: U * Max(`|Λ|`, ε) * U^T.
   //
   // @details Takes absolute value of eigenvalues instead of clamping. Similar cost to @ref
   // MaterialPsdStrategy::Projection but may improve stability, especially for highly deformed
@@ -884,9 +884,9 @@ struct SoftMaterialParams [equality(default), from_mochi_core] {
   //
   // @details This is a total-Lagrangian variant of Kelvin–Voigt damping: it adds a viscous second
   // Piola–Kirchhoff stress
-  // @code
+  // ```
   //   S_visc = β · C₀ : Ė
-  // @endcode
+  // ```
   // where `Ė` is the material time derivative of the Green–Lagrange strain, and `C₀ = ∂²Ψ/∂E²` is
   // the Lagrangian material stiffness evaluated at zero deformation.
   //
@@ -1381,8 +1381,8 @@ struct ContactParams [equality(default), from_mochi_core] {
 //   the static peak is held at the displacement from the anchor that balances it. Beyond the
 //   presliding displacement, the joint slides, and its anchor follows it.
 // - While the joint slides, dry friction force/torque (excluding additional viscous friction) has
-//   magnitude @ref coulomb + @ref stictionExtra * exp(-pow(@code |v| @endcode / @ref stribeckVel,
-//   2)) when @ref stribeckVel is positive, with @code |v| @endcode the magnitude of the (linear or
+//   magnitude @ref coulomb + @ref stictionExtra * exp(-pow(`|v|` / @ref stribeckVel,
+//   2)) when @ref stribeckVel is positive, with `|v|` the magnitude of the (linear or
 //   angular) sliding velocity. If it is zero, the Stribeck term is omitted and the magnitude is
 //   @ref coulomb. This causes friction to decrease smoothly from the peak static value to
 //   @ref coulomb at high velocities.
@@ -1623,17 +1623,17 @@ enum NonLinearSolverConvergenceMode [from_mochi_core] {
   // island.
   //
   // @details Convergence is determined by the global residual norm within each simulation island:
-  // @code |r| @endcode <= absTol or @code |r| @endcode <= relTol * @code |r0| @endcode
+  // `|r|` <= absTol or `|r|` <= relTol * `|r0|`
   //
   // @note The default @ref NonLinearSolverParams::absTol and @ref NonLinearSolverParams::relTol are
   // not generally appropriate for this mode: set them for the problem's residual scale.
   Global,
   // @brief Use per-actor weighted residual norms for convergence checks.
   //
-  // @details Each actor uses a per-actor weighted L2 norm @code |r_a|_W @endcode = sqrt(Σᵢ wᵢ·rᵢ²),
+  // @details Each actor uses a per-actor weighted L2 norm `|r_a|_W` = sqrt(Σᵢ wᵢ·rᵢ²),
   // where weights normalize force/torque residuals by characteristic force/torque. All actors must
-  // satisfy their individual criteria: @code |r_a|_W @endcode <= absTol or @code |r_a|_W @endcode
-  // <= relTol * @code |r0_a|_W @endcode
+  // satisfy their individual criteria: `|r_a|_W` <= absTol or `|r_a|_W`
+  // <= relTol * `|r0_a|_W`
   //
   // @note Weights are derived from inertia properties. Actors with zero inertia receive uniform
   // weights, which provide no physical normalization. For quasi-static problems, @ref
@@ -1780,7 +1780,7 @@ struct NonLinearSolverParams [equality(default), from_mochi_core] {
   // @brief Relative tolerance on the L2 norm of the raw linear-solve increment before line search
   // scaling.
   //
-  // @note The solve terminates with @ref ConvergenceStatus::Stopped status if @code |dx|/|x| @endcode
+  // @note The solve terminates with @ref ConvergenceStatus::Stopped status if `|dx|/|x|`
   // is below this threshold (i.e., the step norm is below this fraction of the current solution norm).
   // @note 0 disables this criterion.
   // @note Default is @ref kDefaultRelStepTol.
@@ -2037,19 +2037,19 @@ enum PreconditionerType [from_mochi_core] {
 // residual regardless of this setting. @ref LinearSolverType::MINRES always uses the
 // preconditioner-induced norm of the residual. Direct solvers do not have stop criteria.
 enum LinearSolverConvergenceNorm [from_mochi_core] {
-  // @brief L2-norm of the residual: @code ‖r‖₂ @endcode.
+  // @brief L2-norm of the residual: `‖r‖₂`.
   ResidualL2,
-  // @brief L2-norm of the preconditioned residual: @code ‖z‖₂ @endcode where
-  // @code z = M⁻¹r @endcode.
+  // @brief L2-norm of the preconditioned residual: `‖z‖₂` where
+  // `z = M⁻¹r`.
   PreconditionedResidualL2,
-  // @brief Preconditioner-induced norm of the residual: @code √⟨r, z⟩ @endcode where
-  // @code z = M⁻¹r @endcode.
+  // @brief Preconditioner-induced norm of the residual: `√⟨r, z⟩` where
+  // `z = M⁻¹r`.
   ResidualPreconditionerInduced,
   // @brief Per-actor weighted L2-norm of the residual, each actor normalized by its own non-linear
   // residual, so actors have comparable influence regardless of the magnitude of their residuals.
   //
-  // @details @code ‖r‖ = √(Σ_a ‖r_a‖²_W / s_a²) @endcode, where
-  // @code ‖r_a‖_W = √(Σᵢ wᵢ·rᵢ²) @endcode uses actor a's weights from @ref
+  // @details `‖r‖ = √(Σ_a ‖r_a‖²_W / s_a²)`, where
+  // `‖r_a‖_W = √(Σᵢ wᵢ·rᵢ²)` uses actor a's weights from @ref
   // NonLinearSolverConvergenceMode::PerActorWeighted, and s_a is the larger of actor a's non-linear
   // residual in that norm and @ref NonLinearSolverParams::absTol, or, if both are zero, the largest
   // actor's residual.
@@ -2079,7 +2079,7 @@ struct LinearSolverParams [equality(default), from_mochi_core] {
   //
   // @note Applies only to iterative solvers.
   // @note When the solver stops on @ref LinearSolverConvergenceNorm::ResidualPerActorWeighted, the
-  // absolute stop ends the solve only once every actor's weighted residual @code ‖r_a‖_W @endcode
+  // absolute stop ends the solve only once every actor's weighted residual `‖r_a‖_W`
   // is at most @ref absTol. Otherwise, it bounds the solver's stopping norm.
   // @note 0 leaves only the relative test.
   // @note A negative value lets Mochi select it. When the solver stops on @ref

@@ -831,7 +831,7 @@ class RoutingElementType:
     straight segment whose length contributes to the tendon length.
     """
     LINEAR_JOINT: RoutingElementType
-    """A constant moment arm contributing `coefficient * jointCoordinate`. Carries no
+    """A constant moment arm contributing ``coefficient * jointCoordinate``. Carries no
     geometry and breaks the polyline between waypoints.
     """
     def __init__(self, value: int) -> None: ...
@@ -895,9 +895,9 @@ class BlendingData:
     def indices(self) -> DynamicArrayInt:
         """Nested-soft source vertex indices for each target vertex.
 
-        Entry `i` identifies the vertex in the nested soft shape for target vertex `i`.
-        The index is ignored when `weights[i]` is zero. The size equals the number of
-        target vertices.
+        Entry ``i`` identifies the vertex in the nested soft shape for target vertex
+        ``i``. The index is ignored when ``weights[i]`` is zero. The size equals the
+        number of target vertices.
         """
     @indices.setter
     def indices(self, value: ArrayLikeInt) -> None: ...
@@ -905,7 +905,7 @@ class BlendingData:
     def weights(self) -> DynamicArrayReal:
         """Nested-soft blend weights for each target vertex.
 
-        Entry `i` is in `[0, 1]`, where zero is purely articulated and one is fully
+        Entry ``i`` is in ``[0, 1]``, where zero is purely articulated and one is fully
         nested-soft. The size equals the number of target vertices.
         """
     @weights.setter
@@ -2197,14 +2197,14 @@ class SoftMaterialParams:
     density: float
     """Material density in the undeformed configuration [kg/m³]. Must be positive."""
     mass_damping_coefficient: float
-    """Mass damping coefficient [1/s]. Applies a velocity-proportional force `α·M·v`.
+    """Mass damping coefficient [1/s]. Applies a velocity-proportional force ``α·M·v``.
 
     Must be non-negative. Active only when the actor has inertia. A nonzero value
     with no inertia is valid but inactive (logged as a warning at actor
     initialization).
     """
     stiffness_damping_coefficient: float
-    """Stiffness damping coefficient `β` [s]. Adds a strain-rate-proportional viscous
+    """Stiffness damping coefficient ``β`` [s]. Adds a strain-rate-proportional viscous
     stress.
 
     Must be non-negative. Active only when the actor has stress. A nonzero value
@@ -2218,8 +2218,9 @@ class SoftMaterialParams:
 
           S_visc = β · C₀ : Ė
 
-    where `Ė` is the material time derivative of the Green–Lagrange strain, and `C₀
-    = ∂²Ψ/∂E²` is the Lagrangian material stiffness evaluated at zero deformation.
+    where ``Ė`` is the material time derivative of the Green–Lagrange strain, and
+    ``C₀ = ∂²Ψ/∂E²`` is the Lagrangian material stiffness evaluated at zero
+    deformation.
 
     Note:
         While the parameterization in terms of a timescale β is similar, this
@@ -2229,11 +2230,11 @@ class SoftMaterialParams:
     """
     stiffness_damping_include_geometric_term: bool
     """[Experimental] Include the geometric term in the stiffness-damping tangent.
-    Defaults to `false`.
+    Defaults to ``false``.
 
     Only affects the Jacobian for Newton iteration, not the energy, residual, or
-    converged solution. When `false` (default), the viscous tangent uses a cheaper
-    quasi-Newton approximation. When `true`, the Newton Jacobian includes a
+    converged solution. When ``false`` (default), the viscous tangent uses a cheaper
+    quasi-Newton approximation. When ``true``, the Newton Jacobian includes a
     geometric term, which is proportional to the per-stage strain increment and may
     improve nonlinear solver convergence in certain scenarios.
 
@@ -3214,13 +3215,13 @@ class SaturationHessianParams:
     """[Experimental] Controls whether force-saturation terms use a fitted quadratic
     Hessian independently for each saturation pathway.
 
-    For each flag, `true` selects the fitted Hessian, which is more stable. `false`
-    selects the exact analytical Hessian, which may converge faster but is less
-    stable.
+    For each flag, ``true`` selects the fitted Hessian, which is more stable.
+    ``false`` selects the exact analytical Hessian, which may converge faster but is
+    less stable.
 
     Note:
-        When a flag is `false`, the solver will try first with the true Hessian for
-        that pathway. If a Newton attempt fails, the solver retries with fitted
+        When a flag is ``false``, the solver will try first with the true Hessian
+        for that pathway. If a Newton attempt fails, the solver retries with fitted
         Hessians for all pathways and keeps them for the rest of that nonlinear
         solve. With the exact contact-friction or joint-friction Hessian and a line
         search, it also switches to them when an iteration starts with an
@@ -6331,12 +6332,13 @@ class RodMaterialParams:
     """Dimensionless scale of an optional barrier against axial collapse. Must be
     non-negative.
 
-    The barrier energy per unit undeformed length is `η·kₐ·max(1/λ² - 1, 0)³`, where
-    `η` is :attr:`~superdex.physics.RodMaterialParams.axial_collapse_barrier_scale`,
-    `kₐ` is :attr:`~superdex.physics.RodMaterialParams.axial_stiffness`, and `λ` is
-    the axial stretch of the centerline. It is active only under compression, adds
-    no stiffness at rest, and diverges as the rod collapses. Zero disables it,
-    leaving the plain St. Venant-Kirchhoff axial response.
+    The barrier energy per unit undeformed length is ``η·kₐ·max(1/λ² - 1, 0)³``,
+    where ``η`` is
+    :attr:`~superdex.physics.RodMaterialParams.axial_collapse_barrier_scale`, ``kₐ``
+    is :attr:`~superdex.physics.RodMaterialParams.axial_stiffness`, and ``λ`` is the
+    axial stretch of the centerline. It is active only under compression, adds no
+    stiffness at rest, and diverges as the rod collapses. Zero disables it, leaving
+    the plain St. Venant-Kirchhoff axial response.
     """
     @overload
     def __init__(self) -> None: ...
@@ -6375,9 +6377,9 @@ class PointCloudColliderParams:
     spaced significantly further apart than this, then nodes will be able to slip
     between them. This can be addressed without refining the mesh by increasing the
     number of contact samples per element, whose spacing scales roughly like
-    (element size) / (quadrature points per element)^(1/d), where `d` is the
-    parametric dimension of the collider geometry (`d = 2` for surfaces such as
-    shells, `d = 1` for curves such as rods).
+    (element size) / (quadrature points per element)^(1/d), where ``d`` is the
+    parametric dimension of the collider geometry (``d = 2`` for surfaces such as
+    shells, ``d = 1`` for curves such as rods).
 
     Note:
         Must be finite and strictly positive. Its sum with the effective contact
@@ -6388,8 +6390,8 @@ class PointCloudColliderParams:
     Note:
         This value also serves as the length scale for dimensional correction of the
         contact penalty coefficient on the collider side. The effective penalty
-        stiffness is scaled by `pow(radius, -integralDim)`, where `integralDim` is
-        the dimension of the collider-side contact integral.
+        stiffness is scaled by ``pow(radius, -integralDim)``, where ``integralDim``
+        is the dimension of the collider-side contact integral.
     """
     self_contact_exclusion_ratio: float
     """Contact samples whose reference-configuration positions are within a radius of
@@ -6563,12 +6565,12 @@ class ShellMaterialParams:
         :func:`~superdex.physics.experimental.shell_material_params_from3d_isotropic`
     """
     membrane_lambda: float
-    """Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy `membraneLambda >
-    -membraneMu`.
+    """Membrane (in-plane) first Lamé parameter [Pa*m]. Must satisfy ``membraneLambda >
+    -membraneMu``.
 
     Note:
         The plane-stress reduction of any valid isotropic 3D material gives
-        `membraneLambda / membraneMu < 2`, approaching 2 in the incompressible
+        ``membraneLambda / membraneMu < 2``, approaching 2 in the incompressible
         limit. Larger ratios are still well-posed, but do not correspond to any
         valid isotropic 3D material, so shell actor creation logs a warning for
         them.
@@ -6578,20 +6580,21 @@ class ShellMaterialParams:
     positive.
     """
     bending_alpha: float
-    """Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy `bendingAlpha
-    > -bendingBeta / 2`.
+    """Isotropic bending stiffness first parameter [Pa*m^3]. Must satisfy
+    ``bendingAlpha > -bendingBeta / 2``.
 
     Note:
-        For a plate of homogeneous isotropic material, this is `D·ν`, where `D =
-        E·h³/(12·(1 - ν²))` is the flexural rigidity for Young's modulus `E`,
-        Poisson's ratio `ν`, and thickness `h`.
+        For a plate of homogeneous isotropic material, this is ``D·ν``, where ``D =
+        E·h³/(12·(1 - ν²))`` is the flexural rigidity for Young's modulus ``E``,
+        Poisson's ratio ``ν``, and thickness ``h``.
     """
     bending_beta: float
     """Isotropic bending stiffness second parameter [Pa*m^3]. Must be positive.
 
     Note:
-        For a plate of homogeneous isotropic material, this is `D·(1 - ν)`, with `D`
-        and `ν` as in :attr:`~superdex.physics.ShellMaterialParams.bending_alpha`.
+        For a plate of homogeneous isotropic material, this is ``D·(1 - ν)``, with
+        ``D`` and ``ν`` as in
+        :attr:`~superdex.physics.ShellMaterialParams.bending_alpha`.
     """
     areal_density: float
     """Mass per unit undeformed area [kg/m^2]. Must be positive.
@@ -6608,26 +6611,26 @@ class ShellMaterialParams:
     """Dimensionless scale of an optional barrier against membrane collapse. Must be
     non-negative.
 
-    The barrier energy per unit undeformed area is `2·η·μ·max(tr(C⁻¹) - 2, 0)³`,
-    where `η` is
+    The barrier energy per unit undeformed area is ``2·η·μ·max(tr(C⁻¹) - 2, 0)³``,
+    where ``η`` is
     :attr:`~superdex.physics.ShellMaterialParams.membrane_collapse_barrier_scale`,
-    `μ` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and `C` is the
-    in-plane right Cauchy-Green tensor. It vanishes unless some in-plane direction
-    is compressed, adds no stiffness at rest, and resists membrane collapse under
-    large compression. Increase it if elements still collapse under in-plane
-    compression; `membraneLambda / membraneMu > 2` may need more. Zero disables it,
-    leaving the plain St. Venant-Kirchhoff membrane response.
+    ``μ`` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and ``C`` is
+    the in-plane right Cauchy-Green tensor. It vanishes unless some in-plane
+    direction is compressed, adds no stiffness at rest, and resists membrane
+    collapse under large compression. Increase it if elements still collapse under
+    in-plane compression; ``membraneLambda / membraneMu > 2`` may need more. Zero
+    disables it, leaving the plain St. Venant-Kirchhoff membrane response.
     """
     membrane_strain_stiffening_scale: float
     """Dimensionless scale of an optional strain-stiffening energy. Must be
     non-negative.
 
-    The energy per unit undeformed area is `η·μ·Σᵢ max(eᵢ, 0)³`, where `η` is
+    The energy per unit undeformed area is ``η·μ·Σᵢ max(eᵢ, 0)³``, where ``η`` is
     :attr:`~superdex.physics.ShellMaterialParams.membrane_strain_stiffening_scale`,
-    `μ` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and `eᵢ` are
-    the in-plane principal Green-Lagrange strains. It vanishes unless some in-plane
-    direction is stretched, adds no stiffness at rest, and stiffens the membrane
-    progressively under tension. Zero disables it.
+    ``μ`` is :attr:`~superdex.physics.ShellMaterialParams.membrane_mu`, and ``eᵢ``
+    are the in-plane principal Green-Lagrange strains. It vanishes unless some
+    in-plane direction is stretched, adds no stiffness at rest, and stiffens the
+    membrane progressively under tension. Zero disables it.
     """
     @overload
     def __init__(self) -> None: ...
@@ -7295,7 +7298,7 @@ class ArticulatedActorParams:
 
     Note:
         Link actor names have the form "articulatedActorName/linkLocalName", where
-        `linkLocalName` is the link's local name. If the articulated actor name is
+        ``linkLocalName`` is the link's local name. If the articulated actor name is
         empty, link actors use "unnamed_articulation" as the parent name.
     """
     world_from_root: TransformRT
@@ -7327,8 +7330,8 @@ class ArticulatedActorParams:
 
         Note:
             Links must be listed in parent-first order: the root link is at index 0 with
-            `parentLink == -1`, and any other link's `parentLink` must be smaller than
-            its own index.
+            ``parentLink == -1``, and any other link's ``parentLink`` must be smaller
+            than its own index.
         """
     @links.setter
     def links(self, value: ArrayLikeArticulatedLinkParams) -> None: ...
@@ -7498,9 +7501,9 @@ class SoftSkinnedActorParams:
 
         Note:
             Empty names are assigned deterministically after reserving all skeleton link
-            names and all explicit nested soft names: an empty entry at index `i` uses
-            `soft_i` if available; otherwise it uses the first available `soft_N` found
-            by scanning upward from `N = 0`.
+            names and all explicit nested soft names: an empty entry at index ``i`` uses
+            ``soft_i`` if available; otherwise it uses the first available ``soft_N``
+            found by scanning upward from ``N = 0``.
 
         Note:
             Each entry's :attr:`~superdex.physics.SoftActorParams.world_from_local` must

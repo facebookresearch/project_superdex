@@ -189,11 +189,11 @@ class Actor [no_init, no_destruct, use_scene] {
   // @brief Get the moment of inertia tensor of the actor at the center of mass, aligned with the
   // actor's local reference system (root transform), and using *negative* tensor notation.
   //
-  // @code
+  // ```
   //      [ixx, ixy, ixz]   [ +∫(y²+z²)dm, -∫(xy)dm,    -∫(xz)dm     ]
   //  I = [ixy, iyy, iyz] = [ -∫(xy)dm,    +∫(x²+z²)dm, -∫(yz)dm     ]
   //      [ixz, iyz, izz]   [ -∫(xz)dm,    -∫(yz)dm,    +∫(x²+y²)dm  ]
-  // @endcode
+  // ```
   //
   // @return Upper-right triangle in the form [ixx, ixy, ixz, iyy, iyz, izz]. Units: kg·m².
   //
@@ -1771,10 +1771,10 @@ class Actor [no_init, no_destruct, use_scene] {
   // owning articulated actor is destroyed.
   // @note To get the Jacobian in the articulation's root frame, left-multiply the Jacobian by the
   // 6×6 block-diagonal of the root-from-world rotation:
-  // @code
+  // ```
   // [ R  0 ] · J
   // [ 0  R ]
-  // @endcode
+  // ```
   // where R is the 3×3 root-from-world rotation matrix (i.e., the transpose of the owning
   // articulated actor's world-from-root rotation).
   //

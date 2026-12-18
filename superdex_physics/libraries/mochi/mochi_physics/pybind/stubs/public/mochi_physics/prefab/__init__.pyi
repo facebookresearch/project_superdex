@@ -857,7 +857,7 @@ class SceneParams:
     :attr:`~superdex.physics.prefab.PrefabParams.apply_scene_settings` is true. In
     all other cases, the existing scene solver parameters are preserved. When
     replacement occurs, fields omitted from the solver object use their default
-    values, e.g. `"solver": {}` resets all solver parameters to their defaults.
+    values, e.g. ``"solver": {}`` resets all solver parameters to their defaults.
     """
     @overload
     def __init__(self) -> None: ...
@@ -2245,9 +2245,9 @@ class SoftSkinnedActorPrefab:
 
         Note:
             Empty names are assigned deterministically after reserving all skeleton link
-            names and all explicit nested soft names: an empty entry at index `i` uses
-            `soft_i` if available; otherwise it uses the first available `soft_N` found
-            by scanning upward from `N = 0`.
+            names and all explicit nested soft names: an empty entry at index ``i`` uses
+            ``soft_i`` if available; otherwise it uses the first available ``soft_N``
+            found by scanning upward from ``N = 0``.
         """
     @soft_params.setter
     def soft_params(self, value: ArrayLikeNestedSoftActorPrefab) -> None: ...

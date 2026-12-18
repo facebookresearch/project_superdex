@@ -124,7 +124,7 @@ fn model::AutoCorrect(ModelData& data) -> void [export, mochi_error, no_capi];
 // orthogonality with transformed polyline element tangents under non-uniform scale.
 //
 // @warning Some model data cannot bake arbitrary non-uniform scale, resulting in an error.
-// @warning Precomputed grid SDF data is preserved only when @code scale @endcode is uniform by absolute value.
+// @warning Precomputed grid SDF data is preserved only when `scale` is uniform by absolute value.
 // Non-uniform scale by absolute value discards the precomputed SDF. If an SDF collider later
 // requires SDF data, Mochi regenerates the SDF from the transformed mesh at runtime, which may be
 // expensive.
@@ -145,7 +145,7 @@ fn model::BakeTransform(ModelData& data, Real3 const& scale = kReal3Ones, Quater
 // orthogonality with transformed polyline element tangents under non-uniform scale.
 //
 // @warning Some model data cannot bake arbitrary non-uniform scale, resulting in an error.
-// @warning Precomputed grid SDF data is preserved only when @code scale @endcode is uniform by absolute value.
+// @warning Precomputed grid SDF data is preserved only when `scale` is uniform by absolute value.
 // Non-uniform scale by absolute value discards the precomputed SDF. If an SDF collider later
 // requires SDF data, Mochi regenerates the SDF from the transformed mesh at runtime, which may be
 // expensive.
