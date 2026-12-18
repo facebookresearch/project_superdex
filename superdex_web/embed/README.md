@@ -13,6 +13,9 @@ or a driven load reaches the simulation that far behind: a decision and two phys
 
 The scene starts when the visitor clicks it (or when it scrolls into view, with `autoplay`).
 
+- Maximize (lower right) expands the scene and its gallery without restarting playback. If the page
+  can't enter fullscreen, supported browsers expand the player within the page instead.
+- Credits (upper right) opens the licenses. Use the same button, Escape, or a click outside to close.
 - Mouse: drag a body (a rigid body, a moving link, or a soft or rod actor) to pull it, drag empty space to orbit; right-, middle- or Shift-drag pans; double-click resets the view; the wheel zooms once the scene has focus
   (or with Ctrl), and otherwise scrolls the page.
 - Keys, once the scene has focus: arrows turn the camera, Shift+arrows pan it, Home resets the view
@@ -115,6 +118,9 @@ lab or checkpoint.
 
 ## Three ways to use a scene
 
+- **Startup**: the poster shows a loading bar until the first frame. Its label follows runtime loading,
+  asset loading, and scene preparation. For the 2×2 cube solver it shows the number of states
+  processed in each lookup table. Other phases do not estimate the time left.
 - **Watch**: the tuner file's script plays. Visitors can still drag bodies and orbit.
 - **Play**: the page drives the tuner file's loads instead of the script, e.g. a button that presses
   a key: `scene.drive("white_key", 1.5)`, then `scene.release("white_key")`.

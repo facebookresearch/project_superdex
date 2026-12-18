@@ -189,6 +189,34 @@ await attempt('previews', async () => {
     JSON.stringify(single));
 });
 
+await attempt('loading', async () => {
+  const page = await open('index.html');
+  const result = await page.run(`const el = document.querySelector('superdex-scene');
+    const root = el.shadowRoot;
+    const progress = root.querySelector('progress[aria-label="Scene loading"]');
+    const panel = progress.parentElement;
+    const start = root.querySelector('.start');
+    const before = panel.hidden && !start.hidden;
+    const phases = [];
+    const observer = new MutationObserver(() => phases.push(panel.textContent));
+    observer.observe(panel, {childList: true, subtree: true});
+    const painting = revealed(el);
+    const loading = el.start();
+    const during = !panel.hidden && start.hidden && !progress.hasAttribute('value');
+    await loading;
+    await painting;
+    observer.disconnect();
+    const after = panel.hidden && start.hidden;
+    el.scene.suspend();
+    const suspended = panel.hidden && !start.hidden && !start.disabled;
+    return {before, during, after, suspended, phases};`);
+  check('loading: reports startup phases and clears on reveal or suspend',
+    result.before && result.during && result.after && result.suspended &&
+    result.phases.includes('Loading web runtime…') && result.phases.includes('Loading scene assets…') &&
+    result.phases.includes('Preparing simulation…') && result.phases.includes('Reticulating splines…'),
+    JSON.stringify(result));
+});
+
 // index.html: start, reveal, drag a card, variants, credits.
 await attempt('index', async () => {
   const page = await open('index.html');
@@ -218,6 +246,84 @@ await attempt('index', async () => {
   check('index: credits name the license', /CC BY 4\.0/.test(credits),
     credits.slice(0, 120).replace(/\s+/g, ' '));
   await page.screenshot(join(shots, 'index.png'));
+  const controls = await page.run(`
+    const root = document.querySelector('superdex-scene').shadowRoot;
+    const panel = root.querySelector('.credits');
+    const toggle = root.querySelector('.credits-link');
+    const list = panel.querySelector('div');
+    list.querySelector('details').open = true;
+    list.scrollTop = list.scrollHeight;
+    const rect = toggle.getBoundingClientRect();
+    const reachable = root.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === toggle;
+    toggle.click();
+    const closed = panel.hidden;
+    toggle.click();
+    toggle.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    return [reachable, closed, panel.hidden, toggle.getAttribute('aria-expanded') === 'false'];`);
+  check('index: credits stay dismissible after scrolling', controls.every(Boolean));
+  const expanded = await page.run(`
+    const el = document.querySelector('superdex-scene');
+    const root = el.shadowRoot;
+    const button = root.querySelector('.maximize');
+    const stage = root.querySelector('.stage');
+    const canvas = root.querySelector('canvas');
+    const scene = el.scene;
+    const width = stage.clientWidth;
+    button.click();
+    await until(() => button.title === 'Restore', 'maximize', 5000);
+    const fills = stage.clientWidth === innerWidth && stage.clientHeight === innerHeight;
+    button.click();
+    await until(() => button.title === 'Maximize', 'restore', 5000);
+    return fills && stage.clientWidth === width && canvas === root.querySelector('canvas') && el.scene === scene;`);
+  check('index: expanding and restoring preserve the scene', expanded);
+  // Where fullscreen is declined, maximize falls back to a popover: the page behind it is inert,
+  // and Escape restores the player even with focus on the page, without reaching the page's own
+  // key handlers. A double click, or moving or removing the player without destroy(), doesn't
+  // leave the page inert.
+  const fallback = await page.run(`
+    const root = document.querySelector('superdex-scene').shadowRoot;
+    const button = root.querySelector('.maximize');
+    const stage = root.querySelector('.stage');
+    const link = document.querySelector('main a');
+    const requestFullscreen = Element.prototype.requestFullscreen;
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error('declined'));
+    let leaked = 0;
+    const count = () => ++leaked;
+    document.addEventListener('keydown', count);
+    try {
+      button.click();
+      button.click();
+      await until(() => stage.classList.contains('expanded'), 'popover fallback', 5000);
+      const inert = link.closest('[inert]') !== null;
+      root.activeElement?.blur();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+      const restored = !stage.classList.contains('expanded');
+      const released = !link.closest('[inert]');
+      const host = document.querySelector('main').appendChild(document.createElement('div'));
+      const other = await SuperDex.create(host, {src: 'prefabs/house_of_cards/tuning/pull.superdex_tuner'});
+      const maximize = host.shadowRoot.querySelector('.maximize');
+      maximize.click();
+      await until(() => host.shadowRoot.querySelector('.stage.expanded'), 'second popover', 5000);
+      const inertAgain = link.closest('[inert]') !== null;
+      host.parentNode.prepend(host);
+      await new Promise(r => setTimeout(r));
+      const moved = !link.closest('[inert]') && maximize.title === 'Maximize';
+      maximize.click();
+      await until(() => host.shadowRoot.querySelector('.stage.expanded'), 'third popover', 5000);
+      const inertThird = link.closest('[inert]') !== null;
+      host.remove();
+      await new Promise(r => setTimeout(r));
+      const removed = !link.closest('[inert]');
+      other.destroy();
+      return {inert, restored, released, inertAgain, moved, inertThird, removed, leaked};
+    } finally {
+      Element.prototype.requestFullscreen = requestFullscreen;
+      document.removeEventListener('keydown', count);
+    }`);
+  check('index: the popover fallback makes the page inert until Escape, a move or a removal releases it',
+    fallback.inert && fallback.restored && fallback.released && fallback.inertAgain && fallback.moved &&
+      fallback.inertThird && fallback.removed && fallback.leaked === 0,
+    JSON.stringify(fallback));
   // The page's own thread, without a worker.
   const pageThread = await page.run(`const el = document.createElement('superdex-scene');
     el.setAttribute('src', 'prefabs/house_of_cards/tuning/pull.superdex_tuner'); el.setAttribute('worker', 'off');
@@ -496,20 +602,20 @@ await attempt('show', async () => {
     await el.start(); await revealed(el);
     const loaded = wait(el, 'loaded'); location.hash = 'puzzle_cube'; await loaded;
     const select = () => el.shadowRoot.querySelector('.bar select[title="Show"]');
-    const before = select() && select().value;
-    const collision = await el.setShow('collision');
-    await new Promise(r => setTimeout(r, 1500));
+    const menu = select();
+    if (!menu) throw new Error('missing Show menu');
+    const options = [...menu.options].map(o => o.value);
+    menu.value = 'collision'; menu.dispatchEvent(new Event('change'));
+    await until(() => el.scene.info.show === 'collision', 'collision mode');
     const both = await el.setShow('both');
-    await new Promise(r => setTimeout(r, 1500));
     const next = wait(el, 'loaded'); location.hash = 'house_of_cards'; const info = await next;
-    return {before, collision, both, after: select() && select().value, kept: info.show};`);
+    return {options, both, after: select()?.value, kept: info.show};`);
   check('show: the cube switches to collision and both, and the next scene keeps it',
-    result.before === 'render' && result.collision === 'collision' && result.both === 'both' &&
+    result.options.join() === 'render,collision,both' && result.both === 'both' &&
       result.after === 'both' && result.kept === 'both',
     JSON.stringify(result));
   await page.run(`const el = document.querySelector('superdex-scene');
-    const loaded = wait(el, 'loaded'); location.hash = 'puzzle_cube'; await loaded;
-    await new Promise(r => setTimeout(r, 2000));`);
+    const loaded = wait(el, 'loaded'); location.hash = 'puzzle_cube'; await loaded;`);
   await page.screenshot(join(shots, 'show_both.png'));
   page.close();
 });
@@ -679,12 +785,13 @@ await attempt('replay', async () => {
     const modes = [];
     for (const mode of select ? ['collision', 'both', 'render'] : []) {
       select.value = mode; select.dispatchEvent(new Event('change'));
-      await new Promise(r => setTimeout(r, 500));
+      await until(() => el.scene.info.show === mode, mode + ' mode');
       modes.push(el.scene.info.show);
     }
-    return {options: select ? select.options.length : 0, modes};`);
+    return {options: select ? [...select.options].map(o => o.value) : [], modes};`);
   check('replay: Show switches to the collision meshes, both, and back',
-    shows.options === 3 && shows.modes.join() === 'collision,both,render', JSON.stringify(shows));
+    shows.options.join() === 'render,collision,both' && shows.modes.join() === 'collision,both,render',
+    JSON.stringify(shows));
   await page.run(`await document.querySelector('superdex-scene').setShow('collision');
     await new Promise(r => setTimeout(r, 1500));`);
   await page.screenshot(join(shots, 'replay_collision.png'));

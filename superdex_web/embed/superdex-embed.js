@@ -296,6 +296,7 @@
         onEvent: json => post({type: 'event', event: JSON.parse(json)}),
         onStatus: json => post({type: 'status', status: JSON.parse(json)}),
         onFrame: simTime => post({type: 'frame', simTime}),
+        onCubePlanProgress: (table, visited, total) => post({type: 'cubePlanProgress', table, visited, total}),
         onDescription: (description, frames) => (loaded = {description, frames}),
         onFrames: bytes => stream && stream.postMessage({generation, frames: bytes}, [bytes.buffer]),
         onStreamUntil: time => stream && stream.postMessage({generation, until: time}),
@@ -464,6 +465,10 @@
             background: #16171a; color: #ddd; border-radius: 8px; overflow: hidden;
             font: 13px system-ui, sans-serif; contain: content; }
     :host { max-height: 85vh; max-height: 85svh; }
+    .stage { position: absolute; inset: 0; }
+    .stage.expanded, .stage:fullscreen { position: fixed; inset: 0; width: 100%; height: 100%;
+      max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #16171a;
+      color: inherit; overflow: hidden; }
     .frame { position: absolute; inset: 0; outline: none; user-select: none; -webkit-user-select: none;
              -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
     .frame:focus-visible { box-shadow: inset 0 0 0 2px #ffb347; }
@@ -478,7 +483,11 @@
     .start { position: relative; padding: 12px 26px; font: 600 15px system-ui, sans-serif; color: #16171a;
              background: #ffb347; border: 0; border-radius: 8px; cursor: pointer;
              box-shadow: 0 2px 12px rgba(0, 0, 0, 0.4); }
-    .start:disabled { opacity: 0.8; cursor: progress; }
+    .loading { position: relative; box-sizing: border-box; width: min(16rem, 90%); padding: 12px 16px;
+               border: 1px solid #ffffff40; border-radius: 8px; background: #16171aed;
+               color: white; font: 600 13px system-ui, sans-serif; text-align: center; }
+    .loading progress { display: block; width: 100%; height: 8px; margin-top: 8px;
+                        accent-color: #ffb347; color-scheme: dark; }
     .label { position: absolute; left: 12px; top: 10px; font-weight: 600; text-shadow: 0 1px 3px #000; }
     .message { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%;
                padding: 6px 10px; border-radius: 6px; background: rgba(22, 23, 26, 0.85); text-align: center; }
@@ -498,19 +507,25 @@
     button.icon[aria-pressed="true"], button.hold.held { color: #16171a; background: #ffb347;
                                                          border-color: #ffb347; }
     button.hold { touch-action: none; user-select: none; -webkit-user-select: none; }
-    .credits-link { position: absolute; right: 8px; bottom: 8px; width: 22px; height: 22px; padding: 0;
-                    border-radius: 11px; border: 0; color: #ddd; background: rgba(22, 23, 26, 0.6);
-                    font: 600 13px Georgia, serif; cursor: pointer; }
+    .corner { position: absolute; right: 8px; display: grid; place-items: center; width: 32px;
+              height: 32px; padding: 0; border: 0; background: #16171acc; color: white; cursor: pointer; }
+    .corner:hover { background: #353840; }
+    .corner:focus-visible { outline: 2px solid white; }
+    .credits-link { top: 8px; z-index: 2; border-radius: 50%; font: 600 17px Georgia, serif; }
+    .maximize { bottom: 8px; border-radius: 6px; }
+    .maximize svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
+    .label { max-width: calc(100% - 72px); }
     .status { position: absolute; right: 38px; bottom: 10px; font: 12px ui-monospace, monospace;
               color: #9ad; text-shadow: 0 1px 2px #000; }
-    .credits { position: absolute; inset: 10px; padding: 12px 14px; overflow: auto; border-radius: 8px;
-               background: rgba(22, 23, 26, 0.95); line-height: 1.45; }
-    .credits h3 { margin: 0 0 8px; font-size: 14px; }
+    .credits { position: absolute; inset: 6px; z-index: 1; display: flex; flex-direction: column; border-radius: 8px;
+               background: rgba(22, 23, 26, 0.97); line-height: 1.45; }
+    .credits h3 { margin: 8px 44px 8px 14px; font-size: 14px; }
+    .credits > div { overflow: auto; overscroll-behavior: contain; padding: 0 14px 12px;
+                     overflow-wrap: anywhere; user-select: text; }
     .credits a { color: #ffb347; }
     .credits pre { white-space: pre-wrap; font-size: 11px; color: #aaa; }
-    .credits .close { position: absolute; right: 10px; top: 8px; }
     .bar { max-width: calc(100% - 56px); flex-wrap: wrap; }
-    .bar.replay { right: 38px; }
+    .bar.replay { right: 46px; }
     :host([gallery]) { aspect-ratio: 2; min-height: min(400px, 85svh); }
     .frame { container: frame / inline-size; }
     .deck { position: absolute; inset: 0; container: deck / inline-size; }
@@ -566,7 +581,7 @@
     .bar input[type=range] { flex: 1; min-width: 60px; accent-color: #ffb347; cursor: pointer; }
     .bar button.icon { white-space: nowrap; }
     .bar .time { font: 12px ui-monospace, monospace; color: #ccc; white-space: nowrap; }
-    .scale { position: absolute; top: 8px; right: 8px; padding: 5px 8px; border-radius: 5px;
+    .scale { position: absolute; top: 8px; right: 46px; padding: 5px 8px; border-radius: 5px;
              background: #16171acf; color: white; font-size: 11px; pointer-events: none; }
     .scale::before { content: ''; display: block; height: 4px; margin-bottom: 2px;
       background: linear-gradient(90deg, #296fff, #00ebff, #38fa99, #fff523, #ff830f, #ff2241, #ff30e5); }
@@ -909,6 +924,8 @@
       this._intersection.disconnect();
       this._resizeObserver.disconnect();
       document.removeEventListener('visibilitychange', this._onVisibility);
+      this._dismissCredits();
+      this._setExpanded(false);
       this._root.innerHTML = '';
     }
 
@@ -918,8 +935,9 @@
       this._root = this.host.shadowRoot || this.host.attachShadow({mode: 'open'});
       this._root.innerHTML = '';
       element('style', null, this._root).textContent = STYLE;
-      this._deck = this.options.gallery?.length ? element('div', 'deck', this._root) : null;
-      this._frame = element('div', 'frame', this._deck || this._root);
+      this._stage = element('div', 'stage', this._root);
+      this._deck = this.options.gallery?.length ? element('div', 'deck', this._stage) : null;
+      this._frame = element('div', 'frame', this._deck || this._stage);
       this._frame.tabIndex = 0;
       this._frame.setAttribute('role', 'application');
       this._canvas = element('canvas', null, this._frame);
@@ -930,6 +948,12 @@
       this._startButton = element('button', 'start', this._poster);
       this._startButton.textContent = this.options.startLabel || '\u25B6 Try it live';
       this._startButton.addEventListener('click', () => this.start().catch(() => {}));
+      this._loading = element('div', 'loading', this._poster);
+      this._loading.hidden = true;
+      this._loadingStatus = element('div', null, this._loading);
+      this._loadingStatus.setAttribute('role', 'status');
+      this._loadingBar = element('progress', null, this._loading);
+      this._loadingBar.setAttribute('aria-label', 'Scene loading');
       this._label = element('div', 'label', this._frame);
       this._bar = element('div', 'bar', this._frame);
       this._status = element('div', 'status', this._frame);
@@ -937,13 +961,20 @@
       this._message = element('div', 'message', this._frame);
       this._hint = element('div', 'hint', this._frame);
       this._hint.textContent = 'Drag objects with one finger \u00B7 turn and zoom with two';
-      this._creditsButton = element('button', 'credits-link', this._frame);
-      this._creditsButton.textContent = 'i';
-      this._creditsButton.title = 'Credits and licenses';
-      this._creditsButton.setAttribute('aria-label', 'Credits and licenses');
-      this._creditsButton.addEventListener('click', () => this._toggleCredits().catch(() => {}));
+      if (this.options.controls !== 'none') this._buildMaximize();
       this._credits = element('div', 'credits', this._frame);
       this._credits.hidden = true;
+      this._creditsButton = element('button', 'corner credits-link', this._frame);
+      this._creditsButton.type = 'button';
+      this._setCreditsOpen(false);
+      this._creditsButton.addEventListener('click', () => this._toggleCredits().catch(() => {}));
+      this._outsideCredits = event => {
+        const path = event.composedPath();
+        if (!path.includes(this._creditsButton) && !path.includes(this._credits)) this._dismissCredits();
+      };
+      this._stage.addEventListener('keydown', event => {
+        if (event.key === 'Escape') this._escape(event);
+      });
 
       this._bindFrame();
       this._bindCanvas();
@@ -995,6 +1026,7 @@
     }
 
     async _switchScene(src, label) {
+      this._dismissCredits();
       if (this._deck.getAttribute('aria-busy') === 'true') return;
       this._deck.setAttribute('aria-busy', 'true');
       this._bar.inert = true;
@@ -1601,7 +1633,10 @@
           throw new Error('the scene stopped');
         }
       };
+      this._setLoading('Loading web runtime…');
+      this._setMessage('');
       await this._ready;
+      check();
       if (!this._bundle) {
         // It failed to load: try again.
         this._bundle = await getBundle(this.options.bundle);
@@ -1612,8 +1647,6 @@
       live.add(this);
       this._lastActive = ++activityClock;
       this._startButton.disabled = true;
-      this._startButton.textContent = 'Loading\u2026';
-      this._setMessage('');
       const runtime = await this._bundle.runtime();
       check();
       await this._startRuntime(runtime, check);
@@ -1623,7 +1656,7 @@
       let result;
       do {
         src = this.src;
-        result = await this._load(src, check);
+        result = await this._load(src, check, text => this._setLoading(text));
         check();
         if (!result.ok) {
           throw new Error(result.error);
@@ -1638,6 +1671,7 @@
         check();
       }
       this._started = true;
+      if (!this._frame.classList.contains('revealed')) this._setLoading('Reticulating splines…');
       this._buildBar();
       this._updateRunning();
       this._trackTargets();
@@ -1697,6 +1731,7 @@
       this._starting = null;
       this._started = false;
       this._frame.classList.remove('revealed');
+      this._setLoading('');
     }
 
     // A page can hide the packed backdrop, but cannot fetch a different room from the assets tree.
@@ -1771,8 +1806,9 @@
     // Loads `src` into the runtime: its packs first, and for a scene that streams, its simulation in
     // the simulation's worker, whose description the runtime then draws it with. Resolves with the
     // runtime's result.
-    async _load(src, check = () => {}) {
+    async _load(src, check = () => {}, loading = () => {}) {
       const spec = this._sceneSpec(src);
+      loading('Loading scene assets…');
       if (this._streams(src)) {
         try {
           await this._startSimulation(check);
@@ -1789,15 +1825,20 @@
         // A replay or built-in scene needs no simulation's worker: it goes, and its memory with it.
         this._stopSimulation();
         await this._sendPacks(src, check);
+        check();
+        loading(this._isReplay(src) ? 'Preparing replay…' : 'Preparing scene…');
         return this._send({type: 'command', command: {op: 'load', scene: spec}});
       }
       await Promise.all([this._sendPacks(src, check), this._sendPacks(src, check, this._simulation)]);
+      check();
+      loading('Preparing simulation…');
       const generation = ++this._streamGeneration;
       const simulated = await this._send({type: 'simulate', scene: spec, generation}, [], this._simulation);
       check();
       if (!simulated.result.ok) {
         return simulated.result;
       }
+      loading('Reticulating splines…');
       return this._send({
         type: 'streamLoad',
         generation,
@@ -1918,6 +1959,7 @@
           }
           if (message.event.type === 'revealed') {
             this._frame.classList.add('revealed');
+            this._setLoading('');
             if (TOUCH && !this._hinted) {
               this._hinted = true;
               this._hint.classList.add('shown');
@@ -1946,6 +1988,13 @@
           }
           this._emit('log', message);
           break;
+        case 'cubePlanProgress': {
+          if (this._loading.hidden) break;
+          const label = ['Cube solver: turn distances', 'Cube solver: move distances',
+            'Cube solver: hand positions'][message.table];
+          if (label) this._setLoading(label, message.visited, message.total);
+          break;
+        }
         case 'contextlost':
           this.suspend('The browser took back this scene\u2019s graphics. Resume to run it again.');
           this._emit('contextlost', {});
@@ -1977,6 +2026,18 @@
       });
     }
 
+    _setLoading(text, visited, total) {
+      this._loading.hidden = !text;
+      if (this._loadingStatus.textContent !== text) this._loadingStatus.textContent = text;
+      if (total > 0) {
+        this._loadingBar.max = total;
+        this._loadingBar.value = visited;
+      } else {
+        this._loadingBar.removeAttribute('value');
+      }
+      this._startButton.hidden = !!text || this._frame.classList.contains('revealed');
+    }
+
     _setMessage(text) {
       this._message.textContent = text;
     }
@@ -2006,22 +2067,139 @@
       this.host.dispatchEvent(new CustomEvent('superdex-' + type, {detail, bubbles: true}));
     }
 
+    _buildMaximize() {
+      // Keep the canvas and gallery mounted. In an iframe that disallows fullscreen,
+      // a top-layer popover can still fill the iframe without clipping to the article.
+      const stage = this._stage;
+      if (!document.fullscreenEnabled && !stage.showPopover) return;
+      const button = this._maximizeButton = element('button', 'corner maximize', this._frame);
+      button.type = 'button';
+      const update = this._updateMaximize = () => {
+        const large = this._root.fullscreenElement === stage || stage.classList.contains('expanded');
+        button.title = large ? 'Restore' : 'Maximize';
+        button.setAttribute('aria-label', button.title);
+        const corners = large
+          ? 'M3 8h5V3 M16 3v5h5 M21 16h-5v5 M8 21v-5H3'
+          : 'M3 8V3h5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5';
+        button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${corners}"/></svg>`;
+      };
+      update();
+      stage.addEventListener('fullscreenchange', update);
+      this._onExpandedKey = event => {
+        if (event.key !== 'Escape') return;
+        // Outer handlers, such as a dialog the page shows the player in, don't also close.
+        event.stopPropagation();
+        this._escape(event);
+      };
+      button.addEventListener('click', async () => {
+        if (this._root.fullscreenElement === stage) {
+          await document.exitFullscreen();
+          return;
+        }
+        if (stage.classList.contains('expanded')) {
+          this._setExpanded(false);
+        } else {
+          if (document.fullscreenEnabled) {
+            try {
+              await stage.requestFullscreen();
+              return;
+            } catch {
+              // The embedding browser can decline a fullscreen request.
+            }
+          }
+          if (!stage.isConnected || !stage.showPopover) return;
+          this._setExpanded(true);
+        }
+        button.focus({preventScroll: true});
+      });
+    }
+
+    // Unlike fullscreen, the popover leaves the page behind it focusable, so it's made inert the
+    // way a modal dialog's is, and Escape restores the player wherever focus is.
+    _setExpanded(on) {
+      const stage = this._stage;
+      if (on === stage.classList.contains('expanded')) return;
+      if (on) {
+        stage.popover = 'manual';
+        stage.showPopover();
+        stage.classList.add('expanded');
+        this._inert = [];
+        // A page can remove or move the player without destroy(), which hides the popover silently.
+        this._removal = new MutationObserver(
+          () => (stage.isConnected && stage.matches(':popover-open')) || this._setExpanded(false));
+        // Up the flat tree: a slotted player's siblings are its slot's other elements. A closed
+        // shadow root hides its slots, so that component's own controls stay reachable.
+        for (let node = this.host; ; ) {
+          const slot = node.assignedSlot;
+          const parent = slot || node.parentNode;
+          if (!parent) break;
+          const siblings = slot ? slot.assignedElements() : parent.children;
+          for (const sibling of siblings) {
+            if (sibling !== node && !sibling.inert) {
+              sibling.inert = true;
+              this._inert.push(sibling);
+            }
+          }
+          if (parent instanceof ShadowRoot || parent instanceof Document) {
+            this._removal.observe(parent, {childList: true, subtree: true});
+          }
+          node = parent instanceof ShadowRoot ? parent.host : parent;
+        }
+        window.addEventListener('keydown', this._onExpandedKey, true);
+      } else {
+        // Release the page first, so it can't stay inert if hiding the popover throws.
+        for (const node of this._inert) node.inert = false;
+        this._inert = [];
+        this._removal.disconnect();
+        window.removeEventListener('keydown', this._onExpandedKey, true);
+        stage.classList.remove('expanded');
+        if (stage.isConnected && stage.matches(':popover-open')) stage.hidePopover();
+        stage.removeAttribute('popover');
+      }
+      this._updateMaximize();
+    }
+
+    // Escape closes the credits, then restores the expanded player.
+    _escape(event) {
+      if (!this._credits.hidden) {
+        this._dismissCredits();
+        this._creditsButton.focus({preventScroll: true});
+      } else if (this._stage.classList.contains('expanded')) {
+        this._maximizeButton.click();
+      } else {
+        return;
+      }
+      event.preventDefault();
+    }
+
+    _setCreditsOpen(open) {
+      const button = this._creditsButton;
+      button.textContent = open ? '\u00d7' : 'i';
+      button.title = open ? 'Close credits' : 'Credits and licenses';
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-expanded', String(open));
+      this._credits.hidden = !open;
+    }
+
+    _dismissCredits() {
+      if (this._credits.hidden) return;
+      document.removeEventListener('pointerdown', this._outsideCredits, true);
+      this._setCreditsOpen(false);
+    }
+
     async _toggleCredits() {
       if (!this._credits.hidden) {
-        this._credits.hidden = true;
+        this._dismissCredits();
         return;
       }
-      if (!this._bundle) {
-        return;
-      }
+      if (!this._bundle) return;
       const index = this._bundle.index;
       this._credits.innerHTML = '';
-      const close = element('button', 'icon close', this._credits);
-      close.textContent = '\u2715';
-      close.setAttribute('aria-label', 'Close credits');
-      close.addEventListener('click', () => (this._credits.hidden = true));
       element('h3', null, this._credits).textContent = 'Credits';
       const list = element('div', null, this._credits);
+      list.tabIndex = 0;
+      this._setCreditsOpen(true);
+      document.addEventListener('pointerdown', this._outsideCredits, true);
       const scene = this._bundle.scene(this.src);
       for (const key of this._bundle.packKeys(this.src, this._usesBackdrop(scene))) {
         const credits = (index.packs[key] && index.packs[key].credits) || {};
@@ -2044,7 +2222,7 @@
       // The assets' credits show even if a hosted runtime's index cannot be fetched.
       const runtime = await this._bundle.runtimeBundle().catch(() => null);
       if (runtime && runtime.index.runtime.notices) {
-        const item = element('p', null, this._credits);
+        const item = element('p', null, list);
         item.appendChild(document.createTextNode('Simulated with SuperDex and Mochi; '));
         const link = element('a', null, item);
         link.href = await runtime.fileURL(runtime.index.runtime.notices);
@@ -2053,7 +2231,6 @@
         link.textContent = 'third-party notices';
         item.appendChild(document.createTextNode('.'));
       }
-      this._credits.hidden = false;
     }
   }
 

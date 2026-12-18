@@ -16,6 +16,10 @@
 
 #include <superdex_lab/tasks/cube_plan.h>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 #include <cmath>
 #include <deque>
 #include <map>
@@ -27,11 +31,56 @@ namespace superdex::lab::cube::plan {
 
 namespace {
 
+// One third of the encodings are reachable: the last corner's twist is fixed by the others.
+constexpr int kReachableStates = kStates / 3;
+
+enum class PlanTable { HalfTurn, Primitive, Arms };
+
+class TableProgress {
+ public:
+  TableProgress([[maybe_unused]] PlanTable table, [[maybe_unused]] int total) {
+#ifdef __EMSCRIPTEN__
+    _table = table;
+    _total = total;
+    Report();
+#endif
+  }
+
+  void Visit() {
+#ifdef __EMSCRIPTEN__
+    ++_visited;
+    if (_visited % 262'144 == 0 || _visited == _total) {
+      Report();
+    }
+#endif
+  }
+
+ private:
+#ifdef __EMSCRIPTEN__
+  void Report() const {
+    EM_ASM(
+        {
+          if (Module['onCubePlanProgress']) {
+            Module['onCubePlanProgress']($0, $1, $2);
+          }
+        },
+        static_cast<int>(_table),
+        _visited,
+        _total);
+  }
+
+  PlanTable _table = PlanTable::HalfTurn;
+  int _total = 0;
+  int _visited = 0;
+#endif
+};
+
 /* Half-turn-metric distance to solved for every state. */
 std::vector<uint8_t> HalfTurnTable(Indexer const& indexer, int solved) {
   std::vector<uint8_t> dist(kStates, kUnseen);
   std::deque<int> queue{solved};
   dist[solved] = 0;
+  TableProgress progress(PlanTable::HalfTurn, kReachableStates);
   while (!queue.empty()) {
     int const s = queue.front();
     queue.pop_front();
@@ -42,6 +91,7 @@ std::vector<uint8_t> HalfTurnTable(Indexer const& indexer, int solved) {
         queue.push_back(n);
       }
     }
+    progress.Visit();
   }
   return dist;
 }
@@ -56,6 +106,7 @@ std::vector<uint8_t> PrimitiveTable(Indexer const& indexer, int solved, bool neg
   }
   std::vector<int> previous;
   previous.reserve(4);
+  TableProgress progress(PlanTable::Primitive, kReachableStates * 3);
   while (!queue.empty()) {
     int const node = queue.front();
     queue.pop_front();
@@ -78,6 +129,7 @@ std::vector<uint8_t> PrimitiveTable(Indexer const& indexer, int solved, bool neg
         queue.push_back(p);
       }
     }
+    progress.Visit();
   }
   return dist;
 }
@@ -112,6 +164,7 @@ PermPlanTable(Indexer const& indexer, int solved, std::vector<Arm> const& arms) 
   }
   std::vector<int> previous;
   previous.reserve(arms.size() + std::size(kSwaps));
+  TableProgress progress(PlanTable::Arms, kReachableStates * 6);
   while (!queue.empty()) {
     int const node = queue.front();
     queue.pop_front();
@@ -131,6 +184,7 @@ PermPlanTable(Indexer const& indexer, int solved, std::vector<Arm> const& arms) 
         queue.push_back(q);
       }
     }
+    progress.Visit();
   }
   return dist;
 }
