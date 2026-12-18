@@ -54,11 +54,6 @@ struct AddToSceneResult;
 struct PrefabParams;
 } // namespace prefab
 
-/**
- * @brief Default finite-difference epsilon used by @ref BackPropagationSolverParams::epsFiniteDiff.
- */
-inline constexpr real kDefaultBackPropagationEpsFiniteDiff =
-    MOCHI_USE_DOUBLE_PRECISION ? 1e-7_r : 1e-4_r;
 } // namespace mochi
 
 namespace mochi::experimental {

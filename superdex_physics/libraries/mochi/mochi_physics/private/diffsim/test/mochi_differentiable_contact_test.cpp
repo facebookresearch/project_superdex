@@ -110,20 +110,8 @@ class MochiDifferentiableContact : public MochiSceneTestBase {
     // Back-propagation requires backward Euler.
     test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
 
-    MakeSceneDifferentiable(_scene, test::ExpectOK{});
-
-    // Tighter than the default solver tolerance to reduce finite-difference noise; single precision
-    // cannot reach it. Reaching it takes up to 20 Newton iterations in some contact scenes.
-    real constexpr kSolverAbsTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
-    int constexpr kSolverMaxIter = MOCHI_USE_DOUBLE_PRECISION ? 25 : 15;
-    auto simParams = _scene->GetSolverParams();
-    simParams.nonLinearSolver.maxIter = kSolverMaxIter;
-    simParams.nonLinearSolver.absTol = kSolverAbsTol;
-    _scene->SetSolverParams(simParams, test::ExpectOK{});
-
-    auto diffParams = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
-    diffParams.outerSolverAbsTol = kSolverAbsTol;
-    SetBackPropagationSolverParams(_scene, diffParams, test::ExpectOK{});
+    MakeSceneDifferentiableForPrecision(_scene);
+    TightenForwardSolver(_scene);
   }
 
  protected:

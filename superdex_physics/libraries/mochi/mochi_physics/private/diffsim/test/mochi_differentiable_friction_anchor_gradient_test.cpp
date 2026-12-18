@@ -196,8 +196,8 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     return actor;
   }
 
-  // Makes the scene differentiable, with a tight forward solve and a back-propagation solve as
-  // tight.
+  // Makes the scene differentiable, with a tight forward solve and the default back-propagation
+  // tolerances.
   void MakeDifferentiable() {
     MakeSceneDifferentiable(_scene, test::ExpectOK{});
     auto solverParams = _scene->GetSolverParams();
@@ -206,7 +206,6 @@ class FrictionAnchorGradient : public test::MochiSceneTestBase,
     _scene->SetSolverParams(solverParams, test::ExpectOK{});
     auto params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
     params.outerSolverMaxIter = 30;
-    params.outerSolverAbsTol = 1e-10_r;
     params.validateFiniteDiff = true;
     SetBackPropagationSolverParams(_scene, params, test::ExpectOK{});
   }

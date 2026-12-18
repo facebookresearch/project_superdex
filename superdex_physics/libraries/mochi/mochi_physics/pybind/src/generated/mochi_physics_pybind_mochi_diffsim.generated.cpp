@@ -68,24 +68,25 @@ MOCHI_NO_INLINE void Define_diffsim_BackPropagationSolverParams(PybindRegistry& 
     .def("__copy__", [](mochi::diffsim::BackPropagationSolverParams const& self) { return mochi::diffsim::BackPropagationSolverParams(self); })
     .def("__deepcopy__", [](mochi::diffsim::BackPropagationSolverParams const& self, nb::dict) { return mochi::diffsim::BackPropagationSolverParams(self); })
     .def_rw("verbosity", &mochi::diffsim::BackPropagationSolverParams::verbosity, "Verbosity level of the back-propagation solver's logging.")
-    .def_rw("outer_solver_max_iter", &mochi::diffsim::BackPropagationSolverParams::outerSolverMaxIter, "Maximum number of outer-solver iterations for the adjoint solve.")
-    .def_rw("outer_solver_abs_tol", &mochi::diffsim::BackPropagationSolverParams::outerSolverAbsTol, "Absolute convergence tolerance for the outer solver.")
-    .def_rw("outer_solver_rel_tol", &mochi::diffsim::BackPropagationSolverParams::outerSolverRelTol, "Relative convergence tolerance for the outer solver.")
-    .def_rw("inner_solver_abs_tol", &mochi::diffsim::BackPropagationSolverParams::innerSolverAbsTol, "Absolute convergence tolerance for the inner (linear) solver.")
-    .def_rw("eps_finite_diff", &mochi::diffsim::BackPropagationSolverParams::epsFiniteDiff, "Finite-difference step size used for Hessian-vector products in the adjoint\nsolve.")
-    .def_rw("validate_finite_diff", &mochi::diffsim::BackPropagationSolverParams::validateFiniteDiff, "Check that finite-difference Hessian-vector products are consistent across step\nsizes (diagnostic; slower).")
+    .def_rw("outer_solver_max_iter", &mochi::diffsim::BackPropagationSolverParams::outerSolverMaxIter, "Maximum number of outer-solver iterations of the adjoint solve.")
+    .def_rw("outer_solver_abs_tol", &mochi::diffsim::BackPropagationSolverParams::outerSolverAbsTol, "Absolute residual norm tolerance of the adjoint solve.\n\nNote:\n    0 leaves only the relative test.")
+    .def_rw("outer_solver_rel_tol", &mochi::diffsim::BackPropagationSolverParams::outerSolverRelTol, "Relative residual norm tolerance of the adjoint solve, relative to the norm of\nits right-hand side.")
+    .def_rw("inner_solver_abs_tol", &mochi::diffsim::BackPropagationSolverParams::innerSolverAbsTol, "Absolute residual norm tolerance of the inner linear solver, which applies the\npreconditioner.")
+    .def_rw("eps_finite_diff", &mochi::diffsim::BackPropagationSolverParams::epsFiniteDiff, "Finite-difference step size of the Hessian-vector products of the adjoint solve.")
+    .def_rw("validate_finite_diff", &mochi::diffsim::BackPropagationSolverParams::validateFiniteDiff, "Check that finite-difference Hessian-vector products are consistent across step\nsizes.\n\nNote:\n    Diagnostic and slower. The result is\n    :attr:`~superdex.physics.diffsim.BackPropagationSceneStats.finite_diff_valid`.")
   ;
 
 }
 
 MOCHI_NO_INLINE void Define_diffsim_BackPropagationSceneStats(PybindRegistry& registry) {
   registry.GetClass<mochi::diffsim::BackPropagationSceneStats>()
-    .def("__init__", [](mochi::diffsim::BackPropagationSceneStats* self, nb::object total_duration_sec, nb::object solve_duration_sec, nb::object max_outer_iters, nb::object residual_norm, nb::object convergence_status, nb::object finite_diff_valid) {
+    .def("__init__", [](mochi::diffsim::BackPropagationSceneStats* self, nb::object total_duration_sec, nb::object solve_duration_sec, nb::object max_outer_iters, nb::object residual_norm, nb::object max_relative_residual_norm, nb::object convergence_status, nb::object finite_diff_valid) {
       mochi::diffsim::BackPropagationSceneStats result{};
       result.totalDurationSec = nb::cast<double>(total_duration_sec);
       result.solveDurationSec = nb::cast<double>(solve_duration_sec);
       result.maxOuterIters = nb::cast<int>(max_outer_iters);
       result.residualNorm = nb::cast<double>(residual_norm);
+      result.maxRelativeResidualNorm = nb::cast<double>(max_relative_residual_norm);
       result.convergenceStatus = nb::cast<mochi::ConvergenceStatus>(convergence_status);
       result.finiteDiffValid = nb::cast<bool>(finite_diff_valid);
       new (self) mochi::diffsim::BackPropagationSceneStats(std::move(result));
@@ -95,6 +96,7 @@ MOCHI_NO_INLINE void Define_diffsim_BackPropagationSceneStats(PybindRegistry& re
       , nb::arg("solve_duration_sec") = mochi::diffsim::BackPropagationSceneStats{}.solveDurationSec
       , nb::arg("max_outer_iters") = mochi::diffsim::BackPropagationSceneStats{}.maxOuterIters
       , nb::arg("residual_norm") = mochi::diffsim::BackPropagationSceneStats{}.residualNorm
+      , nb::arg("max_relative_residual_norm") = mochi::diffsim::BackPropagationSceneStats{}.maxRelativeResidualNorm
       , nb::arg("convergence_status") = mochi::diffsim::BackPropagationSceneStats{}.convergenceStatus
       , nb::arg("finite_diff_valid") = mochi::diffsim::BackPropagationSceneStats{}.finiteDiffValid
     )
@@ -105,7 +107,8 @@ MOCHI_NO_INLINE void Define_diffsim_BackPropagationSceneStats(PybindRegistry& re
     .def_rw("solve_duration_sec", &mochi::diffsim::BackPropagationSceneStats::solveDurationSec, "Wall-clock time spent in the adjoint solve of the last back-propagation step.")
     .def_rw("max_outer_iters", &mochi::diffsim::BackPropagationSceneStats::maxOuterIters, "Maximum number of outer-solver iterations across all islands in the last\nback-propagation step.")
     .def_rw("residual_norm", &mochi::diffsim::BackPropagationSceneStats::residualNorm, "Aggregate residual norm of the adjoint solve in the last back-propagation step,\ncomputed as the L2 norm of per-island residual norms. Infinity if the solve\nproduced non-finite values.")
-    .def_rw("convergence_status", &mochi::diffsim::BackPropagationSceneStats::convergenceStatus, "Aggregate convergence status of the adjoint solve in the last back-propagation\nstep.\n\nReturns the worst convergence status across islands: :class:`DIVERGED\n<superdex.physics.ConvergenceStatus>` if the solve produced non-finite values,\n:class:`STOPPED <superdex.physics.ConvergenceStatus>` if an island ended above\nits tolerance (iteration limit reached or no further progress),\n:class:`CONVERGED <superdex.physics.ConvergenceStatus>` if every island's\nresidual norm is within the larger of\n:attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_abs_tol`\nand\n:attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_rel_tol`\ntimes its initial residual norm, :class:`NONE\n<superdex.physics.ConvergenceStatus>` if no back-propagation step has run.")
+    .def_rw("max_relative_residual_norm", &mochi::diffsim::BackPropagationSceneStats::maxRelativeResidualNorm, "Largest ratio of an island's final adjoint residual norm to its right-hand side\nnorm in the last back-propagation step.\n\nIslands with a zero right-hand side are skipped. 0 if all are. It is the\nquantity that\n:attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_rel_tol`\ntargets and that DiffScene's validity check compares with.")
+    .def_rw("convergence_status", &mochi::diffsim::BackPropagationSceneStats::convergenceStatus, "Aggregate convergence status of the adjoint solve in the last back-propagation\nstep.\n\nReturns the worst convergence status across islands: :class:`CONVERGED\n<superdex.physics.ConvergenceStatus>` if every island's residual norm is within\nthe larger of\n:attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_abs_tol`\nand\n:attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_rel_tol`\ntimes its right-hand side norm, :class:`STOPPED\n<superdex.physics.ConvergenceStatus>` if an island's residual norm ended above\nthat threshold (iteration limit reached or no further progress),\n:class:`DIVERGED <superdex.physics.ConvergenceStatus>` if the solve produced\nnon-finite values, :class:`NONE <superdex.physics.ConvergenceStatus>` if no\nback-propagation step has run.")
     .def_rw("finite_diff_valid", &mochi::diffsim::BackPropagationSceneStats::finiteDiffValid, "True if every finite-difference Hvp validation check across every island and\nevery Hvp evaluation in this back-prop step passed its tolerance.\n\nNote:\n    Only meaningful when\n    :attr:`~superdex.physics.diffsim.BackPropagationSolverParams.validate_finite_diff`\n    is set; otherwise stays at its default of true.")
   ;
 
@@ -505,8 +508,6 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::arg("out_grad_world_from_local")
     , "Backward pass for :meth:`~superdex.physics.Actor.set_root_transform`.\n\nReads the gradient wrt the root transform. Only standalone dynamic rigid actors\nare supported. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The rigid actor.\n    out_grad_world_from_local (ArrayLikeReal): Gradient wrt the root transform.\n        Must be of size 7 (translation(3) + quaternion_XYZW(4)). The caller is\n        responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    :meth:`~superdex.physics.Actor.set_center_of_mass_transform` writes the same\n    state, and its dual reads the same gradient. If both setters were called\n    before a step, call only the dual of the last one."
   );
-
-  m.attr("DEFAULT_BACK_PROPAGATION_EPS_FINITE_DIFF") = nb::cast(mochi::kDefaultBackPropagationEpsFiniteDiff);
 
 }
 // clang-format on

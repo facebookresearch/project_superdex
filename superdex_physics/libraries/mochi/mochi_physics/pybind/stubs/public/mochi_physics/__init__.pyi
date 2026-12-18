@@ -16584,9 +16584,6 @@ class DebugServer:
             :meth:`~superdex.physics.DebugServer.start`
         """
 
-DEFAULT_BACK_PROPAGATION_EPS_FINITE_DIFF: float
-"""Default finite-difference epsilon used by back-propagation solvers."""
-
 # Core types (defined in mochi_physics_pybind.cpp)
 from typing import Protocol
 

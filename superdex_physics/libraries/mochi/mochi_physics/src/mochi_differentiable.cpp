@@ -258,9 +258,13 @@ static StageSolverStats AdjointStats(real resNorm, real threshold) {
           resNorm <= threshold ? ConvergenceStatus::Converged : ConvergenceStatus::Stopped};
 }
 
+// Solves op * z = rhs. The solve converges when the residual norm is within the larger of
+// outerSolverAbsTol and outerSolverRelTol times the norm of rhs, capped at half the norm of rhs.
 // Each outer refinement runs an inner PCG solve on the true residual, or MINRES after PCG
-// breakdown. Keep a step only if the true residual decreases. Stop at convergence, on no progress,
-// on a non-finite product or residual, or when the phase budget is spent.
+// breakdown. A step is kept only if the true residual decreases. The solve stops at convergence, on
+// no progress, on a non-finite product or residual, or when the phase budget is spent. A solve that
+// stops above the threshold is Stopped, for example at the accuracy floor of the finite-difference
+// products.
 template <typename Operator, typename Preconditioner>
 static StageSolverStats SolveAdjointKrylov(
     Operator const& op,
@@ -276,7 +280,13 @@ static StageSolverStats SolveAdjointKrylov(
   ColumnVector<real> nextResidual(rhs.Rows(), &allocator);
   outZ.SetZero();
   real const rhsNorm = rhs.Norm();
-  real const threshold = Max(params.outerSolverAbsTol, params.outerSolverRelTol * rhsNorm);
+  // The relative test does not depend on the scale of the loss. A positive absolute floor makes the
+  // gradient depend on it. The cap at half the norm of rhs makes a nonzero rhs take at least one
+  // iteration.
+  real constexpr kMaxRelativeThreshold = 0.5_r;
+  real const threshold =
+      Min(Max(params.outerSolverAbsTol, params.outerSolverRelTol * rhsNorm),
+          kMaxRelativeThreshold * rhsNorm);
   residual = rhs; // H * 0 = 0.
   auto result = AdjointStats(rhsNorm, threshold);
   bool operatorFailed = false;
@@ -388,6 +398,7 @@ static void KrylovSolveZ(
     islandBackPropSolverStats.stats = AdjointStats(0_r, backpropParams.outerSolverAbsTol);
     return;
   }
+  islandBackPropSolverStats.rhsNorm = rhs.Norm();
   NewtonSolverParams newtonParamsForward;
   GetIslandNewtonParams(reg, island, newtonParamsForward);
   KrylovSolverParams& innerLParams = newtonParamsForward.lParams;
@@ -446,8 +457,9 @@ static void KrylovSolveZ(
   islandBackPropSolverStats.stats = result;
   if (backpropParams.verbosity >= VerbosityLevel::Verbose) {
     MOCHI_LOG(
-        "Adjoint solve: residual=%e, status=%s, iterations=%d.",
+        "Adjoint solve: residual=%e, relative residual=%e, status=%s, iterations=%d.",
         static_cast<double>(result.resNorm),
+        static_cast<double>(result.resNorm / islandBackPropSolverStats.rhsNorm),
         SReflect::EnumToString(result.convergence),
         result.numIterDone);
   }

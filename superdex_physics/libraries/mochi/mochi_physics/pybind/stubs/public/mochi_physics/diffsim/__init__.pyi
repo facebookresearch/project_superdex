@@ -26,20 +26,31 @@ class BackPropagationSolverParams:
     verbosity: mochi_physics.VerbosityLevel
     """Verbosity level of the back-propagation solver's logging."""
     outer_solver_max_iter: int
-    """Maximum number of outer-solver iterations for the adjoint solve."""
+    """Maximum number of outer-solver iterations of the adjoint solve."""
     outer_solver_abs_tol: float
-    """Absolute convergence tolerance for the outer solver."""
+    """Absolute residual norm tolerance of the adjoint solve.
+
+    Note:
+        0 leaves only the relative test.
+    """
     outer_solver_rel_tol: float
-    """Relative convergence tolerance for the outer solver."""
+    """Relative residual norm tolerance of the adjoint solve, relative to the norm of
+    its right-hand side.
+    """
     inner_solver_abs_tol: float
-    """Absolute convergence tolerance for the inner (linear) solver."""
+    """Absolute residual norm tolerance of the inner linear solver, which applies the
+    preconditioner.
+    """
     eps_finite_diff: float
-    """Finite-difference step size used for Hessian-vector products in the adjoint
-    solve.
+    """Finite-difference step size of the Hessian-vector products of the adjoint solve.
     """
     validate_finite_diff: bool
     """Check that finite-difference Hessian-vector products are consistent across step
-    sizes (diagnostic; slower).
+    sizes.
+
+    Note:
+        Diagnostic and slower. The result is
+        :attr:`~superdex.physics.diffsim.BackPropagationSceneStats.finite_diff_valid`.
     """
     @overload
     def __init__(self) -> None: ...
@@ -71,21 +82,31 @@ class BackPropagationSceneStats:
     computed as the L2 norm of per-island residual norms. Infinity if the solve
     produced non-finite values.
     """
+    max_relative_residual_norm: float
+    """Largest ratio of an island's final adjoint residual norm to its right-hand side
+    norm in the last back-propagation step.
+
+    Islands with a zero right-hand side are skipped. 0 if all are. It is the
+    quantity that
+    :attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_rel_tol`
+    targets and that DiffScene's validity check compares with.
+    """
     convergence_status: mochi_physics.ConvergenceStatus
     """Aggregate convergence status of the adjoint solve in the last back-propagation
     step.
 
-    Returns the worst convergence status across islands: :class:`DIVERGED
-    <superdex.physics.ConvergenceStatus>` if the solve produced non-finite values,
-    :class:`STOPPED <superdex.physics.ConvergenceStatus>` if an island ended above
-    its tolerance (iteration limit reached or no further progress),
-    :class:`CONVERGED <superdex.physics.ConvergenceStatus>` if every island's
-    residual norm is within the larger of
+    Returns the worst convergence status across islands: :class:`CONVERGED
+    <superdex.physics.ConvergenceStatus>` if every island's residual norm is within
+    the larger of
     :attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_abs_tol`
     and
     :attr:`~superdex.physics.diffsim.BackPropagationSolverParams.outer_solver_rel_tol`
-    times its initial residual norm, :class:`NONE
-    <superdex.physics.ConvergenceStatus>` if no back-propagation step has run.
+    times its right-hand side norm, :class:`STOPPED
+    <superdex.physics.ConvergenceStatus>` if an island's residual norm ended above
+    that threshold (iteration limit reached or no further progress),
+    :class:`DIVERGED <superdex.physics.ConvergenceStatus>` if the solve produced
+    non-finite values, :class:`NONE <superdex.physics.ConvergenceStatus>` if no
+    back-propagation step has run.
     """
     finite_diff_valid: bool
     """True if every finite-difference Hvp validation check across every island and
@@ -106,6 +127,7 @@ class BackPropagationSceneStats:
         solve_duration_sec: float = ...,
         max_outer_iters: int = ...,
         residual_norm: float = ...,
+        max_relative_residual_norm: float = ...,
         convergence_status: mochi_physics.ConvergenceStatus | int = ...,
         finite_diff_valid: bool = ...,
     ) -> None: ...

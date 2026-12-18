@@ -26,6 +26,36 @@
 
 namespace mochi::test {
 
+// The back-propagation defaults are for double precision. Single precision needs a larger
+// finite-difference step and a looser relative tolerance.
+inline constexpr real kEpsFiniteDiff = MOCHI_USE_DOUBLE_PRECISION ? 1e-7_r : 1e-4_r;
+inline constexpr real kBackPropagationRelTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
+
+// Makes the scene differentiable. In single precision, it also sets kEpsFiniteDiff and
+// kBackPropagationRelTol in the back-propagation solver settings.
+inline void MakeSceneDifferentiableForPrecision(Scene* scene) {
+  diffsim::MakeSceneDifferentiable(scene, ExpectOK{});
+  if constexpr (!MOCHI_USE_DOUBLE_PRECISION) {
+    auto params = diffsim::GetBackPropagationSolverParams(scene, ExpectOK{});
+    params.epsFiniteDiff = kEpsFiniteDiff;
+    params.outerSolverRelTol = kBackPropagationRelTol;
+    diffsim::SetBackPropagationSolverParams(scene, params, ExpectOK{});
+  }
+}
+
+// Forward solver settings of gradient tests. The tolerance is tighter than the default to reduce
+// finite-difference noise. Reaching it takes up to 20 Newton iterations in some contact scenes.
+inline constexpr real kGradientTestSolverAbsTol = 1e-6_r;
+inline constexpr int kGradientTestSolverMaxIter = 25;
+
+// Sets the forward solver settings of gradient tests.
+inline void TightenForwardSolver(Scene* scene, int maxIter = kGradientTestSolverMaxIter) {
+  auto simParams = scene->GetSolverParams();
+  simParams.nonLinearSolver.maxIter = maxIter;
+  simParams.nonLinearSolver.absTol = kGradientTestSolverAbsTol;
+  scene->SetSolverParams(simParams, ExpectOK{});
+}
+
 Actor* FindActorByName(Scene* scene, std::string_view actorName);
 void LoadScenePrefab(Scene* scene, std::string_view prefabName);
 Actor* LoadScenePrefab(Scene* scene, std::string_view prefabName, std::string_view actorName);

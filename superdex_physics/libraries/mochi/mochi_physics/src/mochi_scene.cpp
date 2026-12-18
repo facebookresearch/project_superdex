@@ -337,9 +337,15 @@ static void ComputeAggregateBackPropSolverSceneStats(
   outStats.maxOuterIters = 0;
   outStats.convergenceStatus = ConvergenceStatus::None;
   outStats.finiteDiffValid = true;
+  outStats.maxRelativeResidualNorm = 0.0;
   reg.view<CIslandBackPropSolverStats>().each([&](auto& islandSolverStats) {
     auto const& stats = islandSolverStats.stats;
     sqrResNorm += Sqr((double)stats.resNorm);
+    if (islandSolverStats.rhsNorm > 0_r) {
+      outStats.maxRelativeResidualNorm =
+          Max(outStats.maxRelativeResidualNorm,
+              (double)stats.resNorm / (double)islandSolverStats.rhsNorm);
+    }
     outStats.maxOuterIters = Max(outStats.maxOuterIters, stats.numIterDone);
     outStats.convergenceStatus = Max(outStats.convergenceStatus, stats.convergence);
     outStats.finiteDiffValid = outStats.finiteDiffValid && islandSolverStats.finiteDiffValid;

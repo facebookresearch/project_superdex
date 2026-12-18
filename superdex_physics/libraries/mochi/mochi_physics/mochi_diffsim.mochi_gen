@@ -14,32 +14,34 @@
 
 namespace diffsim;
 
-// @brief Default finite-difference epsilon used by back-propagation solvers.
-constant real kDefaultBackPropagationEpsFiniteDiff; # Fwd. declared because value depends on real precision.
-
 // @brief Parameters of the solve in differentiability back-propagation.
 struct diffsim::BackPropagationSolverParams [no_reflection] {
 
   // @brief Verbosity level of the back-propagation solver's logging.
   VerbosityLevel verbosity = VerbosityLevel::Warning;
 
-  // @brief Maximum number of outer-solver iterations for the adjoint solve.
+  // @brief Maximum number of outer-solver iterations of the adjoint solve.
   int outerSolverMaxIter = 10;
 
-  // @brief Absolute convergence tolerance for the outer solver.
-  real outerSolverAbsTol = 1e-3;
+  // @brief Absolute residual norm tolerance of the adjoint solve.
+  //
+  // @note 0 leaves only the relative test.
+  real outerSolverAbsTol = 0;
 
-  // @brief Relative convergence tolerance for the outer solver.
-  real outerSolverRelTol = 1e-10;
+  // @brief Relative residual norm tolerance of the adjoint solve, relative to the norm of its
+  // right-hand side.
+  real outerSolverRelTol = 1e-6;
 
-  // @brief Absolute convergence tolerance for the inner (linear) solver.
+  // @brief Absolute residual norm tolerance of the inner linear solver, which applies the
+  // preconditioner.
   real innerSolverAbsTol = 1e-10;
 
-  // @brief Finite-difference step size used for Hessian-vector products in the adjoint solve.
-  real epsFiniteDiff = kDefaultBackPropagationEpsFiniteDiff;
+  // @brief Finite-difference step size of the Hessian-vector products of the adjoint solve.
+  real epsFiniteDiff = 1e-7;
 
-  // @brief Check that finite-difference Hessian-vector products are consistent across step sizes
-  // (diagnostic; slower).
+  // @brief Check that finite-difference Hessian-vector products are consistent across step sizes.
+  //
+  // @note Diagnostic and slower. The result is @ref BackPropagationSceneStats::finiteDiffValid.
   bool validateFiniteDiff = false;
 };
 
@@ -61,15 +63,23 @@ struct diffsim::BackPropagationSceneStats [no_reflection] {
   // non-finite values.
   double residualNorm;
 
+  // @brief Largest ratio of an island's final adjoint residual norm to its right-hand side norm in
+  // the last back-propagation step.
+  //
+  // @details Islands with a zero right-hand side are skipped. 0 if all are. It is the quantity that
+  // @ref BackPropagationSolverParams::outerSolverRelTol targets and that DiffScene's validity check
+  // compares with.
+  double maxRelativeResidualNorm;
+
   // @brief Aggregate convergence status of the adjoint solve in the last back-propagation step.
   //
   // @details Returns the worst convergence status across islands:
-  // @ref ConvergenceStatus::Diverged if the solve produced non-finite values,
-  // @ref ConvergenceStatus::Stopped if an island ended above its tolerance (iteration limit
-  // reached or no further progress),
   // @ref ConvergenceStatus::Converged if every island's residual norm is within the larger of
   // @ref BackPropagationSolverParams::outerSolverAbsTol and
-  // @ref BackPropagationSolverParams::outerSolverRelTol times its initial residual norm,
+  // @ref BackPropagationSolverParams::outerSolverRelTol times its right-hand side norm,
+  // @ref ConvergenceStatus::Stopped if an island's residual norm ended above that threshold
+  // (iteration limit reached or no further progress),
+  // @ref ConvergenceStatus::Diverged if the solve produced non-finite values,
   // @ref ConvergenceStatus::None if no back-propagation step has run.
   ConvergenceStatus convergenceStatus = ConvergenceStatus::None;
 

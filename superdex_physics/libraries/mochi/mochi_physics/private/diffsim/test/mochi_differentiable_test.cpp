@@ -56,11 +56,10 @@ using LossAndGradientEvalPair = std::pair<LossEvalFn, GradientEvalFn>;
 namespace {
 real constexpr kDt = 0.01_r;
 
-// Non-linear solver tolerance for forward simulation and back-propagation. It is tighter than the
-// default to reduce finite-difference noise; single precision cannot reach it. Reaching it takes
-// up to 20 Newton iterations in some contact scenes.
-real constexpr kSolverAbsTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-6_r : 1e-3_r;
-int constexpr kSolverMaxIter = MOCHI_USE_DOUBLE_PRECISION ? 25 : 15;
+// Single precision cannot reach the forward tolerance of TightenForwardSolver. Its gradient tests
+// use these forward solver settings.
+real constexpr kSinglePrecisionSolverAbsTol = 1e-3_r;
+int constexpr kSolverMaxIter = MOCHI_USE_DOUBLE_PRECISION ? kGradientTestSolverMaxIter : 15;
 
 Real3 constexpr kPosRef{1.4_r, -0.7_r, 0.5_r};
 
@@ -69,7 +68,7 @@ Quaternion const kRotRef = Quaternion::FromRotationVector(Real3{-0.8_r, -0.2_r, 
 struct TestParams {
   // Test params
   real tol = 1e-2_r;
-  real gradEpsFiniteDiff = kDefaultBackPropagationEpsFiniteDiff;
+  real gradEpsFiniteDiff = kEpsFiniteDiff;
   real controlSpeed = 0_r;
   real forceSpeed = 1_r;
   Span<real const> timeSteps{};
@@ -95,6 +94,21 @@ static real LastStepTranslationErrorLoss(Actor const* target) {
 static void LastStepTranslationErrorGradient(Actor* target) {
   auto disp = ActorComDisplacementToRef(target);
   // Gradient in output space: [disp_x, disp_y, disp_z, 0, 0, 0, 0]
+  ColumnVector<real, RigidSize::kAll> gradOutput = ColumnVector<real, RigidSize::kAll>::Zero();
+  gradOutput.TopRows<RigidSize::kDTrans>(RigidSize::kDTrans) = AsConstView(disp);
+  GetCenterOfMassTransformBackward(target, gradOutput, test::ExpectOK{});
+}
+
+// A small loss scale. The adjoint solve stops relative to its right-hand side, so the gradient must
+// match finite differences at this scale too.
+real constexpr kSmallLossScale = 1e-6_r;
+
+static real SmallLastStepTranslationErrorLoss(Actor const* target) {
+  return kSmallLossScale * LastStepTranslationErrorLoss(target);
+}
+
+static void SmallLastStepTranslationErrorGradient(Actor* target) {
+  auto const disp = kSmallLossScale * ActorComDisplacementToRef(target);
   ColumnVector<real, RigidSize::kAll> gradOutput = ColumnVector<real, RigidSize::kAll>::Zero();
   gradOutput.TopRows<RigidSize::kDTrans>(RigidSize::kDTrans) = AsConstView(disp);
   GetCenterOfMassTransformBackward(target, gradOutput, test::ExpectOK{});
@@ -163,6 +177,9 @@ LossAndGradientEvalPair lastStepRotationError =
 
 LossAndGradientEvalPair lastStepContactTorque =
     std::make_pair(LastStepContactTorqueLoss, LastStepContactTorqueGradient);
+
+LossAndGradientEvalPair smallLastStepTranslationError =
+    std::make_pair(SmallLastStepTranslationErrorLoss, SmallLastStepTranslationErrorGradient);
 
 // Test fixture for differentiable tests
 struct MochiDifferentiableTestParam {
@@ -255,18 +272,21 @@ class MochiDifferentiable : public MochiSceneTestBase,
       int numSteps,
       TestParams const& params = {}) {
     // Make the scene differentiable (in case it's not already)
-    MakeSceneDifferentiable(_scene, test::ExpectOK{});
+    MakeSceneDifferentiableForPrecision(_scene);
 
     // Tighten the forward solve. MakeSceneDifferentiable applied DiffSim's other settings.
-    auto simParams = _scene->GetSolverParams();
-    simParams.nonLinearSolver.maxIter = params.solverMaxIter;
-    simParams.nonLinearSolver.absTol = kSolverAbsTol;
-    _scene->SetSolverParams(simParams, test::ExpectOK{});
-    // Set the back-propagation solver settings.
+    if constexpr (MOCHI_USE_DOUBLE_PRECISION) {
+      TightenForwardSolver(_scene, params.solverMaxIter);
+    } else {
+      auto simParams = _scene->GetSolverParams();
+      simParams.nonLinearSolver.maxIter = params.solverMaxIter;
+      simParams.nonLinearSolver.absTol = kSinglePrecisionSolverAbsTol;
+      _scene->SetSolverParams(simParams, test::ExpectOK{});
+    }
+    // Set the back-propagation solver settings, and validate the finite differences.
     auto diffParams = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
     diffParams.verbosity = params.diffVerbosity;
-    diffParams.outerSolverAbsTol = kSolverAbsTol;
-    diffParams.validateFiniteDiff = true; // Validate finite-difference robustness
+    diffParams.validateFiniteDiff = true;
     SetBackPropagationSolverParams(_scene, diffParams, test::ExpectOK{});
 
     // Initialize the actor data
@@ -612,9 +632,7 @@ TEST_P(MochiDifferentiable, SingleRigidActor_LastStepRotationError) {
       50_r * target->GetAngularVelocity(test::ExpectOK{}),
       test::ExpectOK{});
   // Float needs a resolvable perturbation at this angular speed.
-  TestParams params{
-      .gradEpsFiniteDiff =
-          MOCHI_USE_DOUBLE_PRECISION ? kDefaultBackPropagationEpsFiniteDiff : 1e-2_r};
+  TestParams params{.gradEpsFiniteDiff = MOCHI_USE_DOUBLE_PRECISION ? kEpsFiniteDiff : 1e-2_r};
   RunGradientConsistencyTest(MakeSingletonConstSpan(lastStepRotationError), target, 10, params);
 }
 
@@ -653,6 +671,19 @@ TEST_IF_P(
       lastStepTranslationError, lastStepRotationError};
   TestParams params{.gradEpsFiniteDiff = 1e-6_r, .forceSpeed = 0.1_r};
   RunGradientConsistencyTest(lossTerms, target, 10, params);
+}
+
+// Same, with a small loss gradient. The adjoint solve stops relative to its right-hand side, so it
+// iterates and gives the gradient.
+TEST_IF_P(
+    MOCHI_USE_DOUBLE_PRECISION,
+    MochiDifferentiable,
+    SingleRigidActorContactCoulombFriction_SmallLossScale) {
+  auto* target =
+      LoadScenePrefab(_scene, "rigid_cube_on_plane_coulomb_friction.mochi_scene", "Cube");
+  TestParams params{.gradEpsFiniteDiff = 1e-6_r, .forceSpeed = 0.1_r};
+  RunGradientConsistencyTest(
+      MakeSingletonConstSpan(smallLastStepTranslationError), target, 10, params);
 }
 
 // Same, with velocity-regularized friction.
@@ -1144,7 +1175,7 @@ TEST_F(MochiDifferentiableSettings, HandlesUnsupportedSettings) {
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
   params.contact.frictionWithColliderNormal = false;
   Actor* actor = _scene->CreateRigidActor(params, test::ExpectOK{});
-  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  MakeSceneDifferentiableForPrecision(_scene);
   EXPECT_FALSE(actor->GetContactParams(test::ExpectOK{}).frictionWithColliderNormal);
 
   SolverParams const before = _scene->GetSolverParams();
@@ -1341,7 +1372,7 @@ TEST_F(MochiDifferentiableSettings, MakeSceneNotDifferentiable) {
       actor->SetContactParams(contactParams, test::ExpectOK{});
     }
   });
-  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  MakeSceneDifferentiableForPrecision(_scene);
   StateHandle const start = _scene->CaptureState(test::ExpectOK{});
   auto rollout = [&](int numSteps) {
     _scene->RestoreState(start, /*releaseImmediately*/ false, test::ExpectOK{});
@@ -1392,6 +1423,7 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_InitialStatsAreZero) {
   EXPECT_EQ(stats.solveDurationSec, 0.0);
   EXPECT_EQ(stats.maxOuterIters, 0);
   EXPECT_EQ(stats.residualNorm, 0.0);
+  EXPECT_EQ(stats.maxRelativeResidualNorm, 0.0);
 }
 
 // Test that GetBackPropagationSceneStats returns correct values after back-propagation
@@ -1401,7 +1433,7 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
   ASSERT_NE(target, nullptr);
 
   // Make the scene differentiable
-  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  MakeSceneDifferentiableForPrecision(_scene);
 
   // Disable gravity for deterministic behavior
   _scene->SetGravity({});
@@ -1440,14 +1472,16 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
 
   auto params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
   params.verbosity = VerbosityLevel::Silent;
-  auto solveTranslationAdjoint = [&] {
+  ColumnVector<real, RigidSize::kAll> translationGrad;
+  auto solveTranslationAdjoint = [&](real seed = 1_r) {
     SetBackPropagationSolverParams(_scene, params, test::ExpectOK{});
     ResetBackPropagation(_scene, test::ExpectOK{});
     PrepareBackPropagate(_scene, state1, state0, test::ExpectOK{});
     ColumnVector<real, RigidSize::kAll> grad = ColumnVector<real, RigidSize::kAll>::Zero();
-    grad[0] = 1_r;
+    grad[0] = seed;
     GetCenterOfMassTransformBackward(target, grad, test::ExpectOK{});
     BackPropagate(_scene, test::ExpectOK{});
+    SetCenterOfMassTransformBackward(target, translationGrad, test::ExpectOK{});
     return GetBackPropagationSceneStats(_scene, test::ExpectOK{});
   };
 
@@ -1456,12 +1490,35 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
   auto const starved = solveTranslationAdjoint();
   EXPECT_EQ(starved.maxOuterIters, 0);
   EXPECT_DOUBLE_EQ(starved.residualNorm, 1.0);
+  EXPECT_DOUBLE_EQ(starved.maxRelativeResidualNorm, 1.0);
   EXPECT_EQ(starved.convergenceStatus, ConvergenceStatus::Stopped);
 
   params.outerSolverMaxIter = 10;
   auto const solved = solveTranslationAdjoint();
   EXPECT_EQ(solved.convergenceStatus, ConvergenceStatus::Converged);
-  EXPECT_LE(solved.residualNorm, params.outerSolverAbsTol);
+  EXPECT_GE(solved.maxOuterIters, 1);
+  EXPECT_LE(solved.maxRelativeResidualNorm, params.outerSolverRelTol);
+  EXPECT_DOUBLE_EQ(solved.maxRelativeResidualNorm, solved.residualNorm);
+  ColumnVector<real, RigidSize::kAll> const unitGrad = translationGrad;
+
+  // The test is relative, so a small seed iterates and gives the scaled gradient.
+  auto const smallSeedStats = solveTranslationAdjoint(kSmallLossScale);
+  EXPECT_EQ(smallSeedStats.convergenceStatus, ConvergenceStatus::Converged);
+  EXPECT_EQ(smallSeedStats.maxOuterIters, solved.maxOuterIters);
+  ColumnVector<real, RigidSize::kAll> const scaledUnitGrad = kSmallLossScale * unitGrad;
+  EXPECT_TRUE(NearEqualMatrices(
+      translationGrad,
+      scaledUnitGrad,
+      10_r * params.outerSolverRelTol * kSmallLossScale * unitGrad.Norm()));
+
+  // An absolute floor above the right-hand side norm does not accept the zero adjoint. The
+  // threshold is at most half the right-hand side norm.
+  params.outerSolverAbsTol = 1_r;
+  auto const capped = solveTranslationAdjoint(kSmallLossScale);
+  EXPECT_EQ(capped.convergenceStatus, ConvergenceStatus::Converged);
+  EXPECT_GE(capped.maxOuterIters, 1);
+  EXPECT_LE(capped.maxRelativeResidualNorm, 0.5);
+  params.outerSolverAbsTol = 0_r;
 
   // A failed operator application must not look like a finite residual at z = 0.
   params.outerSolverMaxIter = 1;
@@ -1470,11 +1527,129 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
   auto const failed = solveTranslationAdjoint();
   EXPECT_FALSE(failed.finiteDiffValid);
   EXPECT_TRUE(std::isinf(failed.residualNorm));
+  EXPECT_TRUE(std::isinf(failed.maxRelativeResidualNorm));
   EXPECT_EQ(failed.convergenceStatus, ConvergenceStatus::Diverged);
 
   // Clean up states
   _scene->ReleaseState(state0);
   _scene->ReleaseState(state1);
+}
+
+// A solve that stops above its tolerance is Stopped, and its stats report its relative residual.
+// With contact, the finite-difference products are not exactly linear, so the residual has a floor
+// above 0.
+TEST_IF_P(
+    MOCHI_USE_DOUBLE_PRECISION,
+    MochiDifferentiable,
+    BackPropagationSceneStats_ReportStoppedSolvesWithTheirResidual) {
+  auto* target =
+      LoadScenePrefab(_scene, "rigid_cube_on_plane_coulomb_friction.mochi_scene", "Cube");
+  ASSERT_NE(target, nullptr);
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  auto const state0 = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(kDt);
+  auto const state1 = _scene->CaptureState(test::ExpectOK{});
+
+  auto params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
+  params.verbosity = VerbosityLevel::Silent;
+  auto solve = [&] {
+    SetBackPropagationSolverParams(_scene, params, test::ExpectOK{});
+    ResetBackPropagation(_scene, test::ExpectOK{});
+    PrepareBackPropagate(_scene, state1, state0, test::ExpectOK{});
+    ColumnVector<real, RigidSize::kAll> grad = ColumnVector<real, RigidSize::kAll>::Zero();
+    grad[0] = 1_r;
+    grad[1] = -0.5_r;
+    GetCenterOfMassTransformBackward(target, grad, test::ExpectOK{});
+    BackPropagate(_scene, test::ExpectOK{});
+    return GetBackPropagationSceneStats(_scene, test::ExpectOK{});
+  };
+  auto const defaults = params;
+
+  // Without a relative tolerance, the solve runs until it makes no progress, at the floor.
+  params.outerSolverRelTol = 0_r;
+  auto const atFloor = solve();
+  EXPECT_EQ(atFloor.convergenceStatus, ConvergenceStatus::Stopped);
+  EXPECT_GT(atFloor.maxRelativeResidualNorm, 0.0);
+  EXPECT_LT(atFloor.maxRelativeResidualNorm, 1e-4);
+
+  // A solve out of iterations is Stopped above its tolerance.
+  params = defaults;
+  params.outerSolverMaxIter = 1;
+  auto const oneIteration = solve();
+  EXPECT_EQ(oneIteration.maxOuterIters, 1);
+  EXPECT_EQ(oneIteration.convergenceStatus, ConvergenceStatus::Stopped);
+  EXPECT_GT(oneIteration.maxRelativeResidualNorm, params.outerSolverRelTol);
+
+  _scene->ReleaseAllStates();
+}
+
+// The adjoint solve stops relative to its right-hand side, so a scaled loss takes the same
+// iterations in every step, and gives the scaled gradient. Contact and friction make
+// the finite-difference products nonlinear in the perturbation.
+TEST_IF_P(
+    MOCHI_USE_DOUBLE_PRECISION,
+    MochiDifferentiable,
+    BackPropagationSceneStats_DoNotDependOnTheLossScale) {
+  auto* target =
+      LoadScenePrefab(_scene, "rigid_cube_on_plane_coulomb_friction.mochi_scene", "Cube");
+  ASSERT_NE(target, nullptr);
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+
+  int constexpr kNumSteps = 5;
+  DynamicArray<StateHandle> states{_scene->CaptureState(test::ExpectOK{})};
+  for (int i = 0; i < kNumSteps; ++i) {
+    _scene->Step(kDt);
+    states.push_back(_scene->CaptureState(test::ExpectOK{}));
+  }
+
+  struct Rollout {
+    DynamicArray<BackPropagationSceneStats> stats;
+    ColumnVector<real, RigidSize::kAll> grad;
+  };
+  auto backPropagate = [&](real scale) {
+    Rollout rollout;
+    ResetBackPropagation(_scene, test::ExpectOK{});
+    for (int i = kNumSteps; i > 0; --i) {
+      PrepareBackPropagate(_scene, states[i], states[i - 1], test::ExpectOK{});
+      if (i == kNumSteps) {
+        ColumnVector<real, RigidSize::kAll> seed = ColumnVector<real, RigidSize::kAll>::Zero();
+        seed[0] = scale;
+        seed[1] = -0.5_r * scale;
+        GetCenterOfMassTransformBackward(target, seed, test::ExpectOK{});
+      }
+      BackPropagate(_scene, test::ExpectOK{});
+      rollout.stats.push_back(GetBackPropagationSceneStats(_scene, test::ExpectOK{}));
+    }
+    SetCenterOfMassTransformBackward(target, rollout.grad, test::ExpectOK{});
+    return rollout;
+  };
+
+  auto const params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
+  auto const reference = backPropagate(1_r);
+  // Some steps stop at the finite-difference floor, still well below 1e-4.
+  for (auto const& stats : reference.stats) {
+    EXPECT_NE(stats.convergenceStatus, ConvergenceStatus::Diverged);
+    EXPECT_LT(stats.maxRelativeResidualNorm, 1e-4);
+    EXPECT_GE(stats.maxOuterIters, 1);
+  }
+  for (real const scale : {1e2_r, 1e-2_r, 1e-4_r}) {
+    SCOPED_TRACE(testing::Message() << "scale " << scale);
+    auto const scaled = backPropagate(scale);
+    for (int k = 0; k < kNumSteps; ++k) {
+      auto const& stats = scaled.stats[k];
+      auto const& referenceStats = reference.stats[k];
+      EXPECT_EQ(stats.convergenceStatus, referenceStats.convergenceStatus);
+      EXPECT_EQ(stats.maxOuterIters, referenceStats.maxOuterIters);
+      EXPECT_NEAR(
+          stats.maxRelativeResidualNorm,
+          referenceStats.maxRelativeResidualNorm,
+          1e-2 * referenceStats.maxRelativeResidualNorm);
+    }
+    ColumnVector<real, RigidSize::kAll> const unscaled = (1_r / scale) * scaled.grad;
+    EXPECT_TRUE(NearEqualMatrices(
+        unscaled, reference.grad, 10_r * params.outerSolverRelTol * reference.grad.Norm()));
+  }
+  _scene->ReleaseAllStates();
 }
 
 // Test that GetBackPropagationSceneStats fails for non-differentiable scenes
@@ -1612,7 +1787,7 @@ TEST_IF_P(MOCHI_TEST_ARTICULATED_DOUBLE, MochiDifferentiable, CaptureRestoreAdjo
 // The back-propagation solve evaluates finite-difference Hessian-vector products at perturbed
 // poses. It must leave the state at the solution, because the rest of the backward step reads it.
 static void ExpectSolveLeavesStateUnchanged(Scene* scene) {
-  MakeSceneDifferentiable(scene, test::ExpectOK{});
+  MakeSceneDifferentiableForPrecision(scene);
   MOCHI_DEFER({ scene->ReleaseAllStates(); });
   StateHandle const statePre = scene->CaptureState(test::ExpectOK{});
   scene->Step(kDt);

@@ -50,7 +50,7 @@ class MochiDifferentiableFrictionAnchor : public test::MochiSceneTestBase {
     RigidActorParams cubeParams;
     cubeParams.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
     auto* cube = _scene->CreateRigidActor(cubeParams, test::ExpectOK{});
-    MakeSceneDifferentiable(_scene, test::ExpectOK{});
+    test::MakeSceneDifferentiableForPrecision(_scene);
     return cube;
   }
 
@@ -63,7 +63,7 @@ class MochiDifferentiableFrictionAnchor : public test::MochiSceneTestBase {
     RigidActorParams cubeParams;
     cubeParams.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
     auto* cube = _scene->CreateRigidActor(cubeParams, test::ExpectOK{});
-    MakeSceneDifferentiable(_scene, test::ExpectOK{});
+    test::MakeSceneDifferentiableForPrecision(_scene);
     int const dofs[] = {0};
     real const force[] = {5_r};
     cube->SetExternalForcesOnDofs(dofs, force, test::ExpectOK{});

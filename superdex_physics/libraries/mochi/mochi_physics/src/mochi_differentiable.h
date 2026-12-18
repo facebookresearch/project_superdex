@@ -95,6 +95,8 @@ struct CIslandDiffInputInfo : NoCopy {
 // Stores information on the statistics of an island backprop solve execution.
 struct CIslandBackPropSolverStats : NoCopy {
   StageSolverStats stats;
+  // Norm of the right-hand side of the adjoint solve.
+  real rhsNorm = 0_r;
   // True if every finite-difference Hvp validation check this back-prop
   // performed (across every Hvp evaluation in the outer solve) passed its
   // tolerance. Only meaningful when BackPropagationSolverParams::validateFiniteDiff

@@ -28,6 +28,7 @@ struct BackPropagationSceneStats {
   double solveDurationSec = 0.0;
   int maxOuterIters = 0;
   double residualNorm = 0.0;
+  double maxRelativeResidualNorm = 0.0;
   ConvergenceStatus convergenceStatus = ConvergenceStatus::None;
   bool finiteDiffValid = true;
 };
@@ -35,10 +36,10 @@ struct BackPropagationSceneStats {
 struct BackPropagationSolverParams {
   VerbosityLevel verbosity = NonLinearSolverParams{}.verbosity;
   int outerSolverMaxIter = 10;
-  real outerSolverAbsTol = 1e-3_r;
-  real outerSolverRelTol = 1e-10_r;
+  real outerSolverAbsTol = 0_r;
+  real outerSolverRelTol = 1e-6_r;
   real innerSolverAbsTol = 1e-10_r;
-  real epsFiniteDiff = kDefaultBackPropagationEpsFiniteDiff;
+  real epsFiniteDiff = 1e-7_r;
   bool validateFiniteDiff = false;
 };
 

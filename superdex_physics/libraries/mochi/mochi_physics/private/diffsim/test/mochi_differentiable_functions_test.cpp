@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include "mochi_differentiable_test_utils.h"
 #include "mochi_physics_test_fixture.h"
 
 #include <mochi_physics/diffsim/mochi_diffsim.h>
@@ -32,12 +33,6 @@ namespace {
 real constexpr kDt = 0.01_r;
 int constexpr kNumSteps = 3;
 int constexpr kNumRuns = 2;
-
-// Non-linear solver tolerance for forward simulation and back-propagation. It is tighter than the
-// default to reduce finite-difference noise. Reaching it takes up to 20 Newton iterations in some
-// contact scenes.
-real constexpr kSolverAbsTol = 1e-6_r;
-int constexpr kSolverMaxIter = 25;
 
 // These tests are too slow for CI in non-optimized builds.
 // Modify the following line if you ever need to debug them locally.
@@ -131,16 +126,7 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     prefab::PrefabParams params{.applySceneSettings = false};
     prefab::AddToScene(GetAssetPath(kAssetPath), GetAssetPath(""), _scene, params, ExpectOK{});
     MakeSceneDifferentiable(_scene, ExpectOK{});
-
-    // Tighten the forward solve. MakeSceneDifferentiable applied DiffSim's other settings.
-    auto simParams = _scene->GetSolverParams();
-    simParams.nonLinearSolver.maxIter = kSolverMaxIter;
-    simParams.nonLinearSolver.absTol = kSolverAbsTol;
-    _scene->SetSolverParams(simParams, ExpectOK{});
-
-    auto diffParams = GetBackPropagationSolverParams(_scene, ExpectOK{});
-    diffParams.outerSolverAbsTol = kSolverAbsTol;
-    SetBackPropagationSolverParams(_scene, diffParams, ExpectOK{});
+    TightenForwardSolver(_scene);
 
     CollectActorData();
     BuildDefaultControl();
