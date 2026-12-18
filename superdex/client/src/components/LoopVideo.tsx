@@ -22,6 +22,7 @@ type LoopVideoProps = {
   poster: string;
   ariaLabel: string;
   reducedMotion: boolean;
+  controls?: boolean;
   className?: string;
   style?: CSSProperties;
   onLoadedMetadata?: ReactEventHandler<HTMLVideoElement>;
@@ -34,6 +35,7 @@ export default function LoopVideo({
   poster,
   ariaLabel,
   reducedMotion,
+  controls = false,
   className,
   style,
   onLoadedMetadata,
@@ -44,6 +46,7 @@ export default function LoopVideo({
   const playbackTimeHandlerRef = useRef(onPlaybackTime);
   const [shouldLoad, setShouldLoad] = useState(false);
   const [isVisible, setIsVisible] = useState(false);
+  const pausedByUser = useRef(false);
   const tracksPlaybackTime = onPlaybackTime != null;
 
   useEffect(() => {
@@ -104,7 +107,7 @@ export default function LoopVideo({
       video.pause();
       return;
     }
-    if (shouldLoad && video.readyState >= 2) {
+    if (shouldLoad && !pausedByUser.current && video.readyState >= 2) {
       void video.play().catch(() => {
         /* Autoplay may be blocked by the browser. */
       });
@@ -113,7 +116,7 @@ export default function LoopVideo({
 
   const handleCanPlay = () => {
     const video = videoRef.current;
-    if (!video || reducedMotion || !isVisible) return;
+    if (!video || reducedMotion || !isVisible || pausedByUser.current) return;
     void video.play().catch(() => {
       /* Autoplay may be blocked by the browser. */
     });
@@ -134,7 +137,14 @@ export default function LoopVideo({
       ref={videoRef}
       src={shouldLoad ? src : undefined}
       poster={poster}
-      autoPlay={!reducedMotion && isVisible}
+      controls={controls}
+      autoPlay={!controls && !reducedMotion && isVisible}
+      onPause={() => {
+        if (controls && isVisible && !reducedMotion) pausedByUser.current = true;
+      }}
+      onPlay={() => {
+        pausedByUser.current = false;
+      }}
       loop
       muted
       playsInline
@@ -144,7 +154,7 @@ export default function LoopVideo({
       onTimeUpdate={
         onTimeUpdate || tracksPlaybackTime ? handleTimeUpdate : undefined
       }
-      role="img"
+      role={controls ? undefined : "img"}
       aria-label={ariaLabel}
       className={className ?? "block h-full w-full object-cover"}
       style={style}

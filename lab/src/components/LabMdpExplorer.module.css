@@ -17,9 +17,9 @@
 .explorer {
   --mdp-pos: #1f7a45;
   --mdp-neg: #c0392b;
-  --mdp-g-robot: #2a78d6;
+  --mdp-g-robot: #1d64b5;
   --mdp-g-goal: #1baf7a;
-  --mdp-g-object: #d97706;
+  --mdp-g-object: #944b06;
   --mdp-g-action: #7c3aed;
   --mdp-g-context: #64748b;
   --mdp-priv: #9a5b00;
@@ -29,7 +29,8 @@
   border-radius: 12px;
   background: var(--ifm-background-surface-color);
   font-family: 'DM Sans', system-ui, sans-serif;
-  overflow: hidden;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
 }
 
 html[data-theme='dark'] .explorer {
@@ -46,6 +47,7 @@ html[data-theme='dark'] .explorer {
 .topBar {
   padding: 1rem 1.2rem 0.9rem;
   background: var(--sdx-tile-bg);
+  border-radius: 12px 12px 0 0;
   border-bottom: 1px solid var(--sdx-divider);
 }
 
@@ -73,55 +75,46 @@ html[data-theme='dark'] .explorer {
   color: var(--ifm-font-color-secondary);
 }
 
-/* Embodiment switcher pills */
+/* Lab picker */
 .switcher {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
+  align-items: center;
+  gap: 0.6rem;
+  position: relative;
 }
 
-.labBtn {
-  appearance: none;
+.anchor {
+  position: absolute;
+  top: 0;
+  scroll-margin-top: calc(var(--ifm-navbar-height) + 5rem);
+}
+
+.pickerLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.picker {
+  flex: 1 1 22rem;
+  max-width: 100%;
   border: 1px solid var(--sdx-divider);
   background: var(--ifm-background-color);
   color: var(--ifm-font-color-base);
   border-radius: 8px;
-  padding: 0.45rem 0.75rem;
-  cursor: pointer;
-  display: inline-flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.08rem;
+  padding: 0.45rem 0.6rem;
   font-family: inherit;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
-  text-align: left;
+  font-size: 0.85rem;
 }
 
-.labBtn:hover {
+.picker:hover,
+.picker:focus {
   border-color: var(--ifm-color-primary);
 }
 
-.labBtnActive {
-  composes: labBtn;
-  border-color: var(--ifm-color-primary);
-  background: var(--ifm-color-primary);
-  color: #ffffff;
-}
-
-html[data-theme='dark'] .labBtnActive {
-  color: #0b0b0c;
-}
-
-.labBtnTitle {
+.labRobot {
   font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.labBtnSub {
-  font-size: 0.68rem;
-  opacity: 0.82;
-  line-height: 1.2;
+  opacity: 0.8;
 }
 
 /* Body area */
@@ -149,21 +142,20 @@ html[data-theme='dark'] .labBtnActive {
   font-family: var(--ifm-font-family-monospace);
   font-size: 0.72rem;
   color: var(--sdx-eyebrow-color);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 /* KPI rate strip */
 .rates {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 0.45rem;
   margin-bottom: 0.85rem;
 }
 
 .rate {
-  flex: 1 1 88px;
-  min-width: 84px;
-  padding: 0.42rem 0.65rem;
+  min-width: 0;
+  padding: 0.45rem 0.55rem;
   border: 1px solid var(--sdx-divider);
   border-radius: 7px;
   background: var(--ifm-background-color);
@@ -172,7 +164,7 @@ html[data-theme='dark'] .labBtnActive {
 }
 
 .rateKey {
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -187,7 +179,7 @@ html[data-theme='dark'] .labBtnActive {
 }
 
 .rateSub {
-  font-size: 0.69rem;
+  font-size: 0.75rem;
   color: var(--ifm-font-color-secondary);
 }
 
@@ -201,6 +193,10 @@ html[data-theme='dark'] .labBtnActive {
   border: 1px solid var(--sdx-divider);
   border-radius: 8px;
   background: var(--sdx-tile-bg);
+}
+
+.inheritColTitle code {
+  color: var(--ifm-font-color-base);
 }
 
 .inheritColTitle {
@@ -353,7 +349,7 @@ html[data-theme='dark'] .labBtnActive {
 }
 
 .badge {
-  font-size: 0.64rem;
+  font-size: 0.7rem;
   font-weight: 600;
   padding: 0.05rem 0.35rem;
   border-radius: 4px;
@@ -561,17 +557,77 @@ html[data-theme='dark'] .labBtnActive {
   gap: 0.35rem;
 }
 
-@media (max-width: 780px) {
+.explorer :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.explorer button:focus-visible,
+.jsonPre:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: 2px;
+}
+
+.obsChip,
+.pill,
+.badge {
+  max-width: 100%;
+}
+
+@container (max-width: 48rem) {
+  .rates {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 38rem) {
   .grid2,
   .inheritStrip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .topBar,
+  .body,
+  .panel {
+    padding: 0.8rem;
+  }
+
+  .rateKey {
+    letter-spacing: 0.035em;
+  }
+}
+
+@container (max-width: 29rem) {
+  .rates,
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tab {
+    padding: 0.55rem 0.2rem;
+    min-height: 44px;
+  }
+
+  .tab:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .rewardRow {
-    grid-template-columns: minmax(0, 1fr) 70px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.15rem 0.5rem;
   }
 
   .barTrack {
-    display: none;
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 10px;
   }
+}
+
+.command pre,
+.command code {
+  font-size: 0.76rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

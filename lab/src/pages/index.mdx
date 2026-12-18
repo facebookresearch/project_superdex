@@ -4,64 +4,9 @@ description: Train and evaluate RL policies in SuperDex.
 hide_table_of_contents: true
 ---
 
-import useBaseUrl from '@docusaurus/useBaseUrl';
-import React, {useState} from 'react';
 import styles from './index.module.css';
-import VersionedDocLink from '@site/src/components/VersionedDocLink';
-import ViewportVideo from '@site/src/components/ViewportVideo';
-
-export const timedOverlayLabels = [
-  {label: 'Sim · Checkpoint 1', startsAtSeconds: 0},
-  {label: 'Sim · Checkpoint 2', startsAtSeconds: 1.710042},
-  {label: 'Sim · Checkpoint 3', startsAtSeconds: 4.004},
-  {label: 'Sim · Checkpoint 4', startsAtSeconds: 5.714042},
-  {label: 'Sim · Checkpoint 5', startsAtSeconds: 7.632625},
-  {label: 'Sim · Checkpoint 6', startsAtSeconds: 9.926583},
-  {label: 'Sim · Checkpoint 7', startsAtSeconds: 11.678333},
-  {label: 'Sim · Checkpoint 8', startsAtSeconds: 13.179833},
-  {label: 'Real', startsAtSeconds: 18.935583},
-];
-
-export function SimToRealMedia() {
-  const [activeLabelIndex, setActiveLabelIndex] = useState(0);
-
-  const updateLabel = currentTime => {
-    let nextIndex = 0;
-    for (let index = 1; index < timedOverlayLabels.length; index++) {
-      if (currentTime < timedOverlayLabels[index].startsAtSeconds) {
-        break;
-      }
-      nextIndex = index;
-    }
-    setActiveLabelIndex(currentIndex =>
-      currentIndex === nextIndex ? currentIndex : nextIndex,
-    );
-  };
-
-  return (
-    <figure className={styles.mediaFigure}>
-      <div className={styles.mediaCard}>
-        <span className={styles.videoBadge} aria-hidden="true">
-          <span className={styles.videoBadgeDot} />
-          Zero-Shot Sim2Real
-        </span>
-        <ViewportVideo
-          ariaLabel="Zero-shot Sim2Real transfer of a shape-sorting policy trained in simulation to a real-world robotic hand. The video shows 8 simulated checkpoints during training, followed by the real-world lab deployment."
-          src={useBaseUrl('/img/main/sim_to_real_shape_sorting.mp4')}
-          poster={useBaseUrl('/img/main/sim_to_real_shape_sorting.webp')}
-          onPlaybackTime={updateLabel}
-        />
-        <span className={styles.timedVideoBadge} aria-hidden="true">
-          {timedOverlayLabels[activeLabelIndex].label}
-        </span>
-      </div>
-      <figcaption className={styles.mediaCaption}>
-        A shape-sorting manipulation policy trained in simulation with SuperDex
-        Gym and deployed directly on a real-world robotic hand.
-      </figcaption>
-    </figure>
-  );
-}
+import {CurrentDocLink} from '@site/src/components/VersionedDocLink';
+import LabMedia from '@site/src/components/LabMedia';
 
 {
   <>
@@ -81,10 +26,11 @@ export function SimToRealMedia() {
           </div>
           <div className={styles.layerIntroCol}>
             <p className="sdx-body">
-              SuperDex Lab is the policy-learning toolkit of Project SuperDex.
-              Train and evaluate RL policies on contact-rich SuperDex Physics
-              simulations using declarative JSON task files, a fast headless C++
-              runtime, and the same controllers shared with real robots.
+              SuperDex Lab is a framework for training and evaluating RL policies
+              in SuperDex. Describe a task in data, train a policy, and measure
+              its success, all on the same C++ simulation and controllers used by
+              the rest of SuperDex. This is the policy-learning toolkit of Project
+              SuperDex.
             </p>
           </div>
         </div>
@@ -93,64 +39,66 @@ export function SimToRealMedia() {
 
         <div className={styles.layerBody}>
           <div className={styles.media}>
-            <SimToRealMedia />
+            <LabMedia
+              group="landing"
+              links={{
+                'speed-cube': (
+                  <CurrentDocLink docId="lab/environments/reorientation">
+                    Inspect the cube task →
+                  </CurrentDocLink>
+                ),
+              }}
+            />
+            <div className={styles.credit}>
+              Throw target adapted from{' '}
+              <a href="https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a">Trash Can</a>{' '}
+              by Yury Misiyuk on Sketchfab (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+              {' '}<CurrentDocLink docId="lab/acknowledgements">Media credits</CurrentDocLink>
+            </div>
+            <div className={styles.links}>
+              <CurrentDocLink docId="lab/getting_started" className={styles.layerLink}>
+                Get started →
+              </CurrentDocLink>
+              <CurrentDocLink docId="lab/environments" className={styles.layerLink}>
+                Browse environments →
+              </CurrentDocLink>
+            </div>
           </div>
 
           <div className={styles.features}>
             <div className={styles.feature}>
-              <h3>Bring Your mjlab and Isaac Lab Tasks</h3>
+              <h2>Port an Existing Task</h2>
               <p>
-                Define observations, actions, rewards, terminations, curricula,
-                and domain randomization in schema-checked{' '}
-                <code>.superdex_lab</code> JSON files. Task conventions adopt
-                and build on mjlab and Isaac Lab, so existing environments port
-                cleanly onto SuperDex Physics for contact-heavy manipulation and
-                deformable-skin RL.
+                SuperDex Lab adopts and improves upon the modular MDP design of
+                mjlab and Isaac Lab. Define observations, actions, rewards,
+                terminations, commands, events, and curricula in schema-checked{" "}
+                <code>.superdex_lab</code> JSON.
               </p>
             </div>
             <div className={styles.feature}>
-              <h3>Mix-and-Match Robots and Tasks</h3>
+              <h2>Compare Robots</h2>
               <p>
-                61 example environments across 15 tasks cover arms, grippers,
-                dexterous hands, and humanoids. Compose new robot combinations
-                in SuperDex Studio and swap a task&apos;s robot slot in JSON to
-                move from a fixed hand to an arm-mounted hand, or remap walking
-                onto a hand.
+                Explore lab configurations across six task families. See how the
+                observations and actions change when you mount a hand on an arm or
+                move a walking task from feet to fingertips.
               </p>
             </div>
             <div className={styles.feature}>
-              <h3>Headless C++ Runtime</h3>
+              <h2>Train a Policy</h2>
               <p>
-                Step hundreds of environments across a thread pool in one
-                process. Physics, controllers, sensors, resets, domain
-                randomization, and MDP terms stay in C++, and Python only sees
-                finished rollout windows.
+                A headless C++ runtime steps the simulation.{" "}
+                <code>superdex-train</code> uses RSL-RL for PPO or DAgger followed
+                by PPO. Adapters support CleanRL and Ray RLlib.
               </p>
             </div>
             <div className={styles.feature}>
-              <h3>Shared Real-Robot Controllers</h3>
+              <h2>Test Controller Transfer</h2>
               <p>
-                Lab tasks drive <code>superdex_control</code> in SuperDex
-                Robotics and reuse the same scenes, robot models, and sensor
-                graphs as SuperDex Studio. Train with collision-aware
-                differential IK or inverse dynamics, and test policies under
-                explicit hardware-matched actuators in{' '}
-                <code>superdex_eval</code>.
+                Reuse <code>.superdex_scene</code> and <code>.superdex_bot</code>{" "}
+                assets, SensorGraph, and <code>superdex_control</code> controllers
+                across simulation and hardware. Run <code>superdex_eval --transfer</code> to compare actuator models in simulation.
               </p>
             </div>
-            <div className={styles.feature}>
-              <h3>Decoupled Learning and Integrations</h3>
-              <p>
-                Train out of the box with PPO and DAgger-into-PPO in{' '}
-                <code>superdex-learning</code> (with <code>torchrun</code>,
-                inline evaluation, and episode recording), or connect external
-                frameworks like CleanRL and Ray/RLlib directly to the C++
-                collector.
-              </p>
-            </div>
-            <VersionedDocLink docId="overview" className={styles.layerLink}>
-              Get started with SuperDex Lab →
-            </VersionedDocLink>
           </div>
         </div>
       </div>

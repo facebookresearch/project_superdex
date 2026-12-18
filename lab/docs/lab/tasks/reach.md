@@ -1,7 +1,13 @@
 ---
 title: "Example Task: Reach"
 sidebar_label: Reach
+mdx:
+  format: mdx
 ---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import {FigureRow, FigureVideo} from '@site/src/components/Figure';
+import {useVideoSrc} from '@site/src/videoHost';
 
 # Reach
 
@@ -21,12 +27,22 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 These are the release labs; each is a lab of the same name without `_industrial`, on the industrial
 lab table (see [Environments](../environments.mdx)). All these labs share one task file (`reach.superdex_task`) and one learn file
 (`reach.ppo.superdex_learn`). They differ only in the robot. The files are in
-[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/reach).
+[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
 
-![Reach on the FR3 + 2F-85](./media/reach_fr3_2f85_industrial.jpg)
-![Reach on the FR3 + Wuji Hand 2.2](./media/reach_fr3_wuji22_industrial.jpg)
+<FigureRow cols={2}>
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L11')}
+    poster={useBaseUrl('/img/gallery/L11.webp')}
+    alt="Reach on the FR3 + 2F-85"
+  />
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L12')}
+    poster={useBaseUrl('/img/gallery/L12.webp')}
+    alt="Reach on the FR3 + Wuji Hand 2.2"
+  />
+</FigureRow>
 
-*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Clips from simulated episodes of trained policies on the release labs. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## What the Policy Does
 
@@ -60,6 +76,8 @@ superdex_eval --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
   --policy runs/reach_fr3_2f85_industrial/model_<iteration>.superdex_policy \
   --episodes 256 --seed 0 --out eval/reach_fr3_2f85_industrial.jsonl
 ```
+
+Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
 
 For the other robots, use `reach_fr3_industrial.superdex_lab` or one of the two Wuji Hand 2.2 labs
 in the table above. The learn file trains for 1500 iterations.

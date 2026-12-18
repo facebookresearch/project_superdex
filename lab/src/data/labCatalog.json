@@ -1,0 +1,624 @@
+{
+  "reorientation": [
+    {
+      "name": "Cube reorientation, palm up",
+      "robot": "Wuji Hand 2.2, skin, rigid fingertips",
+      "task": "Turn a cube in the palm to match a sequence of goal orientations.",
+      "origin": "wuji-mjlab",
+      "href": "../tasks/wuji_reorient/",
+      "lab": "assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+      "image": "L01"
+    },
+    {
+      "name": "Cube reorientation, palm down",
+      "robot": "Wuji Hand 2.2, skin, rigid fingertips",
+      "task": "Turn the cube to each goal orientation while holding it below the palm.",
+      "origin": "wuji-mjlab",
+      "href": "../tasks/wuji_reorient/",
+      "lab": "assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+      "image": "L02"
+    },
+    {
+      "name": "Cube reorientation, palm down",
+      "robot": "Wuji Hand 2.2, no skin",
+      "task": "Turn the cube below the palm using a hand without deformable skin.",
+      "origin": "wuji-mjlab",
+      "href": "../tasks/wuji_reorient/",
+      "lab": "assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn"
+    },
+    {
+      "name": "Cube reorientation on an arm",
+      "robot": "FR3 + Wuji Hand 2.2 (right), skin, rigid fingertips",
+      "task": "Move the right hand and arm together to turn a cube in the palm.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "../tasks/wuji_reorient/",
+      "lab": "assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+      "image": "L04"
+    },
+    {
+      "name": "Cube reorientation on an arm",
+      "robot": "FR3 + Wuji Hand 2.2 (left), skin, rigid fingertips",
+      "task": "Move the left hand and arm together to turn a cube in the palm.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "../tasks/wuji_reorient/",
+      "lab": "assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+      "image": "L05"
+    },
+    {
+      "name": "Cube reorientation on an arm",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, side mount",
+      "task": "Turn a cube in the palm with the arm mounted sideways.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "../tasks/tianji/",
+      "lab": "assets/tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+      "image": "L06",
+      "panel": {
+        "position": 1,
+        "label": "Side-mounted hand",
+        "result": "Success ~98% (no drop)"
+      }
+    },
+    {
+      "name": "Cube reorientation on an arm, palm down",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, arm alone",
+      "task": "Hold and turn the cube below the palm as the arm moves.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "../tasks/tianji/",
+      "lab": "assets/tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+      "image": "L07"
+    },
+    {
+      "name": "Object reorientation",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm down, floating base",
+      "task": "Pick up the cube and match a sequence of poses. The curriculum uses a 0.5 gate.",
+      "origin": "mjlab_hand (Object-Reorientation-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/object_reorientation",
+      "lab": "assets/tasks/object_reorientation/object_reorientation_wuji_fixed_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn"
+    },
+    {
+      "name": "Object reorientation, gate 0.5",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm down, floating base",
+      "task": "Pick up the cube and match a sequence of poses using the 0.5 curriculum gate.",
+      "origin": "mjlab_hand (Object-Reorientation-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/object_reorientation",
+      "lab": "assets/tasks/object_reorientation/object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn"
+    },
+    {
+      "name": "Object reorientation, tolerance schedule",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm down, floating base",
+      "task": "Match cube poses while the tolerance shrinks on a fixed schedule.",
+      "origin": "mjlab_hand (Object-Reorientation-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/object_reorientation",
+      "lab": "assets/tasks/object_reorientation/object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn"
+    },
+    {
+      "name": "Object reorientation, slow tolerance schedule",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm down, floating base",
+      "task": "Match cube poses with a slower tolerance schedule over 16,000 steps.",
+      "origin": "mjlab_hand (Object-Reorientation-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/object_reorientation",
+      "lab": "assets/tasks/object_reorientation/object_reorientation_wuji_fixed_slowsched16k_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/object_reorientation/object_reorientation.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Scramble and solve the cube with a student policy distilled from seven teachers using DAgger followed by PPO.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.dagger_ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, reorientation teacher",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Rotate the whole speed cube to a goal orientation.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_reorient_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_reorient.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, x +90°",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Train a teacher to turn one layer about the x axis by +90°.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_turn_x_pos90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, x −90°",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Train a teacher to turn one layer about the x axis by −90°.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_turn_x_neg90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, y +90°",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Train a teacher to turn one layer about the y axis by +90°.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_turn_y_pos90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, y −90°",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Train a teacher to turn one layer about the y axis by −90°.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_turn_y_neg90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, z +90°",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Train a teacher to turn one layer about the z axis by +90°.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_turn_z_pos90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn"
+    },
+    {
+      "name": "2x2 speed cube, z −90°",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Train a teacher to turn one layer about the z axis by −90°.",
+      "origin": "Project SuperDex, on wuji-mjlab's reorientation task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/cube2x2",
+      "lab": "assets/tasks/cube2x2/wuji_speed_cube_turn_z_neg90_be100_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/cube2x2/wuji_cube2x2_turn_detent.ppo.superdex_learn"
+    }
+  ],
+  "walking": [
+    {
+      "name": "Humanoid walking",
+      "robot": "Unitree G1",
+      "task": "Track velocity and turn rate on flat ground with foot contacts only.",
+      "origin": "unitree_rl_mjlab (Unitree-G1-Flat)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/g1_velocity_flat",
+      "lab": "assets/tasks/g1_velocity_flat/g1_velocity_flat.superdex_lab",
+      "learn": "assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn"
+    },
+    {
+      "name": "Humanoid walking, mjlab version",
+      "robot": "Unitree G1",
+      "task": "Track velocity and turn rate with an angular momentum penalty and a randomized torso center of mass.",
+      "origin": "unitree_rl_mjlab (Unitree-G1-Flat)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/g1_velocity_flat",
+      "lab": "assets/tasks/g1_velocity_flat/g1_velocity_flat_mjlab.superdex_lab",
+      "learn": "assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn"
+    },
+    {
+      "name": "Humanoid walking, full collision",
+      "robot": "Unitree G1",
+      "task": "Track velocity and turn rate with body–ground contact, self-contact, and a self-collision penalty.",
+      "origin": "unitree_rl_mjlab (Unitree-G1-Flat)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/g1_velocity_flat",
+      "lab": "assets/tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab",
+      "learn": "assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn",
+      "panel": {
+        "position": 1,
+        "label": "Humanoid"
+      }
+    },
+    {
+      "name": "Hand walking",
+      "robot": "Wuji Hand 2.2 (right), no skin, upside down",
+      "task": "Walk on two fingertips at a commanded speed and heading.",
+      "origin": "Project SuperDex, on unitree_rl_mjlab's Unitree-G1-Flat",
+      "href": "../tasks/walk/",
+      "lab": "assets/tasks/wuji_walk/wuji_walk_mr_wuji22.superdex_lab",
+      "learn": "assets/tasks/wuji_walk/wuji_walk.ppo.superdex_learn"
+    },
+    {
+      "name": "Hand walking, evaluation",
+      "robot": "Wuji Hand 2.2 (right), no skin, upside down",
+      "task": "Score speed and heading tracking on two fingertips with evaluation commands.",
+      "origin": "Project SuperDex, on unitree_rl_mjlab's Unitree-G1-Flat",
+      "href": "../tasks/walk/",
+      "lab": "assets/tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab",
+      "learn": "assets/tasks/wuji_walk/wuji_walk.ppo.superdex_learn"
+    },
+    {
+      "name": "Hand walking, abduction limit",
+      "robot": "Wuji Hand 2.2 (right), no skin, upside down",
+      "task": "Score two-finger walking with the abduction torque limit set to 0.2 N·m.",
+      "origin": "Project SuperDex, on unitree_rl_mjlab's Unitree-G1-Flat",
+      "href": "../tasks/walk/",
+      "lab": "assets/tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab",
+      "learn": "assets/tasks/wuji_walk/wuji_walk.ppo.superdex_learn"
+    },
+    {
+      "name": "Hand walking",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, upside down",
+      "task": "Walk on two fingertips at a commanded speed and heading.",
+      "origin": "Project SuperDex, on unitree_rl_mjlab's Unitree-G1-Flat",
+      "href": "../tasks/walk/",
+      "lab": "assets/tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab",
+      "learn": "assets/tasks/wuji_walk/wuji_walk.ppo.superdex_learn",
+      "panel": {
+        "position": 3,
+        "label": "20-DOF hand"
+      }
+    },
+    {
+      "name": "Hand walking",
+      "robot": "Sharpa Wave (right), upside down",
+      "task": "Walk on two fingertips at a commanded speed and heading.",
+      "origin": "Project SuperDex, on unitree_rl_mjlab's Unitree-G1-Flat",
+      "href": "../tasks/walk/",
+      "lab": "assets/tasks/sharpa_walk/sharpa_walk_mr.superdex_lab",
+      "learn": "assets/tasks/sharpa_walk/sharpa_walk.ppo.superdex_learn",
+      "panel": {
+        "position": 2,
+        "label": "22-DOF hand"
+      }
+    }
+  ],
+  "inhand_rotation_baoding": [
+    {
+      "name": "In-hand rotation",
+      "robot": "Wuji Hand 2.2 (right), no skin, palm up",
+      "task": "Turn a cylinder in the palm to match a target orientation.",
+      "origin": "mjlab_hand (InHand-Rotation-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/inhand_rotation",
+      "lab": "assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab",
+      "learn": "assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn"
+    },
+    {
+      "name": "In-hand rotation",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Turn a cylinder in the palm to match a target orientation.",
+      "origin": "mjlab_hand (InHand-Rotation-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/inhand_rotation",
+      "lab": "assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn"
+    },
+    {
+      "name": "In-hand rotation",
+      "robot": "Sharpa Wave (right)",
+      "task": "Turn a cylinder in the palm to match a target orientation.",
+      "origin": "mjlab_hand (InHand-Rotation-Sharpa-Right)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/inhand_rotation",
+      "lab": "assets/tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab",
+      "learn": "assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn"
+    },
+    {
+      "name": "In-hand rotation",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, side mount",
+      "task": "Coordinate arm and finger motion to turn a cylinder to a target orientation.",
+      "origin": "Project SuperDex, on mjlab_hand's InHand-Rotation-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/inhand_rotation",
+      "lab": "assets/tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab",
+      "learn": "assets/tasks/inhand_rotation/inhand_rotation.ppo.superdex_learn"
+    },
+    {
+      "name": "Baoding balls",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, palm up",
+      "task": "Roll two balls around each other in the direction selected at reset.",
+      "origin": "mjlab_hand (Baoding-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/baoding",
+      "lab": "assets/tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab",
+      "learn": "assets/tasks/baoding/baoding.ppo.superdex_learn",
+      "panel": {
+        "position": 1,
+        "label": "Baoding balls",
+        "result": "Success ~100% (no drop)"
+      }
+    },
+    {
+      "name": "Baoding balls",
+      "robot": "Sharpa Wave (left), tilted",
+      "task": "Roll two balls around each other in a tilted palm.",
+      "origin": "mjlab_hand (Baoding-Sharpa-Tilt)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/baoding",
+      "lab": "assets/tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab",
+      "learn": "assets/tasks/baoding/baoding.ppo.superdex_learn"
+    },
+    {
+      "name": "Baoding balls, spin guard",
+      "robot": "Sharpa Wave (left), tilted",
+      "task": "Roll two balls in a tilted palm. Spin counts only while the balls are at least 30 mm apart.",
+      "origin": "mjlab_hand (Baoding-Sharpa-Tilt)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/baoding",
+      "lab": "assets/tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp_spinguard.superdex_lab",
+      "learn": "assets/tasks/baoding/baoding.ppo.superdex_learn"
+    },
+    {
+      "name": "Baoding balls",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, side mount",
+      "task": "Coordinate arm and finger motion to roll two balls around each other in the palm.",
+      "origin": "Project SuperDex, on mjlab_hand's Baoding-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/baoding",
+      "lab": "assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab",
+      "learn": "assets/tasks/baoding/baoding.ppo.superdex_learn"
+    }
+  ],
+  "grasping": [
+    {
+      "name": "Lift",
+      "robot": "FR3 + Robotiq 2F-85",
+      "task": "Pick up a cube and lift it to a target height.",
+      "origin": "mjlab_manipulation",
+      "href": "../tasks/lift/",
+      "lab": "assets/tasks/lift/lift_fr3_2f85_industrial.superdex_lab",
+      "learn": "assets/tasks/lift/lift.ppo.superdex_learn",
+      "image": "L09",
+      "panel": {
+        "position": 1,
+        "label": "7-DOF lift",
+        "selection": "Episodes 0–4 (consecutive, all successful)",
+        "result": "Success ~100%"
+      }
+    },
+    {
+      "name": "Lift",
+      "robot": "I2RT YAM",
+      "task": "Lift the cube to a target in the air. Each goal resets the cube on the table.",
+      "origin": "mjlab (Mjlab-Lift-Cube-Yam)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/yam_lift_cube",
+      "lab": "assets/tasks/yam_lift_cube/yam_lift_cube.superdex_lab",
+      "learn": "assets/tasks/yam_lift_cube/yam_lift_cube.ppo.superdex_learn",
+      "panel": {
+        "position": 2,
+        "label": "6-DOF lift",
+        "result": "Success ~100%"
+      }
+    },
+    {
+      "name": "Grasp",
+      "robot": "Wuji Hand 2.2 (right), no skin, floating base",
+      "task": "Pick up a cylinder and move it to a goal position in the air.",
+      "origin": "mjlab_hand (Grasp-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/grasp",
+      "lab": "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab",
+      "learn": "assets/tasks/grasp/grasp.ppo.superdex_learn"
+    },
+    {
+      "name": "Grasp",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, floating base",
+      "task": "Pick up a cylinder and move it to a goal position in the air.",
+      "origin": "mjlab_hand (Grasp-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/grasp",
+      "lab": "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/grasp/grasp.ppo.superdex_learn"
+    },
+    {
+      "name": "Grasp, knuckle posture",
+      "robot": "Wuji Hand 2.2 (right), no skin, floating base",
+      "task": "Lift a cylinder while keeping the four knuckle joints near their starting angles.",
+      "origin": "mjlab_hand (Grasp-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/grasp",
+      "lab": "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_knuckle_industrial.superdex_lab",
+      "learn": "assets/tasks/grasp/grasp.ppo.superdex_learn"
+    },
+    {
+      "name": "Grasp, knuckle posture",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, floating base",
+      "task": "Lift a cylinder while keeping the four knuckle joints near their starting angles.",
+      "origin": "mjlab_hand (Grasp-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/grasp",
+      "lab": "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/grasp/grasp.ppo.superdex_learn"
+    },
+    {
+      "name": "Grasp",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, shoulder mount",
+      "task": "Coordinate the arm and hand to lift a cylinder to a target position.",
+      "origin": "Project SuperDex, on mjlab_hand's Grasp-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/grasp",
+      "lab": "assets/tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt_industrial.superdex_lab",
+      "learn": "assets/tasks/grasp/grasp.ppo.superdex_learn"
+    },
+    {
+      "name": "Regrasp",
+      "robot": "Wuji Hand 2.2 (right), no skin, floating base",
+      "task": "Pick up a cube and hold it at the goal. Repeat after the cube resets on the table.",
+      "origin": "mjlab_hand (Regrasp-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/regrasp",
+      "lab": "assets/tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_industrial.superdex_lab",
+      "learn": "assets/tasks/regrasp/regrasp.ppo.superdex_learn"
+    },
+    {
+      "name": "Regrasp",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, floating base",
+      "task": "Pick up a cube and hold it at the goal. Repeat after the cube resets on the table.",
+      "origin": "mjlab_hand (Regrasp-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/regrasp",
+      "lab": "assets/tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/regrasp/regrasp.ppo.superdex_learn",
+      "panel": {
+        "position": 3,
+        "label": "Regrasp",
+        "result": "Success ~99.5% (first goal)"
+      }
+    },
+    {
+      "name": "Regrasp, joint-limit reward",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, shoulder mount",
+      "task": "Repeat the cube pickup with a penalty when the arm exceeds its soft joint limits.",
+      "origin": "Project SuperDex, on mjlab_hand's Regrasp-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/regrasp",
+      "lab": "assets/tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_jointlimit_w22rt_industrial.superdex_lab",
+      "learn": "assets/tasks/regrasp/regrasp.ppo.superdex_learn"
+    }
+  ],
+  "throwing": [
+    {
+      "name": "Throw",
+      "robot": "Wuji Hand 2.2 (right), no skin, floating base",
+      "task": "Pick up a cube and throw it into a bin beyond the table edge.",
+      "origin": "mjlab_hand (Grasp-Throw-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn"
+    },
+    {
+      "name": "Throw",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, floating base",
+      "task": "Pick up a cube and throw it into a bin beyond the table edge.",
+      "origin": "mjlab_hand (Grasp-Throw-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn",
+      "panel": {
+        "position": 1,
+        "label": "Floating hand",
+        "result": "Success ~99.5% on the evaluation lab"
+      }
+    },
+    {
+      "name": "Throw, knuckle posture",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, floating base",
+      "task": "Throw a cube into a bin with a reward for keeping the knuckles near their initial angles.",
+      "origin": "mjlab_hand (Grasp-Throw-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn"
+    },
+    {
+      "name": "Floor throw",
+      "robot": "Wuji Hand 2.2 (right), skin, rigid fingertips, floating base",
+      "task": "Pick up a cube and throw it into a bin on the floor.",
+      "origin": "mjlab_hand (Grasp-Throw-Wuji)",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn"
+    },
+    {
+      "name": "Throw",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, shoulder mount",
+      "task": "Coordinate the arm and hand to throw a cube into a bin beyond the table edge.",
+      "origin": "Project SuperDex, on mjlab_hand's Grasp-Throw-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn"
+    },
+    {
+      "name": "Floor throw",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, shoulder mount",
+      "task": "Use the arm and hand to throw a cube into a bin on the floor.",
+      "origin": "Project SuperDex, on mjlab_hand's Grasp-Throw-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn"
+    },
+    {
+      "name": "Floor throw, arm limits",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, shoulder mount",
+      "task": "Throw into a bin 0.42 m below the tabletop with rewards for arm joint limits and wrist speed.",
+      "origin": "Project SuperDex, on mjlab_hand's Grasp-Throw-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn",
+      "panel": {
+        "position": 2,
+        "label": "Arm and hand",
+        "result": "Success ~100% (landing)"
+      }
+    },
+    {
+      "name": "Room-floor throw, arm limits",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, shoulder mount",
+      "task": "Throw into a bin on the room floor, 0.9 m below the tabletop, with rewards for arm joint limits and wrist speed.",
+      "origin": "Project SuperDex, on mjlab_hand's Grasp-Throw-Wuji",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/throw",
+      "lab": "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab",
+      "learn": "assets/tasks/throw/throw.ppo.superdex_learn"
+    }
+  ],
+  "reaching": [
+    {
+      "name": "Reach",
+      "robot": "FR3",
+      "task": "Move the bare arm flange to a goal position.",
+      "origin": "mjlab_manipulation",
+      "href": "../tasks/reach/",
+      "lab": "assets/tasks/reach/reach_fr3_industrial.superdex_lab",
+      "learn": "assets/tasks/reach/reach.ppo.superdex_learn",
+      "image": "L10"
+    },
+    {
+      "name": "Reach",
+      "robot": "FR3 + Robotiq 2F-85",
+      "task": "Move the gripper to a goal position.",
+      "origin": "mjlab_manipulation",
+      "href": "../tasks/reach/",
+      "lab": "assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab",
+      "learn": "assets/tasks/reach/reach.ppo.superdex_learn",
+      "image": "L11"
+    },
+    {
+      "name": "Reach",
+      "robot": "FR3 + Wuji Hand 2.2 (right), skin, rigid fingertips",
+      "task": "Move the right hand to a goal position.",
+      "origin": "mjlab_manipulation",
+      "href": "../tasks/reach/",
+      "lab": "assets/tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/reach/reach.ppo.superdex_learn",
+      "image": "L12"
+    },
+    {
+      "name": "Reach",
+      "robot": "FR3 + Wuji Hand 2.2 (left), skin, rigid fingertips",
+      "task": "Move the left hand to a goal position.",
+      "origin": "mjlab_manipulation",
+      "href": "../tasks/reach/",
+      "lab": "assets/tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/reach/reach.ppo.superdex_learn",
+      "image": "L13"
+    },
+    {
+      "name": "Reach",
+      "robot": "Tianji M6 + Wuji Hand 2.2 (right), skin, rigid fingertips, side mount",
+      "task": "Move the hand to a goal position with the arm mounted sideways.",
+      "origin": "mjlab_manipulation",
+      "href": "../tasks/tianji/",
+      "lab": "assets/tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips_industrial.superdex_lab",
+      "learn": "assets/tasks/reach/reach.ppo.superdex_learn",
+      "image": "L14"
+    },
+    {
+      "name": "Pose reach",
+      "robot": "FR3 + Robotiq 2F-85",
+      "task": "Match a series of gripper poses above the table. Touching the table ends the episode.",
+      "origin": "PolicyIK",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/policyik",
+      "lab": "assets/tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip_industrial.superdex_lab",
+      "learn": "assets/tasks/policyik/policyik.ppo.superdex_learn",
+      "panel": {
+        "position": 1,
+        "label": "Pose reach",
+        "result": "Success ~88% (coarse reach)"
+      }
+    },
+    {
+      "name": "Obstacle reach",
+      "robot": "FR3 + Robotiq 2F-85",
+      "task": "Reach a goal pose with the gripper while avoiding up to four stationary spheres.",
+      "origin": "Project SuperDex, on PolicyIK's task",
+      "href": "https://github.com/facebookresearch/project_superdex/tree/v1.2.0-rc7/assets/tasks/policyik",
+      "lab": "assets/tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab",
+      "learn": "assets/tasks/policyik/policyik.ppo.superdex_learn",
+      "panel": {
+        "position": 2,
+        "label": "Obstacles",
+        "result": "Success ~50% (coarse reach)"
+      }
+    }
+  ]
+}

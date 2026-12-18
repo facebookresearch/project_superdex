@@ -14,14 +14,13 @@
  * limitations under the License.
  */
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 
 type ViewportVideoProps = {
   src: string;
   poster: string;
   ariaLabel: string;
   className?: string;
-  onPlaybackTime?: (currentTimeSeconds: number) => void;
 };
 
 export default function ViewportVideo({
@@ -29,122 +28,58 @@ export default function ViewportVideo({
   poster,
   ariaLabel,
   className,
-  onPlaybackTime,
 }: ViewportVideoProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const playbackTimeHandlerRef = useRef(onPlaybackTime);
-  const [shouldLoad, setShouldLoad] = useState(false);
-  const [isVisible, setIsVisible] = useState(false);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const tracksPlaybackTime = onPlaybackTime != null;
-
-  useEffect(() => {
-    playbackTimeHandlerRef.current = onPlaybackTime;
-  }, [onPlaybackTime]);
 
   useEffect(() => {
     const video = videoRef.current;
-    if (
-      !video ||
-      !tracksPlaybackTime ||
-      typeof video.requestVideoFrameCallback !== 'function'
-    ) {
-      return;
-    }
+    if (!video || typeof IntersectionObserver === 'undefined') return;
 
-    let callbackId = 0;
-    const handleVideoFrame: VideoFrameRequestCallback = (_now, metadata) => {
-      playbackTimeHandlerRef.current?.(metadata.mediaTime);
-      callbackId = video.requestVideoFrameCallback(handleVideoFrame);
-    };
-
-    callbackId = video.requestVideoFrameCallback(handleVideoFrame);
-    return () => video.cancelVideoFrameCallback(callbackId);
-  }, [tracksPlaybackTime]);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible = false;
+    let pausedByUser = false;
     const sync = () => {
-      setReduceMotion(mediaQuery.matches);
-      if (mediaQuery.matches) videoRef.current?.pause();
-    };
-
-    sync();
-    mediaQuery.addEventListener('change', sync);
-    return () => mediaQuery.removeEventListener('change', sync);
-  }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (typeof IntersectionObserver === 'undefined') {
-      setShouldLoad(true);
-      setIsVisible(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (entry.isIntersecting) {
-          setShouldLoad(true);
-          setIsVisible(true);
-        } else {
-          setIsVisible(false);
-          video.pause();
-        }
+      if (!visible || motion.matches) {
+        video.pause();
+      } else if (!pausedByUser) {
+        // Readers can press Play if the browser blocks autoplay.
+        void video.play().catch(() => {});
       }
+    };
+    const rememberPause = () => {
+      if (visible && !motion.matches) pausedByUser = true;
+    };
+    const rememberPlay = () => {
+      pausedByUser = false;
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
     });
-
     observer.observe(video);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-
-    if (reduceMotion || !isVisible) {
-      video.pause();
-      return;
-    }
-
-    if (shouldLoad && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-      void video.play().catch(() => {});
-    }
-  }, [isVisible, reduceMotion, shouldLoad]);
-
-  const handleCanPlay = () => {
-    const video = videoRef.current;
-    if (!video || reduceMotion || !isVisible) return;
-    void video.play().catch(() => {});
-  };
-
-  const handleTimeUpdate = () => {
-    const video = videoRef.current;
-    if (
-      !video ||
-      !tracksPlaybackTime ||
-      typeof video.requestVideoFrameCallback === 'function'
-    ) {
-      return;
-    }
-    playbackTimeHandlerRef.current?.(video.currentTime);
-  };
+    motion.addEventListener('change', sync);
+    video.addEventListener('pause', rememberPause);
+    video.addEventListener('play', rememberPlay);
+    return () => {
+      observer.disconnect();
+      motion.removeEventListener('change', sync);
+      video.removeEventListener('pause', rememberPause);
+      video.removeEventListener('play', rememberPlay);
+    };
+  }, [src]);
 
   return (
     <video
       ref={videoRef}
-      src={shouldLoad ? src : undefined}
+      src={src}
       poster={poster}
-      autoPlay={!reduceMotion && isVisible}
+      width={960}
+      height={540}
       loop
       muted
+      controls
       playsInline
-      preload={shouldLoad ? 'metadata' : 'none'}
-      onCanPlay={handleCanPlay}
-      onTimeUpdate={tracksPlaybackTime ? handleTimeUpdate : undefined}
-      role="img"
+      preload="none"
       aria-label={ariaLabel}
       className={className}
     />

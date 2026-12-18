@@ -1,0 +1,157 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.5rem 0 1.25rem;
+}
+
+.filters button {
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.3rem 0.9rem;
+  cursor: pointer;
+}
+
+.filters button[aria-pressed='true'] {
+  border-color: var(--ifm-color-primary);
+  background: var(--ifm-color-primary);
+  color: var(--ifm-color-white);
+}
+
+.filters span {
+  margin-left: auto;
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.9rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 1.5rem 1.25rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tile {
+  margin: 0;
+  min-width: 0;
+}
+
+.play {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.media {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 6px;
+  background: var(--ifm-color-emphasis-200);
+}
+
+.name {
+  display: block;
+  margin-top: 0.5rem;
+  font-weight: 600;
+}
+
+.robot,
+.also {
+  color: var(--ifm-color-emphasis-700);
+  font-size: 0.875rem;
+}
+
+.also {
+  margin-top: 0.15rem;
+}
+
+.footnote {
+  margin-top: 1.5rem;
+  font-size: 0.85rem;
+  opacity: 0.8;
+}
+
+.dialog {
+  width: min(960px, 94vw);
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: var(--ifm-background-color);
+  color: inherit;
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.dialog figure {
+  margin: 0;
+}
+
+.dialog video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.replay {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.mode {
+  margin-left: 0.75rem;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 0.1rem 0.6rem;
+  cursor: pointer;
+}
+
+.dialog figcaption {
+  padding: 0.6rem 1rem 0;
+}
+
+.close {
+  display: block;
+  margin: 0.6rem 1rem 0.8rem auto;
+  border: 1px solid var(--ifm-color-emphasis-300);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0.25rem 0.8rem;
+  cursor: pointer;
+}

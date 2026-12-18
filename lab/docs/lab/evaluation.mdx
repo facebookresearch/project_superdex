@@ -7,28 +7,44 @@ import {TransferPipelineDiagram} from '@site/src/components/LabDiagrams';
 
 # Evaluating a Policy
 
-`superdex_eval` deterministically scores a trained `.superdex_policy` (or
-scripted policy JSON) on any `.superdex_lab` file. Build it with CMake
+`superdex_eval` scores a trained `.superdex_policy` or a scripted policy on
+a `.superdex_lab` task. Build it with CMake
 ([Getting Started](./getting_started.md#4-build-the-evaluation-tool)) and run
 `build/bin/superdex_eval` (or add `build/bin` to your `PATH`).
 
 ## Scoring a Policy
 
+Check the observation and action sizes before you run a policy. This
+command reads the Reach task from [Getting Started](./getting_started.md).
+
 ```bash
-superdex_eval --lab LAB.superdex_lab --variant eval \
-  --policy POLICY.superdex_policy \
+build/bin/superdex_eval --describe --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab
+```
+
+Score the trained policy on 256 episodes. Adjust the checkpoint name if
+you changed the number of training iterations.
+
+```bash
+build/bin/superdex_eval \
+  --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
+  --variant eval --policy runs/reach_fr3_2f85_industrial/model_1499.superdex_policy \
   --episodes 256 --seed 0 --out eval/rows.jsonl
 ```
 
+Use `--variant eval` only if the lab defines it. The grasp, throw, and
+in-hand cylinder rotation examples use the training settings for scoring.
+Omit `--variant` for those files. Open **Scoring** in an
+[environment guide](./environments.mdx) to check the selected lab.
+
 | Option | What it does |
 | :---- | :---- |
-| `--variant` | Lab variant to run (pass `eval`; default is `train`) |
+| `--variant` | Named settings to use. Defaults to `train`. |
 | `--episodes`, `--first` | Number of episodes and starting episode index |
 | `--seed` | Deterministic seed for goals, spawns, and DR |
 | `--action-std` | Adds Gaussian action noise of this standard deviation |
 | `--threads` | CPU worker threads |
 | `--out` | Output JSONL (one row per episode), plus `<stem>.resolved.superdex_lab` and `<stem>.run.json` |
-| `--describe` | Print observation and action sizes without stepping |
+| `--describe` | Use `--describe --lab FILE` on its own to print observation and action sizes |
 
 Each JSONL row records `outcome` (`time_limit`, `failure`, `success`, or
 `non_finite`), `failure`, `decisions`, and `metrics`. At completion,
@@ -36,29 +52,30 @@ Each JSONL row records `outcome` (`time_limit`, `failure`, `success`, or
 
 ### Which Number to Read
 
-Always report each task's own success metric (for example `reach/episode_success`,
-`lift/episode_success`, `reorient_command/goal_reach_count`).
+For the Reach example, average `reach/episode_success` across the JSONL
+rows. For throwing, average `goal/successes` to count landings per episode.
+A single episode can include several throws.
 
-:::warning `successRate` reads 0 in a lab that names no `successMetric`
-A lab can designate one metric as its `successMetric`; `successRate`,
-`successWilson95`, and `superdex_record_episodes` then count episodes where that
-metric exceeds 0.5. Otherwise they count only explicit task success endings—so
-`successRate` reads `0` and `superdex_record_episodes` writes nothing unless you
-pass `--all`.
+:::warning[Why successRate Can Stay at Zero]
+If the lab sets `successMetric`, the evaluator counts an episode as successful
+when that metric exceeds 0.5. Otherwise it counts explicit success endings.
+A policy can reach its goal and run to the time limit without a success
+ending. In that case, read the task metrics in the output rows. Pass
+`--all` to `superdex_record_episodes` to keep those recordings.
 
 | Task | Labs that name a `successMetric` | Labs where `successRate` reads 0 |
 | :---- | :---- | :---- |
-| Reach | None | All five release labs (`reach_fr3_industrial`, `reach_fr3_2f85_industrial`, and the FR3 and Tianji M6 Wuji Hand 2.2 labs) |
+| Reach | None | All the release labs (`reach_fr3_industrial`, `reach_fr3_2f85_industrial`, and the FR3 and Tianji M6 Wuji Hand 2.2 labs) |
 | Lift | `lift_fr3_2f85_industrial` (`lift/episode_success`), `yam_lift_cube` and `yam_lift_cube_eval1cmd` (`lift_height/episode_success`) | None |
-| Wuji in-hand reorientation | `wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips` (`reorient_command/goal_reach_count`) | The other six release labs |
-| Hand walking | None | All five release labs |
+| Wuji in-hand reorientation | `wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips` (`reorient_command/goal_reach_count`) | The other release labs |
+| Hand walking | None | All the release labs |
 | Obstacle reach | `policyik_fr3_2f85_obstacles_jqp`, `policyik_fr3_2f85_obstacles_jqp_eval` (`pose/strict_success`) | None |
 | Other [Environments](./environments.mdx) | None | All |
 
 Score YAM lift on `yam_lift_cube_eval1cmd` (a single-goal eval copy of
 `yam_lift_cube`; on the training lab, late-episode goals cap success near 78%).
 For obstacle reach, also check coarse success and filter faults in the
-[PolicyIK README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/policyik/README.md#obstacle-reach).
+[PolicyIK README](https://github.com/facebookresearch/project_superdex/blob/main/assets/tasks/policyik/README.md#obstacle-reach).
 :::
 
 ## Controller and Actuator Transfer Testing

@@ -12,6 +12,10 @@ scaled to the length of a finger. It keeps the upstream fall ending and adds one
 by any part other than the walking fingers. Two hands run it: a Wuji Hand 2.2 and a Sharpa Wave
 hand.
 
+![A humanoid and two hands walk on feet and fingertips.](/img/lab/walking.webp)
+
+[Watch the three policies side by side](../environments/walking.mdx).
+
 Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 | Lab file | Robot | Setup |
@@ -55,9 +59,9 @@ port, kept in each folder so that it is self-contained. The task file's name and
 the upstream task's. Each folder's `generate.py` writes its labs: the Wuji one writes the Wuji
 Hand 2 (Beta 1) labs, and the Sharpa one also writes the walking bot,
 `assets/bots/hands/sharpa_wave_01/right/sharpa_wave_01_right_walk.superdex_bot`. The files are in
-[`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_walk)
+[`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_walk)
 and
-[`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/sharpa_walk).
+[`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/sharpa_walk).
 
 The release checks load and step `wuji_walk_mr_wuji22`, `wuji_walk_mr_wuji22_skinned_skinbones_rigidtips`,
 `wuji_walk_mr_wuji22_eval`, `wuji_walk_mr_wuji22_eval_abd02` and `sharpa_walk_mr`, and train each for
@@ -125,6 +129,8 @@ superdex_eval --lab assets/tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab
   --policy runs/wuji_walk_mr_wuji22/model_<iteration>.superdex_policy \
   --episodes 256 --seed 0 --out eval/wuji_walk_mr_wuji22.jsonl
 ```
+
+Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
 
 For the Sharpa Wave, use the files in `assets/tasks/sharpa_walk/`:
 

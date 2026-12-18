@@ -1,7 +1,13 @@
 ---
 title: "Example Task: Lift"
 sidebar_label: Lift
+mdx:
+  format: mdx
 ---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import {FigureRow, FigureVideo} from '@site/src/components/Figure';
+import {useVideoSrc} from '@site/src/videoHost';
 
 # Lift
 
@@ -16,7 +22,7 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 | `lift_fr3_2f85_industrial.superdex_lab` | The release lab: the lab above on the industrial lab table, at the same height |
 
 Both use `lift.superdex_task` and `lift.ppo.superdex_learn`. The files are in
-[`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/lift).
+[`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/lift).
 
 :::note[Example task]
 
@@ -25,9 +31,13 @@ and the commands below don't establish a success benchmark.
 
 :::
 
-![Lift on the FR3 + 2F-85](./media/lift_fr3_2f85_industrial.jpg)
+<FigureVideo
+  src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L09')}
+  poster={useBaseUrl('/img/gallery/L09.webp')}
+  alt="Lift on the FR3 + 2F-85"
+/>
 
-*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Clips from simulated episodes of trained policies on the release labs. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## What the Policy Does
 
@@ -66,6 +76,8 @@ superdex_eval \
   --episodes 256 --seed 0 --out eval/lift.jsonl
 ```
 
+Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
+
 ## Known Limitations
 
 - **Success is lenient.** `lift/episode_success` counts an episode if the cube passes within 5 cm
@@ -75,7 +87,7 @@ superdex_eval \
 - **The solver often stops at its iteration cap.** At 100 Hz with backward Euler, most physics
   steps stop at the 4-iteration Newton cap before the solver's tolerance. Raising the cap changes
   results only slightly, but it does change them.
-- **Contacts are undamped,** as in every example task. MuJoCo's default contact is critically
+- **Lift uses undamped contacts.** MuJoCo's default contact is critically
   damped.
 - **Friction randomization is narrower than it looks.** SuperDex Physics combines two surfaces'
   friction by their geometric mean, so a fingertip draw of 0.3 to 1.5 against the cube's 1.0 gives

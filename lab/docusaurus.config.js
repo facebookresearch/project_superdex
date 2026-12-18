@@ -189,6 +189,7 @@ if (
   const forbidden = [
     path.join(__dirname, 'docs', 'internal'),
     path.join(__dirname, 'static', 'img', 'internal'),
+    path.join(__dirname, 'internal'),
   ].filter((dir) => fs.existsSync(dir));
   if (forbidden.length > 0) {
     throw new Error(
@@ -199,6 +200,17 @@ if (
     );
   }
 }
+// Internal hosts can play the site's videos, and open the Gallery's
+// interactive replays, from a CDN copy named in internal/video_host.json.
+// ShipIt strips internal/, so exported and public builds get null: every
+// video plays from static/img and the Gallery shows only videos.
+const videoHostFile = path.join(__dirname, 'internal', 'video_host.json');
+const videoHost =
+  !isPublicBuild && fs.existsSync(videoHostFile)
+    ? JSON.parse(fs.readFileSync(videoHostFile, 'utf8'))
+    : {};
+const videoPrefix = videoHost.videoPrefix ?? null;
+const interactivePrefix = videoHost.interactivePrefix ?? null;
 const publicOrigin = (
   process.env.SUPERDEX_PUBLIC_ORIGIN || 'https://projectsuperdex.com'
 ).replace(/\/+$/, '');
@@ -228,6 +240,30 @@ const projectSuperdexUrls = isPublicBuild
       // @oss-disable: studio: 'https://www.internalfb.com/intern/staticdocs/superdex_studio/',
       studio: `${publicOrigin}${projectBaseUrl}studio/`, // @oss-enable
     };
+// Public builds only read packs from static/replays.
+function replayCatalog() {
+  const folder = isPublicBuild ? 'replays' : 'img/internal/replays';
+  const root = path.join(__dirname, 'static', folder);
+  const manifest = path.join(root, 'index.json');
+  if (!fs.existsSync(manifest)) return {};
+
+  const index = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+  const size = file => fs.statSync(path.join(root, file)).size;
+  const shared = size('superdex-embed.js') + size('index.json') +
+    size(index.runtime.js) + size(index.runtime.wasm);
+
+  return Object.fromEntries(Object.entries(index.scenes).map(([id, scene]) => {
+    const bytes = scene.packs.reduce((sum, key) => sum + size(index.packs[key].file), shared);
+    return [id, {
+      folder,
+      poster: scene.poster,
+      duration: scene.duration,
+      megabytes: Math.ceil(bytes / 1000000),
+      notice: isPublicBuild ? '' : (scene.notice || 'Internal replay'),
+    }];
+  }));
+}
+
 const projectSuperdexUrl = projectSuperdexUrls.landing;
 
 // With JSDoc @type annotations, IDEs can provide config autocompletion
@@ -265,7 +301,10 @@ const projectSuperdexUrl = projectSuperdexUrls.landing;
     ossRepoPath: '.',
     projectSuperdexUrl,
     projectSuperdexUrls,
+    labReplays: replayCatalog(),
     docsRelease: docsReleaseConfig.release,
+    videoPrefix,
+    interactivePrefix,
   },
 
   presets: [
@@ -318,6 +357,11 @@ const projectSuperdexUrl = projectSuperdexUrls.landing;
             type: 'docSidebar',
             sidebarId: 'docsSidebar',
             label: 'Docs',
+            position: 'left',
+          },
+          {
+            to: '/gallery',
+            label: 'Gallery',
             position: 'left',
           },
           {

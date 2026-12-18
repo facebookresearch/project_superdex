@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import React, {useEffect, useState} from 'react';
+import React from 'react';
+import ViewportVideo from './ViewportVideo';
 import styles from './Figure.module.css';
 
 type Variant = 'full' | 'inset' | 'strip' | 'float';
@@ -144,11 +145,6 @@ type FigureVideoProps = {
   maxWidth?: number;
 };
 
-/**
- * A short silent clip used as an animated diagram: it loops on its own and
- * shows no chrome. Under `prefers-reduced-motion` it degrades to the poster
- * frame plus real controls, so the reader opts in to the motion.
- */
 export function FigureVideo({
   src,
   poster,
@@ -157,33 +153,15 @@ export function FigureVideo({
   variant = 'full',
   maxWidth,
 }: FigureVideoProps) {
-  // Resolved after mount: the server render has no media query to consult, and
-  // guessing wrong would ship an autoplaying video to someone who asked for none.
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduceMotion(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
-  }, []);
-
   const {outer, inner} = widthStyle(variant, maxWidth);
   return (
     <figure className={`${styles.figure} ${styles[variant] ?? ''}`} style={outer}>
       <div className={styles.frame} style={inner}>
-        <video
+        <ViewportVideo
           className={styles.video}
           src={src}
           poster={poster}
-          aria-label={alt}
-          autoPlay={!reduceMotion}
-          loop={!reduceMotion}
-          controls={reduceMotion}
-          muted
-          playsInline
-          preload="metadata"
+          ariaLabel={alt}
         />
       </div>
       {caption && (

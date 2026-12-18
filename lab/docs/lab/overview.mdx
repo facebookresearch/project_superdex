@@ -1,8 +1,9 @@
 ---
 title: SuperDex Lab
-sidebar_label: Overview
+sidebar_label: Introduction
 ---
 
+import {FamilyFilm} from '@site/src/components/LabCatalog';
 import {
   AnyRobotAnyTaskDiagram,
   LabArchitectureDiagram,
@@ -10,36 +11,64 @@ import {
 
 # SuperDex Lab
 
-SuperDex Lab runs RL training and evaluation on SuperDex Physics, built for
-contact-heavy manipulation and dexterous control (deformable skins, multi-finger
-contact, elasto-plastic friction). Tasks are written as schema-checked JSON
-files instead of Python environment subclasses, the full simulation and MDP loop
-runs headless in C++, and Python runs only the policy update.
+SuperDex Lab runs contact-rich RL tasks on SuperDex Physics. A headless
+C++ runtime steps the scene and the task. Python updates the policy.
+
+The task format adopts and improves upon the modular MDP design of mjlab
+and Isaac Lab. Define the terms in schema-checked `.superdex_lab` JSON.
+Train with `superdex-train`, which uses RSL-RL for PPO or DAgger followed by
+PPO. You can also use the CleanRL and Ray RLlib adapters.
 
 <LabArchitectureDiagram />
 
-## Key Ideas
+## What to Install
 
-- **Bring existing mjlab and Isaac Lab tasks over cleanly.** Tasks decompose
-  into the same modular terms (observations, actions, rewards, terminations,
-  events, commands, curricula), serialized in `.superdex_lab` JSON. Many of the
-  shipped environments are direct ports of public mjlab and Isaac Lab tasks
-  running on SuperDex Physics. See [Task Files](./task_files.mdx).
-- **One C++ hot loop.** `Collector` steps physics, controllers, sensors,
+SuperDex Lab ships as two Python packages and a set of C++ tools. The task
+files and robot assets live in the Project SuperDex repository.
+
+| Component | Install | Contents |
+| :---- | :---- | :---- |
+| `superdex-lab` | `pip install superdex-lab` | C++ runtime (`TaskEnv`, `Collector`, `MlpPolicy`), `lab_schema`, `rollout`, and legacy Gym |
+| `superdex-learning` | `pip install superdex-learning` | `superdex-train` (PPO, DAgger into PPO), `torchrun` support, inline eval, `Training` base class |
+| C++ tools | Build with CMake | `superdex_eval`, `superdex_lab_cli`, `superdex_record_episodes` |
+| Assets &amp; adapters | `git clone --branch stable` | The `.superdex_lab` environments in `assets/tasks/` and CleanRL / Ray RLlib adapters |
+
+[Getting Started](./getting_started.md) walks through the whole setup.
+
+## Key Features
+
+- **Port One Term at a Time**: Start with observations, actions, and
+  commands. Check the policy inputs and outputs with
+  `superdex_eval --describe --lab FILE`, then compare rewards, terminations, events, and curricula. See
+  [Porting a Task](./task_files.mdx#porting-a-task-from-mjlab-or-isaac-lab) and [Evaluating a Policy](./evaluation.mdx).
+- **Rollouts Collected in C++**: `Collector` steps physics, controllers, sensors,
   randomization, resets, and inline MLP inference across CPU worker threads.
   Python receives finished rollout windows instead of stepping environments one
   decision at a time. See [Training](./training.mdx).
-- **Same robots and controllers everywhere.** Lab tasks load the same
+- **Same Robots and Controllers Everywhere**: Lab tasks load the same
   `.superdex_scene`, `.superdex_bot`, `SensorGraph`, and `superdex_control`
   specs used by SuperDex Robotics and SuperDex Studio. `superdex_eval --transfer`
   replays a trained policy on explicit hardware-matched actuators without
   editing the task. See [Evaluating a Policy](./evaluation.mdx).
-- **Change data before code.** Swap robots, shape rewards with built-in kernels,
+- **Data before Code**: Swap robots, shape rewards with built-in kernels,
   or add `randomize_field` DR directly in JSON; drop into Python `Training` or
   C++ `LabKinds` only when a task needs new mechanics. See
   [Extending SuperDex Lab](./extending.mdx).
 
-## Reusing Tasks Across Robots
+## Available Environments
+
+The release's environments fall into six task families. Each family page
+compares its robots side by side and lets you inspect their resolved
+observations, actions, rewards, and terminations.
+
+| Task Family | Description |
+| :---- | :---- |
+| [In-Hand Reorientation & Speed Cube](./environments/reorientation.mdx) | Turn a cube to a series of goal orientations; solve a 2×2 speed cube |
+| [Walking & Locomotion](./environments/walking.mdx) | Follow a speed and heading command on feet or fingertips |
+| [In-Hand Rotation & Baoding Balls](./environments/inhand_rotation_baoding.mdx) | Turn a cylinder to a target orientation; circle two balls in the palm |
+| [Grasping & Lifting](./environments/grasping.mdx) | Pick up a cube or grasp a cylinder, and regrasp from a new pose |
+| [Throwing](./environments/throwing.mdx) | Pick up a cube and throw it into a bin beyond the table |
+| [Arm Reaching & Obstacles](./environments/reaching.mdx) | Reach a target position or pose, and steer around obstacles |
 
 Because task logic lives in a shared base file separate from robot geometry,
 moving a task onto a different hand, adding an arm, or remapping locomotion
@@ -47,23 +76,14 @@ onto a new body is mostly swapping `scene`, `slots`, and `actions`.
 
 <AnyRobotAnyTaskDiagram />
 
-{/* MEDIA SLOT [P0]: 2-up looping video (<FigureRow cols={2}> with <FigureVideo>)
-    Files: static/img/lab/walk_humanoid_loop.mp4 + .webp, static/img/lab/walk_hand_loop.mp4 + .webp
-    Labs:  g1_velocity_flat_mjlab_full_collision + wuji_walk_mr_wuji22_skinned_skinbones_rigidtips (--variant play)
-    Brief: 6 s side-by-side loop of humanoid walking (left) and 2-finger hand walking (right). */}
+<FamilyFilm
+  family="walking"
+  alt="A humanoid and two hands walk side by side, balancing on feet or fingertips."
+  caption="All three policies act at 50 Hz. Select a robot to inspect its observations, actions, and rewards."
+/>
 
-Browse all 61 release environments and inspect their resolved observations,
-actions, rewards, and terminations under [Environments](./environments.mdx).
-
-## SuperDex Lab vs. SuperDex Gym
-
-:::caution Planned Deprecation of SuperDex Gym
-Use **SuperDex Lab** for new projects. The
-[SuperDex Gym](../superdex_gym/intro.md) pages further down the sidebar document
-the earlier Python Gymnasium interface, which is **planned to be deprecated in a
-future release in favor of SuperDex Lab**. See the
-[full comparison](../overview.mdx#superdex-lab-vs-superdex-gym).
-:::
+The full list, with every environment's files, is under
+[Environments](./environments.mdx).
 
 ## Scope of This Release
 
@@ -75,12 +95,3 @@ future release in favor of SuperDex Lab**. See the
   come from runs whose checkpoints are not distributed.
 - **Known limitations.** Check each task's **Known Limitations** section before
   comparing numbers across simulators.
-
-## Packages and Tools
-
-| Component | Install | Contents |
-| :---- | :---- | :---- |
-| `superdex-lab` | `pip install superdex-lab` | C++ runtime (`TaskEnv`, `Collector`, `MlpPolicy`), `lab_schema`, `rollout`, and legacy Gym |
-| `superdex-learning` | `pip install superdex-learning` | `superdex-train` (PPO, DAgger into PPO), `torchrun` support, inline eval, `Training` base class |
-| C++ tools | Build with CMake | `superdex_eval`, `superdex_lab_cli`, `superdex_record_episodes` |
-| Assets &amp; adapters | `git clone --branch stable` | 61 `.superdex_lab` environments in `assets/tasks/` and CleanRL / Ray RLlib adapters |

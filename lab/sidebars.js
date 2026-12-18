@@ -97,8 +97,14 @@ module.exports = {
       type: 'category',
       label: 'SuperDex Lab',
       collapsed: false,
-      link: {type: 'doc', id: 'lab/overview'},
+      link: {
+        type: 'generated-index',
+        slug: '/category/superdex-lab',
+        description:
+          'Train and evaluate RL policies on SuperDex Physics with declarative task files, a C++ runtime and the superdex-train trainer.',
+      },
       items: [
+        'lab/overview',
         'lab/getting_started',
         'lab/task_files',
         'lab/training',
@@ -123,10 +129,11 @@ module.exports = {
     },
     {
       type: 'category',
-      label: 'SuperDex Gym',
-      collapsed: false,
+      label: 'SuperDex Gym (Legacy)',
+      collapsed: true,
       link: {
         type: 'generated-index',
+        slug: '/category/superdex-gym',
         description:
           'Earlier Gymnasium Python interface on SuperDex Physics (planned to be deprecated in a future release in favor of SuperDex Lab).',
       },

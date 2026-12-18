@@ -1,7 +1,13 @@
 ---
 title: "Example Task: Wuji In-Hand Reorientation"
 sidebar_label: Wuji In-Hand Reorientation
+mdx:
+  format: mdx
 ---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import {FigureRow, FigureVideo} from '@site/src/components/Figure';
+import {useVideoSrc} from '@site/src/videoHost';
 
 # Wuji In-Hand Reorientation
 
@@ -24,13 +30,27 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 Every lab builds on `wuji_reorient.base.superdex_lab`, the task they share, and trains with
 `wuji_reorient.ppo.superdex_learn` (5000 iterations, sized for 8,192 environments in all). The labs
 use the robots' own contact and joint settings. The files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_reorient).
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient).
 
-![Wuji Hand 2.2, palm up](./media/wuji22_reorient_palm_up.jpg)
-![Wuji Hand 2.2, palm down](./media/wuji22_reorient_palm_down.jpg)
-![FR3 + Wuji Hand 2.2](./media/wuji22_arm_reorient_fr3.jpg)
+<FigureRow cols={3}>
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L01')}
+    poster={useBaseUrl('/img/gallery/L01.webp')}
+    alt="Wuji Hand 2.2, palm up"
+  />
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L02')}
+    poster={useBaseUrl('/img/gallery/L02.webp')}
+    alt="Wuji Hand 2.2, palm down"
+  />
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L04')}
+    poster={useBaseUrl('/img/gallery/L04.webp')}
+    alt="FR3 + Wuji Hand 2.2"
+  />
+</FigureRow>
 
-*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Clips from simulated episodes of trained policies on the release labs. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## On the Wuji Hand 2.2
 
@@ -43,7 +63,7 @@ The palm-up hand lab adds a `play_release` variant with the `play` settings of
 startup, no pushes and no encoder offset. Its own `play` variant keeps the pushes. The FR3 and
 side-mount arm labs check starts more strictly: a start with a cube corner inside any rigid hand
 link is redrawn (up to 100 times). The shared robot files are in
-[`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji22).
+[`assets/tasks/wuji22/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji22).
 
 ## What the Policy Does
 
@@ -81,6 +101,8 @@ superdex_eval \
   --policy runs/wuji_reorient_wuji22_skinned_rp_rigidtips/model_<iteration>.superdex_policy \
   --episodes 256 --seed 0 --out eval/wuji_reorient_wuji22_skinned_rp_rigidtips.jsonl
 ```
+
+Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
 
 Use the same learn file for the other labs. The `play` variant, for watching a policy, drops noise
 and startup randomization. The palm-up lab's `play_release` variant also drops pushes and runs 60 s

@@ -3,12 +3,13 @@ title: Task Files
 sidebar_label: Task Files
 ---
 
+import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
 import {DecisionStepDiagram} from '@site/src/components/LabDiagrams';
 
 # Task Files
 
-A SuperDex Lab task is schema-validated JSON—unknown keys, wrong types, and
-out-of-range values fail fast at load time.
+A lab file describes the Markov decision process (MDP) in JSON. The runtime
+checks keys, types, and ranges when it loads the file.
 
 | File | Shared with | Holds |
 | :---- | :---- | :---- |
@@ -28,7 +29,7 @@ available controllers.
 sections (`metadata`, `scene`, `task`, `directory`, `base`, and `variants` stay
 at the root):
 
-| Section | Owned keys |
+| Section | Common keys |
 | :---- | :---- |
 | `embodiment` | `slots`, `robots`, `heldBots` |
 | `control` | `controlHz`, `actions`, `clipActions`, `actionFilters`, `sharedIk`, `faultPolicy` |
@@ -59,9 +60,46 @@ a parallel-jaw gripper brings its tool point to a goal above a table:
 | `rewards` &amp; `metrics` | Two shaping terms near the goal; logs `reach/episode_success` |
 | `terminations` &amp; `variants` | Ends on `arm.fault` or table contact &gt; 10 N; defines `eval` and `play` variants |
 
+## Porting a Task from mjlab or Isaac Lab
+
+Start with the [Reach configuration](./environments/reaching.mdx#mdp-reach_fr3_2f85_industrial).
+Map each manager term to a lab field and check one decision before you
+compare training curves.
+
+1. **Match the clocks.** Reach steps physics every 2 ms and asks the policy
+   for an action every 10 steps. That gives `physicsHz = 500` and
+   `controlHz = 50`. Keep the same decision interval when you port the
+   action scale and episode length.
+2. **Match the inputs.** Preserve term order, units, and coordinate frames.
+   The tool and target positions both use the arm base frame. Check the
+   actor and critic separately.
+3. **Match the action.** An action of 1 adds 0.05 rad to the measured joint
+   angle before clamping. Adding it to the previous target changes the
+   controller input even if the vector has the same shape.
+4. **Check rewards and endings.** Compare per-second reward weights, reset
+   events, and curriculum thresholds. Keep failure and time-limit endings
+   distinct so the learner can bootstrap time limits.
+
+After [installing the packages and cloning the assets](./getting_started.md),
+run this from the repository root to inspect the actor inputs.
+
+```python
+from superdex.lab.lab_schema import read_lab_file
+
+lab = read_lab_file("assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab")
+for term in lab["observations"]:
+    print(term["name"], term["feature"], term.get("noise", "none"))
+```
+
+Two terms read `arm.joints.from_initial`. The first, `joint_pos`, adds
+uniform noise of ±0.01 rad. The last, `arm_joint_pos`, reads the same
+feature without noise. Keep both if the policy expects both.
+`read_lab_file` reads one file. For a task that inherits a base, use
+[`superdex_lab_cli dump`](#checking-a-lab) to inspect the merged settings.
+
 ## Built-In Reward Shaping and Domain Randomization
 
-Most task tuning needs zero C++ code:
+Use the built-in kernels and randomization terms to tune a task in JSON.
 
 - **Generic reward kernels** (`feature_tanh`, `feature_gaussian`, `feature_exp`,
   `weighted_sum`, `feature_l1`, `squared_norm`) shape any feature directly:
@@ -110,9 +148,10 @@ Most task tuning needs zero C++ code:
 
 ## Variants, Endings, and Physics Settings
 
-- **Variants (`--variant`):** `train` (default on tools, used by training),
-  `eval` (disables `randomInitialStep`), and `play` (also drops noise and
-  startup DR).
+- **Variants.** The tools default to `train`. Each lab defines its own
+  overrides. In Reach, `eval` disables `randomInitialStep` and `play` also
+  drops observation noise and startup randomization. Check the selected
+  lab before using those names.
 - **Episode ending priority:** (1) non-finite value or `stateBounds` violation
   (dropped from training updates), (2) failure `terminations`, (3) task file
   failure, (4) `success` termination / task success, (5) `timeOut` truncation
@@ -122,19 +161,36 @@ Most task tuning needs zero C++ code:
   `newtonMaxIter` (default 4), `contactDamping` (default none),
   `elastoPlasticFriction` (default on), and opt-in `physicsProfile`
   (`mochi_recommended_2026_11`). See the
-  [SuperDex Physics contact guide](https://projectsuperdex.com/physics/docs/concepts/contact).
+  <ProjectSuperdexLink site="physics" path="docs/concepts/contact/">SuperDex Physics contact guide</ProjectSuperdexLink>.
 
 ## Checking a Lab
 
+After [configuring the CMake build](./getting_started.md#4-build-the-evaluation-tool),
+build the command-line tools. Run Reach for one decision with zero actions.
+
 ```bash
-superdex_lab_cli dump --lab LAB.superdex_lab --variant eval            # resolved JSON (diffable)
-superdex_lab_cli engine-defaults --lab LAB.superdex_lab --variant eval # exact physics defaults
-superdex_lab_cli files --lab LAB.superdex_lab --variant eval           # every asset file read
-superdex_eval --describe --lab LAB.superdex_lab                        # obs/action dimensions
-superdex_lab_cli --list-kinds                                          # all registered C++ kinds
+cmake --build build --target superdex_lab_cli superdex_eval
+lab=assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab
+build/bin/superdex_eval --describe --lab "$lab"
+build/bin/superdex_lab_cli step --lab "$lab" --variant eval \
+  --episode 0 --steps 1 --policy zero \
+  --features joint_pos,arm_joint_pos,ee_position,target_position
 ```
 
-Every run writes its resolved lab file and run manifest beside its outputs. For
-the exhaustive schema, see the
+The first JSON row shows the reset state. The next row shows the state
+after one decision. Run the same command with `--variant play` to check
+the joint positions with observation noise disabled.
+
+Use the same `lab` variable to inspect the resolved file, physics defaults,
+and asset paths.
+
+```bash
+build/bin/superdex_lab_cli dump --lab "$lab" --variant eval
+build/bin/superdex_lab_cli engine-defaults --lab "$lab" --variant eval
+build/bin/superdex_lab_cli files --lab "$lab" --variant eval
+build/bin/superdex_lab_cli --list-kinds
+```
+
+For the full schema, see the
 [Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/stable/superdex_lab/runtime/README.md)
 and [Extending SuperDex Lab](./extending.mdx).

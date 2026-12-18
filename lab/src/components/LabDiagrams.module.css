@@ -179,6 +179,10 @@ html[data-theme='dark'] .pillPrimary {
   font-weight: 500;
 }
 
+.vConnectorItem code {
+  color: var(--ifm-font-color-base);
+}
+
 .arrowSvg {
   width: 14px;
   height: 14px;
@@ -377,6 +381,10 @@ html[data-theme='dark'] .pillPrimary {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--ifm-color-primary);
+}
+
+html[data-theme='dark'] .rungLevel {
+  color: var(--ifm-color-primary-lighter);
 }
 
 /* Comparison cards (Lab vs Gym) */

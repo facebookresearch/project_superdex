@@ -90,7 +90,7 @@ export function LabVsGymDiagram() {
           <ul className={styles.vsList}>
             <li><strong>mjlab / Isaac Lab MDP as data:</strong> schema-checked <code>.superdex_lab</code> JSON (obs, actions, rewards, events, curricula), <code>base</code> inheritance, and variants</li>
             <li><strong>C++ hot loop:</strong> thread-pooled <code>Collector</code> steps physics, DR, resets, and inline MLP inference</li>
-            <li><strong>61 release environments:</strong> arms, grippers, dexterous hands, and humanoids across 15 tasks</li>
+            <li><strong>Release environments:</strong> arms, grippers, dexterous hands, and humanoids across 15 tasks</li>
             <li><strong>Controllers:</strong> drives <code>superdex_control</code> (JSC, OSC, diff-IK, <code>JointQp</code>) + <code>SensorGraph</code></li>
             <li><strong>Training frameworks:</strong> <code>superdex-train</code> built on <strong>RSL-RL</strong> (PPO, DAgger→PPO), plus CleanRL &amp; Ray/RLlib adapters</li>
           </ul>

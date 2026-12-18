@@ -113,3 +113,64 @@
   font-weight: 500;
   white-space: nowrap;
 }
+
+.activeFrame {
+  composes: frame;
+  aspect-ratio: auto;
+  min-height: 10rem;
+  background: #16171a;
+}
+
+.scene {
+  width: 100%;
+  min-height: 10rem;
+}
+
+.progress {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: white;
+  background: #16171a;
+  pointer-events: none;
+}
+
+.close {
+  position: absolute;
+  right: 0.6rem;
+  top: 0.6rem;
+  z-index: 1;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid rgb(255 255 255 / 60%);
+  border-radius: 6px;
+  color: white;
+  background: rgb(0 0 0 / 80%);
+  cursor: pointer;
+}
+
+.posterWrap:focus-visible,
+.close:focus-visible {
+  outline: 3px solid var(--ifm-color-primary);
+  outline-offset: -3px;
+}
+
+.error {
+  display: grid;
+  align-items: center;
+  height: 100%;
+  padding: 3rem 1rem 1rem;
+  color: white;
+  font-size: 0.85rem;
+  overflow: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .launchBtn {
+    transition: none;
+  }
+
+  .posterWrap:hover .launchBtn {
+    transform: none;
+  }
+}

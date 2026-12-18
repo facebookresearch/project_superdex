@@ -25,11 +25,16 @@ superdex-train --lab path/to/task.superdex_lab \
 
 :::note[Run length &amp; README reference numbers]
 `--iterations` sets total run length (falling back to the learn file's
-`max_iterations`; a run with neither is refused). Reference curves quoted in
-task READMEs came from a pre-release trainer with different timeout
-bootstrapping; set `--set timeout_bootstrap=current_state` (default, matching
-RSL-RL / mjlab / Isaac Lab) or `next_state` explicitly.
+`max_iterations`; a run with neither is refused). Use the default `timeout_bootstrap=current_state` for a new run.
+When comparing learning curves, check how each trainer handled time limits.
+Some reference runs used an earlier trainer with different bootstrapping.
+To test the other setting, pass `--set timeout_bootstrap=next_state` and
+keep the task and seed fixed.
 :::
+
+## About reproducing our results
+
+The released policies were trained on Meta's internal compute, not on a stock Ubuntu machine. Each recipe lists the settings we used, but results can vary with hardware, library versions and random seeds, so the same settings may not reproduce our numbers exactly.
 
 ## Key Options
 

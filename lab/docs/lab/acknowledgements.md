@@ -53,13 +53,19 @@ The other robots' sources and licences are in each robot's README and LICENSE in
 
 ## Images
 
-The stills on the Environments and example task pages are renders of the release labs in a lab room (`assets/prefabs/r3_lab_dressing/`) with the lab fixtures (`assets/prefabs/lab_fixtures/`). The room is visual only. In the `_industrial` labs the lab table and the trash can are part of the physics.
+The films show the first successful episode in recording order. The first
+lift panel shows episodes 0–4 in order, all successful. Percentages come
+from separate evaluation runs. The criterion depends on the task.
+For example, the cube and ball clips report the fraction of episodes
+without a drop. The pose clips use the coarse reach tolerance.
+
+The landing video, family clips, gallery clips, and stills show simulations of the release labs, rendered in a showcase scene that is visual only. In the `_industrial` labs the lab table and the trash can are part of the physics.
 
 | Model | Shown in | Source | Licence |
 | :---- | :---- | :---- | :---- |
-| Storage racks, utility bench | Every render | NVIDIA SimReady (`simready-rack_f10`, `simready-furniture_workbench_standard_d01`) via the [Sand3D SimReady dataset](https://huggingface.co/datasets/Sandflow/sand3d-simready), retextured and rescaled | CC BY 4.0 |
-| Chair, cartons | Every render | NVIDIA SimReady (`simready_chair_surgical_a01`, `simready-box_flat_brown_b09`), rescaled | See `assets/prefabs/r3_lab_dressing/README.md` |
-| Room walls and floor, lab table | Every render | Meta Platforms, Inc. | See the folders' READMEs |
-| Trash can | Throw labs | [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) by Yury Misiyuk, retextured and resized | CC BY 4.0 |
+| Storage racks, utility bench | The room of the `_industrial` labs | NVIDIA SimReady (`simready-rack_f10`, `simready-furniture_workbench_standard_d01`) via the [Sand3D SimReady dataset](https://huggingface.co/datasets/Sandflow/sand3d-simready), retextured and rescaled | CC BY 4.0 |
+| Chair, cartons | The room of the `_industrial` labs | NVIDIA SimReady (`simready_chair_surgical_a01`, `simready-box_flat_brown_b09`), rescaled | See `assets/prefabs/r3_lab_dressing/README.md` |
+| Room walls and floor, lab table | The room of the `_industrial` labs | Meta Platforms, Inc. | See `assets/prefabs/r3_lab_dressing/README.md` and `assets/prefabs/lab_fixtures/README.md` |
+| Trash can | Throwing video, catalog poster, and throw labs | [Trash Can](https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a) by Yury Misiyuk on Sketchfab, retextured and resized | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 The side-mount and shoulder-mount Tianji M6 labs mount the arm on the Tianji PRO stand (credited under Robot Models). The palm-down reorientation lab has the arm on its own, with no stand.

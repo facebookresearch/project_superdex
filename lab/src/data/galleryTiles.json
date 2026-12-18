@@ -1,0 +1,348 @@
+{
+  "tiles": [
+    {
+      "id": "L01",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab"
+      ],
+      "clip": "L01"
+    },
+    {
+      "id": "L02",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L02"
+    },
+    {
+      "id": "L03",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab"
+      ],
+      "clip": "L03"
+    },
+    {
+      "id": "L04",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L04"
+    },
+    {
+      "id": "L05",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L05"
+    },
+    {
+      "id": "L06",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L06"
+    },
+    {
+      "id": "L07",
+      "labs": [
+        "assets/tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L07"
+    },
+    {
+      "id": "L08",
+      "labs": [
+        "assets/tasks/yam_lift_cube/yam_lift_cube.superdex_lab"
+      ],
+      "clip": "L08"
+    },
+    {
+      "id": "L09",
+      "labs": [
+        "assets/tasks/lift/lift_fr3_2f85_industrial.superdex_lab"
+      ],
+      "clip": "L09"
+    },
+    {
+      "id": "L10",
+      "labs": [
+        "assets/tasks/reach/reach_fr3_industrial.superdex_lab"
+      ],
+      "clip": "L10"
+    },
+    {
+      "id": "L11",
+      "labs": [
+        "assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab"
+      ],
+      "clip": "L11"
+    },
+    {
+      "id": "L12",
+      "labs": [
+        "assets/tasks/reach/reach_fr3_wuji_wuji22_skinned_rigidtips_industrial.superdex_lab"
+      ],
+      "clip": "L12"
+    },
+    {
+      "id": "L13",
+      "labs": [
+        "assets/tasks/reach/reach_fr3_wuji_left_wuji22_skinned_rigidtips_industrial.superdex_lab"
+      ],
+      "clip": "L13"
+    },
+    {
+      "id": "L14",
+      "labs": [
+        "assets/tasks/reach/reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips_industrial.superdex_lab"
+      ],
+      "clip": "L14"
+    },
+    {
+      "id": "L15",
+      "labs": [
+        "assets/tasks/policyik/policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip_industrial.superdex_lab"
+      ],
+      "clip": "L15"
+    },
+    {
+      "id": "L16",
+      "labs": [
+        "assets/tasks/g1_velocity_flat/g1_velocity_flat.superdex_lab",
+        "assets/tasks/g1_velocity_flat/g1_velocity_flat_mjlab.superdex_lab",
+        "assets/tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab"
+      ],
+      "clip": "L16"
+    },
+    {
+      "id": "L19",
+      "labs": [
+        "assets/tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab",
+        "assets/tasks/wuji_walk/wuji_walk_mr_wuji22_eval_abd02.superdex_lab",
+        "assets/tasks/wuji_walk/wuji_walk_mr_wuji22.superdex_lab"
+      ],
+      "clip": "L19"
+    },
+    {
+      "id": "L21",
+      "labs": [
+        "assets/tasks/wuji_walk/wuji_walk_mr_wuji22_skinned_skinbones_rigidtips.superdex_lab"
+      ],
+      "clip": "L21"
+    },
+    {
+      "id": "L22",
+      "labs": [
+        "assets/tasks/sharpa_walk/sharpa_walk_mr.superdex_lab"
+      ],
+      "clip": "L22"
+    },
+    {
+      "id": "L23",
+      "labs": [
+        "assets/tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab"
+      ],
+      "clip": "L23"
+    },
+    {
+      "id": "L24",
+      "labs": [
+        "assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L24"
+    },
+    {
+      "id": "L25",
+      "labs": [
+        "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_rigidtips_industrial.superdex_lab",
+        "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab"
+      ],
+      "clip": "L25"
+    },
+    {
+      "id": "L26",
+      "labs": [
+        "assets/tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_skinned_rigidtips_industrial.superdex_lab"
+      ],
+      "clip": "L26"
+    },
+    {
+      "id": "L27",
+      "labs": [
+        "assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips_industrial_damped.superdex_lab",
+        "assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_skinned_knuckle_rigidtips_industrial_damped.superdex_lab"
+      ],
+      "clip": "L27"
+    },
+    {
+      "id": "L28",
+      "labs": [
+        "assets/tasks/throw/throw_wuji_fixed_h2_wmap_ground_wuji22_skinned_rigidtips_industrial_damped.superdex_lab"
+      ],
+      "clip": "L28"
+    },
+    {
+      "id": "L32",
+      "labs": [
+        "assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab"
+      ],
+      "clip": "L32"
+    },
+    {
+      "id": "L33",
+      "labs": [
+        "assets/tasks/regrasp/regrasp_wuji_fixed_h2_wujimap_wuji22_industrial.superdex_lab"
+      ],
+      "clip": "L33"
+    },
+    {
+      "id": "L34",
+      "labs": [
+        "assets/tasks/inhand_rotation/inhand_rotation_wuji_fixed_h2_wmap_wuji22.superdex_lab"
+      ],
+      "clip": "L34"
+    },
+    {
+      "id": "L35",
+      "labs": [
+        "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab",
+        "assets/tasks/grasp/grasp_wuji_fixed_h2_noclip_wmap_wuji22_knuckle_industrial.superdex_lab"
+      ],
+      "clip": "L35"
+    },
+    {
+      "id": "L38",
+      "labs": [
+        "assets/tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp.superdex_lab",
+        "assets/tasks/baoding/baoding_sharpa_tilt_fixed_bbdamp_spinguard.superdex_lab"
+      ],
+      "clip": "L38"
+    },
+    {
+      "id": "L39",
+      "labs": [
+        "assets/tasks/inhand_rotation/inhand_rotation_sharpa_wmap.superdex_lab"
+      ],
+      "clip": "L39"
+    },
+    {
+      "id": "L40",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab"
+      ],
+      "clip": "L40"
+    },
+    {
+      "id": "L41",
+      "labs": [
+        "assets/tasks/baoding/baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled_reset_settle.superdex_lab"
+      ],
+      "clip": "L41"
+    },
+    {
+      "id": "L42",
+      "labs": [
+        "assets/tasks/inhand_rotation/inhand_rotation_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L42"
+    },
+    {
+      "id": "L43",
+      "labs": [
+        "assets/tasks/grasp/grasp_tianji_fixed_h2_noclip_wmap_shoulder_w22rt_industrial.superdex_lab"
+      ],
+      "clip": "L43"
+    },
+    {
+      "id": "L44",
+      "labs": [
+        "assets/tasks/regrasp/regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_jointlimit_w22rt_industrial.superdex_lab"
+      ],
+      "clip": "L44"
+    },
+    {
+      "id": "L45",
+      "labs": [
+        "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab"
+      ],
+      "clip": "L45"
+    },
+    {
+      "id": "L46",
+      "labs": [
+        "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_w22rt_industrial_damped.superdex_lab"
+      ],
+      "clip": "L46"
+    },
+    {
+      "id": "L47",
+      "labs": [
+        "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped.superdex_lab"
+      ],
+      "clip": "L47"
+    },
+    {
+      "id": "L48",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_reorient_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L48"
+    },
+    {
+      "id": "L49",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_turn_x_pos90_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L49"
+    },
+    {
+      "id": "L50",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_turn_x_neg90_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L50"
+    },
+    {
+      "id": "L51",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_turn_y_pos90_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L51"
+    },
+    {
+      "id": "L52",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_turn_y_neg90_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L52"
+    },
+    {
+      "id": "L53",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_turn_z_pos90_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L53"
+    },
+    {
+      "id": "L54",
+      "labs": [
+        "assets/tasks/cube2x2/wuji_speed_cube_turn_z_neg90_be100_wuji22_skinned_rigidtips.superdex_lab"
+      ],
+      "clip": "L54"
+    },
+    {
+      "id": "L55",
+      "labs": [
+        "assets/tasks/policyik/policyik_fr3_2f85_obstacles_jqp.superdex_lab"
+      ],
+      "clip": "L55"
+    },
+    {
+      "id": "L57",
+      "labs": [
+        "assets/tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_roomfloor_armlimits_w22rt_industrial.superdex_lab"
+      ],
+      "clip": "L57"
+    }
+  ]
+}

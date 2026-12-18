@@ -30,13 +30,17 @@ import styles from './ImageLightbox.module.css';
 // navbar logo, footer, and admonition icons.
 const CONTENT_SELECTOR = '.theme-doc-markdown';
 
-// A content image that isn't a link (a click on a linked image should follow
-// the link, not zoom), isn't opted out (an inline UI icon, or anything under
-// [data-no-lightbox]), and isn't the enlarged image inside the overlay itself.
+// A content image that isn't inside a link or another control (a click on a
+// linked image should follow the link, and a thumbnail in a button should
+// only do that button's job, such as switching a film), isn't opted out (an
+// inline UI icon, or anything under [data-no-lightbox]), and isn't the
+// enlarged image inside the overlay itself.
 function isZoomable(img) {
   if (!img || img.tagName !== 'IMG') return false;
   if (!img.closest(CONTENT_SELECTOR)) return false;
-  if (img.closest('a')) return false;
+  if (img.parentElement?.closest('a, button, [role="button"], [role="tab"]')) {
+    return false;
+  }
   if (img.closest('[data-no-lightbox], .sdx-inline-icon')) return false;
   return true;
 }

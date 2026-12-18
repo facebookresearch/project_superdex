@@ -1,7 +1,13 @@
 ---
 title: "Example Tasks on the Tianji M6 Arm"
 sidebar_label: Tianji M6 Arm
+mdx:
+  format: mdx
 ---
+
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import {FigureRow, FigureVideo} from '@site/src/components/Figure';
+import {useVideoSrc} from '@site/src/videoHost';
 
 # Tasks on the Tianji M6 Arm
 
@@ -23,11 +29,15 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 
 The hand holds its start pose under its own joint controller. The lab uses `reach.superdex_task`
 and `reach.ppo.superdex_learn`. The files are in
-[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/reach).
+[`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
 
-![Reach on the Tianji M6 + Wuji Hand 2.2, side-mounted on the Tianji PRO stand](./media/reach_tianji_wuji22_side_industrial.jpg)
+<FigureVideo
+  src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L14')}
+  poster={useBaseUrl('/img/gallery/L14.webp')}
+  alt="Reach on the Tianji M6 + Wuji Hand 2.2, side-mounted on the Tianji PRO stand"
+/>
 
-*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Clips from simulated episodes of trained policies on the release labs. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## Wuji In-Hand Reorientation
 
@@ -42,13 +52,22 @@ random palm tilt, because the arm tilts the hand. Every lab builds on `wuji_reor
 and trains with `wuji_reorient.ppo.superdex_learn`. The side-mount lab uses
 `wuji_arm_reorient_tianji.superdex_task`; the palm-down lab uses
 `wuji_arm_reorient_palm_down.superdex_task`. The files are in
-[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_reorient).
+[`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient).
 
-![Wuji in-hand reorientation on the Tianji M6, side mount](./media/wuji22_arm_reorient_tianji_side.jpg)
+<FigureRow cols={2}>
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L06')}
+    poster={useBaseUrl('/img/gallery/L06.webp')}
+    alt="Wuji in-hand reorientation on the Tianji M6, side mount"
+  />
+  <FigureVideo
+    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L07')}
+    poster={useBaseUrl('/img/gallery/L07.webp')}
+    alt="Wuji in-hand reorientation on the Tianji M6, palm down, shown on its stand above a table"
+  />
+</FigureRow>
 
-![Wuji in-hand reorientation on the Tianji M6, palm down, arm alone](./media/wuji22_arm_reorient_tianji_palm_down.jpg)
-
-*Render of the release lab. The room is visual only; in `_industrial` labs the table (and in throw labs the trash can) is part of the physics. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
+*Clips from simulated episodes of trained policies on the release labs. In the palm-down render the stand and the table are visual only; that lab simulates the arm, hand and cube alone. Image credits are in [Acknowledgements](../acknowledgements.md#images).*
 
 ## Known Limitations
 

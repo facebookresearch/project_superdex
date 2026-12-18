@@ -49,6 +49,7 @@ type MediaItem =
       zoom?: number;
       overlayLabel?: string;
       timedOverlayLabels?: readonly TimedOverlayLabel[];
+      controls?: boolean;
       caption?: string;
     }
   | {
@@ -374,74 +375,58 @@ const LAYER_HIGHLIGHTS: readonly LayerHighlight[] = [
     heading: "SuperDex Lab.",
     statusLabel: "Beta",
     intro:
-      "SuperDex Lab is the policy-learning toolkit of Project SuperDex. Train and evaluate RL policies on contact-rich SuperDex Physics simulations using declarative JSON task files, a fast headless C++ runtime, and the same controllers shared with real robots.",
+      "SuperDex Lab is a framework for training and evaluating RL policies in SuperDex. Describe a task in data, train a policy, and measure its success, all on the same C++ simulation and controllers used by the rest of SuperDex. This is the policy-learning toolkit of Project SuperDex.",
     media: [
       {
         kind: "video",
         slot: "full",
-        src: layerMedia("lab", "sim_to_real_shape_sorting.mp4"),
-        poster: layerMedia("lab", "sim_to_real_shape_sorting.webp"),
-        ariaLabel:
-          "Zero-shot Sim2Real transfer of a shape-sorting policy trained in simulation to a real-world robotic hand. The video shows 8 simulated checkpoints during training, followed by the real-world lab deployment.",
-        overlayLabel: "Zero-Shot Sim2Real",
-        timedOverlayLabels: [
-          { label: "Sim · Checkpoint 1", startsAtSeconds: 0 },
-          { label: "Sim · Checkpoint 2", startsAtSeconds: 1.710042 },
-          { label: "Sim · Checkpoint 3", startsAtSeconds: 4.004 },
-          { label: "Sim · Checkpoint 4", startsAtSeconds: 5.714042 },
-          { label: "Sim · Checkpoint 5", startsAtSeconds: 7.632625 },
-          { label: "Sim · Checkpoint 6", startsAtSeconds: 9.926583 },
-          { label: "Sim · Checkpoint 7", startsAtSeconds: 11.678333 },
-          { label: "Sim · Checkpoint 8", startsAtSeconds: 13.179833 },
-          { label: "Real", startsAtSeconds: 18.935583 },
-        ],
+        controls: true,
+        src: layerMedia("lab", "cube.mp4"),
+        poster: layerMedia("lab", "cube.webp"),
+        ariaLabel: "A simulated hand turns a cube to match the goal on the left.",
         caption:
-          "A shape-sorting manipulation policy trained in simulation with SuperDex Gym and deployed directly on a real-world robotic hand.",
+          "A successful episode · success ~98% (no drop). The hand matches the cube on the left as the goal changes.",
       },
     ],
     features: [
       {
-        title: "Bring Your mjlab and Isaac Lab Tasks",
+        title: "Port an Existing Task",
         description: (
           <>
-            Define observations, actions, rewards, terminations, curricula, and
-            domain randomization in schema-checked <code>.superdex_lab</code>{" "}
-            JSON files. Task conventions adopt and build on mjlab and Isaac Lab,
-            so existing environments port cleanly onto SuperDex Physics for
-            contact-heavy manipulation and deformable-skin RL.
+            SuperDex Lab adopts and improves upon the modular MDP design of mjlab
+            and Isaac Lab. Define observations, actions, rewards, terminations,
+            commands, events, and curricula in schema-checked{" "}
+            <code>.superdex_lab</code> JSON.
           </>
         ),
       },
       {
-        title: "Mix-and-Match Robots and Tasks",
-        description:
-          "61 example environments across 15 tasks cover arms, grippers, dexterous hands, and humanoids. Compose new robot combinations in SuperDex Studio and swap a task's robot slot in JSON to move from a fixed hand to an arm-mounted hand, or remap walking onto a hand.",
-      },
-      {
-        title: "Headless C++ Runtime",
-        description:
-          "Step hundreds of environments across a thread pool in one process. Physics, controllers, sensors, resets, domain randomization, and MDP terms stay in C++, and Python only sees finished rollout windows.",
-      },
-      {
-        title: "Shared Real-Robot Controllers",
+        title: "Compare Robots",
         description: (
           <>
-            Lab tasks drive <code>superdex_control</code> in SuperDex Robotics
-            and reuse the same scenes, robot models, and sensor graphs as
-            SuperDex Studio. Train with collision-aware differential IK or
-            inverse dynamics, and test policies under explicit hardware-matched
-            actuators in <code>superdex_eval</code>.
+            Explore lab configurations across six task families. See how the
+            observations and actions change when you mount a hand on an arm or move
+            a walking task from feet to fingertips.
           </>
         ),
       },
       {
-        title: "Decoupled Learning and Integrations",
+        title: "Train a Policy",
         description: (
           <>
-            Train out of the box with PPO and DAgger-into-PPO in{" "}
-            <code>superdex-learning</code> (with <code>torchrun</code>, inline
-            evaluation, and episode recording), or connect external frameworks
-            like CleanRL and Ray/RLlib directly to the C++ collector.
+            A headless C++ runtime steps the simulation. <code>superdex-train</code>{" "}
+            uses RSL-RL for PPO or DAgger followed by PPO. Adapters support CleanRL
+            and Ray RLlib.
+          </>
+        ),
+      },
+      {
+        title: "Test Controller Transfer",
+        description: (
+          <>
+            Reuse <code>.superdex_scene</code> and <code>.superdex_bot</code>{" "}
+            assets, SensorGraph, and <code>superdex_control</code> controllers
+            across simulation and hardware. Run <code>superdex_eval --transfer</code> to compare actuator models in simulation.
           </>
         ),
       },
@@ -495,6 +480,7 @@ function MediaFigure({
         src={item.src}
         poster={item.poster}
         ariaLabel={item.ariaLabel}
+        controls={item.controls}
         reducedMotion={reducedMotion}
         className={`${mediaClassName} ${objectFitClass}`}
         style={style}

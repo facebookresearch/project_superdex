@@ -3,16 +3,19 @@ title: In-Hand Rotation and Baoding Balls
 sidebar_label: In-Hand Rotation & Baoding Balls
 ---
 
+import LabMedia from '@site/src/components/LabMedia';
+import {TaskReplay} from '@site/src/components/ReplayEmbed';
 import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
 
 # In-Hand Rotation and Baoding Balls
 
-Continuous multi-contact palm manipulation ported from `mjlab_hand`: turn an
-8 cm cylinder to random 3D goal orientations, or roll two 40 mm balls around
-each other in alternating directions. Each task pulls its shared MDP from a
-hand-agnostic base file (`inhand_rotation.base.superdex_lab` and
-`baoding.base.superdex_lab`) and swaps between different hands or an arm-mounted
-hand.
+Turn a cylinder to a target orientation or roll two balls around each other
+without dropping them. Compare how the fingers coordinate on a fixed hand,
+a tilted hand, and a hand mounted on an arm.
+
+## Cylinder Rotation and Baoding Balls
+
+<LabMedia group="rotation" />
 
 {/* MEDIA SLOT [P0]: Interactive 3D HTML rollout (<ReplayEmbed>)
     File:  static/replays/baoding_balls.html (poster: static/img/lab/baoding_balls.webp)
@@ -22,12 +25,14 @@ hand.
 
 <TaskFamilyMdpExplorer familyId="inhand_rotation_baoding" />
 
+<TaskReplay scene="replay/rotation" title="Cylinder rotation in the palm" />
+
 ## Shipped Labs
 
 | Task | Folder | Release labs &amp; metrics |
 | :---- | :---- | :---- |
-| **In-hand rotation (4 labs)** | [`assets/tasks/inhand_rotation/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/inhand_rotation) | 20-DOF hand (skinless and skinned rigid-tips), 22-DOF hand, and side-mounted arm + hand. Report `rotation/episode_success` (0.1 rad threshold) and `object_dropped` |
-| **Baoding balls (4 labs)** | [`assets/tasks/baoding/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/baoding) | 20-DOF skinned hand, 22-DOF tilted hand (standard and 30 mm spin-guard variant), and side-mounted arm + hand with `resetSettleSteps`. Report `spin/turns`, `spin/rate`, and drop rate |
+| **In-hand rotation** | [`assets/tasks/inhand_rotation/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/inhand_rotation) | 20-DOF hand (skinless and skinned rigid-tips), 22-DOF hand, and side-mounted arm + hand. Report `rotation/episode_success` (0.1 rad threshold) and `object_dropped` |
+| **Baoding balls** | [`assets/tasks/baoding/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/baoding) | 20-DOF skinned hand, 22-DOF tilted hand (standard and 30 mm spin-guard variant), and side-mounted arm + hand with `resetSettleSteps`. Report `spin/turns`, `spin/rate`, and drop rate |
 
 ## Quick Start
 
@@ -40,6 +45,6 @@ superdex-train \
 ```
 
 See the
-[`inhand_rotation` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/inhand_rotation/README.md)
-and [`baoding` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/baoding/README.md)
+[`inhand_rotation` README](https://github.com/facebookresearch/project_superdex/blob/main/assets/tasks/inhand_rotation/README.md)
+and [`baoding` README](https://github.com/facebookresearch/project_superdex/blob/main/assets/tasks/baoding/README.md)
 for known limits and per-seed reference runs.

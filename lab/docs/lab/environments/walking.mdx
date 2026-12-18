@@ -3,15 +3,21 @@ title: Walking and Locomotion
 sidebar_label: Walking & Locomotion
 ---
 
+import {FamilyFilm} from '@site/src/components/LabCatalog';
+import {TaskReplay} from '@site/src/components/ReplayEmbed';
 import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
 
 # Walking and Locomotion
 
-Velocity-tracking locomotion on flat ground, ported from `unitree_rl_mjlab`'s
-`Unitree-G1-Flat` MDP. The same observations, gait clock, rewards, and
-velocity-command curricula train both a bipedal humanoid (including full
-self-collision contacts) and two different dexterous hands walking upside down
-on two fingertips.
+Follow a command for speed and heading on flat ground. Compare how a
+humanoid balances on its feet with how an upside-down hand balances on two
+fingertips. Both use a gait clock to time each step.
+
+<FamilyFilm
+  family="walking"
+  alt="A humanoid steps on two feet. Two upside-down hands walk on their middle and ring fingers."
+  caption="Compare the timing of foot and fingertip contact. Each policy follows its own speed and heading commands."
+/>
 
 {/* MEDIA SLOT [P0]: Interactive 3D HTML rollouts (<ReplayEmbed>, click-to-load with posters)
     Files: static/replays/walking_humanoid.html + static/replays/walking_hand.html
@@ -20,12 +26,14 @@ on two fingertips.
 
 <TaskFamilyMdpExplorer familyId="walking" />
 
+<TaskReplay scene="replay/walk" title="Two-finger walking" />
+
 ## Shipped Labs
 
 | Task | Folder | Release labs |
 | :---- | :---- | :---- |
-| **Humanoid walking (3 labs)** | [`assets/tasks/g1_velocity_flat/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/g1_velocity_flat) | Baseline feet-only contact, `_mjlab` (angular momentum penalty + torso COM randomization), and `_mjlab_full_collision` (body-ground and self contact with self-collision penalty) |
-| **Hand walking (5 labs)** | [`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_walk), [`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/sharpa_walk) | 20-DOF hand (skinless, skinned with `skinContactBones`, plus `_eval` and `_eval_abd02` scoring labs) and 22-DOF hand walking on middle and ring fingertips. Full details: [Hand Walking](../tasks/walk.md) |
+| **Humanoid walking** | [`assets/tasks/g1_velocity_flat/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/g1_velocity_flat) | Baseline feet-only contact, `_mjlab` (angular momentum penalty + torso COM randomization), and `_mjlab_full_collision` (body-ground and self contact with self-collision penalty) |
+| **Hand walking** | [`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_walk), [`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/sharpa_walk) | 20-DOF hand (skinless, skinned with `skinContactBones`, plus `_eval` and `_eval_abd02` scoring labs) and 22-DOF hand walking on middle and ring fingertips. Full details: [Hand Walking](../tasks/walk.md) |
 
 ## Quick Start
 

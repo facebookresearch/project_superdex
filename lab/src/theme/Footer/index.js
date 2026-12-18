@@ -23,7 +23,7 @@ import styles from './styles.module.css';
 // Links map to this site's own tabs.
 const QUICK_LINKS = [
   {label: 'Docs', docId: 'overview'},
-  {label: 'SuperDex Gym', docId: 'superdex_gym/intro'},
+  {label: 'SuperDex Gym (Legacy)', docId: 'superdex_gym/intro'},
 ];
 
 const EXPLORE_LINKS = [

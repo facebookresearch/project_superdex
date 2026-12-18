@@ -3,35 +3,45 @@ title: Throwing
 sidebar_label: Throwing
 ---
 
+import ThrowTargetCredit from '../_throw_target_credit.mdx';
+import LabMedia from '@site/src/components/LabMedia';
+import {TaskReplay} from '@site/src/components/ReplayEmbed';
 import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
 
 # Throwing
 
-Pick a 5 cm cube off a table and throw it into a trash can placed past the
-table's edge or down on the floor. Ported from `mjlab_hand`'s Grasp-Throw task
-(after DexPBT), every lab shares `throw_post_audit.base.superdex_lab` and the
-C++ `throw_stages` state machine (`grasped` → `lifted` → `released` →
-`valid flight` → `landed`).
+Pick up a 5 cm cube and throw it into a bin beyond the table. Compare how
+a floating hand and an arm-mounted hand release the cube when the target
+moves from tabletop height to the floor.
 
-{/* MEDIA SLOT [P0]: Interactive 3D HTML rollout (<ReplayEmbed>) + looping video (<FigureVideo>)
-    Files: static/replays/throw_arm_floor.html, static/img/lab/throw_arm_floor.mp4 + .webp
+<LabMedia group="throwing" />
+
+<ThrowTargetCredit />
+
+{/* MEDIA SLOT [P0]: Interactive 3D HTML rollout (<ReplayEmbed>)
+    File:  static/replays/throw_arm_floor.html
     Lab:   throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped (--variant play)
     Brief: Wide shot from tabletop grasp through release arc to damped settle in the floor trash can (2-3 throws). */}
 
 <TaskFamilyMdpExplorer familyId="throwing" />
 
+<TaskReplay scene="replay/throw" title="Cube throw with a floating hand" />
+
 ## Shipped Labs
 
-All eight release labs live in
-[`assets/tasks/throw/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/throw)
-and train with `throw.ppo.superdex_learn`:
+The release labs live in
+[`assets/tasks/throw/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/throw)
+and train with `throw.ppo.superdex_learn`. The shared
+`throw_post_audit.base.superdex_lab` tracks the grasp, lift, release, flight,
+and landing stages.
 
 | Embodiment | Target placement | Variants |
 | :---- | :---- | :---- |
 | **Floating 20-DOF hand** | Tabletop-edge trash can | Skinless, skinned rigid-tips, and skinned + knuckle-posture reward (`_industrial_damped`) |
 | **Floating 20-DOF hand** | Floor trash can | Skinned rigid-tips (`_ground_..._industrial_damped`) |
 | **Shoulder-mounted arm + hand** | Tabletop-edge trash can | Coordinated arm and hand throw (`_industrial_damped`) |
-| **Shoulder-mounted arm + hand** | Floor trash can | Standard (`_floor_..._damped`), arm joint-limit + wrist-speed rewards (`_armlimits_..._damped`), and room-floor variant |
+| **Shoulder-mounted arm + hand** | Floor trash can | Standard (`_floor_..._damped`), and arm joint-limit + wrist-speed rewards (`_armlimits_..._damped`) |
+| **Shoulder-mounted arm + hand** | Trash can on the room floor, 0.9 m below the tabletop | Arm joint-limit + wrist-speed rewards (`_roomfloor_armlimits_...`), with the same contact damping |
 
 `_damped` adds normal contact damping between the cube, trash can, and floor so
 landed cubes settle inside the target instead of bouncing out.
@@ -47,5 +57,5 @@ superdex-train \
 ```
 
 See the
-[`throw` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/throw/README.md)
+[`throw` README](https://github.com/facebookresearch/project_superdex/blob/main/assets/tasks/throw/README.md)
 for fine-tuning skinned and arm-mounted variants.

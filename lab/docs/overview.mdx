@@ -8,14 +8,21 @@ import {LabVsGymDiagram} from '@site/src/components/LabDiagrams';
 
 # SuperDex Lab
 
-SuperDex Lab trains and evaluates RL policies on SuperDex Physics for
-contact-heavy manipulation and dexterous control. It builds on the modular MDP
-framework of [mjlab](https://github.com/mujocolab/mjlab) and
-[Isaac Lab](https://github.com/isaac-sim/IsaacLab) (observations, actions,
-rewards, terminations, commands, events, and curricula), moving those configs
-into schema-checked `.superdex_lab` JSON files with `base` inheritance and
-named variants, executed by a headless C++ runtime and `superdex_control`
-controllers.
+Train a policy to grasp, turn, or throw an object in SuperDex Physics.
+The simulator models deformable skin and elasto-plastic friction where
+several fingers touch an object at once.
+
+[Train your first policy](./lab/getting_started.md) or
+[browse the environments](./lab/environments.mdx).
+
+SuperDex Lab adopts and improves upon the modular Markov decision process
+(MDP) design of
+[mjlab](https://github.com/mujocolab/mjlab) and
+[Isaac Lab](https://github.com/isaac-sim/IsaacLab). Define observations,
+actions, rewards, terminations, commands, events, and curricula in
+schema-checked `.superdex_lab` JSON. A headless C++ runtime steps the
+task and the `superdex_control` controllers. See the
+[Reach porting example](./lab/task_files.mdx#porting-a-task-from-mjlab-or-isaac-lab).
 
 :::info Beta
 SuperDex Lab is in beta. The architecture is stable, though details may evolve.
@@ -24,9 +31,14 @@ The example environments have not been sim2real validated.
 
 ## SuperDex Lab vs. SuperDex Gym
 
-This site covers two interfaces in `superdex-lab`: **SuperDex Lab**
-(recommended) and **SuperDex Gym** (the earlier Python Gymnasium interface,
-**planned to be deprecated in a future release in favor of SuperDex Lab**).
+Use **SuperDex Lab** for new projects. It lets you change the robot,
+observations, and rewards in a task file and train with the C++ runtime.
+Keep **SuperDex Gym** for existing Gymnasium scripts that depend on its
+Python environment API.
+
+The earlier Python Gymnasium interface,
+**SuperDex Gym**, is planned to be deprecated in a future release in favor of
+SuperDex Lab.
 
 <LabVsGymDiagram />
 
@@ -34,7 +46,7 @@ This site covers two interfaces in `superdex-lab`: **SuperDex Lab**
 
 | Area | Summary | Docs |
 | :---- | :---- | :---- |
-| **Runtime and Task Files** | Declarative `.superdex_lab` JSON, `base` inheritance, `train`/`eval`/`play` variants, and 61 release environments across six task families | [Lab Overview](./lab/overview.mdx), [Getting Started](./lab/getting_started.md), [Environments](./lab/environments.mdx) |
+| **Runtime and Task Files** | Declarative `.superdex_lab` JSON, `base` inheritance, `train`/`eval`/`play` variants, and release environments in six task families | [Lab Overview](./lab/overview.mdx), [Getting Started](./lab/getting_started.md), [Environments](./lab/environments.mdx) |
 | **Learning and Adapters** | `superdex-train` built on **RSL-RL** (PPO, DAgger into PPO, `torchrun`, inline eval) plus CleanRL and Ray/RLlib adapters | [Training](./lab/training.mdx), [Integrations README](https://github.com/facebookresearch/project_superdex/tree/stable/superdex_lab/examples/integrations) |
 | **Controllers and Sensors** | `superdex_control` C++ controllers (`JSC_V3`, `OSC_V3`, diff-IK, `JointQp`) and `SensorGraph` shared with virtual and real robots | <ProjectSuperdexLink site="robotics" path="docs/bot_components/">Controllers, Sensors &amp; Actuators</ProjectSuperdexLink>, [Task Files](./lab/task_files.mdx) |
 | **Evaluation and Tools** | `superdex_eval` (seeded scoring and `--transfer` actuator sweeps), `superdex_lab_cli`, and `superdex_record_episodes` (`.rrd`) | [Evaluating a Policy](./lab/evaluation.mdx), [Extending SuperDex Lab](./lab/extending.mdx) |

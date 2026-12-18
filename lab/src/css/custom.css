@@ -307,7 +307,12 @@ article h1:first-child {
   letter-spacing: -0.01em;
 }
 
-/* Brand wordmark ("SuperDex Studio") in solid black. */
+@media (max-width: 359px) {
+  .navbar .navbar__search-input {
+    width: calc(100vw - 13rem);
+  }
+}
+
 .navbar__title {
   color: #000;
 }
@@ -473,6 +478,23 @@ html[data-theme='dark'] a:hover {
   color: var(--ifm-color-primary-light);
 }
 
+main :is(p, td, figcaption, .admonition) a,
+.markdown li > a,
+.alert a {
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+html[data-theme='dark'] .breadcrumbs__item--active .breadcrumbs__link,
+html[data-theme='dark'] .alert a {
+  color: var(--ifm-color-primary-lightest);
+}
+
+.markdown table:focus-visible {
+  outline: 2px solid var(--ifm-color-primary);
+  outline-offset: -2px;
+}
+
 /* =========================================================================
    CARDS, ADMONITIONS, CODE
    ========================================================================= */
@@ -567,7 +589,7 @@ html[data-theme='dark'] .markdown :not(pre) > code {
 }
 
 html[data-theme='dark'] .markdown a > code {
-  color: var(--ifm-color-primary-light);
+  color: var(--ifm-color-primary-lightest);
 }
 
 /* =========================================================================

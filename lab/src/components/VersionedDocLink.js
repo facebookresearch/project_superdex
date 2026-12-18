@@ -16,9 +16,17 @@
 
 import React from 'react';
 import Link from '@docusaurus/Link';
-import {useLayoutDoc} from '@docusaurus/plugin-content-docs/client';
+import {useLayoutDoc, useVersions} from '@docusaurus/plugin-content-docs/client';
 
 export default function VersionedDocLink({docId, ...props}) {
   const doc = useLayoutDoc(docId);
   return doc ? <Link {...props} to={doc.path} /> : null;
+}
+
+// The home page shows labs that may not exist in the last stable release.
+export function CurrentDocLink({docId, ...props}) {
+  const current = useVersions().find(version => version.name === 'current');
+  const doc = current?.docs.find(item => item.id === docId);
+  if (!doc) throw new Error(`Missing current Lab guide: ${docId}`);
+  return <Link {...props} to={doc.path} />;
 }

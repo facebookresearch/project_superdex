@@ -14,12 +14,15 @@
  * limitations under the License.
  */
 
-import React, {useState} from 'react';
+import useBrokenLinks from '@docusaurus/useBrokenLinks';
+import React, {useEffect, useState} from 'react';
+import {useLocation} from '@docusaurus/router';
 import mdpData from '@site/src/data/labMdpData.json';
 import styles from './LabMdpExplorer.module.css';
+import LabScoring from './LabScoring';
 
 type FamilyId = keyof typeof mdpData;
-type TabId = 'summary' | 'obs' | 'actions' | 'rewards' | 'terms' | 'json';
+type TabId = 'summary' | 'obs' | 'actions' | 'rewards' | 'terms' | 'score' | 'json';
 
 type ObsGroup = 'robot' | 'goal' | 'object' | 'action' | 'context';
 
@@ -116,7 +119,17 @@ export default function TaskFamilyMdpExplorer({
   familyId: FamilyId;
 }) {
   const family = mdpData[familyId];
+  const links = useBrokenLinks();
+  family.labs.forEach(item => links.collectAnchor(`mdp-${item.id}`));
+  // A link to #mdp-<id> (from a family film or the catalog) selects that
+  // configuration. The key changes on every navigation, so following the same
+  // link again after picking another button still selects it.
+  const {hash, key} = useLocation();
   const [labIdx, setLabIdx] = useState(0);
+  useEffect(() => {
+    const index = family.labs.findIndex(item => hash === `#mdp-${item.id}`);
+    if (index !== -1) setLabIdx(index);
+  }, [family, hash, key]);
   const [tab, setTab] = useState<TabId>('summary');
 
   const lab = family.labs[labIdx] ?? family.labs[0];
@@ -134,32 +147,48 @@ export default function TaskFamilyMdpExplorer({
       <div className={styles.topBar}>
         <div className={styles.headerRow}>
           <span className={styles.eyebrow}>
-            Resolved Lab Config &amp; MDP · Swap Embodiment
-          </span>
-          <span className={styles.badge}>
-            {family.labs.length} embodiments shown
+            Explore the MDP
           </span>
         </div>
         <p className={styles.story}>{family.swapStory}</p>
-        <div className={styles.switcher} role="tablist" aria-label="Select robot embodiment">
-          {family.labs.map((item, idx) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={idx === labIdx}
-              className={idx === labIdx ? styles.labBtnActive : styles.labBtn}
-              onClick={() => setLabIdx(idx)}>
-              <span className={styles.labBtnTitle}>{item.shortLabel}</span>
-              <span className={styles.labBtnSub}>{item.robotTag}</span>
-            </button>
+        <div className={styles.switcher}>
+          {/* Targets for #mdp-<id> links from the catalog and the family films. */}
+          {family.labs.map(item => (
+            <span key={item.id} id={`mdp-${item.id}`} className={styles.anchor} />
           ))}
+          <label className={styles.pickerLabel} htmlFor={`mdp-picker-${familyId}`}>
+            Lab ({family.labs.length})
+          </label>
+          <select
+            id={`mdp-picker-${familyId}`}
+            className={styles.picker}
+            value={lab.id}
+            onChange={event => {
+              const idx = family.labs.findIndex(item => item.id === event.target.value);
+              if (idx === -1) return;
+              setLabIdx(idx);
+              // Keep the choice in the address bar for sharing without a
+              // router navigation, which would scroll the page to the anchor.
+              const {pathname, search} = window.location;
+              window.history.replaceState(
+                window.history.state,
+                '',
+                `${pathname}${search}#mdp-${event.target.value}`,
+              );
+            }}>
+            {family.labs.map(item => (
+              <option key={item.id} value={item.id}>
+                {item.label} · {item.robotTag}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 
       <div className={styles.body}>
         <div className={styles.metaRow}>
-          <h3 className={styles.labTitle}>{lab.label}</h3>
+          <h3 className={styles.labTitle} aria-live="polite">{lab.label}</h3>
+          <span className={styles.labRobot}>{lab.robotTag}</span>
           <span className={styles.labFile}>{lab.file}</span>
         </div>
 
@@ -178,7 +207,13 @@ export default function TaskFamilyMdpExplorer({
             <span className={styles.rateVal}>
               {lab.rates.physicsHz ? `${lab.rates.physicsHz} Hz` : '—'}
             </span>
-            <span className={styles.rateSub}>{lab.rates.integrator}</span>
+            <span className={styles.rateSub}>
+              {lab.rates.integrator === 'backward_euler'
+                ? 'Backward Euler'
+                : lab.rates.integrator.toUpperCase()}
+              {lab.rates.sources.integrator === 'runtime default' ? ' (runtime default)' : ''}
+              {lab.rates.sources.physicsHz === 'task' ? ' · rate set by the task' : ''}
+            </span>
           </div>
           <div className={styles.rate}>
             <span className={styles.rateKey}>Episode</span>
@@ -186,20 +221,19 @@ export default function TaskFamilyMdpExplorer({
               {lab.rates.episodeS ? `${lab.rates.episodeS} s` : '—'}
             </span>
             <span className={styles.rateSub}>
-              {lab.rates.episodeS && lab.rates.controlHz
-                ? `${Math.round(lab.rates.episodeS * lab.rates.controlHz)} steps`
-                : 'horizon'}
+              {lab.rates.maxSteps ? `${lab.rates.maxSteps} steps` : 'horizon'}
+              {lab.rates.sources.episodeS === 'task' ? ' · set by the task' : ''}
             </span>
           </div>
           <div className={styles.rate}>
-            <span className={styles.rateKey}>Observations</span>
+            <span className={styles.rateKey}>Obs. Terms</span>
             <span className={styles.rateVal}>
               {lab.actorObsCount} / {lab.criticObsCount}
             </span>
             <span className={styles.rateSub}>actor / critic</span>
           </div>
           <div className={styles.rate}>
-            <span className={styles.rateKey}>Actions</span>
+            <span className={styles.rateKey}>Action Slices</span>
             <span className={styles.rateVal}>{lab.actions.length}</span>
             <span className={styles.rateSub}>
               {lab.actionFilters.length > 0
@@ -222,7 +256,7 @@ export default function TaskFamilyMdpExplorer({
           <div className={styles.inheritStrip}>
             <div>
               <div className={styles.inheritColTitle}>
-                Shared from <code>{lab.base}</code>
+                Inherited from <code>{lab.base}</code>
               </div>
               <div className={styles.pillRow}>
                 {lab.inheritedKeys.map((k) => (
@@ -234,7 +268,7 @@ export default function TaskFamilyMdpExplorer({
             </div>
             <div>
               <div className={styles.inheritColTitle}>
-                Swapped for this embodiment
+                Set in this lab
               </div>
               <div className={styles.pillRow}>
                 {lab.overrideKeys.map((k) => (
@@ -247,7 +281,7 @@ export default function TaskFamilyMdpExplorer({
           </div>
         ) : null}
 
-        <div className={styles.tabs} role="tablist" aria-label="MDP detail sections">
+        <div className={styles.tabs} role="group" aria-label="MDP detail sections">
           {(
             [
               ['summary', 'Overview'],
@@ -255,14 +289,14 @@ export default function TaskFamilyMdpExplorer({
               ['actions', `Actions & Control (${lab.actions.length})`],
               ['rewards', `Rewards (${lab.rewards.length})`],
               ['terms', `Endings & DR (${lab.terminations.length + lab.dr.length})`],
+              ['score', 'Scoring'],
               ['json', 'Swap Robot JSON'],
             ] as [TabId, string][]
           ).map(([id, label]) => (
             <button
               key={id}
               type="button"
-              role="tab"
-              aria-selected={tab === id}
+              aria-pressed={tab === id}
               className={tab === id ? styles.tabActive : styles.tab}
               onClick={() => setTab(id)}>
               {label}
@@ -353,12 +387,12 @@ export default function TaskFamilyMdpExplorer({
 
             <div className={styles.panel}>
               <h4 className={styles.panelTitle}>
-                Reward Terms (signed weights, log-scaled bars)
+                Reward Weights (Log Scale)
               </h4>
               <RewardChart rewards={lab.rewards} limit={8} />
               {lab.rewards.length > 8 ? (
                 <div className={styles.rateSub} style={{marginTop: '0.45rem'}}>
-                  Showing 8 of {lab.rewards.length} reward terms — open the Rewards tab to see all.
+                  Showing 8 of {lab.rewards.length} terms. Select Rewards for the full list.
                 </div>
               ) : null}
             </div>
@@ -369,13 +403,13 @@ export default function TaskFamilyMdpExplorer({
           <div>
             <div className={styles.legend}>
               <span className={styles.legendItem}>
-                Solid border = actor + critic
+                Solid borders mark inputs to both networks.
               </span>
               <span className={styles.legendItem}>
-                Dashed border = privileged critic-only
+                Dashed borders mark critic-only inputs.
               </span>
               <span className={styles.legendItem}>
-                Monospace badge = actor observation noise
+                Noise values apply to the actor.
               </span>
             </div>
             <div className={styles.obsGroups}>
@@ -474,7 +508,7 @@ export default function TaskFamilyMdpExplorer({
                 {lab.variants.length > 0 ? (
                   <div className={styles.itemCard}>
                     <div className={styles.itemHead}>
-                      <span>Named variants</span>
+                      <span>Named Variants</span>
                     </div>
                     <div className={styles.pillRow} style={{marginTop: '0.3rem'}}>
                       {lab.variants.map((v) => (
@@ -492,7 +526,7 @@ export default function TaskFamilyMdpExplorer({
           <div className={styles.cardStack}>
             <div className={styles.panel}>
               <h4 className={styles.panelTitle}>
-                All Reward Terms ({lab.rewards.length})
+                Reward Weights (Log Scale) · {lab.rewards.length} Terms
               </h4>
               <RewardChart rewards={lab.rewards} />
             </div>
@@ -594,17 +628,19 @@ export default function TaskFamilyMdpExplorer({
           </div>
         )}
 
+        {tab === 'score' && <LabScoring lab={lab} />}
+
         {tab === 'json' && (
           <div>
             <p className={styles.story}>
-              Embodiment configuration from <code>{lab.file}</code>. To run this
-              task on a different robot or hand, replace <code>scene</code>,{' '}
-              <code>slots</code>, and <code>actions</code> while keeping the
-              shared task logic{lab.base ? <> in <code>{lab.base}</code></> : null}.
-              Dump the full resolved file anytime with{' '}
+              These fields come directly from <code>{lab.file}</code>. They
+              describe this robot and its control path. The excerpt omits other
+              task settings. Inspect the full resolved configuration with{' '}
               <code>superdex_lab_cli dump --lab {lab.file}</code>.
             </p>
-            <pre className={styles.jsonPre}>{lab.swapSnippet}</pre>
+            <pre className={styles.jsonPre} tabIndex={0} aria-label="Robot configuration">
+              {lab.swapSnippet}
+            </pre>
           </div>
         )}
       </div>

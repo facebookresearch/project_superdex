@@ -292,14 +292,3 @@
      on a clip that is dark end to end. */
   background: var(--ifm-pre-background);
 }
-
-/*
- * The clip is a silent 11s loop used as an animated diagram, so it autoplays
- * with no chrome. Readers who ask for less motion get the poster frame and a
- * real set of controls instead.
- */
-@media (prefers-reduced-motion: reduce) {
-  .video {
-    animation-play-state: paused;
-  }
-}
