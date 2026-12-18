@@ -5,7 +5,7 @@ sidebar_label: Arm Reaching & Obstacles
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {FigureLabel, FigureRow, FigureVideo} from '@site/src/components/Figure';
-import {useVideoSrc} from '@site/src/videoHost';
+import {videoSrc} from '@site/src/videoHost';
 import {FamilyFilm} from '@site/src/components/LabCatalog';
 import {TaskReplay} from '@site/src/components/ReplayEmbed';
 import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
@@ -31,19 +31,19 @@ up to four spheres.
 
 <FigureRow cols={3}>
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L11')}
+    src={videoSrc('L11')}
     poster={useBaseUrl('/img/gallery/L11.webp')}
     alt="Position reach on an arm with a parallel-jaw gripper"
     caption={<><FigureLabel>Arm + Parallel Gripper</FigureLabel> Quickstart release lab</>}
   />
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L12')}
+    src={videoSrc('L12')}
     poster={useBaseUrl('/img/gallery/L12.webp')}
     alt="Position reach on an arm with a dexterous hand"
     caption={<><FigureLabel>Arm + Dexterous Hand</FigureLabel> Right &amp; left arm variants</>}
   />
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L14')}
+    src={videoSrc('L14')}
     poster={useBaseUrl('/img/gallery/L14.webp')}
     alt="Position reach on a side-mounted arm with a dexterous hand"
     caption={<><FigureLabel>Side-Mounted Arm + Hand</FigureLabel> Rotated base in upright task frame</>}

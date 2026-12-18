@@ -20,7 +20,7 @@ import useBaseUrl from '@docusaurus/useBaseUrl';
 import {useVersions} from '@docusaurus/plugin-content-docs/client';
 import catalog from '@site/src/data/labCatalog.json';
 import gallery from '@site/src/data/galleryTiles.json';
-import {useInteractivePrefix, useVideoPrefix, videoSrc} from '../videoHost';
+import {useInteractivePrefix, videoSrc} from '../videoHost';
 import styles from './GalleryGrid.module.css';
 
 type Family = keyof typeof catalog;
@@ -80,8 +80,7 @@ function useCurrentDocPath(id: string) {
 
 function TileVideo({tile, onOpen}: {tile: Tile; onOpen: () => void}) {
   const root = useBaseUrl('/img/gallery/');
-  const prefix = useVideoPrefix();
-  const src = tile.clip ? videoSrc(root, tile.clip, prefix) : null;
+  const src = tile.clip ? videoSrc(tile.clip) : null;
   const ref = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
@@ -155,7 +154,6 @@ export default function GalleryGrid() {
   const catalogPath = useCurrentDocPath('lab/environments');
   const trainingPath = useCurrentDocPath('lab/training');
   const root = useBaseUrl('/img/gallery/');
-  const prefix = useVideoPrefix();
   const shown = tiles.filter(tile => !family || tile.family === family);
 
   useEffect(() => {
@@ -228,7 +226,7 @@ export default function GalleryGrid() {
               />
             ) : (
               <video
-                src={videoSrc(root, open.clip, prefix)}
+                src={videoSrc(open.clip)}
                 poster={root + open.clip + '.webp'}
                 width={960}
                 height={540}

@@ -7,7 +7,7 @@ mdx:
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {FigureRow, FigureVideo} from '@site/src/components/Figure';
-import {useVideoSrc} from '@site/src/videoHost';
+import {videoSrc} from '@site/src/videoHost';
 
 # Lift
 
@@ -32,7 +32,7 @@ and the commands below don't establish a success benchmark.
 :::
 
 <FigureVideo
-  src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L09')}
+  src={videoSrc('L09')}
   poster={useBaseUrl('/img/gallery/L09.webp')}
   alt="Lift on the FR3 + 2F-85"
 />

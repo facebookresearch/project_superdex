@@ -6,7 +6,7 @@ sidebar_label: In-Hand Reorientation & Speed Cube
 import LabMedia from '@site/src/components/LabMedia';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {FigureVideo} from '@site/src/components/Figure';
-import {useVideoSrc} from '@site/src/videoHost';
+import {videoSrc} from '@site/src/videoHost';
 import {TaskReplay} from '@site/src/components/ReplayEmbed';
 import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
 
@@ -21,7 +21,7 @@ and solve an articulated 2×2 cube.
 ## Solving the 2×2 Cube
 
 <FigureVideo
-  src={useVideoSrc(useBaseUrl('/img/lab/'), 'solve')}
+  src={videoSrc('solve')}
   poster={useBaseUrl('/img/lab/solve.webp')}
   alt="A robot hand turns layers of a scrambled 2×2 cube and rotates it in the palm."
   caption="A successful episode in real time, then a close-up of the finger contacts at half speed with the contact points marked."

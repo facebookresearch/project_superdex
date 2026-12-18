@@ -7,7 +7,7 @@ mdx:
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {FigureRow, FigureVideo} from '@site/src/components/Figure';
-import {useVideoSrc} from '@site/src/videoHost';
+import {videoSrc} from '@site/src/videoHost';
 
 # Reach
 
@@ -31,12 +31,12 @@ lab table (see [Environments](../environments.mdx)). All these labs share one ta
 
 <FigureRow cols={2}>
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L11')}
+    src={videoSrc('L11')}
     poster={useBaseUrl('/img/gallery/L11.webp')}
     alt="Reach on the FR3 + 2F-85"
   />
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L12')}
+    src={videoSrc('L12')}
     poster={useBaseUrl('/img/gallery/L12.webp')}
     alt="Reach on the FR3 + Wuji Hand 2.2"
   />

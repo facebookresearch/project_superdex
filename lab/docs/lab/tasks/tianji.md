@@ -7,7 +7,7 @@ mdx:
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {FigureRow, FigureVideo} from '@site/src/components/Figure';
-import {useVideoSrc} from '@site/src/videoHost';
+import {videoSrc} from '@site/src/videoHost';
 
 # Tasks on the Tianji M6 Arm
 
@@ -32,7 +32,7 @@ and `reach.ppo.superdex_learn`. The files are in
 [`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
 
 <FigureVideo
-  src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L14')}
+  src={videoSrc('L14')}
   poster={useBaseUrl('/img/gallery/L14.webp')}
   alt="Reach on the Tianji M6 + Wuji Hand 2.2, side-mounted on the Tianji PRO stand"
 />
@@ -56,12 +56,12 @@ and trains with `wuji_reorient.ppo.superdex_learn`. The side-mount lab uses
 
 <FigureRow cols={2}>
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L06')}
+    src={videoSrc('L06')}
     poster={useBaseUrl('/img/gallery/L06.webp')}
     alt="Wuji in-hand reorientation on the Tianji M6, side mount"
   />
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L07')}
+    src={videoSrc('L07')}
     poster={useBaseUrl('/img/gallery/L07.webp')}
     alt="Wuji in-hand reorientation on the Tianji M6, palm down, shown on its stand above a table"
   />

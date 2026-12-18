@@ -21,7 +21,7 @@ import {useLocation} from '@docusaurus/router';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {useLayoutDoc} from '@docusaurus/plugin-content-docs/client';
 import {FigureVideo} from './Figure';
-import {useVideoSrc} from '../videoHost';
+import {videoSrc} from '../videoHost';
 import labs from '@site/src/data/labCatalog.json';
 import styles from './LabCatalog.module.css';
 
@@ -159,7 +159,7 @@ export function FamilyFilm({
     .flatMap(row => row.panel ? [{...row.panel, row}] : [])
     .sort((a, b) => a.position - b.position);
   const file = family === 'inhand_rotation_baoding' ? 'baoding' : family;
-  const src = useVideoSrc(useBaseUrl('/img/lab/'), file);
+  const src = videoSrc(file);
   const poster = useBaseUrl(`/img/lab/${file}.webp`);
   if (!guide || !catalog) return null;
   return (

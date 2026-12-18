@@ -17,7 +17,7 @@
 import React, {useState, type ReactNode} from 'react';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import ViewportVideo from './ViewportVideo';
-import {useVideoSrc} from '../videoHost';
+import {videoSrc} from '../videoHost';
 import styles from './LabMedia.module.css';
 
 const reels = {
@@ -56,7 +56,7 @@ export default function LabMedia({
   const entries = reels[group];
   const [file, title, caption] = entries[selected];
   const root = useBaseUrl('/img/lab/');
-  const src = useVideoSrc(root, file);
+  const src = videoSrc(file);
   return (
     <>
       <figure className={styles.gallery}>

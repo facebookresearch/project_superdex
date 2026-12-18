@@ -7,7 +7,7 @@ mdx:
 
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import {FigureRow, FigureVideo} from '@site/src/components/Figure';
-import {useVideoSrc} from '@site/src/videoHost';
+import {videoSrc} from '@site/src/videoHost';
 
 # Wuji In-Hand Reorientation
 
@@ -34,17 +34,17 @@ use the robots' own contact and joint settings. The files are in
 
 <FigureRow cols={3}>
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L01')}
+    src={videoSrc('L01')}
     poster={useBaseUrl('/img/gallery/L01.webp')}
     alt="Wuji Hand 2.2, palm up"
   />
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L02')}
+    src={videoSrc('L02')}
     poster={useBaseUrl('/img/gallery/L02.webp')}
     alt="Wuji Hand 2.2, palm down"
   />
   <FigureVideo
-    src={useVideoSrc(useBaseUrl('/img/gallery/'), 'L04')}
+    src={videoSrc('L04')}
     poster={useBaseUrl('/img/gallery/L04.webp')}
     alt="FR3 + Wuji Hand 2.2"
   />

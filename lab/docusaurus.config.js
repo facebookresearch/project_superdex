@@ -200,16 +200,14 @@ if (
     );
   }
 }
-// Internal hosts can play the site's videos, and open the Gallery's
-// interactive replays, from a CDN copy named in internal/video_host.json.
-// ShipIt strips internal/, so exported and public builds get null: every
-// video plays from static/img and the Gallery shows only videos.
+// Internal hosts can open the Gallery's interactive replays from a CDN copy
+// named in internal/video_host.json. ShipIt strips internal/, so exported and
+// public builds get null and the Gallery shows only videos.
 const videoHostFile = path.join(__dirname, 'internal', 'video_host.json');
 const videoHost =
   !isPublicBuild && fs.existsSync(videoHostFile)
     ? JSON.parse(fs.readFileSync(videoHostFile, 'utf8'))
     : {};
-const videoPrefix = videoHost.videoPrefix ?? null;
 const interactivePrefix = videoHost.interactivePrefix ?? null;
 const publicOrigin = (
   process.env.SUPERDEX_PUBLIC_ORIGIN || 'https://projectsuperdex.com'
@@ -303,7 +301,6 @@ const projectSuperdexUrl = projectSuperdexUrls.landing;
     projectSuperdexUrls,
     labReplays: replayCatalog(),
     docsRelease: docsReleaseConfig.release,
-    videoPrefix,
     interactivePrefix,
   },
 
