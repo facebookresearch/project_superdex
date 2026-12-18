@@ -303,21 +303,7 @@ void solver::UpdateJacobiansSubpipeline(
       "UpdateJacobiansPipeline",
       [&reg, &descendants, &softSkinnedJacobianSem, gradTarget]() {
         // Update Jacobians for articulated compounds, according to the gradient target.
-        auto updateArticulatedJacobiansFn =
-            articulated::compound::UpdateJacobiansStatePipeline<TimeStep::Current>;
-        if (gradTarget == GradTarget::Previous) {
-          updateArticulatedJacobiansFn =
-              articulated::compound::UpdateJacobiansStatePipeline<TimeStep::StageStart>;
-        } else if (gradTarget == GradTarget::CurrentInput) {
-          updateArticulatedJacobiansFn =
-              articulated::compound::UpdateJacobiansInputPipeline<TimeStep::Current>;
-        } else if (gradTarget == GradTarget::PreviousInput) {
-          updateArticulatedJacobiansFn =
-              articulated::compound::UpdateJacobiansInputPipeline<TimeStep::Previous>;
-        } else {
-          MOCHI_ASSERT_VERBOSE(gradTarget == GradTarget::Current, "Unexpected gradient target");
-        }
-        updateArticulatedJacobiansFn(reg, descendants.compoundActors);
+        articulated::compound::UpdateJacobiansPipeline(reg, gradTarget, descendants.compoundActors);
 
         // The remaining terms are only needed for GradTarget::Current, as they're not supported
         // with differentiability

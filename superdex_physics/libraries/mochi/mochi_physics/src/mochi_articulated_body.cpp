@@ -2162,20 +2162,14 @@ void articulated::compound::UpdateDerivedStatePipeline(
 }
 
 template <TimeStep kTimeStep>
-void articulated::compound::UpdateJacobiansStatePipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities) {
+static void UpdateJacobiansStatePipeline(entt::registry& reg, Span<entt::entity const> entities) {
   MOCHI_PROFILE_SCOPE();
   ecs::ParallelInvokeForEach(
-      "Evaluate articulated Jacobian on state", &UpdateJacobianState<kTimeStep>, reg, entities);
+      "Evaluate articulated Jacobian on state",
+      &articulated::compound::UpdateJacobianState<kTimeStep>,
+      reg,
+      entities);
 }
-
-#define MOCHI_SPECIALIZE_UPDATE_JACOBIANS_STATE_PIPELINE(kTimeStep)             \
-  template void articulated::compound::UpdateJacobiansStatePipeline<kTimeStep>( \
-      entt::registry&, Span<entt::entity const>);
-MOCHI_SPECIALIZE_UPDATE_JACOBIANS_STATE_PIPELINE(TimeStep::Current);
-MOCHI_SPECIALIZE_UPDATE_JACOBIANS_STATE_PIPELINE(TimeStep::StageStart);
-#undef MOCHI_SPECIALIZE_UPDATE_JACOBIANS_STATE_PIPELINE
 
 template <TimeStep kTimeStep>
 static void UpdateJacobianInput(
@@ -2217,20 +2211,35 @@ static void UpdateJacobianInput(
 }
 
 template <TimeStep kTimeStep>
-void articulated::compound::UpdateJacobiansInputPipeline(
-    entt::registry& reg,
-    Span<entt::entity const> entities) {
+static void UpdateJacobiansInputPipeline(entt::registry& reg, Span<entt::entity const> entities) {
   MOCHI_PROFILE_SCOPE();
   ecs::ParallelInvokeForEach(
       "Evaluate articulated Jacobian on input", &UpdateJacobianInput<kTimeStep>, reg, entities);
 }
 
-#define MOCHI_SPECIALIZE_UPDATE_JACOBIANS_INPUT_PIPELINE(kTimeStep)             \
-  template void articulated::compound::UpdateJacobiansInputPipeline<kTimeStep>( \
-      entt::registry&, Span<entt::entity const>);
-MOCHI_SPECIALIZE_UPDATE_JACOBIANS_INPUT_PIPELINE(TimeStep::Current);
-MOCHI_SPECIALIZE_UPDATE_JACOBIANS_INPUT_PIPELINE(TimeStep::Previous);
-#undef MOCHI_SPECIALIZE_UPDATE_JACOBIANS_INPUT_PIPELINE
+void articulated::compound::UpdateJacobiansPipeline(
+    entt::registry& reg,
+    GradTarget gradTarget,
+    Span<entt::entity const> entities) {
+  switch (gradTarget) {
+    case GradTarget::Current:
+      UpdateJacobiansStatePipeline<TimeStep::Current>(reg, entities);
+      break;
+    case GradTarget::Previous:
+      UpdateJacobiansStatePipeline<TimeStep::StageStart>(reg, entities);
+      break;
+    case GradTarget::CurrentInput:
+      UpdateJacobiansInputPipeline<TimeStep::Current>(reg, entities);
+      break;
+    case GradTarget::PreviousInput:
+      UpdateJacobiansInputPipeline<TimeStep::Previous>(reg, entities);
+      break;
+    case GradTarget::PreviousDelta:
+    case GradTarget::Count:
+      MOCHI_ASSERT_VERBOSE(false, "Unexpected gradient target");
+      break;
+  }
+}
 
 static void AssembleJointForces(
     AssemblyParams const& params,

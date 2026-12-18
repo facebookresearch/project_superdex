@@ -262,7 +262,7 @@ void UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> en
 
 /*
  * Pipeline to update Jacobians for assembly. Must be called after
- * articulated::compound::UpdateJacobiansStatePipeline<TimeStep::Current>(). compoundActors must
+ * articulated::compound::UpdateJacobiansPipeline() for GradTarget::Current. compoundActors must
  * include the articulated actors of the entities.
  */
 void UpdateJacobiansPipeline(

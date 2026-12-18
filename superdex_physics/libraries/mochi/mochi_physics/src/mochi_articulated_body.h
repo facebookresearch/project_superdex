@@ -601,14 +601,13 @@ void PreStepArticulatedBodyActorAsync(entt::registry& reg, entt::entity e);
  */
 void UpdateDerivedStatePipeline(entt::registry& reg, Span<entt::entity const> entities);
 
-/*
- * Pipelines to update articulated Jacobians, based on state or target input.
- */
-template <TimeStep kTimeStep>
-void UpdateJacobiansStatePipeline(entt::registry& reg, Span<entt::entity const> entities);
-
-template <TimeStep kTimeStep>
-void UpdateJacobiansInputPipeline(entt::registry& reg, Span<entt::entity const> entities);
+// Pipeline to update the articulated Jacobians for a gradient target: on the state at the end of
+// the step (GradTarget::Current) or at its start (GradTarget::Previous), or on the current or
+// previous controller targets (GradTarget::CurrentInput, GradTarget::PreviousInput).
+void UpdateJacobiansPipeline(
+    entt::registry& reg,
+    GradTarget gradTarget,
+    Span<entt::entity const> entities);
 
 /*
  * Update the Jacobian from joint DoFs to full-space DoFs (DBones/DJoints), evaluated on the state
