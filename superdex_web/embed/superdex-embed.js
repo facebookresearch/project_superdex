@@ -561,6 +561,7 @@
       this._simulationPacks = new Set();
       this._streamGeneration = 0;
       this._simulationFailed = false;
+      this._physicsRates = new Map();
       this._pageSteps = !!this.options.paused;
       this._pending = new Map();
       this._nextId = 1;
@@ -633,9 +634,11 @@
       return this.load(this.src);
     }
 
-    setRate(hz) {
+    async setRate(hz) {
+      const result = await this.command({op: 'rate', hz});
       this.options.rate = hz;
-      return this.command({op: 'rate', hz});
+      if (this.info) this.info.timeStep = 1 / hz;
+      return result;
     }
 
     setSpeed(speed) {
@@ -1006,18 +1009,38 @@
           }
         };
       }
-      if (this.options.controls === 'full' && !this._isBuiltIn(this.src) && !this._isLab(this.src)) {
+      const lab = this._bundle?.index.scenes[this.src]?.lab;
+      if (this.options.controls === 'full' && !this._isBuiltIn(this.src) && (!lab || lab.physicsRates)) {
         const select = element('select', null, this._bar);
-        select.title = 'Physics rate';
+        select.title = lab ? 'Physics rate (restarts the policy)' : 'Physics rate';
         select.setAttribute('aria-label', 'Physics rate');
-        const rate = this.info ? Math.round(1 / this.info.timeStep) : this.options.rate || 0;
-        for (const hz of [...new Set([60, 120, 240, 480, rate].filter(Boolean))].sort((a, b) => a - b)) {
-          const option = element('option', null, select);
-          option.value = hz;
-          option.textContent = hz + ' Hz physics';
+        let rate = lab ? this._sceneSpec(this.src).physicsHz :
+          this.info ? Math.round(1 / this.info.timeStep) : this.options.rate || 0;
+        const rates = lab ? lab.physicsRates : [60, 120, 240, 480, rate];
+        for (const hz of [...new Set(rates.filter(Boolean))].sort((a, b) => a - b)) {
+          select.add(new Option(hz + ' Hz physics', hz));
         }
         select.value = rate;
-        select.addEventListener('change', () => this.setRate(Number(select.value)).catch(() => {}));
+        select.onchange = async () => {
+          const src = this.src;
+          const hz = Number(select.value);
+          select.disabled = true;
+          try {
+            if (lab) {
+              this._physicsRates.set(src, hz);
+              await this.reset();
+            } else {
+              await this.setRate(hz);
+            }
+            rate = hz;
+          } catch (error) {
+            if (lab) this._physicsRates.set(src, rate);
+            select.value = rate;
+            this._setMessage(error.message);
+          } finally {
+            select.disabled = false;
+          }
+        };
       }
     }
 
@@ -1598,6 +1621,9 @@
       if (scene.lab) {
         if (scene.lab.recordContacts) spec.recordContacts = true;
         if (scene.lab.selfContacts) spec.selfContacts = true;
+        if (scene.lab.physicsRates) {
+          spec.physicsHz = this._physicsRates.get(src) || scene.lab.physicsRates[0];
+        }
         return spec;
       }
       if (this.options.rate) {
@@ -1621,11 +1647,6 @@
     _isReplay(src) {
       const scene = this._bundle && this._bundle.index.scenes[src];
       return !!(scene && scene.replay);
-    }
-
-    _isLab(src) {
-      const scene = this._bundle && this._bundle.index.scenes[src];
-      return !!(scene && scene.lab);
     }
 
     // Loads `src` into the runtime: its packs first, and for a scene that streams, its simulation in

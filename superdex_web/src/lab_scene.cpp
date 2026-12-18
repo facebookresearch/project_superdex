@@ -311,10 +311,14 @@ std::unique_ptr<TunerScene> LoadLabScene(
     std::string const& policy,
     std::string const& variant,
     std::string& outError,
-    std::string const& room) {
+    std::string const& room,
+    LabPlayback const& playback) {
   lab::LabConfig config;
   if (!lab::LoadLabFile(lab, variant, config, outError)) {
     return nullptr;
+  }
+  if (playback.physicsHz > 0) {
+    config.physicsHz = playback.physicsHz;
   }
   auto session = std::make_shared<LabSession>();
   if (!policy.empty()) {

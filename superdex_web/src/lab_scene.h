@@ -23,6 +23,11 @@
 
 namespace superdex::web {
 
+// Live playback only. A zero rate uses the lab's own physics rate.
+struct LabPlayback {
+  int physicsHz = 0;
+};
+
 /* @brief A SuperDex Lab file's env, in its @p variant ("train" is the file as written), played live
  * by a `.superdex_policy`, or with zero actions when @p policy is empty: each @ref TunerScene::Step
  * takes the decisions that start before the scene's new time plus a time step, recording their
@@ -42,6 +47,7 @@ std::unique_ptr<TunerScene> LoadLabScene(
     std::string const& policy,
     std::string const& variant,
     std::string& outError,
-    std::string const& room = "auto");
+    std::string const& room = "auto",
+    LabPlayback const& playback = {});
 
 } // namespace superdex::web

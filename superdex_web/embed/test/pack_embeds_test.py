@@ -830,7 +830,11 @@ class PackEmbedsTest(unittest.TestCase):
             self._pack_replays({"lift": os.path.join(self.root, "lift")}, public=True)
 
     def _pack_lab(
-        self, files: list[str], policy: str = "", public: bool = False
+        self,
+        files: list[str],
+        policy: str = "",
+        public: bool = False,
+        **options: object,
     ) -> tuple[dict[str, object], dict[str, bytes]]:
         """Packs the lab tasks/lift/lift.superdex_lab with a policy (by default one beside its
         spec, outside the assets), its env reading `files`."""
@@ -844,6 +848,7 @@ class PackEmbedsTest(unittest.TestCase):
             "policy": os.path.relpath(policy, self.root),
             "files": "lift.files",
             "source": "run lift_s1, model_9999",
+            **options,
         }
         _write(self.root, "lift.json", spec)
         packer = pack_embeds.Packer(
@@ -858,6 +863,22 @@ class PackEmbedsTest(unittest.TestCase):
         return [os.path.join(self.assets, "tasks/lift/lift.superdex_lab")] + [
             os.path.join(self.assets, name) for name in names
         ]
+
+    def test_lab_playback_settings(self) -> None:
+        files = self._lab_files(".superdex_root")
+        settings = {
+            "physicsRates": [200, 100],
+            "recordContacts": True,
+        }
+        index, _ = self._pack_lab(files, **settings)
+        lab = index["scenes"]["tasks/lift/lift.superdex_lab"]["lab"]
+        self.assertEqual({key: lab[key] for key in settings}, settings)
+        for key, value in [
+            ("physicsRates", [False]),
+            ("recordContacts", "false"),
+        ]:
+            with self.subTest(key=key), self.assertRaisesRegex(SystemExit, key):
+                self._pack_lab(files, **{key: value})
 
     def test_a_lab_brings_the_files_its_env_reads_and_its_policy(self) -> None:
         index, packed = self._pack_lab(self._lab_files(".superdex_root"))

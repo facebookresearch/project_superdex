@@ -153,6 +153,28 @@ def _strings(value: object) -> list[str]:
     return []
 
 
+def _lab_playback(scene: str, spec: dict[str, object]) -> dict[str, object]:
+    """The live-playback options of a lab spec, checked: none change the lab or its policy."""
+    playback: dict[str, object] = {}
+    for flag in ("recordContacts", "selfContacts"):
+        if flag in spec:
+            if not isinstance(spec[flag], bool):
+                raise SystemExit(f"{scene}: {flag} must be a boolean")
+            playback[flag] = spec[flag]
+    if "physicsRates" in spec:
+        rates = spec["physicsRates"]
+        if (
+            not isinstance(rates, list)
+            or not rates
+            or not all(type(hz) is int and 1 <= hz <= 10_000 for hz in rates)
+        ):
+            raise SystemExit(
+                f"{scene}: physicsRates needs integer rates in 1..10000 Hz"
+            )
+        playback["physicsRates"] = rates
+    return playback
+
+
 class Packer:
     def __init__(
         self,
@@ -415,11 +437,7 @@ class Packer:
             "title": self._title(os.path.join(self.assets, scene)),
             "lab": {"policy": destination, "variant": spec["variant"]},
         }
-        for flag in ("recordContacts", "selfContacts"):
-            if flag in spec:
-                if not isinstance(spec[flag], bool):
-                    raise SystemExit(f"{scene}: {flag} must be a boolean")
-                entry["lab"][flag] = spec[flag]
+        entry["lab"].update(_lab_playback(scene, spec))
         self._add_room(scene, entry, keys)
         entry["packs"] = sorted(keys)
         self.scenes[scene] = entry

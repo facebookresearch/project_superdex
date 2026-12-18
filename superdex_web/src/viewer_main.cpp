@@ -131,12 +131,22 @@ std::unique_ptr<SceneSimulation> LoadSceneSimulation(
   if (Text(fields, "lab", "").empty()) {
     return LoadSimulation(options, outError);
   }
+  LabPlayback playback;
+  if (auto const* rate = Field(fields, "physicsHz"); rate && rate->is<double>()) {
+    double const hz = rate->get<double>();
+    if (!(hz >= 1 && hz <= 10'000) || hz != static_cast<int>(hz)) {
+      outError = "physicsHz must be an integer from 1 to 10000";
+      return nullptr;
+    }
+    playback.physicsHz = static_cast<int>(hz);
+  }
   std::unique_ptr<TunerScene> scene = LoadLabScene(
       options.path,
       Text(fields, "policy", ""),
       Text(fields, "variant", "train"),
       outError,
-      Text(fields, "scene", "auto"));
+      Text(fields, "scene", "auto"),
+      playback);
   if (scene && options.contacts) {
     mochi::Error error;
     scene->RecordContacts(error, options.selfContacts);

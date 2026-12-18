@@ -80,6 +80,23 @@ TEST(LabScene, RecordsThePhysicsStepsAroundEachFrame) {
   }
 }
 
+// Reach steps physics at 500 Hz; a playback rate of 250 Hz records a frame every 4 ms instead.
+TEST(LabScene, StepsPhysicsAtThePlaybackRate) {
+  std::string error;
+  LabPlayback playback;
+  playback.physicsHz = 250;
+  // Lab reports the override of the task's 500 Hz as a warning.
+  auto const quiet = mochi::test::SuppressLogWarning();
+  auto scene = LoadLabScene(ReachLab(), "", "play", error, "none", playback);
+  ASSERT_NE(scene, nullptr) << error;
+  FrameQueue frames;
+  scene->SetFrameSink([&frames](SceneFrame&& frame) { frames.Push(std::move(frame)); });
+  scene->Step();
+  EXPECT_NEAR(frames.Find(0.0041)->time, 0.004, 1e-8);
+  EXPECT_NEAR(frames.Find(0.0059)->time, 0.004, 1e-8);
+  EXPECT_NEAR(frames.Find(0.0061)->time, 0.008, 1e-8);
+}
+
 // The next episode starts as the env left it, with no drag pulling on it. Reach's episodes last at
 // most 1 s.
 TEST(LabScene, LetsGoOfADragWhenAnEpisodeEnds) {
