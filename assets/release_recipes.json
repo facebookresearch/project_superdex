@@ -17,7 +17,7 @@
         "num_envs_per_rank": 1024,
         "threads": 88,
         "torch_threads": null,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "quota",
         "set": [
@@ -25,14 +25,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 8 hosts)"
       },
       "pace": {
-        "s_per_iteration": 27.42,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 76.2
+        "s_per_iteration": 14.61,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations of each seed (14.63, 14.49 and 14.71 s)",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 1024 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 40.6
       },
       "read": {
         "checkpoint": "model_9999",
@@ -175,12 +175,12 @@
       "train": {
         "lab": "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab",
         "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
-        "hosts": 8,
+        "hosts": 16,
         "ranks_per_host": 1,
-        "num_envs_per_rank": 1024,
+        "num_envs_per_rank": 512,
         "threads": 88,
         "torch_threads": null,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "quota",
         "set": [
@@ -188,14 +188,14 @@
           "eval_episodes=64",
           "initial_eval=true"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 16 hosts)"
       },
       "pace": {
-        "s_per_iteration": 33.13,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 92.0
+        "s_per_iteration": 11.77,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations of each seed (12.00, 11.51 and 11.81 s)",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 32.7
       },
       "read": {
         "checkpoint": "model_9999",
@@ -235,10 +235,10 @@
         "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 12000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 24 hosts)"
       },
       "pace": {
-        "s_per_iteration": 11.8,
-        "basis": "measured: the three rc7 (v1.2.0-rc7) seeds of this recipe on 24 CPU-only hosts with 88 threads, mean iteration time over the iterations each seed has run on those hosts so far (11.67, 11.76 and 11.96 s; the seeds are still training; the line passed 3 of 3 at its registered verdict checkpoint, iteration 3000 of 12000)",
+        "s_per_iteration": 11.86,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on 24 CPU-only hosts with 88 threads, mean of time/iteration_s over the iterations each seed ran on those hosts (11.59, 11.91 and 12.07 s; 150 iterations of seed 1 that ran on other hosts are not included); the line passed 3 of 3 at its registered verdict checkpoint, iteration 3000 of 12000, and all three seeds then finished the 12000 iterations",
         "reference_machine": "per host: one CPU-only host with 88 threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
-        "wall_hours_one_seed": 39.3
+        "wall_hours_one_seed": 39.5
       },
       "read": {
         "checkpoint": "model_11999",
@@ -260,7 +260,7 @@
           "text": "mean goals per episode >= 27.965 - 2*sqrt(0.183^2 + SE^2)",
           "machine_checkable": false
         },
-        "note": "the release verdict and the shipped policy used the registered early-verdict checkpoint model_3000 (3 of 3); the seed 1 model_11999 read is added when it lands, and the pointer moves to it if it meets the same bar"
+        "note": "the release verdict used the registered early-verdict checkpoint model_3000 (3 of 3); the seed 1 model_11999 read then met the same bar and the release moved to it"
       }
     },
     "tasks/reach/reach_fr3_industrial.superdex_lab": {
@@ -1965,7 +1965,8 @@
           "stop_if": "mean over any 100 consecutive iterations of Episode_Termination/fault + Episode_Termination/diff_ik_fault + Episode_Termination/arm_fault > 0.20 (a missing key counts 0; exactly 0.20 does not stop)",
           "resume_rule": "after a resume at checkpoint k, skip windows touching iterations k+1..k+100"
         }
-      ]
+      ],
+      "note": "The released policy (c0637170) was trained from scratch with this recipe on the base lab named in measured_on, with an earlier public package of the v1.2.0-rc3 line (the 488c cut); 3 of 3 seeds of that set passed the row bar on that base lab, which was the release lab then. On the current release lab it reads 98.5% success and 98.5% lifted (200 episodes, v1.2.0-rc7 evaluation binary)."
     },
     "tasks/throw/throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt_industrial_damped.superdex_lab": {
       "train": {
