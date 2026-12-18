@@ -270,6 +270,29 @@ mochi::ModelData RodModel() {
   return model;
 }
 
+// A 3x3 grid of nodes, 5 cm apart, folded by 90 degrees along its middle column: an open shell
+// surface with a crease, in Mochi space.
+mochi::ModelData FoldedSheetModel() {
+  mochi::ModelData model;
+  model.mesh.emplace();
+  model.mesh->nodesPerElement = 3;
+  for (int row = 0; row < 3; ++row) {
+    float const y = 0.05f * static_cast<float>(row);
+    for (float const coordinate : {0.0f, y, 0.05f, 0.0f, y, 0.0f, 0.05f, y, 0.0f}) {
+      model.mesh->coordinates.push_back(coordinate);
+    }
+  }
+  for (int row = 0; row < 2; ++row) {
+    for (int column = 0; column < 2; ++column) {
+      int const n = 3 * row + column;
+      for (int const node : {n, n + 1, n + 4, n, n + 4, n + 3}) {
+        model.mesh->connectivity.push_back(node);
+      }
+    }
+  }
+  return model;
+}
+
 class ProcessCommandTest : public ::testing::Test {
  protected:
   static void ExpectCubeSdf(mochi::ModelData const& model, mochi::Int3 const& expectedDims) {
@@ -1500,4 +1523,106 @@ TEST_F(ProcessCommandTest, ATubeAroundAClosedLoopHasARingPerElement) {
   ASSERT_TRUE(model.contactSkinMesh.has_value());
   EXPECT_EQ(model.contactSkinMesh->GetNumNodes(), 6 * 4);
   EXPECT_EQ(model.contactSkinMesh->GetNumElements(), 2 * 6 * 4);
+}
+
+// A shell's contact skin and visual mesh are subdivisions of its triangle surface, each skinned to
+// the surface itself rather than to the other: the visual mesh, two levels deep, is not a
+// subdivision of the one-level contact skin above it.
+TEST_F(ProcessCommandTest, AShellGetsLoopSubdividedContactSkinAndVisualMesh) {
+  constexpr char const* kLoopContactSkin =
+      R"({"modifier": "Embed Contact Skin", "method": "Loop Subdivision", "enabled": true,
+          "collapsed": true, "properties": {"numLevels": 1}})";
+  constexpr char const* kLoopVisualMesh =
+      R"({"modifier": "Embed Visual Mesh", "method": "Loop Subdivision", "enabled": true,
+          "collapsed": true, "properties": {"numLevels": 2, "preserveCreases": true,
+                                            "creaseAngle": 45, "splitCreases": true}})";
+  mochi::ModelData const sheet = FoldedSheetModel();
+  fs::path const source = _root / "shells" / "sheet.mochi.h5";
+  mochi::model_utils::SaveToFile(
+      sheet, source.string(), mochi::FileFormat::H5, mochi::test::ExpectOK{});
+  fs::path const pipeline = _root / "shells" / "intermediates" / "sheet.StudioProcessing.json";
+  WriteModifiers(
+      pipeline,
+      {kMochiSourceFromModelViewer,
+       kLoopContactSkin,
+       kLoopVisualMesh,
+       R"({"modifier": "Export Mochi Model", "method": "SDF", "enabled": true, "collapsed": true,
+           "properties": {"exportPath": "sheet_out.mochi.h5"}})"});
+
+  mochi::Error error;
+  ProcessReport const report = RunProcessingPipeline(
+      {.pipelinePath = pipeline.string(), .slots = {.mochiPath = source.string()}}, error);
+
+  ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  ASSERT_TRUE(report.succeeded);
+  ASSERT_EQ(report.stages.size(), 4u);
+  fs::path const exportedPath = report.stages[3].exportedPath;
+  mochi::ModelData const model = mochi::model_utils::LoadFromFile(exportedPath.string(), error);
+  ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  ASSERT_TRUE(model.mesh.has_value());
+  EXPECT_SPAN_EQ(model.mesh->coordinates, sheet.mesh->coordinates);
+  EXPECT_EQ(model.mesh->connectivity, sheet.mesh->connectivity);
+  EXPECT_FALSE(model.sdf.has_value());
+  // The sheet's 8 triangles have 16 edges: one level adds a node on each.
+  ASSERT_TRUE(model.contactSkinMesh.has_value());
+  EXPECT_EQ(model.contactSkinMesh->GetNumNodes(), 9 + 16);
+  EXPECT_EQ(model.contactSkinMesh->GetNumElements(), 8 * 4);
+  ASSERT_TRUE(model.visualMesh.has_value());
+  EXPECT_EQ(model.visualMesh->GetNumElements(), 8 * 16);
+  for (mochi::MeshData const* embedded : {&*model.contactSkinMesh, &*model.visualMesh}) {
+    ASSERT_TRUE(embedded->skinning.has_value());
+    mochi::SkinningData const& skinning = *embedded->skinning;
+    for (int node = 0; node < embedded->GetNumNodes(); ++node) {
+      mochi::Real3 skinned{};
+      for (int k = node * skinning.weightsPerNode; k < (node + 1) * skinning.weightsPerNode; ++k) {
+        ASSERT_LT(skinning.indices[k], model.mesh->GetNumNodes());
+        skinned += skinning.weights[k] * NodePosition(*model.mesh, skinning.indices[k]);
+      }
+      EXPECT_NEAR_EQ(skinned, NodePosition(*embedded, node));
+    }
+  }
+
+  mochi::Context* const context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  mochi::Scene* const scene = context->CreateScene("shell_loop_export");
+  MOCHI_DEFER(context->DestroyScene(scene));
+  mochi::ShellActorParams params;
+  params.shape = context->LoadShapeFromFile(exportedPath.string(), error);
+  ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  MOCHI_DEFER(context->ReleaseShape(params.shape));
+  params.useContactSkin = true;
+  EXPECT_NE(scene->CreateShellActor(params, error), nullptr);
+  EXPECT_TRUE(error.IsOK()) << error.GetDescription();
+}
+
+// Loop Subdivision subdivides the triangle surface it receives, so it fails on a polyline or a
+// tetrahedral mesh instead of reaching for a surface elsewhere in the pipeline.
+TEST_F(ProcessCommandTest, LoopSubdivisionEmbedsOnlyInATriangleSurface) {
+  constexpr char const* kLoopVisualMesh =
+      R"({"modifier": "Embed Visual Mesh", "method": "Loop Subdivision", "enabled": true,
+          "collapsed": true, "properties": {}})";
+  WriteCubeStl(_root / "cad" / "cube.stl");
+  fs::path const tetPipeline = _root / "intermediates" / "cube.StudioProcessing.json";
+  WriteModifiers(tetPipeline, {kSourceFromModelViewer, kTetrahedralize, kLoopVisualMesh});
+  fs::path const rodPath = _root / "rods" / "rod.mochi.h5";
+  mochi::model_utils::SaveToFile(
+      RodModel(), rodPath.string(), mochi::FileFormat::H5, mochi::test::ExpectOK{});
+  fs::path const rodPipeline = _root / "rods" / "intermediates" / "rod.StudioProcessing.json";
+  WriteModifiers(rodPipeline, {kMochiSourceFromModelViewer, kLoopVisualMesh});
+
+  mochi::Error tetError;
+  ProcessReport const tet = RunProcessingPipeline({.pipelinePath = tetPipeline.string()}, tetError);
+  mochi::Error rodError;
+  ProcessReport const rod = RunProcessingPipeline(
+      {.pipelinePath = rodPipeline.string(), .slots = {.mochiPath = rodPath.string()}}, rodError);
+
+  ASSERT_TRUE(tetError.IsOK()) << tetError.GetDescription();
+  ASSERT_EQ(tet.stages.size(), 3u);
+  EXPECT_TRUE(tet.stages[1].succeeded);
+  EXPECT_FALSE(tet.stages[2].succeeded);
+  EXPECT_NE(tet.stages[2].error.find("triangle surface"), std::string::npos) << tet.stages[2].error;
+  ASSERT_TRUE(rodError.IsOK()) << rodError.GetDescription();
+  ASSERT_EQ(rod.stages.size(), 2u);
+  EXPECT_FALSE(rod.stages[1].succeeded);
+  EXPECT_NE(rod.stages[1].error.find("triangle surface"), std::string::npos) << rod.stages[1].error;
 }

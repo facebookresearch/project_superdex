@@ -17,9 +17,9 @@
 #pragma once
 
 // "Embed Contact Skin" and "Embed Visual Mesh" pass their input mesh on unchanged with an embedded
-// triangle mesh: a soft or rod actor's contact skin or visual mesh, which Export Mochi Model writes
-// alongside it (see EmbeddedMeshes). Each method checks the kind of mesh it embeds in. The editor
-// shows the embedded mesh as the stage's output.
+// triangle mesh: a soft, rod or shell actor's contact skin or visual mesh, which Export Mochi Model
+// writes alongside it (see EmbeddedMeshes). Each method checks the kind of mesh it embeds in. The
+// editor shows the embedded mesh as the stage's output.
 
 #include "meshing/processing_modifiers/processing_modifier.h"
 

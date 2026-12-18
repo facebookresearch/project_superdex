@@ -21,6 +21,7 @@
 #include "meshing/processing_modifiers/processing_serialization.h"
 #include "meshing/processing_modifiers/processing_stack.h"
 
+#include <mochi_core/geometry/model_utils.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
@@ -77,6 +78,26 @@ class ProcessingSerializationTest : public ::testing::Test {
       mochi::CreateTempDirectory("processing_serialization_test", mochi::test::ExpectOK{});
   fs::path _path = _rootCleanup.Path() / "intermediates" / "part.StudioProcessing.json";
 };
+
+// A 3x3 grid of nodes folded by 90 degrees along its middle column: 8 triangles and 16 edges.
+StageMesh FoldedSheet() {
+  StageMesh sheet;
+  sheet.mesh.nodesPerElement = 3;
+  for (float const y : {0.0f, 1.0f, 2.0f}) {
+    for (float const coordinate : {0.0f, y, 1.0f, 0.0f, y, 0.0f, 1.0f, y, 0.0f}) {
+      sheet.mesh.coordinates.push_back(coordinate);
+    }
+  }
+  for (int row = 0; row < 2; ++row) {
+    for (int column = 0; column < 2; ++column) {
+      int const n = 3 * row + column;
+      for (int const node : {n, n + 1, n + 4, n, n + 4, n + 3}) {
+        sheet.mesh.connectivity.push_back(node);
+      }
+    }
+  }
+  return sheet;
+}
 
 } // namespace
 
@@ -357,4 +378,99 @@ TEST_F(ProcessingSerializationTest, TubeEmbeddingFollowsTransformedFrameAxes) {
       }
     }
   }
+}
+
+TEST_F(ProcessingSerializationTest, LoopSubdivisionRoundTrip) {
+  LoadedPipeline const loaded = Load(R"({
+  "version": 1,
+  "modifiers": [
+    {"modifier": "Embed Visual Mesh", "method": "Loop Subdivision", "enabled": true,
+     "collapsed": true,
+     "properties": {"numLevels": 2, "pinBoundaryCorners": true, "boundaryCornerAngle": 60,
+                    "preserveCreases": true, "creaseAngle": 45, "splitCreases": true,
+                    "maxWeightsPerNode": 24}}
+  ]
+})");
+  picojson::object const saved = Save(loaded);
+
+  EXPECT_EQ(loaded.issues, std::vector<std::string>{});
+  EXPECT_EQ(Modifier(saved, 0).at("method").get<std::string>(), "Loop Subdivision");
+  picojson::object const& loop = Properties(saved, 0);
+  EXPECT_EQ(loop.at("numLevels").get<double>(), 2.0);
+  EXPECT_TRUE(loop.at("pinBoundaryCorners").get<bool>());
+  EXPECT_DOUBLE_EQ(loop.at("boundaryCornerAngle").get<double>(), 60.0);
+  EXPECT_TRUE(loop.at("preserveCreases").get<bool>());
+  EXPECT_DOUBLE_EQ(loop.at("creaseAngle").get<double>(), 45.0);
+  EXPECT_TRUE(loop.at("splitCreases").get<bool>());
+  EXPECT_EQ(loop.at("maxWeightsPerNode").get<double>(), 24.0);
+}
+
+// Consecutive Loop Subdivision embeddings both subdivide the unchanged surface they pass on, and
+// each keeps the other's embedding.
+TEST_F(ProcessingSerializationTest, LoopSubdivisionsEmbedInTheSurfaceTheyReceive) {
+  LoadedPipeline const loaded = Load(R"({
+  "version": 1,
+  "modifiers": [
+    {"modifier": "Embed Contact Skin", "method": "Loop Subdivision", "enabled": true,
+     "properties": {"numLevels": 1}},
+    {"modifier": "Embed Visual Mesh", "method": "Loop Subdivision", "enabled": true,
+     "properties": {"numLevels": 2}}
+  ]
+})");
+  ASSERT_EQ(loaded.modifiers.size(), 2u);
+  StageMesh const sheet = FoldedSheet();
+
+  StageMesh const skinned = loaded.modifiers[0]->Run(sheet, {}, mochi::test::ExpectOK{});
+  StageMesh const output = loaded.modifiers[1]->Run(skinned, {}, mochi::test::ExpectOK{});
+
+  EXPECT_EQ(output.mesh.coordinates, sheet.mesh.coordinates);
+  EXPECT_EQ(output.mesh.connectivity, sheet.mesh.connectivity);
+  ASSERT_TRUE(output.embedded.contactSkinMesh.has_value());
+  ASSERT_TRUE(output.embedded.visualMesh.has_value());
+  EXPECT_EQ(output.embedded.contactSkinMesh->GetNumNodes(), 9 + 16);
+  EXPECT_EQ(output.embedded.contactSkinMesh->GetNumElements(), 8 * 4);
+  EXPECT_EQ(output.embedded.visualMesh->GetNumElements(), 8 * 16);
+  for (mochi::MeshData const* embedded :
+       {&*output.embedded.contactSkinMesh, &*output.embedded.visualMesh}) {
+    mochi::model::ValidateSkinning(
+        *embedded->skinning,
+        embedded->GetNumNodes(),
+        sheet.mesh.GetNumNodes(),
+        mochi::test::ExpectOK{});
+  }
+}
+
+TEST_F(ProcessingSerializationTest, LoopSubdivisionRejectsOtherMeshesAndTooManyLevels) {
+  LoadedPipeline const loaded = Load(R"({
+  "version": 1,
+  "modifiers": [
+    {"modifier": "Embed Contact Skin", "method": "Loop Subdivision", "enabled": true,
+     "properties": {}},
+    {"modifier": "Embed Contact Skin", "method": "Loop Subdivision", "enabled": true,
+     "properties": {"numLevels": 5}}
+  ]
+})");
+  ASSERT_EQ(loaded.modifiers.size(), 2u);
+  StageMesh polyline;
+  polyline.mesh.nodesPerElement = 2;
+  polyline.mesh.coordinates = {0, 0, 0, 1, 0, 0};
+  polyline.mesh.connectivity = {0, 1};
+  polyline.elementFrameAxes = mochi::DynamicArray<mochi::real>{0, 1, 0};
+  StageMesh tetrahedral;
+  tetrahedral.mesh.nodesPerElement = 4;
+  tetrahedral.mesh.coordinates = {0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1};
+  tetrahedral.mesh.connectivity = {0, 1, 2, 3};
+
+  for (StageMesh const& input : {polyline, tetrahedral}) {
+    mochi::Error error;
+    StageMesh const output = loaded.modifiers[0]->Run(input, {}, error);
+    EXPECT_NE(std::string{error.GetDescription()}.find("triangle surface"), std::string::npos)
+        << error.GetDescription();
+    EXPECT_TRUE(output.embedded.IsEmpty());
+  }
+  mochi::Error error;
+  StageMesh const tooDeep = loaded.modifiers[1]->Run(FoldedSheet(), {}, error);
+  EXPECT_NE(std::string{error.GetDescription()}.find("at most 4"), std::string::npos)
+      << error.GetDescription();
+  EXPECT_TRUE(tooDeep.embedded.IsEmpty());
 }

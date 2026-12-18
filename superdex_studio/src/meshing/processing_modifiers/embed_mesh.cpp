@@ -16,6 +16,7 @@
 
 #include "meshing/processing_modifiers/embed_mesh.h"
 
+#include "meshing/loop_subdivision_skinning.h"
 #include "meshing/processing_modifiers/remesh_params_ui.h" // ShowReferenceCombo
 
 #include <imgui.h>
@@ -97,11 +98,12 @@ class EmbedMethod : public ReflectedMethod<Props> {
   [[nodiscard]] char const* RoleSummary() const {
     switch (_role) {
       case EmbeddedMeshRole::ContactSkin:
-        return "A soft or rod actor with Use Contact Skin on takes its contact samples from its "
-               "contact skin instead of its tetrahedral mesh's boundary or its centerline.";
+        return "A soft, rod or shell actor with Use Contact Skin on takes its contact samples "
+               "from its contact skin instead of its tetrahedral mesh's boundary, its centerline "
+               "or its triangles.";
       case EmbeddedMeshRole::VisualMesh:
-        return "Renderers draw a soft or rod actor by its visual mesh, which deforms with the "
-               "simulation.";
+        return "Renderers draw a soft, rod or shell actor by its visual mesh, which deforms with "
+               "the simulation.";
     }
     return "";
   }
@@ -190,7 +192,8 @@ class UpstreamSurfaceMethod : public EmbedMethod<UpstreamSurfaceProps> {
         mesh.nodesPerElement != 4 && mesh.nodesPerElement != 2,
         error,
         "Embed: Upstream Surface embeds in a tetrahedral mesh or a polyline. Place this modifier "
-        "after Tetrahedralize or below a polyline source.");
+        "after Tetrahedralize or below a polyline source, or use Loop Subdivision to embed in a "
+        "triangle surface.");
     MOCHI_ERROR_IF(
         ctx.referenceMesh.nodesPerElement != 3,
         error,
@@ -280,11 +283,127 @@ class TubeMethod : public EmbedMethod<TubeProps> {
   }
 };
 
+struct LoopSubdivisionProps {
+  int numLevels = 1;
+  bool pinBoundaryCorners = false;
+  double boundaryCornerAngle = 30.0; // [deg]
+  bool preserveCreases = false;
+  double creaseAngle = 30.0; // [deg]
+  bool splitCreases = false;
+  int maxWeightsPerNode = 32;
+
+  MOCHI_STRUCT_BEGIN(superdex::studio::LoopSubdivisionProps)
+  MOCHI_FIELD(numLevels)
+  MOCHI_FIELD(pinBoundaryCorners)
+  MOCHI_FIELD(boundaryCornerAngle)
+  MOCHI_FIELD(preserveCreases)
+  MOCHI_FIELD(creaseAngle)
+  MOCHI_FIELD(splitCreases)
+  MOCHI_FIELD(maxWeightsPerNode)
+  MOCHI_STRUCT_END()
+};
+
+class LoopSubdivisionMethod : public EmbedMethod<LoopSubdivisionProps> {
+ public:
+  using EmbedMethod::EmbedMethod;
+
+  // Each level quadruples the triangle count, so more would rarely fit in memory.
+  static constexpr int kMaxLevels = 4;
+
+  [[nodiscard]] char const* Name() const override {
+    return "Loop Subdivision";
+  }
+  [[nodiscard]] char const* Description() const override {
+    return "Embed a Loop subdivision of the triangle surface in the surface itself, e.g. a shell's "
+           "smoother contact skin or visual mesh. The surface, the actor's physics mesh, is not "
+           "refined.";
+  }
+
+  void ShowParams(ModifierGuiContext const& gui) override {
+    ImGui::TextWrapped("%s", RoleSummary());
+    if (ImGui::InputInt("Levels", &_props.numLevels)) {
+      _props.numLevels = std::clamp(_props.numLevels, 1, kMaxLevels);
+    }
+    gui.tooltip(
+        "How many times to subdivide the triangle surface this modifier receives. Each level "
+        "splits every triangle into four. The surface itself, which the actor simulates, keeps "
+        "its triangles, and the embedded mesh follows it.");
+
+    ImGui::SeparatorText("Features");
+    ImGui::Checkbox("Pin Boundary Corners", &_props.pinBoundaryCorners);
+    gui.tooltip(
+        "Keep boundary nodes fixed where the boundary turns by more than Corner Angle, instead "
+        "of rounding them off.");
+    ImGui::BeginDisabled(!_props.pinBoundaryCorners);
+    if (ImGui::InputDouble("Corner Angle (deg)", &_props.boundaryCornerAngle, 0.0, 0.0, "%.1f")) {
+      _props.boundaryCornerAngle = std::clamp(_props.boundaryCornerAngle, 0.0, 180.0);
+    }
+    gui.tooltip(
+        "The turn between consecutive boundary edges, in degrees, above which their shared node "
+        "is pinned. A straight boundary turns by 0.");
+    ImGui::EndDisabled();
+    ImGui::Checkbox("Preserve Creases", &_props.preserveCreases);
+    gui.tooltip(
+        "Keep interior edges sharp where the surface folds by more than Crease Angle, instead of "
+        "smoothing them.");
+    ImGui::BeginDisabled(!_props.preserveCreases);
+    if (ImGui::InputDouble("Crease Angle (deg)", &_props.creaseAngle, 0.0, 0.0, "%.1f")) {
+      _props.creaseAngle = std::clamp(_props.creaseAngle, 0.0, 180.0);
+    }
+    gui.tooltip(
+        "The angle between the normals of an edge's two triangles, in degrees, above which the "
+        "edge is a crease. Creases are detected on the surface this modifier receives.");
+    ImGui::Checkbox("Split Vertices at Creases", &_props.splitCreases);
+    gui.tooltip(
+        "Give each side of every crease its own copies of the crease's nodes, so the mesh is "
+        "shaded with a sharp change in normal there and a texture may have a seam along it. The "
+        "copies deform together.");
+    ImGui::EndDisabled();
+
+    ImGui::SeparatorText("Limits");
+    if (ImGui::InputInt("Max Weights Per Node", &_props.maxWeightsPerNode)) {
+      _props.maxWeightsPerNode = std::max(_props.maxWeightsPerNode, 1);
+    }
+    gui.tooltip(
+        "The most surface nodes an embedded node may be skinned to. A node needs more than 12 "
+        "only near nodes with many neighbors. The embedding fails instead of exceeding it. A "
+        "larger limit also lowers the largest embedded mesh accepted.");
+  }
+
+ protected:
+  mochi::MeshData Embed(
+      StageMesh const& input,
+      ModifierRunContext const& /*ctx*/,
+      mochi::Error& error) const override {
+    MOCHI_ERROR_IF(
+        input.mesh.nodesPerElement != 3,
+        error,
+        "Embed: Loop Subdivision subdivides a triangle surface. Use Upstream Surface to embed in a "
+        "tetrahedral mesh or a polyline.");
+    static_assert(kMaxLevels == 4, "Update the error message below.");
+    MOCHI_ERROR_IF(
+        _props.numLevels > kMaxLevels, error, "Embed: Loop Subdivision takes at most 4 levels.");
+    MOCHI_ERROR_RETURN(error, {});
+    auto const enabledAngle = [](bool enabled, double angle) {
+      return enabled ? std::optional{static_cast<mochi::real>(angle)} : std::nullopt;
+    };
+    return GenerateLoopSubdivisionSkinMesh(
+        input.mesh,
+        {.numLevels = _props.numLevels,
+         .boundaryCornerAngle = enabledAngle(_props.pinBoundaryCorners, _props.boundaryCornerAngle),
+         .creaseAngle = enabledAngle(_props.preserveCreases, _props.creaseAngle),
+         .splitCreases = _props.preserveCreases && _props.splitCreases,
+         .maxWeightsPerNode = _props.maxWeightsPerNode},
+        error);
+  }
+};
+
 ModifierRegistryEntry MakeEmbedEntry(char const* name, EmbeddedMeshRole role) {
   return ModifierRegistryEntry{name, ModifierKind::Transform, [role]() {
                                  std::vector<std::unique_ptr<MeshProcessingMethod>> methods;
                                  methods.push_back(std::make_unique<UpstreamSurfaceMethod>(role));
                                  methods.push_back(std::make_unique<TubeMethod>(role));
+                                 methods.push_back(std::make_unique<LoopSubdivisionMethod>(role));
                                  return methods;
                                }};
 }
@@ -304,7 +423,10 @@ EmbeddedMeshStats MeasureEmbeddedMesh(
     mochi::MeshData const& mesh,
     mochi::MeshData const& host) {
   EmbeddedMeshStats stats{
-      .role = role, .nodes = mesh.GetNumNodes(), .triangles = mesh.GetNumElements()};
+      .role = role,
+      .nodes = mesh.GetNumNodes(),
+      .triangles = mesh.GetNumElements(),
+      .weightsPerNode = mesh.skinning.has_value() ? mesh.skinning->weightsPerNode : 0};
   if (host.nodesPerElement == 4 && mesh.skinning.has_value()) {
     stats.maxExtrapolation = mochi::model::MaxAuxiliaryMeshExtrapolation(*mesh.skinning);
   }

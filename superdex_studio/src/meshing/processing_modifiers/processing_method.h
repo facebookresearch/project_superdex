@@ -179,13 +179,14 @@ struct ModifierGuiContext {
   bool exportPathCollides = false;
 };
 
-// Size of a triangle mesh embedded in a stage's mesh and, when that is a tetrahedral mesh, how far
-// its nodes reach outside the tetrahedra (mochi::model::MaxAuxiliaryMeshExtrapolation, in element
-// heights).
+// Size of a triangle mesh embedded in a stage's mesh, its skinning's weights per node, and, when
+// the stage's mesh is tetrahedral, how far its nodes reach outside the tetrahedra
+// (mochi::model::MaxAuxiliaryMeshExtrapolation, in element heights).
 struct EmbeddedMeshStats {
   EmbeddedMeshRole role = EmbeddedMeshRole::ContactSkin;
   int nodes = 0;
   int triangles = 0;
+  int weightsPerNode = 0;
   std::optional<double> maxExtrapolation;
 };
 

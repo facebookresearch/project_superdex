@@ -363,7 +363,7 @@ void ComposeStats(MeshStats& stats) {
   if (stats.embeddedMesh.has_value()) {
     EmbeddedMeshStats const& mesh = *stats.embeddedMesh;
     out << EmbeddedMeshStatsHeading(mesh.role) << mesh.nodes << " nodes, " << mesh.triangles
-        << " tris";
+        << " tris, " << mesh.weightsPerNode << " weights per node";
     if (mesh.maxExtrapolation.has_value()) {
       out << ", max extrapolation " << std::fixed << std::setprecision(2) << *mesh.maxExtrapolation;
     }
@@ -3004,8 +3004,10 @@ void ModelEditor::RunGenerationCascade(
           if (inputSurface.GetNumElements() > 0 && shownSurface.GetNumElements() > 0) {
             // The distance needs only the geometry. An embedded mesh's skinning refers to another
             // mesh's nodes, which the distance computation would otherwise validate it against.
-            mochi::MeshData shownGeometry = shownSurface;
-            shownGeometry.skinning.reset();
+            mochi::MeshData shownGeometry;
+            shownGeometry.nodesPerElement = shownSurface.nodesPerElement;
+            shownGeometry.coordinates = shownSurface.coordinates;
+            shownGeometry.connectivity = shownSurface.connectivity;
             KickoffModifierHausdorff(mod, std::move(inputSurface), std::move(shownGeometry));
           }
           // Cache the boundary for an adjacent regenerated stage's input.

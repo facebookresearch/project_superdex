@@ -16,6 +16,8 @@
 
 #include "rendering/soft_render_link.h"
 
+#include "meshing/loop_subdivision_skinning.h"
+
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/defer.h>
@@ -25,6 +27,7 @@
 #include <mochi_physics/utils/mochi_model_utils.h>
 #include <mochi_renderer/deformable_mesh.h>
 #include <mochi_renderer/render_space.h>
+#include <mochi_renderer/utils.h>
 
 #include <gtest/gtest.h>
 
@@ -33,6 +36,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace superdex::studio;
@@ -276,6 +280,57 @@ TEST_IF(MOCHI_USE_HDF5, SoftRenderLinkTest, AnExportedNestedSoftActorKeepsItsRen
       prefab::GetRenderModelPlacement(exportedPad, 1_r),
       prefab::GetShapePlacement(exportedPad, 1_r));
   EXPECT_TRUE(link.linked) << link.reason;
+}
+
+// The Model Editor saves an Embed Visual Mesh stage's output as a .glb of its mesh, vertex for
+// vertex, in renderer space. Saved from a Loop subdivision, the .glb is the visual mesh, crease
+// copies and all, while the surface it subdivides is not.
+TEST(SoftRenderLinkTest, ASavedLoopSubdividedVisualMeshIsLinked) {
+  // A sheet folded along its middle column, as a shell's triangle surface.
+  mochi::MeshData host;
+  host.nodesPerElement = 3;
+  for (float const y : {0.0f, 1.0f, 2.0f}) {
+    for (float const coordinate : {0.0f, y, 1.0f, 0.0f, y, 0.0f, 1.0f, y, 0.0f}) {
+      host.coordinates.push_back(coordinate);
+    }
+  }
+  host.connectivity = {0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 3, 4, 7, 3, 7, 6, 4, 5, 8, 4, 8, 7};
+  mochi::MeshData const visualMesh = GenerateLoopSubdivisionSkinMesh(
+      host, {.numLevels = 2, .creaseAngle = 45.0f, .splitCreases = true}, mochi::test::ExpectOK{});
+  mochi::TempDirCleanup const dir =
+      mochi::CreateTempDirectory("soft_render_link_test", mochi::test::ExpectOK{});
+  mochi::CoordinateSpaceConverter const mochiToRender(
+      mochi::CoordinateSpace::Default(), mochi_renderer::RenderSpace());
+  auto const saveAndReload = [&](mochi::MeshData const& mesh, char const* name) {
+    mochi_renderer::MeshSection section;
+    for (int node = 0; node < mesh.GetNumNodes(); ++node) {
+      mochi::Real3 const p = mochiToRender.TranslationToOutput(
+          mochi::Real3{
+              mesh.coordinates[3 * node],
+              mesh.coordinates[3 * node + 1],
+              mesh.coordinates[3 * node + 2]});
+      section.positions.insert(section.positions.end(), p.begin(), p.end());
+    }
+    section.indices.assign(mesh.connectivity.begin(), mesh.connectivity.end());
+    std::string const path = (dir.Path() / name).string();
+    EXPECT_TRUE(mochi_renderer::WriteGlbToFile(path.c_str(), {section}));
+    std::vector<mochi_renderer::MeshSection> sections =
+        mochi_renderer::ReadGlbFromFile(path.c_str());
+    EXPECT_EQ(sections.size(), 1u);
+    return sections.empty() ? mochi_renderer::MeshSection{} : std::move(sections.front());
+  };
+  auto const view = [](mochi_renderer::MeshSection const& section) {
+    return DeformableMeshView{
+        .restPositions = mochi::MakeConstSpan(section.positions),
+        .triangleIndices = mochi::MakeConstSpan(section.indices)};
+  };
+
+  mochi_renderer::MeshSection const subdivided = saveAndReload(visualMesh, "visual.glb");
+  mochi_renderer::MeshSection const unsubdivided = saveAndReload(host, "host.glb");
+
+  RenderModelLink const link = CheckRenderModelLink(view(subdivided), visualMesh, {}, {});
+  EXPECT_TRUE(link.linked) << link.reason;
+  EXPECT_FALSE(CheckRenderModelLink(view(unsubdivided), visualMesh, {}, {}).linked);
 }
 
 } // namespace
