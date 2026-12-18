@@ -19,8 +19,13 @@
 #include <mochi_core/mochi_config.h>
 
 #include <cstddef>
+#include <new>
 #include <type_traits>
 #include <utility>
+
+#if !defined(__cpp_aligned_new) || __cpp_aligned_new < 201606L
+#error "Mochi requires C++17 aligned allocation. Enable aligned operator new and delete."
+#endif
 
 namespace mochi {
 
@@ -100,9 +105,9 @@ class Allocator {
 /**
  * @brief Mochi's default implementation of the Allocator interface.
  *
- * This class allows you to allocate memory on any thread and then deallocate it on any thread,
- * similar to std::pmr::new_delete_resource. All instance of this class are considered to be "equal"
- * so that memory allocated from one instance can be deallocated by another instance.
+ * This class uses the global operators new and delete, so memory can be allocated and deallocated
+ * on any thread. Instances only compare equal to themselves, because dynamic libraries can have
+ * incompatible global operators.
  */
 class DefaultAllocator final : public Allocator {
   void* do_allocate(size_t sizeInBytes, size_t alignment) override;

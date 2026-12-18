@@ -26,22 +26,31 @@ TEST(Allocator, DefaultAllocator) {
   size_t constexpr kNumSizes = 64;
   size_t constexpr kNumAlignments = 13; // [2^0, 2^12] byte alignment
 
+  size_t constexpr kNewAlignment = __STDCPP_DEFAULT_NEW_ALIGNMENT__;
+  static_assert(!details::NeedsAlignedNew(3, 1));
+  static_assert(!details::NeedsAlignedNew(2 * kNewAlignment, kNewAlignment));
+  static_assert(details::NeedsAlignedNew(0, 1));
+  static_assert(details::NeedsAlignedNew(kNewAlignment / 2, kNewAlignment));
+  static_assert(details::NeedsAlignedNew(kNewAlignment + 1, kNewAlignment));
+  static_assert(details::NeedsAlignedNew(2 * kNewAlignment, 2 * kNewAlignment));
+
   auto* allocator = GetDefaultAllocator();
   EXPECT_NE((Allocator*)nullptr, allocator);
 
-  // All instances of DefaultAllocator are "equal" (interoperable)
+  // Instances only equal themselves, and GetDefaultAllocator() always returns the same one
   EXPECT_TRUE(allocator->is_equal(*allocator));
   EXPECT_TRUE(allocator->is_equal(*GetDefaultAllocator()));
+  EXPECT_FALSE(allocator->is_equal(DefaultAllocator{}));
 
-  // Allocate several aligned blocks of memory
+  // Allocate aligned blocks, including sizes that aren't multiples of the alignment
   std::vector<void*> ptrs;
   std::vector<size_t> sizes;
   std::vector<size_t> alignments;
   ptrs.reserve(kNumSizes * kNumAlignments);
-  for (size_t mult = 0; mult < kNumSizes; ++mult) {
+  for (size_t halves = 0; halves < kNumSizes; ++halves) {
     for (size_t power = 0; power < kNumAlignments; ++power) {
       size_t alignment = Pow(2, power);
-      size_t size = alignment * mult;
+      size_t size = alignment * halves / 2;
       void* ptr = allocator->allocate(size, alignment);
       EXPECT_EQ(0, reinterpret_cast<size_t>(ptr) % alignment);
       if (size > 0) {

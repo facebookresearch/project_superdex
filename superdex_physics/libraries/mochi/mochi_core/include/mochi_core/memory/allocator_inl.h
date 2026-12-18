@@ -21,52 +21,6 @@
 
 #include "allocator.h" // Reverse include for Intellisense
 
-// Supported standard library features
-#define MOCHI_HAS_MEMORY_RESOURCE 1
-#define MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE 0
-#define MOCHI_HAS_PMR_NEW_DELETE_RESOURCE 1
-
-// Exception for Apple platforms with Clang versions older than 15.0.0.
-#if defined(__APPLE__) && defined(__clang_major__) && !defined(__cpp_lib_memory_resource)
-#if __clang_major__ < 15
-#undef MOCHI_HAS_MEMORY_RESOURCE
-#define MOCHI_HAS_MEMORY_RESOURCE 0
-#undef MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-#define MOCHI_HAS_PMR_NEW_DELETE_RESOURCE 0
-#undef MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE
-#define MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE 1
-#endif
-#endif
-
-// Exception for Unreal Engine Linux builds. UE5's bundled libc++ lacks <memory_resource>.
-#ifdef MOCHI_UNREAL_LINUX
-#if MOCHI_UNREAL_LINUX
-#undef MOCHI_HAS_MEMORY_RESOURCE
-#define MOCHI_HAS_MEMORY_RESOURCE 0
-#undef MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-#define MOCHI_HAS_PMR_NEW_DELETE_RESOURCE 0
-#undef MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE
-#define MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE 0
-#endif
-#endif
-
-// Exception for Android. Necessary because the Unreal Engine Android compiler is old and doesn't
-// support <memory_resource> at all.
-#if MOCHI_PLATFORM_ANDROID
-#undef MOCHI_HAS_MEMORY_RESOURCE
-#define MOCHI_HAS_MEMORY_RESOURCE 0
-#undef MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-#define MOCHI_HAS_PMR_NEW_DELETE_RESOURCE 0
-#undef MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE
-#define MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE 0
-#endif
-
-#if MOCHI_HAS_MEMORY_RESOURCE
-#include <memory_resource>
-#elif MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE
-#include <experimental/memory_resource>
-#endif
-
 namespace mochi {
 
 /*********************************************************************************************
@@ -120,63 +74,35 @@ inline bool Allocator::is_equal(Allocator const& other) const noexcept {
   Default Allocator
 */
 
-inline void* DefaultAllocator::do_allocate(size_t sizeInBytes, size_t alignment) {
-#if MOCHI_PMR_ENABLE_JEMALLOC_COMPATIBILITY
-  // Some fbcode build modes use jemalloc to implement operators new and delete, and thus
-  // std::prm::new_delete_resource. The problem is that jemalloc always rounds up to a minimum size
-  // of 16 bytes. We have to do the same or the following can happen:
-  //   1) void* ptr = myAllocator.allocate(8, 8); // Request 8 bytes
-  //   2) Behind the scene, jemalloc actually allocates 16 bytes
-  //   3) myAllocator.deallocate(ptr, 8, 8); // Matches the call to allocate
-  //   4) jemalloc reports a fatal error because 16 bytes were allocated, but only 8 bytes are being
-  //   deallocated.
-  //
-  // Our work-around is to round up to 16 bytes all the time.
-  //
-  sizeInBytes = Max(sizeInBytes, size_t(16));
-#endif
+namespace details {
 
-#if MOCHI_HAS_MEMORY_RESOURCE && MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-  return std::pmr::new_delete_resource()->allocate(sizeInBytes, alignment);
-#elif MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE && MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-  return std::experimental::pmr::new_delete_resource()->allocate(sizeInBytes, alignment);
-#elif defined(__cpp_lib_aligned_alloc)
-  // Use std::aligned_alloc. Confirmed to work for Apple Clang 14.0.3
-  if (alignment <= 16) {
-    return std::malloc(sizeInBytes);
-  } else {
-    return std::aligned_alloc(alignment, sizeInBytes);
-  }
-#else
-  // Use posix_memalign for larger allocations on Android.
-  if (alignment <= 8) {
-    return malloc(sizeInBytes);
-  } else {
-    void* ptr = nullptr;
-    posix_memalign(&ptr, alignment, sizeInBytes);
-    return ptr;
-  }
-#endif
+// Plain operator new(n) only guarantees the alignment of objects of size n: alignments of at most
+// __STDCPP_DEFAULT_NEW_ALIGNMENT__ that divide n, and none for n = 0.
+[[nodiscard]] MOCHI_FORCE_INLINE constexpr bool NeedsAlignedNew(
+    size_t sizeInBytes,
+    size_t alignment) {
+  return alignment > __STDCPP_DEFAULT_NEW_ALIGNMENT__ || sizeInBytes == 0 ||
+      (sizeInBytes & (alignment - 1)) != 0;
 }
 
-inline void DefaultAllocator::do_deallocate(
-    void* ptr,
-    [[maybe_unused]] size_t sizeInBytes,
-    [[maybe_unused]] size_t alignment) {
-#if MOCHI_PMR_ENABLE_JEMALLOC_COMPATIBILITY
-  // See comment in do_allocate.
-  sizeInBytes = Max(sizeInBytes, size_t(16));
-#endif
+} // namespace details
 
-#if MOCHI_HAS_MEMORY_RESOURCE && MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-  return std::pmr::new_delete_resource()->deallocate(ptr, sizeInBytes, alignment);
-#elif MOCHI_HAS_EXPERIMENTAL_MEMORY_RESOURCE && MOCHI_HAS_PMR_NEW_DELETE_RESOURCE
-  return std::experimental::pmr::new_delete_resource()->deallocate(ptr, sizeInBytes, alignment);
-#elif defined(__cpp_lib_aligned_alloc)
-  std::free(ptr); // Free memory from std::alloc_aligned
-#else
-  free(ptr); // Free memory from poxis_memalign
-#endif
+inline void* DefaultAllocator::do_allocate(size_t sizeInBytes, size_t alignment) {
+  if (details::NeedsAlignedNew(sizeInBytes, alignment)) {
+    // Unreal's Binned3 can return 8-byte slots even when asked for 16-byte alignment.
+    return ::operator new(Max(sizeInBytes, alignment), std::align_val_t(alignment));
+  }
+
+  return ::operator new(sizeInBytes);
+}
+
+inline void DefaultAllocator::do_deallocate(void* ptr, size_t sizeInBytes, size_t alignment) {
+  if (details::NeedsAlignedNew(sizeInBytes, alignment)) {
+    ::operator delete(ptr, std::align_val_t(alignment));
+    return;
+  }
+
+  ::operator delete(ptr);
 }
 
 inline bool DefaultAllocator::do_is_equal(Allocator const& other) const noexcept {

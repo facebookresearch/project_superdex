@@ -113,8 +113,7 @@ namespace UnrealBuildTool.Rules
             }
             else if (Target.Platform == UnrealTargetPlatform.Linux)
             {
-                // See matching comments in SuperDexPhysics.Build.cs for why these are needed.
-                PublicDefinitions.Add("MOCHI_UNREAL_LINUX=1");
+                // See matching comments in SuperDexPhysics.Build.cs for why this is needed.
                 PublicDefinitions.Add(Target.bBuildEditor
                     ? "MOCHI_UNREAL_LINUX_EDITOR=1"
                     : "MOCHI_UNREAL_LINUX_EDITOR=0");

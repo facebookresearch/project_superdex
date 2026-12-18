@@ -397,8 +397,6 @@ def linux_toolchain_args(ue_root: Path) -> list[str]:
         "-nostdinc++",
         f"-isystem{libcxx / 'include'}",
         f"-isystem{libcxx / 'include/c++/v1'}",
-        # Mochi turns off std::pmr, which the engine's libc++ lacks.
-        "-DMOCHI_UNREAL_LINUX=1",
         # The engine's libc++ gates C++20 ranges and format behind this.
         "-D_LIBCPP_ENABLE_EXPERIMENTAL",
     ]

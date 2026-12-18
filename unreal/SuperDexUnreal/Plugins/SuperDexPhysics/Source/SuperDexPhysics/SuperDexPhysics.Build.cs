@@ -138,8 +138,6 @@ namespace UnrealBuildTool.Rules
                     PublicDelayLoadDLLs.Add(dllName);
                 }
 
-                PublicDefinitions.Add("MOCHI_UNREAL_LINUX=0");
-
                 PublicDefinitions.Add("MOCHI_UNREAL_LINUX_EDITOR=0");
             }
             else if (Target.Platform == UnrealTargetPlatform.Android)
@@ -156,15 +154,10 @@ namespace UnrealBuildTool.Rules
                 AdditionalPropertiesForReceipt.Add("AndroidPlugin", Path.Combine(androidLibsPath, "mochi_core_apl.xml"));
                 AdditionalPropertiesForReceipt.Add("AndroidPlugin", Path.Combine(androidLibsPath, "mochi_physics_apl.xml"));
 
-                PublicDefinitions.Add("MOCHI_UNREAL_LINUX=0");
-
                 PublicDefinitions.Add("MOCHI_UNREAL_LINUX_EDITOR=0");
             }
             else if (Target.Platform == UnrealTargetPlatform.Linux)
             {
-                // MOCHI_UNREAL_LINUX=1: UE5's libc++ lacks <memory_resource>, so Mochi
-                // headers need this to disable PMR at the preprocessor level.
-                PublicDefinitions.Add("MOCHI_UNREAL_LINUX=1");
                 // MOCHI_UNREAL_LINUX_EDITOR: The editor target shares its build environment
                 // with UnrealEditor, so we can't set MinCpuArchX64=AVX2 per-module (PCH
                 // AST mismatch). Mochi headers use this to disable AVX2 inline SIMD and
