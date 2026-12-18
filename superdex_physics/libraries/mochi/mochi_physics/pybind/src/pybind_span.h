@@ -23,6 +23,8 @@
 #include <mochi_core/utils/string_utils.h>
 
 #include <cstdint>
+#include <initializer_list>
+#include <optional>
 
 namespace mochi {
 
@@ -35,8 +37,8 @@ constexpr bool IsArithmeticNdArray() {
   return false;
 }
 
-// The array type that a Span<T> views without a copy. The caster of Span<T> imports a Python
-// array (numpy, DLPack or buffer protocol) as this type.
+// The array type that a Span<T> views without a copy. The caster checks the source before
+// letting nanobind import the array. Layout alone does not guarantee a usable view.
 //
 // For an arithmetic T, the array has one dimension. Element i of the array is element i of the
 // Span.
@@ -48,7 +50,8 @@ constexpr bool IsArithmeticNdArray() {
 // Span<T> and Span<T const>.
 template <typename T, typename NonConstT = std::remove_const_t<T>>
 struct SpanArray {
-  using type = nanobind::ndarray<T, nanobind::ndim<1>, nanobind::c_contig>;
+  using Scalar = T;
+  using type = nanobind::ndarray<Scalar, nanobind::ndim<1>, nanobind::c_contig>;
 };
 
 // For an NdArray<E, D0, DIMS...>, the array has the shape (N, D0, DIMS...) and the scalar type E.
@@ -149,16 +152,237 @@ struct SpanBufferProtocol {
   };
 };
 
+namespace details {
+
+inline constexpr char const* kRealDtypeName = std::is_same_v<real, float> ? "float32" : "float64";
+
+template <typename T>
+bool HasSpanShape(nb::handle src) {
+  Span<size_t const> rowShape;
+  if constexpr (kIsNdArray<T>) {
+    rowShape = T::dims;
+  }
+  nb::object const shape = src.attr("shape");
+  if (nb::len(shape) != 1 + rowShape.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < rowShape.size(); ++i) {
+    if (nb::cast<size_t>(shape[i + 1]) != rowShape[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Other dtypes and shapes keep their element-wise conversion rules.
+template <typename T>
+nb::object CopyRealTensor(nb::handle src) {
+  if (!HasSpanShape<T>(src)) {
+    return {};
+  }
+  nb::object const torch = nb::module_::import_("torch");
+  nb::object const dtype = src.attr("dtype");
+  if (!dtype.is(torch.attr("float32")) && !dtype.is(torch.attr("float64"))) {
+    return {};
+  }
+  return src.attr("to")(
+      torch.attr(kRealDtypeName),
+      nb::arg("copy") = true,
+      nb::arg("memory_format") = torch.attr("contiguous_format"));
+}
+
+// convert=false prevents copies by nanobind, not by the tensor exporter. Also, a later
+// argument can resize the storage. Check the actual contiguous range just before use.
+inline bool TensorAliasesSpan(nb::handle tensor, void const* data, size_t bytes) {
+  auto const address = reinterpret_cast<std::uintptr_t>(data);
+  if (address != nb::cast<std::uintptr_t>(tensor.attr("data_ptr")())) {
+    return false;
+  }
+  nb::object const storage = tensor.attr("untyped_storage")();
+  auto const base = nb::cast<std::uintptr_t>(storage.attr("data_ptr")());
+  auto const capacity = nb::cast<size_t>(storage.attr("nbytes")());
+  return base != 0 && address >= base && bytes <= capacity && address - base <= capacity - bytes;
+}
+
+// Look up the loaded module in this interpreter instead of importing it for every output.
+inline void IncrementTensorVersion(nb::handle tensor) {
+  nb::str const name("torch.autograd.graph");
+  nb::object graph = nb::steal(PyImport_GetModule(name.ptr()));
+  if (!graph.is_valid()) {
+    if (PyErr_Occurred()) {
+      throw nb::python_error();
+    }
+    graph = nb::module_::import_(name);
+  }
+  graph.attr("increment_version")(tensor);
+}
+
+// Use the buffer protocol, not the exporter's potentially copying __dlpack__. A memoryview
+// made from a Py_buffer does not own the export. Hold it until nanobind releases the view.
+struct SpanBuffer {
+  Py_buffer view{};
+
+  SpanBuffer() = default;
+  SpanBuffer(SpanBuffer const&) = delete;
+  SpanBuffer& operator=(SpanBuffer const&) = delete;
+  SpanBuffer(SpanBuffer&&) = delete;
+  SpanBuffer& operator=(SpanBuffer&&) = delete;
+
+  ~SpanBuffer() {
+    if (view.obj) {
+      PyBuffer_Release(&view);
+    }
+  }
+};
+
+inline nb::object LoadedNumpy() {
+  auto numpy = nb::steal(PyImport_GetModule(nb::str("numpy").ptr()));
+  if (!numpy.is_valid() && PyErr_Occurred()) {
+    throw nb::python_error();
+  }
+  return numpy;
+}
+
+// Only copy plain arrays. Subclasses may expose different values through iteration.
+template <typename T>
+nb::object CopyRealNumpyArray(nb::handle src) {
+  nb::object const numpy = LoadedNumpy();
+  if (!numpy.is_valid() || !src.type().is(numpy.attr("ndarray")) || !HasSpanShape<T>(src)) {
+    return {};
+  }
+  nb::object const scalar = src.attr("dtype").attr("type");
+  if (!scalar.is(numpy.attr("float32")) && !scalar.is(numpy.attr("float64"))) {
+    return {};
+  }
+  // np.array also copies C-contiguous arrays with a misaligned starting address.
+  nb::object copy;
+  try {
+    copy = numpy.attr("array")(src, numpy.attr(kRealDtypeName), nb::arg("order") = "C");
+  } catch (nb::python_error const& error) {
+    // A strict NumPy error policy can reject narrowing a small value to zero.
+    // Keep the original scalar conversion in that case.
+    if (error.matches(PyExc_FloatingPointError) || error.matches(PyExc_RuntimeWarning)) {
+      return {};
+    }
+    throw;
+  }
+  if (!copy.type().is(src.type())) {
+    throw nb::type_error("The NumPy copy must be a plain array.");
+  }
+  // This view owns the copy's export. The caster still holds the source buffer.
+  auto view = nb::steal(PyMemoryView_FromObject(copy.ptr()));
+  if (!view.is_valid()) {
+    throw nb::python_error();
+  }
+  return view;
+}
+
+// Leave outArray empty to copy convertible elements. A memoryview already holds its
+// export, including the null pointer of an empty Mochi span. Do not rewrap it.
+template <typename T>
+bool GetSpanBuffer(nb::handle src, SpanBuffer& outBuffer, nb::object& outArray) {
+  constexpr bool kScalar = std::is_arithmetic_v<std::remove_const_t<T>>;
+  if (PyMemoryView_Check(src.ptr())) {
+    if constexpr (kScalar || std::is_const_v<T>) {
+      outArray = nb::borrow<nb::object>(src);
+    }
+    return true;
+  }
+
+  nb::object const numpy = LoadedNumpy();
+  nb::object const arrayType = numpy.is_valid() ? nb::object(numpy.attr("ndarray")) : nb::object();
+  if (!src.type().is(arrayType)) {
+    if (arrayType.is_valid() && nb::issubclass(src.type(), arrayType)) {
+      // Exact memmap and recarray inputs expose the same numeric values as their buffer.
+      // Other subclasses can override iteration. Never discard a mask by copying rows.
+      if (!std::is_const_v<T> ||
+          (!src.type().is(numpy.attr("memmap")) && !src.type().is(numpy.attr("recarray")))) {
+        return !nb::issubclass(src.type(), numpy.attr("ma").attr("MaskedArray"));
+      }
+    } else if (
+        nb::isinstance<PySpan<T>>(src) || nb::isinstance<PySpan<std::remove_const_t<T>>>(src)) {
+      // PyMemoryView_FromBuffer rejects a null pointer even for an empty span.
+      outArray = nb::steal(PyMemoryView_FromObject(src.ptr()));
+      if (!outArray.is_valid()) {
+        throw nb::python_error();
+      }
+      return true;
+    } else if constexpr (!kScalar) {
+      return true;
+    }
+  }
+  // Ask the original exporter for write access. It can return a read-only view by default.
+  int const flags = std::is_const_v<T> ? PyBUF_RECORDS_RO : PyBUF_RECORDS;
+  if (PyObject_GetBuffer(src.ptr(), &outBuffer.view, flags) != 0) {
+    PyErr_Clear();
+    return true;
+  }
+  outArray = nb::steal(PyMemoryView_FromBuffer(&outBuffer.view));
+  if (!outArray.is_valid()) {
+    throw nb::python_error();
+  }
+  return true;
+}
+
+} // namespace details
+
+// The caster keeps the tensor alive until the generated binding returns.
+// Only a nonempty tensor output needs a version increment.
+template <typename SpanT>
+struct SpanOutput {
+  SpanT view;
+  nb::handle tensor;
+};
+
+// A check on one span can save another output for backward. Notify Torch once,
+// after nanobind extracts all arguments and before the native function can write.
+inline void NotifySpanWrites(std::initializer_list<nb::handle> outputs) {
+  std::optional<nb::list> tensors;
+  for (nb::handle output : outputs) {
+    if (output.is_valid()) {
+      if (!tensors) {
+        tensors.emplace();
+      }
+      tensors->append(output);
+    }
+  }
+  if (tensors) {
+    details::IncrementTensorVersion(*tensors);
+  }
+}
+
 } // namespace mochi
 
 namespace nanobind::detail {
 
-// Cast Python object to Span<T>.
+// Borrowed storage, shape, strides and scalar type must stay valid and unchanged
+// from the start of argument conversion until the native call returns.
 template <class T>
 struct type_caster<mochi::Span<T>> {
  public:
   using NonConstT = std::remove_const_t<T>;
-  NB_TYPE_CASTER(mochi::Span<T>, const_name("Span[") + make_caster<T>::Name + const_name("]"))
+  using Value = mochi::Span<T>;
+  static constexpr auto Name = const_name("Span[") + make_caster<T>::Name + const_name("]");
+  // On Windows nanobind uses static_cast<Cast<...>>(caster). Cast to a reference so it
+  // calls the conversion operator instead of passing the caster to Span's container constructor.
+  template <typename>
+  using Cast = Value&;
+  template <typename>
+  static constexpr bool can_cast() {
+    return true;
+  }
+
+  // For a regular Span, notify Torch at extraction. Generated bindings that
+  // must check other spans first use SpanOutput instead.
+  explicit operator Value&() {
+    handle const tensor = CheckedTensor();
+    if constexpr (!std::is_const_v<T>) {
+      if (tensor.is_valid()) {
+        mochi::details::IncrementTensorVersion(tensor);
+      }
+    }
+    return _span;
+  }
 
   // Conversion from Python to C++. Must be noexcept -- never throw; return false to reject.
   bool from_python(handle src, uint8_t, cleanup_list*) noexcept {
@@ -173,16 +397,21 @@ struct type_caster<mochi::Span<T>> {
     {
       mochi::DynamicArray<NonConstT>* dynamicArray = nullptr;
       if (try_cast<mochi::DynamicArray<NonConstT>*>(src, dynamicArray, false) && dynamicArray) {
-        value = mochi::Span<T>(dynamicArray->data(), dynamicArray->size());
+        _span = mochi::Span<T>(dynamicArray->data(), dynamicArray->size());
         _source = borrow<object>(src); // Keep the Python object alive
         return true;
       }
     }
 
+    // Subclasses such as FakeTensor can report a CPU layout without real storage.
+    auto const kind = mochi::GetTorchTensorKind(src);
+    if (kind == mochi::TorchTensorKind::Subclass) {
+      return false;
+    }
     // A tensor that requires grad would convert without its gradient, or take writes that
     // autograd does not track.
-    bool const isTensor = mochi::IsTorchTensor(src);
-    if (isTensor && mochi::TensorRequiresGrad(src)) {
+    bool const isTensor = kind == mochi::TorchTensorKind::Plain;
+    if (isTensor && (mochi::TensorRequiresGrad(src) || !mochi::details::HasCpuStorage(src))) {
       return false;
     }
     // The memory of a lazily negated or conjugated tensor holds other values, and its rows are
@@ -190,7 +419,8 @@ struct type_caster<mochi::Span<T>> {
     // of the tensor, with a view if possible.
     if (isTensor && mochi::IsLazyTensorView(src)) {
       if constexpr (std::is_const_v<T>) {
-        return FromPython(src.attr("resolve_conj")().attr("resolve_neg")());
+        return mochi::details::CanReadTensor(src) &&
+            FromPython(src.attr("resolve_conj")().attr("resolve_neg")());
       } else {
         return false;
       }
@@ -203,41 +433,30 @@ struct type_caster<mochi::Span<T>> {
           char* buffer = nullptr;
           Py_ssize_t size = 0;
           if (PyBytes_AsStringAndSize(src.ptr(), &buffer, &size) == 0) {
-            value = mochi::Span<T>(buffer, static_cast<size_t>(size));
+            _span = mochi::Span<T>(buffer, static_cast<size_t>(size));
             _source = borrow<object>(src);
             return true;
           }
           PyErr_Clear();
         }
         if (PyByteArray_Check(src.ptr())) {
-          value = mochi::Span<T>(
+          _span = mochi::Span<T>(
               PyByteArray_AsString(src.ptr()), static_cast<size_t>(PyByteArray_Size(src.ptr())));
           _source = borrow<object>(src);
           return true;
         }
       }
-      // A view without a copy: a C-contiguous CPU array with the correct dtype and shape (see
-      // mochi::SpanArray). The scalar type keeps the constness of T. Thus a const Span imports a
-      // read-only view, and an output Span requires a writable array. convert=false makes sure
-      // that nanobind does not make a copy.
-      // The Span reads the memory through a T pointer, so the memory must have the alignment of T.
-      // A numpy array can start at any byte offset of its buffer.
-      using NdArr = typename mochi::SpanArray<T>::type;
-      NdArr arr;
-      if (try_cast<NdArr>(src, arr, false) && arr.device_type() == nanobind::device::cpu::value &&
-          reinterpret_cast<std::uintptr_t>(arr.data()) % alignof(T) == 0) {
-        if constexpr (!std::is_const_v<T>) {
-          // The function writes into the tensor, and autograd does not see this write. A new
-          // version makes autograd stop a backward pass that saved the old values. The caster
-          // runs before the call. Thus a call that fails also gives a new version. This is
-          // safe: autograd then stops the backward pass, but it never uses wrong values. A
-          // forward-mode tangent of the tensor does not change.
-          if (isTensor) {
-            nanobind::module_::import_("torch.autograd.graph").attr("increment_version")(src);
-          }
-        }
-        value = mochi::Span<T>(reinterpret_cast<T*>(arr.data()), arr.shape(0));
-        _array = nanobind::ndarray<>(arr);
+      // Only torch tensors get to export via DLPack. A raw capsule has lost the tensor's
+      // lazy flags and version counter. Other iterables can still convert by value below.
+      object array;
+      if (isTensor) {
+        array = borrow<object>(src);
+      } else if (
+          PyObject_CheckBuffer(src.ptr()) &&
+          !mochi::details::GetSpanBuffer<T>(src, _buffer, array)) {
+        return false;
+      }
+      if (array.is_valid() && TryView(array, isTensor)) {
         return true;
       }
     }
@@ -248,6 +467,28 @@ struct type_caster<mochi::Span<T>> {
     if constexpr (!std::is_const_v<T>) {
       return false;
     } else {
+      if (isTensor && !mochi::details::CanReadTensor(src)) {
+        return false;
+      }
+      // Copy real arrays in bulk instead of converting each row in Python. The copy
+      // must pass the same view and lifetime checks as a borrowed array.
+      using Scalar = typename mochi::SpanArray<T>::Scalar;
+      if constexpr (std::is_same_v<Scalar, mochi::real const>) {
+        if (isTensor) {
+          object copy = mochi::details::CopyRealTensor<NonConstT>(src);
+          if (copy.is_valid()) {
+            return copy.type().is(src.type()) && !mochi::TensorRequiresGrad(copy) &&
+                mochi::details::HasCpuStorage(copy) && !mochi::IsLazyTensorView(copy) &&
+                copy.attr("shape").equal(src.attr("shape")) && TryView(copy, true) &&
+                _span.size() == len(src);
+          }
+        } else if (_buffer.view.obj) {
+          object copy = mochi::details::CopyRealNumpyArray<NonConstT>(src);
+          if (copy.is_valid()) {
+            return TryView(copy, false) && _span.size() == len(src);
+          }
+        }
+      }
       // Copy a Python iterable into a temporary mochi::DynamicArray held by this caster.
       Py_ssize_t len = PyObject_Length(src.ptr());
       if (len < 0) {
@@ -255,37 +496,34 @@ struct type_caster<mochi::Span<T>> {
         return false;
       }
       _storage.resize(static_cast<size_t>(len));
-      PyObject* iter = PyObject_GetIter(src.ptr());
-      if (!iter) {
+      auto const iter = steal<object>(PyObject_GetIter(src.ptr()));
+      if (!iter.is_valid()) {
         PyErr_Clear();
         return false;
       }
+      // A custom iterator can disagree with len(). Never pad or truncate the span.
       size_t i = 0;
-      bool ok = true;
-      PyObject* item = nullptr;
-      while ((item = PyIter_Next(iter)) != nullptr) {
-        NonConstT converted{};
-        // An element that requires grad would convert without its gradient.
-        if (mochi::RequiresGrad(handle(item)) || !try_cast<NonConstT>(handle(item), converted)) {
-          Py_DECREF(item);
-          ok = false;
-          break;
+      while (auto item = steal<object>(PyIter_Next(iter.ptr()))) {
+        if (i == _storage.size()) {
+          return false;
         }
-        if (i < _storage.size()) {
-          _storage[i] = converted;
+        // Fixed-size arrays check tensor rows in their own constructor.
+        if constexpr (!mochi::IsArithmeticNdArray<T>()) {
+          mochi::CheckTensorValue(item);
+        }
+        if (!try_cast<NonConstT>(item, _storage[i])) {
+          return false;
         }
         ++i;
-        Py_DECREF(item);
       }
-      Py_DECREF(iter);
       if (PyErr_Occurred()) {
         PyErr_Clear();
-        ok = false;
-      }
-      if (!ok) {
         return false;
       }
-      value = mochi::Span<T>(_storage.data(), _storage.size());
+      if (i != _storage.size()) {
+        return false;
+      }
+      _span = mochi::Span<T>(_storage.data(), _storage.size());
       return true;
     }
   }
@@ -303,12 +541,59 @@ struct type_caster<mochi::Span<T>> {
     return result;
   }
 
+ protected:
+  // Validate the borrowed storage after all arguments have converted. Do not
+  // change the tensor version here. Another argument can still fail its check.
+  handle CheckedTensor() const {
+    if (!_tensor.is_valid() || _span.empty()) {
+      return {};
+    }
+    if (!mochi::details::TensorAliasesSpan(_tensor, _span.data(), _span.size() * sizeof(T))) {
+      throw type_error("The Span must refer to the tensor's own storage.");
+    }
+    return _tensor;
+  }
+
+  Value _span;
+
  private:
+  bool TryView(object& array, bool isTensor) {
+    using NdArr = typename mochi::SpanArray<T>::type;
+    NdArr arr;
+    if (!try_cast<NdArr>(array, arr, false) || arr.device_type() != nanobind::device::cpu::value ||
+        reinterpret_cast<std::uintptr_t>(arr.data()) % alignof(T) != 0) {
+      return false;
+    }
+    if (arr.shape(0) != 0 && !arr.data()) {
+      throw type_error("A nonempty Span must have storage.");
+    }
+    if (isTensor) {
+      _tensor = std::move(array);
+    }
+    _span = mochi::Span<T>(reinterpret_cast<T*>(arr.data()), arr.shape(0));
+    _array = nanobind::ndarray<>(arr);
+    return true;
+  }
+
   mochi::DynamicArray<NonConstT> _storage; // Keeps copied iterable data alive during the call
   object _source; // Keeps the source Python object (DynamicArray, bytes, bytearray) alive
-  // Keeps an imported array alive, with its DLPack or buffer lease. The lease, not the source
-  // object, owns the memory of a DLPack capsule.
-  nanobind::ndarray<> _array;
+  object _tensor;
+  mochi::details::SpanBuffer _buffer;
+  nanobind::ndarray<> _array; // Release the imported view before its buffer
+};
+
+// Use the same Python argument type and storage checks as Span<T>. Pass the
+// tensor to the generated binding so it can notify Torch for all outputs.
+template <class SpanT>
+struct type_caster<mochi::SpanOutput<SpanT>> : type_caster<std::remove_const_t<SpanT>> {
+  static_assert(!std::is_const_v<typename SpanT::value_type>);
+  using Value = mochi::SpanOutput<SpanT>;
+  template <typename>
+  using Cast = Value;
+
+  explicit operator Value() {
+    return {this->_span, this->CheckedTensor()};
+  }
 };
 
 } // namespace nanobind::detail

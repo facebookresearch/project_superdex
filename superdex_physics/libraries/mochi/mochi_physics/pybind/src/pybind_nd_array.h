@@ -95,8 +95,8 @@ void DefArrayConversion(Class& c) {
   namespace nb = nanobind;
   using T = typename Class::Type;
   c.def("__init__", [](T* self, NonSequenceArray<N> src) {
-    // Also under torch.no_grad(), as for elements and scalars.
-    RejectGrad(src.array);
+    // This also checks tensor rows nested inside a Python iterable.
+    CheckTensorValue(src.array);
     nb::object array;
     try {
       // A lookup in sys.modules is cheaper than importing numpy at every call.
@@ -108,6 +108,11 @@ void DefArrayConversion(Class& c) {
       array = module.attr("asarray")(src.array);
     } catch (nb::python_error& e) {
       nb::raise_from(e, PyExc_TypeError, "The array does not convert to a numpy array.");
+    }
+    // Torch detaches again during NumPy export. Dispatch can replace just that
+    // tensor, leaving the array with an offset into a fake storage.
+    if (GetTorchTensorKind(array.attr("base")) == TorchTensorKind::Subclass) {
+      throw nb::type_error("The NumPy view must not be backed by a tensor subclass.");
     }
     new (self) T(nb::cast<T>(nb::type<T>()(array)));
   });
@@ -144,6 +149,8 @@ inline auto DefNdArray(nanobind::module_& m, char const* pyName, char const* doc
   auto c = nb::class_<NdArrayT>(m, pyName, doc);
   c.def(nb::init<>());
   c.def("__init__", [pyName](NdArrayT* self, nb::sequence seq) {
+    // A tensor subclass can implement __getitem__ and lose grad on its elements.
+    CheckTensorValue(seq);
     if (nb::len(seq) != N) {
       throw std::runtime_error(Format("%s requires exactly %d elements", pyName, N));
     }

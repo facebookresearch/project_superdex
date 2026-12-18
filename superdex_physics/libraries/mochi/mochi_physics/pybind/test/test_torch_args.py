@@ -17,6 +17,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from test.conftest import (
     mochi,
@@ -378,22 +379,9 @@ class TestTorchArgs(MochiTestBase):
         )
 
 
-if torch is not None:
-
-    class _TensorWithoutLen(torch.Tensor):
-        """A tensor that the copy path cannot read, because len() raises. Only a view can read it."""
-
-        def __len__(self) -> int:
-            raise TypeError("len() is not available")
-
-
 @unittest.skipIf(torch is None, "Requires torch")
 class TestTorchNdArraySpans(MochiTestBase):
-    """Span<Real3>, Span<Real2> and Span<Real3 const> parameters take (N, 3) and (N, 2) tensors.
-
-    A Span views a C-contiguous CPU tensor with the real dtype of the build, without a copy. A const
-    Span copies all other tensors. An output Span rejects them.
-    """
+    """With storage, matching CPU tensors are viewed. Only const spans can copy values."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -404,6 +392,367 @@ class TestTorchNdArraySpans(MochiTestBase):
     def tearDown(self) -> None:
         mochi.destroy_scene(self.scene)
         super().tearDown()
+
+    def test_const_spans_view_compatible_arrays(self) -> None:
+        box = self._create_rigid_box_actor(self.scene)
+        export = torch.Tensor.__dlpack__
+        out = torch.empty(2, dtype=self.real)
+
+        # Change the first argument during conversion of the second. A row-by-row copy
+        # would still contain the original points, outside the box.
+        def move_points(tensor, *args, **kwargs):
+            if tensor is out:
+                points[...] = 0
+            return export(tensor, *args, **kwargs)
+
+        with tempfile.TemporaryFile() as file:
+            mapped = np.memmap(file, mode="w+", dtype=np_real, shape=(3, 3))
+            for points in (
+                np.ones((3, 3), dtype=np_real)[1:],
+                torch.ones(3, 3, dtype=self.real)[1:],
+                mapped[1:],
+                np.ones((2, 3), dtype=np_real).view(np.recarray),
+            ):
+                points[...] = 1
+                out.fill_(911)
+                with (
+                    self.subTest(source=type(points)),
+                    patch.object(torch.Tensor, "__dlpack__", move_points),
+                ):
+                    box.get_points_distance_to_surface(points, out)
+                    self.assertTrue(bool((out < 0).all()))
+
+    def test_empty_spans(self) -> None:
+        box = self._create_rigid_box_actor(self.scene)
+        out = torch.empty(0, dtype=self.real)
+        box.get_points_distance_to_surface(torch.empty(0, 3, dtype=self.real), out)
+        box.get_points_distance_to_surface(np.empty((0, 3), dtype=np_real), out)
+        self.assertEqual(0, out._version)
+
+    def test_reject_tensors_without_storage(self) -> None:
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        box = self._create_rigid_box_actor(self.scene)
+        distances = np.full(3, 911, dtype=np_real)
+
+        def check(limits, points, pose):
+            with self.assertRaises(TypeError):
+                actor.get_articulated_dof_limits(limits)
+            with self.assertRaises(TypeError):
+                box.get_points_distance_to_surface(points, distances)
+            with self.assertRaises(TypeError):
+                actor.get_articulated_pose(pose)
+            with self.assertRaises(TypeError):
+                actor.set_articulated_target_pose(pose)
+
+        # A slice may have a non-null address even though the storage starts at zero.
+        with FakeTensorMode():
+            limits = torch.empty(4, 2, dtype=self.real)
+            points = torch.empty(4, 3, dtype=self.real)
+            pose = torch.empty(4, dtype=self.real)
+        check(limits[:3], points[:3], pose[:3])
+        check(limits[1:], points[1:], pose[1:])
+        args = [torch.zeros(shape, dtype=self.real) for shape in ((3, 2), (3, 3), (3,))]
+        torch.func.functionalize(check)(*args)
+        check(*(x.to("meta") for x in args))
+        check(*(torch.nn.Parameter(x, requires_grad=False) for x in args))
+        # The view still has its original shape after the underlying storage shrinks.
+        short = torch.empty(4, 2, dtype=self.real)
+        tail = short[1:]
+        short.untyped_storage().resize_(short.element_size() * 6)
+        with self.assertRaises(TypeError):
+            actor.get_articulated_dof_limits(tail)
+        strided = torch.zeros(6, dtype=self.real)[::2]
+        lazy = torch._neg_view(strided)
+        strided.untyped_storage().resize_(strided.element_size() * 3)
+        for pose in (strided, lazy):
+            with self.assertRaises(TypeError):
+                actor.set_articulated_target_pose(pose)
+        np.testing.assert_array_equal(distances, 911)
+
+    def test_tensor_row_storage(self) -> None:
+        """A row inside an iterable must be readable before converting it via NumPy."""
+        box = self._create_rigid_box_actor(self.scene)
+        out = np.empty(1, dtype=np_real)
+        box.get_points_distance_to_surface([torch.ones(3, dtype=self.real)], out)
+        self.assertGreater(out[0], 0)
+        out.fill(911)
+        for remaining in (0, 5):
+            points = torch.ones(2, 3, dtype=self.real)
+            row = points[1]
+            points.untyped_storage().resize_(remaining * points.element_size())
+            with self.subTest(remaining=remaining):
+                with self.assertRaises(TypeError):
+                    mochi.Real3(row)
+                with self.assertRaises(TypeError):
+                    box.get_points_distance_to_surface([row], out)
+                np.testing.assert_array_equal(out, 911)
+
+    def test_tensor_row_dispatch(self) -> None:
+        """A real row can become fake during validation or NumPy export."""
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        box = self._create_rigid_box_actor(self.scene)
+        out = np.full(1, 911, dtype=np_real)
+        for offset in (0, 1):
+            row = torch.ones(2, 3, dtype=self.real)[offset]
+            with (
+                self.subTest(offset=offset),
+                FakeTensorMode(allow_non_fake_inputs=True),
+            ):
+                with self.assertRaises(TypeError):
+                    mochi.Real3(row)
+                with self.assertRaises(TypeError):
+                    box.get_points_distance_to_surface([row], out)
+            np.testing.assert_array_equal(out, 911)
+
+    def test_sequence_tensor_grad(self) -> None:
+        """Check the row itself, even when indexing it drops requires_grad."""
+
+        class Row(torch.Tensor):
+            def __getitem__(self, index):
+                return super().__getitem__(index)
+
+        box = self._create_rigid_box_actor(self.scene)
+        row = torch.ones(3, dtype=self.real).as_subclass(Row).requires_grad_()
+        quat = torch.ones(4, dtype=self.real).as_subclass(Row).requires_grad_()
+        out = torch.full((1,), 911.0, dtype=self.real)
+        for enabled in (True, False):
+            with self.subTest(grad=enabled), torch.set_grad_enabled(enabled):
+                with self.assertRaises(TypeError):
+                    mochi.Real3(row)
+                with self.assertRaises(TypeError):
+                    mochi.Quaternion(quat)
+                with self.assertRaises(TypeError):
+                    box.get_points_distance_to_surface([row], out)
+                self.assertEqual([911.0], out.tolist())
+                self.assertEqual(0, out._version)
+        box.get_points_distance_to_surface([row.detach()], out)
+        self.assertGreater(out.item(), 0)
+
+    def test_tensor_scalar_storage(self) -> None:
+        """Scalar views can point past a nonempty storage after a resize."""
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        values = torch.ones(6, dtype=self.real)
+        scalars = list(values[3:])
+        values.untyped_storage().resize_(values.element_size())
+        with self.assertRaises(TypeError):
+            actor.set_articulated_pose_from_joints(scalars)
+        with self.assertRaises(TypeError):
+            mochi.Real3(scalars)
+        with self.assertRaises(TypeError):
+            mochi.Real3(*scalars)
+        with self.assertRaises(TypeError):
+            mochi.DynamicArrayReal(scalars)
+
+    def test_failed_tensor_flags_reject_span(self) -> None:
+        class FailFlag(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                if func is flag or getattr(func, "__self__", None) is flag:
+                    raise NotImplementedError("Unsupported tensor flag")
+                return func(*args, **(kwargs or {}))
+
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        values = torch.full((3,), 911.0, dtype=self.real)
+        for flag, tensor in (
+            (torch.Tensor.is_neg, torch._neg_view(values)),
+            (torch.Tensor.is_conj, values),
+            (torch.Tensor.requires_grad, values.detach().requires_grad_()),
+        ):
+            with self.subTest(flag=flag), torch.no_grad(), FailFlag():
+                with self.assertRaises(TypeError):
+                    actor.get_articulated_pose(tensor)
+                with self.assertRaises(TypeError):
+                    actor.set_articulated_pose_from_joints(tensor)
+            self.assertEqual(0, values._version)
+            self.assertTrue(bool((values == 911).all()))
+
+    def test_spans_reject_tensor_subclasses_with_a_buffer(self) -> None:
+        """Reject Tensor subclasses before Python 3.12+ can export them as buffers."""
+
+        class BufferTensor(torch.Tensor):
+            buffer_requested = False
+
+            def __buffer__(self, flags):
+                self.buffer_requested = True
+                return memoryview(self.detach().as_subclass(torch.Tensor).numpy())
+
+        actor = self._create_rigid_box_actor(self.scene)
+        for requires_grad in (False, True):
+            forces = torch.full((6,), 911.0, dtype=self.real).as_subclass(BufferTensor)
+            forces.requires_grad_(requires_grad)
+            with self.subTest(direction="input", requires_grad=requires_grad):
+                with self.assertRaises(TypeError):
+                    actor.set_external_forces_on_dofs(list(range(6)), forces)
+                self.assertFalse(forces.buffer_requested)
+            with self.subTest(direction="output", requires_grad=requires_grad):
+                with self.assertRaises(TypeError):
+                    actor.get_external_forces(forces)
+                self.assertFalse(forces.buffer_requested)
+                self.assertEqual(0, forces._version)
+                self.assertTrue(bool((forces == 911).all()))
+
+    def test_reject_dlpack_exporters(self) -> None:
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        limits = torch.full((3, 2), 911.0, dtype=self.real)
+        points = torch.ones((3, 3), dtype=self.real)
+        distances = np.full(3, 911, dtype=np_real)
+
+        class CopyingExporter:
+            def __dlpack__(self, **kwargs):
+                return torch.utils.dlpack.to_dlpack(limits.clone())
+
+        for out in (CopyingExporter(), torch.utils.dlpack.to_dlpack(limits)):
+            with self.subTest(out=type(out)), self.assertRaises(TypeError):
+                actor.get_articulated_dof_limits(out)
+        with self.assertRaises(TypeError):
+            actor.get_points_distance_to_surface(
+                torch.utils.dlpack.to_dlpack(torch._neg_view(points)), distances
+            )
+        with self.assertRaises(TypeError):
+            actor.get_articulated_pose(torch.utils.dlpack.to_dlpack(points[0]))
+        self.assertTrue(bool((limits == 911).all()))
+        np.testing.assert_array_equal(distances, 911)
+
+    def test_aliased_export_required(self) -> None:
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        limits = torch.full((3, 2), 911.0, dtype=self.real)
+        export = torch.Tensor.__dlpack__
+
+        def copy(tensor, *args, **kwargs):
+            return export(tensor.clone(), *args, **kwargs)
+
+        with (
+            patch.object(torch.Tensor, "__dlpack__", copy),
+            self.assertRaises(TypeError),
+        ):
+            actor.get_articulated_dof_limits(limits)
+        self.assertEqual(0, limits._version)
+        self.assertTrue(bool((limits == 911).all()))
+
+    def test_reject_replaced_output_storage(self) -> None:
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        forces = torch.full((3, 3), 911.0, dtype=self.real)
+        torques = torch.empty_like(forces)
+        original = forces.detach()
+        export = torch.Tensor.__dlpack__
+
+        def replace_storage(tensor, *args, **kwargs):
+            if tensor is torques:
+                forces.set_(torch.zeros_like(forces))
+            return export(tensor, *args, **kwargs)
+
+        with (
+            patch.object(torch.Tensor, "__dlpack__", replace_storage),
+            self.assertRaises(TypeError),
+        ):
+            actor.get_articulated_joint_wrenches(forces, torques)
+        self.assertTrue(bool((original == 911).all()))
+
+    def test_save_during_span_extraction(self) -> None:
+        """A check on either output can save the other output for backward.
+
+        C++ can extract the arguments in either order. Both checks must finish
+        before the binding tells Torch that it will write to the two tensors.
+        """
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        actor.register_query(type=mochi.QueryType.ARTICULATED_JOINT_WRENCHES)
+        self.scene.step(0.01)
+        forces = torch.full((3, 3), 911.0, dtype=self.real)
+        torques = torch.full_like(forces, 911.0)
+        weights = torch.ones_like(forces, requires_grad=True)
+        saved = []
+
+        class SaveOtherOutput(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                """Save the other output without changing either tensor."""
+                if func is torch.Tensor.data_ptr:
+                    other = torques if args[0] is forces else forces
+                    saved.append((other * weights).sum())
+                return func(*args, **(kwargs or {}))
+
+        with SaveOtherOutput():
+            actor.get_articulated_joint_wrenches(forces, torques)
+        self.assertGreaterEqual(len(saved), 2)
+        self.assertEqual(1, forces._version)
+        self.assertEqual(1, torques._version)
+        for loss in saved:
+            with self.assertRaisesRegex(RuntimeError, "modified by an inplace"):
+                loss.backward()
+
+    def test_notify_after_const_span_check(self) -> None:
+        """Even a read-only span can run Python while checking its address."""
+        box = self._create_rigid_box_actor(self.scene)
+        points = torch.ones(3, 3, dtype=self.real)
+        distances = torch.full((3,), 911.0, dtype=self.real)
+        versions = []
+
+        class ObserveInputCheck(torch.overrides.TorchFunctionMode):
+            def __torch_function__(self, func, types, args=(), kwargs=None):
+                if func is torch.Tensor.data_ptr and args[0] is points:
+                    versions.append(distances._version)
+                return func(*args, **(kwargs or {}))
+
+        with ObserveInputCheck():
+            box.get_points_distance_to_surface(points, distances)
+        self.assertTrue(versions)
+        self.assertEqual({0}, set(versions))
+        self.assertEqual(0, points._version)
+        self.assertEqual(1, distances._version)
+
+    def test_failed_span_check_keeps_output_versions(self) -> None:
+        """An invalid export must not change the version of the other output."""
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        export = torch.Tensor.__dlpack__
+
+        def copy_one_output(tensor, *args, **kwargs):
+            """Return a copy for one output so its storage check fails."""
+            return export(
+                tensor.clone() if tensor is outputs[index] else tensor, *args, **kwargs
+            )
+
+        for index in (0, 1):
+            outputs = [torch.full((3, 3), 911.0, dtype=self.real) for _ in range(2)]
+            with (
+                self.subTest(copied_output=index),
+                patch.object(torch.Tensor, "__dlpack__", copy_one_output),
+            ):
+                with self.assertRaises(TypeError):
+                    actor.get_articulated_joint_wrenches(*outputs)
+                for output in outputs:
+                    self.assertEqual(0, output._version)
+                    self.assertTrue(bool((output == 911).all()))
+
+    def test_version_after_argument_conversion(self) -> None:
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        actor.register_query(type=mochi.QueryType.ARTICULATED_JOINT_WRENCHES)
+        self.scene.step(0.01)
+        forces = torch.full((3, 3), 911.0, dtype=self.real)
+        torques = torch.empty_like(forces)
+        weights = torch.ones_like(forces, requires_grad=True)
+        with self.assertRaises(TypeError):
+            actor.get_articulated_joint_wrenches(forces, [])
+        self.assertEqual(0, forces._version)
+        # Once the native call starts, an error can no longer rule out a partial write.
+        with self.assertRaises(mochi.Error):
+            actor.get_articulated_joint_wrenches(forces, torques[:2])
+        self.assertGreater(forces._version, 0)
+
+        # The second conversion can save the first output for backward before the write.
+        export = torch.Tensor.__dlpack__
+        saved = []
+
+        def save_forces(tensor, *args, **kwargs):
+            if tensor is torques:
+                saved.append((forces * weights).sum())
+            return export(tensor, *args, **kwargs)
+
+        with patch.object(torch.Tensor, "__dlpack__", save_forces):
+            actor.get_articulated_joint_wrenches(forces, torques)
+        self.assertTrue(saved)
+        with self.assertRaisesRegex(RuntimeError, "modified by an inplace"):
+            saved[-1].backward()
 
     def test_out_spans_write_into_tensor(self) -> None:
         num_links = 3
@@ -483,6 +832,72 @@ class TestTorchNdArraySpans(MochiTestBase):
         with torch.no_grad(), self.assertRaises(TypeError):
             actor.get_articulated_dof_limits(out_dof_limits=grad)
 
+    def test_const_spans_copy_float_tensors_in_bulk(self) -> None:
+        """A strided or wrong-precision input should not iterate in Python."""
+        box = self._create_rigid_box_actor(self.scene)
+        actor = self._create_revolute_chain_articulated_actor(self.scene, num_joints=3)
+        points = torch.tensor([[0, 0, 0], [1, 2, 3]], dtype=self.real)
+        expected = np.empty(2, dtype=np_real)
+        box.get_points_distance_to_surface(points, expected)
+        distances = np.empty_like(expected)
+        velocities = np.empty(3, dtype=np_real)
+        for values in (
+            points.to(self.other_real),
+            points.repeat_interleave(2, dim=1)[:, ::2],
+            points.to(self.other_real).repeat_interleave(2, dim=1)[:, ::2],
+        ):
+            version = values._version
+            distances.fill(911)
+            with (
+                self.subTest(dtype=values.dtype, stride=values.stride()),
+                patch.object(torch.Tensor, "__iter__", side_effect=AssertionError),
+            ):
+                box.get_points_distance_to_surface(values, distances)
+                actor.set_articulated_joint_velocities(values[1])
+                actor.get_articulated_joint_velocities(velocities)
+                np.testing.assert_array_equal(distances, expected)
+                np.testing.assert_array_equal(velocities, [1, 2, 3])
+                self.assertEqual(version, values._version)
+
+    def test_tensor_copy_rejects_invalid_storage_and_conversion(self) -> None:
+        box = self._create_rigid_box_actor(self.scene)
+        out = torch.full((1,), 911.0, dtype=self.real)
+        points = torch.ones(2, 3, dtype=self.other_real)
+        tail = points[1:]
+        points.untyped_storage().resize_(points.element_size() * 5)
+        for invalid in (tail, torch.ones(1, 3, dtype=torch.bfloat16)):
+            with self.assertRaises(TypeError):
+                box.get_points_distance_to_surface(invalid, out)
+        src = torch.ones(1, 3, dtype=self.other_real)
+        for bad_copy in (
+            torch.ones(2, 3, dtype=self.real),
+            torch.ones(1, 3, dtype=self.real, requires_grad=True),
+            torch.ones(1, 3, device="meta", dtype=self.real),
+            torch._neg_view(torch.ones(1, 3, dtype=self.real)),
+            src,
+        ):
+            with (
+                patch.object(torch.Tensor, "to", return_value=bad_copy),
+                self.assertRaises(TypeError),
+            ):
+                box.get_points_distance_to_surface(src, out)
+        # A shorter export can share the copy's starting address and still be wrong.
+        src = torch.ones(2, 3, dtype=self.other_real)
+        export = torch.Tensor.__dlpack__
+
+        def truncate_copy(tensor, *args, **kwargs):
+            if tensor is not src and tensor.ndim == 2:
+                tensor = tensor[:1]
+            return export(tensor, *args, **kwargs)
+
+        with (
+            patch.object(torch.Tensor, "__dlpack__", truncate_copy),
+            self.assertRaises(TypeError),
+        ):
+            box.get_points_distance_to_surface(src, out)
+        self.assertEqual([911.0], out.tolist())
+        self.assertEqual(0, out._version)
+
     def test_const_span_reads_tensor(self) -> None:
         """A const Span reads the values of the tensor, with a view or with a copy."""
         params = mochi.RigidActorParams()
@@ -511,8 +926,8 @@ class TestTorchNdArraySpans(MochiTestBase):
         self.assertFalse(np.array_equal(expected, expected_negated))
         cases = {
             "contiguous": (torch.tensor(points), expected),
-            "view only": (
-                torch.tensor(points).as_subclass(_TensorWithoutLen),
+            "offset": (
+                torch.tensor(np.vstack((points, points)))[len(points) :],
                 expected,
             ),
             "other dtype": (torch.tensor(points, dtype=self.other_real), expected),

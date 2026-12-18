@@ -217,9 +217,10 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::call_guard<nb::gil_scoped_release>()
   );
 
-  m_diffsim.def("convert_rigid_gradient_lie_to_quaternion", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::Span<mochi::real> out_grad) {
+  m_diffsim.def("convert_rigid_gradient_lie_to_quaternion", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
     mochi::Error error;
-    mochi::diffsim::ConvertRigidGradientLieToQuaternion(state, in_grad, out_grad, error);
+    mochi::NotifySpanWrites({out_grad.tensor});
+    mochi::diffsim::ConvertRigidGradientLieToQuaternion(state, in_grad, out_grad.view, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
@@ -230,9 +231,10 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Convert gradient wrt rigid-actor state from local (Lie-parameterized) to\nquaternion representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 6 (3 translation + 3 rotation DoFs). outGrad must have size 7 (3\ntranslation + 4 rotation DoFs).\n\nArgs:\n    state (TransformRTLike): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n    out_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("convert_articulated_gradient_lie_to_rotation_vector", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::Span<mochi::real> out_grad) {
+  m_diffsim.def("convert_articulated_gradient_lie_to_rotation_vector", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
     mochi::Error error;
-    mochi::diffsim::ConvertArticulatedGradientLieToRotationVector(actor, pose, out_grad, error);
+    mochi::NotifySpanWrites({out_grad.tensor});
+    mochi::diffsim::ConvertArticulatedGradientLieToRotationVector(actor, pose, out_grad.view, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
@@ -243,9 +245,10 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Convert in-place gradient wrt articulated-actor pose from local\n(Lie-parameterized) representation to full rotation-vector representation.\n\nThe conversion is applied only to joints with 3D rotations. This conversion is\nnecessary for gradient-based optimization. outGrad must have size equal to the\nnumber of DoFs of the articulated actor.\n\nArgs:\n    actor (Actor): The articulated actor.\n    pose (ArrayLikeReal): The articulated-actor pose.\n    out_grad (ArrayLikeReal): In: Lie-parameterized gradient. Out:\n        rotation-vector gradient.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("convert_rigid_gradient_quaternion_to_lie", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::Span<mochi::real> out_grad) {
+  m_diffsim.def("convert_rigid_gradient_quaternion_to_lie", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
     mochi::Error error;
-    mochi::diffsim::ConvertRigidGradientQuaternionToLie(state, in_grad, out_grad, error);
+    mochi::NotifySpanWrites({out_grad.tensor});
+    mochi::diffsim::ConvertRigidGradientQuaternionToLie(state, in_grad, out_grad.view, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
@@ -256,9 +259,10 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Convert gradient wrt rigid-actor state from quaternion to local\n(Lie-parameterized) representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 7 (3 translation + 4 rotation DoFs). outGrad must have size 6 (3\ntranslation + 3 rotation DoFs).\n\nArgs:\n    state (TransformRTLike): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n    out_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("convert_articulated_gradient_rotation_vector_to_lie", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::Span<mochi::real> out_grad) {
+  m_diffsim.def("convert_articulated_gradient_rotation_vector_to_lie", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
     mochi::Error error;
-    mochi::diffsim::ConvertArticulatedGradientRotationVectorToLie(actor, pose, out_grad, error);
+    mochi::NotifySpanWrites({out_grad.tensor});
+    mochi::diffsim::ConvertArticulatedGradientRotationVectorToLie(actor, pose, out_grad.view, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
@@ -450,9 +454,10 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for\n:meth:`~superdex.physics.Actor.set_articulated_joint_velocities`.\n\n:meth:`~superdex.physics.Actor.set_articulated_joint_velocities` sets the joint\nvelocities v of an articulated actor. The velocity determines the derived step\ndx = v * dt. Therefore: dL/dv = dt * dL/d(dx) * d(dx)/dq. Additionally, if a\npose controller is present, it also sets the target velocity which determines\nthe previous controller target; therefore it receives a gradient contribution\nfrom the old controller target. Must be called after\n:func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    out_grad_velocities (ArrayLikeReal): Gradient wrt joint velocities. Must be\n        of size :meth:`~superdex.physics.Actor.get_num_dofs`. The caller is\n        responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("set_external_forces_on_dofs_backward", [](mochi::Actor const* actor, mochi::Span<int const> dof_indices, mochi::Span<mochi::real> out_grad_force_values) {
+  m_diffsim.def("set_external_forces_on_dofs_backward", [](mochi::Actor const* actor, mochi::Span<int const> dof_indices, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad_force_values) {
     mochi::Error error;
-    mochi::diffsim::SetExternalForcesOnDofsBackward(actor, dof_indices, out_grad_force_values, error);
+    mochi::NotifySpanWrites({out_grad_force_values.tensor});
+    mochi::diffsim::SetExternalForcesOnDofsBackward(actor, dof_indices, out_grad_force_values.view, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }
@@ -463,9 +468,10 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for :meth:`~superdex.physics.Actor.set_external_forces_on_dofs`.\n\nReads the gradient wrt the forces at the specified DOF indices, as last written\nbefore the step just back-propagated. Forces persist across steps, so the\ngradient includes the later steps that inherited them, up to the next\n:meth:`~superdex.physics.Actor.set_external_forces_on_dofs` or\n:meth:`~superdex.physics.Actor.clear_external_forces`. Read it once per write,\nafter the back-propagation of the first step after the write. Only articulated\nand standalone rigid actors are supported (not rigid links). Must be called\nafter :func:`~superdex.physics.diffsim.back_propagate` and before the next\n:func:`~superdex.physics.diffsim.prepare_back_propagate`.\n\nArgs:\n    actor (Actor): The articulated or standalone rigid actor.\n    dof_indices (ArrayLikeInt): DOF indices matching the forward call. Must be\n        unique and match the size of outGradForceValues.\n    out_grad_force_values (ArrayLikeReal): Gradient wrt force values. The caller\n        is responsible for accumulation.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
-  m_diffsim.def("set_velocity_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_linear_vel, mochi::Span<mochi::real> out_grad_angular_vel) {
+  m_diffsim.def("set_velocity_backward", [](mochi::Actor const* actor, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad_linear_vel, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad_angular_vel) {
     mochi::Error error;
-    mochi::diffsim::SetVelocityBackward(actor, out_grad_linear_vel, out_grad_angular_vel, error);
+    mochi::NotifySpanWrites({out_grad_linear_vel.tensor, out_grad_angular_vel.tensor});
+    mochi::diffsim::SetVelocityBackward(actor, out_grad_linear_vel.view, out_grad_angular_vel.view, error);
     if (!error.IsOK()) {
       throw MochiErrorException(error);
     }

@@ -255,9 +255,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , nb::arg("displacements")
       , "Set the node displacements in the actor's local frame, relative to reference\n(rest) positions.\n\nArgs:\n    displacements (ArrayLikeReal): Node displacements [m] to set in the actor's\n        local frame. Length must be 3 × the number of nodes. The number of nodes\n        is available from :meth:`~superdex.physics.Actor.get_mesh`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only supported for standalone soft actors, nested soft actors, and shell\n    actors. For rod actors, use :meth:`~superdex.physics.Actor.set_rod_pose`.\n\nNote:\n    For nested soft actors, displacements are the elastic deformation component\n    only (before skinning is applied).\n\nNote:\n    Does not change the elastic velocity DoFs, but changes the skinned node\n    velocities of nested soft actors.\n\nNote:\n    Invalidates the actor history (see :class:`~superdex.physics.Actor`). For\n    nested soft actors of a blended articulated actor, also invalidates the\n    actor history of the articulated actor.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_displacements`,\n    :meth:`~superdex.physics.Actor.set_node_positions_local`,\n    :meth:`~superdex.physics.Actor.set_rod_pose`"
     )
-    .def("get_rod_pose", [](mochi::Actor& self, mochi::Span<mochi::real> out_displacements, mochi::Span<mochi::real> out_element_frame_axes) {
+    .def("get_rod_pose", [](mochi::Actor& self, mochi::SpanOutput<mochi::Span<mochi::real>> out_displacements, mochi::SpanOutput<mochi::Span<mochi::real>> out_element_frame_axes) {
       mochi::Error error;
-      self.GetRodPose(out_displacements, out_element_frame_axes, error);
+      mochi::NotifySpanWrites({out_displacements.tensor, out_element_frame_axes.tensor});
+      self.GetRodPose(out_displacements.view, out_element_frame_axes.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }
@@ -359,9 +360,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
     .def("get_num_dofs", &mochi::Actor::GetNumDofs
       , "Get the number of degrees of freedom (DoFs) of the actor.\n\nReturns:\n    Number of degrees of freedom of the actor.\n\nNote:\n    Returns zero for actors without degrees of freedom (e.g., standalone static\n    actors).\n\nNote:\n    For rod actors, there are 4 DoFs per node, in the layout of\n    :meth:`~superdex.physics.Actor.get_dof_values`."
     )
-    .def("get_dof_values", [](mochi::Actor& self, mochi::Span<int const> dof_indices, mochi::Span<mochi::real> out_dof_values) {
+    .def("get_dof_values", [](mochi::Actor& self, mochi::Span<int const> dof_indices, mochi::SpanOutput<mochi::Span<mochi::real>> out_dof_values) {
       mochi::Error error;
-      self.GetDofValues(dof_indices, out_dof_values, error);
+      mochi::NotifySpanWrites({out_dof_values.tensor});
+      self.GetDofValues(dof_indices, out_dof_values.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }
@@ -406,9 +408,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , nb::arg("callback").none()
       , "Find the actor's nodes that are inside a sphere.\n\nArgs:\n    volume (Sphere): Sphere in the actor's local frame.\n    boundary_only (bool): If true, only boundary nodes are considered.\n    callback (Callable[[int, Real3], None]): Callback called for each node\n        found. The position is the current node position [m] in the actor's\n        local frame. The node index uses\n        :meth:`~superdex.physics.Actor.get_mesh` ordering, including when\n        ``boundary_only`` is true.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    When ``boundary_only`` is false, this function supports only soft and shell\n    actors. When true, it also supports articulated actors with a skin mesh,\n    soft-skinned actors with a blended skin mesh, and rigid actors (dynamic or\n    static) with tetrahedral or triangular mesh shapes. Rod actors and actors\n    without a simulation mesh are not supported.\n\nNote:\n    When ``boundary_only`` is false, requires registering :class:`NODE_POSITIONS\n    <superdex.physics.QueryType>` before the simulation step. When true,\n    requires registering :class:`SURFACE_NODE_POSITIONS\n    <superdex.physics.QueryType>`. Results are available after the simulation\n    step completes.\n\nWarning:\n    This is a synchronous call and may be expensive."
     )
-    .def("get_points_distance_to_surface", [](mochi::Actor& self, mochi::Span<mochi::Real3 const> points_world, mochi::Span<mochi::real> out_distances) {
+    .def("get_points_distance_to_surface", [](mochi::Actor& self, mochi::Span<mochi::Real3 const> points_world, mochi::SpanOutput<mochi::Span<mochi::real>> out_distances) {
       mochi::Error error;
-      self.GetPointsDistanceToSurface(points_world, out_distances, error);
+      mochi::NotifySpanWrites({out_distances.tensor});
+      self.GetPointsDistanceToSurface(points_world, out_distances.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }
@@ -872,9 +875,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , nb::arg("velocities")
       , "Set time derivatives of the articulated actor DoFs.\n\nArgs:\n    velocities (ArrayLikeReal): Joint DoF velocities to set. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only applicable to articulated actors.\n\nNote:\n    If the actor has a pose controller, target velocity is also set to the\n    provided velocities.\n\nNote:\n    Invalidates the actor history (see :class:`~superdex.physics.Actor`).\n\nSee Also:\n    :meth:`~superdex.physics.Actor.get_articulated_joint_velocities`"
     )
-    .def("add_articulated_delta_to_pose", [](mochi::Actor& self, mochi::Span<mochi::real const> pose, mochi::Span<mochi::real const> delta_dofs, mochi::Span<mochi::real> out_pose) {
+    .def("add_articulated_delta_to_pose", [](mochi::Actor& self, mochi::Span<mochi::real const> pose, mochi::Span<mochi::real const> delta_dofs, mochi::SpanOutput<mochi::Span<mochi::real>> out_pose) {
       mochi::Error error;
-      self.AddArticulatedDeltaToPose(pose, delta_dofs, out_pose, error);
+      mochi::NotifySpanWrites({out_pose.tensor});
+      self.AddArticulatedDeltaToPose(pose, delta_dofs, out_pose.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }
@@ -884,9 +888,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , nb::arg("out_pose")
       , "Add a pose delta to a pose using joint-aware composition.\n\nArgs:\n    pose (ArrayLikeReal): Base pose as joint DoFs. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`.\n    delta_dofs (ArrayLikeReal): Pose delta to add. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`.\n    out_pose (ArrayLikeReal): Output pose after adding deltaDofs. Must be of\n        size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only applicable to articulated actors.\n\nNote:\n    Deltas cannot be simply added to poses. This function uses joint information\n    to correctly add the delta.\n\nNote:\n    Useful for adding time-stepped velocity to a reference pose.\n\nNote:\n    For 3D rotations, delta values are interpreted as Lie-algebra\n    rotation-vector increments.\n\nNote:\n    For 3D rotations, angular velocity is not directly the time derivative of\n    the rotation vector representation.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.compute_articulated_pose_delta`,\n    :meth:`~superdex.physics.Actor.get_articulated_pose`,\n    :meth:`~superdex.physics.Actor.get_articulated_pose_distance`"
     )
-    .def("compute_articulated_pose_delta", [](mochi::Actor& self, mochi::Span<mochi::real const> pose_base, mochi::Span<mochi::real const> pose_target, mochi::Span<mochi::real> out_delta_dofs) {
+    .def("compute_articulated_pose_delta", [](mochi::Actor& self, mochi::Span<mochi::real const> pose_base, mochi::Span<mochi::real const> pose_target, mochi::SpanOutput<mochi::Span<mochi::real>> out_delta_dofs) {
       mochi::Error error;
-      self.ComputeArticulatedPoseDelta(pose_base, pose_target, out_delta_dofs, error);
+      mochi::NotifySpanWrites({out_delta_dofs.tensor});
+      self.ComputeArticulatedPoseDelta(pose_base, pose_target, out_delta_dofs.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }
@@ -896,9 +901,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , nb::arg("out_delta_dofs")
       , "Compute the pose delta from a base pose to a target pose.\n\nArgs:\n    pose_base (ArrayLikeReal): Base pose as joint DoFs. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`.\n    pose_target (ArrayLikeReal): Target pose as joint DoFs. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`.\n    out_delta_dofs (ArrayLikeReal): Pose delta. Must be of size\n        :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only applicable to articulated actors.\n\nNote:\n    Deltas cannot be simply subtracted between poses. This function uses joint\n    information to correctly subtract the delta.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.add_articulated_delta_to_pose`,\n    :meth:`~superdex.physics.Actor.get_articulated_pose`,\n    :meth:`~superdex.physics.Actor.get_articulated_pose_distance`"
     )
-    .def("get_articulated_pose_distance", [](mochi::Actor& self, mochi::Span<mochi::real const> pose_a, mochi::Span<mochi::real const> pose_b, mochi::Span<mochi::real> out_trans_distances, mochi::Span<mochi::real> out_rot_distances) {
+    .def("get_articulated_pose_distance", [](mochi::Actor& self, mochi::Span<mochi::real const> pose_a, mochi::Span<mochi::real const> pose_b, mochi::SpanOutput<mochi::Span<mochi::real>> out_trans_distances, mochi::SpanOutput<mochi::Span<mochi::real>> out_rot_distances) {
       mochi::Error error;
-      self.GetArticulatedPoseDistance(pose_a, pose_b, out_trans_distances, out_rot_distances, error);
+      mochi::NotifySpanWrites({out_trans_distances.tensor, out_rot_distances.tensor});
+      self.GetArticulatedPoseDistance(pose_a, pose_b, out_trans_distances.view, out_rot_distances.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }
@@ -1048,9 +1054,10 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
     }
       , "Get the generalized forces applied by the pose controller on each joint DoF.\n\nReturns:\n    Flattened generalized-force vector for each joint DoF. Size equals\n    :meth:`~superdex.physics.Actor.get_num_dofs`. Units are [N] for\n    translational DoFs and [N·m] for rotational DoFs.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nNote:\n    Only applicable to articulated actors with a pose controller.\n\nNote:\n    Requires registering :class:`ARTICULATED_CONTROLLER_FORCE\n    <superdex.physics.QueryType>` before the simulation step. Results are\n    available after the simulation step completes.\n\nNote:\n    Requires the actor to support :class:`ARTICULATED_CONTROLLER_FORCE\n    <superdex.physics.QueryType>`.\n\nNote:\n    Equivalent to using :class:`CONSTRAINT_FORCE <superdex.physics.QueryType>`\n    on each of the pose controller's constraints and projecting the constraint\n    forces through the link Jacobians to joint DoF space (i.e., Σ Jᵢᵀ · fᵢ for\n    each pose constraint i).\n\nNote:\n    If the solver diverged in the last simulation step, the returned generalized\n    forces may be stale.\n\nSee Also:\n    :meth:`~superdex.physics.Actor.register_query`,\n    :class:`ARTICULATED_CONTROLLER_FORCE <superdex.physics.QueryType>`"
     )
-    .def("get_articulated_joint_wrenches", [](mochi::Actor& self, mochi::Span<mochi::Real3> out_forces, mochi::Span<mochi::Real3> out_torques) {
+    .def("get_articulated_joint_wrenches", [](mochi::Actor& self, mochi::SpanOutput<mochi::Span<mochi::Real3>> out_forces, mochi::SpanOutput<mochi::Span<mochi::Real3>> out_torques) {
       mochi::Error error;
-      self.GetArticulatedJointWrenches(out_forces, out_torques, error);
+      mochi::NotifySpanWrites({out_forces.tensor, out_torques.tensor});
+      self.GetArticulatedJointWrenches(out_forces.view, out_torques.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }

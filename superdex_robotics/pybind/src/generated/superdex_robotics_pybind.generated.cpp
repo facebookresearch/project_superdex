@@ -834,9 +834,10 @@ MOCHI_NO_INLINE void Define_bots_ControllerBase(PybindRegistry& registry) {
       , nb::arg("input")
       , "Writes the input that holds the robot where it is now.\n\nArgs:\n    input (ArrayLikeReal): GetInputSize() values.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
     )
-    .def("compute_output_from_input", [](superdex::robotics::ControllerBase& self, mochi::Span<mochi::real const> input, mochi::real dt, mochi::Span<mochi::real> efforts) {
+    .def("compute_output_from_input", [](superdex::robotics::ControllerBase& self, mochi::Span<mochi::real const> input, mochi::real dt, mochi::SpanOutput<mochi::Span<mochi::real>> efforts) {
       mochi::Error error;
-      self.ComputeOutputFromInput(input, dt, efforts, error);
+      mochi::NotifySpanWrites({efforts.tensor});
+      self.ComputeOutputFromInput(input, dt, efforts.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }

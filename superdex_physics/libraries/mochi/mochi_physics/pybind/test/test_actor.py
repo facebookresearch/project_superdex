@@ -12,6 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import inspect
+from unittest.mock import patch
+
 from test.conftest import (
     mochi,
     MochiTestBase,
@@ -2305,19 +2308,98 @@ def _misaligned_array(values: np.ndarray) -> np.ndarray:
     return array
 
 
-class _ArrayWithoutLen(np.ndarray):
-    """An array that the copy path cannot read, because len() raises. Only a view can read it."""
-
-    def __len__(self) -> int:
-        raise TypeError("len() is not available")
-
-
-# A Span of NdArrays (for example Span<Real3> or Span<Real2>) views an array without a copy. The
-# array must be C-contiguous, on the CPU, with the shape (N, dims...) and the real dtype of the
-# build. A const Span copies all other arrays. An output Span rejects all other arrays, because the
-# function would write into a copy.
+# Compatible numpy arrays are viewed in place. Const spans can also copy values from
+# iterables. An output span must never write into a temporary.
 class TestNdArraySpanArguments(MochiTestBase):
     np_other_real = np.float32 if np_real is np.float64 else np.float64
+
+    def test_empty_mochi_spans(self) -> None:
+        """An empty span can have a null data pointer. Its type still matters."""
+        scene = mochi.create_scene("Empty spans")
+        actor = self._create_rigid_box_actor(scene)
+        points = np.empty((0, 3), dtype=np_real)
+        distances = np.empty(0, dtype=np_real)
+        actor.get_points_distance_to_surface(mochi.SpanConstReal3(), distances)
+        actor.get_points_distance_to_surface(points, mochi.SpanReal())
+        actor.get_points_distance_to_surface(mochi.SpanReal3(), mochi.SpanReal())
+        with self.assertRaises(TypeError):
+            actor.get_points_distance_to_surface(points, mochi.SpanConstReal())
+        with self.assertRaises(TypeError):
+            actor.get_points_distance_to_surface(points, mochi.SpanReal2())
+        for out in (mochi.SpanReal(), mochi.DynamicArrayReal()):
+            actor.get_points_distance_to_surface(points, memoryview(out))
+            with self.assertRaises(TypeError):
+                actor.get_points_distance_to_surface(
+                    points, memoryview(out).toreadonly()
+                )
+        with self.assertRaises(TypeError):
+            actor.get_points_distance_to_surface(points, memoryview(mochi.SpanReal2()))
+        mochi.destroy_scene(scene)
+
+    def test_const_span_checks_iteration_count(self):
+        class Rows(np.ndarray):
+            def __iter__(self):
+                return iter(self.rows)
+
+        scene = mochi.create_scene("Inconsistent row counts")
+        actor = self._create_rigid_box_actor(scene)
+        points = np.ones((2, 3), dtype=np_real).view(Rows)
+        out = np.full(2, 911, dtype=np_real)
+        for count in (1, 3):
+            points.rows = [[0, 0, 0]] * count
+            with self.subTest(count=count), self.assertRaises(TypeError):
+                actor.get_points_distance_to_surface(points, out)
+            np.testing.assert_array_equal(out, 911)
+        points.rows = [[0, 0, 0]] * 2
+        actor.get_points_distance_to_surface(points, out)
+        self.assertTrue(np.all(out < 0))
+        mochi.destroy_scene(scene)
+
+    def test_span_rejects_masked_arrays(self):
+        scene = mochi.create_scene("Masked arrays")
+        actor = self._create_rigid_box_actor(scene)
+        points = np.ma.array(np.ones((2, 3), dtype=np_real), mask=False)
+        points[0, 1] = np.ma.masked
+        out = np.full(2, 911, dtype=np_real)
+        with self.assertRaises(TypeError):
+            actor.get_points_distance_to_surface(points, out)
+        with self.assertRaises(TypeError):
+            actor.get_points_distance_to_surface(
+                points.data, np.ma.array(out, mask=[True, False])
+            )
+        np.testing.assert_array_equal(out, 911)
+        mochi.destroy_scene(scene)
+
+    def test_scalar_spans_keep_buffer_protocol(self):
+        scene = mochi.create_scene("Scalar buffers")
+        actor = self._create_rigid_box_actor(scene)
+        forces = np.array([1, 2, 3], dtype=np_real)
+        actor.set_external_forces_on_dofs([0, 1, 2], memoryview(forces))
+        out = np.full(6, 911, dtype=np_real)
+        actor.get_external_forces(memoryview(out))
+        np.testing.assert_array_equal(out[:3], forces)
+        with self.assertRaises(TypeError):
+            actor.get_external_forces(memoryview(out).toreadonly())
+        # Python 3.12 added the Python-level buffer protocol. Request write access
+        # from the original exporter, even when it also offers DLPack.
+        if hasattr(inspect, "BufferFlags"):
+
+            class Buffer:
+                def __buffer__(self, flags):
+                    view = memoryview(out)
+                    return (
+                        view
+                        if flags & inspect.BufferFlags.WRITABLE
+                        else view.toreadonly()
+                    )
+
+                def __dlpack__(self, **kwargs):
+                    return out.copy().__dlpack__()
+
+            out.fill(911)
+            actor.get_external_forces(Buffer())
+            np.testing.assert_array_equal(out[:3], forces)
+        mochi.destroy_scene(scene)
 
     # Output Span<Real3>: the function writes into the numpy arrays.
     def test_out_span_real3_writes_into_numpy_array(self):
@@ -2369,6 +2451,7 @@ class TestNdArraySpanArguments(MochiTestBase):
             "wrong trailing dim": np.full((num_dofs, 3), 911, dtype=np_real),
             "flat": np.full(num_dofs * 2, 911, dtype=np_real),
             "read-only": read_only,
+            "subclass": np.full((num_dofs, 2), 911, dtype=np_real).view(np.recarray),
             "misaligned": _misaligned_array(np.full((num_dofs, 2), 911, dtype=np_real)),
         }
 
@@ -2379,6 +2462,70 @@ class TestNdArraySpanArguments(MochiTestBase):
                 np.testing.assert_array_equal(array, 911)
         np.testing.assert_array_equal(non_contiguous_base, 911)
         mochi.destroy_scene(scene)
+
+    def test_const_spans_copy_numpy_arrays_in_bulk(self) -> None:
+        scene = mochi.create_scene("NumPy span copies")
+        self.addCleanup(mochi.destroy_scene, scene)
+        box = self._create_rigid_box_actor(scene)
+        actor = self._create_revolute_chain_articulated_actor(scene, num_joints=3)
+        points = np.array([[0, 0, 0], [1, 2, 3]], dtype=np_real)
+        expected = np.empty(2, dtype=np_real)
+        distances = np.empty_like(expected)
+        velocities = np.empty(3, dtype=np_real)
+        with patch.object(np, "array", wraps=np.array) as copy:
+            box.get_points_distance_to_surface(points, expected)
+            copy.assert_not_called()
+        inputs = {
+            "other dtype": points.astype(self.np_other_real),
+            "negative stride": points[:, ::-1].copy()[:, ::-1],
+            "misaligned": _misaligned_array(points),
+        }
+        for name, values in inputs.items():
+            values.setflags(write=False)
+            distances.fill(911)
+            actor.set_articulated_joint_velocities([0, 0, 0])
+            with self.subTest(name):
+                with patch.object(np, "array", wraps=np.array) as copy:
+                    box.get_points_distance_to_surface(values, distances)
+                    copy.assert_called_once()
+                with patch.object(np, "array", wraps=np.array) as copy:
+                    actor.set_articulated_joint_velocities(values[1])
+                    copy.assert_called_once()
+                actor.get_articulated_joint_velocities(velocities)
+                np.testing.assert_array_equal(distances, expected)
+                np.testing.assert_array_equal(velocities, [1, 2, 3])
+
+    def test_const_span_preserves_scalar_conversion_under_strict_numpy_errors(
+        self,
+    ) -> None:
+        scene = mochi.create_scene("NumPy narrowing")
+        self.addCleanup(mochi.destroy_scene, scene)
+        actor = self._create_revolute_chain_articulated_actor(scene, num_joints=3)
+        # The first velocity rounds to zero in FP32. NumPy can raise on that cast.
+        values = np.array([1e-50, 1, 2], dtype=np.float64)
+        out = np.empty(3, dtype=np_real)
+        with np.errstate(under="raise"):
+            actor.set_articulated_joint_velocities(values)
+        actor.get_articulated_joint_velocities(out)
+        np.testing.assert_array_equal(out, [np_real(1e-50), 1, 2])
+
+    def test_const_span_rejects_invalid_numpy_copy(self) -> None:
+        scene = mochi.create_scene("Invalid NumPy span copy")
+        self.addCleanup(mochi.destroy_scene, scene)
+        box = self._create_rigid_box_actor(scene)
+        points = np.ones((2, 3), dtype=self.np_other_real)
+        out = np.full(2, 911, dtype=np_real)
+        for bad in (
+            points,
+            np.ones((1, 3), dtype=np_real),
+            np.ones((2, 3), dtype=np_real).view(np.recarray),
+        ):
+            with (
+                patch.object(np, "array", return_value=bad),
+                self.assertRaises(TypeError),
+            ):
+                box.get_points_distance_to_surface(points, out)
+            np.testing.assert_array_equal(out, 911)
 
     # Const Span<Real3>: a numpy array gives the same result as a DynamicArrayReal3, with a view or
     # with a copy.
@@ -2404,7 +2551,10 @@ class TestNdArraySpanArguments(MochiTestBase):
         read_only.setflags(write=False)
         inputs = {
             "contiguous": points,
-            "view only": points.view(_ArrayWithoutLen),
+            "memoryview": memoryview(points),
+            "read-only memoryview": memoryview(read_only),
+            "offset": np.concatenate((points, points))[len(points) :],
+            "subclass": points.view(np.recarray),
             "read-only": read_only,
             "non-contiguous": np.repeat(points, 2, axis=1)[:, ::2],
             "Fortran order": np.asfortranarray(points),

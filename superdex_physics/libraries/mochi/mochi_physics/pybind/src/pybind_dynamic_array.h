@@ -72,7 +72,7 @@ T CastDynamicArrayValue(DynamicArrayValueArg<T> value) {
 
 template <class T>
 T CastDynamicArrayItem(nanobind::handle item) {
-  RejectGrad(item);
+  CheckTensorValue(item);
   try {
     return nanobind::cast<T>(item);
   } catch (nanobind::cast_error const&) {

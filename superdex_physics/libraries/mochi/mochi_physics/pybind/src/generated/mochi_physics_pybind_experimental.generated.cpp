@@ -296,9 +296,10 @@ MOCHI_NO_INLINE void Define_experimental_IKSolver(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_experimental_NewtonEulerTerms(PybindRegistry& registry) {
   registry.GetClass<mochi::experimental::NewtonEulerTerms>()
-    .def("compute", [](mochi::experimental::NewtonEulerTerms& self, mochi::real dt, mochi::Span<mochi::real const> q, mochi::Span<mochi::real const> dq, mochi::Span<mochi::real> out_m, mochi::Span<mochi::real> out_c, mochi::Span<mochi::real> out_j, mochi::Span<mochi::real> out_jt_f) {
+    .def("compute", [](mochi::experimental::NewtonEulerTerms& self, mochi::real dt, mochi::Span<mochi::real const> q, mochi::Span<mochi::real const> dq, mochi::SpanOutput<mochi::Span<mochi::real>> out_m, mochi::SpanOutput<mochi::Span<mochi::real>> out_c, mochi::SpanOutput<mochi::Span<mochi::real>> out_j, mochi::SpanOutput<mochi::Span<mochi::real>> out_jt_f) {
       mochi::Error error;
-      self.Compute(dt, q, dq, out_m, out_c, out_j, out_jt_f, error);
+      mochi::NotifySpanWrites({out_m.tensor, out_c.tensor, out_j.tensor, out_jt_f.tensor});
+      self.Compute(dt, q, dq, out_m.view, out_c.view, out_j.view, out_jt_f.view, error);
       if (!error.IsOK()) {
         throw MochiErrorException(error);
       }

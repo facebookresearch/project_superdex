@@ -128,6 +128,7 @@ NB_MODULE(MOCHI_PHYSICS_MODULE_NAME, m) {
       .def(
           "__init__",
           [](Quaternion* self, nb::sequence seq) {
+            CheckTensorValue(seq);
             if (nb::len(seq) != 4) {
               throw std::runtime_error(
                   "Quaternion requires exactly 4 elements in order [x, y, z, w]");
