@@ -203,8 +203,8 @@ superdex_lab_cli files --lab tasks/wuji_walk/wuji_walk_mr.superdex_lab --variant
  "files": "wuji_walk.files", "source": "<training run>, model_9999, trained at <revision>"}
 ```
 The lab's files go in their asset folders' packs and its policy in a pack of its own, whose credits
-show the source. `--public` takes policies only from the assets folder, where its checks apply. A
-page names its
+show the spec's `source`. The policy file may be outside the assets folder; for a `--public`
+bundle, write `source` for visitors. A page names its
 scenes in `<meta name="superdex-scenes" content="...">`; scenes on the command line are added to
 them.
 

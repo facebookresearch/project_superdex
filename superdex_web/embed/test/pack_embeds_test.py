@@ -973,10 +973,23 @@ class PackEmbedsTest(unittest.TestCase):
                     labs=[os.path.join(self.root, "broken.json")],
                 )
 
-    def test_a_public_bundle_takes_a_labs_policy_only_from_the_assets(self) -> None:
+    def test_a_public_bundle_takes_the_policy_its_lab_spec_names(self) -> None:
         files = self._lab_files()
-        with self.assertRaises(SystemExit):
-            self._pack_lab(files, public=True)
+        index, _ = self._pack_lab(files, public=True)
+        credits = index["packs"]["policy/tasks/lift/lift.superdex_lab"]["credits"]
+        self.assertEqual(credits["title"], "Policy: run lift_s1, model_9999")
+        private = os.path.join(self.root, "internal", "lift.superdex_policy")
+        _write(self.root, "internal/lift.superdex_policy", "{}")
+        with self.assertRaisesRegex(SystemExit, "cannot go in a public bundle"):
+            self._pack_lab(files, private, public=True)
+        # A harmless name that links to a private file.
+        _write(self.assets, "tasks/internal/model.superdex_policy", "{}")
+        link = os.path.join(self.root, "latest.superdex_policy")
+        os.symlink(
+            os.path.join(self.assets, "tasks/internal/model.superdex_policy"), link
+        )
+        with self.assertRaisesRegex(SystemExit, "cannot go in a public bundle"):
+            self._pack_lab(files, link, public=True)
         for name, allowed in (
             ("tasks/lift/policies/lift.superdex_policy", True),
             ("tasks/internal/lift.superdex_policy", False),

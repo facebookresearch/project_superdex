@@ -41,7 +41,7 @@ share packs. A replay's render models and skins go as the asset files they were 
 those folders' packs, so that replays of one robot share its pack; its manifest, samples and any
 other files go in a pack of its own. A lab's files go in their folders' packs too, and its policy in
 a pack of its own. With --public, files under internal/ or experimental/ folders are refused, and
-so are replays and policies from outside the assets folder.
+so are replays. A lab spec's policy file may come from outside the assets folder.
 --runtime-url points the bundle at a hosted runtime instead of copying one, e.g.
 https://projectsuperdex.com/embed/v1/ for scenes of your own assets. --bin-url names the .bin files
 (the runtime's WebAssembly and the packs, the bundle's large files) by their URL on a host of their
@@ -443,14 +443,16 @@ class Packer:
                 )
             keys.add(self._add_asset(file))
         policy = spec["policy"]
-        # Outside the assets folder, the public checks (licenses, no internal or experimental
-        # files) cannot vouch for a policy.
+        # Released checkpoints stay outside the repo, but never come from a private folder,
+        # also through a symlink: check the path given and the file it resolves to, and pack that.
         if self.public:
-            if not self._under_assets(policy):
-                raise SystemExit(
-                    f"{scene}: a public bundle takes policies from under {self.assets}"
-                )
-            self._check_public(policy)
+            target = os.path.realpath(policy)
+            for path in (policy, target):
+                if self._under_assets(path):
+                    self._check_public(path)
+                elif set(os.path.normpath(path).split(os.sep)) & set(_PRIVATE_FOLDERS):
+                    raise SystemExit(f"{scene}: {policy} cannot go in a public bundle")
+            policy = target
         key = _POLICY_PACK + scene
         destination = _POLICY_ROOT + posixpath.splitext(scene)[0] + ".superdex_policy"
         self.pack_files[key] = {destination: policy}
