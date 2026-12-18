@@ -61,7 +61,7 @@ The prefab format can express more than this editor can author.
 **Supported**
 
 - **Rigid, deformable, and articulated actors, and nested prefabs**, as described above.
-- **Collision and render models** for rigid actors, soft actors, and articulated links. Rods draw their centerline or an embedded surface, and shells their surface or an embedded one.
+- **Collision and render models** for rigid actors, soft actors, shells, and articulated links. Rods draw their centerline or an embedded surface.
 - **[Inertial properties](#inertial-properties)**, either derived from the collision geometry or given outright.
 - **Joints within one articulated actor**: prismatic, revolute, spherical, and hard, plus an optional skin.
 - **[Nested soft actors](#nested-soft-actors)** on articulated actors (experimental).
@@ -72,7 +72,6 @@ The prefab format can express more than this editor can author.
 :::info Not Yet Supported
 - <strong><ProjectSuperdexLink site="physics" path="docs/concepts/pose_controller/">Pose controllers</ProjectSuperdexLink></strong> for articulated actors.
 - **Closed-loop articulations** and initial joint velocities.
-- **Embedding a contact skin or visual mesh in a shell**. Shells draw those embedded elsewhere.
 - <strong><ProjectSuperdexLink site="physics" path="docs/concepts/transmissions/">Tendons</ProjectSuperdexLink></strong>, which the prefab format itself cannot express yet, so they need format work before Studio can author them.
 
 These already simulate in
@@ -296,11 +295,13 @@ not need a tetrahedral volume mesh, and its surface need not be closed.
 1. In **Prefab Hierarchy → Actors**, choose **+ Actor → Create Shell**. Select
    the new shell and drop a triangle-surface `.mochi.h5` into its **Mochi
    Model** slot in **Details**. The [Model Editor](./model_editor.mdx#shell-models)
-   can export one from a render model.
+   can export the shell's physics surface with a subdivided contact skin and
+   visual mesh.
 2. Place it with **World From Local** or the transform gizmo. Set **Material**
    and **Collision / Contact** for how the shell stretches, bends, and
-   interacts. Its default point-cloud collider requires equal scale magnitudes
-   on all three axes.
+   interacts. If the model has a contact skin, turn on **Use Contact Skin**
+   under **Collision / Contact** to use it for contact samples. Its default
+   point-cloud collider requires equal scale magnitudes on all three axes.
 3. Press `Space` to simulate. Drag the shell in the viewport to pull the nodes
    near the cursor.
 
@@ -313,6 +314,11 @@ collider, when configured, as spheres over the surface.
 
 The viewport **Stats** list open shell surfaces in the **Watertight** row.
 An open rigid collision model flags the row in red.
+
+For a textured shell, use **Render Model** to assign the GLB made from its
+subdivided visual mesh. The Model Editor's
+[Shell Models](./model_editor.mdx#shell-models) section shows how to build and
+texture that mesh.
 
 For the physics and material parameters, see
 <ProjectSuperdexLink site="physics" path="docs/concepts/actors/shell/">Shells</ProjectSuperdexLink>.

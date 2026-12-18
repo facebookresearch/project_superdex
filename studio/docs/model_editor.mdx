@@ -269,17 +269,47 @@ A [shell actor](./prefab_editor.mdx#shell-actors)'s collision model is a
 `.mochi.h5` triangle surface, which need not be closed. The Model Viewer draws
 an open surface from both sides and flags it in red as non-watertight. The
 Prefab and Scene Editors report open shell models in their normal **Stats**
-text color. To make a shell model from a render model or another Mochi model:
+text color. Start with a triangle surface prepared as the shell's physics mesh.
 
-1. Add **Source from Render Model** or **Source from Mochi Model**, and
-   optionally **Apply SRT Transformation** to reposition, rotate, or scale the
-   surface.
-2. Finish with **Export Mochi Model** and press **Build/Export All**. An open
+1. Load the physics surface with **Source from Mochi Model**. If you prepared
+   the physics surface in a render file, import it with **Source from Render
+   Model** and use shared vertices along edges that should stay joined.
+   Optionally use **Apply SRT Transformation** to reposition, rotate, or scale
+   the surface.
+2. To generate a contact skin or visual mesh, add **Embed Contact Skin** or
+   **Embed Visual Mesh**, or both, and select **Loop Subdivision**. Each embeds
+   a smooth subdivision of the surface it receives, skinned to that surface's
+   nodes. The shell still simulates the original surface. Set **Levels** for
+   each modifier independently to balance contact detail against cost and to
+   get the visual detail you need. Put changes to the physics surface, such
+   as **Apply SRT Transformation**, above the Embed modifiers.
+3. Finish with **Export Mochi Model** and press **Build/Export All**. An open
    surface has no inside, so it exports without a baked SDF even with **Bake
    SDF** on. A closed surface exports with one, which a shell does not use;
    turn **Bake SDF** off to leave it out.
 
-Studio does not yet embed a contact skin or visual mesh in a shell's surface.
+For a textured shell, build the visual mesh from the physics surface first.
+Use that subdivided mesh as the template for the render model.
+
+1. Generate the **Embed Visual Mesh** stage and press its **Save** to write the
+   visual mesh as a `.glb`, vertex for vertex.
+2. Add materials, texture coordinates (`TEXCOORD_0`), vertex colors, and textures.
+   Keep the vertex positions and order, the triangle indices and winding, and
+   the node transform from the template. A texture seam needs separate vertices
+   on each side, so seams can follow creases split with **Split Vertices at
+   Creases**. Use a double-sided material for an open sheet you want visible
+   from both sides.
+3. Keep the file as a binary GLB with embedded buffers, one mesh node, and one
+   triangle-list primitive. Leave out skins, morph targets, GPU instancing,
+   material variants, animation of the mesh hierarchy, and additional
+   texture-coordinate sets.
+4. In the [Prefab Editor](./prefab_editor.mdx#shell-actors), assign the exported
+   `.mochi.h5` as the shell's **Mochi Model** and the decorated `.glb` as its
+   **Render Model**. Check that **Rendered As** in Details reads `Render model`.
+
+When the surface or the subdivision settings change, export again and redo
+these steps from a new **Save**: the render model must match the new visual
+mesh.
 
 ### Additional Reference Models
 
@@ -1015,20 +1045,23 @@ asking you to place it after **Tetrahedralize**.
 #### Embed Contact Skin, Embed Visual Mesh
 
 Each passes its input mesh on unchanged, with one more triangle mesh embedded in
-it: the contact skin or visual mesh of a [soft actor](./prefab_editor.mdx#soft-actors)
-or a [rod](./prefab_editor.mdx#rod-actors). **Export Mochi Model** writes the
-embedded meshes alongside the tetrahedral mesh or polyline. With **Use Contact
+it: the contact skin or visual mesh of a [soft actor](./prefab_editor.mdx#soft-actors),
+a [rod](./prefab_editor.mdx#rod-actors), or a [shell](./prefab_editor.mdx#shell-actors).
+**Export Mochi Model** writes the embedded meshes alongside the tetrahedral
+mesh, polyline, or triangle surface. With **Use Contact
 Skin** on, a soft actor takes its contact samples from the skin instead of the
 tetrahedral mesh's boundary, which stays the collider geometry when an SDF
 collider is enabled. The visual mesh is for rendering and deforms with the
 simulation.
 
-A rod actor's polyline model takes a contact skin and visual mesh the same way.
+A rod actor's polyline model and a shell actor's triangle surface take a contact
+skin and visual mesh the same way.
 
 | Method | What it does |
 |--------|--------------|
 | **Upstream Surface** | Embed the triangle surface of a stage above in the tetrahedral mesh or polyline. |
 | **Tube** | Generate a tube of circular cross-section around a polyline, skinned to its segments; see [Polyline Models](#polyline-models). |
+| **Loop Subdivision** | Subdivide the triangle surface the stage receives, skinned to its nodes; see [Shell Models](#shell-models). |
 
 **Upstream Surface** picks its **Surface** like Edge Flip Optimization's
 **Reference**; pick the **Wrap Mesh** stage that Tetrahedralize filled to use
@@ -1046,16 +1079,36 @@ curvature. It also warns about nodes bound to elements that are not
 consecutive, where the polyline comes close to itself. Embed in a polyline that
 is not coiled.
 
+**Loop Subdivision** splits each triangle into four per level, up to 4
+**Levels**, and smooths the result with Loop's scheme. It always subdivides the
+surface the stage receives, never a stage elsewhere in the pipeline, so two
+Embed modifiers in a row both subdivide the same surface. Feature options keep
+the subdivision from rounding off sharp shapes:
+
+- **Pin Boundary Corners** keeps boundary nodes fixed where the boundary turns
+  by more than **Corner Angle (deg)**.
+- **Preserve Creases** keeps interior edges sharp where the normals of their two
+  triangles differ by more than **Crease Angle (deg)**. A crease ending on the
+  boundary, or three creases meeting, pin the node where they meet.
+- **Split Vertices at Creases** gives each side of every crease its own copies
+  of its nodes, so the mesh is shaded with a sharp change in normal across it.
+  The copies deform together.
+
+Each embedded node is skinned to at most **Max Weights Per Node** surface
+nodes; the embedding fails rather than exceed it. A node needs more than 12
+only near nodes with many neighbors.
+
 The render model's triangle mesh is one possible upstream surface. To embed it,
 pick a **Source from Render Model** stage. When the tetrahedral mesh is built
 from another model, put the render model's source first, above the source the
 pipeline builds from. **Build/Export All** builds it; a stage's **Generate**
 uses its last generated output.
 
-The stage shows the embedded mesh. Its stats report node and triangle counts
-and, for a tetrahedral input, how the embedded surface compares with the input
-boundary. **Save** is available for tetrahedral output; use **Export Mochi
-Model** to write a polyline and its embedded meshes.
+The stage shows the embedded mesh. Its stats report node and triangle counts,
+the skinning's weights per node, and, for a tetrahedral input, how the embedded
+surface compares with the input boundary. **Save** writes a tetrahedral input
+as `.vtk`, and the embedded mesh in a triangle surface as `.glb` or `.obj`; use
+**Export Mochi Model** to write a polyline and its embedded meshes.
 
 An embedded mesh holds only for the exact mesh it was embedded in. The next
 enabled stage must therefore be another Embed modifier or **Export Mochi Model**, which writes the embedded meshes. A source may instead start a new
