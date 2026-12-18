@@ -2096,8 +2096,8 @@ TEST(SReflect, IssuePathsQuoteMapKeys) {
         {".", "\".\""},
         {"..", "\"..\""},
         {"a/b", "\"a/b\""},
-        {"say \"hi\"", "\"say \\\"hi\\\"\""},
-        {"a\nb", "\"a\\nb\""},
+        {"say \"hi\"", R"("say \"hi\"")"},
+        {"a\nb", R"("a\nb")"},
         {"a\\b", "a\\b"},
         {"a[1]", "a[1]"}}) {
     SCOPED_TRACE(key);

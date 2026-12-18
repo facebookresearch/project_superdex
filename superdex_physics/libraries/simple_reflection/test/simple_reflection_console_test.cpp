@@ -843,7 +843,7 @@ TEST(SReflectConsole, Set) {
   Execute(m, "base", {"{\"mass\": 2}"});
   EXPECT_EQ(m.base.mass, 2.0f);
   EXPECT_EQ(m.base.label, "keep");
-  Execute(m, "parts/1", {"{\"label\": \"x\"}"});
+  Execute(m, "parts/1", {R"({"label": "x"})"});
   EXPECT_EQ(m.parts[1].mass, 3.0f);
   EXPECT_EQ(m.parts[1].label, "x");
   Execute(m, "parts", {R"([{"mass": 8, "label": "q"}])"});
@@ -854,7 +854,7 @@ TEST(SReflectConsole, Set) {
   EXPECT_EQ(m.named[".."].mass, 6.0f);
 
   // An object fills an empty optional, and its members can then be set.
-  Execute(m, "spare", {"{\"label\": \"s\"}"});
+  Execute(m, "spare", {R"({"label": "s"})"});
   ASSERT_TRUE(m.spare.has_value());
   EXPECT_EQ(m.spare->mass, 1.0f);
   EXPECT_EQ(Execute(m, "spare/label"), "\"s\"");
@@ -929,7 +929,7 @@ TEST(SReflectConsole, FailedSets) {
   EXPECT_EQ(m.coreStorage.mass, 2.0f);
   EXPECT_EQ(m.coreGetCount, 2);
   EXPECT_EQ(m.coreSetCount, 1);
-  Execute(m, "core", {"{\"label\": \"c\"}"});
+  Execute(m, "core", {R"({"label": "c"})"});
   EXPECT_EQ(m.coreStorage.mass, 2.0f);
   EXPECT_EQ(m.coreStorage.label, "c");
   EXPECT_EQ(m.coreGetCount, 4);
