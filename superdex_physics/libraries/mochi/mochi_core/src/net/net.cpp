@@ -1166,6 +1166,8 @@ class TcpServerTransport final : public ServerTransport {
     // ref.
     DynamicArray<std::shared_ptr<ClientConnection>> clients;
     DynamicArray<ClientId> clientIds;
+    // Handshakes reserve capacity but stay out of GetClients, sends and discovery counts.
+    DynamicArray<Socket> pendingSockets;
   };
 
   // Create and bind the TCP listen socket, auto-incrementing the port if the preferred one is in
@@ -1331,10 +1333,8 @@ class TcpServerTransport final : public ServerTransport {
     }
   }
 
-  // Accept and register every currently-pending client, then return. The listen socket is
-  // non-blocking, so accept() returns kInvalidSocket once the backlog is drained. Draining here
-  // (rather than one accept per wakeup) keeps a burst of UDP discovery probes from delaying client
-  // accepts. Runs on the accept thread.
+  // Drain the non-blocking listen backlog before servicing UDP discovery so a burst of probes
+  // cannot delay client accepts.
   void AcceptPendingClients() {
     SocketHandle const listenFd = _listenSocket.Get();
     while (_running.load()) {
@@ -1356,17 +1356,14 @@ class TcpServerTransport final : public ServerTransport {
       Socket clientSocket(rawClient);
 
       ClientId const id = AllocateClientId();
-      bool accepted = false;
-      _state.Mutate([&](State& s) {
-        if (isize(s.clientIds) >= s.maxClients) {
-          return;
+      bool const accepted = _state.Mutate([&](State& s) {
+        if (isize(s.clientIds) + isize(s.pendingSockets) >= s.maxClients) {
+          return false;
         }
-        s.clients.push_back(std::make_shared<ClientConnection>(std::move(clientSocket)));
-        s.clientIds.push_back(id);
-        accepted = true;
+        s.pendingSockets.push_back(std::move(clientSocket));
+        return true;
       });
       if (!accepted) {
-        // clientSocket still owns the fd (the move never ran); it closes on scope exit.
         continue;
       }
 
@@ -1438,21 +1435,37 @@ class TcpServerTransport final : public ServerTransport {
         fromLen);
   }
 
+  bool CompleteHandshake(SocketHandle fd, ClientId id) {
+    // A silent peer must not hold a client slot indefinitely.
+    SetRecvTimeout(fd, kHandshakeTimeout);
+    bool const valid = RecvAndValidateHandshake(fd, _version);
+    if (valid) {
+      SetRecvTimeout(fd, std::chrono::milliseconds(0));
+    }
+
+    return _state.Mutate([&](State& s) {
+      for (size_t i = 0; i < s.pendingSockets.size(); ++i) {
+        if (s.pendingSockets[i].Get() != fd) {
+          continue;
+        }
+        Socket socket = std::move(s.pendingSockets[i]);
+        EraseIndexUnordered(s.pendingSockets, i);
+        // Stop may have shut down this socket while the handshake was completing.
+        if (!valid || !_running.load()) {
+          return false;
+        }
+        s.clients.push_back(std::make_shared<ClientConnection>(std::move(socket)));
+        s.clientIds.push_back(id);
+        return true;
+      }
+      return false;
+    });
+  }
+
   void RunClientRecvLoop(SocketHandle s, ClientId id) {
-    // Validate the connection handshake before treating the peer as connected. A foreign or
-    // version-incompatible client is dropped here without ever firing ClientEvent::Connected.
-    //
-    // Bound the handshake read with a receive timeout so a peer that connects but never sends the
-    // handshake cannot park this thread forever and hold a client slot. The timeout is cleared
-    // after a successful handshake: the steady-state recv loop below legitimately blocks
-    // indefinitely between messages.
-    SetRecvTimeout(s, kHandshakeTimeout);
-    if (!RecvAndValidateHandshake(s, _version)) {
-      RemoveClient(id, /*fireDisconnected*/ false);
+    if (!CompleteHandshake(s, id)) {
       return;
     }
-    SetRecvTimeout(s, std::chrono::milliseconds(0));
-
     _eventHolder->Deliver(id, ClientEvent::Connected);
 
     while (_running.load()) {
@@ -1463,14 +1476,14 @@ class TcpServerTransport final : public ServerTransport {
       _receiveHolder->Deliver(id, data.data(), data.size());
     }
 
-    RemoveClient(id, /*fireDisconnected*/ true);
+    RemoveClient(id);
   }
 
-  // Remove a client's entry and optionally fire the disconnect event. Runs on the client's own recv
+  // Remove a client's entry and fire the disconnect event. Runs on the client's own recv
   // thread. Erasing the shared_ptr drops one ref; the fd closes when the last ref drops, which is
   // here unless a concurrent send still holds a ref, in which case the close waits for that send.
   // This thread's recv() has already returned, so no recv() is in flight when the fd closes.
-  void RemoveClient(ClientId id, bool fireDisconnected) {
+  void RemoveClient(ClientId id) {
     bool found = false;
     _state.Mutate([&](State& s) {
       for (size_t i = 0; i < s.clientIds.size(); ++i) {
@@ -1482,7 +1495,7 @@ class TcpServerTransport final : public ServerTransport {
         }
       }
     });
-    if (fireDisconnected && found) {
+    if (found) {
       _eventHolder->Deliver(id, ClientEvent::Disconnected);
     }
   }
@@ -1523,6 +1536,9 @@ class TcpServerTransport final : public ServerTransport {
       for (auto const& conn : s.clients) {
         conn->socket.Shutdown();
       }
+      for (auto const& socket : s.pendingSockets) {
+        socket.Shutdown();
+      }
     });
     for (auto& ct : _clientThreads) {
       if (ct.thread.joinable()) {
@@ -1539,6 +1555,7 @@ class TcpServerTransport final : public ServerTransport {
     _state.Mutate([](State& s) {
       s.clients.clear();
       s.clientIds.clear();
+      s.pendingSockets.clear();
       s.port = 0;
     });
 

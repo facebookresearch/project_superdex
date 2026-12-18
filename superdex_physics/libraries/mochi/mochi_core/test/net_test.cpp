@@ -199,15 +199,14 @@ TEST_IF(MOCHI_HAS_THREADS, Net, MultipleClients) {
   EXPECT_EQ(client1.GetStatus(), SocketStatus::Connected);
   EXPECT_EQ(client2.GetStatus(), SocketStatus::Connected);
 
-  ASSERT_TRUE(PollUntil([&] { return server.GetClients().size() == 2u; }));
-  auto const clients = server.GetClients();
-  ASSERT_EQ(clients.size(), 2u);
+  ClientId const id1 = IdentifyClient(serverSink, client1, 1);
+  ClientId const id2 = IdentifyClient(serverSink, client2, 2);
+  ASSERT_EQ(server.GetClients().size(), 2u);
 
-  // clients[i] is reported in connection order, so clients[0] is client1 and clients[1] is client2.
   auto const msg1 = MakePayload(11, 1);
   auto const msg2 = MakePayload(11, 2);
-  EXPECT_TRUE(server.SendTo(clients[0], msg1.data(), msg1.size()));
-  EXPECT_TRUE(server.SendTo(clients[1], msg2.data(), msg2.size()));
+  EXPECT_TRUE(server.SendTo(id1, msg1.data(), msg1.size()));
+  EXPECT_TRUE(server.SendTo(id2, msg2.data(), msg2.size()));
 
   ASSERT_TRUE(PollUntil([&] { return sink1.Count() >= 1 && sink2.Count() >= 1; }));
   // Each client received exactly the distinct payload addressed to it.
@@ -1749,9 +1748,8 @@ TEST(Net, ServerList) {
   ClientSocket clientB;
   clientB.SetVersion(456);
   clientB.Connect("127.0.0.1", portB);
-  bool const connected =
-      PollUntil([&]() { return clientB.GetStatus() == net::SocketStatus::Connected; }, 10.0f);
-  EXPECT_TRUE(connected);
+  // Discovery reports the server's count once it has validated the handshake.
+  ASSERT_TRUE(PollUntil([&] { return serverB.GetClients().size() == 1u; }, 10.0f));
 
   // Create server list (initially empty)
   ServerList list(kTestDiscoveryPort);
