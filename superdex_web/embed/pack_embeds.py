@@ -415,6 +415,11 @@ class Packer:
             "title": self._title(os.path.join(self.assets, scene)),
             "lab": {"policy": destination, "variant": spec["variant"]},
         }
+        for flag in ("recordContacts", "selfContacts"):
+            if flag in spec:
+                if not isinstance(spec[flag], bool):
+                    raise SystemExit(f"{scene}: {flag} must be a boolean")
+                entry["lab"][flag] = spec[flag]
         self._add_room(scene, entry, keys)
         entry["packs"] = sorted(keys)
         self.scenes[scene] = entry

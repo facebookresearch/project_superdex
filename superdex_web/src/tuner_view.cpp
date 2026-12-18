@@ -134,6 +134,99 @@ std::array<mochi::Real3, 8> Corners(mochi::Aabb const& bounds) {
   return corners;
 }
 
+// What contact arrows show, and the smallest magnitude each scale distinguishes.
+enum class ContactArrows { None, Velocity, Force };
+constexpr float kSmallestForce = 1e-5f; // 10 µN
+constexpr float kSmallestVelocity = 1e-6f; // 1 µm/s
+
+// One fixed color stop per decade over six decades. Never renormalize as the hand moves.
+float ScaleLevel(mochi::real magnitude, float smallest) {
+  return std::clamp(
+      std::log10(std::max(smallest, static_cast<float>(magnitude)) / smallest), 0.0f, 6.0f);
+}
+
+filament::math::float4 ScaleColor(float level) {
+  constexpr std::array<filament::math::float4, 7> colors{{
+      {0.025f, 0.16f, 1.0f, 1.0f},
+      {0.0f, 0.86f, 1.0f, 1.0f},
+      {0.04f, 0.96f, 0.32f, 1.0f},
+      {1.0f, 0.93f, 0.018f, 1.0f},
+      {1.0f, 0.24f, 0.005f, 1.0f},
+      {1.0f, 0.015f, 0.055f, 1.0f},
+      {1.0f, 0.03f, 0.78f, 1.0f},
+  }};
+  int const i = std::min(5, static_cast<int>(level));
+  return colors[i] + (colors[i + 1] - colors[i]) * (level - i);
+}
+
+size_t DrawContacts(
+    RenderContext const& render,
+    mochi::TransformRT const& viewFromScene,
+    std::vector<ContactSample> const& contacts,
+    ContactArrows arrows) {
+  using mochi::real;
+  using mochi::Real3;
+  constexpr filament::math::float4 cyan{0.0f, 0.78f, 0.87f, 1.0f};
+  real const radius = static_cast<real>(std::max(0.00032, render.orbit.distance * 0.00155));
+  OrbitCamera right = render.orbit;
+  OrbitCamera up = render.orbit;
+  right.target = up.target = {};
+  PanOrbitCamera(right, 1.0, 0.0);
+  PanOrbitCamera(up, 0.0, 1.0);
+  bool const forces = arrows == ContactArrows::Force;
+  float const smallest = forces ? kSmallestForce : kSmallestVelocity;
+  auto const vectorOf = [forces](ContactSample const& sample) -> mochi::Real3 const& {
+    return forces ? sample.force : sample.velocity;
+  };
+  size_t drawn = 0;
+  if (arrows != ContactArrows::None) {
+    Real3 const back = mochi::Cross(right.target, up.target);
+    Real3 const eye = render.orbit.target + back * static_cast<real>(render.orbit.distance);
+    for (auto const& sample : contacts) {
+      real const magnitude = mochi::Norm(vectorOf(sample));
+      if (magnitude <= 0_r || !std::isfinite(magnitude)) {
+        continue;
+      }
+      Real3 const position = viewFromScene.TransformPoint(sample.position);
+      Real3 const offset = position - eye;
+      if (-mochi::Dot(offset, back) < 0.01_r) {
+        continue;
+      }
+      // Tie length to the sample marker, not camera depth. A zero vector gets only a marker.
+      float const level = ScaleLevel(magnitude, smallest);
+      real const length = radius * (1.6_r + level);
+      Real3 const direction = viewFromScene.TransformDirection(vectorOf(sample)) / magnitude;
+      auto const start = ToRender(render, position);
+      auto const tip = start + ToRender(render, direction * length);
+      real const head = std::min(1.6_r * radius, length * 0.33_r);
+      auto const cone = ToRender(render, direction * head);
+      auto const side =
+          ToRender(render, mochi::Cross(mochi::Normalize(offset), direction) * (0.55_r * head));
+      auto const color = ScaleColor(level);
+      render.debugDraw->DrawLine(start, tip, color);
+      render.debugDraw->DrawLine(tip, tip - cone + side, color);
+      render.debugDraw->DrawLine(tip, tip - cone - side, color);
+      ++drawn;
+    }
+  }
+  // Draw the patch last so a long vector cannot hide its neighbors' origins.
+  auto const x = ToRender(render, right.target * radius);
+  auto const y = ToRender(render, up.target * radius) * 0.8660254f;
+  auto const a = x * 0.5f + y;
+  auto const b = y - x * 0.5f;
+  std::array<filament::math::float3, 7> const ring{x, a, b, -x, -a, -b, x};
+  for (auto const& sample : contacts) {
+    auto const center = ToRender(render, viewFromScene.TransformPoint(sample.position));
+    auto const color = arrows == ContactArrows::None
+        ? cyan
+        : ScaleColor(ScaleLevel(mochi::Norm(vectorOf(sample)), smallest));
+    for (size_t i = 1; i < ring.size(); ++i) {
+      render.debugDraw->DrawLine(center + ring[i - 1], center + ring[i], color);
+    }
+  }
+  return drawn;
+}
+
 class TunerView final : public ViewerScene {
  public:
   TunerView(std::unique_ptr<SceneSource> source, TunerViewOptions options)
@@ -259,6 +352,14 @@ class TunerView final : public ViewerScene {
     UpdateDeformables(render, *frame);
     UpdateSkins(render, *frame);
     UpdateGoal(render, *frame);
+    _contactCount = frame->contacts.size();
+    _arrowCount = 0;
+    if (_contactMode != "off") {
+      ContactArrows const arrows = _contactMode == "forces" ? ContactArrows::Force
+          : _contactMode == "velocities"                    ? ContactArrows::Velocity
+                                                            : ContactArrows::None;
+      _arrowCount = DrawContacts(render, _viewFromScene, frame->contacts, arrows);
+    }
     // Where the tracked hands are, which the hands follow as far as nothing stops them: drawn over
     // everything, so it shows where it passes through what stops the hands.
     for (auto const& [from, to] : frame->trackedBones) {
@@ -283,6 +384,13 @@ class TunerView final : public ViewerScene {
         std::to_string(_description.bodies.size()) + " bodies";
     if (!_description.deformables.empty()) {
       status += ", " + std::to_string(_description.deformables.size()) + " deformable";
+    }
+    if (_contactMode != "off") {
+      status += "   |   " + std::to_string(_contactCount) + " contact points";
+      if (_contactMode != "positions") {
+        status += ", " + std::to_string(_arrowCount) +
+            (_contactMode == "forces" ? " force arrows" : " velocity arrows");
+      }
     }
     if (std::string const source = _source->GetStatus(); !source.empty()) {
       status += "   |   " + source;
@@ -348,6 +456,7 @@ class TunerView final : public ViewerScene {
     // A scene loads with its script on.
     outResult["script"] = picojson::value(true);
     outResult["hands"] = picojson::value(_description.hasHands);
+    outResult["contacts"] = picojson::value(_options.contacts);
   }
 
   bool RunCommand(std::string const& op, picojson::object const& args, picojson::object& outResult)
@@ -390,6 +499,22 @@ class TunerView final : public ViewerScene {
       input.on = arg("on").evaluate_as_boolean();
       _source->Send(input);
       outResult["script"] = picojson::value(input.on);
+      return true;
+    }
+    if (op == "contacts") {
+      if (arg("mode").is<std::string>()) {
+        auto const& mode = arg("mode").get<std::string>();
+        if (mode != "off" && mode != "positions" && mode != "velocities" && mode != "forces") {
+          outResult["error"] =
+              picojson::value("contacts needs off, positions, velocities or forces");
+          return true;
+        }
+        _contactMode = mode;
+      }
+      outResult["on"] = picojson::value(_contactMode != "off");
+      outResult["mode"] = picojson::value(_contactMode);
+      outResult["arrows"] = picojson::value(static_cast<double>(_arrowCount));
+      outResult["count"] = picojson::value(static_cast<double>(_contactCount));
       return true;
     }
     if (op == "show") {
@@ -878,6 +1003,9 @@ class TunerView final : public ViewerScene {
   Show _shown = Show::Render;
   // Whether the scene was asked to record the skins' collision surfaces.
   bool _recordsSkinCollision = false;
+  std::string _contactMode = "off";
+  size_t _arrowCount = 0;
+  size_t _contactCount = 0;
   std::vector<DeformableObject> _deformableObjects;
   std::vector<SkinObject> _skinObjects;
   std::vector<filament::math::mat4f> _boneMatrices;

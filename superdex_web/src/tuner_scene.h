@@ -26,6 +26,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -173,6 +174,14 @@ struct SceneDescription {
   bool hasHands = false;
 };
 
+// World-space contact on the sampling actor, including friction.
+struct ContactSample {
+  mochi::Real3 position = {}; // [m]
+  mochi::Real3 force = {}; // [N]
+  // Of the sampled surface relative to the one it touches: zero while it sticks.
+  mochi::Real3 velocity = {}; // [m/s]
+};
+
 /* @brief A scene's state after a physics step: what a view draws of it then, in the scene's world
  * (see @ref TunerScene::SetFrameSink). */
 struct SceneFrame {
@@ -197,6 +206,7 @@ struct SceneFrame {
   mochi::TransformRT goal = mochi::TransformRT::Identity();
   /* @brief As @ref TunerScene::GetTrackedHandBones gives them. */
   std::vector<std::pair<mochi::Real3, mochi::Real3>> trackedBones;
+  std::vector<ContactSample> contacts;
   /* @brief Where a drag holds its body and where its hand is, if there is a drag (see @ref
    * TunerScene::GetDrag). */
   bool hasDrag = false;
@@ -294,7 +304,11 @@ class TunerScene {
    * which steps a decision at a time: the frames' clock is @p time now, and the frame of the state
    * now follows at that time. Call it as each decision starts; a frame earlier than the last ones
    * replaces them, such as the steps of an episode reset (see FrameQueue). */
-  void RecordSteps(double time);
+  void RecordSteps(double time, bool reset = false);
+  /* @brief Records contact samples with each frame. Register before the first step so even a paused
+   * frame can show them. A body's contacts with itself, such as between the links or skin of one
+   * articulation, are left out unless @p selfContacts. */
+  void RecordContacts(mochi::Error& error, bool selfContacts = false);
   /* @brief Records each skin's collision surface in the frames too, which only a collision view
    * draws. */
   void SetRecordSkinCollision(bool record);
@@ -450,6 +464,11 @@ class TunerScene {
   double _frameClock = 0.0;
   mochi::CallbackHandle _recordFrame;
   bool _recordSkinCollision = false;
+  std::vector<std::pair<mochi::ActorHandle, mochi::QueryHandle>> _contactQueries;
+  std::vector<ContactSample> _contacts;
+  bool _selfContacts = false;
+  // The articulation each nested link or skin actor belongs to, to tell self-contacts apart.
+  std::unordered_map<mochi::ActorHandle, mochi::ActorHandle> _bodyOf;
   double _timeStep = 0.0;
   double _duration = 0.0;
   std::vector<TunerBody> _bodies;

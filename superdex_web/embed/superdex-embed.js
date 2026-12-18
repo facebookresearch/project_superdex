@@ -514,6 +514,10 @@
     .bar input[type=range] { flex: 1; min-width: 60px; accent-color: #ffb347; cursor: pointer; }
     .bar button.icon { white-space: nowrap; }
     .bar .time { font: 12px ui-monospace, monospace; color: #ccc; white-space: nowrap; }
+    .scale { position: absolute; top: 8px; right: 8px; padding: 5px 8px; border-radius: 5px;
+             background: #16171acf; color: white; font-size: 11px; pointer-events: none; }
+    .scale::before { content: ''; display: block; height: 4px; margin-bottom: 2px;
+      background: linear-gradient(90deg, #296fff, #00ebff, #38fa99, #fff523, #ff830f, #ff2241, #ff30e5); }
     [hidden] { display: none !important; }
   `;
 
@@ -714,6 +718,9 @@
       }
       if (this.options.show && info.show && this.options.show !== info.show) {
         info.show = (await apply({op: 'show', mode: this.options.show})).show;
+      }
+      if (info.contacts && this.options.contacts) {
+        await apply({op: 'contacts', mode: this.options.contacts});
       }
       this._homeShot = info.shot;
     }
@@ -940,6 +947,7 @@
 
     _buildBar() {
       this._bar.innerHTML = '';
+      this._frame.querySelector('.scale')?.remove();
       this._bar.classList.remove('replay');
       this._replay = null;
       if (this.options.controls === 'none') {
@@ -970,6 +978,34 @@
       }
       this._buildScriptControls();
       this._buildShowSelect(this._bar);
+      if (this.info && this.info.contacts) {
+        const select = element('select', null, this._bar);
+        select.setAttribute('aria-label', 'Contacts');
+        select.title = 'Contact samples: positions, sliding velocities or forces';
+        select.add(new Option('Contacts (off)', 'off'));
+        select.add(new Option('Positions', 'positions'));
+        select.add(new Option('Velocities', 'velocities'));
+        select.add(new Option('Forces', 'forces'));
+        select.value = this.options.contacts || 'off';
+        // Fixed logarithmic scales, per sample.
+        const scales = {velocities: '1 µm/s　 1 mm/s　 1 m/s', forces: '10 µN　 10 mN　 10 N'};
+        const legend = element('div', 'scale', this._frame);
+        const showScale = () => {
+          legend.textContent = scales[select.value] || '';
+          legend.hidden = !scales[select.value];
+        };
+        showScale();
+        select.onchange = async () => {
+          try {
+            this.options.contacts = (await this.command({op: 'contacts', mode: select.value})).mode;
+            showScale();
+          } catch (error) {
+            select.value = this.options.contacts || 'off';
+            showScale();
+            this._setMessage(error.message);
+          }
+        };
+      }
       if (this.options.controls === 'full' && !this._isBuiltIn(this.src) && !this._isLab(this.src)) {
         const select = element('select', null, this._bar);
         select.title = 'Physics rate';
@@ -1559,8 +1595,9 @@
       if (camera) {
         spec.camera = camera;
       }
-      // A lab plays by its policy at its own rate, without looping or overrides.
       if (scene.lab) {
+        if (scene.lab.recordContacts) spec.recordContacts = true;
+        if (scene.lab.selfContacts) spec.selfContacts = true;
         return spec;
       }
       if (this.options.rate) {

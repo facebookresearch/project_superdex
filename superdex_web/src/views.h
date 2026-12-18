@@ -38,6 +38,8 @@ struct TunerViewOptions {
   /* @brief Draw each rigid body without a render model as its collision surface, as replays do,
    * instead of the edges of its bounds. */
   bool collisionStandIns = false;
+  bool contacts = false;
+  bool selfContacts = false;
   // Render-only GLB in the viewer's Z-up frame, at the origin or centered under the scene.
   std::string backdrop;
   enum class BackdropAnchor { Origin, Scene };

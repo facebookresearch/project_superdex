@@ -205,6 +205,26 @@ TEST(TunerScene, PlaysTheTunerFilesLoads) {
   EXPECT_GT(scene->GetBodyPose(pulled).GetTranslation()[2] - nestedHeight, 0.12_r);
 }
 
+// The 2x2 speed cube is one articulation whose core links touch its corners: those contacts are the
+// cube's own, left out unless asked for.
+TEST(TunerScene, RecordsSelfContactsOnlyWhenAsked) {
+  auto const contacts = [](bool selfContacts) {
+    std::unique_ptr<TunerScene> scene =
+        LoadScene(mochi::test::GetAssetPath("prefabs/speed_cube_2x2/tuning/snap.superdex_tuner"));
+    mochi::Error error;
+    scene->RecordContacts(error, selfContacts);
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    FrameQueue frames;
+    scene->SetFrameSink([&frames](SceneFrame&& frame) { frames.Push(std::move(frame)); });
+    for (int i = 0; i < 10; ++i) {
+      scene->Step();
+    }
+    return frames.GetNewest()->contacts.size();
+  };
+  size_t const withoutSelf = contacts(false);
+  EXPECT_GT(contacts(true), withoutSelf);
+}
+
 TEST(TunerScene, PicksTheBodyUnderARay) {
   std::unique_ptr<TunerScene> scene = LoadScene(PaperCups("tuning/rest_pyramid.superdex_tuner"));
   ASSERT_NE(scene, nullptr);

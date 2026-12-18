@@ -127,6 +127,40 @@ TEST(SceneStream, AStreamedViewRefusesFramesThatDoNotFitItsScene) {
   EXPECT_EQ(view.FindFrame(0.0), nullptr);
 }
 
+TEST(SceneStream, AContactPatchTravelsWithItsPhysicsFrame) {
+  std::string error;
+  auto scene = TunerScene::Load(
+      mochi::test::GetAssetPath("prefabs/paper_cups/tuning/rest_pyramid.superdex_tuner"),
+      {},
+      error);
+  ASSERT_NE(scene, nullptr) << error;
+  mochi::Error queryError;
+  scene->RecordContacts(queryError);
+  ASSERT_TRUE(queryError.IsOK()) << queryError.ToString();
+  FrameQueue queue;
+  scene->SetFrameSink([&queue](SceneFrame&& frame) { queue.Push(std::move(frame)); });
+  EXPECT_TRUE(queue.GetNewest()->contacts.empty());
+  for (int i = 0; i < 60 && queue.GetNewest()->contacts.empty(); ++i) {
+    scene->Step();
+  }
+  auto const frames = queue.Take();
+  ASSERT_FALSE(frames.back().contacts.empty());
+  StreamSource view(scene->Describe(), [](double) {}, [](auto const&) {});
+  ASSERT_TRUE(view.PushFrames(mochi::MakeConstSpan(WriteFrames(frames))));
+  EXPECT_TRUE(view.FindFrame(0.0)->contacts.empty());
+  auto const& expected = frames.back().contacts;
+  auto const& actual = view.FindFrame(frames.back().time)->contacts;
+  ASSERT_EQ(actual.size(), expected.size());
+  bool hasForce = false;
+  for (size_t i = 0; i < expected.size(); ++i) {
+    EXPECT_EQ(actual[i].position, expected[i].position);
+    EXPECT_EQ(actual[i].force, expected[i].force);
+    EXPECT_EQ(actual[i].velocity, expected[i].velocity);
+    hasForce |= mochi::Dot(actual[i].force, actual[i].force) > 0_r;
+  }
+  EXPECT_TRUE(hasForce);
+}
+
 // The view's time moves only as far as the frames reach. When it waits although the simulation
 // handed over all it asked for, it asks further ahead; while the simulation catches up, it does
 // not.

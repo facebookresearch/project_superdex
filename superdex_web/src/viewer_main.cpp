@@ -113,6 +113,12 @@ TunerViewOptions ParseViewOptions(picojson::object const& fields) {
   if (auto const* lab = Field(fields, "lab"); lab != nullptr && lab->is<std::string>()) {
     options.path = lab->get<std::string>();
     options.collisionStandIns = true;
+    auto const flag = [&fields](char const* name) {
+      auto const* value = Field(fields, name);
+      return value != nullptr && value->is<bool>() && value->get<bool>();
+    };
+    options.contacts = flag("recordContacts");
+    options.selfContacts = flag("selfContacts");
   }
   return options;
 }
@@ -131,6 +137,14 @@ std::unique_ptr<SceneSimulation> LoadSceneSimulation(
       Text(fields, "variant", "train"),
       outError,
       Text(fields, "scene", "auto"));
+  if (scene && options.contacts) {
+    mochi::Error error;
+    scene->RecordContacts(error, options.selfContacts);
+    if (!error.IsOK()) {
+      outError = error.ToString();
+      return nullptr;
+    }
+  }
   return scene != nullptr ? CreateSimulation(std::move(scene), {}) : nullptr;
 }
 

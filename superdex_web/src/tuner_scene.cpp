@@ -742,7 +742,38 @@ std::unique_ptr<TunerScene> TunerScene::Attach(
   return result;
 }
 
+void TunerScene::RecordContacts(mochi::Error& error, bool selfContacts) {
+  _selfContacts = selfContacts;
+  if (!_contactQueries.empty()) {
+    return;
+  }
+  std::vector<mochi::Actor*> actors(_scene->GetNumActors());
+  _scene->GetActors(mochi::MakeSpan(actors), error);
+  MOCHI_ERROR_RETURN(error);
+  for (auto* actor : actors) {
+    if (actor->GetType() == mochi::ActorType::Articulated) {
+      for (auto const link : actor->GetNestedLinkActors(error)) {
+        _bodyOf[link] = actor->GetHandle();
+      }
+      for (auto const skin : actor->GetNestedSoftActors(error)) {
+        _bodyOf[skin] = actor->GetHandle();
+      }
+      MOCHI_ERROR_RETURN(error);
+    }
+    if (actor->IsQuerySupported(mochi::QueryType::ContactPoints)) {
+      auto const query = actor->RegisterQuery(mochi::QueryType::ContactPoints, error);
+      MOCHI_ERROR_RETURN(error);
+      _contactQueries.emplace_back(actor->GetHandle(), query);
+    }
+  }
+}
+
 TunerScene::~TunerScene() {
+  for (auto const& [handle, query] : _contactQueries) {
+    if (auto* actor = _scene->GetActor(handle)) {
+      actor->CancelQuery(query);
+    }
+  }
   if (_recordFrame.IsValid()) {
     _scene->CancelCallback(_recordFrame);
   }
@@ -906,6 +937,26 @@ void TunerScene::SetFrameSink(std::function<void(SceneFrame&&)> sink) {
     _recordFrame = _scene->RegisterPostStepCallback(
         "superdex_web::Frames", [this](mochi::StepInfo const& info) {
           _frameClock += info.timeStepSec;
+          _contacts.clear();
+          auto const bodyOf = [this](mochi::ActorHandle actor) {
+            auto const it = _bodyOf.find(actor);
+            return it == _bodyOf.end() ? actor : it->second;
+          };
+          for (auto const& entry : _contactQueries) {
+            auto const* actor = _scene->GetActor(entry.first);
+            if (actor == nullptr) {
+              continue;
+            }
+            mochi::ErrorLog error;
+            for (auto const& point : actor->GetContactPointsWorld(error)) {
+              // Both sides can report this sample. Keep the sampling side only.
+              if (point.actorA == entry.first &&
+                  (_selfContacts || bodyOf(point.actorA) != bodyOf(point.actorB))) {
+                _contacts.push_back(
+                    {point.posA, point.force, point.pointVelocityA - point.pointVelocityB});
+              }
+            }
+          }
           RecordFrame();
         });
   }
@@ -915,7 +966,10 @@ void TunerScene::SetFrameSink(std::function<void(SceneFrame&&)> sink) {
   RecordFrame();
 }
 
-void TunerScene::RecordSteps(double time) {
+void TunerScene::RecordSteps(double time, bool reset) {
+  if (reset) {
+    _contacts.clear();
+  }
   _frameClock = time;
   RecordFrame();
 }
@@ -948,6 +1002,7 @@ void TunerScene::RecordFrame() {
     GetDeformableNodes(i, frame.deformableNodes[i], frame.deformableNormals[i]);
   }
   frame.hasGoal = GetGoal(frame.goal);
+  frame.contacts = _contacts;
   GetTrackedHandBones(frame.trackedBones);
   frame.hasDrag = GetDrag(frame.dragAttachment, frame.dragHand);
   _frameSink(std::move(frame));

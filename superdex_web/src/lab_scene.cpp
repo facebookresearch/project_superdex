@@ -77,13 +77,14 @@ struct LabSession {
   }
 
   void Decide(TunerScene& scene, double start, mochi::Error& error) {
-    if (env->Done()) {
+    bool const reset = env->Done();
+    if (reset) {
       // The episode's drag would pull on the next one, and the env restores its scene as it was.
       scene.ClearDrag();
       env->Reset(++episode, error);
       MOCHI_ERROR_RETURN(error);
     }
-    scene.RecordSteps(start);
+    scene.RecordSteps(start, reset);
     if (policy != nullptr) {
       env->WriteObservation(mochi::MakeSpan(observation), error);
       policy->Infer(mochi::MakeConstSpan(observation), mochi::MakeSpan(action), scratch, error);

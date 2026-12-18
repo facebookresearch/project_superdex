@@ -548,6 +548,7 @@ void Viewer::Frame() {
 
   _render.debugDraw->Clear();
   _render.timeSinceStep = _simBudget;
+  _render.orbit = _camera;
   _scene->UpdateRendering(_render);
   _render.debugDraw->Commit();
   // The camera follows what this frame draws.

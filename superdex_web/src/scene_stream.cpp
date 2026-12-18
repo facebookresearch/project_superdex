@@ -32,7 +32,7 @@ using mochi::Real3;
 
 // What the bytes start with: what they hold, and the version of their layout.
 constexpr uint32_t kDescriptionTag = 0x31445853; // "SXD1"
-constexpr uint32_t kFramesTag = 0x31465853; // "SXF1"
+constexpr uint32_t kFramesTag = 0x33465853; // "SXF3"
 constexpr uint32_t kInputTag = 0x31495853; // "SXI1"
 
 // A frame's time can be a sum of time steps in another order than the view's.
@@ -257,6 +257,7 @@ void Visit(A& a, SceneFrame& frame) {
   a(frame.hasDrag);
   a(frame.dragAttachment);
   a(frame.dragHand);
+  a(frame.contacts);
 }
 
 template <typename A>
