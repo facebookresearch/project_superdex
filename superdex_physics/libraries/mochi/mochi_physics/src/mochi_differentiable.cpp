@@ -261,10 +261,10 @@ static StageSolverStats AdjointStats(real resNorm, real threshold) {
 // Solves op * z = rhs. The solve converges when the residual norm is within the larger of
 // outerSolverAbsTol and outerSolverRelTol times the norm of rhs, capped at half the norm of rhs.
 // Each outer refinement runs an inner PCG solve on the true residual, or MINRES after PCG
-// breakdown. A step is kept only if the true residual decreases. The solve stops at convergence, on
-// no progress, on a non-finite product or residual, or when the phase budget is spent. A solve that
-// stops above the threshold is Stopped, for example at the accuracy floor of the finite-difference
-// products.
+// breakdown. outNumMinresFallbacks counts the fallbacks to MINRES. A step is kept only if the true
+// residual decreases. The solve stops at convergence, on no progress, on a non-finite product or
+// residual, or when the phase budget is spent. A solve that stops above the threshold is Stopped,
+// for example at the accuracy floor of the finite-difference products.
 template <typename Operator, typename Preconditioner>
 static StageSolverStats SolveAdjointKrylov(
     Operator const& op,
@@ -272,7 +272,8 @@ static StageSolverStats SolveAdjointKrylov(
     ColumnVectorView<real const> rhs,
     ColumnVectorView<real> outZ,
     diffsim::BackPropagationSolverParams const& params,
-    real relDivTol) {
+    real relDivTol,
+    int& outNumMinresFallbacks) {
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 4 * 256 * sizeof(real));
   ColumnVector<real> residual(rhs.Rows(), &allocator);
   ColumnVector<real> increment(rhs.Rows(), &allocator);
@@ -370,6 +371,7 @@ static StageSolverStats SolveAdjointKrylov(
       // Start MINRES at the best verified iterate rather than restarting from zero.
       useMinres = true;
       remaining = params.outerSolverMaxIter;
+      ++outNumMinresFallbacks;
     } else if (diverged || !improved) {
       break;
     }
@@ -453,7 +455,8 @@ static void KrylovSolveZ(
       rhs,
       outZ,
       backpropParams,
-      static_cast<real>(newtonParamsForward.relDivTol));
+      static_cast<real>(newtonParamsForward.relDivTol),
+      islandBackPropSolverStats.numMinresFallbacks);
   islandBackPropSolverStats.stats = result;
   if (backpropParams.verbosity >= VerbosityLevel::Verbose) {
     MOCHI_LOG(

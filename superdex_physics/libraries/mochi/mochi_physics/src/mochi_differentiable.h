@@ -97,6 +97,8 @@ struct CIslandBackPropSolverStats : NoCopy {
   StageSolverStats stats;
   // Norm of the right-hand side of the adjoint solve.
   real rhsNorm = 0_r;
+  // Number of fallbacks of the adjoint solve from PCG to MINRES, after a PCG breakdown.
+  int numMinresFallbacks = 0;
   // True if every finite-difference Hvp validation check this back-prop
   // performed (across every Hvp evaluation in the outer solve) passed its
   // tolerance. Only meaningful when BackPropagationSolverParams::validateFiniteDiff

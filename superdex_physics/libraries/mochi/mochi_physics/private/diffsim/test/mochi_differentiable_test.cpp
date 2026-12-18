@@ -556,6 +556,66 @@ class MochiDifferentiable : public MochiSceneTestBase,
     _scene->ReleaseAllStates();
   }
 
+  // Without a relative tolerance and with a large budget, PCG runs until it breaks down at the
+  // accuracy floor of the finite-difference products. The solve then falls back to MINRES, which
+  // stops below 1e-4 relative and gives the gradient of a default solve.
+  void RunMinresFallbackCase(int forwardMaxIter) {
+    auto* target =
+        LoadScenePrefab(_scene, "rigid_cube_on_plane_coulomb_friction.mochi_scene", "Cube");
+    ASSERT_NE(target, nullptr);
+    MakeSceneDifferentiable(_scene, test::ExpectOK{});
+    TightenForwardSolver(_scene, forwardMaxIter);
+
+    int constexpr kNumSteps = 3;
+    DynamicArray<StateHandle> states{_scene->CaptureState(test::ExpectOK{})};
+    for (int i = 0; i < kNumSteps; ++i) {
+      _scene->Step(kDt);
+      states.push_back(_scene->CaptureState(test::ExpectOK{}));
+    }
+
+    auto params = GetBackPropagationSolverParams(_scene, test::ExpectOK{});
+    params.verbosity = VerbosityLevel::Silent;
+    auto backPropagate = [&](auto const& checkStep) {
+      SetBackPropagationSolverParams(_scene, params, test::ExpectOK{});
+      ResetBackPropagation(_scene, test::ExpectOK{});
+      for (int i = kNumSteps; i > 0; --i) {
+        PrepareBackPropagate(_scene, states[i], states[i - 1], test::ExpectOK{});
+        if (i == kNumSteps) {
+          ColumnVector<real, RigidSize::kAll> seed = ColumnVector<real, RigidSize::kAll>::Zero();
+          seed[0] = 1_r;
+          seed[1] = -0.5_r;
+          GetCenterOfMassTransformBackward(target, seed, test::ExpectOK{});
+        }
+        BackPropagate(_scene, test::ExpectOK{});
+        checkStep(GetBackPropagationSceneStats(_scene, test::ExpectOK{}));
+      }
+      ColumnVector<real, RigidSize::kAll> grad;
+      SetCenterOfMassTransformBackward(target, grad, test::ExpectOK{});
+      return grad;
+    };
+    // Some default solves stop at the floor, below 1e-4 relative.
+    auto const reference = backPropagate([](BackPropagationSceneStats const& stats) {
+      EXPECT_NE(stats.convergenceStatus, ConvergenceStatus::Diverged);
+      EXPECT_LT(stats.maxRelativeResidualNorm, 1e-4);
+    });
+
+    params.outerSolverRelTol = 0_r;
+    params.outerSolverMaxIter = 100;
+    auto const viaMinres = backPropagate([&](BackPropagationSceneStats const& stats) {
+      int numMinresFallbacks = 0;
+      GetRegistry().view<CIslandBackPropSolverStats const>().each(
+          [&](CIslandBackPropSolverStats const& islandStats) {
+            numMinresFallbacks += islandStats.numMinresFallbacks;
+          });
+      EXPECT_EQ(numMinresFallbacks, 1);
+      EXPECT_EQ(stats.convergenceStatus, ConvergenceStatus::Stopped);
+      EXPECT_GT(stats.maxRelativeResidualNorm, 0.0);
+      EXPECT_LT(stats.maxRelativeResidualNorm, 1e-4);
+    });
+    EXPECT_TRUE(NearEqualMatrices(viaMinres, reference, 1e-4_r * reference.Norm()));
+    _scene->ReleaseAllStates();
+  }
+
   void RunInitialHistoryCase(InitialHistory kind) {
     // Set a nonidentity spherical pose and the velocity that produces the history.
     auto* target = LoadScenePrefab(
@@ -1581,6 +1641,20 @@ TEST_IF_P(
   EXPECT_GT(oneIteration.maxRelativeResidualNorm, params.outerSolverRelTol);
 
   _scene->ReleaseAllStates();
+}
+
+// Coulomb friction, with stick-slip transitions in the rollout.
+TEST_IF_P(MOCHI_USE_DOUBLE_PRECISION, MochiDifferentiable, AdjointSolve_FallsBackToMinres) {
+  RunMinresFallbackCase(kSolverMaxIter);
+}
+
+// Same, from forward states that stop after one Newton iteration, far from convergence.
+TEST_IF_P(
+    MOCHI_USE_DOUBLE_PRECISION,
+    MochiDifferentiable,
+    AdjointSolve_FallsBackToMinresOnUnconvergedForwardStates) {
+  RunMinresFallbackCase(1);
+  EXPECT_EQ(_scene->GetSolverStats().convergenceStatus, ConvergenceStatus::Stopped);
 }
 
 // The adjoint solve stops relative to its right-hand side, so a scaled loss takes the same
