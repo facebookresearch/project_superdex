@@ -851,11 +851,9 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<float> recordStage;
   std::vector<float> recordRow;
   FeatureScene features;
-  /// The rigid scene entities (LabConfig::entities) by role, for their own contact features. They
-  /// read through entityFeatures, `features` with them among its objects, so that every other
-  /// feature (a skinned link's contacts with an entity's actor included) reads as without them.
+  /// Rigid scene entities (`LabConfig::entities`) by role. ReaderOf copies `features` and appends
+  /// them on each lookup so task objects stay separate and new poses stay visible.
   std::vector<std::pair<std::string, Actor*>> rigidEntities;
-  mutable std::optional<FeatureScene> entityFeatures;
   std::unique_ptr<ComponentRunner> components;
   /// The lab file's terminations, their features read live.
   Terminations terminations;

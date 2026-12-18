@@ -670,6 +670,29 @@ TEST_F(ComponentTest, PoseOutputIsAnObjectOfTheGrammar) {
   EXPECT_NEAR(offset[2], -0.2f, 1e-5f);
 }
 
+TEST_F(ComponentTest, RigidEntityFeaturesSeePoseOutputsAddedAfterAnEarlierEntityRead) {
+  config.entities = {{"cube_proxy", "cube"}};
+  config.observation = {
+      "cube_proxy.translation_from_base", "cube_proxy.translation_from_lift.goal"};
+  config.events = {Spec(
+      "before", "dr_reader", R"({"feature": "cube_proxy.translation_from_base", "width": 3})")};
+  config.commands = {Spec("lift", "lifter", "{}")};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+
+  bed.Reset();
+
+  std::vector<float> const fromBase = bed.Observation("cube_proxy.translation_from_base");
+  std::vector<float> const goal = bed.Output("lift.goal");
+  std::vector<float> const offset = bed.Observation("cube_proxy.translation_from_lift.goal");
+  ASSERT_EQ(fromBase.size(), 3u);
+  ASSERT_GE(goal.size(), 3u);
+  ASSERT_EQ(offset.size(), 3u);
+  for (std::size_t i = 0; i < 3; ++i) {
+    EXPECT_NEAR(offset[i], fromBase[i] - goal[i], 1e-5f) << i;
+  }
+}
+
 TEST_F(ComponentTest, UnknownParamsKindsAndFeaturesRefuseTheEnvFile) {
   config.commands = {Spec("lift", "lifter", R"({"dzz": 1})")};
   {

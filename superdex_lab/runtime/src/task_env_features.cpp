@@ -662,12 +662,10 @@ FeatureReader TaskEnv::Impl::ReaderOf(
   for (auto const& entity : rigidEntities) {
     std::string_view const role = entity.first;
     if (name.size() > role.size() && name.starts_with(role) && name[role.size()] == '.') {
-      if (!entityFeatures) {
-        entityFeatures = features;
-        entityFeatures->objects.insert(
-            entityFeatures->objects.end(), rigidEntities.begin(), rigidEntities.end());
-      }
-      return MakeFeatureReader(name, *entityFeatures, options, error);
+      FeatureScene entityScene = features;
+      entityScene.objects.insert(
+          entityScene.objects.end(), rigidEntities.begin(), rigidEntities.end());
+      return MakeFeatureReader(name, entityScene, options, error);
     }
   }
   return MakeFeatureReader(name, features, options, error);
