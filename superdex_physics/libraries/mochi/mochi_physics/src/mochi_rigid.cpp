@@ -1077,9 +1077,6 @@ static void InitRigidActor_Dynamic(
     vel.SetOmega(ToSimd(*params.angularVelocity));
   }
 
-  // Boundary conditions
-  reg.emplace<CDirichletBC<real>>(e);
-
   // Storage for external forces
   reg.emplace<CExternalForces>(e);
 
@@ -1200,6 +1197,7 @@ void mochi::InitRigidActor(
     entt::registry& reg,
     entt::entity e,
     RigidActorParams const& params,
+    bool isArticulatedLink,
     bool useContact,
     std::shared_ptr<Shape const> shapePtr,
     Error& error) {
@@ -1397,6 +1395,11 @@ void mochi::InitRigidActor(
     reg.emplace<CStaticPrescribedMotion>(e).pivotLocal = GetBoundingSphere(bv).GetCenter();
   } else {
     reg.emplace<TagRigidActor>(e); // currently implies dynamic
+    // Boundary conditions for articulated links belong to their parent, on its reduced DoFs.
+    if (!isArticulatedLink) {
+      reg.emplace<CDofPositionsBC>(e);
+      reg.emplace<CDirichletBC<real>>(e);
+    }
     InitRigidActor_Dynamic(reg, e, params, useContact, shapePtr.get(), error);
   }
 
@@ -1428,17 +1431,13 @@ void mochi::InitDifferentiableRigidActor(
 
 static void ApplyRigidBoundaryConditions(
     ecs::RequiredTag<TagRigidActor>,
-    CDofPositionsBC const* inWorldBC,
+    CDofPositionsBC const& worldBC,
     CDirichletBC<real>& outWorldBC) {
   // Copy boundary conditions. They are already in world-space.
-  if (inWorldBC) {
-    outWorldBC.poseIndices = inWorldBC->poseIndices;
-    outWorldBC.dofIndices = inWorldBC->dofIndices;
-    outWorldBC.poseValues = inWorldBC->poseValues;
-    outWorldBC.colValueIndices = inWorldBC->colValueIndices;
-  } else {
-    outWorldBC.Clear();
-  }
+  outWorldBC.poseIndices = worldBC.poseIndices;
+  outWorldBC.dofIndices = worldBC.dofIndices;
+  outWorldBC.poseValues = worldBC.poseValues;
+  outWorldBC.colValueIndices = worldBC.colValueIndices;
 }
 
 void mochi::PreStepRigidActorAsync(entt::registry& reg, entt::entity e) {

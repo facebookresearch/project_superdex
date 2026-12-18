@@ -538,7 +538,8 @@ void skinned::InitSkinnedActor(
   MOCHI_ASSERT(ecs::Has<TagSoftActor const>(reg, e), "Not a soft actor.");
   MOCHI_ASSERT(ecs::Has<TagNestedSoftActor const>(reg, e), "Not a nested soft actor.");
   MOCHI_ASSERT(
-      (ecs::HasAny<CDofPositionsBC, TagRomActorFixRigidTransformInSolve>(reg, e)),
+      ecs::Has<TagRomActorFixRigidTransformInSolve>(reg, e) ||
+          !ecs::Get<CDirichletBC<real> const>(reg, e).Empty(),
       "Nested soft actor must have Dirichlet boundary conditions or it must be a ROM with no rigid DoFs.");
   MOCHI_ASSERT(
       !ecs::Has<CRecenteringParams>(reg, e), "Nested soft actor must have recentering disabled");

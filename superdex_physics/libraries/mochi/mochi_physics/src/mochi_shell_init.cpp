@@ -215,6 +215,7 @@ void mochi::InitShellActor(
   }
 
   EmplaceShellActorDiscretization(reg, e, shapePtr);
+  reg.emplace<CDofPositionsBC>(e);
   reg.emplace<CDirichletBC<real>>(e);
   reg.emplace<CExternalForces>(e);
 

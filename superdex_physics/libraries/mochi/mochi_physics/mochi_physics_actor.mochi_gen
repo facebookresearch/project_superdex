@@ -866,8 +866,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // boundary-condition functions that has not been cleared, in the order the entries were added,
   // including repeated DoF indices. Permanent and clearable entries are both included and are not
   // distinguishable. Boundary conditions applied automatically by the engine are not included.
-  // @note Adding boundary conditions or calling @ref ClearBoundaryConditions may invalidate the
-  // returned span. Do not retain it across either operation. Permanent entries are retained when
+  // @note Adding or clearing boundary conditions or restoring scene state may invalidate the
+  // returned span. Do not retain it across these operations. Permanent entries are retained when
   // @ref ClearBoundaryConditions is called, but their positions within subsequently returned spans
   // may change. Do not cache those positions across a call to @ref ClearBoundaryConditions.
   //
@@ -880,8 +880,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // @ref AddBoundaryConditionDofsWorld.
   //
   // @note 1-to-1 correspondence with @ref GetBoundaryConditionDofIndices.
-  // @note Adding boundary conditions or calling @ref ClearBoundaryConditions may invalidate the
-  // returned span. Do not retain it across either operation. Permanent entries are retained when
+  // @note Adding or clearing boundary conditions or restoring scene state may invalidate the
+  // returned span. Do not retain it across these operations. Permanent entries are retained when
   // @ref ClearBoundaryConditions is called, but their positions within subsequently returned spans
   // may change. Do not cache those positions across a call to @ref ClearBoundaryConditions.
   //
@@ -936,10 +936,9 @@ class Actor [no_init, no_destruct, use_scene] {
   // @param[in] dofValuesWorld Target values in the actor-specific representations documented by
   // @ref AddBoundaryConditionDofsWorld. Length must equal @ref dofIndices. Values must be finite.
   //
-  // @warning Permanent boundary conditions are retained for the lifetime of the actor and cannot
-  // be removed by @ref ClearBoundaryConditions. Adding a permanent boundary condition to the same
-  // DoF more than once is legal but strongly discouraged. The duplicates can never be cleared and
-  // irreversibly grow the per-step cost. Add each permanent boundary condition only once.
+  // @warning @ref ClearBoundaryConditions retains permanent entries. Restoring scene state
+  // replaces them with the permanent entries present at capture. Add each permanent boundary
+  // condition only once. Duplicates increase the per-step cost.
   //
   // @note Not supported for nested link actors (see @ref GetNestedLinkActors) or nested soft
   // actors (see @ref GetNestedSoftActors).
@@ -984,8 +983,8 @@ class Actor [no_init, no_destruct, use_scene] {
   // @param[in] nodePositionsWorld Target positions [m] in world frame. Length must be 3 times the
   // size of @ref nodeIndices. Values must be finite.
   //
-  // @warning Add each permanent boundary condition only once. Duplicates can never be cleared and
-  // irreversibly grow the per-step cost. See @ref AddBoundaryConditionDofsWorldPermanent.
+  // @warning Add each permanent boundary condition only once. Duplicates increase the per-step
+  // cost. See @ref AddBoundaryConditionDofsWorldPermanent.
   //
   // @note Only supported for standalone soft actors and shell actors.
   // @note Not supported in differentiable scenes (@ref diffsim::MakeSceneDifferentiable) or for ROM
@@ -1023,8 +1022,7 @@ class Actor [no_init, no_destruct, use_scene] {
   //
   // @warning If the actor's mesh has constrained nodes, each call adds a permanent boundary
   // condition for every constrained node. Call this at most once. Repeated calls create duplicates
-  // that cannot be removed and irreversibly grow the per-step cost. See @ref
-  // AddBoundaryConditionDofsWorldPermanent.
+  // that increase the per-step cost. See @ref AddBoundaryConditionDofsWorldPermanent.
   //
   // @note Only supported for standalone soft actors and shell actors.
   // @note Not supported in differentiable scenes (@ref diffsim::MakeSceneDifferentiable) or for ROM

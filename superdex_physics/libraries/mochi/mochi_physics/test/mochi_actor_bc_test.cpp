@@ -23,6 +23,7 @@
 
 #include <mochi_core/utils/reflection.h>
 #include <mochi_physics/mochi_physics_experimental.h>
+#include <mochi_physics/src/mochi_ecs.h>
 #include <mochi_physics/src/mochi_simulation.h>
 
 #include <array>
@@ -201,6 +202,107 @@ TEST_F(MochiActorBC, DuplicateDofLastAppendedValueWins) {
   Real3 com;
   box->GetDofValues(comIndices, com, test::ExpectOK{});
   EXPECT_NEAR_EQ(secondValue, com[0]);
+
+  // A permanent entry added mid-simulation overrides the clearable entries without erasing them.
+  StateHandle const before = _scene->CaptureState(test::ExpectOK{});
+  real const permanentValue = 0.3_r;
+  box->AddBoundaryConditionDofsWorldPermanent(
+      MakeSingletonConstSpan(dof), MakeSingletonConstSpan(permanentValue), test::ExpectOK{});
+  StateHandle const after = _scene->CaptureState(test::ExpectOK{});
+
+  _scene->RestoreState(before, true, test::ExpectOK{});
+  EXPECT_SPAN_EQ(expectedValues, box->GetBoundaryConditionDofValuesWorld());
+  box->ClearBoundaryConditions();
+  EXPECT_TRUE(box->GetBoundaryConditionDofIndices().empty());
+  EXPECT_TRUE(box->GetBoundaryConditionDofValuesWorld().empty());
+
+  _scene->RestoreState(after, true, test::ExpectOK{});
+  real const allValues[] = {firstValue, secondValue, permanentValue};
+  EXPECT_SPAN_EQ(allValues, box->GetBoundaryConditionDofValuesWorld());
+  _scene->Step(0.05_r);
+  box->GetDofValues(comIndices, com, test::ExpectOK{});
+  EXPECT_NEAR_EQ(permanentValue, com[0]);
+  box->ClearBoundaryConditions();
+  EXPECT_SPAN_EQ(MakeSingletonConstSpan(permanentValue), box->GetBoundaryConditionDofValuesWorld());
+}
+
+TEST_F(MochiActorBC, AppendBoundaryConditionsFromGetterSpans) {
+  SoftActorParams params;
+  params.shape = _cubeShape;
+  Actor* actor = _scene->CreateSoftActor(params, test::ExpectOK{});
+  actor->AddBoundaryConditionNodesWorld(
+      std::array{0, 1}, Real6{0_r, 0_r, 0_r, kBoxWidth, 0_r, 0_r}, test::ExpectOK{});
+  actor->AddBoundaryConditionDofsWorldPermanent(
+      actor->GetBoundaryConditionDofIndices().subspan(3),
+      actor->GetBoundaryConditionDofValuesWorld().subspan(3),
+      test::ExpectOK{});
+  actor->ClearBoundaryConditions();
+  EXPECT_TRUE(test::EqualSpan(std::array{3, 4, 5}, actor->GetBoundaryConditionDofIndices()));
+  EXPECT_TRUE(
+      test::EqualSpan(Real3{kBoxWidth, 0_r, 0_r}, actor->GetBoundaryConditionDofValuesWorld()));
+  _scene->Step(0.01_r);
+}
+
+TEST_F(MochiActorBC, CaptureRestoresBoundaryConditions) {
+  RigidActorParams rigidParams;
+  rigidParams.shape = _cubeShape;
+  rigidParams.colliderType = ColliderType::None;
+  Actor* box = _scene->CreateRigidActor(rigidParams, test::ExpectOK{});
+  ArticulatedActorParams articulatedParams;
+  articulatedParams.joints = {{.type = ArticulatedJointType::Free}};
+  articulatedParams.links = {{.shape = _cubeShape, .colliderType = ColliderType::None}};
+  Actor* tree = _scene->CreateArticulatedActor(articulatedParams, test::ExpectOK{});
+
+  StateHandle const empty = _scene->CaptureState(test::ExpectOK{});
+  std::array const permanentDofs{0, 3, 4, 5};
+  std::array const permanentValues{0.2_r, 0.1_r, -0.2_r, 0.3_r};
+  box->AddBoundaryConditionDofsWorldPermanent(permanentDofs, permanentValues, test::ExpectOK{});
+  box->AddBoundaryConditionDofsWorld(std::array{0}, std::array{0.4_r}, test::ExpectOK{});
+  StateHandle const pinned = _scene->CaptureState(test::ExpectOK{});
+  EXPECT_FALSE(_scene->IsEqualState(empty, pinned));
+
+  tree->AddBoundaryConditionDofsWorldPermanent(std::array{1}, std::array{0.5_r}, test::ExpectOK{});
+  // An empty snapshot must also remove permanent BCs added after capture.
+  _scene->RestoreState(empty, true, test::ExpectOK{});
+  EXPECT_TRUE(box->GetBoundaryConditionDofIndices().empty());
+  EXPECT_TRUE(box->GetBoundaryConditionDofValuesWorld().empty());
+  EXPECT_TRUE(tree->GetBoundaryConditionDofIndices().empty());
+
+  // Restore only the box while the articulated actor has a different permanent BC.
+  tree->AddBoundaryConditionDofsWorldPermanent(std::array{1}, std::array{0.5_r}, test::ExpectOK{});
+  _scene->RestoreState(pinned, true, test::ExpectOK{});
+  EXPECT_TRUE(tree->GetBoundaryConditionDofIndices().empty());
+  EXPECT_TRUE(test::EqualSpan(std::array{0, 3, 4, 5, 0}, box->GetBoundaryConditionDofIndices()));
+  EXPECT_TRUE(
+      test::EqualSpan(
+          std::array{0.2_r, 0.1_r, -0.2_r, 0.3_r, 0.4_r},
+          box->GetBoundaryConditionDofValuesWorld()));
+
+  // The clearable entry overrides the permanent translation until it is cleared.
+  _scene->Step(0.01_r);
+  std::array<real, 4> values{};
+  box->GetDofValues(permanentDofs, values, test::ExpectOK{});
+  EXPECT_TRUE(test::NearEqualSpan(std::array{0.4_r, 0.1_r, -0.2_r, 0.3_r}, values));
+  box->ClearBoundaryConditions();
+  EXPECT_SPAN_EQ(permanentDofs, box->GetBoundaryConditionDofIndices());
+  EXPECT_SPAN_EQ(permanentValues, box->GetBoundaryConditionDofValuesWorld());
+  _scene->Step(0.01_r);
+  box->GetDofValues(permanentDofs, values, test::ExpectOK{});
+  EXPECT_TRUE(test::NearEqualSpan(permanentValues, values));
+}
+
+TEST_F(MochiActorBC, CaptureCannotIntroduceBoundaryConditionsIntoDifferentiableScene) {
+  RigidActorParams params;
+  params.shape = _cubeShape;
+  params.colliderType = ColliderType::Box;
+  Actor* box = _scene->CreateRigidActor(params, test::ExpectOK{});
+  box->AddBoundaryConditionDofsWorld(std::array{0}, std::array{0.2_r}, test::ExpectOK{});
+  StateHandle const pinned = _scene->CaptureState(test::ExpectOK{});
+  box->ClearBoundaryConditions();
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
+  _scene->RestoreState(pinned, true, test::ExpectNotOK{});
+  EXPECT_TRUE(box->GetBoundaryConditionDofIndices().empty());
 }
 
 TEST_F(MochiActorBC, RigidPermanentRotationSurvivesClear) {
@@ -539,6 +641,25 @@ TEST_F(MochiActorBC, AddBoundaryConditionConstrainedNodesAtRest) {
   simulateAndVerifyConstraints();
 }
 
+TEST_F(MochiActorBC, ArticulatedParentOwnsBoundaryConditionsInsteadOfLinks) {
+  ArticulatedActorParams params;
+  params.joints = {{.type = ArticulatedJointType::Hard}, {.type = ArticulatedJointType::Spherical}};
+  params.links = {
+      {.parentLink = -1, .shape = _cubeShape, .colliderType = ColliderType::None},
+      {.parentLink = 0, .shape = _cubeShape, .colliderType = ColliderType::None}};
+  Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+  auto const& reg = GetRegistry();
+  EXPECT_TRUE((ecs::HasAll<CDofPositionsBC, CDirichletBC<real>>(reg, GetEntity(actor))));
+  auto const links = actor->GetNestedLinkActors(test::ExpectOK{});
+  ASSERT_EQ(2, isize(links));
+  EXPECT_TRUE(_scene->GetActor(links[0])->IsStatic());
+  EXPECT_FALSE(_scene->GetActor(links[1])->IsStatic());
+  for (auto const link : links) {
+    EXPECT_FALSE((ecs::HasAny<CDofPositionsBC, CDirichletBC<real>>(reg, GetEntity(link))));
+  }
+}
+
 TEST_F(MochiActorBC, BoundaryConditionSettersRejectNestedActors) {
   SoftSkinnedActorParams params;
   auto& skeleton = params.skeletonParams;
@@ -609,6 +730,40 @@ constexpr PreconditionerType kPreconditionerWritingIntoFixedRows = Preconditione
 class MochiActorBCFixedDofs : public MochiActorBC,
                               public ::testing::WithParamInterface<ActorType> {};
 } // namespace
+
+TEST_P(MochiActorBCFixedDofs, CaptureRestoresNodeBoundaryConditionsIntoFreshScene) {
+  auto const addActor = [type = GetParam()](Scene* scene) {
+    return type == ActorType::Soft ? test::AddMinimalSoftCube(scene)
+                                   : test::AddMinimalShellCube(scene);
+  };
+  Actor* source = addActor(_scene);
+  auto const nodes = Unflatten<Real3 const>(source->GetMesh().coordinates);
+  auto const root = source->GetRootTransform();
+  source->AddBoundaryConditionNodesWorld(
+      std::array{1}, root.TransformPoint(nodes[1]), test::ExpectOK{});
+  source->AddBoundaryConditionNodesWorldPermanent(
+      std::array{0}, root.TransformPoint(nodes[0]), test::ExpectOK{});
+  DynamicArray<uint8_t> bytes;
+  _scene->CaptureStateToBytes(bytes, test::ExpectOK{});
+
+  Scene* other = _mochiContext->CreateScene("Other");
+  Actor* restored = addActor(other);
+  other->RestoreStateFromBytes(bytes, test::ExpectOK{});
+  EXPECT_SPAN_EQ(
+      source->GetBoundaryConditionDofIndices(), restored->GetBoundaryConditionDofIndices());
+  EXPECT_SPAN_EQ(
+      source->GetBoundaryConditionDofValuesWorld(), restored->GetBoundaryConditionDofValuesWorld());
+
+  // Clearing compacts the permanent node's sparse column cache as well as its DoFs.
+  source->ClearBoundaryConditions();
+  restored->ClearBoundaryConditions();
+  EXPECT_TRUE(test::EqualSpan(std::array{0, 1, 2}, restored->GetBoundaryConditionDofIndices()));
+  _scene->Step(0.01_r);
+  other->Step(0.01_r);
+  EXPECT_SPAN_EQ(
+      source->GetDisplacements(test::ExpectOK{}), restored->GetDisplacements(test::ExpectOK{}));
+  _mochiContext->DestroyScene(other);
+}
 
 TEST_P(MochiActorBCFixedDofs, FixedDofsStayAtBoundaryValues) {
   ActorType const actorType = GetParam();

@@ -4653,7 +4653,7 @@
 ///
 /// @note See @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld" for the DoF layout for each actor type.
 /// @note The returned span contains every boundary-condition entry added through the public boundary-condition functions that has not been cleared, in the order the entries were added, including repeated DoF indices. Permanent and clearable entries are both included and are not distinguishable. Boundary conditions applied automatically by the engine are not included.
-/// @note Adding boundary conditions or calling @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" may invalidate the returned span. Do not retain it across either operation. Permanent entries are retained when @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" is called, but their positions within subsequently returned spans may change. Do not cache those positions across a call to @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions".
+/// @note Adding or clearing boundary conditions or restoring scene state may invalidate the returned span. Do not retain it across these operations. Permanent entries are retained when @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" is called, but their positions within subsequently returned spans may change. Do not cache those positions across a call to @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions".
 ///
 /// @see @ref mochi::Actor::GetBoundaryConditionDofValuesWorld "GetBoundaryConditionDofValuesWorld", @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld"
 ///
@@ -4665,7 +4665,7 @@
 /// @return Span of DoF target values in the actor-specific representations documented by @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld".
 ///
 /// @note 1-to-1 correspondence with @ref mochi::Actor::GetBoundaryConditionDofIndices "GetBoundaryConditionDofIndices".
-/// @note Adding boundary conditions or calling @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" may invalidate the returned span. Do not retain it across either operation. Permanent entries are retained when @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" is called, but their positions within subsequently returned spans may change. Do not cache those positions across a call to @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions".
+/// @note Adding or clearing boundary conditions or restoring scene state may invalidate the returned span. Do not retain it across these operations. Permanent entries are retained when @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" is called, but their positions within subsequently returned spans may change. Do not cache those positions across a call to @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions".
 ///
 /// @see @ref mochi::Actor::GetBoundaryConditionDofIndices "GetBoundaryConditionDofIndices", @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld"
 ///
@@ -4709,7 +4709,7 @@
 /// @note Same as @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld", except boundary conditions cannot be cleared.
 /// @note If a clearable entry is later added for the same DoF, that clearable entry is the effective value until @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" removes it. The permanent entry is then the effective value again.
 ///
-/// @warning Permanent boundary conditions are retained for the lifetime of the actor and cannot be removed by @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions". Adding a permanent boundary condition to the same DoF more than once is legal but strongly discouraged. The duplicates can never be cleared and irreversibly grow the per-step cost. Add each permanent boundary condition only once.
+/// @warning @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" retains permanent entries. Restoring scene state replaces them with the permanent entries present at capture. Add each permanent boundary condition only once. Duplicates increase the per-step cost.
 ///
 /// @see @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld"
 ///
@@ -4746,7 +4746,7 @@
 /// @note Same as @ref mochi::Actor::AddBoundaryConditionNodesWorld "AddBoundaryConditionNodesWorld", except boundary conditions cannot be cleared.
 /// @note See @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent" for interaction with clearable entries later added to the same DoF.
 ///
-/// @warning Add each permanent boundary condition only once. Duplicates can never be cleared and irreversibly grow the per-step cost. See @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent".
+/// @warning Add each permanent boundary condition only once. Duplicates increase the per-step cost. See @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent".
 ///
 /// @see @ref mochi::Actor::AddBoundaryConditionNodesWorld "AddBoundaryConditionNodesWorld", @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent"
 ///
@@ -4780,7 +4780,7 @@
 /// @note Same as @ref mochi::Actor::AddBoundaryConditionConstrainedNodesAtRest "AddBoundaryConditionConstrainedNodesAtRest", except boundary conditions cannot be cleared.
 /// @note See @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent" for interaction with clearable entries later added to the same DoF.
 ///
-/// @warning If the actor's mesh has constrained nodes, each call adds a permanent boundary condition for every constrained node. Call this at most once. Repeated calls create duplicates that cannot be removed and irreversibly grow the per-step cost. See @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent".
+/// @warning If the actor's mesh has constrained nodes, each call adds a permanent boundary condition for every constrained node. Call this at most once. Repeated calls create duplicates that increase the per-step cost. See @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent".
 ///
 /// @see @ref mochi::Actor::AddBoundaryConditionConstrainedNodesAtRest "AddBoundaryConditionConstrainedNodesAtRest", @ref mochi::Actor::AddBoundaryConditionDofsWorldPermanent "AddBoundaryConditionDofsWorldPermanent"
 ///
@@ -6090,7 +6090,7 @@
 ///
 /// @brief Capture the simulation state that changes from step to step for later restoration.
 ///
-/// @details Captured state includes actor solution, transforms, and velocities; current and previous constraint/controller targets; and external forces.
+/// @details Captured state includes actor solutions, transforms and velocities, current and previous constraint and controller targets, external forces, and API-set Dirichlet boundary conditions. Restoring replaces both clearable and permanent entries.
 ///
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 /// @return @ref mochi::StateHandle "StateHandle" to be used with @ref mochi::Scene::RestoreState "RestoreState". Call @ref mochi::Scene::ReleaseState "ReleaseState" or @ref mochi::Scene::ReleaseAllStates "ReleaseAllStates" when you're done with it.
@@ -6112,6 +6112,7 @@
 /// @note The scene composition (actors, constraints) must be the same as when the state was captured.
 ///
 /// @warning Does not create or destroy actors or constraints, or restore shapes, materials, or scene parameters. Captured mutable state on existing actors, including static actor transforms, is restored; if topology or persistent configuration changes, simulation results may differ.
+/// @warning Differentiable scenes reject snapshots that contain Dirichlet boundary conditions, including snapshots captured before differentiation was enabled.
 /// @warning Restoration is not transactional. If restoration fails, the scene may be partially modified. Restore a known-good checkpoint or recreate the scene before continuing.
 /// @warning Not supported for scenes with ROM actors.
 ///
@@ -6142,11 +6143,10 @@
 /// @param[in] data State data from a successful call to @ref mochi::Scene::CaptureStateToBytes "CaptureStateToBytes".
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 ///
-/// @note The byte buffer must have been captured from this or a compatible scene via @ref mochi::Scene::CaptureStateToBytes "CaptureStateToBytes".
-/// @note The capture and restore scenes must use the same SuperDex Physics build.
-/// @note The restore requirements from @ref mochi::Scene::RestoreState "RestoreState" apply, including scene composition (actors, constraints) being the same as when the state was captured.
+/// @note The source and destination must use the same SuperDex Physics build and have the same actors and constraints created in the same order.
 ///
-/// @warning Has the same restore scope, non-transactional failure behavior, and lack of support for scenes with ROM actors as @ref mochi::Scene::RestoreState "RestoreState".
+/// @warning As with @ref mochi::Scene::RestoreState "RestoreState", snapshots with Dirichlet boundary conditions cannot be restored into differentiable scenes. Scenes with ROM actors are not supported. A failed restore can leave the destination scene partially modified.
+/// @warning Mesh connectivity, node ordering and sparse matrix layouts must match the source scene. Restore does not verify these requirements. Equal node and element counts are not enough.
 ///
 /// @see @ref mochi::Scene::CaptureStateToBytes "CaptureStateToBytes", @ref mochi::Scene::RestoreState "RestoreState"
 ///

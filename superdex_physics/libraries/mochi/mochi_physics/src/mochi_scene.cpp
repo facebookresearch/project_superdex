@@ -1831,7 +1831,7 @@ Actor* SceneImpl::CreateRigidActorImpl(
   _registry.emplace<CActorInterface>(e, CreateActorInterface(_registry, e, this));
 
   // Add all the other components without the help of the virtual API pointer
-  InitRigidActor(_registry, e, params, useContact, shapePtr, error);
+  InitRigidActor(_registry, e, params, isArticulatedLink, useContact, shapePtr, error);
   MOCHI_DESTROY_AND_RETURN_IF_ERROR();
   if (params.renderModel.has_value()) {
     _registry.emplace<CRenderModel>(e, *params.renderModel);
@@ -2942,9 +2942,10 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
         _context->GetShapeSharedPtr(params.softParams[i].shape));
     MOCHI_ERROR_IF_NOT(softShapePtr, error, "Invalid soft shape.");
     MOCHI_ERROR_RETURN(error, {});
+    auto const& constrainedNodes = softShapePtr->GetMeshConstrainedNodes();
     MOCHI_ERROR_IF(
         !(hasExperimentalParams && experimentalParams.softParams[i].rom) &&
-            !softShapePtr->GetMeshConstrainedNodes(),
+            (!constrainedNodes || constrainedNodes->constrainedNodes.empty()),
         error,
         "The shape of a nested soft actor without ROM must have constrained nodes.");
     MOCHI_ERROR_RETURN(error, {});
@@ -3047,13 +3048,6 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
       actorRollback.Add(softActors[i]);
     }
     MOCHI_ERROR_RETURN(error, {});
-
-    // If not ROM, set Dirichlet boundary conditions on constrained nodes (as specified by the
-    // soft shape) to couple soft actor to articulated actor.
-    if (!experimentalSoftParams.rom) {
-      softActor->AddBoundaryConditionConstrainedNodesAtRestPermanent(error);
-      MOCHI_ERROR_RETURN(error, {});
-    }
   }
 
   // Once attached, the skeleton destroys its nested soft actors with itself, so it is the only
@@ -3772,6 +3766,20 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
   // Create the tags of differentiability
   reg.set<TagDifferentiableScene>();
   reg.set<TagDifferentiabilityEnabled>();
+
+  // A state captured before enabling differentiation can contain BCs that the setters now reject.
+  if (validate) {
+    capture::details::RegisterPostRestoreCallback(
+        reg, [](entt::registry& registry, Error& restoreError) {
+          for (auto&& [e, outBC] :
+               registry.view<TagCapturedDofPositionsBC, CDofPositionsBC>().each()) {
+            outBC.ClearAll();
+            MOCHI_ERROR_SET(
+                restoreError,
+                "Dirichlet boundary conditions are not supported in differentiable scenes.");
+          }
+        });
+  }
 
   // Island sleeping is not supported in differentiable scenes.
   auto sleepParams = sceneImpl->GetSleepParams();

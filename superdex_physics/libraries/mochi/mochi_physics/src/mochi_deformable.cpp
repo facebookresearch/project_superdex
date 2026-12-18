@@ -33,30 +33,29 @@
 using namespace mochi;
 using namespace dmap;
 
-// Update CDirichletBC (local space) based on CDofPositionsBC (if any)
+// Update CDirichletBC (local space) based on CDofPositionsBC (world space)
 static void UpdateDirichletBC(
     CRootTransform const& root,
     CSimplicialMesh const& mesh,
-    CDofPositionsBC const* inWorldBC,
+    CDofPositionsBC const& worldBC,
     CDirichletBC<real>& outLocalBC) {
   MOCHI_PROFILE_SCOPE();
   outLocalBC.Clear();
 
-  // CDofPositionsBC only exists if the user set BCs through the public API
-  if (!inWorldBC || inWorldBC->poseIndices.empty()) {
+  if (worldBC.poseIndices.empty()) {
     return; // No fixed nodes
   }
 
-  MOCHI_ASSERT(isize(inWorldBC->poseIndices) % 3 == 0, "Expected 3 DOFs per node");
-  MOCHI_ASSERT(isize(inWorldBC->poseValues) == isize(inWorldBC->poseIndices));
-  MOCHI_ASSERT(isize(inWorldBC->dofIndices) == isize(inWorldBC->poseIndices));
-  MOCHI_ASSERT(isize(inWorldBC->colValueIndices) % 3 == 0);
+  MOCHI_ASSERT(isize(worldBC.poseIndices) % 3 == 0, "Expected 3 DOFs per node");
+  MOCHI_ASSERT(isize(worldBC.poseValues) == isize(worldBC.poseIndices));
+  MOCHI_ASSERT(isize(worldBC.dofIndices) == isize(worldBC.poseIndices));
+  MOCHI_ASSERT(isize(worldBC.colValueIndices) % 3 == 0);
 
   // Sanity check
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   int const numNodes = mesh.mesh->GetNumNodes();
-  for (int i = 0; i < isize(inWorldBC->poseIndices); i += 3) {
-    int iDof = inWorldBC->poseIndices[i];
+  for (int i = 0; i < isize(worldBC.poseIndices); i += 3) {
+    int iDof = worldBC.poseIndices[i];
     int iNode = iDof / 3;
     MOCHI_ASSERT_VERBOSE(iDof % 3 == 0, "Expected 3 DOF indices per node");
     MOCHI_ASSERT_VERBOSE(iNode < numNodes, "Index out-of-range");
@@ -64,9 +63,9 @@ static void UpdateDirichletBC(
 #endif
 
   // Copy BC DOF indices
-  outLocalBC.poseIndices = inWorldBC->poseIndices;
-  outLocalBC.dofIndices = inWorldBC->dofIndices;
-  outLocalBC.colValueIndices = inWorldBC->colValueIndices;
+  outLocalBC.poseIndices = worldBC.poseIndices;
+  outLocalBC.dofIndices = worldBC.dofIndices;
+  outLocalBC.colValueIndices = worldBC.colValueIndices;
 
   // DotVecMat(vec, matrixTranspose) is the fastest way to transform points. Subtract the
   // translation before rotating, in double, and round only the displacement: it then carries no
@@ -78,12 +77,12 @@ static void UpdateDirichletBC(
 
   // SNLE BC stores BC values as displacements, but we store BC positions.
   // Subtract our positions from the reference pose to update SNLE BC.
-  outLocalBC.poseValues.resize_noinit(inWorldBC->poseIndices.size());
+  outLocalBC.poseValues.resize_noinit(worldBC.poseIndices.size());
   Span<real const> refPositions = Flatten(mesh.mesh->GetNodeCoordinates());
-  for (int i = 0; i < isize(inWorldBC->poseValues); i += 3) {
-    auto const posWorld = StaticCast<Vec4d>(Load<3, Vec4r>(&inWorldBC->poseValues[i]));
+  for (int i = 0; i < isize(worldBC.poseValues); i += 3) {
+    auto const posWorld = StaticCast<Vec4d>(Load<3, Vec4r>(&worldBC.poseValues[i]));
     Vec4d const posLocal = DotVecMat3x3(posWorld - translation, localFromWorldRotationT);
-    auto const posRef = StaticCast<Vec4d>(Load<3, Vec4r>(&refPositions[inWorldBC->poseIndices[i]]));
+    auto const posRef = StaticCast<Vec4d>(Load<3, Vec4r>(&refPositions[worldBC.poseIndices[i]]));
     Store<3>(&outLocalBC.poseValues[i], StaticCast<Vec4r>(posLocal - posRef));
   }
 }
@@ -93,7 +92,10 @@ void mochi::PreStepDeformableActorAsync(entt::registry& reg, entt::entity e) {
   // Called on an ASYNC WORKER TREAD to prepare a specific soft actor
   // for the simulation step. DO NOT ADD/REMOVE COMPONENTS AT THIS TIME.
 
-  ecs::InvokeOnEntity(&UpdateDirichletBC, reg, e);
+  // Standalone soft actors convert world-space BC targets to local displacements each step.
+  // Nested soft actors skip this update. Their attachment targets are set once in the moving
+  // skinning frame.
+  ecs::TryInvokeOnEntity(&UpdateDirichletBC, reg, e);
 }
 
 // Skin-node velocities are the weighted sums of physics-node velocities, as skin-node displacements

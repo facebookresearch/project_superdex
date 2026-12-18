@@ -2134,6 +2134,18 @@ class ActorInterfaceImpl : public ActorInterface {
         "Boundary conditions are not supported for rod actors. Use constraints instead.");
   }
 
+  // A getter can supply a subspan of the array we are about to grow. DynamicArray::append
+  // requires a disjoint source, so copy only in that case.
+  template <typename T>
+  static void AppendBoundaryConditionDofs(Span<T const> entries, DynamicArray<T>& outDofs) {
+    if (std::less_equal<>{}(outDofs.begin(), entries.data()) &&
+        std::less<>{}(entries.data(), outDofs.end())) {
+      outDofs.append(DynamicArray<T>(entries));
+    } else {
+      outDofs.append(entries);
+    }
+  }
+
   void AddBoundaryConditionDofsWorldImpl(
       Span<int const> dofIndices,
       Span<real const> dofValuesWorld,
@@ -2150,7 +2162,7 @@ class ActorInterfaceImpl : public ActorInterface {
         error,
         "ROM actors do not yet support boundary conditions.");
     MOCHI_ERROR_IF(
-        !ecs::Has<CDirichletBC<real>>(reg, e),
+        !ecs::Has<CDofPositionsBC>(reg, e),
         error,
         "This type of actor does not support boundary conditions.");
     MOCHI_ERROR_IF(
@@ -2167,20 +2179,22 @@ class ActorInterfaceImpl : public ActorInterface {
     }
     MOCHI_ERROR_RETURN(error);
 
+    if (dofIndices.empty()) {
+      return;
+    }
+
     Span<int const> poseIndices = dofIndices;
     Span<real const> poseValues = dofValuesWorld;
     auto addBCs = [&]() {
-      // Add CDofPositionsBC the first time BCs are added to an actor
-      auto& bc = reg.get_or_emplace<CDofPositionsBC>(e);
+      auto& bc = ecs::Get<CDofPositionsBC>(reg, e);
       int const dofBegin = isize(bc.dofIndices);
       int const poseBegin = isize(bc.poseIndices);
       int const colValueBegin = isize(bc.colValueIndices);
 
-      // Append BCs
-      bc.poseIndices.insert(bc.poseIndices.end(), poseIndices.begin(), poseIndices.end());
-      bc.dofIndices.insert(bc.dofIndices.end(), dofIndices.begin(), dofIndices.end());
-      bc.poseValues.insert(bc.poseValues.end(), poseValues.begin(), poseValues.end());
-      bc.dofValues.insert(bc.dofValues.end(), dofValuesWorld.begin(), dofValuesWorld.end());
+      bc.poseIndices.append(poseIndices);
+      bc.poseValues.append(poseValues);
+      AppendBoundaryConditionDofs(dofIndices, bc.dofIndices);
+      AppendBoundaryConditionDofs(dofValuesWorld, bc.dofValues);
 
       // Append cache for efficient column zeroing in sparse and block sparse actor matrices. It
       // indexes the dresidual the solver uses, the reduced one for articulated actors.
@@ -2188,7 +2202,7 @@ class ActorInterfaceImpl : public ActorInterface {
         AppendColValueIndexCache(
             AsConstView(
                 actorSnle->UseReduced() ? actorSnle->reducedDResidual : actorSnle->fullDResidual),
-            dofIndices,
+            MakeConstSpan(bc.dofIndices).subspan(dofBegin),
             bc.colValueIndices);
       }
 
@@ -2215,9 +2229,7 @@ class ActorInterfaceImpl : public ActorInterface {
             "cost. Consider calling ClearBoundaryConditions before re-adding.");
       }
 
-      if (!dofIndices.empty()) {
-        WakeUp();
-      }
+      WakeUp();
     };
 
     if (ecs::HasAny<TagSoftActor, TagShellActor>(reg, e)) {

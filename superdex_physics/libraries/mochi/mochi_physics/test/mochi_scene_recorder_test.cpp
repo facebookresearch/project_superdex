@@ -31,6 +31,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace mochi;
@@ -496,9 +497,51 @@ static DynamicArray<Aabb> GetActorAabbsLocal(Scene* scene) {
   return aabbs;
 }
 
+// Set BCs only in the source scene. Both the rigid and articulated rotations have overlapping
+// targets, with three DoFs per rotation but four entries in the pose representation.
+static void AddActorTypeBoundaryConditions(Scene* scene) {
+  int numConstrained = 0;
+  scene->ForEachActor([&](Actor* actor) {
+    std::string_view const name = actor->GetName();
+    if (name == "Box" || name == "Articulated Chain") {
+      std::array const rotationDofs{3, 4, 5};
+      Real3 rotation;
+      actor->GetDofValues(rotationDofs, rotation, test::ExpectOK{});
+      actor->AddBoundaryConditionDofsWorldPermanent(rotationDofs, rotation, test::ExpectOK{});
+      rotation[0] += 0.01_r;
+      actor->AddBoundaryConditionDofsWorld(rotationDofs, rotation, test::ExpectOK{});
+      if (name == "Articulated Chain") {
+        // Also constrain the first spherical joint, after the free root.
+        std::array const jointDofs{6, 7, 8};
+        Real3 joint;
+        actor->GetDofValues(jointDofs, joint, test::ExpectOK{});
+        actor->AddBoundaryConditionDofsWorld(jointDofs, joint, test::ExpectOK{});
+      }
+    } else if (name == "Duck" || name == "ShellDuck") {
+      experimental::ConstrainNodesByPosition(
+          actor, [](int node, Real3 const&) { return node == 1; }, test::ExpectOK{});
+    } else {
+      return;
+    }
+    ++numConstrained;
+  });
+  EXPECT_EQ(4, numConstrained);
+}
+
+// Copy the getter spans before the same-scene test mutates their storage.
+static auto GetBoundaryConditions(Scene const* scene) {
+  DynamicArray<std::pair<DynamicArray<int>, DynamicArray<real>>> result;
+  scene->ForEachActor([&](Actor const* actor) {
+    result.emplace_back(
+        actor->GetBoundaryConditionDofIndices(), actor->GetBoundaryConditionDofValuesWorld());
+  });
+  return result;
+}
+
 // Common test logic for ActorTypes tests, parameterized by restore type.
 template <RestoreTypeConcept RestoreT>
-static void TestActorTypes(Context* mochiContext, IntegrationMethod integrationMethod) {
+static void
+TestActorTypes(Context* mochiContext, IntegrationMethod integrationMethod, bool withBCs) {
   // Test with 0, ..., numSteps - 1 warm-up steps to test state capturing and restoring during cold
   // start.
   int const numSteps = GetNumSteps(integrationMethod);
@@ -510,6 +553,10 @@ static void TestActorTypes(Context* mochiContext, IntegrationMethod integrationM
 
     // Perform warm-up steps on the source scene.
     AdvanceScene(sceneFrom, warmUpSteps);
+    if (withBCs) {
+      AddActorTypeBoundaryConditions(sceneFrom);
+    }
+    auto const boundaryConditions = GetBoundaryConditions(sceneFrom);
 
     // Advance the source scene and get the state
     AdvanceScene(sceneFrom, 2);
@@ -526,8 +573,20 @@ static void TestActorTypes(Context* mochiContext, IntegrationMethod integrationM
     // Confirm the state is different from state1
     EXPECT_FALSE(RestoreT::IsEqualStateSameScene(sceneFrom, state1, state2));
 
+    // Replay both the constrained steps and the transition back to permanent BCs only.
+    auto const clearAndStep = [&](Scene* scene) {
+      scene->ForEachActor([](Actor* actor) { actor->ClearBoundaryConditions(); });
+      AdvanceScene(scene, 1);
+      return restoreT.CaptureState(scene, test::ExpectOK{});
+    };
+    typename RestoreT::HandleType state3{};
+    if (withBCs) {
+      state3 = clearAndStep(sceneFrom);
+    }
+
     // Restore state1 to sceneTo and verify
     restoreT.RestoreFromSource(state1, test::ExpectOK{});
+    EXPECT_EQ(boundaryConditions, GetBoundaryConditions(sceneTo));
     auto state1B = restoreT.CaptureState(sceneTo, test::ExpectOK{});
     EXPECT_TRUE(RestoreT::IsValidState(state1B));
     EXPECT_FALSE(RestoreT::IsEqualHandle(state1, state1B)); // Different handles
@@ -543,14 +602,16 @@ static void TestActorTypes(Context* mochiContext, IntegrationMethod integrationM
     EXPECT_TRUE(RestoreT::IsValidState(state2B));
     EXPECT_FALSE(RestoreT::IsEqualHandle(state2, state2B)); // Different handles
     EXPECT_TRUE(restoreT.IsEqualState(state2, state2B));
+    if (withBCs) {
+      auto const state3B = clearAndStep(sceneTo);
+      EXPECT_TRUE(restoreT.IsEqualState(state3, state3B));
+    }
 
     restoreT.Cleanup(mochiContext);
   }
 }
 
-TEST_IF_P(MOCHI_HDF5_AND_INTERNAL, CaptureRestoreTest, ActorTypes) {
-  auto const& params = GetParam();
-
+static void TestActorTypes(Context* mochiContext, TestParams const& params, bool withBCs) {
 // Test times out in debug builds with multi-stage/multi-step integration methods.
 #if MOCHI_DEBUG
   if (params.integration != IntegrationMethod::BackwardEuler) {
@@ -566,19 +627,27 @@ TEST_IF_P(MOCHI_HDF5_AND_INTERNAL, CaptureRestoreTest, ActorTypes) {
 
   switch (params.restore) {
     case RestoreTypeEnum::Same:
-      TestActorTypes<RestoreSame>(_mochiContext, params.integration);
+      TestActorTypes<RestoreSame>(mochiContext, params.integration, withBCs);
       break;
     case RestoreTypeEnum::Different:
-      TestActorTypes<RestoreDifferent>(_mochiContext, params.integration);
+      TestActorTypes<RestoreDifferent>(mochiContext, params.integration, withBCs);
       break;
     case RestoreTypeEnum::Bytes:
-      TestActorTypes<RestoreBytes>(_mochiContext, params.integration);
+      TestActorTypes<RestoreBytes>(mochiContext, params.integration, withBCs);
       break;
   }
 
   if (params.integration == IntegrationMethod::DIRK33) {
     EnableLogChannel(LogChannel::Warning, wasWarningEnabled);
   }
+}
+
+TEST_IF_P(MOCHI_HDF5_AND_INTERNAL, CaptureRestoreTest, ActorTypes) {
+  TestActorTypes(_mochiContext, GetParam(), /*withBCs=*/false);
+}
+
+TEST_IF_P(MOCHI_HDF5_AND_INTERNAL, CaptureRestoreTest, ActorTypesWithBoundaryConditions) {
+  TestActorTypes(_mochiContext, GetParam(), /*withBCs=*/true);
 }
 
 // Creates a scene with actors for island preservation testing and configures the integration

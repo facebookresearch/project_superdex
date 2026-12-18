@@ -19,6 +19,7 @@
 #include <mochi_physics/mochi_physics.h>
 
 #include <gtest/gtest.h>
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_common_components.h>
@@ -26,6 +27,7 @@
 #include <mochi_physics/src/mochi_ecs.h>
 #include <mochi_physics/src/mochi_scene.h>
 #include <mochi_physics/src/mochi_shape.h>
+#include <mochi_physics/src/mochi_simulation.h>
 #include <mochi_physics/src/mochi_soft.h>
 
 #include <array>
@@ -446,6 +448,8 @@ class SkinReferenceFrameTest : public test::MochiSceneTestBase {
       Quaternion::FromRotationVector(Real3{0.2_r, -0.4_r, 0.3_r}),
       Real3{1_r, 2_r, -3_r}};
 
+  static constexpr int kAttachedNode = 1;
+
   // Unit cube skinned to the root link, with a constrained node for nested soft actors.
   ShapeHandle CreateSkinShape() {
     auto&& [coords, connectivity] = test::CreateMinimalTetMeshUnitCube();
@@ -457,7 +461,7 @@ class SkinReferenceFrameTest : public test::MochiSceneTestBase {
     auto shape = std::make_shared<TetrahedralMeshShape>(
         mesh,
         std::make_shared<SkinningData const>(std::move(skinning)),
-        std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{0}));
+        std::make_shared<ConstrainedNodesData const>(DynamicArray<int>{kAttachedNode}));
     return assert_cast<ContextImpl*>(_mochiContext)->RegisterShape(shape, test::ExpectOK{});
   }
 
@@ -501,6 +505,51 @@ TEST_F(SkinReferenceFrameTest, ArticulatedSkinIsDefinedInRootFrame) {
   params.skin->shape = CreateSkinShape();
   Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
   ExpectSkinAtRestInRootFrame(GetEntity(actor));
+}
+
+TEST_F(SkinReferenceFrameTest, NestedAttachmentsStayInTheMovingFrameAcrossRestore) {
+  SoftSkinnedActorParams params;
+  params.skeletonParams = MakeSkeletonParams();
+  params.softParams.push_back().shape = CreateSkinShape();
+  Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
+  Actor* soft = _scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+  auto const e = GetEntity(soft);
+  EXPECT_FALSE(ecs::Has<CDofPositionsBC>(GetRegistry(), e));
+  EXPECT_TRUE(soft->GetBoundaryConditionDofIndices().empty());
+  EXPECT_TRUE(soft->GetBoundaryConditionDofValuesWorld().empty());
+
+  auto& bc = ecs::Get<CDirichletBC<real>>(GetRegistry(), e);
+  constexpr int kFirstDof = kSpaceDim3 * kAttachedNode;
+  std::array const dofs{kFirstDof, kFirstDof + 1, kFirstDof + 2};
+  EXPECT_SPAN_EQ(dofs, bc.dofIndices);
+  EXPECT_SPAN_EQ(dofs, bc.poseIndices);
+  EXPECT_SPAN_EQ(Real3{}, bc.poseValues);
+  EXPECT_FALSE(bc.colValueIndices.empty());
+  StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+
+  // The factory starts at zero. Inject a nonzero local target into the initialized attachment
+  // to check that neither restore nor pre-step replaces it with a world-space pin.
+  Real3 const target{0.001_r, -0.002_r, 0.003_r};
+  bc.poseValues.assign(target.begin(), target.end());
+  _scene->RestoreState(state, true, test::ExpectOK{});
+  soft->ClearBoundaryConditions();
+  actor->SetArticulatedPoseFromJoints(
+      std::array{0.1_r, 0.2_r, 0_r, 0_r, 0_r, 0.3_r}, test::ExpectOK{});
+  soft->RegisterQuery(QueryType::NodePositions, test::ExpectOK{});
+  _scene->Step(0.01_r);
+  Real3 displacement;
+  soft->GetDofValues(dofs, displacement, test::ExpectOK{});
+  EXPECT_EQ(target, displacement);
+
+  auto& draw = _scene->GetDebugDraw();
+  draw.Enable(true);
+  draw.EnableFeature(draw.FindFeature("Actor Node BCs"), true);
+  auto const data = draw.GatherData();
+  ASSERT_FALSE(data.lineVertices.positions.empty());
+  auto const positions = Unflatten<Real3 const>(soft->GetNodePositionsLocal(test::ExpectOK{}));
+  ASSERT_GT(isize(positions), kAttachedNode);
+  Real3 const expected = soft->GetRootTransform().TransformPoint(positions[kAttachedNode]);
+  EXPECT_NEAR_TOL(expected, CalcAabb(data.lineVertices.positions).GetCenter(), 1e-5_r);
 }
 
 TEST_F(SkinReferenceFrameTest, NestedSoftSkinIsDefinedInRootFrame) {

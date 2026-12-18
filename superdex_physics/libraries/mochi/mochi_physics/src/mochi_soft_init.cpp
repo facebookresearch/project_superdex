@@ -38,6 +38,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/profile.h>
+#include <mochi_core/utils/sparsity_utils.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 
 #include <memory>
@@ -209,6 +210,27 @@ static void EmplaceSoftActorRigidPivotAndRecentering(
   reg.emplace_or_replace<CRecenteringParams>(e);
 }
 
+// Prescribe the constrained nodes' initial elastic displacements in the moving skinning frame.
+static CDirichletBC<real> MakeNestedSoftBoundaryConditions(
+    Span<int const> constrainedNodes,
+    Span<real const> initialDisplacements,
+    CActorSnle const& snle) {
+  CDirichletBC<real> bc;
+  bc.dofIndices.reserve(kSpaceDim3 * constrainedNodes.size());
+  bc.poseValues.reserve(kSpaceDim3 * constrainedNodes.size());
+  for (int const node : constrainedNodes) {
+    MOCHI_ASSERT_VERBOSE(node >= 0 && node < isize(initialDisplacements) / kSpaceDim3);
+    for (int axis = 0; axis < kSpaceDim3; ++axis) {
+      int const dof = kSpaceDim3 * node + axis;
+      bc.dofIndices.push_back(dof);
+      bc.poseValues.push_back(initialDisplacements[dof]);
+    }
+  }
+  bc.poseIndices = bc.dofIndices;
+  AppendColValueIndexCache(AsConstView(snle.fullDResidual), bc.dofIndices, bc.colValueIndices);
+  return bc;
+}
+
 void mochi::InitSoftActor(
     entt::registry& reg,
     entt::entity e,
@@ -290,8 +312,6 @@ void mochi::InitSoftActor(
   }
 
   EmplaceSoftActorDiscretization(reg, e, shapePtr);
-  reg.emplace<CDirichletBC<real>>(e);
-
   reg.emplace<CPrevRigidVelocity>(e);
 
   TetrahedralMesh const& actorTetMesh = *shapePtr->GetMesh();
@@ -326,7 +346,15 @@ void mochi::InitSoftActor(
   l2g->InitializeFromMeshAndBasis(&actorTetMesh, basis, 3);
 
   // Actor SNLE data.
-  reg.emplace<CActorSnle>(e, BlockSparseMatrix<real, 3>(actorTetMesh.GetNumNodes(), nbs.GetNToN()));
+  auto const& snle = reg.emplace<CActorSnle>(
+      e, BlockSparseMatrix<real, 3>(actorTetMesh.GetNumNodes(), nbs.GetNToN()));
+  auto& dirichlet = reg.emplace<CDirichletBC<real>>(e);
+  if (!isNestedSoft) {
+    reg.emplace<CDofPositionsBC>(e);
+  } else if (!experimentalParams.rom) {
+    dirichlet = MakeNestedSoftBoundaryConditions(
+        shapePtr->GetMeshConstrainedNodes()->constrainedNodes, dispCurr.value.GetConstSpan(), snle);
+  }
 
   // Non-linear solver convergence weights (lazily initialized).
   reg.emplace<CActorConvergenceWeights>(e);

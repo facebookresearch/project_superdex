@@ -19,6 +19,7 @@
 #include "dbg/mochi_scene_profiler.h"
 #include "mochi_actor_convergence.h"
 #include "mochi_articulated_body.h"
+#include "mochi_capture.h"
 #include "mochi_contact_anchors.h"
 #include "mochi_ecs.h"
 #include "mochi_integration.h"
@@ -164,6 +165,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CDirichletBC<real>>(reg);
   ecs::RegisterComponent<CDofOffset>(reg);
   ecs::RegisterComponent<CDofPositionsBC>(reg);
+  ecs::RegisterComponent<TagCapturedDofPositionsBC>(reg);
   ecs::RegisterComponent<CExternalForces>(reg);
   ecs::RegisterComponent<CMassMatrix>(reg);
   ecs::RegisterComponent<CLumpedMassMatrix>(reg);
@@ -174,5 +176,24 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagUseInertia>(reg);
   ecs::RegisterComponent<TagUseNewtonEulerInertia>(reg);
   ecs::RegisterComponent<TagUseStress>(reg);
+
+  // Tag only actors with BCs so empty components take no space in the snapshot.
+  capture::RegisterPreCaptureCallback(reg, [](entt::registry& registry) {
+    registry.clear<TagCapturedDofPositionsBC>();
+    for (auto&& [e, bc] : registry.view<CDofPositionsBC const>().each()) {
+      if (!bc.dofIndices.empty()) {
+        registry.emplace<TagCapturedDofPositionsBC>(e);
+      }
+    }
+  });
+
+  // Reset all BCs, including permanent ones, on actors that had none at capture.
+  capture::RegisterPostRestoreSystem(
+      +[](ecs::Excluded<TagCapturedDofPositionsBC>, CDofPositionsBC& outBC) {
+        if (!outBC.dofIndices.empty()) {
+          outBC.ClearAll();
+        }
+      },
+      reg);
 }
 } // namespace mochi::simulation

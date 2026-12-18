@@ -28,6 +28,7 @@
 #include "mochi_rigid.h"
 #include "mochi_rod.h"
 #include "mochi_rod_pose.h"
+#include "mochi_simulation.h"
 #include "mochi_sleep.h"
 #include "mochi_snle.h"
 #include "mochi_soft.h"
@@ -764,15 +765,29 @@ static void RegisterDebugDrawSystem_ActorNodeBCs(DebugDrawInternal& debugDraw) {
   DebugDrawSystem system;
   system.name = "Actor Node BCs";
   system.description = "Draw little boxes for each soft node with a boundary condition.";
-  system.onDrawEntityWorldSpace =
-      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& bcs = ecs::Get<CDofPositionsBC const>(reg, e);
-        real constexpr kScale = 0.002_r;
-        for (Real3 const& pt : Unflatten<Real3 const>(MakeSpan(bcs.poseValues))) {
-          out.AddWireframeAabb(pt, kScale, colors::kGreen);
-        }
-      };
-  debugDraw.RegisterSystem<CDofPositionsBC, TagSoftActor>(system);
+  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
+                                     entt::entity e,
+                                     DebugDrawCollector& out) {
+    real constexpr kScale = 0.002_r;
+    if (auto const* bcs = ecs::TryGet<CDofPositionsBC const>(reg, e)) {
+      for (Real3 const& pt : Unflatten<Real3 const>(MakeSpan(bcs->poseValues))) {
+        out.AddWireframeAabb(pt, kScale, colors::kGreen);
+      }
+      return;
+    }
+
+    // Nested attachments follow the skinned nodes, not fixed points in world space.
+    auto const& bc = ecs::Get<CDirichletBC<real> const>(reg, e);
+    auto const rest = ecs::Get<CSimplicialMesh const>(reg, e).mesh->GetNodeCoordinates();
+    auto const& disp = ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, e).value;
+    auto const skinned = Unflatten<Real3 const>(disp.GetConstSpan());
+    auto const& root = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+    for (int i = 0; i < isize(bc.dofIndices); i += kSpaceDim3) {
+      int const node = bc.dofIndices[i] / kSpaceDim3;
+      out.AddWireframeAabb(root.TransformPoint(rest[node] + skinned[node]), kScale, colors::kGreen);
+    }
+  };
+  debugDraw.RegisterSystem<CDirichletBC<real>, TagSoftActor>(system);
 }
 
 static void RegisterDebugDrawSystem_SdfNormals(DebugDrawInternal& debugDraw) {

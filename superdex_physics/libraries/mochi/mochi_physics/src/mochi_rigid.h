@@ -163,6 +163,7 @@ void InitRigidActor(
     entt::registry& reg,
     entt::entity e,
     RigidActorParams const& params,
+    bool isArticulatedLink,
     bool useContact,
     std::shared_ptr<Shape const> shapePtr,
     Error& error);

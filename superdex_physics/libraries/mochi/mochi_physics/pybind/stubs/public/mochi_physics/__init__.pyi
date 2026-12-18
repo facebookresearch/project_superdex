@@ -11962,12 +11962,12 @@ class Actor:
             conditions applied automatically by the engine are not included.
 
         Note:
-            Adding boundary conditions or calling
-            :meth:`~superdex.physics.Actor.clear_boundary_conditions` may invalidate the
-            returned span. Do not retain it across either operation. Permanent entries
-            are retained when :meth:`~superdex.physics.Actor.clear_boundary_conditions`
-            is called, but their positions within subsequently returned spans may
-            change. Do not cache those positions across a call to
+            Adding or clearing boundary conditions or restoring scene state may
+            invalidate the returned span. Do not retain it across these operations.
+            Permanent entries are retained when
+            :meth:`~superdex.physics.Actor.clear_boundary_conditions` is called, but
+            their positions within subsequently returned spans may change. Do not cache
+            those positions across a call to
             :meth:`~superdex.physics.Actor.clear_boundary_conditions`.
 
         See Also:
@@ -11986,12 +11986,12 @@ class Actor:
             :meth:`~superdex.physics.Actor.get_boundary_condition_dof_indices`.
 
         Note:
-            Adding boundary conditions or calling
-            :meth:`~superdex.physics.Actor.clear_boundary_conditions` may invalidate the
-            returned span. Do not retain it across either operation. Permanent entries
-            are retained when :meth:`~superdex.physics.Actor.clear_boundary_conditions`
-            is called, but their positions within subsequently returned spans may
-            change. Do not cache those positions across a call to
+            Adding or clearing boundary conditions or restoring scene state may
+            invalidate the returned span. Do not retain it across these operations.
+            Permanent entries are retained when
+            :meth:`~superdex.physics.Actor.clear_boundary_conditions` is called, but
+            their positions within subsequently returned spans may change. Do not cache
+            those positions across a call to
             :meth:`~superdex.physics.Actor.clear_boundary_conditions`.
 
         See Also:
@@ -12131,12 +12131,10 @@ class Actor:
             permanent entry is then the effective value again.
 
         Warning:
-            Permanent boundary conditions are retained for the lifetime of the actor and
-            cannot be removed by
-            :meth:`~superdex.physics.Actor.clear_boundary_conditions`. Adding a
-            permanent boundary condition to the same DoF more than once is legal but
-            strongly discouraged. The duplicates can never be cleared and irreversibly
-            grow the per-step cost. Add each permanent boundary condition only once.
+            :meth:`~superdex.physics.Actor.clear_boundary_conditions` retains permanent
+            entries. Restoring scene state replaces them with the permanent entries
+            present at capture. Add each permanent boundary condition only once.
+            Duplicates increase the per-step cost.
 
         See Also:
             :meth:`~superdex.physics.Actor.add_boundary_condition_dofs_world`
@@ -12225,8 +12223,8 @@ class Actor:
             for interaction with clearable entries later added to the same DoF.
 
         Warning:
-            Add each permanent boundary condition only once. Duplicates can never be
-            cleared and irreversibly grow the per-step cost. See
+            Add each permanent boundary condition only once. Duplicates increase the
+            per-step cost. See
             :meth:`~superdex.physics.Actor.add_boundary_condition_dofs_world_permanent`.
 
         See Also:
@@ -12303,8 +12301,7 @@ class Actor:
         Warning:
             If the actor's mesh has constrained nodes, each call adds a permanent
             boundary condition for every constrained node. Call this at most once.
-            Repeated calls create duplicates that cannot be removed and irreversibly
-            grow the per-step cost. See
+            Repeated calls create duplicates that increase the per-step cost. See
             :meth:`~superdex.physics.Actor.add_boundary_condition_dofs_world_permanent`.
 
         See Also:
@@ -14648,8 +14645,10 @@ class Scene:
         """Capture the simulation state that changes from step to step for later
         restoration.
 
-        Captured state includes actor solution, transforms, and velocities; current and
-        previous constraint/controller targets; and external forces.
+        Captured state includes actor solutions, transforms and velocities, current and
+        previous constraint and controller targets, external forces, and API-set
+        Dirichlet boundary conditions. Restoring replaces both clearable and permanent
+        entries.
 
         Returns:
             :class:`~superdex.physics.StateHandle` to be used with
@@ -14697,6 +14696,10 @@ class Scene:
             materials, or scene parameters. Captured mutable state on existing actors,
             including static actor transforms, is restored; if topology or persistent
             configuration changes, simulation results may differ.
+
+        Warning:
+            Differentiable scenes reject snapshots that contain Dirichlet boundary
+            conditions, including snapshots captured before differentiation was enabled.
 
         Warning:
             Restoration is not transactional. If restoration fails, the scene may be
@@ -14761,21 +14764,19 @@ class Scene:
             :class:`~superdex.physics.Error`: If an error occurs.
 
         Note:
-            The byte buffer must have been captured from this or a compatible scene via
-            :meth:`~superdex.physics.Scene.capture_state_to_bytes`.
-
-        Note:
-            The capture and restore scenes must use the same SuperDex Physics build.
-
-        Note:
-            The restore requirements from :meth:`~superdex.physics.Scene.restore_state`
-            apply, including scene composition (actors, constraints) being the same as
-            when the state was captured.
+            The source and destination must use the same SuperDex Physics build and have
+            the same actors and constraints created in the same order.
 
         Warning:
-            Has the same restore scope, non-transactional failure behavior, and lack of
-            support for scenes with ROM actors as
-            :meth:`~superdex.physics.Scene.restore_state`.
+            As with :meth:`~superdex.physics.Scene.restore_state`, snapshots with
+            Dirichlet boundary conditions cannot be restored into differentiable scenes.
+            Scenes with ROM actors are not supported. A failed restore can leave the
+            destination scene partially modified.
+
+        Warning:
+            Mesh connectivity, node ordering and sparse matrix layouts must match the
+            source scene. Restore does not verify these requirements. Equal node and
+            element counts are not enough.
 
         See Also:
             :meth:`~superdex.physics.Scene.capture_state_to_bytes`,

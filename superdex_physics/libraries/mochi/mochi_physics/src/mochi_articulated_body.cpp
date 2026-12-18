@@ -1928,6 +1928,7 @@ void mochi::articulated::compound::InitArticulatedBodyActor(
   reg.emplace<CTimeIntegratorState>(e);
 
   // Storage for boundary conditions on the articulated compound
+  reg.emplace<CDofPositionsBC>(e);
   reg.emplace<CDirichletBC<real>>(e);
 
   // Storage for external forces
@@ -3925,16 +3926,12 @@ void articulated::rigid::EntityPostNewSolution(
 
 static void ApplyBoundaryConditions(
     ecs::RequiredTag<TagArticulatedActor>,
-    CDofPositionsBC const* inWorldBC,
+    CDofPositionsBC const& worldBC,
     CDirichletBC<real>& outWorldBC) {
-  if (inWorldBC) {
-    outWorldBC.poseIndices = inWorldBC->poseIndices;
-    outWorldBC.dofIndices = inWorldBC->dofIndices;
-    outWorldBC.poseValues = inWorldBC->poseValues;
-    outWorldBC.colValueIndices = inWorldBC->colValueIndices;
-  } else {
-    outWorldBC.Clear();
-  }
+  outWorldBC.poseIndices = worldBC.poseIndices;
+  outWorldBC.dofIndices = worldBC.dofIndices;
+  outWorldBC.poseValues = worldBC.poseValues;
+  outWorldBC.colValueIndices = worldBC.colValueIndices;
 }
 
 void mochi::articulated::compound::PreStepArticulatedBodyActorAsync(

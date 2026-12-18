@@ -27,11 +27,11 @@
 #include <mochi_core/solvers/newton_solver_params.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/assembly_params.h>
-#include <mochi_core/utils/container_utils.h>
+#include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/sparsity_utils.h>
 #include <mochi_physics/mochi_physics.h>
 
-#include <utility>
+#include <algorithm>
 #include <vector>
 
 namespace mochi {
@@ -98,6 +98,13 @@ struct CLumpedMassMatrix : public NoCopy {
   DynamicArray<real> values;
 };
 
+// Rebuilt at capture in actor storage order. Only actors with BCs need the six arrays below.
+struct TagCapturedDofPositionsBC {
+  MOCHI_STRUCT_BEGIN(mochi::TagCapturedDofPositionsBC);
+  MOCHI_ATTRIBUTE(CaptureState);
+  MOCHI_STRUCT_END();
+};
+
 /*
   Stores Dirichlet boundary conditions, represented as world-space pose values. Note that the pose
   representation (aka position state) and the DoFs may differ. The component stores both DoF and
@@ -111,13 +118,21 @@ struct CDofPositionsBC : public NoCopy {
     int poseCount = 0;
     int colValueBegin = 0;
     int colValueCount = 0;
+
+    MOCHI_STRUCT_BEGIN(mochi::CDofPositionsBC::PermanentRange);
+    MOCHI_FIELD(dofBegin);
+    MOCHI_FIELD(dofCount);
+    MOCHI_FIELD(poseBegin);
+    MOCHI_FIELD(poseCount);
+    MOCHI_FIELD(colValueBegin);
+    MOCHI_FIELD(colValueCount);
+    MOCHI_STRUCT_END();
   };
 
-  std::vector<int> dofIndices; // Indices of the constrained DoFs
-  std::vector<int> poseIndices; // Constrained indices in the pose representation
-  std::vector<real> dofValues; // Constraint values in the DoF representation (not used internally,
-                               // only for API queries)
-  std::vector<real> poseValues; // Constraint values in the pose representation
+  DynamicArray<int> dofIndices; // Indices of the constrained DoFs
+  DynamicArray<int> poseIndices; // Constrained indices in the pose representation
+  DynamicArray<real> dofValues; // DoF targets for API queries only
+  DynamicArray<real> poseValues; // Constraint values in the pose representation
 
   /// @brief Cache for efficient column zeroing of sparse and block sparse actor matrices. Contains
   /// the indices into the actor matrix's value array that need to be zeroed when zeroing the DoF
@@ -128,15 +143,21 @@ struct CDofPositionsBC : public NoCopy {
   /// dof, pose, and colValue arrays.
   DynamicArray<PermanentRange> permanentRanges;
 
+  // Reset even permanent entries when restoring a snapshot without BCs for this actor.
+  void ClearAll() {
+    dofIndices.clear();
+    poseIndices.clear();
+    dofValues.clear();
+    poseValues.clear();
+    colValueIndices.clear();
+    permanentRanges.clear();
+  }
+
   // Removes all non-permanent boundary conditions. Returns true if any were removed.
   bool Clear() {
     if (permanentRanges.empty()) {
       bool const hadAny = !dofIndices.empty() || !poseIndices.empty();
-      dofIndices.clear();
-      poseIndices.clear();
-      dofValues.clear();
-      poseValues.clear();
-      colValueIndices.clear();
+      ClearAll();
       return hadAny;
     }
 
@@ -157,68 +178,57 @@ struct CDofPositionsBC : public NoCopy {
       return false;
     }
 
-    std::vector<int> newDofIndices;
-    std::vector<int> newPoseIndices;
-    std::vector<real> newDofValues;
-    std::vector<real> newPoseValues;
-    DynamicArray<int> newColValueIndices;
-    DynamicArray<PermanentRange> newPermanentRanges;
-    newDofIndices.reserve(permanentDofCount);
-    newPoseIndices.reserve(permanentPoseCount);
-    newDofValues.reserve(permanentDofCount);
-    newPoseValues.reserve(permanentPoseCount);
-    newColValueIndices.reserve(permanentColValueCount);
-    newPermanentRanges.reserve(permanentRanges.size());
-
-    // Rebuild the arrays keeping only permanent ranges, compacting and remapping each range.
-    for (auto const& range : permanentRanges) {
-      PermanentRange newRange{
-          .dofBegin = isize(newDofIndices),
-          .dofCount = range.dofCount,
-          .poseBegin = isize(newPoseIndices),
-          .poseCount = range.poseCount,
-          .colValueBegin = isize(newColValueIndices),
-          .colValueCount = range.colValueCount,
-      };
-
-      Append(
-          newDofIndices,
-          dofIndices.begin() + range.dofBegin,
-          dofIndices.begin() + range.dofBegin + range.dofCount);
-      Append(
-          newDofValues,
-          dofValues.begin() + range.dofBegin,
-          dofValues.begin() + range.dofBegin + range.dofCount);
-      Append(
-          newPoseIndices,
-          poseIndices.begin() + range.poseBegin,
-          poseIndices.begin() + range.poseBegin + range.poseCount);
-      Append(
-          newPoseValues,
-          poseValues.begin() + range.poseBegin,
-          poseValues.begin() + range.poseBegin + range.poseCount);
-      Append(
-          newColValueIndices,
-          colValueIndices.begin() + range.colValueBegin,
-          colValueIndices.begin() + range.colValueBegin + range.colValueCount);
-
-      newPermanentRanges.push_back(newRange);
+    // Ranges are in append order, so a forward copy is safe even when a slice overlaps
+    // its destination. A slice only moves towards the beginning of the array.
+    auto const moveSlice = [](auto& outArray, int src, int dst, int count) {
+      MOCHI_ASSERT_VERBOSE(dst <= src);
+      if (dst < src && count > 0) {
+        auto const slice = MakeConstSpan(outArray).subspan(src, count);
+        std::copy(slice.begin(), slice.end(), outArray.begin() + dst);
+      }
+    };
+    int dof = 0;
+    int pose = 0;
+    int col = 0;
+    for (auto& range : permanentRanges) {
+      moveSlice(dofIndices, range.dofBegin, dof, range.dofCount);
+      moveSlice(dofValues, range.dofBegin, dof, range.dofCount);
+      moveSlice(poseIndices, range.poseBegin, pose, range.poseCount);
+      moveSlice(poseValues, range.poseBegin, pose, range.poseCount);
+      moveSlice(colValueIndices, range.colValueBegin, col, range.colValueCount);
+      range.dofBegin = dof;
+      range.poseBegin = pose;
+      range.colValueBegin = col;
+      dof += range.dofCount;
+      pose += range.poseCount;
+      col += range.colValueCount;
     }
 
-    dofIndices = std::move(newDofIndices);
-    poseIndices = std::move(newPoseIndices);
-    dofValues = std::move(newDofValues);
-    poseValues = std::move(newPoseValues);
-    colValueIndices = std::move(newColValueIndices);
-    permanentRanges = std::move(newPermanentRanges);
+    dofIndices.resize(dof);
+    dofValues.resize(dof);
+    poseIndices.resize(pose);
+    poseValues.resize(pose);
+    colValueIndices.resize(col);
     return true;
   }
+
+  // Keep this component on every actor that supports boundary conditions, even when empty.
+  // Capture identifies actors by component storage order, not by the order of setter calls.
+  MOCHI_STRUCT_BEGIN(mochi::CDofPositionsBC);
+  MOCHI_ATTRIBUTE(CaptureState(ecs::RequiredTag<TagCapturedDofPositionsBC>{}));
+  MOCHI_FIELD(dofIndices);
+  MOCHI_FIELD(poseIndices);
+  MOCHI_FIELD(dofValues);
+  MOCHI_FIELD(poseValues);
+  MOCHI_FIELD(colValueIndices);
+  MOCHI_FIELD(permanentRanges);
+  MOCHI_STRUCT_END();
 };
 
 /**
- * Component storing Dirichlet boundary conditions in the pose representation used by the system
- * solve. CDirichletBC differs from CDofPositionsBC for soft actors, as constraint values are
- * expressed in a local reference system.
+ * Dirichlet boundary conditions in the pose representation used by the solver. Rebuilt at pre-step
+ * from API targets where supported. Nested soft attachments and rod padding are initialized here
+ * directly and are not part of captured state.
  */
 template <typename Scalar>
 struct CDirichletBC : public NoCopy {
