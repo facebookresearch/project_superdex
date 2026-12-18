@@ -139,6 +139,38 @@ void TranslatePose(Span<Real3 const> meshNodes, Real3 const& shift, RodPose& pos
       [](int) MOCHI_FORCE_INLINE_LAMBDA { return 0_r; });
 }
 
+void TransportRodFrameAxes(
+    Span<Real3 const> meshNodes,
+    ColumnVectorView<real const> refDisplacement,
+    ColumnVectorView<real const> outDisplacement,
+    Span<Real3 const> refAxes,
+    Span<Real3> outAxes) {
+  MOCHI_ASSERT_VERBOSE(isize(meshNodes) >= 2, "Rod must have at least 2 nodes");
+  MOCHI_ASSERT_VERBOSE(
+      isize(refDisplacement) == isize(meshNodes) * fem::kNumRodFields,
+      "refDisplacement size mismatch");
+  MOCHI_ASSERT_VERBOSE(
+      isize(refAxes) == isize(meshNodes) - 1 || isize(refAxes) == isize(meshNodes),
+      "refAxes size mismatch");
+  MOCHI_ASSERT_VERBOSE(
+      isize(outDisplacement) == isize(refDisplacement), "outDisplacement size mismatch");
+  MOCHI_ASSERT_VERBOSE(isize(outAxes) == isize(refAxes), "outAxes size mismatch");
+
+  auto const move = [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
+    Vec4r const x = ToSimd(meshNodes[i]);
+    int const offset = i * fem::kNumRodFields;
+    return NodePositions{
+        .before = x + Load<Vec4r>(&refDisplacement[offset]),
+        .after = x + Load<Vec4r>(&outDisplacement[offset])};
+  };
+
+  TransportFrameAxes(
+      isize(meshNodes), refAxes, outAxes, move, [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
+        int const offset = i * fem::kNumRodFields + fem::kRodThetaDofOffset;
+        return outDisplacement[offset] - refDisplacement[offset];
+      });
+}
+
 void ApplyLieDeltaToPose(
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> refDisplacement,

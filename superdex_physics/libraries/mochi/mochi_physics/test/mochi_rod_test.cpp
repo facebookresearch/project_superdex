@@ -725,26 +725,33 @@ TEST(RodApplyLieDeltaToPose, ZeroDeltaPreservesPose) {
 
 TEST(RodApplyLieDeltaToPose, BatchesAndTailMatchIndividualElements) {
   // The first batch uses small twists, the second includes larger ones. The last two
-  // elements, including the closing edge, use the scalar path.
+  // elements, including the closing edge, use the scalar path. The reference pose is nonzero
+  // and exact in binary, so the twist DoF difference equals the increment.
   constexpr int kCount = 10;
   DynamicArray<Real3> nodes(kCount);
-  DynamicArray<Real3> const axes(kCount, Real3{0_r, 0_r, 1_r});
+  DynamicArray<Real3> axes(kCount);
   DynamicArray<Real3> outAxes(kCount);
-  auto const ref = ColumnVector<real>::Zero(kCount * fem::kNumRodFields);
+  ColumnVector<real> ref = ColumnVector<real>::Zero(kCount * fem::kNumRodFields);
   ColumnVector<real> delta = ref;
   ColumnVector<real> out(isize(ref));
   for (int i = 0; i < kCount; ++i) {
     nodes[i] = Real3{real(i), Sqr(real(i)), 0_r};
+    axes[i] = Real3{0_r, 0.125_r * real(i), 1_r};
+    ref[i * fem::kNumRodFields + 1] = 0.5_r * real(i);
+    ref[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = real(i);
     delta[i * fem::kNumRodFields + 2] = 0.1_r * real(i);
     delta[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = 0.125_r * (i - 2);
   }
 
   rod::ApplyLieDeltaToPose(nodes, ref, axes, delta, out, outAxes);
+  DynamicArray<Real3> transported(kCount);
+  rod::TransportRodFrameAxes(nodes, ref, out, axes, transported);
 
   for (int i = 0; i < kCount; ++i) {
     real const twist = delta[i * fem::kNumRodFields + fem::kRodThetaDofOffset];
     Real3 const expected = rod::TransportRodElementFrameAxis(nodes, ref, out, axes[i], twist, i);
     EXPECT_LT(Norm(outAxes[i] - expected), 16_r * std::numeric_limits<real>::epsilon());
+    EXPECT_LT(Norm(transported[i] - expected), 16_r * std::numeric_limits<real>::epsilon());
   }
 }
 

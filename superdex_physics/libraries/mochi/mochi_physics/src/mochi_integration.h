@@ -262,14 +262,9 @@ void AddWeightedDifferences(
   }
 
   // Parallel-transport and twisting of frame axes.
-  int const numElements = isize(base.frameAxes);
-  out.frameAxes.resize_noinit(numElements);
-  for (int j = 0; j < numElements; ++j) {
-    int const twistDofIndex = j * fem::kNumRodFields + (fem::kNumRodFields - 1);
-    real const deltaTheta = out.displacements[twistDofIndex] - base.displacements[twistDofIndex];
-    out.frameAxes[j] = rod::TransportRodElementFrameAxis(
-        meshNodes, base.displacements, out.displacements, base.frameAxes[j], deltaTheta, j);
-  }
+  out.frameAxes.resize_noinit(base.frameAxes.size());
+  rod::TransportRodFrameAxes(
+      meshNodes, base.displacements, out.displacements, base.frameAxes, out.frameAxes);
 }
 
 /// @brief Compute a differential variable at the beginning of the time step ('StepStart').

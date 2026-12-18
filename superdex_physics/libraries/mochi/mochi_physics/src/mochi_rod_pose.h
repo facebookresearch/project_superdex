@@ -103,6 +103,15 @@ void TranslatePose(Span<Real3 const> meshNodes, Real3 const& shift, RodPose& pos
     real twist,
     int elementIndex);
 
+// TransportRodElementFrameAxis for every element at once, with each twist increment taken as the
+// change in the element's twist DoF. outDisplacement must not alias refDisplacement.
+void TransportRodFrameAxes(
+    Span<Real3 const> meshNodes,
+    ColumnVectorView<real const> refDisplacement,
+    ColumnVectorView<real const> outDisplacement,
+    Span<Real3 const> refAxes,
+    Span<Real3> outAxes);
+
 // Apply a Lie-algebra increment to a rod pose: adds dofDelta to refDisplacement for all
 // 4 DOFs per node (including twist), and updates frame axes via parallel transport followed
 // by twist rotation.
