@@ -50,7 +50,6 @@
 #include <mochi_core/utils/vmatrix.h>
 
 #include <algorithm>
-#include <array>
 #include <optional>
 
 using namespace mochi;
@@ -234,6 +233,7 @@ void EntityReconstructPreviousStep(
 
 void RecenterSolutionUsingPivotNode(
     ecs::Included<TagRodActor>,
+    CPolylineMesh const& mesh,
     CRecenteringParams const& params,
     CRecenteringPivotNode const& pivot,
     CRootTransform& root,
@@ -249,31 +249,11 @@ void RecenterSolutionUsingPivotNode(
   if (!shift) {
     return;
   }
-  // Frame axes and twist DoFs are unaffected by a translation of the local frame. Add the shift to
-  // a SIMD block of whole [x, y, z, twist] nodes at a time.
-  using V = Simd<real, Max(fem::kNumRodFields, kSimdDefaultSize<real>)>;
-  std::array<real, V::kSize> shiftPattern MOCHI_NO_INIT;
-  for (int i = 0; i < V::kSize; ++i) {
-    int const field = i % fem::kNumRodFields;
-    shiftPattern[i] = field < kSpaceDim3 ? (*shift)[field] : 0_r;
-  }
-  V const shiftBlock = Load<V>(shiftPattern.data());
-  auto const translate = [&](RodPose& pose) {
-    Span<real> const displacements = pose.displacements.GetSpan();
-    real* const data = displacements.data();
-    int const size = isize(displacements);
-    int i = 0;
-    for (; i + V::kSize <= size; i += V::kSize) {
-      Store(data + i, Load<V>(data + i) + shiftBlock);
-    }
-    if (int const remaining = size - i; remaining > 0) {
-      Store(data + i, Load<V>(data + i, remaining) + shiftBlock, remaining);
-    }
-  };
-  translate(currPose.value);
-  translate(prevPose.value);
+
+  TranslatePose(mesh.nodes, *shift, currPose.value);
+  TranslatePose(mesh.nodes, *shift, prevPose.value);
   for (auto& prev : intPoses.prevSteps) {
-    translate(prev.value);
+    TranslatePose(mesh.nodes, *shift, prev.value);
   }
 }
 

@@ -119,6 +119,26 @@ static void TransportFrameAxes(
   }
 }
 
+void TranslatePose(Span<Real3 const> meshNodes, Real3 const& shift, RodPose& pose) {
+  Vec4r const offset = ToSimd(shift, 0_r);
+
+  auto const translate = [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
+    real* const dofs = &pose.displacements[i * fem::kNumRodFields];
+    Vec4r const before = Load<Vec4r>(dofs);
+    Vec4r const after = before + offset;
+    Store(dofs, after);
+    Vec4r const x = ToSimd(meshNodes[i]);
+    return NodePositions{x + before, x + after};
+  };
+
+  TransportFrameAxes(
+      isize(meshNodes),
+      pose.frameAxes,
+      pose.frameAxes,
+      translate,
+      [](int) MOCHI_FORCE_INLINE_LAMBDA { return 0_r; });
+}
+
 void ApplyLieDeltaToPose(
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> refDisplacement,

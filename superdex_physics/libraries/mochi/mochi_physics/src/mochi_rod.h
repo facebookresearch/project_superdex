@@ -310,6 +310,7 @@ void EntityReconstructPreviousStep(
 // recentered.
 void RecenterSolutionUsingPivotNode(
     ecs::Included<TagRodActor>,
+    CPolylineMesh const& mesh,
     CRecenteringParams const& params,
     CRecenteringPivotNode const& pivot,
     CRootTransform& root,

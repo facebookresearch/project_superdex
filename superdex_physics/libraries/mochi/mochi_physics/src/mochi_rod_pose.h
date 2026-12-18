@@ -84,6 +84,9 @@ namespace rod {
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> displacements);
 
+// Translate a pose and follow any change in edge direction caused by rounding.
+void TranslatePose(Span<Real3 const> meshNodes, Real3 const& shift, RodPose& pose);
+
 // Compute the deformed edge vector of a rod element.
 [[nodiscard]] Real3 ComputeRodElementEdge(
     Span<Real3 const> meshNodes,

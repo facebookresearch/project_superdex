@@ -3665,6 +3665,56 @@ TEST_F(MochiRodDampingTest, TwistStiffnessDampingDecayRatio) {
   EXPECT_NEAR_RTOL(kRatioExpected, damped / undamped, kRatioTol);
 }
 
+// The first and closing edges straddle x = 1, where the spacing of representable numbers
+// doubles. The same displacement therefore rounds differently at their two ends.
+TEST(RodRecentering, FrameAxesFollowRoundedEdges) {
+  constexpr real kEps = std::numeric_limits<real>::epsilon();
+  constexpr real kShift = 1_r / 4096_r + 0.5_r * kEps;
+  constexpr real kHalfWidth = 1_r / 128_r;
+
+  DynamicArray<Real3> const nodes = {
+      {1_r - kHalfWidth, 0_r, 0_r},
+      {1_r + kHalfWidth, 2_r * kHalfWidth, 0_r},
+      {1_r + 3_r * kHalfWidth, 2_r * kHalfWidth, 0_r},
+      {1_r + 3_r * kHalfWidth, -2_r * kHalfWidth, 0_r},
+      {1_r + kHalfWidth, -2_r * kHalfWidth, 0_r}};
+  DynamicArray<int> const connectivity = {0, 1, 1, 2, 2, 3, 3, 4, 4, 0};
+  CPolylineMesh const mesh{nodes, connectivity, /*isClosedLoop=*/true};
+
+  CRodPose<TimeStep::Current> current(isize(nodes), true);
+  for (int i = 0; i < isize(nodes); ++i) {
+    current.value.displacements[i * fem::kNumRodFields] = kShift;
+    current.value.displacements[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = real(i);
+  }
+  CRodPose<TimeStep::Previous> previous(current.value);
+  CIntegrationRodPoses history;
+  history.prevSteps.emplace_back(current.value);
+  // A bent pose in the history needs its own correction.
+  history.prevSteps[0].value.displacements[fem::kNumRodFields + 1] = 6_r * kHalfWidth;
+
+  Real3 const normal{0_r, 0_r, 1_r};
+  std::array<RodPose*, 3> const poses{&current.value, &previous.value, &history.prevSteps[0].value};
+  for (RodPose* pose : poses) {
+    for (int i = 0; i < mesh.NumElements(); ++i) {
+      Real3 const edge = rod::ComputeRodElementEdge(nodes, pose->displacements, i);
+      pose->frameAxes[i] = Normalize(Cross(normal, edge));
+    }
+  }
+
+  CRootTransform root{TransformRT::Identity()};
+  CBoundingVolume bounds{Sphere{Real3{}, 2_r}};
+  rod::RecenterSolutionUsingPivotNode({}, mesh, {}, {}, root, current, previous, history, bounds);
+
+  for (RodPose const* pose : poses) {
+    for (int i = 0; i < mesh.NumElements(); ++i) {
+      EXPECT_EQ(pose->displacements[i * fem::kNumRodFields], 0_r);
+      EXPECT_EQ(pose->displacements[i * fem::kNumRodFields + fem::kRodThetaDofOffset], real(i));
+      Real3 const edge = rod::ComputeRodElementEdge(nodes, pose->displacements, i);
+      EXPECT_LT(Norm(pose->frameAxes[i] - Normalize(Cross(normal, edge))), 4_r * kEps);
+    }
+  }
+}
+
 // Translational recentering must not change the world-space motion of a rod. The rod translates,
 // spins, and twists under gravity with a multistep integrator, optionally with a nonzero
 // recentering translation epsilon.
