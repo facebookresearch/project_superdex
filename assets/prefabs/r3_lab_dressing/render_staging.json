@@ -1717,5 +1717,15 @@
       }
     ],
     "hide": []
+  },
+  "tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision_clip_room.superdex_lab": {
+    "floorZ": -0.001,
+    "roomOrigin": [
+      0,
+      0
+    ],
+    "hide": [
+      "scene.room_wall_"
+    ]
   }
 }

@@ -1,0 +1,173 @@
+{
+  "metadata": {
+    "name": "Unitree G1 release clip in the R3 room",
+    "description": "Opt-in wall-contact demo. Uses the full-collision release clip commands; the standard training and evaluation scenes are unchanged."
+  },
+  "base": "g1_velocity_flat_mjlab.superdex_lab",
+  "episodeS": 40.0,
+  "randomInitialStep": false,
+  "globals": [],
+  "curricula": [],
+  "commands": [
+    {
+      "name": "twist",
+      "kind": "twist_command",
+      "params": {
+        "base": "pelvis",
+        "linVelX": [
+          -1.0,
+          2.0
+        ],
+        "linVelY": [
+          -1.0,
+          1.0
+        ],
+        "angVelZ": [
+          -1.0,
+          1.0
+        ],
+        "heading": [
+          -3.141592653589793,
+          3.141592653589793
+        ],
+        "resamplingS": [
+          3.0,
+          8.0
+        ],
+        "standingShare": 0.05,
+        "headingShare": 1.0,
+        "headingCommand": true,
+        "headingStiffness": 0.5,
+        "minNorm": 0.1,
+        "phasePeriodS": 0.6,
+        "schedule": [
+          [
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            5.0,
+            2.0,
+            0.0,
+            0.0
+          ],
+          [
+            10.0,
+            -1.0,
+            0.0,
+            0.0
+          ],
+          [
+            15.0,
+            0.0,
+            1.0,
+            0.0
+          ],
+          [
+            20.0,
+            0.0,
+            -1.0,
+            0.0
+          ],
+          [
+            25.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          [
+            30.0,
+            0.0,
+            0.0,
+            -1.0
+          ],
+          [
+            35.0,
+            1.0,
+            0.0,
+            0.5
+          ]
+        ]
+      }
+    },
+    {
+      "name": "feet",
+      "kind": "foot_contact",
+      "params": {
+        "links": [
+          "links:left_foot?_s?",
+          "links:right_foot?_s?"
+        ],
+        "sites": [
+          "left_foot",
+          "right_foot"
+        ],
+        "ground": "StaticPlane",
+        "base": "pelvis",
+        "forceThreshold": 1.0
+      }
+    }
+  ],
+  "events": [
+    {
+      "name": "foot_friction",
+      "kind": "randomize_field",
+      "params": {
+        "field": "contact.coulombFrictionCoefficient",
+        "target": "bot/g1/links/*_foot?_s?",
+        "distribution": [
+          "uniform",
+          0.3,
+          1.6,
+          {
+            "power": 2
+          }
+        ],
+        "operation": "abs",
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "encoder_bias",
+      "kind": "randomize_field",
+      "params": {
+        "field": "encoder.offset",
+        "target": "bot/g1/joints/{left,right,waist}_*",
+        "distribution": [
+          "uniform_vec",
+          -0.015,
+          0.015,
+          29
+        ],
+        "operation": "abs",
+        "temporal": "startup"
+      }
+    },
+    {
+      "name": "base_com",
+      "kind": "randomize_field",
+      "params": {
+        "field": "body.com_offset",
+        "target": "bot/g1/links/torso_link",
+        "distribution": [
+          "uniform_box",
+          [
+            -0.05,
+            -0.05,
+            -0.05
+          ],
+          [
+            0.05,
+            0.05,
+            0.05
+          ]
+        ],
+        "operation": "add",
+        "temporal": "startup"
+      }
+    }
+  ],
+  "scene": "g1_velocity_full_collision_room.superdex_scene"
+}

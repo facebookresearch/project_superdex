@@ -105,6 +105,18 @@ superdex_clip $T/g1_velocity_flat_mjlab_full_collision_clip_release.superdex_lab
   `outcome` 2 in `clip_release/meta.json` after 2000 decisions. `superdex_lab/runtime/tools/clips/README.md` makes a
   viewer clip of the recording.
 
+## Walk in the R3 room
+
+For an opt-in wall-contact demo, use `g1_velocity_flat_mjlab_full_collision_clip_room.superdex_lab`
+in place of the release clip lab in the recording command. It uses the same policy and command
+schedule, with four static collision boxes aligned to the R3 walls. The floor collision is
+unchanged; furniture and props are visual only. This is a contact demo, not a wall-avoidance
+policy or a replacement for the flat-ground training and evaluation labs.
+
+Export the new recording with the replay exporter's default `--scene auto`. The demo's staging
+keeps the textured room in the normal view and hides the boxes there; they remain available in
+the collision view. An existing flat-ground recording does not pick up wall contact on re-export.
+
 ## The stand test (`superdex_lab/tasks/locomotion:locomotion_test`)
 
 - **mjlab's gains do not hold the G1 up**, in MuJoCo as here: at the home pose the PD is softer than gravity's pull, and

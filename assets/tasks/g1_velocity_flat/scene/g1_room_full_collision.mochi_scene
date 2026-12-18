@@ -1,0 +1,93 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "colliderType": "Plane",
+        "isStatic": true,
+        "layer": "Environment",
+        "name": "StaticPlane",
+        "shape": "./../../../prefabs/simple_shapes/plane/ground_plane.mochi.json",
+        "contact": {
+          "coulombFrictionCoefficient": 1.0,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      },
+      {
+        "name": "room_wall_west",
+        "colliderType": "Box",
+        "isStatic": true,
+        "layer": "Environment",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
+        "translation": [
+          -3.85,
+          -4.3,
+          0
+        ],
+        "scale": [
+          0.2,
+          7.2,
+          3.341
+        ]
+      },
+      {
+        "name": "room_wall_east",
+        "colliderType": "Box",
+        "isStatic": true,
+        "layer": "Environment",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
+        "translation": [
+          2.76,
+          -4.3,
+          0
+        ],
+        "scale": [
+          0.2,
+          7.2,
+          3.341
+        ]
+      },
+      {
+        "name": "room_wall_south",
+        "colliderType": "Box",
+        "isStatic": true,
+        "layer": "Environment",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
+        "translation": [
+          -3.85,
+          -4.5,
+          0
+        ],
+        "scale": [
+          6.81,
+          0.2,
+          3.341
+        ]
+      },
+      {
+        "name": "room_wall_north",
+        "colliderType": "Box",
+        "isStatic": true,
+        "layer": "Environment",
+        "shape": "./../../../prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
+        "translation": [
+          -3.85,
+          2.9,
+          0
+        ],
+        "scale": [
+          6.81,
+          0.2,
+          3.341
+        ]
+      }
+    ]
+  },
+  "scene": {
+    "description": "Full-collision G1 flat ground with four static wall boxes aligned to the R3 room. The room dressing is loaded separately for rendering.",
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  }
+}
