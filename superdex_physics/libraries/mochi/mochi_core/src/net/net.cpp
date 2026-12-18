@@ -1067,10 +1067,9 @@ class TcpServerTransport final : public ServerTransport {
     Stop();
   }
 
-  // Bind, listen, and start the accept thread. Returns false (and hosts nothing) if no port could
-  // be bound; the caller then leaves the server un-hosted.
+  // Bind and listen without starting the accept thread.
   bool
-  Start(uint16_t preferredPort, int maxClients, DynamicString label, bool allowRemoteConnection) {
+  Open(uint16_t preferredPort, int maxClients, DynamicString label, bool allowRemoteConnection) {
     // The accept thread blocks in select() and is woken for teardown only by the wake pipe; without
     // it Stop() would hang joining that thread. Refuse to host if the pipe is unavailable. Log on
     // the info channel to avoid failing CI tests where a server is started but no client connects.
@@ -1102,12 +1101,15 @@ class TcpServerTransport final : public ServerTransport {
                                                : CreateLocalDiscoverySocket(_discoveryPort);
     }
 
+    return true;
+  }
+
+  void StartAcceptThread() {
     _running.store(true);
     _acceptThread = std::thread([this] {
       marl::Thread::setName("Mochi Net Accept");
       RunAcceptLoop();
     });
-    return true;
   }
 
   [[nodiscard]] uint16_t GetPort() const override {
@@ -2190,12 +2192,17 @@ void ServerSocket::Start(
   PlatformInit();
   auto transport = std::make_shared<TcpServerTransport>(
       _impl->receiveHolder, _impl->eventHolder, _impl->version, _impl->discoveryPort);
-  if (transport->Start(
+  if (transport->Open(
           preferredPort,
           maxClients,
           DynamicString(label.data(), label.size()),
           allowRemoteConnection)) {
-    _impl->transport.Store(std::move(transport));
+    // An early callback's SendTo or GetPort waits for this lock. Publish only after the thread
+    // starts successfully so a failed launch releases the listener.
+    _impl->transport.Mutate([&](auto& active) {
+      transport->StartAcceptThread();
+      active = std::move(transport);
+    });
   }
 }
 
