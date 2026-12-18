@@ -76,6 +76,11 @@ const assetCredits = [
     label: "Komira — RubberDuck 3D model",
     href: "https://sketchfab.com/3d-models/rubberduck-5b20ca71fe4f475e8838420fd66519d2",
   },
+  {
+    label:
+      "Yury Misiyuk — Trash Can 3D model, adapted as the SuperDex Lab throw target (CC BY 4.0)",
+    href: "https://sketchfab.com/3d-models/trash-can-0ad3407cd8104ba58f71885c0e58ca9a",
+  },
 ] as const;
 
 const creditLinkClass =

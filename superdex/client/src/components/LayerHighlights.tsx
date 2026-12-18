@@ -88,6 +88,13 @@ type LayerHighlightBase = {
   cta: string;
 };
 
+type Film = {
+  label: string;
+  src: string;
+  poster: string;
+  caption: string;
+};
+
 type LayerHighlight = LayerHighlightBase &
   (
     | {
@@ -97,6 +104,10 @@ type LayerHighlight = LayerHighlightBase &
     | {
         media: readonly MediaItem[];
         mediaLayout?: "bento";
+      }
+    | {
+        films: readonly Film[];
+        mediaLayout: "films";
       }
   );
 
@@ -376,16 +387,21 @@ const LAYER_HIGHLIGHTS: readonly LayerHighlight[] = [
     statusLabel: "Beta",
     intro:
       "SuperDex Lab is a framework for training and evaluating RL policies in SuperDex. Describe a task in data, train a policy, and measure its success, all on the same C++ simulation and controllers used by the rest of SuperDex. This is the policy-learning toolkit of Project SuperDex.",
-    media: [
+    mediaLayout: "films",
+    films: [
       {
-        kind: "video",
-        slot: "full",
-        controls: true,
-        src: layerMedia("lab", "cube.mp4"),
-        poster: layerMedia("lab", "cube.webp"),
-        ariaLabel: "A simulated hand turns a cube to match the goal on the left.",
+        label: "Speed Cube",
+        src: layerMedia("lab", "speed_cube_film.mp4"),
+        poster: layerMedia("lab", "speed_cube_film.webp"),
         caption:
-          "A successful episode · success ~98% (no drop). The hand matches the cube on the left as the goal changes.",
+          "A 2×2 solve expands into a grid of simulated tasks. A successful episode.",
+      },
+      {
+        label: "Robots",
+        src: layerMedia("lab", "robots_film.mp4"),
+        poster: layerMedia("lab", "robots_film.webp"),
+        caption:
+          "Compare walking on feet and fingertips, then watch three ways to turn a cube. The episodes were chosen so that the cuts between them line up.",
       },
     ],
     features: [
@@ -569,6 +585,57 @@ function MediaFigure({
   );
 }
 
+function FilmReel({
+  films,
+  reducedMotion,
+  aspectRatio = "16 / 9",
+}: {
+  films: readonly Film[];
+  reducedMotion: boolean;
+  aspectRatio?: string;
+}) {
+  const [selected, setSelected] = useState(0);
+  const film = films[selected];
+
+  return (
+    <figure className="m-0 flex flex-col gap-3">
+      <div className="screenshot-frame bg-muted relative" style={{ aspectRatio }}>
+        <LoopVideo
+          key={film.src}
+          src={film.src}
+          poster={film.poster}
+          ariaLabel={`${film.label}. ${film.caption}`}
+          reducedMotion={reducedMotion}
+        />
+      </div>
+      <div
+        role="group"
+        aria-label="Choose a film"
+        className="grid auto-cols-fr grid-flow-col gap-2"
+      >
+        {films.map((option, index) => (
+          <button
+            key={option.src}
+            type="button"
+            aria-pressed={index === selected}
+            onClick={() => setSelected(index)}
+            className="border-border bg-background text-muted-foreground hover:border-muted-foreground aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background focus-visible:outline-ring min-h-11 rounded-lg border px-2 py-1 text-[0.82rem] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 motion-reduce:transition-none"
+            style={{ fontFamily: "'DM Sans', sans-serif" }}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <figcaption
+        aria-live="polite"
+        className="body-text px-1 text-center text-sm italic"
+      >
+        {film.caption}
+      </figcaption>
+    </figure>
+  );
+}
+
 function PhysicsLayerMedia({
   media,
   reducedMotion,
@@ -629,6 +696,16 @@ function LayerMedia({
 }) {
   if (layer.mediaLayout === "physics") {
     return <PhysicsLayerMedia media={layer.media} reducedMotion={reducedMotion} />;
+  }
+
+  if (layer.mediaLayout === "films") {
+    return (
+      <FilmReel
+        films={layer.films}
+        reducedMotion={reducedMotion}
+        aspectRatio={layer.aspectRatio}
+      />
+    );
   }
 
   if (layer.media.length === 1 && layer.media[0].slot === "full") {
