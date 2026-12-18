@@ -137,9 +137,14 @@ def make_scene_differentiable(scene: mochi_physics.Scene) -> None:
 
     For accuracy reasons, differentiability is only recommended in double precision.
     Differentiability is only supported for rigid and articulated actors without
-    skinning or boundary conditions, with finite time steps. Creating other actors
-    in a differentiable scene returns an error. Pose and velocity setters of dynamic
-    actors are only supported before the first step of a rollout, after
+    skinning, with finite time steps. Creating other actors in a differentiable
+    scene returns an error. Boundary conditions of rigid and articulated actors
+    (:meth:`~superdex.physics.Actor.add_boundary_condition_dofs_world`) are
+    constants. Gradients do not flow to their values. While differentiability is
+    enabled, their setters return an error in post-step callbacks, and
+    :meth:`~superdex.physics.Actor.clear_boundary_conditions` logs an error and does
+    nothing. Pose and velocity setters of dynamic actors are only supported before
+    the first step of a rollout, after
     :func:`~superdex.physics.diffsim.make_scene_differentiable` or
     :func:`~superdex.physics.diffsim.reset_back_propagation`. Static actors can be
     moved at any time. It requires

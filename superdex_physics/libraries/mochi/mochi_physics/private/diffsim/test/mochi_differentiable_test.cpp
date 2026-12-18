@@ -1225,6 +1225,29 @@ TEST_F(MochiDifferentiableSettings, RejectsStateSettersAfterFirstStep) {
   actor->SetVelocity({}, {}, test::ExpectOK{});
 }
 
+// While differentiability is enabled, boundary conditions cannot be added in post-step callbacks.
+TEST_F(MochiDifferentiableSettings, RejectsBoundaryConditionsInPostStepCallbacks) {
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  auto* box = _scene->CreateRigidActor(params, test::ExpectOK{});
+  MakeSceneDifferentiable(_scene, test::ExpectOK{});
+  bool isRefused = true;
+  auto const callback =
+      _scene->RegisterPostStepCallback("AddBoundaryCondition", [&](StepInfo const&) {
+        Error error;
+        box->AddBoundaryConditionDofsWorld(std::array{0}, std::array{0_r}, error);
+        EXPECT_EQ(error.IsOK(), !isRefused);
+      });
+  _scene->Step(kDt);
+  EXPECT_TRUE(box->GetBoundaryConditionDofIndices().empty());
+  MakeSceneNotDifferentiable(_scene, test::ExpectOK{});
+  isRefused = false;
+  _scene->Step(kDt);
+  EXPECT_EQ(box->GetBoundaryConditionDofIndices().size(), 1);
+  _scene->CancelCallback(callback);
+}
+
 // MakeSceneDifferentiable keeps ContactParams.frictionWithColliderNormal = false, and
 // PrepareBackPropagate warns about it. SetSolverParams rejects implicitNormalForceForDissipation =
 // true, even with explicitNormals = false, and other integrators while differentiability is on.

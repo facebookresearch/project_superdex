@@ -172,6 +172,13 @@ void AssembleIslandPipeline(
     AssemblyParams const& params,
     SnleProblem<real>& problem);
 
+// Sets to zero the rows of the DoFs that Dirichlet boundary conditions fix, in a vector of the DoFs
+// of an island.
+void SetZeroOnFixedDofs(
+    entt::registry const& reg,
+    Span<entt::entity const> actors,
+    ColumnVectorView<real> outVector);
+
 /*
  * Pipeline executed after updating the solution vector of the non-linear problem. It MUST update
  * the position components of the state (aka position state) of all actors to make it consistent

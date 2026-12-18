@@ -78,6 +78,10 @@ struct TagAssemblyPreserveHistory {};
 // optimization instead of simulation. Island sleeping cannot be enabled in such a scene.
 struct TagIKScene {};
 
+// Global (registry-context) tag present while the post-step callbacks of a step run, set by
+// Scene::Step. BC setters refuse changes under it while differentiability is enabled.
+struct TagInPostStepCallbacks {};
+
 // Indicates that an actor participates in the point-cloud contact system.
 struct TagUsePointCloudContact {};
 

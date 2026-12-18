@@ -835,6 +835,17 @@ void SceneImpl::Step(double timeStepSec) {
     // Fire post-step callbacks one at a time
     {
       MOCHI_PROFILE_SCOPE_N("PostStepCallbacks");
+      bool const isNested = _registry.try_ctx<TagInPostStepCallbacks>() != nullptr;
+      if (!isNested) {
+        // Mark that the post-step callbacks are running. Only the outermost step sets and unsets
+        // the tag, so a step called from a callback leaves it in place.
+        _registry.set<TagInPostStepCallbacks>();
+      }
+      MOCHI_DEFER({
+        if (!isNested) {
+          _registry.unset<TagInPostStepCallbacks>();
+        }
+      });
       _postStepCallbacks.Call(stepInfo);
     }
 
@@ -1575,10 +1586,6 @@ static void ValidateDifferentiableScene(SceneImpl const& scene, Error& error) {
       articulated::compound::ValidateDifferentiabilitySupport(
           reg, GetEntity(reg, actor->GetHandle(), ErrorAssert{}), error);
     }
-    MOCHI_ERROR_IF(
-        !actor->GetBoundaryConditionDofIndices().empty(),
-        error,
-        "Dirichlet boundary conditions are not supported in differentiable scenes.");
   });
 }
 
@@ -1629,8 +1636,8 @@ void SceneImpl::PrepareBackPropagate(StateHandle stateNew, StateHandle stateOld,
   FindState(stateOld, error);
   MOCHI_ERROR_RETURN(error);
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-  // Unreachable: SetSolverParams, actor creation, the boundary-condition setters and
-  // MakeSceneDifferentiable keep a differentiable scene valid.
+  // Unreachable: SetSolverParams, actor creation and MakeSceneDifferentiable keep a
+  // differentiable scene valid.
   ValidateDifferentiableScene(*this, ErrorAssert{});
 #endif
   MOCHI_DEFER({
@@ -3766,20 +3773,6 @@ void MakeSceneDifferentiableInternal(Scene* scene, Error& error, bool validate) 
   // Create the tags of differentiability
   reg.set<TagDifferentiableScene>();
   reg.set<TagDifferentiabilityEnabled>();
-
-  // A state captured before enabling differentiation can contain BCs that the setters now reject.
-  if (validate) {
-    capture::details::RegisterPostRestoreCallback(
-        reg, [](entt::registry& registry, Error& restoreError) {
-          for (auto&& [e, outBC] :
-               registry.view<TagCapturedDofPositionsBC, CDofPositionsBC>().each()) {
-            outBC.ClearAll();
-            MOCHI_ERROR_SET(
-                restoreError,
-                "Dirichlet boundary conditions are not supported in differentiable scenes.");
-          }
-        });
-  }
 
   // Island sleeping is not supported in differentiable scenes.
   auto sleepParams = sceneImpl->GetSleepParams();

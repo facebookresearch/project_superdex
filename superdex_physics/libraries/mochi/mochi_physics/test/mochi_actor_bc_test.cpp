@@ -291,7 +291,7 @@ TEST_F(MochiActorBC, CaptureRestoresBoundaryConditions) {
   EXPECT_TRUE(test::NearEqualSpan(permanentValues, values));
 }
 
-TEST_F(MochiActorBC, CaptureCannotIntroduceBoundaryConditionsIntoDifferentiableScene) {
+TEST_F(MochiActorBC, RestoreIntroducesBoundaryConditionsIntoDifferentiableScene) {
   RigidActorParams params;
   params.shape = _cubeShape;
   params.colliderType = ColliderType::Box;
@@ -301,8 +301,9 @@ TEST_F(MochiActorBC, CaptureCannotIntroduceBoundaryConditionsIntoDifferentiableS
   box->ClearBoundaryConditions();
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
   MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
-  _scene->RestoreState(pinned, true, test::ExpectNotOK{});
-  EXPECT_TRUE(box->GetBoundaryConditionDofIndices().empty());
+  _scene->RestoreState(pinned, true, test::ExpectOK{});
+  EXPECT_SPAN_EQ(std::array{0}, box->GetBoundaryConditionDofIndices());
+  EXPECT_TRUE(test::NearEqualSpan(std::array{0.2_r}, box->GetBoundaryConditionDofValuesWorld()));
 }
 
 TEST_F(MochiActorBC, RigidPermanentRotationSurvivesClear) {
@@ -348,9 +349,10 @@ TEST_F(MochiActorBC, RigidPermanentRotationSurvivesClear) {
   box->GetDofValues(rotationDofIndices, rotationValuesAfterTorque, test::ExpectOK{});
   EXPECT_NEAR_EQ(rotationValues, rotationValuesAfterTorque);
 
-  // The permanent boundary conditions keep the scene from becoming differentiable.
+  // Differentiable scenes accept boundary conditions, and keep them.
   test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BackwardEuler);
-  MakeSceneDifferentiableInternal(_scene, test::ExpectNotOK{});
+  MakeSceneDifferentiableInternal(_scene, test::ExpectOK{});
+  EXPECT_TRUE(test::EqualSpan(rotationDofIndices, box->GetBoundaryConditionDofIndices()));
 }
 
 TEST_F(MochiActorBC, MultiplePermanentRangesSurviveClear) {

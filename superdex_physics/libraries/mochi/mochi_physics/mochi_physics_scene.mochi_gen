@@ -255,8 +255,6 @@ class Scene [no_init, no_destruct] {
   // @warning Does not create or destroy actors or constraints, or restore shapes, materials, or
   // scene parameters. Captured mutable state on existing actors, including static actor transforms,
   // is restored; if topology or persistent configuration changes, simulation results may differ.
-  // @warning Differentiable scenes reject snapshots that contain Dirichlet boundary conditions,
-  // including snapshots captured before differentiation was enabled.
   // @warning Restoration is not transactional. If restoration fails, the scene may be partially
   // modified. Restore a known-good checkpoint or recreate the scene before continuing.
   // @warning Not supported for scenes with ROM actors.
@@ -292,9 +290,8 @@ class Scene [no_init, no_destruct] {
   //
   // @param[in] data State data from a successful call to @ref CaptureStateToBytes.
   //
-  // @warning As with @ref RestoreState, snapshots with Dirichlet boundary conditions cannot be
-  // restored into differentiable scenes. Scenes with ROM actors are not supported. A failed
-  // restore can leave the destination scene partially modified.
+  // @warning As with @ref RestoreState, scenes with ROM actors are not supported. A failed restore
+  // can leave the destination scene partially modified.
   // @warning Mesh connectivity, node ordering and sparse matrix layouts must match the source
   // scene. Restore does not verify these requirements. Equal node and element counts are not enough.
   //

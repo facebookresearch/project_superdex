@@ -478,17 +478,16 @@ static bool ApplyBoundaryConditionsToSolution(
   return bcActive;
 }
 
-// Keeps the fixed DoFs at the values set by ApplyBoundaryConditionsToSolution.
-static void ApplyBoundaryConditionsToIncrement(
+void mochi::solver::SetZeroOnFixedDofs(
     entt::registry const& reg,
     Span<entt::entity const> actors,
-    ColumnVectorView<real> outIncrement) {
+    ColumnVectorView<real> outVector) {
   auto const view = reg.view<CDirichletBC<real> const, CDofOffset const>();
   for (auto e : actors) {
     if (view.contains(e)) {
       auto const& dofIndices = view.get<CDirichletBC<real> const>(e).dofIndices;
       if (!dofIndices.empty()) {
-        SetZeroOnRows(outIncrement, dofIndices, view.get<CDofOffset const>(e).dofsOffset);
+        SetZeroOnRows(outVector, dofIndices, view.get<CDofOffset const>(e).dofsOffset);
       }
     }
   }
@@ -995,8 +994,12 @@ void mochi::solver::AssembleIslandPipeline(
   // next assembly, so every assembly must end here.
   GatherSnleDataFromActors(problem, params, reg, island, descendants.actors);
 
-  // Apply Dirichlet Boundary Conditions
-  ApplyBoundaryConditionsToProblem(reg, descendants.actors, params, problem);
+  // Apply Dirichlet Boundary Conditions. They fix DoFs of the current state. In back-propagation,
+  // the rows of the assemblies wrt other targets are those of the targets, and the solve adjoint is
+  // zero on the fixed DoFs.
+  if (params.gradTarget == GradTarget::Current) {
+    ApplyBoundaryConditionsToProblem(reg, descendants.actors, params, problem);
+  }
 
   // The completion waits above order the contact task's writes before this read.
   // Overlapping body assembly is assigned to Contact to keep the buckets exclusive.
@@ -1309,7 +1312,8 @@ static SnleProblem<real> InitIslandProblem(
       solver::PostNewSolutionLocalPipeline(reg, island, problem.solution);
     };
     functions.onPostNewIncrement = [&reg, island](auto& problem) {
-      ApplyBoundaryConditionsToIncrement(
+      // Keeps the fixed DoFs at the values set by ApplyBoundaryConditionsToSolution.
+      solver::SetZeroOnFixedDofs(
           reg, ecs::Get<CIslandDescendants const>(reg, island).actors, problem.increment);
       solver::PostNewIncrementLocalPipeline(reg, island, problem.increment, problem.solution);
     };

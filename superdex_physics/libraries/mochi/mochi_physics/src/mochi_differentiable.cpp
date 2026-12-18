@@ -627,8 +627,15 @@ static void BackPropagationSolveIslandAsync(
     rhs.MiddleRows(offset, container.Rows()) = container;
   });
 
-  // 2. Solve linear problem
+  // 2. Solve linear problem. Fixed DoFs take their prescribed values, which are constants, so the
+  // solve is restricted to the free DoFs. The products wrt the current state have zero fixed rows,
+  // and the approximate Hessian of the preconditioner is the identity on them, decoupled from the
+  // free DoFs. With a right-hand side zero on the fixed rows, the Krylov iterates and z stay zero
+  // there, and the residual has no fixed rows that the operator cannot reduce. The adjoints read
+  // from z (external forces, friction anchors, contacts) and the products wrt the other targets
+  // then get nothing through the fixed DoFs.
   rhs *= -1_r;
+  solver::SetZeroOnFixedDofs(reg, descendants.actors, rhs);
   auto zSolve = vec1.TopRows(dofsSize); // use vec1 as zSolve
   KrylovSolveZ(reg, island, problemForward, rhs, zSolve);
 

@@ -12026,9 +12026,15 @@ class Actor:
             instead.
 
         Note:
-            Not supported in differentiable scenes
-            (:func:`~superdex.physics.diffsim.make_scene_differentiable`) or for ROM
-            actors.
+            Not supported for ROM actors.
+
+        Note:
+            In differentiable scenes
+            (:func:`~superdex.physics.diffsim.make_scene_differentiable`), boundary
+            conditions are constants. Gradients do not flow to their values. While
+            differentiability is enabled, a call in a post-step callback
+            (:meth:`~superdex.physics.Scene.register_post_step_callback`) returns an
+            error.
 
         Note:
             For soft and shell actors, each node has 3 consecutive DoFs containing its
@@ -12116,9 +12122,15 @@ class Actor:
             instead.
 
         Note:
-            Not supported in differentiable scenes
-            (:func:`~superdex.physics.diffsim.make_scene_differentiable`) or for ROM
-            actors.
+            Not supported for ROM actors.
+
+        Note:
+            In differentiable scenes
+            (:func:`~superdex.physics.diffsim.make_scene_differentiable`), boundary
+            conditions are constants. Gradients do not flow to their values. While
+            differentiability is enabled, a call in a post-step callback
+            (:meth:`~superdex.physics.Scene.register_post_step_callback`) returns an
+            error.
 
         Note:
             Same as :meth:`~superdex.physics.Actor.add_boundary_condition_dofs_world`,
@@ -12327,6 +12339,13 @@ class Actor:
             :meth:`~superdex.physics.Actor.get_boundary_condition_dof_indices` and
             :meth:`~superdex.physics.Actor.get_boundary_condition_dof_values_world`. Do
             not cache those positions across this call.
+
+        Note:
+            While differentiability is enabled
+            (:func:`~superdex.physics.diffsim.make_scene_differentiable`), a call in a
+            post-step callback
+            (:meth:`~superdex.physics.Scene.register_post_step_callback`) logs an error
+            and leaves the boundary conditions unchanged.
 
         See Also:
             :meth:`~superdex.physics.Actor.add_boundary_condition_dofs_world`,
@@ -14698,10 +14717,6 @@ class Scene:
             configuration changes, simulation results may differ.
 
         Warning:
-            Differentiable scenes reject snapshots that contain Dirichlet boundary
-            conditions, including snapshots captured before differentiation was enabled.
-
-        Warning:
             Restoration is not transactional. If restoration fails, the scene may be
             partially modified. Restore a known-good checkpoint or recreate the scene
             before continuing.
@@ -14768,10 +14783,9 @@ class Scene:
             the same actors and constraints created in the same order.
 
         Warning:
-            As with :meth:`~superdex.physics.Scene.restore_state`, snapshots with
-            Dirichlet boundary conditions cannot be restored into differentiable scenes.
-            Scenes with ROM actors are not supported. A failed restore can leave the
-            destination scene partially modified.
+            As with :meth:`~superdex.physics.Scene.restore_state`, scenes with ROM
+            actors are not supported. A failed restore can leave the destination scene
+            partially modified.
 
         Warning:
             Mesh connectivity, node ordering and sparse matrix layouts must match the

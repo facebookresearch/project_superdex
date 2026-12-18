@@ -4680,7 +4680,8 @@
 ///
 /// @note Not supported for nested link actors (see @ref mochi::Actor::GetNestedLinkActors "GetNestedLinkActors") or nested soft actors (see @ref mochi::Actor::GetNestedSoftActors "GetNestedSoftActors").
 /// @note Not supported for rod actors. Use @ref mochi::Scene::CreateDeformableNodePositionConstraint "Scene::CreateDeformableNodePositionConstraint" and @ref mochi::Scene::CreateRodElementRotationConstraint "Scene::CreateRodElementRotationConstraint" instead.
-/// @note Not supported in differentiable scenes (`diffsim::MakeSceneDifferentiable`) or for ROM actors.
+/// @note Not supported for ROM actors.
+/// @note In differentiable scenes (`diffsim::MakeSceneDifferentiable`), boundary conditions are constants. Gradients do not flow to their values. While differentiability is enabled, a call in a post-step callback (@ref mochi::Scene::RegisterPostStepCallback "Scene::RegisterPostStepCallback") returns an error.
 /// @note For soft and shell actors, each node has 3 consecutive DoFs containing its target x, y, and z position [m] in the world frame. All 3 must be specified together. Consider @ref mochi::Actor::AddBoundaryConditionNodesWorld "AddBoundaryConditionNodesWorld" as a more convenient alternative.
 /// @note For rigid and articulated actors, the DoF indices within each call must be sorted in strictly increasing order (no duplicate indices).
 /// @note Rigid actors have 6 DoFs: indices 0-2 are the target world-space center-of-mass position [m], and indices 3-5 are the target world-from-local orientation as a rotation vector (axis multiplied by angle [rad]). Either all or none of the 3 rotation DoFs must be specified.
@@ -4705,7 +4706,8 @@
 ///
 /// @note Not supported for nested link actors (see @ref mochi::Actor::GetNestedLinkActors "GetNestedLinkActors") or nested soft actors (see @ref mochi::Actor::GetNestedSoftActors "GetNestedSoftActors").
 /// @note Not supported for rod actors. Use @ref mochi::Scene::CreateDeformableNodePositionConstraint "Scene::CreateDeformableNodePositionConstraint" and @ref mochi::Scene::CreateRodElementRotationConstraint "Scene::CreateRodElementRotationConstraint" instead.
-/// @note Not supported in differentiable scenes (`diffsim::MakeSceneDifferentiable`) or for ROM actors.
+/// @note Not supported for ROM actors.
+/// @note In differentiable scenes (`diffsim::MakeSceneDifferentiable`), boundary conditions are constants. Gradients do not flow to their values. While differentiability is enabled, a call in a post-step callback (@ref mochi::Scene::RegisterPostStepCallback "Scene::RegisterPostStepCallback") returns an error.
 /// @note Same as @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld", except boundary conditions cannot be cleared.
 /// @note If a clearable entry is later added for the same DoF, that clearable entry is the effective value until @ref mochi::Actor::ClearBoundaryConditions "ClearBoundaryConditions" removes it. The permanent entry is then the effective value again.
 ///
@@ -4792,6 +4794,7 @@
 /// @note To replace existing clearable boundary conditions, call this before adding the new boundary-condition set.
 /// @note May invalidate spans previously returned by @ref mochi::Actor::GetBoundaryConditionDofIndices "GetBoundaryConditionDofIndices" and @ref mochi::Actor::GetBoundaryConditionDofValuesWorld "GetBoundaryConditionDofValuesWorld". Do not retain them across this call.
 /// @note Permanent entries are retained, but this call may change their positions in spans returned by @ref mochi::Actor::GetBoundaryConditionDofIndices "GetBoundaryConditionDofIndices" and @ref mochi::Actor::GetBoundaryConditionDofValuesWorld "GetBoundaryConditionDofValuesWorld". Do not cache those positions across this call.
+/// @note While differentiability is enabled (`diffsim::MakeSceneDifferentiable`), a call in a post-step callback (@ref mochi::Scene::RegisterPostStepCallback "Scene::RegisterPostStepCallback") logs an error and leaves the boundary conditions unchanged.
 ///
 /// @see @ref mochi::Actor::AddBoundaryConditionDofsWorld "AddBoundaryConditionDofsWorld", @ref mochi::Actor::AddBoundaryConditionNodesWorld "AddBoundaryConditionNodesWorld", @ref mochi::Actor::AddBoundaryConditionConstrainedNodesAtRest "AddBoundaryConditionConstrainedNodesAtRest"
 ///
@@ -6112,7 +6115,6 @@
 /// @note The scene composition (actors, constraints) must be the same as when the state was captured.
 ///
 /// @warning Does not create or destroy actors or constraints, or restore shapes, materials, or scene parameters. Captured mutable state on existing actors, including static actor transforms, is restored; if topology or persistent configuration changes, simulation results may differ.
-/// @warning Differentiable scenes reject snapshots that contain Dirichlet boundary conditions, including snapshots captured before differentiation was enabled.
 /// @warning Restoration is not transactional. If restoration fails, the scene may be partially modified. Restore a known-good checkpoint or recreate the scene before continuing.
 /// @warning Not supported for scenes with ROM actors.
 ///
@@ -6145,7 +6147,7 @@
 ///
 /// @note The source and destination must use the same SuperDex Physics build and have the same actors and constraints created in the same order.
 ///
-/// @warning As with @ref mochi::Scene::RestoreState "RestoreState", snapshots with Dirichlet boundary conditions cannot be restored into differentiable scenes. Scenes with ROM actors are not supported. A failed restore can leave the destination scene partially modified.
+/// @warning As with @ref mochi::Scene::RestoreState "RestoreState", scenes with ROM actors are not supported. A failed restore can leave the destination scene partially modified.
 /// @warning Mesh connectivity, node ordering and sparse matrix layouts must match the source scene. Restore does not verify these requirements. Equal node and element counts are not enough.
 ///
 /// @see @ref mochi::Scene::CaptureStateToBytes "CaptureStateToBytes", @ref mochi::Scene::RestoreState "RestoreState"

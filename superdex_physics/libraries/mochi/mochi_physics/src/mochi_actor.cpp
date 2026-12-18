@@ -2134,6 +2134,11 @@ class ActorInterfaceImpl : public ActorInterface {
         "Boundary conditions are not supported for rod actors. Use constraints instead.");
   }
 
+  // The state captured after a differentiable step must hold the boundary conditions of the step.
+  static bool IsBoundaryConditionChangeRefused(entt::registry const& reg) {
+    return reg.try_ctx<TagDifferentiabilityEnabled>() && reg.try_ctx<TagInPostStepCallbacks>();
+  }
+
   // A getter can supply a subspan of the array we are about to grow. DynamicArray::append
   // requires a disjoint source, so copy only in that case.
   template <typename T>
@@ -2166,9 +2171,9 @@ class ActorInterfaceImpl : public ActorInterface {
         error,
         "This type of actor does not support boundary conditions.");
     MOCHI_ERROR_IF(
-        reg.try_ctx<TagDifferentiableScene>() != nullptr,
+        IsBoundaryConditionChangeRefused(reg),
         error,
-        "Dirichlet boundary conditions are not supported in differentiable scenes.");
+        "Boundary conditions cannot be added in post-step callbacks while differentiability is enabled. Add them before the step.");
     MOCHI_ERROR_IF(dofIndices.size() != dofValuesWorld.size(), error, "Array size mismatch");
     MOCHI_ERROR_IF_NOT(
         IsFinite(dofValuesWorld), error, "Boundary condition values must be finite.");
@@ -2462,6 +2467,12 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   void ClearBoundaryConditions() override {
+    if (IsBoundaryConditionChangeRefused(reg)) {
+      MOCHI_LOG_ERROR(
+          "Boundary conditions cannot be cleared in post-step callbacks while differentiability "
+          "is enabled. The call is ignored. Clear them before the step.");
+      return;
+    }
     auto* bc = ecs::TryGet<CDofPositionsBC>(reg, e); // Optional component
     if (bc && bc->Clear()) {
       WakeUp();

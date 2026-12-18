@@ -17,12 +17,15 @@
 #include "mochi_differentiable_test_utils.h"
 #include "mochi_physics_test_fixture.h"
 
+#include <mochi_core/utils/container_utils.h>
+
 #include <mochi_physics/diffsim/mochi_diffsim.h>
 #include <mochi_physics/src/mochi_differentiable.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <array>
 #include <limits>
+#include <string_view>
 
 using namespace mochi;
 using namespace mochi::diffsim;
@@ -492,6 +495,15 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
   }
 
   void RunSetRigidTransformTest(bool isRootTransform);
+
+  // Boundary conditions that a test adds on DoFs of an actor before some steps.
+  struct FixedDofs {
+    std::string_view actorName;
+    DynamicArray<int> dofs;
+    DynamicArray<int> addSteps;
+    bool isPermanent = false;
+  };
+  void RunBoundaryConditionsTest(Span<FixedDofs const> fixedDofs, Span<int const> clearSteps);
 
  private:
   void BuildDefaultControl() {
@@ -2063,6 +2075,151 @@ TEST_IF_F(
     DifferentiableFunctionsTest,
     SetExternalForcesOnDofsBackwardInheritedForces) {
   RunExternalForcesTest(/*inheritForces*/ true);
+}
+
+// Tests the default input and output with boundary conditions, whose values are constants: those
+// of the initial state, plus a drift for clearable ones. The steps in clearSteps clear the
+// conditions of the actors before the adds.
+void DifferentiableFunctionsTest::RunBoundaryConditionsTest(
+    Span<FixedDofs const> fixedDofs,
+    Span<int const> clearSteps) {
+  DynamicArray<Actor*> actors;
+  DynamicArray<Matrix<real, krylov::kDynamic, kNumSteps>> values;
+  for (auto const& fixed : fixedDofs) {
+    Actor* actor = FindActorByName(_scene, fixed.actorName);
+    actors.push_back(actor);
+    int const numFixed = isize(fixed.dofs);
+    ColumnVector<real> initial(numFixed);
+    actor->GetDofValues(fixed.dofs, initial, ExpectOK{});
+    values.emplace_back(numFixed, kNumSteps);
+    auto& actorValues = values.back();
+    real const drift = fixed.isPermanent ? 0_r : 1e-3_r;
+    for (int j = 0; j < numFixed; ++j) {
+      for (int k = 0; k < kNumSteps; ++k) {
+        actorValues(j, k) = initial[j] + drift * static_cast<real>(j + k + 1);
+      }
+    }
+  }
+
+  auto inputFn = [&](int step) {
+    if (Contains(clearSteps, step)) {
+      for (Actor* actor : actors) {
+        actor->ClearBoundaryConditions();
+      }
+    }
+    for (int i = 0; i < isize(fixedDofs); ++i) {
+      auto const& fixed = fixedDofs[i];
+      if (!Contains(fixed.addSteps, step)) {
+        continue;
+      }
+      if (fixed.isPermanent) {
+        actors[i]->AddBoundaryConditionDofsWorldPermanent(
+            fixed.dofs, values[i].Col(step), ExpectOK{});
+      } else {
+        actors[i]->AddBoundaryConditionDofsWorld(fixed.dofs, values[i].Col(step), ExpectOK{});
+      }
+    }
+    DefaultInputFn(step);
+  };
+  RunInputFunctionTest(_defaultControl, inputFn, [&](int step, ColumnVectorView<real> outGrad) {
+    // The output has gradients wrt fixed DoFs, which the adjoint solve must drop to converge.
+    EXPECT_EQ(
+        GetBackPropagationSceneStats(_scene, ExpectOK{}).convergenceStatus,
+        ConvergenceStatus::Converged);
+    DefaultInputBackwardFn(step, outGrad);
+  });
+}
+
+// The steps of a test, in order.
+int constexpr kEachStep[] = {0, 1, 2};
+static_assert(std::size(kEachStep) == kNumSteps);
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsRigidTranslation) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "RigidCube1", .dofs = {0, 1, 2}, .addSteps = {0, 1, 2}}};
+  RunBoundaryConditionsTest(fixedDofs, kEachStep);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsRigidRotation) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "RigidCube2", .dofs = {3, 4, 5}, .addSteps = {0, 1, 2}}};
+  RunBoundaryConditionsTest(fixedDofs, kEachStep);
+}
+
+// Revolute joints and the 3D rotation of a spherical joint, with a pose controller (actors 1 and 2)
+// and without (actor 3).
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsArticulated) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "ArticulatedActor1/ArticulatedActor", .dofs = {1}, .addSteps = {0, 1, 2}},
+      {.actorName = "ArticulatedActor2/ArticulatedActor", .dofs = {2, 3, 4}, .addSteps = {0, 1, 2}},
+      {.actorName = "ArticulatedActor3/ArticulatedActor",
+       .dofs = {0, 2, 3, 4},
+       .addSteps = {0, 1, 2}}};
+  RunBoundaryConditionsTest(fixedDofs, kEachStep);
+}
+
+// Added before the first step and kept, clearable and permanent.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsHeldAndPermanent) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "RigidCube1", .dofs = {0, 1, 2, 3, 4, 5}, .addSteps = {0}},
+      {.actorName = "ArticulatedActor1/ArticulatedActor",
+       .dofs = {0},
+       .addSteps = {0},
+       .isPermanent = true}};
+  RunBoundaryConditionsTest(fixedDofs, {});
+}
+
+// A clearable condition overrides a permanent one until a clear, which keeps the permanent one.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsPermanentAfterClear) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "RigidCube2", .dofs = {0, 1, 2}, .addSteps = {0}, .isPermanent = true},
+      {.actorName = "RigidCube2", .dofs = {0, 1, 2}, .addSteps = {0}}};
+  int const clearSteps[] = {1};
+  RunBoundaryConditionsTest(fixedDofs, clearSteps);
+}
+
+// Forces on fixed DoFs have no effect, so their gradients are zero.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsExternalForces) {
+  auto fixDofs = [&](std::string_view actorName, Span<int const> dofs) {
+    Actor* actor = FindActorByName(_scene, actorName);
+    ColumnVector<real> values(isize(dofs));
+    actor->GetDofValues(dofs, values, ExpectOK{});
+    actor->AddBoundaryConditionDofsWorldPermanent(dofs, values, ExpectOK{});
+  };
+  fixDofs("RigidCube1", std::array{0, 1, 2});
+  fixDofs("ArticulatedActor1/ArticulatedActor", std::array{0});
+  fixDofs("ArticulatedActor3/ArticulatedActor", std::array{2, 3, 4});
+  RunExternalForcesTest(/*inheritForces*/ false);
+}
+
+// The fixed DoFs change during the rollout.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    BoundaryConditionsAddedClearedAndAddedAgain) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "RigidCube1", .dofs = {0, 1, 2, 3, 4, 5}, .addSteps = {0, 2}},
+      {.actorName = "ArticulatedActor3/ArticulatedActor", .dofs = {2, 3, 4}, .addSteps = {0, 2}}};
+  int const clearSteps[] = {1};
+  RunBoundaryConditionsTest(fixedDofs, clearSteps);
 }
 
 #undef MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS

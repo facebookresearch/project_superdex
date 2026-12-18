@@ -905,8 +905,10 @@ class Actor [no_init, no_destruct, use_scene] {
   // actors (see @ref GetNestedSoftActors).
   // @note Not supported for rod actors. Use @ref Scene::CreateDeformableNodePositionConstraint and
   // @ref Scene::CreateRodElementRotationConstraint instead.
-  // @note Not supported in differentiable scenes (@ref diffsim::MakeSceneDifferentiable) or for ROM
-  // actors.
+  // @note Not supported for ROM actors.
+  // @note In differentiable scenes (@ref diffsim::MakeSceneDifferentiable), boundary conditions are
+  // constants. Gradients do not flow to their values. While differentiability is enabled, a call in
+  // a post-step callback (@ref Scene::RegisterPostStepCallback) returns an error.
   // @note For soft and shell actors, each node has 3 consecutive DoFs containing its target x, y,
   // and z position [m] in the world frame. All 3 must be specified together. Consider @ref
   // AddBoundaryConditionNodesWorld as a more convenient alternative.
@@ -944,8 +946,10 @@ class Actor [no_init, no_destruct, use_scene] {
   // actors (see @ref GetNestedSoftActors).
   // @note Not supported for rod actors. Use @ref Scene::CreateDeformableNodePositionConstraint and
   // @ref Scene::CreateRodElementRotationConstraint instead.
-  // @note Not supported in differentiable scenes (@ref diffsim::MakeSceneDifferentiable) or for ROM
-  // actors.
+  // @note Not supported for ROM actors.
+  // @note In differentiable scenes (@ref diffsim::MakeSceneDifferentiable), boundary conditions are
+  // constants. Gradients do not flow to their values. While differentiability is enabled, a call in
+  // a post-step callback (@ref Scene::RegisterPostStepCallback) returns an error.
   // @note Same as @ref AddBoundaryConditionDofsWorld, except boundary conditions cannot be cleared.
   // @note If a clearable entry is later added for the same DoF, that clearable entry is the
   // effective value until @ref ClearBoundaryConditions removes it. The permanent entry is then the
@@ -1044,6 +1048,9 @@ class Actor [no_init, no_destruct, use_scene] {
   // @note Permanent entries are retained, but this call may change their positions in spans returned
   // by @ref GetBoundaryConditionDofIndices and @ref GetBoundaryConditionDofValuesWorld. Do not cache
   // those positions across this call.
+  // @note While differentiability is enabled (@ref diffsim::MakeSceneDifferentiable), a call in a
+  // post-step callback (@ref Scene::RegisterPostStepCallback) logs an error and leaves the boundary
+  // conditions unchanged.
   //
   // @see AddBoundaryConditionDofsWorld, AddBoundaryConditionNodesWorld,
   // AddBoundaryConditionConstrainedNodesAtRest
