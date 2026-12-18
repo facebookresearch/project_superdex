@@ -1273,7 +1273,6 @@ int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error
     ++step;
     CountSolverStep();
     if (sample) {
-      terminations.SampleSubstep();
       for (std::unique_ptr<Peak> const& p : peaks) {
         p->reader.read({p->values.data(), p->values.size()});
         if (p->above) {
@@ -1298,6 +1297,7 @@ int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error
         f->step = step;
         f->count = i + 1;
       }
+      terminations.SampleSubstep();
     }
   }
   return substeps;

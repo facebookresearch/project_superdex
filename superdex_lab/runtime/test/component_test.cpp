@@ -572,6 +572,36 @@ TEST_F(ComponentTest, TerminationAtEverySubstepHoldsWhenAnySubstepHeld) {
   EXPECT_EQ(everySubstep.failure, "falling");
 }
 
+// A substep termination sees each substep's peak count, including the last one.
+TEST_F(ComponentTest, SubstepTerminationSeesCurrentSubstepsPeakCapture) {
+  int substeps = 0;
+  {
+    LabConfig probe = config;
+    probe.record = {"substeps_above:-100:cube.translation_from_base"};
+    ComponentTestBed bed{probe, kTestKinds};
+    ASSERT_TRUE(bed.Built()) << bed.BuildError();
+    bed.Reset();
+    bed.Step();
+    substeps = static_cast<int>(bed.Record("substeps_above:-100:cube.translation_from_base")[0]);
+  }
+  ASSERT_GT(substeps, 1);
+  config.terminations = {
+      {"all_substeps",
+       "substeps_above:-100:cube.translation_from_base",
+       TerminationSpec::Compare::AtLeast,
+       static_cast<float>(substeps),
+       /*substeps*/ true}};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+
+  TaskEpisodeResult const result = bed.RunToEnd();
+
+  EXPECT_EQ(result.outcome, TaskOutcome::Failure);
+  EXPECT_EQ(result.failure, "all_substeps");
+  EXPECT_EQ(result.steps, 1);
+}
+
 // A NaN value is a bug, not a failure: it ends the episode as NonFinite, as a non-finite state
 // does, before any component runs after the step's physics.
 TEST_F(ComponentTest, TerminationOnANanOutputEndsTheEpisodeAsNonFinite) {
