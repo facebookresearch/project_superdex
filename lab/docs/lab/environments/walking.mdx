@@ -1,0 +1,54 @@
+---
+title: Walking and Locomotion
+sidebar_label: Walking & Locomotion
+---
+
+import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
+
+# Walking and Locomotion
+
+Velocity-tracking locomotion on flat ground, ported from `unitree_rl_mjlab`'s
+`Unitree-G1-Flat` MDP. The same observations, gait clock, rewards, and
+velocity-command curricula train both a bipedal humanoid (including full
+self-collision contacts) and two different dexterous hands walking upside down
+on two fingertips.
+
+{/* MEDIA SLOT [P0]: Interactive 3D HTML rollouts (<ReplayEmbed>, click-to-load with posters)
+    Files: static/replays/walking_humanoid.html + static/replays/walking_hand.html
+    Labs:  g1_velocity_flat_mjlab_full_collision_clip_release + wuji_walk_mr_wuji22_skinned_skinbones_rigidtips (--variant play)
+    Brief: Orbitable rollouts tracking forward, lateral, and yaw commands on humanoid and 2-finger walking hand. */}
+
+<TaskFamilyMdpExplorer familyId="walking" />
+
+## Shipped Labs
+
+| Task | Folder | Release labs |
+| :---- | :---- | :---- |
+| **Humanoid walking (3 labs)** | [`assets/tasks/g1_velocity_flat/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/g1_velocity_flat) | Baseline feet-only contact, `_mjlab` (angular momentum penalty + torso COM randomization), and `_mjlab_full_collision` (body-ground and self contact with self-collision penalty) |
+| **Hand walking (5 labs)** | [`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/wuji_walk), [`assets/tasks/sharpa_walk/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/sharpa_walk) | 20-DOF hand (skinless, skinned with `skinContactBones`, plus `_eval` and `_eval_abd02` scoring labs) and 22-DOF hand walking on middle and ring fingertips. Full details: [Hand Walking](../tasks/walk.md) |
+
+## Quick Start
+
+Train full-collision humanoid walking:
+
+```bash
+superdex-train \
+  --lab assets/tasks/g1_velocity_flat/g1_velocity_flat_mjlab_full_collision.superdex_lab \
+  --learn assets/tasks/g1_velocity_flat/g1_velocity_flat.ppo.superdex_learn \
+  --iterations 10001 --num_envs 256 --threads 16 --stop quota \
+  --log_dir runs/g1_velocity_flat
+```
+
+Train two-finger hand walking on the same locomotion stack:
+
+```bash
+superdex-train \
+  --lab assets/tasks/wuji_walk/wuji_walk_mr_wuji22.superdex_lab \
+  --learn assets/tasks/wuji_walk/wuji_walk.ppo.superdex_learn \
+  --iterations 10001 --num_envs 256 --threads 16 --stop quota \
+  --log_dir runs/wuji_walk
+```
+
+Walking labs do not set a `successMetric` (`superdex_eval`'s `successRate`
+reads 0); read velocity-tracking and gait metrics from the `_eval` labs (see
+[Hand Walking](../tasks/walk.md) and each folder's README).

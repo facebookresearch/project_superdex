@@ -6,10 +6,11 @@ title: Acknowledgements
 
 ## Frameworks
 
-SuperDex Lab's task framework follows the design of [Isaac
+SuperDex Lab's task framework adopts and improves upon the design of [Isaac
 Lab](https://github.com/isaac-sim/IsaacLab) and [mjlab](https://github.com/mujocolab/mjlab): a task
 is put together from observation, action, reward, termination, event, command and curriculum terms,
-and its settings live in configuration rather than code. Its example tasks include tasks first
+and its settings live in schema-validated JSON configuration rather than code, running inside a
+single C++ runtime shared with real-robot controllers. Its example tasks include tasks first
 written for mjlab-based projects, listed below. SuperDex Lab writes them as task files with their
 terms in C++. A few source files adapt code from mjlab, from the projects below or, in
 superdex_learning's trainer, from RSL-RL and PFRL; each names its source and keeps its copyright

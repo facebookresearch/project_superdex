@@ -4,11 +4,14 @@ title: Training with Ray/RLlib
 
 # Training with Ray/RLlib
 
-:::note[SuperDex Gym]
+:::caution[SuperDex Gym — Planned Deprecation]
 
-This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
-For the C++ task runtime, the `superdex-train` trainer and the example tasks, see
-[SuperDex Lab](../lab/overview.md).
+This page documents SuperDex Gym: the earlier Gymnasium Python API and its
+RLlib training scripts. SuperDex Gym is **planned to be deprecated in a future
+release in favor of [SuperDex Lab](../lab/overview.mdx)**. For new projects, use
+SuperDex Lab — see [SuperDex Lab vs. SuperDex Gym](../overview.mdx#superdex-lab-vs-superdex-gym)
+(and [`superdex_lab/examples/integrations/`](https://github.com/facebookresearch/project_superdex/tree/stable/superdex_lab/examples/integrations)
+for native Ray/RLlib training on `.superdex_lab` tasks).
 
 :::
 

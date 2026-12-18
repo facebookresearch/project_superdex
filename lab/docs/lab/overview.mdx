@@ -1,0 +1,86 @@
+---
+title: SuperDex Lab
+sidebar_label: Overview
+---
+
+import {
+  AnyRobotAnyTaskDiagram,
+  LabArchitectureDiagram,
+} from '@site/src/components/LabDiagrams';
+
+# SuperDex Lab
+
+SuperDex Lab runs RL training and evaluation on SuperDex Physics, built for
+contact-heavy manipulation and dexterous control (deformable skins, multi-finger
+contact, elasto-plastic friction). Tasks are written as schema-checked JSON
+files instead of Python environment subclasses, the full simulation and MDP loop
+runs headless in C++, and Python runs only the policy update.
+
+<LabArchitectureDiagram />
+
+## Key Ideas
+
+- **Bring existing mjlab and Isaac Lab tasks over cleanly.** Tasks decompose
+  into the same modular terms (observations, actions, rewards, terminations,
+  events, commands, curricula), serialized in `.superdex_lab` JSON. Many of the
+  shipped environments are direct ports of public mjlab and Isaac Lab tasks
+  running on SuperDex Physics. See [Task Files](./task_files.mdx).
+- **One C++ hot loop.** `Collector` steps physics, controllers, sensors,
+  randomization, resets, and inline MLP inference across CPU worker threads.
+  Python receives finished rollout windows instead of stepping environments one
+  decision at a time. See [Training](./training.mdx).
+- **Same robots and controllers everywhere.** Lab tasks load the same
+  `.superdex_scene`, `.superdex_bot`, `SensorGraph`, and `superdex_control`
+  specs used by SuperDex Robotics and SuperDex Studio. `superdex_eval --transfer`
+  replays a trained policy on explicit hardware-matched actuators without
+  editing the task. See [Evaluating a Policy](./evaluation.mdx).
+- **Change data before code.** Swap robots, shape rewards with built-in kernels,
+  or add `randomize_field` DR directly in JSON; drop into Python `Training` or
+  C++ `LabKinds` only when a task needs new mechanics. See
+  [Extending SuperDex Lab](./extending.mdx).
+
+## Reusing Tasks Across Robots
+
+Because task logic lives in a shared base file separate from robot geometry,
+moving a task onto a different hand, adding an arm, or remapping locomotion
+onto a new body is mostly swapping `scene`, `slots`, and `actions`.
+
+<AnyRobotAnyTaskDiagram />
+
+{/* MEDIA SLOT [P0]: 2-up looping video (<FigureRow cols={2}> with <FigureVideo>)
+    Files: static/img/lab/walk_humanoid_loop.mp4 + .webp, static/img/lab/walk_hand_loop.mp4 + .webp
+    Labs:  g1_velocity_flat_mjlab_full_collision + wuji_walk_mr_wuji22_skinned_skinbones_rigidtips (--variant play)
+    Brief: 6 s side-by-side loop of humanoid walking (left) and 2-finger hand walking (right). */}
+
+Browse all 61 release environments and inspect their resolved observations,
+actions, rewards, and terminations under [Environments](./environments.mdx).
+
+## SuperDex Lab vs. SuperDex Gym
+
+:::caution Planned Deprecation of SuperDex Gym
+Use **SuperDex Lab** for new projects. The
+[SuperDex Gym](../superdex_gym/intro.md) pages further down the sidebar document
+the earlier Python Gymnasium interface, which is **planned to be deprecated in a
+future release in favor of SuperDex Lab**. See the
+[full comparison](../overview.mdx#superdex-lab-vs-superdex-gym).
+:::
+
+## Scope of This Release
+
+- **Simulation only.** Example environments have not been sim2real validated.
+- **State-based observations.** No vision renderer ships in this release;
+  policies observe proprioceptive, object, sensor, and contact state.
+- **No pre-trained weights.** Train policies with `superdex-train`
+  ([Getting Started](./getting_started.md)). Reference numbers in task READMEs
+  come from runs whose checkpoints are not distributed.
+- **Known limitations.** Check each task's **Known Limitations** section before
+  comparing numbers across simulators.
+
+## Packages and Tools
+
+| Component | Install | Contents |
+| :---- | :---- | :---- |
+| `superdex-lab` | `pip install superdex-lab` | C++ runtime (`TaskEnv`, `Collector`, `MlpPolicy`), `lab_schema`, `rollout`, and legacy Gym |
+| `superdex-learning` | `pip install superdex-learning` | `superdex-train` (PPO, DAgger into PPO), `torchrun` support, inline eval, `Training` base class |
+| C++ tools | Build with CMake | `superdex_eval`, `superdex_lab_cli`, `superdex_record_episodes` |
+| Assets &amp; adapters | `git clone --branch stable` | 61 `.superdex_lab` environments in `assets/tasks/` and CleanRL / Ray RLlib adapters |

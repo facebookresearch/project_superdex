@@ -38,8 +38,9 @@ configuration.
 
 - `docs/overview.mdx` — the Docs landing page: an overview of SuperDex Lab and
   its components.
-- `docs/lab/` — the SuperDex Lab docs: getting started, task files,
-  training, evaluation, and the example tasks.
+- `docs/lab/` — the SuperDex Lab docs: overview, getting started, task files,
+  training, evaluation, extending, environments (expanded by task family), and
+  detailed task references.
 - `docs/superdex_gym/` — the SuperDex Gym docs: intro, setup, environment
   reference, examples, benchmarking, custom environments, batching, RLlib
   training, rendering, and training-history visualization.

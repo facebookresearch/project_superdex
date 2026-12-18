@@ -1,0 +1,59 @@
+---
+title: Arm Reaching and Obstacle Avoidance
+sidebar_label: Arm Reaching & Obstacles
+---
+
+import Figure, {FigureLabel, FigureRow} from '@site/src/components/Figure';
+import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
+
+# Arm Reaching and Obstacle Avoidance
+
+Two reaching suites ported from `mjlab_manipulation` and `PolicyIK`: fast 1 s
+position reaching across multiple arm and end-effector combinations, plus full
+6D pose reaching and obstacle avoidance behind a collision-checked `joint_qp`
+safety filter.
+
+<FigureRow cols={3}>
+  <Figure
+    src={require('../tasks/media/reach_fr3_2f85_industrial.jpg').default}
+    alt="Position reach on an arm with a parallel-jaw gripper"
+    caption={<><FigureLabel>Arm + Parallel Gripper</FigureLabel> Quickstart release lab</>}
+  />
+  <Figure
+    src={require('../tasks/media/reach_fr3_wuji22_industrial.jpg').default}
+    alt="Position reach on an arm with a dexterous hand"
+    caption={<><FigureLabel>Arm + Dexterous Hand</FigureLabel> Right &amp; left arm variants</>}
+  />
+  <Figure
+    src={require('../tasks/media/reach_tianji_wuji22_side_industrial.jpg').default}
+    alt="Position reach on a side-mounted arm with a dexterous hand"
+    caption={<><FigureLabel>Side-Mounted Arm + Hand</FigureLabel> Rotated base in upright task frame</>}
+  />
+</FigureRow>
+
+{/* MEDIA SLOT [P0]: Interactive 3D HTML rollout (<ReplayEmbed>)
+    File:  static/replays/policyik_obstacles.html (poster: static/img/lab/policyik_obstacles.webp)
+    Lab:   policyik_fr3_2f85_obstacles_jqp_eval (--variant play)
+    Brief: Orbitable 6D pose reaching around 4 obstacle spheres with collision-capsule overlay showing joint_qp clearance. */}
+
+<TaskFamilyMdpExplorer familyId="reaching" />
+
+## Shipped Labs
+
+| Task | Folder | Release labs &amp; metrics |
+| :---- | :---- | :---- |
+| **Position reach (5 labs)** | [`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/reach) | Bare flange, parallel-jaw gripper, right/left dexterous hand, and side-mounted arm + hand sharing `reach.superdex_task`. Report `reach/episode_success`. Details: [Reach](../tasks/reach.md), [Tianji M6 Arm](../tasks/tianji.md) |
+| **Pose &amp; obstacle reach (2 labs)** | [`assets/tasks/policyik/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/policyik) | 6D pose reaching over 50,000 train / 4,000 eval goals above an industrial table, plus obstacle reaching past up to 4 static spheres under a `joint_qp` brake-mode filter (`pose/coarse_success`, `pose/strict_success`) |
+
+## Quick Start
+
+```bash
+superdex-train \
+  --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
+  --learn assets/tasks/reach/reach.ppo.superdex_learn \
+  --iterations 1500 --num_envs 256 --threads 16 \
+  --log_dir runs/reach
+```
+
+For PolicyIK pose pools and obstacle-reach commands, see the
+[`policyik` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/policyik/README.md).

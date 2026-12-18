@@ -1,0 +1,128 @@
+---
+title: Extending SuperDex Lab
+sidebar_label: Extending SuperDex Lab
+---
+
+import {ExtensionLadderDiagram} from '@site/src/components/LabDiagrams';
+
+# Extending SuperDex Lab
+
+Start at the highest level that solves your problem: most task variations need
+only JSON edits, and C++ is only required for genuinely new simulation mechanics.
+
+<ExtensionLadderDiagram />
+
+## Level 1: Edit Task Data without Code
+
+Inspect everything your build already registers before writing code:
+
+```bash
+superdex_lab_cli --list-kinds
+```
+
+Inherit an existing lab via `base` and override only what changes:
+
+```json
+{
+  "base": "reach_fr3_2f85_industrial.superdex_lab",
+  "control": {"controlHz": 50},
+  "reset": {"episodeS": 2.0}
+}
+```
+
+- **Swap embodiments:** change `slots` and `scene` to run an existing task on a
+  different robot (fixed hand → arm + hand, humanoid → walking hand).
+- **Shape rewards in JSON:** combine any feature with `feature_tanh`,
+  `feature_gaussian`, `feature_exp`, `weighted_sum`, `feature_l1`, or
+  `squared_norm`.
+- **Randomize any world parameter:** add `randomize_field` events across
+  contact, joint, mass, actuator, controller, and sensor fields.
+
+See [Task Files](./task_files.mdx).
+
+## Level 2: Compose Robots and Scenes in SuperDex Studio
+
+World files (`.superdex_scene`, `.superdex_bot`, `.superdex_controller`,
+`.superdex_task`) are shared across SuperDex Studio, SuperDex Robotics, and
+SuperDex Lab:
+
+1. Assemble or modify the robot (e.g., mount a hand on an arm, tune collision
+   meshes and sensors) in SuperDex Studio.
+2. Add its link roles and controllers to a `.superdex_robots` registry (modeled
+   on `assets/tasks/robots/lab_robots.superdex_robots`).
+3. Point a `.superdex_lab` `slots` entry at the new scene and robot—every
+   training, evaluation, and recording tool works automatically.
+
+## Level 3: Customize or Swap the Python Learner
+
+- **Extend `superdex-train`:** subclass `superdex.learning.trainer.Training` and
+  pass it to `trainer.main` to add `lab_names()`, checkpoint `mirrors()`,
+  `log_sink()`, `run.Recipe` curriculum hooks, `provenance()`, or custom
+  `algorithms` / `make_algorithm()`.
+- **Bring your own RL library:** drive `superdex.lab.Collector`,
+  `superdex.lab.MlpPolicy`, and `superdex.lab.rollout` directly with zero
+  dependency on `superdex-learning`. See the shipped **CleanRL** (PPO/SAC) and
+  **Ray/RLlib 2.55** (`NativeSingleAgentEnvRunner`) adapters in
+  [`superdex_lab/examples/integrations/`](https://github.com/facebookresearch/project_superdex/tree/stable/superdex_lab/examples/integrations).
+
+## Level 4: Register New C++ Kinds
+
+Add a `ComponentKind` (commands/events), `TermKind` (rewards/metrics), or
+`CurriculumKind` with a reflected params struct (`MOCHI_STRUCT_BEGIN`) and
+register it explicitly in `LabKinds` (`superdex_lab/runtime/include/superdex_lab/lab_kinds.h`):
+
+```cpp
+namespace superdex::lab::my_task {
+namespace {
+
+constexpr std::string_view kMyCommand = "my_command";
+
+struct MyCommandParams {
+  std::string object;
+  double periodS = 1.0;
+
+  MOCHI_STRUCT_BEGIN(superdex::lab::my_task::MyCommandParams)
+  MOCHI_FIELD(object)
+  MOCHI_FIELD(periodS)
+  MOCHI_STRUCT_END()
+};
+
+class MyCommand final : public Component {
+ public:
+  explicit MyCommand(MyCommandParams params) : _params(std::move(params)) {}
+
+  static std::unique_ptr<Component> Make(BindContext& ctx) {
+    auto params = ctx.Params<MyCommandParams>();
+    if (ctx.Failed()) {
+      return nullptr;
+    }
+    return std::make_unique<MyCommand>(std::move(params));
+  }
+
+  void Reset(StepContext& ctx) override {
+    // Draw episode goals and write declared outputs via ctx.
+  }
+
+  void Update(StepContext& ctx) override {
+    // Track progress or resample commands each decision.
+  }
+
+ private:
+  MyCommandParams _params;
+};
+
+}  // namespace
+
+void RegisterMyKinds(LabKinds& kinds) {
+  kinds.Register(ComponentKind{kMyCommand, &MyCommand::Make});
+}
+
+}  // namespace superdex::lab::my_task
+```
+
+Nothing uses global self-registration: binaries explicitly register what they
+link (`RegisterStandardKinds` registers core kinds plus `reach`, `lift`,
+`reorient`, `locomotion`, `pose`, and `dexhand`). Once registered, your kind
+works identically across `superdex-train`, `superdex_eval`, `superdex_lab_cli`,
+and `superdex_record_episodes`. See the
+[Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/stable/superdex_lab/runtime/README.md#adding-kinds).

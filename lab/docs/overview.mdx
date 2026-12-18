@@ -4,45 +4,38 @@ slug: /overview
 ---
 
 import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
+import {LabVsGymDiagram} from '@site/src/components/LabDiagrams';
 
 # SuperDex Lab
 
-SuperDex Lab is a framework for training and evaluating RL policies in
-SuperDex.
+SuperDex Lab trains and evaluates RL policies on SuperDex Physics for
+contact-heavy manipulation and dexterous control. It builds on the modular MDP
+framework of [mjlab](https://github.com/mujocolab/mjlab) and
+[Isaac Lab](https://github.com/isaac-sim/IsaacLab) (observations, actions,
+rewards, terminations, commands, events, and curricula), moving those configs
+into schema-checked `.superdex_lab` JSON files with `base` inheritance and
+named variants, executed by a headless C++ runtime and `superdex_control`
+controllers.
 
 :::info Beta
-SuperDex Lab is in beta. We believe the architecture is stable, but details may
-evolve. The example environments have not been sim2real validated.
+SuperDex Lab is in beta. The architecture is stable, though details may evolve.
+The example environments have not been sim2real validated.
 :::
+
+## SuperDex Lab vs. SuperDex Gym
+
+This site covers two interfaces in `superdex-lab`: **SuperDex Lab**
+(recommended) and **SuperDex Gym** (the earlier Python Gymnasium interface,
+**planned to be deprecated in a future release in favor of SuperDex Lab**).
+
+<LabVsGymDiagram />
 
 ## What's Included
 
-### SuperDex Lab
-
-Describe a task in `.superdex_lab` JSON files, train a policy, and score it with
-`superdex_eval`. Example tasks cover reaching, lifting, grasping, throwing,
-in-hand reorientation and rotation, Baoding balls, a 2x2 speed cube, and hand
-and humanoid walking.
-
-Start with the [Lab overview](./lab/overview.md), then
-[Getting Started](./lab/getting_started.md).
-
-### Learning and Adapters
-
-PPO and DAgger implementations, plus adapters for
-[CleanRL](https://docs.cleanrl.dev/) and
-[Ray/RLlib](https://docs.ray.io/en/latest/rllib/index.html). See
-[Training](./lab/training.md) and the
-[integrations README](https://github.com/facebookresearch/project_superdex/tree/stable/superdex_lab/examples/integrations).
-
-### Controllers
-
-Lab tasks use `superdex_control`, the C++ control library in SuperDex Robotics
-that runs the same controllers on virtual and real robots. See <ProjectSuperdexLink site="robotics" path="docs/bot_components/">Controllers, Sensors & Actuators</ProjectSuperdexLink>.
-
-### SuperDex Gym
-
-The earlier [Gymnasium](https://gymnasium.farama.org/)-compatible Python
-interface. It includes [Ray/RLlib training](./superdex_gym/rllib.md) and
-[benchmarking](./superdex_gym/benchmarking.md). Start with the
-[SuperDex Gym introduction](./superdex_gym/intro.md).
+| Area | Summary | Docs |
+| :---- | :---- | :---- |
+| **Runtime and Task Files** | Declarative `.superdex_lab` JSON, `base` inheritance, `train`/`eval`/`play` variants, and 61 release environments across six task families | [Lab Overview](./lab/overview.mdx), [Getting Started](./lab/getting_started.md), [Environments](./lab/environments.mdx) |
+| **Learning and Adapters** | `superdex-train` built on **RSL-RL** (PPO, DAgger into PPO, `torchrun`, inline eval) plus CleanRL and Ray/RLlib adapters | [Training](./lab/training.mdx), [Integrations README](https://github.com/facebookresearch/project_superdex/tree/stable/superdex_lab/examples/integrations) |
+| **Controllers and Sensors** | `superdex_control` C++ controllers (`JSC_V3`, `OSC_V3`, diff-IK, `JointQp`) and `SensorGraph` shared with virtual and real robots | <ProjectSuperdexLink site="robotics" path="docs/bot_components/">Controllers, Sensors &amp; Actuators</ProjectSuperdexLink>, [Task Files](./lab/task_files.mdx) |
+| **Evaluation and Tools** | `superdex_eval` (seeded scoring and `--transfer` actuator sweeps), `superdex_lab_cli`, and `superdex_record_episodes` (`.rrd`) | [Evaluating a Policy](./lab/evaluation.mdx), [Extending SuperDex Lab](./lab/extending.mdx) |
+| **SuperDex Gym (Legacy)** | Earlier Gymnasium Python interface, planned for deprecation in favor of SuperDex Lab | [SuperDex Gym Introduction](./superdex_gym/intro.md) |

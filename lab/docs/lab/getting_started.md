@@ -5,7 +5,8 @@ sidebar_label: Getting Started
 
 # Getting Started
 
-This page takes you from an empty machine to a trained and scored policy, on the Reach task with the FR3 arm and the Robotiq 2F-85 gripper.
+Install the packages, train a tabletop reaching policy on your CPU, and score it
+in five steps.
 
 ## 1. Install the Packages
 
@@ -51,7 +52,7 @@ superdex-train --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
 `--num_envs` is the number of simulated robots each training process steps in parallel, and
 `--threads` is the number of CPU threads it uses. Set `--threads` to the number of cores you want
 to give the run. The run writes its log, its settings and its checkpoints to `--log_dir`. Run the
-same command again to continue an interrupted run. [Training](./training.md) explains the run
+same command again to continue an interrupted run. [Training](./training.mdx) explains the run
 directory and every option.
 
 ## 4. Build the Evaluation Tool
@@ -86,13 +87,13 @@ build/bin/superdex_eval \
 
 Pass `--variant eval`: without it, `superdex_eval` runs the training settings. Each line of the
 output file is one episode with its metrics. For Reach, read `reach/episode_success` (the gripper
-came within 5 cm of the goal during the episode). [Evaluating a Policy](./evaluation.md)
+came within 5 cm of the goal during the episode). [Evaluating a Policy](./evaluation.mdx)
 explains which number to read for each task.
 
 ## Next Steps
 
-- [Task Files](./task_files.md): how a task is put together, and how to change one.
-- [Evaluating a Policy](./evaluation.md): reading the scores.
-- [Reach](./tasks/reach.md), [Lift](./tasks/lift.md),
-  [Wuji In-Hand Reorientation](./tasks/wuji_reorient.md), [Tianji M6 Arm](./tasks/tianji.md) and
-  [Hand Walking](./tasks/walk.md): what each example task does, and its known limitations.
+- [Task Files](./task_files.mdx): how a task is put together, and how to customize observations, rewards, controllers, and domain randomization.
+- [Training](./training.mdx): PPO, DAgger into PPO, multi-process `torchrun`, inline evaluation, and CleanRL / Ray RLlib adapters.
+- [Evaluating a Policy](./evaluation.mdx): reading scores and running actuator transfer tests.
+- [Extending SuperDex Lab](./extending.mdx): editing data, composing Studio assets, customizing trainers, and adding C++ kinds.
+- [Environments](./environments.mdx): browse all 61 release environments across six task families — [In-Hand Reorientation and Speed Cube](./environments/reorientation.mdx), [Walking and Locomotion](./environments/walking.mdx), [In-Hand Rotation and Baoding Balls](./environments/inhand_rotation_baoding.mdx), [Grasping and Lifting](./environments/grasping.mdx), [Throwing](./environments/throwing.mdx), and [Arm Reaching and Obstacle Avoidance](./environments/reaching.mdx).

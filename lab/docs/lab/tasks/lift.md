@@ -81,5 +81,5 @@ superdex_eval \
   friction by their geometric mean, so a fingertip draw of 0.3 to 1.5 against the cube's 1.0 gives
   an effective range of about 0.55 to 1.22. Only the fingertips are randomized; the gripper's other
   finger links, which carry much of the grasp, keep their friction.
-- **Friction model.** The lab uses elasto-plastic friction. MuJoCo has no elasto-plastic friction
-  model, so the lab doesn't match MuJoCo's friction.
+- **Friction model.** The lab uses SuperDex Physics' elasto-plastic friction model rather than
+  MuJoCo's default friction model, so contact behavior differs from a MuJoCo run.

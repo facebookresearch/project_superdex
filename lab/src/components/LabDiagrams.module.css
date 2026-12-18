@@ -1,0 +1,427 @@
+/**
+ * Copyright (c) Meta Platforms, Inc. and affiliates.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+.diagram {
+  margin: 1.5rem 0 2rem;
+  padding: 1.25rem;
+  border: 1px solid var(--sdx-divider);
+  border-radius: 10px;
+  background: var(--ifm-background-surface-color);
+  font-family: 'DM Sans', system-ui, sans-serif;
+}
+
+.diagramHeader {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--sdx-divider);
+}
+
+.diagramEyebrow {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--sdx-eyebrow-color);
+}
+
+.diagramCaption {
+  margin: 0.85rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--ifm-font-color-secondary);
+}
+
+/* Shared cards and badges */
+.box {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--sdx-divider);
+  border-radius: 8px;
+  background: var(--ifm-background-color);
+}
+
+.boxAccent {
+  padding: 0.95rem 1.05rem;
+  border: 1.5px solid var(--ifm-color-primary);
+  border-radius: 8px;
+  background: var(--sdx-tile-bg);
+}
+
+.boxMuted {
+  padding: 0.9rem 1rem;
+  border: 1px dashed var(--sdx-divider);
+  border-radius: 8px;
+  background: var(--ifm-background-color);
+}
+
+.boxTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ifm-heading-color);
+  margin: 0 0 0.35rem;
+}
+
+.boxSub {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ifm-font-color-secondary);
+  margin: 0;
+}
+
+.pillRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--sdx-tag-border);
+  background: var(--sdx-tag-bg);
+  color: var(--sdx-tag-text);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.pillMono {
+  composes: pill;
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.7rem;
+}
+
+.pillWarn {
+  composes: pill;
+  background: var(--sdx-preview-tag-bg);
+  color: var(--sdx-preview-tag-text);
+  border-color: var(--sdx-preview-tag-border);
+}
+
+.pillPrimary {
+  composes: pill;
+  background: var(--ifm-color-primary);
+  color: #ffffff;
+  border-color: var(--ifm-color-primary);
+}
+
+html[data-theme='dark'] .pillPrimary {
+  color: #0b0b0c;
+}
+
+/* Grids & Connectors */
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+
+.vConnector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0;
+  color: var(--sdx-eyebrow-color);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.vConnectorSplit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  padding: 0.45rem 0;
+}
+
+.vConnectorItem {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  color: var(--sdx-eyebrow-color);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.arrowSvg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ifm-color-primary);
+}
+
+/* Any Robot, Any Task rows */
+.matrixStack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.matrixBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.75rem 0.95rem;
+  border-radius: 8px;
+  border: 1.5px solid var(--ifm-color-primary);
+  background: var(--sdx-tile-bg);
+}
+
+.matrixRow {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--sdx-divider);
+  border-radius: 8px;
+  background: var(--ifm-background-color);
+}
+
+.matrixFamily {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.matrixFamilyName {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ifm-heading-color);
+}
+
+.matrixFamilyBase {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.69rem;
+  color: var(--sdx-eyebrow-color);
+}
+
+.chain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.robotChip {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 0.32rem 0.62rem;
+  border-radius: 6px;
+  border: 1px solid var(--sdx-divider);
+  background: var(--sdx-tile-bg);
+  font-size: 0.77rem;
+  line-height: 1.25;
+  color: var(--ifm-heading-color);
+  font-weight: 500;
+}
+
+.robotChipSub {
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--ifm-font-color-secondary);
+}
+
+.chainArrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.69rem;
+  color: var(--sdx-eyebrow-color);
+  font-weight: 500;
+}
+
+/* Horizontal step pipeline */
+.pipeline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.stepCard {
+  flex: 1 1 112px;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid var(--sdx-divider);
+  border-radius: 7px;
+  background: var(--ifm-background-color);
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.stepNum {
+  font-size: 0.65rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ifm-color-primary);
+}
+
+.stepLabel {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ifm-heading-color);
+  line-height: 1.25;
+}
+
+.stepDetail {
+  font-size: 0.72rem;
+  color: var(--ifm-font-color-secondary);
+  line-height: 1.35;
+}
+
+.pipeArrow {
+  display: flex;
+  align-items: center;
+  color: var(--ifm-color-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Training closed loop */
+.loopGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) 150px minmax(0, 1fr);
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.loopArrows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  text-align: center;
+}
+
+.loopArrowTrack {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.4rem;
+  border-radius: 6px;
+  background: var(--sdx-tile-bg);
+  border: 1px solid var(--sdx-divider);
+  font-size: 0.7rem;
+  line-height: 1.25;
+  color: var(--ifm-heading-color);
+  font-weight: 500;
+}
+
+/* Ladder */
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.rung {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.75rem 0.95rem;
+  border: 1px solid var(--sdx-divider);
+  border-radius: 8px;
+  background: var(--ifm-background-color);
+}
+
+.rungFirst {
+  composes: rung;
+  border-color: var(--ifm-color-primary);
+  background: var(--sdx-tile-bg);
+}
+
+.rungLevel {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ifm-color-primary);
+}
+
+/* Comparison cards (Lab vs Gym) */
+.vsList {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.vsList li {
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ifm-font-color-secondary);
+  padding-left: 0.85rem;
+  position: relative;
+}
+
+.vsList li::before {
+  content: '·';
+  position: absolute;
+  left: 0.15rem;
+  font-weight: 700;
+  color: var(--ifm-color-primary);
+}
+
+.vsList strong {
+  color: var(--ifm-heading-color);
+  font-weight: 600;
+}
+
+@media (max-width: 820px) {
+  .grid2,
+  .grid3,
+  .grid4,
+  .vConnectorSplit,
+  .matrixRow,
+  .loopGrid,
+  .rung {
+    grid-template-columns: 1fr;
+  }
+
+  .pipeArrow {
+    display: none;
+  }
+}

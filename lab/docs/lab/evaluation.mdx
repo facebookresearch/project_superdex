@@ -1,0 +1,100 @@
+---
+title: Evaluating a Policy
+sidebar_label: Evaluating a Policy
+---
+
+import {TransferPipelineDiagram} from '@site/src/components/LabDiagrams';
+
+# Evaluating a Policy
+
+`superdex_eval` deterministically scores a trained `.superdex_policy` (or
+scripted policy JSON) on any `.superdex_lab` file. Build it with CMake
+([Getting Started](./getting_started.md#4-build-the-evaluation-tool)) and run
+`build/bin/superdex_eval` (or add `build/bin` to your `PATH`).
+
+## Scoring a Policy
+
+```bash
+superdex_eval --lab LAB.superdex_lab --variant eval \
+  --policy POLICY.superdex_policy \
+  --episodes 256 --seed 0 --out eval/rows.jsonl
+```
+
+| Option | What it does |
+| :---- | :---- |
+| `--variant` | Lab variant to run (pass `eval`; default is `train`) |
+| `--episodes`, `--first` | Number of episodes and starting episode index |
+| `--seed` | Deterministic seed for goals, spawns, and DR |
+| `--action-std` | Adds Gaussian action noise of this standard deviation |
+| `--threads` | CPU worker threads |
+| `--out` | Output JSONL (one row per episode), plus `<stem>.resolved.superdex_lab` and `<stem>.run.json` |
+| `--describe` | Print observation and action sizes without stepping |
+
+Each JSONL row records `outcome` (`time_limit`, `failure`, `success`, or
+`non_finite`), `failure`, `decisions`, and `metrics`. At completion,
+`superdex_eval` prints per-metric means and medians.
+
+### Which Number to Read
+
+Always report each task's own success metric (for example `reach/episode_success`,
+`lift/episode_success`, `reorient_command/goal_reach_count`).
+
+:::warning `successRate` reads 0 in a lab that names no `successMetric`
+A lab can designate one metric as its `successMetric`; `successRate`,
+`successWilson95`, and `superdex_record_episodes` then count episodes where that
+metric exceeds 0.5. Otherwise they count only explicit task success endings—so
+`successRate` reads `0` and `superdex_record_episodes` writes nothing unless you
+pass `--all`.
+
+| Task | Labs that name a `successMetric` | Labs where `successRate` reads 0 |
+| :---- | :---- | :---- |
+| Reach | None | All five release labs (`reach_fr3_industrial`, `reach_fr3_2f85_industrial`, and the FR3 and Tianji M6 Wuji Hand 2.2 labs) |
+| Lift | `lift_fr3_2f85_industrial` (`lift/episode_success`), `yam_lift_cube` and `yam_lift_cube_eval1cmd` (`lift_height/episode_success`) | None |
+| Wuji in-hand reorientation | `wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips` (`reorient_command/goal_reach_count`) | The other six release labs |
+| Hand walking | None | All five release labs |
+| Obstacle reach | `policyik_fr3_2f85_obstacles_jqp`, `policyik_fr3_2f85_obstacles_jqp_eval` (`pose/strict_success`) | None |
+| Other [Environments](./environments.mdx) | None | All |
+
+Score YAM lift on `yam_lift_cube_eval1cmd` (a single-goal eval copy of
+`yam_lift_cube`; on the training lab, late-episode goals cap success near 78%).
+For obstacle reach, also check coarse success and filter faults in the
+[PolicyIK README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/policyik/README.md#obstacle-reach).
+:::
+
+## Controller and Actuator Transfer Testing
+
+Replay the exact same seeded episodes under explicit actuators and
+hardware-matched `JSC_V3` QP controllers—without changing the lab file or
+retraining:
+
+<TransferPipelineDiagram />
+
+{/* MEDIA SLOT [P2]: 2-up looping video (<FigureRow cols={2}> with <FigureVideo>)
+    Files: static/img/lab/transfer_lab.mp4 + .webp, static/img/lab/transfer_robot.mp4 + .webp
+    Lab:   lift_fr3_2f85_industrial (--transfer lab,robot --seed 0)
+    Brief: Same seeded lift episode under implicit training actuators (left) vs. explicit JSC_V3 QP (right). */}
+
+```bash
+superdex_eval --lab assets/tasks/lift/lift_fr3_2f85_industrial.superdex_lab \
+  --variant eval --policy runs/lift/model_1499.superdex_policy \
+  --episodes 256 --seed 0 --out transfer/rows.jsonl \
+  --transfer lab,explicit,explicit@1000,robot \
+  --drive-metrics extended \
+  --velocity-limits 2.62,2.62,2.62,2.62,5.26,4.18,5.26
+```
+
+For a single mode instead of a sweep, pass `--actuators lab|explicit|robot`,
+`--physics-hz`, and `--integrator`.
+
+## Other C++ Tools
+
+| Tool | Job |
+| :---- | :---- |
+| `superdex_lab_cli` | `dump` &amp; `engine-defaults` (resolved config &amp; physics), `files` (asset manifest), `step` (per-decision features), `collect` (throughput), `--list-kinds` (registered C++ kinds); `collect` and `step` also accept `--policy zero\|random` |
+| `superdex_record_episodes` | Records 100 episodes by default (`--episodes`) as `.rrd` files for Rerun (`--series` logs every feature and component output; pass `--all` to keep non-success episodes) |
+
+Build either tool as in
+[Getting Started](./getting_started.md#4-build-the-evaluation-tool) with
+`--target superdex_lab_cli` or `--target superdex_record_episodes`. Full option
+reference:
+[Lab runtime README](https://github.com/facebookresearch/project_superdex/blob/stable/superdex_lab/runtime/README.md#tools).

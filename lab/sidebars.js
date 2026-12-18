@@ -63,6 +63,7 @@ function internalCategoryItems() {
       },
       items: [
         'internal/agents',
+        'internal/media_plan',
         {
           type: 'category',
           label: 'SuperDex Gym (Internal)',
@@ -102,17 +103,19 @@ module.exports = {
         'lab/task_files',
         'lab/training',
         'lab/evaluation',
-        'lab/environments',
+        'lab/extending',
         {
           type: 'category',
-          label: 'Example Tasks',
+          label: 'Environments',
           collapsed: false,
+          link: {type: 'doc', id: 'lab/environments'},
           items: [
-            'lab/tasks/reach',
-            'lab/tasks/lift',
-            'lab/tasks/wuji_reorient',
-            'lab/tasks/tianji',
-            'lab/tasks/walk',
+            'lab/environments/reorientation',
+            'lab/environments/walking',
+            'lab/environments/inhand_rotation_baoding',
+            'lab/environments/grasping',
+            'lab/environments/throwing',
+            'lab/environments/reaching',
           ],
         },
         'lab/acknowledgements',
@@ -125,7 +128,7 @@ module.exports = {
       link: {
         type: 'generated-index',
         description:
-          'SuperDex Physics implementation of the Gymnasium interface — a reinforcement-learning framework for training agent controllers.',
+          'Earlier Gymnasium Python interface on SuperDex Physics (planned to be deprecated in a future release in favor of SuperDex Lab).',
       },
       items: [
         'superdex_gym/intro',

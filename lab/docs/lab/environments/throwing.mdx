@@ -1,0 +1,51 @@
+---
+title: Throwing
+sidebar_label: Throwing
+---
+
+import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
+
+# Throwing
+
+Pick a 5 cm cube off a table and throw it into a trash can placed past the
+table's edge or down on the floor. Ported from `mjlab_hand`'s Grasp-Throw task
+(after DexPBT), every lab shares `throw_post_audit.base.superdex_lab` and the
+C++ `throw_stages` state machine (`grasped` → `lifted` → `released` →
+`valid flight` → `landed`).
+
+{/* MEDIA SLOT [P0]: Interactive 3D HTML rollout (<ReplayEmbed>) + looping video (<FigureVideo>)
+    Files: static/replays/throw_arm_floor.html, static/img/lab/throw_arm_floor.mp4 + .webp
+    Lab:   throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial_damped (--variant play)
+    Brief: Wide shot from tabletop grasp through release arc to damped settle in the floor trash can (2-3 throws). */}
+
+<TaskFamilyMdpExplorer familyId="throwing" />
+
+## Shipped Labs
+
+All eight release labs live in
+[`assets/tasks/throw/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/throw)
+and train with `throw.ppo.superdex_learn`:
+
+| Embodiment | Target placement | Variants |
+| :---- | :---- | :---- |
+| **Floating 20-DOF hand** | Tabletop-edge trash can | Skinless, skinned rigid-tips, and skinned + knuckle-posture reward (`_industrial_damped`) |
+| **Floating 20-DOF hand** | Floor trash can | Skinned rigid-tips (`_ground_..._industrial_damped`) |
+| **Shoulder-mounted arm + hand** | Tabletop-edge trash can | Coordinated arm and hand throw (`_industrial_damped`) |
+| **Shoulder-mounted arm + hand** | Floor trash can | Standard (`_floor_..._damped`), arm joint-limit + wrist-speed rewards (`_armlimits_..._damped`), and room-floor variant |
+
+`_damped` adds normal contact damping between the cube, trash can, and floor so
+landed cubes settle inside the target instead of bouncing out.
+
+## Quick Start
+
+```bash
+superdex-train \
+  --lab assets/tasks/throw/throw_wuji_fixed_h2_wmap_wuji22_industrial_damped.superdex_lab \
+  --learn assets/tasks/throw/throw.ppo.superdex_learn \
+  --iterations 10000 --num_envs 256 --threads 16 --stop quota \
+  --log_dir runs/throw
+```
+
+See the
+[`throw` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/throw/README.md)
+for fine-tuning skinned and arm-mounted variants.

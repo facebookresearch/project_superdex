@@ -1,0 +1,140 @@
+---
+title: Task Files
+sidebar_label: Task Files
+---
+
+import {DecisionStepDiagram} from '@site/src/components/LabDiagrams';
+
+# Task Files
+
+A SuperDex Lab task is schema-validated JSON—unknown keys, wrong types, and
+out-of-range values fail fast at load time.
+
+| File | Shared with | Holds |
+| :---- | :---- | :---- |
+| `.superdex_scene`, `.superdex_bot`, `.superdex_controller`, `.superdex_task` | SuperDex Studio &amp; Robotics | Base physics scene, robot slots, links/joints/sensors, controllers, task objects, physics rate, and time limit |
+| `.superdex_lab` | Lab runtime &amp; tools | Embodiment `slots`, observations, critic, actions, rewards, terminations, metrics, curricula, DR, and `variants` |
+| `.superdex_learn` | `superdex-train` | Algorithm runner settings (networks, PPO / DAgger hyperparameters, eval and recording options) |
+
+A robots registry (`assets/tasks/robots/lab_robots.superdex_robots`) maps each
+robot's arm, end effector, link roles (tool, collision links, fingers), and
+available controllers.
+
+<DecisionStepDiagram />
+
+## Typed Authoring Sections and Inheritance
+
+`.superdex_lab` keys can sit flat at the root or grouped into five typed
+sections (`metadata`, `scene`, `task`, `directory`, `base`, and `variants` stay
+at the root):
+
+| Section | Owned keys |
+| :---- | :---- |
+| `embodiment` | `slots`, `robots`, `heldBots` |
+| `control` | `controlHz`, `actions`, `clipActions`, `actionFilters`, `sharedIk`, `faultPolicy` |
+| `integration` | `physicsHz`, `integrationMethod`, `newtonMaxIter`, `newtonRelStepTol`, `contactDamping`, `elastoPlasticFriction`, `physicsProfile`, `contactPairs` |
+| `reset` | `episodeS`, `maxSteps`, `randomInitialStep`, `settleSteps`, `resetSettleSteps`, `dr`, `resetValidity`, `poseClasses`, `seed` |
+| `outputs` | `observations`, `critic`, `measurements`, `jointGroups`, `events`, `commands`, `terminations`, `rewards`, `metrics`, `curricula`, `globals`, `successMetric`, `stateBounds`, `entities` |
+
+Set `"base": "family.base.superdex_lab"` to inherit a shared task and override
+only what differs (for example swapping `embodiment.slots` and `scene` for a new
+robot). Each file flattens before merging its `base`, so overriding
+`control.clipActions` keeps the base's `control.actions`, while setting a list
+or map key replaces it whole. In Python, `superdex.lab.lab_schema` provides
+`author_lab`, `flatten_lab`, and `read_lab_file`.
+
+## Anatomy of a Lab File: Reach
+
+In `assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab`, a 7-DOF arm with
+a parallel-jaw gripper brings its tool point to a goal above a table:
+
+| Key | In Reach |
+| :---- | :---- |
+| `scene`, `task`, `robots` | Industrial tabletop scene, `reach.superdex_task` (500 Hz physics, 1 s episodes), robots registry |
+| `slots` | `right` slot filled by `fr3_2f85` running `jsc_v3` on the arm |
+| `controlHz` | 50 Hz decisions (10 physics substeps per decision) |
+| `actions` | 7 arm joint deltas (`±0.05 rad` per unit from measured joints, clamped to joint limits) |
+| `commands` | `goal`: one 3D target per episode drawn in a box above the table |
+| `observations` / `critic` | Arm joints, velocities, last action, gripper and goal positions (uniform noise on actor; noise-free on critic) |
+| `rewards` &amp; `metrics` | Two shaping terms near the goal; logs `reach/episode_success` |
+| `terminations` &amp; `variants` | Ends on `arm.fault` or table contact &gt; 10 N; defines `eval` and `play` variants |
+
+## Built-In Reward Shaping and Domain Randomization
+
+Most task tuning needs zero C++ code:
+
+- **Generic reward kernels** (`feature_tanh`, `feature_gaussian`, `feature_exp`,
+  `weighted_sum`, `feature_l1`, `squared_norm`) shape any feature directly:
+
+```json
+{
+  "name": "goal_distance",
+  "kind": "feature_tanh",
+  "weight": 5.0,
+  "params": {"feature": "goal.error", "std": 0.1, "reduce": "norm"}
+}
+```
+
+- **Field-level DR (`randomize_field`)** randomizes `contact.*`,
+  `pair_contact.*`, `joint_friction.*`, `joint.armature`, `body.mass` /
+  `body.com_offset` / `body.shape_scale`, `actuator.*`, `controller.spec.*`,
+  `action.delay`, `sensor.delayMs` / `sensor.jitterMs`, and `encoder.offset`
+  at `startup`, `reset`, or `interval` (relative to nominal values, never
+  accumulating; share a `stream` for correlated draws):
+
+```json
+{
+  "name": "finger_stiffness",
+  "kind": "randomize_field",
+  "params": {
+    "field": "contact.penaltyCoefficient",
+    "target": "robot/groups/collision",
+    "distribution": ["log_uniform", 0.5, 2.0],
+    "operation": "scale",
+    "temporal": "reset"
+  }
+}
+```
+
+## Controllers, Action Filters, and Sensors
+
+- **`slots`:** Assigns robots and `superdex_control` controllers (`jsc_v3`,
+  `osc_v3`, `actuator`, or `scene:<controller>`).
+- **`actionFilters`:** Optional per-physics-step shapers between policy actions
+  and controllers — `ruckig` (jerk-limited joint trajectories), `diff_ik`
+  (pose-to-joint IK), and `joint_qp` (jerk-level QP enforcing limits and
+  `collisionGeometry`). Multi-arm tasks can couple slots via `sharedIk`.
+- **`measurements` &amp; `jointGroups`:** Map a policy joint group to a
+  `SensorGraph` encoder or delay line while the `critic` reads clean simulation
+  state.
+
+## Variants, Endings, and Physics Settings
+
+- **Variants (`--variant`):** `train` (default on tools, used by training),
+  `eval` (disables `randomInitialStep`), and `play` (also drops noise and
+  startup DR).
+- **Episode ending priority:** (1) non-finite value or `stateBounds` violation
+  (dropped from training updates), (2) failure `terminations`, (3) task file
+  failure, (4) `success` termination / task success, (5) `timeOut` truncation
+  (bootstrapped), (6) time limit. `faultPolicy` defaults to `end_episode`
+  (`arm_fault`); `hold_position` continues unless a termination checks `arm.fault`.
+- **Physics solver keys:** `integrationMethod` (`backward_euler` or `bdf2`),
+  `newtonMaxIter` (default 4), `contactDamping` (default none),
+  `elastoPlasticFriction` (default on), and opt-in `physicsProfile`
+  (`mochi_recommended_2026_11`). See the
+  [SuperDex Physics contact guide](https://projectsuperdex.com/physics/docs/concepts/contact).
+
+## Checking a Lab
+
+```bash
+superdex_lab_cli dump --lab LAB.superdex_lab --variant eval            # resolved JSON (diffable)
+superdex_lab_cli engine-defaults --lab LAB.superdex_lab --variant eval # exact physics defaults
+superdex_lab_cli files --lab LAB.superdex_lab --variant eval           # every asset file read
+superdex_eval --describe --lab LAB.superdex_lab                        # obs/action dimensions
+superdex_lab_cli --list-kinds                                          # all registered C++ kinds
+```
+
+Every run writes its resolved lab file and run manifest beside its outputs. For
+the exhaustive schema, see the
+[Lab runtime reference](https://github.com/facebookresearch/project_superdex/blob/stable/superdex_lab/runtime/README.md)
+and [Extending SuperDex Lab](./extending.mdx).

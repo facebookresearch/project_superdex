@@ -1,0 +1,45 @@
+---
+title: In-Hand Rotation and Baoding Balls
+sidebar_label: In-Hand Rotation & Baoding Balls
+---
+
+import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
+
+# In-Hand Rotation and Baoding Balls
+
+Continuous multi-contact palm manipulation ported from `mjlab_hand`: turn an
+8 cm cylinder to random 3D goal orientations, or roll two 40 mm balls around
+each other in alternating directions. Each task pulls its shared MDP from a
+hand-agnostic base file (`inhand_rotation.base.superdex_lab` and
+`baoding.base.superdex_lab`) and swaps between different hands or an arm-mounted
+hand.
+
+{/* MEDIA SLOT [P0]: Interactive 3D HTML rollout (<ReplayEmbed>)
+    File:  static/replays/baoding_balls.html (poster: static/img/lab/baoding_balls.webp)
+    Lab:   baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips (--variant play)
+    Brief: Orbitable CW & CCW Baoding ball rotation with skin / collision mesh toggle.
+    Also [P1]: 2-up <FigureVideo> comparing 20-DOF and 22-DOF hands spinning Baoding balls (static/img/lab/baoding_{20dof,22dof}.mp4). */}
+
+<TaskFamilyMdpExplorer familyId="inhand_rotation_baoding" />
+
+## Shipped Labs
+
+| Task | Folder | Release labs &amp; metrics |
+| :---- | :---- | :---- |
+| **In-hand rotation (4 labs)** | [`assets/tasks/inhand_rotation/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/inhand_rotation) | 20-DOF hand (skinless and skinned rigid-tips), 22-DOF hand, and side-mounted arm + hand. Report `rotation/episode_success` (0.1 rad threshold) and `object_dropped` |
+| **Baoding balls (4 labs)** | [`assets/tasks/baoding/`](https://github.com/facebookresearch/project_superdex/tree/stable/assets/tasks/baoding) | 20-DOF skinned hand, 22-DOF tilted hand (standard and 30 mm spin-guard variant), and side-mounted arm + hand with `resetSettleSteps`. Report `spin/turns`, `spin/rate`, and drop rate |
+
+## Quick Start
+
+```bash
+superdex-train \
+  --lab assets/tasks/baoding/baoding_wuji_fixed_h2_wmap_bbdamp_wuji22_skinned_settled_rigidtips.superdex_lab \
+  --learn assets/tasks/baoding/baoding.ppo.superdex_learn \
+  --iterations 10000 --num_envs 320 --threads 15 --stop quota \
+  --log_dir runs/baoding
+```
+
+See the
+[`inhand_rotation` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/inhand_rotation/README.md)
+and [`baoding` README](https://github.com/facebookresearch/project_superdex/blob/stable/assets/tasks/baoding/README.md)
+for known limits and per-seed reference runs.
