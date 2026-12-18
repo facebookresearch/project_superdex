@@ -77,7 +77,7 @@ superdex_eval --lab assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab \
   --episodes 256 --seed 0 --out eval/reach_fr3_2f85_industrial.jsonl
 ```
 
-Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
+Policies were trained on internal compute; results with the listed settings may vary. See [About Reproducing Our Results](../training.mdx#about-reproducing-our-results).
 
 For the other robots, use `reach_fr3_industrial.superdex_lab` or one of the two Wuji Hand 2.2 labs
 in the table above. The learn file trains for 1500 iterations.

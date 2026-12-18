@@ -130,7 +130,7 @@ superdex_eval --lab assets/tasks/wuji_walk/wuji_walk_mr_wuji22_eval.superdex_lab
   --episodes 256 --seed 0 --out eval/wuji_walk_mr_wuji22.jsonl
 ```
 
-Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
+Policies were trained on internal compute; results with the listed settings may vary. See [About Reproducing Our Results](../training.mdx#about-reproducing-our-results).
 
 For the Sharpa Wave, use the files in `assets/tasks/sharpa_walk/`:
 

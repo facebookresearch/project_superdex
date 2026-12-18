@@ -76,7 +76,7 @@ superdex_eval \
   --episodes 256 --seed 0 --out eval/lift.jsonl
 ```
 
-Policies were trained on internal compute; results with the listed settings may vary. See [About reproducing our results](../training.mdx#about-reproducing-our-results).
+Policies were trained on internal compute; results with the listed settings may vary. See [About Reproducing Our Results](../training.mdx#about-reproducing-our-results).
 
 ## Known Limitations
 
