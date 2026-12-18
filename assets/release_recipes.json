@@ -127,7 +127,7 @@
           "machine_checkable": false
         }
       },
-      "note": "The released policy (6684f91f) was trained from scratch on 8 hosts x 1024 environments for 10000 iterations at a pre-release revision of this lab, not a release tag; its learner device is not recorded here. 3 of 3 seeds of that set passed then; on the current release lab it reads 27.86 +- 0.38 goals per episode (v1.2.0-rc7 evaluation binary). A v1.2.0-rc7 CPU-learner set of this recipe was 2 of 3 from scratch and did not beat it by more than 2 SE."
+      "note": "The released policy (6684f91f) was trained from scratch with a CPU learner (Gloo all-reduce) on 8 hosts x 1024 environments for 10000 iterations at a pre-release revision of this lab, in an internal training package, not a release tag, and without this entry's --set options. 3 of 3 seeds of that set passed then; on the current release lab it reads 27.86 +- 0.38 goals per episode (v1.2.0-rc7 evaluation binary). A v1.2.0-rc7 CPU-learner set of this recipe was 2 of 3 from scratch and did not beat it by more than 2 SE."
     },
     "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab": {
       "train": {
@@ -3035,6 +3035,57 @@
         },
         "note": "read at model_5000; a pass there stops the run (model_5000 is the final checkpoint; checkpoints written while the run shuts down are not used); otherwise the seed trains to model_7000 and that read decides. A seed is also stopped if its model_1000 read fails the early bar: at least 52 of 256 episodes with goals reached >= 1, at least 52 of 256 with goals reached minus wrong moves >= 1, and no fault endings. The evaluation seed is the evaluator's default (0); the command passes no --seed"
       }
+    },
+    "tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab": {
+      "train": {
+        "lab": "tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab",
+        "learn": "tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn",
+        "hosts": 24,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 512,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cpu",
+        "iterations": 12000,
+        "stop": "quota",
+        "set": [
+          "eval_every=500",
+          "eval_episodes=64",
+          "initial_eval=true"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 12000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 24 hosts)"
+      },
+      "pace": {
+        "s_per_iteration": 12.89,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts, mean of time/iteration_s over all 12000 iterations of each seed (12.94, 12.73 and 13.01 s)",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 43.0
+      },
+      "read": {
+        "checkpoint": "model_11999",
+        "labs": [
+          "tasks/wuji_reorient/wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "eval",
+          "episodes": 256,
+          "first": 0,
+          "seed": 0,
+          "threads": 8,
+          "env": {},
+          "env_unset": [
+            "MOCHI_PRECISION",
+            "SUPERDEX_PRECISION"
+          ],
+          "command": "superdex_eval --lab assets/LAB --policy POLICY.superdex_policy --variant eval --episodes 256 --first 0 --seed 0 --threads 8 --out eval.jsonl"
+        },
+        "bar": {
+          "text": "mean goals per episode (reorient_command/goal_reach_count) over the 256 episodes >= 24.8242 - 2*sqrt(0.3098^2 + SE^2), SE the read's own standard error",
+          "machine_checkable": false
+        }
+      },
+      "note": "This recipe was 3 of 3 from scratch on v1.2.0-rc7; the released policy (aa938613) is seed 3, the highest of the three final reads."
     }
   }
 }
