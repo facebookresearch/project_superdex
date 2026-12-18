@@ -288,34 +288,6 @@ LoadAttribute(H5::H5Object const& obj, char const* attributeName, T& outData, Er
   }
 }
 
-// Load an NdArray attribute from H5Object
-template <typename T, size_t D0, size_t... DIMS>
-static void LoadAttribute(
-    H5::H5Object const& obj,
-    char const* attributeName,
-    NdArray<T, D0, DIMS...>& outData,
-    Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  try {
-    MOCHI_ERROR_IF(!obj.attrExists(attributeName), error, "Missing required H5 attribute");
-    MOCHI_ERROR_RETURN(error);
-    using ResultType = NdArray<T, D0, DIMS...>;
-    auto attr = obj.openAttribute(attributeName);
-    int numDims = attr.getSpace().getSimpleExtentNdims();
-    MOCHI_ERROR_IF(numDims != ResultType::num_dims, error, "Invalid attribute dimensions");
-    MOCHI_ERROR_RETURN(error);
-    hsize_t hdims[ResultType::num_dims] = {};
-    attr.getSpace().getSimpleExtentDims(hdims);
-    for (int i = 0; i < numDims; ++i) {
-      MOCHI_ERROR_IF((int)hdims[i] != ResultType::dims[i], error, "Invalid attribute dimensions");
-    }
-    MOCHI_ERROR_RETURN(error);
-    attr.read(GetH5Type<T>(), Flatten(outData).data());
-  } catch (H5::Exception const& e) {
-    hdf5::ReportException(e, error);
-  }
-}
-
 // Load a string attribute from H5Object
 static void LoadAttribute(
     H5::H5Object const& obj,

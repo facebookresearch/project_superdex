@@ -429,7 +429,7 @@ template <
     bool kAssemRes,
     bool kAssemDRes,
     bool kGatherSolution>
-static void DynamicLoadBalancingAssembly(
+void DynamicLoadBalancingAssembly(
     Span<int const> indicesFlat,
     NodalBasedStructure const& nbs,
     MaybeNoDispElOpFnType<ElementT, kNumFields, kBatchSize, kGatherSolution> const& batchedElOp,

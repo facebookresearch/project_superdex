@@ -251,7 +251,7 @@ void Hessian(
 
 namespace {
 template <typename T>
-[[nodiscard]] bool SpansOverlap(Span<T> first, Span<T> second) {
+[[maybe_unused]] [[nodiscard]] bool SpansOverlap(Span<T> first, Span<T> second) {
   if (first.empty() || second.empty()) {
     return false;
   }
