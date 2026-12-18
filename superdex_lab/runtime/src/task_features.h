@@ -253,7 +253,7 @@ struct FeatureScene {
   /// stack sums contact over every robot's links.
   std::vector<std::pair<std::string, mochi::Actor*>> heldLinks;
   /// The scene's actor named `name` (see FeatureScene), or null; for contact features.
-  std::function<mochi::Actor const*(std::string_view name)> actor;
+  std::function<mochi::Actor*(std::string_view name)> actor;
   /// A skinned robot's actor that its skin's contact points name (its articulation), or null
   /// without a skin; and the bones those points go to, the nearest: a segment from a link's origin
   /// to a child's, by the link, along every finger from the fingers' common base link to its tip

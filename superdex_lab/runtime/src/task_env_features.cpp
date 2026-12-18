@@ -224,7 +224,7 @@ FeatureScene TaskEnv::Impl::Features() {
     }
   }
   // A contact feature's actor: an articulated task object by its name, else a scene actor.
-  featureScene.actor = [this](std::string_view name) -> Actor const* {
+  featureScene.actor = [this](std::string_view name) -> Actor* {
     for (TaskObject const& object : objects) {
       if (!object.links.empty() && object.name == name) {
         return object.actors.front();

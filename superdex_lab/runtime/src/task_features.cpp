@@ -1455,25 +1455,60 @@ FeatureReader ContactForceReader(
         "components moved the scene";
     return {};
   }
-  mochi::Actor const* const actor = scene.actor ? scene.actor(other) : nullptr;
+  mochi::Actor* const actor = scene.actor ? scene.actor(other) : nullptr;
   if (actor == nullptr) {
     error = "'" + std::string{name} + "' names no actor of the scene";
     return {};
   }
+  std::vector<mochi::Actor*> queried;
+  std::vector<mochi::Actor const*> unqueried;
+  std::string linkError;
   for (mochi::Actor* const link : links) {
     mochi::Error status;
     link->RegisterQuery(mochi::QueryType::TotalContactForce, status);
-    if (!status.IsOK()) {
-      error = "'" + std::string{name} + "': " + status.GetDescription();
+    if (status.IsOK()) {
+      queried.push_back(link);
+    } else {
+      if (linkError.empty()) {
+        linkError = status.GetDescription();
+      }
+      unqueried.push_back(link);
+    }
+  }
+  std::vector<mochi::Actor const*> sources = ContactSources(actor, scene);
+  std::vector<mochi::Actor*> reverseSources;
+  if (!unqueried.empty()) {
+    // Static actors lack contact samples. Query the other side and negate the force.
+    auto const otherLinks = scene.objectLinks.find(actor);
+    std::vector<mochi::Actor*> const candidates = otherLinks != scene.objectLinks.end()
+        ? otherLinks->second
+        : std::vector<mochi::Actor*>{actor};
+    for (mochi::Actor* const source : candidates) {
+      mochi::Error status;
+      source->RegisterQuery(mochi::QueryType::TotalContactForce, status);
+      if (status.IsOK()) {
+        reverseSources.push_back(source);
+      }
+    }
+    if (reverseSources.empty()) {
+      error = "'" + std::string{name} + "': " + linkError;
       return {};
     }
   }
   // Zero until a step since the scene's state was captured or restored has solved.
-  auto const sum = [links, sources = ContactSources(actor, scene)](mochi::Real3& force) {
+  auto const sum = [queried = std::move(queried),
+                    unqueried = std::move(unqueried),
+                    sources = std::move(sources),
+                    reverseSources = std::move(reverseSources)](mochi::Real3& force) {
     bool solved = true;
-    for (mochi::Actor const* const link : links) {
+    for (mochi::Actor const* const link : queried) {
       mochi::Error unsolved;
       force += ContactForceFrom(link, sources, unsolved);
+      solved = solved && unsolved.IsOK();
+    }
+    for (mochi::Actor const* const source : reverseSources) {
+      mochi::Error unsolved;
+      force -= ContactForceFrom(source, unqueried, unsolved);
       solved = solved && unsolved.IsOK();
     }
     return solved;
