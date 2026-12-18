@@ -140,6 +140,15 @@ std::unique_ptr<SceneSimulation> LoadSceneSimulation(
     }
     playback.physicsHz = static_cast<int>(hz);
   }
+  if (auto const* holds = Field(fields, "failureHoldS"); holds && holds->is<picojson::object>()) {
+    for (auto const& [failure, seconds] : holds->get<picojson::object>()) {
+      if (!seconds.is<double>() || !(seconds.get<double>() > 0 && seconds.get<double>() <= 60)) {
+        outError = "failureHoldS maps failure names to seconds in (0, 60]";
+        return nullptr;
+      }
+      playback.failureHoldS.emplace(failure, seconds.get<double>());
+    }
+  }
   std::unique_ptr<TunerScene> scene = LoadLabScene(
       options.path,
       Text(fields, "policy", ""),

@@ -80,21 +80,30 @@ TEST(LabScene, RecordsThePhysicsStepsAroundEachFrame) {
   }
 }
 
-// Reach steps physics at 500 Hz; a playback rate of 250 Hz records a frame every 4 ms instead.
-TEST(LabScene, StepsPhysicsAtThePlaybackRate) {
+TEST(LabScene, HoldsANamedFailureBeforeResumingPhysics) {
+  // End every episode after one 20 ms decision, regardless of the controller state.
+  auto const path = std::filesystem::path(testing::TempDir()) / "end_early.superdex_lab";
+  std::ofstream(path) << R"({"base": ")" << std::filesystem::path(ReachLab()).generic_string()
+                      << R"(", "terminations": [{"name":"stop", "feature":"arm.fault",
+                            "compare":"Above", "threshold":-1}]})";
   std::string error;
   LabPlayback playback;
   playback.physicsHz = 250;
+  playback.failureHoldS = {{"stop", 2}};
   // Lab reports the override of the task's 500 Hz as a warning.
   auto const quiet = mochi::test::SuppressLogWarning();
-  auto scene = LoadLabScene(ReachLab(), "", "play", error, "none", playback);
+  auto scene = LoadLabScene(path.string(), "", "play", error, "none", playback);
   ASSERT_NE(scene, nullptr) << error;
   FrameQueue frames;
   scene->SetFrameSink([&frames](SceneFrame&& frame) { frames.Push(std::move(frame)); });
-  scene->Step();
-  EXPECT_NEAR(frames.Find(0.0041)->time, 0.004, 1e-8);
-  EXPECT_NEAR(frames.Find(0.0059)->time, 0.004, 1e-8);
-  EXPECT_NEAR(frames.Find(0.0061)->time, 0.008, 1e-8);
+  while (scene->GetSimulationTime() < 2.05) {
+    scene->Step();
+  }
+  // Only decision boundaries during the hold. Physics resumes at 2.02 s.
+  EXPECT_NEAR(frames.Find(0.004)->time, 0.004, 1e-8);
+  EXPECT_NEAR(frames.Find(1.004)->time, 1.0, 1e-8);
+  EXPECT_NEAR(frames.Find(2.004)->time, 2.0, 1e-8);
+  EXPECT_NEAR(frames.Find(2.024)->time, 2.024, 1e-8);
 }
 
 // The next episode starts as the env left it, with no drag pulling on it. Reach's episodes last at

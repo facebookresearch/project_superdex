@@ -18,6 +18,7 @@
 
 #include "tuner_scene.h"
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -26,6 +27,8 @@ namespace superdex::web {
 // Live playback only. A zero rate uses the lab's own physics rate.
 struct LabPlayback {
   int physicsHz = 0;
+  // Seconds to keep showing the final pose before resetting, by Lab failure name.
+  std::map<std::string, double> failureHoldS;
 };
 
 /* @brief A SuperDex Lab file's env, in its @p variant ("train" is the file as written), played live

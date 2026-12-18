@@ -868,6 +868,7 @@ class PackEmbedsTest(unittest.TestCase):
         files = self._lab_files(".superdex_root")
         settings = {
             "physicsRates": [200, 100],
+            "failureHoldS": {"drop": 2},
             "recordContacts": True,
         }
         index, _ = self._pack_lab(files, **settings)
@@ -875,6 +876,7 @@ class PackEmbedsTest(unittest.TestCase):
         self.assertEqual({key: lab[key] for key in settings}, settings)
         for key, value in [
             ("physicsRates", [False]),
+            ("failureHoldS", {"drop": -1}),
             ("recordContacts", "false"),
         ]:
             with self.subTest(key=key), self.assertRaisesRegex(SystemExit, key):

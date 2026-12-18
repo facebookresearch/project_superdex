@@ -172,6 +172,16 @@ def _lab_playback(scene: str, spec: dict[str, object]) -> dict[str, object]:
                 f"{scene}: physicsRates needs integer rates in 1..10000 Hz"
             )
         playback["physicsRates"] = rates
+    if "failureHoldS" in spec:
+        holds = spec["failureHoldS"]
+        if not isinstance(holds, dict) or not all(
+            name and type(seconds) in (int, float) and 0 < seconds <= 60
+            for name, seconds in holds.items()
+        ):
+            raise SystemExit(
+                f"{scene}: failureHoldS maps failure names to seconds in (0, 60]"
+            )
+        playback["failureHoldS"] = holds
     return playback
 
 

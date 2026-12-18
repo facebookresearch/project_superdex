@@ -56,6 +56,9 @@ struct LabSession {
   std::vector<float> scratch;
   int64_t decisions = 0;
   int64_t episode = 0;
+  // Seconds to keep showing the final pose after a failure of that name (LabPlayback).
+  std::map<std::string, double> failureHoldS;
+  int64_t holdDecisions = 0;
   bool failed = false;
 
   // Takes the decisions that start before the scene's time plus a time step, starting the next
@@ -81,6 +84,12 @@ struct LabSession {
     if (reset) {
       // The episode's drag would pull on the next one, and the env restores its scene as it was.
       scene.ClearDrag();
+      if (holdDecisions > 0) {
+        // The stream's clock advances; the finished env does not step.
+        --holdDecisions;
+        scene.RecordSteps(start);
+        return;
+      }
       env->Reset(++episode, error);
       MOCHI_ERROR_RETURN(error);
     }
@@ -91,6 +100,18 @@ struct LabSession {
       MOCHI_ERROR_RETURN(error);
     }
     env->Step(mochi::MakeConstSpan(action), error);
+    MOCHI_ERROR_RETURN(error);
+    holdDecisions = HoldDecisions();
+  }
+
+  // The decisions to keep the final pose for after this step: none unless it was a named failure.
+  int64_t HoldDecisions() const {
+    auto const& result = env->Result();
+    if (result.outcome != lab::TaskOutcome::Failure) {
+      return 0;
+    }
+    auto const hold = failureHoldS.find(result.failure);
+    return hold == failureHoldS.end() ? 0 : std::llround(hold->second / env->Spec().controlDt);
   }
 };
 
@@ -321,6 +342,7 @@ std::unique_ptr<TunerScene> LoadLabScene(
     config.physicsHz = playback.physicsHz;
   }
   auto session = std::make_shared<LabSession>();
+  session->failureHoldS = playback.failureHoldS;
   if (!policy.empty()) {
     session->policy = lab::MlpPolicy::Load(policy, outError);
     if (session->policy == nullptr) {

@@ -1621,6 +1621,7 @@
       if (scene.lab) {
         if (scene.lab.recordContacts) spec.recordContacts = true;
         if (scene.lab.selfContacts) spec.selfContacts = true;
+        if (scene.lab.failureHoldS) spec.failureHoldS = scene.lab.failureHoldS;
         if (scene.lab.physicsRates) {
           spec.physicsHz = this._physicsRates.get(src) || scene.lab.physicsRates[0];
         }
