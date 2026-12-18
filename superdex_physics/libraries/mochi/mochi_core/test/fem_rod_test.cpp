@@ -25,6 +25,7 @@
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
+#include <mochi_core/utils/quaternion.h>
 
 #include <limits>
 #include <string>
@@ -176,16 +177,23 @@ TEST_F(FemRodTest, ComputeRodElementRotationLocal_JacobianConsistency) {
 
 // ===== TransportFrameAxis Tests =====
 
-// Transporting along the same tangent with zero twist should be the identity.
+// A resting frame must not drift, even if its axis is tilted. Exactly opposite edges have no
+// unique turn, so they keep the axis too.
 TEST_F(FemRodTest, TransportFrameAxis_Identity) {
-  Vec4r const tangent = Normalize<3>(Vec4r{1_r, 2_r, 3_r});
-  Vec4r const frameAxis = Vec4r{0_r, 0_r, 1_r};
-
-  Vec4r const result = TransportFrameAxis(tangent, tangent, 0_r, frameAxis);
-
-  for (int i = 0; i < 3; ++i) {
-    EXPECT_NEAR_EQ(result[i], frameAxis[i]);
+  Vec4r const edge{1_r, 2_r, 3_r};
+  Vec4r const frameAxis{0_r, 0_r, 1_r};
+  for (Vec4r const& newEdge : {edge, -edge}) {
+    EXPECT_EQ(ToReal3(TransportFrameAxis(edge, newEdge, 0_r, frameAxis)), ToReal3(frameAxis));
   }
+}
+
+TEST_F(FemRodTest, TransportFrameAxis_NearlyOppositeEdges) {
+  // The in-plane axis follows the tangent through almost a half-turn.
+  Vec4r const edge{-1_r, 1e-9_r, 0_r};
+  Vec4r const result = TransportFrameAxis({1_r, 0_r, 0_r}, edge, 0_r, {0_r, 1_r, 0_r});
+  EXPECT_NEAR_EQ(result[0] / edge[1], -1_r);
+  EXPECT_NEAR_EQ(result[1], edge[0]);
+  EXPECT_NEAR_EQ(result[2], 0_r);
 }
 
 // When frameAxis is orthogonal to baseTangent, the result should be orthogonal to newTangent.
@@ -212,21 +220,34 @@ TEST_F(FemRodTest, TransportFrameAxis_TwistPi) {
   }
 }
 
-// General case: verify against composing ParallelTransportOperator and RotationAboutAxis directly.
+TEST_F(FemRodTest, TransportFrameAxis_RepeatedTwists) {
+  // The increments and their sum are exactly representable.
+  constexpr int kSteps = 10000;
+  constexpr real kTwist = 0.125_r;
+  Vec4r const edge{1_r, 2_r, 3_r};
+  Vec4r const initial = Normalize<3>(Vec4r{2_r, -1_r, 0_r});
+  Vec4r axis = initial;
+  for (int i = 0; i < kSteps; ++i) {
+    axis = TransportFrameAxis(edge, edge, kTwist, axis);
+  }
+
+  Vec4r const expected =
+      Quaternion::FromUnitAxisAngle(Normalize<3>(edge), kSteps * kTwist) * initial;
+  EXPECT_NEAR_TOL(Norm<3>(axis - expected), 0_r, MOCHI_USE_DOUBLE_PRECISION ? 1e-12_r : 1e-5_r);
+}
+
+// Check a tilted axis and edges of different lengths against two independent rotations.
 TEST_F(FemRodTest, TransportFrameAxis_GeneralCase) {
-  Vec4r const baseTangent = Vec4r{1_r, 0_r, 0_r};
-  Vec4r const newTangent = Normalize<3>(Vec4r{1_r, 1_r, 1_r});
-  Vec4r const frameAxis = Vec4r{0_r, 0_r, 1_r}; // orthogonal to baseTangent
+  Vec4r const baseEdge{3_r, 0_r, 0_r};
+  Vec4r const newEdge{1_r, 1_r, 1_r};
+  Vec4r const frameAxis = Normalize<3>(Vec4r{0.2_r, 0_r, 1_r});
   real const twist = 0.7_r;
 
-  // Reference: compose PT(baseTangent->newTangent) and R(newTangent, twist) as matrices
-  VMatrix3x3r const PT = ParallelTransportOperator(baseTangent, newTangent);
-  VMatrix3x3r const R = RotationAboutAxis(newTangent, twist);
-  VMatrix3x3r const combined = Dot3x3(R, PT);
-  // combined * frameAxis = DotVecMat3x3(frameAxis, combined^T)
-  Vec4r const expected = DotVecMat3x3(frameAxis, Transpose3x3(combined));
-
-  Vec4r const result = TransportFrameAxis(baseTangent, newTangent, twist, frameAxis);
+  Vec4r const tangent = Normalize<3>(newEdge);
+  Vec4r const parallel =
+      DotMatVec3x3(ParallelTransportOperator(Normalize<3>(baseEdge), tangent), frameAxis);
+  Vec4r const expected = Quaternion::FromUnitAxisAngle(tangent, twist) * parallel;
+  Vec4r const result = TransportFrameAxis(baseEdge, newEdge, twist, frameAxis);
 
   for (int i = 0; i < 3; ++i) {
     EXPECT_NEAR_EQ(result[i], expected[i]);

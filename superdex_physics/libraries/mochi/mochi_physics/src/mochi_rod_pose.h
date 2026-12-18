@@ -84,8 +84,8 @@ namespace rod {
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> displacements);
 
-// Compute the unit tangent vector for a rod element.
-[[nodiscard]] Real3 ComputeRodElementTangent(
+// Compute the deformed edge vector of a rod element.
+[[nodiscard]] Real3 ComputeRodElementEdge(
     Span<Real3 const> meshNodes,
     ColumnVectorView<real const> displacement,
     int elementIndex);

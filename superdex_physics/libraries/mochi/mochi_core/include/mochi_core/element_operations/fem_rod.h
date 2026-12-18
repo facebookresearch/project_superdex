@@ -23,10 +23,12 @@
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/span.h>
 
 #include <limits>
+#include <type_traits>
 #include <utility>
 
 /*
@@ -84,25 +86,69 @@ MOCHI_FORCE_INLINE Vec4r IntegratedCurvatureBinormal(Vec4r const& e0Hat, Vec4r c
   return (2_r / onePlusDot) * Cross3(e0Hat, e1Hat);
 }
 
-// Alternate version of Rodrigues identity where the rotation axis is assumed to be a unit vector,
-// and the angle is given separately (rather than as the magnitude), since the rotation angle
-// naturally appears as a separate scalar DoF in this formulation.
-MOCHI_FORCE_INLINE VMatrix3x3r RotationAboutAxis(Vec4r const& axis, real angle) {
-  VMatrix3x3r const aa = Outer3(axis, axis);
-  return aa + Cos(angle) * (VEye<3>() - aa) + Sin(angle) * Skew3(axis);
+namespace details {
+
+// Avoid four scalar sine calls for small twist increments. On [-1/4, 1/4] the first
+// omitted term of this series is at most (1/4)^13 / 13! < 2.4e-18.
+MOCHI_FORCE_INLINE Vec4d TwistSin(Vec4d x) {
+  if (!AllTrue(Abs(x) <= Vec4d{0.25})) {
+    return Sin(x);
+  }
+
+  Vec4d const u = x * x;
+  Vec4d const p = -1.0 / 5040.0 + u * (1.0 / 362880.0 - u * (1.0 / 39916800.0));
+  return x + x * u * (-1.0 / 6.0 + u * (1.0 / 120.0 + u * p));
 }
 
-// Parallel-transports a frame axis from baseTangent to newTangent, then rotates by twist about
-// newTangent. Both tangent vectors must be unit-length.
+MOCHI_FORCE_INLINE double TwistSin(double x) {
+  return Sin(x);
+}
+
+} // namespace details
+
+// Parallel-transport one frame axis or four in parallel, then twist about the new edge.
+// Apply both rotations as increments in double precision and round only the final axis.
+template <class T>
+MOCHI_FORCE_INLINE NdArray<T, 3> TransportFrameAxis(
+    NdArray<T, 3> const& baseEdge,
+    NdArray<T, 3> const& newEdge,
+    T twist,
+    NdArray<T, 3> const& frameAxis) {
+  using D = std::conditional_t<IsSimd<T>, Vec4d, double>;
+  using D3 = NdArray<D, 3>;
+  D const guard{std::numeric_limits<double>::min()};
+  auto const unit = [=](D3 const& edge) MOCHI_FORCE_INLINE_LAMBDA {
+    // A reciprocal multiply can fuse into t0 - t1, moving even a resting frame.
+    return edge / (Norm(edge) + guard);
+  };
+  auto const t0 = unit(StaticCast<D3>(baseEdge));
+  auto const t1 = unit(StaticCast<D3>(newEdge));
+  auto const axis = StaticCast<D3>(frameAxis);
+
+  // Shortest-arc quaternion (t0 x t1, 1 + t0 . t1), evaluated as ((t0 - t1) x (t0 + t1), |t0 +
+  // t1|²) / 2 to stay accurate near both zero and a half-turn. Exactly opposite tangents have no
+  // unique turn; keep the axis before twisting.
+  auto const sum = t0 + t1;
+  auto const v = D{0.5} * Cross(t0 - t1, sum);
+  D const w = 0.5 * NormSqr(sum);
+  D const scale = D{2.0} / Max(NormSqr(v) + w * w, guard);
+  auto const transported = axis + scale * Cross(v, w * axis + Cross(v, axis));
+
+  // Rodrigues' formula, using 2 sin²(θ/2) to avoid cancellation in 1 - cos θ at small angles.
+  auto const angle = StaticCast<D>(twist);
+  auto const binormal = Cross(t1, transported);
+  D const sinHalf = details::TwistSin(0.5 * angle);
+  auto const twistDelta =
+      details::TwistSin(angle) * binormal + (2.0 * sinHalf * sinHalf) * Cross(t1, binormal);
+  return StaticCast<NdArray<T, 3>>(transported + twistDelta);
+}
+
 MOCHI_FORCE_INLINE Vec4r TransportFrameAxis(
-    Vec4r const& baseTangent,
-    Vec4r const& newTangent,
+    Vec4r const& baseEdge,
+    Vec4r const& newEdge,
     real twist,
     Vec4r const& frameAxis) {
-  // Uses v^T*M via DotVecMat3x3 with transposed operators: PT(a,b)^T = PT(b,a), R(n,θ)^T = R(n,-θ).
-  Vec4r const parallelAxis =
-      DotVecMat3x3(frameAxis, ParallelTransportOperator(newTangent, baseTangent));
-  return DotVecMat3x3(parallelAxis, RotationAboutAxis(newTangent, -twist));
+  return ToSimd(TransportFrameAxis(ToReal3(baseEdge), ToReal3(newEdge), twist, ToReal3(frameAxis)));
 }
 
 // Computes the actor-local material-frame rotation of a rod element with reference nodes X0

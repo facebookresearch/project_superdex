@@ -686,16 +686,23 @@ INSTANTIATE_TEST_SUITE_P(
     [](::testing::TestParamInfo<CantileverTestParam> const& info) { return info.param.name; });
 
 TEST(RodApplyLieDeltaToPose, ZeroDeltaPreservesPose) {
-  // A simple 3-node rod along the x-axis: nodes at (0,0,0), (1,0,0), (2,0,0).
-  DynamicArray<Real3> meshNodes = {{0_r, 0_r, 0_r}, {1_r, 0_r, 0_r}, {2_r, 0_r, 0_r}};
+  // Exercise a full batch and a scalar tail with non-axis-aligned edges.
+  DynamicArray<Real3> const meshNodes = {
+      {0_r, 0_r, 0_r},
+      {0.1_r, 0.2_r, 0.3_r},
+      {0.3_r, 0.1_r, 0.4_r},
+      {0.4_r, 0.2_r, 0.3_r},
+      {0.5_r, 0.3_r, 0.1_r},
+      {0.6_r, 0.1_r, 0.2_r}};
   int const numNodes = isize(meshNodes);
   int const numElements = numNodes - 1;
   int const numDofs = numNodes * fem::kNumRodFields;
 
-  // Reference displacements: zero (reference configuration).
   ColumnVector<real> refDisp = ColumnVector<real>::Zero(numDofs);
-  // Reference axes: y-axis for both elements.
-  DynamicArray<Real3> refAxes(numElements, Real3{0_r, 1_r, 0_r});
+  DynamicArray<Real3> refAxes(numElements);
+  for (int i = 0; i < numElements; ++i) {
+    refAxes[i] = Normalize(Cross(meshNodes[i + 1] - meshNodes[i], Real3{0_r, 0_r, 1_r}));
+  }
 
   // Zero delta.
   ColumnVector<real> dofDelta = ColumnVector<real>::Zero(numDofs);
@@ -712,15 +719,32 @@ TEST(RodApplyLieDeltaToPose, ZeroDeltaPreservesPose) {
       outDisp,
       MakeSpan(outAxes));
 
-  // Displacements should remain zero.
-  for (int i = 0; i < numDofs; ++i) {
-    EXPECT_NEAR(0_r, outDisp[i], kDefaultNearEqualEpsilon<real>);
+  EXPECT_SPAN_EQ(refDisp, outDisp);
+  EXPECT_EQ(refAxes, outAxes);
+}
+
+TEST(RodApplyLieDeltaToPose, BatchesAndTailMatchIndividualElements) {
+  // The first batch uses small twists, the second includes larger ones. The last two
+  // elements, including the closing edge, use the scalar path.
+  constexpr int kCount = 10;
+  DynamicArray<Real3> nodes(kCount);
+  DynamicArray<Real3> const axes(kCount, Real3{0_r, 0_r, 1_r});
+  DynamicArray<Real3> outAxes(kCount);
+  auto const ref = ColumnVector<real>::Zero(kCount * fem::kNumRodFields);
+  ColumnVector<real> delta = ref;
+  ColumnVector<real> out(isize(ref));
+  for (int i = 0; i < kCount; ++i) {
+    nodes[i] = Real3{real(i), Sqr(real(i)), 0_r};
+    delta[i * fem::kNumRodFields + 2] = 0.1_r * real(i);
+    delta[i * fem::kNumRodFields + fem::kRodThetaDofOffset] = 0.125_r * (i - 2);
   }
-  // Axes should remain the y-axis.
-  for (int i = 0; i < numElements; ++i) {
-    EXPECT_NEAR(0_r, outAxes[i][0], kDefaultNearEqualEpsilon<real>);
-    EXPECT_NEAR(1_r, outAxes[i][1], kDefaultNearEqualEpsilon<real>);
-    EXPECT_NEAR(0_r, outAxes[i][2], kDefaultNearEqualEpsilon<real>);
+
+  rod::ApplyLieDeltaToPose(nodes, ref, axes, delta, out, outAxes);
+
+  for (int i = 0; i < kCount; ++i) {
+    real const twist = delta[i * fem::kNumRodFields + fem::kRodThetaDofOffset];
+    Real3 const expected = rod::TransportRodElementFrameAxis(nodes, ref, out, axes[i], twist, i);
+    EXPECT_LT(Norm(outAxes[i] - expected), 16_r * std::numeric_limits<real>::epsilon());
   }
 }
 
@@ -1333,7 +1357,7 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     auto& pose = reg.get<CRodPose<TimeStep::Current>>(entity).value;
     for (int e = 0; e < isize(pose.frameAxes); ++e) {
       pose.frameAxes[e] +=
-          0.2_r * rod::ComputeRodElementTangent(polylineMesh.nodes, pose.displacements, e);
+          0.2_r * Normalize(rod::ComputeRodElementEdge(polylineMesh.nodes, pose.displacements, e));
     }
 
     VerifySkinningJacobianFD(actor);
