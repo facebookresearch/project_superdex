@@ -121,6 +121,10 @@ _BACKDROPS = {
         "backgrounds/research_pavilion/render/research_pavilion.glb",
         "scene",
     ),
+    "research_pavilion_large": (
+        "backgrounds/research_pavilion/render/research_pavilion_large.glb",
+        "origin",
+    ),
 }
 _POLICY_ROOT = "/assets/policies/"
 _LICENSE_NAMES = (

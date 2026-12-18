@@ -237,6 +237,20 @@ class PackEmbedsTest(unittest.TestCase):
             with self.subTest(room=room), self.assertRaises(SystemExit):
                 self._pack(_STAND, public=True)
 
+    def test_only_an_explicit_selection_gets_the_open_floor(self) -> None:
+        large = _PAVILION.replace("pavilion.glb", "pavilion_large.glb")
+        _write(self.assets, _PAVILION, b"pavilion")
+        _write(self.assets, large, b"floor")
+        self._settings({_PUSH: {"scene": "research_pavilion_large"}})
+        index, _ = self._pack(_STAND, _PUSH)
+        stand, push = index["scenes"][_STAND], index["scenes"][_PUSH]
+        self.assertEqual(stand["backdrop"], "/assets/" + _PAVILION)
+        self.assertEqual(push["backdrop"], "/assets/" + large)
+        self.assertEqual(stand["backdropAnchor"], "scene")
+        self.assertEqual(push["backdropAnchor"], "origin")
+        self.assertNotIn(stand["background"], push["packs"])
+        self.assertNotIn(push["background"], stand["packs"])
+
     def test_a_missing_explicit_pavilion_is_an_error(self) -> None:
         self._settings({_STAND: {"scene": "research_pavilion"}})
         with self.assertRaisesRegex(SystemExit, "missing background"):

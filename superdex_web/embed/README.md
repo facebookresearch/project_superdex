@@ -50,8 +50,10 @@ pressing on a workbench); their settings are their own.
 ## Backgrounds
 
 File scenes and live labs default to `research_pavilion` when available, centered under the
-scene. Use `--scene none` to omit the background or pass a self-contained GLB path relative to
-the asset root to draw it at the world origin (Z up). Backgrounds are render-only.
+scene. For an open floor at the world origin, choose `--scene research_pavilion_large` or set
+`"scene": "research_pavilion_large"` on just that scene. Use `--scene none` to omit the background,
+or pass a self-contained GLB path relative to the asset root to draw it at the world origin (Z up).
+Backgrounds are render-only.
 
 A `scene` in `scenes.json` overrides the lab spec's `scene`, which overrides `--scene`.
 Set `scene="none"` on the element to hide a packed background. Built-in scenes and replays
