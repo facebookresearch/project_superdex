@@ -124,11 +124,11 @@ void TranslatePose(Span<Real3 const> meshNodes, Real3 const& shift, RodPose& pos
 
   auto const translate = [&](int i) MOCHI_FORCE_INLINE_LAMBDA {
     real* const dofs = &pose.displacements[i * fem::kNumRodFields];
-    Vec4r const before = Load<Vec4r>(dofs);
+    auto const before = Load<Vec4r>(dofs);
     Vec4r const after = before + offset;
     Store(dofs, after);
     Vec4r const x = ToSimd(meshNodes[i]);
-    return NodePositions{x + before, x + after};
+    return NodePositions{.before = x + before, .after = x + after};
   };
 
   TransportFrameAxes(
@@ -164,7 +164,8 @@ void ApplyLieDeltaToPose(
     Vec4r const x = ToSimd(meshNodes[i]);
     int const offset = i * fem::kNumRodFields;
     return NodePositions{
-        x + Load<Vec4r>(&refDisplacement[offset]), x + Load<Vec4r>(&outDisplacement[offset])};
+        .before = x + Load<Vec4r>(&refDisplacement[offset]),
+        .after = x + Load<Vec4r>(&outDisplacement[offset])};
   };
 
   TransportFrameAxes(

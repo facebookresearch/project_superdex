@@ -3679,7 +3679,7 @@ TEST(RodRecentering, FrameAxesFollowRoundedEdges) {
       {1_r + 3_r * kHalfWidth, -2_r * kHalfWidth, 0_r},
       {1_r + kHalfWidth, -2_r * kHalfWidth, 0_r}};
   DynamicArray<int> const connectivity = {0, 1, 1, 2, 2, 3, 3, 4, 4, 0};
-  CPolylineMesh const mesh{nodes, connectivity, /*isClosedLoop=*/true};
+  CPolylineMesh const mesh{nodes, connectivity, /*isClosedLoopIn=*/true};
 
   CRodPose<TimeStep::Current> current(isize(nodes), true);
   for (int i = 0; i < isize(nodes); ++i) {
