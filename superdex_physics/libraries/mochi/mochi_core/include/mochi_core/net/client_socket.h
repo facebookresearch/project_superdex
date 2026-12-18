@@ -131,8 +131,8 @@ class ClientSocket {
    *
    * @param[in] data Pointer to the message payload.
    * @param[in] size Size of the payload [bytes].
-   * @return True if the message was queued or delivered. False if connection has not been
-   * initiated, or has been lost.
+   * @return True if the message was queued or delivered. False if the connection has not been
+   * initiated, has been lost, or the TCP payload exceeds 64 MiB.
    */
   bool Send(void const* data, size_t size);
 

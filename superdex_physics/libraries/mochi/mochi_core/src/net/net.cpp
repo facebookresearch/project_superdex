@@ -883,17 +883,23 @@ DynamicArray<uint8_t> CopyPayload(void const* data, size_t size) {
 // while the connection is still pending is buffered until the send thread can flush it.
 class PayloadQueue {
  public:
-  void Push(DynamicArray<uint8_t> payload) {
+  bool TryPush(DynamicArray<uint8_t> payload) {
     {
       std::scoped_lock lock(_mutex);
+      if (_shutdown) {
+        return false;
+      }
       _queue.push_back(std::move(payload));
     }
     _cv.notify_one();
+    return true;
   }
 
+  // Wait for the next payload or return false once the outbox has shut down.
   bool Pop(DynamicArray<uint8_t>& out) {
-    std::scoped_lock lock(_mutex);
-    if (_queue.empty()) {
+    std::unique_lock lock(_mutex);
+    _cv.wait(lock, [this] { return _shutdown || !_queue.empty(); });
+    if (_shutdown) {
       return false;
     }
     out = std::move(_queue.front());
@@ -901,29 +907,13 @@ class PayloadQueue {
     return true;
   }
 
-  // Blocks until a payload is available or the queue is shut down. Returns true if the queue is
-  // non-empty (caller should Pop), false if it was woken by Shutdown with nothing left to send.
-  //
-  // Notify-driven with no timeout: the only wakeups are Push (new payload) and Shutdown (teardown).
-  // Every transition that must stop the consumer therefore has to call Shutdown(), or the consumer
-  // parks here forever. The send thread upholds this on both of its exit paths.
-  bool Wait() {
-    std::unique_lock lock(_mutex);
-    _cv.wait(lock, [this] { return !_queue.empty() || _shutdown; });
-    return !_queue.empty();
-  }
-
   void Shutdown() {
     {
       std::scoped_lock lock(_mutex);
       _shutdown = true;
+      _queue.clear();
     }
     _cv.notify_all();
-  }
-
-  void Clear() {
-    std::scoped_lock lock(_mutex);
-    _queue.clear();
   }
 
  private:
@@ -2000,22 +1990,23 @@ class TcpClientTransport final : public ClientTransport {
   }
 
   bool Send(void const* data, size_t size) override {
-    if (!_running.load() || _statusHolder->status.load() == SocketStatus::Lost) {
+    if (!_running.load() || size > kMaxMessageSize) {
       return false;
     }
-    _outbox.Push(CopyPayload(data, size));
-    return true;
+    return _outbox.TryPush(CopyPayload(data, size));
   }
 
  private:
-  // Teardown: stop retrying/sending, wake any blocked recv()/send() by half-closing the connected
-  // socket, then join. The connect-loop thread performs the single-owner close of the fd once both
-  // it and its send thread are done.
-  void Stop() override {
+  // Either worker can stop the session. Only the owner joins the connect thread.
+  void RequestStop() {
     _running.store(false);
     _outbox.Shutdown();
     _wakePipe.Signal();
     _socket.Read([](Socket const& s) { s.Shutdown(); });
+  }
+
+  void Stop() override {
+    RequestStop();
     if (_thread.joinable()) {
       CheckNotCurrentThread(
           _thread, "ClientSocket::Disconnect must not be called from a TCP client callback.");
@@ -2045,8 +2036,7 @@ class TcpClientTransport final : public ClientTransport {
       // retrying instead of spinning in Pending forever.
       if (inet_pton(AF_INET, address.c_str(), &addr.sin_addr) != 1) {
         MOCHI_LOG_ERROR("mochi::net: invalid IPv4 address '%s'; not retrying", address.c_str());
-        _outbox.Clear();
-        _running.store(false);
+        RequestStop();
         _statusHolder->Deliver(SocketStatus::Lost);
         return;
       }
@@ -2082,17 +2072,9 @@ class TcpClientTransport final : public ClientTransport {
         continue;
       }
 
+      // Only the initial connection is retried. Losing an established connection is terminal.
       RunConnectedSession(std::move(sock));
-
-      if (!_running.load()) {
-        break;
-      }
-
-      // A dropped established connection is terminal for this client. App-level code can decide
-      // whether to create/connect another client.
-      _outbox.Clear();
-      _running.store(false);
-      break;
+      return;
     }
   }
 
@@ -2106,18 +2088,20 @@ class TcpClientTransport final : public ClientTransport {
 
     std::thread sendThread([this, fd] {
       marl::Thread::setName("Mochi Net Send");
-      while (_running.load() && _statusHolder->status.load() == SocketStatus::Connected) {
+      while (_running.load()) {
         DynamicArray<uint8_t> payload;
-        if (_outbox.Wait() && _outbox.Pop(payload)) {
-          if (!SendFramedInterruptible(
-                  fd, payload.data(), payload.size(), _wakePipe.ReadEnd(), _running)) {
-            break;
-          }
+        if (!_outbox.Pop(payload)) {
+          return;
+        }
+        if (!SendFramedInterruptible(
+                fd, payload.data(), payload.size(), _wakePipe.ReadEnd(), _running)) {
+          RequestStop();
+          return;
         }
       }
     });
 
-    while (_running.load() && _statusHolder->status.load() == SocketStatus::Connected) {
+    while (_running.load()) {
       DynamicArray<uint8_t> data;
       if (!RecvFramed(fd, data)) {
         break;
@@ -2125,16 +2109,10 @@ class TcpClientTransport final : public ClientTransport {
       _receiveHolder->Deliver(data.data(), data.size());
     }
 
+    // Close the outbox before reporting Lost, even if a concurrent Send is still copying data.
+    RequestStop();
     _statusHolder->Deliver(SocketStatus::Lost);
-
-    // Wake the send thread (Shutdown also aborts a blocked send) and join it, then close the fd.
-    // Both threads are done with the fd before it closes, so the close is single-owner and the fd
-    // is never read after close.
-    _outbox.Shutdown();
-    _socket.Read([](Socket const& s) { s.Shutdown(); });
-    if (sendThread.joinable()) {
-      sendThread.join();
-    }
+    sendThread.join();
     _socket.Store(Socket{});
   }
 
