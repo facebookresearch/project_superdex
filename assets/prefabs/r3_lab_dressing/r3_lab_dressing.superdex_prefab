@@ -147,8 +147,8 @@
         "rotation": [
           0,
           0,
-          0.043619387365,
-          0.999048221582
+          -0.13052619222,
+          0.991444861374
         ],
         "joints": [
           {
@@ -170,17 +170,17 @@
         ]
       },
       {
-        "name": "carton_left_lower",
+        "name": "plastic_container",
         "translation": [
-          -2.747,
+          -2.739,
           -0.356,
-          0.4570002
+          0.45700015
         ],
         "rotation": [
           0,
           0,
-          -0.052335956243,
-          0.998629534755
+          0.707106781187,
+          0.707106781187
         ],
         "joints": [
           {
@@ -192,11 +192,11 @@
             "name": "visual",
             "parentLink": -1,
             "colliderType": "None",
-            "renderModel": "./render/carton.glb",
+            "renderModel": "./render/plastic_container.glb",
             "renderModelScale": [
-              0.82,
-              0.79,
-              0.84
+              0.51,
+              0.51,
+              0.51
             ]
           }
         ]
@@ -211,8 +211,8 @@
         "rotation": [
           0,
           0,
-          0.681998360062,
-          0.731353701619
+          0.636078220278,
+          0.771624583388
         ],
         "joints": [
           {
@@ -243,8 +243,8 @@
         "rotation": [
           0,
           0,
-          0.73727733681,
-          0.675590207616
+          0.51503807491,
+          0.857167300702
         ],
         "joints": [
           {
@@ -275,8 +275,8 @@
         "rotation": [
           0,
           0,
-          0.681998360062,
-          0.731353701619
+          0.743144825477,
+          0.669130606359
         ],
         "joints": [
           {
@@ -307,8 +307,8 @@
         "rotation": [
           0,
           0,
-          0.731353701619,
-          0.681998360062
+          0.636078220278,
+          0.771624583388
         ],
         "joints": [
           {
@@ -339,8 +339,8 @@
         "rotation": [
           0,
           0,
-          0.675590207616,
-          0.73727733681
+          0.731353701619,
+          0.681998360062
         ],
         "joints": [
           {
@@ -362,17 +362,307 @@
         ]
       },
       {
-        "name": "carton_right_lower_3",
+        "name": "metal_toolbox",
         "translation": [
           1.758,
           2.099,
-          0.4570002
+          0.45700015
         ],
         "rotation": [
           0,
           0,
-          0.73727733681,
-          0.675590207616
+          0.99756405026,
+          0.069756473744
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/metal_toolbox.glb",
+            "renderModelScale": [
+              1,
+              1,
+              1
+            ]
+          }
+        ]
+      },
+      {
+        "name": "wall_conduit",
+        "translation": [
+          -0.78,
+          2.898,
+          1.48
+        ],
+        "rotation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/wall_conduit.glb"
+          }
+        ]
+      },
+      {
+        "name": "utility_box_01",
+        "translation": [
+          -0.737,
+          2.86288889,
+          1.039
+        ],
+        "rotation": [
+          0,
+          0,
+          0.0,
+          1.0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/utility_box_01.glb",
+            "renderModelScale": [
+              0.557692072,
+              0.148148149,
+              0.481999362
+            ]
+          }
+        ]
+      },
+      {
+        "name": "plastic_container_stack_base",
+        "translation": [
+          -2.739,
+          -0.842,
+          0.45700015
+        ],
+        "rotation": [
+          0,
+          0,
+          0.707106781187,
+          0.707106781187
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/plastic_container.glb",
+            "renderModelScale": [
+              0.51,
+              0.51,
+              0.51
+            ]
+          }
+        ]
+      },
+      {
+        "name": "plastic_container_stack_top",
+        "translation": [
+          -2.739,
+          -0.842,
+          0.67614204
+        ],
+        "rotation": [
+          0,
+          0,
+          0.707106781187,
+          0.707106781187
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/plastic_container.glb",
+            "renderModelScale": [
+              0.51,
+              0.51,
+              0.51
+            ]
+          }
+        ]
+      },
+      {
+        "name": "utility_bench_combination_wrench",
+        "translation": [
+          -2.16803188,
+          2.22885144,
+          0.87594335
+        ],
+        "rotation": [
+          0,
+          0,
+          0.636078220278,
+          0.771624583388
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/bench_combination_wrench.glb"
+          }
+        ]
+      },
+      {
+        "name": "utility_bench_pliers",
+        "translation": [
+          -2.07062038,
+          2.37430645,
+          0.87899287
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.422618261741,
+          0.906307787037
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/bench_pliers.glb"
+          }
+        ]
+      },
+      {
+        "name": "utility_bench_screwdriver",
+        "translation": [
+          -1.74771518,
+          2.2249238,
+          0.88335479
+        ],
+        "rotation": [
+          0,
+          0,
+          0.537299608347,
+          0.843391445813
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/bench_screwdriver.glb"
+          }
+        ]
+      },
+      {
+        "name": "utility_bench_measuring_tape_01",
+        "translation": [
+          -1.52175581,
+          2.30207174,
+          0.86977201
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.382683432365,
+          0.923879532511
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/bench_measuring_tape_01.glb"
+          }
+        ]
+      },
+      {
+        "name": "rack_far_wall",
+        "translation": [
+          0.65,
+          -3.76,
+          0.0
+        ],
+        "rotation": [
+          0,
+          0,
+          0.707106781187,
+          0.707106781187
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/rack.glb"
+          }
+        ]
+      },
+      {
+        "name": "carton_far_wall_middle",
+        "translation": [
+          0.199,
+          -3.473,
+          1.2080003
+        ],
+        "rotation": [
+          0,
+          0,
+          0.608761429009,
+          0.793353340291
         ],
         "joints": [
           {
@@ -386,9 +676,105 @@
             "colliderType": "None",
             "renderModel": "./render/carton.glb",
             "renderModelScale": [
-              0.7,
-              0.9,
-              0.91
+              0.77,
+              0.99,
+              1.14
+            ]
+          }
+        ]
+      },
+      {
+        "name": "plastic_container_far_wall",
+        "translation": [
+          0.856,
+          -3.479,
+          0.45700015
+        ],
+        "rotation": [
+          0,
+          0,
+          1.0,
+          0.0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/plastic_container.glb",
+            "renderModelScale": [
+              0.51,
+              0.51,
+              0.51
+            ]
+          }
+        ]
+      },
+      {
+        "name": "plastic_container_far_wall_stack_base",
+        "translation": [
+          1.342,
+          -3.479,
+          0.45700015
+        ],
+        "rotation": [
+          0,
+          0,
+          1.0,
+          0.0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/plastic_container.glb",
+            "renderModelScale": [
+              0.51,
+              0.51,
+              0.51
+            ]
+          }
+        ]
+      },
+      {
+        "name": "plastic_container_far_wall_stack_top",
+        "translation": [
+          1.342,
+          -3.479,
+          0.67614204
+        ],
+        "rotation": [
+          0,
+          0,
+          1.0,
+          0.0
+        ],
+        "joints": [
+          {
+            "type": "Hard"
+          }
+        ],
+        "links": [
+          {
+            "name": "visual",
+            "parentLink": -1,
+            "colliderType": "None",
+            "renderModel": "./render/plastic_container.glb",
+            "renderModelScale": [
+              0.51,
+              0.51,
+              0.51
             ]
           }
         ]
