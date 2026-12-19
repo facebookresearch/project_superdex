@@ -553,6 +553,33 @@ def get_articulated_joint_velocities_backward(
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+def get_dof_values_backward(
+    actor: mochi_physics.Actor,
+    dof_indices: mochi_physics.ArrayLikeInt,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for :meth:`~superdex.physics.Actor.get_dof_values`.
+
+    Accumulates the gradient w.r.t. the DoF values (see
+    :meth:`~superdex.physics.Actor.get_dof_values`) into the actor. Only dynamic
+    rigid actors, links included, and articulated actors are supported. Must be
+    called after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The dynamic rigid actor (standalone or link) or articulated
+            actor.
+        dof_indices (ArrayLikeInt): DoF indices matching the forward call. Empty for
+            all DoFs.
+        grad_output (ArrayLikeReal): Gradient w.r.t. the DoF values. Must be of the
+            size of ``dof_indices``, or of size
+            :meth:`~superdex.physics.Actor.get_num_dofs` if ``dof_indices`` is
+            empty.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 def set_articulated_target_pose_backward(
     actor: mochi_physics.Actor,
     out_grad_pose: mochi_physics.ArrayLikeReal,

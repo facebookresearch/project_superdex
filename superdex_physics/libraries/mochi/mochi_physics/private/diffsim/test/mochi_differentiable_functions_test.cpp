@@ -1967,6 +1967,59 @@ TEST_IF_F(
   BackPropagate(_scene, ExpectOK{});
 }
 
+// GetDofValues of the standalone dynamic rigid actors, with all their DoFs, and of the links and
+// articulated actors, with their last and first DoFs, the first twice for links.
+TEST_IF_F(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, DifferentiableFunctionsTest, GetDofValuesBackward) {
+  auto dofIndices = [](Actor const* actor) {
+    int const numDofs = actor->GetNumDofs();
+    if (actor->IsNestedLinkActor()) {
+      return DynamicArray<int>{numDofs - 1, 0, 0};
+    }
+    return actor->GetType() == ActorType::Articulated ? DynamicArray<int>{numDofs - 1, 0}
+                                                      : DynamicArray<int>{};
+  };
+  auto numValues = [&](Actor const* actor) {
+    auto const indices = dofIndices(actor);
+    return indices.empty() ? actor->GetNumDofs() : isize(indices);
+  };
+  auto isDynamic = [](Actor const* actor) {
+    return !actor->IsStatic() &&
+        (actor->GetType() == ActorType::Rigid || actor->GetType() == ActorType::Articulated);
+  };
+
+  int outputSize = 0;
+  _scene->ForEachActor([&](Actor* actor) {
+    if (isDynamic(actor)) {
+      outputSize += numValues(actor);
+    }
+  });
+
+  auto outputFn = [&](Span<real> out) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (isDynamic(actor)) {
+        int const size = numValues(actor);
+        actor->GetDofValues(dofIndices(actor), out.subspan(offset, size), ExpectOK{});
+        offset += size;
+      }
+    });
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    int offset = 0;
+    _scene->ForEachActor([&](Actor* actor) {
+      if (isDynamic(actor)) {
+        int const size = numValues(actor);
+        GetDofValuesBackward(
+            actor, dofIndices(actor), gradOutput.subspan(offset, size), ExpectOK{});
+        offset += size;
+      }
+    });
+  };
+
+  RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn);
+}
+
 void DifferentiableFunctionsTest::RunExternalForcesTest(bool inheritForces) {
   AddFreeArticulatedActor();
   _defaultOutputSize += RigidSize::kAll;

@@ -341,6 +341,19 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for\n:meth:`~superdex.physics.Actor.get_articulated_joint_velocities`.\n\nAccumulates the gradient w.r.t. the joint velocities into the velocity adjoint\nof the prepared step. Only articulated actors are supported. Must be called\nafter :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the joint velocities. Must be\n        of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  m_diffsim.def("get_dof_values_backward", [](mochi::Actor* actor, mochi::Span<int const> dof_indices, mochi::Span<mochi::real const> grad_output) {
+    mochi::Error error;
+    mochi::diffsim::GetDofValuesBackward(actor, dof_indices, grad_output, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("actor").none().noconvert()
+    , nb::arg("dof_indices")
+    , nb::arg("grad_output")
+    , "Backward pass for :meth:`~superdex.physics.Actor.get_dof_values`.\n\nAccumulates the gradient w.r.t. the DoF values (see\n:meth:`~superdex.physics.Actor.get_dof_values`) into the actor. Only dynamic\nrigid actors, links included, and articulated actors are supported. Must be\ncalled after :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The dynamic rigid actor (standalone or link) or articulated\n        actor.\n    dof_indices (ArrayLikeInt): DoF indices matching the forward call. Empty for\n        all DoFs.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the DoF values. Must be of the\n        size of ``dof_indices``, or of size\n        :meth:`~superdex.physics.Actor.get_num_dofs` if ``dof_indices`` is\n        empty.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
   m_diffsim.def("set_articulated_target_pose_backward", [](mochi::Actor const* actor, mochi::Span<mochi::real> out_grad_pose) {
     mochi::Error error;
     mochi::diffsim::SetArticulatedTargetPoseBackward(actor, out_grad_pose, error);

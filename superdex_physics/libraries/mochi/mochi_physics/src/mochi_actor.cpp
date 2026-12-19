@@ -3255,29 +3255,63 @@ void diffsim::GetContactTorqueWorldBackward(
       actor, /*exclusiveCollider*/ nullptr, gradOutput, /*isTorque*/ true, error);
 }
 
+// GetArticulatedPose returns the DoF values of the articulated actor (see GetDofValues).
 void diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutput, Error& error) {
+  MOCHI_ERROR_IF(
+      actor && actor->GetType() != ActorType::Articulated,
+      error,
+      "Only articulated actors are supported.");
+  GetDofValuesBackward(actor, {}, gradOutput, error);
+}
+
+void diffsim::GetDofValuesBackward(
+    Actor* actor,
+    Span<int const> dofIndices,
+    Span<real const> gradOutput,
+    Error& error) {
   MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
+  MOCHI_ERROR_RETURN_IF_STATIC();
+  auto const actorType = actor->GetType();
   MOCHI_ERROR_IF_NOT(
-      actor->GetType() == ActorType::Articulated, error, "Only articulated actors are supported.");
+      actorType == ActorType::Rigid || actorType == ActorType::Articulated,
+      error,
+      "Only rigid and articulated actors are supported.");
   int const numDofs = actor->GetNumDofs();
-  MOCHI_ERROR_IF_NOT(
-      isize(gradOutput) == numDofs, error, "gradOutput size must equal GetNumDofs().");
+  MOCHI_ERROR_IF(
+      isize(gradOutput) != (dofIndices.empty() ? numDofs : isize(dofIndices)),
+      error,
+      "gradOutput size must equal the number of DoF indices, or GetNumDofs() without indices.");
+  MOCHI_ERROR_IF(
+      std::ranges::any_of(dofIndices, [&](int i) { return i < 0 || i >= numDofs; }),
+      error,
+      "DoF index out-of-range.");
   MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
   MOCHI_ERROR_RETURN(error);
 
-  // GetArticulatedPose returns joint DOFs directly (identity Jacobian).
-  // Convert gradient from rotation-vector to Lie representation, then accumulate into state grad.
+  // Scatter the gradient to all DoFs.
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 512 * sizeof(real));
-  ColumnVector<real> gradLie(numDofs, &allocator);
-  gradLie = AsConstView(gradOutput);
+  ColumnVector<real> grad(numDofs, &allocator);
+  if (dofIndices.empty()) {
+    grad = AsConstView(gradOutput);
+  } else {
+    grad.SetZero();
+    for (int i = 0; i < isize(dofIndices); ++i) {
+      grad[dofIndices[i]] += gradOutput[i];
+    }
+  }
 
-  DynamicArray<real> pose(&allocator);
-  pose.resize_noinit(numDofs);
-  actor->GetArticulatedPose(pose, ErrorAssert{});
-  ConvertArticulatedGradientRotationVectorToLie(actor, pose, gradLie, ErrorAssert{});
-
-  auto& stateGrad = ecs::Get<CDiffStateGrad>(reg, actorImpl->e);
-  stateGrad.value += gradLie;
+  // Convert the rotation-vector gradient to the Lie state gradient.
+  ColumnVector<real> dofs(numDofs, &allocator);
+  actor->GetDofValues({}, dofs, ErrorAssert{});
+  if (actorType == ActorType::Articulated) {
+    ConvertArticulatedGradientRotationVectorToLie(actor, dofs, grad, ErrorAssert{});
+    ecs::Get<CDiffStateGrad>(reg, e).value += grad;
+  } else {
+    ColumnVectorView<real, RigidSize::kDAll> gradLie(grad);
+    InverseTransportInputOfLieJacobian(
+        ColumnVectorView<real const, RigidSize::kDAll>(dofs), gradLie.Transpose());
+    AddRigidPoseGradient(reg, e, gradLie);
+  }
 }
 
 // Velocity getters read the derived velocity of the prepared step, i.e. its derived step per unit

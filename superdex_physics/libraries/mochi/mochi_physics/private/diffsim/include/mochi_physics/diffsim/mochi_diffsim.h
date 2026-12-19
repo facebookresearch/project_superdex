@@ -74,6 +74,12 @@ MOCHI_API void GetAngularVelocityBackward(Actor* actor, Span<real const> gradOut
 MOCHI_API void
 GetArticulatedJointVelocitiesBackward(Actor* actor, Span<real const> gradOutput, Error& error);
 
+MOCHI_API void GetDofValuesBackward(
+    Actor* actor,
+    Span<int const> dofIndices,
+    Span<real const> gradOutput,
+    Error& error);
+
 MOCHI_API void
 SetArticulatedTargetPoseBackward(Actor const* actor, Span<real> outGradPose, Error& error);
 
