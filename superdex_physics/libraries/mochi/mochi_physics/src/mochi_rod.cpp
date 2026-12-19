@@ -942,46 +942,64 @@ void mochi::rod::ResolveContactSkinningJacobian(
   }
 
   auto& jac = outSkinning.jacobian;
-  // Only values change here; elementColumns relies on the sparsity staying fixed.
-  jac.SetZero();
 
-  for (int i = 0; i < numContactSkinNodes; ++i) {
-    auto const colIndices = jac.Indices(i);
-    auto values = jac.Values(i);
+  auto const resolve = [&]<bool kSingleInfluence>() MOCHI_FORCE_INLINE_LAMBDA {
+    int const numInfluences = kSingleInfluence ? 1 : K;
+    for (int i = 0; i < numContactSkinNodes; ++i) {
+      auto const colIndices = jac.Indices(i);
+      auto values = jac.Values(i);
 
-    for (int m = 0; m < K; ++m) {
-      int const idx = i * K + m;
-      int const elemIdx = embData.elementIndices[idx];
-      real const w = embData.weights[idx];
-      Real3 const xi = embData.localCoordinates[idx];
+      for (int m = 0; m < numInfluences; ++m) {
+        int const idx = i * numInfluences + m;
+        int const elemIdx = embData.elementIndices[idx];
+        real const w = embData.weights[idx];
+        Real3 const xi = embData.localCoordinates[idx];
 
-      Int2 const en = polylineMesh.ElementNodes(elemIdx);
-      int const node0Start = en[0] * fem::kNumRodFields;
+        Int2 const en = polylineMesh.ElementNodes(elemIdx);
+        int const node0Start = en[0] * fem::kNumRodFields;
 
-      NdArray<real, 3, 8> elemJac;
-      fem::ComputeEmbeddedPointElementJacobian(
-          xi, embData.invReferenceLengths[elemIdx], elementDifferentials[elemIdx], elemJac);
+        NdArray<real, 3, 8> elemJac;
+        fem::ComputeEmbeddedPointElementJacobian(
+            xi, embData.invReferenceLengths[elemIdx], elementDifferentials[elemIdx], elemJac);
 
-      // Rows hold whole node blocks of the skin node's K elements (asserted at setup), so only node
-      // starts are compared.
-      int localCol0 = 0;
-      while (colIndices[localCol0] != node0Start) {
-        localCol0 += fem::kNumRodFields;
-        MOCHI_ASSERT_VERBOSE(localCol0 < isize(colIndices), "node0Start not in sparsity pattern");
-      }
-      // Second node of rod element may wrap around to zero for closed-loop rod.
-      int const localCol1 = (localCol0 + fem::kNumRodFields) % isize(colIndices);
-      MOCHI_ASSERT_VERBOSE(
-          colIndices[localCol1] == en[1] * fem::kNumRodFields,
-          "node1Start DOF must be present (possibly wrapped) in sparsity pattern");
+        // Rows hold whole node blocks of the skin node's K elements (asserted at setup), so only
+        // node starts are compared.
+        int localCol0 = 0;
+        while (colIndices[localCol0] != node0Start) {
+          localCol0 += fem::kNumRodFields;
+          MOCHI_ASSERT_VERBOSE(localCol0 < isize(colIndices), "node0Start not in sparsity pattern");
+        }
+        // Second node of rod element may wrap around to zero for closed-loop rod.
+        int const localCol1 = (localCol0 + fem::kNumRodFields) % isize(colIndices);
+        MOCHI_ASSERT_VERBOSE(
+            colIndices[localCol1] == en[1] * fem::kNumRodFields,
+            "node1Start DOF must be present (possibly wrapped) in sparsity pattern");
 
-      for (int d = 0; d < fem::kNumRodFields; ++d) {
-        for (int r = 0; r < 3; ++r) {
-          values[localCol0 + d][r] += w * elemJac[r][d];
-          values[localCol1 + d][r] += w * elemJac[r][fem::kNumRodFields + d];
+        for (int d = 0; d < fem::kNumRodFields; ++d) {
+          for (int r = 0; r < 3; ++r) {
+            auto& v0 = values[localCol0 + d][r];
+            auto& v1 = values[localCol1 + d][r];
+            if constexpr (kSingleInfluence) {
+              v0 = w * elemJac[r][d];
+              v1 = w * elemJac[r][fem::kNumRodFields + d];
+            } else {
+              v0 += w * elemJac[r][d];
+              v1 += w * elemJac[r][fem::kNumRodFields + d];
+            }
+          }
         }
       }
     }
+  };
+
+  // Only values change here; elementColumns relies on the sparsity staying fixed. Single-influence
+  // rows overwrite every value, but the clear stays: when other threads accessed the rows last, one
+  // sequential pass acquires their cache lines more cheaply on some CPUs than the row stores do.
+  jac.SetZero();
+  if (K == 1) {
+    resolve.template operator()</*kSingleInfluence*/ true>();
+  } else {
+    resolve.template operator()</*kSingleInfluence*/ false>();
   }
 }
 
