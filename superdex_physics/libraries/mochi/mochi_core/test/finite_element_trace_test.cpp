@@ -23,8 +23,7 @@
 using namespace mochi;
 
 TEST(TetrahedralFiniteElementTrace, CreateBoundaryTraces) {
-  using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
-  using BoundaryElement = tetrahedral::Pk3DElementTrace<VolumeElement, 6>;
+  using BoundaryElement = tetrahedral::Pk3DElementTrace<1, 6>;
   TetrahedralMesh const mesh{test::CreateMinimalTetMeshTwoShareFace()};
   auto const traces = BoundaryElement::CreateBoundaryTraces(mesh);
 

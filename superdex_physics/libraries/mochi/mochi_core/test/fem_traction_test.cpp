@@ -15,7 +15,6 @@
  */
 
 #include <mochi_core/element_operations/fem_traction.h>
-#include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/test/batched_work_test_utils.h>
@@ -41,9 +40,8 @@ using namespace mochi::fem;
 // (active vs inactive) is exercised (mixed-lane). Passing implies correctness, including the mask
 // and the kNumFields==4 (extra non-spatial DoF) layout.
 
-using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
 template <int kNumQuadPoints>
-using TraceElement = tetrahedral::Pk3DElementTrace<VolumeElement, kNumQuadPoints>;
+using TraceElement = tetrahedral::Pk3DElementTrace<1, kNumQuadPoints>;
 static constexpr int kNumFaces = 4;
 // General non-symmetric per-component force gradient dforce[r][c] (diagonally dominant for a
 // well-conditioned dResidual), scaled per element in the callback / reference below.

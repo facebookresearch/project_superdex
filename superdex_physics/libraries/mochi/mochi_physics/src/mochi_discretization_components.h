@@ -181,28 +181,22 @@ using CFemVolumeDiscretizationP1Q1 = FemDiscretization<tetrahedral::Pk3DElement<
 /*
   Specializations of FemDiscretization for boundary trace elements with different quadrature rules.
 */
-using CFemBoundaryDiscretizationP1Q1_1 =
-    FemDiscretization<tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 1>>;
-using CFemBoundaryDiscretizationP1Q1_3 =
-    FemDiscretization<tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 3>>;
-using CFemBoundaryDiscretizationP1Q1_6 =
-    FemDiscretization<tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 6>>;
-using CFemBoundaryDiscretizationP1Q1_7 =
-    FemDiscretization<tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 7>>;
-using CFemBoundaryDiscretizationP1Q1_12 =
-    FemDiscretization<tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 12>>;
-using CFemBoundaryDiscretizationP1Q1_16 =
-    FemDiscretization<tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 16>>;
+using CFemBoundaryDiscretizationP1Q1 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 1>>;
+using CFemBoundaryDiscretizationP1Q3 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 3>>;
+using CFemBoundaryDiscretizationP1Q6 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 6>>;
+using CFemBoundaryDiscretizationP1Q7 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 7>>;
+using CFemBoundaryDiscretizationP1Q12 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 12>>;
+using CFemBoundaryDiscretizationP1Q16 = FemDiscretization<tetrahedral::Pk3DElementTrace<1, 16>>;
 
 // TODO: Consolidate CFemBoundaryDiscretization and CFemSurfaceDiscretization into a single
 // component that all actors use.
 struct CFemBoundaryDiscretization : public CVariant<
-                                        CFemBoundaryDiscretizationP1Q1_1,
-                                        CFemBoundaryDiscretizationP1Q1_3,
-                                        CFemBoundaryDiscretizationP1Q1_6,
-                                        CFemBoundaryDiscretizationP1Q1_7,
-                                        CFemBoundaryDiscretizationP1Q1_12,
-                                        CFemBoundaryDiscretizationP1Q1_16> {
+                                        CFemBoundaryDiscretizationP1Q1,
+                                        CFemBoundaryDiscretizationP1Q3,
+                                        CFemBoundaryDiscretizationP1Q6,
+                                        CFemBoundaryDiscretizationP1Q7,
+                                        CFemBoundaryDiscretizationP1Q12,
+                                        CFemBoundaryDiscretizationP1Q16> {
   using CVariant::CVariant;
 
   CFemBoundaryDiscretization() = delete;
@@ -227,20 +221,20 @@ struct CFemBoundaryDiscretization : public CVariant<
       ActorBoundaryElementType const& elementType) {
     switch (elementType) {
       case ActorBoundaryElementType::P1Q1:
-        return CFemBoundaryDiscretizationP1Q1_1();
+        return CFemBoundaryDiscretizationP1Q1();
       case ActorBoundaryElementType::P1Q3:
-        return CFemBoundaryDiscretizationP1Q1_3();
+        return CFemBoundaryDiscretizationP1Q3();
       case ActorBoundaryElementType::P1Q6:
-        return CFemBoundaryDiscretizationP1Q1_6();
+        return CFemBoundaryDiscretizationP1Q6();
       case ActorBoundaryElementType::ExperimentalP1Q7:
-        return CFemBoundaryDiscretizationP1Q1_7();
+        return CFemBoundaryDiscretizationP1Q7();
       case ActorBoundaryElementType::ExperimentalP1Q12:
-        return CFemBoundaryDiscretizationP1Q1_12();
+        return CFemBoundaryDiscretizationP1Q12();
       case ActorBoundaryElementType::ExperimentalP1Q16:
-        return CFemBoundaryDiscretizationP1Q1_16();
+        return CFemBoundaryDiscretizationP1Q16();
       default:
         MOCHI_ASSERT(false, "Invalid boundary element type.");
-        return CFemBoundaryDiscretizationP1Q1_1();
+        return CFemBoundaryDiscretizationP1Q1();
     }
     static_assert(
         static_cast<int>(ActorBoundaryElementType::Count) == 6,

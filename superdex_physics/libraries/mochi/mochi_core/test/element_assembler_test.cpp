@@ -904,7 +904,7 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
   constexpr int kFields = 3;
   constexpr int kBatchSize = kDefaultFemBatchSize;
   using ElementT = tetrahedral::Pk3DElement<1>;
-  using TraceT = tetrahedral::Pk3DElementTrace<ElementT, 3>;
+  using TraceT = tetrahedral::Pk3DElementTrace<1, 3>;
   using V = BatchReal<kBatchSize>;
 
   int const numElements = mesh.GetNumElements();

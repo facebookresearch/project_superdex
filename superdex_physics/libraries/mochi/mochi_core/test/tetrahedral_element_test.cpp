@@ -513,7 +513,7 @@ void TestPk3DElementTrace() {
 
   // The element types for the base element and the trace
   using ElementT = tetrahedral::Pk3DElement<kPolyOrder, kQuadDegree>;
-  using ElementTraceT = tetrahedral::Pk3DElementTrace<ElementT, kQuadDegreeTrace>;
+  using ElementTraceT = tetrahedral::Pk3DElementTrace<kPolyOrder, kQuadDegreeTrace>;
 
   // Create the one tet mesh
   TetrahedralMesh mesh = test::CreateMinimalTetMeshSingleTet();
@@ -591,7 +591,7 @@ void TestPk3DElementTraceIrregular() {
 
   // The element types for the base element and the trace
   using ElementT = tetrahedral::Pk3DElement<kPolyOrder, kQuadDegree>;
-  using ElementTraceT = tetrahedral::Pk3DElementTrace<ElementT, kQuadDegreeTrace>;
+  using ElementTraceT = tetrahedral::Pk3DElementTrace<kPolyOrder, kQuadDegreeTrace>;
 
   // Create the one tet mesh
   auto generator = RandomGenerator(42);

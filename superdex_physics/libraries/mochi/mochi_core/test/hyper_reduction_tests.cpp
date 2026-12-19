@@ -15,7 +15,6 @@
  */
 
 #include <mochi_core/element_operations/element_assembler.h>
-#include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
@@ -31,7 +30,7 @@
 
 using namespace mochi;
 
-using BoundaryEleT = tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 6>;
+using BoundaryEleT = tetrahedral::Pk3DElementTrace<1, 6>;
 
 // Minimal assembler "shape" type: every discretization in these tests assembles into the parent
 // tet's 4 nodes x 3 fields (L2G stride 12), so a single 4-node/3-field shape drives the batched

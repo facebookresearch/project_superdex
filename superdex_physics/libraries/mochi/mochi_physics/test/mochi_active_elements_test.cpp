@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/local_to_global_map.h>
@@ -53,7 +54,7 @@ static std::shared_ptr<TetrahedralMesh const> LoadMeshFromAsset(std::string cons
   return tetMesh;
 }
 
-using Trace = tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 1>;
+using Trace = tetrahedral::Pk3DElementTrace<1, 1>;
 
 static std::vector<int> CollectGoldNodesFromSelectedVolumes(
     TetrahedralMesh const& mesh,

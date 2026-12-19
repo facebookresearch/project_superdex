@@ -16,8 +16,8 @@
 
 #pragma once
 
+#include <mochi_core/elements/tetrahedral/basis_functions.h>
 #include <mochi_core/elements/tetrahedral/basis_functions_evaluated.h>
-#include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/simplex_quadrature.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/basic_utils.h>
@@ -31,8 +31,10 @@
 namespace mochi::tetrahedral {
 
 /// @brief Trace of a tetrahedral element on one boundary face.
-template <class ElementT_, int kNumQuadPoints_>
+template <int kPolyOrder_, int kNumQuadPoints_>
 class Pk3DElementTrace final {
+  static_assert(kPolyOrder_ == 1, "Only P1 tetrahedral traces are supported");
+
  public:
   // Traction assembly reads the weights and face number together.
   NdArray<real, kNumQuadPoints_> quadWeights;
@@ -43,14 +45,12 @@ class Pk3DElementTrace final {
   Int3 const _nodes;
 
  public:
-  using ElementT = ElementT_;
-  static constexpr int kPolyOrder = ElementT::kPolyOrder;
+  static constexpr int kPolyOrder = kPolyOrder_;
   static constexpr int kNumQuadPoints = kNumQuadPoints_;
   static constexpr int kNumNodes = 3;
   static constexpr int kSpaceDim = 3;
   static constexpr int kSpaceDimParam = 3;
-  static constexpr int kNumDofs = ElementT::kNumDofs;
-  static_assert(kNumDofs == 4, "Unexpected number of DoFs");
+  static constexpr int kNumDofs = BarycentricBasisTetrahedra<kPolyOrder>::kNumDofs;
 
   Pk3DElementTrace(TetrahedralMesh const& mesh, int boundaryFaceIndex)
       : _faceNum(mesh.GetBoundaryFaces()[boundaryFaceIndex].faceNum),
@@ -173,9 +173,9 @@ class Pk3DElementTrace final {
   static constexpr NdArray<TetrahedralQuadrature<kNumQuadPoints>, 4> kQuadratures =
       GetTetrahedralTraceQuadratures<kNumQuadPoints>();
   static constexpr NdArray<NdArray<real, kNumQuadPoints, kNumDofs>, 4> kBasisEvaluatedPerFace =
-      EvaluateBasis<ElementT::kPolyOrder>(kQuadratures);
+      EvaluateBasis<kPolyOrder>(kQuadratures);
   static constexpr NdArray<NdArray<real, kNumQuadPoints, kNumDofs, kSpaceDimParam>, 4>
-      kDBasisEvaluatedPerFace = EvaluateBasisGradients<ElementT::kPolyOrder>(kQuadratures);
+      kDBasisEvaluatedPerFace = EvaluateBasisGradients<kPolyOrder>(kQuadratures);
 
   // The normals to the parametric element faces (for each of the 4 face we have a 3 dimensional
   // normal)

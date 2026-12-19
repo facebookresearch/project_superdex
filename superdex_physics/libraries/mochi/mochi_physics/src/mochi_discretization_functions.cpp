@@ -50,12 +50,12 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CBoundaryLocal2GlobalMap>(reg);
   ecs::RegisterComponent<CContactLocal2GlobalMap>(reg);
   ecs::RegisterComponent<CFemVolumeDiscretizationP1Q1>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1_1>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1_3>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1_6>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1_7>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1_12>(reg);
-  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1_16>(reg);
+  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q1>(reg);
+  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q3>(reg);
+  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q6>(reg);
+  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q7>(reg);
+  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q12>(reg);
+  ecs::RegisterComponent<CFemBoundaryDiscretizationP1Q16>(reg);
   ecs::RegisterComponent<CFemBoundaryDiscretization>(reg);
   ecs::RegisterComponent<CFemSurfaceDiscretizationP1Q1>(reg);
   ecs::RegisterComponent<CFemSurfaceDiscretizationP1Q3>(reg);

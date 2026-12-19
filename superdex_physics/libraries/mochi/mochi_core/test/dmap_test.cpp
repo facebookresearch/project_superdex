@@ -15,6 +15,7 @@
  */
 
 #include <mochi_core/contact/dmap.h>
+#include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
@@ -38,8 +39,7 @@ using namespace dmap;
  ************************************************************************/
 
 namespace {
-using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
-using BoundaryElement = tetrahedral::Pk3DElementTrace<VolumeElement, 3>;
+using BoundaryElement = tetrahedral::Pk3DElementTrace<1, 3>;
 using DQuad = DMapQuad<BoundaryElement>;
 constexpr real kEps = 1e-4_r;
 constexpr real kTol = 8e-3_r;

@@ -1535,9 +1535,9 @@ static void SwapActiveElementsBshStrategy(
     rom::hyper::CDynamicSampleMeshBshManager& manager) {
   MOCHI_PROFILE_SCOPE();
   // We need a one point quadrature element
-  if (!femBoundaryDiscC.Is<CFemBoundaryDiscretizationP1Q1_1>()) {
+  if (!femBoundaryDiscC.Is<CFemBoundaryDiscretizationP1Q1>()) {
     MOCHI_LOG_WARNING( // TODO(T224856535)
-        "Dynamic BSH Hyper-Reduction: FEM boundary discretization is not P1Q1_1. "
+        "Dynamic BSH Hyper-Reduction: FEM boundary discretization is not P1Q1. "
         "This is incompatible with dynamic BSH-based hyper-reduction. "
         "Please pass P1Q1 as the desired boundary element to SoftActorParams "
         "upon actor creation. Dynamic BSH Hyper-Reduction is disabled.");

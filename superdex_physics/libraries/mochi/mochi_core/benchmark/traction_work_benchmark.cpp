@@ -17,7 +17,6 @@
 #include "config.h"
 
 #include <mochi_core/element_operations/fem_traction.h>
-#include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/batch_config.h>
@@ -34,8 +33,6 @@ static constexpr int kBatchSize = kDefaultFemBatchSize;
 static constexpr int kNumTraceElements = 1024;
 static constexpr int kNumFields = 3;
 static constexpr real kTractionStiffness = 10_r;
-
-using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
 
 enum class TractionWorkMode { Objective, Residual, Dresidual, All };
 
@@ -73,7 +70,7 @@ static auto MakeTractionCallback() {
 template <int kNumQuadPoints, TractionWorkMode kMode>
 static void BenchmarkTractionWork(benchmark::State& state) {
   using V = BatchReal<kBatchSize>;
-  using TraceElement = tetrahedral::Pk3DElementTrace<VolumeElement, kNumQuadPoints>;
+  using TraceElement = tetrahedral::Pk3DElementTrace<1, kNumQuadPoints>;
   constexpr int kDim = TraceElement::kNumDofs * kNumFields;
 
   constexpr Real3 kCoordinates[] = {

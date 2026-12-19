@@ -56,7 +56,7 @@ constexpr real kEnergyResTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1.5e-5_r;
 constexpr real kDResTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1e-3_r;
 using VolumeElementLow = tetrahedral::Pk3DElement<1, 1>;
 using VolumeElementHigh = tetrahedral::Pk3DElement<1, 4>;
-using ElementTraceT = tetrahedral::Pk3DElementTrace<VolumeElementLow, 3>;
+using ElementTraceT = tetrahedral::Pk3DElementTrace<1, 3>;
 
 template <class T>
 std::vector<T> MergeVectorsIntoNewOne(std::vector<T> const& a, std::vector<T> const& b) {
