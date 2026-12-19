@@ -97,22 +97,24 @@
         "num_envs_per_rank": 1024,
         "threads": 88,
         "torch_threads": null,
-        "device": "cuda",
+        "device": "cpu",
         "iterations": 10000,
         "stop": "quota",
         "set": [
           "eval_every=500",
           "eval_episodes=64",
-          "initial_eval=true"
+          "initial_eval=true",
+          "warm_start.kl_limit=0.1",
+          "warm_start.kl_iterations=10001"
         ],
-        "grad_all_reduce": "radix",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --device cuda --grad_all_reduce radix --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (one rank per host under torchrun, 8 hosts)"
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_reorient_palm_down_wuji22.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 1024 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true warm_start.kl_limit=0.1 warm_start.kl_iterations=10001 --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 8 hosts)"
       },
       "pace": {
-        "s_per_iteration": 17.12,
-        "basis": "measured: release-tag run of this recipe, GPU learner, mean over its links",
-        "reference_machine": "per host: 1 x 20 GB NVIDIA A10-class GPU, 96 CPU threads (2 x 24-core Xeon)",
-        "wall_hours_one_seed": 47.6
+        "s_per_iteration": 12.31,
+        "basis": "measured: seeds 5 and 6 of the v1.2.0-rc7 set of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations of each (12.41 and 12.21 s); seed 4 ran in two segments and is not included",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 1024 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 34.2
       },
       "read": {
         "checkpoint": "model_9999",
@@ -127,7 +129,7 @@
           "machine_checkable": false
         }
       },
-      "note": "The released policy (6684f91f) was trained from scratch with a CPU learner (Gloo all-reduce) on 8 hosts x 1024 environments for 10000 iterations at a pre-release revision of this lab, in an internal training package, not a release tag, and without this entry's --set options. 3 of 3 seeds of that set passed then; on the current release lab it reads 27.86 +- 0.38 goals per episode (v1.2.0-rc7 evaluation binary). A v1.2.0-rc7 CPU-learner set of this recipe was 2 of 3 from scratch and did not beat it by more than 2 SE."
+      "note": "This recipe, with its KL guard (warm_start.kl_limit=0.1 warm_start.kl_iterations=10001: on every update of the 10000-iteration run, an optimizer step is skipped when its mini-batch KL divergence from the policy that collected the update's data (averaged over all ranks) exceeds 0.1, and the update goes on), was 3 of 3 from scratch on v1.2.0-rc7 with a CPU learner (Gloo all-reduce) on 8 hosts x 1024 environments (seeds 4 to 6: 28.57, 28.72 and 28.58 mean goals per episode on the read, against the bar of 21.13). The guard skipped steps in all three seeds, and more than 128 in a 100-iteration window in two of them: seed 6 skipped more than 128 optimizer steps in 2 windows of 100 iterations (166 and 868); in the second it had a training blow-up at iteration 8678 whose optimizer steps the guard skipped, but its training goal-reach count still fell from about 21 to about 5.5 and recovered by about iteration 8900; seed 5 skipped more than 128 in 4 windows (at most 309), with no blow-up; seed 4 never skipped more than 128 in a window. The released policy (6684f91f) was trained from scratch with a CPU learner (Gloo all-reduce) on 8 hosts x 1024 environments for 10000 iterations at a pre-release revision of this lab, in an internal training package, not a release tag, and without any --set options. 3 of 3 seeds of that set passed then; on the current release lab it reads 27.86 +- 0.38 goals per episode (v1.2.0-rc7 evaluation binary). A v1.2.0-rc7 CPU-learner set of this recipe without the KL guard was 2 of 3 from scratch (seed 1 failed after a late training divergence) and did not beat it by more than 2 SE."
     },
     "tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab": {
       "train": {
