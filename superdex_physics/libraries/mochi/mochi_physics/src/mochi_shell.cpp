@@ -208,6 +208,7 @@ void mochi::shell::AssembleBody(
     ecs::OptionalTag<TagUseGravity> hasGravityTag,
     CLocal2GlobalMap const& l2g,
     CNodalBasedStructure const& nbs,
+    CTriangularMesh const& triMesh,
     CFemSurfaceDiscretizationP1Q1 const& femSurfDisc,
     CRootTransform const& rootTransform,
     CShellMaterialParams const& materialParams,
@@ -262,6 +263,7 @@ void mochi::shell::AssembleBody(
         "L2G element count must match the discretization.");
     auto bodyOp = MakeBatchedBodyOp(
         MakeConstSpan(femSurfDisc.femElements),
+        triMesh.mesh->GetNodeCoordinates(),
         hasGravity,
         materialParams.membraneLambda,
         materialParams.membraneMu,

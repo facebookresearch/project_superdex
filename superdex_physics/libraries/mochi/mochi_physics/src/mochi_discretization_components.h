@@ -269,29 +269,33 @@ struct CFemSurfaceDiscretization : public CVariant<
                                        CFemSurfaceDiscretizationP1Q7,
                                        CFemSurfaceDiscretizationP1Q12,
                                        CFemSurfaceDiscretizationP1Q16> {
-  using CVariant::CVariant;
   static CFemSurfaceDiscretization Create(
       ActorBoundaryElementType const& elementType,
       TriangularMesh const& surfaceMesh) {
-    CFemSurfaceDiscretization surfaceDiscr = CreateNoInitialize(elementType);
+    CFemSurfaceDiscretization surfaceDiscr{
+        CreateNoInitialize(elementType), surfaceMesh.GetActiveNodeCoordinates()};
+    auto const connectivity = Unflatten<Int3 const>(surfaceMesh.GetActiveNodesFlatConnectivity());
     surfaceDiscr.Visit([&](auto& discr) {
-      discr.femElements.reserve(surfaceMesh.GetNumElements());
-      for (int i = 0; i < surfaceMesh.GetNumElements(); ++i) {
-        discr.femElements.emplace_back(
-            i,
-            surfaceMesh.GetActiveNodeCoordinates(),
-            Unflatten<Int3 const>(surfaceMesh.GetActiveNodesFlatConnectivity()));
+      discr.femElements.reserve(connectivity.size());
+      for (Int3 const& nodes : connectivity) {
+        discr.femElements.emplace_back(nodes, surfaceDiscr.restCoordinates);
       }
     });
     return surfaceDiscr;
   }
+
+  // The mesh owns the active-node coordinates indexed by each triangle's Nodes().
+  Span<Real3 const> restCoordinates;
 
   int GetNumQuadPoints() const {
     return Visit([&](auto const& disc) { return disc.GetNumQuadPoints(); });
   }
 
  private:
-  static CFemSurfaceDiscretization CreateNoInitialize(ActorBoundaryElementType const& elementType) {
+  CFemSurfaceDiscretization(variant_t&& discretization, Span<Real3 const> coordinates)
+      : CVariant(std::move(discretization)), restCoordinates(coordinates) {}
+
+  static variant_t CreateNoInitialize(ActorBoundaryElementType const& elementType) {
     switch (elementType) {
       case ActorBoundaryElementType::P1Q1:
         return CFemSurfaceDiscretizationP1Q1();

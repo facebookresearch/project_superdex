@@ -1111,7 +1111,7 @@ static void EmplaceRodActorContact(
       NodalColliderDiscretization nodalDisc;
       nodalDisc.femElements.reserve(numNodes);
       for (int i = 0; i < numNodes; ++i) {
-        nodalDisc.femElements.emplace_back(i, MakeConstSpan(nodes), i, nodalWeights[i]);
+        nodalDisc.femElements.emplace_back(i, MakeConstSpan(nodes), nodalWeights[i]);
       }
       return CColliderPointCloudDiscretization(std::move(nodalDisc), fem::kNumRodFields);
     }

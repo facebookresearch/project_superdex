@@ -816,11 +816,8 @@ TEST_F(MochiIsland, ShouldRunSingleThreaded) {
   using Element = CFemSurfaceDiscretizationP1Q1::ElementT;
   auto mesh = std::make_shared<TriangularMesh const>(test::CreateMinimalTriMeshUnitCube());
   DynamicArray<Element> faces;
-  for (int i = 0; i < mesh->GetNumElements(); ++i) {
-    faces.emplace_back(
-        i,
-        mesh->GetActiveNodeCoordinates(),
-        Unflatten<Int3 const>(mesh->GetActiveNodesFlatConnectivity()));
+  for (Int3 const& nodes : Unflatten<Int3 const>(mesh->GetActiveNodesFlatConnectivity())) {
+    faces.emplace_back(nodes, mesh->GetActiveNodeCoordinates());
   }
   DynamicArray<int> const activeFaces = {0, 1};
   reg.emplace<CActiveBoundaryFaces>(

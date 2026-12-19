@@ -87,8 +87,8 @@ struct ShellWorkBenchmarkData {
 
     numElements = mesh->GetNumElements();
     elements.reserve(numElements);
-    for (int i = 0; i < numElements; ++i) {
-      elements.emplace_back(i, mesh->GetNodeCoordinates(), mesh->GetElementConnectivity());
+    for (Int3 const& nodes : mesh->GetElementConnectivity()) {
+      elements.emplace_back(nodes, mesh->GetNodeCoordinates());
     }
 
     // Build bending stencils (6-node: 3 triangle + 3 neighbors).

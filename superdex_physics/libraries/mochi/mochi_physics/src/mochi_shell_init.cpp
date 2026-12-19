@@ -132,7 +132,7 @@ static void EmplaceShellShellContact(
       auto coordinates = actorTriMesh.GetNodeCoordinates();
       nodalDisc.femElements.reserve(numNodes);
       for (int i = 0; i < numNodes; ++i) {
-        nodalDisc.femElements.emplace_back(i, coordinates, i, nodalWeights.values[i]);
+        nodalDisc.femElements.emplace_back(i, coordinates, nodalWeights.values[i]);
       }
       return CColliderPointCloudDiscretization(std::move(nodalDisc), kSpaceDim3);
     }
@@ -274,14 +274,9 @@ void mochi::InitShellActor(
 
   // Surface discretization
   auto& femSurfDisc = reg.emplace<CFemSurfaceDiscretizationP1Q1>(e);
-  {
-    femSurfDisc.femElements.reserve(actorTriMesh.GetNumElements());
-    auto const meshCoords = actorTriMesh.GetNodeCoordinates();
-    auto const meshConnec = actorTriMesh.GetElementConnectivity();
-    int const meshNumEle = actorTriMesh.GetNumElements();
-    for (int i = 0; i < meshNumEle; ++i) {
-      femSurfDisc.femElements.emplace_back(i, meshCoords, meshConnec);
-    }
+  femSurfDisc.femElements.reserve(actorTriMesh.GetNumElements());
+  for (Int3 const& nodes : actorTriMesh.GetElementConnectivity()) {
+    femSurfDisc.femElements.emplace_back(nodes, actorTriMesh.GetNodeCoordinates());
   }
   TriangularMesh const& contactMesh = params.useContactSkin ? *shapeContactSkinMesh : actorTriMesh;
   auto const& contactDisc = reg.emplace<CFemSurfaceDiscretization>(

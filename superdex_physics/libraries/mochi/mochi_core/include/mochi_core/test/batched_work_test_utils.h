@@ -117,9 +117,8 @@ struct TestTriMeshData {
 
  private:
   explicit TestTriMeshData(TriangularMesh mesh_) : mesh(std::move(mesh_)) {
-    int const numElements = isize(mesh.GetElementConnectivity());
-    for (int i = 0; i < numElements; ++i) {
-      elements.emplace_back(i, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity());
+    for (Int3 const& nodes : mesh.GetElementConnectivity()) {
+      elements.emplace_back(nodes, mesh.GetNodeCoordinates());
     }
   }
 };

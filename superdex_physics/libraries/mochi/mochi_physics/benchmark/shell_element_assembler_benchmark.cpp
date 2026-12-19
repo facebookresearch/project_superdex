@@ -106,11 +106,10 @@ static void ShellElementAssemblerBenchmark(
 
   // FEM Discretization for triangular elements
   using SurfaceElement = triangular::Pk2DElement<1, 1>;
-  int const numElements = triMesh->GetNumElements();
   std::vector<SurfaceElement> femSurfDisc;
-  femSurfDisc.reserve(numElements);
-  for (int i = 0; i < numElements; ++i) {
-    femSurfDisc.emplace_back(i, triMesh->GetNodeCoordinates(), triMesh->GetElementConnectivity());
+  femSurfDisc.reserve(triMesh->GetNumElements());
+  for (Int3 const& face : triMesh->GetElementConnectivity()) {
+    femSurfDisc.emplace_back(face, triMesh->GetNodeCoordinates());
   }
 
   // Nodal based structure. The FEM assembler requires a uniform kNumStencilNodes-per-element
@@ -194,6 +193,7 @@ static void ShellElementAssemblerBenchmark(
   } else {
     batchedOp = shell::MakeBatchedBodyOp(
         MakeConstSpan(femSurfDisc),
+        nodes,
         hasGravity,
         kMembraneLambda,
         kMembraneMu,

@@ -43,30 +43,18 @@ struct NodalColliderElement {
   static inline NdArray<real, 1, 1> const kBasisEvaluated = [] { NdArray<real, 1, 1> b{}; b[0][0] = 1_r; return b; }();
   // clang-format on
 
-  int const elementIndex;
-  Span<Real3 const> const coordinates;
-  // For the nodal case, the "element" is a single node, so the connectivity is trivial.
-  struct NodalConnectivity {
-    int nodeIndex;
-    NdArray<int, 1> operator[](int) const {
-      return {nodeIndex};
-    }
-  };
-  NodalConnectivity const connectivity;
+ private:
+  int const _nodeIndex;
 
+ public:
   NdArray<real, 1, kSpaceDim> mapEvaluated;
   NdArray<real, 1> quadWeights;
 
-  NodalColliderElement(
-      int elementIndex,
-      Span<Real3 const> coordinates,
-      int globalNodeIndex,
-      real weight)
-      : elementIndex(elementIndex), coordinates(coordinates), connectivity{globalNodeIndex} {
-    for (int d = 0; d < kSpaceDim; ++d) {
-      mapEvaluated[0][d] = coordinates[globalNodeIndex][d];
-    }
-    quadWeights[0] = weight;
+  NodalColliderElement(int nodeIndex, Span<Real3 const> coordinates, real weight)
+      : _nodeIndex(nodeIndex), mapEvaluated{coordinates[nodeIndex]}, quadWeights{weight} {}
+
+  NdArray<int, 1> Nodes() const {
+    return {_nodeIndex};
   }
 };
 
@@ -120,16 +108,15 @@ struct CColliderPointCloudDiscretization {
 
 namespace details {
 // Loads the displacements of a collider element's nodes.
-template <typename DiscretizationT, typename ElementT>
-[[nodiscard]] MOCHI_FORCE_INLINE NdArray<Vec4r, DiscretizationT::kNumEleNodes>
-LoadColliderNodeDisplacements(
+template <typename ElementT>
+[[nodiscard]] MOCHI_FORCE_INLINE NdArray<Vec4r, ElementT::kNumDofs> LoadColliderNodeDisplacements(
     ElementT const& element,
-    int elementIndex,
     ColumnVectorView<real const> displacements,
     int dofsPerNode) {
-  NdArray<Vec4r, DiscretizationT::kNumEleNodes> nodeDisplacements MOCHI_NO_INIT;
-  for (int k = 0; k < DiscretizationT::kNumEleNodes; ++k) {
-    int const dofOffset = element.connectivity[elementIndex][k] * dofsPerNode;
+  auto const nodes = element.Nodes();
+  NdArray<Vec4r, ElementT::kNumDofs> nodeDisplacements MOCHI_NO_INIT;
+  for (int k = 0; k < ElementT::kNumDofs; ++k) {
+    int const dofOffset = nodes[k] * dofsPerNode;
     nodeDisplacements[k] = Load<kSpaceDim3, Vec4r>(&displacements[dofOffset]);
   }
   return nodeDisplacements;
@@ -137,32 +124,28 @@ LoadColliderNodeDisplacements(
 
 // Interpolates the current position of a collider point from the element's reference-configuration
 // map and its nodes' displacements.
-template <typename DiscretizationT, typename ElementT>
+template <typename ElementT>
 [[nodiscard]] MOCHI_FORCE_INLINE Vec4r InterpolateColliderPointPosition(
     ElementT const& element,
     int localQuadIndex,
-    NdArray<Vec4r, DiscretizationT::kNumEleNodes> const& nodeDisplacements) {
+    NdArray<Vec4r, ElementT::kNumDofs> const& nodeDisplacements) {
   Vec4r position = ToSimd(element.mapEvaluated[localQuadIndex]);
-  for (int k = 0; k < DiscretizationT::kNumEleNodes; ++k) {
-    real const basisVal = DiscretizationT::ElementT::kBasisEvaluated[localQuadIndex][k];
+  for (int k = 0; k < ElementT::kNumDofs; ++k) {
+    real const basisVal = ElementT::kBasisEvaluated[localQuadIndex][k];
     position += basisVal * nodeDisplacements[k];
   }
   return position;
 }
 
 // Interpolates the current position of a collider point, loading its element's node displacements.
-template <typename DiscretizationT, typename ElementT>
+template <typename ElementT>
 [[nodiscard]] MOCHI_FORCE_INLINE Vec4r InterpolateColliderPointPosition(
     ElementT const& element,
-    int elementIndex,
     int localQuadIndex,
     ColumnVectorView<real const> displacements,
     int dofsPerNode) {
-  return InterpolateColliderPointPosition<DiscretizationT>(
-      element,
-      localQuadIndex,
-      LoadColliderNodeDisplacements<DiscretizationT>(
-          element, elementIndex, displacements, dofsPerNode));
+  return InterpolateColliderPointPosition(
+      element, localQuadIndex, LoadColliderNodeDisplacements(element, displacements, dofsPerNode));
 }
 } // namespace details
 
@@ -251,13 +234,14 @@ DynamicArray<real> InitializeNodalWeights(
     int numNodes) {
   int constexpr kNumNodes = FemDiscretization<ElementT>::kNumEleNodes;
   int constexpr kNumQuadPoints = FemDiscretization<ElementT>::kNumQuads;
-  int const numElements = isize(femDiscretization.femElements);
-  MOCHI_ASSERT(numElements > 0, "Attempting to compute nodal weights with no elements");
+  MOCHI_ASSERT(
+      !femDiscretization.femElements.empty(),
+      "Attempting to compute nodal weights with no elements");
   DynamicArray<real> nodalWeights(numNodes, 0_r);
-  for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
-    auto const& element = femDiscretization.femElements[elementIndex];
+  for (auto const& element : femDiscretization.femElements) {
+    auto const nodes = element.Nodes();
     for (int localNodeIndex = 0; localNodeIndex < kNumNodes; ++localNodeIndex) {
-      int const globalNodeIndex = element.connectivity[elementIndex][localNodeIndex];
+      int const globalNodeIndex = nodes[localNodeIndex];
       MOCHI_ASSERT_VERBOSE(
           globalNodeIndex >= 0 && globalNodeIndex < numNodes,
           "numNodes must exceed every node index referenced by the elements.");

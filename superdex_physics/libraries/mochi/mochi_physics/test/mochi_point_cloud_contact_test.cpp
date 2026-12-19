@@ -96,7 +96,7 @@ CColliderPointCloudDiscretization MakeMeshColliderDiscretization(
   if (!elementType.has_value()) {
     NodalColliderDiscretization nodalDisc;
     for (int node = 0; node < isize(coordinates); ++node) {
-      nodalDisc.femElements.emplace_back(node, coordinates, node, 1_r);
+      nodalDisc.femElements.emplace_back(node, coordinates, 1_r);
     }
     return CColliderPointCloudDiscretization(std::move(nodalDisc), kSpaceDim3);
   }
@@ -112,11 +112,10 @@ DynamicArray<Real3> InterpolateQuadPointPositions(
   DynamicArray<Real3> positions;
   disc.Visit([&](auto const& typedDisc) {
     using DiscretizationT = std::decay_t<decltype(typedDisc)>;
-    for (int elementIndex = 0; elementIndex < isize(typedDisc.femElements); ++elementIndex) {
+    for (auto const& element : typedDisc.femElements) {
       for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
         positions.push_back(ToReal3(
-            details::InterpolateColliderPointPosition<DiscretizationT>(
-                typedDisc.femElements[elementIndex], elementIndex, q, displacements, kSpaceDim3)));
+            details::InterpolateColliderPointPosition(element, q, displacements, kSpaceDim3)));
       }
     }
   });
@@ -201,62 +200,41 @@ class MochiShellContactTest : public ::testing::Test {
     _params.selfContactExclusionRatio = 1.5_r;
     _params.spatialHashLoadFactor = 0.0625_r;
     _params.selfContact = false;
-    CreateSimpleTriangularDiscretization();
-  }
-
-  // Helper function to create a CFemSurfaceDiscretizationP1Q1 with multiple triangular elements.
-  void CreateSimpleTriangularDiscretization() {
-    // Create coordinates for a 2x2 grid of nodes forming a square (4 triangles)
-    _coordinates = {
-        Real3{0_r, 0_r, 0_r}, // Node 0: bottom-left
-        Real3{1_r, 0_r, 0_r}, // Node 1: bottom-right
-        Real3{0_r, 1_r, 0_r}, // Node 2: top-left
-        Real3{1_r, 1_r, 0_r}, // Node 3: top-right
-        Real3{0.5_r, 0.5_r, 0_r} // Node 4: center
-    };
-
-    // Create connectivity for 4 triangular elements forming a square
-    _connectivity = {
-        Int3{0, 1, 4}, // Bottom triangle
-        Int3{1, 3, 4}, // Right triangle
-        Int3{3, 2, 4}, // Top triangle
-        Int3{2, 0, 4} // Left triangle
-    };
-
-    // Create multiple triangular elements
-    int constexpr kNumElements = 4;
-    _discretization.femElements.reserve(kNumElements);
-    for (int i = 0; i < kNumElements; ++i) {
-      _discretization.femElements.emplace_back(
-          i, // element index
-          MakeConstSpan(_coordinates),
-          MakeConstSpan(_connectivity));
-    }
   }
 
   PointCloudColliderParams _params;
-  DynamicArray<Real3> _coordinates;
-  DynamicArray<Int3> _connectivity;
-  CFemSurfaceDiscretizationP1Q1 _discretization;
-  std::unique_ptr<TriangularMesh> _colliderMesh;
+
+  // Unit square with four triangles meeting at the center.
+  DynamicArray<Real3> const _coordinates{
+      Real3{0_r, 0_r, 0_r},
+      Real3{1_r, 0_r, 0_r},
+      Real3{0_r, 1_r, 0_r},
+      Real3{1_r, 1_r, 0_r},
+      Real3{0.5_r, 0.5_r, 0_r}};
+  std::array<Int3, 4> const _connectivity{
+      Int3{0, 1, 4},
+      Int3{1, 3, 4},
+      Int3{3, 2, 4},
+      Int3{2, 0, 4}};
+  TriangularMesh const _mesh{_coordinates, _connectivity};
+  CFemSurfaceDiscretization _surface =
+      CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q1, _mesh);
 
   CColliderPointCloudDiscretization MakeColliderDiscretization(
       std::optional<ActorBoundaryElementType> colliderTriangleElementType) {
     if (!colliderTriangleElementType.has_value()) {
       NodalColliderDiscretization nodalDisc;
       int const numNodes = isize(_coordinates);
-      DynamicArray<real> const weights = InitializeNodalWeights(_discretization, numNodes);
+      DynamicArray<real> const weights =
+          InitializeNodalWeights(_surface.Get<CFemSurfaceDiscretizationP1Q1>(), numNodes);
       nodalDisc.femElements.reserve(numNodes);
       for (int i = 0; i < numNodes; ++i) {
-        nodalDisc.femElements.emplace_back(i, MakeConstSpan(_coordinates), i, weights[i]);
+        nodalDisc.femElements.emplace_back(i, MakeConstSpan(_coordinates), weights[i]);
       }
       return CColliderPointCloudDiscretization(std::move(nodalDisc), kSpaceDim3);
     }
-    _colliderMesh =
-        std::make_unique<TriangularMesh>(MakeConstSpan(_coordinates), MakeConstSpan(_connectivity));
     return CColliderPointCloudDiscretization(
-        CFemSurfaceDiscretization::Create(colliderTriangleElementType.value(), *_colliderMesh),
-        kSpaceDim3);
+        CFemSurfaceDiscretization::Create(colliderTriangleElementType.value(), _mesh), kSpaceDim3);
   }
 };
 
@@ -382,15 +360,11 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   // range, so self-contact keeps its pair.
   _params.selfContactExclusionRatio = 2_r;
   real const exclusionRange = _params.radius * _params.selfContactExclusionRatio + contactThreshold;
-  CFemSurfaceDiscretization surfaceDisc{std::move(_discretization)};
-  surfaceDisc.Visit([&](auto& disc) {
-    using DiscretizationT = std::decay_t<decltype(disc)>;
-    disc.femElements[0].mapEvaluated[0] = contactPosition + Real3{0_r, 0_r, exclusionRange};
-    disc.femElements[1 / DiscretizationT::kNumQuads].mapEvaluated[1 % DiscretizationT::kNumQuads] =
-        contactPosition;
-  });
+  auto& elements = _surface.Get<CFemSurfaceDiscretizationP1Q1>().femElements;
+  elements[0].mapEvaluated[0] = contactPosition + Real3{0_r, 0_r, exclusionRange};
+  elements[1].mapEvaluated[0] = contactPosition;
   CPointCloudSelfContactReferencePositions const surfaceReferencePositions =
-      CreatePointCloudSelfContactReferencePositions(colliderDisc, surfaceDisc);
+      CreatePointCloudSelfContactReferencePositions(colliderDisc, _surface);
 
   DynamicArray<Real3> const selfContactPositions(2, contactPosition);
   auto const selfPositions = MakeConstSpan(selfContactPositions);
@@ -478,9 +452,8 @@ static void ExpectContactIndicesMatchPerPointQueries(
       int const elementIndex = colliderPoint / DiscretizationT::kNumQuads;
       EXPECT_NEAR_EQ(
           ToReal3(
-              details::InterpolateColliderPointPosition<DiscretizationT>(
+              details::InterpolateColliderPointPosition(
                   disc.femElements[elementIndex],
-                  elementIndex,
                   colliderPoint % DiscretizationT::kNumQuads,
                   AsConstView(displacements),
                   kSpaceDim3)),
@@ -660,6 +633,7 @@ TEST_P(MochiPointCloudColliderTest, ContactFieldsAcceptNonIdentityPointIndices) 
       0, colliderDiscretization.GetNumColliderPoints() - 1};
 
   DynamicArray<Real3> actualPositions;
+  DynamicArray<ColliderJacDofs> jacobians;
   ComputePointCloudContactDetectionFields(
       colliderDiscretization,
       AsConstView(colliderDisplacements),
@@ -674,7 +648,17 @@ TEST_P(MochiPointCloudColliderTest, ContactFieldsAcceptNonIdentityPointIndices) 
       /*outNdofs=*/nullptr,
       /*outColliderIntegrationWeights=*/nullptr,
       /*outJacColliderFromWorld=*/nullptr,
-      /*outJacWorldFromDofs=*/nullptr);
+      &jacobians);
+
+  // The last collider point belongs to the last triangle or the last node.
+  ASSERT_EQ(jacobians.size(), colliderPointIndices.size());
+  int const numElementNodes = GetParam() ? 3 : 1;
+  for (int k = 0; k < numElementNodes; ++k) {
+    int const node = GetParam() ? _connectivity.back()[k] : isize(_coordinates) - 1;
+    for (int d = 0; d < kSpaceDim3; ++d) {
+      EXPECT_EQ(kSpaceDim3 * node + d, jacobians.back().inds[kSpaceDim3 * k + d]);
+    }
+  }
 
   DynamicArray<Real3> const gatheredSamples{samples[2], samples[0]};
   std::array<int, 2> const identityIndices{0, 1};
@@ -709,7 +693,8 @@ INSTANTIATE_TEST_SUITE_P(
 // Test InitializeNodalWeights function
 TEST_F(MochiShellContactTest, InitializeNodalWeights_BasicProperties) {
   // Assemble nodal weights
-  DynamicArray<real> weights = InitializeNodalWeights(_discretization, isize(_coordinates));
+  DynamicArray<real> weights =
+      InitializeNodalWeights(_surface.Get<CFemSurfaceDiscretizationP1Q1>(), isize(_coordinates));
 
   // Check that we have the right number of weights (5 nodes in our mesh: 4 corners + 1 center)
   int constexpr kNumNodes = 5;

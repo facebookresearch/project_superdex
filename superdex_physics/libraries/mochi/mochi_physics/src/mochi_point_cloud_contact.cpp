@@ -127,13 +127,12 @@ void UpdateSpatialHashTable(
         numElements * DiscretizationT::kNumQuads, [&](Span<Real3> colliderPointPositions) {
           for (int elementIndex = 0; elementIndex < numElements; ++elementIndex) {
             auto const& element = disc.femElements[elementIndex];
-            auto const nodeDisplacements = details::LoadColliderNodeDisplacements<DiscretizationT>(
-                element, elementIndex, colliderDisplacements, dofsPerNode);
+            auto const nodeDisplacements =
+                details::LoadColliderNodeDisplacements(element, colliderDisplacements, dofsPerNode);
             for (int q = 0; q < DiscretizationT::kNumQuads; ++q) {
               int const colliderPointIndex = elementIndex * DiscretizationT::kNumQuads + q;
-              colliderPointPositions[colliderPointIndex] = ToReal3(
-                  details::InterpolateColliderPointPosition<DiscretizationT>(
-                      element, q, nodeDisplacements));
+              colliderPointPositions[colliderPointIndex] =
+                  ToReal3(details::InterpolateColliderPointPosition(element, q, nodeDisplacements));
             }
           }
         });
@@ -821,9 +820,8 @@ void ComputePointCloudContactDetectionFields(
               Load<kSpaceDim3, Vec4r>(&(collidingPointPositions[collidingPointIndex][0]));
 
           // Interpolate collider point position from element nodes.
-          Vec4r const colliderPointPosition =
-              details::InterpolateColliderPointPosition<DiscretizationT>(
-                  element, elementIndex, localQuadIndex, colliderDisplacements, dofsPerNode);
+          Vec4r const colliderPointPosition = details::InterpolateColliderPointPosition(
+              element, localQuadIndex, colliderDisplacements, dofsPerNode);
 
           // Transform the colliding point to the collider's local frame.
           Vec4r const collidingPositionInCollider =
@@ -843,9 +841,10 @@ void ComputePointCloudContactDetectionFields(
           // Populate Jacobians weighted by basis functions.
           if (outJacWorldFromDofs != nullptr) {
             ColliderJacDofs& jacWorldFromDofs = (*outJacWorldFromDofs)[contactIndex];
+            auto const nodes = element.Nodes();
             for (int k = 0; k < DiscretizationT::kNumEleNodes; ++k) {
               real const basisVal = DiscretizationT::ElementT::kBasisEvaluated[localQuadIndex][k];
-              int const globalNodeIndex = element.connectivity[elementIndex][k];
+              int const globalNodeIndex = nodes[k];
               for (int d = 0; d < kSpaceDim3; ++d) {
                 jacWorldFromDofs.jac[kSpaceDim3 * k + d] = basisVal * colliderRotT[d];
                 jacWorldFromDofs.inds[kSpaceDim3 * k + d] = globalNodeIndex * dofsPerNode + d;

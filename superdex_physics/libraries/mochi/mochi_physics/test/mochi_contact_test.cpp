@@ -540,6 +540,20 @@ TEST(MochiContact, ComputeCollisionResponse) {
   runTest(/*explicitNormals*/ true, {.coulomb = 0.5_r, .damping = 1_r});
 }
 
+TEST(MochiContact, SurfaceElementsUseActiveNodeIndices) {
+  // Node 1 is unused. The triangle's active indices address a different coordinate array.
+  std::array const nodes{Real3{}, Real3{0_r, 0_r, 1_r}, Real3{3_r, 0_r, 0_r}, Real3{0_r, 3_r, 0_r}};
+  std::array const faces{Int3{2, 3, 0}};
+  TriangularMesh const mesh(nodes, faces);
+  auto const surface = CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q1, mesh);
+
+  auto const& triangle = surface.Get<CFemSurfaceDiscretizationP1Q1>().femElements.front();
+  EXPECT_EQ((Int3{1, 2, 0}), triangle.Nodes());
+  EXPECT_NEAR_EQ((Real3{1_r, 1_r, 0_r}), triangle.mapEvaluated[0]);
+  std::array const activeNodes{nodes[0], nodes[2], nodes[3]};
+  EXPECT_SPAN_EQ(activeNodes, surface.restCoordinates);
+}
+
 TEST(MochiContact, SetupActiveCollisionNormalsCachesLinearElementNormal) {
   CSimulationParams simulationParams;
   TetrahedralMesh const tetMesh{CreateMinimalTetMeshSingleTet()};

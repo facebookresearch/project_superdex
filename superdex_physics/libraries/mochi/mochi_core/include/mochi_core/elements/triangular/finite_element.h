@@ -44,22 +44,14 @@ class Pk2DElement final {
   using BasisEvaluated = BasisFunctionsEvaluatedTriangular<kPolyOrder, kNumQuadPoints>;
   static constexpr int kNumDofs = Basis::kNumDofs;
 
-  /**
-   The constructor for a lagrange tet element
-
-   Args:
-     elementIndex (int): the index of the element
-     coordinates (ndarray): reference to the whole set of
-       coordinates of the mesh nodes (passed by reference)
-     connectivity (ndarray): reference to the connectivity
-       of the whole mesh (passed by reference)
-  */
-  Pk2DElement(int elementIndex, Span<Real3 const> coordinates, Span<Int3 const> connectivity)
-      : elementIndex(elementIndex), coordinates(coordinates), connectivity(connectivity) {
-    Initialize(InterpolateInteriorNodes(coordinates, Nodes()));
+  /// @brief Store this triangle's node indices and tabulate its quadrature data.
+  Pk2DElement(Int3 nodes, Span<Real3 const> coordinates) : _nodes(nodes) {
+    Initialize(InterpolateInteriorNodes(coordinates, nodes));
   }
 
  private:
+  Int3 const _nodes;
+
   /**
     Tabulate the isoparametric map and the quadrature weights at the quad points
   */
@@ -144,29 +136,11 @@ class Pk2DElement final {
     return *this;
   }
   inline Int3 Nodes() const {
-    return connectivity[elementIndex];
+    return _nodes;
   }
   inline constexpr Int3 LocalNodes() const {
     return Int3{0, 1, 2};
   }
-  inline int GetElementIndex() const {
-    return elementIndex;
-  }
-
-  // The unit normal, constant over the element, oriented by the node order (right-hand rule), or
-  // zero if the element has zero area. Recomputed from the node coordinates on each call: call it
-  // once per element, outside quadrature and per-step loops.
-  Real3 Normal() const {
-    Int3 const nodes = Nodes();
-    return Normalize(Cross(
-        coordinates[nodes[1]] - coordinates[nodes[0]],
-        coordinates[nodes[2]] - coordinates[nodes[0]]));
-  }
-
-  // Set by constructor
-  int const elementIndex;
-  Span<Real3 const> const coordinates;
-  Span<Int3 const> const connectivity;
 
   // The array of mapped quadrature points into physical space
   NdArray<real, kNumQuadPoints, kSpaceDim> mapEvaluated;

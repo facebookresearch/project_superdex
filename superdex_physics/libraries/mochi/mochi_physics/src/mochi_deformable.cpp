@@ -234,15 +234,15 @@ void deformable::SetupActiveCollisionNormals(
         using DiscretizationImplT = std::decay_t<decltype(discretizationImpl)>;
         static int constexpr kNumEleNodes = DiscretizationImplT::kNumEleNodes;
         auto const& element = discretizationImpl.femElements[elementIndex];
-        auto const baseElementDofIndices = kSpaceDim3 * element.GetBaseElement().Nodes();
+        auto const nodes = element.GetBaseElement().Nodes();
         NdArray<Vec4r, kNumEleNodes> nodeCoords;
         for (int j = 0; j < kNumEleNodes; ++j) {
           if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
             nodeCoords[j] = ToSimd(element.nodesCrdsPhys[j]);
           } else {
-            nodeCoords[j] = ToSimd(element.coordinates[element.Nodes()[j]]);
+            nodeCoords[j] = ToSimd(femDisc.restCoordinates[nodes[j]]);
           }
-          nodeCoords[j] += Load<3, Vec4r>(&displForNormals[baseElementDofIndices[j]]);
+          nodeCoords[j] += Load<3, Vec4r>(&displForNormals[kSpaceDim3 * nodes[j]]);
         }
 
         // Compute the surface normal in the colliding actor's local frame. Linear elements have a

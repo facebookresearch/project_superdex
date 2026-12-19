@@ -122,9 +122,8 @@ static void TransformToColliderSpacePointCloud(
       int const elementIndex = cpIndex / kNumQuads;
       int const localQuadIndex = cpIndex % kNumQuads;
       auto const& element = disc.femElements[elementIndex];
-      Vec4r const colliderPointPosition =
-          details::InterpolateColliderPointPosition<DiscretizationT>(
-              element, elementIndex, localQuadIndex, disp, colliderDiscretization.dofsPerNode);
+      Vec4r const colliderPointPosition = details::InterpolateColliderPointPosition(
+          element, localQuadIndex, disp, colliderDiscretization.dofsPerNode);
       Vec4r const collidingInColliderFrame =
           DotVecMat4x4(collidingSamplePos, colliderFromCollidingT) - colliderPointPosition;
       outPos[i] = ToReal3(collidingInColliderFrame);

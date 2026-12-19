@@ -311,47 +311,30 @@ TEST(Triangular, LocalToGlobalMap) {
 
 template <int kPolyOrder, int kNumQuadPoints>
 void TestPk2D() {
-  auto&& [coordinates, connectivity] = test::CreateMinimalTriMeshUnitCube();
-
-  int numElements = isize(connectivity);
-  TriangularMesh mesh(coordinates, connectivity);
-
+  TriangularMesh const mesh(test::CreateMinimalTriMeshUnitCube());
+  auto const connectivity = mesh.GetElementConnectivity();
   constexpr real kExpectedVolume = 1.0_r;
   constexpr real kExpectedArea = 6.0_r;
   using ElementT = triangular::Pk2DElement<kPolyOrder, kNumQuadPoints>;
-  std::vector<ElementT> elements;
-  elements.reserve(numElements);
-  for (int e = 0; e < numElements; e++) {
-    elements.emplace_back(e, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity());
-  }
 
-  // Evaluate Surface Area
   real area = 0_r;
-  for (int e = 0; e < numElements; e++) {
-    for (int q = 0; q < elements[e].kNumQuadPoints; q++) {
-      area += elements[e].quadWeights[q];
-    }
-  }
-  EXPECT_NEAR(area, kExpectedArea, 1.e-4 * kExpectedArea);
-
-  // Evaluate Volume
   real volume = 0_r;
-  constexpr int kSpaceDim = 3;
-  for (int e = 0; e < numElements; e++) {
-    for (int q = 0; q < elements[e].kNumQuadPoints; q++) {
-      volume += Dot(elements[e].mapEvaluated[q], elements[e].Normal()) * elements[e].quadWeights[q];
-    }
-  }
-  volume /= kSpaceDim;
-  EXPECT_NEAR(volume, kExpectedVolume, 1.e-4 * kExpectedVolume);
-
-  // Evaluate Normals Flux
   Real3 flux = {};
-  for (int e = 0; e < numElements; e++) {
-    for (int q = 0; q < elements[e].kNumQuadPoints; q++) {
-      flux += elements[e].Normal() * elements[e].quadWeights[q];
+  for (int e = 0; e < isize(connectivity); ++e) {
+    ElementT const element(connectivity[e], mesh.GetNodeCoordinates());
+    EXPECT_EQ(connectivity[e], element.Nodes());
+
+    Real3 const normal = mesh.GetElementNormals()[e];
+    for (int q = 0; q < kNumQuadPoints; ++q) {
+      area += element.quadWeights[q];
+      volume += Dot(element.mapEvaluated[q], normal) * element.quadWeights[q];
+      flux += normal * element.quadWeights[q];
     }
   }
+  volume /= ElementT::kSpaceDim;
+
+  EXPECT_NEAR(area, kExpectedArea, 1.e-4 * kExpectedArea);
+  EXPECT_NEAR(volume, kExpectedVolume, 1.e-4 * kExpectedVolume);
   EXPECT_NEAR(Norm(flux), 0_r, 1.e-4);
 }
 
@@ -359,4 +342,7 @@ TEST(Triangular, Pk2DElement) {
   TestPk2D<1, 1>();
   TestPk2D<1, 3>();
   TestPk2D<1, 6>();
+  TestPk2D<1, 7>();
+  TestPk2D<1, 12>();
+  TestPk2D<1, 16>();
 }

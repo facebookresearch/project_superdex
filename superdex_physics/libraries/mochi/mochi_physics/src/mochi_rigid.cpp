@@ -1122,11 +1122,12 @@ static void InitRigidActor_Dynamic(
       }
 
       // Add trace samples
+      auto const normals = boundaryMesh->GetElementNormals();
       int count = 0;
       for (int i = 0; i < numBoundFaces; ++i) {
         bool const storePointAsActive = activeBoundaryFaces && activeBoundaryFaces->Contains(i);
-        auto& posLocalQuads = discrImpl.femElements[i].mapEvaluated;
-        Real3 const normalLocal = discrImpl.femElements[i].Normal();
+        auto const& posLocalQuads = discrImpl.femElements[i].mapEvaluated;
+        Real3 const normalLocal = normals[i];
         for (int j = 0; j < kNumQuadsPerFace; ++j) {
           contactSamples.positions[count] = posLocalQuads[j];
           (*contactSamples.normals)[count] = normalLocal;

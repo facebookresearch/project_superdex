@@ -70,12 +70,14 @@ using FemInfo = CFemSurfaceDiscretizationP1Q1;
  * DoFs 0–8). Their 9-DoF contributions are extracted from / accumulated into the 18-DoF stencil
  * vectors. Stress (membrane + bending) operates on the full 6-node stencil.
  *
+ * @param[in] meshNodes Rest positions of the shell's simulation mesh, not its contact skin.
  * @param[in] predTarget Predicted target u₀ + dt·v₀ of each DoF. Read only for a finite @p dtStage,
  * for the objective and residual.
  */
 template <typename TriElementT>
 [[nodiscard]] ElOpFnType<ShellStencilElement> MakeBatchedBodyOp(
     Span<TriElementT const> triElements,
+    Span<Real3 const> meshNodes,
     bool hasGravity,
     real membraneLambda,
     real membraneMu,
@@ -92,7 +94,6 @@ template <typename TriElementT>
     real stiffnessDampingFactor) {
   static_assert(TriElementT::kSpaceDim == ShellTriangleElement::kSpaceDim);
   static_assert(TriElementT::kNumDofs == ShellTriangleElement::kNumDofs);
-  MOCHI_ASSERT_VERBOSE(!triElements.empty(), "Empty shell discretization.");
   constexpr int kBatchSize = kDefaultFemBatchSize;
   constexpr int kStencilDofs = fem::kBendingStencilDofs;
   real const dtfi2 = 1_r / Sqr(dtStage);
@@ -103,7 +104,6 @@ template <typename TriElementT>
   bool const hasStiffnessDamping = stiffnessDampingFactor > 0_r;
 
   real const massDResScale = arealDensity * (dtfi2 + massDampingScale);
-  Span<Real3 const> const meshNodes = triElements[0].coordinates;
 
   return [= /*All copies are inexpensive*/](
              NdArray<int, kBatchSize> const& elemIndices,
@@ -236,6 +236,7 @@ void AssembleBody(
     ecs::OptionalTag<TagUseGravity> hasGravityTag,
     CLocal2GlobalMap const& l2g,
     CNodalBasedStructure const& nbs,
+    CTriangularMesh const& triMesh,
     CFemSurfaceDiscretizationP1Q1 const& femSurfDisc,
     CRootTransform const& rootTransform,
     CShellMaterialParams const& materialParams,
