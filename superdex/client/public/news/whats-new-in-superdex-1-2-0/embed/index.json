@@ -411,14 +411,14 @@
       "file": "https://scontent.xx.fbcdn.net/mci_ab/uap/superdex/?ab_b=m&ab_page=superdex&ab_entry=news_superdex-1-2-0/v1/packs/tasks.baoding.scene.19fa2fef66af.pack.bin"
     },
     "tasks/cube2x2": {
-      "bytes": 6319,
+      "bytes": 3148700,
       "credits": {
         "license": "see source",
         "notices": [],
         "source": "https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/cube2x2",
         "title": "Wuji 2x2 speed cube"
       },
-      "file": "https://scontent.xx.fbcdn.net/mci_ab/uap/superdex/?ab_b=m&ab_page=superdex&ab_entry=news_superdex-1-2-0/v1/packs/tasks.cube2x2.6e3f718c1076.pack.bin"
+      "file": "https://scontent.xx.fbcdn.net/mci_ab/uap/superdex/?ab_b=m&ab_page=superdex&ab_entry=news_superdex-1-2-0/v1/packs/tasks.cube2x2.0b2eaf7699d1.pack.bin"
     },
     "tasks/g1_velocity_flat": {
       "bytes": 3630,
@@ -484,8 +484,8 @@
     }
   },
   "runtime": {
-    "js": "runtime/superdex_viewer.34dcb4893038.js",
-    "wasm": "https://scontent.xx.fbcdn.net/mci_ab/uap/superdex/?ab_b=m&ab_page=superdex&ab_entry=news_superdex-1-2-0/v1/runtime/superdex_viewer.eb9c5718bd1c.wasm.bin"
+    "js": "runtime/superdex_viewer.afb8178ffd3a.js",
+    "wasm": "https://scontent.xx.fbcdn.net/mci_ab/uap/superdex/?ab_b=m&ab_page=superdex&ab_entry=news_superdex-1-2-0/v1/runtime/superdex_viewer.075406f6e798.wasm.bin"
   },
   "scenes": {
     "prefabs/masonry_arch/stand.superdex_tuner": {
