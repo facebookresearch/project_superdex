@@ -84,7 +84,7 @@ double ExpectedGravityEnergy(
       real y = 0_r;
       for (int f = 0; f < kNumNodes; ++f) {
         int const i = f * kSpaceDim + d;
-        y += element.basisEvaluated[q][f] * (disp[i] - stageStartDisp[i]);
+        y += ElementT::kBasisEvaluated[q][f] * (disp[i] - stageStartDisp[i]);
       }
       dotYG += static_cast<double>(y) * static_cast<double>(gravity[d]);
     }

@@ -56,7 +56,6 @@ class Pk3DElement final {
       EvaluateBasis<kPolyOrder>(kQuadrature);
   static constexpr NdArray<real, kNumQuadPoints, kNumDofs, kSpaceDimParam>
       kDBasisEvaluatedParametric = EvaluateBasisGradients<kPolyOrder>(kQuadrature);
-  static constexpr NdArray<real, kNumQuadPoints, kNumDofs> basisEvaluated = kBasisEvaluated;
 
   /// @brief Borrow the mesh arrays and tabulate this tet's quadrature weights and basis gradients.
   ///

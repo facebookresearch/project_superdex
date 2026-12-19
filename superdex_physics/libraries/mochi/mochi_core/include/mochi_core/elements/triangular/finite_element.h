@@ -107,9 +107,6 @@ class Pk2DElement final {
   static constexpr Basis kBasis = {};
   static constexpr NdArray<real, kNumQuadPoints, kNumDofs> kBasisEvaluated =
       kBasisEvaluatedParametric.kBasisEvaluated;
-  // FIXME: Creating an alias without `k` for consistency with tetrahedral case, to use a templated
-  // method for mass matrix assembly.
-  static constexpr NdArray<real, kNumQuadPoints, kNumDofs> basisEvaluated = kBasisEvaluated;
 
   // Compile-time algorithm to compute kNodesCrdsParam
   static constexpr auto PrecomputeNodesCrdsParam() {

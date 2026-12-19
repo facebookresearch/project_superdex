@@ -465,7 +465,6 @@ class NodeSetSums {
 // with p <= q.
 template <class ElementT>
 void AssembleElementContactResponses(
-    Span<ElementT const> elements,
     CLinearContactSkinElementMap const& elementMap,
     Interval<int> contacts,
     ContactDetectionResult const& query,
@@ -481,10 +480,6 @@ void AssembleElementContactResponses(
   bool const assemRes = !results.outRes.empty();
   bool const assemDRes = GetNumValues(results.outDRes) > 0;
   MOCHI_ASSERT_VERBOSE(assemObj || assemRes || assemDRes, "Must assemble something.");
-  MOCHI_ASSERT_VERBOSE(
-      elementMap.NumElements() == isize(elements) &&
-          elementMap.samplesPerElement == kSamplesPerElement,
-      "Linear contact-skin map does not match the surface discretization.");
 
   int const maxPhysicsNodes = assemDRes ? MaxPhysicsNodes(elementMap, query, contacts) : 0;
   DynamicArray<real> mappedBasis(filoAllocator);
@@ -506,7 +501,6 @@ void AssembleElementContactResponses(
         auto const physicsNodes = elementMap.PhysicsNodeIndices(elementIndex);
         auto const weights = elementMap.SkinNodeWeights(elementIndex);
         MOCHI_ASSERT_VERBOSE(physicsNodes.size() == weights.size());
-        auto const& element = elements[elementIndex];
         int const numNodes = isize(physicsNodes);
         NdArray<real, ElementT::kNumNodes, kSpaceDim3> skinForces{};
         VMatrix3x3r* blocks = nullptr;
@@ -518,7 +512,7 @@ void AssembleElementContactResponses(
         for (int contactIndex : elementContacts) {
           int const sampleIndex = query.sampleIndices[contactIndex];
           real const sampleWeight = sampleWeights[sampleIndex];
-          auto const& basis = element.basisEvaluated[sampleIndex % kSamplesPerElement];
+          auto const& basis = ElementT::kBasisEvaluated[sampleIndex % kSamplesPerElement];
           if (assemObj) {
             MOCHI_ASSERT_VERBOSE(
                 IsFinite(response.energy[contactIndex]), "Contact energy must be finite.");
@@ -608,7 +602,6 @@ void AssembleElementContactResponses(
 template <class ElementT>
 void AssembleLinearContactSkinMixedBlocks(
     CLinearContactSkinElementMap const& elementMap,
-    Span<ElementT const> elements,
     int dofOffset,
     Interval<int> contacts,
     ContactDetectionResult const& query,
@@ -620,7 +613,6 @@ void AssembleLinearContactSkinMixedBlocks(
     AnyMatrixView<real>& outDRes) {
   static_assert(ElementT::kNumNodes == 3, "Linear contact-skin assembly requires triangles.");
   constexpr int kSamplesPerElement = ElementT::kNumQuadPoints;
-  MOCHI_ASSERT_VERBOSE(elementMap.samplesPerElement == kSamplesPerElement);
   int const maxPhysicsNodes = MaxPhysicsNodes(elementMap, query, contacts);
   int maxStateDofs = 0;
   for (ContactJac const* colliderJac : colliderJacs) {
@@ -679,7 +671,6 @@ void AssembleLinearContactSkinMixedBlocks(
         contacts, query, [&](int elementIndex, Interval<int> elementContacts) {
           auto const physicsNodes = elementMap.PhysicsNodeIndices(elementIndex);
           auto const skinWeights = elementMap.SkinNodeWeights(elementIndex);
-          auto const& element = elements[elementIndex];
           int const nodeSet = elementMap.nodeSetIndices[elementIndex];
           int const numNodes = isize(physicsNodes);
           int const skinDofs = kSpaceDim3 * numNodes;
@@ -695,10 +686,9 @@ void AssembleLinearContactSkinMixedBlocks(
 
           for (int contactIndex : elementContacts) {
             int const sampleIndex = query.sampleIndices[contactIndex];
-            int const quadIndex = sampleIndex % kSamplesPerElement;
+            auto const& basis = ElementT::kBasisEvaluated[sampleIndex % kSamplesPerElement];
             for (int physicsNode = 0; physicsNode < numNodes; ++physicsNode) {
-              mappedBasis[physicsNode] =
-                  Dot(skinWeights[physicsNode], element.basisEvaluated[quadIndex]);
+              mappedBasis[physicsNode] = Dot(skinWeights[physicsNode], basis);
             }
 
             VMatrix3x3r const leftDResSimd = Dot3x3(
@@ -776,9 +766,13 @@ void mochi::linear_contact_skin::AssembleContactResponseRange(
   auto const worldFromCollidingRotation = ToVMatrix3x3(rootTransform.worldFromLocal.GetRotation());
 
   surfaceDisc.Visit([&](auto const& disc) {
-    auto const elements = MakeConstSpan(disc.femElements);
-    AssembleElementContactResponses(
-        elements,
+    using ElementT = typename std::decay_t<decltype(disc)>::ElementT;
+    MOCHI_ASSERT_VERBOSE(
+        elementMap.NumElements() == isize(disc.femElements) &&
+            elementMap.samplesPerElement == ElementT::kNumQuadPoints,
+        "Linear contact-skin map does not match the surface discretization.");
+
+    AssembleElementContactResponses<ElementT>(
         elementMap,
         pointRange,
         query,
@@ -789,9 +783,8 @@ void mochi::linear_contact_skin::AssembleContactResponseRange(
         filoAllocator,
         results);
     if (assemDRes && !colliderJacs.empty()) {
-      AssembleLinearContactSkinMixedBlocks(
+      AssembleLinearContactSkinMixedBlocks<ElementT>(
           elementMap,
-          elements,
           dofOffset,
           pointRange,
           query,

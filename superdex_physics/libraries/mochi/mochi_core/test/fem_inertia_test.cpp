@@ -84,10 +84,10 @@ static NdArray<real, kDisplDim<ElementT>, kDisplDim<ElementT>> QuadratureMass(
   constexpr int kSpaceDim = ElementT::kSpaceDim;
   NdArray<real, kDisplDim<ElementT>, kDisplDim<ElementT>> mass{};
   for (int q = 0; q < ElementT::kNumQuadPoints; ++q) {
+    auto const& basis = ElementT::kBasisEvaluated[q];
     for (int f = 0; f < ElementT::kNumDofs; ++f) {
       for (int g = 0; g < ElementT::kNumDofs; ++g) {
-        real const m = density * element.basisEvaluated[q][f] * element.basisEvaluated[q][g] *
-            element.quadWeights[q];
+        real const m = density * basis[f] * basis[g] * element.quadWeights[q];
         for (int d = 0; d < kSpaceDim; ++d) {
           mass[f * kSpaceDim + d][g * kSpaceDim + d] += m;
         }

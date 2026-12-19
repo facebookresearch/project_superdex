@@ -1298,13 +1298,12 @@ TEST_F(MochiShellContactSkinTest, ContactJacobianMatchesFiniteDifferences) {
   auto const physicsNodes = elementMap.PhysicsNodeIndices(0);
   auto const skinWeights = elementMap.SkinNodeWeights(0);
   reg.get<CFemSurfaceDiscretization const>(entity).Visit([&](auto const& disc) {
-    auto const& element = disc.femElements[0];
-    using ElementT = std::decay_t<decltype(element)>;
+    using ElementT = typename std::decay_t<decltype(disc)>::ElementT;
     for (int sample = 0; sample < numSamples; ++sample) {
       for (int i = 0; i < isize(physicsNodes); ++i) {
         for (int skinNode = 0; skinNode < ElementT::kNumNodes; ++skinNode) {
           mappedBasis[sample * numPhysicsNodes + physicsNodes[i]] +=
-              skinWeights[i][skinNode] * element.basisEvaluated[sample][skinNode];
+              skinWeights[i][skinNode] * ElementT::kBasisEvaluated[sample][skinNode];
         }
       }
     }
