@@ -125,7 +125,7 @@ export default function WhatsNewInSuperdex120() {
       </p>
       <BlogVideo
         playOnFirstView
-        src={`${VIDEOS}lab-step.819485dcf904.mp4`}
+        src={`${VIDEOS}lab-step.mp4`}
         width={1124}
         height={560}
         poster={`${MEDIA}/lab-step.webp`}
@@ -153,7 +153,7 @@ export default function WhatsNewInSuperdex120() {
       </p>
       <BlogVideo
         playOnFirstView
-        src={`${VIDEOS}speed-cube-film.5f865ece9b73.mp4`}
+        src={`${VIDEOS}speed-cube-film.mp4`}
         width={1920}
         height={1080}
         poster={`${MEDIA}/speed-cube-film.webp`}
@@ -272,7 +272,7 @@ export default function WhatsNewInSuperdex120() {
       </p>
       <BlogVideo
         playOnFirstView
-        src={`${VIDEOS}sleep.8208ee4fa7ec.mp4`}
+        src={`${VIDEOS}sleep.mp4`}
         width={1920}
         height={1352}
         poster={`${MEDIA}/sleep.webp`}
@@ -325,7 +325,7 @@ export default function WhatsNewInSuperdex120() {
       </p>
       <BlogVideo
         playOnFirstView
-        src={`${VIDEOS}soft.db5477931044.mp4`}
+        src={`${VIDEOS}soft.mp4`}
         width={1920}
         height={1080}
         poster={`${MEDIA}/soft.webp`}
