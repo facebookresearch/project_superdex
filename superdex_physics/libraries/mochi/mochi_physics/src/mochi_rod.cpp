@@ -31,6 +31,7 @@
 
 #include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/element_operations/fem_rod.h>
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/mesh_data.h>
 #include <mochi_core/geometry/mesh_data_utils.h>
 #include <mochi_core/geometry/model_data.h>
@@ -581,15 +582,7 @@ void UpdateSurfaceContactBounds(
   MOCHI_ASSERT_VERBOSE(
       !deformedNodesView.empty(), "TagUseDeformableContactSkin requires a non-empty contact skin.");
 
-  Vec4r min = ToSimd(deformedNodesView[0], 0_r);
-  Vec4r max = min;
-  for (int i = 1; i < isize(deformedNodesView); ++i) {
-    Vec4r const pos = ToSimd(deformedNodesView[i], 0_r);
-    min = Min(min, pos);
-    max = Max(max, pos);
-  }
-
-  Aabb bounds{Set(min, 3, 0_r), Set(max, 3, 0_r)};
+  Aabb bounds = CalcAabb(deformedNodesView);
   if (pointCloudColliderParams) {
     Aabb const pointCloudBounds = ExpandShape(
         CalcDeformedRodCenterlineAabb(polylineMesh.nodes, rodPose.value.displacements),
