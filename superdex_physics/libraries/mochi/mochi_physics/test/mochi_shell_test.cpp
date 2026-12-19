@@ -574,9 +574,10 @@ TEST_F(MochiShellStrainStiffeningScene, StiffeningEnergyUnderEquibiaxialStretch)
 // ---------------------------------------------------------------------------
 
 // Creates a flat shell with zero stiffness, no gravity, uniform initial velocity, and backward
-// Euler integration. With mass damping α, the velocity should decay as v_n = v_0 / (1 + α·dt)^n.
+// Euler integration. With mass damping α, the velocity should decay as v_n = v_0 / (1 + α·dt)^n,
+// whatever the stiffness damping, which a rigid translation doesn't strain.
 class MochiShellMassDampingScene : public test::MochiSceneTestBase,
-                                   public ::testing::WithParamInterface<real> {
+                                   public ::testing::WithParamInterface<std::tuple<real, real>> {
  protected:
   Actor* _actor = nullptr;
   int _numDofs = 0;
@@ -584,7 +585,7 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
   static constexpr real kV0 = 1_r;
   static constexpr real kArealDensity = 2_r;
 
-  Actor* CreateDampedShellActor(real massDampingCoefficient) {
+  Actor* CreateDampedShellActor(real massDampingCoefficient, real stiffnessDampingCoefficient) {
     auto&& [coords, conn] = test::CreateMinimalTriMeshUnitCube();
     ShellActorParams params;
     params.material.membraneLambda = 0_r;
@@ -593,6 +594,7 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
     params.material.bendingBeta = 1e-10_r; // Near-zero but valid (must be > 0).
     params.material.arealDensity = kArealDensity;
     params.material.massDampingCoefficient = massDampingCoefficient;
+    params.material.stiffnessDampingCoefficient = stiffnessDampingCoefficient;
     params.hasGravity = false;
     params.colliderType = ColliderType::None;
     params.shape = _scene->GetContext()->CreateTriMeshShape(
@@ -607,8 +609,8 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
     _scene->SetSolverParams(solverParams, ErrorAssert{});
   }
 
-  void InitWithDamping(real massDampingCoefficient) {
-    _actor = CreateDampedShellActor(massDampingCoefficient);
+  void InitWithDamping(real massDampingCoefficient, real stiffnessDampingCoefficient) {
+    _actor = CreateDampedShellActor(massDampingCoefficient, stiffnessDampingCoefficient);
     _numDofs = _actor->GetNumDofs();
 
     // Uniform initial velocity in x-direction.
@@ -621,12 +623,12 @@ class MochiShellMassDampingScene : public test::MochiSceneTestBase,
 };
 
 TEST_P(MochiShellMassDampingScene, VelocityDecay) {
-  real const alpha = GetParam();
+  auto const [alpha, stiffnessDampingCoefficient] = GetParam();
   real constexpr kDt = 0.01_r;
   int constexpr kNumSteps = 10;
   real constexpr kVelRtol = 1e-4_r;
   real constexpr kMassRtol = 1e-5_r;
-  InitWithDamping(alpha);
+  InitWithDamping(alpha, stiffnessDampingCoefficient);
 
   // The lumped mass adds up to the areal density times the cube's area (6), per DoF component.
   auto const& lumpedMass = GetRegistry().get<CLumpedMassMatrix const>(GetEntity(_actor)).values;
@@ -653,7 +655,10 @@ TEST_P(MochiShellMassDampingScene, VelocityDecay) {
   test::ExpectUniformTranslationAssembly(_scene, _actor, kMassRtol);
 }
 
-INSTANTIATE_TEST_SUITE_P(MassDamping, MochiShellMassDampingScene, ::testing::Values(0_r, 3_r));
+INSTANTIATE_TEST_SUITE_P(
+    MassDamping,
+    MochiShellMassDampingScene,
+    ::testing::Combine(::testing::Values(0_r, 3_r), ::testing::Values(0_r, 0.5_r)));
 
 // ---------------------------------------------------------------------------
 // Stiffness damping: rigid translation invariance

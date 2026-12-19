@@ -76,34 +76,52 @@ class Local2GlobalMap {
   void InitializeStencilIndices(Graph<int, int> const& nodalStencilIndices);
 
   /** @brief Returns the total number of mapped indices. */
-  [[nodiscard]] int GetNumIndices() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetNumIndices() const {
+    return isize(_indices);
+  }
 
   /** @brief Returns the total number of mapped elements. */
-  [[nodiscard]] int GetNumElements() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetNumElements() const {
+    return isize(_eleSizes);
+  }
 
   /** @brief Returns the range [min(globalIndices), max(globalIndices)). */
-  [[nodiscard]] Interval<int> GetGlobalRange() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE Interval<int> GetGlobalRange() const {
+    return _globalRange;
+  }
 
   /** @brief Returns the range [min(eleGlobalIndices), max(eleGlobalIndices)) */
   [[nodiscard]] Interval<int> GetGlobalRange(int eleIdx) const;
 
   /** @brief Returns a span containing the sizes of the elements. */
-  [[nodiscard]] Span<int const> GetElementSizes() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<int const> GetElementSizes() const {
+    return _eleSizes;
+  }
 
   /** @brief Returns a span containing the offsets of the elements. */
-  [[nodiscard]] Span<int const> GetElementOffsets() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<int const> GetElementOffsets() const {
+    return _eleOffsets;
+  }
 
   /** @brief Returns a span containing all global indices. */
-  [[nodiscard]] Span<int const> GetGlobalIndices() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<int const> GetGlobalIndices() const {
+    return _indices;
+  }
 
   /** @brief Returns the number of indices of an element. */
-  [[nodiscard]] int GetElementSize(int eleIdx) const;
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetElementSize(int eleIdx) const {
+    MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleSizes), "Invalid element index");
+    return _eleSizes[eleIdx];
+  }
 
   /** @brief Returns the starting offset of an element. */
-  [[nodiscard]] int GetElementOffset(int eleIdx) const;
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetElementOffset(int eleIdx) const {
+    MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleOffsets), "Invalid element index");
+    return _eleOffsets[eleIdx];
+  }
 
   /** @brief Returns a span with the global indices of an element. */
-  [[nodiscard]] Span<int const> GetGlobalIndices(int eleIdx) const {
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<int const> GetGlobalIndices(int eleIdx) const {
     MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleSizes), "Invalid element index");
     return {_indices.data() + _eleOffsets[eleIdx], static_cast<size_t>(_eleSizes[eleIdx])};
   }
@@ -113,7 +131,7 @@ class Local2GlobalMap {
    * InitializeStencilIndices, which macro-element stencils (e.g., bending stiffness in shells) use.
    * Maps without them, as in standard FEM, implicitly use [0, ..., (# of local DoFs) - 1].
    */
-  [[nodiscard]] Span<int const> GetStencilIndices(int eleIdx) const {
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<int const> GetStencilIndices(int eleIdx) const {
     MOCHI_ASSERT_VERBOSE(eleIdx >= 0 && eleIdx < isize(_eleSizes), "Invalid element index");
     MOCHI_ASSERT_VERBOSE(!_stencilIndices.empty(), "Stencil indices not initialized");
     return {_stencilIndices.data() + _eleOffsets[eleIdx], static_cast<size_t>(_eleSizes[eleIdx])};
@@ -123,7 +141,9 @@ class Local2GlobalMap {
   void GetElementNodes(int eleIdx, Span<int> outNodes) const;
 
   /** @brief Returns the global index of a specific local index. */
-  [[nodiscard]] int GetGlobalIndex(int eleIdx, int localIdx) const;
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetGlobalIndex(int eleIdx, int localIdx) const {
+    return GetGlobalIndices(eleIdx)[localIdx];
+  }
 
   /**
    * @brief Builds a uniform-stride copy of the flat index array, padding short elements.
@@ -153,14 +173,24 @@ class Local2GlobalMap {
   /** @brief Returns the padded flat index array. Requires @ref InitializePaddedIndices to have been
    * called.
    */
-  [[nodiscard]] Span<int const> GetPaddedGlobalIndices() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE Span<int const> GetPaddedGlobalIndices() const {
+    MOCHI_ASSERT_VERBOSE(HasPaddedIndices(), "Padded indices not initialized.");
+    return _paddedIndices;
+  }
 
   /** @brief Returns true if padded indices have been initialized. */
-  [[nodiscard]] bool HasPaddedIndices() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE bool HasPaddedIndices() const {
+    MOCHI_ASSERT_VERBOSE(
+        (_paddedStride == 0) == _paddedIndices.empty(), "Inconsistent internal state.");
+    return !_paddedIndices.empty();
+  }
 
   /** @brief Returns the padded stride (entries per element). Requires @ref InitializePaddedIndices
    * to have been called. */
-  [[nodiscard]] int GetPaddedStride() const;
+  [[nodiscard]] MOCHI_FORCE_INLINE int GetPaddedStride() const {
+    MOCHI_ASSERT_VERBOSE(HasPaddedIndices(), "Padded indices not initialized.");
+    return _paddedStride;
+  }
 
  private:
   Interval<int> _globalRange;

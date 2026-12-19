@@ -75,7 +75,6 @@ using FemInfo = CFemSurfaceDiscretizationP1Q1;
  */
 template <typename TriElementT>
 [[nodiscard]] ElOpFnType<ShellStencilElement> MakeBatchedBodyOp(
-    Local2GlobalMap const& l2g,
     Span<TriElementT const> triElements,
     bool hasGravity,
     real membraneLambda,
@@ -94,19 +93,19 @@ template <typename TriElementT>
   static_assert(TriElementT::kSpaceDim == ShellTriangleElement::kSpaceDim);
   static_assert(TriElementT::kNumDofs == ShellTriangleElement::kNumDofs);
   MOCHI_ASSERT_VERBOSE(!triElements.empty(), "Empty shell discretization.");
-  MOCHI_ASSERT_VERBOSE(
-      l2g.GetNumElements() == isize(triElements),
-      "L2G element count must match the discretization.");
   constexpr int kBatchSize = kDefaultFemBatchSize;
   constexpr int kStencilDofs = fem::kBendingStencilDofs;
   real const dtfi2 = 1_r / Sqr(dtStage);
 
   // Inertia vanishes in quasistatic steps, whose time step is infinite.
   bool const hasInertia = IsFinite(dtStage);
+  bool const hasMassDamping = hasInertia && massDampingScale > 0_r;
+  bool const hasStiffnessDamping = stiffnessDampingFactor > 0_r;
 
-  real const massScale = dtfi2 + massDampingScale;
+  real const massDResScale = arealDensity * (dtfi2 + massDampingScale);
+  Span<Real3 const> const meshNodes = triElements[0].coordinates;
 
-  return [= /*All copies are inexpensive*/, &l2g](
+  return [= /*All copies are inexpensive*/](
              NdArray<int, kBatchSize> const& elemIndices,
              Span<int const> indicesFlat,
              fem::BatchElementVector<kBatchSize, ShellStencilElement> const& displ,
@@ -117,50 +116,40 @@ template <typename TriElementT>
     bool out = false;
 
     constexpr int kTriangleDofs = ShellTriangleElement::kNumDofs * ShellTriangleElement::kSpaceDim;
-    bool const hasMassDamping = hasInertia && massDampingScale > 0_r;
-    bool const hasStiffnessDamping = stiffnessDampingFactor > 0_r;
 
     // --- Gather the stencil global nodes and the stage-start displacements once ---
     //
     // Stress uses the global nodes of the full 6-node bending stencil. Stiffness damping reads the
-    // stage-start displacement of the full stencil (18 DoFs) for its energy and residual. The
-    // gravity energy and mass damping read that of the central triangle only (its first 9 DoFs), so
-    // at most those are gathered when stiffness damping is off.
-    using V = BatchReal<kBatchSize>;
-    NdArray<V, kStencilDofs> stageStartDispBatch MOCHI_NO_INIT;
+    // stage-start displacement of the full stencil (18 DoFs), and its strain also feeds the stress
+    // tangent, so it is gathered on every evaluation. Without stiffness damping, only the
+    // triangle's (its first 9 DoFs) is gathered, for the gravity energy and the mass damping energy
+    // and residual.
     NdArray<int, fem::kBendingStencilNodes, kBatchSize> stencilGlobalNodes MOCHI_NO_INIT;
-    int const numStageStartDofs = hasStiffnessDamping
-        ? kStencilDofs
-        : (((hasGravity && outEnergy) || hasMassDamping) ? kTriangleDofs : 0);
-
     for (int b = 0; b < kBatchSize; ++b) {
-      int const eleIdx = elemIndices[b];
-      auto const stencil =
-          fem::GlobalStencilIndices(l2g.GetGlobalIndices(eleIdx), l2g.GetStencilIndices(eleIdx));
+      auto const stencil = fem::GlobalStencilIndices(
+          indicesFlat.subspan(elemIndices[b] * kStencilDofs, kStencilDofs));
       for (int n = 0; n < fem::kBendingStencilNodes; ++n) {
         stencilGlobalNodes[n][b] = stencil[n];
       }
     }
-    if (numStageStartDofs > 0) {
-      for (int dof = 0; dof < numStageStartDofs; ++dof) {
-        int const n = dof / fem::kSpaceDim3;
-        int const d = dof % fem::kSpaceDim3;
-        alignas(alignof(V)) real staging[V::kSize]{};
-        for (int b = 0; b < kBatchSize; ++b) {
-          int const globalNode = stencilGlobalNodes[n][b];
-          if (globalNode != kSentinelIndex) {
-            staging[b] = stageStartDispl[globalNode * fem::kSpaceDim3 + d];
-          }
-        }
-        stageStartDispBatch[dof] = Load<V>(staging);
-      }
+    fem::BatchElementVector<kBatchSize, ShellStencilElement> stageStartDispBatch MOCHI_NO_INIT;
+    fem::BatchElementVector<kBatchSize, ShellTriangleElement> triStageStartDispBatch MOCHI_NO_INIT;
+    Span<BatchReal<kBatchSize> const> triStageStartDisp;
+    if (hasStiffnessDamping) {
+      fem::GatherBatchElementVector<kBatchSize, ShellStencilElement>(
+          indicesFlat, elemIndices, stageStartDispl, stageStartDispBatch);
+      triStageStartDisp = MakeConstSpan(stageStartDispBatch).subspan(0, kTriangleDofs);
+    } else if ((hasGravity && outEnergy) || (hasMassDamping && (outEnergy || outRes))) {
+      fem::
+          GatherBatchElementVector<kBatchSize, ShellTriangleElement, fem::kSpaceDim3, kStencilDofs>(
+              indicesFlat, elemIndices, stageStartDispl, triStageStartDispBatch);
+      triStageStartDisp = MakeConstSpan(triStageStartDispBatch);
     }
 
     // --- Gravity, inertia and mass damping on the 3-node triangle sub-stencil (DoFs 0-8) ---
     if (outEnergy || outRes) {
       // Nodes 0-2 (DoFs 0-8) of the bending stencil are the triangle vertices.
       auto const triDisp = MakeConstSpan(displ).subspan(0, kTriangleDofs);
-      auto const triStageStartDisp = MakeConstSpan(stageStartDispBatch).subspan(0, kTriangleDofs);
       Span<BatchReal<kBatchSize>> triRes =
           outRes ? MakeSpan(*outRes).subspan(0, kTriangleDofs) : Span<BatchReal<kBatchSize>>{};
 
@@ -197,8 +186,8 @@ template <typename TriElementT>
       }
 
       if (hasMassDamping) {
-        // Mass damping: α/dt · M · (d - d_stageStart). Reuse the first 9 DoFs of the gathered
-        // stage-start displacement above.
+        // Mass damping: α/dt · M · (d - d_stageStart). Reuse the triangle's gathered stage-start
+        // displacement above.
         out |= fem::InertiaWork<kBatchSize>(
             elemIndices,
             triElements,
@@ -212,7 +201,6 @@ template <typename TriElementT>
     }
 
     // --- Stress (membrane + bending) on the full 6-node stencil ---
-    Span<Real3 const> meshNodes = triElements[0].coordinates;
     out |= fem::ShellWork<kBatchSize>(
         stencilGlobalNodes,
         meshNodes,
@@ -233,7 +221,7 @@ template <typename TriElementT>
     // --- Inertia and mass-damping dresidual on the 3-node triangle sub-stencil ---
     if (hasInertia && outDRes) {
       out |= fem::AddMassToDRes<kBatchSize, ShellStencilElement>(
-          elemIndices, triElements, arealDensity * massScale, *outDRes);
+          elemIndices, triElements, massDResScale, *outDRes);
     }
 
     return out;

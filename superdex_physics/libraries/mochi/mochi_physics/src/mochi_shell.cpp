@@ -257,8 +257,10 @@ void mochi::shell::AssembleBody(
       predTarget = stageStartDispl.value + intState.dtStage * stageStartVel.value;
     }
 
+    MOCHI_ASSERT_VERBOSE(
+        l2g.GetNumElements() == isize(femSurfDisc.femElements),
+        "L2G element count must match the discretization.");
     auto bodyOp = MakeBatchedBodyOp(
-        l2g,
         MakeConstSpan(femSurfDisc.femElements),
         hasGravity,
         materialParams.membraneLambda,

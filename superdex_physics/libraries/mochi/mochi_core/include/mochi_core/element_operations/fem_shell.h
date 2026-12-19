@@ -56,40 +56,19 @@ struct ShellTriangleElement {
   static constexpr int kSpaceDim = kSpaceDim3;
 };
 
-// Use the global DoF indices and their positions within the stencil to fill out a fixed-size
-// stencil of global nodes, with placeholder indices.
-inline NdArray<int, kBendingStencilNodes> GlobalStencilIndices(
-    Span<int const> const& globalIndices,
-    Span<int const> const& stencilIndices) {
-  int const numEleDofs = isize(globalIndices);
+// Decodes an element's padded stencil DoFs (see Local2GlobalMap::InitializePaddedIndices) into its
+// global nodes, with kSentinelIndex at missing hinges. The padding repeats node 0 at a boundary
+// element's missing hinges, which no real hinge holds: a hinge is never a vertex of its own
+// triangle unless the mesh has duplicate faces. The assembler treats such slots as padding too.
+[[nodiscard]] MOCHI_FORCE_INLINE NdArray<int, kBendingStencilNodes> GlobalStencilIndices(
+    Span<int const> paddedStencilDofs) {
   MOCHI_ASSERT_VERBOSE(
-      isize(stencilIndices) == numEleDofs,
-      "Every global index must have a corresponding stencil index");
-  // Return value:
+      isize(paddedStencilDofs) == kBendingStencilDofs, "Expected one padded stencil of DoFs.");
   NdArray<int, kBendingStencilNodes> stencilGlobalIndices;
-  // Fast path for common case of a full stencil:
-  if (numEleDofs == kBendingStencilDofs) {
-#if MOCHI_ASSERT_VERBOSE_ENABLED
-    for (int i = 0; i < kBendingStencilDofs; ++i) {
-      MOCHI_ASSERT_VERBOSE(
-          stencilIndices[i] == i, "Full-stencil fast path requires identity stencil indices.");
-    }
-#endif
-    for (int i = 0; i < kBendingStencilNodes; i++) {
-      stencilGlobalIndices[i] = globalIndices[i * kSpaceDim3] / kSpaceDim3;
-    }
-    return stencilGlobalIndices;
-  }
-  // Otherwise, initialize output to sentinel index value.
-  for (int i = 0; i < kBendingStencilNodes; i++) {
-    stencilGlobalIndices[i] = kSentinelIndex;
-  }
-  // Fill in global indices for valid stencil nodes.
-  for (int i = 0; i < numEleDofs; i += kSpaceDim3) {
-    MOCHI_ASSERT_VERBOSE(
-        stencilIndices[i] < kBendingStencilDofs && stencilIndices[i] >= 0,
-        "Invalid local stencil index");
-    stencilGlobalIndices[stencilIndices[i] / kSpaceDim3] = globalIndices[i] / kSpaceDim3;
+  int const node0 = paddedStencilDofs[0] / kSpaceDim3;
+  for (int n = 0; n < kBendingStencilNodes; ++n) {
+    int const node = paddedStencilDofs[n * kSpaceDim3] / kSpaceDim3;
+    stencilGlobalIndices[n] = (n >= kTriangleNodes && node == node0) ? kSentinelIndex : node;
   }
   return stencilGlobalIndices;
 }

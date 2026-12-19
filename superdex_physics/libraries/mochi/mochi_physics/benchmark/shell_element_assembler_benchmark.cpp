@@ -193,7 +193,6 @@ static void ShellElementAssemblerBenchmark(
                    bool) -> bool { return true; };
   } else {
     batchedOp = shell::MakeBatchedBodyOp(
-        l2g,
         MakeConstSpan(femSurfDisc),
         hasGravity,
         kMembraneLambda,

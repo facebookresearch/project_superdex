@@ -22,30 +22,6 @@
 
 namespace mochi {
 
-[[nodiscard]] Span<int const> Local2GlobalMap::GetElementSizes() const {
-  return {_eleSizes.data(), _eleSizes.size()};
-}
-
-[[nodiscard]] Span<int const> Local2GlobalMap::GetElementOffsets() const {
-  return {_eleOffsets.data(), _eleOffsets.size()};
-}
-
-[[nodiscard]] Span<int const> Local2GlobalMap::GetGlobalIndices() const {
-  return {_indices.data(), _indices.size()};
-}
-
-[[nodiscard]] int Local2GlobalMap::GetNumElements() const {
-  return isize(_eleSizes);
-}
-
-[[nodiscard]] int Local2GlobalMap::GetNumIndices() const {
-  return isize(_indices);
-}
-
-[[nodiscard]] Interval<int> Local2GlobalMap::GetGlobalRange() const {
-  return _globalRange;
-}
-
 [[nodiscard]] Interval<int> Local2GlobalMap::GetGlobalRange(int eleIdx) const {
   MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleSizes), "Invalid element index");
 
@@ -61,16 +37,6 @@ namespace mochi {
     }
   }
   return Interval<int>{minIdx, maxIdx + 1};
-}
-
-[[nodiscard]] int Local2GlobalMap::GetElementSize(int eleIdx) const {
-  MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleSizes), "Invalid element index");
-  return _eleSizes[eleIdx];
-}
-
-[[nodiscard]] int Local2GlobalMap::GetElementOffset(int eleIdx) const {
-  MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleOffsets), "Invalid element index");
-  return _eleOffsets[eleIdx];
 }
 
 void Local2GlobalMap::GetElementNodes(int eleIdx, Span<int> outNodes) const {
@@ -89,12 +55,6 @@ void Local2GlobalMap::GetElementNodes(int eleIdx, Span<int> outNodes) const {
 #endif
     outNodes[i] = *(eleBegin + i * _numFields) / _numFields;
   }
-}
-
-[[nodiscard]] int Local2GlobalMap::GetGlobalIndex(int eleIdx, int localIdx) const {
-  MOCHI_ASSERT_VERBOSE(eleIdx < isize(_eleSizes), "Invalid element index");
-  MOCHI_ASSERT_VERBOSE(localIdx < _eleSizes[eleIdx], "Invalid local index");
-  return *(_indices.data() + _eleOffsets[eleIdx] + localIdx);
 }
 
 void Local2GlobalMap::InitializePaddedIndices(int stride) {
@@ -131,22 +91,6 @@ void Local2GlobalMap::InitializePaddedIndices(int stride) {
       }
     }
   }
-}
-
-[[nodiscard]] Span<int const> Local2GlobalMap::GetPaddedGlobalIndices() const {
-  MOCHI_ASSERT_VERBOSE(HasPaddedIndices(), "Padded indices not initialized.");
-  return _paddedIndices;
-}
-
-[[nodiscard]] bool Local2GlobalMap::HasPaddedIndices() const {
-  MOCHI_ASSERT_VERBOSE(
-      (_paddedStride == 0) == _paddedIndices.empty(), "Inconsistent internal state.");
-  return !_paddedIndices.empty();
-}
-
-[[nodiscard]] int Local2GlobalMap::GetPaddedStride() const {
-  MOCHI_ASSERT_VERBOSE(HasPaddedIndices(), "Padded indices not initialized.");
-  return _paddedStride;
 }
 
 void Local2GlobalMap::InitializeStencilIndices(Graph<int, int> const& nodalStencilIndices) {
