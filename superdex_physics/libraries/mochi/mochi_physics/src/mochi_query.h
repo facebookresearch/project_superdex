@@ -40,16 +40,9 @@ struct CActiveQuerySet : NoCopy {
   std::unordered_set<QueryHandle::ValueType> handles;
 };
 
-// Stores the quadrature point positions in the reference configuration
-// and in world space. The order of the quadrature points follows the order
-// of the elements in the mesh. Namely, the zeroth quadrature point is the first
-// quadrature point of the 0th element and the last quadrature point is the last
-// quadrature point of the last element. Thus the jth quadrature point of the
-// nth element (all assumed having nQuads quadrature point) will be store at
-// n*nQuads*spaceDim + j*spaceDim + i with i=0,1,2 for the spatial dims.
+// One deformed quadrature point per tetrahedron, in actor-local space and mesh order.
 struct CQueryQuadraturePointsPosition : RefCounted {
-  DynamicArray<real> quadraturePointsReferencePosition;
-  DynamicArray<real> quadraturePointsWorldPosition;
+  DynamicArray<Real3> positions;
 };
 
 // Indicates that node positions should be calculated and stored for Actor::GetNodePositionsLocal().

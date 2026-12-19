@@ -44,7 +44,7 @@ class Pk3DElementTrace final {
   Pk3DElementTrace(ElementT const& baseElement, int faceNum)
       : baseElement(baseElement),
         faceNum(faceNum),
-        nodesCrdsPhys(baseElement.nodesCrdsPhys),
+        nodesCrdsPhys(baseElement.NodeCoordinates()),
         basisEvaluated(kBasisEvaluatedPerFace[faceNum]),
         _nodes{
             baseElement.Nodes()[TetFaces::kIndices[faceNum][0]],

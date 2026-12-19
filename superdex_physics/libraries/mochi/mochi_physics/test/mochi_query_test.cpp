@@ -2549,6 +2549,41 @@ TEST_F(ActorQueryTest, AssemblyQueriesAreRefCounted) {
   actor->CancelQuery(nodePositions);
 }
 
+TEST_F(ActorQueryTest, QuadraturePointsFollowDeformedTets) {
+  SoftActorParams params;
+  params.shape = CreateInteriorNodeFirstTetShape(_scene);
+  params.worldFromLocal = TransformRT{Real3{2_r, 1_r, -3_r}};
+  Actor* const actor = _scene->CreateSoftActor(params, test::ExpectOK{});
+  auto& draw = _scene->GetDebugDraw();
+  draw.Enable(true);
+  draw.EnableFeature(draw.FindFeature("Actor Quadrature Points"), true);
+
+  auto const tets = Unflatten<Int4 const>(actor->GetMesh().connectivity);
+  auto positions = kInteriorNodeFirstTetCoordinates;
+  positions[0] += Real3{0.125_r, -0.0625_r, 0.03125_r};
+  positions[2] += Real3{0_r, 0.125_r, 0_r};
+
+  auto const check = [&] {
+    actor->SetNodePositionsLocal(Flatten(MakeConstSpan(positions)), test::ExpectOK{});
+    _scene->UpdateQueries(test::ExpectOK{});
+    auto const data = draw.GatherData();
+    ASSERT_EQ(tets.size(), data.spheres.positions.size());
+    for (int e = 0; e < isize(tets); ++e) {
+      Real3 sum{};
+      for (int const node : tets[e]) {
+        sum += positions[node];
+      }
+      EXPECT_NEAR_EQ(
+          actor->GetRootTransform().TransformPoint(sum / 4_r), data.spheres.positions[e]);
+    }
+  };
+
+  check();
+  // Check that the query refreshes when all four tets collapse to one point.
+  positions.fill(Real3{0.5_r, 0.25_r, -0.125_r});
+  check();
+}
+
 TEST_F(ActorQueryTest, DebugDrawRespectsActorVisibility) {
   Actor* const soft = CreateSoftCube(_scene, 1_r, Real3{});
   Actor* const rigid = CreateRigidCube(_scene, 1_r, Real3{3_r, 0_r, 0_r});

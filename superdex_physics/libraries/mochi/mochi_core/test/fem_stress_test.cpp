@@ -422,11 +422,12 @@ static void VerifyEnergyMagnitudeTet() {
     int const e = b % numElements;
     idx[b] = e;
     TetElement const& el = data.elements[e];
+    auto const positions = el.NodeCoordinates();
     for (int f = 0; f < kNumNodes; ++f) {
       for (int d = 0; d < 3; ++d) {
         real u = 0_r;
         for (int c = 0; c < 3; ++c) {
-          u += (A[d][c] - (d == c ? 1_r : 0_r)) * el.nodesCrdsPhys[f][c];
+          u += (A[d][c] - (d == c ? 1_r : 0_r)) * positions[f][c];
         }
         disp[b][f * 3 + d] = u;
       }

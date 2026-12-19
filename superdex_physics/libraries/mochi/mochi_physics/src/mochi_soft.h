@@ -152,8 +152,7 @@ void UpdateQueryQuadraturePointsPosition(
     ecs::RequiredTag<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     CFinalDisplacementRef<TimeStep::Current> const& currDisp,
-    FemInfo const& femVolumeDisc,
-    CLocal2GlobalMap const& l2g,
+    CTetrahedralMesh const& mesh,
     CQueryQuadraturePointsPosition& outQuery);
 
 // Compute the TransformRT at the eval point.

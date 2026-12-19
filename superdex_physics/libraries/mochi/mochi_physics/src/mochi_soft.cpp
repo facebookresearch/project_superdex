@@ -1294,72 +1294,27 @@ void soft::UpdateQueryQuadraturePointsPosition(
     ecs::RequiredTag<TagSoftActor>,
     ecs::Excluded<TagRomActor>,
     CFinalDisplacementRef<TimeStep::Current> const& currDisp,
-    FemInfo const& femVolumeDisc,
-    CLocal2GlobalMap const& l2g,
+    CTetrahedralMesh const& mesh,
     CQueryQuadraturePointsPosition& outQuery) {
   MOCHI_PROFILE_SCOPE();
 
-  int const numElements = femVolumeDisc.femElements.size();
-  {
-    constexpr int kNumQuadsPerElement = FemInfo::ElementT::kNumQuadPoints;
-    constexpr int kSpaceDim = FemInfo::ElementT::kSpaceDim;
-    int const numQuads = numElements * kNumQuadsPerElement;
-    int const vecSize = numQuads * kSpaceDim;
+  // The single quadrature point of a linear tet is its barycenter.
+  static_assert(FemInfo::kNumQuads == 1);
+  static_assert(FemInfo::ElementT::kBasisEvaluated[0] == Real4{0.25_r, 0.25_r, 0.25_r, 0.25_r});
 
-    // populate reference positions if not existent
-    if (outQuery.quadraturePointsReferencePosition.size() != vecSize) {
-      outQuery.quadraturePointsReferencePosition.resize(vecSize);
-      // loop over all elements and all quadrature points per element
-      for (int e = 0; e < numElements; ++e) {
-        for (int q = 0; q < kNumQuadsPerElement; ++q) {
-          auto const& quadPoint = femVolumeDisc.femElements[e].mapEvaluated[q];
-          for (int i = 0; i < kSpaceDim; ++i) {
-            outQuery.quadraturePointsReferencePosition
-                [e * kNumQuadsPerElement * kSpaceDim + q * kSpaceDim + i] = quadPoint[i];
-          }
-        }
-      }
-    }
+  auto const centers = mesh.mesh->GetElementsBarycenters();
+  auto const tets = mesh.mesh->GetElementConnectivity();
+  auto const displacements = Unflatten<Real3 const>(currDisp.value.GetConstSpan());
+  MOCHI_ASSERT_VERBOSE(isize(displacements) == mesh.mesh->GetNumNodes());
+  outQuery.positions.resize_noinit(centers.size());
 
-    // The outQuer.quadraturePointsWorldPosition is the vector containing
-    // flattened world positions of all quadrature points
-    outQuery.quadraturePointsWorldPosition.resize(vecSize);
-  }
   int constexpr kMinPerTask = 256;
-  ParallelForN("Map quadrature points", numElements, kMinPerTask, [&](int e) {
-    constexpr int kNumQuadsPerElement = FemInfo::ElementT::kNumQuadPoints;
-    constexpr int kSpaceDim = FemInfo::ElementT::kSpaceDim;
-    constexpr int kNumFields = kSpaceDim;
-    constexpr int kNumDofsPerField = FemInfo::ElementT::kNumDofs;
-    constexpr int kNumEleDofs = kNumDofsPerField * kNumFields;
-
-    auto const* element = &(femVolumeDisc.femElements[e]);
-    NdArray<real, kNumQuadsPerElement, kNumDofsPerField> const basisEvaluated =
-        element->basisEvaluated;
-    auto const globalDofs = l2g.GetGlobalIndices(e);
-
-    // The element vertex displacements
-    NdArray<real, kNumEleDofs> displacementsSlice;
-
-    // Get the slice of element dofs values
-    ArrayGetTriples<kNumEleDofs>(currDisp.value.data(), globalDofs, displacementsSlice.data());
-
-    auto const* displacementsSliceUnflattened =
-        reinterpret_cast<NdArray<real, kNumDofsPerField, kNumFields> const*>(
-            (displacementsSlice.data()));
-
-    for (int q = 0; q < element->kNumQuadPoints; ++q) {
-      int const indx = e * kNumQuadsPerElement * kSpaceDim + q * kSpaceDim;
-
-      auto* worldPosition =
-          reinterpret_cast<Real3*>(&(outQuery.quadraturePointsWorldPosition[indx]));
-
-      EvaluateField<kNumFields, kNumDofsPerField>(
-          basisEvaluated[q], *displacementsSliceUnflattened, worldPosition);
-
-      (*worldPosition) +=
-          *(reinterpret_cast<Real3*>(&(outQuery.quadraturePointsReferencePosition[indx])));
+  ParallelForN("Map quadrature points", isize(centers), kMinPerTask, [&](int e) {
+    Real3 displacement{};
+    for (int const node : tets[e]) {
+      displacement += 0.25_r * displacements[node];
     }
+    outQuery.positions[e] = centers[e] + displacement;
   });
 }
 

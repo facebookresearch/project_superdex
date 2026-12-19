@@ -117,14 +117,15 @@ inline void EvalPoint<ElementT>::EvaluateBasisIsoparametric(ElementT const& /*el
 // Evaluate parametric map, dmap, dmap inv and jacobian at requested point and cache them
 template <typename ElementT>
 inline void EvalPoint<ElementT>::EvaluateMapIsoparametric(ElementT const& element) {
-  _invMapEvaluated = element.GetInvMap(_mapEvaluated);
+  auto const nodesCrdsPhys = element.NodeCoordinates();
+  _invMapEvaluated = ElementT::GetInvMap(nodesCrdsPhys, _mapEvaluated);
 
   _dmapEvaluated = {};
 
   // Here we are using an isoparametric map
   for (int f = 0; f < kNumEleNodes; ++f) {
     // Get the tangent map at the quadrature point
-    _dmapEvaluated += Outer(element.nodesCrdsPhys[f], Basis::GetDValue(f, _invMapEvaluated));
+    _dmapEvaluated += Outer(nodesCrdsPhys[f], Basis::GetDValue(f, _invMapEvaluated));
   }
 
   // Get the jacobian

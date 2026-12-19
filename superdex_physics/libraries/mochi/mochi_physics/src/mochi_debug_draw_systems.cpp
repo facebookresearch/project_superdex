@@ -1029,11 +1029,8 @@ static void RegisterDebugDrawSystem_QuadraturePoints(DebugDrawInternal& debugDra
                                      entt::entity e,
                                      DebugDrawCollector& out) {
     auto const* quadratureQuery = ecs::TryGet<CQueryQuadraturePointsPosition const>(reg, e);
-    if (quadratureQuery && !quadratureQuery->quadraturePointsWorldPosition.empty()) {
-      Span<Real3 const> points =
-          Unflatten<Real3 const>(MakeSpan(quadratureQuery->quadraturePointsWorldPosition));
-      // Plots the quadrature points in the world space and scales
-      // their size based on the Frobenius norm of the deformation gradient.
+    if (quadratureQuery && !quadratureQuery->positions.empty()) {
+      Span<Real3 const> const points = quadratureQuery->positions;
       auto const* deformationGradientQuery =
           ecs::TryGet<CQueryElementsDeformationGradient const>(reg, e);
 

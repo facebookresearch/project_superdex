@@ -312,6 +312,22 @@ TEST(Tetrahedral, EvaluateBasis) {
   static_assert(Real3{+0_r, +0_r, +1_r} == Element::kDBasisEvaluatedParametric[0][3]);
 }
 
+TEST(Tetrahedral, MapQuadraturePointsInLocalNodeOrder) {
+  using Element = tetrahedral::Pk3DElement<1, 4>;
+  // The reference tet with its vertices stored in a different order.
+  Real3 constexpr kCoordinates[] = {
+      Real3{0_r, 1_r, 0_r}, Real3{}, Real3{0_r, 0_r, 1_r}, Real3{1_r, 0_r, 0_r}};
+  Int4 constexpr kConnectivity[] = {Int4{1, 3, 0, 2}};
+  Element const element(0, kCoordinates, kConnectivity);
+  auto const positions = element.NodeCoordinates();
+  for (int q = 0; q < Element::kNumQuadPoints; ++q) {
+    Real3 point;
+    EvaluateField<3, 4>(Element::kBasisEvaluated[q], positions, &point);
+    EXPECT_NEAR_EQ(Element::kQuadrature.points[q], point);
+    EXPECT_NEAR_EQ(Element::kQuadrature.points[q], Element::GetInvMap(positions, point));
+  }
+}
+
 /**
   Test the correct evaluation of basis functions over a tetrahedron.
 */
@@ -353,11 +369,6 @@ TEST(Tetrahedral, Pk3DElement) {
     FiniteElement const& elem = elements[e];
     EXPECT_EQ(e, elem.elementIndex);
 
-    // kNodesCrdsParam
-    constexpr NdArray<real, 4, 3> kExpectedNodesCrdsParam = {
-        Real3{0_r, 0_r, 0_r}, Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}};
-    static_assert(kExpectedNodesCrdsParam == FiniteElement::kNodesCrdsParam);
-
     // coordinates (points to mesh data)
     EXPECT_EQ(coordinates.size(), elem.coordinates.size());
     EXPECT_EQ(coordinates.data(), elem.coordinates.data());
@@ -366,20 +377,10 @@ TEST(Tetrahedral, Pk3DElement) {
     EXPECT_EQ(connectivity.size(), elem.connectivity.size());
     EXPECT_EQ(connectivity.data(), elem.connectivity.data());
 
-    // nodesCrdsPhys
-    Int4 const tet = connectivity[elem.elementIndex];
+    auto const positions = elem.NodeCoordinates();
     for (int i = 0; i < 4; ++i) {
-      EXPECT_EQ(coordinates[tet[i]], elem.nodesCrdsPhys[i]);
+      EXPECT_EQ(coordinates[connectivity[e][i]], positions[i]);
     }
-
-    // mapEvaluated
-    NdArray<real, 1, 3> const expectedMapEvaluated[] = {
-        {Real3{0.25_r, 0.75_r, 0.25_r}},
-        {Real3{0.75_r, 0.75_r, 0.75_r}},
-        {Real3{0.75_r, 0.25_r, 0.25_r}},
-        {Real3{0.25_r, 0.25_r, 0.75_r}},
-        {Real3{0.5_r, 0.5_r, 0.5_r}}};
-    EXPECT_TRUE(NearEqual(expectedMapEvaluated[e], elem.mapEvaluated));
 
     // quadWeights: the reference weight 1/6 times the Jacobian determinant {1, 1, 1, 1, 2}
     NdArray<real, 1> const expectedQuadWeights[] = {
