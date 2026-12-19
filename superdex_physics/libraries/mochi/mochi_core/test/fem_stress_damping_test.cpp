@@ -30,6 +30,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 using namespace mochi;
 using namespace mochi::materials;
 using namespace mochi::fem;
@@ -346,7 +348,22 @@ static void RunDamping(
   BatchDouble<kBS> e{0.0};
   fem::BatchElementVector<kBS, Elem> r{};
   fem::BatchElementMatrix<kBS, Elem> d{};
-  auto const c0v = ComputeReferenceMaterialStiffnessVoigt<kBS>(idx, constitutive);
+
+  // Exercise both gathers. Poison the output so the kernel cannot rely on skipped entries.
+  auto c0v = ComputeReferenceMaterialStiffnessVoigt<kBS>(idx, constitutive);
+  PerElementReferenceMaterialStiffness store;
+  store.isIsotropic = materialIsIsotropic;
+  store.data.resize(elemSpan.size());
+  for (int i = 0; i < 6; ++i) {
+    for (int j = 0; j < 6; ++j) {
+      for (int b = 0; b < kBS; ++b) {
+        store.data[idx[b]][i][j] = c0v[i][j][b];
+      }
+      c0v[i][j] = V{std::numeric_limits<real>::quiet_NaN()};
+    }
+  }
+  GatherReferenceStiffnessForDamping<kBS>(store, idx, c0v);
+
   StressDampingWork<kBS>(
       idx,
       elemSpan,

@@ -440,8 +440,8 @@ template <class ElementT, class ConstitutiveFn, int kBatchSize = kDefaultFemBatc
       NdArray<BatchReal<kBatchSize>, 6, 6> const* referenceMaterialStiffnessVoigt =
           &homogeneousStiffnessVoigt;
       if (!homogeneousStiffness) {
-        gatheredStiffnessVoigt = materials::GatherReferenceMaterialStiffnessVoigt<kBatchSize>(
-            referenceMaterialStiffness, elemIndices);
+        fem::GatherReferenceStiffnessForDamping<kBatchSize>(
+            referenceMaterialStiffness, elemIndices, gatheredStiffnessVoigt);
         referenceMaterialStiffnessVoigt = &gatheredStiffnessVoigt;
       }
       out |= fem::StressDampingWork<kBatchSize>(

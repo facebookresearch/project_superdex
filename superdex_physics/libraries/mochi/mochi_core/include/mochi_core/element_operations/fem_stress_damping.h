@@ -26,6 +26,24 @@
 
 namespace mochi::fem {
 
+/// @brief Gather for @ref StressDampingWork with `materialIsIsotropic = store.isIsotropic`.
+/// When true, only λ = out[0][1] and μ = out[3][3] are guaranteed to be set.
+template <int kBatchSize>
+MOCHI_FORCE_INLINE void GatherReferenceStiffnessForDamping(
+    materials::PerElementReferenceMaterialStiffness const& store,
+    NdArray<int, kBatchSize> const& elementIndices,
+    NdArray<BatchReal<kBatchSize>, 6, 6>& out) {
+  if (!store.isIsotropic || store.size() == 1) {
+    out = materials::GatherReferenceMaterialStiffnessVoigt<kBatchSize>(store, elementIndices);
+    return;
+  }
+
+  out[0][1] = materials::details::GatherIndexed<kBatchSize>(
+      [&](int e) MOCHI_FORCE_INLINE_LAMBDA { return store.data[e][0][1]; }, elementIndices);
+  out[3][3] = materials::details::GatherIndexed<kBatchSize>(
+      [&](int e) MOCHI_FORCE_INLINE_LAMBDA { return store.data[e][3][3]; }, elementIndices);
+}
+
 /// @brief Compute stiffness-damping (viscous) stress work for a batch of tetrahedral elements.
 ///
 /// @details Adds a strain-rate-proportional viscous contribution to a soft (3D FEM) material
@@ -85,7 +103,8 @@ namespace mochi::fem {
 /// @param[in] stiffnessDampingFactor  κ = β/dtStage [dimensionless]. Must be > 0.
 /// @param[in] referenceMaterialStiffnessVoigt  Precomputed reference material stiffness `C₀`
 ///   (symmetric 6×6 Voigt) for each batch lane. Deformation-independent; built once at material-set
-///   time via @ref materials::ComputeReferenceMaterialStiffnessVoigt.
+///   time via @ref materials::ComputeReferenceMaterialStiffnessVoigt. When @p materialIsIsotropic
+///   is true, only the two entries below need to be initialized.
 /// @param[in] materialIsIsotropic  If true, `C₀ᵥ` is the isotropic 2-parameter (λ,μ) Voigt form
 ///   (dense normal-normal block, `μ·I` shear block, zero normal-shear coupling), and the `S_visc`
 ///   and `C₀ᵥ·B` contractions use the sparser isotropic formulas (read `λ = C₀ᵥ[0][1]`, `μ =
