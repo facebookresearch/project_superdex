@@ -1128,7 +1128,6 @@ static void CopyDiffSimDeviations(SolverParams const& from, SolverParams& outTo)
   outTo.nonLinearSolver.maxIter = from.nonLinearSolver.maxIter;
   outTo.nonLinearSolver.relTol = from.nonLinearSolver.relTol;
   outTo.nonLinearSolver.convergenceMode = from.nonLinearSolver.convergenceMode;
-  outTo.linearSolver.absTol = from.linearSolver.absTol;
   outTo.experimentalEval.fittedSaturationHessian = from.experimentalEval.fittedSaturationHessian;
 }
 
@@ -1147,7 +1146,6 @@ TEST_F(MochiDifferentiableSettings, GetDefaultSolverParams_DeviatesOnlyInTheList
   EXPECT_NE(
       diffSimDefaults.nonLinearSolver.convergenceMode,
       mochiDefaults.nonLinearSolver.convergenceMode);
-  EXPECT_NE(diffSimDefaults.linearSolver.absTol, mochiDefaults.linearSolver.absTol);
   EXPECT_NE(
       diffSimDefaults.experimentalEval.fittedSaturationHessian,
       mochiDefaults.experimentalEval.fittedSaturationHessian);

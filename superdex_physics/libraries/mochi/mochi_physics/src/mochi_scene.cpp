@@ -1521,8 +1521,6 @@ static void ApplyDiffSimSolverDefaults(SolverParams& outParams) {
   // light bodies (stalls, rejected rollouts) and gives less accurate gradients at the same
   // tolerance.
   nonLinear.convergenceMode = NonLinearSolverConvergenceMode::Global;
-  // Linear absolute tolerance 1e-10 instead of 1e-9 (not measured yet).
-  outParams.linearSolver.absTol = 1e-10_r;
   // Exact saturation Hessians in the forward solve. Mochi fits those of contact friction and
   // constraint saturation (not measured yet).
   outParams.experimentalEval.fittedSaturationHessian = SaturationHessianParams::All(false);
