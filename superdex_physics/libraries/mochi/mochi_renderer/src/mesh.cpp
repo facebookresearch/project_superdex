@@ -32,6 +32,7 @@
 #include <math/vec4.h>
 #include <utils/EntityManager.h>
 
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/model_data.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/constants.h>
@@ -41,6 +42,7 @@
 #include <mochi_core/utils/nd_array_utils.h>
 
 #include <mochi_renderer/render_space.h>
+#include <mochi_renderer/type_conversions.h>
 #include <mochi_renderer/utils.h>
 
 #include <algorithm>
@@ -150,30 +152,8 @@ static size_t s_meshCount = 0;
 //------------------------------------------------------------------------------------------------
 
 filament::Box ComputeBoundingBox(float const* posData, size_t vertexCount) {
-  filament::math::float3 minPt{
-      std::numeric_limits<float>::max(),
-      std::numeric_limits<float>::max(),
-      std::numeric_limits<float>::max()};
-  filament::math::float3 maxPt{
-      std::numeric_limits<float>::lowest(),
-      std::numeric_limits<float>::lowest(),
-      std::numeric_limits<float>::lowest()};
-
-  for (size_t i = 0; i < vertexCount; ++i) {
-    float const x = posData[i * 3 + 0];
-    float const y = posData[i * 3 + 1];
-    float const z = posData[i * 3 + 2];
-    minPt.x = std::min(minPt.x, x);
-    minPt.y = std::min(minPt.y, y);
-    minPt.z = std::min(minPt.z, z);
-    maxPt.x = std::max(maxPt.x, x);
-    maxPt.y = std::max(maxPt.y, y);
-    maxPt.z = std::max(maxPt.z, z);
-  }
-
-  filament::math::float3 const center = (minPt + maxPt) * 0.5f;
-  filament::math::float3 const halfExtent = (maxPt - minPt) * 0.5f;
-  return {center, halfExtent};
+  auto const [minPt, maxPt] = mochi::CalcPackedFloat3Bounds({posData, 3 * vertexCount});
+  return filament::Box().set(ToFilament(minPt), ToFilament(maxPt));
 }
 
 MeshBuffers CreateStaticMeshBuffers(

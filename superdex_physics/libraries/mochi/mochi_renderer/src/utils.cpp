@@ -20,6 +20,7 @@
 #include "deformable_source.h"
 #include "third_party/stl_reader.h"
 
+#include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/utils/coordinate_space_converter.h>
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/defer.h>
@@ -50,6 +51,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -105,8 +107,8 @@ std::vector<uint8_t> BuildGlbFromMeshSections(std::vector<MeshSection> const& se
     size_t uvView;
     size_t idxView;
     size_t texture; // index into the glTF textures, or kNone
-    float minPos[3];
-    float maxPos[3];
+    mochi::Float3 minPos;
+    mochi::Float3 maxPos;
     std::array<float, 4> baseColor;
     float metallic;
     float roughness;
@@ -149,17 +151,7 @@ std::vector<uint8_t> BuildGlbFromMeshSections(std::vector<MeshSection> const& se
     layout.emissive = s.emissive;
     layout.emissiveStrength = s.emissiveStrength;
 
-    for (int j = 0; j < 3; ++j) {
-      layout.minPos[j] = std::numeric_limits<float>::max();
-      layout.maxPos[j] = std::numeric_limits<float>::lowest();
-    }
-    for (size_t i = 0; i < layout.vertexCount; ++i) {
-      for (int j = 0; j < 3; ++j) {
-        float const v = s.positions[i * 3 + j];
-        layout.minPos[j] = std::min(layout.minPos[j], v);
-        layout.maxPos[j] = std::max(layout.maxPos[j], v);
-      }
-    }
+    std::tie(layout.minPos, layout.maxPos) = mochi::CalcPackedFloat3Bounds(s.positions);
 
     layout.posView = addView(s.positions.data(), s.positions.size() * sizeof(float));
     layout.normView =

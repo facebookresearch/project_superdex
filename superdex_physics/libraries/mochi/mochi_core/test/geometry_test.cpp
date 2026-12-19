@@ -293,6 +293,19 @@ TEST(Aabb, CalcAabb) {
   }
 }
 
+TEST(Aabb, CalcPackedFloat3Bounds) {
+  auto const [emptyMin, emptyMax] = CalcPackedFloat3Bounds({});
+  EXPECT_EQ(emptyMin, Float3{});
+  EXPECT_EQ(emptyMax, Float3{});
+
+  // Keep the input in float even in double-precision builds. The last point is in the tail.
+  float const positions[] = {1, -3, 7,  2, -1, 6,  3, -7, 8,  4, -4, 9,  5, -5,
+                             2, 6,  -2, 5, 7,  -6, 3, 8,  -8, 4, 9,  -9, 1};
+  auto const [min, max] = CalcPackedFloat3Bounds(positions);
+  EXPECT_EQ(min, Float3(1.f, -9.f, 1.f));
+  EXPECT_EQ(max, Float3(9.f, -1.f, 9.f));
+}
+
 TEST(Aabb, CalcAabbWithSortedIndices) {
   Real3 const coords[] = {
       Real3{1.0_r, 2.0_r, 3.0_r},

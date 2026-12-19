@@ -210,6 +210,7 @@ TEST(GlbSectionsTest, TwoSectionsHeaderAndStructure) {
       MakeTriangle({0.0f, 1.0f, 0.0f, 1.0f}),
   };
 
+  sections[1].positions = {-3, 8, 2, 1, 4, 5, 6, 7, -2};
   std::vector<uint8_t> const glb = BuildGlbFromMeshSections(sections);
 
   ASSERT_GE(glb.size(), 12u);
@@ -233,6 +234,8 @@ TEST(GlbSectionsTest, TwoSectionsHeaderAndStructure) {
   EXPECT_EQ(CountOccurrences(json, "\"componentType\""), 6u);
   // The second section's POSITION accessor is index 3.
   EXPECT_NE(json.find("\"POSITION\":3"), std::string::npos);
+  EXPECT_NE(json.find(R"("min":[0,0,0],"max":[1,1,0])"), std::string::npos);
+  EXPECT_NE(json.find(R"("min":[-3,4,-2],"max":[6,8,5])"), std::string::npos);
   // Distinct base colors survive into the JSON.
   EXPECT_NE(json.find("\"baseColorFactor\":[1,0,0,1]"), std::string::npos);
   EXPECT_NE(json.find("\"baseColorFactor\":[0,1,0,1]"), std::string::npos);

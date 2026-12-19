@@ -19,6 +19,7 @@
 #include <mochi_core/utils/decomposition_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/vmatrix.h>
 
@@ -35,18 +36,20 @@ using namespace mochi;
   AABB computation for meshes
 */
 
-Aabb mochi::CalcAabb(Span<Real3 const> coordinates) {
+template <typename T>
+[[nodiscard]] static MOCHI_FORCE_INLINE std::pair<NdArray<T, 3>, NdArray<T, 3>>
+CalcCoordinateBounds(Span<NdArray<T, 3> const> coordinates) {
   if (coordinates.empty()) {
-    return Aabb{};
+    return {};
   }
 
   constexpr size_t kPointsPerBatch = 8; // Empirically selected for both AVX and NEON
   constexpr size_t kFloatsPerBatch = kPointsPerBatch * 3;
-  using V = Simd<real, kPointsPerBatch>;
+  using V = Simd<T, kPointsPerBatch>;
   using V3 = NdArray<V, 3>;
-  using VFloats = Simd<real, kFloatsPerBatch>;
+  using VFloats = Simd<T, kFloatsPerBatch>;
 
-  Real3 min, max;
+  NdArray<T, 3> min, max;
   size_t const count = coordinates.size();
   size_t i = 0;
 
@@ -58,16 +61,16 @@ Aabb mochi::CalcAabb(Span<Real3 const> coordinates) {
       vmin = Min(vmin, v);
       vmax = Max(vmax, v);
     }
-    // Deinterleave the batch and condense to Real3 min and max
-    alignas(16) std::array<real, kFloatsPerBatch> minBuf MOCHI_NO_INIT;
-    alignas(16) std::array<real, kFloatsPerBatch> maxBuf MOCHI_NO_INIT;
+    // Deinterleave the batch and reduce each axis.
+    alignas(16) std::array<T, kFloatsPerBatch> minBuf MOCHI_NO_INIT;
+    alignas(16) std::array<T, kFloatsPerBatch> maxBuf MOCHI_NO_INIT;
     Store(minBuf.data(), vmin);
     Store(maxBuf.data(), vmax);
     V3 minXYZ, maxXYZ;
-    LoadTransposed(&minBuf[0], minXYZ[0], minXYZ[1], minXYZ[2]);
-    LoadTransposed(&maxBuf[0], maxXYZ[0], maxXYZ[1], maxXYZ[2]);
-    min = Real3{HMin(minXYZ[0]), HMin(minXYZ[1]), HMin(minXYZ[2])};
-    max = Real3{HMax(maxXYZ[0]), HMax(maxXYZ[1]), HMax(maxXYZ[2])};
+    LoadTransposed(minBuf.data(), minXYZ);
+    LoadTransposed(maxBuf.data(), maxXYZ);
+    min = {HMin(minXYZ[0]), HMin(minXYZ[1]), HMin(minXYZ[2])};
+    max = {HMax(maxXYZ[0]), HMax(maxXYZ[1]), HMax(maxXYZ[2])};
   } else {
     min = max = coordinates[0];
     i = 1;
@@ -79,7 +82,16 @@ Aabb mochi::CalcAabb(Span<Real3 const> coordinates) {
     max = Max(max, coordinates[i]);
   }
 
+  return {min, max};
+}
+
+Aabb mochi::CalcAabb(Span<Real3 const> coordinates) {
+  auto const [min, max] = CalcCoordinateBounds(coordinates);
   return Aabb{min, max};
+}
+
+std::pair<Float3, Float3> mochi::CalcPackedFloat3Bounds(Span<float const> positions) {
+  return CalcCoordinateBounds(Unflatten<Float3 const>(positions));
 }
 
 Aabb mochi::CalcAabbWithSortedIndices(

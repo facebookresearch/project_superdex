@@ -33,6 +33,7 @@
 #include <mochi_core/utils/vmatrix.h>
 
 #include <limits>
+#include <utility>
 #include <variant>
 
 namespace mochi {
@@ -181,6 +182,15 @@ TransformShape(TransformRT const& transform, AnyShape const& any) {
 
 // Compute an Aabb that contains all the coordinates
 [[nodiscard]] Aabb CalcAabb(Span<Real3 const> coordinates);
+
+/**
+ * @brief Compute the component-wise minimum and maximum of packed XYZ floats.
+ *
+ * @param[in] positions Three floats per point, even when @ref mochi::real is double-precision.
+ * @return Minimum and maximum corners, or two zero vectors if @p positions is empty. Unspecified if
+ * a coordinate is NaN.
+ */
+[[nodiscard]] std::pair<Float3, Float3> CalcPackedFloat3Bounds(Span<float const> positions);
 
 // Compute an Aabb that contains the coordinates specified by index.
 // WARNING: The indices must be strictly increasing.
