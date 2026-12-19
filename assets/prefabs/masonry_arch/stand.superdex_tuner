@@ -1,0 +1,24 @@
+{
+  "comment": "A tabletop masonry arch. Pull a stone to disturb the arch.",
+  "prefab": "./arch.superdex_prefab",
+  "loads": [],
+  "run": {
+    "dt": 0.004166666666666667,
+    "duration": 600,
+    "groundPlane": true,
+    "groundHeight": 0.0,
+    "groundContact": {
+      "coulombFrictionCoefficient": 0.5,
+      "penaltyCoefficient": 10000000000.0,
+      "penaltySmoothingHalfDistance": 1.25e-05,
+      "penaltyThresholdDefault": 1.25e-05
+    },
+    "singleThreaded": true
+  },
+  "solverOverrides": [
+    {
+      "path": "experimentalEval.fittedSaturationHessian.contactFriction",
+      "value": "false"
+    }
+  ]
+}

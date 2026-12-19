@@ -1,0 +1,813 @@
+{
+  "scene": {
+    "gravity": [
+      0,
+      0,
+      -9.81
+    ]
+  },
+  "actors": {
+    "rigid": [
+      {
+        "name": "stone_00",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.23204121435957312,
+          0,
+          0.014598795790565394
+        ],
+        "rotation": [
+          0,
+          -0.6845471059286886,
+          0,
+          0.7289686274214116
+        ]
+      },
+      {
+        "name": "stone_01",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.2283817857944201,
+          0,
+          0.043566155641181
+        ],
+        "rotation": [
+          0,
+          -0.6374239897486896,
+          0,
+          0.7705132427757893
+        ]
+      },
+      {
+        "name": "stone_02",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.22112064003862317,
+          0,
+          0.07184645119217528
+        ],
+        "rotation": [
+          0,
+          -0.5877852522924731,
+          0,
+          0.8090169943749475
+        ]
+      },
+      {
+        "name": "stone_03",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.2103722896983495,
+          0,
+          0.09899368528887943
+        ],
+        "rotation": [
+          0,
+          -0.5358267949789965,
+          0,
+          0.8443279255020152
+        ]
+      },
+      {
+        "name": "stone_04",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.19630624267921848,
+          0,
+          0.12457972983261668
+        ],
+        "rotation": [
+          0,
+          -0.4817536741017153,
+          0,
+          0.8763066800438636
+        ]
+      },
+      {
+        "name": "stone_05",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.17914432894537097,
+          0,
+          0.1482010776165704
+        ],
+        "rotation": [
+          0,
+          -0.4257792915650726,
+          0,
+          0.9048270524660196
+        ]
+      },
+      {
+        "name": "stone_06",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.1591572021284201,
+          0,
+          0.16948520587547816
+        ],
+        "rotation": [
+          0,
+          -0.3681245526846779,
+          0,
+          0.9297764858882515
+        ]
+      },
+      {
+        "name": "stone_07",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.13666007115799997,
+          0,
+          0.18809645119217527
+        ],
+        "rotation": [
+          0,
+          -0.30901699437494734,
+          0,
+          0.9510565162951536
+        ]
+      },
+      {
+        "name": "stone_08",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.11200772922864875,
+          0,
+          0.2037413031101983
+        ],
+        "rotation": [
+          0,
+          -0.24868988716485468,
+          0,
+          0.9685831611286312
+        ]
+      },
+      {
+        "name": "stone_09",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.08558895849918759,
+          0,
+          0.21617303296901844
+        ],
+        "rotation": [
+          0,
+          -0.18738131458572455,
+          0,
+          0.9822872507286887
+        ]
+      },
+      {
+        "name": "stone_10",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.05782039876582871,
+          0,
+          0.22519558496240674
+        ],
+        "rotation": [
+          0,
+          -0.1253332335643042,
+          0,
+          0.9921147013144779
+        ]
+      },
+      {
+        "name": "stone_11",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          -0.029139976803700725,
+          0,
+          0.2306666680556161
+        ],
+        "rotation": [
+          0,
+          -0.06279051952931335,
+          0,
+          0.9980267284282716
+        ]
+      },
+      {
+        "name": "keystone",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          5.1625370645069776e-17,
+          0,
+          0.23249999999999998
+        ],
+        "rotation": [
+          0,
+          1.1102230246251565e-16,
+          0,
+          1.0
+        ]
+      },
+      {
+        "name": "stone_13",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.029139976803700778,
+          0,
+          0.23066666805561606
+        ],
+        "rotation": [
+          0,
+          0.06279051952931346,
+          0,
+          0.9980267284282716
+        ]
+      },
+      {
+        "name": "stone_14",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.057820398765828764,
+          0,
+          0.22519558496240671
+        ],
+        "rotation": [
+          0,
+          0.1253332335643043,
+          0,
+          0.9921147013144779
+        ]
+      },
+      {
+        "name": "stone_15",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.08558895849918764,
+          0,
+          0.21617303296901844
+        ],
+        "rotation": [
+          0,
+          0.18738131458572466,
+          0,
+          0.9822872507286887
+        ]
+      },
+      {
+        "name": "stone_16",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.11200772922864885,
+          0,
+          0.20374130311019825
+        ],
+        "rotation": [
+          0,
+          0.2486898871648549,
+          0,
+          0.9685831611286311
+        ]
+      },
+      {
+        "name": "stone_17",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.136660071158,
+          0,
+          0.18809645119217527
+        ],
+        "rotation": [
+          0,
+          0.3090169943749474,
+          0,
+          0.9510565162951535
+        ]
+      },
+      {
+        "name": "stone_18",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.15915720212842013,
+          0,
+          0.16948520587547816
+        ],
+        "rotation": [
+          0,
+          0.36812455268467803,
+          0,
+          0.9297764858882513
+        ]
+      },
+      {
+        "name": "stone_19",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.17914432894537105,
+          0,
+          0.14820107761657028
+        ],
+        "rotation": [
+          0,
+          0.42577929156507277,
+          0,
+          0.9048270524660195
+        ]
+      },
+      {
+        "name": "stone_20",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.19630624267921848,
+          0,
+          0.12457972983261668
+        ],
+        "rotation": [
+          0,
+          0.4817536741017153,
+          0,
+          0.8763066800438636
+        ]
+      },
+      {
+        "name": "stone_21",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.21037228969834953,
+          0,
+          0.09899368528887934
+        ],
+        "rotation": [
+          0,
+          0.5358267949789968,
+          0,
+          0.844327925502015
+        ]
+      },
+      {
+        "name": "stone_22",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.2211206400386232,
+          0,
+          0.07184645119217518
+        ],
+        "rotation": [
+          0,
+          0.5877852522924732,
+          0,
+          0.8090169943749473
+        ]
+      },
+      {
+        "name": "stone_23",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-1.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.22838178579442012,
+          0,
+          0.04356615564118095
+        ],
+        "rotation": [
+          0,
+          0.6374239897486897,
+          0,
+          0.7705132427757891
+        ]
+      },
+      {
+        "name": "stone_24",
+        "shape": "./wedge.obj",
+        "renderModel": "./stone-0.glb",
+        "colliderType": "Sdf",
+        "density": 2300,
+        "sdf": {
+          "resolutionMode": "Explicit",
+          "resolutionDelta": [
+            0.0012500000000000002,
+            0.0012500000000000002,
+            0.0012500000000000002
+          ]
+        },
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "penaltyCoefficient": 10000000000.0,
+          "penaltySmoothingHalfDistance": 1.25e-05,
+          "penaltyThresholdDefault": 1.25e-05
+        },
+        "translation": [
+          0.23204121435957312,
+          0,
+          0.014598795790565292
+        ],
+        "rotation": [
+          0,
+          0.6845471059286888,
+          0,
+          0.7289686274214114
+        ]
+      }
+    ]
+  }
+}
