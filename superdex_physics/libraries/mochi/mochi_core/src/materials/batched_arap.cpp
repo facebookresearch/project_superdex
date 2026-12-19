@@ -112,6 +112,12 @@ void BatchedArapConstitutiveResponse(
       }
     }
 
+    // A zero stretch sum leaves the rotation derivative undefined. Drop only twist modes
+    // that are still non-finite after projection.
+    for (int n = 0; n < 3; ++n) {
+      lambda[n] = Select(VIsFinite(lambda[n]), lambda[n], V{0_r});
+    }
+
     // Tangent assembly: C[i][j][k][l] = μ·δᵢₖδⱼₗ + Σₙ λₙ·Tₙ[i][j]·Tₙ[k][l]
     // Contraction strategy: hoist the 3 temporary products, mirror in a separate pass. Fastest for
     // 3-rank contractions on x86-64 (AVX2); within noise on ARM (NEON).

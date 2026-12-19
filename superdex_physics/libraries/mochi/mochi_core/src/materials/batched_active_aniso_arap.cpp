@@ -19,6 +19,7 @@
 #include <mochi_core/materials/material_params_utils.h>
 #include <mochi_core/materials/material_utils.h>
 #include <mochi_core/utils/batch_types.h>
+#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/decomposition_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/simd.h>
@@ -72,9 +73,15 @@ void BatchedActiveAnisoArapConstitutiveResponse(
   // I5 = ||Fa||^2
   V const I5 = NormSqr(Fa);
 
-  // Safe denominator to avoid division by zero for degenerate lanes.
-  V const safeI5 = Max(I5, V{std::numeric_limits<real>::min()});
-  V const sqrtI5 = Sqrt(safeI5);
+  // A component's square can underflow even when I₅ is normal. Rescale only when the
+  // resulting relative error can exceed ε, so Fa / √I₅ remains a unit vector.
+  using Limits = std::numeric_limits<real>;
+  V sqrtI5 = Sqrt(Max(I5, V{Limits::min()}));
+  V const tiny = (I5 > zero) && (I5 < V{Limits::min() / Limits::epsilon()});
+  if (AnyTrue<kBatchSize>(tiny)) MOCHI_UNLIKELY {
+    V const scaledNorm = Norm(Fa * Select(tiny, V{1_r / kSqrtMinNormal<real>}, zero));
+    sqrtI5 = Select(tiny, V{kSqrtMinNormal<real>} * scaledNorm, sqrtI5);
+  }
 
   // Validity mask: 1.0 for valid lanes, 0.0 for degenerate (I4==0 or I5==0).
   V const validLane = Select(VEqual(I4, zero), zero, one) * Select(I5 <= zero, zero, one);
@@ -90,95 +97,57 @@ void BatchedActiveAnisoArapConstitutiveResponse(
     return;
   }
 
-  // FaaT = Outer(Fa, aDir)
-  V3x3 const FaaT = Outer(Fa, aDir);
+  V const ratio = length * signumI4 / sqrtI5;
+  V const eigs12 = alpha * (one - ratio);
 
-  // eigs12 = alpha * (1 - length * signumI4 / sqrtI5)
-  V const eigs12 = alpha * (one - length * signumI4 / sqrtI5);
-
-  // The first Piola--Kirchhoff.
   if (outPK1) {
-    *outPK1 = (eigs12 * validLane) * FaaT;
+    *outPK1 = Outer(Fa, aDir);
+    *outPK1 *= eigs12 * validLane;
   }
 
-  // The tangent decomposes as:
-  //
-  //   H_{ijkl} = c · (Faaᵀ)_{ij}(Faaᵀ)_{kl} + λ₁₂ · δ_{ik}(aaᵀ)_{jl}
-  //
-  // where Faaᵀ := (Fa)⊗a (outer product), c is a scalar coefficient and λ₁₂ = eigs12.
-  // Since ‖Faaᵀ‖² = I₅ (for unit a), the 9 eigenvalues are:
-  //
-  //   λ₀       = c · I₅ + λ₁₂ = α   (along Fa ⊗ a)
-  //   λ₁ = λ₂  = λ₁₂                 (fiber, ⊥ Fa)
-  //   λ₃…λ₈   = 0                     (non-fiber)
-  //
-  // Only λ₁₂ can become negative. PSD projection modifies λ₁₂ while preserving
-  // λ₀ = α by recomputing c = (α − λ₁₂') / I₅.
+  // With n = Fa / ‖Fa‖, the tangent is Hᵢⱼₖₗ = Dᵢₖ aⱼ aₗ, where
+  // D = α nnᵀ + λ₁₂ (I − nnᵀ). This keeps the fiber stiffness α along n and lets us
+  // project just the transverse eigenvalue λ₁₂, without ever dividing by ‖Fa‖³.
   //
   // Note: The references [Kim 2019, Kim & Eberle 2022] use Ψ = α(√I₅ − ℓ·sgn(I₄))² (no ½
   // factor), so their PK1 and tangent expressions differ from ours by a factor of 2. There also
   // appear to be errors in the eigenvalue formulas of [Kim 2019]. Our expressions were
   // independently derived and verified with unit tests.
   if (outTangent) {
-    // c = αℓs / I₅^{3/2} so that c·I₅ + λ₁₂ = αℓs/√I₅ + α(1 − ℓs/√I₅) = α.
-    V const stdCoeff = alpha * length * signumI4 / (safeI5 * sqrtI5);
-    V const stdEigsVal = eigs12;
-
-    V coeff MOCHI_NO_INIT, eigsVal MOCHI_NO_INIT;
+    V3 const n = Fa * (one / sqrtI5);
+    V transverse = eigs12;
+    V coeff = alpha * ratio; // α − λ₁₂, without cancellation for small ratios.
     if (projectPsd && psdStrategy != MaterialPsdStrategy::None) {
-      auto const needsProj = eigs12 <= zero;
-
-      if (psdStrategy == MaterialPsdStrategy::AbsEigenProjection) {
-        // λ₁₂' = max(|λ₁₂|, ε);  c = (α − λ₁₂') / I₅  so that  c·I₅ + λ₁₂' = α.
-        V const absEigs12 = Max(-eigs12, V{kMinProjectedEigenvalue});
-        V const projCoeff = (alpha - absEigs12) / safeI5;
-        coeff = Select(needsProj, projCoeff, stdCoeff);
-        eigsVal = Select(needsProj, absEigs12, stdEigsVal);
-      } else {
-        MOCHI_ASSERT_VERBOSE(
-            psdStrategy == MaterialPsdStrategy::Projection, "Unexpected PSD strategy.");
-        // λ₁₂' = 0;  c = α / I₅  so that  c·I₅ = α.
-        V const projCoeff = alpha / safeI5;
-        coeff = Select(needsProj, projCoeff, stdCoeff);
-        eigsVal = Select(needsProj, zero, stdEigsVal);
-      }
-    } else {
-      coeff = stdCoeff;
-      eigsVal = stdEigsVal;
+      V const needsProj = eigs12 <= zero;
+      V const projected = psdStrategy == MaterialPsdStrategy::AbsEigenProjection
+          ? Max(-eigs12, V{kMinProjectedEigenvalue})
+          : zero;
+      transverse = Select(needsProj, projected, eigs12);
+      coeff = Select(needsProj, alpha - projected, coeff);
     }
 
-    // Zero out for degenerate lanes.
+    V const axial = Select(isValid, alpha, zero);
+    transverse = Select(isValid, transverse, zero);
     coeff = Select(isValid, coeff, zero);
-    eigsVal = Select(isValid, eigsVal, zero);
 
-    // diagBlock[j][l] = eigsVal * a_j * a_l
-    V3x3 const diagBlock = Outer(eigsVal * aDir, aDir);
+    // Use nⱼ² + nₖ² for 1 − nᵢ². Subtracting would lose the axial stiffness when
+    // |λ₁₂| ≫ α and the deformed fiber is nearly axis-aligned.
+    V3x3 const nnT = Outer(n, n);
+    V3x3 D = coeff * nnT;
+    for (int i = 0; i < 3; ++i) {
+      int const j = (i + 1) % 3;
+      int const k = (i + 2) % 3;
+      D[i][i] = axial * nnT[i][i] + transverse * (nnT[j][j] + nnT[k][k]);
+    }
 
-    // Assemble tangent. Exploit symmetry: compute upper triangle, then mirror.
-    // Contraction strategy: hoist the temporary product, mirror in a separate pass. Fastest for
-    // 1-rank contractions on x86-64 (AVX2) and ARM (NEON).
+    V3x3 const aaT = Outer(aDir, aDir);
     auto& C = *outTangent;
     for (int i = 0; i < 3; ++i) {
       for (int j = 0; j < 3; ++j) {
-        int const ij = i * 3 + j;
-        V const cv = coeff * FaaT[i][j];
         for (int k = 0; k < 3; ++k) {
           for (int l = 0; l < 3; ++l) {
-            int const kl = k * 3 + l;
-            if (kl >= ij) {
-              C[i][j][k][l] = cv * FaaT[k][l];
-            }
+            C[i][j][k][l] = D[i][k] * aaT[j][l];
           }
-        }
-      }
-    }
-    utils::BatchMirrorTangentUpperToLower<kBatchSize>(C);
-
-    // Add diagonal block: C[i][j][i][l] += eigsVal * a[j] * a[l]
-    for (int i = 0; i < 3; ++i) {
-      for (int j = 0; j < 3; ++j) {
-        for (int l = 0; l < 3; ++l) {
-          C[i][j][i][l] += diagBlock[j][l];
         }
       }
     }

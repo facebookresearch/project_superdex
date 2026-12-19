@@ -20,6 +20,7 @@
 
 #include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/span.h>
@@ -740,46 +741,158 @@ TEST(BatchedMaterials, ActiveNeoHookeanComposite) {
   VerifyActiveNeoHookeanComposite<8>();
 }
 
-// Verifies an active anisotropic ARAP degenerate lane returns zero while other lanes remain valid.
-TEST(BatchedMaterials, ActiveAnisoArapDegenerateLane) {
-  constexpr int kBS = 4;
-
-  auto params =
-      MakeRandomMaterialParams<ActiveAnisoArapMaterialParams>(0, MaterialPsdStrategy::Projection);
-  // Use axis-aligned fiber direction to guarantee F * a = 0 exactly in floating point.
-  params.anisoDir = {1_r, 0_r, 0_r};
-
-  // F with zero first-column entries gives F * (1, 0, 0) = (0, 0, 0) exactly.
-  Matrix3x3r const Fdeg = {Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}, Real3{0_r, 1_r, 1_r}};
-  Matrix3x3r const Fid = Eye<3, real>();
-  std::array<Matrix3x3r, kBS> Fs = {Fdeg, Fid, Fid, Fid};
-  auto const batchedF = mochi::test::LoadBatchMatrix3x3<kBS>(Fs);
-
-  for (bool projectPsd : {false, true}) {
-    BatchDouble<kBS> energy MOCHI_NO_INIT;
-    BatchReal3x3<kBS> pk1 MOCHI_NO_INIT;
-    NdArray<BatchReal3x3<kBS>, 3, 3> tangent MOCHI_NO_INIT;
-    auto const batchParams = BuildBatchParams<kBS>(params);
-    BatchedActiveAnisoArapConstitutiveResponse<kBS>(
-        batchParams, batchedF, &energy, &pk1, &tangent, projectPsd);
-
-    std::array<Matrix3x3r, kBS> identityFs = {Fid, Fid, Fid, Fid};
-    auto const identityF = mochi::test::LoadBatchMatrix3x3<kBS>(identityFs);
-    BatchDouble<kBS> identityEnergy MOCHI_NO_INIT;
-    BatchReal3x3<kBS> identityPk1 MOCHI_NO_INIT;
-    NdArray<BatchReal3x3<kBS>, 3, 3> identityTangent MOCHI_NO_INIT;
-    BatchedActiveAnisoArapConstitutiveResponse<kBS>(
-        batchParams, identityF, &identityEnergy, &identityPk1, &identityTangent, projectPsd);
-
-    EXPECT_EQ(0.0, energy[0]);
-    Matrix3x3r const zero{};
-    EXPECT_EQ(zero, GetPk1Lane(pk1, 0));
-    EXPECT_EQ(Tensor3x3x3x3r{}, GetTangentLane(tangent, 0));
-    for (int lane = 1; lane < kBS; ++lane) {
-      ExpectEnergyNear(identityEnergy[lane], energy[lane]);
-      ExpectMatrixNear(GetPk1Lane(identityPk1, lane), GetPk1Lane(pk1, lane));
-      ExpectTensorNear(GetTangentLane(identityTangent, lane), GetTangentLane(tangent, lane));
+[[nodiscard]] static real TangentTrace(Tensor3x3x3x3r const& tangent) {
+  real trace = 0_r;
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) {
+      trace += tangent[i][j][i][j];
     }
+  }
+  return trace;
+}
+
+// Verifies that collapsed and reflected lanes drop only singular modes left after projection.
+TEST(BatchedMaterials, ArapSingularTwistModes) {
+  Matrix3x3r const identity = Eye<3, real>();
+  Matrix3x3r reflected = identity;
+  reflected[2][2] = -1_r;
+  std::array<Matrix3x3r, 4> const Fs = {Matrix3x3r{}, reflected, identity, identity};
+  auto const F = mochi::test::LoadBatchMatrix3x3<4>(Fs);
+
+  for (auto strategy : ArapSpec::kSupportedPsdStrategies) {
+    auto const params = BuildBatchParams<4>(ArapMaterialParams{.psdStrategy = strategy});
+    BatchedMaterialOutputs<4> out;
+    BatchedArapConstitutiveResponse<4>(params, F, nullptr, nullptr, &out.tangent, true);
+    EXPECT_TRUE(IsFinite(out.tangent));
+
+    // At reflection, six modes have stiffness μ and one twist has zero stiffness.
+    // Projection clamps the other two to ε; dropping their corrections leaves μ each.
+    bool const clamp = params.psdStrategy == MaterialPsdStrategy::Projection;
+    EXPECT_NEAR_RTOL(
+        (clamp ? 6_r : 8_r) * params.stiffness[1],
+        TangentTrace(GetTangentLane(out.tangent, 1)),
+        1e-5_r);
+
+    EXPECT_NEAR_RTOL(0.5_r * params.stiffness[2], out.tangent[0][1][0][1][2], 1e-5_r);
+  }
+}
+
+// Verifies that a zero target, reflection and QR underflow do not corrupt a regular lane.
+TEST(BatchedMaterials, ActiveShapeTargetingArapSingularTwistModes) {
+  Matrix3x3r const identity = Eye<3, real>();
+  Matrix3x3r reflected = identity;
+  reflected[2][2] = -1_r;
+
+  std::array<ActiveShapeTargetingArapMaterialParams, 4> params{};
+  // S = 0 in lane 0, so the energy is μ ‖F‖² / 2 and the tangent is μ I.
+  params[0].shapeTargetTensor = {-1_r, 0_r, 0_r, -1_r, 0_r, -1_r};
+
+  // Scale F so the twist coefficient stays finite even though its squared QR norm underflows.
+  constexpr real eps = std::numeric_limits<real>::epsilon();
+  constexpr real d = kSqrtMinNormal<real> * eps;
+  params[2].shapeTargetTensor = {-1_r, d, 0_r, -1_r, 0_r, 0_r};
+  Matrix3x3r stretched = identity;
+  stretched[0][0] = -2_r / eps;
+  stretched[1][1] = 2_r / eps;
+  std::array<Matrix3x3r, 4> const Fs = {identity, reflected, stretched, identity};
+
+  for (auto strategy : ActiveShapeTargetingArapSpec::kSupportedPsdStrategies) {
+    for (auto& p : params) {
+      p.psdStrategy = strategy;
+    }
+    auto const out = EvalBatchedFull<ActiveShapeTargetingArapSpec, 4>(
+        params, {0, 1, 2, 3}, Fs, BatchedParamLayout::PerElementHeterogeneous, true);
+    EXPECT_TRUE(IsFinite(out.tangent));
+
+    EXPECT_EQ(params[0].stiffness * kFourthOrderEye, GetTangentLane(out.tangent, 0));
+    EXPECT_EQ(params[0].stiffness * identity, GetPk1Lane(out.pk1, 0));
+
+    // Reflection leaves one finite twist, which only per-term projection removes.
+    bool const perTerm = strategy == MaterialPsdStrategy::PerTermProjection;
+    EXPECT_NEAR_RTOL(
+        (perTerm ? 9_r : 8_r) * params[1].stiffness,
+        TangentTrace(GetTangentLane(out.tangent, 1)),
+        1e-5_r);
+
+    // The other two twists each subtract μ from the trace unless projected away.
+    EXPECT_NEAR_RTOL(
+        (perTerm ? 9_r : 7_r) * params[2].stiffness,
+        TangentTrace(GetTangentLane(out.tangent, 2)),
+        1e-5_r);
+
+    real const shear = perTerm ? 1_r : 0.5_r;
+    EXPECT_NEAR_RTOL(shear * params[3].stiffness, out.tangent[0][1][0][1][3], 1e-5_r);
+  }
+}
+
+// Verifies that a discarded twist cannot displace either of the two active QR directions.
+TEST(BatchedMaterials, ActiveShapeTargetingArapDiscardedTwist) {
+  constexpr real b = std::numeric_limits<real>::epsilon() / 2_r;
+  Matrix3x3r F{};
+  F[0][0] = 1_r;
+  F[0][1] = b * b / 32_r;
+  ActiveShapeTargetingArapMaterialParams const params{
+      .shapeTargetTensor = {-1_r, 0_r, 0_r, -1_r, 2_r, b - 1_r},
+      .psdStrategy = MaterialPsdStrategy::Projection};
+
+  // F S has rank one. Projection clamps the two finite twists, leaving seven modes at μ.
+  auto const out = EvalBatchedFull<ActiveShapeTargetingArapSpec, 1>(
+      {params}, {0}, {F}, BatchedParamLayout::Homogeneous, true);
+  auto const tangent = GetTangentLane(out.tangent, 0);
+  EXPECT_TRUE(IsFinite(tangent));
+  EXPECT_NEAR_RTOL(7_r * params.stiffness, TangentTrace(tangent), 1e-5_r);
+}
+
+// Verifies that a collapsed fiber contributes nothing, tiny stretches retain their stiffness
+// even at zero reference length, and a regular neighbor is unaffected.
+TEST(BatchedMaterials, ActiveAnisoArapDegenerateLane) {
+  Matrix3x3r const identity = Eye<3, real>();
+  Matrix3x3r collapsed = identity;
+  collapsed[0][0] = 0_r;
+
+  // Exercise a subnormal squared stretch and roundoff in the unit direction. Probe at
+  // runtime: if subnormals flush to zero, double the stretch to keep this lane active.
+  real const volatile tiny = 0.91_r * kSqrtMinNormal<real>;
+  real const stretch = tiny * tiny > 0_r ? tiny : 2_r * tiny;
+
+  // The tilted fiber has a normal squared stretch but a subnormal first squared component.
+  Matrix3x3r tilted{};
+  tilted[0][0] = 0.5_r * kSqrtMinNormal<real>;
+  tilted[2][0] = kSqrtMinNormal<real>;
+  std::array<Matrix3x3r, 4> const Fs = {collapsed, stretch * identity, tilted, identity};
+
+  std::array<ActiveAnisoArapMaterialParams, 4> params{};
+  params[2].length = 0_r;
+
+  for (auto strategy : ActiveAnisoArapSpec::kSupportedPsdStrategies) {
+    for (auto& p : params) {
+      p.psdStrategy = strategy;
+    }
+    auto const out = EvalBatchedFull<ActiveAnisoArapSpec, 4>(
+        params, {0, 1, 2, 3}, Fs, BatchedParamLayout::PerElementHeterogeneous, true);
+    EXPECT_TRUE(IsFinite(out.tangent));
+
+    EXPECT_EQ(0.0, out.energy[0]);
+    EXPECT_EQ(Matrix3x3r{}, GetPk1Lane(out.pk1, 0));
+    EXPECT_EQ(Tensor3x3x3x3r{}, GetTangentLane(out.tangent, 0));
+
+    // For an x-aligned fiber the three nontrivial modes are the entries of column 0.
+    real const alpha = params[1].alpha;
+    real const transverse = alpha * (1_r - 1_r / stretch);
+    real const projected = strategy == MaterialPsdStrategy::AbsEigenProjection ? -transverse : 0_r;
+    real const expected = strategy == MaterialPsdStrategy::None ? transverse : projected;
+    EXPECT_NEAR(0.5_r * alpha, out.energy[1], 1e-5_r * alpha);
+    EXPECT_NEAR_RTOL(-alpha, out.pk1[0][0][1], 1e-5_r);
+    EXPECT_NEAR_RTOL(alpha, out.tangent[0][0][0][0][1], 1e-5_r);
+    EXPECT_NEAR_RTOL(expected, out.tangent[1][0][1][0][1], 1e-5_r);
+
+    for (int i = 0; i < 3; ++i) {
+      EXPECT_NEAR_RTOL(params[2].alpha, out.tangent[i][0][i][0][2], 1e-5_r);
+    }
+
+    EXPECT_EQ(0.0, out.energy[3]);
+    EXPECT_EQ(Matrix3x3r{}, GetPk1Lane(out.pk1, 3));
+    EXPECT_NEAR_RTOL(params[3].alpha, out.tangent[0][0][0][0][3], 1e-5_r);
   }
 }
 

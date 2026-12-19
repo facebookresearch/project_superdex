@@ -87,10 +87,17 @@ void BatchedActiveShapeTargetingArapConstitutiveResponse(
   if (outTangent) {
     // Twist-mode coefficients: coeffs[n] = -μ / (σⱼ + σₖ)
     // Mode 0 pairs (1,2), mode 1 pairs (0,2), mode 2 pairs (0,1).
-    V3 const coeffs = {
+    V3 coeffs = {
         -mu / (sigma_t[1] + sigma_t[2]),
         -mu / (sigma_t[0] + sigma_t[2]),
         -mu / (sigma_t[0] + sigma_t[1])};
+
+    // A discarded twist must not influence the QR basis for the remaining modes.
+    V3 finite MOCHI_NO_INIT;
+    for (int n = 0; n < 3; ++n) {
+      finite[n] = VIsFinite(coeffs[n]);
+      coeffs[n] = Select(finite[n], coeffs[n], V{0_r});
+    }
 
     // Transpose U_t -> UT_t
     V3x3 const UT_t = Transpose(U_t);
@@ -107,27 +114,30 @@ void BatchedActiveShapeTargetingArapConstitutiveResponse(
       // PSD path: QR factorization of [N0, N1, N2] via modified Gram-Schmidt,
       // eigendecomp of R * Diag(coeffs) * R^T, clamp, reconstruct.
 
-      V const min = std::numeric_limits<real>::min();
+      // Below min / ε, underflow in the squared norm can cost more than a rounding error.
+      // Zero the column there: an oversized Q would corrupt the remaining columns.
+      using Limits = std::numeric_limits<real>;
+      V const minNorm = Sqrt(Limits::min() / Limits::epsilon());
+      auto const invNorm = [&](int n, V r) MOCHI_FORCE_INLINE_LAMBDA {
+        return Select(finite[n] && (r >= minNorm), V{1_r} / r, V{0_r});
+      };
 
       // QR step 1: Q0
       V const r00 = Norm(N[0]);
-      V const invR00 = V{1_r} / (r00 + min);
-      V3x3 const Q0 = invR00 * N[0];
+      V3x3 const Q0 = invNorm(0, r00) * N[0];
 
       // QR step 2: Q1
       V const r01 = Colon(Q0, N[1]);
       V3x3 Q1 = N[1] - r01 * Q0;
       V const r11 = Norm(Q1);
-      V const invR11 = V{1_r} / (r11 + min);
-      Q1 *= invR11;
+      Q1 *= invNorm(1, r11);
 
       // QR step 3: Q2
       V const r02 = Colon(Q0, N[2]);
       V const r12 = Colon(Q1, N[2]);
       V3x3 Q2 = N[2] - r02 * Q0 - r12 * Q1;
       V const r22 = Norm(Q2);
-      V const invR22 = V{1_r} / (r22 + min);
-      Q2 *= invR22;
+      Q2 *= invNorm(2, r22);
 
       // R_coeffs_RT = R * Diag(coeffs) * R^T, where R is upper triangular:
       //   R = [[r00, r01, r02],
