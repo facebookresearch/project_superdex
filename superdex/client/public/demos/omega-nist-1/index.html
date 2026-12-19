@@ -1,0 +1,554 @@
+<!doctype html>
+<!--
+  Copyright (c) Meta Platforms, Inc. and affiliates.
+
+  Licensed under the Apache License, Version 2.0 (the "License");
+  you may not use this file except in compliance with the License.
+  You may obtain a copy of the License at
+
+      http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS,
+  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+  See the License for the specific language governing permissions and
+  limitations under the License.
+
+  The Omega NIST task board, live and recorded, packed with superdex_web's pack_embeds.py bundle:
+  this folder holds the page, superdex-embed.js, the bundle's index.json and the runtime's
+  JavaScript; index.json names the runtime's WebAssembly and the asset packs on a CDN.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NIST Task Board #1 | Project SuperDex</title>
+<link rel="icon" type="image/png" href="../../favicon.png">
+<meta name="superdex-scenes" content="replay/omega-nist tasks/omega_nist/web_sandbox.superdex_tuner">
+<style>
+  /* The look of projectsuperdex.com (website/client/src/index.css): Instrument Serif headings,
+     DM Sans text, a neutral greyscale on white, thin borders; its header and footer. The fonts are
+     the website's own files, beside this page. */
+  @font-face { font-family: "Instrument Serif"; font-style: normal; font-weight: 400;
+               font-display: swap; src: url("fonts/instrument-serif-regular.woff2") format("woff2"); }
+  @font-face { font-family: "DM Sans"; font-style: normal; font-weight: 300 600; font-display: swap;
+               src: url("fonts/dm-sans-variable.woff2") format("woff2"); }
+  :root {
+    --background: oklch(1 0 0); --foreground: oklch(0 0 0); --card: oklch(0.99 0 0);
+    --text: oklch(0.2 0 0); --muted: oklch(0.52 0 0); --border: oklch(0.88 0 0);
+    --primary: oklch(0.15 0 0); --accent: oklch(0.95 0 0);
+    --preview-background: oklch(0.96 0.05 85); --preview-foreground: oklch(0.38 0.09 55);
+    --preview-border: oklch(0.72 0.1 75); --gold: oklch(0.83 0.13 82);
+    --serif: "Instrument Serif", Georgia, serif; --sans: "DM Sans", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-padding-top: 4rem; }
+  body { margin: 0; padding-top: 4rem; background: var(--background); color: var(--foreground);
+         font: 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  a { color: inherit; }
+  .site-container { width: 100%; margin: 0 auto; padding: 0 1.5rem; }
+  @media (min-width: 640px) { .site-container { padding: 0 2rem; } }
+  @media (min-width: 1024px) { .site-container { padding: 0 3rem; max-width: 1200px; } }
+
+  /* The header, as the website's Navbar on a page other than home. */
+  .site-header { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: var(--card);
+                 border-bottom: 1px solid var(--border); }
+  @media (min-width: 1280px) { .site-header .site-container { max-width: 1440px; } }
+  .header-row { display: flex; align-items: center; justify-content: space-between; height: 4rem; }
+  .logo { display: flex; align-items: center; }
+  .logo img { height: 2rem; width: auto; display: block; }
+  .site-nav { display: none; align-items: center; gap: 1.25rem; }
+  .site-nav > a, .explore > button { font: 500 0.82rem var(--sans); color: oklch(0.45 0 0);
+                                    text-decoration: none; background: none; border: 0; padding: 0;
+                                    cursor: pointer; transition: color 0.15s; }
+  .site-nav > a:hover, .explore > button:hover { color: oklch(0.15 0 0); }
+  .explore { position: relative; display: flex; align-items: center; }
+  .explore > button { display: inline-flex; align-items: center; gap: 0.25rem; }
+  .explore > button svg { transition: transform 0.15s; }
+  .explore.open > button svg { transform: rotate(180deg); }
+  .explore-menu { position: absolute; left: 0; top: 100%; z-index: 50; margin-top: 0.75rem;
+                  min-width: 10rem; padding: 0.25rem 0; overflow: hidden; border-radius: 0.375rem;
+                  border: 1px solid var(--border); background: var(--card);
+                  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1);
+                  display: none; }
+  .explore.open .explore-menu { display: block; }
+  .explore-menu a { display: block; padding: 0.625rem 1rem; font: 0.82rem var(--sans);
+                    color: oklch(0.35 0 0); text-decoration: none; }
+  .explore-menu a:hover { background: oklch(0.95 0 0); }
+  .github { display: none; padding: 0.5rem 1rem; border-radius: 0.25rem; background: var(--primary);
+            color: oklch(0.97 0 0); font: 500 0.82rem var(--sans); text-decoration: none;
+            transition: background 0.2s; }
+  .github:hover { background: oklch(0.25 0 0); }
+  .menu-toggle { display: inline-flex; padding: 0; border: 0; background: none;
+                 color: oklch(0.35 0 0); cursor: pointer; }
+  @media (min-width: 1280px) {
+    .site-nav, .github { display: flex; }
+    .menu-toggle { display: none; }
+  }
+  .mobile-menu { position: fixed; top: 4rem; left: 0; right: 0; z-index: 40;
+                 max-height: calc(100dvh - 4rem); overflow-y: auto; background: var(--card);
+                 border-bottom: 1px solid var(--border); }
+  .mobile-menu .site-container { display: flex; flex-direction: column; gap: 0.25rem;
+                                 padding-top: 1rem; padding-bottom: 1rem; }
+  .mobile-menu a { padding: 0.75rem 0; font: 0.875rem var(--sans); color: oklch(0.35 0 0);
+                   text-decoration: none; border-bottom: 1px solid oklch(0.92 0 0); }
+  .mobile-menu a.sub { padding: 0.625rem 0 0.625rem 1.25rem; color: oklch(0.4 0 0); }
+  .mobile-menu .label { padding: 0.75rem 0 0.25rem; font: 0.875rem var(--sans);
+                        color: oklch(0.35 0 0); }
+  .mobile-menu .github { display: inline-flex; align-self: flex-start; margin-top: 0.75rem;
+                         padding: 0.5rem 1rem; border-bottom: 0; color: oklch(0.97 0 0); }
+  @media (min-width: 1280px) { .mobile-menu { display: none; } }
+
+  /* The page, as a post's (pages/BlogPost.tsx): a column of text, and the scenes wider. */
+  main { padding: 3rem 0; }
+  @media (min-width: 1024px) { main { padding: 4rem 0; } }
+  .column { max-width: 52rem; }
+  .wide { max-width: 72rem; margin: 0 auto; }
+  .eyebrow { margin: 0 0 1rem; font: 500 0.7rem var(--sans); letter-spacing: 0.12em;
+             text-transform: uppercase; color: oklch(0.35 0 0); }
+  h1, h2 { font-family: var(--serif); font-weight: 400; color: var(--foreground); }
+  h1 { margin: 0 0 1.25rem; font-size: clamp(2.4rem, 5vw, 4rem); line-height: 1.08;
+       letter-spacing: -0.02em; }
+  h2 { margin: 3rem 0 1rem; font-size: clamp(1.7rem, 2.6vw, 2.2rem); line-height: 1.15;
+       letter-spacing: -0.01em; }
+  .lead { max-width: 42rem; margin: 0 0 2.5rem; font-weight: 300; font-size: 1.05rem;
+          line-height: 1.7; color: var(--text); }
+  .prose { margin: 0 0 1.5rem; font-weight: 300; font-size: 1.02rem; line-height: 1.75;
+           color: oklch(0.15 0 0); }
+  .prose a { text-underline-offset: 4px; }
+  .divider { margin: 0 0 2.5rem; border: 0; border-top: 1px solid var(--border); }
+  .note { margin: 0 0 1rem; padding: 0.75rem 1rem; border: 1px solid var(--preview-border);
+          border-radius: 0.75rem; background: var(--preview-background);
+          color: var(--preview-foreground); font-size: 0.875rem; line-height: 1.55; }
+  .note a { text-underline-offset: 3px; }
+  .wide superdex-scene { border: 1px solid var(--border); border-radius: 0.75rem; }
+  .status { margin: 0.75rem 0 0.25rem; min-height: 1.3em; font-size: 0.85rem; line-height: 1.55;
+            color: var(--muted); font-variant-numeric: tabular-nums; text-align: center; }
+  .status .stage { color: var(--foreground); font-weight: 500; }
+  label.option { display: inline-flex; gap: 0.4rem; align-items: center; font-size: 0.85rem;
+                 color: oklch(0.35 0 0); }
+  input[type=checkbox], input[type=range] { accent-color: var(--primary); }
+  /* The replay's stage tabs and speeds: the website's tags, the chosen one dark. */
+  .replay-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;
+                justify-content: space-between; margin: 0 0 0.75rem; }
+  nav#tabs, .speed { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+  nav#tabs a, .speed button { padding: 0.3rem 0.8rem; border-radius: 999px;
+                              border: 1px solid oklch(0.84 0 0); background: oklch(0.96 0 0);
+                              color: oklch(0.35 0 0); font: 500 0.78rem var(--sans);
+                              text-decoration: none; cursor: pointer;
+                              transition: background 0.15s, color 0.15s, border-color 0.15s; }
+  nav#tabs a:hover, .speed button:hover { border-color: oklch(0.7 0 0); color: var(--primary); }
+  .speed button { min-width: 2.6rem; padding: 0.3rem 0.55rem; }
+  nav#tabs a.active, .speed button.active { background: var(--primary); border-color: var(--primary);
+                                            color: oklch(0.97 0 0); }
+  .speed span { margin-right: 0.15rem; font-size: 0.78rem; color: var(--muted); }
+
+  /* Over the live scene: light cards, as the website's (.editorial-card). */
+  #live-stage { position: relative; }
+  .card { border: 1px solid var(--border); border-radius: 0.75rem;
+          background: oklch(0.99 0 0 / 0.9); color: var(--text);
+          -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+          box-shadow: 0 4px 24px oklch(0.15 0 0 / 0.08); }
+  .controls { position: absolute; top: 12px; left: 12px; z-index: 2; pointer-events: none;
+              max-width: 48%; padding: 0.6rem 0.85rem; font-size: 0.8rem; line-height: 1.6; }
+  .controls .mode { margin-bottom: 0.15rem; font: 1.15rem/1.3 var(--serif);
+                    color: var(--foreground); }
+  .controls b { font-weight: 600; color: var(--foreground); }
+  .controls .camera { margin-top: 0.25rem; font-size: 0.74rem; color: var(--muted); }
+  .options { position: absolute; right: 48px; bottom: 12px; z-index: 2; display: flex;
+             flex-direction: column; gap: 0.25rem; padding: 0.6rem 0.85rem; font-size: 0.8rem; }
+  .options label { display: flex; gap: 0.4rem; align-items: center; }
+  .options input[type=range] { width: 110px; }
+  /* The tip at the pointer while a held part waits for a right-click: push it in, or turn it. */
+  .tip { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
+  .tip-body { display: flex; align-items: center; gap: 5px; padding: 5px 10px 5px 8px;
+              border-radius: 999px; background: oklch(0.15 0 0 / 0.92); color: #fff;
+              box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+              font: 600 10px var(--sans); letter-spacing: 0.1em;
+              opacity: 0; transform: scale(0.5); transform-origin: 0 0;
+              transition: opacity 0.14s, transform 0.14s; }
+  .tip.show .tip-body { opacity: 1; transform: scale(1);
+                        animation: tip-pop 0.42s cubic-bezier(0.2, 1.7, 0.4, 1) 0.3s both,
+                                   tip-float 1.6s ease-in-out 0.72s infinite; }
+  /* A turn waits for the part to be pressed on. */
+  .tip.show[data-kind=twist] .tip-body { animation-delay: 0.9s, 1.32s; }
+  .tip.clicked .tip-body { animation: tip-click 0.22s ease-out both; }
+  .tip svg { display: block; overflow: visible; }
+  .tip .mouse-body { fill: none; stroke: #fff; stroke-width: 2; }
+  .tip .mouse-seam { fill: none; stroke: rgba(255, 255, 255, 0.7); stroke-width: 1.5; }
+  .tip .mouse-right { fill: #fff; animation: tip-blink 0.9s ease-in-out infinite; }
+  .tip.clicked .mouse-right { animation: none; }
+  .tip .or { color: rgba(255, 255, 255, 0.5); font-weight: 400; }
+  .tip .key { min-width: 9px; padding: 1px 4px 2px; border: 1.5px solid #fff; border-radius: 4px;
+              text-align: center; font-size: 11px; letter-spacing: 0;
+              box-shadow: 0 2px 0 rgba(255, 255, 255, 0.55);
+              animation: tip-key 0.9s ease-in-out infinite; }
+  .tip.clicked .key { background: #fff; color: var(--primary); animation: none; }
+  @keyframes tip-key { 50% { transform: translateY(1.5px); box-shadow: 0 0.5px 0 #fff; } }
+  .tip .arrow { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round;
+                stroke-linejoin: round; }
+  .tip .push .arrow { animation: tip-bounce 0.7s cubic-bezier(0.5, 0, 0.5, 1) infinite alternate; }
+  .tip .twist .arrow { transform-box: fill-box; transform-origin: 50% 50%;
+                       animation: tip-spin 1.3s linear infinite; }
+  .tip .push, .tip .twist { display: none; align-items: center; gap: 5px; }
+  .tip[data-kind=push] .push, .tip[data-kind=twist] .twist { display: flex; }
+  @keyframes tip-pop { from { opacity: 0; transform: scale(0.3) rotate(-8deg); }
+                       to { opacity: 1; transform: scale(1); } }
+  @keyframes tip-float { 50% { transform: translateY(-2px); } }
+  @keyframes tip-click { 40% { transform: scale(0.82); } to { transform: scale(1.12); opacity: 0; } }
+  @keyframes tip-blink { 50% { opacity: 0.45; } }
+  @keyframes tip-bounce { to { transform: translateY(5px); } }
+  @keyframes tip-spin { to { transform: rotate(360deg); } }
+  /* The stopwatch and the parts solved, upper right. */
+  .hud { position: absolute; top: 12px; right: 12px; z-index: 2; pointer-events: none;
+         min-width: 150px; padding: 0.5rem 0.85rem 0.7rem; font-size: 0.8rem;
+         transition: border-color 0.3s, box-shadow 0.3s; }
+  .hud .watch { display: flex; align-items: center; gap: 8px; }
+  .hud .watch svg { flex: none; }
+  .hud .face { fill: none; stroke: var(--primary); stroke-width: 2; }
+  .hud .hand { stroke: var(--primary); stroke-width: 2; stroke-linecap: round;
+               transform-origin: 12px 14px; }
+  .hud.running .hand { animation: hud-hand 1s steps(12) infinite; }
+  .hud .time { font: 2rem/1 var(--serif); font-variant-numeric: tabular-nums;
+               color: oklch(0.6 0 0); transition: color 0.3s; }
+  .hud.running .time { color: var(--foreground); }
+  .hud .hint { margin-top: 0.15rem; font-size: 0.72rem; color: var(--muted); }
+  .hud.running .hint, .hud.done .hint { display: none; }
+  .hud .solved { display: flex; justify-content: space-between; align-items: baseline;
+                 margin-top: 0.3rem; color: oklch(0.35 0 0); }
+  .hud .count { display: inline-block; font-weight: 600; font-size: 0.95rem;
+                color: var(--foreground); }
+  .hud .count.up { animation: hud-up 0.45s cubic-bezier(0.2, 1.8, 0.4, 1); }
+  .hud .count.down { animation: hud-down 0.4s ease-in-out; color: oklch(0.55 0.2 25); }
+  .hud .progress { height: 4px; margin-top: 0.35rem; border-radius: 2px; overflow: hidden;
+                   background: oklch(0.92 0 0); }
+  .hud .fill { position: relative; height: 100%; width: 0; border-radius: 2px;
+               background: var(--primary); overflow: hidden;
+               transition: width 0.5s cubic-bezier(0.2, 1.4, 0.4, 1); }
+  .hud .fill::after { content: ''; position: absolute; inset: 0; width: 40%;
+                      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5),
+                                                  transparent);
+                      animation: hud-shine 1.8s ease-in-out infinite; }
+  .hud.done { border-color: var(--preview-border);
+              box-shadow: 0 0 0 3px var(--preview-background), 0 4px 24px oklch(0.15 0 0 / 0.1); }
+  .hud.done .time { color: var(--preview-foreground); }
+  .hud.done .fill { background: var(--preview-border); }
+  @keyframes hud-hand { to { transform: rotate(360deg); } }
+  @keyframes hud-up { 0% { transform: scale(1); } 40% { transform: scale(1.7) rotate(-6deg); }
+                      100% { transform: scale(1); } }
+  @keyframes hud-down { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+  @keyframes hud-shine { from { transform: translateX(-120%); } to { transform: translateX(320%); } }
+  /* Rings where a right-click lands on a held part, and a gold one and a +1 where a part goes in. */
+  .ripple { position: absolute; z-index: 3; width: 16px; height: 16px; margin: -8px 0 0 -8px;
+            border: 2px solid #fff; border-radius: 50%; pointer-events: none;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3);
+            animation: ripple 0.55s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; }
+  .ripple.late { border-color: var(--primary); box-shadow: none; animation-delay: 0.08s;
+                 opacity: 0; }
+  .ripple.gold { border-color: var(--gold); border-width: 3px; }
+  .ripple.back { border-color: oklch(0.72 0.12 240); }
+  @keyframes ripple { from { transform: scale(0.3); opacity: 1; }
+                      to { transform: scale(3.4); opacity: 0; } }
+  .plus { position: absolute; z-index: 3; pointer-events: none; margin: -10px 0 0 -12px;
+          font: 700 16px var(--sans); color: var(--gold);
+          text-shadow: 0 0 6px rgba(0, 0, 0, 0.5), 0 1px 2px #000;
+          animation: plus 0.9s cubic-bezier(0.2, 0.8, 0.3, 1) forwards; }
+  .plus.back { color: #fff; }
+  @keyframes plus { from { transform: translateY(0) scale(0.5); opacity: 0; }
+                    20% { transform: translateY(-8px) scale(1.3); opacity: 1; }
+                    to { transform: translateY(-46px) scale(1); opacity: 0; } }
+  /* The celebration: confetti over the scene and the time, big. */
+  .confetti { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .banner { position: absolute; left: 50%; top: 38%; z-index: 5; pointer-events: none;
+            transform: translate(-50%, -50%); text-align: center; padding: 1.1rem 2rem 1rem;
+            border-radius: 1rem; background: oklch(0.99 0 0 / 0.95); color: var(--foreground);
+            border: 1px solid var(--border); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+            animation: banner-in 0.7s cubic-bezier(0.2, 1.6, 0.4, 1) both,
+                       banner-out 0.5s ease-in 6s forwards; }
+  .banner .big { font: 2.6rem/1.05 var(--serif); letter-spacing: -0.02em; }
+  .banner .time { margin-top: 0.2rem; font: 3rem/1 var(--serif); font-variant-numeric: tabular-nums; }
+  .banner .best { margin-top: 0.4rem; font-size: 0.85rem; font-weight: 500;
+                  color: var(--preview-foreground); }
+  .banner .again { margin-top: 0.3rem; font-size: 0.78rem; color: var(--muted); }
+  @keyframes banner-in { from { transform: translate(-50%, -50%) scale(0.2) rotate(-10deg);
+                                opacity: 0; }
+                         to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+  @keyframes banner-out { to { transform: translate(-50%, -50%) scale(0.8); opacity: 0; } }
+
+  /* Touch screens: the boxes over the scene give way to a line under it (with the option left),
+     the stopwatch shrinks, and the tip shows what Assembly-Assist does on its own. What goes past
+     the scene's edge is cut off: a phone zooms the page out to fit it. */
+  body.touch #live-stage { overflow: hidden; border-radius: 0.75rem; }
+  .touch-hint { display: none; margin: 0.75rem 0 0; min-height: 2.9em; font-size: 0.95rem;
+                font-weight: 300; line-height: 1.5; color: var(--text); }
+  .touch-hint b { font-weight: 600; color: var(--foreground); }
+  body.touch .touch-hint { display: block; }
+  body.touch .controls, body.touch #assist-option, body.touch #strength-option,
+  body.touch .tip .mouse, body.touch .tip .or, body.touch .tip .key { display: none; }
+  body.touch .options { position: static; margin-top: 0.4rem; padding: 0; border: 0;
+                        background: none; box-shadow: none; -webkit-backdrop-filter: none;
+                        backdrop-filter: none; color: oklch(0.35 0 0); }
+  body.touch .tip.show .tip-body { animation-delay: 0s, 0.42s; }
+  body.touch .hud { top: 8px; right: 8px; min-width: 0; padding: 0.35rem 0.6rem 0.45rem;
+                    border-radius: 0.6rem; }
+  body.touch .hud .watch { gap: 5px; }
+  body.touch .hud .watch svg { width: 13px; height: 16px; }
+  body.touch .hud .time { font-size: 1.35rem; }
+  body.touch .hud .hint { display: none; }
+  body.touch .hud .solved { gap: 8px; margin-top: 0.1rem; font-size: 0.7rem; }
+  body.touch .hud .count { font-size: 0.8rem; }
+  body.touch .hud .progress { height: 3px; margin-top: 0.2rem; }
+  /* A tall screen gets a tall scene, the board in front and the kit tray behind it. */
+  body.touch.portrait #live-stage superdex-scene { aspect-ratio: 3 / 4; }
+  @media (max-width: 640px) {
+    .wide { padding-left: 0.5rem; padding-right: 0.5rem; }
+    .banner { padding: 0.7rem 1.2rem 0.65rem; }
+    .banner .big { font-size: 1.9rem; }
+    .banner .time { font-size: 2.2rem; }
+  }
+
+  /* The footer, as the website's (components/FooterSection.tsx). */
+  .site-footer { background: oklch(0.12 0 0); }
+  .site-footer .band { border-bottom: 1px solid oklch(1 0 0 / 8%); }
+  .site-footer .cta { display: flex; flex-direction: column; gap: 2rem; padding-top: 4rem;
+                      padding-bottom: 4rem; }
+  @media (min-width: 1024px) {
+    .site-footer .cta { flex-direction: row; align-items: center; justify-content: space-between;
+                        padding-top: 5rem; padding-bottom: 5rem; }
+  }
+  .site-footer h2 { margin: 0 0 0.75rem; font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1.08;
+                    letter-spacing: -0.02em; color: oklch(0.97 0 0); }
+  .site-footer .cta p { max-width: 28rem; margin: 0; font-weight: 300; line-height: 1.7;
+                        color: oklch(0.55 0 0); }
+  .site-footer .buttons { display: flex; flex-direction: column; gap: 0.75rem; }
+  @media (min-width: 640px) { .site-footer .buttons { flex-direction: row; } }
+  .site-footer .button { display: inline-flex; align-items: center; justify-content: center;
+                         gap: 0.5rem; padding: 0.75rem 1.5rem; border-radius: 0.25rem;
+                         font: 500 0.875rem var(--sans); text-decoration: none;
+                         transition: all 0.2s; }
+  .site-footer .button.light { background: oklch(0.97 0 0); color: oklch(0.12 0 0); }
+  .site-footer .button.light:hover { background: oklch(0.88 0 0); }
+  .site-footer .button.outline { border: 1px solid oklch(1 0 0 / 18%); color: oklch(0.72 0 0); }
+  .site-footer .button.outline:hover { border-color: oklch(1 0 0 / 35%); color: oklch(0.97 0 0); }
+  .site-footer .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2rem;
+                       padding-top: 3rem; padding-bottom: 3rem; }
+  @media (min-width: 1024px) { .site-footer .grid { grid-template-columns: repeat(4, 1fr); } }
+  .site-footer .brand img { height: 2rem; width: auto; margin-bottom: 1rem; display: block; }
+  .site-footer .brand p { margin: 0; font-size: 0.75rem; line-height: 1.625;
+                          color: oklch(0.45 0 0); }
+  .site-footer .heading { margin: 0 0 1rem; font-size: 0.75rem; font-weight: 500;
+                          letter-spacing: 0.1em; text-transform: uppercase; color: oklch(0.55 0 0); }
+  .site-footer ul { display: flex; flex-direction: column; gap: 0.625rem; margin: 0; padding: 0;
+                    list-style: none; }
+  .site-footer li a { font-size: 0.75rem; color: oklch(0.45 0 0); text-decoration: none;
+                      transition: color 0.15s; }
+  .site-footer li a:hover { color: oklch(0.88 0 0); }
+  .site-footer .bottom { display: flex; flex-direction: column; align-items: center;
+                         justify-content: space-between; gap: 0.75rem; padding-top: 1.25rem;
+                         padding-bottom: 1.25rem;
+                         font-size: 0.75rem; color: oklch(0.38 0 0); }
+  .site-footer .bottom p { margin: 0; }
+  @media (min-width: 640px) { .site-footer .bottom { flex-direction: row; } }
+</style>
+</head>
+<body>
+<header class="site-header">
+  <div class="site-container header-row">
+    <a class="logo" href="../../"><img src="../../img/superdex-logo-horizontal.png" alt="Project SuperDex"></a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="../../#overview">Overview</a>
+      <a href="../../#showcase">Gallery</a>
+      <div class="explore" id="explore">
+        <button type="button" aria-expanded="false" aria-haspopup="menu"
+          aria-controls="explore-menu">Explore SuperDex
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+            aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="explore-menu" id="explore-menu" role="menu" aria-label="Explore SuperDex">
+          <a role="menuitem" href="../../physics/" target="_blank" rel="noopener noreferrer">Physics</a>
+          <a role="menuitem" href="../../robotics/" target="_blank" rel="noopener noreferrer">Robotics</a>
+          <a role="menuitem" href="../../studio/" target="_blank" rel="noopener noreferrer">Studio</a>
+          <a role="menuitem" href="../../lab/" target="_blank" rel="noopener noreferrer">Lab</a>
+          <a role="menuitem" href="../../robotics/docs/unreal/overview/" target="_blank"
+            rel="noopener noreferrer">Teleop</a>
+        </div>
+      </div>
+      <a href="../../get-started">Get Started</a>
+      <a href="../../roadmap">Roadmap</a>
+      <a href="../../news">News</a>
+    </nav>
+    <a class="github" href="https://github.com/facebookresearch/project_superdex" target="_blank"
+      rel="noopener noreferrer">GitHub</a>
+    <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Toggle navigation menu"
+      aria-expanded="false" aria-controls="mobile-menu">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+        d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </div>
+  <div class="mobile-menu" id="mobile-menu" hidden>
+    <div class="site-container">
+      <a href="../../#overview">Overview</a>
+      <a href="../../#showcase">Gallery</a>
+      <span class="label">Explore SuperDex</span>
+      <a class="sub" href="../../physics/" target="_blank" rel="noopener noreferrer">Physics</a>
+      <a class="sub" href="../../robotics/" target="_blank" rel="noopener noreferrer">Robotics</a>
+      <a class="sub" href="../../studio/" target="_blank" rel="noopener noreferrer">Studio</a>
+      <a class="sub" href="../../lab/" target="_blank" rel="noopener noreferrer">Lab</a>
+      <a class="sub" href="../../robotics/docs/unreal/overview/" target="_blank"
+        rel="noopener noreferrer">Teleop</a>
+      <a href="../../get-started">Get Started</a>
+      <a href="../../roadmap">Roadmap</a>
+      <a href="../../news">News</a>
+      <a class="github" href="https://github.com/facebookresearch/project_superdex" target="_blank"
+        rel="noopener noreferrer">GitHub</a>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="site-container column">
+    <p class="eyebrow">Interactive demo</p>
+    <h1>NIST Task Board #1</h1>
+    <p class="lead">The SuperDex implementation of the NIST Task Board #1, hand-crafted in CAD and
+      processed in SuperDex Studio, with accurate measurements from real-world parts.</p>
+    <hr class="divider">
+    <p class="note">Textures have been optimized for web preview, actual mesh appearance is much
+      higher quality in SuperDex Studio and source .glb files. Prefabs available on <a
+      href="https://github.com/facebookresearch/project_superdex/tree/main/assets/prefabs/omega_nist"
+      target="_blank" rel="noopener">project_superdex on GitHub</a>.</p>
+    <h2>Try Solving the Task Yourself</h2>
+  </div>
+  <div class="site-container wide">
+    <div id="live-stage">
+      <div class="controls card" id="controls"></div>
+      <div class="hud card" id="hud">
+        <div class="watch">
+          <svg width="22" height="26" viewBox="0 0 24 28">
+            <circle class="face" cx="12" cy="15" r="10"/>
+            <path class="face" d="M9 2 H15 M12 2 V5 M19.5 6.5 L21.5 4.5"/>
+            <path class="hand" d="M12 14 V8"/>
+          </svg>
+          <span class="time" id="time">0:00.00</span>
+        </div>
+        <div class="hint">Pick up a part to start</div>
+        <div class="solved">Solved <span><span class="count" id="count">0</span>/<span
+          id="total">20</span></span></div>
+        <div class="progress"><div class="fill" id="fill"></div></div>
+      </div>
+      <div class="tip" id="tip">
+        <div class="tip-body">
+          <svg class="mouse" width="18" height="26" viewBox="0 0 24 34">
+            <rect class="mouse-body" x="1.5" y="1.5" width="21" height="31" rx="10.5"/>
+            <path class="mouse-right" d="M12 1.5 A10.5 10.5 0 0 1 22.5 12 V13 H12 Z"/>
+            <path class="mouse-seam" d="M12 1.5 V13 M1.5 13 H22.5"/>
+          </svg>
+          <span class="or">/</span>
+          <span class="key">S</span>
+          <span class="push">
+            <svg width="14" height="20" viewBox="0 0 16 22">
+              <path class="arrow" d="M8 2 V18 M2.5 12.5 L8 18.5 L13.5 12.5"/>
+            </svg>
+            PUSH
+          </span>
+          <span class="twist">
+            <svg width="20" height="20" viewBox="0 0 24 24">
+              <path class="arrow" d="M12 3 A9 9 0 1 1 3.6 8.8 M-0.3 11 L3.6 8.8 L5.1 13"/>
+            </svg>
+            TWIST
+          </span>
+        </div>
+      </div>
+      <div class="options card" id="options">
+        <label id="assist-option"><input type="checkbox" id="assist" checked> Assembly-Assist
+          (space)</label>
+        <label id="strength-option">Strength <input type="range" id="strength" min="0" max="1"
+          step="0.01"> <span id="strength-value"></span></label>
+        <label><input type="checkbox" id="contacts"> Contact normals (blue 1 mN to red 1 N)</label>
+      </div>
+    </div>
+    <div class="touch-hint" id="touch-hint"></div>
+    <div class="status" id="live-status">&nbsp;</div>
+  </div>
+  <div class="site-container column">
+    <h2>FR3 v2 + Robotiq 2F-85 Solve Replay</h2>
+    <p class="prose">Kinematic replay of SuperDex Asset Tuner files solving the NIST Task Board 1 in
+      four stages.</p>
+  </div>
+  <div class="site-container wide">
+    <div class="replay-bar">
+      <nav id="tabs"></nav>
+      <div class="speed" id="speed"><span>Speed</span></div>
+    </div>
+    <div id="replay-stage"></div>
+    <div class="status" id="replay-status">&nbsp;</div>
+    <label class="option"><input type="checkbox" id="next" checked> Go on to the next stage at the
+      end</label>
+  </div>
+</main>
+<footer class="site-footer">
+  <div class="band">
+    <div class="site-container cta">
+      <div>
+        <h2>Ready to build<br>dexterous robots?</h2>
+        <p>SuperDex harnesses the power of simulation for the development lifecycle of dexterous
+          AI — powered by the SuperDex Physics engine. Researchers and engineers are building the
+          foundation for robots, starting with the hardest problem: dexterous manipulation.</p>
+      </div>
+      <div class="buttons">
+        <a class="button light" href="https://github.com/facebookresearch/project_superdex"
+          target="_blank" rel="noopener noreferrer">View on GitHub <svg width="14" height="14"
+          viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path
+          d="M5 12h14M12 5l7 7-7 7"/></svg></a>
+        <a class="button outline" href="../../#overview">Explore</a>
+      </div>
+    </div>
+  </div>
+  <div class="band">
+    <div class="site-container grid">
+      <div class="brand">
+        <img src="../../img/superdex-logo-horizontal-white.png" alt="Project SuperDex">
+        <p>Dexterous manipulation research platform powered by the SuperDex Physics engine. Built by
+          Meta Reality Labs Research.</p>
+      </div>
+      <div>
+        <p class="heading">Quick Links</p>
+        <ul>
+          <li><a href="../../roadmap">Roadmap</a></li>
+          <li><a href="../../#showcase">Gallery</a></li>
+          <li><a href="../../get-started">Get Started</a></li>
+          <li><a href="../../news">News</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="heading">Explore SuperDex</p>
+        <ul>
+          <li><a href="../../physics/" target="_blank" rel="noopener noreferrer">SuperDex Physics</a></li>
+          <li><a href="../../robotics/" target="_blank" rel="noopener noreferrer">SuperDex Robotics</a></li>
+          <li><a href="../../studio/" target="_blank" rel="noopener noreferrer">SuperDex Studio</a></li>
+          <li><a href="../../lab/" target="_blank" rel="noopener noreferrer">SuperDex Lab</a></li>
+          <li><a href="../../robotics/docs/unreal/overview/" target="_blank"
+            rel="noopener noreferrer">SuperDex Teleop</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="heading">Resources</p>
+        <ul>
+          <li><a href="https://github.com/facebookresearch/project_superdex" target="_blank"
+            rel="noopener noreferrer">GitHub</a></li>
+          <li><a href="https://opensource.fb.com/legal/terms" target="_blank"
+            rel="noopener noreferrer">Terms of Use</a></li>
+          <li><a href="https://opensource.fb.com/legal/privacy" target="_blank"
+            rel="noopener noreferrer">Privacy Policy</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="site-container bottom">
+    <p>Copyright © 2026 Meta Platforms, Inc. Project SuperDex. All rights reserved.</p>
+    <p>Built by Meta Reality Labs Research</p>
+  </div>
+</footer>
+<script src="superdex-embed.js" defer></script>
+<script src="omega-nist.js" defer></script>
+</body>
+</html>

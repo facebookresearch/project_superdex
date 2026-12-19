@@ -1,19 +1,3 @@
-/**
- * Copyright (c) Meta Platforms, Inc. and affiliates.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- *     http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 // This code implements the `-sMODULARIZE` settings by taking the generated
 // JS program code (INNER_JS_CODE) and wrapping it in a factory function.
 
@@ -3005,7 +2989,7 @@ async function createWasm() {
         SOCKFS.callbacks[event]?.(param);
       },
   mount(mount) {
-        // The incoming Module['websocket'] can be used for configuring 
+        // The incomming Module['websocket'] can be used for configuring 
         // configuring subprotocol/url, etc
         SOCKFS.websocketArgs = Module['websocket'] || {};
         // Add the Event registration mechanism to the exported websocket configuration
@@ -7550,17 +7534,18 @@ if (Module['wasmBinary']) wasmBinary = Module['wasmBinary'];
 // end include: postlibrary.js
 
 var ASM_CONSTS = {
-  4989432: ($0) => { if (Module['onEvent']) Module['onEvent'](UTF8ToString($0)); },  
- 4989496: ($0) => { specialHTMLTargets[UTF8ToString($0)] = Module['canvas']; },  
- 4989557: () => { return Module['running'] ? 1 : 0; },  
- 4989595: ($0) => { if (Module['onFrame']) Module['onFrame']($0); },  
- 4989645: ($0) => { if (Module['onStatus']) Module['onStatus'](UTF8ToString($0)); },  
- 4989711: ($0, $1, $2, $3) => { if (Module['onDescription']) Module['onDescription'](HEAPU8.slice($0, $0 + $1), HEAPU8.slice($2, $2 + $3)); },  
- 4989823: () => { return Module['simulationOnly'] ? 1 : 0; },  
- 4989868: ($0) => { if (Module['onStreamUntil']) Module['onStreamUntil']($0); },  
- 4989930: ($0, $1, $2) => { var f = Module[UTF8ToString($0)]; if (f) f(HEAPU8.slice($1, $1 + $2)); },  
- 4990005: () => { return Module['streamBytes'] ? Module['streamBytes'].length : 0; },  
- 4990074: ($0, $1) => { if ($1 > 0) HEAPU8.set(Module['streamBytes'], $0); Module['streamBytes'] = null; }
+  4989448: ($0) => { if (Module['onEvent']) Module['onEvent'](UTF8ToString($0)); },  
+ 4989512: ($0) => { specialHTMLTargets[UTF8ToString($0)] = Module['canvas']; },  
+ 4989573: () => { return Module['running'] ? 1 : 0; },  
+ 4989611: ($0) => { if (Module['onFrame']) Module['onFrame']($0); },  
+ 4989661: ($0) => { if (Module['onStatus']) Module['onStatus'](UTF8ToString($0)); },  
+ 4989727: ($0, $1, $2, $3) => { if (Module['onDescription']) Module['onDescription'](HEAPU8.slice($0, $0 + $1), HEAPU8.slice($2, $2 + $3)); },  
+ 4989839: () => { return Module['simulationOnly'] ? 1 : 0; },  
+ 4989884: ($0) => { if (Module['onStreamUntil']) Module['onStreamUntil']($0); },  
+ 4989946: ($0, $1, $2) => { var f = Module[UTF8ToString($0)]; if (f) f(HEAPU8.slice($1, $1 + $2)); },  
+ 4990021: () => { return Module['streamBytes'] ? Module['streamBytes'].length : 0; },  
+ 4990090: ($0, $1) => { if ($1 > 0) HEAPU8.set(Module['streamBytes'], $0); Module['streamBytes'] = null; },  
+ 4990175: ($0, $1, $2) => { if (Module['onCubePlanProgress']) { Module['onCubePlanProgress']($0, $1, $2); } }
 };
 
 // Imports from the Wasm binary.

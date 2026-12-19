@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { createElement, useEffect } from "react";
+import { createElement, useEffect, useId } from "react";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { BlogImage, BlogVideo, usePrefersReducedMotion } from "@/components/BlogFigure";
@@ -25,8 +25,10 @@ const EMBED = `${import.meta.env.BASE_URL}news/whats-new-in-superdex-1-2-0/embed
 const VIDEOS = import.meta.env.VITE_SUPERDEX_120_MEDIA ??
   "https://scontent.xx.fbcdn.net/mci_ab/uap/superdex/?ab_b=m&ab_page=superdex&ab_entry=news_superdex-1-2-0/v1/videos/";
 const REPO_URL = "https://github.com/facebookresearch/project_superdex";
-const DEMO_BUNDLE = import.meta.env.VITE_SUPERDEX_120_DEMOS;
-const BOARD_DEMO = import.meta.env.VITE_SUPERDEX_NIST_DEMO;
+const BOARD_DEMO = import.meta.env.VITE_SUPERDEX_NIST_DEMO ??
+  `${import.meta.env.BASE_URL}demos/omega-nist-1/`;
+const BOARD_DEMO_LABEL = import.meta.env.VITE_SUPERDEX_NIST_DEMO_LABEL ??
+  "https://projectsuperdex.com/demos/omega-nist-1/";
 
 function ExternalLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -39,25 +41,36 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
 function LiveGallery({
   scenes,
   caption,
-  bundle = `${EMBED}/index.json`,
   autoplay = false,
 }: {
   scenes: string[];
-  bundle?: string;
   autoplay?: boolean;
   caption?: string;
 }) {
   const reducedMotion = usePrefersReducedMotion();
+  const hintId = useId();
+  const hasReplay = scenes.some((scene) => scene.startsWith("replay/"));
   return (
     <figure className="blog-figure blog-figure-wide">
       <div className="blog-media">
         {createElement("superdex-scene", {
-          bundle,
+          bundle: `${EMBED}/index.json`,
           autoplay: autoplay && !reducedMotion ? "" : undefined,
           src: scenes[0],
           gallery: scenes.slice(1).join(" "),
           controls: "full",
+          "aria-describedby": hintId,
         })}
+      </div>
+      <div id={hintId} className="blog-embed-hint">
+        {hasReplay && "In live scenes, "}
+        <span className="blog-embed-hint-mouse">
+          {hasReplay ? "drag" : "Drag"} an object to pull it. Drag empty space to orbit.
+        </span>{" "}
+        <span className="blog-embed-hint-touch">
+          {hasReplay ? "drag" : "Drag"} an object with one finger. Use two fingers to orbit or zoom.
+        </span>
+        {hasReplay && " In NIST Knob Replay, use the timeline to scrub the recording."}
       </div>
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
@@ -229,11 +242,10 @@ export default function WhatsNewInSuperdex120() {
         </li>
       </ul>
       <LiveGallery
-        bundle={DEMO_BUNDLE}
         scenes={[
           "prefabs/house_of_cards/tuning/stand.superdex_tuner",
           "prefabs/puzzle_cube/tuning/solve.superdex_tuner",
-          ...(DEMO_BUNDLE ? ["replay/nist-knob"] : []),
+          "replay/nist-knob",
         ]}
       />
       <p>
@@ -363,14 +375,10 @@ export default function WhatsNewInSuperdex120() {
         lock it, were calibrated using{" "}
         <ExternalLink href={docPageHref("studio", "asset_tuner/")}>SuperDex Asset Tuner</ExternalLink>.
       </p>
-      {BOARD_DEMO && (
-        <p className="[overflow-wrap:anywhere]">
-          You can also try solving the NIST Task Board 1 right in your browser here:{" "}
-          <ExternalLink href={BOARD_DEMO}>
-            {import.meta.env.VITE_SUPERDEX_NIST_DEMO_LABEL ?? BOARD_DEMO}
-          </ExternalLink>
-        </p>
-      )}
+      <p className="[overflow-wrap:anywhere]">
+        You can also try solving the NIST Task Board 1 right in your browser here:{" "}
+        <ExternalLink href={BOARD_DEMO}>{BOARD_DEMO_LABEL}</ExternalLink>
+      </p>
       <BlogVideo
         playOnFirstView
         src={`${VIDEOS}nist.mp4`}
