@@ -16,10 +16,11 @@
 
 /*
  * Captioned media for blog post bodies. `src`, `fullSize` and `poster` are paths
- * under the public folder; `width` and `height` are the media's pixel size,
+ * under the public folder, or an absolute HTTPS URL for a video. `width` and
+ * `height` are the media's pixel size,
  * which keeps the frame's shape while it loads.
  */
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
 const publicUrl = (path: string) => `${import.meta.env.BASE_URL}${path}`;
@@ -37,7 +38,7 @@ function subscribeToReducedMotion(onChange: () => void) {
 
 // Unlike framer-motion's `useReducedMotion`, which reads the setting only on
 // mount, this follows changes the reader makes while the page is open.
-function usePrefersReducedMotion() {
+export function usePrefersReducedMotion() {
   return useSyncExternalStore(
     subscribeToReducedMotion,
     () => reducedMotionQuery().matches,
@@ -48,20 +49,20 @@ type MediaProps = {
   src: string;
   width: number;
   height: number;
-  caption: ReactNode;
+  caption?: ReactNode;
 };
 
 function Figure({
   caption,
   children,
 }: {
-  caption: ReactNode;
+  caption?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <figure className="blog-figure">
       <div className="blog-media">{children}</div>
-      <figcaption>{caption}</figcaption>
+      {caption && <figcaption>{caption}</figcaption>}
     </figure>
   );
 }
@@ -101,11 +102,9 @@ export function BlogImage({
 }
 
 /**
- * A video with controls, so the reader can always pause it. It plays muted and
- * loops while at least half of it is on screen, and pauses when scrolled away
- * (unless it's in picture-in-picture); it downloads only once it first comes
- * into view. A video the reader paused stays paused, and nothing plays on its
- * own if the reader prefers reduced motion.
+ * By default videos play while half visible. With playOnFirstView they preload,
+ * start on first contact with the viewport, and keep looping until paused.
+ * Both modes respect reduced motion and a reader's explicit pause.
  */
 export function BlogVideo({
   src,
@@ -114,7 +113,13 @@ export function BlogVideo({
   poster,
   label,
   caption,
-}: MediaProps & { poster: string; label: string }) {
+  playOnFirstView = false,
+}: MediaProps & {
+  poster: string;
+  label: string;
+  playOnFirstView?: boolean;
+}) {
+  const [showControls, setShowControls] = useState(false);
   const ref = useRef<HTMLVideoElement>(null);
   const reducedMotion = usePrefersReducedMotion();
   const readerPaused = useRef(false);
@@ -148,38 +153,56 @@ export function BlogVideo({
       autoPausing.current = true;
       video.pause();
     };
-    if (reducedMotion) autoPause();
+    if (reducedMotion) {
+      autoPause();
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
-        // A busy page can deliver several entries at once, oldest first.
         const entry = entries[entries.length - 1];
-        if (entry.intersectionRatio < VISIBLE_RATIO) autoPause();
-        else if (!reducedMotion && !readerPaused.current) {
-          // Browsers may refuse to autoplay (e.g. in low-power mode); the
-          // poster and controls stay.
-          video.play().catch(() => {});
+        if (playOnFirstView) {
+          if (!entry.isIntersecting) return;
+          observer.disconnect();
+        } else if (entry.intersectionRatio < VISIBLE_RATIO) {
+          autoPause();
+          return;
+        }
+        if (!readerPaused.current) {
+          // Keep a play button available if the browser blocks muted autoplay.
+          video.play().catch(() => setShowControls(true));
         }
       },
-      { threshold: VISIBLE_RATIO },
+      { threshold: playOnFirstView ? 0 : VISIBLE_RATIO },
     );
     observer.observe(video);
     return () => observer.disconnect();
-  }, [reducedMotion]);
+  }, [playOnFirstView, reducedMotion]);
 
   return (
     <Figure caption={caption}>
       <video
         ref={ref}
-        src={publicUrl(src)}
+        src={src.startsWith("https://") ? src : publicUrl(src)}
         width={width}
         height={height}
         poster={publicUrl(poster)}
         aria-label={label}
-        controls
+        controls={!playOnFirstView || showControls || reducedMotion}
+        tabIndex={playOnFirstView ? 0 : undefined}
+        onPointerEnter={() => setShowControls(true)}
+        onPointerLeave={(event) => {
+          if (event.pointerType === "mouse" && !event.currentTarget.matches(":focus-visible")) {
+            setShowControls(false);
+          }
+        }}
+        onFocus={() => setShowControls(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.matches(":hover")) setShowControls(false);
+        }}
         loop
         muted
         playsInline
-        preload="none"
+        preload={playOnFirstView ? "auto" : "none"}
       />
     </Figure>
   );

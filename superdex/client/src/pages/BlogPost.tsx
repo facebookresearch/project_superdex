@@ -42,7 +42,7 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
     <div className="min-h-screen flex flex-col bg-background">
       <Navbar />
       <div style={{ height: NAV_HEIGHT }} />
-      <main className="flex-1 py-12 lg:py-16">
+      <main className="blog-post-layout flex-1 py-12 lg:py-16">
         <div className="container max-w-[52rem]">
           <Link
             href="/news"

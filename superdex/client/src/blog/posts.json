@@ -1,5 +1,14 @@
 [
   {
+    "slug": "whats-new-in-superdex-1-2-0",
+    "title": "What's new in SuperDex 1.2.0",
+    "date": "2026-12-18",
+    "author": "The SuperDex Team",
+    "summary": "SuperDex 1.2 brings SuperDex Lab for training reinforcement learning (RL) policies with SuperDex, puts live policies in web pages, improves performance with sleeping islands, adds soft pads to robot hands, and ships connectors that seat and latch like the real parts.",
+    "tags": ["Release", "Lab", "Physics", "Web", "Studio"],
+    "cover": "img/blog/whats-new-in-superdex-1-2-0/cover.webp"
+  },
+  {
     "slug": "whats-new-in-superdex-1-1-0",
     "title": "What's new in SuperDex 1.1.0",
     "date": "2026-12-01",

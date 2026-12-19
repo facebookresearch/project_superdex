@@ -387,8 +387,16 @@
     background: var(--accent);
     overflow-wrap: anywhere;
   }
+  .blog-post-layout {
+    container-type: inline-size;
+  }
   .blog-prose .blog-figure {
     margin: 2.25rem 0;
+  }
+  .blog-post-layout .blog-prose .blog-figure-wide {
+    --figure-width: max(100%, min(66rem, 100cqw - 6rem));
+    width: var(--figure-width);
+    margin-inline: calc((100% - var(--figure-width)) / 2);
   }
   .blog-prose .blog-media {
     overflow: hidden;
@@ -404,6 +412,26 @@
   }
   .blog-prose .blog-media > a {
     cursor: zoom-in;
+  }
+  .blog-prose .blog-embed-hint {
+    margin-top: 0.75rem;
+    text-align: center;
+    font-size: 0.85rem;
+    line-height: 1.55;
+  }
+  .blog-prose .blog-embed-hint-touch {
+    display: none;
+  }
+  @media (pointer: coarse) {
+    .blog-prose .blog-embed-hint-mouse {
+      display: none;
+    }
+    .blog-prose .blog-embed-hint-touch {
+      display: inline;
+    }
+  }
+  .blog-prose .blog-embed-hint + figcaption {
+    margin-top: 0.25rem;
   }
   .blog-prose figcaption {
     margin-top: 0.75rem;
