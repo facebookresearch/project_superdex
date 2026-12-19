@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+#include "cube_plan_cache.h"
+
 #include <superdex_lab/tasks/cube_math.h>
 #include <superdex_lab/tasks/cube_plan.h>
 #include <superdex_lab/tasks/cube_skill_goal.h>
@@ -334,14 +336,16 @@ class CubeSolvePlan final : public Component {
     // (as the driver built them); every reset starts there.
     int const solved = cube::plan::Indexer{}.Encode(now.state);
     if (_tables == nullptr) {
-      _tables = cube::plan::SharedTables(solved, /*neg*/ false);
       if (_planArms >= 0) {
         int const mask = static_cast<int>(std::lround(ctx.Feature(_planArms)[0]));
-        if (mask <= 0 || mask >= 64) {
+        if (mask <= 0 || mask > cube::plan::kFullArmMask) {
           ctx.Fail("global plan_arms is not a mask of arms (1..63)");
           return;
         }
+        _tables = cube::plan::SharedScrambleTables(solved);
         _armTables = cube::plan::SharedArmTables(*_tables, mask);
+      } else {
+        _tables = cube::plan::SharedTables(solved, /*neg*/ false);
       }
     } else if (solved != _tables->solved) {
       ctx.Fail("the cube is not solved at reset");

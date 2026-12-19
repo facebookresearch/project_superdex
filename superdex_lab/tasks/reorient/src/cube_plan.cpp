@@ -14,12 +14,14 @@
  * limitations under the License.
  */
 
-#include <superdex_lab/tasks/cube_plan.h>
+#include "cube_plan_cache.h"
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+#include <fstream>
 #endif
 
+#include <algorithm>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -74,6 +76,32 @@ class TableProgress {
   int _visited = 0;
 #endif
 };
+
+#ifdef __EMSCRIPTEN__
+// The optional web pack contains one byte per state. Only the solved state has distance zero.
+std::vector<uint8_t> LoadDistances(char const* file, int solved, int maxDistance) {
+  std::ifstream input(file, std::ios::binary | std::ios::ate);
+  if (input.tellg() != kStates) {
+    return {};
+  }
+  std::vector<uint8_t> distances(kStates);
+  if (!input.seekg(0).read(reinterpret_cast<char*>(distances.data()), kStates)) {
+    return {};
+  }
+  int reachable = 0;
+  for (int state = 0; state < kStates; ++state) {
+    int const d = distances[state];
+    if ((d == 0) != (state == solved) || (d != kUnseen && d > maxDistance)) {
+      return {};
+    }
+    reachable += d != kUnseen;
+  }
+  if (reachable != kReachableStates) {
+    return {};
+  }
+  return distances;
+}
+#endif
 
 /* Half-turn-metric distance to solved for every state. */
 std::vector<uint8_t> HalfTurnTable(Indexer const& indexer, int solved) {
@@ -375,6 +403,21 @@ std::shared_ptr<Tables const> SharedTables(int solved, bool neg) {
   });
 }
 
+std::shared_ptr<Tables const> SharedScrambleTables(int solved) {
+  static OnceCache<int, Tables> tables;
+  return tables.Get(solved, [&] {
+    auto built = std::make_shared<Tables>();
+    built->solved = solved;
+#ifdef __EMSCRIPTEN__
+    built->halfTurns = LoadDistances("/assets/cube-planner/v1/half-turns.bin", solved, 11);
+#endif
+    if (built->halfTurns.empty()) {
+      built->halfTurns = HalfTurnTable(built->indexer, solved);
+    }
+    return built;
+  });
+}
+
 std::shared_ptr<std::vector<int> const> Tables::AtDepth(int depth) const {
   static OnceCache<std::pair<Tables const*, int>, std::vector<int>> byDepth;
   return byDepth.Get({this, depth < 0 ? -1 : depth}, [&] {
@@ -493,6 +536,21 @@ std::shared_ptr<ArmTables const> SharedArmTables(Tables const& base, int mask) {
     built->base = &base;
     built->mask = mask;
     built->arms = ArmsOfMask(mask);
+#ifdef __EMSCRIPTEN__
+    if (mask == kFullArmMask) {
+      // With all six turns available, every orientation has the same distance.
+      auto const distances =
+          LoadDistances("/assets/cube-planner/v1/full-arms.bin", base.solved, 14);
+      if (!distances.empty()) {
+        built->plan.resize(kStates * kRolePerms.size());
+        auto out = built->plan.begin();
+        for (uint8_t d : distances) {
+          out = std::fill_n(out, kRolePerms.size(), d);
+        }
+        return built;
+      }
+    }
+#endif
     built->plan = PermPlanTable(base.indexer, base.solved, built->arms);
     return built;
   });
