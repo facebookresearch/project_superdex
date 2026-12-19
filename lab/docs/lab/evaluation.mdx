@@ -12,6 +12,37 @@ a `.superdex_lab` task. Build it with CMake
 ([Getting Started](./getting_started.md#4-build-the-evaluation-tool)) and run
 `build/bin/superdex_eval` (or add `build/bin` to your `PATH`).
 
+## Try a pretrained policy
+
+Download and extract the policy ZIP from the
+[v1.2.0 release](https://github.com/facebookresearch/project_superdex/releases/tag/v1.2.0).
+If you haven't set up SuperDex Lab yet, follow [Getting Started](./getting_started.md)
+first. Then activate your environment, set `POLICY_DIR` to the absolute path of the
+extracted folder, and run these commands from the v1.2.0 repository root.
+
+```bash
+python "$POLICY_DIR/try_policy.py" --list
+```
+
+**Copy any command printed under a policy filename.** Each command runs one
+episode. Several labs can share the same policy, so some filenames have more
+than one command.
+
+```bash
+python "$POLICY_DIR/try_policy.py" baoding             # Rotate two balls
+python "$POLICY_DIR/try_policy.py" reach               # Reach a target
+python "$POLICY_DIR/try_policy.py" lift --episodes 10  # Lift a cube 10 times
+python "$POLICY_DIR/try_policy.py" cube                # Practice an X +90° layer turn
+python "$POLICY_DIR/try_policy.py" cube-chain          # Run the chained cube policy
+python "$POLICY_DIR/try_policy.py" --all               # Run 51 distinct policies
+python "$POLICY_DIR/try_policy.py" --all-labs          # Run all 60 lab mappings
+```
+
+Results go to `eval/<name>.jsonl` and logs to `eval/<name>.log`. Check the
+task metric, such as `spin/rate` for Baoding or `reach/episode_success` for
+Reach. `time_limit` alone does not mean failure. A single episode tests the
+setup, not benchmark performance.
+
 ## Scoring a Policy
 
 Check the observation and action sizes before you run a policy. This

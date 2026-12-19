@@ -8,6 +8,8 @@ sidebar_label: Getting Started
 Install the packages, train a tabletop reaching policy on your CPU, and score it
 in five steps.
 
+**Already have a pretrained policy? [Run one episode without training](./evaluation.mdx#try-a-pretrained-policy).**
+
 ## 1. Install the Packages
 
 You need CPython 3.12 or newer (the standard build with the GIL). On a minimal Ubuntu install,
