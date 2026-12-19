@@ -89,7 +89,7 @@ A replay plays back recorded episodes, as `superdex_replay_export` writes them (
 bundle has it (`pack_embeds.py ... --replay lift-fr3-home=<bundle folder>`). Its controls are play
 and pause, a scrub bar with the time, and once it runs pickers for its episodes and camera shots
 (the camera follows a shot until you orbit it), a toggle for each layer of overlays its recording
-has (a goal's ghost, say), and Show: its render models (at first), its collision meshes, or both.
+has (a goal's ghost, say), and Show: its render models (at first) or its collision meshes.
 It loops; `R` starts it over.
 
 ## Labs
@@ -139,7 +139,7 @@ The test site, `../examples/site/`, has an example of each: `gallery.html`, `pla
 | `rate` | physics rate [Hz], at least 60; the tuner file's own by default (a replay plays at its recorded rate, a lab at its own) |
 | `loop` | `true` or `false`: replay the run when its duration ends; the scene's settings by default |
 | `script` | `off` starts with the tuner file's script off: the scene runs on, untouched until you drag a body or hold a load's button |
-| `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges, instead; `both` draws both, the render models see-through |
+| `show` | `render` (the default, for replays too) draws the render models; `collision` draws what the bodies collide with, flat-lit with its triangles' edges. `both` was removed: a page that still sets it shows `render`, so set `collision` to keep showing the collision geometry |
 | `camera` | JSON `{"target": [x, y, z], "yaw": deg, "pitch": deg, "distance": m}`; the scene's settings by default, else it frames the bodies and a lab's goal, at least 1 m wide as replays' shots are (a replay starts on its first shot) |
 | `scene` | `auto` shows the packed room, `none` hides it. See [Backgrounds](#backgrounds). A replay can show or hide the room it was exported with. |
 | `autoplay` | start when visible, without a click |
@@ -167,7 +167,7 @@ the attributes as options (`autoplay: true`, `rate: 240`, ...). The element's me
 | `getCamera()`, `setCamera({target, yaw, pitch, distance})` | the camera |
 | `drive(load, value)`, `release(load)` | apply a load live (a magnitude, or `[x, y, z]` for a pose path) or put it back on its script |
 | `setScript(on)` | turn the tuner file's script off, or back on (replaying it from the start); with it off, a load acts only while driven |
-| `setShow(mode)` | draw the render models (`render`), the collision geometry (`collision`), or both (`both`) |
+| `setShow(mode)` | draw the render models (`render`) or the collision geometry (`collision`); rejects the removed `both`, so pass `collision` instead |
 | `poses()` | each body's name, position and rotation vector, in the viewer's world (Z up), as `project` and `camera` take them |
 | `seek(time)`, `setEpisode(index)` | a replay: move playback to a time [s], or to an episode's start |
 | `setShot(name)`, `setLayers({layer: shown, ...})` | a replay: the camera follows a shot; show or hide overlay layers |

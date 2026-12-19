@@ -594,8 +594,7 @@ await attempt('soft drag', async () => {
   page.close();
 });
 
-// The puzzle cube shows what it collides with, alone and under see-through render models, and
-// the next scene keeps it.
+// The Show menu switches between the two geometries, and the next scene keeps the selection.
 await attempt('show', async () => {
   const page = await open('gallery.html');
   const result = await page.run(`const el = document.querySelector('superdex-scene');
@@ -607,16 +606,33 @@ await attempt('show', async () => {
     const options = [...menu.options].map(o => o.value);
     menu.value = 'collision'; menu.dispatchEvent(new Event('change'));
     await until(() => el.scene.info.show === 'collision', 'collision mode');
-    const both = await el.setShow('both');
+    const rejectsBoth = await el.setShow('both').then(() => false, () => true);
     const next = wait(el, 'loaded'); location.hash = 'house_of_cards'; const info = await next;
-    return {options, both, after: select()?.value, kept: info.show};`);
-  check('show: the cube switches to collision and both, and the next scene keeps it',
-    result.options.join() === 'render,collision,both' && result.both === 'both' &&
-      result.after === 'both' && result.kept === 'both',
+    return {options, rejectsBoth, after: select()?.value, kept: info.show};`);
+  check('show: only Render and Collision are offered, and scene changes keep Collision',
+    result.options.join() === 'render,collision' && result.rejectsBoth &&
+      result.after === 'collision' && result.kept === 'collision',
     JSON.stringify(result));
   await page.run(`const el = document.querySelector('superdex-scene');
     const loaded = wait(el, 'loaded'); location.hash = 'puzzle_cube'; await loaded;`);
-  await page.screenshot(join(shots, 'show_both.png'));
+  await page.screenshot(join(shots, 'show_collision.png'));
+  // A page from before `both` was removed gets the render models and a console warning.
+  const legacy = await page.run(`const warnings = [];
+    const warn = console.warn;
+    console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+      const el = document.createElement('superdex-scene');
+      el.setAttribute('src', 'prefabs/house_of_cards/tuning/pull.superdex_tuner');
+      el.setAttribute('show', 'both');
+      document.body.appendChild(el);
+      const loaded = wait(el, 'loaded'); await el.start(); const info = await loaded;
+      el.remove();
+      return {show: info.show, warned: warnings.some(w => w.includes('show="both" was removed'))};
+    } finally {
+      console.warn = warn;
+    }`);
+  check('show: a page that still sets show="both" gets render and a warning',
+    legacy.show === 'render' && legacy.warned, JSON.stringify(legacy));
   page.close();
 });
 
@@ -783,14 +799,14 @@ await attempt('replay', async () => {
   const shows = await page.run(`const el = document.querySelector('superdex-scene');
     const select = el.shadowRoot.querySelector('.bar select[aria-label="Show"]');
     const modes = [];
-    for (const mode of select ? ['collision', 'both', 'render'] : []) {
+    for (const mode of select ? ['collision', 'render'] : []) {
       select.value = mode; select.dispatchEvent(new Event('change'));
       await until(() => el.scene.info.show === mode, mode + ' mode');
       modes.push(el.scene.info.show);
     }
     return {options: select ? [...select.options].map(o => o.value) : [], modes};`);
-  check('replay: Show switches to the collision meshes, both, and back',
-    shows.options.join() === 'render,collision,both' && shows.modes.join() === 'collision,both,render',
+  check('replay: Show switches between render and collision meshes',
+    shows.options.join() === 'render,collision' && shows.modes.join() === 'collision,render',
     JSON.stringify(shows));
   await page.run(`await document.querySelector('superdex-scene').setShow('collision');
     await new Promise(r => setTimeout(r, 1500));`);

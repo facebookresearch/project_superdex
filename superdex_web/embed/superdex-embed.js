@@ -761,9 +761,11 @@
       return result.script;
     }
 
-    // Draws the scene's render models ('render'), what its bodies collide with ('collision'), or
-    // both, the render models see-through ('both'). Scenes loaded later keep it.
+    // Draws the scene's render models or collision geometry. Scenes loaded later keep it.
     async setShow(mode) {
+      if (mode !== 'render' && mode !== 'collision') {
+        throw new Error('Show mode must be render or collision');
+      }
       const result = await this.command({op: 'show', mode});
       this.options.show = result.show;
       if (this.info) {
@@ -787,6 +789,12 @@
       };
       if (this.options.script === false && ((info.loads && info.loads.length > 0) || info.hands)) {
         info.script = (await apply({op: 'script', on: false})).script;
+      }
+      // Pages may still ask for the removed overlay mode: warn once and show the render models.
+      if (this.options.show === 'both') {
+        console.warn('superdex-scene: show="both" was removed; showing render. ' +
+          'Use show="collision" to see what the bodies collide with.');
+        this.options.show = 'render';
       }
       if (this.options.show && info.show && this.options.show !== info.show) {
         info.show = (await apply({op: 'show', mode: this.options.show})).show;
@@ -1189,7 +1197,7 @@
       const select = element('select', null, parent);
       select.title = 'Show';
       select.setAttribute('aria-label', 'Show');
-      for (const [mode, label] of [['render', 'Render'], ['collision', 'Collision'], ['both', 'Both']]) {
+      for (const [mode, label] of [['render', 'Render'], ['collision', 'Collision']]) {
         const option = element('option', null, select);
         option.value = mode;
         option.textContent = label;
