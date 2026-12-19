@@ -1082,11 +1082,8 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
   }
 
   // --- Boundary traction: divergence theorem (integral of the outward normal is zero) ---
-  DynamicArray<TraceT> traces;
-  traces.reserve(mesh.GetNumBoundaryFaces());
-  for (auto const& bdFace : mesh.GetBoundaryFaces()) {
-    traces.emplace_back(elements[bdFace.element], static_cast<int>(bdFace.faceNum));
-  }
+  auto const traces = TraceT::CreateBoundaryTraces(mesh);
+  auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
   BoundaryAssemblyData bdData(
       MakeConstSpan(traces), mesh.GetElementConnectivity(), nbs.GetNToN(), kFields);
 
@@ -1097,9 +1094,9 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
                         fem::BatchElementMatrix<kBatchSize, TraceT>* outDRes,
                         bool /*projectPsd*/) -> bool {
     // Traction force == outward face normal at the quad point. Energy is not requested here.
-    auto normalForce = [&traces](
+    auto normalForce = [normals](
                            NdArray<int, kBatchSize> const& eleIndices,
-                           int q,
+                           int /*q*/,
                            BatchDouble<kBatchSize>* /*cbEnergy*/,
                            BatchReal3<kBatchSize>* cbForce,
                            BatchReal3x3<kBatchSize>* /*cbDForce*/,
@@ -1109,7 +1106,7 @@ TEST(ElementAssembler, PhysicalInvariantsAndPsd) {
       alignas(alignof(V)) real sz[V::kSize]{};
       for (int b = 0; b < isize(eleIndices); ++b) {
         hasForce[b] = true;
-        auto const& normal = traces[eleIndices[b]].normals[q];
+        auto const& normal = normals[eleIndices[b]];
         sx[b] = normal[0];
         sy[b] = normal[1];
         sz[b] = normal[2];

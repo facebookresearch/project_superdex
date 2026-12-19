@@ -2605,22 +2605,8 @@ inline NdArray<real, ElementT::kNumNodes> GetWeightInfo(
     int sampleIndex) {
   static_assert(ElementT::kNumDofs == 4 || ElementT::kNumDofs == 3 || ElementT::kNumDofs == 2);
 
-  // Determine element
-  static int constexpr kNumQuads = ElementT::kNumQuadPoints;
-  int const boundaryElementIndex = sampleIndex / kNumQuads;
-  auto const& element = femElements[boundaryElementIndex];
-
-  // Fetch quadrature weights.
-  int const quadPointIndex = sampleIndex % kNumQuads;
-  auto const& basisWeights = element.basisEvaluated[quadPointIndex];
-
-  // Get weights for the local nodes corresponding to the boundary face.
-  auto const inds = element.LocalNodes();
-  NdArray<real, ElementT::kNumNodes> weightInfo{};
-  for (int i = 0; i < ElementT::kNumNodes; i++) {
-    weightInfo[i] = basisWeights[inds[i]];
-  }
-  return weightInfo;
+  int constexpr kNumQuads = ElementT::kNumQuadPoints;
+  return femElements[sampleIndex / kNumQuads].GetNodeBasis()[sampleIndex % kNumQuads];
 }
 
 // Helper function to get node indices of a boundary discretization sample

@@ -31,8 +31,8 @@ using namespace mochi::fem;
 // The batched traction kernel is position-independent: the callback supplies force / dforce /
 // energy per (element, quad point), and the kernel integrates them against the face basis. This
 // test validates that integration against a closed-form reference computed directly from the
-// trace's basis, quadrature weights, and normals:
-//   res[f,d]            = -sum_q normal_q[d] * N_f(q) * w_q * w_e
+// trace's basis and quadrature weights, and the mesh's face normals:
+//   res[f,d]            = -normal[d] * sum_q N_f(q) * w_q * w_e
 //   dRes[(f,r),(g,c)]   = -dforce[r][c] * sum_q N_f(q) N_g(q) * w_q * w_e
 //   energy              =  cbEnergy * sum_q w_q * w_e
 // The callback supplies a general, non-symmetric, per-element-scaled dforce[r][c] so the full
@@ -53,34 +53,16 @@ static constexpr real kBaseDForce[3][3] = {
     {-0.6_r, 0.7_r, 4.0_r}};
 static constexpr real kRefTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-9_r : 1e-5_r;
 
-namespace {
-template <class TraceT>
-struct TractionTestData {
-  TetrahedralMesh mesh;
-  VolumeElement volumeElement;
-  DynamicArray<TraceT> traces;
-
-  TractionTestData()
-      : mesh(test::CreateMinimalTetMeshSingleTet()),
-        volumeElement(0, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity()) {
-    traces.reserve(kNumFaces);
-    for (int f = 0; f < kNumFaces; ++f) {
-      traces.emplace_back(volumeElement, f);
-    }
-  }
-};
-} // namespace
-
 // Batched callback: face-normal force, non-symmetric per-element-scaled dforce, and a simple
 // per-element energy. Odd-indexed elements produce no force (mask coverage).
-template <int kBS, class TraceT>
-static auto MakeBatchedTraction(DynamicArray<TraceT> const& traces) {
+template <int kBS>
+static auto MakeBatchedTraction(Span<Real3 const> normals) {
   using V = BatchReal<kBS>;
   using Vd = BatchDouble<kBS>;
   using V3 = BatchReal3<kBS>;
-  return [&traces](
+  return [normals](
              NdArray<int, kBS> const& elementIndices,
-             int quadPointIndex,
+             int /*quadPointIndex*/,
              Vd* outEnergy,
              V3* outForce,
              BatchReal3x3<kBS>* outDForce,
@@ -99,7 +81,7 @@ static auto MakeBatchedTraction(DynamicArray<TraceT> const& traces) {
     if (outForce) {
       for (int d = 0; d < 3; ++d) {
         for (int b = 0; b < kBS; ++b) {
-          staging[b] = traces[elementIndices[b]].normals[quadPointIndex][d];
+          staging[b] = normals[elementIndices[b]][d];
         }
         (*outForce)[d] = Load<V>(staging);
       }
@@ -121,6 +103,7 @@ static auto MakeBatchedTraction(DynamicArray<TraceT> const& traces) {
 template <class TraceT, int kNumFields>
 static void ComputeReference(
     TraceT const& trace,
+    Real3 const& normal,
     int elementIndex,
     real extraWeight,
     NdArray<real, TraceT::kNumDofs * kNumFields>& refRes,
@@ -144,12 +127,12 @@ static void ComputeReference(
   refEnergy = (static_cast<double>(elementIndex) + 0.5) * static_cast<double>(area);
 
   for (int f = 0; f < kNumNodes; ++f) {
+    real integral = 0_r;
+    for (int q = 0; q < TraceT::kNumQuadPoints; ++q) {
+      integral += trace.GetBasisEvaluated()[q][f] * trace.quadWeights[q] * extraWeight;
+    }
     for (int d = 0; d < 3; ++d) {
-      real s = 0_r;
-      for (int q = 0; q < TraceT::kNumQuadPoints; ++q) {
-        s += trace.normals[q][d] * trace.basisEvaluated[q][f] * trace.quadWeights[q] * extraWeight;
-      }
-      refRes[f * kNumFields + d] = -s;
+      refRes[f * kNumFields + d] = -normal[d] * integral;
     }
   }
 
@@ -158,8 +141,8 @@ static void ComputeReference(
     for (int g = 0; g < kNumNodes; ++g) {
       real mass = 0_r;
       for (int q = 0; q < TraceT::kNumQuadPoints; ++q) {
-        mass += trace.basisEvaluated[q][f] * trace.basisEvaluated[q][g] * trace.quadWeights[q] *
-            extraWeight;
+        mass += trace.GetBasisEvaluated()[q][f] * trace.GetBasisEvaluated()[q][g] *
+            trace.quadWeights[q] * extraWeight;
       }
       for (int r = 0; r < 3; ++r) {
         for (int c = 0; c < 3; ++c) {
@@ -176,8 +159,10 @@ static void VerifyBatchedTraction(OutputConfig cfg) {
   constexpr int kNumNodes = TraceT::kNumDofs;
   constexpr int kDim = kNumNodes * kNumFields;
 
-  TractionTestData<TraceT> data;
-  auto const batchedTraction = MakeBatchedTraction<kBS>(data.traces);
+  TetrahedralMesh const mesh(test::CreateMinimalTetMeshSingleTet());
+  auto const traces = TraceT::CreateBoundaryTraces(mesh);
+  auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
+  auto const batchedTraction = MakeBatchedTraction<kBS>(normals);
 
   DynamicArray<real> extraWeights(kNumFaces);
   for (int i = 0; i < kNumFaces; ++i) {
@@ -195,7 +180,7 @@ static void VerifyBatchedTraction(OutputConfig cfg) {
     fem::BatchElementMatrix<kBS, TraceT, kNumFields> dres{};
     bool const wrote = TractionWork<kBS, TraceT, kNumFields>(
         elementIndices,
-        MakeConstSpan(data.traces),
+        MakeConstSpan(traces),
         cfg.energy ? &energy : nullptr,
         cfg.residual ? &res : nullptr,
         cfg.dresidual ? &dres : nullptr,
@@ -214,7 +199,7 @@ static void VerifyBatchedTraction(OutputConfig cfg) {
       NdArray<real, kDim * kDim> refDRes;
       double refEnergy = 0.0;
       ComputeReference<TraceT, kNumFields>(
-          data.traces[e], e, extraWeights[e], refRes, refDRes, refEnergy);
+          traces[e], normals[e], e, extraWeights[e], refRes, refDRes, refEnergy);
 
       if (cfg.energy) {
         ExpectNearEnergy(refEnergy, energy[b], kRefTol);

@@ -87,10 +87,10 @@ bool GravityWork(
 
   V3 const gd = {V{gravity[0] * density}, V{gravity[1] * density}, V{gravity[2] * density}};
 
+  BatchBasis const batchBasis(elementIndices, elements);
   for (int q = 0; q < kNumQuads; ++q) {
-    NdArray<V, kNumNodes> basis MOCHI_NO_INIT;
-    V quadWeight MOCHI_NO_INIT;
-    PackBasisAndQuadWeight(elementIndices, elements, extraWeight, q, basis, quadWeight);
+    auto const basis = batchBasis.Pack(q);
+    V const quadWeight = PackQuadWeight(elementIndices, elements, extraWeight, q);
 
     if (evalObj) {
       // y_q = Σ_f N_f(q) * (u_f - u₀_f)  (interpolate the displacement since the stage start)

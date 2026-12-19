@@ -3145,7 +3145,7 @@ static MOCHI_FORCE_INLINE void InterpolateCollisionSamples(
     int const sampleOffset = kNumQuads * elementIndex;
     ElementT const& element = elements[elementIndex];
     auto const nodes = element.Nodes();
-    auto const localNodes = element.LocalNodes();
+    auto const& basis = element.GetNodeBasis();
     NdArray<Vec4r, kNumNodes> values MOCHI_NO_INIT;
     for (int i = 0; i < kNumNodes; ++i) {
       values[i] = Load<3, Vec4r>(&nodeValues[kNumFields * nodes[i]]);
@@ -3154,7 +3154,7 @@ static MOCHI_FORCE_INLINE void InterpolateCollisionSamples(
     for (int q = 0; q < kNumQuads; ++q) {
       Vec4r sample = kNodeValuesArePositions ? SimdZero<Vec4r>() : ToSimd(element.mapEvaluated[q]);
       for (int i = 0; i < kNumNodes; ++i) {
-        sample += values[i] * element.basisEvaluated[q][localNodes[i]];
+        sample += values[i] * basis[q][i];
       }
 
       Real3 const position = ToReal3(sample);

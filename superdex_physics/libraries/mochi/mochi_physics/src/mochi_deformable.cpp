@@ -206,16 +206,13 @@ void deformable::SetupActiveCollisionNormals(
     ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     DiscretizationT const& femDisc,
+    CollisionNormalMesh<DiscretizationT> mesh,
     CFinalDisplacementRef<TimeStep::Current> const& currentDispl,
     CFinalDisplacementRef<TimeStep::StageStart> const& stageStartDispl,
     CRootTransform const& transform,
     [[maybe_unused]] CContactSamples<TimeStep::Current> const& contactPositions,
     CActiveCollisions<kIsSync, TimeStep::Current>& activeCollisions) {
   MOCHI_PROFILE_SCOPE();
-  static_assert(
-      std::is_same_v<DiscretizationT, CFemBoundaryDiscretization> ||
-          std::is_same_v<DiscretizationT, CFemSurfaceDiscretization>,
-      "deformable::SetupActiveCollisionNormals: unsupported discretization type.");
 
   MOCHI_ASSERT_VERBOSE(
       !contactPositions.normals.has_value(),
@@ -225,52 +222,21 @@ void deformable::SetupActiveCollisionNormals(
   ColumnVectorView<real const> displForNormals =
       explicitNormals ? stageStartDispl.value : currentDispl.value;
 
+  auto const restCoordinates = [&] {
+    if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
+      return mesh.mesh->GetNodeCoordinates();
+    } else {
+      return femDisc.restCoordinates;
+    }
+  }();
+
   details::SetupActiveCollisionNormalsFromElements(
       explicitNormals,
       transform,
       femDisc,
       activeCollisions,
-      [&](auto const& discretizationImpl, int elementIndex, int quadPointIndex) -> Vec4r {
-        using DiscretizationImplT = std::decay_t<decltype(discretizationImpl)>;
-        static int constexpr kNumEleNodes = DiscretizationImplT::kNumEleNodes;
-        auto const& element = discretizationImpl.femElements[elementIndex];
-        auto const nodes = element.GetBaseElement().Nodes();
-        NdArray<Vec4r, kNumEleNodes> nodeCoords;
-        for (int j = 0; j < kNumEleNodes; ++j) {
-          if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
-            nodeCoords[j] = ToSimd(element.nodesCrdsPhys[j]);
-          } else {
-            nodeCoords[j] = ToSimd(femDisc.restCoordinates[nodes[j]]);
-          }
-          nodeCoords[j] += Load<3, Vec4r>(&displForNormals[kSpaceDim3 * nodes[j]]);
-        }
-
-        // Compute the surface normal in the colliding actor's local frame. Linear elements have a
-        // constant normal across their quadrature points.
-        Vec4r normalColliding;
-        if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
-          // Tetrahedral trace: evaluate the deformed normal from the tetrahedral map.
-          Vec4r vmap;
-          VMatrix3x3r vdmap;
-          element.QuadraturePointEvaluateMap(quadPointIndex, nodeCoords, vmap, vdmap);
-          real const det = Det3x3(vdmap);
-          real unused = 0_r;
-          element.QuadraturePointEvaluateWeightNormal(
-              quadPointIndex, det, Invert3x3(vdmap, det), unused, normalColliding);
-        } else {
-          // Triangular surface: evaluate the deformed tangent map as in Pk2DElement::Initialize.
-          using ElementImplT = std::decay_t<decltype(element)>;
-          Vec4r tangent0{};
-          Vec4r tangent1{};
-          for (int f = 0; f < kNumEleNodes; ++f) {
-            auto const& dBasis =
-                ElementImplT::kBasisEvaluatedParametric.kDBasisEvaluated[quadPointIndex][f];
-            tangent0 += nodeCoords[f] * dBasis[0];
-            tangent1 += nodeCoords[f] * dBasis[1];
-          }
-          normalColliding = Normalize<3>(Cross3(tangent0, tangent1));
-        }
-        return normalColliding;
+      [&](int node) MOCHI_FORCE_INLINE_LAMBDA {
+        return ToSimd(restCoordinates[node]) + Load<3, Vec4r>(&displForNormals[kSpaceDim3 * node]);
       });
 }
 
@@ -279,6 +245,7 @@ void deformable::SetupActiveCollisionNormals(
       ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>,          \
       ecs::CtxGlobal<CSimulationParams const>,                                         \
       DISCRETIZATION_TYPE const&,                                                      \
+      deformable::CollisionNormalMesh<DISCRETIZATION_TYPE>,                            \
       CFinalDisplacementRef<TimeStep::Current> const&,                                 \
       CFinalDisplacementRef<TimeStep::StageStart> const&,                              \
       CRootTransform const&,                                                           \

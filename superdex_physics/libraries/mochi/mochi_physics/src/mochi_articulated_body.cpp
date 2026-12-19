@@ -1585,19 +1585,10 @@ void mochi::InitDiscretizationSkinMesh(
 
   // Branch on the runtime skin-mesh type.
   if (tetShape) {
-    // Emplace the volume discretization.
-    // IMPORTANT: It MUST be emplaced because CFemBoundaryDiscretization references it.
     auto const& tetMesh = tetShape->GetMesh();
-    auto& femVolDisc = reg.emplace<CFemVolumeDiscretizationP1Q1>(e);
-    femVolDisc.femElements.reserve(tetMesh->GetNumElements());
-    for (int i = 0; i < tetMesh->GetNumElements(); ++i) {
-      femVolDisc.femElements.emplace_back(
-          i, tetMesh->GetNodeCoordinates(), tetMesh->GetElementConnectivity());
-    }
-
     // Emplace the boundary discretization.
     auto& femBoundaryDisc = reg.emplace<CFemBoundaryDiscretization>(
-        e, CFemBoundaryDiscretization::Create(*tetMesh, femVolDisc, elementType));
+        e, CFemBoundaryDiscretization::Create(*tetMesh, elementType));
 
     // If applicable, emplace active boundary faces.
     if (boundarySubsampling && boundarySubsampling->subsamplingDensity < 1_r) {

@@ -521,12 +521,8 @@ void TestPk3DElementTrace() {
   // Create the volume element
   auto element = ElementT{0, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity()};
 
-  // Create the four element traces over the base element
-  std::vector<ElementTraceT> elementTraces;
-  elementTraces.reserve(kNumFaces);
-  for (int f = 0; f < kNumFaces; ++f) {
-    elementTraces.emplace_back(element, f);
-  }
+  auto const elementTraces = ElementTraceT::CreateBoundaryTraces(mesh);
+  auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
 
   // Compute the area for the face
   real areas[4] = {};
@@ -547,7 +543,7 @@ void TestPk3DElementTrace() {
     for (int q = 0; q < elementTraces[f].kNumQuadPoints; ++q) {
       for (int i = 1; i < elementTraces[f].kNumDofs; ++i) {
         EXPECT_NEAR(
-            elementTraces[f].basisEvaluated[q][i],
+            elementTraces[f].GetBasisEvaluated()[q][i],
             ElementTraceT::kQuadratures[f].points[q][(i - 1)],
             1.e-6_r);
       }
@@ -560,8 +556,8 @@ void TestPk3DElementTrace() {
   for (int f = 0; f < kNumFaces; ++f) {
     for (int q = 0; q < elementTraces[f].kNumQuadPoints; q++) {
       for (int i = 0; i < elementTraces[f].kSpaceDim; ++i) {
-        volume += elementTraces[f].mapEvaluated[q][i] * elementTraces[f].normals[q][i] *
-            elementTraces[f].quadWeights[q];
+        volume +=
+            elementTraces[f].mapEvaluated[q][i] * normals[f][i] * elementTraces[f].quadWeights[q];
       }
     }
   }
@@ -613,12 +609,8 @@ void TestPk3DElementTraceIrregular() {
   // Create the volume element
   auto element = ElementT{0, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity()};
 
-  // Create the four element traces over the base element
-  std::vector<ElementTraceT> elementTraces;
-  elementTraces.reserve(kNumFaces);
-  for (int f = 0; f < kNumFaces; ++f) {
-    elementTraces.emplace_back(element, f);
-  }
+  auto const elementTraces = ElementTraceT::CreateBoundaryTraces(mesh);
+  auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
 
   // Compute the area for the face
   real areas[4] = {};
@@ -634,7 +626,7 @@ void TestPk3DElementTraceIrregular() {
     for (int q = 0; q < elementTraces[f].kNumQuadPoints; ++q) {
       for (int i = 1; i < elementTraces[f].kNumDofs; ++i) {
         EXPECT_NEAR(
-            elementTraces[f].basisEvaluated[q][i],
+            elementTraces[f].GetBasisEvaluated()[q][i],
             ElementTraceT::kQuadratures[f].points[q][(i - 1)],
             1.e-6);
       }
@@ -647,8 +639,8 @@ void TestPk3DElementTraceIrregular() {
   for (int f = 0; f < kNumFaces; ++f) {
     for (int q = 0; q < elementTraces[f].kNumQuadPoints; q++) {
       for (int i = 0; i < elementTraces[f].kSpaceDim; ++i) {
-        volume += elementTraces[f].mapEvaluated[q][i] * elementTraces[f].normals[q][i] *
-            elementTraces[f].quadWeights[q];
+        volume +=
+            elementTraces[f].mapEvaluated[q][i] * normals[f][i] * elementTraces[f].quadWeights[q];
       }
     }
   }

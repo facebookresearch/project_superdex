@@ -394,8 +394,7 @@ void mochi::InitSoftActor(
         actorTetMesh.GetNodeCoordinates());
   } else {
     auto const& boundaryDisc = reg.emplace<CFemBoundaryDiscretization>(
-        e,
-        CFemBoundaryDiscretization::Create(actorTetMesh, femVolDisc, params.boundaryElementType));
+        e, CFemBoundaryDiscretization::Create(actorTetMesh, params.boundaryElementType));
 
     boundaryDisc.Visit([&](auto const& disc) {
       BoundaryAssemblyData bdData(

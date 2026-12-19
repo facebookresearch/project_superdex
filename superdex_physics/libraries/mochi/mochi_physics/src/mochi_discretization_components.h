@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -210,20 +211,14 @@ struct CFemBoundaryDiscretization : public CVariant<
     return Visit([&](auto const& disc) { return disc.GetNumQuadPoints(); });
   }
 
-  template <typename FemVolumeDiscretizationT>
   static CFemBoundaryDiscretization Create(
       TetrahedralMesh const& mesh,
-      FemVolumeDiscretizationT const& femVolDisc,
       ActorBoundaryElementType const& elementType) {
     auto disc = CreateNoInitialize(elementType);
-    disc.Visit([&](auto& femBoundaryDiscImpl) {
-      femBoundaryDiscImpl.femElements.reserve(mesh.GetNumBoundaryFaces());
-      for (auto const& bdface : mesh.GetBoundaryFaces()) {
-        femBoundaryDiscImpl.femElements.emplace_back(
-            femVolDisc.femElements[bdface.element], bdface.faceNum);
-      }
+    disc.Visit([&](auto& impl) {
+      using TraceT = typename std::decay_t<decltype(impl)>::ElementT;
+      impl.femElements = TraceT::CreateBoundaryTraces(mesh);
     });
-
     return disc;
   }
 

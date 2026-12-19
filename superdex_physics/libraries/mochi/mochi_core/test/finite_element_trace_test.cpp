@@ -17,73 +17,36 @@
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/test/mochi_test_helpers.h>
-#include <mochi_core/utils/local_to_global_map.h>
 
 #include <gtest/gtest.h>
 
-#include <vector>
-
 using namespace mochi;
 
-TEST(TetrahedralFiniteElementTrace, QuadraturePointEvaluate) {
-  // This test case compares the SIMD vs scalar implementations of the following functions:
-  // mochi::tetrahedral::Pk3DElementTrace<>::QuadraturePointEvaluateMap, and
-  // mochi::tetrahedral::Pk3DElementTrace<>::QuadraturePointEvaluateWeightNormal
-
-  // TetrahedralMesh
-  auto [coordinates, connectivity] = test::CreateMinimalTetMeshUnitCube();
-  auto tetMesh = TetrahedralMesh{coordinates, connectivity};
-
-  // Volume discretizations
+TEST(TetrahedralFiniteElementTrace, CreateBoundaryTraces) {
   using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
-  std::vector<VolumeElement> femVolElements;
-  femVolElements.reserve(tetMesh.GetNumElements());
-  for (int i = 0; i < tetMesh.GetNumElements(); ++i) {
-    femVolElements.emplace_back(i, tetMesh.GetNodeCoordinates(), tetMesh.GetElementConnectivity());
-  }
+  using BoundaryElement = tetrahedral::Pk3DElementTrace<VolumeElement, 6>;
+  TetrahedralMesh const mesh{test::CreateMinimalTetMeshTwoShareFace()};
+  auto const traces = BoundaryElement::CreateBoundaryTraces(mesh);
 
-  // Boundary discretization
-  using BoundaryElement = tetrahedral::Pk3DElementTrace<tetrahedral::Pk3DElement<1, 1>, 6>;
-  std::vector<BoundaryElement> femBoundaryElements;
-  std::vector<int> femBoundaryLocalToGlobal;
-  femBoundaryElements.reserve(tetMesh.GetNumBoundaryFaces());
-  femBoundaryLocalToGlobal.reserve(tetMesh.GetNumBoundaryFaces());
-  for (auto const& bdface : tetMesh.GetBoundaryFaces()) {
-    // For traction work, collisions, etc.
-    femBoundaryLocalToGlobal.push_back(bdface.element);
-    femBoundaryElements.emplace_back(femVolElements[bdface.element], bdface.faceNum);
-  }
-
-  // For each boundary element
-  for (int e = 0; e < isize(femBoundaryElements); ++e) {
-    // Fetch element and indices of the degrees of freedom.
-    auto const& element = femBoundaryElements[e];
-    for (int q = 0; q < BoundaryElement::kNumQuadPoints; ++q) {
-      // Compute normal via scalar math (no displacement)
-      Real3 map;
-      Matrix3x3r dmap;
-      element.QuadraturePointEvaluateMap(q, element.nodesCrdsPhys, map, dmap);
-      real det = Det(dmap);
-      real unused = {};
-      Real3 normal = {};
-      element.QuadraturePointEvaluateWeightNormal(q, det, Invert(dmap, det), unused, normal);
-
-      // Compute normal again via SIMD math. This time skip the determinant calculation as well just
-      // to prove we can (Invert3x3 would divide by det, and QuadraturePointEvaluateWeightNormal
-      // would scale by det).
-      Vec4r vmap;
-      VMatrix3x3r vdmap;
-      VMatrix4x3r vnodeCoords;
-      LoadMatrix(vnodeCoords, element.nodesCrdsPhys);
-      element.QuadraturePointEvaluateMap(q, vnodeCoords, vmap, vdmap);
-      real vunused = {};
-      Vec4r vnormal = {};
-      element.QuadraturePointEvaluateWeightNormal(q, 1_r, Invert3x3(vdmap, 1_r), vunused, vnormal);
-
-      // The two implementation should match (within tolerance)
-      EXPECT_NEAR_EQ(map, ToReal3(vmap));
-      EXPECT_NEAR_EQ(dmap, ToNdArray3x3(vdmap));
-      EXPECT_NEAR_EQ(normal, ToReal3(vnormal));
+  ASSERT_EQ(traces.size(), mesh.GetNumBoundaryFaces());
+  for (int e = 0; e < isize(traces); ++e) {
+    auto const& trace = traces[e];
+    auto const face = mesh.GetBoundaryFaces()[e];
+    auto const& tet = mesh.GetElementConnectivity()[face.element];
+    EXPECT_EQ(trace.GetElementIndex(), face.element);
+    EXPECT_EQ(trace.LocalNodes(), TetFaces::kIndices[face.faceNum]);
+    for (int i = 0; i < BoundaryElement::kNumNodes; ++i) {
+      EXPECT_EQ(trace.Nodes()[i], tet[trace.LocalNodes()[i]]);
     }
+
+    for (int q = 0; q < BoundaryElement::kNumQuadPoints; ++q) {
+      Real3 onFace{};
+      for (int i = 0; i < BoundaryElement::kNumNodes; ++i) {
+        EXPECT_EQ(trace.GetNodeBasis()[q][i], trace.GetBasisEvaluated()[q][trace.LocalNodes()[i]]);
+        onFace += trace.GetNodeBasis()[q][i] * mesh.GetNodeCoordinates()[trace.Nodes()[i]];
+      }
+      EXPECT_NEAR_EQ(onFace, trace.mapEvaluated[q]);
+    }
+    EXPECT_NEAR_EQ(mesh.GetBoundaryMesh()->GetElementMeasure(e), Sum(trace.quadWeights));
   }
 }

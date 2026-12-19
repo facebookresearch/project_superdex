@@ -98,17 +98,6 @@ auto CreateFemDiscretizations(TetrahedralMesh const& tetMesh) {
   return std::make_tuple(femLowVolDisc, femHighVolDisc);
 }
 
-std::vector<ElementTraceT> CreateElementTraces(
-    TetrahedralMesh const& tetMesh,
-    std::vector<VolumeElementLow> const& femLowVolDisc) {
-  std::vector<ElementTraceT> elementsTraces;
-  elementsTraces.reserve(tetMesh.GetNumBoundaryFaces());
-  for (auto const& bdface : tetMesh.GetBoundaryFaces()) {
-    elementsTraces.emplace_back(femLowVolDisc[bdface.element], static_cast<int>(bdface.faceNum));
-  }
-  return elementsTraces;
-}
-
 struct SpecificElements {
   std::vector<int> activeBdTraceIndices;
   std::vector<int> selectedVolumeElements;
@@ -257,9 +246,8 @@ void TestImpl(
 
   auto [femLowVolDisc, femHighVolDisc] = CreateFemDiscretizations(tetMesh);
 
-  // Note that the element traces take references to base elements, so femLowVolDisc must outlive
-  // elementsTraces.
-  auto elementsTraces = CreateElementTraces(tetMesh, femLowVolDisc);
+  auto const elementsTraces = ElementTraceT::CreateBoundaryTraces(tetMesh);
+  auto const normals = tetMesh.GetBoundaryMesh()->GetElementNormals();
 
   NodalBasedStructure nbs(tetMesh.GetElementConnectivity());
 
@@ -336,7 +324,7 @@ void TestImpl(
                         fem::BatchElementMatrix<kBatchSize, ElementTraceT>* outDRes,
                         bool /*projectPsd*/) -> bool {
     // Deterministic force/tangent. This test validates active-subset scatter, not traction physics.
-    auto batchedTraction = [&traceElems](
+    auto batchedTraction = [normals](
                                NdArray<int, kBatchSize> const& eleIndices,
                                int q,
                                Vd* cbEnergy,
@@ -349,7 +337,7 @@ void TestImpl(
       real sz[V::kSize]{};
       for (int b = 0; b < isize(eleIndices); ++b) {
         hasForce[b] = true;
-        auto const& normal = traceElems[eleIndices[b]].normals[q];
+        auto const& normal = normals[eleIndices[b]];
         energy[b] = static_cast<double>(eleIndices[b]) + static_cast<double>(q) * 0.25;
         sx[b] = normal[0];
         sy[b] = normal[1];

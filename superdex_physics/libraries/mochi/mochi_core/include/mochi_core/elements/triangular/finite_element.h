@@ -130,16 +130,13 @@ class Pk2DElement final {
   static constexpr NdArray<real, kNumDofs, kSpaceDimParam> kNodesCrdsParam =
       PrecomputeNodesCrdsParam();
 
-  // NOTE: These seemingly trivial accessor methods are for compatibility with templated
-  // code that also supports trace elements, for which these methods are non-trivial.
-  inline auto const& GetBaseElement() const {
-    return *this;
+  // Generic contact code uses the basis in Nodes() order, including on tetrahedral traces.
+  static constexpr auto const& GetNodeBasis() {
+    return kBasisEvaluated;
   }
+
   inline Int3 Nodes() const {
     return _nodes;
-  }
-  inline constexpr Int3 LocalNodes() const {
-    return Int3{0, 1, 2};
   }
 
   // The array of mapped quadrature points into physical space

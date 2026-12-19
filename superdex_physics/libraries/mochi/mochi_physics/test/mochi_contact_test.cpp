@@ -554,46 +554,108 @@ TEST(MochiContact, SurfaceElementsUseActiveNodeIndices) {
   EXPECT_SPAN_EQ(activeNodes, surface.restCoordinates);
 }
 
+template <typename DiscretizationT>
+static auto GetActiveCollisionNormals(
+    DiscretizationT const& disc,
+    deformable::CollisionNormalMesh<DiscretizationT> mesh,
+    DynamicArray<int> sampleIndices,
+    ColumnVector<real> const& current,
+    ColumnVector<real> const& stageStart,
+    bool explicitNormals,
+    CRootTransform const& transform = {}) {
+  CSimulationParams params;
+  params.experimentalEval.explicitNormals = explicitNormals;
+  CActiveCollisions</*kIsSync*/ true, TimeStep::Current> collisions(/*numPartitions*/ 1);
+  entt::entity const collider{};
+  collisions.SetUp(MakeSingletonConstSpan(collider));
+  auto& result = collisions.front().collisionResult;
+  result.sampleIndices = std::move(sampleIndices);
+  result.jacColliderFromWorld.resize(result.sampleIndices.size(), VEye<3>());
+  result.jacColliderFromWorldStageStart.resize(1, VEye<3>());
+
+  deformable::SetupActiveCollisionNormals</*kIsSync*/ true>(
+      {},
+      ecs::CtxGlobal<CSimulationParams const>{params},
+      disc,
+      mesh,
+      CFinalDisplacementRef<TimeStep::Current>{AsConstView(current)},
+      CFinalDisplacementRef<TimeStep::StageStart>{AsConstView(stageStart)},
+      transform,
+      CContactSamples<TimeStep::Current>{disc.GetNumQuadPoints()},
+      collisions);
+  return std::move(result.normalColliding);
+}
+
 TEST(MochiContact, SetupActiveCollisionNormalsCachesLinearElementNormal) {
-  CSimulationParams simulationParams;
-  TetrahedralMesh const tetMesh{CreateMinimalTetMeshSingleTet()};
-  auto const displacements = ColumnVector<real>::Zero(kSpaceDim3 * tetMesh.GetNumNodes());
+  auto const mesh = std::make_shared<TetrahedralMesh const>(CreateMinimalTetMeshSingleTet());
+  auto const displacements = ColumnVector<real>::Zero(kSpaceDim3 * mesh->GetNumNodes());
   CRootTransform const transform{
       TransformRT{Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r})}};
-  CContactSamples<TimeStep::Current> const contactPositions{0};
-  auto const surfaceMesh = CreateBoundaryMesh(tetMesh);
-  Real3 const expectedNormal =
-      transform.worldFromLocal.GetRotation() * surfaceMesh.GetElementNormals()[0];
-  auto runTest = [&](auto const& discretization) {
-    CActiveCollisions</*kIsSync*/ true, TimeStep::Current> collisions(/*numPartitions*/ 1);
-    entt::entity const collider{};
-    collisions.SetUp(MakeSingletonConstSpan(collider));
-    auto& result = collisions.front().collisionResult;
-    result.sampleIndices = {0, 1, 3};
-    result.jacColliderFromWorld.resize(3, VEye<3>());
-    deformable::SetupActiveCollisionNormals</*kIsSync*/ true>(
-        {},
-        ecs::CtxGlobal<CSimulationParams const>{simulationParams},
-        discretization,
-        CFinalDisplacementRef<TimeStep::Current>{AsConstView(displacements)},
-        CFinalDisplacementRef<TimeStep::StageStart>{AsConstView(displacements)},
-        transform,
-        contactPositions,
-        collisions);
-    EXPECT_NEAR_EQ(expectedNormal, result.normalColliding[0]);
-    EXPECT_NEAR_EQ(result.normalColliding[0], result.normalColliding[1]);
-    EXPECT_NEAR_EQ(
-        transform.worldFromLocal.GetRotation() * surfaceMesh.GetElementNormals()[1],
-        result.normalColliding[2]);
+  auto const surfaceMesh = CreateBoundaryMesh(*mesh);
+  auto const rotation = transform.worldFromLocal.GetRotation();
+  auto const checkNormals = [&](auto const& normals) {
+    EXPECT_NEAR_EQ(rotation * surfaceMesh.GetElementNormals()[0], normals[0]);
+    EXPECT_NEAR_EQ(normals[0], normals[1]);
+    EXPECT_NEAR_EQ(rotation * surfaceMesh.GetElementNormals()[1], normals[2]);
   };
 
-  CFemVolumeDiscretizationP1Q1 volumeDiscretization;
-  volumeDiscretization.femElements.emplace_back(
-      0, tetMesh.GetNodeCoordinates(), tetMesh.GetElementConnectivity());
-  runTest(
-      CFemBoundaryDiscretization::Create(
-          tetMesh, volumeDiscretization, ActorBoundaryElementType::P1Q3));
-  runTest(CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q3, surfaceMesh));
+  auto const boundary = CFemBoundaryDiscretization::Create(*mesh, ActorBoundaryElementType::P1Q3);
+  auto const surface =
+      CFemSurfaceDiscretization::Create(ActorBoundaryElementType::P1Q3, surfaceMesh);
+  checkNormals(GetActiveCollisionNormals(
+      boundary, CSimplicialMesh{mesh}, {0, 1, 3}, displacements, displacements, false, transform));
+  checkNormals(GetActiveCollisionNormals(
+      surface, {}, {0, 1, 3}, displacements, displacements, false, transform));
+}
+
+TEST(MochiContact, SetupActiveCollisionNormalsMatchDeformedFaces) {
+  auto const mesh = std::make_shared<TetrahedralMesh const>(UniformCubeTetMeshData({2, 2, 2}));
+  auto const boundary = CFemBoundaryDiscretization::Create(*mesh, ActorBoundaryElementType::P1Q3);
+  ColumnVector<real> current(kSpaceDim3 * mesh->GetNumNodes());
+  ColumnVector<real> stageStart(current.Rows());
+  current.SetRandom(42, -0.1_r, 0.1_r);
+  stageStart.SetRandom(43, -0.1_r, 0.1_r);
+
+  auto const faces = mesh->GetBoundaryFacesConnectivity();
+  int const numQuadsPerFace = boundary.GetNumQuadPoints() / isize(faces);
+  DynamicArray<int> samples;
+  for (int f = 0; f < isize(faces); ++f) {
+    samples.push_back((f + 1) * numQuadsPerFace - 1);
+  }
+
+  for (bool const explicitNormals : {false, true}) {
+    auto const normals = GetActiveCollisionNormals(
+        boundary, CSimplicialMesh{mesh}, samples, current, stageStart, explicitNormals);
+    auto const displacements =
+        Unflatten<Real3 const>((explicitNormals ? stageStart : current).GetConstSpan());
+    auto const position = [&](int i) { return mesh->GetNodeCoordinates()[i] + displacements[i]; };
+    for (int f = 0; f < isize(faces); ++f) {
+      auto const& face = faces[f];
+      auto const a = position(face[0]);
+      auto const normal = Normalize(Cross(position(face[1]) - a, position(face[2]) - a));
+      EXPECT_NEAR_EQ(normal, normals[f]);
+    }
+  }
+}
+
+TEST(MochiContact, SetupActiveCollisionNormalsPreservesThinFaceWinding) {
+  std::array const vertices{
+      Real3{0_r, 0_r, -16_r}, Real3{1_r, 1_r, 0_r}, Real3{}, Real3{0_r, -1_r, 0_r}};
+  std::array const tets{Int4{0, 1, 2, 3}};
+  auto const mesh = std::make_shared<TetrahedralMesh const>(vertices, tets);
+  auto const boundary = CFemBoundaryDiscretization::Create(*mesh, ActorBoundaryElementType::P1Q1);
+
+  // Flatten the tet without collapsing face (1, 2, 3). Its two long edges nearly coincide.
+  constexpr real kTiny = std::numeric_limits<real>::epsilon() / 16_r;
+  auto displacements = ColumnVector<real>::Zero(kSpaceDim3 * mesh->GetNumNodes());
+  auto const nodes = Unflatten<Real3>(displacements.GetSpan());
+  nodes[0] = Real3{0_r, 0_r, 16_r};
+  nodes[2] = Real3{5_r * kTiny, 3_r * kTiny, 0_r};
+  nodes[3] = Real3{3_r * kTiny, 1_r, 0_r};
+
+  auto const normals = GetActiveCollisionNormals(
+      boundary, CSimplicialMesh{mesh}, {3}, displacements, displacements, false);
+  EXPECT_NEAR_EQ((Real3{0_r, 0_r, 1_r}), normals[0]);
 }
 
 TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {

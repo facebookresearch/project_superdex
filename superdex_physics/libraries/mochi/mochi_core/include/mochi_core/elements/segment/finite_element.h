@@ -76,11 +76,13 @@ class Pk1DElement final {
       kBasisEvaluatedParametric.kBasisEvaluated;
   static constexpr NdArray<real, kNumQuadPoints, kNumDofs> basisEvaluated = kBasisEvaluated;
 
+  // Generic contact code uses the basis in Nodes() order, including on tetrahedral traces.
+  static constexpr auto const& GetNodeBasis() {
+    return kBasisEvaluated;
+  }
+
   inline Int2 Nodes() const {
     return _nodes;
-  }
-  inline constexpr Int2 LocalNodes() const {
-    return Int2{0, 1};
   }
 
   // The array of mapped quadrature points into physical space

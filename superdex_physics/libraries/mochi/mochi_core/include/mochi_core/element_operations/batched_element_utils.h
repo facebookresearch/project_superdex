@@ -47,33 +47,56 @@ template <size_t kBatchSize>
   return extraWeight;
 }
 
-// Pack basis functions and quadrature weights.
+// A trace's local face selects one basis table for all its quadrature points.
 template <class ElementT, size_t kBatchSize>
-MOCHI_FORCE_INLINE void PackBasisAndQuadWeight(
+class BatchBasis {
+ public:
+  using V = BatchReal<kBatchSize>;
+
+  MOCHI_FORCE_INLINE BatchBasis(
+      NdArray<int, kBatchSize> const& elementIndices,
+      Span<ElementT const> elements) {
+    if constexpr (!kShared) {
+      for (size_t b = 0; b < kBatchSize; ++b) {
+        _tables[b] = &elements[elementIndices[b]].GetBasisEvaluated();
+      }
+    }
+  }
+
+  MOCHI_FORCE_INLINE NdArray<V, ElementT::kNumDofs> Pack(int q) const {
+    NdArray<V, ElementT::kNumDofs> basis MOCHI_NO_INIT;
+    for (int f = 0; f < ElementT::kNumDofs; ++f) {
+      if constexpr (kShared) {
+        basis[f] = V(ElementT::kBasisEvaluated[q][f]);
+      } else {
+        alignas(alignof(V)) real staging[V::kSize]{};
+        for (size_t b = 0; b < kBatchSize; ++b) {
+          staging[b] = (*_tables[b])[q][f];
+        }
+        basis[f] = Load<V>(staging);
+      }
+    }
+    return basis;
+  }
+
+ private:
+  static constexpr bool kShared = requires { ElementT::kBasisEvaluated; };
+  using Table = NdArray<real, ElementT::kNumQuadPoints, ElementT::kNumDofs>;
+  NdArray<Table const*, kBatchSize> _tables;
+};
+
+template <class ElementT, size_t kBatchSize>
+MOCHI_FORCE_INLINE BatchReal<kBatchSize> PackQuadWeight(
     NdArray<int, kBatchSize> const& elementIndices,
     Span<ElementT const> elements,
     NdArray<real, kBatchSize> const& extraWeight,
-    int q,
-    NdArray<BatchReal<kBatchSize>, ElementT::kNumDofs>& batchedBasis,
-    BatchReal<kBatchSize>& batchedQuadWeight) {
+    int q) {
   using V = BatchReal<kBatchSize>;
-  constexpr int kNumNodes = ElementT::kNumDofs;
   alignas(alignof(V)) real staging[V::kSize]{};
-  for (int f = 0; f < kNumNodes; ++f) {
-    if constexpr (requires { ElementT::kBasisEvaluated; }) {
-      // Shared by all elements of the type: broadcast it rather than gather identical values.
-      batchedBasis[f] = V(ElementT::kBasisEvaluated[q][f]);
-    } else {
-      for (size_t b = 0; b < kBatchSize; ++b) {
-        staging[b] = elements[elementIndices[b]].basisEvaluated[q][f];
-      }
-      batchedBasis[f] = Load<V>(staging);
-    }
-  }
   for (size_t b = 0; b < kBatchSize; ++b) {
     staging[b] = elements[elementIndices[b]].quadWeights[q] * extraWeight[b];
   }
-  batchedQuadWeight = Load<V>(staging);
+  return Load<V>(staging);
 }
 
 /**

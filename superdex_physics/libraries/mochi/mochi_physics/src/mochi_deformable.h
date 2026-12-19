@@ -83,12 +83,20 @@ void UpdateMaxGeometrySpeed(
     CRootTransform& root,
     CBoundingVolume& bounds);
 
+// Surface elements already index the active rest coordinates on their discretization.
+template <typename DiscretizationT>
+using CollisionNormalMesh = std::conditional_t<
+    std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>,
+    CSimplicialMesh const&,
+    ecs::NoComponent>;
+
 // (Actors with a deforming surface) Set up normals of all active collision points.
 template <bool kIsSync, typename DiscretizationT>
 void SetupActiveCollisionNormals(
     ecs::Excluded<TagShellActor, TagRodActor, TagUseDeformableContactSkin>,
     ecs::CtxGlobal<CSimulationParams const> simParams,
     DiscretizationT const& femDisc,
+    CollisionNormalMesh<DiscretizationT> mesh,
     CFinalDisplacementRef<TimeStep::Current> const& currentDispl,
     CFinalDisplacementRef<TimeStep::StageStart> const& stageStartDispl,
     CRootTransform const& transform,
@@ -412,16 +420,19 @@ void RecordingPipeline(entt::registry& reg, Span<entt::entity const> entities);
 
 namespace details {
 
-// Writes each active collision's colliding normals in the collider frame. Normals of P1 elements
-// are constant, so elementNormal(discretizationImpl, elementIndex, quadPointIndex) is evaluated
-// once per element and must return the normal in the colliding actor's local frame.
-template <typename DiscretizationT, typename ActiveCollisionsT, typename ElementNormalFn>
+// Writes the deformed face normals in the collider frame. nodePosition returns a vertex in the
+// colliding actor's local frame.
+template <typename DiscretizationT, typename ActiveCollisionsT, typename NodePositionFn>
 void SetupActiveCollisionNormalsFromElements(
     bool explicitNormals,
     CRootTransform const& transform,
     DiscretizationT const& femDisc,
     ActiveCollisionsT& activeCollisions,
-    ElementNormalFn const& elementNormal) {
+    NodePositionFn const& nodePosition) {
+  static_assert(
+      std::is_same_v<DiscretizationT, CFemBoundaryDiscretization> ||
+      std::is_same_v<DiscretizationT, CFemSurfaceDiscretization>);
+
   auto const rotWorldFromCollidingT = ToVMatrix3x3Transpose(transform.worldFromLocal.GetRotation());
 
   ParallelForEach("SetupCollisionResultNormals", activeCollisions, 1, [&](auto& activeCollision) {
@@ -441,10 +452,10 @@ void SetupActiveCollisionNormalsFromElements(
 
     femDisc.Visit([&](auto const& discretizationImpl) {
       using DiscretizationImplT = std::decay_t<decltype(discretizationImpl)>;
-      using BaseElementT =
-          std::decay_t<decltype(discretizationImpl.femElements[0].GetBaseElement())>;
       static_assert(
-          BaseElementT::kPolyOrder == 1, "Collision-normal caching requires P1 elements.");
+          DiscretizationImplT::ElementT::kPolyOrder == 1 &&
+              DiscretizationImplT::ElementT::kNumNodes == 3,
+          "Collision-normal caching requires linear triangular faces.");
       static int constexpr kNumQuads = DiscretizationImplT::kNumQuads;
       int prevElementIndex = -1;
       Vec4r normalColliding;
@@ -453,8 +464,19 @@ void SetupActiveCollisionNormalsFromElements(
         int const sampleIndex = collisionResult.sampleIndices[i];
         int const elementIndex = sampleIndex / kNumQuads;
         if (elementIndex != prevElementIndex) {
-          normalColliding =
-              elementNormal(discretizationImpl, elementIndex, sampleIndex % kNumQuads);
+          auto const& element = discretizationImpl.femElements[elementIndex];
+          auto const nodes = element.Nodes();
+          Vec4r const p0 = nodePosition(nodes[0]);
+          Vec4r const p1 = nodePosition(nodes[1]);
+          Vec4r const p2 = nodePosition(nodes[2]);
+          Vec4r const edge = p1 - p0;
+          Vec4r toThird = p2 - p0;
+          if constexpr (std::is_same_v<DiscretizationT, CFemBoundaryDiscretization>) {
+            // Include the shortest edge to avoid cancellation on thin tet faces.
+            Vec4r const other = p2 - p1;
+            toThird = Select(VNormSqr<3>(other) < VNormSqr<3>(toThird), other, toThird);
+          }
+          normalColliding = Normalize<3>(Cross3(edge, toThird));
           prevElementIndex = elementIndex;
         }
 

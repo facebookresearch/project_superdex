@@ -251,13 +251,7 @@ void mochi::linear_contact_skin::SetupActiveCollisionNormals(
       transform,
       surfaceDisc,
       activeCollisions,
-      [&](auto const& disc, int elementIndex, int /*quadPointIndex*/) -> Vec4r {
-        auto const nodes = disc.femElements[elementIndex].Nodes();
-        Vec4r const p0 = ToSimd(nodePositions[nodes[0]]);
-        Vec4r const p1 = ToSimd(nodePositions[nodes[1]]);
-        Vec4r const p2 = ToSimd(nodePositions[nodes[2]]);
-        return Normalize<3>(Cross3(p1 - p0, p2 - p0));
-      });
+      [&](int node) MOCHI_FORCE_INLINE_LAMBDA { return ToSimd(nodePositions[node]); });
 }
 
 template void mochi::linear_contact_skin::SetupActiveCollisionNormals</*kIsSync*/ false>(

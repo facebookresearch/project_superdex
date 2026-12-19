@@ -19,56 +19,105 @@
 #include <mochi_core/elements/tetrahedral/basis_functions_evaluated.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/simplex_quadrature.h>
+#include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/basic_utils.h>
-#include <mochi_core/utils/debug.h>
+#include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array.h>
-#include <mochi_core/utils/simd.h>
-#include <mochi_core/utils/vmatrix.h>
 
 #include <cmath>
+#include <vector>
 
 namespace mochi::tetrahedral {
 
-// @TODO[MAURIZIO] Merge this into Pk3DElement
-
-/**
-  A class for the trace of a tetrahedral element
-*/
+/// @brief Trace of a tetrahedral element on one boundary face.
 template <class ElementT_, int kNumQuadPoints_>
 class Pk3DElementTrace final {
  public:
+  // Traction assembly reads the weights and face number together.
+  NdArray<real, kNumQuadPoints_> quadWeights;
+
+ private:
+  int const _faceNum;
+  int const _elementIndex;
+  Int3 const _nodes;
+
+ public:
+  using ElementT = ElementT_;
+  static constexpr int kPolyOrder = ElementT::kPolyOrder;
   static constexpr int kNumQuadPoints = kNumQuadPoints_;
   static constexpr int kNumNodes = 3;
-  using ElementT = ElementT_;
+  static constexpr int kSpaceDim = 3;
+  static constexpr int kSpaceDimParam = 3;
+  static constexpr int kNumDofs = ElementT::kNumDofs;
+  static_assert(kNumDofs == 4, "Unexpected number of DoFs");
 
-  Pk3DElementTrace(ElementT const& baseElement, int faceNum)
-      : baseElement(baseElement),
-        faceNum(faceNum),
-        nodesCrdsPhys(baseElement.NodeCoordinates()),
-        basisEvaluated(kBasisEvaluatedPerFace[faceNum]),
-        _nodes{
-            baseElement.Nodes()[TetFaces::kIndices[faceNum][0]],
-            baseElement.Nodes()[TetFaces::kIndices[faceNum][1]],
-            baseElement.Nodes()[TetFaces::kIndices[faceNum][2]]} {
-    // Tabulate the isoparametric map, quadrature weights and normals at the quad points
-    QuadratureEvaluateMap();
+  Pk3DElementTrace(TetrahedralMesh const& mesh, int boundaryFaceIndex)
+      : _faceNum(mesh.GetBoundaryFaces()[boundaryFaceIndex].faceNum),
+        _elementIndex(mesh.GetBoundaryFaces()[boundaryFaceIndex].element),
+        _nodes(mesh.GetBoundaryFacesConnectivity()[boundaryFaceIndex]) {
+    auto const& tet = mesh.GetElementConnectivity()[_elementIndex];
+    auto const coordinates = mesh.GetNodeCoordinates();
+    NdArray<real, kNumDofs, kSpaceDim> tetCoordinates;
+    for (int i = 0; i < kNumDofs; ++i) {
+      tetCoordinates[i] = coordinates[tet[i]];
+    }
+
+    for (int q = 0; q < kNumQuadPoints; ++q) {
+      Matrix3x3r dMap;
+      QuadraturePointEvaluateMap(q, tetCoordinates, mapEvaluated[q], dMap);
+      real const det = Det(dMap);
+      Real3 normal;
+      QuadraturePointEvaluateWeightNormal(q, det, Invert(dMap, det), quadWeights[q], normal);
+    }
   }
 
-  inline ElementT const& GetBaseElement() const {
-    return baseElement;
+  /// @brief Build one trace per boundary face in @ref TetrahedralMesh::GetBoundaryFaces order.
+  static std::vector<Pk3DElementTrace> CreateBoundaryTraces(TetrahedralMesh const& mesh) {
+    int const numFaces = isize(mesh.GetBoundaryFaces());
+    std::vector<Pk3DElementTrace> traces;
+    traces.reserve(numFaces);
+    for (int i = 0; i < numFaces; ++i) {
+      traces.emplace_back(mesh, i);
+    }
+    return traces;
   }
 
-  inline int GetElementIndex() const {
-    return baseElement.GetElementIndex();
+  /// @brief Index of the parent tetrahedron in the volume mesh.
+  int GetElementIndex() const {
+    return _elementIndex;
   }
 
-  /// @brief Get the node indices of the element.
+  /// @brief Basis values at each quadrature point in parent-tet node order.
+  auto const& GetBasisEvaluated() const {
+    return kBasisEvaluatedPerFace[_faceNum];
+  }
+
+  /// @brief Basis values in the same order as the three face vertices in @ref Nodes.
+  auto const& GetNodeBasis() const {
+    static constexpr auto kNodeBasis = [] {
+      NdArray<real, 4, kNumQuadPoints, kNumNodes> basis{};
+      for (int face = 0; face < 4; ++face) {
+        for (int q = 0; q < kNumQuadPoints; ++q) {
+          for (int i = 0; i < kNumNodes; ++i) {
+            basis[face][q][i] = kBasisEvaluatedPerFace[face][q][TetFaces::kIndices[face][i]];
+          }
+        }
+      }
+      return basis;
+    }();
+    return kNodeBasis[_faceNum];
+  }
+
+  /// @brief Volume-mesh node indices of the face in outward winding order.
   Int3 Nodes() const {
     return _nodes;
   }
 
-  inline Int3 LocalNodes() const {
-    return TetFaces::kIndices[faceNum];
+  /// @brief Parent-tet local indices corresponding to @ref Nodes, for indexing @ref
+  /// GetBasisEvaluated.
+  Int3 LocalNodes() const {
+    return TetFaces::kIndices[_faceNum];
   }
 
   /**
@@ -85,33 +134,11 @@ class Pk3DElementTrace final {
 
     for (int f = 0; f < kNumDofs; ++f) {
       // Get the map of the quadrature point
-      outMap += basisEvaluated[qpoint][f] * nodesCrds[f];
+      outMap += GetBasisEvaluated()[qpoint][f] * nodesCrds[f];
 
       // Get the tangent map at the quadrature point
-      outDMap += Outer(nodesCrds[f], kDBasisEvaluatedPerFace[faceNum][qpoint][f]);
+      outDMap += Outer(nodesCrds[f], kDBasisEvaluatedPerFace[_faceNum][qpoint][f]);
     }
-  }
-
-  // SIMD overload (see scalar version above)
-  void QuadraturePointEvaluateMap(
-      int qpoint,
-      VMatrix4x3r const& nodesCrds,
-      Vec4r& outMap,
-      VMatrix3x3r& outDMap) const {
-    static_assert(kNumDofs == 4, "Unexpected number of DoFs");
-
-    // clang-format off
-    // Get the map of the quadrature point
-    Vec4r basisEval = Load<Vec4r>(basisEvaluated[qpoint].data());
-    outMap = Broadcast<0>(basisEval) * nodesCrds[0] + Broadcast<1>(basisEval) * nodesCrds[1] + Broadcast<2>(basisEval) * nodesCrds[2] + Broadcast<3>(basisEval) * nodesCrds[3];
-
-    // Get the tangent map at the quadrature point
-    auto const& dBasis = kDBasisEvaluatedPerFace[faceNum][qpoint];
-    outDMap = Outer3(nodesCrds[0], Load<Vec4r>(dBasis[0].data()));
-    outDMap += Outer3(nodesCrds[1], Load<Vec4r>(dBasis[1].data()));
-    outDMap += Outer3(nodesCrds[2], Load<Vec4r>(dBasis[2].data()));
-    outDMap += Outer3(nodesCrds[3], Load<3, Vec4r>(dBasis[3].data()));
-    // clang-format on
   }
 
   /**
@@ -128,7 +155,7 @@ class Pk3DElementTrace final {
     outNormal = {};
     for (int j = 0; j < kSpaceDim; ++j) {
       for (int i = 0; i < kSpaceDim; ++i) {
-        outNormal[j] += dMapDet * dMapInv[i][j] * kReferenceNormals[faceNum][i];
+        outNormal[j] += dMapDet * dMapInv[i][j] * kReferenceNormals[_faceNum][i];
       }
       outWeight +=
           Sqr(outNormal[j]); // the square of the component of the Piola transform of the norm
@@ -138,57 +165,8 @@ class Pk3DElementTrace final {
     for (int i = 0; i < kSpaceDim; ++i) {
       outNormal[i] /= outWeight;
     }
-    outWeight *= kQuadratures[faceNum].weights[qpoint]; // scale by the area of the face
+    outWeight *= kQuadratures[_faceNum].weights[qpoint]; // scale by the area of the face
   }
-
-  // SIMD overload (see scalar version above)
-  void QuadraturePointEvaluateWeightNormal(
-      int qpoint,
-      real dMapDet,
-      VMatrix3x3r const& dMapInv,
-      real& outWeight,
-      Vec4r& outNormal) const {
-    // Compute quadrature weights using Nanson's formula for metric change
-    static_assert(kSpaceDim == 3, "3D coordinates assumed by this implementation");
-
-    Vec4r scaledRefNormal = dMapDet * ToSimd(kReferenceNormals[faceNum]);
-    outNormal = dMapInv[0] * Broadcast<0>(scaledRefNormal) +
-        dMapInv[1] * Broadcast<1>(scaledRefNormal) + dMapInv[2] * Broadcast<2>(scaledRefNormal);
-
-    // Normalize the normal
-    Vec4r weight = VNorm<3>(outNormal);
-    outNormal /= weight;
-
-    outWeight = Get0(weight);
-    outWeight *= kQuadratures[faceNum].weights[qpoint]; // scale by the area of the face
-  }
-
- private:
-  /**
-    Evaluate the map, the quadrature weights and the normals at the quadrature points and cache them
-  */
-  void QuadratureEvaluateMap() {
-    for (int q = 0; q < kNumQuadPoints; ++q) {
-      // Get the map and the tangent map at the quadrature point
-      NdArray<real, kSpaceDim, kSpaceDimParam> dMap;
-      QuadraturePointEvaluateMap(q, nodesCrdsPhys, mapEvaluated[q], dMap);
-
-      // Get the quadrature weight and the normal at the quadrature point
-      real const dMapDet = Det(dMap);
-      QuadraturePointEvaluateWeightNormal(
-          q, dMapDet, Invert(dMap, dMapDet), quadWeights[q], normals[q]);
-    }
-  }
-
- public:
-  ElementT const& baseElement;
-  int const faceNum;
-
-  // Static constants
-  static constexpr int kSpaceDim = 3;
-  static constexpr int kSpaceDimParam = 3;
-  static constexpr int kNumDofs = ElementT::kNumDofs;
-  static_assert(kNumDofs == 4, "Unexpected number of DoFs");
 
   // The quadrature of each face, and the basis functions and their gradients with respect to
   // parametric coordinates evaluated at its points. They depend only on the face.
@@ -215,24 +193,8 @@ class Pk3DElementTrace final {
       1_r / 2_r,
       kSqrt3 / 2_r};
 
-  // The nodal position in physical space of interior nodes.
-  NdArray<real, kNumDofs, kSpaceDim> nodesCrdsPhys;
-
   // The array of mapped quadrature points into physical space
   NdArray<real, kNumQuadPoints, kSpaceDim> mapEvaluated;
-
-  // Basis evaluated at the quadrature points of this face, in the static kBasisEvaluatedPerFace
-  NdArray<real, kNumQuadPoints, kNumDofs> const& basisEvaluated;
-
-  // The quadrature weights for surface integration
-  NdArray<real, kNumQuadPoints> quadWeights = {};
-
-  // The face normal
-  NdArray<real, kNumQuadPoints, kSpaceDim> normals = {};
-
- private:
-  // Cached: reading them through baseElement costs two dependent cache misses per face.
-  Int3 const _nodes;
 };
 
 } // namespace mochi::tetrahedral

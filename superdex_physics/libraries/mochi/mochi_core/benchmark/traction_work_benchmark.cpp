@@ -22,7 +22,6 @@
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/utils/batch_config.h>
 #include <mochi_core/utils/batch_types.h>
-#include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/dynamic_array.h>
 
 #include <functional>
@@ -36,7 +35,6 @@ static constexpr int kNumTraceElements = 1024;
 static constexpr int kNumFields = 3;
 static constexpr real kTractionStiffness = 10_r;
 
-// Soft actors always build the boundary discretization from the low (P1Q1) volume element.
 using VolumeElement = tetrahedral::Pk3DElement<1, 1>;
 
 enum class TractionWorkMode { Objective, Residual, Dresidual, All };
@@ -46,13 +44,13 @@ static auto MakeTractionCallback() {
   using V = BatchReal<kBatchSize>;
   using Vd = BatchDouble<kBatchSize>;
   return [](NdArray<int, kBatchSize> const& /*elementIndices*/,
-            int /*quadPointIndex*/,
+            int quadPointIndex,
             BatchDouble<kBatchSize>* outEnergy,
             BatchReal3<kBatchSize>* outForce,
             BatchReal3x3<kBatchSize>* outDForce,
             NdArray<bool, kBatchSize>& outHasForce) {
     for (int b = 0; b < kBatchSize; ++b) {
-      outHasForce[b] = true;
+      outHasForce[b] = (b + quadPointIndex) % 4 != 0;
     }
     if (outEnergy) {
       *outEnergy = Vd{0.5};
@@ -82,17 +80,19 @@ static void BenchmarkTractionWork(benchmark::State& state) {
       Real3{0_r, 0_r, 0_r}, Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}};
   constexpr Int4 kConnectivity[] = {Int4{0, 1, 2, 3}};
   TetrahedralMesh mesh(kCoordinates, kConnectivity);
-  VolumeElement volumeElement(0, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity());
 
   DynamicArray<TraceElement> traces;
   traces.reserve(kNumTraceElements);
   for (int i = 0; i < kNumTraceElements; ++i) {
-    traces.emplace_back(volumeElement, i % isize(TetFaces::kIndices));
+    traces.emplace_back(mesh, i % isize(mesh.GetBoundaryFaces()));
   }
 
-  NdArray<int, kBatchSize> elementIndices{};
-  for (int b = 0; b < kBatchSize; ++b) {
-    elementIndices[b] = b * (kNumTraceElements / kBatchSize);
+  // Rotate through the four local faces without changing the spacing between lanes.
+  NdArray<int, 4, kBatchSize> batches;
+  for (int offset = 0; offset < 4; ++offset) {
+    for (int b = 0; b < kBatchSize; ++b) {
+      batches[offset][b] = b * (kNumTraceElements / kBatchSize) + (b + offset) % 4;
+    }
   }
 
   bool const evalObj = (kMode == TractionWorkMode::Objective || kMode == TractionWorkMode::All);
@@ -104,7 +104,10 @@ static void BenchmarkTractionWork(benchmark::State& state) {
   BatchDouble<kBatchSize> energy{0.0};
   NdArray<V, kDim> res{};
   NdArray<V, kDim * kDim> dres{};
+  int offset = 0;
   std::function<void()> fn = [&]() {
+    auto const& elementIndices = batches[offset];
+    offset = (offset + 1) % 4;
     energy = 0.0;
     res = {};
     dres = {};
@@ -124,28 +127,22 @@ static void BenchmarkTractionWork(benchmark::State& state) {
       benchmark::Counter(state.iterations() * kBatchSize, benchmark::Counter::kIsRate);
 }
 
-// Sweep the boundary quadrature configs: P1Q1, P1Q3, and P1Q6. Experimental P1Q7/Q12/Q16 are
-// intentionally omitted.
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 1, TractionWorkMode::Objective)
-    ->Name("TractionWork/P1Q1/Objective");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 1, TractionWorkMode::Residual)
-    ->Name("TractionWork/P1Q1/Residual");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 1, TractionWorkMode::Dresidual)
-    ->Name("TractionWork/P1Q1/DResidual");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 1, TractionWorkMode::All)->Name("TractionWork/P1Q1/All");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 3, TractionWorkMode::Objective)
-    ->Name("TractionWork/P1Q3/Objective");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 3, TractionWorkMode::Residual)
-    ->Name("TractionWork/P1Q3/Residual");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 3, TractionWorkMode::Dresidual)
-    ->Name("TractionWork/P1Q3/DResidual");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 3, TractionWorkMode::All)->Name("TractionWork/P1Q3/All");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 6, TractionWorkMode::Objective)
-    ->Name("TractionWork/P1Q6/Objective");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 6, TractionWorkMode::Residual)
-    ->Name("TractionWork/P1Q6/Residual");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 6, TractionWorkMode::Dresidual)
-    ->Name("TractionWork/P1Q6/DResidual");
-BENCHMARK_TEMPLATE2(BenchmarkTractionWork, 6, TractionWorkMode::All)->Name("TractionWork/P1Q6/All");
+#define MOCHI_BENCHMARK_TRACTION(Q)                                          \
+  BENCHMARK_TEMPLATE2(BenchmarkTractionWork, Q, TractionWorkMode::Objective) \
+      ->Name("TractionWork/P1Q" #Q "/Objective");                            \
+  BENCHMARK_TEMPLATE2(BenchmarkTractionWork, Q, TractionWorkMode::Residual)  \
+      ->Name("TractionWork/P1Q" #Q "/Residual");                             \
+  BENCHMARK_TEMPLATE2(BenchmarkTractionWork, Q, TractionWorkMode::Dresidual) \
+      ->Name("TractionWork/P1Q" #Q "/DResidual");                            \
+  BENCHMARK_TEMPLATE2(BenchmarkTractionWork, Q, TractionWorkMode::All)       \
+      ->Name("TractionWork/P1Q" #Q "/All")
+
+MOCHI_BENCHMARK_TRACTION(1);
+MOCHI_BENCHMARK_TRACTION(3);
+MOCHI_BENCHMARK_TRACTION(6);
+MOCHI_BENCHMARK_TRACTION(7);
+MOCHI_BENCHMARK_TRACTION(12);
+MOCHI_BENCHMARK_TRACTION(16);
+#undef MOCHI_BENCHMARK_TRACTION
 
 } // namespace mochi_benchmark

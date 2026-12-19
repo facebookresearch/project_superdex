@@ -218,26 +218,6 @@ static TetrahedralMesh CreateTetMesh() {
   return mesh;
 }
 
-static std::vector<VolumeElement> CreateVolumeElements(TetrahedralMesh const& mesh) {
-  std::vector<VolumeElement> femElementsVolume;
-  femElementsVolume.reserve(mesh.GetNumElements());
-  for (int i = 0; i < mesh.GetNumElements(); ++i) {
-    femElementsVolume.emplace_back(i, mesh.GetNodeCoordinates(), mesh.GetElementConnectivity());
-  }
-  return femElementsVolume;
-}
-
-static std::vector<BoundaryElement> CreateBoundaryElements(
-    TetrahedralMesh const& mesh,
-    Span<VolumeElement const> femElementsVolume) {
-  std::vector<BoundaryElement> femElementsBoundary;
-  femElementsBoundary.reserve(mesh.GetNumBoundaryFaces());
-  for (auto const& bdface : mesh.GetBoundaryFaces()) {
-    femElementsBoundary.emplace_back(femElementsVolume[bdface.element], bdface.faceNum);
-  }
-  return femElementsBoundary;
-}
-
 static TransformRT CreateRigidState() {
   return TransformRT{
       Quaternion::FromRotationVector(Real3{0.5_r, -1_r, -0.5_r}), Real3{1_r, -3_r, 4_r}};
@@ -446,8 +426,7 @@ class DMapTest : public testing::Test {
   TransformRT const kRigidState{CreateRigidState()};
   TransformRT const kRigidTransform = kRigidState;
 
-  std::vector<VolumeElement> const kFemElementsVol{CreateVolumeElements(kMesh)};
-  std::vector<BoundaryElement> const kFemElements{CreateBoundaryElements(kMesh, kFemElementsVol)};
+  std::vector<BoundaryElement> const kFemElements{BoundaryElement::CreateBoundaryTraces(kMesh)};
 
   Matrix<real> const kBasis{CreateRomBasis(isize(kPoints))};
   DMapRom::VariantJacobian const kRomJacobian{kBasis};
