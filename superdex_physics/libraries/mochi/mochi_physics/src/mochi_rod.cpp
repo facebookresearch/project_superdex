@@ -962,6 +962,29 @@ void mochi::rod::ResolveContactSkinningJacobian(
         fem::ComputeEmbeddedPointElementJacobian(
             xi, embData.invReferenceLengths[elemIdx], elementDifferentials[elemIdx], elemJac);
 
+        if constexpr (kSingleInfluence) {
+          // The two endpoint blocks fill the row, in reverse order at the closed-loop seam.
+          static_assert(Vec4r::kSize == fem::kNumRodFields);
+          MOCHI_ASSERT_VERBOSE(isize(values) == 2 * fem::kNumRodFields);
+
+          auto const storeNode = [&](int localCol, int elemCol) MOCHI_FORCE_INLINE_LAMBDA {
+            StoreTransposed(
+                &values[localCol][0],
+                w * Load<Vec4r>(&elemJac[0][elemCol]),
+                w * Load<Vec4r>(&elemJac[1][elemCol]),
+                w * Load<Vec4r>(&elemJac[2][elemCol]));
+          };
+
+          int const localCol0 = elemIdx + 1 == isize(centerlineNodes) ? fem::kNumRodFields : 0;
+          int const localCol1 = fem::kNumRodFields - localCol0;
+          MOCHI_ASSERT_VERBOSE(colIndices[localCol0] == node0Start);
+          MOCHI_ASSERT_VERBOSE(colIndices[localCol1] == en[1] * fem::kNumRodFields);
+
+          storeNode(localCol0, /*elemCol=*/0);
+          storeNode(localCol1, fem::kNumRodFields);
+          continue;
+        }
+
         // Rows hold whole node blocks of the skin node's K elements (asserted at setup), so only
         // node starts are compared.
         int localCol0 = 0;
@@ -977,28 +1000,18 @@ void mochi::rod::ResolveContactSkinningJacobian(
 
         for (int d = 0; d < fem::kNumRodFields; ++d) {
           for (int r = 0; r < 3; ++r) {
-            auto& v0 = values[localCol0 + d][r];
-            auto& v1 = values[localCol1 + d][r];
-            if constexpr (kSingleInfluence) {
-              v0 = w * elemJac[r][d];
-              v1 = w * elemJac[r][fem::kNumRodFields + d];
-            } else {
-              v0 += w * elemJac[r][d];
-              v1 += w * elemJac[r][fem::kNumRodFields + d];
-            }
+            values[localCol0 + d][r] += w * elemJac[r][d];
+            values[localCol1 + d][r] += w * elemJac[r][fem::kNumRodFields + d];
           }
         }
       }
     }
   };
 
-  // Only values change here; elementColumns relies on the sparsity staying fixed. Single-influence
-  // rows overwrite every value, but the clear stays: when other threads accessed the rows last, one
-  // sequential pass acquires their cache lines more cheaply on some CPUs than the row stores do.
-  jac.SetZero();
   if (K == 1) {
     resolve.template operator()</*kSingleInfluence*/ true>();
   } else {
+    jac.SetZero();
     resolve.template operator()</*kSingleInfluence*/ false>();
   }
 }

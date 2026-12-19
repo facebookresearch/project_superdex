@@ -1384,6 +1384,8 @@ class MochiRodSurfaceMeshes : public test::MochiSceneTestBase {
     auto const& rodEmbedding = reg.get<CRodContactSkinEmbedding const>(entity);
     CContactSkinningData skinningData;
     rod::InitializeContactSkinningJacobian(contactSkin, rodEmbedding, polylineMesh, skinningData);
+    // Resolving into reused storage must replace every value, including zero derivatives.
+    Fill(skinningData.jacobian.Values(), Real3{1_r, 2_r, 3_r});
     rod::ResolveContactSkinningJacobian(
         {}, contactSkin, rodEmbedding, polylineMesh, basePose, skinningData);
 
