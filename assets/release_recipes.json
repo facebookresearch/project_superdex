@@ -3086,6 +3086,56 @@
         }
       },
       "note": "This recipe was 3 of 3 from scratch on v1.2.0-rc7; the released policy (aa938613) is seed 3, the highest of the three final reads."
+    },
+    "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab": {
+      "train": {
+        "lab": "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab",
+        "learn": "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.dagger_ppo.superdex_learn",
+        "hosts": 20,
+        "ranks_per_host": 1,
+        "num_envs_per_rank": 410,
+        "threads": 88,
+        "torch_threads": null,
+        "device": "cpu",
+        "iterations": 7051,
+        "stop": "quota",
+        "set": [
+          "warm_start.learning_rate=1e-5",
+          "warm_start.kl_limit=0.1",
+          "warm_start.kl_iterations=5001"
+        ],
+        "grad_all_reduce": "gloo",
+        "command": "superdex-train dagger_ppo --lab RELEASE_DIR/assets/tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab --learn RELEASE_DIR/assets/tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.dagger_ppo.superdex_learn --num_envs 410 --threads 88 --iterations 7051 --stop quota --seed SEED --set warm_start.learning_rate=1e-5 warm_start.kl_limit=0.1 warm_start.kl_iterations=5001 --log_dir LOG_DIR  (CPU learner with Gloo all_reduce, the trainer defaults; one rank per host under torchrun, 20 hosts; run from a directory that holds a copy of cube_skill_teacher_speed_cube_wuji22.json (from assets/tasks/cube2x2/) and the seven teacher policy files side by side: the learn file names the json by file name, the trainer looks for it in the working directory and then in each parent directory, and finds the teachers beside it; RELEASE_DIR is the absolute path of the unpacked release)"
+      },
+      "pace": {
+        "s_per_iteration": 10.93,
+        "basis": "measured: the three v1.2.0-rc7 seeds of this recipe on CPU-only hosts, mean of time/iteration_s over all 7051 iterations of each seed (11.12, 10.90 and 10.76 s)",
+        "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 410 envs per rank; no GPU used by the learner)",
+        "wall_hours_one_seed": 21.4
+      },
+      "read": {
+        "checkpoint": "model_7050",
+        "labs": [
+          "tasks/cube2x2/wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips.superdex_lab"
+        ],
+        "eval": {
+          "variant": "play",
+          "episodes": 256,
+          "first": 0,
+          "seed": 300,
+          "env": {},
+          "env_unset": [
+            "MOCHI_PRECISION",
+            "SUPERDEX_PRECISION"
+          ],
+          "note": "read with the cube-chain evaluation harness at v1.2.0-rc7, which is not in the open-source tree yet: this policy plays every skill, --variant play --depth random --seed 300 --recover 1, episodes 0-255 in 12 chunks of 21 or 22 episodes, one single-threaded process per chunk"
+        },
+        "bar": {
+          "text": "solved in at least 220 of the 256 episodes, at most 4 episodes end with the cube dropped from the cage, no fault endings and no non-finite values",
+          "machine_checkable": false
+        }
+      },
+      "note": "This recipe trained 3 of 3 seeds on v1.2.0-rc7 by distillation from the named teacher policies (the student starts from random weights: init_weights / resume_from null), and each seed solved 256 of 256 on the read. It trains by DAgger from the seven teacher policies for iterations 0-1999, warms up the critic for 2000-2049, then trains by PPO to 7050. The three --set options are a learning-rate and KL schedule applied during training, not a weight warm start: from the first PPO update (iteration 2050) the learning rate is set to 1e-5 and stays there for the whole PPO phase, and on every PPO update (iterations 2050-7050) an optimizer step whose mini-batch KL, all-reduced across the ranks, exceeds 0.1 is skipped. The teacher json tasks/cube2x2/cube_skill_teacher_speed_cube_wuji22.json names the seven teacher files this recipe was trained and tested with, the v1.2.0-rc3 speed-cube teacher policies (model_5000 of each), hosted with the release as recipe inputs (file name and sha256): skill0_reorient.superdex_policy ca62ddd74b3e99f67e69d032976ffed16bca2e8a528b40b7d1daec17e59b3616; skill1_ypos90.superdex_policy f289cc98fc94b7d9c75d43679218b0c16d1cb6fea1e65e086ed42550927e8aed; skill2_yneg90.superdex_policy bfe85e6c40e03e5c3e35e92b42b43cd5f9262c0096fdd521d7b092a7d43c0886; skill3_xpos90.superdex_policy 8e3925d900a42131765b47da88242348f95044d5c88952cb13da59524a8bff28; skill4_xneg90.superdex_policy 97da95c8f6880edce1e3d03f74e74e45798e889f5ded0b56cb2728e67fa8e950; skill5_zpos90.superdex_policy b58a157716ad3e6883ac46f2d34d2cba58912b07673864b410f4e4ab85bcff73; skill6_zneg90.superdex_policy 1ac14c94180ecadb2fb597ef69f29aa90d2fb354c3ffb2649cebb9004f6cb8e9. The v1.2.0-rc7 teacher policies this release ships for the seven teacher labs are untested with this recipe. The released policy (8764bfed) is an earlier distilled policy that scores the same on this read (256 of 256): it was fine-tuned in stages from an earlier student at a pre-release revision, not trained with this recipe."
     }
   }
 }
