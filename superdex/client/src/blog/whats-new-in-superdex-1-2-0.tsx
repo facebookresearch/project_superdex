@@ -136,15 +136,15 @@ export default function WhatsNewInSuperdex120() {
         <li><strong>Humanoid:</strong> Unitree G1</li>
       </ul>
       <p>
-        We’re sharing 12 distinct example tasks with 50+ environment variations:
+        We’re sharing 12 distinct example tasks with 50+ environment variations.
       </p>
       <BlogVideo
         playOnFirstView
-        src={`${VIDEOS}twelve-tasks.mp4`}
+        src={`${VIDEOS}speed-cube-film.5f865ece9b73.mp4`}
         width={1920}
         height={1080}
-        poster={`${MEDIA}/twelve-tasks.webp`}
-        label="Twelve SuperDex Lab example tasks running side by side."
+        poster={`${MEDIA}/speed-cube-film.webp`}
+        label="A robot hand solves a 2×2 cube in the Research Pavilion."
       />
       <h3>Easy to Get Started and Use</h3>
       <p>
@@ -306,6 +306,11 @@ export default function WhatsNewInSuperdex120() {
         label="Two robot arms tracking targets with collision avoidance on and off."
       />
       <h2>Attach Soft Bodies to Robots</h2>
+      <p>
+        In SuperDex Studio, you can now attach passive soft bodies to rigid
+        robot links. The soft bodies deform during grasping and can optionally
+        be skinned.
+      </p>
       <BlogVideo
         playOnFirstView
         src={`${VIDEOS}soft.db5477931044.mp4`}
@@ -315,13 +320,11 @@ export default function WhatsNewInSuperdex120() {
         label="Soft fingertips squeeze an object, gripper jaws bend around a part, and a gloved robot hand closes around a ball."
       />
       <p>
-        In SuperDex Studio, you can now attach passive soft bodies to rigid
-        robot links. The soft bodies deform during grasping and can optionally
-        be skinned. Four examples are provided: Allegro V5 with compliant finger
-        tips, DexGripper S with soft jaws that approximate a finray effect, and
-        Wuji Hand 2.2 in two new flavors – one with only soft pads, and one with
-        a skinned glove covering soft pads. In fact, SuperDex now offers{" "}
-        <strong>six</strong> variants of the Wuji Hand 2.2 hand:
+        We’re shipping soft attachments for three robot models: compliant
+        fingertips for Allegro V5, soft jaws that approximate a finray effect
+        for DexGripper S, and two new configurations for Wuji Hand 2.2—soft
+        pads alone or soft pads under a skinned glove. That brings the total
+        to six Wuji Hand 2.2 variants:
       </p>
       <ol>
         <li>Rigid Links</li>
