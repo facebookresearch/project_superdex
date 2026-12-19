@@ -32,6 +32,7 @@
 #include <mochi_core/utils/dskinning.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/mesh_embedding.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/no_copy.h>
 #include <mochi_physics/mochi_physics.h>
 
@@ -585,6 +586,10 @@ class PolylineShape final : public Shape {
   /// polyline a final wrap-around segment [numNodes-1, 0] is appended.
   Span<int const> GetFlatConnectivity() const {
     return MakeConstSpan(_connectivity);
+  }
+
+  Span<Int2 const> GetElementConnectivity() const {
+    return Unflatten<Int2 const>(GetFlatConnectivity());
   }
 
   ModelData GetModelData(Error& error) const override;

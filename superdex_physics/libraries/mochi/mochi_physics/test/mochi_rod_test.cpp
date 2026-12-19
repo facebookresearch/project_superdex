@@ -3111,6 +3111,36 @@ TEST_F(MochiClosedLoopRodActorTest, MassDistribution) {
   }
 }
 
+TEST_F(MochiClosedLoopRodActorTest, ContactSamplesAndAssemblyUseTheSameOrderedSegments) {
+  DynamicArray<Real3> const nodes = {
+      Real3{0_r, 0_r, 0_r}, Real3{1_r, 0_r, 0_r}, Real3{1_r, 1_r, 0_r}, Real3{0_r, 1_r, 0_r}};
+  auto& reg = GetRegistry();
+  for (bool const closed : {false, true}) {
+    RodActorParams params;
+    params.shape = CreatePolylineShape(_scene->GetContext(), nodes, {}, closed, test::ExpectOK{});
+    Actor* const actor = _scene->CreateRodActor(params, test::ExpectOK{});
+    ASSERT_NE(actor, nullptr);
+    auto const entity = mochi::GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+    auto const& l2g = reg.get<CContactLocal2GlobalMap const>(entity);
+    auto const& nbs = reg.get<CContactNodalBasedStructure const>(entity);
+    int const numSegments = closed ? 4 : 3;
+    ASSERT_EQ(l2g.GetNumElements(), numSegments);
+    ASSERT_EQ(nbs.NumElements(), numSegments);
+    reg.get<CFemSegmentDiscretization const>(entity).Visit([&](auto const& disc) {
+      ASSERT_EQ(isize(disc.femElements), numSegments);
+      for (int e = 0; e < numSegments; ++e) {
+        Int2 const expected{e, (e + 1) % isize(nodes)};
+        ASSERT_EQ(l2g.GetElementSize(e), 2 * fem::kNumRodFields);
+        Int2 assembled;
+        l2g.GetElementNodes(e, assembled);
+        EXPECT_EQ(assembled, expected);
+        EXPECT_SPAN_EQ(expected, nbs.GetEleNodes(e));
+        EXPECT_EQ(disc.femElements[e].Nodes(), expected);
+      }
+    });
+  }
+}
+
 TEST_F(MochiClosedLoopRodActorTest, GetShapeMeshEncodesPeriodicityViaConnectivity) {
   // Periodicity is now exposed through the connectivity array returned by
   // Context::GetShapeMesh. Closed-loop polylines: 2 * numNodes entries; open: 2 * (numNodes - 1).

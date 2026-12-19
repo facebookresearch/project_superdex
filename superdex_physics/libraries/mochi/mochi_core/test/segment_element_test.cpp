@@ -21,7 +21,6 @@
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
-#include <mochi_core/utils/span.h>
 
 #include <gtest/gtest.h>
 
@@ -75,38 +74,44 @@ TEST(SegmentQuadrature, ThreePointIntegratesMonomialsThroughDegree5) {
   TestQuadratureIntegratesMonomials<3>();
 }
 
-// Test that the integral of 1 over a polyline equals the sum of element lengths.
+// Check ordered endpoints, mapped quadrature points and weights, and total polyline length.
 template <int kNumQuadPoints>
 void TestPolylineIntegralEqualsLength(bool isClosedLoop = false) {
-  // Create a polyline with several segments in 3D space
+  // The polyline visits the coordinates out of order.
   DynamicArray<Real3> const coordinates = {
       Real3{0_r, 0_r, 0_r},
-      Real3{1_r, 0_r, 0_r},
       Real3{1_r, 1_r, 0_r},
+      Real3{1_r, 0_r, 0_r},
       Real3{1_r, 1_r, 1_r},
       Real3{2_r, 2_r, 2_r},
   };
-  int const numNodes = isize(coordinates);
-  int const numElements = isClosedLoop ? numNodes : numNodes - 1;
+  Int2 constexpr kSegments[] = {{0, 2}, {2, 1}, {1, 3}, {3, 4}, {4, 0}};
+  int const numElements = isClosedLoop ? isize(kSegments) : isize(kSegments) - 1;
 
-  // Compute the expected total length directly using Pk1DElement::Nodes() for node indexing
+  using Element = segment::Pk1DElement<1, kNumQuadPoints>;
+  using Quad = segment::SegmentQuadrature<kNumQuadPoints>;
+  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1e-6_r;
   real expectedLength = 0_r;
-  for (int e = 0; e < numElements; ++e) {
-    segment::Pk1DElement<1, kNumQuadPoints> const element(e, MakeSpan(coordinates));
-    Int2 const nodes = element.Nodes();
-    expectedLength += Norm(coordinates[nodes[1]] - coordinates[nodes[0]]);
-  }
-
-  // Compute the integral of 1 over the polyline using quadrature
   real integratedLength = 0_r;
   for (int e = 0; e < numElements; ++e) {
-    segment::Pk1DElement<1, kNumQuadPoints> const element(e, MakeSpan(coordinates));
-    for (int q = 0; q < element.kNumQuadPoints; ++q) {
+    Int2 const nodes = kSegments[e];
+    Element const element(nodes, coordinates);
+    EXPECT_EQ(element.Nodes(), nodes);
+    Real3 const& x0 = coordinates[nodes[0]];
+    Real3 const& x1 = coordinates[nodes[1]];
+    real const length = Norm(x1 - x0);
+    expectedLength += length;
+    for (int q = 0; q < kNumQuadPoints; ++q) {
+      real const xi = Quad::points[q][0];
+      Real3 const expectedPosition = (1_r - xi) * x0 + xi * x1;
+      for (int i = 0; i < Element::kSpaceDim; ++i) {
+        EXPECT_NEAR(expectedPosition[i], element.mapEvaluated[q][i], kTol);
+      }
+      EXPECT_NEAR(Quad::weights[q] * length, element.quadWeights[q], kTol);
       integratedLength += element.quadWeights[q];
     }
   }
 
-  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1e-6_r;
   EXPECT_NEAR(expectedLength, integratedLength, kTol);
 }
 
@@ -138,12 +143,9 @@ void TestBasisFunctionIntegrals(bool isClosedLoop = false) {
   int const numNodes = isize(coordinates);
   int const numElements = isClosedLoop ? numNodes : numNodes - 1;
 
-  // Compute element lengths directly using Pk1DElement::Nodes()
   DynamicArray<real> elementLengths(numElements);
   for (int e = 0; e < numElements; ++e) {
-    segment::Pk1DElement<1, kNumQuadPoints> const element(e, MakeSpan(coordinates));
-    Int2 const nodes = element.Nodes();
-    elementLengths[e] = Norm(coordinates[nodes[1]] - coordinates[nodes[0]]);
+    elementLengths[e] = Norm(coordinates[(e + 1) % numNodes] - coordinates[e]);
   }
 
   // Compute the expected integral for each node's basis function:
@@ -170,7 +172,7 @@ void TestBasisFunctionIntegrals(bool isClosedLoop = false) {
   // Compute the integral of each node's basis function using quadrature
   DynamicArray<real> computedIntegrals(numNodes, 0_r);
   for (int e = 0; e < numElements; ++e) {
-    segment::Pk1DElement<1, kNumQuadPoints> const element(e, MakeSpan(coordinates));
+    segment::Pk1DElement<1, kNumQuadPoints> const element(Int2{e, (e + 1) % numNodes}, coordinates);
     Int2 const nodes = element.Nodes();
     for (int q = 0; q < element.kNumQuadPoints; ++q) {
       for (int f = 0; f < element.kNumDofs; ++f) {
@@ -221,37 +223,4 @@ TEST(SegmentElement, TwoPointBasisIntegrals_ClosedLoop) {
 
 TEST(SegmentElement, ThreePointBasisIntegrals_ClosedLoop) {
   TestBasisFunctionIntegrals<3>(/*isClosedLoop=*/true);
-}
-
-// Test that the isoparametric map and the quadrature weights agree with the analytical values for
-// a linear element: position is a linear interpolation of the endpoints, and each weight is the
-// reference weight times the segment length.
-TEST(SegmentElement, MappedQuadraturePointsAndWeightsMatchLinearInterpolation) {
-  // A polyline whose middle element (index 1) is the one we will inspect.
-  DynamicArray<Real3> const coordinates = {
-      Real3{0.1_r, 0.2_r, 0.3_r},
-      Real3{1.4_r, 0.5_r, 0.6_r},
-      Real3{2.9_r, 1.7_r, 1.1_r},
-      Real3{3.0_r, 2.5_r, 2.4_r},
-  };
-  int constexpr kElementIndex = 1;
-  Real3 const x0 = coordinates[kElementIndex];
-  Real3 const x1 = coordinates[kElementIndex + 1];
-  Real3 const tangent = x1 - x0;
-  real const expectedLength = Norm(tangent);
-
-  int constexpr kNumQuadPoints = 3;
-  using Element = segment::Pk1DElement<1, kNumQuadPoints>;
-  using Quad = segment::SegmentQuadrature<kNumQuadPoints>;
-  Element const element(kElementIndex, MakeSpan(coordinates));
-
-  real constexpr kTol = MOCHI_USE_DOUBLE_PRECISION ? 1e-10_r : 1e-6_r;
-  for (int q = 0; q < kNumQuadPoints; ++q) {
-    real const xi = Quad::points[q][0];
-    Real3 const expectedPosition = (1_r - xi) * x0 + xi * x1;
-    for (int i = 0; i < Element::kSpaceDim; ++i) {
-      EXPECT_NEAR(expectedPosition[i], element.mapEvaluated[q][i], kTol);
-    }
-    EXPECT_NEAR(Quad::weights[q] * expectedLength, element.quadWeights[q], kTol);
-  }
 }

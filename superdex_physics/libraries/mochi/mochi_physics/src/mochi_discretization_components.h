@@ -19,6 +19,7 @@
 #include "mochi_common_components.h"
 #include "mochi_ecs.h"
 #include "mochi_query.h"
+#include "mochi_shape.h"
 
 #include <mochi_core/element_operations/element_assembler.h>
 #include <mochi_core/elements/segment/finite_element.h>
@@ -384,15 +385,14 @@ struct CFemSegmentDiscretization : public CVariant<
   using CVariant::CVariant;
   static CFemSegmentDiscretization Create(
       ActorSegmentElementType const& elementType,
-      DynamicArray<Real3> const& nodes,
-      bool isClosedLoop) {
+      PolylineShape const& shape) {
     CFemSegmentDiscretization segmentDiscr = CreateNoInitialize(elementType);
+    auto const connectivity = shape.GetElementConnectivity();
+    auto const coordinates = MakeConstSpan(shape.GetNodes());
     segmentDiscr.Visit([&](auto& discr) {
-      int const numSegments = isClosedLoop ? isize(nodes) : isize(nodes) - 1;
-      discr.femElements.reserve(numSegments);
-      Span<Real3 const> coordinates = MakeConstSpan(nodes);
-      for (int i = 0; i < numSegments; ++i) {
-        discr.femElements.emplace_back(i, coordinates);
+      discr.femElements.reserve(connectivity.size());
+      for (Int2 const& nodes : connectivity) {
+        discr.femElements.emplace_back(nodes, coordinates);
       }
     });
     return segmentDiscr;

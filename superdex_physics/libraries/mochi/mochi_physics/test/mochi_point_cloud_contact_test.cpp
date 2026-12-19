@@ -19,6 +19,7 @@
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/src/mochi_point_cloud_contact.h>
+#include <mochi_physics/src/mochi_shape.h>
 #include <mochi_physics/src/mochi_solve.h>
 #include <mochi_physics/src/mochi_step.h>
 #include "mochi_core/test/mochi_test_helpers.h"
@@ -383,8 +384,8 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
       Span<int const>{},
       Span<int const>{});
 
-  auto segmentDisc =
-      CFemSegmentDiscretization::Create(ActorSegmentElementType::P1Q2, _coordinates, false);
+  PolylineShape const polyline(_coordinates, {}, /*isClosedLoop=*/false);
+  auto segmentDisc = CFemSegmentDiscretization::Create(ActorSegmentElementType::P1Q2, polyline);
   segmentDisc.Visit([&](auto& disc) {
     disc.femElements[0].mapEvaluated[0] = Real3{10_r, 10_r, 10_r};
     disc.femElements[0].mapEvaluated[1] = contactPosition;

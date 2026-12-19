@@ -1117,7 +1117,7 @@ static void EmplaceRodActorContact(
     }
     return CColliderPointCloudDiscretization(
         CFemSegmentDiscretization::Create(
-            *params.pointCloudCollider.colliderSegmentElementType, nodes, shape.IsClosedLoop()),
+            *params.pointCloudCollider.colliderSegmentElementType, shape),
         fem::kNumRodFields);
   }();
   auto& colliderDiscRef =
@@ -1323,8 +1323,7 @@ void mochi::InitRodActor(
   exportParams.contactSkinElementType = params.contactSkinElementType;
 
   // FEM discretization for contact
-  auto segmentDisc = CFemSegmentDiscretization::Create(
-      params.contactElementType, shapePtr->GetNodes(), shapePtr->IsClosedLoop());
+  auto segmentDisc = CFemSegmentDiscretization::Create(params.contactElementType, *shapePtr);
 
   if (params.useContactSkin) {
     auto const& surfaceDisc = reg.emplace<CFemSurfaceDiscretization>(
@@ -1365,19 +1364,12 @@ void mochi::InitRodActor(
     // L2G has fixed 2-node x kNumDofsPerNode stride, matching CFemSegmentDiscretization. The NBS
     // uses the same segment element order, while sparse indices are computed against the actor's
     // full rod-stencil sparsity.
-    DynamicArray<Int2> segmentConnectivity;
-    segmentConnectivity.resize_noinit(numElements);
-    for (int i = 0; i < numElements; ++i) {
-      segmentConnectivity[i] = mesh.ElementNodes(i);
-    }
-
+    auto const segmentConnectivity = shapePtr->GetElementConnectivity();
     auto& contactL2g = reg.emplace<CContactLocal2GlobalMap>(e);
-    contactL2g.InitializeFromElementNodeConnectivity(
-        MakeConstSpan(segmentConnectivity), kNumDofsPerNode);
+    contactL2g.InitializeFromElementNodeConnectivity(segmentConnectivity, kNumDofsPerNode);
     reg.emplace<CContactNodalBasedStructure>(
         e,
-        NodalBasedStructure(
-            GraphFromRangeOfRanges<int, int>(MakeConstSpan(segmentConnectivity)), nbs.GetNToN()));
+        NodalBasedStructure(GraphFromRangeOfRanges<int, int>(segmentConnectivity), nbs.GetNToN()));
   }
 
   // Assemble nodal lumped masses; just add these directly to the DResidual diagonal during

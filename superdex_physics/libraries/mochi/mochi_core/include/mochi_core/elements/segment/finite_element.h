@@ -18,7 +18,7 @@
 
 #include <mochi_core/elements/segment/basis_functions_evaluated.h>
 #include <mochi_core/utils/math_utils.h>
-#include <mochi_core/utils/matrix_utils.h>
+#include <mochi_core/utils/span.h>
 
 namespace mochi::segment {
 
@@ -38,20 +38,14 @@ class Pk1DElement final {
   using BasisEvaluated = BasisFunctionsEvaluatedSegment<kPolyOrder, kNumQuadPoints>;
   static constexpr int kNumDofs = Basis::kNumDofs;
 
-  /**
-   * @brief Construct a Lagrange segment element.
-   * @param elementIndex Index of the element.
-   * @param coordinates Reference to the whole set of coordinates of the mesh nodes. The second
-   *        node index is computed as (elementIndex + 1) % isize(coordinates), which handles both
-   *        open and closed-loop topologies.
-   * @note Connectivity is inferred from the order of the nodal coordinates.
-   */
-  Pk1DElement(int elementIndex, Span<Real3 const> coordinates)
-      : elementIndex(elementIndex), connectivity{isize(coordinates)} {
-    QuadratureEvaluateMap(InterpolateInteriorNodes(coordinates, Nodes()));
+  /// @brief Store this segment's node indices and tabulate its quadrature data.
+  Pk1DElement(Int2 nodes, Span<Real3 const> coordinates) : _nodes(nodes) {
+    QuadratureEvaluateMap({coordinates[nodes[0]], coordinates[nodes[1]]});
   }
 
  private:
+  Int2 const _nodes;
+
   /** @brief Tabulate the isoparametric map and the quadrature weights at the quad points. */
   void QuadratureEvaluateMap(NdArray<real, kNumDofs, kSpaceDim> const& nodesCrdsPhys) {
     for (int q = 0; q < kNumQuadPoints; ++q) {
@@ -73,20 +67,6 @@ class Pk1DElement final {
     }
   }
 
-  /** @brief Compute nodal positions in physical space. */
-  static NdArray<real, kNumDofs, kSpaceDim> InterpolateInteriorNodes(
-      Span<Real3 const> coordinates,
-      Int2 nodes) {
-    NdArray<real, kNumDofs, kSpaceDim> nodesCrdsPhys;
-    constexpr int kNumVertex = 2;
-    for (int i = 0; i < kNumVertex; ++i) {
-      nodesCrdsPhys[i] = coordinates[nodes[i]];
-    }
-    // TODO: Interpolate interior nodes if implementing higher order elements
-    static_assert(kPolyOrder == 1, "Higher order polynomials not yet implemented");
-    return nodesCrdsPhys;
-  }
-
  public:
   static constexpr int kNumNodes = 2;
   static constexpr SegmentQuadrature<kNumQuadPoints> kQuadrature = {};
@@ -96,35 +76,12 @@ class Pk1DElement final {
       kBasisEvaluatedParametric.kBasisEvaluated;
   static constexpr NdArray<real, kNumQuadPoints, kNumDofs> basisEvaluated = kBasisEvaluated;
 
-  // NOTE: These seemingly trivial accessor methods are for compatibility with templated
-  // code that also supports other element types.
-  inline auto const& GetBaseElement() const {
-    return *this;
-  }
   inline Int2 Nodes() const {
-    return connectivity[elementIndex];
+    return _nodes;
   }
   inline constexpr Int2 LocalNodes() const {
     return Int2{0, 1};
   }
-  inline int GetElementIndex() const {
-    return elementIndex;
-  }
-
-  // For the segment case, the "element" maps to two consecutive nodes. The node pair is
-  // derived directly from the (outer) element index, with the second node wrapped modulo
-  // `numNodes` to support closed-loop topologies.
-  struct SegmentConnectivity {
-    int numNodes = 0;
-    Int2 operator[](int i) const {
-      MOCHI_ASSERT_VERBOSE(i >= 0 && i < numNodes, "Invalid element index");
-      return {i, (i + 1) % numNodes};
-    }
-  };
-
-  // Set by constructor
-  int const elementIndex;
-  SegmentConnectivity const connectivity;
 
   // The array of mapped quadrature points into physical space
   NdArray<real, kNumQuadPoints, kSpaceDim> mapEvaluated;
