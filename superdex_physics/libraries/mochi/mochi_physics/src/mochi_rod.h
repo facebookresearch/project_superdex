@@ -191,9 +191,8 @@ namespace rod {
   ECS Systems for Rod Actors
 */
 
-/// @brief Compose all batched rod element operations into a single functor for the FEM assembler.
-/// Performs a single gather/scatter per element, combining gravity, inertia, and stress in one
-/// pass.
+/// @brief Assemble gravity, inertia and stress in one pass over the rod stencils.
+/// Stencil i must start at node i, as in the map from @ref GenerateRodConnectivityAndStencil.
 [[nodiscard]] ElOpFnType<fem::RodStencilElement, fem::kNumRodFields> MakeBatchedBodyOp(
     Span<Real3 const> meshNodes,
     bool hasGravity,

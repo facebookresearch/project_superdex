@@ -17,6 +17,7 @@
 #include <gtest/gtest.h>
 #include <mochi_core/geometry/model_data.h>
 #include <mochi_core/geometry/model_utils.h>
+#include <mochi_core/linear_algebra/block_sparse_matrix.h>
 #include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_core/utils/reflection.h>
@@ -34,6 +35,7 @@
 #include <array>
 #include <limits>
 #include <string>
+#include <variant>
 
 using namespace mochi;
 using namespace mochi::experimental;
@@ -3467,6 +3469,61 @@ TEST_F(MochiRodDampingTest, ValidationRejectsInvalidMaterialParams) {
   valid.massDampingCoefficient = 0.1_r;
   valid.stiffnessDampingCoefficient = 0.01_r;
   EXPECT_NE(nullptr, CreateStraightRod(2, valid));
+}
+
+// Exercise the first-node and full-stencil gathers, including a partial batch.
+TEST_F(MochiRodDampingTest, StageStartGatherForResidualAndTangent) {
+  constexpr int kNodes = kDefaultFemBatchSize + 1;
+  constexpr real kDt = 0.5_r;
+  auto const y = [](int i) { return i * fem::kNumRodFields + 1; };
+  _scene->SetGravity(Real3{});
+  UseBackwardEulerDirectSolver();
+
+  for (bool const damped : {false, true}) {
+    RodMaterialParams material = BaseMaterial();
+    material.flexuralStiffness = {0_r, 0_r};
+    material.torsionalStiffness = 0_r;
+    material.massDampingCoefficient = damped ? 0.25_r : 0_r;
+    material.stiffnessDampingCoefficient = damped ? kDt : 0_r;
+    Actor* const actor = CreateStraightRod(kNodes, material);
+    MOCHI_DEFER(_scene->DestroyActor(actor));
+    _scene->Step(kDt); // Initialize the integrator at rest.
+
+    auto& reg = GetRegistry();
+    auto const entity = GetEntity(actor);
+    auto& start = reg.get<CRodPose<TimeStep::StageStart>>(entity).value.displacements;
+    auto& velocity = reg.get<CVelocitySlice<real, TimeStep::StageStart>>(entity).value;
+    for (int i = 0; i < kNodes; ++i) {
+      start[y(i)] = static_cast<real>(kNodes - i);
+      velocity[y(i)] = static_cast<real>(i);
+    }
+
+    // The current edges lie along x, so only inertia and mass damping contribute in y.
+    AssemblyParams const residualOnly{.assemObj = false, .assemRes = true};
+    ecs::InvokeOnEntity(rod::AssembleBody, reg, entity, std::cref(residualOnly));
+    auto const& snle = reg.get<CActorSnle const>(entity);
+    for (int i = 0; i < kNodes; ++i) {
+      real const mass = (i == 0 || i == kNodes - 1) ? 0.5_r : 1_r;
+      real const prediction = start[y(i)] + kDt * velocity[y(i)];
+      real const damping = material.massDampingCoefficient / kDt * start[y(i)];
+      EXPECT_EQ(-mass * (prediction / Sqr(kDt) + damping), snle.fullResidual[y(i)]);
+    }
+
+    // Give each unit edge a different stage-start strain. Only the geometric stiffness
+    // contributes to the transverse coupling between neighbors.
+    for (int i = 0; i < kNodes; ++i) {
+      start[y(i)] = 0.25_r * Sqr(static_cast<real>(i));
+    }
+    AssemblyParams const tangentOnly{.assemObj = false, .assemDRes = true, .psdDRes = false};
+    ecs::InvokeOnEntity(rod::AssembleBody, reg, entity, std::cref(tangentOnly));
+    auto const& tangent = std::get<BlockSparseMatrix<real, fem::kNumRodFields>>(snle.fullDResidual);
+    for (int i = 0; i < kNodes - 1; ++i) {
+      real const strain = 0.5_r * Sqr(start[y(i + 1)] - start[y(i)]);
+      real const expected =
+          material.stiffnessDampingCoefficient / kDt * material.axialStiffness * strain;
+      EXPECT_EQ(expected, tangent(y(i), y(i + 1)));
+    }
+  }
 }
 
 // Mass-proportional damping decays a uniform translational velocity by the analytic backward-Euler

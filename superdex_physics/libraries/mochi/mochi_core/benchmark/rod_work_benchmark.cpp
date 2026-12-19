@@ -148,9 +148,8 @@ static void BenchmarkRodWork(benchmark::State& state, BenchmarkMode mode) {
     RodGravity<kBatchSize>(
         MakeConstSpan(data.nodalMasses),
         batchedDisp,
-        batchedStageStartDisp,
+        MakeConstSpan(batchedStageStartDisp),
         data.elementIndices,
-        MakeConstSpan(data.l2gFlat),
         evalObj ? &energy : nullptr,
         evalRes ? &batchRes : nullptr,
         RodWorkBenchmarkData::kGravity);

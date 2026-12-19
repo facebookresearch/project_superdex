@@ -1485,11 +1485,12 @@ static void AddExternalForces(
   bool const hasInertia = IsFinite(dtStage);
 
   bool const hasMassDamping = hasInertia && materialParams.massDampingCoefficient > 0_r;
-  bool const hasStiffnessDamping = materialParams.stiffnessDampingCoefficient > 0_r;
   real const massDampingScale =
       hasMassDamping ? materialParams.massDampingCoefficient / dtStage : 0_r;
-  real const stiffnessDampingFactor =
-      hasStiffnessDamping ? materialParams.stiffnessDampingCoefficient / dtStage : 0_r;
+  real const stiffnessDampingFactor = materialParams.stiffnessDampingCoefficient / dtStage;
+  bool const hasStiffnessDamping = stiffnessDampingFactor > 0_r;
+  bool const hasBendTwist =
+      Max(materialParams.flexuralStiffness) > 0_r || materialParams.torsionalStiffness > 0_r;
   real const axialCollapseBarrierStiffness =
       materialParams.axialCollapseBarrierScale * materialParams.axialStiffness;
 
@@ -1504,62 +1505,51 @@ static void AddExternalForces(
     using V = BatchReal<kBatchSize>;
     bool out = false;
 
-    // --- Gather stage-start displacement once for gravity, mass and/or stiffness damping ---
-    //
-    // Stiffness damping needs the full stencil; gravity and mass damping need only stencil node 0,
-    // whose kNumRodFields DoFs are the leading entries of that stencil. When several are active we
-    // gather the superset once and the node-0 consumers reuse the leading sub-span instead of
-    // re-reading node 0. The stiffness stage-start also feeds the stress dresidual, so it is
-    // gathered on every path; mass damping reads its target only in the energy/residual branch, and
-    // gravity only in the energy branch. (The inertia predicted target, stage-start +
-    // dt*velocity, is different data and is gathered separately below.)
-    NdArray<V, fem::kNumRodStencilDofs> stageStartDispBatch MOCHI_NO_INIT;
-    int const numStageStartNodes = hasStiffnessDamping
-        ? fem::kNumRodStencilNodes
-        : (((hasGravity && outEnergy) || (hasMassDamping && (outEnergy || outRes))) ? 1 : 0);
-    if (numStageStartNodes > 0) {
-      alignas(alignof(V)) real staging[fem::kNumRodStencilDofs][V::kSize]{};
-      for (int b = 0; b < kBatchSize; ++b) {
-        for (int n = 0; n < numStageStartNodes; ++n) {
-          int const node = fem::details::RodStencilNodeIndex(indicesFlat, elemIndices[b], n);
-          int const globalDof = node * fem::kNumRodFields;
-          for (int f = 0; f < fem::kNumRodFields; ++f) {
-            staging[n * fem::kNumRodFields + f][b] = stageStartDispl[globalDof + f];
-          }
-        }
-      }
-      for (int dof = 0; dof < numStageStartNodes * fem::kNumRodFields; ++dof) {
-        stageStartDispBatch[dof] = Load<V>(staging[dof]);
-      }
+    // GenerateRodConnectivityAndStencil starts stencil i at node i, even on closed loops.
+    auto const& nodeIndices = elemIndices;
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+    for (int b = 0; b < kBatchSize; ++b) {
+      MOCHI_ASSERT_VERBOSE(
+          fem::details::RodStencilNodeIndex(indicesFlat, elemIndices[b], 0) == nodeIndices[b]);
+    }
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
+    using NodeVector = NdArray<V, fem::kNumRodFields>;
+    auto const gatherNode = [&](Span<real const> src, NodeVector& dst) MOCHI_FORCE_INLINE_LAMBDA {
+      fem::GatherBatchElementVector<
+          kBatchSize,
+          fem::RodNodeElement,
+          fem::kNumRodFields,
+          kStencilDofs>(indicesFlat, elemIndices, src, dst);
+    };
+
+    // Stiffness damping needs the full stencil, including for the axial tangent. Gravity,
+    // inertia and mass damping share the first node's stage-start displacement.
+    bool const needsPrediction = hasInertia && (outEnergy || outRes);
+    fem::BatchRodVector<kBatchSize> stageStartDispBatch MOCHI_NO_INIT;
+    NodeVector nodeStageStartDispBatch MOCHI_NO_INIT;
+    Span<V const> nodeStageStartDisp;
+    if (hasStiffnessDamping) {
+      fem::GatherBatchElementVector<kBatchSize, fem::RodStencilElement, fem::kNumRodFields>(
+          indicesFlat, elemIndices, stageStartDispl, stageStartDispBatch);
+      nodeStageStartDisp = MakeConstSpan(stageStartDispBatch).subspan(0, fem::kNumRodFields);
+    } else if ((hasGravity && outEnergy) || needsPrediction) {
+      gatherNode(stageStartDispl, nodeStageStartDispBatch);
+      nodeStageStartDisp = MakeConstSpan(nodeStageStartDispBatch);
     }
 
     if (hasGravity && (outEnergy || outRes)) {
       out |= fem::RodGravity<kBatchSize>(
-          nodalMasses,
-          displ,
-          stageStartDispBatch,
-          elemIndices,
-          indicesFlat,
-          outEnergy,
-          outRes,
-          gravity);
+          nodalMasses, displ, nodeStageStartDisp, nodeIndices, outEnergy, outRes, gravity);
     }
 
-    // --- Inertia on stencil node 0 ---
     if (hasInertia) {
-      // Left uninitialized: RodInertia reads the target only in its energy/residual branch, which
-      // populates this below. The dresidual-only path never reads it, so the gather is skipped.
-      NdArray<V, fem::kNumRodFields> batchPredTarget MOCHI_NO_INIT;
-      if (outEnergy || outRes) {
-        alignas(alignof(V)) real staging[fem::kNumRodFields][V::kSize]{};
-        for (int b = 0; b < kBatchSize; ++b) {
-          int const globalDof = indicesFlat[elemIndices[b] * kStencilDofs];
-          for (int f = 0; f < fem::kNumRodFields; ++f) {
-            staging[f][b] = stageStartDispl[globalDof + f] + dtStage * stageStartVel[globalDof + f];
-          }
-        }
+      NodeVector predTarget MOCHI_NO_INIT;
+      if (needsPrediction) {
+        NodeVector nodeVel MOCHI_NO_INIT;
+        gatherNode(stageStartVel, nodeVel);
         for (int f = 0; f < fem::kNumRodFields; ++f) {
-          batchPredTarget[f] = Load<V>(staging[f]);
+          predTarget[f] = nodeStageStartDisp[f] + dtStage * nodeVel[f];
         }
       }
 
@@ -1567,9 +1557,8 @@ static void AddExternalForces(
           nodalMasses,
           elementRotationalInertias,
           displ,
-          batchPredTarget,
-          elemIndices,
-          indicesFlat,
+          MakeConstSpan(predTarget),
+          nodeIndices,
           outEnergy,
           outRes,
           outDRes,
@@ -1577,25 +1566,13 @@ static void AddExternalForces(
     }
 
     if (hasMassDamping) {
-      // Mass-proportional damping C = α·M, added as a second inertia term whose target is the
-      // stage-start position with zero velocity extrapolation. This contributes residual
-      // (α/dt)·M·(x − d_stageStart), the matching energy, and the diagonal (α/dt)·M.
-      // Reuse the leading kNumRodFields DoFs (stencil node 0) of the shared stage-start gather
-      // above instead of re-reading them from memory.
-      NdArray<V, fem::kNumRodFields> massDampingTarget MOCHI_NO_INIT;
-      if (outEnergy || outRes) {
-        for (int f = 0; f < fem::kNumRodFields; ++f) {
-          massDampingTarget[f] = stageStartDispBatch[f];
-        }
-      }
-
+      // Mass damping is a second inertia term with no velocity extrapolation.
       out |= fem::RodInertia<kBatchSize>(
           nodalMasses,
           elementRotationalInertias,
           displ,
-          massDampingTarget,
-          elemIndices,
-          indicesFlat,
+          nodeStageStartDisp,
+          nodeIndices,
           outEnergy,
           outRes,
           outDRes,
@@ -1603,9 +1580,6 @@ static void AddExternalForces(
     }
 
     // --- Stress (axial + bend-twist) on the full stencil ---
-    // Stiffness damping consumes the shared stage-start gather above (full stencil). Collapsed
-    // boundary stencils stay consistent via the same RodStencilNodeIndex mapping used by the
-    // kernels; inactive lanes are masked inside the kernels.
     auto const* stageStartDispPtr = hasStiffnessDamping ? &stageStartDispBatch : nullptr;
 
     out |= fem::RodAxialStress<kBatchSize>(
@@ -1622,8 +1596,7 @@ static void AddExternalForces(
         stiffnessDampingFactor,
         stageStartDispPtr);
 
-    if ((Max(materialParams.flexuralStiffness) > 0_r) ||
-        (materialParams.torsionalStiffness > 0_r)) {
+    if (hasBendTwist) {
       out |= fem::RodBendTwistStress<kBatchSize>(
           meshNodes,
           frameAxes,

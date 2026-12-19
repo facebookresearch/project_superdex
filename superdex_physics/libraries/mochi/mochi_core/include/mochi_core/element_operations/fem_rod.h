@@ -294,6 +294,12 @@ inline void ComputeEmbeddedPointElementJacobian(
       outJacobian);
 }
 
+/// @brief Element tag for gathering just the first node of a rod stencil.
+struct RodNodeElement {
+  static constexpr int kSpaceDim = 3;
+  static constexpr int kNumDofs = 1;
+};
+
 /// @brief Compile-time element tag for the 3-node rod assembly stencil.
 ///
 /// @details Used as the @p ElementT parameter for FEM assembly and batched rod vectors/matrices.
@@ -372,10 +378,8 @@ RodStencilNodeIndex(Span<int const> l2gFlat, int elementIndex, int localNode) {
 /// @tparam kBatchSize Batch size.
 /// @param[in] nodalMasses  Per-node lumped mass array [kg].
 /// @param[in] disp  Batched stencil displacement vector (12 DoFs = 3 nodes × 4 fields).
-/// @param[in] stageStartDisp  Batched stencil stage-start displacement vector. Only node 0's
-/// displacement DoFs are read, and only if @p outEnergy is non-null.
-/// @param[in] elementIndices  Stencil indices for each batch lane.
-/// @param[in] l2gFlat  Flattened local-to-global map; node indices are read from it.
+/// @param[in] stageStartDisp  Stage-start DoFs of node 0. Only needed for the energy.
+/// @param[in] nodeIndices  Global index of each stencil's first node, one per lane.
 /// @param[out] outEnergy  If non-null, accumulates per-element energy.
 /// @param[out] outRes  If non-null, accumulates per-element residual.
 /// @param[in] gravity  Gravity vector [m/s²].
@@ -384,9 +388,8 @@ template <int kBatchSize>
 bool RodGravity(
     Span<real const> nodalMasses,
     BatchRodVector<kBatchSize> const& disp,
-    BatchRodVector<kBatchSize> const& stageStartDisp,
-    NdArray<int, kBatchSize> const& elementIndices,
-    Span<int const> l2gFlat,
+    Span<BatchReal<kBatchSize> const> stageStartDisp,
+    NdArray<int, kBatchSize> const& nodeIndices,
     BatchDouble<kBatchSize>* outEnergy,
     BatchRodVector<kBatchSize>* outRes,
     Real3 gravity) {
@@ -402,7 +405,7 @@ bool RodGravity(
   // Gather per-lane nodal mass for node 0 (always valid).
   alignas(alignof(V)) real staging[V::kSize]{};
   for (int b = 0; b < kBatchSize; ++b) {
-    int const node0 = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 0);
+    int const node0 = nodeIndices[b];
     MOCHI_ASSERT_VERBOSE(node0 >= 0 && node0 < isize(nodalMasses), "Node index out of range");
     staging[b] = nodalMasses[node0];
   }
@@ -438,9 +441,8 @@ bool RodGravity(
 /// than the number of nodes (the last node of an open rod has no element); 0 is used for
 /// out-of-range.
 /// @param[in] disp  Batched stencil displacement vector.
-/// @param[in] predTarget  Batched predicted target (xexp + Δt·vexp) for the 4 DoFs of node 0.
-/// @param[in] elementIndices  Stencil indices for each batch lane.
-/// @param[in] l2gFlat  Flattened local-to-global map; node indices are read from it.
+/// @param[in] predTarget  Target for the 4 DoFs of node 0. Only needed for energy or residual.
+/// @param[in] nodeIndices  Global index of each stencil's first node, one per lane.
 /// @param[out] outEnergy  If non-null, accumulates per-element energy.
 /// @param[out] outRes  If non-null, accumulates per-element residual.
 /// @param[out] outDRes  If non-null, accumulates per-element stiffness.
@@ -451,9 +453,8 @@ bool RodInertia(
     Span<real const> nodalMasses,
     Span<real const> elementRotationalInertias,
     BatchRodVector<kBatchSize> const& disp,
-    NdArray<BatchReal<kBatchSize>, kNumRodFields> const& predTarget,
-    NdArray<int, kBatchSize> const& elementIndices,
-    Span<int const> l2gFlat,
+    Span<BatchReal<kBatchSize> const> predTarget,
+    NdArray<int, kBatchSize> const& nodeIndices,
     BatchDouble<kBatchSize>* outEnergy,
     BatchRodVector<kBatchSize>* outRes,
     BatchRodMatrix<kBatchSize>* outDRes,
@@ -473,7 +474,7 @@ bool RodInertia(
   alignas(alignof(V)) real massStaging[V::kSize]{};
   alignas(alignof(V)) real rotStaging[V::kSize]{};
   for (int b = 0; b < kBatchSize; ++b) {
-    int const node0 = details::RodStencilNodeIndex(l2gFlat, elementIndices[b], 0);
+    int const node0 = nodeIndices[b];
     MOCHI_ASSERT_VERBOSE(node0 >= 0 && node0 < isize(nodalMasses), "Node index out of range");
     massStaging[b] = nodalMasses[node0];
     rotStaging[b] = (node0 < numRotInertias) ? elementRotationalInertias[node0] : 0_r;

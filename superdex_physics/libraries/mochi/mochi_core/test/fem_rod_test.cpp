@@ -526,6 +526,15 @@ struct BatchLayout {
   real stiffnessDampingFactor = 0_r;
   BatchRodVector<kBS> stageStartDisp = {};
   DynamicArray<Real3> stageStartFrameAxes;
+
+  NdArray<int, kBS> FirstNodeIndices() const {
+    NdArray<int, kBS> nodes MOCHI_NO_INIT;
+    for (int b = 0; b < kBS; ++b) {
+      nodes[b] =
+          mochi::fem::details::RodStencilNodeIndex(MakeConstSpan(l2gFlat), elementIndices[b], 0);
+    }
+    return nodes;
+  }
 };
 } // namespace
 
@@ -869,9 +878,8 @@ static NdArray<RodResult, kBS> RunRodGravity(BatchLayout<kBS> const& layout, Out
         bool const wrote = RodGravity<kBS>(
             MakeConstSpan(layout.nodalMasses),
             layout.disp,
-            layout.stageStartDisp,
-            layout.elementIndices,
-            MakeConstSpan(layout.l2gFlat),
+            MakeConstSpan(layout.stageStartDisp),
+            layout.FirstNodeIndices(),
             e,
             r,
             kGravity);
@@ -887,9 +895,8 @@ static NdArray<RodResult, kBS> RunRodInertia(BatchLayout<kBS> const& layout, Out
             MakeConstSpan(layout.nodalMasses),
             MakeConstSpan(layout.rotInertias),
             layout.disp,
-            layout.predTarget,
-            layout.elementIndices,
-            MakeConstSpan(layout.l2gFlat),
+            MakeConstSpan(layout.predTarget),
+            layout.FirstNodeIndices(),
             e,
             r,
             d,
@@ -1294,6 +1301,26 @@ TEST(Rod, OpenRodBoundarySentinels) {
         layout, [](BatchLayout<kBS> const& l, OutputConfig c) { return RunRodGravity(l, c); });
     VerifyPlainFd<kBS, true>(
         layout, [](BatchLayout<kBS> const& l, OutputConfig c) { return RunRodInertia(l, c); });
+  });
+}
+
+// Finite differences alone would agree even if a lane used the wrong node's mass.
+TEST(Rod, ShuffledFirstNodeMasses) {
+  RunSupportedFemShellRodBatchSizes([&]<int kBS>() {
+    NdArray<RodStencil, kBS> stencils;
+    for (int b = 0; b < kBS; ++b) {
+      stencils[b] = MakeStencil(static_cast<unsigned int>(401 + b), Deformation::Random, 3);
+    }
+    auto const layout = BuildShuffledIndependent<kBS>(stencils);
+    auto const gravity = RunRodGravity(layout, {.residual = true});
+    auto const inertia = RunRodInertia(layout, {.dresidual = true});
+
+    constexpr int kTwistDiagonal = kRodThetaDofOffset * (kNumRodStencilDofs + 1);
+    for (int b = 0; b < kBS; ++b) {
+      EXPECT_EQ(-kGravity[0] * stencils[b].nodalMass[0], gravity[b].residual[0]);
+      EXPECT_EQ(kDtfi2 * stencils[b].nodalMass[0], inertia[b].dresidual[0]);
+      EXPECT_EQ(kDtfi2 * stencils[b].rotInertia[0], inertia[b].dresidual[kTwistDiagonal]);
+    }
   });
 }
 
