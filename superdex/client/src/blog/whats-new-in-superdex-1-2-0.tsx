@@ -243,7 +243,7 @@ export default function WhatsNewInSuperdex120() {
       </ul>
       <LiveGallery
         scenes={[
-          "prefabs/house_of_cards/tuning/stand.superdex_tuner",
+          "prefabs/masonry_arch/stand.superdex_tuner",
           "prefabs/puzzle_cube/tuning/solve.superdex_tuner",
           "replay/nist-knob",
         ]}
