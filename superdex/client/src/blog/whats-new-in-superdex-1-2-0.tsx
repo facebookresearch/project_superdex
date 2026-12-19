@@ -311,11 +311,11 @@ export default function WhatsNewInSuperdex120() {
       </p>
       <BlogVideo
         playOnFirstView
-        src={`${VIDEOS}controllers.058359af94dd.mp4`}
+        src={`${VIDEOS}controllers.mp4`}
         width={1920}
         height={1080}
         poster={`${MEDIA}/controllers.webp`}
-        label="Two robot arms tracking targets with collision avoidance on and off."
+        label="Two robot arms tracking targets with collision avoidance off, then on."
       />
       <h2>Attach Soft Bodies to Robots</h2>
       <p>
