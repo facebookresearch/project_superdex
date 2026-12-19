@@ -99,6 +99,9 @@ struct CIslandBackPropSolverStats : NoCopy {
   real rhsNorm = 0_r;
   // Number of fallbacks of the adjoint solve from PCG to MINRES, after a PCG breakdown.
   int numMinresFallbacks = 0;
+  // Number of products of the adjoint solve that took a one-sided difference, because a gradient
+  // discontinuity was inside the finite-difference stencil.
+  int numOneSidedHessianVectorProducts = 0;
   // True if every finite-difference Hvp validation check this back-prop
   // performed (across every Hvp evaluation in the outer solve) passed its
   // tolerance. Only meaningful when BackPropagationSolverParams::validateFiniteDiff

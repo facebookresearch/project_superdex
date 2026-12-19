@@ -556,6 +556,14 @@ class MochiDifferentiable : public MochiSceneTestBase,
     _scene->ReleaseAllStates();
   }
 
+  // Sum over islands of a counter of the back-propagation stats of the last step.
+  int SumIslandBackPropCounter(int CIslandBackPropSolverStats::* counter) {
+    int sum = 0;
+    GetRegistry().view<CIslandBackPropSolverStats const>().each(
+        [&](CIslandBackPropSolverStats const& islandStats) { sum += islandStats.*counter; });
+    return sum;
+  }
+
   // Without a relative tolerance and with a large budget, PCG runs until it breaks down at the
   // accuracy floor of the finite-difference products. The solve then falls back to MINRES, which
   // stops below 1e-4 relative and gives the gradient of a default solve.
@@ -602,12 +610,7 @@ class MochiDifferentiable : public MochiSceneTestBase,
     params.outerSolverRelTol = 0_r;
     params.outerSolverMaxIter = 100;
     auto const viaMinres = backPropagate([&](BackPropagationSceneStats const& stats) {
-      int numMinresFallbacks = 0;
-      GetRegistry().view<CIslandBackPropSolverStats const>().each(
-          [&](CIslandBackPropSolverStats const& islandStats) {
-            numMinresFallbacks += islandStats.numMinresFallbacks;
-          });
-      EXPECT_EQ(numMinresFallbacks, 1);
+      EXPECT_EQ(SumIslandBackPropCounter(&CIslandBackPropSolverStats::numMinresFallbacks), 1);
       EXPECT_EQ(stats.convergenceStatus, ConvergenceStatus::Stopped);
       EXPECT_GT(stats.maxRelativeResidualNorm, 0.0);
       EXPECT_LT(stats.maxRelativeResidualNorm, 1e-4);
@@ -1582,6 +1585,10 @@ TEST_P(MochiDifferentiable, BackPropagationSceneStats_StatsAfterBackPropagate) {
   EXPECT_GE(solved.maxOuterIters, 1);
   EXPECT_LE(solved.maxRelativeResidualNorm, params.outerSolverRelTol);
   EXPECT_DOUBLE_EQ(solved.maxRelativeResidualNorm, solved.residualNorm);
+  // A healthy solve takes central differences only.
+  EXPECT_EQ(SumIslandBackPropCounter(&CIslandBackPropSolverStats::numMinresFallbacks), 0);
+  EXPECT_EQ(
+      SumIslandBackPropCounter(&CIslandBackPropSolverStats::numOneSidedHessianVectorProducts), 0);
   ColumnVector<real, RigidSize::kAll> const unitGrad = translationGrad;
 
   // The test is relative, so a small seed iterates and gives the scaled gradient.
@@ -1701,6 +1708,7 @@ TEST_IF_P(
 
   struct Rollout {
     DynamicArray<BackPropagationSceneStats> stats;
+    DynamicArray<int> numOneSided;
     ColumnVector<real, RigidSize::kAll> grad;
   };
   auto backPropagate = [&](real scale) {
@@ -1716,6 +1724,8 @@ TEST_IF_P(
       }
       BackPropagate(_scene, test::ExpectOK{});
       rollout.stats.push_back(GetBackPropagationSceneStats(_scene, test::ExpectOK{}));
+      rollout.numOneSided.push_back(
+          SumIslandBackPropCounter(&CIslandBackPropSolverStats::numOneSidedHessianVectorProducts));
     }
     SetCenterOfMassTransformBackward(target, rollout.grad, test::ExpectOK{});
     return rollout;
@@ -1737,6 +1747,7 @@ TEST_IF_P(
       auto const& referenceStats = reference.stats[k];
       EXPECT_EQ(stats.convergenceStatus, referenceStats.convergenceStatus);
       EXPECT_EQ(stats.maxOuterIters, referenceStats.maxOuterIters);
+      EXPECT_EQ(scaled.numOneSided[k], 0);
       EXPECT_NEAR(
           stats.maxRelativeResidualNorm,
           referenceStats.maxRelativeResidualNorm,

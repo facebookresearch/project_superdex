@@ -121,16 +121,70 @@ static void UpdateTargetPoseGrad(
   }
 }
 
+// Selects a one-sided difference for a product whose stencil crosses a gradient discontinuity.
+//
+// With c the central difference, a = Ĥv the approximate-Hessian product, g0 the gradient at q0 and
+// g+ and g- the gradients at q0 + eps v and q0 - eps v, the one-sided differences are
+// f = (g+ - g0) / eps and b = (g0 - g-) / eps. In the smooth case, c = Hv + O(eps^2) and
+// f - b = eps T[v, v], so f and b agree to O(eps). A jump J of the gradient inside the stencil
+// gives c ~ Hv + J / (2 eps). The side that crosses it carries J / eps, so ||f - b|| ~ 2 ||c||.
+// Hence the two tests: c far from a (||c - a|| > ||a||), then ||f - b|| > ||c||. a is assembled at
+// q0, so the one-sided difference closer to a is the one on the branch of the forward state. A kink
+// (a jump of the Hessian) or a false positive still gives a valid first-order derivative. The
+// thresholds are norm ratios of factor 1, not tuned.
+//
+// On input, inOutHvp holds c. If both tests pass, the function writes the one-sided difference
+// closer to a into inOutHvp and returns true. Otherwise it leaves inOutHvp unchanged and returns
+// false. A non-finite c is not far from a: the adjoint solve stops on it.
+static bool SelectOneSidedDifference(
+    ColumnVectorView<real const> gradPlus,
+    ColumnVectorView<real const> gradMinus,
+    ColumnVectorView<real const> grad0,
+    ColumnVectorView<real const> approxProduct,
+    real eps,
+    ColumnVectorView<real> inOutHvp) {
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 3 * 256 * sizeof(real));
+  int const rows = inOutHvp.Rows();
+  ColumnVector<real> difference(rows, &allocator);
+  difference = inOutHvp - approxProduct;
+  real const centralDistance = difference.Norm();
+  if (!IsFinite(centralDistance) || centralDistance <= approxProduct.Norm()) {
+    return false;
+  }
+  real const invEps = 1_r / eps;
+  ColumnVector<real> forward(rows, &allocator);
+  ColumnVector<real> backward(rows, &allocator);
+  forward = gradPlus - grad0;
+  forward *= invEps;
+  backward = grad0 - gradMinus;
+  backward *= invEps;
+  difference = forward - backward;
+  if (difference.Norm() <= inOutHvp.Norm()) {
+    return false;
+  }
+  difference = forward - approxProduct;
+  real const forwardDistance = difference.Norm();
+  difference = backward - approxProduct;
+  real const backwardDistance = difference.Norm();
+  inOutHvp = forwardDistance <= backwardDistance ? forward : backward;
+  return true;
+}
+
 // Implement d2merit/dtargetdq * vector as a finite difference approximation (0.5 / eps) *
 // (dmerit/dtarget(q0 + eps * vector) - dmerit/dtarget(q0 - eps * vector)).
 // For kGradTarget = GradTarget::Current, dmerit/dtarget must be transported to q0.
+// With approxProduct (the approximate-Hessian product with vector) and grad0 (the gradient at q0),
+// a product whose stencil crosses a gradient discontinuity takes a one-sided difference, see
+// SelectOneSidedDifference. Empty views skip that check.
 static void GetHessianVectorProduct(
     entt::registry& reg,
     entt::entity island,
     GradTarget gradTarget,
     SnleProblem<real>& problemForward,
     ColumnVectorView<real const> vector,
-    ColumnVectorView<real> outHvp) {
+    ColumnVectorView<real> outHvp,
+    ColumnVectorView<real const> approxProduct = {},
+    ColumnVectorView<real const> grad0 = {}) {
   if (IsZero(vector)) {
     outHvp.SetZero();
     return;
@@ -150,8 +204,9 @@ static void GetHessianVectorProduct(
     return;
   }
 
-  // Stack memory for local vector data (4 x 256 elements)
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, 4 * 256 * sizeof(real));
+  // Stack memory for local vector data (5 x 256 elements): delta, refSolution, gradPlus, gradMinus
+  // and the product of the finite-difference validation.
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 5 * 256 * sizeof(real));
 
   // Set up the gradient assembly function
   AssemblyParams params = {
@@ -207,16 +262,26 @@ static void GetHessianVectorProduct(
   };
 
   // Approximate Hessian-vector product with central finite differences of gradient
-  ColumnVector<real> auxGrad(outHvp.Rows(), &allocator);
+  int const rows = outHvp.Rows();
+  ColumnVector<real> gradPlus(rows, &allocator);
+  ColumnVector<real> gradMinus(rows, &allocator);
   auto evalHvpAtEps = [&](real epsScale, ColumnVectorView<real> outGrad) {
     delta = (epsScale * eps) * vector;
-    evalGradient(outGrad);
+    evalGradient(AsView(gradPlus));
     delta *= -1_r;
-    evalGradient(auxGrad);
-    outGrad -= auxGrad;
+    evalGradient(AsView(gradMinus));
+    outGrad = gradPlus - gradMinus;
     outGrad *= (0.5_r / (epsScale * eps));
   };
   evalHvpAtEps(1_r, outHvp);
+
+  // Check the product for a gradient discontinuity inside the stencil, see
+  // SelectOneSidedDifference.
+  if (approxProduct.Rows() > 0 &&
+      SelectOneSidedDifference(
+          AsConstView(gradPlus), AsConstView(gradMinus), grad0, approxProduct, eps, outHvp)) {
+    ++ecs::Get<CIslandBackPropSolverStats>(reg, island).numOneSidedHessianVectorProducts;
+  }
 
   // Validate finite-difference robustness by comparing Hvp at different
   // epsilon scales. Always run when validateFiniteDiff is set; record any
@@ -413,13 +478,21 @@ static void KrylovSolveZ(
   // Assemble approximate Hessian hat(dres) for preconditioning. Fitted saturation Hessians help the
   // robustness of forward Newton solves, but here exact ones precondition better, and the PSD
   // projection keeps the preconditioner SPD.
+  // The same assembly gives the gradient at the forward state, for the stencil check of the
+  // products.
   AssemblyParams paramsDRes = {
       .assemObj = false,
-      .assemRes = false,
+      .assemRes = true,
       .assemDRes = true,
       .psdDRes = true,
       .fittedSaturationHessian = SaturationHessianParams::All(false)};
-  solver::AssembleIslandPipeline(reg, island, paramsDRes, problemForward);
+  problemForward.SetAssemblyFunction([&](SnleProblem<real>& problem, AssemblyParams const& params) {
+    solver::AssembleIslandPipeline(reg, island, params, problem);
+  });
+  problemForward.InvalidateCachedData();
+  problemForward.UpdateObjResDRes(paramsDRes);
+  ColumnVector<real> grad0(rhs.Rows());
+  grad0 = problemForward.GetResidual();
 
   // Get the approximate Hessian.
   using ApproxHessian = std::variant<IslandOperators<real>, Matrix<real>>;
@@ -433,8 +506,20 @@ static void KrylovSolveZ(
 
   // Create callable operator for matrix-vector product via finite differences
   // This is used by krylov::Apply which calls A(v, Av) for non-matrix types
+  // The approximate-Hessian product and the gradient at the forward state check each product for a
+  // gradient discontinuity inside the finite-difference stencil.
+  ColumnVector<real> approxProduct(rhs.Rows());
   auto hessianOp = [&](ColumnVectorView<real const> in, ColumnVectorView<real> outProduct) {
-    GetHessianVectorProduct(reg, island, GradTarget::Current, problemForward, in, outProduct);
+    std::visit([&](auto const& a) { krylov::Apply(a, in, AsView(approxProduct)); }, approxHessian);
+    GetHessianVectorProduct(
+        reg,
+        island,
+        GradTarget::Current,
+        problemForward,
+        in,
+        outProduct,
+        AsConstView(approxProduct),
+        AsConstView(grad0));
   };
 
   // Only the first solve has a new operator: the island preconditioner was last used with another
@@ -458,6 +543,10 @@ static void KrylovSolveZ(
       static_cast<real>(newtonParamsForward.relDivTol),
       islandBackPropSolverStats.numMinresFallbacks);
   islandBackPropSolverStats.stats = result;
+  int const numOneSided = islandBackPropSolverStats.numOneSidedHessianVectorProducts;
+  if (numOneSided > 0 && backpropParams.verbosity >= VerbosityLevel::Verbose) {
+    MOCHI_LOG("Adjoint solve: %d one-sided finite-difference products.", numOneSided);
+  }
   if (backpropParams.verbosity >= VerbosityLevel::Verbose) {
     MOCHI_LOG(
         "Adjoint solve: residual=%e, relative residual=%e, status=%s, iterations=%d.",
