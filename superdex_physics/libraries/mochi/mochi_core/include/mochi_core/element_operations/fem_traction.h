@@ -92,6 +92,8 @@ bool TractionWork(
   bool hasAnyOutput = false;
 
   for (int q = 0; q < kNumQuads; ++q) {
+    // TODO: Speed up objective-only calls if they become a bottleneck: the energy never reads the
+    // basis packed here.
     NdArray<V, kNumNodes> basis MOCHI_NO_INIT;
     V quadWeight MOCHI_NO_INIT;
     PackBasisAndQuadWeight(elementIndices, elements, extraWeight, q, basis, quadWeight);
