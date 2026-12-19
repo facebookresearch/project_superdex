@@ -144,14 +144,16 @@
         "set": [
           "eval_every=500",
           "eval_episodes=64",
-          "initial_eval=true"
+          "initial_eval=true",
+          "warm_start.kl_limit=0.1",
+          "warm_start.kl_iterations=10001"
         ],
         "grad_all_reduce": "gloo",
-        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 16 hosts)"
+        "command": "superdex-train ppo --lab assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_lab --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn --device cpu --num_envs 512 --threads 88 --iterations 10000 --stop quota --seed SEED --set eval_every=500 eval_episodes=64 initial_eval=true warm_start.kl_limit=0.1 warm_start.kl_iterations=10001 --log_dir LOG_DIR  (Gloo all_reduce, the trainer default; one rank per host under torchrun, 16 hosts)"
       },
       "pace": {
-        "s_per_iteration": 11.62,
-        "basis": "measured: seed 3 of the v1.2.0-rc7 set of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations (11.62 s); seed 2's run included a segment on other hosts and seed 1 diverged, so neither is included",
+        "s_per_iteration": 11.61,
+        "basis": "measured: seeds 4 and 5 of the v1.2.0-rc7 set of this recipe on CPU-only hosts, mean of time/iteration_s over all 10000 iterations of each (11.82 and 11.40 s); seed 6 ran in two segments and is not included",
         "reference_machine": "per host: one CPU-only host running 88 trainer threads (1 rank per host, 512 envs per rank; no GPU used by the learner)",
         "wall_hours_one_seed": 32.3
       },
@@ -171,7 +173,7 @@
           "machine_checkable": false
         }
       },
-      "note": "This recipe was 2 of 3 from scratch on v1.2.0-rc7: seed 1 failed after a late training divergence; the released policy (96bfa406) is seed 3, the higher-scoring of the two passing seeds."
+      "note": "This recipe, with its KL guard (warm_start.kl_limit=0.1 warm_start.kl_iterations=10001: on every update of the 10000-iteration run, an optimizer step is skipped when its mini-batch KL divergence from the policy that collected the update's data (averaged over all ranks) exceeds 0.1, and the update goes on), was 3 of 3 from scratch on v1.2.0-rc7 (seeds 4 to 6: 30.49, 30.26 and 29.92 mean goals per episode on the read, against bars of about 24.85). The released policy (96bfa406) is seed 3 of an earlier v1.2.0-rc7 set trained with the same arguments without the two KL-guard options; that set was 2 of 3 from scratch: seed 1 failed after a late training divergence, and seed 3 was the higher-scoring of the two passing seeds."
     },
     "tasks/wuji_reorient/wuji_arm_reorient_fr3_left_wuji22_skinned_rigidtips.superdex_lab": {
       "train": {
