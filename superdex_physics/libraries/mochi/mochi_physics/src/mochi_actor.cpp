@@ -57,6 +57,7 @@
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/rigid_body_utils.h>
 #include <mochi_physics/diffsim/mochi_diffsim.h>
+#include <mochi_physics/diffsim/mochi_gradient_conversion.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 
 #include <algorithm>

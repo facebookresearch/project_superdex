@@ -19,7 +19,7 @@
 #include <mochi_core/articulated_body/articulated_body.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/rand_utils.h>
-#include <mochi_physics/diffsim/mochi_diffsim.h>
+#include <mochi_physics/diffsim/mochi_gradient_conversion.h>
 #include <mochi_physics/mochi_physics.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_rigid.h>
@@ -30,9 +30,9 @@
 #include <vector>
 
 // These tests exercise the differentiable-simulation gradient-conversion utilities declared in
-// <mochi_physics/diffsim/mochi_diffsim.h>. They live in the dedicated differentiable test
-// executable so the main physics test target does not depend on the access-restricted diffsim
-// header.
+// <mochi_physics/diffsim/mochi_gradient_conversion.h>. They live in the dedicated differentiable
+// test executable so the main physics test target does not depend on the access-restricted
+// diffsim header.
 
 using namespace mochi;
 

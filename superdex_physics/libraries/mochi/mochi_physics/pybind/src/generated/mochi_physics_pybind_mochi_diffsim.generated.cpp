@@ -220,62 +220,6 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , nb::call_guard<nb::gil_scoped_release>()
   );
 
-  m_diffsim.def("convert_rigid_gradient_lie_to_quaternion", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
-    mochi::Error error;
-    mochi::NotifySpanWrites({out_grad.tensor});
-    mochi::diffsim::ConvertRigidGradientLieToQuaternion(state, in_grad, out_grad.view, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-  }
-    , nb::arg("state")
-    , nb::arg("in_grad")
-    , nb::arg("out_grad")
-    , "Convert gradient wrt rigid-actor state from local (Lie-parameterized) to\nquaternion representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 6 (3 translation + 3 rotation DoFs). outGrad must have size 7 (3\ntranslation + 4 rotation DoFs).\n\nArgs:\n    state (TransformRTLike): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n    out_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
-  );
-
-  m_diffsim.def("convert_articulated_gradient_lie_to_rotation_vector", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
-    mochi::Error error;
-    mochi::NotifySpanWrites({out_grad.tensor});
-    mochi::diffsim::ConvertArticulatedGradientLieToRotationVector(actor, pose, out_grad.view, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-  }
-    , nb::arg("actor").none()
-    , nb::arg("pose")
-    , nb::arg("out_grad")
-    , "Convert in-place gradient wrt articulated-actor pose from local\n(Lie-parameterized) representation to full rotation-vector representation.\n\nThe conversion is applied only to joints with 3D rotations. This conversion is\nnecessary for gradient-based optimization. outGrad must have size equal to the\nnumber of DoFs of the articulated actor.\n\nArgs:\n    actor (Actor): The articulated actor.\n    pose (ArrayLikeReal): The articulated-actor pose.\n    out_grad (ArrayLikeReal): In: Lie-parameterized gradient. Out:\n        rotation-vector gradient.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
-  );
-
-  m_diffsim.def("convert_rigid_gradient_quaternion_to_lie", [](mochi::TransformRT const& state, mochi::Span<mochi::real const> in_grad, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
-    mochi::Error error;
-    mochi::NotifySpanWrites({out_grad.tensor});
-    mochi::diffsim::ConvertRigidGradientQuaternionToLie(state, in_grad, out_grad.view, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-  }
-    , nb::arg("state")
-    , nb::arg("in_grad")
-    , nb::arg("out_grad")
-    , "Convert gradient wrt rigid-actor state from quaternion to local\n(Lie-parameterized) representation.\n\nThis conversion is necessary for gradient-based optimization. inGrad must have\nsize 7 (3 translation + 4 rotation DoFs). outGrad must have size 6 (3\ntranslation + 3 rotation DoFs).\n\nArgs:\n    state (TransformRTLike): The rigid-actor state transform.\n    in_grad (ArrayLikeReal): Quaternion-parameterized gradient. Size 7.\n    out_grad (ArrayLikeReal): Lie-parameterized gradient. Size 6.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
-  );
-
-  m_diffsim.def("convert_articulated_gradient_rotation_vector_to_lie", [](mochi::Actor const* actor, mochi::Span<mochi::real const> pose, mochi::SpanOutput<mochi::Span<mochi::real>> out_grad) {
-    mochi::Error error;
-    mochi::NotifySpanWrites({out_grad.tensor});
-    mochi::diffsim::ConvertArticulatedGradientRotationVectorToLie(actor, pose, out_grad.view, error);
-    if (!error.IsOK()) {
-      throw MochiErrorException(error);
-    }
-  }
-    , nb::arg("actor").none()
-    , nb::arg("pose")
-    , nb::arg("out_grad")
-    , "Convert in-place gradient wrt articulated-actor pose from full rotation-vector\nrepresentation to local (Lie-parameterized) representation.\n\nThe conversion is applied only to joints with 3D rotations. This conversion is\nnecessary for gradient-based optimization. outGrad must have size equal to the\nnumber of DoFs of the articulated actor.\n\nArgs:\n    actor (Actor): The articulated actor.\n    pose (ArrayLikeReal): The articulated-actor pose.\n    out_grad (ArrayLikeReal): In: rotation-vector gradient. Out:\n        Lie-parameterized gradient.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
-  );
-
   m_diffsim.def("get_center_of_mass_transform_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {
     mochi::Error error;
     mochi::diffsim::GetCenterOfMassTransformBackward(actor, grad_output, error);

@@ -1540,18 +1540,6 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::PrepareBackPropagate), vo
 // free function mochi::diffsim::BackPropagate
 static_assert(std::is_same_v<decltype(&mochi::diffsim::BackPropagate), void (*)(mochi::Scene*, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::BackPropagate is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
-// free function mochi::diffsim::ConvertRigidGradientLieToQuaternion
-static_assert(std::is_same_v<decltype(&mochi::diffsim::ConvertRigidGradientLieToQuaternion), void (*)(mochi::TransformRT const&, mochi::Span<mochi::real const>, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::ConvertRigidGradientLieToQuaternion is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function mochi::diffsim::ConvertArticulatedGradientLieToRotationVector
-static_assert(std::is_same_v<decltype(&mochi::diffsim::ConvertArticulatedGradientLieToRotationVector), void (*)(mochi::Actor const*, mochi::Span<mochi::real const>, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::ConvertArticulatedGradientLieToRotationVector is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function mochi::diffsim::ConvertRigidGradientQuaternionToLie
-static_assert(std::is_same_v<decltype(&mochi::diffsim::ConvertRigidGradientQuaternionToLie), void (*)(mochi::TransformRT const&, mochi::Span<mochi::real const>, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::ConvertRigidGradientQuaternionToLie is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// free function mochi::diffsim::ConvertArticulatedGradientRotationVectorToLie
-static_assert(std::is_same_v<decltype(&mochi::diffsim::ConvertArticulatedGradientRotationVectorToLie), void (*)(mochi::Actor const*, mochi::Span<mochi::real const>, mochi::Span<mochi::real>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::ConvertArticulatedGradientRotationVectorToLie is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
 // free function mochi::diffsim::GetCenterOfMassTransformBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetCenterOfMassTransformBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetCenterOfMassTransformBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 

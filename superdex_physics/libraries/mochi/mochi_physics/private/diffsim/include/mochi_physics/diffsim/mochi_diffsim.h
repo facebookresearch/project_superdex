@@ -19,9 +19,6 @@
 #include <mochi_physics/diffsim/mochi_diffsim_types.h>
 #include <mochi_physics/mochi_physics.h>
 
-#include <mochi_core/articulated_body/articulated_body_params.h>
-#include <mochi_core/utils/transform_rt.h>
-
 namespace mochi::diffsim {
 
 MOCHI_API void MakeSceneDifferentiable(Scene* scene, Error& error);
@@ -47,30 +44,6 @@ MOCHI_API void
 PrepareBackPropagate(Scene* scene, StateHandle stateNew, StateHandle stateOld, Error& error);
 
 MOCHI_API void BackPropagate(Scene* scene, Error& error);
-
-MOCHI_API void ConvertRigidGradientLieToQuaternion(
-    TransformRT const& state,
-    Span<real const> inGrad,
-    Span<real> outGrad,
-    Error& error);
-
-MOCHI_API void ConvertArticulatedGradientLieToRotationVector(
-    Actor const* actor,
-    Span<real const> pose,
-    Span<real> outGrad,
-    Error& error);
-
-MOCHI_API void ConvertRigidGradientQuaternionToLie(
-    TransformRT const& state,
-    Span<real const> inGrad,
-    Span<real> outGrad,
-    Error& error);
-
-MOCHI_API void ConvertArticulatedGradientRotationVectorToLie(
-    Actor const* actor,
-    Span<real const> pose,
-    Span<real> outGrad,
-    Error& error);
 
 MOCHI_API void
 GetCenterOfMassTransformBackward(Actor* actor, Span<real const> gradOutput, Error& error);

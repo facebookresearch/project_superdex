@@ -206,52 +206,6 @@ fn diffsim::PrepareBackPropagate(Scene* scene, StateHandle stateNew, StateHandle
 // @param[in] scene The differentiable scene.
 fn diffsim::BackPropagate(Scene* scene) -> void [release_gil, mochi_error];
 
-// @brief Convert gradient wrt rigid-actor state from local (Lie-parameterized) to quaternion
-// representation.
-//
-// @details This conversion is necessary for gradient-based optimization. inGrad must have size 6
-// (3 translation + 3 rotation DoFs). outGrad must have size 7 (3 translation + 4 rotation DoFs).
-//
-// @param[in] state The rigid-actor state transform.
-// @param[in] inGrad Lie-parameterized gradient. Size 6.
-// @param[out] outGrad Quaternion-parameterized gradient. Size 7.
-fn diffsim::ConvertRigidGradientLieToQuaternion(TransformRT const& state, Span<real const> inGrad, Span<real> outGrad) -> void [mochi_error];
-
-// @brief Convert in-place gradient wrt articulated-actor pose from local (Lie-parameterized)
-// representation to full rotation-vector representation.
-//
-// @details The conversion is applied only to joints with 3D rotations. This conversion is
-// necessary for gradient-based optimization. outGrad must have size equal to the number of DoFs of
-// the articulated actor.
-//
-// @param[in] actor The articulated actor.
-// @param[in] pose The articulated-actor pose.
-// @param[in,out] outGrad In: Lie-parameterized gradient. Out: rotation-vector gradient.
-fn diffsim::ConvertArticulatedGradientLieToRotationVector(Actor const* actor, Span<real const> pose, Span<real> outGrad) -> void [mochi_error];
-
-// @brief Convert gradient wrt rigid-actor state from quaternion to local (Lie-parameterized)
-// representation.
-//
-// @details This conversion is necessary for gradient-based optimization. inGrad must have size 7
-// (3 translation + 4 rotation DoFs). outGrad must have size 6 (3 translation + 3 rotation DoFs).
-//
-// @param[in] state The rigid-actor state transform.
-// @param[in] inGrad Quaternion-parameterized gradient. Size 7.
-// @param[out] outGrad Lie-parameterized gradient. Size 6.
-fn diffsim::ConvertRigidGradientQuaternionToLie(TransformRT const& state, Span<real const> inGrad, Span<real> outGrad) -> void [mochi_error];
-
-// @brief Convert in-place gradient wrt articulated-actor pose from full rotation-vector
-// representation to local (Lie-parameterized) representation.
-//
-// @details The conversion is applied only to joints with 3D rotations. This conversion is
-// necessary for gradient-based optimization. outGrad must have size equal to the number of DoFs of
-// the articulated actor.
-//
-// @param[in] actor The articulated actor.
-// @param[in] pose The articulated-actor pose.
-// @param[in,out] outGrad In: rotation-vector gradient. Out: Lie-parameterized gradient.
-fn diffsim::ConvertArticulatedGradientRotationVectorToLie(Actor const* actor, Span<real const> pose, Span<real> outGrad) -> void [mochi_error];
-
 // @brief Backward pass for @ref Actor::GetCenterOfMassTransform.
 //
 // @details Converts the gradient w.r.t. the center-of-mass transform output (translation +

@@ -19,6 +19,7 @@
 
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/diffsim/mochi_diffsim.h>
+#include <mochi_physics/diffsim/mochi_gradient_conversion.h>
 #include <mochi_physics/mochi_physics_experimental.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
