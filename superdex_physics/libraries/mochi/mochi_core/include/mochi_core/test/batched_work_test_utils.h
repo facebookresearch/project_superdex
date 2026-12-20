@@ -116,11 +116,8 @@ struct TestTriMeshData {
   }
 
  private:
-  explicit TestTriMeshData(TriangularMesh mesh_) : mesh(std::move(mesh_)) {
-    for (Int3 const& nodes : mesh.GetElementConnectivity()) {
-      elements.emplace_back(nodes, mesh.GetNodeCoordinates());
-    }
-  }
+  explicit TestTriMeshData(TriangularMesh mesh_)
+      : mesh(std::move(mesh_)), elements(ElementT::CreateElements(mesh)) {}
 };
 
 inline void ExpectNearEnergy(double ref, double actual, real relTol = kRelTol) {

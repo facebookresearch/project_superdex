@@ -264,12 +264,9 @@ struct CFemSurfaceDiscretization : public CVariant<
       TriangularMesh const& surfaceMesh) {
     CFemSurfaceDiscretization surfaceDiscr{
         CreateNoInitialize(elementType), surfaceMesh.GetActiveNodeCoordinates()};
-    auto const connectivity = Unflatten<Int3 const>(surfaceMesh.GetActiveNodesFlatConnectivity());
     surfaceDiscr.Visit([&](auto& discr) {
-      discr.femElements.reserve(connectivity.size());
-      for (Int3 const& nodes : connectivity) {
-        discr.femElements.emplace_back(nodes, surfaceDiscr.restCoordinates);
-      }
+      using ElementT = typename std::decay_t<decltype(discr)>::ElementT;
+      discr.femElements = ElementT::CreateElements(surfaceMesh);
     });
     return surfaceDiscr;
   }

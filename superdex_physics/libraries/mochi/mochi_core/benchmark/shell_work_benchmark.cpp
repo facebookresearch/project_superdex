@@ -17,7 +17,6 @@
 #include "config.h"
 
 #include <mochi_core/element_operations/fem_shell.h>
-#include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -51,14 +50,12 @@ enum class MembraneTerm { None, CollapseBarrier, StrainStiffening };
 // Shared benchmark data: real-world sized triangular mesh with bending stencils
 // -------------------------------------------------------------------------------------
 
-using ElementT = triangular::Pk2DElement<1, 1>;
 static constexpr int kStencilDofs = kBendingStencilNodes * kSpaceDim3;
 
 namespace {
 
 struct ShellWorkBenchmarkData {
   std::unique_ptr<TriangularMesh> mesh = {};
-  DynamicArray<ElementT> elements;
 
   // Per-element bending stencil: 6 global node indices (kSentinelIndex for boundary).
   DynamicArray<NdArray<int, kBendingStencilNodes>> stencils;
@@ -86,10 +83,6 @@ struct ShellWorkBenchmarkData {
     mesh = std::make_unique<TriangularMesh>(MakeSpan(coordinates), MakeSpan(connectivity));
 
     numElements = mesh->GetNumElements();
-    elements.reserve(numElements);
-    for (Int3 const& nodes : mesh->GetElementConnectivity()) {
-      elements.emplace_back(nodes, mesh->GetNodeCoordinates());
-    }
 
     // Build bending stencils (6-node: 3 triangle + 3 neighbors).
     auto bendingConnAndStencil = mesh->GenerateBendingConnectivityAndStencil();

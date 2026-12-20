@@ -17,7 +17,12 @@
 #pragma once
 
 #include <mochi_core/elements/triangular/basis_functions_evaluated.h>
-#include <mochi_core/utils/math_utils.h>
+#include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/utils/matrix_utils.h>
+#include <mochi_core/utils/nd_array_utils.h>
+
+#include <vector>
+
 namespace mochi::triangular {
 
 /**
@@ -44,35 +49,31 @@ class Pk2DElement final {
   using BasisEvaluated = BasisFunctionsEvaluatedTriangular<kPolyOrder, kNumQuadPoints>;
   static constexpr int kNumDofs = Basis::kNumDofs;
 
-  /// @brief Store this triangle's node indices and tabulate its quadrature data.
-  Pk2DElement(Int3 nodes, Span<Real3 const> coordinates) : _nodes(nodes) {
-    Initialize(InterpolateInteriorNodes(coordinates, nodes));
+  /// @brief Tabulate the quadrature data of triangle @p elementIndex of @p mesh. The weights scale
+  /// the reference rule to the triangle's area, @ref SimplicialMesh::GetElementMeasure.
+  Pk2DElement(TriangularMesh const& mesh, int elementIndex)
+      : _nodes(Unflatten<Int3 const>(mesh.GetActiveNodesFlatConnectivity())[elementIndex]) {
+    // Here we are using an isoparametric map
+    auto const nodesCrdsPhys = InterpolateInteriorNodes(mesh.GetActiveNodeCoordinates(), _nodes);
+    mapEvaluated = Dot(kBasisEvaluated, nodesCrdsPhys);
+
+    // The weights of the reference rule sum to one half, the area of the reference triangle
+    quadWeights = mesh.GetElementMeasure(elementIndex) * (2_r * kQuadrature.weights);
+  }
+
+  /// @brief Build one element per triangle of @p mesh, in element order.
+  static std::vector<Pk2DElement> CreateElements(TriangularMesh const& mesh) {
+    int const numElements = mesh.GetNumElements();
+    std::vector<Pk2DElement> elements;
+    elements.reserve(numElements);
+    for (int e = 0; e < numElements; ++e) {
+      elements.emplace_back(mesh, e);
+    }
+    return elements;
   }
 
  private:
   Int3 const _nodes;
-
-  /**
-    Tabulate the isoparametric map and the quadrature weights at the quad points
-  */
-  void Initialize(NdArray<real, kNumDofs, kSpaceDim> const& nodesCrdsPhys) {
-    for (int q = 0; q < kNumQuadPoints; ++q) {
-      // Here we are using an isoparametric map
-      mapEvaluated[q] = {};
-      Real3 tangent0 = {};
-      Real3 tangent1 = {};
-      for (int f = 0; f < kNumDofs; ++f) {
-        auto const& dBasis = kBasisEvaluatedParametric.kDBasisEvaluated[q][f];
-        mapEvaluated[q] += kBasisEvaluatedParametric.kBasisEvaluated[q][f] * nodesCrdsPhys[f];
-        tangent0 += dBasis[0] * nodesCrdsPhys[f];
-        tangent1 += dBasis[1] * nodesCrdsPhys[f];
-      }
-
-      // Compute quadrature weight. The metric change is the norm of the cross product of the
-      // tangents.
-      quadWeights[q] = kQuadrature.weights[q] * Norm(Cross(tangent0, tangent1));
-    }
-  }
 
   /**
     Returns the physical coordinates of the element nodes: the vertices, plus linearly
@@ -132,6 +133,7 @@ class Pk2DElement final {
     return kBasisEvaluated;
   }
 
+  /// @brief Indices of the triangle's nodes into @ref SimplicialMesh::GetActiveNodeCoordinates.
   inline Int3 Nodes() const {
     return _nodes;
   }

@@ -20,6 +20,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/math_utils.h>
+#include <mochi_core/utils/nd_array_utils.h>
 
 #include <gtest/gtest.h>
 
@@ -311,21 +312,38 @@ TEST(Triangular, LocalToGlobalMap) {
 
 template <int kPolyOrder, int kNumQuadPoints>
 void TestPk2D() {
-  TriangularMesh const mesh(test::CreateMinimalTriMeshUnitCube());
-  auto const connectivity = mesh.GetElementConnectivity();
-  constexpr real kExpectedVolume = 1.0_r;
-  constexpr real kExpectedArea = 6.0_r;
+  // A 1 x 2 x 4 box, whose faces have different areas, after an unreferenced node, so that active
+  // and stored node indices differ.
+  auto [coordinates, triangles] = test::CreateMinimalTriMeshUnitCube(Real3{1_r, 2_r, 4_r});
+  coordinates.insert(coordinates.begin(), Real3{-1_r, -1_r, -1_r});
+  for (Int3& triangle : triangles) {
+    triangle += 1;
+  }
+  TriangularMesh const mesh(coordinates, triangles);
+  auto const connectivity = Unflatten<Int3 const>(mesh.GetActiveNodesFlatConnectivity());
+  constexpr real kExpectedVolume = 8_r;
+  constexpr real kExpectedArea = 28_r;
   using ElementT = triangular::Pk2DElement<kPolyOrder, kNumQuadPoints>;
+  auto const elements = ElementT::CreateElements(mesh);
+  ASSERT_EQ(isize(connectivity), isize(elements));
+  constexpr real kTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1.e-12_r : 1.e-6_r;
 
   real area = 0_r;
   real volume = 0_r;
   Real3 flux = {};
-  for (int e = 0; e < isize(connectivity); ++e) {
-    ElementT const element(connectivity[e], mesh.GetNodeCoordinates());
+  for (int e = 0; e < isize(elements); ++e) {
+    ElementT const& element = elements[e];
     EXPECT_EQ(connectivity[e], element.Nodes());
 
+    Real3 const& a = coordinates[triangles[e][0]];
+    Real3 const& b = coordinates[triangles[e][1]];
+    Real3 const& c = coordinates[triangles[e][2]];
+    real const elementArea = mesh.GetElementMeasure(e);
     Real3 const normal = mesh.GetElementNormals()[e];
     for (int q = 0; q < kNumQuadPoints; ++q) {
+      Real2 const& uv = ElementT::kQuadrature.points[q];
+      EXPECT_NEAR_TOL(a + uv[0] * (b - a) + uv[1] * (c - a), element.mapEvaluated[q], kTolerance);
+      EXPECT_EQ(elementArea * (2_r * ElementT::kQuadrature.weights[q]), element.quadWeights[q]);
       area += element.quadWeights[q];
       volume += Dot(element.mapEvaluated[q], normal) * element.quadWeights[q];
       flux += normal * element.quadWeights[q];

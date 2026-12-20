@@ -274,10 +274,7 @@ void mochi::InitShellActor(
 
   // Surface discretization
   auto& femSurfDisc = reg.emplace<CFemSurfaceDiscretizationP1Q1>(e);
-  femSurfDisc.femElements.reserve(actorTriMesh.GetNumElements());
-  for (Int3 const& nodes : actorTriMesh.GetElementConnectivity()) {
-    femSurfDisc.femElements.emplace_back(nodes, actorTriMesh.GetNodeCoordinates());
-  }
+  femSurfDisc.femElements = CFemSurfaceDiscretizationP1Q1::ElementT::CreateElements(actorTriMesh);
   TriangularMesh const& contactMesh = params.useContactSkin ? *shapeContactSkinMesh : actorTriMesh;
   auto const& contactDisc = reg.emplace<CFemSurfaceDiscretization>(
       e, CFemSurfaceDiscretization::Create(params.contactElementType, contactMesh));

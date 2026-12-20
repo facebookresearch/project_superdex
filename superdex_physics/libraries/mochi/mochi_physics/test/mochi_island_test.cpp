@@ -815,10 +815,7 @@ TEST_F(MochiIsland, ShouldRunSingleThreaded) {
   // samples, so that the count is valid before the first step populates the active samples.
   using Element = CFemSurfaceDiscretizationP1Q1::ElementT;
   auto mesh = std::make_shared<TriangularMesh const>(test::CreateMinimalTriMeshUnitCube());
-  DynamicArray<Element> faces;
-  for (Int3 const& nodes : Unflatten<Int3 const>(mesh->GetActiveNodesFlatConnectivity())) {
-    faces.emplace_back(nodes, mesh->GetActiveNodeCoordinates());
-  }
+  auto const faces = Element::CreateElements(*mesh);
   DynamicArray<int> const activeFaces = {0, 1};
   reg.emplace<CActiveBoundaryFaces>(
       secondActor, mesh, MakeConstSpan(activeFaces), MakeConstSpan(faces));
