@@ -520,7 +520,17 @@ TEST_F(StaticActor, MovingContactMatchesStationaryFrameAcrossIntegrators) {
   }
 }
 
-TEST_F(StaticActor, SharedColliderWithDifferentIslandHistoriesMatchesParallelSolve) {
+class StaticActorParallel : public StaticActor {
+ protected:
+  StaticActorParallel() {
+    _numWorkerThreads = 2;
+  }
+};
+
+TEST_IF_F(
+    MOCHI_HAS_THREADS,
+    StaticActorParallel,
+    SharedColliderWithDifferentIslandHistoriesMatchesParallelSolve) {
   auto solver = _scene->GetSolverParams();
   solver.integrationMethod = IntegrationMethod::BDF3;
   _scene->SetSolverParams(solver, test::ExpectOK{});
@@ -542,6 +552,7 @@ TEST_F(StaticActor, SharedColliderWithDifferentIslandHistoriesMatchesParallelSol
   auto run = [&](bool singleThreaded) {
     _scene->RestoreState(initial, false, test::ExpectOK{});
     _mochiContext->SetIsSingleThreaded(singleThreaded);
+    EXPECT_EQ(singleThreaded, _mochiContext->IsSingleThreaded());
     plane->SetRootTransform(TransformRT{Real3{0.02_r, 0_r, 0.01_r}}, test::ExpectOK{});
     _scene->Step(kDt);
     auto const& reg = GetRegistry();
