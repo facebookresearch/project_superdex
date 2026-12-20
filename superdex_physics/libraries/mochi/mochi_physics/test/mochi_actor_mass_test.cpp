@@ -991,6 +991,9 @@ TEST_F(ActorMassTest, MomentOfInertiaValidation) {
 
   EXPECT_EQ(kBadMoi, actor->GetRigidMomentOfInertiaLocal(test::ExpectOK{}));
 
+  // Direct setter: setting the same values again doesn't warn.
+  actor->SetInertiaProperties(5_r, Real3{}, kBadMoi, test::ExpectOK{});
+
   // Direct setter: non-finite MOI is an error.
   actor->SetInertiaProperties(
       5_r, Real3{}, Real6{1_r, 0_r, 0_r, 1_r, 0_r, kInf}, test::ExpectNotOK{});

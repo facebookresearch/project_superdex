@@ -1223,8 +1223,9 @@ TEST_F(MochiDifferentiableSettings, RejectsStateSettersAfterFirstStep) {
   _scene->Step(kDt);
   _scene->CancelCallback(callback);
   actor->SetVelocity({}, {}, test::ExpectNotOK{});
+  // The tensor is not physically valid, but a rejected call does not warn about it.
   actor->SetInertiaProperties(
-      1_r, Real3{}, Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}, test::ExpectNotOK{});
+      1_r, Real3{}, Real6{1_r, 0_r, 0_r, 1_r, 0_r, 3_r}, test::ExpectNotOK{});
   // Setting the current inertia changes nothing, so it is allowed.
   actor->SetInertiaProperties(
       actor->GetMass(ErrorAssert{}),

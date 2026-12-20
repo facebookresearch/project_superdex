@@ -575,20 +575,19 @@ class ActorInterfaceImpl : public ActorInterface {
         "Cannot change the center of mass of an actor with constraints or translation boundary conditions. Set the center of mass before adding them.");
     MOCHI_ERROR_RETURN(error);
 
-    if (!IsMomentOfInertiaValid(momentOfInertia)) {
-      MOCHI_LOG_WARNING(
-          "New moment-of-inertia tensor for actor \"%s\" is not physically valid: principal moments must be non-negative and satisfy the triangle inequality.",
-          GetName());
-    }
-
-    if (mass == rigidInertia->GetMass() &&
-        centerOfMass == GetRigidCenterOfMassLocal(ErrorAssert{}) &&
+    if (!comChanged && mass == rigidInertia->GetMass() &&
         momentOfInertia == GetRigidMomentOfInertiaLocal(ErrorAssert{})) {
       return; // No change
     }
 
     CheckDiffStateOverwrite(error);
     MOCHI_ERROR_RETURN(error);
+
+    if (!IsMomentOfInertiaValid(momentOfInertia)) {
+      MOCHI_LOG_WARNING(
+          "New moment-of-inertia tensor for actor \"%s\" is not physically valid: principal moments must be non-negative and satisfy the triangle inequality.",
+          GetName());
+    }
 
     // Convert Real6 (upper triangle: xx, xy, xz, yy, yz, zz) → VMatrix3x3r (symmetric 3×3)
     VMatrix3x3r const moi = {
