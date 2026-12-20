@@ -18,11 +18,11 @@
 set(SUPERDEX_WEB_LINKER_FLAGS
     -sALLOW_MEMORY_GROWTH=1
     -sSTACK_SIZE=8388608 # 8 MB
-    --profiling-funcs
 )
 
-# scene_bench_node: one .js for node, with the .wasm embedded and the host file system.
+# Keep function names for CPU profiles, not in the downloadable viewer.
 set(SUPERDEX_WEB_NODE_LINKER_FLAGS
+    --profiling-funcs
     # A function declared with the wrong type fails the link instead of trapping when called.
     -Wl,--fatal-warnings
     -sENVIRONMENT=node
