@@ -79,7 +79,16 @@ Run `python3 pack_embeds.py bundle --runtime build --site my_site --out embed` w
 `my_site`. Set `label`, `poster`, `camera` and, for a tuner file, its physics `rate` per scene in
 `my_site/scenes.json`. Only the index
 and posters load up front. A click starts the selected scene in the same player. Two players can
-share one bundle, compiled runtime and asset downloads. In `SuperDex.create`, pass `gallery` as an
+share one bundle, compiled runtime and in-flight asset downloads. Each worker owns its mounted
+files. Later visits use the browser's HTTP cache instead of retaining decompressed packs on the page.
+
+A bundle whose live scenes use disjoint files can set `"streamedRenderExtensions": [".glb", ".hdr", ".ktx"]`
+in its index. While streaming, only the drawing worker gets files with those suffixes (case-insensitive),
+and only the simulation worker gets the rest. Leave this field out or empty if either worker can need the other's files
+(for example, if a GLB supplies collision geometry). A replay or a worker doing both jobs gets the
+whole packs either way.
+
+In `SuperDex.create`, pass `gallery` as an
 array of IDs. [Backgrounds](#backgrounds) are chosen at pack time, not by the gallery.
 
 ## Replays

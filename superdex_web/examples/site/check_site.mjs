@@ -217,6 +217,67 @@ await attempt('loading', async () => {
     JSON.stringify(result));
 });
 
+// The house of cards uses no render files for physics. Both roles share one
+// download, but a combined player must still be able to load the whole pack.
+await attempt('packs', async () => {
+  const page = await open('index.html');
+  const result = await page.run(`
+    const el = document.querySelector('superdex-scene');
+    const scene = el.scene;
+    await scene._ready;
+    const bundle = scene._bundle;
+    bundle.index.streamedRenderExtensions = ['.GLB', '.hdr'];
+    const mounted = {draw: [], sim: []};
+    const send = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function(message, transfer) {
+      if (message.type === 'files') {
+        const role = this === scene._simulation ? 'sim' : 'draw';
+        for (const [path] of message.files) mounted[role].push(path);
+      }
+      return send.call(this, message, transfer);
+    };
+    await el.start();
+    await revealed(el);
+    const visuals = path => /\\.(glb|hdr)$/.test(path);
+    const split = mounted.draw.some(visuals) && mounted.draw.every(visuals) &&
+      mounted.sim.includes('/assets/' + el.getAttribute('src')) && !mounted.sim.some(visuals);
+    const released = bundle._packs.size === 0;
+    const runtime = scene._runtime;
+    mounted.draw.length = 0;
+    const simulation = scene._simulation;
+    scene.options.simWorker = false;
+    const bytes = bundle.bytes.bind(bundle);
+    bundle.bytes = async () => { throw new Error('download failed'); };
+    const failed = await el.load(scene.src).then(() => false, e => e.message === 'download failed');
+    bundle.bytes = bytes;
+    const survived = failed && scene._simulation === simulation;
+    await el.load(scene.src);
+    const combined = !scene._simulation && !mounted.draw.some(visuals) &&
+      mounted.sim.every(path => mounted.draw.includes(path));
+    mounted.draw.length = 0;
+    scene.options.simWorker = true;
+    await el.load(scene.src);
+    const reused = scene._runtime === runtime && !!scene._simulation && mounted.draw.length === 0;
+    scene.options.simWorker = false;
+    await el.load(scene.src);
+    scene.options.simWorker = true;
+    const pending = el.load(scene.src);
+    await Promise.resolve(); // load() has posted init, but the new worker hasn't replied.
+    const starting = !!scene._simulation;
+    scene.suspend();
+    const stopped = await pending.then(() => false, error => error.message === 'the scene stopped');
+    bundle.index.streamedRenderExtensions = [];
+    mounted.draw.length = mounted.sim.length = 0;
+    await el.start();
+    const whole = mounted.sim.some(visuals) && mounted.draw.includes('/assets/' + scene.src);
+    return {split, released, survived, combined, reused, whole, resumed: starting && stopped && !!scene._simulation};`);
+  check('packs: a failed download preserves the live worker; retry mounts only missing files',
+    result.survived && result.combined, JSON.stringify(result));
+  check('packs: split by role, reuse complete packs and resume with an empty opt-in',
+    result.split && result.released && result.reused && result.resumed && result.whole,
+    JSON.stringify(result));
+});
+
 // index.html: start, reveal, drag a card, variants, credits.
 await attempt('index', async () => {
   const page = await open('index.html');
