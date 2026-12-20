@@ -173,7 +173,9 @@ struct CConvergenceStatus : public NoCopy {
 struct CRootTransform : public NoCopy {
   CRootTransform() = default;
   explicit CRootTransform(TransformRT const& x)
-      : worldFromLocal(x), worldFromLocalPrev(x), worldFromLocalStageStart(x) {}
+      : worldFromLocal(x),
+        worldFromLocalPrev(x),
+        worldFromLocalStageStart(ToPreciseTransformRT(x)) {}
   // For all actors, it stores the current root transform.
   TransformRT worldFromLocal;
   // For all actors, it stores the root transform at the beginning of the step. For deformable
@@ -182,7 +184,7 @@ struct CRootTransform : public NoCopy {
   TransformRT worldFromLocalPrev;
   // Used only by dynamic rigid actors (because their root transform represents state), it stores
   // the root transform at the beginning of the stage.
-  TransformRT worldFromLocalStageStart;
+  PreciseTransformRT worldFromLocalStageStart;
 
   // Used by standalone dynamic rigid actors and all articulated links: the world position that
   // their state translations are relative to (see CRigidState). Standalone actors move it to their
@@ -228,13 +230,11 @@ struct CRootTransform : public NoCopy {
   //   far actors fall asleep sooner (D138163532).
   Double3 stateOrigin{};
 
-  // What rounding the translations of worldFromLocal and worldFromLocalStageStart lost: adding it
-  // back gives the unrounded poses. Nonzero only for dynamic rigid actors and links, whose root
-  // transforms are rounded from double poses; other actors write worldFromLocal directly and keep
-  // it zero. Write rounded roots only through SetPreciseWorldFromLocal(StageStart), which keep
-  // these in sync.
+  // What rounding the translation of worldFromLocal lost: adding it back gives the unrounded pose.
+  // Nonzero only for dynamic rigid actors and links, whose root transforms are rounded from double
+  // poses; other actors write worldFromLocal directly and keep it zero. Write rounded roots only
+  // through SetPreciseWorldFromLocal, which keeps it in sync.
   Double3 translationRounding{};
-  Double3 translationRoundingStageStart{};
 
   [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetPreciseWorldFromLocal() const {
     return ToPreciseTransformRT(worldFromLocal, translationRounding);
@@ -245,15 +245,6 @@ struct CRootTransform : public NoCopy {
     translationRounding = precise.TranslationRounding();
   }
 
-  [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetPreciseWorldFromLocalStageStart() const {
-    return ToPreciseTransformRT(worldFromLocalStageStart, translationRoundingStageStart);
-  }
-
-  MOCHI_FORCE_INLINE void SetPreciseWorldFromLocalStageStart(PreciseTransformRT const& precise) {
-    worldFromLocalStageStart = ToTransformRT(precise);
-    translationRoundingStageStart = precise.TranslationRounding();
-  }
-
   MOCHI_STRUCT_BEGIN(mochi::CRootTransform);
   MOCHI_ATTRIBUTE(CaptureState);
   MOCHI_FIELD(worldFromLocal);
@@ -261,7 +252,6 @@ struct CRootTransform : public NoCopy {
   MOCHI_FIELD(worldFromLocalStageStart);
   MOCHI_FIELD(stateOrigin);
   MOCHI_FIELD(translationRounding);
-  MOCHI_FIELD(translationRoundingStageStart);
   MOCHI_STRUCT_END();
 };
 

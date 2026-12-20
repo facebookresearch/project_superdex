@@ -662,8 +662,8 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
   CSimulationParams simulationParams;
   CRootTransform transform{
       TransformRT{Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r})}};
-  transform.worldFromLocalStageStart =
-      TransformRT{Quaternion::FromRotationVector(Real3{-0.5_r, 0.1_r, 0.3_r})};
+  transform.worldFromLocalStageStart.rotation =
+      Quaternion::FromRotationVector(Real3{-0.5_r, 0.1_r, 0.3_r});
   CContactSamples<TimeStep::Current> samples{4};
   samples.normals = {
       Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}, Real3{0.6_r, 0.8_r, 0_r}};
@@ -701,7 +701,7 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
           collisions);
 
       Quaternion const worldFromLocal = explicitNormals
-          ? transform.worldFromLocalStageStart.GetRotation()
+          ? transform.worldFromLocalStageStart.rotation
           : transform.worldFromLocal.GetRotation();
       ASSERT_EQ(isize(result.sampleIndices), isize(result.normalColliding));
       for (int i = 0; i < isize(result.sampleIndices); ++i) {
@@ -991,7 +991,7 @@ TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
               worldFromPlane, result.positionsOrigin + StaticCast<Double3>(result.posColliding[i])),
           1e-5);
       EXPECT_NEAR_TOL(
-          toWorld(root.GetPreciseWorldFromLocalStageStart(), sample),
+          toWorld(root.worldFromLocalStageStart, sample),
           toWorld(
               worldFromPlane,
               result.positionsOrigin + StaticCast<Double3>(result.posCollidingStageStart[i])),

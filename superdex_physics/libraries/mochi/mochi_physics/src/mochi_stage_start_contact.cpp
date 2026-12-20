@@ -153,18 +153,8 @@ static void AddPerCollisionMissingStageStartContacts(
     PreciseTransformRT const& worldFromColliding,
     TimeIntegratorState const& intState,
     ContactDetectionResult const& stageStart,
-    ContactDetectionResult& current,
-    ContactCorrespondence& correspondence) {
-  // Identify stage-start contacts missing in current using correspondence lookup.
-  Span<ContactCorrespondence::Pair const> missingSamples = correspondence.GetMissingSamples(
-      stageStart.sampleIndices,
-      stageStart.colliderFeatureIndices,
-      current.sampleIndices,
-      current.colliderFeatureIndices);
-  if (missingSamples.empty()) {
-    return;
-  }
-
+    Span<ContactCorrespondence::Pair const> missingSamples,
+    ContactDetectionResult& current) {
   // Identify collider type.
   bool const isMappedCollider = ecs::Has<CSdfMapping<TimeStep::Current>>(reg, collider);
   bool const isPointCloudCollider = ecs::Has<TagUsePointCloudContact>(reg, collider);
@@ -274,7 +264,7 @@ static void AddMissingStageStartContacts(
     CActiveCollisions<kIsSync, TimeStep::Current>& outCurrentCollisions,
     CContactCorrespondence<kIsSync>& correspondence) {
   int s = 0;
-  for (int c = 0; c < isize(outCurrentCollisions); ++c) {
+  for (int c = 0; c < isize(outCurrentCollisions) && s < isize(stageStartCollisions); ++c) {
     while (s < isize(stageStartCollisions) &&
            ColliderPartitionLess::GetKey(stageStartCollisions[s]) <
                ColliderPartitionLess::GetKey(outCurrentCollisions[c])) {
@@ -283,16 +273,28 @@ static void AddMissingStageStartContacts(
     if (s < isize(stageStartCollisions) &&
         ColliderPartitionLess::GetKey(stageStartCollisions[s]) ==
             ColliderPartitionLess::GetKey(outCurrentCollisions[c])) {
-      AddPerCollisionMissingStageStartContacts(
-          reg,
-          colliding,
-          outCurrentCollisions[c].colliderEntity,
-          samples,
-          worldFromColliding,
-          intState,
-          stageStartCollisions[s].collisionResult,
-          outCurrentCollisions[c].collisionResult,
-          correspondence);
+      ContactDetectionResult const& stageStart = stageStartCollisions[s].collisionResult;
+      ContactDetectionResult& current = outCurrentCollisions[c].collisionResult;
+
+      // Identify stage-start contacts missing in current using correspondence lookup.
+      Span<ContactCorrespondence::Pair const> missingSamples = correspondence.GetMissingSamples(
+          stageStart.sampleIndices,
+          stageStart.colliderFeatureIndices,
+          current.sampleIndices,
+          current.colliderFeatureIndices);
+      if (!missingSamples.empty()) {
+        AddPerCollisionMissingStageStartContacts(
+            reg,
+            colliding,
+            outCurrentCollisions[c].colliderEntity,
+            samples,
+            worldFromColliding,
+            intState,
+            stageStart,
+            missingSamples,
+            current);
+      }
+
       ++s;
     }
   }

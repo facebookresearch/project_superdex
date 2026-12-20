@@ -1138,8 +1138,8 @@ template <TimeStep kTimeStep>
     return {};
   }
 
-  PreciseTransformRT const worldFromColliderStageStart = ToPreciseTransformRT(
-      GetStaticColliderTransform<TimeStep::StageStart>(intState, reg, collider, rootCollider));
+  PreciseTransformRT const worldFromColliderStageStart =
+      GetStaticContactRootTransform<TimeStep::StageStart>(intState, reg, collider, rootCollider);
   Double3 const p = RotateNormalized(
       worldFromColliderStageStart.rotation.GetConjugate(),
       worldFromCollidingStageStart.translation - worldFromColliderStageStart.translation);
@@ -2858,10 +2858,13 @@ static void AssembleSyncRigidContactSums(
   // Rot jacT A: rotB * sk(pB' - comB') - sk(comA - comB) * rotB
   // Rot jacT B: - rotB * sk(pB' - comB')
   // clang-format on
-  auto const& stateB = reg.template get<CRigidState<kTimeStep> const>(collider).value;
-  auto [rotB, rotBT] = ToVMatrix3x3_WithTranspose(stateB.GetRotation());
-  Vec4r const comAMinusComB =
-      ToSimd(GetRigidCenterOfMassDifference<kTimeStep>(reg, colliding, collider));
+  auto const& stateB = reg.template get<CRigidState<kTimeStep> const>(collider);
+  auto [rotB, rotBT] = ToVMatrix3x3_WithTranspose(stateB.value.GetRotation());
+  Vec4r const comAMinusComB = ToSimd(GetRigidCenterOfMassDifference(
+      reg.template get<CRigidState<kTimeStep> const>(colliding),
+      reg.template get<CRootTransform const>(colliding),
+      stateB,
+      reg.template get<CRootTransform const>(collider)));
 
   // NOTE: For up to N DoFs per actor, the SharedDResWriter allocates from filoAllocator dense
   //       matrices of at most 2 * max(N, 6)^2 reals and, if the actors share DoFs (e.g. two links

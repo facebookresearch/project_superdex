@@ -140,10 +140,20 @@ template <TimeStep kTimeStep>
       root, reg.get<CStaticPrescribedMotion const>(collider), fraction);
 }
 
-// Root transform while solving the stage described by intState, with the rounding of its
-// translation added back, except for static actors, which are sampled at the stage references.
-// Rigid actors store their stage start; other actors keep their root transform during a step, e.g.,
-// soft actors with recentering express both stage-start and current displacements wrt it.
+// GetContactRootTransform for a static collider.
+template <TimeStep kTimeStep>
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetStaticContactRootTransform(
+    TimeIntegratorState const& intState,
+    ecs::PartialRegistry<CStaticPrescribedMotion const> reg,
+    entt::entity collider,
+    CRootTransform const& root) {
+  return ToPreciseTransformRT(GetStaticColliderTransform<kTimeStep>(intState, reg, collider, root));
+}
+
+// Precise root transform while solving the stage described by intState, except for static actors,
+// which are sampled at the stage references. Rigid actors store their stage start; other actors
+// keep their root transform during a step, e.g., soft actors with recentering express both
+// stage-start and current displacements wrt it.
 template <TimeStep kTimeStep>
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetContactRootTransform(
     TimeIntegratorState const& intState,
@@ -155,12 +165,12 @@ template <TimeStep kTimeStep>
 
   // Note: Order matters. Static links have both TagStaticActor and TagRigidActor.
   if (reg.all_of<TagStaticActor>(e)) {
-    return ToPreciseTransformRT(GetStaticColliderTransform<kTimeStep>(intState, reg, e, root));
+    return GetStaticContactRootTransform<kTimeStep>(intState, reg, e, root);
   }
 
   if constexpr (kTimeStep == TimeStep::StageStart) {
     if (reg.all_of<TagRigidActor>(e)) {
-      return root.GetPreciseWorldFromLocalStageStart();
+      return root.worldFromLocalStageStart;
     }
   }
   return root.GetPreciseWorldFromLocal();
@@ -184,19 +194,22 @@ template <TimeStep kTimeStep>
 
 // Rotation of the frame of a rigid actor's async contact positions, and the actor's COM in it.
 template <TimeStep kTimeStep>
-[[nodiscard]] std::pair<Quaternion, Vec4r> GetAsyncRigidContactPivot(
+[[nodiscard]] MOCHI_FORCE_INLINE std::pair<Quaternion, Vec4r> GetAsyncRigidContactPivot(
     TimeIntegratorState const& intState,
     ContactAssemblyReg reg,
-    entt::entity colliding,
+    CRigidState<kTimeStep> const& collidingState,
+    CRootTransform const& collidingRoot,
     ActiveCollision const& collision) {
   entt::entity const collider = collision.colliderEntity;
+  MOCHI_ASSERT_VERBOSE(reg.all_of<TagStaticActor>(collider), "Async colliders are static.");
+
   PreciseTransformRT const worldFromPositions = GetWorldFromContactPositions(
-      GetContactRootTransform<kTimeStep>(
+      GetStaticContactRootTransform<kTimeStep>(
           intState, reg, collider, reg.get<CRootTransform const>(collider)),
       collision.collisionResult.positionsOrigin);
   Real3 const com = Rebase(
-      reg.get<CRigidState<kTimeStep> const>(colliding).value.GetTranslation(),
-      reg.get<CRootTransform const>(colliding).stateOrigin,
+      collidingState.value.GetTranslation(),
+      collidingRoot.stateOrigin,
       worldFromPositions.translation);
   return {worldFromPositions.rotation, ToSimd(worldFromPositions.rotation.GetConjugate() * com)};
 }
@@ -238,22 +251,29 @@ void InitDifferentiableRigidActor(entt::registry& reg, entt::entity e, bool isAr
 // To be run pre-simulation step for all rigid actors
 void PreStepRigidActorAsync(entt::registry& reg, entt::entity e);
 
-// The center of mass of rigid actor `e` minus that of rigid actor `other`, in world axes: `e`'s
-// state translation relative to `other`'s state origin, minus `other`'s state translation, in
-// double, so that a link's state, a world position, doesn't round the result at the world scale.
+// The center of mass of a rigid actor minus that of another, in world axes: the actor's state
+// translation relative to the other's state origin, minus the other's state translation, in double,
+// so that a link's state, a world position, doesn't round the result at the world scale.
+template <TimeStep kTimeStep>
+[[nodiscard]] MOCHI_FORCE_INLINE Real3 GetRigidCenterOfMassDifference(
+    CRigidState<kTimeStep> const& state,
+    CRootTransform const& root,
+    CRigidState<kTimeStep> const& otherState,
+    CRootTransform const& otherRoot) {
+  return StaticCast<Real3>(
+      ((root.stateOrigin - otherRoot.stateOrigin) +
+       StaticCast<Double3>(state.value.GetTranslation())) -
+      StaticCast<Double3>(otherState.value.GetTranslation()));
+}
+
 template <TimeStep kTimeStep, class Registry>
 [[nodiscard]] MOCHI_FORCE_INLINE Real3
 GetRigidCenterOfMassDifference(Registry const& reg, entt::entity e, entt::entity other) {
-  auto const translation = [&](entt::entity actor) {
-    return StaticCast<Double3>(
-        reg.template get<CRigidState<kTimeStep> const>(actor).value.GetTranslation());
-  };
-
-  return StaticCast<Real3>(
-      ((reg.template get<CRootTransform const>(e).stateOrigin -
-        reg.template get<CRootTransform const>(other).stateOrigin) +
-       translation(e)) -
-      translation(other));
+  return GetRigidCenterOfMassDifference(
+      reg.template get<CRigidState<kTimeStep> const>(e),
+      reg.template get<CRootTransform const>(e),
+      reg.template get<CRigidState<kTimeStep> const>(other),
+      reg.template get<CRootTransform const>(other));
 }
 
 namespace rigid {

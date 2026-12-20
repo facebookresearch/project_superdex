@@ -27,6 +27,7 @@
 
 #include <array>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 
 using namespace mochi;
@@ -662,24 +663,27 @@ TEST_F(StaticActor, SweptBoundsStayTightAndFailOpenForOverflow) {
   EXPECT_EQ((Real3{kInf, kInf, kInf}), largeSweep.GetMax());
 }
 
-// Without contact padding, the step bounds of a static box swept from 2^20 m to the origin contain
-// its corners computed in double. The box is centered 2^20 m from its root, so that float places
-// them at 2^21 m, where its spacing is twice that at the root.
+// Without contact padding, the step bounds contain the box's initial corners computed in double,
+// whether its root stays at y = -2^20 m or moves to the origin. The box starts centered at
+// y = -2^21 m, where the float spacing is twice that at its root.
 TEST_F(StaticActor, StepBoundsContainFarGeometry) {
   ContactParams noPadding;
   noPadding.penaltyThresholdDefault = 0_r;
   TransformRT const farPose{Real3{0_r, -1048576_r, 0_r}};
-  CRootTransform root{TransformRT{}};
-  root.worldFromLocalPrev = farPose;
+  CRootTransform root{farPose};
   CBoundingVolume const box{Obb{farPose, Real3{0.125_r, 0.125_r, 0.125_r}}};
 
-  Aabb const bounds = GetStaticColliderStepBounds(
-      root, box, noPadding, /*motion=*/nullptr, /*stageFractionRange=*/Real2{0_r, 1_r});
   Aabb const local = GetAabb(box.localShape);
 
-  for (int axis = 0; axis < 3; ++axis) {
-    EXPECT_LE(bounds.GetMin()[axis], double{farPose.GetTranslation()[axis]} + local.GetMin()[axis]);
-    EXPECT_GE(bounds.GetMax()[axis], double{farPose.GetTranslation()[axis]} + local.GetMax()[axis]);
+  for (TransformRT const& end : {TransformRT{}, farPose}) {
+    root.worldFromLocal = end;
+    Aabb const bounds = GetStaticColliderStepBounds(
+        root, box, noPadding, /*motion=*/nullptr, /*stageFractionRange=*/Real2{0_r, 1_r});
+    for (int axis = 0; axis < 3; ++axis) {
+      double const translation = farPose.GetTranslation()[axis];
+      EXPECT_LE(bounds.GetMin()[axis], translation + local.GetMin()[axis]);
+      EXPECT_GE(bounds.GetMax()[axis], translation + local.GetMax()[axis]);
+    }
   }
 }
 
@@ -1074,19 +1078,23 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
   EXPECT_NEAR_TOL(StaticCast<Double3>(target), test::GetPreciseCom(reg, e), 1e-6);
 }
 
-// A dynamic rigid actor's state origin and translation roundings are part of its captured state:
-// captures that differ only in one of them are different states.
-TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndRoundings) {
+// A dynamic rigid actor's state origin, the rounding of its root translation and its stage-start
+// root are part of its captured state: captures that differ only in one of them are different
+// states.
+TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndPreciseRoots) {
   RigidActorParams params;
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
   entt::entity const cube = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
-  for (Double3 CRootTransform::* field :
-       {&CRootTransform::stateOrigin,
-        &CRootTransform::translationRounding,
-        &CRootTransform::translationRoundingStageStart}) {
+  for (auto const perturb : std::initializer_list<void (*)(CRootTransform&)>{
+           [](CRootTransform& root) { root.stateOrigin[0] += 1.0; },
+           [](CRootTransform& root) { root.translationRounding[0] += 1.0; },
+           [](CRootTransform& root) { root.worldFromLocalStageStart.translation[0] += 1.0; },
+           [](CRootTransform& root) {
+             root.worldFromLocalStageStart.rotation = Quaternion::RotationY(1_r);
+           }}) {
     StateHandle const before = _scene->CaptureState(test::ExpectOK{});
     MOCHI_DEFER(_scene->ReleaseState(before));
-    (GetRegistry().get<CRootTransform>(cube).*field)[0] += 1.0;
+    perturb(GetRegistry().get<CRootTransform>(cube));
     StateHandle const after = _scene->CaptureState(test::ExpectOK{});
     MOCHI_DEFER(_scene->ReleaseState(after));
     EXPECT_FALSE(_scene->IsEqualState(before, after));

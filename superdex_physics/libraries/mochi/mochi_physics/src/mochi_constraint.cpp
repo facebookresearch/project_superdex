@@ -1219,12 +1219,18 @@ static void EvalConstraintImpl(
     ColumnVector<real, 3>* outC,
     RowMatrix<real, 3, 12>* outJac,
     bool& outActive) {
+  auto const& stateA = reg.get<CRigidState<kTimeStep> const>(info.actors[0]);
+  auto const& stateB = reg.get<CRigidState<kTimeStep> const>(info.actors[1]);
+
   // The joint depends on the translations only through their difference, so A sits at the origin.
-  TransformRT const poseA{
-      reg.get<CRigidState<kTimeStep> const>(info.actors[0]).value.GetRotation()};
+  TransformRT const poseA{stateA.value.GetRotation()};
   TransformRT const poseB{
-      reg.get<CRigidState<kTimeStep> const>(info.actors[1]).value.GetRotation(),
-      GetRigidCenterOfMassDifference<kTimeStep>(reg, info.actors[1], info.actors[0])};
+      stateB.value.GetRotation(),
+      GetRigidCenterOfMassDifference(
+          stateB,
+          reg.get<CRootTransform const>(info.actors[1]),
+          stateA,
+          reg.get<CRootTransform const>(info.actors[0]))};
   EvalRigidSphericalJointConstraint(poseA, poseB, data.posLocalA, data.posLocalB, outC, outJac);
   outActive = true;
 }
@@ -1237,10 +1243,15 @@ static void EvalConstraintImpl(
     ColumnVector<real, 3>* outC,
     RowMatrix<real, 3, 9>* outJac,
     bool& outActive) {
+  auto const& stateA = reg.get<CRigidState<kTimeStep> const>(info.actors[0]);
+
   // The joint depends on the translations only through their difference, so A sits at the origin.
-  TransformRT const poseA{
-      reg.get<CRigidState<kTimeStep> const>(info.actors[0]).value.GetRotation()};
-  Real3 const posB = GetRigidCenterOfMassDifference<kTimeStep>(reg, info.actors[1], info.actors[0]);
+  TransformRT const poseA{stateA.value.GetRotation()};
+  Real3 const posB = GetRigidCenterOfMassDifference(
+      reg.get<CRigidState<kTimeStep> const>(info.actors[1]),
+      reg.get<CRootTransform const>(info.actors[1]),
+      stateA,
+      reg.get<CRootTransform const>(info.actors[0]));
   EvalRigidPrismaticJointConstraint(
       poseA, posB, data.localFrame, data.tRef, data.max, data.min, outC, outJac);
   outActive = true;

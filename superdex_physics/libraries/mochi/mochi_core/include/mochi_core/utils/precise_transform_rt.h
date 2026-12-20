@@ -18,6 +18,7 @@
 
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
+#include <mochi_core/utils/reflection.h>
 #include <mochi_core/utils/transform_rt.h>
 
 namespace mochi {
@@ -44,6 +45,11 @@ struct PreciseTransformRT {
   [[nodiscard]] MOCHI_FORCE_INLINE Double3 TranslationRounding() const {
     return translation - StaticCast<Double3>(StaticCast<Real3>(translation));
   }
+
+  MOCHI_STRUCT_BEGIN(mochi::PreciseTransformRT)
+  MOCHI_FIELD(rotation)
+  MOCHI_FIELD(translation)
+  MOCHI_STRUCT_END()
 };
 
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT ToPreciseTransformRT(TransformRT const& pose) {

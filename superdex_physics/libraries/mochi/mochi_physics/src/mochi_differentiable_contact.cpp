@@ -68,8 +68,12 @@ RigidContactFrame GetRigidContactFrame(
     frame.collidingFromPivot =
         ToSimd(GetRigidCenterOfMassDifference<kTimeStep>(reg, colliding, collider));
   } else {
-    auto const [rotation, pivot] =
-        GetAsyncRigidContactPivot<kTimeStep>(intState, reg, colliding, collision);
+    auto const [rotation, pivot] = GetAsyncRigidContactPivot<kTimeStep>(
+        intState,
+        reg,
+        reg.get<CRigidState<kTimeStep> const>(colliding),
+        reg.get<CRootTransform const>(colliding),
+        collision);
     std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(rotation);
     frame.pivot = pivot;
   }

@@ -165,6 +165,9 @@ template <GradTarget kGradTarget>
   VMatrix3x3r outHessianRot = {};
   VMatrix3x3r outHessianMix = {};
 
+  auto const& state = reg.get<CRigidState<GetTimeStep<kGradTarget>()> const>(e);
+  auto const& root = reg.get<CRootTransform const>(e);
+
   // For each actor with which we have async contact
   for (auto& collision : collisions) {
     auto contactParams = GetContactPairParams(reg, e, collision.colliderEntity);
@@ -197,8 +200,8 @@ template <GradTarget kGradTarget>
     // In local frame, sk(r) = rot * sk(jVec) * rotT, so each block reduces to
     // R * (local sandwich) * R^T, which we sum over the contact points and rotate once.
 
-    auto const [rotation, pivot] =
-        GetAsyncRigidContactPivot<GetTimeStep<kGradTarget>()>(intState, reg, e, collision);
+    auto const [rotation, pivot] = GetAsyncRigidContactPivot<GetTimeStep<kGradTarget>()>(
+        intState, reg, state, root, collision);
     auto const [rot, rotT] = ToVMatrix3x3_WithTranspose(rotation);
 
     if (storeForces) {
@@ -299,8 +302,8 @@ void mochi::rigid::ComputeRootTransformAtStageStart(
     CRigidBodyInertia const& rigidInertia,
     CRigidState<TimeStep::StageStart> const& stageStartPose,
     CRootTransform& rootTransform) {
-  rootTransform.SetPreciseWorldFromLocalStageStart(RigidStateToPreciseRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), stageStartPose.value, rootTransform.stateOrigin));
+  rootTransform.worldFromLocalStageStart = RigidStateToPreciseRootTransform(
+      rigidInertia.GetCenterOfMassLocal(), stageStartPose.value, rootTransform.stateOrigin);
 }
 
 void mochi::rigid::ComputeRootTransformCurrent(
@@ -594,7 +597,7 @@ void mochi::rigid::SetupActiveCollisionNormals(
 
   auto const explicitNormals = simParams->experimentalEval.explicitNormals;
   auto const rotWorldFromCollidingT = ToVMatrix3x3Transpose(
-      explicitNormals ? transform.worldFromLocalStageStart.GetRotation()
+      explicitNormals ? transform.worldFromLocalStageStart.rotation
                       : transform.worldFromLocal.GetRotation());
 
   // The loops below access the arrays through local spans, which the stores of the normals can't
@@ -1594,8 +1597,10 @@ Aabb mochi::GetStaticColliderStepBounds(
       ? SampleStaticColliderTransform(root, *motion, stageFractionRange[1])
       : root.worldFromLocal;
   Aabb stepBounds = GetAabb(TransformShape(last, bounds.localShape));
+  real roundingPadding = GetRoundingPadding(last);
   if (first != last) {
     stepBounds = EncloseShapes(stepBounds, GetAabb(TransformShape(first, bounds.localShape)));
+    roundingPadding = Max(GetRoundingPadding(first), roundingPadding);
   }
   if (motion && root.worldFromLocal.GetRotation() != root.worldFromLocalPrev.GetRotation()) {
     Quaternion const deltaRotation =
@@ -1624,8 +1629,7 @@ Aabb mochi::GetStaticColliderStepBounds(
       }
     }
   }
-  return ExpandColliderBoundsForContact(
-      stepBounds, contactParams, Max(GetRoundingPadding(first), GetRoundingPadding(last)));
+  return ExpandColliderBoundsForContact(stepBounds, contactParams, roundingPadding);
 }
 
 Real2 mochi::GetStaticColliderStageFractionRange(entt::registry const& reg) {

@@ -2104,7 +2104,10 @@ TEST_IF_P(MOCHI_HAS_THREADS, StageContactQueryTest, MovingSyncContactsUseLastAss
   auto const sdf = top->GetSdfDistances(test::ExpectOK{});
   auto const topEntity = GetEntity(top);
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(topEntity);
-  auto const& start = reg.get<CRootTransform const>(topEntity).worldFromLocalStageStart;
+  TransformRT const start =
+      ToTransformRT(reg.get<CRootTransform const>(topEntity).worldFromLocalStageStart);
+  TransformRT const bottomStart =
+      ToTransformRT(reg.get<CRootTransform const>(GetEntity(bottom)).worldFromLocalStageStart);
   real const dtStage = reg.get<CTimeIntegratorState const>(topEntity).dtStage;
   TransformRT const topStage = stageTransform(top);
   TransformRT const bottomStage = stageTransform(bottom);
@@ -2123,8 +2126,7 @@ TEST_IF_P(MOCHI_HAS_THREADS, StageContactQueryTest, MovingSyncContactsUseLastAss
     EXPECT_NEAR(cp.pointVelocityA[0], 1_r, 1e-3_r);
     EXPECT_NEAR(cp.pointVelocityB[0], 1_r, 1e-3_r);
     Real3 const colliderLocal = Invert(bottomStage).TransformPoint(cp.posB);
-    Real3 const colliderStart = reg.get<CRootTransform const>(GetEntity(bottom))
-                                    .worldFromLocalStageStart.TransformPoint(colliderLocal);
+    Real3 const colliderStart = bottomStart.TransformPoint(colliderLocal);
     EXPECT_NEAR_TOL(cp.pointVelocityB, (cp.posB - colliderStart) / dtStage, 1e-4_r);
     EXPECT_NEAR_TOL(cp.posB, cp.posA - cp.distance * cp.normal, 1e-5_r);
     EXPECT_NEAR(cp.distance, Invert(bottomStage).TransformPoint(cp.posA)[1] - 1_r, 1e-5_r);
