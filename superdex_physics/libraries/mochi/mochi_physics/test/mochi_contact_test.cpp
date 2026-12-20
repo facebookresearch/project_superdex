@@ -859,6 +859,49 @@ TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults
   EXPECT_FALSE(reg.get<CurrentCollisions const>(e).HasColliders());
 }
 
+// Explicit normals carry contacts from stage start over to the current time, at their samples'
+// current positions. A cube that leaves contact 2^16 m from the origin moves by 1/512 m along x,
+// which float rounds away from its root transform, but not from the contacts carried over.
+TEST_P(FarColliderContactTest, CarriedContactsMoveWithTheCube) {
+  Real3 const offset{65536_r, 0_r, 0_r};
+  ASSERT_NE(CreateFarCollider(TransformRT{offset}), nullptr);
+  // At stage start, it penetrates the top face by 1/32 m; at the current time, 1/32 m above it.
+  Actor* const cube = CreateCube(TransformRT{offset + Real3{0_r, 7_r / 32_r, 32_r}});
+  ASSERT_NE(cube, nullptr);
+  SolverParams solverParams = _scene->GetSolverParams();
+  solverParams.experimentalEval.explicitNormals = true;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+
+  auto& reg = GetRegistry();
+  reg.ctx<CSceneTime>().Advance(0.001);
+  PreStepEcs(reg);
+
+  entt::entity const e = GetEntity(cube);
+  Real3 const displacement{1_r / 512_r, 1_r / 16_r, 0_r};
+  auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
+  state.value.SetTranslation(state.value.GetTranslation() + displacement);
+  rigid::ComputeRootTransformCurrent(
+      reg.get<CRigidBodyInertia const>(e), state, reg.get<CRootTransform>(e));
+
+  for (auto [island] : reg.view<TagIsland>().each()) {
+    auto const& descendants = reg.get<CIslandDescendants const>(island);
+    CollisionDetectionPipeline<TimeStep::StageStart>(reg, descendants);
+    CollisionDetectionPipeline<TimeStep::Current>(reg, descendants);
+  }
+
+  auto const& collisions =
+      reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
+  ASSERT_TRUE(collisions.HasContact());
+  for (auto const& collision : collisions) {
+    auto const& result = collision.collisionResult;
+    ASSERT_EQ(result.posColliding.size(), result.posCollidingStageStart.size());
+    for (int i = 0; i < isize(result.posColliding); ++i) {
+      EXPECT_NEAR_TOL(
+          displacement, result.posColliding[i] - result.posCollidingStageStart[i], 1e-5_r);
+    }
+  }
+}
+
 static std::string FarColliderName(::testing::TestParamInfo<FarCollider> const& info) {
   constexpr std::array kNames{"Plane", "Box", "Mesh", "GridSdf", "Sphere"};
   return kNames[static_cast<int>(info.param)];
@@ -1602,18 +1645,18 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
 
   void SetTransformFromState(entt::entity entity, TransformRT const& rigidState) {
     auto& reg = GetRegistry();
-    auto const& rigidInertia = reg.get<CRigidBodyInertia const>(entity);
-    auto& rootTransform = reg.get<CRootTransform>(entity);
-    mochi::rigid::RigidStateToRootTransform(
-        rigidInertia.GetCenterOfMassLocal(), rigidState, rootTransform.worldFromLocal);
+    rigid::ComputeRootTransformCurrent(
+        reg.get<CRigidBodyInertia const>(entity),
+        CRigidState<TimeStep::Current>{rigidState},
+        reg.get<CRootTransform>(entity));
   }
 
   void SetStageStartTransformFromState(entt::entity entity, TransformRT const& rigidState) {
     auto& reg = GetRegistry();
-    auto const& rigidInertia = reg.get<CRigidBodyInertia const>(entity);
-    auto& rootTransform = reg.get<CRootTransform>(entity);
-    mochi::rigid::RigidStateToRootTransform(
-        rigidInertia.GetCenterOfMassLocal(), rigidState, rootTransform.worldFromLocalStageStart);
+    rigid::ComputeRootTransformAtStageStart(
+        reg.get<CRigidBodyInertia const>(entity),
+        CRigidState<TimeStep::StageStart>{rigidState},
+        reg.get<CRootTransform>(entity));
   }
 
   // Find out if a global DOF index is associated with the colliding or the collider entity.
@@ -2245,8 +2288,11 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     forEachCollision([](auto& collision) { collision.collisionResult.forcePerUnitArea.clear(); });
 
     _mochiContext->SetIsSingleThreaded(singleThreaded);
+    // Both runs pre-step from the same state. Set it again after the pre-step, which in float
+    // recenters dynamic rigid actors but not the stage-start poses that the fixtures set.
     InitDisplacedState();
     PreStep();
+    InitDisplacedState();
     ThreadedAssembly result{.island = AssembleSingleIsland(reg, GradTarget::Current), .forces = {}};
     forEachCollision([&](auto const& collision) {
       result.forces.push_back(collision.collisionResult.forcePerUnitArea);
@@ -2685,6 +2731,7 @@ INSTANTIATE_TEST_SUITE_P(
 // A skinned articulated actor against a dynamic rigid box, in sync contact.
 class MochiSkinnedArticulatedRigidContact : public MochiContactTestBase {
   ColumnVector<real> _pose;
+  Double3 _boxOrigin{};
   TransformRT _boxState{};
 
  public:
@@ -2713,6 +2760,7 @@ class MochiSkinnedArticulatedRigidContact : public MochiContactTestBase {
     auto& reg = GetRegistry();
     UpdateArticulatedFullPose(reg, _colliding);
     _pose = reg.get<CArticulatedReducedPose<TimeStep::Current>>(_colliding).value.Duplicate();
+    _boxOrigin = reg.get<CRootTransform const>(_collider).stateOrigin;
     _boxState = reg.get<CRigidState<TimeStep::Current>>(_collider).value;
     island::PreStep(reg, /*updateSleepState*/ true);
     UpdateStageStartSamples();
@@ -2722,6 +2770,8 @@ class MochiSkinnedArticulatedRigidContact : public MochiContactTestBase {
     auto& reg = GetRegistry();
     reg.get<CArticulatedReducedPose<TimeStep::Current>>(_colliding).value = _pose;
     UpdateArticulatedFullPose(reg, _colliding);
+    // A pre-step may recenter the box, so restore the origin of its poses too.
+    reg.get<CRootTransform>(_collider).stateOrigin = _boxOrigin;
     reg.get<CRigidState<TimeStep::Current>>(_collider).value = _boxState;
     SetTransformFromState(_collider, _boxState);
   }
@@ -3655,6 +3705,7 @@ INSTANTIATE_TEST_SUITE_P(
 
 class MochiSoftRigidContact : public MochiContactTestBase {
   ColumnVector<real> _posA;
+  Double3 _originB{};
   TransformRT _posB;
 
  protected:
@@ -3694,6 +3745,7 @@ class MochiSoftRigidContact : public MochiContactTestBase {
     for (int i = 0; i < _numDofsA; i++) {
       posAold.value[i] = (i % 3 == 0) ? -0.01_r : 0.01_r;
     }
+    _originB = reg.get<CRootTransform const>(_collider).stateOrigin;
     _posB = reg.get<CRigidState<TimeStep::Current>>(_collider).value;
     auto& posBold = reg.get<CRigidState<TimeStep::StageStart>>(_collider).value;
     posBold.SetTranslation(_posB.GetTranslation() + Real3(0.02_r, 0.01_r, -0.01_r));
@@ -3706,6 +3758,8 @@ class MochiSoftRigidContact : public MochiContactTestBase {
   void InitState() override {
     auto& reg = GetRegistry();
     reg.get<CDisplacementSlice<real, TimeStep::Current>>(_colliding).value = _posA;
+    // A pre-step may recenter the rigid cube, so restore the origin of its poses too.
+    reg.get<CRootTransform>(_collider).stateOrigin = _originB;
     reg.get<CRigidState<TimeStep::Current>>(_collider).value = _posB;
     SetTransformFromState(_collider, _posB);
   }
@@ -5457,14 +5511,16 @@ TEST_F(ZeroDofSkinContact, SnleSetUpAfterZeroDofStepWithQuery) {
 }
 
 // Verify consistency of contact torque queries on a rigid cube constrained at its center of mass,
-// contacted by another orbiting rigid cube. Checks:
+// contacted by another orbiting rigid cube, with the scene translated by the parameter. Checks:
 //   1) Body torque from GetContactTorqueWorld matches body torque summed from GetContactPointsWorld
 //   2) dL/dt (finite difference of angular momentum) matches contact torque
-class ContactTorqueScene : public test::MochiSceneTestBase {
+//   3) Contact positions and point velocities match the colliding samples' unrounded motion
+class ContactTorqueScene : public test::MochiSceneTestBase,
+                           public ::testing::WithParamInterface<Real3> {
  protected:
   static constexpr real kCubeSize = 0.1_r;
-  static constexpr Real3 kTargetPosition = {0.3_r, 0.2_r, -0.1_r};
   static constexpr real kOrbitRadius = kCubeSize;
+  Real3 const _targetPosition = Real3{0.3_r, 0.2_r, -0.1_r} + GetParam();
 
   Actor* _targetActor = nullptr;
   Constraint* _orbiterConstraint = nullptr;
@@ -5483,7 +5539,7 @@ class ContactTorqueScene : public test::MochiSceneTestBase {
       RigidActorParams params;
       params.name = "Target";
       params.shape = cubeShape;
-      params.worldFromLocal.SetTranslation(kTargetPosition);
+      params.worldFromLocal.SetTranslation(_targetPosition);
       params.colliderType = ColliderType::Box;
       // Disable normal damping (nonzero by default) to preserve the calibrated contact dynamics.
       params.contact.normalViscousDampingCoefficient = 0_r;
@@ -5500,7 +5556,7 @@ class ContactTorqueScene : public test::MochiSceneTestBase {
 
     // Orbiter cube: soft-constrained via pivot constraint
     {
-      Real3 const initialPos = kTargetPosition + Real3{kOrbitRadius, 0_r, 0_r};
+      Real3 const initialPos = _targetPosition + Real3{kOrbitRadius, 0_r, 0_r};
 
       RigidActorParams params;
       params.name = "Orbiter";
@@ -5522,7 +5578,7 @@ class ContactTorqueScene : public test::MochiSceneTestBase {
   }
 };
 
-TEST_F(ContactTorqueScene, Consistency) {
+TEST_P(ContactTorqueScene, Consistency) {
   // NOTE: Time step size has a critical influence on the momentum difference error, because the
   // error is dominated by the integration method. Reducing time step by 10x reduces the error
   // roughly by 10x too. The inertia model (default merit-based vs. Newton-Euler) has no impact.
@@ -5546,7 +5602,7 @@ TEST_F(ContactTorqueScene, Consistency) {
     // Set new orbit position on a pseudo-random spherical trajectory
     real const theta = 0.5_r * (kPI + t) + 0.3_r * Sin(1.7_r * t);
     real const phi = 0.7_r * t + 0.4_r * Sin(2.3_r * t) + 0.2_r * Sin(3.7_r * t);
-    Real3 const orbitPosition = kTargetPosition +
+    Real3 const orbitPosition = _targetPosition +
         kOrbitRadius * Real3{Sin(theta) * Cos(phi), Sin(theta) * Sin(phi), Cos(theta)};
     _orbiterConstraint->SetTargetPosition(orbitPosition, test::ExpectOK{});
 
@@ -5562,12 +5618,47 @@ TEST_F(ContactTorqueScene, Consistency) {
 
     numStepsWithContact++;
 
-    // Compute torque from contact points
-    Real3 const com = _targetActor->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation();
+    // Compute torque from contact points, with lever arms formed in double from the colliding
+    // samples: the world contact positions round far from the origin.
+    auto const& reg = GetRegistry();
+    Double3 const com = test::GetPreciseCom(reg, GetEntity(_targetActor));
     Real3 torqueFromContacts = {};
     for (auto const& cp : points) {
+      entt::entity const colliding = GetEntity(cp.actorA);
+      // The unrounded root transforms, from the rigid states rather than the stored roundings.
+      auto const preciseRoot = [&](TransformRT const& state) {
+        return mochi::rigid::RigidStateToPreciseRootTransform(
+            reg.get<CRigidBodyInertia const>(colliding).GetCenterOfMassLocal(),
+            state,
+            reg.get<CRootTransform const>(colliding).stateOrigin);
+      };
+
+      PreciseTransformRT const worldFromColliding =
+          preciseRoot(reg.get<CRigidState<TimeStep::Current> const>(colliding).value);
+      auto const sample = StaticCast<Double3>(
+          reg.get<CContactSamples<TimeStep::Current> const>(colliding).positions[cp.sampleIndex]);
+      Double3 const rotatedSample = RotateNormalized(worldFromColliding.rotation, sample);
+      Double3 const posA = worldFromColliding.translation + rotatedSample;
+      // The public contact position, evaluated in real, matches it within rounding.
+      EXPECT_LT(
+          Norm(StaticCast<Double3>(cp.posA) - posA),
+          4 * std::numeric_limits<real>::epsilon() * Norm(posA));
+
+      // So does its velocity, the finite difference of the stage-start and current positions,
+      // taken without rounding at the world scale.
+      PreciseTransformRT const worldFromCollidingStageStart =
+          preciseRoot(reg.get<CRigidState<TimeStep::StageStart> const>(colliding).value);
+      Double3 const displacementA =
+          (worldFromColliding.translation - worldFromCollidingStageStart.translation) +
+          (rotatedSample - RotateNormalized(worldFromCollidingStageStart.rotation, sample));
+      double const dtStage = reg.get<CTimeIntegratorState const>(colliding).dtStage;
+      EXPECT_LT(
+          Norm(StaticCast<Double3>(cp.pointVelocityA) - displacementA / dtStage),
+          16 * std::numeric_limits<real>::epsilon() * (Norm(displacementA) + Norm(sample)) /
+              dtStage);
+
+      auto const r = StaticCast<Real3>(posA - com);
       Real3 const force = (cp.actorA == _targetActor->GetHandle()) ? cp.force : -cp.force;
-      Real3 const r = cp.posA - com;
       torqueFromContacts += Cross(r, force);
     }
 
@@ -5599,6 +5690,11 @@ TEST_F(ContactTorqueScene, Consistency) {
   EXPECT_LE(
       momentumDifferenceError, 0.1_r); // Momentum difference should be same order of magnitude
 }
+
+INSTANTIATE_TEST_SUITE_P(
+    Offsets,
+    ContactTorqueScene,
+    ::testing::Values(Real3{}, Real3{1024_r, -1024_r, 1024_r}));
 
 // A scene with actors above the ground plane or above a slab pinned at its center, which they touch
 // through one of the contact paths.
@@ -5796,8 +5892,9 @@ TEST_IF_P(MOCHI_HAS_THREADS, MochiTrustMarginScene, MinimumOverContacts) {
       /*dt*/ 0.02_r,
       [](entt::registry& reg, entt::entity island, SnleProblem<real>& problem) {
         // Assembled with the exact contact friction Hessian, which reports the margins of the
-        // contacts. The assembly updates the contacts, which the contact paths may round
-        // differently from ComputeCollisionResponse.
+        // contacts. The assembly updates the contacts, from which the contact paths compute the
+        // margins as ComputeCollisionResponse does, but optimized builds may round the same
+        // arithmetic differently in each.
         auto const expectMargin = [&](AssemblyParams params) {
           params.fittedSaturationHessian.contactFriction = false;
           problem.UpdateObjResDRes(params);

@@ -814,3 +814,366 @@ TEST_F(RigidActorParamsTest, SubsampledSamplesIntegrateSurface) {
     }
   }
 }
+
+namespace {
+class RigidScene : public test::MochiContextTestBase {};
+class RigidStateOrigin : public test::MochiSceneTestBase {};
+} // namespace
+
+// A stack of cubes dropped on a static box, with a cube hanging from a joint on the top one, moves
+// the same when translated far from the origin. The offsets and the scene's positions are dyadic,
+// so the translated scene is authored exactly in float.
+TEST_F(RigidScene, CubeStackIsOffsetInvariant) {
+  // Returns the dynamic actors' final centers of mass relative to `offset`, formed in double from
+  // their states (the float getters would round them at the world scale).
+  auto run = [&](Real3 const& offset) {
+    Scene* const scene = _mochiContext->CreateScene("CubeStack");
+    MOCHI_DEFER(_mochiContext->DestroyScene(scene));
+
+    // Solve tighter than by default, so that the runs differ by rounding, not by where Newton
+    // stops.
+    SolverParams solverParams = scene->GetSolverParams();
+    solverParams.nonLinearSolver.absTol = 1e-4_r;
+    solverParams.nonLinearSolver.maxIter = 20;
+    scene->SetSolverParams(solverParams, test::ExpectOK{});
+
+    // Rest thresholds grow with the distance from the origin (see
+    // SleepParamsInternal::roundingNoiseSteps), so the far scenes would fall asleep sooner.
+    scene->SetSleepParams({.canSleep = false}, test::ExpectOK{});
+
+    auto createCube = [&](Real3 const& size, Real3 const& corner, bool isStatic = false) {
+      RigidActorParams params;
+      params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext, size);
+      params.worldFromLocal = TransformRT{offset + corner};
+      params.colliderType = ColliderType::Box;
+      params.isStatic = isStatic;
+      return scene->CreateRigidActor(params, test::ExpectOK{});
+    };
+
+    createCube({4_r, 1_r, 4_r}, {-2_r, -1_r, -2_r}, /*isStatic=*/true);
+    std::array const actors{
+        createCube({1_r, 1_r, 1_r}, {-0.5_r, 0.0625_r, -0.5_r}),
+        createCube({0.5_r, 0.5_r, 0.5_r}, {-0.25_r, 1.125_r, -0.25_r}),
+        createCube({0.25_r, 0.25_r, 0.25_r}, {0.625_r, 1.25_r, -0.125_r})};
+    RigidSphericalJointConstraintParams joint;
+    joint.actorA = actors[1]->GetHandle();
+    joint.actorB = actors[2]->GetHandle();
+    joint.localPosA = {1_r, 0.5_r, 0.25_r};
+    joint.localPosB = {0.125_r, 0.375_r, 0.125_r};
+    scene->CreateRigidSphericalJointConstraint(joint, test::ExpectOK{});
+
+    for (int i = 0; i < 50; ++i) {
+      scene->Step(0.02);
+    }
+
+    entt::registry const& reg = test::GetRegistry(scene);
+    DynamicArray<Double3> coms;
+    for (Actor const* actor : actors) {
+      entt::entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+      coms.push_back(test::GetPreciseCom(reg, e) - StaticCast<Double3>(offset));
+    }
+    return coms;
+  };
+
+  DynamicArray<Double3> const expectedComs = run(/*offset=*/{});
+  // The bottom two cubes settle 6 and 12 cm below where they start, which rules out all steps
+  // rolling back.
+  EXPECT_NEAR(expectedComs[0][1], 0.5, 1e-2);
+  EXPECT_NEAR(expectedComs[1][1], 1.25, 1e-2);
+  for (Real3 const& offset : {Real3{1024_r, 0_r, -1024_r}, Real3{65536_r, 0_r, 65536_r}}) {
+    DynamicArray<Double3> const coms = run(offset);
+    // The runs round differently, by float ulps of the 1 m scene (1.2e-7 m) accumulated over the
+    // steps.
+    for (int i = 0; i < isize(coms); ++i) {
+      EXPECT_NEAR_TOL(expectedComs[i], coms[i], 1e-5);
+    }
+  }
+}
+
+// A rigid joint between a link and a standalone actor acts the same in either actor order. The
+// actor's center of mass is at x = 80.5 + 2^-19 m, 2^-19 m from a float, which rounding it to world
+// coordinates, where the link's state is, would lose: a spherical joint at their shared point would
+// pull the bodies together with 2 N, and a prismatic joint along x, limited to 2^-19 m either way,
+// would not engage when the actor's center of mass moves to 80.5 - 2^-19 m.
+TEST_F(RigidScene, LinkJointActsTheSameInEitherOrder) {
+  real constexpr kDelta = 1_r / 524288;
+  ShapeHandle const linkCube = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  ShapeHandle const actorCube =
+      test::CreateUnitCubeTetMeshShape(_mochiContext, Real3{1_r + 2_r * kDelta, 1_r, 1_r});
+  TransformRT const worldFromRoot{Real3{80_r, 0_r, 0_r}};
+
+  for (bool const prismatic : {false, true}) {
+    std::array<real, 2> forces{};
+    for (bool const linkFirst : {false, true}) {
+      Scene* const scene = _mochiContext->CreateScene("LinkJoint");
+      MOCHI_DEFER(_mochiContext->DestroyScene(scene));
+      scene->SetGravity(Real3{});
+
+      ArticulatedActorParams tree;
+      tree.worldFromRoot = worldFromRoot;
+      tree.joints = {{.type = ArticulatedJointType::Free}};
+      tree.links = {{.parentLink = -1, .shape = linkCube, .colliderType = ColliderType::None}};
+      ActorHandle const link = scene->CreateArticulatedActor(tree, test::ExpectOK{})
+                                   ->GetNestedLinkActors(test::ExpectOK{})[0];
+
+      RigidActorParams params;
+      params.shape = actorCube;
+      params.worldFromLocal = worldFromRoot;
+      params.colliderType = ColliderType::None;
+      ActorHandle const actor = scene->CreateRigidActor(params, test::ExpectOK{})->GetHandle();
+
+      Constraint* constraint = nullptr;
+      if (prismatic) {
+        RigidPrismaticJointConstraintParams joint;
+        joint.actorA = linkFirst ? link : actor;
+        joint.actorB = linkFirst ? actor : link;
+        joint.freeAxis = kReal3XAxis;
+        joint.min = -kDelta;
+        joint.max = kDelta;
+        constraint = scene->CreateRigidPrismaticJointConstraint(joint, test::ExpectOK{});
+        entt::registry& reg = test::GetRegistry(scene);
+        auto& state =
+            reg.get<CRigidState<TimeStep::Current>>(GetEntity(reg, actor, test::ExpectOK{})).value;
+        state.SetTranslation(state.GetTranslation() - Real3{2_r * kDelta, 0_r, 0_r});
+      } else {
+        // The bodies share their local frame, so the joint has the same local position on both.
+        RigidSphericalJointConstraintParams joint;
+        joint.actorA = linkFirst ? link : actor;
+        joint.actorB = linkFirst ? actor : link;
+        joint.localPosA = Real3{0.5_r, 0.5_r, 0.5_r};
+        joint.localPosB = joint.localPosA;
+        constraint = scene->CreateRigidSphericalJointConstraint(joint, test::ExpectOK{});
+      }
+
+      constraint->RegisterQuery(QueryType::ConstraintForce, test::ExpectOK{});
+      scene->Step(0.01);
+      forces[linkFirst] = Norm(Unflatten<Real3 const>(constraint->GetForce(test::ExpectOK{}))[0]);
+      if (prismatic) {
+        EXPECT_GT(forces[linkFirst], 1_r);
+      } else {
+        EXPECT_LT(forces[linkFirst], 1e-3_r);
+      }
+    }
+
+    EXPECT_NEAR(forces[0], forces[1], 1e-3_r);
+  }
+}
+
+// A frictionless box that lands on a sliding link, or on a static box, and slides across it ends
+// with the same angular velocity when translated far from the origin: sync and async contact take
+// the box's torque about its unrounded center of mass, which the link's world-coordinate state, or
+// the box's world position, would round at the world scale.
+TEST_F(RigidScene, SlidingBoxIsOffsetInvariant) {
+  // Returns the box's final angular velocity.
+  auto run = [&](Real3 const& offset, bool staticGround) {
+    Scene* const scene = _mochiContext->CreateScene("BoxOnLink");
+    MOCHI_DEFER(_mochiContext->DestroyScene(scene));
+    Actor* const box = test::AddBoxOnFrictionlessGround(
+        scene, offset, /*height=*/0.375_r + 1_r / 128, staticGround);
+
+    for (int i = 0; i < 30; ++i) {
+      scene->Step(0.01);
+    }
+
+    // The box rests on the top face, its center of mass 1/16 m above it, and keeps sliding.
+    EXPECT_NEAR(
+        box->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation()[1], 0.4375_r, 1e-3_r);
+    EXPECT_NEAR_TOL(box->GetLinearVelocity(test::ExpectOK{}), (Real3{0.3_r, 0_r, 0.2_r}), 1e-3_r);
+    return box->GetAngularVelocity(test::ExpectOK{});
+  };
+
+  for (bool const staticGround : {false, true}) {
+    Real3 const expected = run(/*offset=*/{}, staticGround);
+    for (Real3 const& offset : {Real3{1024_r, 0_r, -1024_r}, Real3{65536_r, 0_r, 65536_r}}) {
+      EXPECT_NEAR_TOL(expected, run(offset, staticGround), 1e-5_r);
+    }
+  }
+}
+
+// Far from the origin, a dynamic rigid actor keeps its center of mass in double, not rounded at the
+// world scale: when it is created, when its center-of-mass transform is set or read, when its local
+// center of mass changes, and when a boundary condition holds it.
+TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
+  entt::registry const& reg = GetRegistry();
+
+  // Float represents the root translation, but not the center of mass, which the box's local center
+  // of mass (0.15, 0.25, 0.35) puts between float values.
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext, Real3{0.3_r, 0.5_r, 0.7_r});
+  params.worldFromLocal = TransformRT{
+      Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.1_r}),
+      Real3{65536.25_r, -65536.5_r, 65536.75_r}};
+  Actor* const box = _scene->CreateRigidActor(params, test::ExpectOK{});
+  entt::entity const e = GetEntity(box);
+  Real3 const comOffset = ToReal3(
+      params.worldFromLocal.GetRotation() *
+      reg.get<CRigidBodyInertia const>(e).GetCenterOfMassLocal());
+  EXPECT_NEAR_TOL(
+      StaticCast<Double3>(params.worldFromLocal.GetTranslation()) + StaticCast<Double3>(comOffset),
+      test::GetPreciseCom(reg, e),
+      1e-6);
+
+  TransformRT const worldFromCom{Real3{65536.25_r, 65536.5_r, -65536.75_r}};
+  box->SetCenterOfMassTransform(worldFromCom, test::ExpectOK{});
+  EXPECT_EQ(StaticCast<Double3>(worldFromCom.GetTranslation()), test::GetPreciseCom(reg, e));
+  EXPECT_EQ(worldFromCom, box->GetCenterOfMassTransform(test::ExpectOK{}));
+
+  // Steps of BDF3, which keeps the poses of its last three steps, move the root translation between
+  // float values. Setting the same root directly moves the state origin to the center of mass, and
+  // re-expresses that history at the same world positions. The inertia setter then moves the state
+  // origin to the new center of mass, which it keeps in double, and clears the pose and velocity
+  // histories, which measure the old center of mass.
+  test::SetSceneIntegrationMethod(_scene, IntegrationMethod::BDF3);
+  for (int step = 0; step < 3; ++step) {
+    _scene->Step(0.01);
+  }
+  auto const& poseHistory = reg.get<CIntegrationRigidStates const>(e).prevSteps;
+  auto const& velocityHistory = reg.get<CIntegrationRigidVels const>(e).prevSteps;
+  ASSERT_EQ(3, isize(poseHistory));
+  ASSERT_EQ(3, isize(velocityHistory));
+  PreciseTransformRT const root = reg.get<CRootTransform const>(e).GetPreciseWorldFromLocal();
+
+  Double3 const com = test::GetPreciseCom(reg, e);
+  Double3 const origin = reg.get<CRootTransform const>(e).stateOrigin;
+  auto const history = poseHistory;
+  ecs::InvokeOnEntity(&rigid::SetRootTransform, GetRegistry(), e, root);
+  ASSERT_EQ(isize(history), isize(poseHistory));
+  ASSERT_EQ(3, isize(velocityHistory));
+  Double3 const newOrigin = reg.get<CRootTransform const>(e).stateOrigin;
+  EXPECT_EQ(newOrigin, test::GetPreciseCom(reg, e));
+  EXPECT_NEAR_TOL(com, test::GetPreciseCom(reg, e), 1e-6);
+  for (int i = 0; i < isize(history); ++i) {
+    EXPECT_NEAR_TOL(
+        origin + StaticCast<Double3>(history[i].value.GetTranslation()),
+        newOrigin + StaticCast<Double3>(poseHistory[i].value.GetTranslation()),
+        1e-6);
+  }
+
+  box->SetInertiaProperties(
+      1_r, Real3{0.1_r, 0.2_r, 0.3_r}, Real6{0.1_r, 0_r, 0_r, 0.1_r, 0_r, 0.1_r}, test::ExpectOK{});
+  EXPECT_TRUE(poseHistory.empty());
+  EXPECT_TRUE(velocityHistory.empty());
+  EXPECT_EQ(
+      root.translation, reg.get<CRootTransform const>(e).GetPreciseWorldFromLocal().translation);
+  EXPECT_NEAR_TOL(
+      root.translation +
+          StaticCast<Double3>(
+              ToReal3(root.rotation * reg.get<CRigidBodyInertia const>(e).GetCenterOfMassLocal())),
+      test::GetPreciseCom(reg, e),
+      1e-6);
+
+  // A step leaves the state a displacement from the state origin, which the getter adds in double.
+  box->SetVelocity({0.5_r, 0_r, 0_r}, /*angularVel=*/{}, test::ExpectOK{});
+  _scene->Step(0.01);
+  Real3 const target = box->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation();
+  EXPECT_EQ(StaticCast<Real3>(test::GetPreciseCom(reg, e)), target);
+
+  box->AddBoundaryConditionDofsWorld(
+      std::array{0, 1, 2}, std::array{target[0], target[1], target[2]}, test::ExpectOK{});
+  _scene->Step(0.01);
+  EXPECT_NEAR_TOL(StaticCast<Double3>(target), test::GetPreciseCom(reg, e), 1e-6);
+}
+
+// A dynamic rigid actor's state origin and translation roundings are part of its captured state:
+// captures that differ only in one of them are different states.
+TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndRoundings) {
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  entt::entity const cube = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
+  for (Double3 CRootTransform::* field :
+       {&CRootTransform::stateOrigin,
+        &CRootTransform::translationRounding,
+        &CRootTransform::translationRoundingStageStart}) {
+    StateHandle const before = _scene->CaptureState(test::ExpectOK{});
+    MOCHI_DEFER(_scene->ReleaseState(before));
+    (GetRegistry().get<CRootTransform>(cube).*field)[0] += 1.0;
+    StateHandle const after = _scene->CaptureState(test::ExpectOK{});
+    MOCHI_DEFER(_scene->ReleaseState(after));
+    EXPECT_FALSE(_scene->IsEqualState(before, after));
+  }
+}
+
+// For consistency at stage exit, a diverged stage puts a rigid actor back at its previous pose and
+// rebuilds its root transform from it, with the rounding of its translation. The box is about
+// 65,536 m from the origin along each axis (113.5 km away).
+TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext, Real3{0.3_r, 0.5_r, 0.7_r});
+  params.worldFromLocal = TransformRT{
+      Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.1_r}),
+      Real3{65536.25_r, -65536.5_r, 65536.75_r}};
+  entt::entity const e = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
+  _scene->Step(0.01);
+
+  // Moving the previous pose by 1/512 m puts its root translation between floats.
+  auto& reg = GetRegistry();
+  auto& root = reg.get<CRootTransform>(e);
+  auto const& inertia = reg.get<CRigidBodyInertia const>(e);
+  auto& previous = reg.get<CRigidState<TimeStep::Previous>>(e).value;
+  previous.SetTranslation(previous.GetTranslation() + Real3{1_r / 512, 0_r, 0_r});
+  PreciseTransformRT const expected = rigid::RigidStateToPreciseRootTransform(
+      inertia.GetCenterOfMassLocal(), previous, root.stateOrigin);
+
+  reg.get<CConvergenceStatus>(e).stageStatus = ConvergenceStatus::Diverged;
+  auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
+  state.value =
+      TransformRT{Quaternion::FromRotationVector(Real3{0.1_r, 0.2_r, 0.3_r}), Real3{1_r, 2_r, 3_r}};
+  rigid::ComputeRootTransformCurrent(inertia, state, root);
+
+  ASSERT_NE(expected.translation, root.GetPreciseWorldFromLocal().translation);
+  if constexpr (!MOCHI_USE_DOUBLE_PRECISION) {
+    // Otherwise, a rollback that cleared or kept the rounding would pass.
+    ASSERT_NE(Double3{}, expected.TranslationRounding());
+    ASSERT_NE(root.translationRounding, expected.TranslationRounding());
+  }
+
+  ecs::InvokeOnEntity(&rigid::EntityPostStage, reg, e);
+  EXPECT_EQ(expected.rotation, root.GetPreciseWorldFromLocal().rotation);
+  EXPECT_EQ(expected.translation, root.GetPreciseWorldFromLocal().translation);
+}
+
+// A free box at constant velocity, which BDF3 and DIRK23 reproduce exactly, follows its analytical
+// trajectory at the origin and 1024 m and 65536 m from it: in its center of mass after each step,
+// and in the step-start poses that its history keeps, which BDF3 steps from. Each step moves the
+// box 1 mm, under half the float spacing at 65536 m, so float world coordinates would lose the
+// motion there.
+TEST_F(RigidStateOrigin, FreeBoxFollowsAnalyticalTrajectory) {
+  double constexpr kDt = 0.01;
+  real constexpr kSpeed = 0.1_r;
+  entt::registry const& reg = GetRegistry();
+  _scene->SetGravity(Real3{});
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+  params.linearVelocity = Real3{kSpeed, 0_r, 0_r};
+
+  for (IntegrationMethod const method : {IntegrationMethod::BDF3, IntegrationMethod::DIRK23}) {
+    test::SetSceneIntegrationMethod(_scene, method);
+    for (real const offset : {0_r, 1024_r, 65536_r}) {
+      params.worldFromLocal = TransformRT{Real3{offset, 0_r, 0_r}};
+      Actor* const box = _scene->CreateRigidActor(params, test::ExpectOK{});
+      MOCHI_DEFER(_scene->DestroyActor(box));
+      entt::entity const e = GetEntity(box);
+
+      // The center of mass after `step` steps, starting from the cube's center.
+      auto const com = [&](int step) {
+        return Double3{offset + 0.5 + step * kDt * kSpeed, 0.5, 0.5};
+      };
+
+      for (int step = 1; step <= 5; ++step) {
+        _scene->Step(kDt);
+        EXPECT_NEAR_TOL(com(step), test::GetPreciseCom(reg, e), 1e-6);
+
+        // The history keeps the step-start poses of the method's last steps, the latest first.
+        Double3 const origin = reg.get<CRootTransform const>(e).stateOrigin;
+        auto const& history = reg.get<CIntegrationRigidStates const>(e).prevSteps;
+        EXPECT_EQ(Min(step, GetNumSteps(method)), isize(history));
+        for (int i = 0; i < isize(history); ++i) {
+          EXPECT_NEAR_TOL(
+              com(step - 1 - i),
+              origin + StaticCast<Double3>(history[i].value.GetTranslation()),
+              1e-6);
+        }
+      }
+    }
+  }
+}

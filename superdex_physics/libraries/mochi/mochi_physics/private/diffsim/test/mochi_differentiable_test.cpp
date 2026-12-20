@@ -610,7 +610,7 @@ class MochiDifferentiable : public MochiSceneTestBase,
     });
 
     params.outerSolverRelTol = 0_r;
-    params.outerSolverMaxIter = 100;
+    params.outerSolverMaxIter = 1000;
     int numMinresFallbacks = 0;
     auto const viaMinres = backPropagate([&](BackPropagationSceneStats const& stats) {
       int const stepFallbacks =
@@ -1223,6 +1223,14 @@ TEST_F(MochiDifferentiableSettings, RejectsStateSettersAfterFirstStep) {
   _scene->Step(kDt);
   _scene->CancelCallback(callback);
   actor->SetVelocity({}, {}, test::ExpectNotOK{});
+  actor->SetInertiaProperties(
+      1_r, Real3{}, Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}, test::ExpectNotOK{});
+  // Setting the current inertia changes nothing, so it is allowed.
+  actor->SetInertiaProperties(
+      actor->GetMass(ErrorAssert{}),
+      actor->GetRigidCenterOfMassLocal(ErrorAssert{}),
+      actor->GetRigidMomentOfInertiaLocal(ErrorAssert{}),
+      test::ExpectOK{});
   staticActor->SetVelocity({}, {}, test::ExpectOK{});
   staticActor->SetRootTransform(staticActor->GetRootTransform(), test::ExpectOK{});
 

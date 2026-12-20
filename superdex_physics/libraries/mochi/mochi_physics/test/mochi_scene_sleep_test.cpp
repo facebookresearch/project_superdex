@@ -26,7 +26,8 @@
 #include <mochi_physics/src/mochi_articulated_body.h>
 #include <mochi_physics/src/mochi_rigid.h>
 
-// These tests inspect island sleep state, which is not exposed through the public API.
+// These tests inspect island sleep state and rigid state, which are not exposed through the public
+// API.
 #include <mochi_physics/src/mochi_capture.h>
 #include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_compound.h>
@@ -969,6 +970,48 @@ TEST_P(SceneSleepRecentering, DoesNotRecenterAsItFallsAsleep) {
   EXPECT_TRUE(NearEqual(rootBeforeStep, actor->GetRootTransform(), 0_r));
   // Otherwise, the check above would be vacuous.
   EXPECT_FALSE(NearEqual(initialRoot, actor->GetRootTransform(), 0_r));
+}
+
+// Likewise, the single-precision recentering of rigid state doesn't touch the island that falls
+// asleep, which keeps the pose and state origin that its last solve left until it wakes.
+TEST_F(SceneSleep, DoesNotRecenterRigidStateAsItFallsAsleep) {
+  // Any motion counts as rest, so that the actor falls asleep though it moves away from its state
+  // origin.
+  SetSleepParamsInternal(
+      _scene,
+      {.maxRestSpeed = 10.0, .maxRestDisplacement = 1.0, .minRestSteps = 2, .minRestTime = 0.0},
+      test::ExpectOK{});
+  _scene->SetGravity(Real3{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  actor->SetVelocity(Real3{1_r, 0_r, 0_r}, Real3{}, test::ExpectOK{});
+  // Each solve is judged during the next step, so the third step puts the island to sleep.
+  Step(2);
+  ASSERT_TRUE(IsAwake(actor));
+
+  auto const& reg = GetRegistry();
+  entt::entity const e = GetEntity(actor->GetHandle());
+  Double3 const origin = reg.get<CRootTransform const>(e).stateOrigin;
+  TransformRT const pose = reg.get<CRigidState<TimeStep::Current> const>(e).value;
+  // Otherwise, recentering would not move the state origin, and the last checks would be vacuous.
+  ASSERT_NE(Real3{}, pose.GetTranslation());
+
+  Step();
+  ASSERT_FALSE(IsAwake(actor));
+  EXPECT_EQ(origin, reg.get<CRootTransform const>(e).stateOrigin);
+  EXPECT_EQ(pose, reg.get<CRigidState<TimeStep::Current> const>(e).value);
+
+  // The pre-step recenters it, previous pose included, at the start of the step that follows the
+  // wake-up.
+  sleep::WakeUp(GetRegistry(), GetIsland(actor));
+  Step();
+  ASSERT_TRUE(IsAwake(actor));
+  // Keyed on the precision, not on rigid::kRecenterStates, to pin FP32-only recentering.
+  Double3 const expectedOrigin =
+      MOCHI_USE_DOUBLE_PRECISION ? origin : origin + StaticCast<Double3>(pose.GetTranslation());
+  EXPECT_EQ(expectedOrigin, reg.get<CRootTransform const>(e).stateOrigin);
+  EXPECT_EQ(
+      Rebase(pose, origin, expectedOrigin),
+      reg.get<CRigidState<TimeStep::Previous> const>(e).value);
 }
 
 TEST_P(SceneSleepPerType, SleepingActorHasNoConvergenceStatus) {

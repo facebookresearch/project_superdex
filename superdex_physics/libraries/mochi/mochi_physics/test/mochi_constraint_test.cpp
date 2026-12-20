@@ -109,9 +109,15 @@ void ConstraintTestBase::InitBase() {
   auto const& members = reg.template get<CGroupMembers const>(_entityCompound);
   compound::UpdateDofInfo(reg, _entityCompound, members, 0, 0, 0);
 
-  // Set dtStage on all actors
-  for (auto const& e : _entitiesActors) {
+  // Set dtStage on all actors, and distinct state origins on standalone rigid actors, which the
+  // fixtures create at the same pose: equal origins would cancel between bodies.
+  for (int i = 0; i < isize(_entitiesActors); ++i) {
+    entt::entity const e = _entitiesActors[i];
     reg.template get<CTimeIntegratorState>(e).dtStage = _dtStage;
+    if (reg.all_of<TagRigidActor>(e) && !reg.all_of<TagArticulatedLinkActor>(e)) {
+      reg.template get<CRootTransform>(e).stateOrigin =
+          StaticCast<double>(i + 1) * Double3{0.5, -0.25, 0.125};
+    }
   }
 
   // Do not use the fitted Hessian for constraint saturation, to improve finite-difference

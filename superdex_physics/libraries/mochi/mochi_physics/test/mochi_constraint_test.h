@@ -23,6 +23,7 @@
 #include <mochi_core/solvers/snle_problem.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/constraints.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/quaternion.h>
 #include <mochi_core/utils/rodrigues_utils.h>
 #include <mochi_physics/src/mochi_articulated_body.h>
@@ -52,10 +53,11 @@ ShapeHandle GetUnitCubeShape(Context* context);
 
 void TuneValuesForRangeConstraint(real& c, real& dc);
 
+// Sets the world translation t, which the state stores relative to its state origin.
 template <TimeStep kTimeStep>
 void SetRigidTranslation(entt::registry& reg, entt::entity e, Real3 const& t) {
   auto& state = reg.get<CRigidState<kTimeStep>>(e).value;
-  state.SetTranslation(t);
+  state.SetTranslation(Rebase(t, /*from=*/{}, reg.get<CRootTransform const>(e).stateOrigin));
 }
 
 template <TimeStep kTimeStep>
@@ -66,9 +68,8 @@ void SetRigidRotation(entt::registry& reg, entt::entity e, Quaternion const& r) 
 
 template <TimeStep kTimeStep>
 void SetRigidState(entt::registry& reg, entt::entity e, Real3 const& t, Quaternion const& r) {
-  auto& state = reg.get<CRigidState<kTimeStep>>(e).value;
-  state.SetTranslation(t);
-  state.SetRotation(r);
+  SetRigidTranslation<kTimeStep>(reg, e, t);
+  SetRigidRotation<kTimeStep>(reg, e, r);
 }
 
 void AddToTransformRT(int i, real eps, TransformRT& outTransform);

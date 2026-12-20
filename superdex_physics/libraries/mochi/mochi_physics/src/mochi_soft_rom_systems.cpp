@@ -383,7 +383,7 @@ void mochi::rom::AddRigidContactJacobians(
     RigidTransformRegistryExp reg,
     entt::entity entity,
     Span<Real3 const> positionsInColliding,
-    TransformRT const& worldFromColliding,
+    TransformRT const& collidingFromRoot,
     ContactDetectionResult& outContact) {
   // Confirm if this is a ROM actor
   if (!reg.all_of<TagRomActor>(entity)) {
@@ -421,15 +421,12 @@ void mochi::rom::AddRigidContactJacobians(
   // dp/drLocal^T = skew(z) * Rroot^T
 
   // For a sample q in the colliding frame, p = Rc * q + tc, so
-  // z = (Rroot^T * Rc) * (q - Rc^T * (troot - tc)) - tlocal - v.
-  // Subtracting the root origin before rotating keeps world-space offsets from cancelling after
-  // rounding.
+  // z = (Rroot^T * Rc) * (q - Rc^T * (troot - tc)) - tlocal - v,
+  // where collidingFromRoot = (Rc^T * Rroot, Rc^T * (troot - tc)).
 
   // Prepare common data
-  Vec4r const rootInColliding =
-      worldFromColliding.TransformPointInverse(transformRoot.VGetTranslation());
-  VMatrix3x3r const rootFromCollidingRotT = ToVMatrix3x3Transpose(
-      Conjugate(transformRoot.GetRotation()) * worldFromColliding.GetRotation());
+  Vec4r const rootInColliding = collidingFromRoot.VGetTranslation();
+  VMatrix3x3r const rootFromCollidingRotT = ToVMatrix3x3(collidingFromRoot.GetRotation());
   VMatrix3x3r const RrootT = ToVMatrix3x3Transpose(transformRoot.GetRotation());
   Vec4r tlocalAndPivot = rigidState.VGetTranslation();
   if (pivot) {

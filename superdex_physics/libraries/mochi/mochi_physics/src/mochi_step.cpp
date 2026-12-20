@@ -345,6 +345,17 @@ void mochi::PreStepEcs(entt::registry& reg) {
 
   // If DoFs offsets change, then all such changes have been handled by this point.
   reg.clear<TagGlobalDofsChanged>();
+
+  // In float, recenter the standalone rigid actors of awake islands, so that their states stay
+  // small as they move. Sleeping islands keep their current poses and state origins. Must come
+  // AFTER island::PreStep, which decides which islands sleep, and BEFORE PreStepRigidActorAsync,
+  // which reads the state origin. It isn't in PreStepIslandAsync, next to the deformable
+  // recentering, because back-propagation runs that on the restored end-of-step state, which must
+  // keep its step's state origin.
+  // TODO: Optimize this serial pass if it becomes a bottleneck.
+  if (rigid::kRecenterStates && advanceStep) {
+    ecs::InvokeForEachGlobal(&rigid::RecenterState, reg);
+  }
 }
 
 void mochi::PreStepIslandAsync(entt::registry& reg, CIslandDescendants const& descendants) {

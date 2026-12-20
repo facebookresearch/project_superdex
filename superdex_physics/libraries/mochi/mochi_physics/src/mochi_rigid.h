@@ -139,10 +139,10 @@ template <TimeStep kTimeStep>
       root, reg.get<CStaticPrescribedMotion const>(collider), fraction);
 }
 
-// Root transform while solving the stage described by intState. Static actors are sampled at the
-// stage references. Rigid actors store their stage start; other actors keep their root transform
-// during a step, e.g., soft actors with recentering express both stage-start and current
-// displacements wrt it.
+// Root transform while solving the stage described by intState, with the rounding of its
+// translation added back, except for static actors, which are sampled at the stage references.
+// Rigid actors store their stage start; other actors keep their root transform during a step, e.g.,
+// soft actors with recentering express both stage-start and current displacements wrt it.
 template <TimeStep kTimeStep>
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetContactRootTransform(
     TimeIntegratorState const& intState,
@@ -159,10 +159,10 @@ template <TimeStep kTimeStep>
 
   if constexpr (kTimeStep == TimeStep::StageStart) {
     if (reg.all_of<TagRigidActor>(e)) {
-      return ToPreciseTransformRT(root.worldFromLocalStageStart);
+      return root.GetPreciseWorldFromLocalStageStart();
     }
   }
-  return ToPreciseTransformRT(root.worldFromLocal);
+  return root.GetPreciseWorldFromLocal();
 }
 
 // World-space bounds of a static collider over a step, expanded to include contact penalty falloff
@@ -202,13 +202,36 @@ void InitDifferentiableRigidActor(entt::registry& reg, entt::entity e, bool isAr
 // To be run pre-simulation step for all rigid actors
 void PreStepRigidActorAsync(entt::registry& reg, entt::entity e);
 
+// The center of mass of rigid actor `e` minus that of rigid actor `other`, in world axes: `e`'s
+// state translation relative to `other`'s state origin, minus `other`'s state translation, in
+// double, so that a link's state, a world position, doesn't round the result at the world scale.
+template <TimeStep kTimeStep, class Registry>
+[[nodiscard]] MOCHI_FORCE_INLINE Real3
+GetRigidCenterOfMassDifference(Registry const& reg, entt::entity e, entt::entity other) {
+  auto const translation = [&](entt::entity actor) {
+    return StaticCast<Double3>(
+        reg.template get<CRigidState<kTimeStep> const>(actor).value.GetTranslation());
+  };
+
+  return StaticCast<Real3>(
+      ((reg.template get<CRootTransform const>(e).stateOrigin -
+        reg.template get<CRootTransform const>(other).stateOrigin) +
+       translation(e)) -
+      translation(other));
+}
+
 namespace rigid {
 
+// Sets the pose of a dynamic rigid actor. A standalone actor's state origin moves to its center of
+// mass, and its previous pose and pose history are re-expressed relative to it.
 void SetRootTransform(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT worldFromLocal,
+    ecs::OptionalTag<TagArticulatedLinkActor> isLink,
     CRigidBodyInertia const& rbInertia,
-    CRootTransform& outRootTransform,
-    CRigidState<TimeStep::Current>& outCurrState);
+    CRootTransform& rootTransform,
+    CRigidState<TimeStep::Current>& outCurrState,
+    CRigidState<TimeStep::Previous>* prevPose,
+    CIntegrationRigidStates* intPoses);
 
 // Set the velocity of the center of mass and the angular velocity of a standalone dynamic rigid
 // actor.
@@ -218,11 +241,18 @@ void SetVelocity(
     ecs::Excluded<TagArticulatedLinkActor>,
     CRigidVel<TimeStep::Current>& outCurrVel);
 
-// Update CRootTransform from rigid body state
-void RigidStateToRootTransform(
+// Unrounded world root transform of a state stored relative to `stateOrigin`.
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT RigidStateToPreciseRootTransform(
     Vec4r const& comLocal,
     TransformRT const& state,
-    TransformRT& worldFromLocal);
+    Double3 const& stateOrigin) {
+  Quaternion const& rotation = state.GetRotation();
+  return {
+      .rotation = rotation,
+      .translation = stateOrigin +
+          (StaticCast<Double3>(state.GetTranslation()) -
+           StaticCast<Double3>(ToReal3(rotation * comLocal)))};
+}
 
 void ComputeRootTransformAtStageStart(
     CRigidBodyInertia const& rigidInertia,
@@ -299,7 +329,22 @@ void EntityReconstructPreviousStep(
     CIntegrationRigidVels const& intVels,
     CRigidState<TimeStep::Previous>& outPrevPose,
     CRigidVel<TimeStep::Previous>& outPrevVel,
-    CRootTransform& outRootTransform);
+    CRootTransform& rootTransform);
+
+// Whether to recenter rigid states (see RecenterState). Only float needs it.
+inline constexpr bool kRecenterStates = !MOCHI_USE_DOUBLE_PRECISION;
+
+// Moves the state origin of an awake standalone dynamic rigid actor to its center of mass, so that
+// its state stays small. Re-expresses the poses that a step reads before it overwrites them.
+void RecenterState(
+    ecs::RequiredTag<TagActorIsAwake>,
+    ecs::Included<TagRigidActor>,
+    ecs::Excluded<TagArticulatedLinkActor>,
+    CRigidBodyInertia const& rigidInertia,
+    CRigidState<TimeStep::Current>& currPose,
+    CRigidState<TimeStep::Previous>& prevPose,
+    CIntegrationRigidStates& intPoses,
+    CRootTransform& rootTransform);
 
 // Pre-first-stage callback.
 void EntityPreFirstStage(
@@ -499,6 +544,7 @@ void EntityGetSolution(
  */
 void RecordState(
     ecs::Included<TagRigidActor>,
+    CRootTransform const& rootTransform,
     CRigidState<TimeStep::Current> const& currPose,
     CRigidVel<TimeStep::Current> const& currVel,
     CRecordingData& outData);
@@ -518,7 +564,7 @@ void UpdateMaxGeometrySpeed(
     ecs::Excluded<TagStaticActor>,
     CRigidState<TimeStep::Current> const& state,
     CRigidVel<TimeStep::Current> const& vel,
-    CRootTransform const& transform,
+    CRigidBodyInertia const& rigidInertia,
     CBoundingVolume const& bounds,
     CConservativeStepBounds& outStepBounds);
 

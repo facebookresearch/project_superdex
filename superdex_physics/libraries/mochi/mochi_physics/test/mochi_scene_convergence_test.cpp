@@ -69,12 +69,14 @@ class SceneConvergenceStatus : public test::MochiSceneTestBase {
     return _scene->CreateRigidActor(p, test::ExpectOK{});
   }
 
-  // Zero tolerance: no actor converges → Stopped.
+  // Zero tolerances and at most one Newton iteration: an unconverged solve stops at the iteration
+  // limit → Stopped.
   void SetSolverForStopped() {
     auto p = _scene->GetSolverParams();
     p.nonLinearSolver.absTol = 0_r;
     p.nonLinearSolver.relTol = 0_r;
     p.nonLinearSolver.relStepTol = 0_r;
+    p.nonLinearSolver.maxIter = 1;
     _scene->SetSolverParams(p, test::ExpectOK{});
   }
 
@@ -86,6 +88,13 @@ class SceneConvergenceStatus : public test::MochiSceneTestBase {
     p.nonLinearSolver.relStepTol = 0_r;
     p.nonLinearSolver.absDivTol = 1e-30_r;
     _scene->SetSolverParams(p, test::ExpectOK{});
+  }
+
+  // Free fall alone is linear, so Newton can solve it exactly and leave no residual. A spin's
+  // rotation is nonlinear, so the first iteration leaves one for zero tolerances to stop or diverge
+  // on.
+  static void Spin(Actor* actor) {
+    actor->SetVelocity(Real3{}, Real3{1_r, 2_r, 3_r}, test::ExpectOK{});
   }
 };
 
@@ -151,7 +160,8 @@ TEST_F(SceneConvergenceStatus, DivergedLifecycle) {
 
 // Two-island priority chain: Converged < Stopped < Diverged.
 // actorA (no gravity) is always in equilibrium → Converged regardless of solver params.
-// actorB (gravity) outcome is controlled by solver params: Converged → Stopped → Diverged.
+// actorB (spinning, with gravity) outcome is controlled by solver params: Converged → Stopped →
+// Diverged.
 // Actors are created in separate steps to guarantee separate islands (ColliderType::None).
 TEST_F(SceneConvergenceStatus, WorstStatusDominates) {
   test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
@@ -159,7 +169,8 @@ TEST_F(SceneConvergenceStatus, WorstStatusDominates) {
   auto const* actorA = CreateDynamicRigid({0_r, 0_r, 0_r}, /*hasGravity*/ false);
   _scene->Step(kDt);
 
-  auto const* actorB = CreateDynamicRigid({100_r, 0_r, 0_r}, /*hasGravity*/ true);
+  auto* actorB = CreateDynamicRigid({100_r, 0_r, 0_r}, /*hasGravity*/ true);
+  Spin(actorB);
 
   // Default params: both converge → scene: Converged
   _scene->Step(kDt);
@@ -174,12 +185,15 @@ TEST_F(SceneConvergenceStatus, WorstStatusDominates) {
   EXPECT_EQ(ConvergenceStatus::Stopped, actorB->GetConvergenceStatus());
   EXPECT_EQ(ConvergenceStatus::Stopped, _scene->GetSolverStats().convergenceStatus);
 
-  // Explosion control: actorA converges (zero residual), actorB diverges → scene: Diverged
+  // Explosion control: actorA converges (zero residual), actorB diverges → scene: Diverged. The
+  // diverged step leaves actorB where it started.
   SetSolverForDiverged();
+  TransformRT const rootB = actorB->GetRootTransform();
   _scene->Step(kDt);
   EXPECT_EQ(ConvergenceStatus::Converged, actorA->GetConvergenceStatus());
   EXPECT_EQ(ConvergenceStatus::Diverged, actorB->GetConvergenceStatus());
   EXPECT_EQ(ConvergenceStatus::Diverged, _scene->GetSolverStats().convergenceStatus);
+  EXPECT_NEAR_TOL(rootB, actorB->GetRootTransform(), kTolerance);
 }
 
 // Normal actors that would converge plus explosion control → scene reports Diverged.
@@ -235,11 +249,12 @@ TEST_F(SceneConvergenceStatus, StateOverwriteClearsActorStatus) {
   test::ExpectLoggingInScope expectWarning(_mochiContext, LogChannel::Warning);
 
   auto* actor = CreateDynamicRigid({0_r, 0_r, 0_r}, /*hasGravity*/ true);
+  Spin(actor);
   SetSolverForDiverged();
   _scene->Step(kDt);
   ASSERT_EQ(ConvergenceStatus::Diverged, actor->GetConvergenceStatus());
 
-  actor->SetVelocity(Real3{}, Real3{}, test::ExpectOK{});
+  Spin(actor);
   EXPECT_EQ(ConvergenceStatus::None, actor->GetConvergenceStatus());
 
   _scene->Step(kDt);

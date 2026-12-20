@@ -252,7 +252,8 @@ class ConstraintDeformableNodeToRigidAttachment : public test::MochiSceneTestBas
 } // namespace
 
 // An attachment to the deformable nodes' positions starts at zero deviation far from the origin
-// too, to the precision of the actors' relative offsets rather than of their world positions.
+// too, to the precision of the actors' relative offsets rather than of their world positions, also
+// once a step has moved the rigid actor off its state origin.
 TEST_F(ConstraintDeformableNodeToRigidAttachment, StartsAtZeroDeviationFarFromOrigin) {
   Real3 const offset{1000_r, -1000_r, 1000_r};
   RigidActorParams paramsRigid;
@@ -268,6 +269,7 @@ TEST_F(ConstraintDeformableNodeToRigidAttachment, StartsAtZeroDeviationFarFromOr
       TransformRT(Quaternion::FromAxisAngle(Normalize(Real3{-2_r, -1_r, 1_r}), 0.9_r), offset);
   Actor* const soft = _scene->CreateSoftActor(paramsSoft, ExpectOK{});
   soft->SetDisplacements(DynamicArray<real>(soft->GetNumDofs(), 0.05_r), ExpectOK{});
+  _scene->Step(0.01_r);
 
   // Rounding of a few rotations and sums of relative offsets of a few metres
   real constexpr kTol = 16_r * std::numeric_limits<real>::epsilon();
@@ -287,8 +289,8 @@ class ConstraintDeformableFindClosest : public test::MochiSceneTestBase {};
 } // namespace
 
 // findClosest selects the boundary node of each soft actor nearest to the search point, the
-// lowest-index one on ties. In each case below, the coupling of soft actors A and B and the
-// attachment of B to a rigid actor search at the same world point.
+// lowest-index one on ties. In each case below, the coupling of soft actors A and B searches at the
+// midpoint of their origins, and the attachment of B to a rigid actor at a point on it.
 TEST_F(ConstraintDeformableFindClosest, SelectsNearestBoundaryNode) {
   // Node (i, j, k) of this grid of the unit cube is at (i, j, k) / 2 and has index i + 3j + 9k
   auto const [coordinates, connectivity] =
@@ -323,13 +325,7 @@ TEST_F(ConstraintDeformableFindClosest, SelectsNearestBoundaryNode) {
     return std::array<int, 3>{3 * node, 3 * node + 1, 3 * node + 2};
   };
 
-  // The coupling searches at the midpoint of the actors' origins. A stays at the world origin,
-  // which keeps its tie in the first case exact. B, rotated a quarter turn about Z, moves to twice
-  // the search point, so it sees the point mirrored through its origin and turned back.
-  Quaternion const quarterTurnZ = Quaternion::FromAxisAngle(kReal3ZAxis, 0.5_r * kPI);
-  auto const expectNodes = [&](Real3 const& point, int nodeA, int nodeB) {
-    softB->SetRootTransform(TransformRT(quarterTurnZ, 2_r * point), ExpectOK{});
-    toRigid.rigidLocalPos = paramsRigid.worldFromLocal.TransformPointInverse(point);
+  auto const expectPicks = [&](int nodeA, int nodeB) {
     Constraint const* const coupling =
         _scene->CreateDeformableNodeToDeformableNodeConstraint(toDeformable, ExpectOK{});
     Constraint const* const attachment =
@@ -341,6 +337,16 @@ TEST_F(ConstraintDeformableFindClosest, SelectsNearestBoundaryNode) {
     EXPECT_SPAN_EQ(nodeDofs(nodeB), attachment->GetDofIndicesForActor(1));
   };
 
+  // Near the origin, the rigid point is the coupling's search point. A stays at the world origin,
+  // which keeps its tie in the first case exact. B, rotated a quarter turn about Z, moves to twice
+  // the search point, so it sees the point mirrored through its origin and turned back.
+  Quaternion const quarterTurnZ = Quaternion::FromAxisAngle(kReal3ZAxis, 0.5_r * kPI);
+  auto const expectNodes = [&](Real3 const& point, int nodeA, int nodeB) {
+    softB->SetRootTransform(TransformRT(quarterTurnZ, 2_r * point), ExpectOK{});
+    toRigid.rigidLocalPos = paramsRigid.worldFromLocal.TransformPointInverse(point);
+    expectPicks(nodeA, nodeB);
+  };
+
   // At the grid's center, an interior node, A's six face centers tie, and the lowest-index one,
   // node 4 at (0.5, 0.5, 0), wins. B sees the point at (-0.5, 0.5, -0.5), nearest to its node 3 at
   // (0, 0.5, 0).
@@ -349,6 +355,28 @@ TEST_F(ConstraintDeformableFindClosest, SelectsNearestBoundaryNode) {
   // At A's node 5 at (1, 0.5, 0), B sees the point at (-0.5, 1, 0), nearest to its node 6 at
   // (0, 1, 0).
   expectNodes(Real3{1_r, 0.5_r, 0_r}, 5, 6);
+
+  // Far from the origin, findClosest measures the search points from each soft actor in double. At
+  // x = 64 m, float rounds to multiples of 2^-17 m: it would round the coupling's search point,
+  // 2^-18 m past the middle of B's nodes 0 and 1, and the rigid point, 2^-19 m past it, onto the
+  // middle, where node 0 wins the tie. A standalone rigid actor holds its distance from the origin
+  // in its state origin; a link moved by the free joint of an articulated actor at the origin holds
+  // it in its state.
+  real constexpr kSpacing = 1_r / 131072;
+  softA->SetRootTransform(TransformRT{Real3{64.5_r + kSpacing, 0_r, 0_r}}, ExpectOK{});
+  softB->SetRootTransform(TransformRT{Real3{64_r, 0_r, 0_r}}, ExpectOK{});
+  rigid->SetRootTransform(TransformRT{Real3{64_r, 0_r, 0_r}}, ExpectOK{});
+  toRigid.rigidLocalPos = {0.25_r + kSpacing / 4, 0_r, 0_r};
+  expectPicks(0, 1);
+
+  ArticulatedActorParams paramsArticulated;
+  paramsArticulated.joints = {{.type = ArticulatedJointType::Free}};
+  paramsArticulated.links = {
+      {.parentLink = -1, .shape = paramsRigid.shape, .colliderType = ColliderType::None}};
+  Actor* const articulated = _scene->CreateArticulatedActor(paramsArticulated, ExpectOK{});
+  articulated->SetArticulatedPoseFromJoints(std::array{64_r, 0_r, 0_r, 0_r, 0_r, 0_r}, ExpectOK{});
+  toRigid.rigidActor = articulated->GetNestedLinkActors(ExpectOK{})[0];
+  expectPicks(0, 1);
 }
 
 /********************************************************************************

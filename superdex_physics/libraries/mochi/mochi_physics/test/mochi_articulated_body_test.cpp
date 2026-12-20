@@ -359,6 +359,9 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   auto& dofOffsetB = reg.get<CDofOffset>(eB);
   dofOffsetB.poseOffset = RigidSize::kAll;
   std::vector<entt::entity> rEs = {eA, eB};
+  // The solutions are world poses, like the links'.
+  reg.get<CRootTransform>(eA).stateOrigin = {};
+  reg.get<CRootTransform>(eB).stateOrigin = {};
   ecs::InvokeForEach(
       mochi::rigid::EntityPostNewSolution, reg, rEs, AsConstView(problemAB.solution));
 

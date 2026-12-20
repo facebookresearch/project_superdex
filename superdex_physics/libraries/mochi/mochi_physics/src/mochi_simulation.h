@@ -226,9 +226,10 @@ struct CDofPositionsBC : public NoCopy {
 };
 
 /**
- * Dirichlet boundary conditions in the pose representation used by the solver. Rebuilt at pre-step
- * from API targets where supported. Nested soft attachments and rod padding are initialized here
- * directly and are not part of captured state.
+ * Dirichlet boundary conditions in the pose representation used by the solver, where rigid
+ * translations are relative to CRootTransform::stateOrigin. Rebuilt at pre-step from API targets
+ * where supported. Nested soft attachments and rod padding are initialized here directly and are
+ * not part of captured state.
  */
 template <typename Scalar>
 struct CDirichletBC : public NoCopy {

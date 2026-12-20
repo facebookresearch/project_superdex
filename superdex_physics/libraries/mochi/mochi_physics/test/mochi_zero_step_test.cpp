@@ -1149,12 +1149,13 @@ TEST_F(ZeroStepContactQueryTest, ZeroStepSkipsDivergedIslands) {
   auto* scene = _mochiContext->CreateScene("Diverged");
   auto& reg = GetRegistry(scene);
   Actor* converging = AddRigidBox(scene, {.hasGravity = false});
-  Actor* diverging = AddRigidBox(scene, {.translation = Real3{100_r, 0_r, 0_r}});
+  Actor* diverging = AddRigidBox(
+      scene, {.translation = Real3{100_r, 0_r, 0_r}, .angularVelocity = Real3{1_r, 2_r, 3_r}});
   RegisterAssemblyQuery(converging);
   RegisterAssemblyQuery(diverging);
 
-  // Zero tolerances and a tiny divergence threshold make any nonzero residual diverge. Only the box
-  // with gravity has one.
+  // Zero tolerances and a tiny divergence threshold make any nonzero residual diverge. Only the
+  // spinning box has one: free fall alone is linear, so Newton could solve it exactly.
   SolverParams params = scene->GetSolverParams();
   params.nonLinearSolver.absTol = 0_r;
   params.nonLinearSolver.relTol = 0_r;

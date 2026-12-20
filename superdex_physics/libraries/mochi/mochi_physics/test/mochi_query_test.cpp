@@ -2084,18 +2084,18 @@ TEST_IF_P(MOCHI_HAS_THREADS, StageContactQueryTest, MovingSyncContactsUseLastAss
   _scene->Step(kDt);
   ASSERT_NE(_scene->GetSolverStats().convergenceStatus, ConvergenceStatus::Diverged);
 
-  auto stagePose = [&](Actor* actor) -> TransformRT const& {
+  auto stagePose = [&](Actor* actor) {
     auto const e = GetEntity(actor);
     int const stage = reg.get<CTimeIntegratorState const>(e).currentStage;
-    return reg.get<CIntegrationRigidStates const>(e).stages[stage].value;
+    return Rebase(
+        reg.get<CIntegrationRigidStates const>(e).stages[stage].value,
+        reg.get<CRootTransform const>(e).stateOrigin,
+        /*to=*/{});
   };
   auto stageTransform = [&](Actor* actor) {
-    TransformRT transform;
-    rigid::RigidStateToRootTransform(
-        reg.get<CRigidBodyInertia const>(GetEntity(actor)).GetCenterOfMassLocal(),
-        stagePose(actor),
-        transform);
-    return transform;
+    Real3 const comLocal =
+        ToReal3(reg.get<CRigidBodyInertia const>(GetEntity(actor)).GetCenterOfMassLocal());
+    return stagePose(actor) * TransformRT{-comLocal};
   };
   auto const contacts = top->GetContactPointsWorld(test::ExpectOK{});
   auto const counterpart = bottom->GetContactPointsWorld(test::ExpectOK{});
@@ -2166,7 +2166,7 @@ TEST_IF_P(MOCHI_HAS_THREADS, StageContactQueryTest, MovingSyncContactsUseLastAss
   expectRecorded("contacts_pointVelocityA", Flatten(MakeConstSpan(velocities)));
   expectRecorded("sdf_distances_world_positions", Flatten(sdf.worldPositions));
   expectRecorded(
-      "translationCom", reg.get<CRigidState<TimeStep::Current>>(topEntity).value.GetTranslation());
+      "translationCom", top->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation());
 
   // Actor state still advances to the physical endpoint, not the saved contact stage.
   EXPECT_NEAR(top->GetRootTransform().GetTranslation()[0], 0.25_r + 3_r * kDt, 1e-5_r);

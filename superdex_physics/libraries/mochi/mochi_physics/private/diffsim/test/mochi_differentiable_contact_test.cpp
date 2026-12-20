@@ -21,6 +21,8 @@
 #include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_differentiable.h>
 
+#include <array>
+
 using namespace mochi;
 using namespace mochi::diffsim;
 using namespace mochi::test;
@@ -275,6 +277,59 @@ TEST_IF_F(MOCHI_USE_DOUBLE_PRECISION, MochiDifferentiableContact, ConsistencyTes
       "ArticulatedActor/Link2_Horizontal",
       "ArticulatedActor",
       /*tolerance*/ 2e-2_r);
+}
+
+// A box sliding on a carriage, in sync contact, or on static ground, in async contact, and a copy
+// translated far from the origin have the same gradients: the contact frames take the box's center
+// of mass relative to the carriage's or to the ground's root, and the contact torque's adjoint
+// relative to the box's root, in double, which world coordinates would round at the world scale.
+TEST_F(MochiDifferentiableContact, TranslatedCopyHasTheSameGradients) {
+  MOCHI_DEFER({ _scene->ReleaseAllStates(); });
+
+  // A box and its translated copy.
+  auto const addPair = [&](Real3 const& offset, bool staticGround) {
+    return std::array{
+        test::AddBoxOnFrictionlessGround(_scene, offset, /*height=*/0.375_r, staticGround),
+        test::AddBoxOnFrictionlessGround(
+            _scene, offset + Real3{65536_r, 0_r, 65536_r}, /*height=*/0.375_r, staticGround)};
+  };
+
+  // The static ground pair is 4 m away along z, clear of the carriages.
+  std::array const pairs{
+      addPair(/*offset=*/{}, /*staticGround=*/false),
+      addPair(Real3{0_r, 0_r, 4_r}, /*staticGround=*/true)};
+  for (auto const& pair : pairs) {
+    for (Actor* box : pair) {
+      box->RegisterQuery(QueryType::TotalContactForce, test::ExpectOK{});
+    }
+  }
+
+  // Back-propagates the second step, which starts with the boxes between float values.
+  _scene->Step(kDt);
+  StateHandle const preState = _scene->CaptureState(test::ExpectOK{});
+  _scene->Step(kDt);
+  StateHandle const postState = _scene->CaptureState(test::ExpectOK{});
+  PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
+  DynamicArray<real> const gradOutput(RigidSize::kDTrans, 1_r);
+  for (int i = 0; i < isize(pairs); ++i) {
+    for (Actor* box : pairs[i]) {
+      _queryEntity = GetEntity(box);
+      // The boxes on carriages are in sync contact, the ones on static ground in async contact.
+      EXPECT_GT(i == 0 ? CountContacts</*kIsSync*/ true>() : CountContacts</*kIsSync*/ false>(), 0);
+      SetUnitContactForceAdjoints</*kIsSync*/ true>();
+      SetUnitContactForceAdjoints</*kIsSync*/ false>();
+      GetContactTorqueWorldBackward(box, gradOutput, test::ExpectOK{});
+    }
+  }
+  BackPropagate(_scene, test::ExpectOK{});
+
+  auto const& reg = GetRegistry();
+  for (auto const& [box, copy] : pairs) {
+    ColumnVector<real> const& expected = reg.get<CDiffStateGrad const>(GetEntity(box)).value;
+    ColumnVector<real> const difference =
+        reg.get<CDiffStateGrad const>(GetEntity(copy)).value - expected;
+    EXPECT_LT(difference.Norm(), 1e-6_r * expected.Norm());
+  }
 }
 
 // The contact-force backward pass must not crash when an active collision has zero contacts.

@@ -57,20 +57,22 @@ template <TimeStep kTimeStep, bool kIsSync>
 RigidContactFrame
 GetRigidContactFrame(ContactAssemblyReg reg, entt::entity colliding, entt::entity collider) {
   RigidContactFrame frame;
-  Vec4r const comColliding =
-      reg.get<CRigidState<kTimeStep> const>(colliding).value.VGetTranslation();
   if constexpr (kIsSync) {
     auto const& state = reg.get<CRigidState<kTimeStep> const>(collider).value;
     std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(state.GetRotation());
     frame.pivot = reg.get<CRigidBodyInertia const>(collider).GetCenterOfMassLocal();
-    frame.collidingFromPivot = comColliding - state.VGetTranslation();
+    frame.collidingFromPivot =
+        ToSimd(GetRigidCenterOfMassDifference<kTimeStep>(reg, colliding, collider));
   } else {
     // Differentiable scenes require backward Euler, whose stages take the step's root transforms.
     auto const& root = reg.get<CRootTransform const>(collider);
-    auto const& transform =
-        kTimeStep == TimeStep::Current ? root.worldFromLocal : root.worldFromLocalPrev;
-    std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(transform.GetRotation());
-    frame.collidingFromPivot = comColliding - transform.VGetTranslation();
+    PreciseTransformRT const worldFromCollider = ToPreciseTransformRT(
+        kTimeStep == TimeStep::Current ? root.worldFromLocal : root.worldFromLocalPrev);
+    std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(worldFromCollider.rotation);
+    frame.collidingFromPivot = ToSimd(Rebase(
+        reg.get<CRigidState<kTimeStep> const>(colliding).value.GetTranslation(),
+        reg.get<CRootTransform const>(colliding).stateOrigin,
+        worldFromCollider.translation));
   }
   return frame;
 }
@@ -348,15 +350,22 @@ static void AccumulateContactWrenchWorldAdjoints(
   auto const& jacColliderFromWorld = collisionResult.jacColliderFromWorld[0];
   auto const weights = GetContactSampleWeights(reg, colliding);
   auto const& collidingSamples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
-  // The lever arms need the contact positions and the centers of mass.
-  TransformRT worldFromColliding;
+  // The lever arms need the contact positions and the centers of mass, which are taken relative to
+  // the colliding actor's root, in world axes, as in UpdateQueryActorContactForces.
+  PreciseTransformRT worldFromColliding;
   Vec4r com = {};
   Vec4r collidingCom = {};
   if (hasLeverArms) {
-    worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).worldFromLocal;
-    com = ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value.VGetTranslation();
-    collidingCom =
-        ecs::Get<CRigidState<TimeStep::Current> const>(reg, colliding).value.VGetTranslation();
+    worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).GetPreciseWorldFromLocal();
+    auto const relativeCom = [&](entt::entity actor) {
+      return ToSimd(Rebase(
+          ecs::Get<CRigidState<TimeStep::Current> const>(reg, actor).value.GetTranslation(),
+          ecs::Get<CRootTransform const>(reg, actor).stateOrigin,
+          worldFromColliding.translation));
+    };
+
+    com = relativeCom(e);
+    collidingCom = relativeCom(colliding);
   }
   Vec4r totalForce = {};
   Vec4r gradColliderRotation = {};
@@ -368,7 +377,7 @@ static void AccumulateContactWrenchWorldAdjoints(
     Vec4r position = {};
     Vec4r gradForceFromTorque = {};
     if (hasLeverArms) {
-      position = ToSimd(worldFromColliding.TransformPoint(collidingSamples.positions[sample]));
+      position = ToSimd(worldFromColliding.rotation * collidingSamples.positions[sample]);
       gradForceFromTorque = Cross3(gradTorque, position - com);
     }
     collisionResult.forcePerUnitArea[i] +=

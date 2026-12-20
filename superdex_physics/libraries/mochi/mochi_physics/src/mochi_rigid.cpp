@@ -67,24 +67,44 @@ void rigid::EntityGetSolution(
   TransformToRawPose(state.value, outSolution.TopRows<RigidSize::kAll>(RigidSize::kAll));
 }
 
-void rigid::RigidStateToRootTransform(
-    Vec4r const& comLocal,
-    TransformRT const& state,
-    TransformRT& worldFromLocal) {
-  auto const& rot = state.GetRotation();
-  worldFromLocal.SetRotation(rot);
-  worldFromLocal.SetTranslation(state.GetTranslation() - ToReal3(rot * comLocal));
+// Moves the state origin of a standalone dynamic rigid actor to `newOrigin`, and re-expresses the
+// previous pose and the pose history, if any, relative to it. The caller updates the current pose.
+static void MoveStateOrigin(
+    Double3 const& newOrigin,
+    CRigidState<TimeStep::Previous>* prevPose,
+    CIntegrationRigidStates* intPoses,
+    CRootTransform& rootTransform) {
+  Double3 const oldOrigin = rootTransform.stateOrigin;
+  if (prevPose) {
+    prevPose->value = Rebase(prevPose->value, oldOrigin, newOrigin);
+  }
+  if (intPoses) {
+    for (auto& pose : intPoses->prevSteps) {
+      pose.value = Rebase(pose.value, oldOrigin, newOrigin);
+    }
+  }
+  rootTransform.stateOrigin = newOrigin;
 }
 
 void rigid::SetRootTransform(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT worldFromLocal,
+    ecs::OptionalTag<TagArticulatedLinkActor> isLink,
     CRigidBodyInertia const& rbInertia,
-    CRootTransform& outRootTransform,
-    CRigidState<TimeStep::Current>& outCurrState) {
-  outRootTransform.worldFromLocal = worldFromLocal;
-  outCurrState.value.SetTranslation(
-      worldFromLocal.TransformPoint(rbInertia.GetCenterOfMassLocal()));
-  outCurrState.value.SetRotation(worldFromLocal.GetRotation());
+    CRootTransform& rootTransform,
+    CRigidState<TimeStep::Current>& outCurrState,
+    CRigidState<TimeStep::Previous>* prevPose,
+    CIntegrationRigidStates* intPoses) {
+  rootTransform.SetPreciseWorldFromLocal(worldFromLocal);
+
+  // Sum in double: rounding the COM at the world scale would misplace the body far from the origin.
+  Double3 const com = worldFromLocal.translation +
+      StaticCast<Double3>(ToReal3(worldFromLocal.rotation * rbInertia.GetCenterOfMassLocal()));
+  if (!isLink) {
+    MoveStateOrigin(com, prevPose, intPoses, rootTransform);
+  }
+
+  outCurrState.value.SetTranslation(StaticCast<Real3>(com - rootTransform.stateOrigin));
+  outCurrState.value.SetRotation(worldFromLocal.rotation);
 }
 
 void rigid::SetVelocity(
@@ -146,8 +166,7 @@ template <GradTarget kGradTarget>
   VMatrix3x3r outHessianRot = {};
   VMatrix3x3r outHessianMix = {};
 
-  // Get the com translation
-  auto const com = pose.VGetTranslation();
+  Double3 const stateOrigin = reg.get<CRootTransform const>(e).stateOrigin;
 
   // For each actor with which we have async contact
   for (auto& collision : collisions) {
@@ -157,7 +176,7 @@ template <GradTarget kGradTarget>
     int const numPoints = isize(contactQuery.sampleIndices);
 
     // WARNING: If this implementation is modified, consider modifying also
-    // AccumulateAsyncContactForceAdjoints, which is its dual for differentiability.
+    // AccumulateRigidContactForceAdjoints, which is its dual for differentiability.
 
     // Contact res and dres are expressed in the collider's local frame.
     // Notation: (trans, rot) is the collider's root transform; p is the contact point in world
@@ -183,14 +202,16 @@ template <GradTarget kGradTarget>
 
     // Fetch the collider's world-from-local rotation and precompute the actor COM in the collider's
     // local frame.
-    TransformRT const colliderTransform = GetStaticColliderTransform<GetTimeStep<kGradTarget>()>(
-        intState,
-        reg,
-        collision.colliderEntity,
-        reg.get<CRootTransform const>(collision.colliderEntity));
-    auto const trans = colliderTransform.VGetTranslation();
-    auto const [rot, rotT] = ToVMatrix3x3_WithTranspose(colliderTransform.GetRotation());
-    auto const comColliderSpace = DotVecMat3x3(com - trans, rot);
+    PreciseTransformRT const worldFromCollider = ToPreciseTransformRT(
+        GetStaticColliderTransform<GetTimeStep<kGradTarget>()>(
+            intState,
+            reg,
+            collision.colliderEntity,
+            reg.get<CRootTransform const>(collision.colliderEntity)));
+    auto const [rot, rotT] = ToVMatrix3x3_WithTranspose(worldFromCollider.rotation);
+    Vec4r const comColliderSpace = ToSimd(
+        worldFromCollider.rotation.GetConjugate() *
+        Rebase(pose.GetTranslation(), stateOrigin, worldFromCollider.translation));
 
     if (storeForces) {
       contactQuery.forcePerUnitArea.resize_noinit(numPoints);
@@ -290,18 +311,16 @@ void mochi::rigid::ComputeRootTransformAtStageStart(
     CRigidBodyInertia const& rigidInertia,
     CRigidState<TimeStep::StageStart> const& stageStartPose,
     CRootTransform& rootTransform) {
-  RigidStateToRootTransform(
-      rigidInertia.GetCenterOfMassLocal(),
-      stageStartPose.value,
-      rootTransform.worldFromLocalStageStart);
+  rootTransform.SetPreciseWorldFromLocalStageStart(RigidStateToPreciseRootTransform(
+      rigidInertia.GetCenterOfMassLocal(), stageStartPose.value, rootTransform.stateOrigin));
 }
 
 void mochi::rigid::ComputeRootTransformCurrent(
     CRigidBodyInertia const& rigidInertia,
     CRigidState<TimeStep::Current> const& currPose,
     CRootTransform& rootTransform) {
-  RigidStateToRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.worldFromLocal);
+  rootTransform.SetPreciseWorldFromLocal(RigidStateToPreciseRootTransform(
+      rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.stateOrigin));
 }
 
 void mochi::rigid::ComputeVelocityAtStageStart(
@@ -354,8 +373,7 @@ static void HandleSolverDivergence(
     // pose at the beginning of the stage since there is no guarantee that's a safe state.
     currPose.value = prevPose.value;
     currVel.value.SetZero();
-    rigid::RigidStateToRootTransform(
-        rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.worldFromLocal);
+    rigid::ComputeRootTransformCurrent(rigidInertia, currPose, rootTransform);
   }
 }
 
@@ -368,7 +386,6 @@ void mochi::rigid::EntityIncrementStep(
     CRigidState<TimeStep::Previous>& prevPose,
     CRigidVel<TimeStep::Previous>& prevVel) {
   MOCHI_PROFILE_SCOPE();
-  // Copy pose and velocity from previous to current time step.
   prevPose.value = currPose.value;
   prevVel.value = currVel.value;
 
@@ -388,7 +405,7 @@ void mochi::rigid::EntityReconstructPreviousStep(
     CIntegrationRigidVels const& intVels,
     CRigidState<TimeStep::Previous>& outPrevPose,
     CRigidVel<TimeStep::Previous>& outPrevVel,
-    CRootTransform& outRootTransform) {
+    CRootTransform& rootTransform) {
   // Transform and velocity are both differential variables.
   auto const method = simParams->integrationMethod;
   integration::ReconstructPreviousPoseFromHistoryOrExtrapolate(
@@ -396,8 +413,26 @@ void mochi::rigid::EntityReconstructPreviousStep(
   integration::ReconstructPreviousVelocityFromHistoryOrCopy(method, intVels, currVel, outPrevVel);
 
   // Keep worldFromLocalPrev root-transform consistent.
-  RigidStateToRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), outPrevPose.value, outRootTransform.worldFromLocalPrev);
+  rootTransform.worldFromLocalPrev = ToTransformRT(RigidStateToPreciseRootTransform(
+      rigidInertia.GetCenterOfMassLocal(), outPrevPose.value, rootTransform.stateOrigin));
+}
+
+void mochi::rigid::RecenterState(
+    ecs::RequiredTag<TagActorIsAwake>,
+    ecs::Included<TagRigidActor>,
+    ecs::Excluded<TagArticulatedLinkActor>,
+    CRigidBodyInertia const& rigidInertia,
+    CRigidState<TimeStep::Current>& currPose,
+    CRigidState<TimeStep::Previous>& prevPose,
+    CIntegrationRigidStates& intPoses,
+    CRootTransform& rootTransform) {
+  Double3 const oldOrigin = rootTransform.stateOrigin;
+  Double3 const newOrigin = oldOrigin + StaticCast<Double3>(currPose.value.GetTranslation());
+  currPose.value = Rebase(currPose.value, oldOrigin, newOrigin);
+  MoveStateOrigin(newOrigin, &prevPose, &intPoses, rootTransform);
+
+  // Keep the root transform derived from the shifted state.
+  ComputeRootTransformCurrent(rigidInertia, currPose, rootTransform);
 }
 
 void mochi::rigid::EntityPreFirstStage(
@@ -472,8 +507,7 @@ void mochi::rigid::EntityPostLastStage(
   MOCHI_PROFILE_SCOPE();
   // Compute pose and velocity at the end of the time step.
   ComputePoseAtTimeStepEnd(intState, intPoses, currPose);
-  RigidStateToRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.worldFromLocal);
+  ComputeRootTransformCurrent(rigidInertia, currPose, rootTransform);
   ComputeVelocityAtTimeStepEnd(intState, intVels, currVel);
 }
 
@@ -637,8 +671,7 @@ static void EntityPostNewSolutionImpl(
   rigid::EntitySetSolution(solution, {}, {}, rigidState);
 
   // Update actor root transform
-  rigid::RigidStateToRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), rigidState.value, rootTransform.worldFromLocal);
+  rigid::ComputeRootTransformCurrent(rigidInertia, rigidState, rootTransform);
 }
 
 void mochi::rigid::EntityPostNewSolution(
@@ -876,6 +909,7 @@ static void InitRigidActor_Dynamic(
     entt::registry& reg,
     entt::entity e,
     RigidActorParams const& params,
+    bool isArticulatedLink,
     bool useContact,
     Shape const* shapePtr,
     Error& error) {
@@ -1047,10 +1081,17 @@ static void InitRigidActor_Dynamic(
   // Scaled time step
   reg.emplace<CTimeIntegratorState>(e);
 
-  // Initialize from root transform
+  // Initialize from the root transform. Links aren't tagged yet
+  // (articulated::compound::InitArticulatedBodyActor tags them), so pass the tag: their state
+  // origin stays at the world origin.
   auto const& rootTransform = ecs::Get<CRootTransform const>(reg, e);
   auto const& currState = reg.emplace<CRigidState<TimeStep::Current>>(e).value;
-  ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(rootTransform.worldFromLocal));
+  ecs::InvokeOnEntity(
+      &rigid::SetRootTransform,
+      reg,
+      e,
+      ToPreciseTransformRT(rootTransform.worldFromLocal),
+      ecs::OptionalTag<TagArticulatedLinkActor>{isArticulatedLink});
   reg.emplace<CRigidState<TimeStep::Previous>>(e, currState);
   reg.emplace<CRigidState<TimeStep::StageStart>>(e, currState);
   reg.emplace<CIntegrationRigidStates>(e);
@@ -1401,7 +1442,7 @@ void mochi::InitRigidActor(
       reg.emplace<CDofPositionsBC>(e);
       reg.emplace<CDirichletBC<real>>(e);
     }
-    InitRigidActor_Dynamic(reg, e, params, useContact, shapePtr.get(), error);
+    InitRigidActor_Dynamic(reg, e, params, isArticulatedLink, useContact, shapePtr.get(), error);
   }
 
   // Rigid actors can be colliders with friction anchors (see HasFrictionAnchors), with or without
@@ -1433,12 +1474,21 @@ void mochi::InitDifferentiableRigidActor(
 static void ApplyRigidBoundaryConditions(
     ecs::RequiredTag<TagRigidActor>,
     CDofPositionsBC const& worldBC,
-    CDirichletBC<real>& outWorldBC) {
-  // Copy boundary conditions. They are already in world-space.
-  outWorldBC.poseIndices = worldBC.poseIndices;
-  outWorldBC.dofIndices = worldBC.dofIndices;
-  outWorldBC.poseValues = worldBC.poseValues;
-  outWorldBC.colValueIndices = worldBC.colValueIndices;
+    CRootTransform const& rootTransform,
+    CDirichletBC<real>& outBC) {
+  // Copy boundary conditions. They are in world space; translations become relative to the state
+  // origin.
+  outBC.poseIndices = worldBC.poseIndices;
+  outBC.dofIndices = worldBC.dofIndices;
+  outBC.poseValues = worldBC.poseValues;
+  outBC.colValueIndices = worldBC.colValueIndices;
+
+  for (int i = 0; i < isize(outBC.poseIndices); ++i) {
+    if (int const k = outBC.poseIndices[i]; k < RigidSize::kTrans) {
+      outBC.poseValues[i] =
+          StaticCast<real>(StaticCast<double>(outBC.poseValues[i]) - rootTransform.stateOrigin[k]);
+    }
+  }
 }
 
 void mochi::PreStepRigidActorAsync(entt::registry& reg, entt::entity e) {
@@ -1450,11 +1500,12 @@ void mochi::PreStepRigidActorAsync(entt::registry& reg, entt::entity e) {
 
 void mochi::rigid::RecordState(
     ecs::Included<TagRigidActor>,
+    CRootTransform const& rootTransform,
     CRigidState<TimeStep::Current> const& currPose,
     CRigidVel<TimeStep::Current> const& currVel,
     CRecordingData& outData) {
   // Record rigid state and velocity
-  auto pos = currPose.value.GetTranslation();
+  auto pos = Rebase(currPose.value.GetTranslation(), rootTransform.stateOrigin, /*to=*/{});
   auto rot = currPose.value.GetRotation().ToReal4();
   auto vcom = ToReal3(currVel.value.GetVCom());
   auto omega = ToReal3(currVel.value.GetOmegaAndVSym().first);
@@ -1479,19 +1530,21 @@ void mochi::rigid::UpdateMaxGeometrySpeed(
     ecs::Excluded<TagStaticActor>,
     CRigidState<TimeStep::Current> const& state,
     CRigidVel<TimeStep::Current> const& vel,
-    CRootTransform const& transform,
+    CRigidBodyInertia const& rigidInertia,
     CBoundingVolume const& bounds,
     CConservativeStepBounds& outStepBounds) {
-  Aabb const worldAabb = GetAabb(TransformShape(transform.worldFromLocal, bounds.localShape));
+  // In world axes, relative to the center of mass.
+  Quaternion const& rotation = state.value.GetRotation();
+  TransformRT const comFromLocal{
+      rotation, -ToReal3(rotation * rigidInertia.GetCenterOfMassLocal())};
+  Aabb const aabb = GetAabb(TransformShape(comFromLocal, bounds.localShape));
   VMatrix3x3r const rotationVelocityGradientT = vel.value.GetFiniteRotationVelocityGradientT();
 
-  Vec4r const aabbCenterOffset = worldAabb.VGetCenter() - state.value.VGetTranslation();
   Vec4r const centerVelocity =
-      vel.value.GetVCom() + DotVecMat3x3(aabbCenterOffset, rotationVelocityGradientT);
+      vel.value.GetVCom() + DotVecMat3x3(aabb.VGetCenter(), rotationVelocityGradientT);
 
   // This bounds each velocity component over the AABB, so its norm bounds every point's speed.
-  Vec4r const velocityRadius =
-      DotVecMat3x3(worldAabb.VGetHalfExtents(), Abs(rotationVelocityGradientT));
+  Vec4r const velocityRadius = DotVecMat3x3(aabb.VGetHalfExtents(), Abs(rotationVelocityGradientT));
   outStepBounds.maxGeometrySpeed = Norm<3>(Abs(centerVelocity) + velocityRadius);
 }
 

@@ -833,6 +833,9 @@ TEST_F(ActorMassTest, SetInertiaProperties_ComChangeMatchesActorCreatedWithCom) 
   actor->SetVelocity(kLinearVel, kAngularVel, test::ExpectOK{});
   Real3 const oldCom = actor->GetRigidCenterOfMassLocal(test::ExpectOK{});
   auto const rootBefore = actor->GetRootTransform();
+  auto const& reg = GetRegistry();
+  auto const e = GetEntity(actor);
+  Double3 const previousCom = test::GetPreciseCom<TimeStep::Previous>(reg, e);
 
   actor->SetInertiaProperties(kMass, kNewCom, kMoi, test::ExpectOK{});
 
@@ -841,6 +844,8 @@ TEST_F(ActorMassTest, SetInertiaProperties_ComChangeMatchesActorCreatedWithCom) 
   EXPECT_NEAR_EQ(
       rootBefore.TransformPoint(kNewCom),
       actor->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation());
+  // The state origin moves to the new CoM, and the previous pose keeps its world position.
+  EXPECT_LT(Norm(test::GetPreciseCom<TimeStep::Previous>(reg, e) - previousCom), kRoundoffTol);
 
   // The rigid velocity field is preserved, so the CoM velocity follows the CoM shift.
   Real3 const expectedComVel =
@@ -861,8 +866,6 @@ TEST_F(ActorMassTest, SetInertiaProperties_ComChangeMatchesActorCreatedWithCom) 
   auto* refActor = _scene->CreateRigidActor(refParams, test::ExpectOK{});
   MOCHI_DEFER(_scene->DestroyActor(refActor));
 
-  auto const& reg = GetRegistry();
-  auto const e = GetEntity(actor);
   for (int i = 0; i < 10; ++i) {
     _scene->Step(0.01);
 

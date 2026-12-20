@@ -197,12 +197,13 @@ using RigidTransformRegistryExp = ecs::PartialRegistry<
 template <TimeStep kTimeStep>
 std::optional<TransformRT> GetRigidTransform(RigidTransformRegistryExp reg, entt::entity entity);
 
-// Add rigid-layer contact Jacobians. outContact.sampleIndices must index positionsInColliding.
+// Add rigid-layer contact Jacobians. outContact.sampleIndices must index positionsInColliding, and
+// collidingFromRoot is the actor's root transform in the colliding actor's frame.
 void AddRigidContactJacobians(
     RigidTransformRegistryExp reg,
     entt::entity entity,
     Span<Real3 const> positionsInColliding,
-    TransformRT const& worldFromColliding,
+    TransformRT const& collidingFromRoot,
     ContactDetectionResult& outContact);
 
 /***************************************************************************

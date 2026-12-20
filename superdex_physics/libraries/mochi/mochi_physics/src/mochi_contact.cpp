@@ -1200,12 +1200,11 @@ static void DetectCollisionsWithSingleCollider(
       &outResult.jacColliderFromWorld,
       &outResult.jacWorldFromDofs);
 
-  // If the collider is a ROM with a rigid transform layer, add the rigid Jacobians. They take the
-  // colliding transform rounded to real, like the ROM's root transform.
+  // If the collider is a ROM with a rigid transform layer, add the rigid Jacobians.
   if (!outResult.sampleIndices.empty() && /*isContactMapped*/ (outResult.ndofs > 0) &&
       ecs::Has<TagRomActor>(reg, collider)) {
     rom::AddRigidContactJacobians(
-        reg, collider, positionsToQuery, ToTransformRT(worldFromColliding), outResult);
+        reg, collider, positionsToQuery, collidingFromCollider, outResult);
   }
 
   // Reindex points in contact to sample point indices.
@@ -2818,10 +2817,10 @@ static void AssembleSyncRigidContactSums(
   // Rot jacT A: rotB * sk(pB' - comB') - sk(comA - comB) * rotB
   // Rot jacT B: - rotB * sk(pB' - comB')
   // clang-format on
-  Vec4r comA = reg.template get<CRigidState<kTimeStep> const>(colliding).value.VGetTranslation();
   auto const& stateB = reg.template get<CRigidState<kTimeStep> const>(collider).value;
   auto [rotB, rotBT] = ToVMatrix3x3_WithTranspose(stateB.GetRotation());
-  Vec4r comB = stateB.VGetTranslation();
+  Vec4r const comAMinusComB =
+      ToSimd(GetRigidCenterOfMassDifference<kTimeStep>(reg, colliding, collider));
 
   // NOTE: For up to N DoFs per actor, the SharedDResWriter allocates from filoAllocator dense
   //       matrices of at most 2 * max(N, 6)^2 reals and, if the actors share DoFs (e.g. two links
@@ -2836,7 +2835,7 @@ static void AssembleSyncRigidContactSums(
     ColumnVector<real, 6> resA;
     ColumnVector<real, 6> resB;
     Store(resA.data(), res);
-    Store<3>(resA.data() + 3, skPRes - Cross3(comA - comB, res));
+    Store<3>(resA.data() + 3, skPRes - Cross3(comAMinusComB, res));
     Store(resB.data(), -res);
     Store<3>(resB.data() + 3, -skPRes);
     AddRigidSliceResidual(jacs, 0, resA, anyRes, anyLinkRes);
@@ -2858,7 +2857,7 @@ static void AssembleSyncRigidContactSums(
     VMatrix3x3r const skPDres = Dot3x3(rotB, Dot3x3(-sums.skewDForce, rotBT));
     VMatrix3x3r dresSkPNeg = Transpose3x3(skPDres);
     VMatrix3x3r const skPDresSkP = Dot3x3(rotB, Dot3x3(-sums.skewDForceSkew, rotBT));
-    VMatrix3x3r skCom = Skew3(comA - comB);
+    VMatrix3x3r skCom = Skew3(comAMinusComB);
     VMatrix3x3r dresSkCom = Dot3x3(dres, skCom);
     VMatrix3x3r skComDresSkCom = Dot3x3(skCom, dresSkCom);
     VMatrix3x3r skComDresNeg = Transpose3x3(dresSkCom);
@@ -3627,10 +3626,14 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
       auto const jacCollidingFromWorld = GetQueryForceJacCollidingFromWorld(reg, colliding);
       auto const& rootColliding = ecs::Get<CRootTransform const>(reg, colliding);
       auto const& intStateColliding = ecs::Get<CTimeIntegratorState const>(reg, colliding);
-      auto const& transformCurrent = rootColliding.worldFromLocal;
-      TransformRT const transformStageStart = ToTransformRT(
+      PreciseTransformRT const worldFromColliding = GetContactRootTransform<TimeStep::Current>(
+          intStateColliding, reg, colliding, rootColliding);
+      PreciseTransformRT const worldFromCollidingStageStart =
           GetContactRootTransform<TimeStep::StageStart>(
-              intStateColliding, reg, colliding, rootColliding));
+              intStateColliding, reg, colliding, rootColliding);
+      auto const translationCurrent = StaticCast<Real3>(worldFromColliding.translation);
+      Double3 const rootDisplacement =
+          worldFromColliding.translation - worldFromCollidingStageStart.translation;
       auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
       auto const weights = GetContactSampleWeights(reg, colliding);
       auto const* samplesStageStart =
@@ -3715,16 +3718,21 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
           Real3 const normal = ToReal3(
               Normalize<3>(DotVecMat3x3(ToSimd(sdfInfo.grad[iContact]), jacColliderFromWorld)));
           // posA: Fetch the colliding sample position and transform to world space.
-          Real3 const posA = transformCurrent.TransformPoint(samples.positions[sampleIndex]);
+          Real3 const& sample = samples.positions[sampleIndex];
+          Real3 const rotatedSample = worldFromColliding.rotation * sample;
+          Real3 const posA = translationCurrent + rotatedSample;
           // posB: Estimate based on posA, distance and normal
           Real3 const posB = posA - normal * distance;
 
           // pointVelocityA: velocity of the colliding point. Estimated by finite differences of
-          // current and stage-start world positions.
-          Real3 posAStageStart = samplesStageStart ? samplesStageStart->positions[sampleIndex]
-                                                   : samples.positions[sampleIndex];
-          posAStageStart = transformStageStart.TransformPoint(posAStageStart);
-          Real3 const pointVelocityA = (posA - posAStageStart) / dtStage;
+          // current and stage-start world positions, taken without rounding at the world scale.
+          Real3 const& sampleStageStart =
+              samplesStageStart ? samplesStageStart->positions[sampleIndex] : sample;
+          auto const displacementA = StaticCast<Real3>(
+              rootDisplacement +
+              StaticCast<Double3>(
+                  rotatedSample - worldFromCollidingStageStart.rotation * sampleStageStart));
+          Real3 const pointVelocityA = displacementA / dtStage;
           // pointVelocityB: velocity of the collider point. Compute relative velocity in collider
           // space, transform to world space, and subtract from pointVelocityA.
           // Use jacWorldFromCollider = jacColliderFromWorld^T, which is accurate for rigid
@@ -3848,11 +3856,20 @@ void mochi::UpdateQueryActorContactForces(
         ? samples
         : ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
 
-    // Define the source entity's transform.
+    // Define the source entity's transform. The torques of a rigid actor take the contact positions
+    // relative to its center of mass, in world axes.
     auto const forceIsCollidingLocal = IsQueryForceCollidingLocal(reg, colliding, isSync);
     auto const jacCollidingFromWorld = GetQueryForceJacCollidingFromWorld(reg, colliding);
-    auto const& worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).worldFromLocal;
-    VMatrix4x4r const worldFromCollidingMatT = ToVMatrix4x4Transpose(worldFromColliding);
+    PreciseTransformRT const worldFromColliding =
+        ecs::Get<CRootTransform const>(reg, colliding).GetPreciseWorldFromLocal();
+    // The center of mass of `e` relative to the colliding actor's root, in world axes.
+    Real3 const com = hasRigidActorTag ? Rebase(
+                                             rigidState->value.GetTranslation(),
+                                             ecs::Get<CRootTransform const>(reg, e).stateOrigin,
+                                             worldFromColliding.translation)
+                                       : Real3{};
+    TransformRT const comFromColliding{worldFromColliding.rotation, -com};
+    VMatrix4x4r const comFromCollidingMatT = ToVMatrix4x4Transpose(comFromColliding);
 
     // Force and torque accumulators
     Vec4r totalForce = {};
@@ -3879,9 +3896,9 @@ void mochi::UpdateQueryActorContactForces(
       // Add to the accumulators
       totalForce += force;
       if (hasRigidActorTag) {
-        Vec4r const pos = DotVecMat4x4(
-            ToSimd(collidingSamples.positions[sampleIndex], 1_r), worldFromCollidingMatT);
-        totalTorque += Cross3(pos - rigidState->value.VGetTranslation(), force);
+        Vec4r const leverArm = DotVecMat4x4(
+            ToSimd(collidingSamples.positions[sampleIndex], 1_r), comFromCollidingMatT);
+        totalTorque += Cross3(leverArm, force);
       }
     }
 

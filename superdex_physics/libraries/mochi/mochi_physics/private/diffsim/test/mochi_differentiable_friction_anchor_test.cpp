@@ -28,6 +28,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -76,9 +77,9 @@ class MochiDifferentiableFrictionAnchor : public test::MochiSceneTestBase {
 
 } // namespace
 
-// PrepareBackPropagate restores the friction anchors that the forward step used, not those it
-// advanced, and back-propagation detects the step's contacts with them.
-TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateUsesForwardStepAnchors) {
+// PrepareBackPropagate restores the state that the forward step ended with and the friction anchors
+// that it used, not those it advanced, and back-propagation detects the step's contacts with them.
+TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateRestoresForwardStep) {
   test::CreateGroundPlane(_mochiContext, _scene);
 
   // A 0.5 m cube with a corner at its origin, resting on the plane.
@@ -94,27 +95,41 @@ TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateUsesForwardStepAnc
   // anchors every step.
   real constexpr kTheta = 35_r * kRadiansPerDegree;
   _scene->SetGravity(Real3{9.8_r * std::sin(kTheta), -9.8_r * std::cos(kTheta), 0_r});
-  int constexpr kNumSteps = 10;
   auto const& reg = GetRegistry();
-  std::vector<StateHandle> states{_scene->CaptureState(test::ExpectOK{})};
-  MOCHI_DEFER({
-    for (StateHandle const s : states) {
-      _scene->ReleaseState(s);
-    }
-  });
-  DynamicArray<FrictionAnchor> usedAnchors;
-  DynamicArray<FrictionAnchor> advancedAnchors;
-  for (int i = 0; i < kNumSteps; ++i) {
+  // Includes the previous pose, which is rebuilt rather than captured, and the state origin, which
+  // back-propagation must not move again.
+  auto const rigidState = [&] {
+    return std::tuple{
+        reg.get<CRootTransform const>(cubeEntity).stateOrigin,
+        reg.get<CRigidState<TimeStep::Current> const>(cubeEntity).value,
+        reg.get<CRigidState<TimeStep::Previous> const>(cubeEntity).value};
+  };
+
+  // Back-propagate step 5 of 10, so that the later steps overwrite everything it must restore.
+  for (int step = 1; step <= 4; ++step) {
     _scene->Step(kDt);
-    states.push_back(_scene->CaptureState(test::ExpectOK{}));
-    usedAnchors = reg.get<CFrictionAnchors<AnchorSet::Active> const>(cubeEntity).anchors;
-    advancedAnchors = reg.get<CFrictionAnchors<AnchorSet::Pending> const>(cubeEntity).anchors;
   }
+  StateHandle const pre = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(pre));
+  _scene->Step(kDt);
+  StateHandle const post = _scene->CaptureState(test::ExpectOK{});
+  MOCHI_DEFER(_scene->ReleaseState(post));
+
+  DynamicArray<FrictionAnchor> const usedAnchors =
+      reg.get<CFrictionAnchors<AnchorSet::Active> const>(cubeEntity).anchors;
+  DynamicArray<FrictionAnchor> const advancedAnchors =
+      reg.get<CFrictionAnchors<AnchorSet::Pending> const>(cubeEntity).anchors;
+  auto const forwardState = rigidState();
   ASSERT_FALSE(usedAnchors.empty());
   ASSERT_FALSE(test::AreEqualAnchors(usedAnchors, advancedAnchors));
 
-  PrepareBackPropagate(_scene, states[kNumSteps], states[kNumSteps - 1], test::ExpectOK{});
+  for (int step = 6; step <= 10; ++step) {
+    _scene->Step(kDt);
+  }
 
+  PrepareBackPropagate(_scene, post, pre, test::ExpectOK{});
+
+  EXPECT_EQ(forwardState, rigidState());
   test::ExpectAnchors(
       usedAnchors, reg.get<CFrictionAnchors<AnchorSet::Active> const>(cubeEntity).anchors);
   test::ExpectAnchors(

@@ -289,11 +289,11 @@ class ActorInterfaceImpl : public ActorInterface {
         !IsStatic() && reg.try_ctx<TagDifferentiabilityEnabled>() &&
             !reg.try_ctx<TagDifferentiableSimulationNotStarted>(),
         error,
-        "Pose and velocity setters are only supported before the first step of a differentiable "
-        "rollout. Use MakeSceneNotDifferentiable for forward-only rollouts.");
+        "This setter is only supported before the first step of a differentiable rollout. Use "
+        "MakeSceneNotDifferentiable for forward-only rollouts.");
   }
 
-  void SetRootTransformImpl(TransformRT const& worldFromLocal, Error& error) {
+  void SetRootTransformImpl(PreciseTransformRT const& worldFromLocal, Error& error) {
     MOCHI_ERROR_IF(
         ecs::Has<TagArticulatedLinkActor>(reg, e),
         error,
@@ -309,22 +309,23 @@ class ActorInterfaceImpl : public ActorInterface {
     WakeUp();
     MOCHI_DEFER(WakeUp());
 
+    TransformRT const rounded = ToTransformRT(worldFromLocal);
+
     // Articulated actors: set the root and recompute derived state (including mesh skinning).
     if (ecs::Has<TagArticulatedActor>(reg, e)) {
       ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
-      articulated::compound::SetArticulatedRootTransform(reg, e, worldFromLocal);
+      articulated::compound::SetArticulatedRootTransform(reg, e, rounded);
       return;
     }
 
     // Dynamic rigid actors also set their rigid state. Standalone static actors move to the new
     // transform over the next step.
-    bool const invoked =
-        ecs::TryInvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(worldFromLocal)) ||
-        ecs::TryInvokeOnEntity(&rigid::SetStaticRootTransform, reg, e, std::cref(worldFromLocal));
+    bool const invoked = ecs::TryInvokeOnEntity(&rigid::SetRootTransform, reg, e, worldFromLocal) ||
+        ecs::TryInvokeOnEntity(&rigid::SetStaticRootTransform, reg, e, std::cref(rounded));
     if (!invoked) {
       // Otherwise, just set the root transform
       MOCHI_ASSERT_VERBOSE(ecs::Has<CRootTransform>(reg, e), "Expected a root transform");
-      ecs::Get<CRootTransform>(reg, e).worldFromLocal = worldFromLocal;
+      ecs::Get<CRootTransform>(reg, e).worldFromLocal = rounded;
     }
 
     // An external transform change invalidates step history, except for static actors.
@@ -334,7 +335,7 @@ class ActorInterfaceImpl : public ActorInterface {
   }
 
   void SetRootTransform(TransformRT const& worldFromLocal, Error& error) override {
-    SetRootTransformImpl(worldFromLocal, error);
+    SetRootTransformImpl(ToPreciseTransformRT(worldFromLocal), error);
   }
 
   Real3 GetRigidCenterOfMassLocal(Error& error) const override {
@@ -354,13 +355,14 @@ class ActorInterfaceImpl : public ActorInterface {
 
   TransformRT GetCenterOfMassTransform(Error& error) const override {
     MOCHI_ERROR_RETURN(error, {});
-    auto const* rbInertia = MOCHI_TRY_GET(CRigidBodyInertia const, reg, e, error);
+    MOCHI_ERROR_IF_NOT(
+        ecs::Has<CRigidBodyInertia>(reg, e), error, "Only supported for dynamic rigid actors");
     MOCHI_ERROR_RETURN(error, {});
 
-    // Get the root transform. Reuse the rotation, modify the translation.
-    TransformRT transform = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
-    transform.SetTranslation(transform.TransformPoint(rbInertia->GetCenterOfMassLocal()));
-    return transform;
+    return Rebase(
+        ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value,
+        ecs::Get<CRootTransform const>(reg, e).stateOrigin,
+        /*to=*/{});
   }
 
   void SetCenterOfMassTransform(TransformRT const& worldFromCom, Error& error) override {
@@ -368,10 +370,10 @@ class ActorInterfaceImpl : public ActorInterface {
     auto const* rbInertia = ecs::TryGet<CRigidBodyInertia const>(reg, e);
     MOCHI_ERROR_IF_NOT(rbInertia, error, "Only supported for dynamic rigid actors");
     MOCHI_ERROR_RETURN(error);
-    TransformRT rootTransform;
-    rigid::RigidStateToRootTransform(
-        rbInertia->GetCenterOfMassLocal(), worldFromCom, rootTransform);
-    SetRootTransformImpl(rootTransform, error);
+    SetRootTransformImpl(
+        rigid::RigidStateToPreciseRootTransform(
+            rbInertia->GetCenterOfMassLocal(), worldFromCom, /*stateOrigin=*/{}),
+        error);
   }
 
   Real6 GetRigidMomentOfInertiaLocal(Error& error) const override {
@@ -585,6 +587,9 @@ class ActorInterfaceImpl : public ActorInterface {
       return; // No change
     }
 
+    CheckDiffStateOverwrite(error);
+    MOCHI_ERROR_RETURN(error);
+
     // Convert Real6 (upper triangle: xx, xy, xz, yy, yz, zz) → VMatrix3x3r (symmetric 3×3)
     VMatrix3x3r const moi = {
         Vec4r{momentOfInertia[0], momentOfInertia[1], momentOfInertia[2]},
@@ -596,11 +601,12 @@ class ActorInterfaceImpl : public ActorInterface {
     if (comChanged) {
       // The rigid state stores the CoM pose. Re-derive it from the unchanged root transform so the
       // actor does not move.
-      TransformRT const worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
-      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(worldFromLocal));
+      PreciseTransformRT const worldFromLocal =
+          ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal();
+      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, worldFromLocal);
 
       // Preserve the rigid velocity field: vcom' = vcom + omega x dcom.
-      Vec4r const comShiftWorld = worldFromLocal.GetRotation() * (comLocal - prevComLocal);
+      Vec4r const comShiftWorld = worldFromLocal.rotation * (comLocal - prevComLocal);
       auto& rigidVel = ecs::Get<CRigidVel<TimeStep::Current>>(reg, e).value;
       rigidVel.SetVCom(
           rigidVel.GetVCom() + Cross3(rigidVel.GetOmegaAndVSym().first, comShiftWorld));
@@ -889,10 +895,12 @@ class ActorInterfaceImpl : public ActorInterface {
       pose = poseContainer;
     }
 
-    // GetSolutions skips links, whose pose is part of the articulated actor's solution.
-    if (ecs::Has<TagArticulatedLinkActor>(reg, e)) {
-      auto const& state = ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value;
-      TransformToRawPose(state, AsView(pose).TopRows<RigidSize::kAll>(RigidSize::kAll));
+    // Rigid actors give their world center-of-mass pose: GetSolutions skips links, and gives
+    // standalone actors' states relative to their state origin.
+    if (ecs::Has<TagRigidActor>(reg, e)) {
+      TransformToRawPose(
+          GetCenterOfMassTransform(ErrorAssert{}),
+          AsView(pose).TopRows<RigidSize::kAll>(RigidSize::kAll));
     } else {
       GetSolutions(
           AsView(pose),
@@ -1411,7 +1419,8 @@ class ActorInterfaceImpl : public ActorInterface {
 
     // Set the root transform of each rigid body within the articulation.
     for (int i = 0; i < isize(worldFromLinks); ++i) {
-      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, links[i], std::cref(worldFromLinks[i]));
+      ecs::InvokeOnEntity(
+          &rigid::SetRootTransform, reg, links[i], ToPreciseTransformRT(worldFromLinks[i]));
     }
 
     // Project the link transforms onto the DOFs of the articulation.

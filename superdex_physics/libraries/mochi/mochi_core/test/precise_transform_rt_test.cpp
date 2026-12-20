@@ -60,4 +60,9 @@ TEST(PreciseTransformRT, FarFromOrigin) {
       worldFromPlane * TransformRT{b.rotation, Real3{0_r, 65536_r, 0_r}};
   EXPECT_LT(Norm(farOnPlane.translation - (a.translation + Double3{0.0, 0.0, 65536.0})), 1e-9);
   EXPECT_NEAR_EQ(worldFromPlane.rotation * b.rotation, farOnPlane.rotation);
+
+  // Adding back its translation rounding restores a pose rounded to real exactly.
+  auto const roundTrip = ToPreciseTransformRT(ToTransformRT(a), a.TranslationRounding());
+  EXPECT_EQ(a.rotation, roundTrip.rotation);
+  EXPECT_EQ(a.translation, roundTrip.translation);
 }

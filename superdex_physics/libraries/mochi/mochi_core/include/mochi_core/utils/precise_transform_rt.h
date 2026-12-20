@@ -22,15 +22,41 @@
 
 namespace mochi {
 
+// Re-expresses `p`, a position relative to `from`, relative to `to`. The origins are subtracted
+// first, in double, so that `p` doesn't round at their scale; the result rounds to real.
+[[nodiscard]] MOCHI_FORCE_INLINE Real3
+Rebase(Real3 const& p, Double3 const& from, Double3 const& to) {
+  return StaticCast<Real3>((from - to) + StaticCast<Double3>(p));
+}
+
+// Rebases the translation of a pose.
+[[nodiscard]] MOCHI_FORCE_INLINE TransformRT
+Rebase(TransformRT pose, Double3 const& from, Double3 const& to) {
+  pose.SetTranslation(Rebase(pose.GetTranslation(), from, to));
+  return pose;
+}
+
 // A rigid transform whose translation is in double, for poses far from the world origin.
 struct PreciseTransformRT {
   Quaternion rotation{};
   Double3 translation{};
+
+  [[nodiscard]] MOCHI_FORCE_INLINE Double3 TranslationRounding() const {
+    return translation - StaticCast<Double3>(StaticCast<Real3>(translation));
+  }
 };
 
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT ToPreciseTransformRT(TransformRT const& pose) {
   return {
       .rotation = pose.GetRotation(), .translation = StaticCast<Double3>(pose.GetTranslation())};
+}
+
+// Inverse of ToTransformRT, given the TranslationRounding that it lost.
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT
+ToPreciseTransformRT(TransformRT const& rounded, Double3 const& translationRounding) {
+  return {
+      .rotation = rounded.GetRotation(),
+      .translation = StaticCast<Double3>(rounded.GetTranslation()) + translationRounding};
 }
 
 [[nodiscard]] MOCHI_FORCE_INLINE TransformRT ToTransformRT(PreciseTransformRT const& pose) {
