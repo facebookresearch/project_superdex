@@ -367,7 +367,7 @@ void solver::UpdateDerivedStateBeforeAssembly(
   softSkinnedJacobianSem.Wait();
 }
 
-static void ApplyBoundaryConditionsToProblem(
+void solver::ApplyBoundaryConditionsToProblem(
     entt::registry& reg,
     Span<entt::entity const> actors,
     AssemblyParams const& params,
@@ -499,22 +499,26 @@ static void ForEachIslandSnle(
     entt::registry& reg,
     entt::entity island,
     Span<entt::entity const> actors,
-    Visitor&& visit) {
+    Visitor&& visit,
+    bool includeIslandSnles = true) {
   for (auto e : actors) {
     visit(e, ecs::TryGet<CActorSnle>(reg, e));
     visit(e, ecs::TryGet<CCompoundConstraintSnle>(reg, e));
     visit(e, ecs::TryGet<CSkinnedContactSnle>(reg, e));
     visit(e, ecs::TryGet<CSkinnedInteractionSnle>(reg, e));
   }
-  visit(island, ecs::TryGet<CIslandContactSnle>(reg, island));
+  if (includeIslandSnles) {
+    visit(island, ecs::TryGet<CIslandContactSnle>(reg, island));
+  }
 }
 
-static void GatherSnleDataFromActors(
+void solver::GatherSnleDataFromActors(
     SnleProblem<real>& outProblem,
     AssemblyParams const& params,
     entt::registry& reg,
     entt::entity island,
-    Span<entt::entity const> actors) {
+    Span<entt::entity const> actors,
+    bool includeIslandSnles) {
   MOCHI_PROFILE_SCOPE();
 
   bool const isInputTarget = IsInputGradTarget(params.gradTarget);
@@ -626,42 +630,47 @@ static void GatherSnleDataFromActors(
     outProblem.actorPreconditioners.clear();
   }
 
-  ForEachIslandSnle(reg, island, actors, [&]<typename Snle>(entt::entity e, Snle* snle) {
-    if (!snle) {
-      return;
-    }
+  ForEachIslandSnle(
+      reg,
+      island,
+      actors,
+      [&]<typename Snle>(entt::entity e, Snle* snle) {
+        if (!snle) {
+          return;
+        }
 
-    if constexpr (!std::is_same_v<Snle, CActorSnle>) {
-      addInteractionSnleToProblem(snle);
-    } else if (snle->useInSolver) {
-      // Determine the dof offset for this actor based on the grad target.
-      int dofOffset{};
-      switch (params.gradTarget) {
-        case GradTarget::Current:
-        case GradTarget::Previous:
-          dofOffset = ecs::Get<CDofOffset const>(reg, e).dofsOffset;
-          break;
-        case GradTarget::PreviousDelta:
-          dofOffset = derivedStateOffset;
-          derivedStateOffset +=
-              (snle->UseReduced() ? snle->reducedResidual : snle->fullResidual).Rows();
-          break;
-        case GradTarget::CurrentInput:
-        case GradTarget::PreviousInput:
-          dofOffset = ecs::Get<CDiffInputOffset const>(reg, e).dofsOffset;
-          break;
-        default:
-          MOCHI_ASSERT_VERBOSE(false, "Unexpected grad target");
-          break;
-      }
-      addActorSnleToProblem(dofOffset, snle, e);
-    }
+        if constexpr (!std::is_same_v<Snle, CActorSnle>) {
+          addInteractionSnleToProblem(snle);
+        } else if (snle->useInSolver) {
+          // Determine the dof offset for this actor based on the grad target.
+          int dofOffset{};
+          switch (params.gradTarget) {
+            case GradTarget::Current:
+            case GradTarget::Previous:
+              dofOffset = ecs::Get<CDofOffset const>(reg, e).dofsOffset;
+              break;
+            case GradTarget::PreviousDelta:
+              dofOffset = derivedStateOffset;
+              derivedStateOffset +=
+                  (snle->UseReduced() ? snle->reducedResidual : snle->fullResidual).Rows();
+              break;
+            case GradTarget::CurrentInput:
+            case GradTarget::PreviousInput:
+              dofOffset = ecs::Get<CDiffInputOffset const>(reg, e).dofsOffset;
+              break;
+            case GradTarget::Count:
+              MOCHI_ASSERT_VERBOSE(false, "Unexpected grad target");
+              break;
+          }
+          addActorSnleToProblem(dofOffset, snle, e);
+        }
 
-    // The terms that compute a trust margin lower it from +inf in the next assembly. Reset it in
-    // every SNLE, including those not used in the solver: articulated link bodies relay theirs to
-    // their compound.
-    snle->trustMargin = kInf;
-  });
+        // The terms that compute a trust margin lower it from +inf in the next assembly. Reset it
+        // in every SNLE, including those not used in the solver: articulated link bodies relay
+        // theirs to their compound.
+        snle->trustMargin = kInf;
+      },
+      includeIslandSnles);
 }
 
 // Ordered sequence of systems to assemble a single soft actor (includes soft ROM)
@@ -887,7 +896,8 @@ void mochi::solver::AssembleIslandPipeline(
         compound::AssembleConstraints,
         reg,
         descendants.compoundActors,
-        std::cref(params));
+        std::cref(params),
+        /*onlyDifferentiableInput*/ false);
   }
 
   std::array<Span<entt::entity const>, 4> skinnedActors = {

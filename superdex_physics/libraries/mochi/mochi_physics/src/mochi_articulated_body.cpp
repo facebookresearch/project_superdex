@@ -2963,6 +2963,60 @@ static void AssembleReducedDResidual(
   }
 }
 
+void articulated::compound::AssembleConstraintResidual(
+    AssemblyParams const& params,
+    CArticulatedProps const& props,
+    CArticulatedJacobian const& jacobian,
+    CCompoundConstraintSnle const* constraintFullSnle,
+    CActorDiffInputInfo const* diffInputInfo,
+    CActorSnle& outCompoundSnle) {
+  auto const gradTarget = params.gradTarget;
+
+  // Add the constraint SNLE of the compound to its CActorSnle. It holds closed kinematic loops and
+  // link pose control. Constraints are first-order. Skip them when they are not needed.
+  if (constraintFullSnle &&
+      IsAssemblyNeeded(StateDependency::FirstOrder, true /*inputDependency*/, gradTarget)) {
+    if (params.assemObj) {
+      outCompoundSnle.objective += constraintFullSnle->objective;
+    }
+    if (params.assemRes) {
+      MOCHI_ASSERT(constraintFullSnle->residuals.size() == 1, "Expected 1 residual.");
+      int constraintOffset = constraintFullSnle->residuals[0].first;
+      auto const& constraintResidual = constraintFullSnle->residuals[0].second;
+      MOCHI_ASSERT(
+          constraintOffset + constraintResidual.Rows() <= outCompoundSnle.fullResidual.Rows(),
+          "CCompoundConstraintSnle should have been resized to the number of full DoFs in this articulated compound");
+      outCompoundSnle.fullResidual.MiddleRows(constraintOffset, constraintResidual.Rows()) +=
+          constraintResidual;
+    }
+  }
+
+  // Reduced residual. It must be resized depending on the target (state, derived state or input).
+  if (params.assemRes) {
+    if (IsInputGradTarget(gradTarget)) {
+      MOCHI_ASSERT_VERBOSE(diffInputInfo, "CActorDiffInputInfo not found");
+      auto const diffInputSize = diffInputInfo->dofsSize;
+      MOCHI_ASSERT_VERBOSE(diffInputSize > 0, "Expected non-zero size");
+      outCompoundSnle.reducedResidual.Resize(diffInputSize);
+      outCompoundSnle.reducedResidual.SetZero();
+      jacobian.value.AddTransposeProduct(
+          outCompoundSnle.fullResidual, outCompoundSnle.reducedResidual);
+    } else if (gradTarget == GradTarget::PreviousDelta) {
+      // The derived state stacks the joint and the link DoFs (see InitDifferentiableActor).
+      outCompoundSnle.reducedResidual.Resize(props.reducedDofsDim + props.fullDofsDim);
+      outCompoundSnle.reducedResidual.TopRows(props.reducedDofsDim).SetZero();
+      outCompoundSnle.reducedResidual.BottomRows(props.fullDofsDim) = outCompoundSnle.fullResidual;
+    } else {
+      MOCHI_ASSERT_VERBOSE(
+          gradTarget == GradTarget::Current || gradTarget == GradTarget::Previous,
+          "Unexpected grad target");
+      // ProjectFullResidual projects the full residual, with contact.
+      outCompoundSnle.reducedResidual.Resize(props.reducedDofsDim);
+      outCompoundSnle.reducedResidual.SetZero();
+    }
+  }
+}
+
 void articulated::compound::EntityAssemble(
     AssemblyParams const& params,
     ecs::RequiredTag<TagArticulatedActor>,
@@ -3040,50 +3094,9 @@ void articulated::compound::EntityAssemble(
     }
   }
 
-  // If there were any constraints affecting the full-DoF rigid bodies (e.g. forming a closed
-  // kinematic loop or link-based pose control), then add the constraint assembly values into this
-  // compound's CActorSnle. Constraints are first-order; do the work only if needed
-  if (constraintFullSnle &&
-      IsAssemblyNeeded(StateDependency::FirstOrder, true /*inputDependency*/, gradTarget)) {
-    if (params.assemObj) {
-      outCompoundSnle.objective += constraintFullSnle->objective;
-    }
-    if (params.assemRes) {
-      MOCHI_ASSERT(constraintFullSnle->residuals.size() == 1, "Expected 1 residual.");
-      int constraintOffset = constraintFullSnle->residuals[0].first;
-      auto const& constraintResidual = constraintFullSnle->residuals[0].second;
-      MOCHI_ASSERT(
-          constraintOffset + constraintResidual.Rows() <= outCompoundSnle.fullResidual.Rows(),
-          "CCompoundConstraintSnle should have been resized to the number of full DoFs in this articulated compound");
-      outCompoundSnle.fullResidual.MiddleRows(constraintOffset, constraintResidual.Rows()) +=
-          constraintResidual;
-    }
-  }
-
-  // Reduced residual. It must be resized depending on the target (state, derived state or input).
-  if (params.assemRes) {
-    if (IsInputGradTarget(gradTarget)) {
-      MOCHI_ASSERT_VERBOSE(diffInputInfo, "CActorDiffInputInfo not found");
-      auto const diffInputSize = diffInputInfo->dofsSize;
-      MOCHI_ASSERT_VERBOSE(diffInputSize > 0, "Expected non-zero size");
-      outCompoundSnle.reducedResidual.Resize(diffInputSize);
-      outCompoundSnle.reducedResidual.SetZero();
-      jacobian.value.AddTransposeProduct(
-          outCompoundSnle.fullResidual, outCompoundSnle.reducedResidual);
-    } else if (gradTarget == GradTarget::PreviousDelta) {
-      // The derived state stacks the joint and the link DoFs (see InitDifferentiableActor).
-      outCompoundSnle.reducedResidual.Resize(props.reducedDofsDim + props.fullDofsDim);
-      outCompoundSnle.reducedResidual.TopRows(props.reducedDofsDim).SetZero();
-      outCompoundSnle.reducedResidual.BottomRows(props.fullDofsDim) = outCompoundSnle.fullResidual;
-    } else {
-      MOCHI_ASSERT_VERBOSE(
-          gradTarget == GradTarget::Current || gradTarget == GradTarget::Previous,
-          "Unexpected grad target");
-      // The full residual is projected by ProjectFullResidual, together with contact.
-      outCompoundSnle.reducedResidual.Resize(props.reducedDofsDim);
-      outCompoundSnle.reducedResidual.SetZero();
-    }
-  }
+  // Then the constraints, with the reduced residual.
+  AssembleConstraintResidual(
+      params, props, jacobian, constraintFullSnle, diffInputInfo, outCompoundSnle);
 
   // Reduced dresidual
   if (params.assemDRes) {

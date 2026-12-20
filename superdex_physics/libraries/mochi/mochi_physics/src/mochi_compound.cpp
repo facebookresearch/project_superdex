@@ -20,6 +20,7 @@
 #include "mochi_blended.h"
 #include "mochi_constraint.h"
 #include "mochi_contact_filter.h"
+#include "mochi_differentiable.h"
 #include "mochi_discretization_components.h"
 #include "mochi_ecs.h"
 #include "mochi_group.h"
@@ -115,6 +116,7 @@ static int CountConstraintResidualSize(
 
 void compound::AssembleConstraints(
     AssemblyParams const& params,
+    bool onlyDifferentiableInput,
     ecs::Included<TagCompoundActor>,
     CGroupMembers const& members,
     entt::registry& reg,
@@ -163,7 +165,9 @@ void compound::AssembleConstraints(
       break;
   }
   for (entt::entity e : members.constraints) {
-    assembleConstraintFn(reg, e, params, outConstraintSnle);
+    if (!onlyDifferentiableInput || ecs::Has<TagConstraintWithDifferentiableInput>(reg, e)) {
+      assembleConstraintFn(reg, e, params, outConstraintSnle);
+    }
   }
 }
 

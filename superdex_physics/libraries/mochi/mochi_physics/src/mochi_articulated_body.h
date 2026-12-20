@@ -851,6 +851,19 @@ void EntityPostNewIncrement(
     CArticulatedReducedPose<TimeStep::Current>& reducedPose);
 
 // mochi::articulated::compound
+// Adds the constraint SNLE of an articulated actor's compound to its full SNLE. The link
+// constraints are in link DoFs. Call it after the link bodies. It also sizes the reduced residual
+// for the grad target. For an input target, it is the Jacobian-transpose product of the full
+// residual. For the state, it is zero, and ProjectFullResidual adds the projection.
+void AssembleConstraintResidual(
+    AssemblyParams const& params,
+    CArticulatedProps const& props,
+    CArticulatedJacobian const& jacobian,
+    CCompoundConstraintSnle const* constraintFullSnle,
+    CActorDiffInputInfo const* diffInputInfo,
+    CActorSnle& outCompoundSnle);
+
+// mochi::articulated::compound
 void EntityAssemble(
     AssemblyParams const& params,
     ecs::RequiredTag<TagArticulatedActor>,

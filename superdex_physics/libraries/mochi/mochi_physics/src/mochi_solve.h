@@ -172,6 +172,25 @@ void AssembleIslandPipeline(
     AssemblyParams const& params,
     SnleProblem<real>& problem);
 
+// Gathers the assembled SNLEs of the actors into the problem: actor, compound constraints, skinned
+// contact and interactions. With includeIslandSnles, it also gathers the island contact SNLE. Every
+// assembly must end with it. It resets the trust margins of the SNLEs it visits.
+void GatherSnleDataFromActors(
+    SnleProblem<real>& outProblem,
+    AssemblyParams const& params,
+    entt::registry& reg,
+    entt::entity island,
+    Span<entt::entity const> actors,
+    bool includeIslandSnles = true);
+
+// Applies the Dirichlet boundary conditions of the actors to the gathered problem. It zeroes the
+// residual rows and the dresidual rows and columns of the fixed DoFs.
+void ApplyBoundaryConditionsToProblem(
+    entt::registry& reg,
+    Span<entt::entity const> actors,
+    AssemblyParams const& params,
+    SnleProblem<real>& problem);
+
 // Sets to zero the rows of the DoFs that Dirichlet boundary conditions fix, in a vector of the DoFs
 // of an island.
 void SetZeroOnFixedDofs(

@@ -74,10 +74,12 @@ namespace compound {
 // Initialize regular compounds after their member actors become differentiable.
 void InitDifferentiableCompounds(entt::registry& reg);
 
-// Assemble all constraints within a compound to CCompoundConstraintSnle.
-// Used for regular compound actors and for articulated compounds.
+// Assemble the constraints within a compound to CCompoundConstraintSnle: all of them, or only those
+// with differentiable input (TagConstraintWithDifferentiableInput), the pose controllers. The
+// residual keeps its size. Used for regular compound actors and for articulated compounds.
 void AssembleConstraints(
     AssemblyParams const& params,
+    bool onlyDifferentiableInput,
     ecs::Included<TagCompoundActor>,
     CGroupMembers const& members,
     entt::registry& reg,
