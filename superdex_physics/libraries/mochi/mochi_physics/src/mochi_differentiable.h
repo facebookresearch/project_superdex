@@ -189,6 +189,14 @@ struct CDiffSolveAdjoint : public ColumnVector<real> {
   explicit CDiffSolveAdjoint(int size) : ColumnVector<real>(ColumnVector<real>::Zero(size)) {}
   using ColumnVector<real>::operator=;
 };
+// Component to store the gradient wrt the pose-controller force of an articulated actor in the
+// prepared step, from GetArticulatedControllerForceBackward. The back-propagation solve of the step
+// reads it.
+struct CDiffControllerForceGrad : public ColumnVector<real> {
+  CDiffControllerForceGrad() = default;
+  explicit CDiffControllerForceGrad(int size)
+      : ColumnVector<real>(ColumnVector<real>::Zero(size)) {}
+};
 // Component to store the scene step counter at the last write of the external forces of an actor.
 // Forces persist across steps, so a step inherits the forces of the step before unless they were
 // written in between.

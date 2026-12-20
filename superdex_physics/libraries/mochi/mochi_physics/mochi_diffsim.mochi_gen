@@ -322,6 +322,18 @@ fn diffsim::GetAngularVelocityBackward(Actor* actor, Span<real const> gradOutput
 // @ref Actor::GetNumDofs.
 fn diffsim::GetArticulatedJointVelocitiesBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
 
+// @brief Backward pass for @ref Actor::GetArticulatedControllerForce.
+//
+// @details Accumulates the gradient w.r.t. the generalized forces of the pose controller into the
+// actor. Only articulated actors with a pose controller and a registered
+// @ref QueryType::ArticulatedControllerForce are supported. Must be called after
+// @ref PrepareBackPropagate and before @ref BackPropagate.
+//
+// @param[in] actor The articulated actor with a pose controller.
+// @param[in] gradOutput Gradient w.r.t. the controller forces. Must be of size
+// @ref Actor::GetNumDofs.
+fn diffsim::GetArticulatedControllerForceBackward(Actor* actor, Span<real const> gradOutput) -> void [mochi_error];
+
 // @brief Backward pass for @ref Actor::GetDofValues.
 //
 // @details Accumulates the gradient w.r.t. the DoF values (see @ref Actor::GetDofValues) into the

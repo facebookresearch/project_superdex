@@ -1570,6 +1570,9 @@ static_assert(std::is_same_v<decltype(&mochi::diffsim::GetAngularVelocityBackwar
 // free function mochi::diffsim::GetArticulatedJointVelocitiesBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetArticulatedJointVelocitiesBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetArticulatedJointVelocitiesBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
+// free function mochi::diffsim::GetArticulatedControllerForceBackward
+static_assert(std::is_same_v<decltype(&mochi::diffsim::GetArticulatedControllerForceBackward), void (*)(mochi::Actor*, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetArticulatedControllerForceBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
 // free function mochi::diffsim::GetDofValuesBackward
 static_assert(std::is_same_v<decltype(&mochi::diffsim::GetDofValuesBackward), void (*)(mochi::Actor*, mochi::Span<int const>, mochi::Span<mochi::real const>, mochi::Error&)>, "\n  ERROR: Function mochi::diffsim::GetDofValuesBackward is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 

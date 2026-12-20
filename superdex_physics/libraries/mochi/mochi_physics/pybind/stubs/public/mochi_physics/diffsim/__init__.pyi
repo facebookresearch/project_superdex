@@ -553,6 +553,29 @@ def get_articulated_joint_velocities_backward(
         :class:`~superdex.physics.Error`: If an error occurs.
     """
 
+def get_articulated_controller_force_backward(
+    actor: mochi_physics.Actor,
+    grad_output: mochi_physics.ArrayLikeReal,
+) -> None:
+    """Backward pass for
+    :meth:`~superdex.physics.Actor.get_articulated_controller_force`.
+
+    Accumulates the gradient w.r.t. the generalized forces of the pose controller
+    into the actor. Only articulated actors with a pose controller and a registered
+    :class:`ARTICULATED_CONTROLLER_FORCE <superdex.physics.QueryType>` are
+    supported. Must be called after
+    :func:`~superdex.physics.diffsim.prepare_back_propagate` and before
+    :func:`~superdex.physics.diffsim.back_propagate`.
+
+    Args:
+        actor (Actor): The articulated actor with a pose controller.
+        grad_output (ArrayLikeReal): Gradient w.r.t. the controller forces. Must be
+            of size :meth:`~superdex.physics.Actor.get_num_dofs`.
+
+    Raises:
+        :class:`~superdex.physics.Error`: If an error occurs.
+    """
+
 def get_dof_values_backward(
     actor: mochi_physics.Actor,
     dof_indices: mochi_physics.ArrayLikeInt,

@@ -18,6 +18,8 @@
 
 #include "mochi_actor_convergence.h"
 #include "mochi_articulated_body.h"
+#include "mochi_blended.h"
+#include "mochi_compound.h"
 #include "mochi_constraint.h"
 #include "mochi_contact_anchors.h"
 #include "mochi_ecs.h"
@@ -170,6 +172,139 @@ static bool SelectOneSidedDifference(
   return true;
 }
 
+// The controller forces F = -residual are in the charts of the 3D joint rotations at the pose,
+// which move with it. Adds their chart term, (residual x delta) / 2 on each 3D rotation, so that
+// the product of the residual derivatives with a vector g also carries (residual x g) / 2.
+static void AddControllerForceChartTerm(
+    entt::registry& reg,
+    CIslandDescendants const& descendants,
+    ColumnVectorView<real const> delta,
+    ColumnVectorView<real> outGradient) {
+  for (entt::entity const e : descendants.compoundActors) {
+    if (!ecs::Has<CControllerConstraints>(reg, e)) {
+      continue;
+    }
+    int const offset = ecs::Get<CDofOffset const>(reg, e).dofsOffset;
+    int const size = ecs::Get<CActorDofInfo const>(reg, e).dofsSize;
+    auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
+    MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
+    ColumnVector<real> chartTerm(outGradient.MiddleRows(offset, size), &allocator);
+    articulated::ConvertExternalForcesToChartTerm(
+        joints->jointTypes, joints->dofInfo, delta.MiddleRows(offset, size), chartTerm);
+    outGradient.MiddleRows(offset, size) += 0.5_r * chartTerm;
+  }
+}
+
+// Assembles the residual of the pose controllers of an island wrt params.gradTarget: the state, the
+// state before the step or the inputs. Minus the residual wrt the state is the controller force
+// (GetArticulatedControllerForce). Every SNLE that the gather collects is written here. The
+// constraint SNLEs of the compounds hold their controller constraints, the articulated actors add
+// theirs and project them, and the rigid actors get zeros. The island-level contact SNLE is left
+// out. The products along the gradient wrt the controller forces perturb only the actors with a
+// nonzero gradient. The controller rows of the other actors depend only on their own state and
+// targets, so they are identical at both perturbed states and cancel in the central difference.
+// It assembles more than needed: the Jacobians, the controller constraints and the articulated
+// assembly and projection run for all the compound and articulated actors, also those without a
+// controller or without a controller-force gradient, whose rows are zero or cancel. This keeps
+// every SNLE and link-space residual consistent (the link residuals that constraints activate must
+// be consumed by ProjectFullResidual), at a small cost.
+static void AssembleIslandControllersPipeline(
+    entt::registry& reg,
+    entt::entity island,
+    AssemblyParams const& params,
+    SnleProblem<real>& problem) {
+  MOCHI_PROFILE_SCOPE();
+  MOCHI_ASSERT_VERBOSE(
+      params.assemRes && !params.assemObj && !params.assemDRes &&
+          params.gradTarget != GradTarget::PreviousDelta,
+      "The controller assembly only assembles residuals wrt the state or the inputs.");
+  auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
+  MOCHI_ASSERT_VERBOSE(
+      std::ranges::none_of(
+          descendants.actors,
+          [&](entt::entity e) {
+            return ecs::HasAny<CSkinnedContactSnle, CSkinnedInteractionSnle>(reg, e);
+          }),
+      "Differentiable scenes have no skinned SNLEs.");
+
+  articulated::compound::UpdateJacobiansPipeline(
+      reg, params.gradTarget, descendants.compoundActors);
+
+  // Each compound with constraints assembles its controller constraints: joint constraints in its
+  // DoFs, link constraints in the link DoFs of an articulated actor.
+  for (entt::entity const e : descendants.compoundActors) {
+    if (auto* constraintSnle = ecs::TryGet<CCompoundConstraintSnle>(reg, e)) {
+      compound::AssembleConstraints(
+          params,
+          /*onlyDifferentiableInput*/ true,
+          {},
+          ecs::Get<CGroupMembers const>(reg, e),
+          reg,
+          *constraintSnle);
+    }
+  }
+
+  // The actor SNLEs. The articulated actors add their link constraints and project them, as in the
+  // island assembly. The rigid actors have no controller terms.
+  bool const isInputTarget = IsInputGradTarget(params.gradTarget);
+  for (entt::entity const e : descendants.actors) {
+    auto* actorSnle = ecs::TryGet<CActorSnle>(reg, e);
+    if (!actorSnle || !actorSnle->useInSolver) {
+      continue;
+    }
+    if (!ecs::Has<TagArticulatedActor>(reg, e)) {
+      MOCHI_ASSERT_VERBOSE(
+          ecs::Has<TagRigidActor>(reg, e),
+          "Differentiable scenes only have rigid and articulated actors.");
+      actorSnle->fullResidual.Resize(isInputTarget ? 0 : RigidSize::kDAll);
+      actorSnle->fullResidual.SetZero();
+      continue;
+    }
+    auto const* diffInputInfo = &ecs::Get<CActorDiffInputInfo const>(reg, e);
+    if (isInputTarget && diffInputInfo->dofsSize == 0) {
+      actorSnle->reducedResidual.Resize(0);
+      continue;
+    }
+    auto const& jacobian = ecs::Get<CArticulatedJacobian const>(reg, e);
+    actorSnle->SetFullToZero(params);
+    articulated::compound::AssembleConstraintResidual(
+        params,
+        ecs::Get<CArticulatedProps const>(reg, e),
+        jacobian,
+        ecs::TryGet<CCompoundConstraintSnle const>(reg, e),
+        diffInputInfo,
+        *actorSnle);
+    articulated::compound::ProjectFullResidual(
+        params,
+        {},
+        reg,
+        ecs::Get<CArticulatedRestTransforms const>(reg, e),
+        ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e),
+        jacobian,
+        ecs::TryGet<CBlendedComposition const>(reg, e),
+        ecs::TryGet<CArticulatedAsyncContactLinkResidual>(reg, e),
+        ecs::Get<CArticulatedSyncContactLinkResidual>(reg, e),
+        ecs::Get<CArticulatedConstraintLinkResidual>(reg, e),
+        /*jointWrenchesQuery*/ nullptr,
+        *actorSnle);
+  }
+
+  ecs::InvokeForEach(&UpdateActorConvergenceWeights, reg, descendants.actors, std::cref(reg));
+  solver::GatherSnleDataFromActors(
+      problem, params, reg, island, descendants.actors, /*includeIslandSnles*/ false);
+  // As in the island assembly, only the rows of the current state are those of the fixed DoFs.
+  if (params.gradTarget == GradTarget::Current) {
+    solver::ApplyBoundaryConditionsToProblem(reg, descendants.actors, params, problem);
+  }
+}
+
+// The residual terms that a Hessian-vector product differentiates.
+enum class ResidualTerms {
+  All, // The whole residual of the island (solver::AssembleIslandPipeline).
+  PoseControllers, // The pose controllers of its articulated actors
+                   // (AssembleIslandControllersPipeline).
+};
+
 // Implement d2merit/dtargetdq * vector as a finite difference approximation (0.5 / eps) *
 // (dmerit/dtarget(q0 + eps * vector) - dmerit/dtarget(q0 - eps * vector)).
 // For kGradTarget = GradTarget::Current, dmerit/dtarget must be transported to q0.
@@ -183,6 +318,7 @@ static void GetHessianVectorProduct(
     SnleProblem<real>& problemForward,
     ColumnVectorView<real const> vector,
     ColumnVectorView<real> outHvp,
+    ResidualTerms terms = ResidualTerms::All,
     ColumnVectorView<real const> approxProduct = {},
     ColumnVectorView<real const> grad0 = {}) {
   if (IsZero(vector)) {
@@ -209,11 +345,13 @@ static void GetHessianVectorProduct(
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 5 * 256 * sizeof(real));
 
   // Set up the gradient assembly function
-  AssemblyParams params = {
+  AssemblyParams const params = {
       .assemObj = false, .assemRes = true, .assemDRes = false, .gradTarget = gradTarget};
+  auto* const assemble = terms == ResidualTerms::All ? &solver::AssembleIslandPipeline
+                                                     : &AssembleIslandControllersPipeline;
   problemForward.SetAssemblyFunction(
-      [&](SnleProblem<real>& problem, AssemblyParams const& /* params */) {
-        solver::AssembleIslandPipeline(reg, island, params, problem);
+      [&reg, island, params, assemble](SnleProblem<real>& problem, AssemblyParams const&) {
+        assemble(reg, island, params, problem);
       });
 
   ColumnVector<real> delta(numDofs, &allocator);
@@ -222,6 +360,7 @@ static void GetHessianVectorProduct(
   int const solutionSize = problemForward.GetSolutionSize();
   ColumnVector<real> refSolution(solutionSize, &allocator);
   refSolution = problemForward.solution;
+  auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
   auto evalGradient = [&](ColumnVectorView<real> outGradientLocal) {
     solver::PostNewIncrementLocalPipeline(reg, island, delta, problemForward.solution);
     problemForward.InvalidateCachedData();
@@ -232,15 +371,8 @@ static void GetHessianVectorProduct(
       // the target is GradTarget::Current, the gradient is evaluated at slightly offset rotations,
       // hence the local parameterizations are slightly incorrect. The gradient must be transported
       // to account for the correct local parameterization of rotations.
-      auto const& descendants = ecs::Get<CIslandDescendants const>(reg, island);
       ecs::InvokeForEach(
           rigid::TransportGradient,
-          reg,
-          descendants.rigidActors,
-          AsConstView(delta),
-          outGradientLocal);
-      ecs::InvokeForEach(
-          rigid::AddExternalTorqueChartTerm,
           reg,
           descendants.rigidActors,
           AsConstView(delta),
@@ -251,12 +383,22 @@ static void GetHessianVectorProduct(
           descendants.compoundActors,
           AsConstView(delta),
           outGradientLocal);
-      ecs::InvokeForEach(
-          articulated::compound::AddExternalTorqueChartTerm,
-          reg,
-          descendants.compoundActors,
-          AsConstView(delta),
-          outGradientLocal);
+      if (terms == ResidualTerms::All) {
+        ecs::InvokeForEach(
+            rigid::AddExternalTorqueChartTerm,
+            reg,
+            descendants.rigidActors,
+            AsConstView(delta),
+            outGradientLocal);
+        ecs::InvokeForEach(
+            articulated::compound::AddExternalTorqueChartTerm,
+            reg,
+            descendants.compoundActors,
+            AsConstView(delta),
+            outGradientLocal);
+      } else {
+        AddControllerForceChartTerm(reg, descendants, delta, outGradientLocal);
+      }
     }
     problemForward.solution = refSolution;
   };
@@ -308,6 +450,11 @@ static void GetHessianVectorProduct(
 
     checkError(2_r);
     checkError(0.5_r);
+  }
+
+  // Later assemblies must not reuse the residual, or the derived state, of the controller terms.
+  if (terms == ResidualTerms::PoseControllers) {
+    problemForward.InvalidateCachedData();
   }
 }
 
@@ -518,6 +665,7 @@ static void KrylovSolveZ(
         problemForward,
         in,
         outProduct,
+        ResidualTerms::All,
         AsConstView(approxProduct),
         AsConstView(grad0));
   };
@@ -622,6 +770,20 @@ bool mochi::HasContactForceQueries(
   });
 }
 
+// Gathers the gradients wrt the controller forces of the articulated actors of an island
+// (CDiffControllerForceGrad) into the island DoFs.
+static void GatherControllerForceGrads(
+    entt::registry const& reg,
+    CIslandDescendants const& descendants,
+    ColumnVectorView<real> outGrad) {
+  outGrad.SetZero();
+  for (entt::entity const e : descendants.compoundActors) {
+    if (auto const* grad = ecs::TryGet<CDiffControllerForceGrad const>(reg, e)) {
+      outGrad.MiddleRows(ecs::Get<CDofOffset const>(reg, e).dofsOffset, grad->Rows()) = *grad;
+    }
+  }
+}
+
 static void PrepareBackPropagationIslandAsync(
     entt::registry& reg,
     entt::entity island,
@@ -678,6 +840,7 @@ void mochi::PrepareBackPropagation(entt::registry& reg) {
   ecs::InvokeForEachGlobal(&IndexFrictionAnchors<AnchorSet::Active>, reg);
   ecs::InvokeForEachGlobal(&IndexFrictionAnchors<AnchorSet::Pending>, reg);
   ecs::InvokeForEachGlobal(&PrepareFrictionAnchorAdjoints, reg);
+  ecs::InvokeForEachGlobal(+[](CDiffControllerForceGrad& outGrad) { outGrad.SetZero(); }, reg);
 
   TaskSemaphore eachTask;
   reg.view<CIslandDescendants const>().each(
@@ -689,6 +852,65 @@ void mochi::PrepareBackPropagation(entt::registry& reg) {
   eachTask.Wait();
 
   ecs::InvokeForEachGlobal(&PrepareContactForceAdjoints, reg);
+}
+
+// F, the controller forces, is minus the residual of the pose controllers, the gradient of their
+// merit. Subtracts the product of the merit's second derivatives wrt the state and gradTarget with
+// controllerForceGrad, the gradient wrt F, from outGrad. The product perturbs the state along
+// controllerForceGrad, which can be nonzero on fixed DoFs. The increment pipeline (SetDirichletBCs)
+// would reset them to their prescribed values, so the prescribed values are moved out of the actors
+// during the product, and moved back after. The moves keep the allocators of the actors' arrays, so
+// they only transfer memory. The fixed DoFs stay, so the solve still zeroes their rows.
+static void SubtractControllerForceProduct(
+    entt::registry& reg,
+    entt::entity island,
+    CIslandDescendants const& descendants,
+    GradTarget gradTarget,
+    SnleProblem<real>& problemForward,
+    ColumnVectorView<real const> controllerForceGrad,
+    ColumnVectorView<real> outGrad) {
+  struct PrescribedValues {
+    CDirichletBC<real>* dirichlet;
+    DynamicArray<int> poseIndices;
+    DynamicArray<real> poseValues;
+  };
+  MOCHI_FILO_STACK_ALLOCATOR(listAllocator, 64 * sizeof(PrescribedValues));
+  DynamicArray<PrescribedValues> prescribedValues(&listAllocator);
+  prescribedValues.reserve(descendants.actors.size());
+  for (entt::entity const e : descendants.actors) {
+    auto* dirichlet = ecs::TryGet<CDirichletBC<real>>(reg, e);
+    if (dirichlet && !dirichlet->poseIndices.empty()) {
+      prescribedValues.push_back(
+          PrescribedValues{
+              .dirichlet = dirichlet,
+              .poseIndices = DynamicArray<int>(
+                  std::move(dirichlet->poseIndices), dirichlet->poseIndices.get_allocator()),
+              .poseValues = DynamicArray<real>(
+                  std::move(dirichlet->poseValues), dirichlet->poseValues.get_allocator())});
+    }
+  }
+
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(real));
+  ColumnVector<real> product(outGrad.Rows(), &allocator);
+  GetHessianVectorProduct(
+      reg,
+      island,
+      gradTarget,
+      problemForward,
+      controllerForceGrad,
+      product,
+      ResidualTerms::PoseControllers);
+  outGrad -= product;
+
+  for (auto& values : prescribedValues) {
+    auto& dirichlet = *values.dirichlet;
+    MOCHI_ASSERT_VERBOSE(
+        values.poseIndices.get_allocator()->is_equal(*dirichlet.poseIndices.get_allocator()) &&
+            values.poseValues.get_allocator()->is_equal(*dirichlet.poseValues.get_allocator()),
+        "The prescribed values must move back without a copy.");
+    dirichlet.poseIndices = std::move(values.poseIndices);
+    dirichlet.poseValues = std::move(values.poseValues);
+  }
 }
 
 static void BackPropagationSolveIslandAsync(
@@ -712,13 +934,40 @@ static void BackPropagationSolveIslandAsync(
   // the local solution vector from the prepared current actor states without rerunning preparation.
   GetSolutions(problemForward.solution, reg, descendants.actors, /*baseOffset*/ 0);
 
-  // Stack memory for 3 vectors of max size. The filo stack allocator requires that vectors are
+  // Stack memory for 4 vectors of max size. The filo stack allocator requires that vectors are
   // deallocated in reverse order, so we allocate all at max size upfront.
-  int const maxVecSize = Max(dofsSize, derivedDofsSize);
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, 3 * 256 * sizeof(real));
+  int const diffInputSize = ecs::Get<CIslandDiffInputInfo const>(reg, island).size;
+  int const maxVecSize = Max(dofsSize, derivedDofsSize, diffInputSize);
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, 4 * 256 * sizeof(real));
   ColumnVector<real> vec0(maxVecSize, &allocator);
   ColumnVector<real> vec1(maxVecSize, &allocator);
   ColumnVector<real> vec2(maxVecSize, &allocator);
+  ColumnVector<real> vec3(maxVecSize, &allocator);
+
+  // The gradient wrt the controller forces. Without it, the controller terms vanish.
+  auto controllerForceGrad = vec3.TopRows(dofsSize); // use vec3 as controllerForceGrad
+  GatherControllerForceGrads(reg, descendants, controllerForceGrad);
+  bool const hasControllerForceGrad = !IsZero(controllerForceGrad);
+
+  // Add the gradient wrt the state through the controller forces to CDiffContainerState.
+  if (hasControllerForceGrad) {
+    auto stateGrad = vec0.TopRows(dofsSize); // use vec0 as stateGrad
+    stateGrad.SetZero();
+    SubtractControllerForceProduct(
+        reg,
+        island,
+        descendants,
+        GradTarget::Current,
+        problemForward,
+        controllerForceGrad,
+        stateGrad);
+    ForEachStateContainer(reg, descendants, [&](int offset, CDiffContainerState& outContainer) {
+      AsView(outContainer) += stateGrad.MiddleRows(offset, outContainer.Rows());
+    });
+    // The product leaves the actors at its last perturbation, and the solve assembles at the
+    // solution.
+    solver::PostNewSolutionLocalPipeline(reg, island, problemForward.solution);
+  }
 
   // 1. Collect rhs from CDiffContainerState
   auto rhs = vec0.TopRows(dofsSize); // use vec0 as rhs
@@ -743,6 +992,16 @@ static void BackPropagationSolveIslandAsync(
   ecs::InvokeForEach(&SetSolveAdjoint, reg, descendants.actors, AsConstView(zSolve), stepCounter);
   auto oldStateGrad = vec0.TopRows(dofsSize); // use vec0 as oldStateGrad; rhs is no longer needed
   GetHessianVectorProduct(reg, island, GradTarget::Previous, problemForward, zSolve, oldStateGrad);
+  if (hasControllerForceGrad) {
+    SubtractControllerForceProduct(
+        reg,
+        island,
+        descendants,
+        GradTarget::Previous,
+        problemForward,
+        controllerForceGrad,
+        oldStateGrad);
+  }
   ForEachStateContainer(reg, descendants, [&](int offset, CDiffContainerState& outContainer) {
     outContainer = oldStateGrad.MiddleRows(offset, outContainer.Rows());
   });
@@ -756,7 +1015,6 @@ static void BackPropagationSolveIslandAsync(
       });
 
   // 4. Update input gradient containers if needed
-  int const diffInputSize = ecs::Get<CIslandDiffInputInfo const>(reg, island).size;
   if (diffInputSize > 0) {
     auto currentGrad =
         vec0.TopRows(diffInputSize); // use vec0 as currentGrad; derivedStepGrad is no longer needed
@@ -765,6 +1023,24 @@ static void BackPropagationSolveIslandAsync(
         reg, island, GradTarget::CurrentInput, problemForward, zSolve, currentGrad);
     GetHessianVectorProduct(
         reg, island, GradTarget::PreviousInput, problemForward, zSolve, previousGrad);
+    if (hasControllerForceGrad) {
+      SubtractControllerForceProduct(
+          reg,
+          island,
+          descendants,
+          GradTarget::CurrentInput,
+          problemForward,
+          controllerForceGrad,
+          currentGrad);
+      SubtractControllerForceProduct(
+          reg,
+          island,
+          descendants,
+          GradTarget::PreviousInput,
+          problemForward,
+          controllerForceGrad,
+          previousGrad);
+    }
     ecs::InvokeForEach(
         UpdateTargetPoseGrad,
         reg,
@@ -938,6 +1214,7 @@ void InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<CExternalForcesSetStep>(reg);
   ecs::RegisterComponent<CDiffExternalForceGrad>(reg);
   ecs::RegisterComponent<CDiffTargetPoseGrad>(reg);
+  ecs::RegisterComponent<CDiffControllerForceGrad>(reg);
   ecs::RegisterComponent<CDiffStateGrad>(reg);
   ecs::RegisterComponent<CDiffDerivedVelGrad>(reg);
   ecs::RegisterComponent<CDiffContactGrad<GradTarget::Current>>(reg);

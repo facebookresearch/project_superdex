@@ -3264,6 +3264,25 @@ void diffsim::GetArticulatedPoseBackward(Actor* actor, Span<real const> gradOutp
   GetDofValuesBackward(actor, {}, gradOutput, error);
 }
 
+// The back-propagation solve of the step reads the gradient (see BackPropagationSolveIslandAsync).
+void diffsim::GetArticulatedControllerForceBackward(
+    Actor* actor,
+    Span<real const> gradOutput,
+    Error& error) {
+  MOCHI_ERROR_RETURN_IF_BACKWARD_NOT_SUPPORTED(, BackPropagationPhase::Prepared);
+  MOCHI_ERROR_IF_NOT(ecs::Has<CControllerConstraints>(reg, e), error, "No pose controller.");
+  MOCHI_ERROR_IF_NOT(
+      ecs::Has<CQueryArticulatedControllerForce>(reg, e),
+      error,
+      "QueryType::ArticulatedControllerForce is not registered.");
+  MOCHI_ERROR_IF_NOT(
+      isize(gradOutput) == actor->GetNumDofs(), error, "gradOutput size must equal GetNumDofs().");
+  MOCHI_ERROR_IF_NOT(IsFinite(gradOutput), error, "gradOutput must be finite.");
+  MOCHI_ERROR_RETURN(error);
+
+  ecs::Get<CDiffControllerForceGrad>(reg, e) += AsConstView(gradOutput);
+}
+
 void diffsim::GetDofValuesBackward(
     Actor* actor,
     Span<int const> dofIndices,

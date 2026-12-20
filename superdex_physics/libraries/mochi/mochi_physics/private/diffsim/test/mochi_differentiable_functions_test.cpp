@@ -465,6 +465,8 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
 
   void RunExternalForcesTest(bool inheritForces);
 
+  void RunControllerForceTest(bool firstActorOnly = false, TestParams const& params = {});
+
   void RunInitialVelocityTest(
       std::function<bool(Actor const*)> const& hasInitialVelocity,
       real velocityScale,
@@ -506,6 +508,9 @@ class DifferentiableFunctionsTest : public MochiSceneTestBase {
     bool isPermanent = false;
   };
   void RunBoundaryConditionsTest(Span<FixedDofs const> fixedDofs, Span<int const> clearSteps);
+  void RunControllerForceWithBoundaryConditionsTest(
+      Span<FixedDofs const> fixedDofs,
+      bool fixedDofsOnly);
 
  private:
   void BuildDefaultControl() {
@@ -2020,6 +2025,149 @@ TEST_IF_F(MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS, DifferentiableFunctionsTest, GetD
   };
 
   RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn);
+}
+
+// The loss is the controller force of the controlled actors, or of the first one only.
+void DifferentiableFunctionsTest::RunControllerForceTest(
+    bool firstActorOnly,
+    TestParams const& params) {
+  DynamicArray<Actor*> actors;
+  ForEachControlledActor([&](Actor* actor, int /*offset*/, int /*numDofs*/) {
+    if (!firstActorOnly || actors.empty()) {
+      actors.push_back(actor);
+    }
+  });
+  int outputSize = 0;
+  for (Actor* actor : actors) {
+    actor->RegisterQuery(QueryType::ArticulatedControllerForce, ExpectOK{});
+    outputSize += actor->GetNumDofs();
+  }
+
+  auto outputFn = [&](Span<real> out) {
+    auto* outIt = out.begin();
+    for (Actor* actor : actors) {
+      outIt = std::ranges::copy(actor->GetArticulatedControllerForce(ExpectOK{}), outIt).out;
+    }
+  };
+
+  auto outputBackwardFn = [&](Span<real const> gradOutput) {
+    int offset = 0;
+    for (Actor* actor : actors) {
+      int const numDofs = actor->GetNumDofs();
+      GetArticulatedControllerForceBackward(actor, gradOutput.subspan(offset, numDofs), ExpectOK{});
+      offset += numDofs;
+    }
+  };
+
+  RunOutputFunctionTest(outputSize, outputFn, outputBackwardFn, params);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackward) {
+  RunControllerForceTest();
+}
+
+// The back-propagation assembles the controllers of the actors in the loss only.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackwardOfOneActor) {
+  RunControllerForceTest(/*firstActorOnly*/ true);
+}
+
+// Boundary conditions fix DoFs of the controlled actors, and the loss is their controller force,
+// with distinct weights on all their DoFs, or on the fixed DoFs only.
+void DifferentiableFunctionsTest::RunControllerForceWithBoundaryConditionsTest(
+    Span<FixedDofs const> fixedDofs,
+    bool fixedDofsOnly) {
+  DynamicArray<bool> isFixed;
+  ForEachControlledActor([&](Actor* actor, int /*offset*/, int numDofs) {
+    int const offset = isize(isFixed);
+    isFixed.resize(offset + numDofs, false);
+    for (auto const& fixed : fixedDofs) {
+      if (FindActorByName(_scene, fixed.actorName) == actor) {
+        for (int i : fixed.dofs) {
+          isFixed[offset + i] = true;
+        }
+      }
+    }
+  });
+  for (auto const& fixed : fixedDofs) {
+    Actor* actor = FindActorByName(_scene, fixed.actorName);
+    ColumnVector<real> values(isize(fixed.dofs));
+    actor->GetDofValues(fixed.dofs, values, ExpectOK{});
+    actor->AddBoundaryConditionDofsWorldPermanent(fixed.dofs, values, ExpectOK{});
+  }
+  auto const weights = DistinctWeights(isize(isFixed));
+  RunControllerForceTest(
+      /*firstActorOnly*/ false, TestParams{.outputWeight = [&](int i) {
+        return !fixedDofsOnly || isFixed[i] ? weights(i) : 0_r;
+      }});
+}
+
+// The root revolute joint of the first controlled actor.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackwardWithBoundaryConditions) {
+  FixedDofs const fixedDofs[] = {{.actorName = "ArticulatedActor1/ArticulatedActor", .dofs = {0}}};
+  RunControllerForceWithBoundaryConditionsTest(fixedDofs, /*fixedDofsOnly*/ false);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackwardWithBoundaryConditionsOnFixedDofs) {
+  FixedDofs const fixedDofs[] = {{.actorName = "ArticulatedActor1/ArticulatedActor", .dofs = {0}}};
+  RunControllerForceWithBoundaryConditionsTest(fixedDofs, /*fixedDofsOnly*/ true);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackwardWithBoundaryConditionsSpherical) {
+  // A revolute joint of the first controlled actor, and the root revolute joint and the spherical
+  // joint (3D rotation) of the second.
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "ArticulatedActor1/ArticulatedActor", .dofs = {1}},
+      {.actorName = "ArticulatedActor2/ArticulatedActor", .dofs = {0, 2, 3, 4}}};
+  RunControllerForceWithBoundaryConditionsTest(fixedDofs, /*fixedDofsOnly*/ false);
+}
+
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackwardWithBoundaryConditionsSphericalOnFixedDofs) {
+  FixedDofs const fixedDofs[] = {
+      {.actorName = "ArticulatedActor1/ArticulatedActor", .dofs = {1}},
+      {.actorName = "ArticulatedActor2/ArticulatedActor", .dofs = {0, 2, 3, 4}}};
+  RunControllerForceWithBoundaryConditionsTest(fixedDofs, /*fixedDofsOnly*/ true);
+}
+
+// The controller force excludes the other constraints of the island: a spherical joint between the
+// last link of a controlled actor and a rigid actor, at the midpoint of their origins.
+TEST_IF_F(
+    MOCHI_TEST_DIFFERENTIABLE_FUNCTIONS,
+    DifferentiableFunctionsTest,
+    GetArticulatedControllerForceBackwardWithJoint) {
+  Actor* link = nullptr;
+  ForEachControlledActor([&](Actor* actor, int /*offset*/, int /*numDofs*/) {
+    link = _scene->GetActor(actor->GetNestedLinkActors(ExpectOK{}).back());
+  });
+  Actor* cube = nullptr;
+  ForEachStandaloneRigidActor([&](Actor* actor, int /*index*/) { cube = actor; });
+  TransformRT const linkTransform = link->GetRootTransform();
+  TransformRT const cubeTransform = cube->GetRootTransform();
+  Real3 const anchor = 0.5_r * (linkTransform.GetTranslation() + cubeTransform.GetTranslation());
+  RigidSphericalJointConstraintParams params;
+  params.actorA = link->GetHandle();
+  params.actorB = cube->GetHandle();
+  params.localPosA = linkTransform.TransformPointInverse(anchor);
+  params.localPosB = cubeTransform.TransformPointInverse(anchor);
+  _scene->CreateRigidSphericalJointConstraint(params, ExpectOK{});
+  RunControllerForceTest();
 }
 
 void DifferentiableFunctionsTest::RunExternalForcesTest(bool inheritForces) {

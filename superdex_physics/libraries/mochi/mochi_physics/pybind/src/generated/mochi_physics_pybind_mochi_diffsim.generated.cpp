@@ -341,6 +341,18 @@ void mochi::DefineMochiPhysics_MochiDiffsim([[maybe_unused]] nb::module_& m, [[m
     , "Backward pass for\n:meth:`~superdex.physics.Actor.get_articulated_joint_velocities`.\n\nAccumulates the gradient w.r.t. the joint velocities into the velocity adjoint\nof the prepared step. Only articulated actors are supported. Must be called\nafter :func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the joint velocities. Must be\n        of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
   );
 
+  m_diffsim.def("get_articulated_controller_force_backward", [](mochi::Actor* actor, mochi::Span<mochi::real const> grad_output) {
+    mochi::Error error;
+    mochi::diffsim::GetArticulatedControllerForceBackward(actor, grad_output, error);
+    if (!error.IsOK()) {
+      throw MochiErrorException(error);
+    }
+  }
+    , nb::arg("actor").none().noconvert()
+    , nb::arg("grad_output")
+    , "Backward pass for\n:meth:`~superdex.physics.Actor.get_articulated_controller_force`.\n\nAccumulates the gradient w.r.t. the generalized forces of the pose controller\ninto the actor. Only articulated actors with a pose controller and a registered\n:class:`ARTICULATED_CONTROLLER_FORCE <superdex.physics.QueryType>` are\nsupported. Must be called after\n:func:`~superdex.physics.diffsim.prepare_back_propagate` and before\n:func:`~superdex.physics.diffsim.back_propagate`.\n\nArgs:\n    actor (Actor): The articulated actor with a pose controller.\n    grad_output (ArrayLikeReal): Gradient w.r.t. the controller forces. Must be\n        of size :meth:`~superdex.physics.Actor.get_num_dofs`.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs."
+  );
+
   m_diffsim.def("get_dof_values_backward", [](mochi::Actor* actor, mochi::Span<int const> dof_indices, mochi::Span<mochi::real const> grad_output) {
     mochi::Error error;
     mochi::diffsim::GetDofValuesBackward(actor, dof_indices, grad_output, error);
