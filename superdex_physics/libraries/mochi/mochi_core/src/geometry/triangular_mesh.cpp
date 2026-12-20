@@ -19,13 +19,13 @@
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/graph_utils.h>
+#include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
 #include <mochi_core/utils/nd_array_utils.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -87,6 +87,36 @@ static void FindTriangularMeshEdges(
   }
 }
 
+// Compute a * b - c * d to within 2 ulps (Kahan's algorithm), so exactly zero when it is, however
+// the compiler contracts the products. It calls std::fma because Kahan's algorithm needs a
+// multiply-add that rounds once.
+[[nodiscard]] static double DifferenceOfProducts(double a, double b, double c, double d) {
+  double const cd = c * d;
+  return std::fma(a, b, -cd) + std::fma(-c, d, cd);
+}
+
+// Compute the area vector of a triangle, its area times the unit normal of its winding order, as
+// half the cross product of its two shortest edges in double: of the three edge pairs, theirs has
+// the smallest bound on the rounding error.
+[[nodiscard]] static Double3 CalcTriangleAreaVector(
+    Span<Real3 const> coordinates,
+    Int3 const& triangle) {
+  auto const A = StaticCast<Double3>(coordinates[triangle[0]]);
+  auto const B = StaticCast<Double3>(coordinates[triangle[1]]);
+  auto const C = StaticCast<Double3>(coordinates[triangle[2]]);
+
+  // Each edge crossed with the next one in this cyclic order gives twice the area vector
+  Double3 const edge[3] = {B - A, C - B, A - C};
+  size_t const longest = ArgMax(Double3{NormSqr(edge[0]), NormSqr(edge[1]), NormSqr(edge[2])});
+  Double3 const& u = edge[(longest + 1) % 3];
+  Double3 const& v = edge[(longest + 2) % 3];
+  Double3 const twiceAreaVector{
+      DifferenceOfProducts(u[1], v[2], u[2], v[1]),
+      DifferenceOfProducts(u[2], v[0], u[0], v[2]),
+      DifferenceOfProducts(u[0], v[1], u[1], v[0])};
+  return 0.5 * twiceAreaVector;
+}
+
 // Compute the normal direction and area of each triangular element,
 // using the given winding order.
 static void CalcTriangleNormalsAndArea(
@@ -96,19 +126,9 @@ static void CalcTriangleNormalsAndArea(
     Span<real> outElementArea) {
   size_t const numElements = connectivity.size();
   for (size_t e = 0; e < numElements; ++e) {
-    Int3 const& F = connectivity[e];
-    Real3 const& A = coordinates[F[0]];
-    Real3 const& B = coordinates[F[1]];
-    Real3 const& C = coordinates[F[2]];
-    Real3 const edge[2] = {B - A, C - A};
-    Real3 const norm = 0.5_r * Cross(edge[0], edge[1]);
-    real const area = Norm(norm);
-
-    // By adding the smallest possible floating-point value, we avoid
-    // divide-by-zero and the result is unchanged, except for degenerate cases.
-    // See mochi::Normalize.
-    outElementNormals[e] = norm / (area + std::numeric_limits<real>::min());
-    outElementArea[e] = area;
+    Double3 const areaVector = CalcTriangleAreaVector(coordinates, connectivity[e]);
+    outElementNormals[e] = StaticCast<Real3>(Normalize(areaVector));
+    outElementArea[e] = StaticCast<real>(Norm(areaVector));
   }
 }
 

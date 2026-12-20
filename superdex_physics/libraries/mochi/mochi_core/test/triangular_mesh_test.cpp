@@ -23,6 +23,9 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
 #include <vector>
 
 using namespace mochi;
@@ -253,6 +256,50 @@ TEST(TriangularMesh, Single) {
   EXPECT_NEAR_EQ((Real3(0_r, 0_r, 1_r)), mesh.GetElementNormals()[0]);
   EXPECT_EQ(0.5_r, mesh.GetTotalMeasure());
   EXPECT_NEAR_EQ(Real3(0.33333333_r, 0.33333333_r, 0_r), mesh.GetBarycenter());
+}
+
+TEST(TriangularMesh, ThinTriangles) {
+  // Thin triangles of base b on the x axis, whose two long edges are nearly parallel: in every
+  // vertex order of either winding, the area and the normal are exact up to one rounding in single
+  // precision, and to a few in double precision.
+  Real3 const apex{0.5_r, 0.7_r, 0.3_r};
+  double const height = std::hypot(double{apex[1]}, double{apex[2]});
+  auto const exactNormal = StaticCast<Real3>(Double3{0.0, -apex[2], apex[1]} / height);
+  real constexpr kTolerance =
+      MOCHI_USE_DOUBLE_PRECISION ? 4_r * std::numeric_limits<real>::epsilon() : 0_r;
+  std::array const triangles{
+      Int3{0, 1, 2}, Int3{1, 2, 0}, Int3{2, 0, 1}, Int3{0, 2, 1}, Int3{2, 1, 0}, Int3{1, 0, 2}};
+
+  for (real const base : {1e-5_r, 1e-12_r, 4e-16_r}) {
+    std::array const coordinates{apex, Real3{}, Real3{base, 0_r, 0_r}};
+    TriangularMesh const thin(coordinates, triangles);
+    auto const exactArea = StaticCast<real>(0.5 * base * height);
+    for (int e = 0; e < isize(triangles); ++e) {
+      EXPECT_NEAR(exactArea, thin.GetElementMeasure(e), kTolerance * exactArea);
+      EXPECT_NEAR_TOL(e < 3 ? exactNormal : -exactNormal, thin.GetElementNormals()[e], kTolerance);
+    }
+  }
+
+  // An exactly collinear face, whose edges round off its line in single precision and whose edge
+  // products don't fit in a double in any component, has exactly zero area and a zero normal. A
+  // face whose edge products round to the same double keeps its exact area, 2^-60. A regular face
+  // keeps the total area positive.
+  real const t = std::ldexp(21_r, -26);
+  real const d = std::ldexp(1_r, -20);
+  std::array const cancellationCoordinates{
+      Real3{-1_r, -3_r, -5_r},
+      Real3{t, 3_r * t, 5_r * t},
+      Real3{1_r, 3_r, 5_r},
+      Real3{1_r, -1_r, 0_r},
+      Real3{-1_r - d, -1_r, 0_r},
+      Real3{d, d - d * d, 0_r},
+      Real3{1_r + d, 1_r, 0_r}};
+  std::array const cancellationTriangles{Int3{0, 1, 2}, Int3{0, 3, 2}, Int3{4, 5, 6}};
+  TriangularMesh const cancellation(cancellationCoordinates, cancellationTriangles);
+  EXPECT_EQ(0_r, cancellation.GetElementMeasure(0));
+  EXPECT_EQ(Real3{}, cancellation.GetElementNormals()[0]);
+  EXPECT_EQ(std::ldexp(1_r, -60), cancellation.GetElementMeasure(2));
+  EXPECT_EQ((Real3{0_r, 0_r, 1_r}), cancellation.GetElementNormals()[2]);
 }
 
 TEST(TriangularMesh, HalfEdgeStructure) {
