@@ -4,11 +4,12 @@ title: Installation and Setup
 
 # Installation and Setup
 
-:::note[SuperDex Gym]
+:::caution[SuperDex Gym — Planned Deprecation]
 
-This page documents SuperDex Gym: the Gymnasium Python API and its RLlib training scripts.
-For the C++ task runtime, the `superdex-train` trainer and the example tasks, see the
-[Lab Preview](../lab_preview/overview.md).
+This page documents SuperDex Gym: the earlier Gymnasium Python API and its
+RLlib training scripts. SuperDex Gym is **planned to be deprecated in a future
+release in favor of [SuperDex Lab](../lab/overview.mdx)**. For new projects, use
+SuperDex Lab — see [SuperDex Lab vs. SuperDex Gym](../overview.mdx#superdex-lab-vs-superdex-gym).
 
 :::
 
@@ -21,7 +22,7 @@ Ray/RLlib is an optional training-stack dependency for `apps/rllib` and is insta
 separately.
 
 Before installing, follow the
-[Project SuperDex build instructions](https://github.com/facebookresearch/project_superdex/blob/v1.2.0-rc7/README.md#building-from-source)
+[Project SuperDex build instructions](https://github.com/facebookresearch/project_superdex/blob/v1.2.0/README.md#building-from-source)
 to set up the required toolchain. Use the `project_superdex` root as your working
 directory.
 
@@ -183,9 +184,9 @@ $env:SUPERDEX_LAB_SOURCE = (Get-Location).Path
 uv run python -I -c "import pytest, superdex.lab; raise SystemExit(pytest.main(['-o', 'pythonpath=.', 'test']))"
 ```
 
-Every test should pass or be skipped. The `test_batched_stepping_*` cases always skip,
-because they need an `agent_pose` observation that none of the shipped environments
-has.
+For Ant, CartPole, and HalfCheetah, the batched-stepping tests check that
+environments sharing a scene produce the same observations as an environment
+running on its own.
 
 ## Next Steps
 

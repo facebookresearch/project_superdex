@@ -121,8 +121,9 @@ The examples use **BP_RoboperatorSpawner** from `/SuperDexAssets/utilities/`
 to choose left/right roboperators from configured lists, including the virtual
 FR3/DG-5F and Tianji/Wuji combinations. This spawner is separate from the
 PlayerStart's pawn-attached poseable lists: keep only one owner for each actor's
-spawning and switching. Its **Spawn Transform** places the robot base; hand
-tracking supplies the operator pose.
+spawning and switching. Each spawn entry's **Spawn Relative To** frame and
+**Roboperator to Spawn Frame** transform place the robot base; hand tracking
+supplies the operator pose.
 
 Click the play viewport so it receives keyboard input. These are **example
 Blueprint bindings**, not global editor shortcuts or a fixed plugin API.

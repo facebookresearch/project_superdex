@@ -79,11 +79,12 @@ modifications.
   caption="A Mod Bot in the editor: Bot Details shows the Base Bot and Modifications instead of the usual widgets."
 />
 
-When you open a Mod Bot in the Bot Editor, the **Bot Hierarchy** is not editable.
-Everything in a Mod Bot is either inherited from its base or changed through a
-modification, so there is nothing to author directly in the tree. The **Bot
-Hierarchy** and **Details** windows stay available for inspection, so you
-can browse the resulting links and joints, but their controls are disabled. The
+When you open a Mod Bot in the Bot Editor, you cannot add or delete links in the
+**Bot Hierarchy**. Everything in a Mod Bot is either inherited from its base or
+changed through a modification. The tree's **+ Add** and right-click menus still
+add a skin or a nested soft actor, each as a modification. The **Bot Hierarchy**
+and **Details** windows stay available for inspection, so you can browse the
+resulting links and joints, but the base bot's controls are disabled. The
 hierarchy shows the items the Mod Bot's own modifications add in white and the base
 bot's greyed; selecting one of its own shows its modification's controls in
 **Details**.
@@ -106,7 +107,7 @@ the stack, ready for you to configure.
   caption="Choose a type from New Mod Type, then click Add Modification."
 />
 
-Studio supports five modification types:
+Studio supports six modification types:
 
 | Modification | Purpose | Key fields |
 |--------------|---------|------------|
@@ -115,6 +116,7 @@ Studio supports five modification types:
 | `ReplaceLink` | Swap an existing link (and its descendants) for a new inline link, preserving the original connecting joint. Useful for retrofitting a single link, such as a sensorized fingertip. | `linkToReplace`, `link` |
 | `ReplaceLinkWithBot` | Swap an existing link (and its descendants) for an external bot, preserving the original connecting joint. The replacement's names may be `prefix`ed, for example replacing an arm's end-effector stub with a gripper bot. | `linkToReplace`, `prefix`, `path` |
 | `AttachSkin` | Add a [skin](./skinning.mdx) over the built bot's links. Added with **+ Add → Add Skin** in the Bot Hierarchy. | `skin` |
+| `AttachNestedSoftActor` | Experimental. Add a [nested soft actor](./nested_soft_actors.mdx) that moves with a link of the built bot. Added with **Add Nested Soft Actor...** in the Bot Hierarchy. | `nestedSoftActor` |
 
 Here are two examples. The first uses the `ReplaceLink` operation to swap a target
 link for a new one: you choose the **Link to Replace**, then author the

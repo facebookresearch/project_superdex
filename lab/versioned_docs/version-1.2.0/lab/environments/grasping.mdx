@@ -1,0 +1,50 @@
+---
+title: Grasping and Lifting
+sidebar_label: Grasping & Lifting
+---
+
+import {FamilyFilm} from '@site/src/components/LabCatalog';
+import {TaskReplay} from '@site/src/components/ReplayEmbed';
+import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
+
+# Grasping and Lifting
+
+Pick up a cube with a parallel gripper or grasp a cylinder with a dexterous
+hand. In the regrasp task, the policy has to repeat the pickup from a new
+starting pose.
+
+<FamilyFilm
+  family="grasping"
+  alt="Two arms lift cubes with grippers. A floating hand picks up a cube, holds it and repeats."
+  caption="The first gripper lifts to a set height. The second follows a goal position. The hand on the right has to grasp the cube again after each reset."
+/>
+
+{/* MEDIA SLOT [P1]: Interactive 3D HTML rollout (<ReplayEmbed>)
+    File:  static/replays/regrasp_arm_hand.html (poster: static/img/lab/regrasp_arm_hand.webp)
+    Lab:   regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_jointlimit_w22rt_industrial (--variant play)
+    Brief: Orbitable tabletop pick-hold-respawn regrasp sequence on the shoulder-mounted arm + hand. */}
+
+<TaskFamilyMdpExplorer familyId="grasping" />
+
+<TaskReplay scene="replay/lift" title="Tabletop cube lift with a parallel gripper" />
+
+## Shipped Labs
+
+| Task | Folder | Release labs &amp; metrics |
+| :---- | :---- | :---- |
+| **Cube lift** | [`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/lift), [`assets/tasks/yam_lift_cube/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/yam_lift_cube) | 1 s industrial tabletop lift (`lift/episode_success`; see [Lift](../tasks/lift.md)) and 20 s multi-goal lift (`lift_height/episode_success`, scored on `yam_lift_cube_eval1cmd`) |
+| **Cylinder grasp** | [`assets/tasks/grasp/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/grasp) | Shared `grasp.base.superdex_lab` on floating hands (skinless and skinned, with/without knuckle-posture rewards) and a shoulder-mounted arm + hand. Report `grasp/success` |
+| **Cube regrasp** | [`assets/tasks/regrasp/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/regrasp) | Shared `regrasp.base.superdex_lab` with sequential cube re-placement and shrinking tolerance curriculum on floating hands and a shoulder-mounted arm + hand. Report `goal/successes` |
+
+## Quick Start
+
+```bash
+superdex-train \
+  --lab assets/tasks/lift/lift_fr3_2f85_industrial.superdex_lab \
+  --learn assets/tasks/lift/lift.ppo.superdex_learn \
+  --iterations 1500 --num_envs 256 --threads 16 \
+  --log_dir runs/lift
+```
+
+See [Lift](../tasks/lift.md) and each task folder's README for solver settings
+and known limitations.

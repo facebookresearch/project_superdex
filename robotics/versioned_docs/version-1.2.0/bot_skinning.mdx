@@ -72,14 +72,15 @@ on an existing bot:
 
 Load the result with `load_bot_prefab_from_file` and `create_bot`, exactly like
 any [mod bot](./modifying_bots.mdx). A bot supports **at most one skin**;
-attaching another skin to an already skinned bot is rejected. Composing a
+attaching another skin to an already skinned bot is rejected. A skin can also be
+blended over [nested soft actors](./bot_nested_soft_actors.mdx#blended-skin). Composing a
 skinned sub-bot with an arm preserves its skin-to-link bindings automatically.
 Do not hand-edit the serialized `skinBoneLinks` bookkeeping.
 
 The shipped `wuji_hand2_beta1_skinned_left` and
 `wuji_hand2_beta1_skinned_right` recipes under
-`assets/bots/hands/wuji_hand2_beta1/` provide examples with explicit coverage
-and contact overrides. Each extends the unskinned Wuji hand of the same side
+`assets/bots/hands/wuji_hand2_beta1/` provide examples of explicit coverage
+with `linkOverrides`. Each extends the unskinned Wuji hand of the same side
 through `base`, and arm combinations such as `tianji_m6_wuji2_beta1_left` and
 `tianji_m6_wuji2_beta1_right` use the skinned hands.
 

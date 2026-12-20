@@ -84,7 +84,7 @@ It does **not** run your controllers or actuators. Nothing feeds observations
 to a controller, chooses targets, computes actuator efforts or applies the
 resulting efforts to the articulation. **That control glue is yours to write.**
 
-Graph-native sensors are the exception: a [BotScene](./superdex_scenes.mdx) can
+Graph-native sensors are the exception: a [SuperDex scene](./superdex_scenes.mdx) can
 acquire its selected numeric [Sensor Graph](./sensor_graphs.mdx) outputs after
 each physics step. The graph does not route those samples into controllers for
 you. Sensors created outside a graph can still expose specialized read methods,
@@ -158,6 +158,8 @@ exceed your robot's effort limits.
 |-----------|------|--------------|
 | `BASIC_JSC_PD` | Controller | Per-joint PD toward target joint positions, with per-joint gains, output saturation, and a deadband. The simplest way to hold or drive a pose. |
 | `BASIC_OSC_PD` | Controller | Drives the **end-effector** to a target pose using Jacobian-transpose impedance: `τ = Jᵀ·F`, where `F = Kp·(pose error) + Kd·(velocity error)`. Robot-agnostic; no nullspace posture or gravity compensation. |
+| `OSC_V3` | Controller | Constrained operational-space control of the chain from a base link to an end-effector link, from a `superdex_control` spec (`osc_qp`) shared with the real robot. Its params name the robot's URDF (`modelPath`), the spec (`specPath`), gravity compensation and a fault policy; other DOFs stay passive. |
+| `JSC_V3` | Controller | The joint-space counterpart, from a `jsc` spec: joint-position targets, or a task-frame pose when the spec enables IK. |
 | `MOCHI_ARTICULATED_POSE` | Controller | Drives Mochi's built-in articulated-pose controller from per-link transforms or pose DOFs. Applies control internally, so it returns an empty effort vector — you do not apply efforts for it. It also rejects a null actor, since it cannot run without a simulation. |
 | `SENSOR_CAMERA` | Sensor | A pinhole camera: image size, intrinsics and clip planes from a `.superdex_sensor` params file, and an optical frame (+Z forward, +X right, +Y down) that the sensor's pose places. In a sensor graph it publishes the scene capture its clock delivers; a renderer draws it from its params and pose. |
 | `SENSOR_LINK_VERTEX_FORCE` | Sensor | Ordered per-vertex contact-force observations from a link. |
@@ -316,7 +318,7 @@ The built-in components cover common cases; beyond them you write your own types
 or use types created by others. You can **register** your new types with the
 `RoboticsContext` under a type name, and from then on your new component is
 created by that name exactly like a built-in component. This includes being
-declared in a `.superdex_bot` link or in a [BotScene](./superdex_scenes.mdx).
+declared in a `.superdex_bot` link or in a [SuperDex scene](./superdex_scenes.mdx).
 Built-in types are registered automatically by the context in its constructor.
 
 Every type you write supplies the same four things:
@@ -830,7 +832,7 @@ and `get_python_actuator` do the same for their kinds.
 
 A Python type uses the same registered type string and factory as its C++
 counterpart. Custom components can be declared on bot links, and controllers
-and scene-level sensors can be declared in a [BotScene](./superdex_scenes.mdx).
+and scene-level sensors can be declared in a [SuperDex scene](./superdex_scenes.mdx).
 The Python shim shown here forwards specialized application-driven reads; it
 does not make the class a numeric graph node. C++ graph sensors additionally
 implement `InitSensor`, `Step` and `ResetSensor`; see

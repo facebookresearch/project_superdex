@@ -106,6 +106,11 @@ uint64_t state = superdex::robotics::Derive(episodeSeed, "target/placement");
 double offsetMeters = superdex::robotics::Uniform(state, -0.01, 0.01);
 ```
 
+A C++ controller that draws its own random values can override
+`ControllerBase::BeginEpisode(episodeSeed)`: `start_termination` calls it once per
+episode with a seed derived from the applied task, so the same task gives the
+same draws.
+
 These helpers do not select ranges or apply a task: the application builds the
 DR values consumed by `ResolveResetState`. Retain the seed, stable keys,
 configuration and sampled values with the episode. Python exposes seed
@@ -121,7 +126,9 @@ to hold for `validationTimeS` seconds. Built-in criteria test proximity
 (`AxisAlignment`). They reference task instances by name, or a part as
 `<instance>.<link-or-actor>`. `RelativeBounds` tests the object's origin, not its
 whole mesh; `useTargetBounds` uses the target's local bounds with per-face
-`xRangeM` / `yRangeM` / `zRangeM` offsets.
+`xRangeM` / `yRangeM` / `zRangeM` offsets. `AxisAlignment` with
+`perpendicular: true` passes while the two axes are perpendicular instead, for
+example a plate standing in a rack.
 
 A `Group` criterion combines leaf criteria with its own `All` or `Any`, so an
 outcome can accept one of several alternatives that each need several
@@ -195,9 +202,29 @@ physics step. Short events between evaluations can be missed. `latch` retains
 a satisfied criterion for the episode, but does not impose an order on stages.
 Missing object references evaluate false.
 
+To order stages, name them in `interimCriteria`, a map of groups that end
+nothing themselves. Any group, `success` and `failure` included, can list stage
+names in `prerequisiteCriteria`: until they all hold, it is not evaluated and
+reports false. A group stays satisfied once satisfied (`latchGroup`, default
+`true`); only interim groups may turn it off. A stage that only orders others
+can have prerequisites and no criteria of its own:
+
+```json
+"terminationCriteria": {
+  "interimCriteria": {
+    "lifted": {"criteria": [{"RelativeBounds": {"taskObject": "cube", ...}}]}
+  },
+  "success": {
+    "prerequisiteCriteria": ["lifted"],
+    "criteria": [{"SphericalProximity": {"taskObjectA": "cube", ...}}]
+  }
+}
+```
+
 `bot_scene.start_termination(task)` starts the native post-physics monitor.
-`get_termination_outcome()` returns sticky success/failure results and separate
-`success_authored` / `failure_authored` flags. An empty criteria group is **not
+`get_termination_outcome()` returns sticky success/failure results, separate
+`success_authored` / `failure_authored` flags, and `interim_criteria`: each
+stage's `name` and whether it is `met`. An empty criteria group is **not
 authored**, not an automatically failed task: keep the application's own rule
 for that outcome.
 

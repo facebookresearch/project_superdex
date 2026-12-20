@@ -1,0 +1,110 @@
+---
+title: Training with superdex-train
+sidebar_label: Training
+---
+
+import {TrainingLoopDiagram} from '@site/src/components/LabDiagrams';
+
+# Training with superdex-train
+
+`superdex-train` trains policies on `.superdex_lab` tasks with PPO (or
+three-phase DAgger into PPO). Simulation, controllers, sensor graphs,
+randomization, and resets run in C++ threads, and the network update runs in
+Python. The update, [RSL-RL](https://github.com/leggedrobotics/rsl_rl)'s PPO
+algorithm, is fed a whole window of decisions at once. With
+[several processes](#several-processes), gradients are averaged across ranks
+weighted by collected decisions, and advantages normalize across all processes.
+
+<TrainingLoopDiagram />
+
+```bash
+superdex-train --lab path/to/task.superdex_lab \
+  --learn path/to/task.ppo.superdex_learn \
+  --iterations 1500 --num_envs 256 --threads 16 --log_dir runs/task
+```
+
+:::note[Run length &amp; README reference numbers]
+`--iterations` sets total run length (falling back to the learn file's
+`max_iterations`; a run with neither is refused). Use the default `timeout_bootstrap=current_state` for a new run.
+When comparing learning curves, check how each trainer handled time limits.
+Some reference runs used an earlier trainer with different bootstrapping.
+To test the other setting, pass `--set timeout_bootstrap=next_state` and
+keep the task and seed fixed.
+:::
+
+## About Reproducing Our Results
+
+The released policies were trained on Meta's internal compute, not on a stock Ubuntu machine. Each recipe lists the settings we used, but results can vary with hardware, library versions and random seeds, so the same settings may not reproduce our numbers exactly.
+
+## Key Options
+
+| Option | What it does |
+| :---- | :---- |
+| `--lab`, `--learn` | `.superdex_lab` task file and optional `.superdex_learn` runner config (defaults apply if omitted) |
+| `--set KEY=VALUE` | Dotted override, e.g. `--set algorithm.learning_rate=3e-4` |
+| `--iterations` | Total training iterations (a resumed run finishes the remaining iterations) |
+| `--num_envs`, `--threads` | Simulated robots (default 64) and CPU threads (default 8) per process |
+| `--device` | Update device (`cpu` or `cuda`); collection stays on CPU (sets `OMP_WAIT_POLICY=PASSIVE` automatically on CUDA) |
+| `--log_dir`, `--seed` | Output directory and seed (default 1) |
+| `--resume_from`, `--init_weights` | Resume full state from another checkpoint, or load only network weights |
+| `--eval_only` | Score the latest checkpoint in `--log_dir` into `eval.json` without training |
+
+## Algorithms: PPO and DAgger into PPO
+
+- **PPO controls (no code required):** swap in
+  `algorithm.class_name=superdex.learning.ppo.kl_penalty.KLPenaltyPPO` for KL
+  penalties + early stopping, configure `std_schedule` for action std decay,
+  `warm_start` for stabilizing resumed or initialized actors (Adam/std reset, LR
+  ramp, BC anchor, KL cap), and `fused_adam` (`true` by default).
+- **DAgger into PPO (`superdex-train dagger_ppo`):** distills a scripted or
+  multi-expert teacher into one actor-critic in three phases — **(1) DAgger**
+  (mixed student/teacher rollouts at share `beta`), **(2) Critic warm-up**
+  (actor frozen on student rollouts), **(3) PPO fine-tuning**. Used by the
+  [2x2 speed cube](./environments/reorientation.mdx) student to
+  distill seven specialized teachers into one policy.
+
+## Inline Evaluation, Recording, and Checkpointing
+
+```bash
+superdex-train --lab path/to/task.superdex_lab \
+  --learn path/to/task.ppo.superdex_learn --iterations 2000 --log_dir runs/task \
+  --set eval_every=500 eval_episodes=256 record_every=4
+```
+
+- **`eval_every` / `eval_episodes`:** runs deterministic fixed-seed evaluation
+  every `N` iterations, logging `eval/<metric>` and `eval/success_reset` (with
+  95% Wilson bounds). Tune concurrency with `eval_envs` and `eval_shard=true`.
+- **`record_every` / `record_bundle` / `record_video`:** asynchronous worker
+  running `superdex_record_episodes` on the `play` variant without blocking
+  training (requires `superdex_record_episodes` on `PATH` or
+  `SUPERDEX_RECORD_EPISODES`).
+- **Resume &amp; preemption:** Re-running on an existing `--log_dir` resumes from
+  the latest checkpoint. On SIGTERM, the trainer saves a checkpoint after the
+  current iteration and exits with status 143.
+
+## Several Processes
+
+Launch multi-process training with `torchrun`: each rank runs its own C++
+`Collector` and all-reduces gradients over Gloo. By default (`--stop global_budget`),
+iterations end once all ranks meet the total decision budget (timing-dependent);
+pass `--stop quota` for fixed per-env step counts reproducible from `--seed`.
+
+## The Run Directory
+
+| File | Contents |
+| :---- | :---- |
+| `log.jsonl`, `tensorboard/` | Per-iteration losses, returns, `Episode_Termination/<name>`, `Episode_Fault/any`, eval scores, and phase timings |
+| `trace/` | Per-rank gzipped Chrome traces viewable in [Perfetto](https://ui.perfetto.dev) |
+| `params/` | Resolved lab &amp; learn configs, `run.json` provenance, and `engine_defaults.json` |
+| `model_<it>.pt` / `.json` / `.superdex_policy` | RSL-RL checkpoint, env state, and deterministic policy for `superdex_eval` |
+
+## External RL Frameworks and Extending
+
+Core `superdex-lab` has no dependency on PyTorch, Ray, or CleanRL. Bring your
+own learner via
+[`superdex_lab/examples/integrations/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/superdex_lab/examples/integrations)
+(**CleanRL** PPO/SAC via `CleanRlPpoAdapter` / `CleanRlSacAdapter` and
+**Ray/RLlib 2.55** via `NativeSingleAgentEnvRunner`), or subclass
+`superdex.learning.trainer.Training`. See
+[Extending SuperDex Lab](./extending.mdx) and the
+[`superdex_learning` README](https://github.com/facebookresearch/project_superdex/blob/v1.2.0/superdex_learning/README.md).

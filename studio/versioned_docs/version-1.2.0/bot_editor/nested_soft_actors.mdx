@@ -1,0 +1,134 @@
+---
+title: Nested Soft Actors
+sidebar_label: Nested Soft Actors
+sidebar_position: 5
+---
+
+import Figure from '@site/src/components/Figure';
+import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
+
+# Nested Soft Actors
+
+:::warning Experimental
+Nested soft actors are currently experimental, so their fields and behavior may
+still change.
+:::
+
+A **nested soft actor** is a deformable volume, such as a silicone fingertip or
+a palm pad, that moves with a bot's links and deforms under contact. Each one
+is a tetrahedral model whose **constrained nodes** are held fixed to one or
+more links. See
+<ProjectSuperdexLink site="robotics" path="docs/bot_nested_soft_actors/">Nested Soft Actors</ProjectSuperdexLink>
+in the Robotics docs for the bot format, and
+<ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/">Soft-Skinned Actors</ProjectSuperdexLink>
+for the physics.
+
+<Figure
+  src="/img/versioned/1.2.0/bot_editor/nested_soft_actor_details.webp"
+  alt="The Bot Editor with allegro_v5_soft_tips_left open: four blue soft fingertips in the viewport, the Bot Hierarchy listing allegro_link_3_tip and allegro_link_7_tip under their links, and Details showing the selected fingertip's Is Colliding box, its Stress, Inertia and Gravity terms, and its Constrained Nodes, which the viewport draws as dots around the base of the tip."
+  caption="A nested soft actor selected in the Bot Hierarchy, edited in Details. The viewport draws its constrained nodes."
+/>
+
+## Adding a Nested Soft Actor
+
+Right-click a link in the [Bot Hierarchy](./editing.mdx#bot-hierarchy), or use
+**+ Add** above it, and choose **Add Nested Soft Actor...**. Drop the soft
+model, a tetrahedral `.mochi.h5` from the
+[Model Editor](../model_editor.mdx), into the **Mochi Model** slot and press
+**Add**. The new nested soft actor is named after the model, moves with the
+link and starts at the link's zero pose. A GLB of the same name in a `render`
+folder beside the model's folder, such as `render/pad.glb` for
+`collision/pad.mochi.h5`, becomes its render model.
+
+The hierarchy lists each nested soft actor under its link, or, without one,
+under the link that carries the most weight in its skinning. Its eye toggles its
+visibility. Select it to edit it in [Details](./editing.mdx#details), and
+right-click it to duplicate or delete it. On a [Mod Bot](./modding.mdx), Add
+Nested Soft Actor... appends an `AttachNestedSoftActor` modification instead.
+
+## Editing in Details
+
+- **General**: its **Name**, and **Is Colliding**. Cleared, the nested soft
+  actor generates no contact of its own.
+- **Info**: its collision **Layer**, and its **Stress**, **Inertia** and
+  **Gravity** terms. Each term can be turned off, or evaluated **Default**,
+  **Posed** or **Unposed**. The tooltips explain the defaults.
+- **Model**: the **Mochi Model** and **Render Model**, each with its own
+  translation, rotation and scale. The offsets are shown relative to the link at
+  the zero pose (the root without a link) and stored in the bot's root frame.
+- **Physics**: the soft material and the contact settings, with the same meaning
+  as for a soft actor in the [Prefab Editor](../prefab_editor.mdx#soft-actors).
+
+## Constrained Nodes
+
+The **Constrained Nodes** section lists the links the model is constrained to,
+one by default. Each entry shows its **Link**, its nodes, and the number of
+constrained nodes. Change **Within** to replace the nodes with those at most
+that far from the link's collider, measured at the zero pose. Delete single
+nodes with their **×**, or all of them with **Clear**. **Show All** also draws the
+model's other nodes, faintly.
+
+**Add Link** constrains the model to another link, and the trash icon removes
+one. With one link, the nested soft actor moves with that link. With several,
+its model is skinned to them and it has no link of its own: each link alone
+moves its own nodes, and the other nodes follow by distance.
+
+<Figure
+  src="/img/versioned/1.2.0/bot_editor/constrained_nodes_pending.webp"
+  alt="The Constrained Nodes section of a nested soft actor: one link, allegro_link_3, with 36 constrained nodes within 3.0 mm, a list of node indices with delete buttons, an Add Link button, the note Pending: Rebuild Models applies it to the model, and a full-width Rebuild Models (1)... button."
+  maxWidth={580}
+  caption="A pending edit to the constrained nodes, waiting for Rebuild Models."
+/>
+
+Edits to the constrained nodes stay pending: the viewport shows them, but the
+simulation keeps the model as last built. **Rebuild Models (N)...** lists the
+`.mochi.h5` files it will rewrite and warns when another nested soft actor or
+asset uses the same model. **Rebuild** writes the constrained nodes, and with
+several links their skinning, into each model, moves the nested soft actor to
+its link (or none), and saves the bot. **Discard Edits** drops the pending
+edits. The bot cannot be saved while edits are pending.
+
+:::caution Re-exporting a model
+The Model Editor's **Export Mochi Model** step does not keep constrained nodes.
+It warns when an export would overwrite a model that has them; rebuild the
+models that use it afterwards.
+:::
+
+## Contact
+
+In [Bot Contact](./editing.mdx#bot-contact), the **Pairs** grid gets a column
+per nested soft actor, after the skin's. Each cell shows the default for that
+pair of a nested soft actor and a link, and toggling it writes a contact
+override. Their defaults come from building the bot, so the columns are
+disabled while the bot fails to build, for example when a nested soft actor has
+no constrained nodes. The **Colliding** tab lists the nested soft actors with
+the links.
+
+<Figure
+  src="/img/versioned/1.2.0/bot_editor/bot_contact_nested_soft_actors.webp"
+  alt="The Bot Contact window's Pairs tab on allegro_v5_soft_tips_left: the link-pair grid ends in columns for allegro_link_3_tip, allegro_link_7_tip and allegro_link_11_tip, labeled with the nested soft actor icon."
+  caption="Bot Contact on a bot with soft fingertips: one column per nested soft actor."
+/>
+
+## Simulating
+
+Press `Space` to simulate. Nested soft actors move with their links and deform
+under contact. A render model that is embedded in the soft model as its visual
+mesh deforms with it.
+
+A bot can have both a [skin](./skinning.mdx) and nested soft actors, with the
+skin blended over them, as on the gloved `wuji_hand2_2_soft_glove_<side>` bots.
+The nested soft actors the skin blends are hidden like the links it covers, and
+the skin's render model shows their dents. Dragging the skin within a few
+millimeters of a nested soft actor grabs that nested soft actor.
+
+## In Prefabs
+
+The [Prefab Editor](../prefab_editor.mdx#nested-soft-actors) authors nested soft
+actors on articulated actors with the same editor.
+
+## See Also
+
+- [Skinning](./skinning.mdx): one continuous surface over the links.
+- [Modding](./modding.mdx): adding nested soft actors through modifications.
+- <ProjectSuperdexLink site="physics" path="docs/concepts/contact/">Contact</ProjectSuperdexLink>: what the contact parameters mean.

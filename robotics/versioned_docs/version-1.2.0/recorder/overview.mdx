@@ -70,8 +70,8 @@ scale is `0.002` meters per newton, adjustable with
 not the recorded force. Contact samples start after simulation time advances
 past recorder construction. For task-spawned actors, set `spawn_names` to pairs of
 actor handles and task spawn names before creating the recorder; rebuilding uses
-those names to match bodies. Shell actors are not recorded, and nested soft
-deformation is not recorded independently; see the
+those names to match bodies. Shell actors are not recorded. Nested soft actors
+record their deformation but not its velocity; see the
 [restore limitations](./restoring.mdx#limitations).
 
 See the [Python](../api_reference/python.mdx) and

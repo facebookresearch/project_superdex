@@ -1,0 +1,79 @@
+---
+title: "Environments"
+---
+
+import ThrowTargetCredit from './_throw_target_credit.mdx';
+import {Catalog, FamilyLabs} from '@site/src/components/LabCatalog';
+import TaskFamilyGallery from '@site/src/components/TaskFamilyGallery';
+
+# Environments
+
+Choose a task to see a simulation and inspect the observations, actions,
+rewards, and termination conditions for different robots.
+
+<TaskFamilyGallery />
+
+<ThrowTargetCredit />
+
+The release covers 15 tasks, each with one or more lab configurations. SuperDex Lab
+adopts and improves upon the modular MDP design of mjlab and Isaac Lab.
+Port each term to schema-checked `.superdex_lab` JSON and run the task in
+the headless C++ runtime. See [Porting a Task](./task_files.mdx#porting-a-task-from-mjlab-or-isaac-lab) for a worked example
+and [Acknowledgements](./acknowledgements.md) for sources and image credits.
+
+<Catalog>
+
+<FamilyLabs family="reorientation">
+
+## In-Hand Reorientation and Speed Cube
+
+[Open the family guide →](./environments/reorientation.mdx)
+
+</FamilyLabs>
+
+<FamilyLabs family="walking">
+
+## Walking and Locomotion
+
+[Open the family guide →](./environments/walking.mdx)
+
+</FamilyLabs>
+
+<FamilyLabs family="inhand_rotation_baoding">
+
+## In-Hand Rotation and Baoding Balls
+
+[Open the family guide →](./environments/inhand_rotation_baoding.mdx)
+
+</FamilyLabs>
+
+<FamilyLabs family="grasping">
+
+## Grasping and Lifting
+
+[Open the family guide →](./environments/grasping.mdx)
+
+</FamilyLabs>
+
+<FamilyLabs family="throwing">
+
+## Throwing
+
+[Open the family guide →](./environments/throwing.mdx)
+
+</FamilyLabs>
+
+<FamilyLabs family="reaching">
+
+## Arm Reaching and Obstacle Avoidance
+
+[Open the family guide →](./environments/reaching.mdx)
+
+</FamilyLabs>
+
+</Catalog>
+
+`_industrial` labs use an industrial table at the same height as the
+benchmark table. Throwing tasks also use a trash can as the target.
+`_damped` adds normal contact damping between the cube, can, and floor.
+See [Tianji M6 Arm](./tasks/tianji.md) for the side and shoulder mounts.

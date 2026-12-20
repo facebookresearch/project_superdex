@@ -1,0 +1,60 @@
+---
+title: In-Hand Reorientation and Speed Cube
+sidebar_label: In-Hand Reorientation & Speed Cube
+---
+
+import LabMedia from '@site/src/components/LabMedia';
+import useBaseUrl from '@docusaurus/useBaseUrl';
+import {FigureVideo} from '@site/src/components/Figure';
+import {videoSrc} from '@site/src/videoHost';
+import {TaskReplay} from '@site/src/components/ReplayEmbed';
+import TaskFamilyMdpExplorer from '@site/src/components/LabMdpExplorer';
+
+# In-Hand Reorientation and Speed Cube
+
+Turn a 5.4 cm cube to match a series of goal orientations without dropping
+it. In the speed cube task, the hand also turns individual layers to scramble
+and solve an articulated 2×2 cube.
+
+<LabMedia group="reorientation" />
+
+## Solving the 2×2 Cube
+
+<FigureVideo
+  src={videoSrc('solve')}
+  poster={useBaseUrl('/img/versioned/1.2.0/lab/solve.webp')}
+  alt="A robot hand turns layers of a scrambled 2×2 cube and rotates it in the palm."
+  caption="A successful episode in real time, then a close-up of the finger contacts at half speed with the contact points marked."
+  maxWidth={720}
+/>
+
+[Inspect the speed cube MDP](#mdp-wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train)
+
+<TaskFamilyMdpExplorer familyId="reorientation" />
+
+<TaskReplay scene="replay/reorient" title="Palm-down cube reorientation" />
+
+## Shipped Labs
+
+All seven cube-reorientation labs share `wuji_reorient.base.superdex_lab` and
+`wuji_reorient.ppo.superdex_learn`. Detailed constants and known limitations are
+on [Wuji In-Hand Reorientation](../tasks/wuji_reorient.md) and
+[Tianji M6 Arm](../tasks/tianji.md).
+
+| Task | Folder | Release labs |
+| :---- | :---- | :---- |
+| **Cube reorientation** | [`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/wuji_reorient) | Palm-up and palm-down fixed hand (skinned and skinless), right/left 7-DOF arm + hand, and side-mount / palm-down 6-DOF arm + hand |
+| **Object reorientation** | [`assets/tasks/object_reorientation/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/object_reorientation) | Tabletop 6D pose reorientation on a palm-down floating hand (`object_reorientation.base.superdex_lab`) with gated and scheduled tolerance curricula |
+| **2x2 speed cube** | [`assets/tasks/cube2x2/`](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/assets/tasks/cube2x2) | 1 reorientation teacher, 6 layer-turn teachers (`±90°` on `x`, `y`, `z`), and 1 student distilled via `superdex-train dagger_ppo` |
+
+## Quick Start
+
+```bash
+superdex-train \
+  --lab assets/tasks/wuji_reorient/wuji_reorient_wuji22_skinned_rp_rigidtips.superdex_lab \
+  --learn assets/tasks/wuji_reorient/wuji_reorient.ppo.superdex_learn \
+  --iterations 5000 --num_envs 256 --threads 16 \
+  --log_dir runs/wuji_reorient
+```
+
+Report `reorient_command/goal_reach_count` on `superdex_eval --variant eval`.

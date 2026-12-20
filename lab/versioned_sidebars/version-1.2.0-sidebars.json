@@ -3,40 +3,48 @@
     "overview",
     {
       "type": "category",
-      "label": "Lab Preview",
+      "label": "SuperDex Lab",
       "collapsed": false,
       "link": {
-        "type": "doc",
-        "id": "lab_preview/overview"
+        "type": "generated-index",
+        "slug": "/category/superdex-lab",
+        "description": "Train and evaluate RL policies on SuperDex Physics with declarative task files, a C++ runtime and the superdex-train trainer."
       },
       "items": [
-        "lab_preview/getting_started",
-        "lab_preview/task_files",
-        "lab_preview/training",
-        "lab_preview/evaluation",
-        "lab_preview/environments",
+        "lab/overview",
+        "lab/getting_started",
+        "lab/task_files",
+        "lab/training",
+        "lab/evaluation",
+        "lab/extending",
         {
           "type": "category",
-          "label": "Example Tasks",
+          "label": "Environments",
           "collapsed": false,
+          "link": {
+            "type": "doc",
+            "id": "lab/environments"
+          },
           "items": [
-            "lab_preview/tasks/reach",
-            "lab_preview/tasks/lift",
-            "lab_preview/tasks/wuji_reorient",
-            "lab_preview/tasks/tianji",
-            "lab_preview/tasks/walk"
+            "lab/environments/reorientation",
+            "lab/environments/walking",
+            "lab/environments/inhand_rotation_baoding",
+            "lab/environments/grasping",
+            "lab/environments/throwing",
+            "lab/environments/reaching"
           ]
         },
-        "lab_preview/acknowledgements"
+        "lab/acknowledgements"
       ]
     },
     {
       "type": "category",
-      "label": "SuperDex Gym",
-      "collapsed": false,
+      "label": "SuperDex Gym (Legacy)",
+      "collapsed": true,
       "link": {
         "type": "generated-index",
-        "description": "SuperDex Physics implementation of the Gymnasium interface — a reinforcement-learning framework for training agent controllers."
+        "slug": "/category/superdex-gym",
+        "description": "Earlier Gymnasium Python interface on SuperDex Physics (planned to be deprecated in a future release in favor of SuperDex Lab)."
       },
       "items": [
         "superdex_gym/intro",

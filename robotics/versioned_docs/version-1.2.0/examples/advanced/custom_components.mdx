@@ -283,7 +283,7 @@ scene.create_rigid_actor(name="ground", shape=plane_shape, is_static=True)
 
 physics.prefab.add_to_scene(
     prefab_path=str(resolve_asset(DUCK_LAMP_ASSET)),
-    root_path=str(get_assets_root()),
+    root_path=str(resolve_asset_root(DUCK_LAMP_ASSET)),
     scene=scene,
     params=physics.prefab.PrefabParams(name="duck_lamp"),
 )

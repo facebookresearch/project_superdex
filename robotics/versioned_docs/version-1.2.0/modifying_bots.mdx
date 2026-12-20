@@ -39,6 +39,7 @@ modified bot, it applies the recipe and returns the resulting `BotPrefab`.
 | `base` | string | File path to the base `.superdex_bot` file. |
 | `modifications` | `BotMod[]` | Ordered list of modifications applied to the base. |
 | `contactOverrides` (optional) | `BotContactOverride[]` | Contact overrides applied after composition, including link/skin pairs. |
+| `linkOverrides` (optional) | `BotLinkOverride[]` | Overrides of inherited links' `isColliding` and `isRendered`, applied after composition; see [Bot Skinning](./bot_skinning.mdx#contact-coverage-is-not-render-visibility). |
 
 :::note Order matters
 Modifications are applied in **serial order**, each operating on the result of
@@ -63,6 +64,7 @@ human-readable label for the modification) and an `enabled` flag (set it to
 | `ReplaceLink` | Swap an existing link (and its descendants) for a new inline link, preserving the original connecting joint. Useful for retrofitting a single link, e.g. a sensorized fingertip. | `linkToReplace`, `link` |
 | `ReplaceLinkWithBot` | Swap an existing link (and its descendants) for an external bot, preserving the original connecting joint. The replacement's names may be `prefix`ed. E.g. replace an arm's end-effector stub with a gripper bot. | `linkToReplace`, `prefix`, `path` |
 | `AttachSkin` | Attach one collision/render skin following the existing articulation. A bot supports at most one skin. See [Bot Skinning](./bot_skinning.mdx) for coverage and visibility. | `skin` |
+| `AttachNestedSoftActor` | Experimental. Add a [nested soft actor](./bot_nested_soft_actors.mdx) that moves with an existing link, or with the links its shape's skinning binds it to. | `nestedSoftActor` |
 
 :::tip Name prefixing
 `AttachBot` and `ReplaceLinkWithBot` accept a `prefix` that is applied to the
@@ -78,7 +80,8 @@ same bot — for example, attaching two identical arms to a torso with `left_` a
 
 One of the most common modifications is attaching a hand or gripper to an arm. A
 combined bot such as `fr3_v2_2f_85` is expressed as a base arm plus an `AttachBot`
-modification that attaches a gripper to the arm's wrist link:
+modification that attaches a gripper to the arm's wrist link (abbreviated: the
+shipped file also attaches a wrist camera link):
 
 ```json
 {
@@ -95,7 +98,8 @@ modification that attaches a gripper to the arm's wrist link:
         "parentLinkName": "fr3_link8",
         "path": "//grippers/2f_85/2f_85.superdex_bot"
       }
-    }
+    },
+    ...
   ],
   "name": "fr3_v2_2f_85"
 }

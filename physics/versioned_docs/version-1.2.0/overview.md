@@ -25,7 +25,7 @@ SuperDex Physics is a contact-first physics engine purpose-built for tactile man
 
 ## Integrations
 
-**SuperDex Lab** — SuperDex Lab builds on SuperDex Physics with [Gymnasium](https://gymnasium.farama.org/)-compatible environments and an off-the-shelf Ray/RLlib integration for reinforcement-learning workflows.
+**SuperDex Lab** — SuperDex Lab is a framework for training and evaluating RL policies in SuperDex. Describe a task in data, train a policy, and measure its success, all on the same C++ simulation and controllers used by the rest of SuperDex.
 
 ## Supported Platforms and APIs
 

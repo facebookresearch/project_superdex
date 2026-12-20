@@ -99,14 +99,16 @@ forward. Clicking any link row below it selects that link: the link highlights
 Right-click any link in the tree to edit the bot's structure directly:
 
 <Figure
-  src="../../../img/versioned/1.2.0/bot_editor/hierarchy_link_menu.webp"
-  alt="The Bot Hierarchy tree with a link right-clicked, showing the Add Child Link and Delete Link menu."
+  src="../../../img/versioned/1.2.0/bot_editor/hierarchy_link_menu_nested_soft_actor.webp"
+  alt="The menu of a right-clicked link in the Bot Hierarchy: Add Child Link, Add Nested Soft Actor..., and Delete Link."
   maxWidth={440}
-  caption="Right-click a link for Add Child Link and Delete Link."
+  caption="Right-click a link to add a child link or a nested soft actor, or to delete it."
 />
 
 - **Add Child Link** appends a new, empty child link, with its own joint, beneath
   the link you clicked.
+- **Add Nested Soft Actor...** adds a [nested soft actor](./nested_soft_actors.mdx)
+  that moves with the link.
 - **Delete Link** removes that link together with its entire subtree of
   descendants. It is disabled for the root link.
 
@@ -197,7 +199,8 @@ and exposes four fields:
 
 **Details** shows the properties of the link currently selected in the
 [Bot Hierarchy](#bot-hierarchy), together with the joint that connects it to its
-parent. At the top is a **Parent** selector, followed by two collapsing sections,
+parent. Selecting the skin or a [nested soft actor](./nested_soft_actors.mdx)
+shows its own settings instead. At the top is a **Parent** selector, followed by two collapsing sections,
 **Joint** and **Link**.
 
 ### Parent
@@ -271,8 +274,9 @@ collision geometry.
   caption="Info, Local Transform, and Inertial Properties."
 />
 
-- **Info**: the link's **Name**, its collision **Layer**, and whether it **Has
-  Gravity**.
+- **Info**: the link's **Name**, its collision **Layer**, whether it **Has
+  Gravity**, and whether it **Is Colliding**. Cleared, the link generates no
+  contact, and a skin collides in its place.
 - **Local Transform (Parent Joint From Link)**: the link's translation and rotation
   relative to its parent joint.
 - **Inertial Properties**: the link's mass distribution. A **Setup** mode chooses
@@ -300,7 +304,8 @@ properties at all.
 
 Below Info are the link's two models: the **Collision Model** (the `.mochi.h5`
 shape used for physics) and the **Render Model** (the `.glb` mesh used for
-display).
+display). Clear **Is Rendered**, below the Render Model, and the link's render
+model is never drawn.
 
 <Figure
   src="../../../img/versioned/1.2.0/bot_editor/bot_link_details_link_2.webp"
@@ -384,15 +389,15 @@ self-collisions, letting the links that are meant to touch interact while stoppi
 neighboring or overlapping links from fighting each other.
 
 The matrix is the window's **Pairs** tab. Its **Colliding** tab lists each link
-and nested soft actor with an **Is Colliding** box: cleared, the item generates
+and nested soft actor with a **Colliding** box: cleared, the item generates
 no contact of its own. On a mod bot, the box of an item its base bot adds writes
 an override into the mod bot. Like overridden
 pairs, overridden rows show at full strength, and toggling one back removes the
 override.
 
 <Figure
-  src="../../../img/versioned/1.2.0/bot_editor/bot_contact.webp"
-  alt="The Bot Contact window: an upper-triangular matrix of checkboxes, one per pair of the bot's links, with bulk-action buttons across the top."
+  src="../../../img/versioned/1.2.0/bot_editor/bot_contact_nested_soft_actors.webp"
+  alt="The Bot Contact window on its Pairs tab: bulk-action buttons across the top and an upper-triangular matrix of checkboxes, one per pair of the bot's links, ending in columns for its nested soft actors."
   caption="The per-link contact matrix."
 />
 
@@ -402,7 +407,9 @@ nearest physics-bearing ancestor (see
 Those pairs show up as the **unchecked, subdued** cells. Every other pair is
 **enabled** by default, shown as a **checked, subdued** cell.
 
-A bot with a skin gets an extra rightmost column for the skin. Contact between
+A bot with a skin gets an extra column for the skin, and one with
+[nested soft actors](./nested_soft_actors.mdx#contact) a column for each of
+them. Contact between
 the skin and the links the bot had when the skin was added is disabled by
 default. Contact with links attached later, such as the arm a skinned hand is
 attached to, is enabled by default.
@@ -449,7 +456,7 @@ A row of buttons across the top of the window applies bulk actions:
 ## Bot Rendering
 
 The **Bot Rendering** window, opened from the **Window** menu, lists each link
-with an **Is Rendered** box: cleared, the link's render model is never drawn,
+with a **Rendered** box: cleared, the link's render model is never drawn,
 whether or not a skin is. On a mod bot, items its base bot adds take overrides as
 in Bot Contact's **Colliding** tab.
 

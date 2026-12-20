@@ -43,7 +43,8 @@ recording paths. Keep the episode and robot alive while using a robot shadow.
 
 ## Keypoint Skeletons
 
-`SkeletonShadow` accepts an ID, `keypoint_names` and `parent_indices`. Each keypoint
+`SkeletonShadow` accepts the episode, the robot, an ID, `keypoint_names` and
+`parent_indices`. Each keypoint
 name must be unique and nonempty. A parent must precede its child in the list;
 `-1` means no parent. The viewer draws a point per keypoint and a line to its
 parent. Optional `label`, `color_rgba` and `keypoint_radius_meters` control its

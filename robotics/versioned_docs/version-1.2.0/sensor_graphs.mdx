@@ -18,8 +18,10 @@ link contact forces → vertex-force source → rectangular map → policy obser
 ```
 
 These are CPU numeric observations, including image-like tactile tensors.
-`SENSOR_CAMERA` describes a camera's pose and intrinsics for a renderer; it does
-**not** publish camera images through the sensor graph. See
+`SENSOR_CAMERA` describes a camera's pose and intrinsics for a renderer. Fed a
+`SENSOR_SCENE_STATE` capture clock, optionally through a delay line, it
+republishes each capture for a renderer to draw; it does **not** publish camera
+images through the sensor graph. See
 [Sensors](./sensors.mdx) for the registered source and transform types.
 
 ## Building a Graph
@@ -70,8 +72,10 @@ name and refer to bot-owned inputs by their full canonical name:
 ]
 ```
 
-The graph-capable sources registered today all read from a link or its bot, so
-current scene-level graph sensors are transforms like this one.
+Most registered graph sources read from a link or its bot, so most scene-level
+graph sensors are transforms like this one. `SENSOR_SCENE_STATE` is the
+exception: a scene-level source that samples actor poses for camera capture
+clocks.
 
 ### Combining Outputs
 

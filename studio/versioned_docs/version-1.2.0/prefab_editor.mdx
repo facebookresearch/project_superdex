@@ -16,8 +16,8 @@ collision and render geometry, decide what collides with what, then press
 panel edits which part of it, and how to arrange actors with ease.
 
 <Figure
-  src="../../img/versioned/1.2.0/prefab_editor/prefab_main.webp"
-  alt="The SuperDex Studio window with the nist_task_board_1 prefab open: the task board in the viewport with a transform gizmo on a selected bolt, the Prefab Hierarchy listing its parts on the right, and Details below showing the selected nut."
+  src="../../img/versioned/1.2.0/prefab_editor/prefab_main_omega_nist.webp"
+  alt="The SuperDex Studio window with the Omega NIST task board prefab open: the board and its kit tray of parts in the viewport with a transform gizmo on the selected M16 nut, the Prefab Hierarchy listing the nested prefabs on the right, and Details below showing the nut."
 />
 
 ## What is a Prefab?
@@ -64,13 +64,13 @@ The prefab format can express more than this editor can author.
 - **Collision and render models** for rigid actors, soft actors, and articulated links. Rods draw their centerline or an embedded surface, and shells their surface or an embedded one.
 - **[Inertial properties](#inertial-properties)**, either derived from the collision geometry or given outright.
 - **Joints within one articulated actor**: prismatic, revolute, spherical, and hard, plus an optional skin.
+- **[Nested soft actors](#nested-soft-actors)** on articulated actors (experimental).
 - **[Constraints](#constraints)**: joint springs and ranges, joints between rigid actors, pivots, and deformable node attachments.
 - **[Contact filtering](#contact-filter)** by actor pair or by layer.
 - **[Scene settings](#scene-settings)**: gravity and solver, on a scene prefab.
 
 :::info Not Yet Supported
 - <strong><ProjectSuperdexLink site="physics" path="docs/concepts/pose_controller/">Pose controllers</ProjectSuperdexLink></strong> for articulated actors.
-- <strong><ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/">Soft-skinned actors</ProjectSuperdexLink></strong>, which are neither listed in the hierarchy nor drawn in the viewport.
 - **Closed-loop articulations** and initial joint velocities.
 - **Embedding a contact skin or visual mesh in a shell**. Shells draw those embedded elsewhere.
 - <strong><ProjectSuperdexLink site="physics" path="docs/concepts/transmissions/">Tendons</ProjectSuperdexLink></strong>, which the prefab format itself cannot express yet, so they need format work before Studio can author them.
@@ -85,8 +85,8 @@ velocities.
 
 ## Editor Windows
 
-The Prefab Editor adds four windows to the Studio frame. Three are open by
-default; the Contact Filter is not, and you open it from the **Window** menu.
+The Prefab Editor adds these windows to the Studio frame. The first three are
+open by default; open the others from the **Window** menu.
 
 | Window | What you do there |
 |--------|-------------------|
@@ -94,6 +94,8 @@ default; the Contact Filter is not, and you open it from the **Window** menu.
 | **Prefab Details** | Settings for the prefab as a whole. See [Scene Settings](#scene-settings). |
 | **Details** | Everything about the selected actor or constraint. Its sections change with what is selected. |
 | **Contact Filter** | Which actors and layers are allowed to collide. Hidden by default. |
+| **Physics Settings** | This editor's simulation and debug draw settings. Hidden by default. |
+| **Nested Soft Actors** | The [nested soft actors](#nested-soft-actors) of the selected articulated actor. Opens when you select one. |
 
 {/* FIGURE 3: prefab_windows — variant="full", annotated with callouts 1-4
     matching the table above. Must show the playback transport in the viewport
@@ -107,14 +109,15 @@ the viewport, described in
 
 **Prefab Details** currently only contains a **Scene Prefab** toggle. Turning it on
 attaches a block of scene settings to the prefab, covering gravity and solver
-configuration. Turning it off strips them again.
+configuration, starting from Studio's physics defaults. Turning it off strips them
+again.
 
 <Figure
-  src="../../img/versioned/1.2.0/prefab_editor/prefab_details_scene.webp"
-  alt="The Prefab Details panel for nist_task_board_1 with the Scene Prefab box checked, and a Scene Settings group below it holding rows for _comment, Description, Gravity, and Solver, each with its own enable box left unchecked and its value field grayed out."
+  src="../../img/versioned/1.2.0/prefab_editor/prefab_details_scene_omega_nist.webp"
+  alt="The Prefab Details panel for the Omega NIST task board with the Scene Prefab box checked: an open Scene section with an empty Description and Gravity of 0, 0, -9.8 m/s^2, and a collapsed Solver section."
   variant="inset"
-  maxWidth={575}
-  caption="Prefab Details for a scene prefab. The settings appear once the toggle is on, and each one is left to its default until you enable it."
+  maxWidth={576}
+  caption="Prefab Details for a scene prefab. The Scene and Solver sections appear once the toggle is on."
 />
 
 Scene settings only apply to the prefab at the top of the tree. Nest a scene
@@ -231,6 +234,13 @@ their parameters are documented in <ProjectSuperdexLink site="physics" path="doc
 
 ## Rod Actors
 
+<Figure
+  src="../../img/versioned/1.2.0/prefab_editor/rod_headphones_thumbnail.webp"
+  alt="The headphones set: a pair of black headphones beside their wooden stand, and the cable lying straight beside them with a plug at each end."
+  caption="The headphones' cable is a rod."
+  variant="float"
+/>
+
 A rod simulates a slender body, such as a cable or rubber band, as a polyline
 that bends and twists. Unlike a [soft actor](#soft-actors), it does not need a
 tetrahedral volume mesh.
@@ -246,9 +256,10 @@ tetrahedral volume mesh.
    centerline node. Use **Show → Rod Frame Axes** to see how its segment frames
    turn as the rod twists.
 
-**Rendered As** reports what Studio draws: the embedded, skinned visual mesh
-if there is one, otherwise the contact skin, otherwise the centerline. Studio
-does not draw a separate render model for a rod. **Collision Only** (`2`)
+**Rendered As** reports what Studio draws: its render model, the embedded,
+skinned visual mesh if there is one, otherwise the contact skin, otherwise the
+centerline. Like a soft actor, a rod has a **Render Model** slot: a GLB that is
+the rod's embedded visual mesh is drawn deformed with the rod. **Collision Only** (`2`)
 shows the contact skin when **Use Contact Skin** is on and the model has one;
 otherwise it shows the centerline. **Collider (Collision Fallback)** (`4`)
 shows the point-cloud collider, when configured, as spheres along the rod.
@@ -270,6 +281,13 @@ For the physics and material parameters, see
 <ProjectSuperdexLink site="physics" path="docs/concepts/actors/rod/">Rods</ProjectSuperdexLink>.
 
 ## Shell Actors
+
+<Figure
+  src="../../img/versioned/1.2.0/prefab_editor/shell_tshirt_thumbnail.webp"
+  alt="A navy T-shirt printed with Project SuperDex, hanging as if worn."
+  caption="The T-shirt is a shell."
+  variant="float"
+/>
 
 A shell simulates a thin sheet, such as cloth or a membrane, as a triangle
 surface that stretches and bends. Unlike a [soft actor](#soft-actors), it does
@@ -311,20 +329,56 @@ constraints on a link's joint are listed under the link.
 Beyond structure, an articulated actor carries an optional **Skin**, a render
 model deformed by the links underneath it.
 
-{/* FIGURE 8: actor_articulated — variant="inset".
-    A hinged fixture in the viewport with its expanded sub-tree alongside, so
-    one actor row visibly contains many links. */}
+<Figure
+  src="../../img/versioned/1.2.0/prefab_editor/articulated_midi_hierarchy.webp"
+  alt="The MIDI keyboard prefab in the Prefab Editor: the keyboard in the viewport, and the Prefab Hierarchy expanding its one articulated actor, midi, into the housing link and a link for each key, each key with its Joint Target constraint."
+  caption="The MIDI keyboard is one articulated actor: a housing and a link for each key."
+/>
 
 :::note
 This page covers creation of articulations for simple objects without a controller. The field-by-field reference for joint limits, dynamics, and drives lives
 in the [Bot Editor Guide](./bot_editor/index.mdx), which is the same editing model.
 :::
 
+## Nested Soft Actors
+
+:::warning Experimental
+Nested soft actors are currently experimental, so their fields and behavior may
+still change.
+:::
+
+An articulated actor can carry
+<ProjectSuperdexLink site="physics" path="docs/concepts/actors/soft_skinned_actors/">nested soft actors</ProjectSuperdexLink>,
+deformable volumes such as pads that move with its links. Right-click a link and
+choose **Add Nested Soft Actor...**, or select the actor and press **Add...** in
+the **Nested Soft Actors** window. The window lists the actor's nested soft
+actors and edits the selected one, as the Bot Editor's Details does: its energy
+terms, models, material, contact, and constrained nodes, with **Rebuild
+Models**. See [Nested Soft Actors](./bot_editor/nested_soft_actors.mdx) in the
+Bot Editor guide for the settings.
+
+The hierarchy lists each nested soft actor under its link. An articulated actor
+with nested soft actors is saved as a soft-skinned actor; deleting its last
+nested soft actor makes it an articulated actor again. The kitchen sponge and the
+headphones' ear pads are examples.
+
+<Figure
+  src="../../img/versioned/1.2.0/prefab_editor/nested_soft_actor_sponge_editor.webp"
+  alt="The kitchen sponge in the Prefab Editor: its soft-skinned actor expands into the grip link and, under it, the pad, a nested soft actor, which is selected. The viewport highlights the foam pad under the blue grip and draws its constrained nodes as spheres; the Nested Soft Actors window lists the pad and shows its settings, down to 115 constrained nodes on the grip."
+  caption="The sponge's pad, a nested soft actor under the grip link, selected: the Nested Soft Actors window shows its settings and its 115 constrained nodes."
+/>
+
 ## Nested Prefabs
 
 A nested prefab is another prefab placed by reference, with its own transform. It
 is not a copy: the nested asset stays a separate file, and the reference is what
 gets saved. Build simpler prefabs once and nest them wherever they are needed. Fixes in the original prefab will be picked up by its nested versions.
+
+<Figure
+  src="../../img/versioned/1.2.0/prefab_editor/nested_prefab_kitchen_editor.webp"
+  alt="The kitchen in the Prefab Editor: the viewport shows the sink cabinet, backsplash and wall cabinet, with the wall cabinet selected under the transform gizmo. The Prefab Hierarchy lists the kitchen's nested prefabs, from backsplash and cabinet to sink and sponge, and Details shows the cabinet as a Nested Prefab with its Prefab slot holding cabinet.mochi_prefab and its own transform."
+  caption="The kitchen is built from nested prefabs. Details shows the selected cabinet's reference and its transform."
+/>
 
 ## Contact Filter
 

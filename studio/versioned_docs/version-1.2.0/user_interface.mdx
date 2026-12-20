@@ -67,8 +67,8 @@ it has unsaved changes. Click a tab to switch, or use `PgUp` and `PgDn`. Note
 that `PgUp` moves *right* along the bar. `Ctrl+W` closes the active tab.
 
 <Figure
-  src="../../img/versioned/1.2.0/user_interface/menu_tab_bar.webp"
-  alt="The menu bar reading File, Edit, Window, above a tab bar with two tabs: fr3_dg5f_short_right, and nist_task_board_1 which is active and underlined."
+  src="../../img/versioned/1.2.0/user_interface/menu_tab_bar_omega_nist.webp"
+  alt="The menu bar reading File, Edit, Window, Prefab, above a tab bar with two tabs: dg5f_short_right, and omega_nist_taskboard1_task_static, which is active and underlined."
 />
 
 ## Viewport
@@ -78,9 +78,14 @@ the editors that support it, physics runs live in the same view, so an edit and
 its consequences appear together.
 
 <Figure
-  src="../../img/versioned/1.2.0/user_interface/viewport.webp"
-  alt="A NIST task board rendered in the Studio viewport, seen from a raised three-quarter angle."
+  src="../../img/versioned/1.2.0/user_interface/viewport_omega_nist.webp"
+  alt="The Omega NIST task board and its kit tray of parts rendered in the Studio viewport, seen from a raised three-quarter angle."
 />
+
+Studio loads its environment map, mesh helper and processing presets from next
+to its executable. When one is missing, a warning appears in the viewport, or in
+the Model Processing panel for the presets; hover it for the reason. Without the
+environment map, metallic materials render black.
 
 ### Navigate Viewport
 
@@ -165,8 +170,10 @@ to compare what you render with what you simulate.
 | Physics Debug Draw | `P` | The physics debug overlay, on top of the current mode. |
 
 The menu's contents depend on the editor. Every viewport's menu has **Grid**
-(`G`), **Measure Tool** (`Ctrl+M`, see [Measuring](#measuring)), and
-**Section Tool**, which is available only in the Model Editor (see
+(`G`): with **Ground Grid → Fit to Scene** on in **File → Settings → Viewport**
+(the default), the grid sizes itself to the scene, with a stronger line every
+metre; off, it is a square **Grid Extents** wide at the origin. It also has
+**Measure Tool** (`Ctrl+M`, see [Measuring](#measuring)) and **Section Tool**, which is available only in the Model Editor (see
 [Section Tool](./model_editor.mdx#section-tool)). The Bot
 Editor adds toggles for joint limits, transmissions, link transforms, inertia,
 center of mass, and skin-covered links; the Prefab Editor adds **Constraints**
@@ -179,7 +186,7 @@ instead.
 <FigureRow cols={3}>
   <Figure
     src="../../img/versioned/1.2.0/user_interface/view_render_model.webp"
-    alt="A bolt on the NIST board drawn with its render mesh: smooth, shaded, and textured."
+    alt="A bolt on the task board drawn with its render mesh: smooth, shaded, and textured."
     caption={<><FigureLabel>Render Model</FigureLabel>What ships to the renderer.</>}
   />
   <Figure
@@ -278,10 +285,37 @@ variable steps can change physics results; use fixed stepping when comparing run
 **Step** still advances one unscaled fixed step. The multiplier is not saved
 to the asset.
 
-The lower-left overlay reports render FPS and physics SPS (steps per wall-clock
-second). While playing at a speed other than **1x** with a variable time step,
-the italic **SPsS** line estimates steps per simulated second by dividing SPS by
-the playback multiplier.
+The overlay in the viewport's lower-left corner reports how fast Studio is running:
+
+<Figure
+  src="../../img/versioned/1.2.0/user_interface/stats_overlay_playback_speed.webp"
+  alt="The viewport's lower-left overlay while a bot plays at 4x with a variable time step: Render 210 FPS, Physics 996 SPS, and an italic line below reading 249 SPsS."
+  variant="inset"
+  maxWidth={148}
+  caption="At 4x with a variable time step, 996 SPS is 249 steps per simulated second."
+/>
+
+| Line | What it shows |
+|------|---------------|
+| **Sim time** | Simulated time of the run, in the Asset Tuner. |
+| **Render** | Frames drawn per wall-clock second (FPS). |
+| **Physics** | Simulation steps completed per wall-clock second (SPS), smoothed over recent samples. |
+| **SPsS** (italic) | Steps per simulated second: SPS divided by the playback speed. Shown only while playing with a variable time step at a speed other than **1x**. |
+
+How playback speed shows up in these numbers depends on the time step:
+
+- **Fixed time step**: whenever **Throttle to Real Time** is on or the speed is
+  not **1x**, Studio starts one step every fixed time step divided by the speed
+  of wall-clock time. SPS then aims for the speed divided by the time step: 500
+  SPS for a 2 ms step at **1x**, 1000 at **2x**. When your machine cannot keep up,
+  SPS stays below that target and the run is slower than requested; Studio does
+  not catch up on missed steps. Every simulated second takes the same number of
+  steps, so SPsS is not shown.
+- **Variable time step**: steps start at their usual wall-clock pace, so SPS
+  barely changes with the speed, but each step covers its wall-clock time times
+  the speed. SPsS shows how finely each simulated second is resolved: at **4x**,
+  200 SPS is 50 steps per simulated second, steps four times longer than at
+  **1x**. Those longer steps are why the results can change.
 
 <FigureVideo
   src="../../img/user_interface/force_drag.mp4"
@@ -313,8 +347,8 @@ the import wizard. The mouse's back and forward buttons navigate folder history.
 
 <Figure
   src="../../img/versioned/1.2.0/user_interface/asset_browser.webp"
-  alt="The Asset Browser showing the nist/task_board_1 folder: a folder tree on the left, a column of type filters in the middle, and a grid holding the cad, collision, intermediates and render subfolders alongside three prefab tiles."
-  caption="The task_board_1 folder with no filter applied: four subfolders and three prefabs."
+  alt="The Asset Browser showing a task board's folder: a folder tree on the left, a column of type filters in the middle, and a grid holding the cad, collision, intermediates and render subfolders alongside three prefab tiles."
+  caption="A prefab folder with no filter applied: four subfolders and three prefabs."
 />
 
 The roots of that tree are your workspace. **File → Add Folder to
@@ -373,7 +407,10 @@ the workspace holds, and how many of them are currently loaded.
 **Duplicate**, **Batch Rename…** when several are selected, and **Replace
 With…**. Below those sit the clipboard actions, **Cut**, **Copy**, and
 **Delete**, followed by **Copy Filename**, **Copy Path**, and **Save
-Thumbnail**, and finally **Open in File Browser**.
+Thumbnail**, and finally **Open in File Browser**. **Save Thumbnail** writes the
+asset's browser thumbnail as a transparent PNG, 64 to 2048 pixels square. The
+cogwheel's **Save Thumbnails** writes one for every visible, loaded asset into a
+folder.
 
 `Right-click` a folder for the same menu without the asset-specific
 entries: **Rename** and **Duplicate**, the clipboard group with **Paste**
@@ -435,9 +472,9 @@ viewport in both directions.
 |  | Bot Hierarchy | Prefab Hierarchy |
 |--|---------------|------------------|
 | Columns | Link · Joint | Name · Type |
-| Structure | The link tree (or a flat list, via the cog) | Rigid actors, soft actors, rods, articulated actors, and nested prefabs; articulated actors expand |
+| Structure | The link tree (or a flat list, via the cog) | Rigid, soft, rod, and shell actors, articulated actors, and nested prefabs; articulated actors expand |
 | Selection | Single | Multiple, with `Ctrl` and `Shift` |
-| Add | **Add Child Link**, from the `Right-click` menu | **Create Rigid / Soft / Rod / Articulated / Nested Prefab**, by `Right-click` on empty space |
+| Add | **+ Add**: **Add Child Link**, **Add Nested Soft Actor...**, **Add Skin**; `Right-click` a link for the first two | **+ Actor**, or `Right-click` on empty space: **Create Rigid / Soft / Rod / Shell / Articulated / Nested Prefab** |
 | While simulating | Disabled | Read-only, but selection still works |
 
 The Bot Hierarchy flags validation problems with a warning badge on the offending
@@ -469,7 +506,7 @@ fight for the same space.
 | Panel | Scope | Holds |
 |-------|-------|-------|
 | **Bot Details** | The whole bot | Name, world transform, cycle joints, default pose. For a Mod Bot, the base bot and its modification list instead. |
-| **Details** | The selected link | Its parent, its inbound joint, and the link's own mass, inertia, and model slots. |
+| **Details** | The selected link, skin, or nested soft actor | For a link: its parent, its inbound joint, and its own mass, inertia, and model slots. For the skin or a nested soft actor: its own settings. |
 | **Prefab Details** | The whole prefab | Scene settings: gravity, solver, and friends. |
 | **Details** | The selected actor or constraint | Sections that change with what is selected: a rigid, deformable, articulated, or nested prefab actor, or a constraint. |
 

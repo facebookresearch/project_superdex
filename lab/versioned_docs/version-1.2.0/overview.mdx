@@ -4,36 +4,50 @@ slug: /overview
 ---
 
 import ProjectSuperdexLink from '@site/src/components/ProjectSuperdexLink';
+import {LabVsGymDiagram} from '@site/src/components/LabDiagrams';
 
 # SuperDex Lab
 
-SuperDex Lab connects simulation and policy development through a Gymnasium-style
-API for reinforcement learning.
+Train a policy to grasp, turn, or throw an object in SuperDex Physics.
+The simulator models deformable skin and elasto-plastic friction where
+several fingers touch an object at once.
 
-:::info Early Preview
-SuperDex Lab is currently in early preview and will receive substantial
-improvements.
+[Train your first policy](./lab/getting_started.md) or
+[browse the environments](./lab/environments.mdx).
+
+SuperDex Lab adopts and improves upon the modular Markov decision process
+(MDP) design of
+[mjlab](https://github.com/mujocolab/mjlab) and
+[Isaac Lab](https://github.com/isaac-sim/IsaacLab). Define observations,
+actions, rewards, terminations, commands, events, and curricula in
+schema-checked `.superdex_lab` JSON. A headless C++ runtime steps the
+task and the `superdex_control` controllers. See the
+[Reach porting example](./lab/task_files.mdx#porting-a-task-from-mjlab-or-isaac-lab).
+
+:::info Beta
+SuperDex Lab is in beta. The architecture is stable, though details may evolve.
+The example environments have not been sim2real validated.
 :::
+
+## SuperDex Lab vs. SuperDex Gym
+
+Use **SuperDex Lab** for new projects. It lets you change the robot,
+observations, and rewards in a task file and train with the C++ runtime.
+Keep **SuperDex Gym** for existing Gymnasium scripts that depend on its
+Python environment API.
+
+The earlier Python Gymnasium interface,
+**SuperDex Gym**, is planned to be deprecated in a future release in favor of
+SuperDex Lab.
+
+<LabVsGymDiagram />
 
 ## What's Included
 
-### SuperDex Gym
-
-A [Gymnasium](https://gymnasium.farama.org/)-compatible reinforcement-learning
-framework built on the <ProjectSuperdexLink site="physics">SuperDex Physics</ProjectSuperdexLink>
-engine. Train agent controllers in high-fidelity simulation with a suite of
-manipulation and locomotion environments.
-
-Start with the [SuperDex Gym introduction](./superdex_gym/intro.md), then
-[install and set it up](./superdex_gym/setup.md).
-
-### RLlib Training
-
-An off-the-shelf [Ray/RLlib](https://docs.ray.io/en/latest/rllib/index.html)
-integration for RL training straight from the Gym environments. See
-[Training with Ray/RLlib](./superdex_gym/rllib.md).
-
-### Benchmarking
-
-Benchmark control and simulation throughput and approximate memory usage across
-worker and environment configurations. See [Benchmarking](./superdex_gym/benchmarking.md).
+| Area | Summary | Docs |
+| :---- | :---- | :---- |
+| **Runtime and Task Files** | Declarative `.superdex_lab` JSON, `base` inheritance, `train`/`eval`/`play` variants, and release environments in six task families | [Lab Overview](./lab/overview.mdx), [Getting Started](./lab/getting_started.md), [Environments](./lab/environments.mdx) |
+| **Learning and Adapters** | `superdex-train` built on **RSL-RL** (PPO, DAgger into PPO, `torchrun`, inline eval) plus CleanRL and Ray/RLlib adapters | [Training](./lab/training.mdx), [Integrations README](https://github.com/facebookresearch/project_superdex/tree/v1.2.0/superdex_lab/examples/integrations) |
+| **Controllers and Sensors** | `superdex_control` C++ controllers (`JSC_V3`, `OSC_V3`, diff-IK, `JointQp`) and `SensorGraph` shared with virtual and real robots | <ProjectSuperdexLink site="robotics" path="docs/bot_components/">Controllers, Sensors &amp; Actuators</ProjectSuperdexLink>, [Task Files](./lab/task_files.mdx) |
+| **Evaluation and Tools** | `superdex_eval` (seeded scoring and `--transfer` actuator sweeps), `superdex_lab_cli`, and `superdex_record_episodes` (`.rrd`) | [Evaluating a Policy](./lab/evaluation.mdx), [Extending SuperDex Lab](./lab/extending.mdx) |
+| **SuperDex Gym (Legacy)** | Earlier Gymnasium Python interface, planned for deprecation in favor of SuperDex Lab | [SuperDex Gym Introduction](./superdex_gym/intro.md) |
