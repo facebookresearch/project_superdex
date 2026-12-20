@@ -51,7 +51,9 @@ StepSchedule constexpr kDistinctDts = {0.004_r, 0.013_r, 0.007_r};
 
 struct TestParams {
   real tol = 1e-2_r;
-  real epsFiniteDiff = 1e-7_r;
+  // Large enough to keep the forward solve's noise out of the central differences, small enough to
+  // keep discontinuous contact changes out of them.
+  real epsFiniteDiff = 1e-6_r;
   StepSchedule timeSteps = kUniformDts;
   int normBlockSize = 0; // Zero compares the whole input gradient.
   // Weight of each output value in the loss, by index.

@@ -565,9 +565,10 @@ class MochiDifferentiable : public MochiSceneTestBase,
     return sum;
   }
 
-  // Without a relative tolerance and with a large budget, PCG runs until it breaks down at the
-  // accuracy floor of the finite-difference products. The solve then falls back to MINRES, which
-  // stops below 1e-4 relative and gives the gradient of a default solve.
+  // Without a relative tolerance, whether PCG breaks down at the accuracy floor of the
+  // finite-difference products before its budget runs out depends on rounding. After a
+  // breakdown, the solve falls back to MINRES. Either way, each step stops below 1e-4 relative,
+  // and the rollout gives the gradient of a default solve.
   void RunMinresFallbackCase(int forwardMaxIter) {
     auto* target =
         LoadScenePrefab(_scene, "rigid_cube_on_plane_coulomb_friction.mochi_scene", "Cube");
@@ -610,12 +611,17 @@ class MochiDifferentiable : public MochiSceneTestBase,
 
     params.outerSolverRelTol = 0_r;
     params.outerSolverMaxIter = 100;
+    int numMinresFallbacks = 0;
     auto const viaMinres = backPropagate([&](BackPropagationSceneStats const& stats) {
-      EXPECT_EQ(SumIslandBackPropCounter(&CIslandBackPropSolverStats::numMinresFallbacks), 1);
+      int const stepFallbacks =
+          SumIslandBackPropCounter(&CIslandBackPropSolverStats::numMinresFallbacks);
+      EXPECT_LE(stepFallbacks, 1);
+      numMinresFallbacks += stepFallbacks;
       EXPECT_EQ(stats.convergenceStatus, ConvergenceStatus::Stopped);
       EXPECT_GT(stats.maxRelativeResidualNorm, 0.0);
       EXPECT_LT(stats.maxRelativeResidualNorm, 1e-4);
     });
+    EXPECT_GE(numMinresFallbacks, 1);
     EXPECT_TRUE(NearEqualMatrices(viaMinres, reference, 1e-4_r * reference.Norm()));
     _scene->ReleaseAllStates();
   }
@@ -1688,7 +1694,8 @@ TEST_IF_P(
 
 // The adjoint solve stops relative to its right-hand side, so a scaled loss takes the same
 // iterations in every step, and gives the scaled gradient. Contact and friction make
-// the finite-difference products nonlinear in the perturbation.
+// the finite-difference products nonlinear in the perturbation. Power-of-two scales are exact, so
+// rounding can't change the iterations.
 TEST_IF_P(
     MOCHI_USE_DOUBLE_PRECISION,
     MochiDifferentiable,
@@ -1738,7 +1745,7 @@ TEST_IF_P(
     EXPECT_LT(stats.maxRelativeResidualNorm, 1e-4);
     EXPECT_GE(stats.maxOuterIters, 1);
   }
-  for (real const scale : {1e2_r, 1e-2_r, 1e-4_r}) {
+  for (real const scale : {128_r, 1_r / 128_r, 1_r / 8192_r}) {
     SCOPED_TRACE(testing::Message() << "scale " << scale);
     auto const scaled = backPropagate(scale);
     for (int k = 0; k < kNumSteps; ++k) {
