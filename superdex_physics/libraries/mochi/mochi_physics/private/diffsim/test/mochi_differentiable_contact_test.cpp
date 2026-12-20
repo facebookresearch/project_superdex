@@ -304,31 +304,41 @@ TEST_F(MochiDifferentiableContact, TranslatedCopyHasTheSameGradients) {
     }
   }
 
-  // Back-propagates the second step, which starts with the boxes between float values.
+  // Back-propagates the second step, which starts with the boxes between float values, from the
+  // contact forces and torques, then from the torques alone, whose gradients are much smaller.
   _scene->Step(kDt);
   StateHandle const preState = _scene->CaptureState(test::ExpectOK{});
   _scene->Step(kDt);
   StateHandle const postState = _scene->CaptureState(test::ExpectOK{});
-  PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
   DynamicArray<real> const gradOutput(RigidSize::kDTrans, 1_r);
-  for (int i = 0; i < isize(pairs); ++i) {
-    for (Actor* box : pairs[i]) {
-      _queryEntity = GetEntity(box);
-      // The boxes on carriages are in sync contact, the ones on static ground in async contact.
-      EXPECT_GT(i == 0 ? CountContacts</*kIsSync*/ true>() : CountContacts</*kIsSync*/ false>(), 0);
-      SetUnitContactForceAdjoints</*kIsSync*/ true>();
-      SetUnitContactForceAdjoints</*kIsSync*/ false>();
-      GetContactTorqueWorldBackward(box, gradOutput, test::ExpectOK{});
-    }
-  }
-  BackPropagate(_scene, test::ExpectOK{});
-
   auto const& reg = GetRegistry();
-  for (auto const& [box, copy] : pairs) {
-    ColumnVector<real> const& expected = reg.get<CDiffStateGrad const>(GetEntity(box)).value;
-    ColumnVector<real> const difference =
-        reg.get<CDiffStateGrad const>(GetEntity(copy)).value - expected;
-    EXPECT_LT(difference.Norm(), 1e-6_r * expected.Norm());
+  for (bool const withForces : {true, false}) {
+    ResetBackPropagation(_scene, test::ExpectOK{});
+    PrepareBackPropagate(_scene, postState, preState, test::ExpectOK{});
+    for (int i = 0; i < isize(pairs); ++i) {
+      for (Actor* box : pairs[i]) {
+        _queryEntity = GetEntity(box);
+        // The boxes on carriages are in sync contact, the ones on static ground in async contact.
+        EXPECT_GT(
+            i == 0 ? CountContacts</*kIsSync*/ true>() : CountContacts</*kIsSync*/ false>(), 0);
+        if (withForces) {
+          SetUnitContactForceAdjoints</*kIsSync*/ true>();
+          SetUnitContactForceAdjoints</*kIsSync*/ false>();
+        }
+        GetContactTorqueWorldBackward(box, gradOutput, test::ExpectOK{});
+      }
+    }
+    BackPropagate(_scene, test::ExpectOK{});
+
+    // In FP64 builds, the rounding of the copies' world coordinates changes the torques' gradients
+    // by about 1e-6 of their norm.
+    real const tolerance = withForces ? 1e-6_r : 1e-5_r;
+    for (auto const& [box, copy] : pairs) {
+      ColumnVector<real> const& expected = reg.get<CDiffStateGrad const>(GetEntity(box)).value;
+      ColumnVector<real> const difference =
+          reg.get<CDiffStateGrad const>(GetEntity(copy)).value - expected;
+      EXPECT_LT(difference.Norm(), tolerance * expected.Norm());
+    }
   }
 }
 
