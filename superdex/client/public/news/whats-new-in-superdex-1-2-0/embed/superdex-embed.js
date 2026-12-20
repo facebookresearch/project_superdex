@@ -71,6 +71,9 @@
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 0x08) {
       return bytes;
     }
+    if (!window.DecompressionStream) {
+      throw new Error('This browser cannot unpack the viewer. Try an up-to-date browser.');
+    }
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
@@ -125,6 +128,9 @@
           if (source !== this) {
             return source.runtime();
           }
+          if (!window.WebAssembly) {
+            throw new Error('WebAssembly is unavailable. Try an up-to-date browser.');
+          }
           const [glue, wasm] = await Promise.all([
             this.bytes(this.index.runtime.js),
             this.bytes(this.index.runtime.wasm).then(gzipped => gunzip(gzipped)),
@@ -158,8 +164,9 @@
             data.subarray(start + offset, start + offset + size),
           ]);
         });
-        this._packs.set(key, pack);
-        pack.catch(() => this._packs.delete(key));
+        // Coalesce concurrent loads. Once mounted, the workers own their files;
+        // let the browser's HTTP cache handle later visits.
+        this._packs.set(key, pack.finally(() => this._packs.delete(key)));
       }
       return this._packs.get(key);
     }
@@ -321,7 +328,7 @@
       files: message => {
         for (const [path, bytes] of message.files) {
           M.FS.mkdirTree(path.slice(0, path.lastIndexOf('/')));
-          M.FS.writeFile(path, bytes);
+          M.FS.writeFile(path, bytes, {canOwn: true});
         }
         return {ok: true};
       },
@@ -526,11 +533,12 @@
     .credits pre { white-space: pre-wrap; font-size: 11px; color: #aaa; }
     .bar { max-width: calc(100% - 56px); flex-wrap: wrap; }
     .bar.replay { right: 46px; }
-    :host([gallery]) { aspect-ratio: 2; min-height: min(400px, 85svh); }
+    :host([gallery]) { aspect-ratio: 2; min-height: min(400px, 85vh); min-height: min(400px, 85svh); }
     .frame { container: frame / inline-size; }
     .deck { position: absolute; inset: 0; container: deck / inline-size; }
     .deck .frame { right: 21%; }
-    .deck .message { top: 50%; bottom: auto; pointer-events: none; }
+    .deck .frame.revealed .message { top: 50%; bottom: auto; pointer-events: none; }
+    .frame:not(.revealed) .message { width: max-content; box-sizing: border-box; pointer-events: none; }
     .deck .label { padding: 3px 7px; border-radius: 4px; background: #16171a99; color: white; }
     .frame:not(.revealed) .bar { visibility: hidden; }
     .bar { bottom: 18px; left: 16px; gap: 7px; max-width: calc(100% - 72px);
@@ -585,6 +593,15 @@
              background: #16171acf; color: white; font-size: 11px; pointer-events: none; }
     .scale::before { content: ''; display: block; height: 4px; margin-bottom: 2px;
       background: linear-gradient(90deg, #296fff, #00ebff, #38fa99, #fff523, #ff830f, #ff2241, #ff30e5); }
+    /* Keep the error and retry button visible even in older Android WebViews. */
+    @supports not (aspect-ratio: 1) {
+      :host { min-height: 220px; }
+      .stage, .deck, .frame, .poster, .poster img, .gallery img, .gallery button::after {
+        top: 0; right: 0; bottom: 0; left: 0; }
+      .gallery { top: 0; right: 0; bottom: 0; left: 79%; }
+      .gallery span { right: 0; bottom: 0; left: 0; }
+      .credits { top: 6px; right: 6px; bottom: 6px; left: 6px; }
+    }
     [hidden] { display: none !important; }
   `;
 
@@ -625,14 +642,14 @@
       // simulates, and whether a worker of its own failed to start here. A scene the page steps,
       // `paused` from the start, simulates where it is drawn: step() steps it at once.
       this._simulation = null;
-      this._simulationPacks = new Set();
+      this._simulationPacks = new Map();
       this._streamGeneration = 0;
       this._simulationFailed = false;
       this._physicsRates = new Map();
       this._pageSteps = !!this.options.paused;
       this._pending = new Map();
       this._nextId = 1;
-      this._sentPacks = new Set();
+      this._sentPacks = new Map();
       this._starting = null;
       // Incremented by every stop, so that a start a stop overtakes gives up.
       this._generation = 0;
@@ -674,7 +691,7 @@
     start() {
       if (!this._starting) {
         const generation = this._generation;
-        this._starting = this._start(generation).catch(error => {
+        this._starting = this._start().catch(error => {
           if (generation === this._generation) {
             this._stopRuntime();
             this._fail(error);
@@ -896,13 +913,17 @@
           return info;
         }
       }
+      const check = this._stopGuard();
       await this.start();
-      const info = await this._load(src);
+      check();
+      const info = await this._load(src, check);
+      check();
       if (!info.ok) {
         throw new Error(info.error);
       }
       this._targets = [];
       await this._applySceneOptions(info);
+      check();
       this.src = src;
       this.info = info;
       this._showSceneInfo();
@@ -967,6 +988,7 @@
       this._status = element('div', 'status', this._frame);
       this._status.hidden = !this.options.status;
       this._message = element('div', 'message', this._frame);
+      this._message.setAttribute('role', 'status');
       this._hint = element('div', 'hint', this._frame);
       this._hint.textContent = 'Drag objects with one finger \u00B7 turn and zoom with two';
       if (this.options.controls !== 'none') this._buildMaximize();
@@ -1044,7 +1066,8 @@
         else await this.load(src, {rate: undefined});
         this._setMessage('');
       } catch (error) {
-        this._setMessage(error.message);
+        // start() already displayed the startup error and enabled Retry.
+        if (this._started) this._setMessage(error.message);
       } finally {
         this._bar.inert = false;
         this._deck.setAttribute('aria-busy', 'false');
@@ -1635,12 +1658,17 @@
 
     // -- Running -------------------------------------------------------------------------------
 
-    async _start(generation) {
-      const check = () => {
+    _stopGuard() {
+      const generation = this._generation;
+      return () => {
         if (generation !== this._generation) {
           throw new Error('the scene stopped');
         }
       };
+    }
+
+    async _start() {
+      const check = this._stopGuard();
       this._setLoading('Loading web runtime…');
       this._setMessage('');
       await this._ready;
@@ -1709,7 +1737,7 @@
       }
       this._runtime = port;
       this._runtimeCode = runtime;
-      this._sentPacks = new Set();
+      this._sentPacks = new Map();
       // A stopped runtime's last messages go nowhere.
       port.onmessage = event => this._runtime === port && this._onMessage(event.data);
       port.onerror = event =>
@@ -1814,7 +1842,7 @@
     // Loads `src` into the runtime: its packs first, and for a scene that streams, its simulation in
     // the simulation's worker, whose description the runtime then draws it with. Resolves with the
     // runtime's result.
-    async _load(src, check = () => {}, loading = () => {}) {
+    async _load(src, check, loading = () => {}) {
       const spec = this._sceneSpec(src);
       loading('Loading scene assets…');
       if (this._streams(src)) {
@@ -1830,10 +1858,10 @@
         }
       }
       if (!this._streams(src)) {
-        // A replay or built-in scene needs no simulation's worker: it goes, and its memory with it.
-        this._stopSimulation();
+        // Keep the live scene running if the replacement's assets fail to load.
         await this._sendPacks(src, check);
         check();
+        this._stopSimulation();
         loading(this._isReplay(src) ? 'Preparing replay…' : 'Preparing scene…');
         return this._send({type: 'command', command: {op: 'load', scene: spec}});
       }
@@ -1870,7 +1898,7 @@
       }
       const worker = createWorker();
       this._simulation = worker;
-      this._simulationPacks = new Set();
+      this._simulationPacks = new Map();
       worker.onmessage = event => {
         if (this._simulation !== worker) {
           return;
@@ -1909,16 +1937,45 @@
     }
 
     // `check` throws if the scene stopped while its packs were fetched.
-    async _sendPacks(src, check = () => {}, port = this._runtime) {
-      const sent = port === this._simulation ? this._simulationPacks : this._sentPacks;
+    async _sendPacks(src, check, port = this._runtime) {
+      check();
+      const simulation = port === this._simulation;
       const scene = this._bundle.scene(src);
-      const drawBackground = port !== this._simulation && this._usesBackdrop(scene);
-      const keys = this._bundle.packKeys(src, drawBackground).filter(key => !sent.has(key));
+      // Only bundles with disjoint inputs opt in. A replay or a single worker needs
+      // whole packs, even if a previous streamed scene mounted just the visuals.
+      const extensions = this._bundle.index.streamedRenderExtensions || [];
+      const split = extensions.length > 0 && this._streams(src);
+      const sent = simulation ? this._simulationPacks : this._sentPacks;
+      const keys = this._bundle.packKeys(src, !simulation && this._usesBackdrop(scene))
+        .filter(key => split ? !sent.has(key) : sent.get(key) !== 'full');
+      if (!keys.length) return;
       const packs = await Promise.all(keys.map(key => this._bundle.pack(key)));
       check();
-      if (packs.length > 0) {
-        await this._send({type: 'files', files: packs.flat()}, [], port);
-        keys.forEach(key => sent.add(key));
+      const files = [];
+      const partial = new Set();
+      for (const [i, pack] of packs.entries()) {
+        const key = keys[i];
+        const upgrade = sent.get(key) === 'partial';
+        for (const [path, bytes] of pack) {
+          if (split || upgrade) {
+            const lower = path.toLowerCase();
+            const visual = extensions.some(ext => lower.endsWith(ext.toLowerCase()));
+            const forWorker = simulation ? !visual : visual;
+            if (split && !forWorker) {
+              partial.add(key);
+              continue;
+            }
+            if (upgrade && forWorker) continue; // Already mounted during streaming.
+          }
+          // Transfer only this file's copy, never the pack shared with other players.
+          files.push([path, bytes.slice()]);
+        }
+      }
+      if (files.length) {
+        await this._send({type: 'files', files}, files.map(([, bytes]) => bytes.buffer), port);
+      }
+      for (const key of keys) {
+        if (sent.get(key) !== 'full') sent.set(key, partial.has(key) ? 'partial' : 'full');
       }
     }
 
@@ -2057,11 +2114,14 @@
     }
 
     _fail(error) {
-      const text = String((error && error.message) || error);
+      const reason = String((error && error.message) || error);
+      const text = window.WebAssembly && error instanceof WebAssembly.CompileError
+        ? 'WebAssembly failed. Try an up-to-date browser.'
+        : reason;
       this._setMessage('Could not run this scene: ' + text);
       this._startButton.disabled = false;
       this._startButton.textContent = 'Retry';
-      this._emit('error', {message: text});
+      this._emit('error', {message: reason});
     }
 
     _emit(type, detail) {

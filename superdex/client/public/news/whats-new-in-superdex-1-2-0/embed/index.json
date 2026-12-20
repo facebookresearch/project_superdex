@@ -776,5 +776,10 @@
         "variants": []
       }
     }
-  }
+  },
+  "streamedRenderExtensions": [
+    ".glb",
+    ".hdr",
+    ".ktx"
+  ]
 }
