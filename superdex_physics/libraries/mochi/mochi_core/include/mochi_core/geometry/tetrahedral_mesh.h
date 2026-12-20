@@ -67,10 +67,10 @@ class TetrahedralMesh final : public SimplicialMesh {
   // GetBoundaryFacesConnectivity()
   Span<BoundaryFaceInfo const> GetBoundaryFaces() const;
 
-  // Returns the boundary mesh built on the entire set of volume mesh nodes. Its connectivity uses
-  // volume-mesh node indices, so the returned TriangularMesh may contain nodes unused by any
-  // boundary triangle. Use CreateBoundaryMesh() when a boundary-node-only surface representation is
-  // needed.
+  // Returns the boundary mesh built on the entire set of volume mesh nodes, with one triangle per
+  // boundary face in GetBoundaryFacesConnectivity() order. Its connectivity uses volume-mesh node
+  // indices, so the returned TriangularMesh may contain nodes unused by any boundary triangle. Use
+  // CreateBoundaryMesh() when a boundary-node-only surface representation is needed.
   std::shared_ptr<TriangularMesh const> const& GetBoundaryMesh() const;
 
   // Obtain the index of the element which contains the query (query).

@@ -60,15 +60,4 @@ constexpr auto EvaluateBasis(
   return result;
 }
 
-/// @brief @ref EvaluateBasisGradients for each of the four face quadratures of a tetrahedron.
-template <int kPolyOrder, int kNumQuadPoints>
-constexpr auto EvaluateBasisGradients(
-    NdArray<TetrahedralQuadrature<kNumQuadPoints>, 4> const& faceQuadratures) {
-  NdArray<decltype(EvaluateBasisGradients<kPolyOrder>(faceQuadratures[0])), 4> result = {};
-  for (int face = 0; face < 4; ++face) {
-    result[face] = EvaluateBasisGradients<kPolyOrder>(faceQuadratures[face]);
-  }
-  return result;
-}
-
 } // namespace mochi::tetrahedral

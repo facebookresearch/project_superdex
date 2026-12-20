@@ -31,6 +31,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <numeric>
 #include <set>
@@ -330,6 +331,38 @@ TEST(MochiDiscretization, AllActiveElementsHaveUnitWeights) {
 // test active traces
 //
 // ===================================================================================
+
+TEST(MochiDiscretization, SingleActiveFaceIntegratesFullBoundary) {
+  // Subsampling a single face integrates the boundary's total area only if the traces integrate
+  // each face's area in the boundary mesh. On a sliver, other area formulas round differently, and
+  // on a nearly flat tet, the volume Jacobian is singular in floating point.
+  constexpr real kEpsilon = std::numeric_limits<real>::epsilon();
+  constexpr Real3 kTets[][4] = {
+      {{1_r, 1_r, 0_r}, {0_r, 0_r, 0_r}, {1.e-6_r, 0_r, 0_r}, {0_r, 0_r, 1_r}},
+      {{0_r, 0_r, 0_r}, {-2_r, -2_r, -1_r}, {1_r, -2_r, 2_r}, {1_r, 2_r, kEpsilon}}};
+  constexpr Int4 kConnectivity[] = {{0, 1, 2, 3}};
+
+  for (auto const& coordinates : kTets) {
+    auto const mesh = std::make_shared<TetrahedralMesh>(coordinates, kConnectivity);
+    double const full = mesh->GetBoundaryMesh()->GetTotalMeasure();
+    for (int r = 0; r < static_cast<int>(ActorBoundaryElementType::Count); ++r) {
+      auto const boundary =
+          CFemBoundaryDiscretization::Create(*mesh, static_cast<ActorBoundaryElementType>(r));
+      boundary.Visit([&](auto const& disc) {
+        auto const traces = MakeConstSpan(disc.femElements);
+        ASSERT_EQ(4, isize(traces));
+
+        for (int face = 0; face < isize(traces); ++face) {
+          CActiveBoundaryFaces const active(mesh, MakeSingletonConstSpan(face), traces);
+          int const numQuad = active.NumQuadPerFace();
+          auto const weights = active.ViewSampleWeights().subspan(face * numQuad, numQuad);
+          double const sampled = std::accumulate(weights.begin(), weights.end(), 0.0);
+          EXPECT_NEAR(sampled, full, (MOCHI_USE_DOUBLE_PRECISION ? 1.e-12 : 1.e-6) * full);
+        }
+      });
+    }
+  }
+}
 
 TEST_IF(MOCHI_USE_HDF5, MochiDiscretization, ActiveBoundaryFaces0) {
   auto mesh = LoadMeshFromAsset("duck/duck_730.mochi.h5");

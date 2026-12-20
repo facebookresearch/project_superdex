@@ -18,6 +18,7 @@
 #include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/tetrahedral/finite_element_trace.h>
 #include <mochi_core/elements/tetrahedral/simplex_quadrature.h>
+#include <mochi_core/elements/triangular/simplex_quadrature.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/local_to_global_map.h>
 #include <mochi_core/utils/math_utils.h>
@@ -504,7 +505,7 @@ TEST(Tetrahedral, LocalToGlobalMap) {
 /**
   Test the correct evaluation of basis functions over a tetrahedron.
 */
-template <int kQuadDegreeTrace>
+template <int kNumQuadPointsTrace>
 void TestPk3DElementTrace() {
   constexpr Real4 kExactArea = Real4{1_r / 2_r, 1_r / 2_r, 1_r / 2_r, 1.732050807568877_r / 2_r};
   constexpr int kNumFaces = 4;
@@ -513,7 +514,7 @@ void TestPk3DElementTrace() {
 
   // The element types for the base element and the trace
   using ElementT = tetrahedral::Pk3DElement<kPolyOrder, kQuadDegree>;
-  using ElementTraceT = tetrahedral::Pk3DElementTrace<kPolyOrder, kQuadDegreeTrace>;
+  using ElementTraceT = tetrahedral::Pk3DElementTrace<kPolyOrder, kNumQuadPointsTrace>;
 
   // Create the one tet mesh
   TetrahedralMesh mesh = test::CreateMinimalTetMeshSingleTet();
@@ -524,28 +525,19 @@ void TestPk3DElementTrace() {
   auto const elementTraces = ElementTraceT::CreateBoundaryTraces(mesh);
   auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
 
-  // Compute the area for the face
-  real areas[4] = {};
+  // On the reference tet, mapped points and weights match the face rule in quadrature order.
+  constexpr auto kQuadratures = tetrahedral::GetTetrahedralTraceQuadratures<kNumQuadPointsTrace>();
+  constexpr real kTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1.e-12_r : 1.e-6_r;
   for (int f = 0; f < kNumFaces; ++f) {
-    for (int q = 0; q < elementTraces[f].kNumQuadPoints; ++q) {
-      areas[f] += elementTraces[f].quadWeights[q];
-    }
-  }
+    auto const& trace = elementTraces[f];
+    EXPECT_NEAR(Sum(trace.quadWeights), kExactArea[f], kTolerance);
 
-  // Check that all areas for faces are correct
-  for (int f = 0; f < kNumFaces; ++f) {
-    EXPECT_NEAR(areas[f], kExactArea[f], MOCHI_USE_DOUBLE_PRECISION ? 1.e-12_r : 1.e-6_r);
-  }
-
-  // Check that the basis functions are evaluated coorectly
-
-  for (int f = 0; f < kNumFaces; ++f) {
-    for (int q = 0; q < elementTraces[f].kNumQuadPoints; ++q) {
-      for (int i = 1; i < elementTraces[f].kNumDofs; ++i) {
-        EXPECT_NEAR(
-            elementTraces[f].GetBasisEvaluated()[q][i],
-            ElementTraceT::kQuadratures[f].points[q][(i - 1)],
-            1.e-6_r);
+    for (int q = 0; q < kNumQuadPointsTrace; ++q) {
+      EXPECT_NEAR_TOL(trace.mapEvaluated[q], kQuadratures[f].points[q], kTolerance);
+      EXPECT_NEAR_TOL(trace.quadWeights[q], kQuadratures[f].weights[q], kTolerance);
+      for (int i = 1; i < trace.kNumDofs; ++i) {
+        EXPECT_NEAR_TOL(
+            trace.GetBasisEvaluated()[q][i], kQuadratures[f].points[q][i - 1], kTolerance);
       }
     }
   }
@@ -583,7 +575,7 @@ TEST(Tetrahedral, Pk3DElementTrace) {
   Test the correct evaluation of basis functions over an irregular tetrahedron.
 */
 
-template <int kQuadDegreeTrace>
+template <int kNumQuadPointsTrace>
 void TestPk3DElementTraceIrregular() {
   constexpr int kNumFaces = 4;
   constexpr int kPolyOrder = 1;
@@ -591,7 +583,7 @@ void TestPk3DElementTraceIrregular() {
 
   // The element types for the base element and the trace
   using ElementT = tetrahedral::Pk3DElement<kPolyOrder, kQuadDegree>;
-  using ElementTraceT = tetrahedral::Pk3DElementTrace<kPolyOrder, kQuadDegreeTrace>;
+  using ElementTraceT = tetrahedral::Pk3DElementTrace<kPolyOrder, kNumQuadPointsTrace>;
 
   // Create the one tet mesh
   auto generator = RandomGenerator(42);
@@ -612,24 +604,19 @@ void TestPk3DElementTraceIrregular() {
   auto const elementTraces = ElementTraceT::CreateBoundaryTraces(mesh);
   auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
 
-  // Compute the area for the face
-  real areas[4] = {};
+  // Compare each sample to interpolation in parent-tet order.
+  using Rule = triangular::TriangleQuadrature<kNumQuadPointsTrace>;
+  constexpr real kTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1.e-12_r : 1.e-6_r;
   for (int f = 0; f < kNumFaces; ++f) {
-    for (int q = 0; q < elementTraces[f].kNumQuadPoints; ++q) {
-      areas[f] += elementTraces[f].quadWeights[q];
-    }
-  }
-
-  // Check that the basis functions are evaluated coorectly
-
-  for (int f = 0; f < kNumFaces; ++f) {
-    for (int q = 0; q < elementTraces[f].kNumQuadPoints; ++q) {
-      for (int i = 1; i < elementTraces[f].kNumDofs; ++i) {
-        EXPECT_NEAR(
-            elementTraces[f].GetBasisEvaluated()[q][i],
-            ElementTraceT::kQuadratures[f].points[q][(i - 1)],
-            1.e-6);
+    auto const& trace = elementTraces[f];
+    real const area = mesh.GetBoundaryMesh()->GetElementMeasure(f);
+    for (int q = 0; q < kNumQuadPointsTrace; ++q) {
+      Real3 position = {};
+      for (int i = 0; i < trace.kNumDofs; ++i) {
+        position += trace.GetBasisEvaluated()[q][i] * coordinates[i];
       }
+      EXPECT_NEAR_TOL(trace.mapEvaluated[q], position, kTolerance);
+      EXPECT_NEAR_TOL(trace.quadWeights[q], 2_r * area * Rule::weights[q], kTolerance);
     }
   }
 
