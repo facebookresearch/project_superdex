@@ -189,6 +189,40 @@ await attempt('previews', async () => {
     JSON.stringify(single));
 });
 
+await attempt('compatibility', async () => {
+  const page = await open('index.html');
+  const result = await page.run(`
+    const el = document.createElement('superdex-scene');
+    el.setAttribute('src', 'prefabs/house_of_cards/tuning/pull.superdex_tuner');
+    el.setAttribute('gallery', 'prefabs/house_of_cards/tuning/stand.superdex_tuner');
+    el.style.width = '320px';
+    document.body.replaceChildren(el);
+    await SuperDex.scenes();
+    const root = el.shadowRoot;
+    const compile = WebAssembly.compile;
+    WebAssembly.compile = async () => { throw new WebAssembly.CompileError('invalid local type'); };
+    const failed = wait(el, 'error');
+    root.querySelectorAll('.gallery button')[1].click();
+    const original = (await failed).message;
+    await until(() => root.querySelector('.deck').getAttribute('aria-busy') === 'false', 'gallery');
+    const message = root.querySelector('.message');
+    const retry = root.querySelector('.start');
+    const hint = message.textContent.includes('up-to-date browser');
+    const clear = retry.getBoundingClientRect().bottom <= message.getBoundingClientRect().top;
+    // In landscape the error can cover Retry. Hit-test the tap instead of bypassing the overlay.
+    el.style.minHeight = el.style.height = '200px';
+    el.scrollIntoView();
+    const rect = retry.getBoundingClientRect();
+    const target = root.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    if (target !== retry) throw new Error('Retry tap intercepted by ' + target?.className);
+    WebAssembly.compile = compile;
+    target.click();
+    await revealed(el);
+    return {original, hint, clear};`);
+  check('compatibility: gallery preserves the diagnostic and shows a usable Retry',
+    result.original === 'invalid local type' && result.hint && result.clear, JSON.stringify(result));
+});
+
 await attempt('loading', async () => {
   const page = await open('index.html');
   const result = await page.run(`const el = document.querySelector('superdex-scene');

@@ -71,6 +71,9 @@
     if (bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 0x08) {
       return bytes;
     }
+    if (!window.DecompressionStream) {
+      throw new Error('This browser cannot unpack the viewer. Try an up-to-date browser.');
+    }
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Uint8Array(await new Response(stream).arrayBuffer());
   }
@@ -124,6 +127,9 @@
           const source = await this.runtimeBundle();
           if (source !== this) {
             return source.runtime();
+          }
+          if (!window.WebAssembly) {
+            throw new Error('WebAssembly is unavailable. Try an up-to-date browser.');
           }
           const [glue, wasm] = await Promise.all([
             this.bytes(this.index.runtime.js),
@@ -527,11 +533,12 @@
     .credits pre { white-space: pre-wrap; font-size: 11px; color: #aaa; }
     .bar { max-width: calc(100% - 56px); flex-wrap: wrap; }
     .bar.replay { right: 46px; }
-    :host([gallery]) { aspect-ratio: 2; min-height: min(400px, 85svh); }
+    :host([gallery]) { aspect-ratio: 2; min-height: min(400px, 85vh); min-height: min(400px, 85svh); }
     .frame { container: frame / inline-size; }
     .deck { position: absolute; inset: 0; container: deck / inline-size; }
     .deck .frame { right: 21%; }
-    .deck .message { top: 50%; bottom: auto; pointer-events: none; }
+    .deck .frame.revealed .message { top: 50%; bottom: auto; pointer-events: none; }
+    .frame:not(.revealed) .message { width: max-content; box-sizing: border-box; pointer-events: none; }
     .deck .label { padding: 3px 7px; border-radius: 4px; background: #16171a99; color: white; }
     .frame:not(.revealed) .bar { visibility: hidden; }
     .bar { bottom: 18px; left: 16px; gap: 7px; max-width: calc(100% - 72px);
@@ -586,6 +593,15 @@
              background: #16171acf; color: white; font-size: 11px; pointer-events: none; }
     .scale::before { content: ''; display: block; height: 4px; margin-bottom: 2px;
       background: linear-gradient(90deg, #296fff, #00ebff, #38fa99, #fff523, #ff830f, #ff2241, #ff30e5); }
+    /* Keep the error and retry button visible even in older Android WebViews. */
+    @supports not (aspect-ratio: 1) {
+      :host { min-height: 220px; }
+      .stage, .deck, .frame, .poster, .poster img, .gallery img, .gallery button::after {
+        top: 0; right: 0; bottom: 0; left: 0; }
+      .gallery { top: 0; right: 0; bottom: 0; left: 79%; }
+      .gallery span { right: 0; bottom: 0; left: 0; }
+      .credits { top: 6px; right: 6px; bottom: 6px; left: 6px; }
+    }
     [hidden] { display: none !important; }
   `;
 
@@ -972,6 +988,7 @@
       this._status = element('div', 'status', this._frame);
       this._status.hidden = !this.options.status;
       this._message = element('div', 'message', this._frame);
+      this._message.setAttribute('role', 'status');
       this._hint = element('div', 'hint', this._frame);
       this._hint.textContent = 'Drag objects with one finger \u00B7 turn and zoom with two';
       if (this.options.controls !== 'none') this._buildMaximize();
@@ -1049,7 +1066,8 @@
         else await this.load(src, {rate: undefined});
         this._setMessage('');
       } catch (error) {
-        this._setMessage(error.message);
+        // start() already displayed the startup error and enabled Retry.
+        if (this._started) this._setMessage(error.message);
       } finally {
         this._bar.inert = false;
         this._deck.setAttribute('aria-busy', 'false');
@@ -2096,11 +2114,14 @@
     }
 
     _fail(error) {
-      const text = String((error && error.message) || error);
+      const reason = String((error && error.message) || error);
+      const text = window.WebAssembly && error instanceof WebAssembly.CompileError
+        ? 'WebAssembly failed. Try an up-to-date browser.'
+        : reason;
       this._setMessage('Could not run this scene: ' + text);
       this._startButton.disabled = false;
       this._startButton.textContent = 'Retry';
-      this._emit('error', {message: text});
+      this._emit('error', {message: reason});
     }
 
     _emit(type, detail) {
