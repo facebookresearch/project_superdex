@@ -20,6 +20,7 @@
 
 #include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/array_utils.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/task_scheduler.h>
 
@@ -52,10 +53,13 @@ void mochi::FillFrictionAnchorOffsets(
   auto const offsets = MakeSpan(outResult.anchorOffset);
   auto const sampleIndices = MakeConstSpan(outResult.sampleIndices);
   auto const posCollidingStageStart = MakeConstSpan(outResult.posCollidingStageStart);
+  Double3 const positionsOrigin = outResult.positionsOrigin;
   int hint = inOutHint;
   for (int c = 0; c < numContacts; ++c) {
     int const i = FindFrictionAnchorFromHint(index, anchors, sampleIndices[c], collider, hint);
-    offsets[c] = i == kSentinelIndex ? Real3{} : posCollidingStageStart[c] - anchors[i].point;
+    offsets[c] = i == kSentinelIndex
+        ? Real3{}
+        : Rebase(posCollidingStageStart[c], positionsOrigin, anchors[i].point);
   }
   inOutHint = hint;
 }
@@ -126,7 +130,10 @@ void mochi::UpdateFrictionAnchors(
         }
         Real3 const& offset = result.anchorOffset[i];
         pending[numAnchors++] = FrictionAnchor{
-            .sample = sampleIdx, .collider = colliderId, .point = result.posColliding[i] - offset};
+            .sample = sampleIdx,
+            .collider = colliderId,
+            .point = result.positionsOrigin +
+                (StaticCast<Double3>(result.posColliding[i]) - StaticCast<Double3>(offset))};
       }
     }
   }

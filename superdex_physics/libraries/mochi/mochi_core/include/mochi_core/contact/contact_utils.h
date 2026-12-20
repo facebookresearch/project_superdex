@@ -296,13 +296,25 @@ struct ContactDetectionResult {
   DynamicArray<int> sampleIndices = {};
 
   /**
-   * @brief Position of the contact point in the collider's local space.
+   * @brief Point of the collider's local space that @ref posColliding and @ref
+   * posCollidingStageStart are measured from. Uses of them as points (frames, lever arms, anchors)
+   * must apply it, unlike directions and differences between points measured from the same origin.
+   * @note Zero, except for async contact with a plane, where it follows the colliding actor along
+   * the plane and depends only on stage-start poses.
+   */
+  Double3 positionsOrigin = {};
+
+  /**
+   * @brief Position of the contact point in the collider's local axes, relative to @ref
+   * positionsOrigin. Point-cloud colliders measure it from the matched collider point instead, and
+   * SDF colliders in the SDF's frame, in its reference configuration if mapped.
    * @note 1-to-1 with sampleIndices.
    */
   DynamicArray<Real3> posColliding = {};
 
   /**
-   * @brief Position of the contact point in the collider's local space at stage start.
+   * @brief Position of the contact point at stage start, measured like @ref posColliding, from the
+   * matched collider point at stage start for point-cloud colliders.
    * @note 1-to-1 with sampleIndices after current-time collision detection; empty after stage-start
    * collision detection, whose posColliding is at stage start.
    */
@@ -450,6 +462,7 @@ struct ContactDetectionResult {
   void Clear() {
     CheckSizes();
     sampleIndices.clear();
+    positionsOrigin = {};
     posColliding.clear();
     posCollidingStageStart.clear();
     sdfInfo.clear();
@@ -474,8 +487,7 @@ struct ContactDetectionResult {
     return sampleIndices.empty();
   }
 
-  // Uses posColliding, sdfGrad, and distance to compute the approximate location of the
-  // corresponding point on the surface of the collider.
+  // Approximate collider surface point, relative to the origin of posColliding[i].
   Vec4r GetApproxPosCollider(int i) {
     auto const& sdfGrad = ToSimd(sdfInfo.grad[i]);
     auto norm = isSdfGradUnitary ? sdfGrad : Normalize<3>(sdfGrad);
@@ -2110,7 +2122,7 @@ struct RigidContactSums {
  * @param[in] dtStage Time step factor of the stage.
  * @param[in] weights Weights of the contact samples, indexed by @ref
  * ContactDetectionResult::sampleIndices.
- * @param[in] origin Reference point of the lever arms, in the collider's local space.
+ * @param[in] origin Reference point of the lever arms, in the frame of the contact positions.
  * @param[in] assemEnergy Whether to compute @ref RigidContactSums::energy.
  * @param[in] assemForce Whether to compute @ref RigidContactSums::force and @ref
  * RigidContactSums::torque.

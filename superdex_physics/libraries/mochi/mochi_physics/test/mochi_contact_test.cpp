@@ -715,8 +715,16 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
   }
 }
 
-// Rigid colliders whose contact surface is near z = 32 m in their actor frame, where
-// single-precision rounding is large. The flat colliders' top face is at y = 0.
+// Runs the collision detection of kTimeStep on every island.
+template <TimeStep kTimeStep>
+static void DetectCollisions(entt::registry& reg) {
+  for (auto [island] : reg.view<TagIsland>().each()) {
+    CollisionDetectionPipeline<kTimeStep>(reg, reg.get<CIslandDescendants const>(island));
+  }
+}
+
+// These fixtures normally place contacts about 32 m from the collider's origin. The flat colliders'
+// top face is at world y = 0.
 enum class FarCollider { Plane, Box, Mesh, GridSdf, Sphere };
 
 class FarColliderContactTest : public test::MochiSceneTestBase,
@@ -727,9 +735,13 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
     params.isStatic = true;
     params.worldFromLocal = worldFromCollider;
     switch (GetParam()) {
-      case FarCollider::Plane:
-        params.shape = _mochiContext->CreatePlaneShape(Real3{0_r, 1_r, 0_r}, 0_r, ExpectOK{});
-        break;
+      case FarCollider::Plane: {
+        // Level in the world, with its normal along no axis of its frame, so that moving the
+        // contact positions' origin parallel to the plane needs the general projection.
+        Quaternion const tilt = Quaternion::RotationX(0.5_r);
+        params.shape = _mochiContext->CreatePlaneShape(tilt * kReal3YAxis, 0_r, ExpectOK{});
+        params.worldFromLocal = worldFromCollider * TransformRT{tilt.GetConjugate()};
+      } break;
       case FarCollider::Sphere:
         params.shape = _mochiContext->CreateSphereShape(Real3{0_r, -1_r, 32_r}, 1_r, ExpectOK{});
         break;
@@ -770,12 +782,12 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
 // Friction treats any difference between current and stage-start contact positions as slip, so a
 // stationary pair must produce identical positions on both sides. With implicit normals, stage
 // start subtracts each contact's displacement; with explicit normals, it repeats the query. A copy
-// of the pair translated by an offset that float represents exactly must find the same contacts in
-// its collider's frame: a pair's relative pose rotates the difference of their translations, not
-// each translation.
+// of the pair translated by an offset that float represents exactly must find the same contact
+// positions: a pair's relative pose rotates the difference of their translations, not each
+// translation.
 TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
-  // The yaw keeps the flat colliders' top face at y = 0. In the collider's frame, the cube is near
-  // z = 32 m. Float represents the cube's x at 1024 m.
+  // The yaw keeps the flat colliders' top face at y = 0. The cube is about 32 m from the collider's
+  // origin. Float represents the cube's x at 1024 m.
   Quaternion const colliderRotation = Quaternion::FromRotationVector(Real3{0_r, 0.3_r, 0_r});
   TransformRT const worldFromCube{
       colliderRotation * Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
@@ -790,6 +802,10 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
     ASSERT_NE(cubes[i], nullptr);
   }
 
+  // The frame of plane contact positions, moved near the cube in world coordinates, rounds at the
+  // scale of the offset in double. Float positions absorb that: 1e-12 is below their resolution.
+  real const copyTol = GetParam() == FarCollider::Plane ? 1e-12_r : 0_r;
+
   for (bool explicitNormals : {false, true}) {
     SolverParams solverParams = _scene->GetSolverParams();
     solverParams.experimentalEval.explicitNormals = explicitNormals;
@@ -798,9 +814,7 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
     auto& reg = GetRegistry();
     reg.ctx<CSceneTime>().Advance(0.001);
     PreStepEcs(reg);
-    for (auto [island] : reg.view<TagIsland>().each()) {
-      CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
-    }
+    DetectCollisions<TimeStep::Current>(reg);
 
     std::array<DynamicArray<Real3>, 2> positions;
     for (int pair : {0, 1}) {
@@ -816,7 +830,9 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
       }
     }
     EXPECT_FALSE(positions[0].empty());
-    EXPECT_EQ(positions[0], positions[1]);
+    EXPECT_TRUE(
+        test::NearEqualSpan(
+            Flatten(MakeConstSpan(positions[0])), Flatten(MakeConstSpan(positions[1])), copyTol));
   }
 }
 
@@ -832,17 +848,12 @@ TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults
   ASSERT_NE(cube, nullptr);
 
   auto& reg = GetRegistry();
-  auto const detectCollisions = [&](auto pipeline) {
-    for (auto [island] : reg.view<TagIsland>().each()) {
-      pipeline(reg, reg.get<CIslandDescendants const>(island));
-    }
-  };
   entt::entity const e = GetEntity(cube);
   using CurrentCollisions = CActiveCollisions</*kIsSync*/ false, TimeStep::Current>;
 
   reg.ctx<CSceneTime>().Advance(0.001);
   PreStepEcs(reg);
-  detectCollisions(&CollisionDetectionPipeline<TimeStep::Current>);
+  DetectCollisions<TimeStep::Current>(reg);
   ASSERT_TRUE(reg.get<CurrentCollisions const>(e).HasContact());
 
   cube->SetRootTransform(TransformRT{Real3{0.1_r, 8_r, 32.1_r}}, ExpectOK{});
@@ -851,11 +862,11 @@ TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults
   _scene->SetSolverParams(solverParams, ExpectOK{});
   reg.ctx<CSceneTime>().Advance(0.001);
   PreStepEcs(reg);
-  detectCollisions(&CollisionDetectionPipeline<TimeStep::StageStart>);
+  DetectCollisions<TimeStep::StageStart>(reg);
   EXPECT_TRUE((reg.get<CPotentialColliders</*kIsSync*/ false> const>(e).empty()));
   EXPECT_TRUE(reg.get<CurrentCollisions const>(e).HasColliders());
 
-  detectCollisions(&CollisionDetectionPipeline<TimeStep::Current>);
+  DetectCollisions<TimeStep::Current>(reg);
   EXPECT_FALSE(reg.get<CurrentCollisions const>(e).HasColliders());
 }
 
@@ -864,7 +875,9 @@ TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults
 // which float rounds away from its root transform, but not from the contacts carried over.
 TEST_P(FarColliderContactTest, CarriedContactsMoveWithTheCube) {
   Real3 const offset{65536_r, 0_r, 0_r};
-  ASSERT_NE(CreateFarCollider(TransformRT{offset}), nullptr);
+  Actor const* const collider = CreateFarCollider(TransformRT{offset});
+  ASSERT_NE(collider, nullptr);
+  Quaternion const worldFromCollider = collider->GetRootTransform().GetRotation();
   // At stage start, it penetrates the top face by 1/32 m; at the current time, 1/32 m above it.
   Actor* const cube = CreateCube(TransformRT{offset + Real3{0_r, 7_r / 32_r, 32_r}});
   ASSERT_NE(cube, nullptr);
@@ -883,11 +896,8 @@ TEST_P(FarColliderContactTest, CarriedContactsMoveWithTheCube) {
   rigid::ComputeRootTransformCurrent(
       reg.get<CRigidBodyInertia const>(e), state, reg.get<CRootTransform>(e));
 
-  for (auto [island] : reg.view<TagIsland>().each()) {
-    auto const& descendants = reg.get<CIslandDescendants const>(island);
-    CollisionDetectionPipeline<TimeStep::StageStart>(reg, descendants);
-    CollisionDetectionPipeline<TimeStep::Current>(reg, descendants);
-  }
+  DetectCollisions<TimeStep::StageStart>(reg);
+  DetectCollisions<TimeStep::Current>(reg);
 
   auto const& collisions =
       reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
@@ -897,7 +907,9 @@ TEST_P(FarColliderContactTest, CarriedContactsMoveWithTheCube) {
     ASSERT_EQ(result.posColliding.size(), result.posCollidingStageStart.size());
     for (int i = 0; i < isize(result.posColliding); ++i) {
       EXPECT_NEAR_TOL(
-          displacement, result.posColliding[i] - result.posCollidingStageStart[i], 1e-5_r);
+          displacement,
+          worldFromCollider * (result.posColliding[i] - result.posCollidingStageStart[i]),
+          1e-5_r);
     }
   }
 }
@@ -916,6 +928,86 @@ INSTANTIATE_TEST_SUITE_P(
         FarCollider::Mesh,
         FarCollider::GridSdf,
         FarCollider::Sphere),
+    FarColliderName);
+
+class FarPlaneContactTest : public FarColliderContactTest {};
+
+// Planes measure contact positions from an origin near the colliding actor (see
+// ContactDetectionResult::positionsOrigin). With explicit normals, current detection also appends
+// the stage-start contacts that it misses, at the penalty threshold: lifting the cube 3 cm after
+// stage-start detection makes it miss some. The two level planes' origins are 1 km from the cube
+// along them and 2 m apart. Their moved frames coincide in world, so their results differ only in
+// `positionsOrigin`: merging the other plane's stage-start contacts would misplace them by 2 m.
+// Every contact must map through its plane's pose and origin to its sample at both slices, and
+// record the sample's height above the planes, y = 0, capped at the threshold.
+TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
+  std::array<Actor*, 2> const planes{
+      CreateFarCollider(), CreateFarCollider(TransformRT{Real3{0_r, 0_r, 2_r}})};
+  Actor* const cube = CreateCube(
+      TransformRT{
+          Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
+          Real3{1024_r, 0.2_r, 0_r}});
+  ASSERT_NE(planes[0], nullptr);
+  ASSERT_NE(planes[1], nullptr);
+  ASSERT_NE(cube, nullptr);
+  SolverParams solverParams = _scene->GetSolverParams();
+  solverParams.experimentalEval.explicitNormals = true;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+
+  auto& reg = GetRegistry();
+  entt::entity const e = GetEntity(cube);
+  reg.ctx<CSceneTime>().Advance(0.001);
+  PreStepEcs(reg);
+  DetectCollisions<TimeStep::StageStart>(reg);
+
+  auto& root = reg.get<CRootTransform>(e);
+  PreciseTransformRT lifted = root.GetPreciseWorldFromLocal();
+  lifted.translation[1] += 0.03;
+  root.SetPreciseWorldFromLocal(lifted);
+  DetectCollisions<TimeStep::Current>(reg);
+
+  auto const toWorld = [](PreciseTransformRT const& frame, Double3 const& p) {
+    return frame.translation + RotateNormalized(frame.rotation, p);
+  };
+
+  auto const& current = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
+  auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e).positions;
+  for (Actor* const planeActor : planes) {
+    entt::entity const plane = GetEntity(planeActor);
+    auto const currentIt = std::ranges::find(current, plane, &ActiveCollision::colliderEntity);
+    ASSERT_NE(current.end(), currentIt);
+    auto const& result = currentIt->collisionResult;
+
+    PreciseTransformRT const worldFromPlane =
+        reg.get<CRootTransform const>(plane).GetPreciseWorldFromLocal();
+    real const threshold = GetPairPenaltyThresholdDist(reg, e, plane);
+    int numAppended = 0;
+    for (int i = 0; i < isize(result.sampleIndices); ++i) {
+      auto const sample = StaticCast<Double3>(samples[result.sampleIndices[i]]);
+      Double3 const point = toWorld(lifted, sample);
+      EXPECT_NEAR_TOL(
+          point,
+          toWorld(
+              worldFromPlane, result.positionsOrigin + StaticCast<Double3>(result.posColliding[i])),
+          1e-5);
+      EXPECT_NEAR_TOL(
+          toWorld(root.GetPreciseWorldFromLocalStageStart(), sample),
+          toWorld(
+              worldFromPlane,
+              result.positionsOrigin + StaticCast<Double3>(result.posCollidingStageStart[i])),
+          1e-5);
+      auto const height = StaticCast<real>(point[1]);
+      numAppended += height > threshold;
+      EXPECT_NEAR(Min(height, threshold), result.sdfInfo.val[i], 1e-5_r);
+    }
+    EXPECT_GT(numAppended, 0);
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Plane,
+    FarPlaneContactTest,
+    ::testing::Values(FarCollider::Plane),
     FarColliderName);
 
 class FarGroundRestingTest : public FarColliderContactTest {
@@ -1016,9 +1108,7 @@ TEST_F(MidPhaseCullingTest, BoundsContainFarGeometry) {
   auto& reg = GetRegistry();
   reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
   PreStepEcs(reg);
-  for (auto [island] : reg.view<TagIsland>().each()) {
-    CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
-  }
+  DetectCollisions<TimeStep::Current>(reg);
 
   using PotentialColliders = CPotentialColliders</*kIsSync*/ true>;
   EXPECT_TRUE(Contains(reg.get<PotentialColliders const>(a), b));
@@ -1182,6 +1272,8 @@ struct TestParams {
   real anchorPreload = 0_r;
   // Translation of the whole scene, in fixtures that support it.
   Real3 sceneOffset = {};
+  // Whether the static collider of rigid-static fixtures is a plane instead of a box.
+  bool planeCollider = false;
 };
 } // namespace
 
@@ -1603,6 +1695,15 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     MOCHI_ASSERT(false, "Not supported for this test configuration");
   }
 
+  // Perturbs DoF i of the state that gradTarget differentiates.
+  void AddToTargetState(GradTarget gradTarget, int i, real eps) {
+    if (gradTarget == GradTarget::Current) {
+      AddToState(i, eps);
+    } else {
+      AddToOldState(i, eps);
+    }
+  }
+
   virtual void
   InitializeScene(real coulombCoefficient, real viscousCoefficient, real dampingCoefficient) = 0;
 
@@ -1812,21 +1913,13 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
     real const eps = params.eps;
     for (int i = 0; i < _numDofs; i++) {
       InitState();
-      if (params.gradTarget == GradTarget::Current) {
-        AddToState(i, eps);
-      } else {
-        AddToOldState(i, eps);
-      }
+      AddToTargetState(params.gradTarget, i, eps);
       ComputeResponse(params.gradTarget);
       double objF = _objective;
       ColumnVector<real> resF = _residual.Duplicate();
 
       InitState();
-      if (params.gradTarget == GradTarget::Current) {
-        AddToState(i, -eps);
-      } else {
-        AddToOldState(i, -eps);
-      }
+      AddToTargetState(params.gradTarget, i, -eps);
       ComputeResponse(params.gradTarget);
       double objB = _objective;
       ColumnVector<real> resB = _residual.Duplicate();
@@ -2091,22 +2184,53 @@ class MochiContactTestBase : public test::MochiSceneTestBase,
       real viscousCoefficient,
       real dampingCoefficient) {
     EnlargeColliderIfRequested(scale, transform);
-    RigidActorParams params;
-    params.isStatic = true;
-    params.layer = "Collider";
-    params.shape = _mochiContext->LoadShapeFromFile(
+    ShapeHandle const shape = _mochiContext->LoadShapeFromFile(
         test::GetAssetPath("cube/cube_mesh.mochi.json"),
         Real3{scale, scale, scale},
         TransformRT::Identity(),
         test::ExpectOK{});
-    params.worldFromLocal = transform;
+    return InitStaticCollider(
+        shape,
+        ColliderType::Box,
+        transform,
+        coulombCoefficient,
+        viscousCoefficient,
+        dampingCoefficient);
+  }
 
+  // A static plane slightly above the bottom of the colliding unit cube, rotated about its normal,
+  // whose origin is a few meters from the cube along the plane, so that the contacts are measured
+  // from a moved origin.
+  Actor*
+  InitStaticPlane(real coulombCoefficient, real viscousCoefficient, real dampingCoefficient) {
+    Quaternion const rotation = Quaternion::RotationY(0.6_r);
+    return InitStaticCollider(
+        _mochiContext->CreatePlaneShape(kReal3YAxis, 0_r, test::ExpectOK{}),
+        ColliderType::Plane,
+        TransformRT(rotation, Real3(0.5_r, 0.002_r, 0.5_r) + rotation * Real3(-3_r, 0_r, 2_r)),
+        coulombCoefficient,
+        viscousCoefficient,
+        dampingCoefficient);
+  }
+
+  Actor* InitStaticCollider(
+      ShapeHandle shape,
+      ColliderType colliderType,
+      TransformRT const& worldFromLocal,
+      real coulombCoefficient,
+      real viscousCoefficient,
+      real dampingCoefficient) {
+    RigidActorParams params;
+    params.isStatic = true;
+    params.layer = "Collider";
+    params.shape = shape;
+    params.worldFromLocal = worldFromLocal;
+    params.colliderType = colliderType;
     params.contact.frictionWithColliderNormal = GetParam().frictionWithColliderNormal;
     params.contact.viscousFrictionCoefficient = viscousCoefficient;
     params.contact.coulombFrictionCoefficient = coulombCoefficient;
     params.contact.normalViscousDampingCoefficient = dampingCoefficient;
     params.contact.penaltyThresholdDefault = 5e-3_r;
-    params.colliderType = ColliderType::Box;
 
     return _scene->CreateRigidActor(params, test::ExpectOK{});
   }
@@ -2322,8 +2446,10 @@ class MochiRigidStaticContact : public MochiContactTestBase {
         InitRigidCube(1_r, {}, false, coulombCoefficient, viscousCoefficient, dampingCoefficient);
     transform = TransformRT(
         Quaternion::FromRotationVector(Real3(1_r, -0.1_r, 0.2_r)), Real3(0.8_r, 0.8_r, 0.8_r));
-    auto* actorB =
-        InitStaticCube(1_r, transform, coulombCoefficient, viscousCoefficient, dampingCoefficient);
+    auto* actorB = GetParam().planeCollider
+        ? InitStaticPlane(coulombCoefficient, viscousCoefficient, dampingCoefficient)
+        : InitStaticCube(
+              1_r, transform, coulombCoefficient, viscousCoefficient, dampingCoefficient);
     InitActors(actorA, actorB);
 
     // Add velocity to the actor
@@ -2452,8 +2578,10 @@ class MochiRigidMovingStaticContact : public MochiRigidStaticContact {
     }
     ASSERT_GT(numContacts, 0);
     AccumulateContactForceAdjoints(reg);
-    ColumnVector<real> const analytical =
-        reg.get<CDiffContactGrad<GradTarget::Current> const>(_colliding);
+    bool const isCurrentTarget = GetParam().gradTarget == GradTarget::Current;
+    ColumnVector<real> const analytical = isCurrentTarget
+        ? reg.get<CDiffContactGrad<GradTarget::Current> const>(_colliding).Duplicate()
+        : reg.get<CDiffContactGrad<GradTarget::Previous> const>(_colliding).Duplicate();
 
     auto const evaluateLoss = [&]() {
       ComputeResponse(GradTarget::Current);
@@ -2472,10 +2600,10 @@ class MochiRigidMovingStaticContact : public MochiRigidStaticContact {
     real const eps = GetParam().eps;
     for (int i = 0; i < _numDofs; ++i) {
       InitState();
-      AddToState(i, eps);
+      AddToTargetState(GetParam().gradTarget, i, eps);
       real const lossPlus = evaluateLoss();
       InitState();
-      AddToState(i, -eps);
+      AddToTargetState(GetParam().gradTarget, i, -eps);
       finiteDiff[i] = (lossPlus - evaluateLoss()) / (2_r * eps);
     }
     ColumnVector<real> const delta = analytical - finiteDiff;
@@ -2485,7 +2613,7 @@ class MochiRigidMovingStaticContact : public MochiRigidStaticContact {
 
 TEST_P(MochiRigidMovingStaticContact, ContactAssembly) {
   RunTest();
-  if (GetParam().gradTarget == GradTarget::Current && GetParam().explicitNormals) {
+  if (GetParam().explicitNormals) {
     TestContactForceAdjoints();
   }
 }
@@ -2499,7 +2627,16 @@ INSTANTIATE_TEST_SUITE_P(
         TestParams{"ViscousExplicit", GradTarget::Current, 0_r, 1_r, 0_r, true, 2e-3_r, 3e-2_r},
         // With GradTarget::Previous only dissipation responds, so friction is needed to check the
         // stage-start collider frame.
-        TestParams{"ViscousPrevious", GradTarget::Previous, 0_r, 1_r, 0_r, true, 2e-3_r, {}}),
+        TestParams{"ViscousPrevious", GradTarget::Previous, 0_r, 1_r, 0_r, true, 2e-3_r, {}},
+        // Contact with the plane is measured from an origin near the cube. Weaker viscous friction
+        // keeps the nonlinearities that the dresidual omits within dresTol.
+        TestParams{
+            .name = "ViscousExplicitPlane",
+            .viscousCoefficient = 0.1_r,
+            .explicitNormals = true,
+            .resTol = 2e-3_r,
+            .dresTol = 3e-2_r,
+            .planeCollider = true}),
     [](::testing::TestParamInfo<TestParams> const& info) { return info.param.name; });
 
 class MochiRigidRigidContact : public MochiContactTestBase {
@@ -4986,6 +5123,36 @@ TEST_F(SkinnedContactPairCapacityTest, PartitionedPairsCanExceedActorPairs) {
   EXPECT_GT(numActiveCollisions, Sqr(isize(actors)));
 }
 
+// Partitions copy the positionsOrigin of the aggregate result: with a static plane 1 mm into the
+// skin, whose origin is 1 km away along it and whose axes are the world's, it is the skin's root,
+// the world origin, on the plane's parallel through its origin rather than on the plane.
+TEST_F(SkinnedContactPairCapacityTest, PartitionsKeepTheOriginOfPlaneContacts) {
+  Actor* const actor = _scene->CreateArticulatedActor(
+      MakeArticulationParams(CreatePartitionedSkinShape(), "Skin", "Links"), test::ExpectOK{});
+  ASSERT_NE(nullptr, actor);
+
+  Real3 const planeOrigin{0_r, 0_r, 1000_r};
+  RigidActorParams planeParams;
+  planeParams.isStatic = true;
+  planeParams.shape = _mochiContext->CreatePlaneShape(kReal3XAxis, 0.011_r, test::ExpectOK{});
+  planeParams.worldFromLocal = TransformRT{planeOrigin};
+  _scene->CreateRigidActor(planeParams, test::ExpectOK{});
+
+  auto& reg = GetRegistry();
+  reg.ctx<CSceneTime>().Advance(0.001);
+  PreStepEcs(reg);
+  DetectCollisions<TimeStep::Current>(reg);
+
+  entt::entity const e = GetEntity(actor->GetHandle());
+  auto const& planeCollisions =
+      reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
+  EXPECT_EQ(kNumPartitions, isize(planeCollisions));
+  for (auto const& collision : planeCollisions) {
+    EXPECT_FALSE(collision.collisionResult.sampleIndices.empty());
+    EXPECT_EQ(-StaticCast<Double3>(planeOrigin), collision.collisionResult.positionsOrigin);
+  }
+}
+
 // A partitioned actor keeps the results of a potential collider that touches none of its
 // partitions, so `CActiveCollisions::empty()` can be true while `HasColliders()` isn't. Collision
 // detection must still drop those results once the actor has no potential colliders.
@@ -5007,9 +5174,7 @@ TEST_F(SkinnedContactPairCapacityTest, NoPotentialCollidersDropsResultsWithoutAc
   ASSERT_TRUE(results.empty());
   ASSERT_TRUE(results.HasColliders());
 
-  for (auto [island] : reg.view<TagIsland>().each()) {
-    CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
-  }
+  DetectCollisions<TimeStep::Current>(reg);
   EXPECT_FALSE(results.HasColliders());
 }
 

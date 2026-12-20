@@ -82,13 +82,13 @@ static ActiveCollision MakeCollision(
 }
 
 // Point of the sample's anchor on the collider, or zero.
-static Real3 FindAnchorPoint(
+static Double3 FindAnchorPoint(
     DynamicArray<FrictionAnchor> const& anchors,
     CFrictionAnchorIndex<AnchorSet::Active> const& index,
     int sample,
     entt::entity collider) {
   int const i = FindFrictionAnchor(index, anchors, sample, entt::to_integral(collider));
-  return i == kSentinelIndex ? Real3{} : anchors[i].point;
+  return i == kSentinelIndex ? Double3{} : anchors[i].point;
 }
 
 // Expects the index entries of all samples, including kSentinelIndex for samples never indexed.
@@ -165,10 +165,11 @@ class FrictionAnchors : public test::MochiSceneTestBase {
     return _scene->CreateRigidActor(params, test::ExpectOK{});
   }
 
-  Actor* CreateSoftCube() {
+  Actor* CreateSoftCube(Real3 const& translation = {}) {
     SoftActorParams params;
     params.name = "SoftCube";
     params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+    params.worldFromLocal = TransformRT{translation};
     return _scene->CreateSoftActor(params, test::ExpectOK{});
   }
 
@@ -389,8 +390,8 @@ class FrictionAnchors : public test::MochiSceneTestBase {
 
   // Colliding sample and collider-space position of the deepest contact of the actor with the
   // plane.
-  std::pair<int, Real3> DeepestContactOnPlane(Actor* actor) {
-    std::pair<int, Real3> deepest{-1, Real3{}};
+  std::pair<int, Double3> DeepestContactOnPlane(Actor* actor) {
+    std::pair<int, Double3> deepest{-1, Double3{}};
     real minDistance = std::numeric_limits<real>::max();
     for (auto const& collision : GetCollisions(actor)) {
       if (collision.colliderEntity != GetEntity(_plane)) {
@@ -400,7 +401,9 @@ class FrictionAnchors : public test::MochiSceneTestBase {
       for (int i = 0; i < isize(result.sampleIndices); ++i) {
         if (result.sdfInfo.val[i] < minDistance) {
           minDistance = result.sdfInfo.val[i];
-          deepest = {result.sampleIndices[i], result.posColliding[i]};
+          deepest = {
+              result.sampleIndices[i],
+              result.positionsOrigin + StaticCast<Double3>(result.posColliding[i])};
         }
       }
     }
@@ -408,7 +411,7 @@ class FrictionAnchors : public test::MochiSceneTestBase {
   }
 
   // Collider-space position of the actor's contact of the sample with the plane.
-  Real3 ContactPositionOnPlane(Actor* actor, int sample) {
+  Double3 ContactPositionOnPlane(Actor* actor, int sample) {
     for (auto const& collision : GetCollisions(actor)) {
       if (collision.colliderEntity != GetEntity(_plane)) {
         continue;
@@ -416,12 +419,12 @@ class FrictionAnchors : public test::MochiSceneTestBase {
       auto const& result = collision.collisionResult;
       for (int i = 0; i < isize(result.sampleIndices); ++i) {
         if (result.sampleIndices[i] == sample) {
-          return result.posColliding[i];
+          return result.positionsOrigin + StaticCast<Double3>(result.posColliding[i]);
         }
       }
     }
     ADD_FAILURE() << "No contact of sample " << sample << " with the plane.";
-    return Real3{};
+    return Double3{};
   }
 
   // Seeds an anchor beyond the presliding displacement along -x on the plane, for the deepest
@@ -439,18 +442,19 @@ class FrictionAnchors : public test::MochiSceneTestBase {
     entt::entity const plane = GetEntity(_plane);
     Real3 const seededOffset{3_r * delta, 0_r, 0_r};
     ActiveCollision seeded = MakeCollision(plane, {sample}, {seededOffset});
-    seeded.collisionResult.posColliding = {position};
+    seeded.collisionResult.positionsOrigin = position;
+    seeded.collisionResult.posColliding = {Real3{}};
     RebuildAnchors(GetAnchors(actor), GetIndex(actor), GetSamples(actor), {seeded});
     GetPendingAnchors(actor) = GetAnchors(actor);
 
     Step(1);
     PromoteAnchors(actor);
-    Real3 const anchorPoint = FindAnchorPoint(GetAnchors(actor), GetIndex(actor), sample, plane);
-    Real3 const contact = ContactPositionOnPlane(actor, sample);
-    Real3 const offset = contact - anchorPoint;
+    Double3 const anchorPoint = FindAnchorPoint(GetAnchors(actor), GetIndex(actor), sample, plane);
+    Double3 const contact = ContactPositionOnPlane(actor, sample);
+    auto const offset = StaticCast<Real3>(contact - anchorPoint);
     EXPECT_NEAR(delta, Norm(Real3{offset[0], 0_r, offset[2]}), 1e-3_r * delta);
     EXPECT_GT(offset[0], 0.9_r * delta);
-    Real3 const displacement = contact - (position - seededOffset);
+    Real3 const displacement = StaticCast<Real3>(contact - position) + seededOffset;
     real const scale = delta / Norm(Real3{displacement[0], 0_r, displacement[2]});
     EXPECT_NEAR_TOL(scale * displacement, offset, 1e-3_r * delta);
   }
@@ -547,12 +551,12 @@ TEST_F(FrictionAnchors, RebuildAppendsAdjacentAnchorsInContactOrder) {
   uint32_t const ia = entt::to_integral(a);
   uint32_t const ib = entt::to_integral(b);
   DynamicArray<FrictionAnchor> const expectedAnchors{
-      {.sample = 0, .collider = ia, .point = Real3{1_r, 0_r, 0_r}},
-      {.sample = 1, .collider = ia, .point = Real3{2_r, 0_r, 0_r}},
-      {.sample = 1, .collider = ib, .point = Real3{3_r, 0_r, 0_r}}};
+      {.sample = 0, .collider = ia, .point = Double3{1.0, 0.0, 0.0}},
+      {.sample = 1, .collider = ia, .point = Double3{2.0, 0.0, 0.0}},
+      {.sample = 1, .collider = ib, .point = Double3{3.0, 0.0, 0.0}}};
   ExpectAnchors(expectedAnchors, anchors);
-  EXPECT_EQ((Real3{2_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 1, a));
-  EXPECT_EQ((Real3{3_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 1, b));
+  EXPECT_EQ((Double3{2.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 1, a));
+  EXPECT_EQ((Double3{3.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 1, b));
 }
 
 // When a sample's anchors are not adjacent in contact order, the rebuild groups them by sample,
@@ -573,12 +577,12 @@ TEST_F(FrictionAnchors, RebuildGroupsBySample) {
   for (int i = 0; i < 4; ++i) {
     EXPECT_EQ(expectedSamples[i], anchors[i].sample) << "anchor " << i;
   }
-  EXPECT_EQ((Real3{4_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 0, a));
-  EXPECT_EQ((Real3{2_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 0, b));
-  EXPECT_EQ((Real3{1_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 2, a));
-  EXPECT_EQ((Real3{3_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 2, b));
-  EXPECT_EQ(Real3{}, FindAnchorPoint(anchors, index, 1, a));
-  EXPECT_EQ(Real3{}, FindAnchorPoint(anchors, index, 3, b));
+  EXPECT_EQ((Double3{4.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 0, a));
+  EXPECT_EQ((Double3{2.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 0, b));
+  EXPECT_EQ((Double3{1.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 2, a));
+  EXPECT_EQ((Double3{3.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 2, b));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(anchors, index, 1, a));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(anchors, index, 3, b));
 }
 
 // The fill finds the anchor of each contact when samples have anchors on several colliders and the
@@ -637,7 +641,9 @@ TEST_F(FrictionAnchors, FillIgnoresAnchorsOfRecycledColliders) {
 }
 
 // The fill and the rebuild are inverse: anchors filled into contacts that have not moved since
-// stage start are rebuilt at the same points.
+// stage start are rebuilt at the same points. That includes offsets below float's resolution of the
+// positions: sample 0's anchor is 1 - 2^-26 from the positions' origin, float stores its contact at
+// 1, and the fill recovers the 2^-26 offset, which subtracting in float would lose.
 TEST_F(FrictionAnchors, RebuildOfFilledOffsetsKeepsAnchorPoints) {
   CreatePlane();
   entt::entity const plane = GetEntity(_plane);
@@ -651,15 +657,16 @@ TEST_F(FrictionAnchors, RebuildOfFilledOffsetsKeepsAnchorPoints) {
       {MakeCollision(plane, {0, 1}, {Real3{1_r, 0_r, 0_r}, Real3{0_r, 0_r, 2_r}})});
 
   ActiveCollision collision = MakeCollision(plane, {1, 0}, {});
-  collision.collisionResult.posCollidingStageStart = {Real3{5_r, 6_r, 7_r}, Real3{-1_r, 0_r, 3_r}};
+  collision.collisionResult.positionsOrigin = {0x1p-26, 0.0, 0.0};
+  collision.collisionResult.posCollidingStageStart = {Real3{0_r, 6_r, 7_r}, Real3{1_r, 0_r, 0_r}};
   collision.collisionResult.posColliding = collision.collisionResult.posCollidingStageStart;
   collision.collisionResult.keepsAnchor = {true, true};
   FillAnchorOffsets(index, anchors, Span<ActiveCollision>(&collision, size_t{1}));
   RebuildAnchors(anchors, index, samples, {collision});
 
   EXPECT_EQ(2, isize(anchors));
-  EXPECT_EQ((Real3{1_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 0, plane));
-  EXPECT_EQ((Real3{0_r, 0_r, 2_r}), FindAnchorPoint(anchors, index, 1, plane));
+  EXPECT_EQ((Double3{1.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 0, plane));
+  EXPECT_EQ((Double3{0.0, 0.0, 2.0}), FindAnchorPoint(anchors, index, 1, plane));
 }
 
 // Only the contacts that keep their anchors have one, including zero offsets. Contacts that do not
@@ -686,8 +693,8 @@ TEST_F(FrictionAnchors, RebuildKeepsAnchorsOfKeptContacts) {
 
   ExpectIndex(index, {0, 1, kSentinelIndex, kSentinelIndex});
   DynamicArray<FrictionAnchor> const expectedAnchors{
-      {.sample = 0, .collider = entt::to_integral(plane), .point = Real3{1_r, 0_r, 0_r}},
-      {.sample = 1, .collider = entt::to_integral(plane), .point = Real3{}}};
+      {.sample = 0, .collider = entt::to_integral(plane), .point = Double3{1.0, 0.0, 0.0}},
+      {.sample = 1, .collider = entt::to_integral(plane), .point = Double3{}}};
   ExpectAnchors(expectedAnchors, anchors);
 }
 
@@ -725,14 +732,14 @@ TEST_F(FrictionAnchors, RebuildReusesCapacity) {
 
   // The index keeps stale entries for samples 0 and 2, which lookups reject.
   rebuild({MakeCollision(plane, {1}, {Real3{1_r, 2_r, 3_r}})});
-  EXPECT_EQ((Real3{1_r, 2_r, 3_r}), FindAnchorPoint(active.anchors, index, 1, plane));
-  EXPECT_EQ(Real3{}, FindAnchorPoint(active.anchors, index, 0, plane));
-  EXPECT_EQ(Real3{}, FindAnchorPoint(active.anchors, index, 2, plane));
+  EXPECT_EQ((Double3{1.0, 2.0, 3.0}), FindAnchorPoint(active.anchors, index, 1, plane));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(active.anchors, index, 0, plane));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(active.anchors, index, 2, plane));
 
   rebuild({});
   EXPECT_TRUE(active.anchors.empty());
   EXPECT_TRUE(pending.anchors.empty());
-  EXPECT_EQ(Real3{}, FindAnchorPoint(active.anchors, index, 1, plane));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(active.anchors, index, 1, plane));
 }
 
 // Placing a collider drops the anchors on it. The group of sample 0 shifts, so lookups need the
@@ -759,10 +766,10 @@ TEST_F(FrictionAnchors, PlacingColliderShiftsRemainingAnchorGroups) {
   auto const& index = GetIndex(colliding);
   EXPECT_EQ(2, isize(anchors));
   ExpectAnchors(anchors, GetPendingAnchors(colliding));
-  EXPECT_EQ((Real3{4_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 0, plane));
-  EXPECT_EQ((Real3{1_r, 0_r, 0_r}), FindAnchorPoint(anchors, index, 2, plane));
-  EXPECT_EQ(Real3{}, FindAnchorPoint(anchors, index, 0, GetEntity(collider)));
-  EXPECT_EQ(Real3{}, FindAnchorPoint(anchors, index, 2, GetEntity(collider)));
+  EXPECT_EQ((Double3{4.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 0, plane));
+  EXPECT_EQ((Double3{1.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 2, plane));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(anchors, index, 0, GetEntity(collider)));
+  EXPECT_EQ(Double3{}, FindAnchorPoint(anchors, index, 2, GetEntity(collider)));
 }
 
 // Placing an actor that no anchors are on keeps the anchors of other actors as they are. Placing
@@ -930,9 +937,13 @@ INSTANTIATE_TEST_SUITE_P(
         FrictionOptOut::PairOverride),
     FrictionOptOutName);
 
+// A seeded anchor of a soft cube advances, also far along the plane from its origin, where float
+// positions in its frame would round off the presliding displacement.
 TEST_F(FrictionAnchors, SoftActorAnchorsAdvance) {
   CreatePlane();
-  ExpectSeededAnchorAdvances(CreateSoftCube());
+  for (real const x : {0_r, 1024_r}) {
+    ExpectSeededAnchorAdvances(CreateSoftCube(Real3{x, 0_r, 0_r}));
+  }
 }
 
 // A seeded anchor of a rigid cube advances. Upward gravity then makes the cube leave the contact
@@ -1030,14 +1041,14 @@ TEST_P(FrictionAnchorsIntegrator, StickingAnchorsStayAtTheirMaterialPoints) {
     Step(1);
     PromoteAnchors(cube);
     auto const lost = std::ranges::remove_if(
-        kept, [&](FrictionAnchor const& anchor) { return findPoint(anchor) == Real3{}; });
+        kept, [&](FrictionAnchor const& anchor) { return findPoint(anchor) == Double3{}; });
     kept.erase(lost.begin(), lost.end());
   }
   ASSERT_GE(2 * isize(kept), isize(settled)) << "Most contacts should keep their anchors.";
 
   real const tol = 1e-2_r * ContactParams{}.preslidingDisplacement;
   for (auto const& anchor : kept) {
-    Real3 const point = findPoint(anchor);
+    Double3 const point = findPoint(anchor);
     EXPECT_NEAR(anchor.point[0], point[0], tol) << "sample " << anchor.sample;
     EXPECT_NEAR(anchor.point[1], point[1], tol) << "sample " << anchor.sample;
     EXPECT_NEAR(anchor.point[2], point[2], tol) << "sample " << anchor.sample;

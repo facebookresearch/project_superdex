@@ -44,35 +44,34 @@ namespace {
 // Geometry of a rigid contact pair at one time slice, to map per-contact vectors in the collider's
 // local frame to rigid DoFs (translation of the COM, world-frame rotation) and back. Torques are
 // taken about a pivot: the collider's COM for sync contact, which matches
-// AssembleSyncRigidContactSums, and the collider's origin for async contact, whose collider is
-// static.
+// AssembleSyncRigidContactSums, and the colliding actor's COM for async contact, whose collider is
+// static (see GetAsyncRigidContactPivot).
 struct RigidContactFrame {
   VMatrix3x3r rot; // World from collider rotation
   VMatrix3x3r rotT;
-  Vec4r pivot{}; // In collider frame
+  Vec4r pivot{}; // In the frame of the contact positions
   Vec4r collidingFromPivot{}; // Colliding actor COM minus pivot, in world frame
 };
 
 template <TimeStep kTimeStep, bool kIsSync>
-RigidContactFrame
-GetRigidContactFrame(ContactAssemblyReg reg, entt::entity colliding, entt::entity collider) {
+RigidContactFrame GetRigidContactFrame(
+    [[maybe_unused]] TimeIntegratorState const& intState,
+    ContactAssemblyReg reg,
+    entt::entity colliding,
+    ActiveCollision const& collision) {
   RigidContactFrame frame;
   if constexpr (kIsSync) {
+    entt::entity const collider = collision.colliderEntity;
     auto const& state = reg.get<CRigidState<kTimeStep> const>(collider).value;
     std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(state.GetRotation());
     frame.pivot = reg.get<CRigidBodyInertia const>(collider).GetCenterOfMassLocal();
     frame.collidingFromPivot =
         ToSimd(GetRigidCenterOfMassDifference<kTimeStep>(reg, colliding, collider));
   } else {
-    // Differentiable scenes require backward Euler, whose stages take the step's root transforms.
-    auto const& root = reg.get<CRootTransform const>(collider);
-    PreciseTransformRT const worldFromCollider = ToPreciseTransformRT(
-        kTimeStep == TimeStep::Current ? root.worldFromLocal : root.worldFromLocalPrev);
-    std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(worldFromCollider.rotation);
-    frame.collidingFromPivot = ToSimd(Rebase(
-        reg.get<CRigidState<kTimeStep> const>(colliding).value.GetTranslation(),
-        reg.get<CRootTransform const>(colliding).stateOrigin,
-        worldFromCollider.translation));
+    auto const [rotation, pivot] =
+        GetAsyncRigidContactPivot<kTimeStep>(intState, reg, colliding, collision);
+    std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(rotation);
+    frame.pivot = pivot;
   }
   return frame;
 }
@@ -253,7 +252,8 @@ static void AccumulateRigidContactForceAdjoints(
     }
 
     // Gradient wrt the contact positions, mapped to the rigid DoFs.
-    RigidContactFrame const frame = GetRigidContactFrame<kTimeStep, kIsSync>(reg, e, collider);
+    RigidContactFrame const frame =
+        GetRigidContactFrame<kTimeStep, kIsSync>(intState, reg, e, collision);
     RigidContactAdjointSums sums;
     for (int i = 0; i < numContacts; ++i) {
       AddContactAdjoint(
@@ -530,6 +530,7 @@ void AccumulateAnchorAdvanceAdjoints(
     AnchorAdvanceAdjointReg<kIsSync> reg,
     entt::entity e,
     ecs::CtxGlobal<CSimulationParams const> simParams,
+    CTimeIntegratorState const& intState,
     CActiveCollisions<kIsSync, TimeStep::Current> const& activeCollisions,
     CFrictionAnchors<AnchorSet::Active> const& active,
     CFrictionAnchorIndex<AnchorSet::Active> const& activeIndex,
@@ -599,9 +600,9 @@ void AccumulateAnchorAdvanceAdjoints(
     // dw/dp = I with p at the end of the step (q_{n+1}), dw/dp0 = -I with p0 at its stage start
     // (q_n), and dw/dz_n = I.
     RigidContactFrame const frameCurr =
-        GetRigidContactFrame<TimeStep::Current, kIsSync>(reg, e, collider);
+        GetRigidContactFrame<TimeStep::Current, kIsSync>(intState, reg, e, collision);
     RigidContactFrame const frameStageStart =
-        GetRigidContactFrame<TimeStep::StageStart, kIsSync>(reg, e, collider);
+        GetRigidContactFrame<TimeStep::StageStart, kIsSync>(intState, reg, e, collision);
     RigidContactAdjointSums sumsCurr;
     RigidContactAdjointSums sumsStageStart;
     for (int i = 0; i < numContacts; ++i) {
@@ -650,6 +651,7 @@ void AccumulateAllSyncAnchorAdvanceAdjoints(entt::registry& reg, Span<entt::enti
         reg,
         e,
         simParams,
+        ecs::Get<CTimeIntegratorState const>(reg, e),
         *activeCollisions,
         ecs::Get<CFrictionAnchors<AnchorSet::Active> const>(reg, e),
         ecs::Get<CFrictionAnchorIndex<AnchorSet::Active> const>(reg, e),
@@ -729,7 +731,7 @@ void AccumulateSolveAnchorAdjoints(
     // contact), dp = t + r x (p - pivot), with the translation shifted from the colliding COM to
     // the pivot.
     RigidContactFrame const frame =
-        GetRigidContactFrame<TimeStep::Current, kIsSync>(reg, e, collider);
+        GetRigidContactFrame<TimeStep::Current, kIsSync>(intState, reg, e, collision);
     int constexpr kRot = RigidSize::kDTrans;
     Vec4r rotation = Load<RigidSize::kDRot, Vec4r>(solveAdjoint.data() + kRot);
     Vec4r translation = Load<RigidSize::kDTrans, Vec4r>(solveAdjoint.data()) -

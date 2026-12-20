@@ -73,7 +73,9 @@ TEST(MochiStageStartContact, AddsOnlyNonEmptyMissingPairs) {
 TEST(MochiStageStartContact, InsertsMissingPartitionBetweenExistingPartitions) {
   auto stageStartCollisions = MakeActiveCollisions<TimeStep::StageStart>({{10, 1}});
   auto currentCollisions = MakeActiveCollisions<TimeStep::Current>({{10, 0}, {10, 2}});
+  Double3 const positionsOrigin{1024.25, 0.0, -3.0};
   stageStartCollisions[0].collisionResult.sampleIndices.push_back(7);
+  stageStartCollisions[0].collisionResult.positionsOrigin = positionsOrigin;
   stageStartCollisions[0].collisionResult.isSdfGradUnitary = false;
   stageStartCollisions[0].collisionResult.isNormalCollidingUnitary = false;
 
@@ -81,6 +83,7 @@ TEST(MochiStageStartContact, InsertsMissingPartitionBetweenExistingPartitions) {
 
   DynamicArray<std::pair<int, int>> const expected{{10, 0}, {10, 1}, {10, 2}};
   ASSERT_EQ(EntriesOf(currentCollisions), expected);
+  EXPECT_EQ(positionsOrigin, currentCollisions[1].collisionResult.positionsOrigin);
   EXPECT_FALSE(currentCollisions[1].collisionResult.isSdfGradUnitary);
   EXPECT_FALSE(currentCollisions[1].collisionResult.isNormalCollidingUnitary);
 }
@@ -89,12 +92,14 @@ TEST(MochiStageStartContact, PreservesExistingCurrentPair) {
   auto stageStartCollisions = MakeActiveCollisions<TimeStep::StageStart>({{10, 1}});
   auto currentCollisions = MakeActiveCollisions<TimeStep::Current>({{10, 1}});
   stageStartCollisions[0].collisionResult.sampleIndices.push_back(7);
+  stageStartCollisions[0].collisionResult.positionsOrigin = Double3{1024.25, 0.0, -3.0};
   stageStartCollisions[0].collisionResult.isSdfGradUnitary = false;
   stageStartCollisions[0].collisionResult.isNormalCollidingUnitary = false;
 
   AddMissingStageStartCollisions(stageStartCollisions, currentCollisions);
 
   ASSERT_EQ(currentCollisions.size(), 1);
+  EXPECT_EQ(Double3{}, currentCollisions[0].collisionResult.positionsOrigin);
   EXPECT_TRUE(currentCollisions[0].collisionResult.isSdfGradUnitary);
   EXPECT_TRUE(currentCollisions[0].collisionResult.isNormalCollidingUnitary);
 }

@@ -3658,7 +3658,7 @@ class ExternalPoseResetTest : public CreateBlendedActorTest,
     jointAnchors = currentPose;
     ColumnVector<real> const seededJointAnchors = jointAnchors.Duplicate();
     FrictionAnchor const seededAnchor{
-        .sample = 0, .collider = entt::to_integral(linkEntity), .point = Real3{1_r, 0_r, 0_r}};
+        .sample = 0, .collider = entt::to_integral(linkEntity), .point = Double3{1.0, 0.0, 0.0}};
     ASSERT_TRUE(
         (reg.all_of<CFrictionAnchors<AnchorSet::Active>, CFrictionAnchors<AnchorSet::Pending>>(
             parentEntity)));

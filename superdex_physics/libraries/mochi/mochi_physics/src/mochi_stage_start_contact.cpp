@@ -64,6 +64,7 @@ void mochi::AddMissingStageStartCollisions(
       // Preserve metadata needed when the contacts are copied later.
       auto& result = outCurrentCollisions.ActivatePartitionResult(
           stageStartCollision.colliderEntity, stageStartResult.collidingPartitionId);
+      result.positionsOrigin = stageStartResult.positionsOrigin;
       result.isSdfGradUnitary = stageStartResult.isSdfGradUnitary;
       result.isNormalCollidingUnitary = stageStartResult.isNormalCollidingUnitary;
     }
@@ -168,11 +169,13 @@ static void AddPerCollisionMissingStageStartContacts(
   bool const isMappedCollider = ecs::Has<CSdfMapping<TimeStep::Current>>(reg, collider);
   bool const isPointCloudCollider = ecs::Has<TagUsePointCloudContact>(reg, collider);
 
-  // Get the transform of the collider.
-  PreciseTransformRT const worldFromCollider = GetContactRootTransform<TimeStep::Current>(
-      intState, reg, collider, ecs::Get<CRootTransform const>(reg, collider));
-  auto const colliderFromColliding = InvertAndCompose(worldFromCollider, worldFromColliding);
-  VMatrix4x4r const colliderFromCollidingT = ToVMatrix4x4Transpose(colliderFromColliding);
+  // Get the frame of the current contact positions.
+  PreciseTransformRT const worldFromPositions = GetWorldFromContactPositions(
+      GetContactRootTransform<TimeStep::Current>(
+          intState, reg, collider, ecs::Get<CRootTransform const>(reg, collider)),
+      current.positionsOrigin);
+  auto const positionsFromColliding = InvertAndCompose(worldFromPositions, worldFromColliding);
+  VMatrix4x4r const positionsFromCollidingT = ToVMatrix4x4Transpose(positionsFromColliding);
 
   // Transform missing samples to collider space.
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 1024 * sizeof(Real3));
@@ -187,12 +190,12 @@ static void AddPerCollisionMissingStageStartContacts(
         collider,
         samples,
         stageStart,
-        colliderFromCollidingT,
+        positionsFromCollidingT,
         missingSamples,
         posCollidingMissing);
   } else {
     TransformToColliderSpaceRigid(
-        samples, colliderFromCollidingT, missingSamples, posCollidingMissing);
+        samples, positionsFromCollidingT, missingSamples, posCollidingMissing);
   }
 
   // Reserve space for appending missing stage-start contacts.
@@ -213,7 +216,7 @@ static void AddPerCollisionMissingStageStartContacts(
   } else if (current.sampleIndices.empty()) {
     // Rigid or point-cloud collider with no current contacts - initialize shared Jacobian.
     current.jacColliderFromWorld.resize_noinit(1);
-    current.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromCollider.rotation);
+    current.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromPositions.rotation);
     current.jacColliderFromWorldStageStart.resize_noinit(1);
     current.jacColliderFromWorldStageStart[0] = stageStart.jacColliderFromWorld[0];
   }
@@ -241,7 +244,8 @@ static void AddPerCollisionMissingStageStartContacts(
     current.posColliding.push_back(posCollidingMissing[i]);
     current.sdfInfo.val.push_back(distanceTolerance);
     current.sdfInfo.grad.push_back(stageStart.sdfInfo.grad[contactIdx]);
-    current.posCollidingStageStart.push_back(stageStart.posColliding[contactIdx]);
+    current.posCollidingStageStart.push_back(Rebase(
+        stageStart.posColliding[contactIdx], stageStart.positionsOrigin, current.positionsOrigin));
     current.sdfInfoStageStart.val.push_back(stageStart.sdfInfo.val[contactIdx]);
     current.sdfInfoStageStart.grad.push_back(stageStart.sdfInfo.grad[contactIdx]);
     if (isMappedCollider) {

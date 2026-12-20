@@ -1095,9 +1095,10 @@ TEST_F(MochiCapture, PreserveOnOldStateRestore) {
   auto const entity = reg.create();
   auto& active = reg.emplace<CFrictionAnchors<AnchorSet::Active>>(entity).anchors;
   auto& pending = reg.emplace<CFrictionAnchors<AnchorSet::Pending>>(entity).anchors;
-  Real3 const activePoint{1_r, 2_r, 3_r};
-  Real3 const pendingPoint{4_r, 5_r, 6_r};
-  Real3 const livePoint{7_r, 8_r, 9_r};
+  // Coordinates that float can't represent.
+  Double3 const activePoint{1024.0 + 0x1p-20, 2.0, 3.0};
+  Double3 const pendingPoint{4.0, 1024.0 + 0x1p-20, 6.0};
+  Double3 const livePoint{7.0, 8.0, 9.0};
   active.push_back(FrictionAnchor{.point = activePoint});
   pending.push_back(FrictionAnchor{.point = pendingPoint});
   reg.set<CComponentA>().ival = 1;

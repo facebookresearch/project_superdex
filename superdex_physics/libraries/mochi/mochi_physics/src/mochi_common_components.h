@@ -198,9 +198,9 @@ struct CRootTransform : public NoCopy {
   // - Large free-joint displacements lose precision as a floating base travels.
   // - The state of a standalone actor that moved far within a step (e.g., to a boundary condition
   //   target), and what is computed from it, until an advancing step recenters it.
-  // - Contact positions and friction anchors far along static planes (D132432851).
-  // - Large offsets from the frames of colliding actors and other colliders (for static ones,
-  //   abandoned prototype: D139809341), and along a plane's normal.
+  // - Large offsets from the frames of colliding actors and non-plane colliders (for static ones,
+  //   abandoned prototype: D139809341), and along a plane's normal, or large tangential travel
+  //   relative to a plane within one stage.
   // - A stationary collider's reported point velocity can be off by a local spacing per stage
   //   duration, even at moderate distances.
   // - Soft actors' reported rigid velocity comes from finite differences of float world
@@ -221,6 +221,9 @@ struct CRootTransform : public NoCopy {
   //   (PadStepBoundsForContact), so far from the origin they can cull pairs in contact.
   // - Plane step bounds ignore normal tilts within eight epsilons (GetAabb(Plane)), so far along a
   //   plane from its origin they can cull pairs in contact.
+  // - Culling, step bounds, distance queries and dynamic BSH sampling use a static plane's float
+  //   quaternion, but contact detection places its contact origin via the normalized rotation: far
+  //   along a plane, and sooner for quaternions off unit length, they can disagree.
   // - Rest allowances scale with world coordinates (SleepParamsInternal::roundingNoiseSteps), so
   //   far actors fall asleep sooner (D138163532).
   Double3 stateOrigin{};

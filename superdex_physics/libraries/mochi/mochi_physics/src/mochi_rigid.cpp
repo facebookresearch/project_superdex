@@ -127,7 +127,6 @@ template <GradTarget kGradTarget>
     ecs::OptionalTag<TagQueryActiveContacts> queryActiveContacts,
     ContactEvalConfig const& config,
     CTimeIntegratorState const& intState,
-    TransformRT const& pose,
     CActiveCollisions</*kIsSync*/ false, TimeStep::Current>& collisions,
     double* outEnergy,
     RigidGradient* outGradient,
@@ -166,8 +165,6 @@ template <GradTarget kGradTarget>
   VMatrix3x3r outHessianRot = {};
   VMatrix3x3r outHessianMix = {};
 
-  Double3 const stateOrigin = reg.get<CRootTransform const>(e).stateOrigin;
-
   // For each actor with which we have async contact
   for (auto& collision : collisions) {
     auto contactParams = GetContactPairParams(reg, e, collision.colliderEntity);
@@ -179,12 +176,12 @@ template <GradTarget kGradTarget>
     // AccumulateRigidContactForceAdjoints, which is its dual for differentiability.
 
     // Contact res and dres are expressed in the collider's local frame.
-    // Notation: (trans, rot) is the collider's root transform; p is the contact point in world
-    // frame; p' is the contact point in collider's local frame:
+    // Notation: (trans, rot) is the frame of the contact positions; p is the contact point in world
+    // frame; p' is the contact point in that frame:
     //   p = rot * p' + trans
-    // com is the actor's COM in world frame; com' is the actor's COM in collider's local frame:
+    // com is the actor's COM in world frame; com' is the actor's COM in that frame:
     //   com = rot * com' + trans
-    // jVec is the lever arm from the actor's COM to the contact point, in collider's local frame:
+    // jVec is the lever arm from the actor's COM to the contact point, in collider's local axes:
     //   jVec = p' - com'
     // Trans jac: rotT
     // Rot jac: rotT * sk(com - p) = -sk(jVec) * rotT
@@ -200,18 +197,9 @@ template <GradTarget kGradTarget>
     // In local frame, sk(r) = rot * sk(jVec) * rotT, so each block reduces to
     // R * (local sandwich) * R^T, which we sum over the contact points and rotate once.
 
-    // Fetch the collider's world-from-local rotation and precompute the actor COM in the collider's
-    // local frame.
-    PreciseTransformRT const worldFromCollider = ToPreciseTransformRT(
-        GetStaticColliderTransform<GetTimeStep<kGradTarget>()>(
-            intState,
-            reg,
-            collision.colliderEntity,
-            reg.get<CRootTransform const>(collision.colliderEntity)));
-    auto const [rot, rotT] = ToVMatrix3x3_WithTranspose(worldFromCollider.rotation);
-    Vec4r const comColliderSpace = ToSimd(
-        worldFromCollider.rotation.GetConjugate() *
-        Rebase(pose.GetTranslation(), stateOrigin, worldFromCollider.translation));
+    auto const [rotation, pivot] =
+        GetAsyncRigidContactPivot<GetTimeStep<kGradTarget>()>(intState, reg, e, collision);
+    auto const [rot, rotT] = ToVMatrix3x3_WithTranspose(rotation);
 
     if (storeForces) {
       contactQuery.forcePerUnitArea.resize_noinit(numPoints);
@@ -229,7 +217,7 @@ template <GradTarget kGradTarget>
         MakeContactEvalConfigForCollider(config, reg, collision.colliderEntity, contactParams),
         intState.dtStage,
         weights,
-        comColliderSpace,
+        pivot,
         assemEnergy,
         assemGradient,
         assemHessian,
@@ -781,7 +769,6 @@ void mochi::rigid::EntityAssemble(
         "The contact DResidual only supports GradTarget::Current.");
     ContactEvalConfig const config = MakeContactEvalConfigForColliding(
         simParams.value, reg, e, params.psdDRes, params.fittedSaturationHessian.contactFriction);
-    auto const& pose = gradTarget == GradTarget::Current ? currPose.value : stageStartPose.value;
     // Dispatch to the appropriate templatized implementation
     auto assembleRigidBodyAsyncContactResponseFn = gradTarget == GradTarget::Previous
         ? AssembleRigidBodyAsyncContactResponse<GradTarget::Previous>
@@ -792,7 +779,6 @@ void mochi::rigid::EntityAssemble(
         queryActiveContacts,
         config,
         intState,
-        pose,
         *activeCollisions,
         energy,
         gradient,

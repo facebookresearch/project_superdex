@@ -32,6 +32,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 
 namespace mochi {
 
@@ -163,6 +164,41 @@ template <TimeStep kTimeStep>
     }
   }
   return root.GetPreciseWorldFromLocal();
+}
+
+// A collider's root transform, with its origin moved to a ContactDetectionResult::positionsOrigin.
+// Pass the root that detection measured the positions with (GetContactRootTransform, same time
+// slice): another root shifts the lever arms and anchors.
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetWorldFromContactPositions(
+    PreciseTransformRT const& worldFromCollider,
+    Double3 const& positionsOrigin) {
+  if (positionsOrigin == Double3{}) {
+    return worldFromCollider;
+  }
+
+  return {
+      .rotation = worldFromCollider.rotation,
+      .translation = worldFromCollider.translation +
+          RotateNormalized(worldFromCollider.rotation, positionsOrigin)};
+}
+
+// Rotation of the frame of a rigid actor's async contact positions, and the actor's COM in it.
+template <TimeStep kTimeStep>
+[[nodiscard]] std::pair<Quaternion, Vec4r> GetAsyncRigidContactPivot(
+    TimeIntegratorState const& intState,
+    ContactAssemblyReg reg,
+    entt::entity colliding,
+    ActiveCollision const& collision) {
+  entt::entity const collider = collision.colliderEntity;
+  PreciseTransformRT const worldFromPositions = GetWorldFromContactPositions(
+      GetContactRootTransform<kTimeStep>(
+          intState, reg, collider, reg.get<CRootTransform const>(collider)),
+      collision.collisionResult.positionsOrigin);
+  Real3 const com = Rebase(
+      reg.get<CRigidState<kTimeStep> const>(colliding).value.GetTranslation(),
+      reg.get<CRootTransform const>(colliding).stateOrigin,
+      worldFromPositions.translation);
+  return {worldFromPositions.rotation, ToSimd(worldFromPositions.rotation.GetConjugate() * com)};
 }
 
 // World-space bounds of a static collider over a step, expanded to include contact penalty falloff

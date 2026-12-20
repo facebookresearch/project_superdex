@@ -21,6 +21,7 @@
 
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_contact_anchors.h>
 #include <mochi_physics/src/mochi_differentiable.h>
@@ -156,7 +157,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateRestoresForwardSte
       for (FrictionAnchor const& anchor : usedAnchors) {
         if (anchor.sample == result.sampleIndices[i] &&
             anchor.collider == entt::to_integral(collision.colliderEntity)) {
-          expected = result.posCollidingStageStart[i] - anchor.point;
+          expected = Rebase(result.posCollidingStageStart[i], result.positionsOrigin, anchor.point);
           ++numAnchoredContacts;
         }
       }

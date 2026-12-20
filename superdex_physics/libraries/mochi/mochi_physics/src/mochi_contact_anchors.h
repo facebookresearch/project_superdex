@@ -51,7 +51,11 @@ struct FrictionAnchor {
 
   int sample = 0;
   uint32_t collider = 0; // entt::to_integral, which reflection can serialize
-  Real3 point = {}; // In the collider's local space
+
+  // In the collider's local space, in double: a plane's anchors may be far from its origin. Offsets
+  // from the anchor, and anchors rebuilt from them, are computed in double too: in float, a
+  // subtraction far from the origin can erase a sticking contact's small offset.
+  Double3 point = {};
 
   MOCHI_STRUCT_BEGIN(mochi::FrictionAnchor);
   MOCHI_FIELD(sample);
@@ -61,7 +65,7 @@ struct FrictionAnchor {
 };
 static_assert(
     std::is_trivially_copyable_v<FrictionAnchor> &&
-        sizeof(FrictionAnchor) == sizeof(int) + sizeof(uint32_t) + sizeof(Real3),
+        sizeof(FrictionAnchor) == sizeof(int) + sizeof(uint32_t) + sizeof(Double3),
     "Anchors are copied in bulk, without padding.");
 
 enum class AnchorSet { Active, Pending };
