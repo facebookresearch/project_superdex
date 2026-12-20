@@ -49,6 +49,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -1271,18 +1272,27 @@ inline real GetColliderPadding(ContactParams const& contactParams) {
       GetCollidingPadding(reg, colliding, collider);
 }
 
-// Expand a collider's bounding volume to include contact penalty falloff. Any point outside of this
-// volume should receive zero contact penalty. Callers that test points rather than a padded
-// colliding volume pass the colliding padding too (see GetCollidingPadding).
+// Padding [m] that covers the rounding of bounds placed in real with `pose`. Narrow phase subtracts
+// translations in double (see InvertAndCompose), so culling without it could drop pairs in contact.
+// The factor of three is a conservative margin for the roundings of placing, padding and testing
+// the bounds where the translation dominates the shape's coordinates.
+[[nodiscard]] inline real GetRoundingPadding(TransformRT const& pose) {
+  return 3_r * std::numeric_limits<real>::epsilon() * Max(Abs(pose.GetTranslation()));
+}
+
+// Expand a collider's bounding volume to include contact penalty falloff, plus `extraPadding`,
+// added to the signed collider padding before clamping at zero: the colliding padding, so that
+// sample points outside receive zero contact penalty (see GetCollidingPadding), or the rounding
+// padding of bounds placed in world space (see GetRoundingPadding).
 template <class ShapeT>
 auto ExpandColliderBoundsForContact(
     ShapeT const& colliderBounds,
     ContactParams const& colliderContactParams,
-    real collidingPadding = 0_r) {
+    real extraPadding) {
   // Eroding collider bounds is not conservative when padding a rotated colliding volume, and it
   // inverts them past their extents.
   return ExpandShape(
-      colliderBounds, Max(0_r, GetColliderPadding(colliderContactParams) + collidingPadding));
+      colliderBounds, Max(0_r, GetColliderPadding(colliderContactParams) + extraPadding));
 }
 
 // Warn if an entity has moved outside of its own CConservativeStepBounds.

@@ -27,6 +27,7 @@
 
 #include <mochi_core/integration/integration_utils.h>
 #include <mochi_core/utils/constants.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/rigid_body_utils.h>
 
 #include <memory>
@@ -138,10 +139,37 @@ template <TimeStep kTimeStep>
       root, reg.get<CStaticPrescribedMotion const>(collider), fraction);
 }
 
-// World-space bounds of a static collider over a step, expanded to include contact penalty falloff.
-// With prescribed motion, they sweep the stage fractions in stageFractionRange, which must contain
-// those of every island, and the rotational arc. Unbounded colliders that turn fail open, except
-// planes that turn about their normal. Without prescribed motion, they enclose the step endpoints.
+// Root transform while solving the stage described by intState. Static actors are sampled at the
+// stage references. Rigid actors store their stage start; other actors keep their root transform
+// during a step, e.g., soft actors with recentering express both stage-start and current
+// displacements wrt it.
+template <TimeStep kTimeStep>
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetContactRootTransform(
+    TimeIntegratorState const& intState,
+    ecs::PartialRegistry<TagStaticActor const, TagRigidActor const, CStaticPrescribedMotion const>
+        reg,
+    entt::entity e,
+    CRootTransform const& root) {
+  static_assert(kTimeStep == TimeStep::Current || kTimeStep == TimeStep::StageStart);
+
+  // Note: Order matters. Static links have both TagStaticActor and TagRigidActor.
+  if (reg.all_of<TagStaticActor>(e)) {
+    return ToPreciseTransformRT(GetStaticColliderTransform<kTimeStep>(intState, reg, e, root));
+  }
+
+  if constexpr (kTimeStep == TimeStep::StageStart) {
+    if (reg.all_of<TagRigidActor>(e)) {
+      return ToPreciseTransformRT(root.worldFromLocalStageStart);
+    }
+  }
+  return ToPreciseTransformRT(root.worldFromLocal);
+}
+
+// World-space bounds of a static collider over a step, expanded to include contact penalty falloff
+// and the rounding of their placement (see GetRoundingPadding). With prescribed motion, they sweep
+// the stage fractions in stageFractionRange, which must contain those of every island, and the
+// rotational arc. Unbounded colliders that turn fail open, except planes that turn about their
+// normal. Without prescribed motion, they enclose the step endpoints.
 [[nodiscard]] Aabb GetStaticColliderStepBounds(
     CRootTransform const& root,
     CBoundingVolume const& bounds,

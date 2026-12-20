@@ -198,23 +198,23 @@ inline int constexpr kPointCloudMaxStackAllocatedElements = 4096;
 void ComputePointCloudContactIndices(
     PointCloudColliderParams const& pointCloudColliderParams,
     CColliderPointCloudDiscretization const& colliderDiscretization,
-    TransformRT const& worldFromCollider,
     CPointCloudSelfContactReferencePositions const* selfContactReferencePositions,
     Span<Real3 const> collidingPointPositions,
     Span<int const> collidingPointSampleIndices,
-    TransformRT const& worldFromColliding,
+    TransformRT const& colliderFromColliding,
     SpatialHashTable const& colliderHashTable,
     real contactThreshold,
     DynamicArray<int>& outPointIndices,
     DynamicArray<int>& outColliderPointIndices);
 
-// Computes contact fields for corresponding entries in pointIndices and colliderPointIndices.
+// Computes contact fields for corresponding entries in pointIndices and colliderPointIndices. The
+// Jacobians use rotWorldFromCollider.
 void ComputePointCloudContactDetectionFields(
     CColliderPointCloudDiscretization const& colliderDiscretization,
     ColumnVectorView<real const> colliderDisplacements,
-    TransformRT const& worldFromCollider,
+    Quaternion const& rotWorldFromCollider,
     Span<Real3 const> collidingPointPositions,
-    TransformRT const& worldFromColliding,
+    TransformRT const& colliderFromColliding,
     Span<int const> pointIndices,
     Span<int const> colliderPointIndices,
     real radius,

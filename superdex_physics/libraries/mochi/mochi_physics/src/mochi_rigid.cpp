@@ -1585,7 +1585,8 @@ Aabb mochi::GetStaticColliderStepBounds(
       }
     }
   }
-  return ExpandColliderBoundsForContact(stepBounds, contactParams);
+  return ExpandColliderBoundsForContact(
+      stepBounds, contactParams, Max(GetRoundingPadding(first), GetRoundingPadding(last)));
 }
 
 Real2 mochi::GetStaticColliderStageFractionRange(entt::registry const& reg) {

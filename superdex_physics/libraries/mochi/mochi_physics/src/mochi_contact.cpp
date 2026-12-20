@@ -51,6 +51,7 @@
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/sparsity_utils.h>
 #include <mochi_core/utils/spmat_utils.h>
@@ -74,30 +75,6 @@
 
 using namespace mochi;
 using namespace mochi::experimental;
-
-// Root transform while solving the stage described by intState. Static actors are sampled at the
-// stage references. Rigid actors store their stage start; other actors keep their root transform
-// during a step, e.g., soft actors with recentering express both stage-start and current
-// displacements wrt it.
-template <TimeStep kTimeStep>
-[[nodiscard]] static TransformRT GetRootTransform(
-    TimeIntegratorState const& intState,
-    ecs::PartialRegistry<TagStaticActor const, TagRigidActor const, CStaticPrescribedMotion const>
-        reg,
-    entt::entity e,
-    CRootTransform const& root) {
-  static_assert(kTimeStep == TimeStep::Current || kTimeStep == TimeStep::StageStart);
-  // Note: Order matters. Static links have both TagStaticActor and TagRigidActor.
-  if (reg.all_of<TagStaticActor>(e)) {
-    return GetStaticColliderTransform<kTimeStep>(intState, reg, e, root);
-  }
-  if constexpr (kTimeStep == TimeStep::StageStart) {
-    if (reg.all_of<TagRigidActor>(e)) {
-      return root.worldFromLocalStageStart;
-    }
-  }
-  return root.worldFromLocal;
-}
 
 /*************************************************************************************************/
 
@@ -303,13 +280,15 @@ struct CColliderWorldBounds {
   return bounds && bounds->isPotentialSyncCollider;
 }
 
-// A collider's world-space bounds, padded for contact.
+// A collider's world-space bounds, padded for contact and for the rounding of their placement.
 [[nodiscard]] static AnyShape ComputeColliderWorldBounds(
     TransformRT const& worldFromCollider,
     CBoundingVolume const& bounds,
     CContactParams const& params) {
   return TransformShape(
-      worldFromCollider, ExpandColliderBoundsForContact(bounds.localShape, params));
+      worldFromCollider,
+      ExpandColliderBoundsForContact(
+          bounds.localShape, params, GetRoundingPadding(worldFromCollider)));
 }
 
 // Find all the entities that might collide with the colliding actor. Cull the ones that don't
@@ -335,19 +314,21 @@ static void UpdatePotentialColliders(
   }
 
   TransformRT const worldFromColliding =
-      GetRootTransform<kTimeStep>(intState, reg, colliding, rootColliding);
+      ToTransformRT(GetContactRootTransform<kTimeStep>(intState, reg, colliding, rootColliding));
 
   // The colliding padding pads the colliding bounds, because the collider bounds are shared by all
-  // colliding actors. Colliders that ignore it are culled conservatively.
-  real const collidingPadding =
-      ecs::Get<CContactParams const>(reg, colliding).collidingPenaltyThresholdPadding;
+  // colliding actors. Colliders that ignore it are culled conservatively. The rounding padding
+  // covers the placement of the colliding bounds, as ComputeColliderWorldBounds does for colliders.
+  real const collidingBoundsPadding =
+      ecs::Get<CContactParams const>(reg, colliding).collidingPenaltyThresholdPadding +
+      GetRoundingPadding(worldFromColliding);
 
   // conservativeColliders lists actors that overlap the CConservativeStepBounds of the colliding
   // actor. Collider types and contact filtering have already been taken into account. We simply
   // have to find the subset of those actors which also overlap the colliding's tight fitting
   // bounds.
-  AnyShape const worldBoundsColliding =
-      TransformShape(worldFromColliding, ExpandShape(boundsColliding.localShape, collidingPadding));
+  AnyShape const worldBoundsColliding = TransformShape(
+      worldFromColliding, ExpandShape(boundsColliding.localShape, collidingBoundsPadding));
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   entt::entity const islandColliding = ecs::Get<CIslandMemberInfo const>(reg, colliding).island;
@@ -394,7 +375,8 @@ static void UpdatePotentialColliders(
     auto const& contactParams = reg.storage<CContactParams>();
     for (entt::entity const collider : conservativeColliders) {
       AnyShape const worldBoundsCollider = ComputeColliderWorldBounds(
-          GetRootTransform<kTimeStep>(intState, reg, collider, rootTransforms.get(collider)),
+          GetStaticColliderTransform<kTimeStep>(
+              intState, reg, collider, rootTransforms.get(collider)),
           boundingVolumes.get(collider),
           contactParams.get(collider));
       if (HasOverlap(worldBoundsColliding, worldBoundsCollider)) {
@@ -411,8 +393,8 @@ static void QueryBasicShape(
     entt::entity collider,
     entt::entity /* colliding */,
     AnyShape const& /* colliderBoundsInCollider */,
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider,
     Span<Real3 const> positionsInColliding,
     Span<int const> /* indicesToQuery */,
     ContactDetectionParams const& params,
@@ -428,7 +410,7 @@ static void QueryBasicShape(
     DynamicArray<ColliderJacDofs>* /* outDofsJac */) {
   // Run the query.
   auto const colliderShape = ecs::Get<T const>(reg, collider).shape;
-  auto const collidingFromCollider = Invert(worldFromColliding) * worldFromCollider;
+  auto const collidingFromCollider = InvertAndCompose(worldFromColliding, worldFromCollider);
   FindPointContactsParallel(
       positionsInColliding,
       &colliderShape,
@@ -446,8 +428,8 @@ static void QueryMesh(
     entt::entity collider,
     entt::entity /* colliding */,
     AnyShape const& /* colliderBoundsInCollider */,
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider,
     Span<Real3 const> positionsInColliding,
     Span<int const> /* indicesToQuery */,
     ContactDetectionParams const& params,
@@ -463,7 +445,7 @@ static void QueryMesh(
     DynamicArray<ColliderJacDofs>* /* outDofsJac */) {
   // Run the query
   auto const& meshCollider = ecs::Get<CMeshCollider const>(reg, collider);
-  auto const collidingFromCollider = Invert(worldFromColliding) * worldFromCollider;
+  auto const collidingFromCollider = InvertAndCompose(worldFromColliding, worldFromCollider);
   FindPointContactsParallel(
       positionsInColliding,
       static_cast<MeshCollider const*>(&meshCollider),
@@ -482,8 +464,8 @@ static void QuerySdf(
     entt::entity collider,
     entt::entity /* colliding */,
     AnyShape const& colliderBoundsInCollider,
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider,
     Span<Real3 const> positionsInColliding,
     Span<int const> /* indicesToQuery */,
     ContactDetectionParams const& params,
@@ -499,13 +481,13 @@ static void QuerySdf(
     DynamicArray<ColliderJacDofs>* outDofsJac) {
   // The SDF frame may be different than the Collider frame, e.g. they may differ by the rigid
   // transform for ROM colliders.
-  TransformRT worldFromSdf = worldFromCollider;
+  PreciseTransformRT worldFromSdf = worldFromCollider;
   if (ecs::Has<TagRomActor>(reg, collider)) {
     if (auto rigidTransform = rom::GetRigidTransform<kTimeStep>(reg, collider)) {
-      worldFromSdf *= rigidTransform.value();
+      worldFromSdf = worldFromSdf * rigidTransform.value();
     }
   }
-  auto collidingFromSdf = Invert(worldFromColliding) * worldFromSdf;
+  auto const collidingFromSdf = InvertAndCompose(worldFromColliding, worldFromSdf);
 
   // Get Sdf collider
   auto const* sdf = ecs::Get<CSdfCollider const>(reg, collider).shape.get();
@@ -515,7 +497,7 @@ static void QuerySdf(
       ecs::TryGet<CSdfMapping<kTimeStep> const>(reg, collider));
   if (map) {
     // Transform collider bounds to SDF space.
-    auto sdfFromCollider = Invert(worldFromSdf) * worldFromCollider;
+    auto const sdfFromCollider = InvertAndCompose(worldFromSdf, worldFromCollider);
     auto colliderBoundsInSdf = TransformShape(sdfFromCollider, colliderBoundsInCollider);
 
     // Create a MappedSdfCollider
@@ -539,7 +521,7 @@ static void QuerySdf(
     // The map's Jacobians are in SDF space. Rotate them so that outMapJac is the derivative of the
     // reference position wrt the world position, and outDofsJac that of the world position wrt the
     // DoFs.
-    VMatrix3x3r const rotSdfFromWorld = ToVMatrix3x3Transpose(worldFromSdf.GetRotation());
+    VMatrix3x3r const rotSdfFromWorld = ToVMatrix3x3Transpose(worldFromSdf.rotation);
     if (outMapJac) {
       for (auto& jac : *outMapJac) {
         jac = Dot3x3(jac, rotSdfFromWorld);
@@ -575,8 +557,8 @@ static void QueryPointCloud(
     entt::entity collider,
     entt::entity colliding,
     AnyShape const& /* colliderBoundsInCollider */,
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider,
     Span<Real3 const> positionsInColliding,
     Span<int const> indicesToQuery,
     ContactDetectionParams const& /* params */,
@@ -604,6 +586,7 @@ static void QueryPointCloud(
   outIsSdfGradUnitary = true;
 
   bool const selfContact = (colliding == collider);
+  TransformRT const colliderFromColliding = InvertAndCompose(worldFromCollider, worldFromColliding);
 
   // Get collider-side data from registry.
   auto const& colliderDiscretization =
@@ -620,12 +603,11 @@ static void QueryPointCloud(
     ComputePointCloudContactIndices(
         params,
         colliderDiscretization,
-        worldFromCollider,
         selfContact ? &ecs::Get<CPointCloudSelfContactReferencePositions const>(reg, collider)
                     : nullptr,
         positionsInColliding,
         indicesToQuery,
-        worldFromColliding,
+        colliderFromColliding,
         colliderSpatialHashTable,
         contactParams.GetPenaltyThresholdDist(true),
         outIndices,
@@ -648,9 +630,9 @@ static void QueryPointCloud(
   ComputePointCloudContactDetectionFields(
       colliderDiscretization,
       colliderDisplacements,
-      worldFromCollider,
+      worldFromCollider.rotation,
       positionsInColliding,
-      worldFromColliding,
+      colliderFromColliding,
       outIndices,
       colliderPointIndicesToUse,
       params.radius,
@@ -703,9 +685,9 @@ static auto GetQueryFuncForPointsAndSdf(entt::registry const& reg, entt::entity 
 
 // Not inlined, so equal transforms give bit-identical matrices at every call site.
 MOCHI_NO_INLINE static VMatrix4x4r ComputeColliderFromCollidingMatT(
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollider) {
-  return ToVMatrix4x4Transpose(Invert(worldFromCollider) * worldFromColliding);
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider) {
+  return ToVMatrix4x4Transpose(InvertAndCompose(worldFromCollider, worldFromColliding));
 }
 
 // Stage-start positions are the current positions minus each sample's displacement in the collider
@@ -714,10 +696,10 @@ MOCHI_NO_INLINE static VMatrix4x4r ComputeColliderFromCollidingMatT(
 static void TransformToCollider(
     [[maybe_unused]] entt::registry const& reg,
     [[maybe_unused]] entt::entity collider,
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollidingStageStart,
-    TransformRT const& worldFromCollider,
-    TransformRT const& worldFromColliderStageStart,
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollidingStageStart,
+    PreciseTransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromColliderStageStart,
     Span<Real3 const> samples,
     Span<Real3 const> samplesStageStart,
     Span<int const> sampleIndices,
@@ -754,10 +736,10 @@ static void TransformToCollider(
 static void MapToCollider(
     entt::registry const& reg,
     entt::entity collider,
-    TransformRT const& /* worldFromColliding */,
-    TransformRT const& worldFromCollidingStageStart,
-    TransformRT const& /* worldFromCollider */,
-    TransformRT const& worldFromColliderStageStart,
+    PreciseTransformRT const& /* worldFromColliding */,
+    PreciseTransformRT const& worldFromCollidingStageStart,
+    PreciseTransformRT const& /* worldFromCollider */,
+    PreciseTransformRT const& worldFromColliderStageStart,
     Span<Real3 const> /* samples */,
     Span<Real3 const> samplesStageStart,
     Span<int const> sampleIndices,
@@ -768,13 +750,13 @@ static void MapToCollider(
     DynamicArray<Real3>& outPosCollidingStageStart) {
   // The SDF frame may be different than the Collider frame, e.g. they may differ by the rigid
   // transform for ROM colliders.
-  TransformRT worldFromSdf = worldFromColliderStageStart;
+  PreciseTransformRT worldFromSdf = worldFromColliderStageStart;
   if (ecs::Has<TagRomActor>(reg, collider)) {
     if (auto rigidTransform = rom::GetRigidTransform<TimeStep::StageStart>(reg, collider)) {
-      worldFromSdf *= rigidTransform.value();
+      worldFromSdf = worldFromSdf * rigidTransform.value();
     }
   }
-  auto collidingFromSdf = Invert(worldFromCollidingStageStart) * worldFromSdf;
+  auto const collidingFromSdf = InvertAndCompose(worldFromCollidingStageStart, worldFromSdf);
 
   // The query takes contiguous points.
   positionsBuffer.clear();
@@ -818,10 +800,10 @@ static void MapToCollider(
 static void QueryPointCloudPointsOnly(
     entt::registry const& reg,
     entt::entity collider,
-    TransformRT const& /* worldFromColliding */,
-    TransformRT const& worldFromCollidingStageStart,
-    TransformRT const& /* worldFromCollider */,
-    TransformRT const& worldFromColliderStageStart,
+    PreciseTransformRT const& /* worldFromColliding */,
+    PreciseTransformRT const& worldFromCollidingStageStart,
+    PreciseTransformRT const& /* worldFromCollider */,
+    PreciseTransformRT const& worldFromColliderStageStart,
     Span<Real3 const> /* samples */,
     Span<Real3 const> samplesStageStart,
     Span<int const> sampleIndices,
@@ -849,9 +831,9 @@ static void QueryPointCloudPointsOnly(
   ComputePointCloudContactDetectionFields(
       colliderDiscretization,
       colliderDisplacements,
-      worldFromColliderStageStart,
+      worldFromColliderStageStart.rotation,
       samplesStageStart,
-      worldFromCollidingStageStart,
+      InvertAndCompose(worldFromColliderStageStart, worldFromCollidingStageStart),
       sampleIndices,
       colliderFeatureIndices,
       /*radius=*/0_r,
@@ -1155,9 +1137,9 @@ static void DetectCollisionsWithSingleCollider(
     entt::entity colliding,
     ContactSamples const& contactSamples,
     AnyShape const& collidingBounds,
-    TransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromColliding,
     entt::entity collider,
-    TransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromCollider,
     ContactDetectionResult& outResult) {
   MOCHI_PROFILE_SCOPE();
 
@@ -1165,7 +1147,7 @@ static void DetectCollisionsWithSingleCollider(
   auto const& colliderBounds = ecs::Get<CBoundingVolume const>(reg, collider).localShape;
   AnyShape expandedColliderBounds = ExpandColliderBoundsForContact(
       colliderBounds, colliderContactParams, GetCollidingPadding(reg, colliding, collider));
-  auto collidingFromCollider = Invert(worldFromColliding) * worldFromCollider;
+  auto const collidingFromCollider = InvertAndCompose(worldFromColliding, worldFromCollider);
 
   // List of sample points to be tested.
   auto [positionsToQuery, indicesToQuery] = FilterSamplePointsForCollision<kTimeStep>(
@@ -1190,7 +1172,7 @@ static void DetectCollisionsWithSingleCollider(
   // Initialize outResult.jacColliderFromWorld assuming a rigid collider. This will be overwritten
   // for deformable colliders.
   outResult.jacColliderFromWorld.resize_noinit(1);
-  outResult.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromCollider.GetRotation());
+  outResult.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromCollider.rotation);
 
   // Only mapped colliders have Jacobians that aren't rotations.
   outResult.isNormalCollidingUnitary = !ecs::Has<CSdfMapping<kTimeStep>>(reg, collider);
@@ -1218,10 +1200,12 @@ static void DetectCollisionsWithSingleCollider(
       &outResult.jacColliderFromWorld,
       &outResult.jacWorldFromDofs);
 
-  // If the collider is a ROM with a rigid transform layer, add the rigid Jacobians.
+  // If the collider is a ROM with a rigid transform layer, add the rigid Jacobians. They take the
+  // colliding transform rounded to real, like the ROM's root transform.
   if (!outResult.sampleIndices.empty() && /*isContactMapped*/ (outResult.ndofs > 0) &&
       ecs::Has<TagRomActor>(reg, collider)) {
-    rom::AddRigidContactJacobians(reg, collider, positionsToQuery, worldFromColliding, outResult);
+    rom::AddRigidContactJacobians(
+        reg, collider, positionsToQuery, ToTransformRT(worldFromColliding), outResult);
   }
 
   // Reindex points in contact to sample point indices.
@@ -1238,11 +1222,11 @@ static void EvalStageStartContactWithSingleCollider(
     bool explicitNormals,
     ContactSamples const& contactSamples,
     ContactSamples const& contactSamplesStageStart,
-    TransformRT const& worldFromColliding,
-    TransformRT const& worldFromCollidingStageStart,
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollidingStageStart,
     entt::entity collider,
-    TransformRT const& worldFromCollider,
-    TransformRT const& worldFromColliderStageStart,
+    PreciseTransformRT const& worldFromCollider,
+    PreciseTransformRT const& worldFromColliderStageStart,
     ContactDetectionResult& outResult) {
   MOCHI_PROFILE_SCOPE();
   MOCHI_ASSERT_VERBOSE(!outResult.sampleIndices.empty(), "Expected at least one collision.");
@@ -1267,7 +1251,7 @@ static void EvalStageStartContactWithSingleCollider(
     // overwritten for deformable colliders.
     outResult.jacColliderFromWorldStageStart.resize_noinit(1);
     outResult.jacColliderFromWorldStageStart[0] =
-        ToVMatrix3x3Transpose(worldFromColliderStageStart.GetRotation());
+        ToVMatrix3x3Transpose(worldFromColliderStageStart.rotation);
 
     // Set infinite tolerance and collider bounds.
     ContactDetectionParams detectionParams;
@@ -1386,8 +1370,11 @@ static void EvalStageStartContactWithSingleCollider(
  * @param reg                  Registry
  * @param colliding            Colliding entity (collidee)
  * @param boundingVolume       Bounding volume of the colliding entity
- * @param collisionSamples     Sample points on the colliding entity's surface
+ * @param samplesCurrent       Sample points on the colliding entity's surface
+ * @param samplesStageStartDeformable Sample points at stage start if the surface deforms, or null
  * @param collisionPartitions  Optional partitioning of the colliding entity's surface
+ * @param rootColliding        Root transform of the colliding entity
+ * @param intState             Time integrator state of the colliding entity
  * @param potentialColliders   List of potential colliders to check against
  * @param outActiveCollisions  Output for active collision results
  */
@@ -1445,10 +1432,10 @@ static void DetectCollisionsWithPotentialColliders(
       : static_cast<ContactSamples const&>(samplesCurrent);
 
   // Get the transforms of the colliding actor.
-  TransformRT const worldFromColliding =
-      GetRootTransform<kTimeStep>(intState, reg, colliding, rootColliding);
-  [[maybe_unused]] TransformRT const worldFromCollidingStageStart =
-      GetRootTransform<TimeStep::StageStart>(intState, reg, colliding, rootColliding);
+  PreciseTransformRT const worldFromColliding =
+      GetContactRootTransform<kTimeStep>(intState, reg, colliding, rootColliding);
+  [[maybe_unused]] PreciseTransformRT const worldFromCollidingStageStart =
+      GetContactRootTransform<TimeStep::StageStart>(intState, reg, colliding, rootColliding);
 
   // If explicitNormals = true, we also need SDF distance and gradient evaluation at
   // TimeStep::StageStart.
@@ -1483,8 +1470,8 @@ static void DetectCollisionsWithPotentialColliders(
     // Perform collision detection with this collider.
     entt::entity const collider = potentialColliders[c];
     auto const& root = rootTransforms.get(collider);
-    TransformRT const worldFromCollider =
-        GetRootTransform<kTimeStep>(intState, reg, collider, root);
+    PreciseTransformRT const worldFromCollider =
+        GetContactRootTransform<kTimeStep>(intState, reg, collider, root);
     DetectCollisionsWithSingleCollider<kTimeStep>(
         reg,
         colliding,
@@ -1499,8 +1486,8 @@ static void DetectCollisionsWithPotentialColliders(
       // WARNING: Do not use CBoundingVolume or CSpatialHashTable here. They contain
       // TimeStep::Current data, while this path evaluates TimeStep::StageStart.
       if (!resultPerCollider[c]->sampleIndices.empty()) {
-        TransformRT const worldFromColliderStageStart =
-            GetRootTransform<TimeStep::StageStart>(intState, reg, collider, root);
+        PreciseTransformRT const worldFromColliderStageStart =
+            GetContactRootTransform<TimeStep::StageStart>(intState, reg, collider, root);
         EvalStageStartContactWithSingleCollider(
             reg,
             colliding,
@@ -1799,8 +1786,8 @@ void mochi::QueryColliderDistances(
           collider,
           colliding,
           colliderBounds,
-          /*worldFromColliding=*/TransformRT{},
-          worldFromCollider,
+          /*worldFromColliding=*/PreciseTransformRT{},
+          ToPreciseTransformRT(worldFromCollider),
           pointsWorld,
           /*indicesToQuery=*/{},
           params,
@@ -3641,8 +3628,9 @@ void mochi::UpdateQueryActiveContactsWorldSpace(
       auto const& rootColliding = ecs::Get<CRootTransform const>(reg, colliding);
       auto const& intStateColliding = ecs::Get<CTimeIntegratorState const>(reg, colliding);
       auto const& transformCurrent = rootColliding.worldFromLocal;
-      TransformRT const transformStageStart =
-          GetRootTransform<TimeStep::StageStart>(intStateColliding, reg, colliding, rootColliding);
+      TransformRT const transformStageStart = ToTransformRT(
+          GetContactRootTransform<TimeStep::StageStart>(
+              intStateColliding, reg, colliding, rootColliding));
       auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, colliding);
       auto const weights = GetContactSampleWeights(reg, colliding);
       auto const* samplesStageStart =
@@ -6101,7 +6089,7 @@ static void UpdateIslandColliderWorldBounds(entt::registry& reg, Span<entt::enti
   for (entt::entity const e : actors) {
     if (isPotentialSyncCollider(e)) {
       colliderWorldBounds.get(e).shape = ComputeColliderWorldBounds(
-          GetRootTransform<kTimeStep>(intStates.get(e), reg, e, roots.get(e)),
+          ToTransformRT(GetContactRootTransform<kTimeStep>(intStates.get(e), reg, e, roots.get(e))),
           boundingVolumes.get(e),
           contactParams.get(e));
     }

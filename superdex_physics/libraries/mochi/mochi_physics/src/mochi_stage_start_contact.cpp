@@ -28,6 +28,7 @@
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/transform_rt.h>
 #include <mochi_core/utils/vmatrix.h>
@@ -143,17 +144,16 @@ static void TransformToColliderSpaceRigid(
   }
 }
 
-template <bool kIsSync>
 static void AddPerCollisionMissingStageStartContacts(
     entt::registry const& reg,
     entt::entity colliding,
     entt::entity collider,
     CContactSamples<TimeStep::Current> const& samples,
-    TransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromColliding,
     TimeIntegratorState const& intState,
     ContactDetectionResult const& stageStart,
     ContactDetectionResult& current,
-    CContactCorrespondence<kIsSync>& correspondence) {
+    ContactCorrespondence& correspondence) {
   // Identify stage-start contacts missing in current using correspondence lookup.
   Span<ContactCorrespondence::Pair const> missingSamples = correspondence.GetMissingSamples(
       stageStart.sampleIndices,
@@ -169,11 +169,9 @@ static void AddPerCollisionMissingStageStartContacts(
   bool const isPointCloudCollider = ecs::Has<TagUsePointCloudContact>(reg, collider);
 
   // Get the transform of the collider.
-  auto const& root = ecs::Get<CRootTransform const>(reg, collider);
-  TransformRT const worldFromCollider = kIsSync
-      ? root.worldFromLocal
-      : GetStaticColliderTransform<TimeStep::Current>(intState, reg, collider, root);
-  auto const colliderFromColliding = Invert(worldFromCollider) * worldFromColliding;
+  PreciseTransformRT const worldFromCollider = GetContactRootTransform<TimeStep::Current>(
+      intState, reg, collider, ecs::Get<CRootTransform const>(reg, collider));
+  auto const colliderFromColliding = InvertAndCompose(worldFromCollider, worldFromColliding);
   VMatrix4x4r const colliderFromCollidingT = ToVMatrix4x4Transpose(colliderFromColliding);
 
   // Transform missing samples to collider space.
@@ -215,7 +213,7 @@ static void AddPerCollisionMissingStageStartContacts(
   } else if (current.sampleIndices.empty()) {
     // Rigid or point-cloud collider with no current contacts - initialize shared Jacobian.
     current.jacColliderFromWorld.resize_noinit(1);
-    current.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromCollider.GetRotation());
+    current.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromCollider.rotation);
     current.jacColliderFromWorldStageStart.resize_noinit(1);
     current.jacColliderFromWorldStageStart[0] = stageStart.jacColliderFromWorld[0];
   }
@@ -266,7 +264,7 @@ static void AddMissingStageStartContacts(
     entt::registry const& reg,
     entt::entity colliding,
     CContactSamples<TimeStep::Current> const& samples,
-    TransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromColliding,
     TimeIntegratorState const& intState,
     CActiveCollisions<kIsSync, TimeStep::StageStart> const& stageStartCollisions,
     CActiveCollisions<kIsSync, TimeStep::Current>& outCurrentCollisions,
@@ -306,12 +304,14 @@ void mochi::AddStageStartCollisionDetection(
     CActiveCollisions<kIsSync, TimeStep::StageStart> const& stageStartCollisions,
     CActiveCollisions<kIsSync, TimeStep::Current>& outCurrentCollisions,
     CContactCorrespondence<kIsSync>& correspondence) {
+  PreciseTransformRT const worldFromColliding =
+      GetContactRootTransform<TimeStep::Current>(intState, reg, e, root);
   AddMissingStageStartCollisions(stageStartCollisions, outCurrentCollisions);
   AddMissingStageStartContacts(
       reg,
       e,
       samples,
-      root.worldFromLocal,
+      worldFromColliding,
       intState,
       stageStartCollisions,
       outCurrentCollisions,

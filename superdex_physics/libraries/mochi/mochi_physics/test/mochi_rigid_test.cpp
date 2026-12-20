@@ -622,7 +622,9 @@ TEST_F(StaticActor, TurningPlanePreservesHalfSpaceBounds) {
   auto const& motion = reg.get<CStaticPrescribedMotion const>(e);
   auto const& contact = reg.get<CContactParams const>(e);
   Aabb const expected = ExpandColliderBoundsForContact(
-      GetAabb(TransformShape(root.worldFromLocal, bounds.localShape)), contact);
+      GetAabb(TransformShape(root.worldFromLocal, bounds.localShape)),
+      contact,
+      GetRoundingPadding(root.worldFromLocal));
   auto const range = CreateTimeIntegratorParams(IntegrationMethod::DIRK23).StageFractionRange();
   Aabb const sweep = GetStaticColliderStepBounds(root, bounds, contact, &motion, range);
   EXPECT_EQ(expected.GetMin(), sweep.GetMin());
@@ -643,7 +645,8 @@ TEST_F(StaticActor, SweptBoundsStayTightAndFailOpenForOverflow) {
       EncloseShapes(
           GetAabb(TransformShape(root.worldFromLocalPrev, sphere.localShape)),
           GetAabb(TransformShape(root.worldFromLocal, sphere.localShape))),
-      contact);
+      contact,
+      GetRoundingPadding(root.worldFromLocal));
   Aabb const sphereSweep =
       GetStaticColliderStepBounds(root, sphere, contact, &motion, Real2{0_r, 1_r});
   EXPECT_EQ(expected.GetMin(), sphereSweep.GetMin());
@@ -657,6 +660,27 @@ TEST_F(StaticActor, SweptBoundsStayTightAndFailOpenForOverflow) {
       GetStaticColliderStepBounds(root, largeBox, contact, &motion, Real2{0_r, 1_r});
   EXPECT_EQ((Real3{-kInf, -kInf, -kInf}), largeSweep.GetMin());
   EXPECT_EQ((Real3{kInf, kInf, kInf}), largeSweep.GetMax());
+}
+
+// Without contact padding, the step bounds of a static box swept from 2^20 m to the origin contain
+// its corners computed in double. The box is centered 2^20 m from its root, so that float places
+// them at 2^21 m, where its spacing is twice that at the root.
+TEST_F(StaticActor, StepBoundsContainFarGeometry) {
+  ContactParams noPadding;
+  noPadding.penaltyThresholdDefault = 0_r;
+  TransformRT const farPose{Real3{0_r, -1048576_r, 0_r}};
+  CRootTransform root{TransformRT{}};
+  root.worldFromLocalPrev = farPose;
+  CBoundingVolume const box{Obb{farPose, Real3{0.125_r, 0.125_r, 0.125_r}}};
+
+  Aabb const bounds = GetStaticColliderStepBounds(
+      root, box, noPadding, /*motion=*/nullptr, /*stageFractionRange=*/Real2{0_r, 1_r});
+  Aabb const local = GetAabb(box.localShape);
+
+  for (int axis = 0; axis < 3; ++axis) {
+    EXPECT_LE(bounds.GetMin()[axis], double{farPose.GetTranslation()[axis]} + local.GetMin()[axis]);
+    EXPECT_GE(bounds.GetMax()[axis], double{farPose.GetTranslation()[axis]} + local.GetMax()[axis]);
+  }
 }
 
 TEST_F(StaticActor, SweptPlaneBoundsDoNotHideIntermediateTilt) {

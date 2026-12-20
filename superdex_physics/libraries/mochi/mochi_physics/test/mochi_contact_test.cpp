@@ -715,16 +715,17 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
   }
 }
 
-// Rigid colliders whose actor frame is at the world origin, while their contact surface is near
-// z = 32 m, where single-precision rounding is large. The flat colliders' top face is at y = 0.
+// Rigid colliders whose contact surface is near z = 32 m in their actor frame, where
+// single-precision rounding is large. The flat colliders' top face is at y = 0.
 enum class FarCollider { Plane, Box, Mesh, GridSdf, Sphere };
 
 class FarColliderContactTest : public test::MochiSceneTestBase,
                                public ::testing::WithParamInterface<FarCollider> {
  protected:
-  void CreateFarCollider() {
+  Actor* CreateFarCollider(TransformRT const& worldFromCollider = {}) {
     RigidActorParams params;
     params.isStatic = true;
+    params.worldFromLocal = worldFromCollider;
     switch (GetParam()) {
       case FarCollider::Plane:
         params.shape = _mochiContext->CreatePlaneShape(Real3{0_r, 1_r, 0_r}, 0_r, ExpectOK{});
@@ -748,7 +749,7 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
         params.sdf.resolutionDelta = Real3{0.05_r, 0.05_r, 0.05_r};
       } break;
     }
-    ASSERT_NE(_scene->CreateRigidActor(params, ExpectOK{}), nullptr);
+    return _scene->CreateRigidActor(params, ExpectOK{});
   }
 
   // Creates a dynamic cube with 0.5 m sides, centered at the origin of its actor frame.
@@ -768,14 +769,26 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
 
 // Friction treats any difference between current and stage-start contact positions as slip, so a
 // stationary pair must produce identical positions on both sides. With implicit normals, stage
-// start subtracts each contact's displacement; with explicit normals, it repeats the query.
+// start subtracts each contact's displacement; with explicit normals, it repeats the query. A copy
+// of the pair translated by an offset that float represents exactly must find the same contacts in
+// its collider's frame: a pair's relative pose rotates the difference of their translations, not
+// each translation.
 TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
-  CreateFarCollider();
-  Actor* cube = CreateCube(
-      TransformRT{
-          Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
-          Real3{0.1_r, 0.2_r, 32.1_r}});
-  ASSERT_NE(cube, nullptr);
+  // The yaw keeps the flat colliders' top face at y = 0. In the collider's frame, the cube is near
+  // z = 32 m. Float represents the cube's x at 1024 m.
+  Quaternion const colliderRotation = Quaternion::FromRotationVector(Real3{0_r, 0.3_r, 0_r});
+  TransformRT const worldFromCube{
+      colliderRotation * Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
+      Real3{9.5_r, 0.2_r, 30.6_r}};
+  std::array<Actor*, 2> colliders{};
+  std::array<Actor*, 2> cubes{};
+  for (int i : {0, 1}) {
+    Real3 const offset{1024_r * i, 0_r, 0_r};
+    colliders[i] = CreateFarCollider(TransformRT{colliderRotation, offset});
+    cubes[i] = CreateCube(TransformRT{offset} * worldFromCube);
+    ASSERT_NE(colliders[i], nullptr);
+    ASSERT_NE(cubes[i], nullptr);
+  }
 
   for (bool explicitNormals : {false, true}) {
     SolverParams solverParams = _scene->GetSolverParams();
@@ -789,21 +802,21 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
       CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
     }
 
-    int numContacts = 0;
-    int numMismatches = 0;
-    for (auto const& collision :
-         reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(GetEntity(cube))) {
-      auto const& result = collision.collisionResult;
-      ASSERT_EQ(result.posColliding.size(), result.posCollidingStageStart.size());
-      for (int i = 0; i < isize(result.posColliding); ++i) {
-        ++numContacts;
-        numMismatches +=
-            std::memcmp(
-                &result.posColliding[i], &result.posCollidingStageStart[i], sizeof(Real3)) != 0;
+    std::array<DynamicArray<Real3>, 2> positions;
+    for (int pair : {0, 1}) {
+      for (auto const& collision :
+           reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(
+               GetEntity(cubes[pair]))) {
+        // Planes are unbounded, so each cube also touches the other pair's plane.
+        if (collision.colliderEntity == GetEntity(colliders[pair])) {
+          auto const& result = collision.collisionResult;
+          EXPECT_EQ(result.posColliding, result.posCollidingStageStart);
+          Append(positions[pair], result.posColliding);
+        }
       }
     }
-    EXPECT_GT(numContacts, 0);
-    EXPECT_EQ(numMismatches, 0) << numMismatches << " of " << numContacts << " contacts differ";
+    EXPECT_FALSE(positions[0].empty());
+    EXPECT_EQ(positions[0], positions[1]);
   }
 }
 
@@ -811,7 +824,7 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
 // pass. When the cube leaves contact as they turn on, the stage-start pass must empty the potential
 // colliders that the current pass left, and the next current pass must empty its own results.
 TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults) {
-  CreateFarCollider();
+  ASSERT_NE(CreateFarCollider(), nullptr);
   Actor* cube = CreateCube(
       TransformRT{
           Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
@@ -879,7 +892,7 @@ TEST_P(FarGroundRestingTest, CubesDoNotSlideWithVelocityRegularizedFriction) {
 }
 
 void FarGroundRestingTest::ExpectCubesDoNotSlide(bool elastoPlasticFriction) {
-  CreateFarCollider();
+  ASSERT_NE(CreateFarCollider(), nullptr);
   // Separated cubes on the top face, with orientations that slide when positions differ.
   struct Placement {
     real yaw;
@@ -915,6 +928,8 @@ void FarGroundRestingTest::ExpectCubesDoNotSlide(bool elastoPlasticFriction) {
   for (int i = 0; i < isize(cubes); ++i) {
     Real3 const displacement = cubes[i]->GetRootTransform().GetTranslation() - starts[i];
     EXPECT_LT(Norm(Real3{displacement[0], 0_r, displacement[2]}), tolerance) << "cube " << i;
+    // They stay on the face: falling cubes don't slide either.
+    EXPECT_NEAR(displacement[1], 0_r, 0.01_r);
   }
 }
 
@@ -927,6 +942,45 @@ INSTANTIATE_TEST_SUITE_P(
         FarCollider::Mesh,
         FarCollider::GridSdf),
     FarColliderName);
+
+class MidPhaseCullingTest : public test::MochiSceneTestBase {};
+
+// Mid-phase culling places each actor's bounds in float, padded for the rounding of its own
+// translation. Two dynamic boxes overlap by 1/64 m at x = 2^20 m. Box A's root is near the origin,
+// so its padding is negligible, but float rounds its bounds by 3/64 m there, clear of box B's. Box
+// B's root is at 2^20 m, and its padding alone keeps the pair, both when A collides with B and when
+// B collides with A.
+TEST_F(MidPhaseCullingTest, BoundsContainFarGeometry) {
+  auto const createBox = [&](real rootX, real minX, real maxX) {
+    auto [coordinates, connectivity] =
+        test::CreateMinimalTetMeshUnitCube(Real3{maxX - minX, 0.5_r, 0.5_r});
+    for (auto& coordinate : coordinates) {
+      coordinate += Real3{minX, -0.25_r, -0.25_r};
+    }
+    RigidActorParams params;
+    params.shape = _mochiContext->CreateTetMeshShape(
+        Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ExpectOK{});
+    MOCHI_DEFER(_mochiContext->ReleaseShape(params.shape));
+    params.worldFromLocal = TransformRT{Real3{rootX, 0_r, 0_r}};
+    params.contact.penaltyThresholdDefault = 0_r;
+    return GetEntity(_scene->CreateRigidActor(params, ExpectOK{}));
+  };
+
+  real constexpr kFar = 1048576_r;
+  entt::entity const a = createBox(5_r / 64_r, kFar, kFar + 0.5_r);
+  entt::entity const b = createBox(kFar, -3_r / 32_r, 3_r / 32_r);
+
+  auto& reg = GetRegistry();
+  reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
+  PreStepEcs(reg);
+  for (auto [island] : reg.view<TagIsland>().each()) {
+    CollisionDetectionPipeline<TimeStep::Current>(reg, reg.get<CIslandDescendants const>(island));
+  }
+
+  using PotentialColliders = CPotentialColliders</*kIsSync*/ true>;
+  EXPECT_TRUE(Contains(reg.get<PotentialColliders const>(a), b));
+  EXPECT_TRUE(Contains(reg.get<PotentialColliders const>(b), a));
+}
 
 // A soft collider skips its map updates while no actor lists it as a potential collider, and
 // updates its maps again once an actor does: a cube in contact range, or an actor beyond contact
@@ -1083,6 +1137,8 @@ struct TestParams {
   // Friction anchor offsets of the contacts that use elasto-plastic friction, in presliding
   // displacements (see SeedFrictionAnchors).
   real anchorPreload = 0_r;
+  // Translation of the whole scene, in fixtures that support it.
+  Real3 sceneOffset = {};
 };
 } // namespace
 
@@ -4043,8 +4099,8 @@ INSTANTIATE_TEST_SUITE_P(
         TestParams{"DampingExplicit", GradTarget::Current, 0_r, 0_r, 10_r, true, 2e-3_r, 1e-2_r}),
     [](::testing::TestParamInfo<TestParams> const& info) { return info.param.name; });
 
-// Scene with 2 soft actors, rotated as a whole. Actor A is a translated soft cube. Actor B is a
-// soft cube at the scene's origin, and it has a mapped SDF _collider.
+// Scene with 2 soft actors, rotated and offset as a whole. Actor A is a translated soft cube.
+// Actor B is a soft cube at the scene's origin, and it has a mapped SDF _collider.
 class MochiSoftSoftContact : public MochiContactTestBase {
  protected:
   ColumnVector<real> _posA;
@@ -4061,15 +4117,14 @@ class MochiSoftSoftContact : public MochiContactTestBase {
   void InitializeScene(real coulombCoefficient, real viscousCoefficient, real dampingCoefficient)
       override {
     auto& reg = GetRegistry();
-    Quaternion const sceneRotation = SceneRotation();
+    TransformRT const worldFromScene{SceneRotation(), GetParam().sceneOffset};
 
     // Translate A to avoid contacts on edges
-    TransformRT const transformA =
-        TransformRT(sceneRotation) * TransformRT(Vec4r(0.98_r, 0.24_r, 0.16_r));
+    TransformRT const transformA = worldFromScene * TransformRT(Vec4r(0.98_r, 0.24_r, 0.16_r));
     auto* actorA = InitSoftCube(
         transformA, false, {}, coulombCoefficient, viscousCoefficient, dampingCoefficient);
     auto* actorB = InitSoftCube(
-        TransformRT(sceneRotation),
+        worldFromScene,
         true,
         _useDeepFlow,
         coulombCoefficient,
@@ -4138,24 +4193,12 @@ TEST_P(MochiMappedColliderStageStartTest, ImplicitPositionsMatchFullQuery) {
 
     DynamicArray<int> sampleIndices;
     DynamicArray<Real3> positions;
-    auto appendContacts = [&](auto const& collisions) {
-      for (auto const& collision : collisions) {
-        if (collision.colliderEntity != _collider) {
-          continue;
-        }
-        auto const& result = collision.collisionResult;
-        Append(sampleIndices, MakeConstSpan(result.sampleIndices));
-        Append(positions, MakeConstSpan(result.posCollidingStageStart));
+    for (auto const& collision :
+         reg.get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(_colliding)) {
+      if (collision.colliderEntity == _collider) {
+        Append(sampleIndices, collision.collisionResult.sampleIndices);
+        Append(positions, collision.collisionResult.posCollidingStageStart);
       }
-    };
-    if (auto const* collisions =
-            reg.try_get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(
-                _colliding)) {
-      appendContacts(*collisions);
-    }
-    if (auto const* collisions =
-            reg.try_get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(_colliding)) {
-      appendContacts(*collisions);
     }
     EXPECT_FALSE(sampleIndices.empty());
     EXPECT_EQ(sampleIndices.size(), positions.size());
@@ -4171,7 +4214,7 @@ TEST_P(MochiMappedColliderStageStartTest, ImplicitPositionsMatchFullQuery) {
 INSTANTIATE_TEST_SUITE_P(
     NoFriction,
     MochiMappedColliderStageStartTest,
-    ::testing::Values(TestParams{}));
+    ::testing::Values(TestParams{}, TestParams{.sceneOffset = {1024_r, -1024_r, 1024_r}}));
 
 TEST_P(MochiSoftSoftContact, ContactAssembly) {
   RunTest();

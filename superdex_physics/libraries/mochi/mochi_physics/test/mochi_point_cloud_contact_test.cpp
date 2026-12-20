@@ -303,6 +303,11 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
   DynamicArray<int> pointIndices;
   DynamicArray<int> colliderPointIndices;
   TaskScheduler taskScheduler(Min(1, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
+
+  // Self-contact composes the actor's rotation with its conjugate, which leaves the squared norm of
+  // an unnormalized rotation, here 2e-6 from 1, beyond NearEqual's default tolerance.
+  TransformRT const selfColliderFromColliding{Quaternion{0_r, 0_r, 0_r, 0.999998_r}};
+
   auto expectContactIndices =
       [&](CPointCloudSelfContactReferencePositions const* selfContactReferencePositions,
           Span<Real3 const> positions,
@@ -312,11 +317,10 @@ TEST_P(MochiPointCloudColliderTest, SpatialHashTablePopulationAndContactIndexQue
         ComputePointCloudContactIndices(
             _params,
             colliderDisc,
-            TransformRT{},
             selfContactReferencePositions,
             positions,
             sampleIndices,
-            TransformRT{},
+            selfContactReferencePositions ? selfColliderFromColliding : TransformRT{},
             hashTable,
             contactThreshold,
             pointIndices,
@@ -553,10 +557,10 @@ static void ExpectContactIndicesMatchPerPointQueries(
     // Against another actor, the colliding points are given in a frame turned a third of a turn
     // about (1, 1, 1). That rotation permutes the axes exactly, so the points keep their positions
     // in the collider frame, and the expected pairs.
-    TransformRT worldFromColliding;
+    TransformRT colliderFromColliding;
     DynamicArray<Real3> queriedPositions = collidingPositions;
     if (!selfContact) {
-      worldFromColliding = TransformRT{Quaternion(0.5_r, 0.5_r, 0.5_r, 0.5_r), Real3{}};
+      colliderFromColliding = TransformRT{Quaternion(0.5_r, 0.5_r, 0.5_r, 0.5_r), Real3{}};
       for (Real3& position : queriedPositions) {
         position = Real3{position[1], position[2], position[0]};
       }
@@ -567,11 +571,10 @@ static void ExpectContactIndicesMatchPerPointQueries(
     ComputePointCloudContactIndices(
         params,
         colliderDisc,
-        TransformRT{},
         selfContact ? &selfContactReferencePositions : nullptr,
         queriedPositions,
         collidingPointStride == 1 ? Span<int const>{} : MakeConstSpan(collidingPointSampleIndices),
-        worldFromColliding,
+        colliderFromColliding,
         hashTable,
         contactThreshold,
         pointIndices,
@@ -623,9 +626,7 @@ TEST_P(MochiPointCloudColliderTest, ContactFieldsAcceptNonIdentityPointIndices) 
   auto const colliderDiscretization = MakeColliderDiscretization(GetParam());
   ColumnVector<real> const colliderDisplacements =
       ColumnVector<real>::Zero(kSpaceDim3 * isize(_coordinates));
-  TransformRT const worldFromCollider{
-      Quaternion::FromRotationVector(Real3{0.1_r, -0.2_r, 0.3_r}), Real3{0.4_r, -0.5_r, 0.6_r}};
-  TransformRT const worldFromColliding{
+  TransformRT const colliderFromColliding{
       Quaternion::FromRotationVector(Real3{-0.3_r, 0.2_r, 0.1_r}), Real3{-0.2_r, 0.3_r, -0.4_r}};
   DynamicArray<Real3> const samples{
       Real3{0.1_r, 0.2_r, 0.3_r}, Real3{1.1_r, 1.2_r, 1.3_r}, Real3{-0.1_r, -0.2_r, -0.3_r}};
@@ -633,23 +634,31 @@ TEST_P(MochiPointCloudColliderTest, ContactFieldsAcceptNonIdentityPointIndices) 
   std::array<int, 2> const colliderPointIndices{
       0, colliderDiscretization.GetNumColliderPoints() - 1};
 
-  DynamicArray<Real3> actualPositions;
+  auto const positions = [&](Span<Real3 const> points,
+                             Span<int const> indices,
+                             DynamicArray<ColliderJacDofs>* outJacobians) {
+    DynamicArray<Real3> outPositions;
+    ComputePointCloudContactDetectionFields(
+        colliderDiscretization,
+        AsConstView(colliderDisplacements),
+        /*rotWorldFromCollider=*/{},
+        points,
+        colliderFromColliding,
+        indices,
+        colliderPointIndices,
+        /*radius=*/0_r,
+        outPositions,
+        /*outSdfInfo=*/nullptr,
+        /*outNdofs=*/nullptr,
+        /*outColliderIntegrationWeights=*/nullptr,
+        /*outJacColliderFromWorld=*/nullptr,
+        outJacobians);
+    return outPositions;
+  };
+
   DynamicArray<ColliderJacDofs> jacobians;
-  ComputePointCloudContactDetectionFields(
-      colliderDiscretization,
-      AsConstView(colliderDisplacements),
-      worldFromCollider,
-      samples,
-      worldFromColliding,
-      pointIndices,
-      colliderPointIndices,
-      /*radius=*/0_r,
-      actualPositions,
-      /*outSdfInfo=*/nullptr,
-      /*outNdofs=*/nullptr,
-      /*outColliderIntegrationWeights=*/nullptr,
-      /*outJacColliderFromWorld=*/nullptr,
-      &jacobians);
+  DynamicArray<Real3> const actualPositions = positions(samples, pointIndices, &jacobians);
+  EXPECT_EQ(isize(actualPositions), 2);
 
   // The last collider point belongs to the last triangle or the last node.
   ASSERT_EQ(jacobians.size(), colliderPointIndices.size());
@@ -663,24 +672,8 @@ TEST_P(MochiPointCloudColliderTest, ContactFieldsAcceptNonIdentityPointIndices) 
 
   DynamicArray<Real3> const gatheredSamples{samples[2], samples[0]};
   std::array<int, 2> const identityIndices{0, 1};
-  DynamicArray<Real3> expectedPositions;
-  ComputePointCloudContactDetectionFields(
-      colliderDiscretization,
-      AsConstView(colliderDisplacements),
-      worldFromCollider,
-      gatheredSamples,
-      worldFromColliding,
-      identityIndices,
-      colliderPointIndices,
-      /*radius=*/0_r,
-      expectedPositions,
-      /*outSdfInfo=*/nullptr,
-      /*outNdofs=*/nullptr,
-      /*outColliderIntegrationWeights=*/nullptr,
-      /*outJacColliderFromWorld=*/nullptr,
-      /*outJacWorldFromDofs=*/nullptr);
-
-  EXPECT_SPAN_EQ(expectedPositions, actualPositions);
+  EXPECT_SPAN_EQ(
+      positions(gatheredSamples, identityIndices, /*outJacobians=*/nullptr), actualPositions);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -719,6 +712,8 @@ struct ShellContactTestParams {
   int upAxis;
   bool explicitNormals;
   std::optional<ActorBoundaryElementType> colliderTriangleElementType;
+  // Rotation of the top shell in the bottom shell's frame.
+  Quaternion topRotation = Quaternion::Identity();
 };
 
 // This sets up two initially-flat shell actors, with one hovering just slightly above the other,
@@ -752,16 +747,23 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
     _scene->SetSolverParams(solverParams, ErrorAssert{});
     // The test assembles contact in the final configuration, which needs the island awake.
     _scene->SetSleepParams({.canSleep = false}, ErrorAssert{});
-    Quaternion const& rotation = params.rotation;
     int const upAxis = params.upAxis;
-
-    auto& reg = GetRegistry();
-    auto&& [coordinates, connectivity] =
-        UniformSquareTriangularMeshData(Int2{kM, kN}, Real2{kScale, kScale});
 
     Real3 gravityDirection{0_r, 0_r, 0_r};
     gravityDirection[upAxis] = -kGravityMagnitude;
     _scene->SetGravity(gravityDirection);
+
+    std::tie(_bottomActor, _topActor) = CreateShellPair(/*offset=*/{});
+  }
+
+  // Creates the constrained bottom shell and the top shell above it, translated by offset.
+  std::pair<Actor*, Actor*> CreateShellPair(Real3 const& offset) {
+    ShellContactTestParams const& params = GetParam();
+    Quaternion const& rotation = params.rotation;
+    int const upAxis = params.upAxis;
+    auto& reg = GetRegistry();
+    auto&& [coordinates, connectivity] =
+        UniformSquareTriangularMeshData(Int2{kM, kN}, Real2{kScale, kScale});
 
     ShellActorParams bottomParams;
     bottomParams.shape = _scene->GetContext()->CreateTriMeshShape(
@@ -772,34 +774,29 @@ class MochiShellActorContactScene : public test::MochiSceneTestBase,
         params.colliderTriangleElementType;
     bottomParams.contact.penaltyCoefficient = kContactPenalty;
     bottomParams.worldFromLocal.SetRotation(rotation);
+    bottomParams.worldFromLocal.SetTranslation(offset);
 
-    _bottomActor = _scene->CreateShellActor(bottomParams, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _bottomActor->GetHandle(), test::ExpectOK{}));
+    Actor* const bottomActor = _scene->CreateShellActor(bottomParams, ErrorAssert{});
+    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, bottomActor->GetHandle(), test::ExpectOK{}));
 
     ConstrainNodesByPosition(
-        _bottomActor,
-        [rotation](int, Real3 const& x) -> bool {
-          Real3 const xLocal = Conjugate(rotation) * x;
+        bottomActor,
+        [rotation, offset](int, Real3 const& x) -> bool {
+          Real3 const xLocal = Conjugate(rotation) * (x - offset);
           return (Abs(xLocal[0]) > 0.5_r * kScale - kBcEps) ||
               (Abs(xLocal[1]) > 0.5_r * kScale - kBcEps);
         },
         ErrorAssert{});
 
-    ShellActorParams topParams;
-    topParams.shape = _scene->GetContext()->CreateTriMeshShape(
-        Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ErrorAssert{});
-    topParams.pointCloudCollider.radius = kContactRadius;
-    topParams.pointCloudCollider.selfContact = false;
-    topParams.pointCloudCollider.colliderTriangleElementType = params.colliderTriangleElementType;
-    topParams.contact.penaltyCoefficient = kContactPenalty;
-
+    ShellActorParams topParams = bottomParams;
     Real3 separationVector{0_r, 0_r, 0_r};
     separationVector[upAxis] = kSeparationDistance;
-    topParams.worldFromLocal.SetRotation(rotation);
-    topParams.worldFromLocal.SetTranslation(separationVector);
+    topParams.worldFromLocal.SetRotation(rotation * params.topRotation);
+    topParams.worldFromLocal.SetTranslation(separationVector + offset);
 
-    _topActor = _scene->CreateShellActor(topParams, ErrorAssert{});
-    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, _topActor->GetHandle(), test::ExpectOK{}));
+    Actor* const topActor = _scene->CreateShellActor(topParams, ErrorAssert{});
+    EXPECT_NE(entt::entity{}, mochi::GetEntity(reg, topActor->GetHandle(), test::ExpectOK{}));
+    return {bottomActor, topActor};
   }
 
   void TearDown() override {
@@ -856,30 +853,81 @@ TEST_P(MochiShellActorContactScene, SetContactParams_UpdatesPointCloudHashQueryR
       rebuiltSpatialHash.GetQueryRange());
 }
 
-// Test that stage-start collision detection finds the contacts at the stage-start positions while
-// the current positions are out of contact range.
-TEST_P(MochiShellActorContactScene, StageStartCollisionDetection_UsesStageStartPositions) {
-  // Set up the island and potential colliders without stepping.
+// The top shells are lowered to half a contact radius above the bottom ones at stage start, where
+// stage-start collision detection finds the contacts, and at the current time either raised by a
+// contact radius, out of the culling bounds, when explicit normals carry the stage-start contacts
+// over (see AddStageStartCollisionDetection), or lowered too. A copy of the pair translated by an
+// offset that float represents exactly finds the same contacts in its collider's frame: a pair's
+// relative pose rotates the difference of their translations, not each translation.
+TEST_P(MochiShellActorContactScene, TranslatedCopyFindsTheSameContacts) {
+  auto const [bottomCopy, topCopy] = CreateShellPair(Real3{1024_r, -1024_r, 1024_r});
   auto& reg = GetRegistry();
   reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
   PreStepEcs(reg);
 
-  // At stage start only, lower the top shell along its local z axis to half a contact radius above
-  // the bottom shell.
-  auto& topStageStart =
-      reg.get<CDisplacementSlice<real, TimeStep::StageStart>>(GetEntity(_topActor)).value;
-  for (int i = 2; i < isize(topStageStart); i += kSpaceDim3) {
-    topStageStart[i] = -kContactRadius;
-  }
-  for (auto [island] : reg.view<TagIsland>().each()) {
-    CollisionDetectionPipeline<TimeStep::StageStart>(
-        reg, reg.get<CIslandDescendants const>(island));
-  }
+  // Returns the current and stage-start contact positions of a pair, whose contacts, carried over
+  // or not, share the collider's Jacobian, the transpose of its rotation.
+  auto const contacts = [&](Actor* colliding, Actor* collider) {
+    std::pair<DynamicArray<Real3>, DynamicArray<Real3>> positions;
+    for (auto const& collision :
+         reg.get<CActiveCollisions</*kIsSync*/ true, TimeStep::Current> const>(
+             GetEntity(colliding))) {
+      if (collision.colliderEntity == GetEntity(collider)) {
+        auto const& result = collision.collisionResult;
+        Append(positions.first, result.posColliding);
+        Append(positions.second, result.posCollidingStageStart);
+        EXPECT_EQ(isize(result.jacColliderFromWorld), 1);
+        for (VMatrix3x3r const& jacobian : result.jacColliderFromWorld) {
+          EXPECT_NEAR_EQ(
+              ToMatrix3x3(Conjugate(collider->GetRootTransform().GetRotation())),
+              ToNdArray3x3(jacobian));
+        }
+      }
+    }
+    return positions;
+  };
 
-  for (Actor* actor : {_bottomActor, _topActor}) {
-    auto const& collisions =
-        reg.get<CActiveCollisions</*kIsSync*/ true, TimeStep::StageStart> const>(GetEntity(actor));
-    EXPECT_TRUE(collisions.HasContact());
+  Real3 down{};
+  down[GetParam().upAxis] = -kContactRadius;
+  for (bool const currentInContact : {false, true}) {
+    SolverParams solverParams = _scene->GetSolverParams();
+    solverParams.experimentalEval.explicitNormals = GetParam().explicitNormals || !currentInContact;
+    _scene->SetSolverParams(solverParams, test::ExpectOK{});
+
+    for (Actor* top : {_topActor, topCopy}) {
+      Real3 const downLocal = Conjugate(top->GetRootTransform().GetRotation()) * down;
+      entt::entity const e = GetEntity(top);
+      auto& current = reg.get<CDisplacementSlice<real, TimeStep::Current>>(e).value;
+      auto& stageStart = reg.get<CDisplacementSlice<real, TimeStep::StageStart>>(e).value;
+      for (int i = 0; i < isize(current); ++i) {
+        stageStart[i] = downLocal[i % kSpaceDim3];
+        current[i] = currentInContact ? stageStart[i] : -stageStart[i];
+      }
+    }
+
+    for (auto [island] : reg.view<TagIsland>().each()) {
+      auto const& descendants = reg.get<CIslandDescendants const>(island);
+      CollisionDetectionPipeline<TimeStep::StageStart>(reg, descendants);
+      CollisionDetectionPipeline<TimeStep::Current>(reg, descendants);
+    }
+
+    // Contacts move with the top shells, by two contact radii since stage start unless the shells
+    // stay in contact. Comparing the copies can't tell carried contacts that keep their stage-start
+    // positions.
+    auto const expected = contacts(_topActor, _bottomActor);
+    auto const expectedReverse = contacts(_bottomActor, _topActor);
+    for (auto const& [current, stageStart] : {expected, expectedReverse}) {
+      ASSERT_FALSE(current.empty());
+      ASSERT_EQ(current.size(), stageStart.size());
+      for (int i = 0; i < isize(current); ++i) {
+        EXPECT_NEAR(
+            currentInContact ? 0_r : 2_r * kContactRadius,
+            Norm(current[i] - stageStart[i]),
+            1e-6_r);
+      }
+    }
+    EXPECT_EQ(expected, contacts(topCopy, bottomCopy));
+    EXPECT_EQ(expectedReverse, contacts(bottomCopy, topCopy));
   }
 }
 
@@ -1039,6 +1087,13 @@ INSTANTIATE_TEST_SUITE_P(
             false,
             std::optional{ActorBoundaryElementType::P1Q1}},
         ShellContactTestParams{Quaternion::Identity(), 2, false, std::nullopt},
+        // A top shell turned upside down, so that the two shells' rotations differ.
+        ShellContactTestParams{
+            Quaternion::Identity(),
+            2,
+            false,
+            std::optional{ActorBoundaryElementType::P1Q1},
+            Quaternion::FromAxisAngle(Real3{1_r, 0_r, 0_r}, kPI)},
         // Include one case with explicit normals for Nodal, to match Quadrature coverage.
         ShellContactTestParams{Quaternion::Identity(), 2, true, std::nullopt},
         ShellContactTestParams{

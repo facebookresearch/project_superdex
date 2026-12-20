@@ -181,12 +181,11 @@ static void StableCountingSort(
 template <bool kSelfContact, int kNumColliderPointsPerElement>
 static void ComputePointCloudContactIndicesImpl(
     PointCloudColliderParams const& pointCloudColliderParams,
-    TransformRT const& worldFromCollider,
     Span<Real3 const> colliderPointReferencePositions,
     Span<Real3 const> sampleReferencePositions,
     Span<Real3 const> collidingPointPositions,
     Span<int const> collidingPointSampleIndices,
-    TransformRT const& worldFromColliding,
+    TransformRT const& colliderFromColliding,
     SpatialHashTable const& colliderHashTable,
     real contactThreshold,
     DynamicArray<int>& outPointIndices,
@@ -219,15 +218,14 @@ static void ComputePointCloudContactIndicesImpl(
 
   [[maybe_unused]] VMatrix4x4r colliderFromCollidingT MOCHI_NO_INIT;
   if constexpr (kSelfContact) {
+    // Composing an unnormalized rotation with its conjugate leaves its squared norm.
     MOCHI_ASSERT_VERBOSE(
-        NearEqual(worldFromCollider, worldFromColliding),
+        NearEqual(NormalizeRotation(colliderFromColliding), TransformRT{}),
         "Self-contact requires matching collider and colliding transforms.");
     MOCHI_ASSERT_VERBOSE(
         isize(colliderPointReferencePositions) == colliderHashTable.GetNumPoints(),
         "Self-contact requires the reference position of every collider point.");
   } else {
-    // Transformation from colliding local coordinates to collider local coordinates.
-    TransformRT const colliderFromColliding = Invert(worldFromCollider) * worldFromColliding;
     colliderFromCollidingT = ToVMatrix4x4Transpose(colliderFromColliding);
   }
 
@@ -692,11 +690,10 @@ static void ComputePointCloudContactIndicesImpl(
 void ComputePointCloudContactIndices(
     PointCloudColliderParams const& pointCloudColliderParams,
     CColliderPointCloudDiscretization const& colliderDiscretization,
-    TransformRT const& worldFromCollider,
     CPointCloudSelfContactReferencePositions const* selfContactReferencePositions,
     Span<Real3 const> collidingPointPositions,
     Span<int const> collidingPointSampleIndices,
-    TransformRT const& worldFromColliding,
+    TransformRT const& colliderFromColliding,
     SpatialHashTable const& colliderHashTable,
     real contactThreshold,
     DynamicArray<int>& outPointIndices,
@@ -711,12 +708,11 @@ void ComputePointCloudContactIndices(
     if (selfContactReferencePositions != nullptr) {
       ComputePointCloudContactIndicesImpl</*kSelfContact*/ true, kNumColliderPointsPerElement>(
           pointCloudColliderParams,
-          worldFromCollider,
           selfContactReferencePositions->colliderPoints,
           selfContactReferencePositions->samples,
           collidingPointPositions,
           collidingPointSampleIndices,
-          worldFromColliding,
+          colliderFromColliding,
           colliderHashTable,
           contactThreshold,
           outPointIndices,
@@ -724,12 +720,11 @@ void ComputePointCloudContactIndices(
     } else {
       ComputePointCloudContactIndicesImpl</*kSelfContact*/ false, kNumColliderPointsPerElement>(
           pointCloudColliderParams,
-          worldFromCollider,
           /*colliderPointReferencePositions*/ {},
           /*sampleReferencePositions*/ {},
           collidingPointPositions,
           collidingPointSampleIndices,
-          worldFromColliding,
+          colliderFromColliding,
           colliderHashTable,
           contactThreshold,
           outPointIndices,
@@ -741,9 +736,9 @@ void ComputePointCloudContactIndices(
 void ComputePointCloudContactDetectionFields(
     CColliderPointCloudDiscretization const& colliderDiscretization,
     ColumnVectorView<real const> colliderDisplacements,
-    TransformRT const& worldFromCollider,
+    Quaternion const& rotWorldFromCollider,
     Span<Real3 const> collidingPointPositions,
-    TransformRT const& worldFromColliding,
+    TransformRT const& colliderFromColliding,
     Span<int const> pointIndices,
     Span<int const> colliderPointIndices,
     real radius,
@@ -790,10 +785,8 @@ void ComputePointCloudContactDetectionFields(
       }
     }
 
-    // Transformation from colliding local coordinates to collider local coordinates.
-    VMatrix4x4r const colliderFromCollidingT =
-        ToVMatrix4x4Transpose(Invert(worldFromCollider) * worldFromColliding);
-    VMatrix3x3r const colliderRotT = ToVMatrix3x3Transpose(worldFromCollider.GetRotation());
+    VMatrix4x4r const colliderFromCollidingT = ToVMatrix4x4Transpose(colliderFromColliding);
+    VMatrix3x3r const colliderRotT = ToVMatrix3x3Transpose(rotWorldFromCollider);
 
     outPosColliding.resize_noinit(totalContacts);
     if (outSdfInfo != nullptr) {
