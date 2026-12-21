@@ -726,6 +726,8 @@ TEST_F(DrSceneTest, ObjectSizeScalePerAxisScalesSpawnedRenderModelComAndKeepsMas
     auto const configure = [useExplicitMass](prefab::ScenePrefab& p) {
       ASSERT_EQ(p.actors.rigid.size(), 1u);
       prefab::RigidActorPrefab& a = p.actors.rigid.front();
+      // This test checks geometry and mass properties, not contact.
+      a.colliderType = ColliderType::None;
       a.scale = Real3{0.5_r, 0.5_r, 0.5_r};
       a.shapeTranslation = Real3{0.02_r, 0.04_r, 0.06_r};
       a.renderModelScale = Real3{2_r, 2_r, 2_r};
