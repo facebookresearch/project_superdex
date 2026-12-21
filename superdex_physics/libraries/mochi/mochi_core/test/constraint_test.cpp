@@ -457,8 +457,8 @@ TEST(Constraints, RigidSphericalJointValue) {
     real constexpr kTol = 1.0e-3_r;
     ColumnVector<real, 3> val;
 
-    TransformRT rbStateA(qA, tA);
-    TransformRT rbStateB(qB, tB);
+    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
+    PreciseTransformRT rbStateB{qB, StaticCast<Double3>(tB)};
     EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
 
     for (int i = 0; i < 3; ++i) {
@@ -510,8 +510,8 @@ TEST(Constraints, RigidSphericalJointJacobian) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 12> Jac;
 
-    TransformRT rbStateA(qA, tA);
-    TransformRT rbStateB(qB, tB);
+    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
+    PreciseTransformRT rbStateB{qB, StaticCast<Double3>(tB)};
     EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, &Jac);
 
     auto JacFD = Jac.Duplicate();
@@ -519,63 +519,63 @@ TEST(Constraints, RigidSphericalJointJacobian) {
     for (int i = 0; i < 3; ++i) { // dC/dxA
       Real3 xA = tA;
       xA[i] += kDelta;
-      rbStateA.SetTranslation(xA);
+      rbStateA.translation = StaticCast<Double3>(xA);
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valp = val.Duplicate();
 
       xA[i] -= 2_r * kDelta;
-      rbStateA.SetTranslation(xA);
+      rbStateA.translation = StaticCast<Double3>(xA);
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbStateA.SetTranslation(tA);
+    rbStateA.translation = StaticCast<Double3>(tA);
     for (int i = 0; i < 3; ++i) { // dC/dRA
       Real3 delta{};
       delta[i] = kDelta;
-      rbStateA.SetRotation(Quaternion::FromRotationVector(delta) * qA);
+      rbStateA.rotation = Quaternion::FromRotationVector(delta) * qA;
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valp = val.Duplicate();
 
       delta[i] = -kDelta;
-      rbStateA.SetRotation(Quaternion::FromRotationVector(delta) * qA);
+      rbStateA.rotation = Quaternion::FromRotationVector(delta) * qA;
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i + 3) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbStateA.SetRotation(qA);
+    rbStateA.rotation = qA;
     for (int i = 0; i < 3; ++i) { // dC/dxB
       Real3 xB = tB;
       xB[i] += kDelta;
-      rbStateB.SetTranslation(xB);
+      rbStateB.translation = StaticCast<Double3>(xB);
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valp = val.Duplicate();
 
       xB[i] -= 2_r * kDelta;
-      rbStateB.SetTranslation(xB);
+      rbStateB.translation = StaticCast<Double3>(xB);
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i + 6) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbStateB.SetTranslation(tB);
+    rbStateB.translation = StaticCast<Double3>(tB);
     for (int i = 0; i < 3; ++i) { // dC/dRB
       Real3 delta{};
       delta[i] = kDelta;
-      rbStateB.SetRotation(Quaternion::FromRotationVector(delta) * qB);
+      rbStateB.rotation = Quaternion::FromRotationVector(delta) * qB;
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valp = val.Duplicate();
 
       delta[i] = -kDelta;
-      rbStateB.SetRotation(Quaternion::FromRotationVector(delta) * qB);
+      rbStateB.rotation = Quaternion::FromRotationVector(delta) * qB;
       EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i + 9) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbStateB.SetRotation(qB);
+    rbStateB.rotation = qB;
     EXPECT_LE((RowMatrix<real, 3, 12>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
@@ -656,10 +656,10 @@ TEST(Constraints, RigidPrismaticJointValue) {
     real constexpr kTol = 1.0e-3_r;
     ColumnVector<real, 3> val;
 
-    TransformRT rbStateA(qA, tA);
+    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
 
     EvalRigidPrismaticJointConstraint(
-        rbStateA, tB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
+        rbStateA, StaticCast<Double3>(tB), localFrame, tRef, maxLimit, minLimit, &val, nullptr);
 
     for (int i = 0; i < 3; ++i) {
       EXPECT_NEAR_RTOL(cVal[i], val[i], kTol);
@@ -707,48 +707,49 @@ TEST(Constraints, RigidPrismaticJointJacobian) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 9> Jac;
 
-    TransformRT rbStateA(qA, tA);
+    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
+    auto const posB = StaticCast<Double3>(tB);
     EvalRigidPrismaticJointConstraint(
-        rbStateA, tB, localFrame, tRef, maxLimit, minLimit, &val, &Jac);
+        rbStateA, posB, localFrame, tRef, maxLimit, minLimit, &val, &Jac);
 
     auto Jac_FD = Jac.Duplicate();
 
     for (int i = 0; i < 3; ++i) { // dC/dxA
       Real3 xA = tA;
       xA[i] += kDelta;
-      rbStateA.SetTranslation(xA);
+      rbStateA.translation = StaticCast<Double3>(xA);
       EvalRigidPrismaticJointConstraint(
-          rbStateA, tB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
+          rbStateA, posB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
       auto valp = val.Duplicate();
 
       xA[i] -= 2_r * kDelta;
-      rbStateA.SetTranslation(xA);
+      rbStateA.translation = StaticCast<Double3>(xA);
       EvalRigidPrismaticJointConstraint(
-          rbStateA, tB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
+          rbStateA, posB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
       auto valm = val.Duplicate();
 
       Jac_FD.Col(i) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbStateA.SetTranslation(tA);
+    rbStateA.translation = StaticCast<Double3>(tA);
     for (int i = 0; i < 3; ++i) { // dC/dRA
       Real3 delta{};
       delta[i] = kDelta;
-      rbStateA.SetRotation(Quaternion::FromRotationVector(delta) * qA);
+      rbStateA.rotation = Quaternion::FromRotationVector(delta) * qA;
       EvalRigidPrismaticJointConstraint(
-          rbStateA, tB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
+          rbStateA, posB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
       auto valp = val.Duplicate();
 
       delta[i] = -kDelta;
-      rbStateA.SetRotation(Quaternion::FromRotationVector(delta) * qA);
+      rbStateA.rotation = Quaternion::FromRotationVector(delta) * qA;
       EvalRigidPrismaticJointConstraint(
-          rbStateA, tB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
+          rbStateA, posB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
       auto valm = val.Duplicate();
 
       Jac_FD.Col(i + 3) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbStateA.SetRotation(qA);
+    rbStateA.rotation = qA;
     for (int i = 0; i < 3; ++i) { // dC/dxB
-      Real3 xB = tB;
+      Double3 xB = posB;
       xB[i] += kDelta;
       EvalRigidPrismaticJointConstraint(
           rbStateA, xB, localFrame, tRef, maxLimit, minLimit, &val, nullptr);
@@ -1356,7 +1357,7 @@ TEST(Constraints, RigidPositionValue) {
                      Real3 const& cVal) {
     real constexpr kTol = 1.0e-2_r;
 
-    TransformRT rbState(qs, ts);
+    PreciseTransformRT rbState{qs, StaticCast<Double3>(ts)};
 
     ColumnVector<real, 3> val;
     EvalRigidPositionFixedConstraint(rbState, local - comLocal, target, &val, nullptr, nullptr);
@@ -1406,7 +1407,7 @@ TEST(Constraints, RigidPositionJacobian) {
     real constexpr kDelta = 1.0e-2_r;
     real constexpr kTol = 1.0e-2_r;
 
-    TransformRT rbState(qs);
+    PreciseTransformRT rbState{qs, StaticCast<Double3>(ts)};
 
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 6> Jac;
@@ -1416,35 +1417,35 @@ TEST(Constraints, RigidPositionJacobian) {
     Real3 t = ts;
     for (int i = 0; i < 3; ++i) {
       t[i] = ts[i] + kDelta;
-      rbState.SetTranslation(t);
+      rbState.translation = StaticCast<Double3>(t);
       EvalRigidPositionFixedConstraint(rbState, local, target, &val, nullptr, nullptr);
       auto valp = val.Duplicate();
 
       t[i] = ts[i] - kDelta;
-      rbState.SetTranslation(t);
+      rbState.translation = StaticCast<Double3>(t);
       EvalRigidPositionFixedConstraint(rbState, local, target, &val, nullptr, nullptr);
       auto valm = val.Duplicate();
       t[i] = ts[i];
 
       JacFD.Col(i) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbState.SetTranslation(ts);
+    rbState.translation = StaticCast<Double3>(ts);
 
     for (int i = 0; i < 3; ++i) {
       Real3 delta{};
       delta[i] = kDelta;
-      rbState.SetRotation(Quaternion::FromRotationVector(delta) * qs);
+      rbState.rotation = Quaternion::FromRotationVector(delta) * qs;
       EvalRigidPositionFixedConstraint(rbState, local, target, &val, nullptr, nullptr);
       auto valp = val.Duplicate();
 
       delta[i] = -kDelta;
-      rbState.SetRotation(Quaternion::FromRotationVector(delta) * qs);
+      rbState.rotation = Quaternion::FromRotationVector(delta) * qs;
       EvalRigidPositionFixedConstraint(rbState, local, target, &val, nullptr, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i + 3) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbState.SetRotation(qs);
+    rbState.rotation = qs;
 
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
@@ -1477,7 +1478,7 @@ TEST(Constraints, RigidPositionJacobianTarget) {
     real constexpr kDelta = 1.0e-2_r;
     real constexpr kTol = 1.0e-2_r;
 
-    TransformRT rbState(qs, ts);
+    PreciseTransformRT rbState{qs, StaticCast<Double3>(ts)};
 
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 3> jacTarget;
@@ -1533,7 +1534,7 @@ TEST(Constraints, RigidPositionToRigidTargetValue) {
     real kTol = 1.0e-3_r;
     ColumnVector<real, 3> val;
 
-    TransformRT rbState(q, t);
+    PreciseTransformRT rbState{q, StaticCast<Double3>(t)};
     TransformRT rbStateTarget(qTarget, tTarget);
     EvalRigidPositionToRigidTargetConstraint(
         rbState, rbStateTarget, localPos, &val, nullptr, nullptr);
@@ -1587,7 +1588,7 @@ TEST(Constraints, RigidPositionToRigidTargetJacobian) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 6> Jac;
 
-    TransformRT rbState(q, t);
+    PreciseTransformRT rbState{q, StaticCast<Double3>(t)};
     TransformRT rbStateTarget(qTarget, tTarget);
     EvalRigidPositionToRigidTargetConstraint(rbState, rbStateTarget, localPos, &val, &Jac, nullptr);
 
@@ -1596,37 +1597,37 @@ TEST(Constraints, RigidPositionToRigidTargetJacobian) {
     for (int i = 0; i < 3; ++i) { // dC/dx
       Real3 x = t;
       x[i] += kDelta;
-      rbState.SetTranslation(x);
+      rbState.translation = StaticCast<Double3>(x);
       EvalRigidPositionToRigidTargetConstraint(
           rbState, rbStateTarget, localPos, &val, nullptr, nullptr);
       auto valp = val.Duplicate();
 
       x[i] -= 2_r * kDelta;
-      rbState.SetTranslation(x);
+      rbState.translation = StaticCast<Double3>(x);
       EvalRigidPositionToRigidTargetConstraint(
           rbState, rbStateTarget, localPos, &val, nullptr, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbState.SetTranslation(t);
+    rbState.translation = StaticCast<Double3>(t);
     for (int i = 0; i < 3; ++i) { // dC/dR
       Real3 delta{};
       delta[i] = kDelta;
-      rbState.SetRotation(Quaternion::FromRotationVector(delta) * q);
+      rbState.rotation = Quaternion::FromRotationVector(delta) * q;
       EvalRigidPositionToRigidTargetConstraint(
           rbState, rbStateTarget, localPos, &val, nullptr, nullptr);
       auto valp = val.Duplicate();
 
       delta[i] = -kDelta;
-      rbState.SetRotation(Quaternion::FromRotationVector(delta) * q);
+      rbState.rotation = Quaternion::FromRotationVector(delta) * q;
       EvalRigidPositionToRigidTargetConstraint(
           rbState, rbStateTarget, localPos, &val, nullptr, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i + 3) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbState.SetRotation(q);
+    rbState.rotation = q;
     EXPECT_LE((RowMatrix<real, 3, 6>(JacFD - Jac)).Norm(), kTol * JacFD.Norm());
   };
 
@@ -1659,7 +1660,7 @@ TEST(Constraints, RigidPositionToRigidTargetJacobianTarget) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 6> jacTarget;
 
-    TransformRT rbState(q, t);
+    PreciseTransformRT rbState{q, StaticCast<Double3>(t)};
     TransformRT rbStateTarget(qTarget, tTarget);
     EvalRigidPositionToRigidTargetConstraint(
         rbState, rbStateTarget, localPos, &val, nullptr, &jacTarget);
@@ -1735,7 +1736,13 @@ TEST(Constraints, DeformableNodeToRigidValue) {
     // Compute constraint value
     ColumnVector<real, 3> val;
     EvalDeformableNodeToRigidConstraint(
-        rigidTx, deformableTx, deformableRest, deformableDisp, rigidRest, &val, nullptr);
+        ToPreciseTransformRT(rigidTx),
+        deformableTx,
+        deformableRest,
+        deformableDisp,
+        rigidRest,
+        &val,
+        nullptr);
     real constexpr kTol = 1.0e-3_r;
     for (int i = 0; i < 3; ++i) {
       EXPECT_NEAR_RTOL(cVal[i], val[i], kTol);
@@ -1785,7 +1792,7 @@ TEST(Constraints, DeformableNodeToRigidJacobian) {
                    Real3 const& deformableRest,
                    Real3 const& deformableDisp) {
     // Update actor-related parameters according to test input
-    TransformRT rbState = rigidTx;
+    auto rbState = ToPreciseTransformRT(rigidTx);
 
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 9> Jac;
@@ -1798,43 +1805,43 @@ TEST(Constraints, DeformableNodeToRigidJacobian) {
     real constexpr kTol = 1.0e-2_r;
 
     // Compute FD components for rigid body dofs
-    Real3 x0 = rbState.GetTranslation();
-    Quaternion q0 = rbState.GetRotation();
+    Real3 x0 = rigidTx.GetTranslation();
+    Quaternion q0 = rigidTx.GetRotation();
     for (int i = 0; i < 3; ++i) { // Position
       Real3 xA = x0;
       xA[i] += kDelta;
-      rbState.SetTranslation(xA);
+      rbState.translation = StaticCast<Double3>(xA);
       EvalDeformableNodeToRigidConstraint(
           rbState, deformableTx, deformableRest, deformableDisp, rigidRest, &val, nullptr);
       auto valp = val.Duplicate();
 
       xA[i] -= 2_r * kDelta;
-      rbState.SetTranslation(xA);
+      rbState.translation = StaticCast<Double3>(xA);
       EvalDeformableNodeToRigidConstraint(
           rbState, deformableTx, deformableRest, deformableDisp, rigidRest, &val, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbState.SetTranslation(x0);
+    rbState.translation = StaticCast<Double3>(x0);
 
     for (int i = 0; i < 3; ++i) { // Orientation
       Real3 delta{};
       delta[i] = kDelta;
-      rbState.SetRotation(Quaternion::FromRotationVector(delta) * q0);
+      rbState.rotation = Quaternion::FromRotationVector(delta) * q0;
       EvalDeformableNodeToRigidConstraint(
           rbState, deformableTx, deformableRest, deformableDisp, rigidRest, &val, nullptr);
       auto valp = val.Duplicate();
 
       delta[i] = -kDelta;
-      rbState.SetRotation(Quaternion::FromRotationVector(delta) * q0);
+      rbState.rotation = Quaternion::FromRotationVector(delta) * q0;
       EvalDeformableNodeToRigidConstraint(
           rbState, deformableTx, deformableRest, deformableDisp, rigidRest, &val, nullptr);
       auto valm = val.Duplicate();
 
       JacFD.Col(i + 3) = (valp - valm) * (1_r / (2_r * kDelta));
     }
-    rbState.SetRotation(q0);
+    rbState.rotation = q0;
 
     // Compute FD components for deformable node dofs
     Real3 disp = deformableDisp;
@@ -1926,13 +1933,15 @@ TEST(Constraints, PositionValueAccuracy) {
     expectNear(val, tAT + pA);
     EvalDeformableNodeToDeformableNodeConstraint(txA, txB, rA, uA, rB, uB, &val, nullptr);
     expectNear(val, tAB + (pA - pB));
-    EvalDeformableNodeToRigidConstraint(txB, txA, rA, uA, rB, &val, nullptr);
+    auto const a = ToPreciseTransformRT(txA);
+    auto const b = ToPreciseTransformRT(txB);
+    EvalDeformableNodeToRigidConstraint(b, txA, rA, uA, rB, &val, nullptr);
     expectNear(val, (lB - pA) - tAB);
-    EvalRigidPositionFixedConstraint(txA, rA, target, &val, nullptr, nullptr);
+    EvalRigidPositionFixedConstraint(a, rA, target, &val, nullptr, nullptr);
     expectNear(val, tAT + lA);
-    EvalRigidPositionToRigidTargetConstraint(txA, txB, rA, &val, nullptr, nullptr);
+    EvalRigidPositionToRigidTargetConstraint(a, txB, rA, &val, nullptr, nullptr);
     expectNear(val, tAB + (lA - RotateDouble(qB, toD(rA))));
-    EvalRigidSphericalJointConstraint(txA, txB, rA, rB, &val, nullptr);
+    EvalRigidSphericalJointConstraint(a, b, rA, rB, &val, nullptr);
     expectNear(val, tAB + (lA - lB));
   };
 
@@ -1977,6 +1986,31 @@ TEST(Constraints, PositionValueAccuracy) {
       kDispUnit * Real3{-6_r, 2_r, 8_r},
       tA + rA,
       kTol * kDispUnit);
+}
+
+TEST(Constraints, RigidTranslationBelowWorldSpacing) {
+  // The gaps are exact in double, but the positions round to the same float. Expected values
+  // alternate, so a stale value fails.
+  real constexpr kGap = 1_r / (1 << 16);
+  Real3 const target{1024_r, 0_r, 0_r};
+  TransformRT const targetPose{kqI, target};
+  PreciseTransformRT const a{.rotation = kqI, .translation = {1024.0 + 2 * kGap, 0.0, 0.0}};
+  PreciseTransformRT const b{.rotation = kqI, .translation = {1024.0 + kGap, 0.0, 0.0}};
+
+  ColumnVector<real, 3> val;
+  EvalRigidSphericalJointConstraint(a, b, {}, {}, &val, nullptr);
+  EXPECT_EQ(kGap, val[0]);
+  EvalDeformableNodeToRigidConstraint(a, targetPose, {}, {}, {}, &val, nullptr);
+  EXPECT_EQ(2 * kGap, val[0]);
+  EvalRigidPositionFixedConstraint(b, {}, target, &val, nullptr, nullptr);
+  EXPECT_EQ(kGap, val[0]);
+  EvalRigidPositionToRigidTargetConstraint(a, targetPose, {}, &val, nullptr, nullptr);
+  EXPECT_EQ(2 * kGap, val[0]);
+
+  RowMatrix<real, 3, 9> jac;
+  EvalRigidPrismaticJointConstraint(a, b.translation, kqI, {}, {}, {}, &val, &jac);
+  EXPECT_EQ(-kGap, val[0]);
+  EXPECT_EQ(kGap, jac(1, 5)); // Rotating A about Z turns the negative X offset toward positive Y.
 }
 
 /// EvalSingleDofTargetConstraint ---------------------------------------------

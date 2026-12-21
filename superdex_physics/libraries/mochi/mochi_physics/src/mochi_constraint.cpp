@@ -1222,14 +1222,7 @@ static void EvalConstraintImpl(
   auto const a = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[0]);
   auto const b = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[1]);
 
-  // The joint depends on the translations only through their difference, so A sits at the origin.
-  EvalRigidSphericalJointConstraint(
-      TransformRT{a.rotation},
-      ToTransformRT(b, a.translation),
-      data.posLocalA,
-      data.posLocalB,
-      outC,
-      outJac);
+  EvalRigidSphericalJointConstraint(a, b, data.posLocalA, data.posLocalB, outC, outJac);
   outActive = true;
 }
 
@@ -1244,10 +1237,8 @@ static void EvalConstraintImpl(
   auto const a = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[0]);
   auto const b = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[1]);
 
-  // The joint depends on the translations only through their difference, so A sits at the origin.
-  auto const posB = StaticCast<Real3>(b.translation - a.translation);
   EvalRigidPrismaticJointConstraint(
-      TransformRT{a.rotation}, posB, data.localFrame, data.tRef, data.max, data.min, outC, outJac);
+      a, b.translation, data.localFrame, data.tRef, data.max, data.min, outC, outJac);
   outActive = true;
 }
 
@@ -1278,18 +1269,12 @@ static void EvalConstraintImpl(
     ColumnVector<real, 3>* outC,
     RowMatrix<real, 3, 9>* outJac,
     bool& outActive) {
-  auto const rigid = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[0]);
-  auto const deformable = reg.get<CRootTransform const>(info.actors[1]).GetPreciseWorldFromLocal();
+  auto const rigidPose = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[0]);
+  auto const& deformable = reg.get<CRootTransform const>(info.actors[1]).GetWorldFromLocal();
   Real3 dispDeformable =
       GetDeformableDisplacement<kTimeStep>(reg, info.actors[1], MakeConstSpan(info.actorDofs[1]));
   EvalDeformableNodeToRigidConstraint(
-      TransformRT{rigid.rotation},
-      ToTransformRT(deformable, rigid.translation),
-      data.restDeformable,
-      dispDeformable,
-      data.posLocalRigid,
-      outC,
-      outJac);
+      rigidPose, deformable, data.restDeformable, dispDeformable, data.posLocalRigid, outC, outJac);
   outActive = true;
 }
 
@@ -1493,9 +1478,9 @@ static void EvalConstraintImpl(
   if (inertia) {
     auto const pose = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, e);
     EvalRigidPositionFixedConstraint(
-        ToTransformRT(pose, StaticCast<Double3>(target)),
+        pose,
         data.posLocal - ToReal3(inertia->GetCenterOfMassLocal()),
-        /*posTargetWorld=*/{},
+        target,
         outC,
         outJac,
         outJacTarget);
@@ -1503,7 +1488,7 @@ static void EvalConstraintImpl(
     auto const& state = reg.get<CRigidState<kTimeStep> const>(e).value;
     Real3 const pivotPos = pivot ? pivot->position : Real3{};
     EvalRigidPositionFixedConstraint(
-        state, data.posLocal - pivotPos, target, outC, outJac, outJacTarget);
+        ToPreciseTransformRT(state), data.posLocal - pivotPos, target, outC, outJac, outJacTarget);
   }
   outActive = true;
 }
@@ -1521,12 +1506,7 @@ static void EvalConstraintImpl(
   auto const pose = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, info.actors[0]);
   auto const com = ToReal3(reg.get<CRigidBodyInertia const>(info.actors[0]).GetCenterOfMassLocal());
   EvalRigidPositionToRigidTargetConstraint(
-      TransformRT{pose.rotation},
-      ToTransformRT(ToPreciseTransformRT(target), pose.translation),
-      data.posLocal - com,
-      outC,
-      outJac,
-      outJacTarget);
+      pose, target, data.posLocal - com, outC, outJac, outJacTarget);
   outActive = true;
 }
 

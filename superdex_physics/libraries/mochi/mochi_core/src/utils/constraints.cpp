@@ -74,7 +74,7 @@ void EvalDeformableNodeToDeformableNodeConstraint(
 }
 
 void EvalDeformableNodeToRigidConstraint(
-    TransformRT const& worldFromLocalRigid,
+    PreciseTransformRT const& worldFromLocalRigid,
     TransformRT const& worldFromLocalDeformable,
     Real3 const& restLocalDeformable,
     Real3 const& dispLocalDeformable,
@@ -83,14 +83,15 @@ void EvalDeformableNodeToRigidConstraint(
     RowMatrix<real, 3, 9>* outJac) {
   static_assert(RigidSize::kDAll == 6, "Invalid rigid size");
 
-  Vec4r radiusVec = worldFromLocalRigid.GetRotation() * ToSimd(posLocalRigid);
+  Vec4r radiusVec = worldFromLocalRigid.rotation * ToSimd(posLocalRigid);
 
   if (outVal) {
     // Subtract translations first, and add the displacement after the rest position cancels.
     Quaternion const& rotDeformable = worldFromLocalDeformable.GetRotation();
+    auto const deformable = StaticCast<Double3>(worldFromLocalDeformable.GetTranslation());
+    auto const translationDiff = StaticCast<Real3>(worldFromLocalRigid.translation - deformable);
     Vec4r const restDiff =
-        (worldFromLocalRigid.VGetTranslation() - worldFromLocalDeformable.VGetTranslation()) +
-        (radiusVec - rotDeformable * ToSimd(restLocalDeformable));
+        ToSimd(translationDiff) + (radiusVec - rotDeformable * ToSimd(restLocalDeformable));
     Store<3>(outVal->data(), restDiff - rotDeformable * ToSimd(dispLocalDeformable));
   }
 
@@ -102,7 +103,7 @@ void EvalDeformableNodeToRigidConstraint(
 }
 
 void EvalRigidPositionFixedConstraint(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     Real3 const& posLocal,
     Real3 const& posTargetWorld,
     ColumnVector<real, 3>* outVal,
@@ -110,11 +111,13 @@ void EvalRigidPositionFixedConstraint(
     RowMatrix<real, 3, 3>* outJacTarget) {
   static_assert(RigidSize::kDAll == 6, "Invalid rigid size");
 
-  Vec4r radiusVec = worldFromLocal.GetRotation() * ToSimd(posLocal);
+  Vec4r radiusVec = worldFromLocal.rotation * ToSimd(posLocal);
 
   if (outVal) {
     // Subtract translations first to avoid cancelling world-sized terms.
-    Vec4r const vecDiff = (worldFromLocal.VGetTranslation() - ToSimd(posTargetWorld)) + radiusVec;
+    auto const target = StaticCast<Double3>(posTargetWorld);
+    Vec4r const vecDiff =
+        ToSimd(StaticCast<Real3>(worldFromLocal.translation - target)) + radiusVec;
     Store<3>(outVal->data(), vecDiff);
   }
 
@@ -130,7 +133,7 @@ void EvalRigidPositionFixedConstraint(
 }
 
 void EvalRigidPositionToRigidTargetConstraint(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     TransformRT const& worldFromLocalTarget,
     Real3 const& posLocal,
     ColumnVector<real, 3>* outVal,
@@ -138,13 +141,13 @@ void EvalRigidPositionToRigidTargetConstraint(
     RowMatrix<real, 3, 6>* outJacTarget) {
   static_assert(RigidSize::kDAll == 6, "Invalid rigid size");
 
-  Vec4r radiusVec = worldFromLocal.GetRotation() * ToSimd(posLocal);
+  Vec4r radiusVec = worldFromLocal.rotation * ToSimd(posLocal);
   Vec4r radiusVecTarget = worldFromLocalTarget.GetRotation() * ToSimd(posLocal);
 
   if (outVal) {
     // Subtract translations first to avoid cancelling world-sized terms.
-    Vec4r const vecDiff =
-        (worldFromLocal.VGetTranslation() - worldFromLocalTarget.VGetTranslation()) +
+    auto const target = StaticCast<Double3>(worldFromLocalTarget.GetTranslation());
+    Vec4r const vecDiff = ToSimd(StaticCast<Real3>(worldFromLocal.translation - target)) +
         (radiusVec - radiusVecTarget);
     Store<3>(outVal->data(), vecDiff);
   }
@@ -192,20 +195,21 @@ void EvalRotationFixedConstraint(
 }
 
 void EvalRigidSphericalJointConstraint(
-    TransformRT const& worldFromLocalA,
-    TransformRT const& worldFromLocalB,
+    PreciseTransformRT const& worldFromLocalA,
+    PreciseTransformRT const& worldFromLocalB,
     Real3 const& posLocalA,
     Real3 const& posLocalB,
     ColumnVector<real, 3>* outVal,
     RowMatrix<real, 3, 12>* outJac) {
   static_assert(RigidSize::kDAll == 6, "Invalid rigid size");
 
-  Vec4r radiusVecA = worldFromLocalA.GetRotation() * ToSimd(posLocalA);
-  Vec4r radiusVecB = worldFromLocalB.GetRotation() * ToSimd(posLocalB);
+  Vec4r radiusVecA = worldFromLocalA.rotation * ToSimd(posLocalA);
+  Vec4r radiusVecB = worldFromLocalB.rotation * ToSimd(posLocalB);
 
   if (outVal) {
     // Subtract translations first to avoid cancelling world-sized terms.
-    Vec4r const vecDiff = (worldFromLocalA.VGetTranslation() - worldFromLocalB.VGetTranslation()) +
+    Vec4r const vecDiff =
+        ToSimd(StaticCast<Real3>(worldFromLocalA.translation - worldFromLocalB.translation)) +
         (radiusVecA - radiusVecB);
     Store<3>(outVal->data(), vecDiff);
   }
@@ -219,8 +223,8 @@ void EvalRigidSphericalJointConstraint(
 }
 
 void EvalRigidPrismaticJointConstraint(
-    TransformRT const& worlFromLocalA,
-    Real3 const& posWorldFromLocalB,
+    PreciseTransformRT const& worldFromLocalA,
+    Double3 const& posWorldB,
     Quaternion const& localFrame,
     Real3 const& tRef,
     std::optional<real> max,
@@ -243,8 +247,8 @@ void EvalRigidPrismaticJointConstraint(
   // dC/dtb = Rfree RaT
   // dC/dra = Rfree RaT skew(trel)
 
-  Vec4r trel = ToSimd(posWorldFromLocalB) - worlFromLocalA.VGetTranslation();
-  VMatrix3x3r Ra = VGetRotationMatrix(worlFromLocalA);
+  Vec4r const trel = ToSimd(StaticCast<Real3>(posWorldB - worldFromLocalA.translation));
+  VMatrix3x3r Ra = ToVMatrix3x3(worldFromLocalA.rotation);
   VMatrix3x3r Rfree = ToVMatrix3x3(localFrame);
   Vec4r c = DotMatVec3x3(Rfree, DotVecMat3x3(trel, Ra)) - ToSimd(tRef);
 

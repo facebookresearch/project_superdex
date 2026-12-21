@@ -18,6 +18,7 @@
 
 #include <mochi_core/linear_algebra/matrix.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/span.h>
 #include <mochi_core/utils/transform_rt.h>
@@ -28,6 +29,9 @@ namespace mochi {
 
 // ==============================================================================================
 // Standalone constraint evaluation functions
+//
+// Functions taking a PreciseTransformRT or Double3 subtract world translations in double and round
+// only the difference to real.
 // ==============================================================================================
 
 /**
@@ -106,7 +110,7 @@ void EvalDeformableNodeToDeformableNodeConstraint(
  * nullptr, Jacobian computation is skipped
  */
 void EvalDeformableNodeToRigidConstraint(
-    TransformRT const& worldFromLocalRigid,
+    PreciseTransformRT const& worldFromLocalRigid,
     TransformRT const& worldFromLocalDeformable,
     Real3 const& restLocalDeformable,
     Real3 const& dispLocalDeformable,
@@ -132,7 +136,7 @@ void EvalDeformableNodeToRigidConstraint(
  * Jacobian computation is skipped
  */
 void EvalRigidPositionFixedConstraint(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     Real3 const& posLocal,
     Real3 const& posTargetWorld,
     ColumnVector<real, 3>* outVal,
@@ -159,7 +163,7 @@ void EvalRigidPositionFixedConstraint(
  * computation is skipped
  */
 void EvalRigidPositionToRigidTargetConstraint(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     TransformRT const& worldFromLocalTarget,
     Real3 const& posLocal,
     ColumnVector<real, 3>* outVal,
@@ -208,8 +212,8 @@ void EvalRotationFixedConstraint(
  * nullptr, Jacobian computation is skipped
  */
 void EvalRigidSphericalJointConstraint(
-    TransformRT const& worldFromLocalA,
-    TransformRT const& worldFromLocalB,
+    PreciseTransformRT const& worldFromLocalA,
+    PreciseTransformRT const& worldFromLocalB,
     Real3 const& posLocalA,
     Real3 const& posLocalB,
     ColumnVector<real, 3>* outVal,
@@ -229,8 +233,8 @@ void EvalRigidSphericalJointConstraint(
  * @note However, the Jacobian acts on the rotation of body A because the local frame is expressed
  * in body A.
  *
- * @param worlFromLocalA Transform of rigid body A
- * @param posWorldFromLocalB Position of rigid body B
+ * @param worldFromLocalA Transform of rigid body A
+ * @param posWorldB Position of rigid body B
  * @param localFrame Local reference frame in body A defining the sliding axis (Z-axis is the free
  * axis)
  * @param tRef Reference translation vector in the local frame
@@ -243,8 +247,8 @@ void EvalRigidSphericalJointConstraint(
  * skipped
  */
 void EvalRigidPrismaticJointConstraint(
-    TransformRT const& worlFromLocalA,
-    Real3 const& posWorldFromLocalB,
+    PreciseTransformRT const& worldFromLocalA,
+    Double3 const& posWorldB,
     Quaternion const& localFrame,
     Real3 const& tRef,
     std::optional<real> max,
