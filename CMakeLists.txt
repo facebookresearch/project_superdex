@@ -132,6 +132,9 @@ endif ()
 # Always add superdex_physics
 add_subdirectory(superdex_physics)
 
+# Header-only profiler scopes (superdex_profiler/scope.h)
+add_subdirectory(superdex_profiler)
+
 if (SUPERDEX_BUILD_ASSET_TUNER)
     # The tuner drives bot controllers.
     set(SUPERDEX_BUILD_ROBOTICS ON CACHE BOOL "" FORCE)
