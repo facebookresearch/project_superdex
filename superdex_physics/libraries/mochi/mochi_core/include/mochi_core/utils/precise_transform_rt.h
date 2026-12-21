@@ -69,6 +69,12 @@ ToPreciseTransformRT(TransformRT const& rounded, Double3 const& translationRound
   return TransformRT{pose.rotation, StaticCast<Real3>(pose.translation)};
 }
 
+// Rounds the pose relative to `origin`, in the same axes: only the relative translation rounds.
+[[nodiscard]] MOCHI_FORCE_INLINE TransformRT
+ToTransformRT(PreciseTransformRT const& pose, Double3 const& origin) {
+  return TransformRT{pose.rotation, StaticCast<Real3>(pose.translation - origin)};
+}
+
 // Rotates a double vector by a unit quaternion, normalized in double first: a float unit quaternion
 // is unit only to float precision, which would otherwise distort a far vector by as much.
 [[nodiscard]] MOCHI_FORCE_INLINE Double3

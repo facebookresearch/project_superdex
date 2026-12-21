@@ -358,10 +358,7 @@ class ActorInterfaceImpl : public ActorInterface {
         ecs::Has<CRigidBodyInertia>(reg, e), error, "Only supported for dynamic rigid actors");
     MOCHI_ERROR_RETURN(error, {});
 
-    return Rebase(
-        ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value,
-        ecs::Get<CRootTransform const>(reg, e).GetStateOrigin(),
-        /*to=*/{});
+    return ToTransformRT(rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e));
   }
 
   void SetCenterOfMassTransform(TransformRT const& worldFromCom, Error& error) override {

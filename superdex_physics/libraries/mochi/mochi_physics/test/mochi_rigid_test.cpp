@@ -890,7 +890,9 @@ TEST_F(RigidScene, CubeStackIsOffsetInvariant) {
     DynamicArray<Double3> coms;
     for (Actor const* actor : actors) {
       entt::entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
-      coms.push_back(test::GetPreciseCom(reg, e) - StaticCast<Double3>(offset));
+      coms.push_back(
+          rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation -
+          StaticCast<Double3>(offset));
     }
     return coms;
   };
@@ -1028,17 +1030,21 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
   Real3 const comOffset = ToReal3(
       params.worldFromLocal.GetRotation() *
       reg.get<CRigidBodyInertia const>(e).GetCenterOfMassLocal());
+  auto const pose = rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e);
+  EXPECT_EQ(params.worldFromLocal.GetRotation(), pose.rotation);
   EXPECT_NEAR_TOL(
       StaticCast<Double3>(params.worldFromLocal.GetTranslation()) + StaticCast<Double3>(comOffset),
-      test::GetPreciseCom(reg, e),
+      pose.translation,
       1e-6);
-  TransformRT const pose = reg.get<CRigidState<TimeStep::Current> const>(e).value;
-  EXPECT_EQ(pose, reg.get<CRigidState<TimeStep::Previous> const>(e).value);
-  EXPECT_EQ(pose, reg.get<CRigidState<TimeStep::StageStart> const>(e).value);
+  TransformRT const state = reg.get<CRigidState<TimeStep::Current> const>(e).value;
+  EXPECT_EQ(state, reg.get<CRigidState<TimeStep::Previous> const>(e).value);
+  EXPECT_EQ(state, reg.get<CRigidState<TimeStep::StageStart> const>(e).value);
 
   TransformRT const worldFromCom{Real3{65536.25_r, 65536.5_r, -65536.75_r}};
   box->SetCenterOfMassTransform(worldFromCom, test::ExpectOK{});
-  EXPECT_EQ(StaticCast<Double3>(worldFromCom.GetTranslation()), test::GetPreciseCom(reg, e));
+  EXPECT_EQ(
+      StaticCast<Double3>(worldFromCom.GetTranslation()),
+      rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation);
   EXPECT_EQ(worldFromCom, box->GetCenterOfMassTransform(test::ExpectOK{}));
 
   // Steps of BDF3, which keeps the poses of its last three steps, move the root translation between
@@ -1056,15 +1062,16 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
   ASSERT_EQ(3, isize(velocityHistory));
   PreciseTransformRT const root = reg.get<CRootTransform const>(e).GetPreciseWorldFromLocal();
 
-  Double3 const com = test::GetPreciseCom(reg, e);
+  Double3 const com = rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation;
   Double3 const origin = reg.get<CRootTransform const>(e).GetStateOrigin();
   auto const history = poseHistory;
   ecs::InvokeOnEntity(&rigid::SetRootTransform, GetRegistry(), e, std::cref(root));
   ASSERT_EQ(isize(history), isize(poseHistory));
   ASSERT_EQ(3, isize(velocityHistory));
   Double3 const newOrigin = reg.get<CRootTransform const>(e).GetStateOrigin();
-  EXPECT_EQ(newOrigin, test::GetPreciseCom(reg, e));
-  EXPECT_NEAR_TOL(com, test::GetPreciseCom(reg, e), 1e-6);
+  EXPECT_EQ(newOrigin, rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation);
+  EXPECT_NEAR_TOL(
+      com, rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation, 1e-6);
   for (int i = 0; i < isize(history); ++i) {
     EXPECT_NEAR_TOL(
         origin + StaticCast<Double3>(history[i].value.GetTranslation()),
@@ -1082,19 +1089,24 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
       root.translation +
           StaticCast<Double3>(
               ToReal3(root.rotation * reg.get<CRigidBodyInertia const>(e).GetCenterOfMassLocal())),
-      test::GetPreciseCom(reg, e),
+      rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation,
       1e-6);
 
   // A step leaves the state a displacement from the state origin, which the getter adds in double.
   box->SetVelocity({0.5_r, 0_r, 0_r}, /*angularVel=*/{}, test::ExpectOK{});
   _scene->Step(0.01);
   Real3 const target = box->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation();
-  EXPECT_EQ(StaticCast<Real3>(test::GetPreciseCom(reg, e)), target);
+  EXPECT_EQ(
+      StaticCast<Real3>(rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation),
+      target);
 
   box->AddBoundaryConditionDofsWorld(
       std::array{0, 1, 2}, std::array{target[0], target[1], target[2]}, test::ExpectOK{});
   _scene->Step(0.01);
-  EXPECT_NEAR_TOL(StaticCast<Double3>(target), test::GetPreciseCom(reg, e), 1e-6);
+  EXPECT_NEAR_TOL(
+      StaticCast<Double3>(target),
+      rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation,
+      1e-6);
 }
 
 // Sets a private Double3 member of a root transform by its reflected name.
@@ -1209,7 +1221,14 @@ TEST_F(RigidStateOrigin, FreeBoxFollowsAnalyticalTrajectory) {
 
       for (int step = 1; step <= 5; ++step) {
         _scene->Step(kDt);
-        EXPECT_NEAR_TOL(com(step), test::GetPreciseCom(reg, e), 1e-6);
+        EXPECT_NEAR_TOL(
+            com(step),
+            rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation,
+            1e-6);
+        EXPECT_NEAR_TOL(
+            com(step - 1),
+            rigid::GetWorldFromCenterOfMass<TimeStep::Previous>(reg, e).translation,
+            1e-6);
 
         // The history keeps the step-start poses of the method's last steps, the latest first.
         Double3 const origin = reg.get<CRootTransform const>(e).GetStateOrigin();

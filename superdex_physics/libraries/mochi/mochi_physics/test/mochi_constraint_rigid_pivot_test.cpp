@@ -242,6 +242,37 @@ TEST_F(ConstraintRigidPivotToRigidTarget, Test) {
   RunAllTests();
 }
 
+namespace {
+class ConstraintRigidPivot : public test::MochiSceneTestBase {};
+} // namespace
+
+// The position and rigid target constraints measure a 2^-19 m displacement of their pivot, the
+// cube's center of mass, from x = 80.5 m, which rounding to float world coordinates would lose.
+TEST_F(ConstraintRigidPivot, MeasuresSmallDeviationsFarFromOrigin) {
+  Real3 constexpr kDisplacement{1_r / 524288, 0_r, 0_r};
+  RigidActorParams const params{
+      .shape = GetUnitCubeShape(_scene->GetContext()),
+      .worldFromLocal = TransformRT{Real3{80_r, 0_r, 0_r}},
+      .colliderType = ColliderType::None};
+  Actor* const actor = _scene->CreateRigidActor(params, ExpectOK{});
+  GetRegistry().get<CRigidState<TimeStep::Current>>(GetEntity(actor)).value =
+      TransformRT{kDisplacement};
+
+  RigidPivotPositionConstraintParams position;
+  position.actor = actor->GetHandle();
+  position.localPosition = Real3{0.5_r, 0.5_r, 0.5_r};
+  position.targetPosition = Real3{80.5_r, 0.5_r, 0.5_r};
+  RigidPivotToRigidTargetConstraintParams toTarget;
+  toTarget.actor = position.actor;
+  toTarget.localPosition = position.localPosition;
+  toTarget.targetTransform = TransformRT{position.targetPosition};
+  for (Constraint const* constraint :
+       {_scene->CreateRigidPivotPositionConstraint(position, ExpectOK{}),
+        _scene->CreateRigidPivotToRigidTargetConstraint(toTarget, ExpectOK{})}) {
+    EXPECT_EQ(kDisplacement, Unflatten<Real3>(constraint->GetDeviation())[0]);
+  }
+}
+
 /********************************************************************************
   RigidPivotRotationConstraint
 ********************************************************************************/

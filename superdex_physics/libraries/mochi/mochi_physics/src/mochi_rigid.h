@@ -194,12 +194,12 @@ template <TimeStep kTimeStep>
 }
 
 // Rotation of the frame of a rigid actor's async contact positions, and the actor's COM in it.
+// comWorld is the actor's center of mass at kTimeStep.
 template <TimeStep kTimeStep>
 [[nodiscard]] MOCHI_FORCE_INLINE std::pair<Quaternion, Vec4r> GetAsyncRigidContactPivot(
     TimeIntegratorState const& intState,
     ContactAssemblyReg reg,
-    CRigidState<kTimeStep> const& collidingState,
-    CRootTransform const& collidingRoot,
+    Double3 const& comWorld,
     ActiveCollision const& collision) {
   entt::entity const collider = collision.colliderEntity;
   MOCHI_ASSERT_VERBOSE(reg.all_of<TagStaticActor>(collider), "Async colliders are static.");
@@ -208,10 +208,7 @@ template <TimeStep kTimeStep>
       GetStaticContactRootTransform<kTimeStep>(
           intState, reg, collider, reg.get<CRootTransform const>(collider)),
       collision.collisionResult.positionsOrigin);
-  Real3 const com = Rebase(
-      collidingState.value.GetTranslation(),
-      collidingRoot.GetStateOrigin(),
-      worldFromPositions.translation);
+  auto const com = StaticCast<Real3>(comWorld - worldFromPositions.translation);
   return {worldFromPositions.rotation, ToSimd(worldFromPositions.rotation.GetConjugate() * com)};
 }
 
@@ -251,31 +248,6 @@ void InitDifferentiableRigidActor(entt::registry& reg, entt::entity e, bool isAr
 
 // To be run pre-simulation step for all rigid actors
 void PreStepRigidActorAsync(entt::registry& reg, entt::entity e);
-
-// The center of mass of a rigid actor minus that of another, in world axes: the actor's state
-// translation relative to the other's state origin, minus the other's state translation, in double,
-// so that a link's state, a world position, doesn't round the result at the world scale.
-template <TimeStep kTimeStep>
-[[nodiscard]] MOCHI_FORCE_INLINE Real3 GetRigidCenterOfMassDifference(
-    CRigidState<kTimeStep> const& state,
-    CRootTransform const& root,
-    CRigidState<kTimeStep> const& otherState,
-    CRootTransform const& otherRoot) {
-  return StaticCast<Real3>(
-      ((root.GetStateOrigin() - otherRoot.GetStateOrigin()) +
-       StaticCast<Double3>(state.value.GetTranslation())) -
-      StaticCast<Double3>(otherState.value.GetTranslation()));
-}
-
-template <TimeStep kTimeStep, class Registry>
-[[nodiscard]] MOCHI_FORCE_INLINE Real3
-GetRigidCenterOfMassDifference(Registry const& reg, entt::entity e, entt::entity other) {
-  return GetRigidCenterOfMassDifference(
-      reg.template get<CRigidState<kTimeStep> const>(e),
-      reg.template get<CRootTransform const>(e),
-      reg.template get<CRigidState<kTimeStep> const>(other),
-      reg.template get<CRootTransform const>(other));
-}
 
 namespace rigid {
 
@@ -325,6 +297,21 @@ void SetVelocity(
       .translation = stateOrigin +
           (StaticCast<Double3>(state.GetTranslation()) -
            StaticCast<Double3>(ToReal3(rotation * comLocal)))};
+}
+
+// World pose of a dynamic rigid actor or link at its center of mass. Subtract its translation from
+// other world positions in double before rounding. Poses of one actor within a step share its state
+// origin, so their states subtract directly.
+template <TimeStep kStep>
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetWorldFromCenterOfMass(
+    ecs::PartialRegistry<CRigidState<kStep> const, CRootTransform const, CRigidBodyInertia const>
+        reg,
+    entt::entity e) {
+  MOCHI_ASSERT_VERBOSE(
+      reg.template all_of<CRigidBodyInertia>(e),
+      "Only dynamic rigid actors and links have a center-of-mass pose.");
+  auto const [state, root] = reg.template get<CRigidState<kStep> const, CRootTransform const>(e);
+  return {.rotation = state.value.GetRotation(), .translation = state.GetCenterOfMassWorld(root)};
 }
 
 void ComputeRootTransformAtStageStart(

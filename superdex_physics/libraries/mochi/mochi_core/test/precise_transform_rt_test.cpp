@@ -44,6 +44,8 @@ TEST(PreciseTransformRT, FarFromOrigin) {
       .rotation = Quaternion::FromRotationVector(Real3{-0.1_r, 0.4_r, 0.2_r}),
       .translation = Double3{1000.6000005, -1000.1000007, 1000.3000009}};
   Double3 const offset = b.translation - a.translation;
+  EXPECT_EQ((TransformRT{b.rotation, StaticCast<Real3>(offset)}), ToTransformRT(b, a.translation));
+
   TransformRT const aInvB = InvertAndCompose(a, b);
   // Within a few spacings of real: rounding the offset to real, rotating it, and the norm of the
   // quaternion, which the reference normalizes.

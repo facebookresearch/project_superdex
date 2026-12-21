@@ -2859,13 +2859,10 @@ static void AssembleSyncRigidContactSums(
   // Rot jacT A: rotB * sk(pB' - comB') - sk(comA - comB) * rotB
   // Rot jacT B: - rotB * sk(pB' - comB')
   // clang-format on
-  auto const& stateB = reg.template get<CRigidState<kTimeStep> const>(collider);
-  auto [rotB, rotBT] = ToVMatrix3x3_WithTranspose(stateB.value.GetRotation());
-  Vec4r const comAMinusComB = ToSimd(GetRigidCenterOfMassDifference(
-      reg.template get<CRigidState<kTimeStep> const>(colliding),
-      reg.template get<CRootTransform const>(colliding),
-      stateB,
-      reg.template get<CRootTransform const>(collider)));
+  auto const a = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, colliding);
+  auto const b = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, collider);
+  auto [rotB, rotBT] = ToVMatrix3x3_WithTranspose(b.rotation);
+  Vec4r const comAMinusComB = ToSimd(StaticCast<Real3>(a.translation - b.translation));
 
   // NOTE: For up to N DoFs per actor, the SharedDResWriter allocates from filoAllocator dense
   //       matrices of at most 2 * max(N, 6)^2 reals and, if the actors share DoFs (e.g. two links
@@ -3889,6 +3886,10 @@ void mochi::UpdateQueryActorContactForces(
   outQueryActorForces.Clear();
   outQueryActorForces.Reserve(size);
 
+  Double3 const comWorld = hasRigidActorTag
+      ? rigidState->GetCenterOfMassWorld(ecs::Get<CRootTransform const>(reg, e))
+      : Double3{};
+
   auto appendActiveContactsForPair = [&](entt::entity otherEntity,
                                          ContactDetectionResult const& collisionResult,
                                          bool isSync,
@@ -3913,14 +3914,7 @@ void mochi::UpdateQueryActorContactForces(
     auto const jacCollidingFromWorld = GetQueryForceJacCollidingFromWorld(reg, colliding);
     PreciseTransformRT const worldFromColliding =
         ecs::Get<CRootTransform const>(reg, colliding).GetPreciseWorldFromLocal();
-    // The center of mass of `e` relative to the colliding actor's root, in world axes.
-    Real3 const com = hasRigidActorTag
-        ? Rebase(
-              rigidState->value.GetTranslation(),
-              ecs::Get<CRootTransform const>(reg, e).GetStateOrigin(),
-              worldFromColliding.translation)
-        : Real3{};
-    TransformRT const comFromColliding{worldFromColliding.rotation, -com};
+    TransformRT const comFromColliding = ToTransformRT(worldFromColliding, comWorld);
     VMatrix4x4r const comFromCollidingMatT = ToVMatrix4x4Transpose(comFromColliding);
 
     // Force and torque accumulators

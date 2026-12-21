@@ -60,20 +60,16 @@ RigidContactFrame GetRigidContactFrame(
     entt::entity colliding,
     ActiveCollision const& collision) {
   RigidContactFrame frame;
+  Double3 const comWorld = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, colliding).translation;
   if constexpr (kIsSync) {
     entt::entity const collider = collision.colliderEntity;
-    auto const& state = reg.get<CRigidState<kTimeStep> const>(collider).value;
-    std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(state.GetRotation());
+    auto const pose = rigid::GetWorldFromCenterOfMass<kTimeStep>(reg, collider);
+    std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(pose.rotation);
     frame.pivot = reg.get<CRigidBodyInertia const>(collider).GetCenterOfMassLocal();
-    frame.collidingFromPivot =
-        ToSimd(GetRigidCenterOfMassDifference<kTimeStep>(reg, colliding, collider));
+    frame.collidingFromPivot = ToSimd(StaticCast<Real3>(comWorld - pose.translation));
   } else {
-    auto const [rotation, pivot] = GetAsyncRigidContactPivot<kTimeStep>(
-        intState,
-        reg,
-        reg.get<CRigidState<kTimeStep> const>(colliding),
-        reg.get<CRootTransform const>(colliding),
-        collision);
+    auto const [rotation, pivot] =
+        GetAsyncRigidContactPivot<kTimeStep>(intState, reg, comWorld, collision);
     std::tie(frame.rot, frame.rotT) = ToVMatrix3x3_WithTranspose(rotation);
     frame.pivot = pivot;
   }
@@ -362,10 +358,10 @@ static void AccumulateContactWrenchWorldAdjoints(
   if (hasLeverArms) {
     worldFromColliding = ecs::Get<CRootTransform const>(reg, colliding).GetPreciseWorldFromLocal();
     auto const relativeCom = [&](entt::entity actor) {
-      return ToSimd(Rebase(
-          ecs::Get<CRigidState<TimeStep::Current> const>(reg, actor).value.GetTranslation(),
-          ecs::Get<CRootTransform const>(reg, actor).GetStateOrigin(),
-          worldFromColliding.translation));
+      return ToSimd(
+          StaticCast<Real3>(
+              rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, actor).translation -
+              worldFromColliding.translation));
     };
 
     com = relativeCom(e);

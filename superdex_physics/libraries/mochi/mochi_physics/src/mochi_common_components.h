@@ -200,9 +200,8 @@ struct CRootTransform : public NoCopy {
   // Used by standalone dynamic rigid actors and all articulated links: the world position that
   // their state translations are relative to (see CRigidState). Standalone actors move it to their
   // center of mass (`rigid::SetRootTransform` and, in FP32, `rigid::RecenterState`). Links keep it
-  // at the world origin. Zero for all other actors. Combine it with states in double (Rebase to
-  // change frames, GetRigidCenterOfMassDifference between bodies): float world coordinates lose
-  // small motions.
+  // at the world origin. Zero for all other actors. Use rigid::GetWorldFromCenterOfMass for world
+  // poses.
   //
   // TODO: Remaining FP32 precision limits as world positions or local offsets grow, with related
   // diffs:
@@ -554,12 +553,18 @@ MOCHI_DEFINE_INTEGRATION_COMPONENT(CIntegrationRigidStates, TransformRTContainer
 // A rigid pose, by actor type:
 // - Dynamic rigid actors and links: the center-of-mass pose. Its translation is relative to the
 //   actor's own CRootTransform::GetStateOrigin(), and its rotation, like the actor's velocities, is
-//   in world axes. Two actors' translations don't subtract directly: use
-//   GetRigidCenterOfMassDifference, and Rebase to change frames.
+//   in world axes. Use rigid::GetWorldFromCenterOfMass to compare it with other actors or world
+//   positions.
 // - ROM soft actors: the rigid transform of their basis in their local frame.
 template <TimeStep kStep>
 struct CRigidState : public TransformRTContainer {
   using TransformRTContainer::TransformRTContainer;
+
+  // For rigid actors and links only. The root and state must belong to the same actor.
+  [[nodiscard]] MOCHI_FORCE_INLINE Double3 GetCenterOfMassWorld(CRootTransform const& root) const {
+    return root.GetStateOrigin() + StaticCast<Double3>(value.GetTranslation());
+  }
+
   MOCHI_TEMPLATE_BEGIN(mochi::CRigidState, kStep);
   // This component is captured only when it represents true state, which is signaled by the
   // existence of a corresponding integration component.

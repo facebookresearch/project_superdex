@@ -835,7 +835,8 @@ TEST_F(ActorMassTest, SetInertiaProperties_ComChangeMatchesActorCreatedWithCom) 
   auto const rootBefore = actor->GetRootTransform();
   auto const& reg = GetRegistry();
   auto const e = GetEntity(actor);
-  Double3 const previousCom = test::GetPreciseCom<TimeStep::Previous>(reg, e);
+  Double3 const previousCom =
+      rigid::GetWorldFromCenterOfMass<TimeStep::Previous>(reg, e).translation;
 
   actor->SetInertiaProperties(kMass, kNewCom, kMoi, test::ExpectOK{});
 
@@ -845,7 +846,9 @@ TEST_F(ActorMassTest, SetInertiaProperties_ComChangeMatchesActorCreatedWithCom) 
       rootBefore.TransformPoint(kNewCom),
       actor->GetCenterOfMassTransform(test::ExpectOK{}).GetTranslation());
   // The state origin moves to the new CoM, and the previous pose keeps its world position.
-  EXPECT_LT(Norm(test::GetPreciseCom<TimeStep::Previous>(reg, e) - previousCom), kRoundoffTol);
+  EXPECT_LT(
+      Norm(rigid::GetWorldFromCenterOfMass<TimeStep::Previous>(reg, e).translation - previousCom),
+      kRoundoffTol);
 
   // The rigid velocity field is preserved, so the CoM velocity follows the CoM shift.
   Real3 const expectedComVel =

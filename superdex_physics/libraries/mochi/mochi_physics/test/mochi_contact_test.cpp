@@ -5786,7 +5786,9 @@ TEST_P(ContactTorqueScene, Consistency) {
     // Compute torque from contact points, with lever arms formed in double from the colliding
     // samples: the world contact positions round far from the origin.
     auto const& reg = GetRegistry();
-    Double3 const com = test::GetPreciseCom(reg, GetEntity(_targetActor));
+    Double3 const com =
+        mochi::rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, GetEntity(_targetActor))
+            .translation;
     Real3 torqueFromContacts = {};
     for (auto const& cp : points) {
       entt::entity const colliding = GetEntity(cp.actorA);

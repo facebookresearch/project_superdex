@@ -27,7 +27,6 @@
 #include <mochi_physics/mochi_physics.h>
 
 // mochi_physics/test is allowed to include private src headers
-#include <mochi_physics/src/mochi_common_components.h>
 #include <mochi_physics/src/mochi_context.h>
 #include <mochi_physics/src/mochi_ecs_utils.h>
 #include <mochi_physics/src/mochi_scene.h>
@@ -178,13 +177,6 @@ inline DynamicArray<Real3> GetWorldNodePositions(Actor const& actor, int numFiel
     positions.push_back(worldFromLocal.TransformPoint(reference[i] + Real3{u[0], u[1], u[2]}));
   }
   return positions;
-}
-
-// World center of mass of a dynamic rigid actor, formed in double from its state.
-template <TimeStep kTimeStep = TimeStep::Current>
-inline Double3 GetPreciseCom(entt::registry const& reg, entt::entity e) {
-  return reg.get<CRootTransform const>(e).GetStateOrigin() +
-      StaticCast<Double3>(reg.get<CRigidState<kTimeStep> const>(e).value.GetTranslation());
 }
 
 // A frictionless dynamic box of edge 1/8 m, its bottom at `height`, sliding at (0.3, 0, 0.2) m/s

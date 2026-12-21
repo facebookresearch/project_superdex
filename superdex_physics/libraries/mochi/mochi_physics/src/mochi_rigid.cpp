@@ -162,8 +162,8 @@ template <GradTarget kGradTarget>
   VMatrix3x3r outHessianRot = {};
   VMatrix3x3r outHessianMix = {};
 
-  auto const& state = reg.get<CRigidState<GetTimeStep<kGradTarget>()> const>(e);
-  auto const& root = reg.get<CRootTransform const>(e);
+  Double3 const comWorld =
+      rigid::GetWorldFromCenterOfMass<GetTimeStep<kGradTarget>()>(reg, e).translation;
 
   // For each actor with which we have async contact
   for (auto& collision : collisions) {
@@ -197,8 +197,8 @@ template <GradTarget kGradTarget>
     // In local frame, sk(r) = rot * sk(jVec) * rotT, so each block reduces to
     // R * (local sandwich) * R^T, which we sum over the contact points and rotate once.
 
-    auto const [rotation, pivot] = GetAsyncRigidContactPivot<GetTimeStep<kGradTarget>()>(
-        intState, reg, state, root, collision);
+    auto const [rotation, pivot] =
+        GetAsyncRigidContactPivot<GetTimeStep<kGradTarget>()>(intState, reg, comWorld, collision);
     auto const [rot, rotT] = ToVMatrix3x3_WithTranspose(rotation);
 
     if (storeForces) {
@@ -414,8 +414,7 @@ void mochi::rigid::RecenterState(
     CRigidState<TimeStep::Previous>& prevPose,
     CIntegrationRigidStates& intPoses,
     CRootTransform& rootTransform) {
-  Double3 const com =
-      rootTransform.GetStateOrigin() + StaticCast<Double3>(currPose.value.GetTranslation());
+  Double3 const com = currPose.GetCenterOfMassWorld(rootTransform);
   StateOrigin::Move(com, currPose, prevPose, intPoses, rootTransform);
 
   // Keep the root transform derived from the shifted state.
@@ -1493,7 +1492,7 @@ void mochi::rigid::RecordState(
     CRigidVel<TimeStep::Current> const& currVel,
     CRecordingData& outData) {
   // Record rigid state and velocity
-  auto pos = Rebase(currPose.value.GetTranslation(), rootTransform.GetStateOrigin(), /*to=*/{});
+  auto const pos = StaticCast<Real3>(currPose.GetCenterOfMassWorld(rootTransform));
   auto rot = currPose.value.GetRotation().ToReal4();
   auto vcom = ToReal3(currVel.value.GetVCom());
   auto omega = ToReal3(currVel.value.GetOmegaAndVSym().first);
