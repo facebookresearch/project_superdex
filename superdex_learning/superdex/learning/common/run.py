@@ -80,6 +80,7 @@ from superdex.learning.common.evaluation import (
 )
 from superdex.learning.common.hang import dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
+from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.records import Window, WindowBuilder
 from superdex.learning.common.timings import close_left_open, shared, Span, trace_stem
 from superdex.learning.lab_files import find_up
@@ -473,7 +474,7 @@ class Update:
         try:
             if self._device is not None:
                 torch.cuda.set_device(self._device)
-            with shared().phase("learn") as learning:
+            with shared().phase("learn") as learning, superdex_profiler_scope("learn"):
                 self._metrics = self._learn(self._w)
             self.learn_s = learning.seconds
         except BaseException as error:  # noqa: B036 -- join raises it on the caller's thread
@@ -624,6 +625,7 @@ class Runner:
         """Decisions per env so far, over all ranks: the clock of curricula."""
         return self._curriculum_tracker.common_step_counter
 
+    @superdex_profiler_scope("policy_handoff")
     def _set_policy(self, policy: Policy, version: int) -> None:
         """Hands `policy` to the Collector."""
         if policy.bind is not None:
@@ -654,6 +656,7 @@ class Runner:
         if isinstance(self.algorithm, HandsOverPolicy):
             self.algorithm.policy(self.policy_path, True)
 
+    @superdex_profiler_scope("collect")
     def collect(self, iteration: int) -> Window:
         """Hands the Collector the current policy (in memory for a `HandsOverPolicy` algorithm,
         otherwise as its policy file) and collects one window with it, after pushing the recipe's
@@ -777,12 +780,14 @@ class Runner:
                 return event
             add(event)
 
+    @superdex_profiler_scope("learn")
     def learn(self, w: Window) -> dict[str, float]:
         """The window's rewards, the algorithm's update, then curricula."""
         self._prepare(w)
         metrics = self.algorithm.learn(w)
         return self._metrics(w, metrics, self._pool(w))
 
+    @superdex_profiler_scope("prepare")
     def _prepare(self, w: Window) -> None:
         """Before the window's update: its rewards, zero for invalid decisions, into the episode
         log."""
@@ -794,6 +799,7 @@ class Runner:
         self.episodes.add(grid, *self._window_terms(grid), reward)
         self.last_grid = grid
 
+    @superdex_profiler_scope("pool")
     def _pool(self, w: Window) -> dict[str, float]:
         """After the window's update (``overlap_update``: before it): every rank's decisions in it
         advance the common clock, the recipe observes it, and the curricula pool it and push their
@@ -850,7 +856,8 @@ class Runner:
         self._begin_iteration(it)
         nxt: Window | None = None
         following = timings.phase("collect") if more else contextlib.nullcontext(Span())
-        with following as collecting:
+        scope = superdex_profiler_scope("collect") if more else contextlib.nullcontext()
+        with following as collecting, scope:
             grid = self._start_window(it) if more else None
             update = Update(self.algorithm.learn, w)
             try:
@@ -931,6 +938,7 @@ class Runner:
 
     eval_setup_timeout_s: float = EVAL_SETUP_TIMEOUT_S
 
+    @superdex_profiler_scope("evaluate")
     def evaluate(self) -> dict[str, float]:
         """Evaluates each resolved lab's fixed reset IDs once, pooling episode counts across ranks."""
         if self.world_size == 1:
@@ -1049,6 +1057,7 @@ class Runner:
     def _eval_scores(self) -> dict[str, float]:
         return eval_scores(self.collector)
 
+    @superdex_profiler_scope("evaluate")
     def evaluate_episodes(self, zero: bool = False) -> dict[str, Any]:
         """Runs the fixed evaluation episodes with the deterministic policy (with `zero`, zero
         actions) and scores them with superdex_eval's rules (`Collector.eval_summary`); fixed
@@ -1130,6 +1139,7 @@ class Runner:
                     algorithm_state=algorithm_state,
                 )
 
+    @superdex_profiler_scope("checkpoint")
     def save(
         self,
         path: str,

@@ -48,6 +48,7 @@ from rsl_rl.models import MLPModel
 from rsl_rl.modules import EmpiricalNormalization
 from rsl_rl.storage import RolloutStorage
 from superdex.learning.common.allreduce import RadixAllReduce
+from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.timings import shared
 from tensordict import TensorDict
 
@@ -114,6 +115,7 @@ class RowWeightedPPO(PPO):
         optimizer = self.optimizer
         step = optimizer.step
 
+        @superdex_profiler_scope("optimizer_step")
         def finite_step(*a: Any, **k: Any) -> Any:
             grads = [
                 p.grad

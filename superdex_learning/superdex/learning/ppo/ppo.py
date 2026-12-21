@@ -62,6 +62,7 @@ from superdex.lab import DRIVER_POLICY, MlpPolicy, TIME_LIMIT
 from superdex.lab.rollout.grid import Grid
 from superdex.learning.common.allreduce import RadixAllReduce
 from superdex.learning.common.distributed import RowWeightedPPO, update_normalization
+from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import EnvSpec, Policy
 from superdex.learning.common.timings import shared
@@ -650,6 +651,7 @@ def cut_invalid_predecessors(
     return dones, cut_preds
 
 
+@superdex_profiler_scope("fill_storage")
 def fill_storage(
     alg: RowWeightedPPO,
     obs: TensorDict,

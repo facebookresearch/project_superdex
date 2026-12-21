@@ -34,6 +34,8 @@
 #include <mochi_core/utils/guarded.h>
 #include <mochi_physics/mochi_physics.h>
 
+#include <superdex_profiler/scope.h>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -868,6 +870,7 @@ struct Collector::Impl {
           BatchedLease(*lease, *op, scratch);
           continue;
         }
+        SUPERDEX_PROFILER_SCOPE_ARG("lab/lease", lease->taken); // arg: decisions before it
         for (int k = 0; k < op->leaseDecisions; ++k) {
           // A lease stops at the window's balance point; past it, a lease is one decision.
           if (k > 0 && op->balanceFrom > 0 && lease->taken >= op->balanceFrom) {
@@ -961,6 +964,7 @@ struct Collector::Impl {
   }
 
   void Reset(Stream& stream, Operation const& op) {
+    SUPERDEX_PROFILER_SCOPE("lab/reset");
     mochi::Error error;
     if (op.Training()) {
       shared.Mutate([&](Shared& g) {
@@ -1226,6 +1230,7 @@ struct Collector::Impl {
   /* A batched policy's lease: applies the returned action of decision t, then prepares decision
      t+1 unless the stream ends here; the release submits it. */
   void BatchedLease(Stream& stream, Operation const& op, WorkerScratch& scratch) {
+    SUPERDEX_PROFILER_SCOPE_ARG("lab/lease", stream.taken); // arg: decisions before it
     if (stream.pending) {
       if (DropsDecision(stream, op)) {
         // Its label stays for the stream's next decision.
