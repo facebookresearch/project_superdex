@@ -457,8 +457,8 @@ TEST(Constraints, RigidSphericalJointValue) {
     real constexpr kTol = 1.0e-3_r;
     ColumnVector<real, 3> val;
 
-    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
-    PreciseTransformRT rbStateB{qB, StaticCast<Double3>(tB)};
+    PreciseTransformRT rbStateA{.rotation = qA, .translation = StaticCast<Double3>(tA)};
+    PreciseTransformRT rbStateB{.rotation = qB, .translation = StaticCast<Double3>(tB)};
     EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, nullptr);
 
     for (int i = 0; i < 3; ++i) {
@@ -510,8 +510,8 @@ TEST(Constraints, RigidSphericalJointJacobian) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 12> Jac;
 
-    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
-    PreciseTransformRT rbStateB{qB, StaticCast<Double3>(tB)};
+    PreciseTransformRT rbStateA{.rotation = qA, .translation = StaticCast<Double3>(tA)};
+    PreciseTransformRT rbStateB{.rotation = qB, .translation = StaticCast<Double3>(tB)};
     EvalRigidSphericalJointConstraint(rbStateA, rbStateB, localPosA, localPosB, &val, &Jac);
 
     auto JacFD = Jac.Duplicate();
@@ -656,7 +656,7 @@ TEST(Constraints, RigidPrismaticJointValue) {
     real constexpr kTol = 1.0e-3_r;
     ColumnVector<real, 3> val;
 
-    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
+    PreciseTransformRT rbStateA{.rotation = qA, .translation = StaticCast<Double3>(tA)};
 
     EvalRigidPrismaticJointConstraint(
         rbStateA, StaticCast<Double3>(tB), localFrame, tRef, maxLimit, minLimit, &val, nullptr);
@@ -707,7 +707,7 @@ TEST(Constraints, RigidPrismaticJointJacobian) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 9> Jac;
 
-    PreciseTransformRT rbStateA{qA, StaticCast<Double3>(tA)};
+    PreciseTransformRT rbStateA{.rotation = qA, .translation = StaticCast<Double3>(tA)};
     auto const posB = StaticCast<Double3>(tB);
     EvalRigidPrismaticJointConstraint(
         rbStateA, posB, localFrame, tRef, maxLimit, minLimit, &val, &Jac);
@@ -1357,7 +1357,7 @@ TEST(Constraints, RigidPositionValue) {
                      Real3 const& cVal) {
     real constexpr kTol = 1.0e-2_r;
 
-    PreciseTransformRT rbState{qs, StaticCast<Double3>(ts)};
+    PreciseTransformRT rbState{.rotation = qs, .translation = StaticCast<Double3>(ts)};
 
     ColumnVector<real, 3> val;
     EvalRigidPositionFixedConstraint(rbState, local - comLocal, target, &val, nullptr, nullptr);
@@ -1407,7 +1407,7 @@ TEST(Constraints, RigidPositionJacobian) {
     real constexpr kDelta = 1.0e-2_r;
     real constexpr kTol = 1.0e-2_r;
 
-    PreciseTransformRT rbState{qs, StaticCast<Double3>(ts)};
+    PreciseTransformRT rbState{.rotation = qs, .translation = StaticCast<Double3>(ts)};
 
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 6> Jac;
@@ -1478,7 +1478,7 @@ TEST(Constraints, RigidPositionJacobianTarget) {
     real constexpr kDelta = 1.0e-2_r;
     real constexpr kTol = 1.0e-2_r;
 
-    PreciseTransformRT rbState{qs, StaticCast<Double3>(ts)};
+    PreciseTransformRT rbState{.rotation = qs, .translation = StaticCast<Double3>(ts)};
 
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 3> jacTarget;
@@ -1534,7 +1534,7 @@ TEST(Constraints, RigidPositionToRigidTargetValue) {
     real kTol = 1.0e-3_r;
     ColumnVector<real, 3> val;
 
-    PreciseTransformRT rbState{q, StaticCast<Double3>(t)};
+    PreciseTransformRT rbState{.rotation = q, .translation = StaticCast<Double3>(t)};
     TransformRT rbStateTarget(qTarget, tTarget);
     EvalRigidPositionToRigidTargetConstraint(
         rbState, rbStateTarget, localPos, &val, nullptr, nullptr);
@@ -1588,7 +1588,7 @@ TEST(Constraints, RigidPositionToRigidTargetJacobian) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 6> Jac;
 
-    PreciseTransformRT rbState{q, StaticCast<Double3>(t)};
+    PreciseTransformRT rbState{.rotation = q, .translation = StaticCast<Double3>(t)};
     TransformRT rbStateTarget(qTarget, tTarget);
     EvalRigidPositionToRigidTargetConstraint(rbState, rbStateTarget, localPos, &val, &Jac, nullptr);
 
@@ -1660,7 +1660,7 @@ TEST(Constraints, RigidPositionToRigidTargetJacobianTarget) {
     ColumnVector<real, 3> val;
     RowMatrix<real, 3, 6> jacTarget;
 
-    PreciseTransformRT rbState{q, StaticCast<Double3>(t)};
+    PreciseTransformRT rbState{.rotation = q, .translation = StaticCast<Double3>(t)};
     TransformRT rbStateTarget(qTarget, tTarget);
     EvalRigidPositionToRigidTargetConstraint(
         rbState, rbStateTarget, localPos, &val, nullptr, &jacTarget);
