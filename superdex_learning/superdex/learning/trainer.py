@@ -378,7 +378,14 @@ def parse_args(
         help="Iterations (windows) of the whole run; a resumed run runs those left. Default: the "
         "learn file's max_iterations (or --set's); a run with neither is refused.",
     )
-    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=1,
+        help="Base random seed (default: %(default)s). For repeatable rollouts use --stop quota "
+        "and keep the run configuration and rank layout fixed; the seed alone does not "
+        "guarantee a bitwise-identical training run.",
+    )
     parser.add_argument(
         "--revision",
         help="The revision the run's code was built from, as the launcher knows it; written to "
@@ -396,16 +403,20 @@ def parse_args(
     parser.add_argument(
         "--device",
         default="cpu",
-        help="Torch device of the update, e.g. cuda; collection stays on the CPU.",
+        help="Torch device of the update (default: cpu); collection stays on the CPU. "
+        "CPU and CUDA updates are not bitwise interchangeable, and a seed does not force "
+        "deterministic CUDA kernels.",
     )
     parser.add_argument(
         "--grad_all_reduce",
         default="gloo",
         metavar="gloo|radix[:AxB...]",
-        help="How PPO sums gradients over ranks: gloo, Gloo's ring all_reduce; radix, a "
-        "reduce-scatter and all-gather over Gloo messages in mixed radix (common/allreduce.py), "
-        "2 x len(radices) message steps instead of ~4 x ranks; radices multiply to the ranks, "
-        "e.g. radix:4x6 for 24, default two factors near the square root.",
+        help="How PPO sums gradients over ranks: gloo (default), Gloo's ring all_reduce; "
+        "radix, a reduce-scatter and all-gather over Gloo messages in mixed radix "
+        "(common/allreduce.py), 2 x len(radices) message steps instead of ~4 x ranks; "
+        "radices multiply to the ranks, e.g. radix:4x6 for 24, default two factors near the "
+        "square root. Keep the reducer and radices fixed for bitwise comparisons: changing "
+        "the summation order can change rounding even at the same seed.",
     )
     parser.add_argument(
         "--rank_cores",
@@ -425,8 +436,9 @@ def parse_args(
         choices=("quota", "global_budget"),
         help="quota: every env takes num_steps_per_env per window; global_budget: windows stop "
         "once all ranks together took num_steps_per_env x their envs, each env where it is, so "
-        f"fast ranks and envs take more. Default: global_budget for {', '.join(training.ranked)} "
-        "on several ranks, else quota.",
+        "fast ranks and envs take more. That timing-dependent split can change the first "
+        "update at the same seed; use quota to remove it. "
+        f"Default: global_budget for {', '.join(training.ranked)} on several ranks, else quota.",
     )
     parser.add_argument(
         "--overlap_update",
