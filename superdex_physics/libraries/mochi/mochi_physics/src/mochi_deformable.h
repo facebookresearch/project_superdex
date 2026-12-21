@@ -433,7 +433,8 @@ void SetupActiveCollisionNormalsFromElements(
       std::is_same_v<DiscretizationT, CFemBoundaryDiscretization> ||
       std::is_same_v<DiscretizationT, CFemSurfaceDiscretization>);
 
-  auto const rotWorldFromCollidingT = ToVMatrix3x3Transpose(transform.worldFromLocal.GetRotation());
+  auto const rotWorldFromCollidingT =
+      ToVMatrix3x3Transpose(transform.GetWorldFromLocal().GetRotation());
 
   ParallelForEach("SetupCollisionResultNormals", activeCollisions, 1, [&](auto& activeCollision) {
     auto& collisionResult = activeCollision.collisionResult;

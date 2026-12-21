@@ -229,7 +229,7 @@ void mochi::rom::AssembleAndProjectBody(
   Span<real const> activeVolWeights =
       activeVolElems ? activeVolElems->ViewWeights() : Span<real const>{};
   auto const gravity =
-      ToReal3(rootTransform.worldFromLocal.TransformDirectionInverse(sceneGravity->accel));
+      ToReal3(rootTransform.GetWorldFromLocal().TransformDirectionInverse(sceneGravity->accel));
 
   soft::details::VisitPerElementMaterialParams(
       materialParams, [&]<typename ParamsT>(auto const& perElem) {
@@ -398,7 +398,7 @@ void mochi::rom::AddRigidContactJacobians(
   auto const& rigidState = rigidStateComp->value;
 
   // Get the root transform and the pivot (if there is one)
-  auto const& transformRoot = reg.get<CRootTransform const>(entity).worldFromLocal;
+  auto const& transformRoot = reg.get<CRootTransform const>(entity).GetWorldFromLocal();
   auto const* pivot = reg.try_get<CMeshPivot const>(entity);
 
   // p = contact point in world coordinates
@@ -689,7 +689,7 @@ static void ProposeNewLinearBasisContactForceInformedStrategy(
   }
 
   // "Basis" = "Frame in which the basis in expressed"
-  auto worldFromLocal = ToVMatrix4x4(rootTransform->worldFromLocal);
+  auto worldFromLocal = ToVMatrix4x4(rootTransform->GetWorldFromLocal());
   auto localFromBasis = ToVMatrix4x4(rigidTransform.value);
   auto worldFromBasis = worldFromLocal * localFromBasis;
 
@@ -1556,7 +1556,7 @@ static void SwapActiveElementsBshStrategy(
               displacements.value[3 * i + 0],
               displacements.value[3 * i + 1],
               displacements.value[3 * i + 2]};
-      return transform.worldFromLocal.TransformPoint(point);
+      return transform.GetWorldFromLocal().TransformPoint(point);
     };
 
     DynamicArray<Real3> result(&allocator);

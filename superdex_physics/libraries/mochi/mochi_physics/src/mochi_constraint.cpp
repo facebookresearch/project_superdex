@@ -306,11 +306,11 @@ void mochi::InitConstraint_DeformableNodeToDeformableNode(
   // If requested, define constraint based on closest nodes to the mid-point of the transforms
   DeformableNodeToDeformableNodeConstraintParams paramsIn = params;
   if (params.findClosest) {
-    auto const* softTransA = &ecs::Get<CRootTransform>(reg, objA).worldFromLocal;
-    auto const* softTransB = &ecs::Get<CRootTransform>(reg, objB).worldFromLocal;
+    auto const& softTransA = ecs::Get<CRootTransform const>(reg, objA).GetWorldFromLocal();
+    auto const& softTransB = ecs::Get<CRootTransform const>(reg, objB).GetWorldFromLocal();
     Double3 const midPoint = 0.5 *
-        (StaticCast<Double3>(softTransA->GetTranslation()) +
-         StaticCast<Double3>(softTransB->GetTranslation()));
+        (StaticCast<Double3>(softTransA.GetTranslation()) +
+         StaticCast<Double3>(softTransB.GetTranslation()));
     paramsIn.nodeIndexA = FindClosestBoundaryNode(reg, objA, midPoint, error);
     paramsIn.nodeIndexB = FindClosestBoundaryNode(reg, objB, midPoint, error);
     MOCHI_ERROR_RETURN(error);
@@ -402,7 +402,7 @@ GetRodElementRotationInputs(RodElementRotationReg reg, entt::entity rodActor, in
   auto const& pose = reg.get<CRodPose<kTimeStep> const>(rodActor).value;
   Int2 const en = polylineMesh.ElementNodes(elementIndex);
   RodElementRotationInputs inputs MOCHI_NO_INIT;
-  inputs.worldFromLocal = reg.get<CRootTransform const>(rodActor).worldFromLocal;
+  inputs.worldFromLocal = reg.get<CRootTransform const>(rodActor).GetWorldFromLocal();
   inputs.X0 = ToSimd(polylineMesh.nodes[en[0]]);
   inputs.X1 = ToSimd(polylineMesh.nodes[en[1]]);
   inputs.frameAxis = Normalize<3>(ToSimd(pose.frameAxes[elementIndex]));
@@ -443,7 +443,7 @@ void mochi::InitConstraint_DeformableNodeToRigid(
   MOCHI_ERROR_RETURN(error);
 
   TransformRT const& rbState = ecs::Get<CRigidState<TimeStep::Current> const>(reg, objRigid).value;
-  Double3 const& rbOrigin = ecs::Get<CRootTransform const>(reg, objRigid).stateOrigin;
+  Double3 const& rbOrigin = ecs::Get<CRootTransform const>(reg, objRigid).GetStateOrigin();
   auto rbLocalCom = ecs::Get<CRigidBodyInertia const>(reg, objRigid).GetCenterOfMassLocal();
 
   // If requested, define constraint based on the closest node to the rigid actor's point
@@ -486,7 +486,8 @@ void mochi::InitConstraint_DeformableNodeToRigid(
     auto const dofs = NodeIndexToDisplacementDofs(paramsIn.deformableNodeIndex, dofsPerNode);
     Real3 dispDeformable =
         GetDeformableDisplacement<TimeStep::Current>(reg, objDeformable, MakeConstSpan(dofs));
-    auto const& deformableTrans = ecs::Get<CRootTransform const>(reg, objDeformable).worldFromLocal;
+    auto const& deformableTrans =
+        ecs::Get<CRootTransform const>(reg, objDeformable).GetWorldFromLocal();
     // Form the node's offset from the rigid body from the frames' relative translation, not from
     // world positions, so that the attachment starts at zero deviation far from the origin too.
     Quaternion const& rotDeformable = deformableTrans.GetRotation();
@@ -1265,8 +1266,8 @@ static void EvalConstraintImpl(
     ColumnVector<real, 3>* outC,
     RowMatrix<real, 3, 6>* outJac,
     bool& outActive) {
-  auto const& transformA = reg.get<CRootTransform const>(info.actors[0]).worldFromLocal;
-  auto const& transformB = reg.get<CRootTransform const>(info.actors[1]).worldFromLocal;
+  auto const& transformA = reg.get<CRootTransform const>(info.actors[0]).GetWorldFromLocal();
+  auto const& transformB = reg.get<CRootTransform const>(info.actors[1]).GetWorldFromLocal();
   Real3 dispA =
       GetDeformableDisplacement<kTimeStep>(reg, info.actors[0], MakeConstSpan(info.actorDofs[0]));
   Real3 dispB =
@@ -1286,9 +1287,9 @@ static void EvalConstraintImpl(
     bool& outActive) {
   auto const& stateRigid = reg.get<CRigidState<kTimeStep> const>(info.actors[0]).value;
   TransformRT const transformDeformable = Rebase(
-      reg.get<CRootTransform const>(info.actors[1]).worldFromLocal,
+      reg.get<CRootTransform const>(info.actors[1]).GetWorldFromLocal(),
       /*from=*/{},
-      reg.get<CRootTransform const>(info.actors[0]).stateOrigin);
+      reg.get<CRootTransform const>(info.actors[0]).GetStateOrigin());
   Real3 dispDeformable =
       GetDeformableDisplacement<kTimeStep>(reg, info.actors[1], MakeConstSpan(info.actorDofs[1]));
   EvalDeformableNodeToRigidConstraint(
@@ -1386,7 +1387,7 @@ static void EvalConstraintImpl(
   entt::entity const soft = info.actors[0];
   outActive = true;
   if (!reg.all_of<CSkinnedComposition>(soft)) {
-    auto const& transform = reg.get<CRootTransform const>(soft).worldFromLocal;
+    auto const& transform = reg.get<CRootTransform const>(soft).GetWorldFromLocal();
     Real3 const disp =
         GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
     EvalDeformableNodeFixedConstraint(
@@ -1501,7 +1502,7 @@ static void EvalConstraintImpl(
   auto [inertia, pivot] = reg.try_get<CRigidBodyInertia const, CMeshPivot const>(info.actors[0]);
   Real3 pivotPos = pivot ? pivot->position : Real3{};
   Real3 const targetPos =
-      Rebase(target, /*from=*/{}, reg.get<CRootTransform const>(info.actors[0]).stateOrigin);
+      Rebase(target, /*from=*/{}, reg.get<CRootTransform const>(info.actors[0]).GetStateOrigin());
   if (inertia) {
     EvalRigidPositionFixedConstraint(
         state,
@@ -1530,7 +1531,7 @@ static void EvalConstraintImpl(
   auto const& state = reg.get<CRigidState<kTimeStep> const>(info.actors[0]).value;
   auto const com = ToReal3(reg.get<CRigidBodyInertia const>(info.actors[0]).GetCenterOfMassLocal());
   TransformRT const targetPose =
-      Rebase(target, /*from=*/{}, reg.get<CRootTransform const>(info.actors[0]).stateOrigin);
+      Rebase(target, /*from=*/{}, reg.get<CRootTransform const>(info.actors[0]).GetStateOrigin());
   EvalRigidPositionToRigidTargetConstraint(
       state, targetPose, data.posLocal - com, outC, outJac, outJacTarget);
   outActive = true;

@@ -144,7 +144,7 @@ class SkinnedVelocityTest : public test::MochiSceneTestBase {
             .value;
     ColumnVector<real> positions(rest.Rows());
     positions = rest + displacement;
-    auto const& worldFromLocal = reg.get<CRootTransform const>(entity).worldFromLocal;
+    auto const& worldFromLocal = reg.get<CRootTransform const>(entity).GetWorldFromLocal();
     for (Real3& position : Unflatten<Real3>(positions.GetSpan())) {
       position = worldFromLocal.TransformPoint(position);
     }

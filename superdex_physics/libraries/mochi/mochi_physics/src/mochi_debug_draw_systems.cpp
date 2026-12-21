@@ -96,7 +96,7 @@ static void RegisterDebugDrawSystem_ActorRigidBodyInertia(DebugDrawInternal& deb
       return; // no inertia, no drawing for you
     }
     Real3 com = ToReal3(inertia.GetCenterOfMassLocal());
-    com = root.worldFromLocal.TransformPoint(com);
+    com = root.GetWorldFromLocal().TransformPoint(com);
     Vec4r vEigvals;
     VMatrix3x3r vEigvecs;
     AnalyticalEigendecompSym3x3(moiSym, vEigvals, &vEigvecs);
@@ -111,7 +111,7 @@ static void RegisterDebugDrawSystem_ActorRigidBodyInertia(DebugDrawInternal& deb
     constexpr real kScale = 0.1_r; // max axes length will be 10 cm
     for (int i = 0; i < 3; ++i) {
       auto dir = Real3{principalAxes[0][i], principalAxes[1][i], principalAxes[2][i]};
-      dir = root.worldFromLocal.TransformDirection(dir);
+      dir = root.GetWorldFromLocal().TransformDirection(dir);
       dir = Normalize(dir);
       auto const mag = principalMoments[i] / maxMoment * kScale;
       if (mag > 0) {
@@ -133,13 +133,12 @@ static void RegisterDebugDrawSystem_ActorAabbWorld(DebugDrawInternal& debugDraw)
   system.sortingDepth -= 3_r; // Draw on top of default stuff, in case they overlap
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& root = ecs::Get<CRootTransform const>(reg, e);
+        auto const& root = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
         auto const& bv = ecs::Get<CBoundingVolume const>(reg, e);
         if (std::holds_alternative<Plane>(bv.localShape)) {
           // This is an infinite plane. Don't draw anything.
         } else {
-          out.AddWireframeAabb(
-              GetAabb(TransformShape(root.worldFromLocal, bv.localShape)), MakeColor(0x80FF80FF));
+          out.AddWireframeAabb(GetAabb(TransformShape(root, bv.localShape)), MakeColor(0x80FF80FF));
         }
       };
   debugDraw.RegisterSystem<CRootTransform, CBoundingVolume>(system);
@@ -186,7 +185,7 @@ static std::optional<Aabb> GetGroupWorldBounds(
     auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
     auto const* bounds = ecs::TryGet<CBoundingVolume const>(reg, e);
     if (root && bounds) {
-      Aabb worldAabb = GetAabb(TransformShape(root->worldFromLocal, bounds->localShape));
+      Aabb worldAabb = GetAabb(TransformShape(root->GetWorldFromLocal(), bounds->localShape));
       if (hasBounds) {
         min = Min(min, worldAabb.VGetMin());
         max = Max(max, worldAabb.VGetMax());
@@ -479,7 +478,7 @@ static void RegisterDebugDrawSystem_BshDistanceSamples(DebugDrawInternal& debugD
         if (nodeData.sampleIdx >= 0) {
           auto const& sample = bshManager->value.LastSampleData(nodeData.sampleIdx);
           out.AddSphere(
-              {.position = root ? root->worldFromLocal.TransformPointInverse(sample.position)
+              {.position = root ? root->GetWorldFromLocal().TransformPointInverse(sample.position)
                                 : sample.position,
                .radius = 0.01_r,
                .color = RedBlueColorMap(sample.distance, minVal, maxVal)});
@@ -522,7 +521,7 @@ static void RegisterDebugDrawSystem_BshProxyValues(DebugDrawInternal& debugDraw)
         if (nodeData.sampleIdx >= 0) {
           auto value = bshManager->value.EvaluateSdfLowerBound(nodeIdx, nodeData.position);
           out.AddSphere(
-              {root ? root->worldFromLocal.TransformPointInverse(nodeData.position)
+              {root ? root->GetWorldFromLocal().TransformPointInverse(nodeData.position)
                     : nodeData.position,
                0.01_r,
                RedBlueColorMap(value, minVal, maxVal)});
@@ -554,12 +553,14 @@ static void RegisterDebugDrawSystem_BshStructure(DebugDrawInternal& debugDraw) {
             auto const& parentNode = bsh.GetNodeData(*parentIdx);
 
             DebugDrawLineVertex v1{
-                .position = root ? root->worldFromLocal.TransformPointInverse(nodeData.position)
-                                 : nodeData.position,
+                .position = root
+                    ? root->GetWorldFromLocal().TransformPointInverse(nodeData.position)
+                    : nodeData.position,
                 .color = clr};
             DebugDrawLineVertex v2{
-                .position = root ? root->worldFromLocal.TransformPointInverse(parentNode.position)
-                                 : parentNode.position,
+                .position = root
+                    ? root->GetWorldFromLocal().TransformPointInverse(parentNode.position)
+                    : parentNode.position,
                 .color = clr};
             out.AddLine(v1, v2);
           }
@@ -589,7 +590,7 @@ static void RegisterDebugDrawSystem_MeshSurfaceLocal(DebugDrawInternal& debugDra
     // Remember the initial transform
     if (enabled) {
       auto& initialTransform = reg.get_or_emplace<mesh_surface_local::CInitialRootTransform>(e);
-      initialTransform.worldFromLocal = ecs::Get<CRootTransform>(reg, e).worldFromLocal;
+      initialTransform.worldFromLocal = ecs::Get<CRootTransform>(reg, e).GetWorldFromLocal();
     }
 
     // Ref count required components when enabled
@@ -636,7 +637,7 @@ static void RegisterDebugDrawSystem_MeshDeformationLocal(DebugDrawInternal& debu
       auto const& root = ecs::Get<CRootTransform>(reg, e);
       auto& pivotEval = ecs::Get<CRigidTransformEval>(reg, e);
       auto& initial = reg.get_or_emplace<mesh_deformation_local::CInitialPivotTransform>(e);
-      initial.worldFromPivot = root.worldFromLocal * pivotEval.value;
+      initial.worldFromPivot = root.GetWorldFromLocal() * pivotEval.value;
     }
 
     // Ref count required components when enabled
@@ -781,7 +782,7 @@ static void RegisterDebugDrawSystem_ActorNodeBCs(DebugDrawInternal& debugDraw) {
     auto const rest = ecs::Get<CSimplicialMesh const>(reg, e).mesh->GetNodeCoordinates();
     auto const& disp = ecs::Get<CFinalDisplacementRef<TimeStep::Current> const>(reg, e).value;
     auto const skinned = Unflatten<Real3 const>(disp.GetConstSpan());
-    auto const& root = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+    auto const& root = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
     for (int i = 0; i < isize(bc.dofIndices); i += kSpaceDim3) {
       int const node = bc.dofIndices[i] / kSpaceDim3;
       out.AddWireframeAabb(root.TransformPoint(rest[node] + skinned[node]), kScale, colors::kGreen);
@@ -1223,7 +1224,7 @@ static void RegisterDebugDrawSystem_ActiveContactPositions(DebugDrawInternal& de
         faces = Unflatten<Int3 const>(
             ecs::Get<CSurfaceMesh const>(reg, e).mesh->GetActiveNodesFlatConnectivity());
       }
-      transform = &ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+      transform = &ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
     }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
@@ -1307,7 +1308,7 @@ static void RegisterDebugDrawSystem_NodeContactForces(DebugDrawInternal& debugDr
   };
   system.onDrawEntityWorldSpace =
       [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
-        auto const& transform = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+        auto const& transform = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
         auto const& contacts = ecs::Get<CQueryNodeContactForces const>(reg, e).nodeContactForces;
         // Contact forces on a contact skin are indexed by its active nodes, while the query holds
         // all skin nodes. Those on other deformable actors are indexed by their mesh nodes, whose
@@ -1425,43 +1426,42 @@ static void RegisterDebugDrawSystem_PotentialColliders(DebugDrawInternal& debugD
   DebugDrawSystem system;
   system.name = "Potential Colliders";
   system.description = "Draw a purple line between pairs of actors in potential contact";
-  system.onDrawEntityWorldSpace = [](entt::registry const& reg,
-                                     entt::entity e,
-                                     DebugDrawCollector& out) {
-    auto const& actorRoot = ecs::Get<CRootTransform const>(reg, e);
-    auto const& actorBv = ecs::Get<CBoundingVolume const>(reg, e);
-    auto const actorCenter =
-        actorRoot.worldFromLocal.TransformPoint(GetBoundingSphere(actorBv.localShape).GetCenter());
+  system.onDrawEntityWorldSpace =
+      [](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
+        auto const& actorRoot = ecs::Get<CRootTransform const>(reg, e);
+        auto const& actorBv = ecs::Get<CBoundingVolume const>(reg, e);
+        auto const actorCenter = actorRoot.GetWorldFromLocal().TransformPoint(
+            GetBoundingSphere(actorBv.localShape).GetCenter());
 
-    // Async and sync colliders
-    auto registerCollisionsFunc = [&](Span<entt::entity const> colls) {
-      for (entt::entity const coll : colls) {
-        // Destroyed actors stay listed until collision detection runs again.
-        if (!reg.valid(coll)) {
-          continue;
+        // Async and sync colliders
+        auto registerCollisionsFunc = [&](Span<entt::entity const> colls) {
+          for (entt::entity const coll : colls) {
+            // Destroyed actors stay listed until collision detection runs again.
+            if (!reg.valid(coll)) {
+              continue;
+            }
+
+            auto const& collRoot = ecs::Get<CRootTransform const>(reg, coll);
+            auto const& collBv = ecs::Get<CBoundingVolume const>(reg, coll);
+            auto const collCenter = collRoot.GetWorldFromLocal().TransformPoint(
+                GetBoundingSphere(collBv.localShape).GetCenter());
+            LineVertex verts[2];
+            verts[0].position = actorCenter;
+            verts[0].color = colors::kPurple;
+            verts[1].position = collCenter;
+            verts[1].color = colors::kPurple;
+            out.AddLines(verts);
+          }
+        };
+        if (auto const* asyncColliders =
+                ecs::TryGet<CPotentialColliders</*kIsSync*/ false> const>(reg, e)) {
+          registerCollisionsFunc(*asyncColliders);
         }
-
-        auto const& collRoot = ecs::Get<CRootTransform const>(reg, coll);
-        auto const& collBv = ecs::Get<CBoundingVolume const>(reg, coll);
-        auto const collCenter = collRoot.worldFromLocal.TransformPoint(
-            GetBoundingSphere(collBv.localShape).GetCenter());
-        LineVertex verts[2];
-        verts[0].position = actorCenter;
-        verts[0].color = colors::kPurple;
-        verts[1].position = collCenter;
-        verts[1].color = colors::kPurple;
-        out.AddLines(verts);
-      }
-    };
-    if (auto const* asyncColliders =
-            ecs::TryGet<CPotentialColliders</*kIsSync*/ false> const>(reg, e)) {
-      registerCollisionsFunc(*asyncColliders);
-    }
-    if (auto const* syncColliders =
-            ecs::TryGet<CPotentialColliders</*kIsSync*/ true> const>(reg, e)) {
-      registerCollisionsFunc(*syncColliders);
-    }
-  };
+        if (auto const* syncColliders =
+                ecs::TryGet<CPotentialColliders</*kIsSync*/ true> const>(reg, e)) {
+          registerCollisionsFunc(*syncColliders);
+        }
+      };
 
   debugDraw.RegisterSystem<CRootTransform, CBoundingVolume, TagUseContact>(system);
 }
@@ -1476,7 +1476,7 @@ static void RegisterDebugDrawSystem_RigidVelocity(DebugDrawInternal& debugDraw) 
         if (!velocity) {
           return;
         }
-        auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+        auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
         auto const comWorld = worldFromLocal.TransformPoint(velocity->referencePointLocal);
         LineVertex verts[2];
         verts[0].position = comWorld;

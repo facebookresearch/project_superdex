@@ -763,7 +763,8 @@ void mochi::linear_contact_skin::AssembleContactResponseRange(
     return;
   }
   bool const assemDRes = GetNumValues(results.outDRes) > 0;
-  auto const worldFromCollidingRotation = ToVMatrix3x3(rootTransform.worldFromLocal.GetRotation());
+  auto const worldFromCollidingRotation =
+      ToVMatrix3x3(rootTransform.GetWorldFromLocal().GetRotation());
 
   surfaceDisc.Visit([&](auto const& disc) {
     using ElementT = typename std::decay_t<decltype(disc)>::ElementT;

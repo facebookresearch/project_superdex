@@ -426,7 +426,7 @@ static void CheckActorAwakeTags(entt::registry const& reg) {
 // center of mass with half-extents of the root-mean-square distance of its mass from it, which is
 // at least its radius of gyration about any axis. Invalid inertia can make its square negative.
 [[nodiscard]] static Aabb GetGeometryWorldAabb(entt::registry const& reg, entt::entity e) {
-  TransformRT const& worldFromLocal = reg.get<CRootTransform const>(e).worldFromLocal;
+  TransformRT const& worldFromLocal = reg.get<CRootTransform const>(e).GetWorldFromLocal();
   if (auto const* inertia = TryGetShapelessInertia(reg, e)) {
     Vec4r const com = worldFromLocal.TransformPoint(inertia->GetCenterOfMassLocal());
     auto const radius =
@@ -775,7 +775,7 @@ static void AppendRestPose(entt::registry const& reg, entt::entity e, DynamicArr
     // The state shift has already moved the solve's final velocities to the previous step.
     return rigid::ComputeMassSpeed(
         *inertia,
-        ecs::Get<CRootTransform const>(reg, e).worldFromLocal,
+        ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal(),
         ecs::Get<CRigidVel<TimeStep::Previous> const>(reg, e).value);
   }
   real speed = conservativeStepBounds.maxGeometrySpeed;
@@ -928,7 +928,7 @@ static void RecordRestPose(
   out.clear();
   out.reserve(size);
   ForEachJudgedActor(reg, descendants, [&](entt::entity e, CConservativeStepBounds const&) {
-    AppendTransform(reg.get<CRootTransform const>(e).worldFromLocal, out);
+    AppendTransform(reg.get<CRootTransform const>(e).GetWorldFromLocal(), out);
     AppendRestPose(reg, e, out);
     return true;
   });
@@ -970,7 +970,7 @@ static void StartRestWindow(
         reg,
         e,
         restRoot,
-        reg.get<CRootTransform const>(e).worldFromLocal,
+        reg.get<CRootTransform const>(e).GetWorldFromLocal(),
         restPose.subspan(offset + kNumTransformValues, actorRestPoseSize));
     offset += kNumTransformValues + actorRestPoseSize;
     atRest = displacement <= Max(threshold, GetRoundingNoise(roundingNoiseSteps, reg, e));

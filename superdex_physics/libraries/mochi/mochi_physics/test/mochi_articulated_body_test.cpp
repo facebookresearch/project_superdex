@@ -360,8 +360,8 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   dofOffsetB.poseOffset = RigidSize::kAll;
   std::vector<entt::entity> rEs = {eA, eB};
   // The solutions are world poses, like the links'.
-  reg.get<CRootTransform>(eA).stateOrigin = {};
-  reg.get<CRootTransform>(eB).stateOrigin = {};
+  Double3 const worldOrigin{};
+  ecs::InvokeForEach(mochi::rigid::StateOrigin::Move, reg, rEs, std::cref(worldOrigin));
   ecs::InvokeForEach(
       mochi::rigid::EntityPostNewSolution, reg, rEs, AsConstView(problemAB.solution));
 
@@ -390,7 +390,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   EXPECT_EQ(rbInertiaA.GetSecondMomentLocal(), rbInertiaC.GetSecondMomentLocal());
   EXPECT_EQ(rbStateA.GetTranslation(), rbStateC.GetTranslation());
   EXPECT_EQ(rbStateA.GetRotation(), rbStateC.GetRotation());
-  EXPECT_EQ(rbRootTxA.worldFromLocal, rbRootTxC.worldFromLocal);
+  EXPECT_EQ(rbRootTxA.GetWorldFromLocal(), rbRootTxC.GetWorldFromLocal());
 
   auto& rbInertiaB = reg.get<CRigidBodyInertia>(eB);
   auto& rbStateB = reg.get<CRigidState<TimeStep::Current>>(eB).value;
@@ -403,7 +403,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   EXPECT_EQ(rbInertiaB.GetSecondMomentLocal(), rbInertiaD.GetSecondMomentLocal());
   EXPECT_EQ(rbStateB.GetTranslation(), rbStateD.GetTranslation());
   EXPECT_EQ(rbStateB.GetRotation(), rbStateD.GetRotation());
-  EXPECT_EQ(rbRootTxB.worldFromLocal, rbRootTxD.worldFromLocal);
+  EXPECT_EQ(rbRootTxB.GetWorldFromLocal(), rbRootTxD.GetWorldFromLocal());
 }
 
 TEST_F(ArticulatedRigidTest, Rigid_EntityPreStep) {
@@ -3028,7 +3028,7 @@ class CreateSkinnedArticulatedActorTest : public test::MochiSceneTestBase {
     auto const& reg = GetRegistry();
     auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, entity);
     TransformRT const rootFromWorld =
-        Invert(ecs::Get<CRootTransform const>(reg, entity).worldFromLocal);
+        Invert(ecs::Get<CRootTransform const>(reg, entity).GetWorldFromLocal());
 
     DynamicArray<TransformRT> rootFromLinks;
     for (TransformRT const& worldFromLink :
@@ -3209,7 +3209,8 @@ TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
           .value;
 
   auto const& skinned = ecs::Get<CArticulatedSkinnedTransforms const>(reg, entity);
-  TransformRT const& worldFromRoot = ecs::Get<CRootTransform const>(reg, entity).worldFromLocal;
+  TransformRT const& worldFromRoot =
+      ecs::Get<CRootTransform const>(reg, entity).GetWorldFromLocal();
 
   worldFromLink.SetTranslation(Real3{std::numeric_limits<real>::quiet_NaN(), 0_r, 0_r});
   articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(

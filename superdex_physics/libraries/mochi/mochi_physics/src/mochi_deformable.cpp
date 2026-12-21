@@ -71,9 +71,9 @@ static void UpdateDirichletBC(
   // translation before rotating, in double, and round only the displacement: it then carries no
   // rounding of world or local coordinates, and the rounding of the rotation matrix rotates all
   // nodes alike.
-  auto const translation = StaticCast<Vec4d>(root.worldFromLocal.VGetTranslation());
-  auto const localFromWorldRotationT =
-      StaticCast<VMatrix3x3d>(ToVMatrix3x3Transpose(Conjugate(root.worldFromLocal.GetRotation())));
+  auto const translation = StaticCast<Vec4d>(root.GetWorldFromLocal().VGetTranslation());
+  auto const localFromWorldRotationT = StaticCast<VMatrix3x3d>(
+      ToVMatrix3x3Transpose(Conjugate(root.GetWorldFromLocal().GetRotation())));
 
   // SNLE BC stores BC values as displacements, but we store BC positions.
   // Subtract our positions from the reference pose to update SNLE BC.
@@ -182,16 +182,18 @@ std::optional<Real3> deformable::TranslateRootForRecentering(
   if (!params.useRecentering) {
     return std::nullopt;
   }
-  real const noiseFloor = GetRecenteringNoiseFloor(root.worldFromLocal, bounds);
+  real const noiseFloor = GetRecenteringNoiseFloor(root.GetWorldFromLocal(), bounds);
   if (NearEqual(Real3{}, pivotDisplacement, Max(params.translationEpsilon, noiseFloor))) {
     return std::nullopt;
   }
-  Real3 const oldTranslation = root.worldFromLocal.GetTranslation();
-  root.worldFromLocal.SetTranslation(root.worldFromLocal.TransformPoint(pivotDisplacement));
+  TransformRT worldFromLocal = root.GetWorldFromLocal();
+  Real3 const oldTranslation = worldFromLocal.GetTranslation();
+  worldFromLocal.SetTranslation(worldFromLocal.TransformPoint(pivotDisplacement));
+  root.SetPreciseWorldFromLocal(ToPreciseTransformRT(worldFromLocal));
   // Use the stored (rounded) translation change so that world-space positions are preserved,
   // rather than accumulating round-off with every recentering.
-  Real3 const shift = -root.worldFromLocal.TransformDirectionInverse(
-      root.worldFromLocal.GetTranslation() - oldTranslation);
+  Real3 const shift =
+      -worldFromLocal.TransformDirectionInverse(worldFromLocal.GetTranslation() - oldTranslation);
 
   // The previous-step state is translated too, so move its root transform to keep it fixed in world
   // space.
@@ -299,7 +301,7 @@ void deformable::EvaluateAsyncContacts(
   bool const reportsNonPotential = ReportsContactNonPotentialTerms(params, simParams);
   bool const reportsTrustMargin = ReportsContactTrustMargin(params);
   bool const writesQueryForces = queryActiveContacts && params.assemRes;
-  auto const worldFromLocalRotation = ToVMatrix3x3(rootTransform.worldFromLocal.GetRotation());
+  auto const worldFromLocalRotation = ToVMatrix3x3(rootTransform.GetWorldFromLocal().GetRotation());
 
   // Count the contact points and chunks. The evaluation is parallel if its points fill more than
   // one task, and the chunks must be reserved: an array in the FILO allocator can't grow.
@@ -580,7 +582,7 @@ void deformable::SetupCollidingJacobians(
 
     // Define shared differentiable maps
     DMapDeformable<kNumFields> dsoft(0, dofOffset.dofsOffset);
-    DMapRTConst dtransform(transform.worldFromLocal);
+    DMapRTConst dtransform(transform.GetWorldFromLocal());
 
     // Find all the Sync jacs
     MOCHI_FILO_STACK_ALLOCATOR(tempAlloc, 256 * sizeof(JacData*)); // Probably more than enough

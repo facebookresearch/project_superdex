@@ -104,7 +104,7 @@ Quaternion ComputeRodElementRotation(entt::registry const& reg, entt::entity rod
       MakeConstSpan(dofs),
       rotLocalMat,
       nullptr);
-  return reg.get<CRootTransform const>(rod).worldFromLocal.GetRotation() *
+  return reg.get<CRootTransform const>(rod).GetWorldFromLocal().GetRotation() *
       Normalize(QuaternionFromMatrix(rotLocalMat));
 }
 

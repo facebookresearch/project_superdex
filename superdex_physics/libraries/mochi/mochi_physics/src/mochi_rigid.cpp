@@ -67,32 +67,28 @@ void rigid::EntityGetSolution(
   TransformToRawPose(state.value, outSolution.TopRows<RigidSize::kAll>(RigidSize::kAll));
 }
 
-// Moves the state origin of a standalone dynamic rigid actor to `newOrigin`, and re-expresses the
-// previous pose and the pose history, if any, relative to it. The caller updates the current pose.
-static void MoveStateOrigin(
+void rigid::StateOrigin::Move(
     Double3 const& newOrigin,
-    CRigidState<TimeStep::Previous>* prevPose,
-    CIntegrationRigidStates* intPoses,
+    CRigidState<TimeStep::Current>& currPose,
+    CRigidState<TimeStep::Previous>& prevPose,
+    CIntegrationRigidStates& intPoses,
     CRootTransform& rootTransform) {
-  Double3 const oldOrigin = rootTransform.stateOrigin;
-  if (prevPose) {
-    prevPose->value = Rebase(prevPose->value, oldOrigin, newOrigin);
+  Double3 const oldOrigin = rootTransform._stateOrigin;
+  currPose.value = Rebase(currPose.value, oldOrigin, newOrigin);
+  prevPose.value = Rebase(prevPose.value, oldOrigin, newOrigin);
+  for (auto& pose : intPoses.prevSteps) {
+    pose.value = Rebase(pose.value, oldOrigin, newOrigin);
   }
-  if (intPoses) {
-    for (auto& pose : intPoses->prevSteps) {
-      pose.value = Rebase(pose.value, oldOrigin, newOrigin);
-    }
-  }
-  rootTransform.stateOrigin = newOrigin;
+  rootTransform._stateOrigin = newOrigin;
 }
 
 void rigid::SetRootTransform(
-    PreciseTransformRT worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     ecs::OptionalTag<TagArticulatedLinkActor> isLink,
     CRigidBodyInertia const& rbInertia,
     CRootTransform& rootTransform,
     CRigidState<TimeStep::Current>& outCurrState,
-    CRigidState<TimeStep::Previous>* prevPose,
+    CRigidState<TimeStep::Previous>& prevPose,
     CIntegrationRigidStates* intPoses) {
   rootTransform.SetPreciseWorldFromLocal(worldFromLocal);
 
@@ -100,10 +96,11 @@ void rigid::SetRootTransform(
   Double3 const com = worldFromLocal.translation +
       StaticCast<Double3>(ToReal3(worldFromLocal.rotation * rbInertia.GetCenterOfMassLocal()));
   if (!isLink) {
-    MoveStateOrigin(com, prevPose, intPoses, rootTransform);
+    MOCHI_ASSERT_VERBOSE(intPoses, "Standalone actors have a pose history.");
+    StateOrigin::Move(com, outCurrState, prevPose, *intPoses, rootTransform);
   }
 
-  outCurrState.value.SetTranslation(StaticCast<Real3>(com - rootTransform.stateOrigin));
+  outCurrState.value.SetTranslation(StaticCast<Real3>(com - rootTransform.GetStateOrigin()));
   outCurrState.value.SetRotation(worldFromLocal.rotation);
 }
 
@@ -303,7 +300,7 @@ void mochi::rigid::ComputeRootTransformAtStageStart(
     CRigidState<TimeStep::StageStart> const& stageStartPose,
     CRootTransform& rootTransform) {
   rootTransform.worldFromLocalStageStart = RigidStateToPreciseRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), stageStartPose.value, rootTransform.stateOrigin);
+      rigidInertia.GetCenterOfMassLocal(), stageStartPose.value, rootTransform.GetStateOrigin());
 }
 
 void mochi::rigid::ComputeRootTransformCurrent(
@@ -311,7 +308,7 @@ void mochi::rigid::ComputeRootTransformCurrent(
     CRigidState<TimeStep::Current> const& currPose,
     CRootTransform& rootTransform) {
   rootTransform.SetPreciseWorldFromLocal(RigidStateToPreciseRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.stateOrigin));
+      rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.GetStateOrigin()));
 }
 
 void mochi::rigid::ComputeVelocityAtStageStart(
@@ -405,7 +402,7 @@ void mochi::rigid::EntityReconstructPreviousStep(
 
   // Keep worldFromLocalPrev root-transform consistent.
   rootTransform.worldFromLocalPrev = ToTransformRT(RigidStateToPreciseRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), outPrevPose.value, rootTransform.stateOrigin));
+      rigidInertia.GetCenterOfMassLocal(), outPrevPose.value, rootTransform.GetStateOrigin()));
 }
 
 void mochi::rigid::RecenterState(
@@ -417,10 +414,9 @@ void mochi::rigid::RecenterState(
     CRigidState<TimeStep::Previous>& prevPose,
     CIntegrationRigidStates& intPoses,
     CRootTransform& rootTransform) {
-  Double3 const oldOrigin = rootTransform.stateOrigin;
-  Double3 const newOrigin = oldOrigin + StaticCast<Double3>(currPose.value.GetTranslation());
-  currPose.value = Rebase(currPose.value, oldOrigin, newOrigin);
-  MoveStateOrigin(newOrigin, &prevPose, &intPoses, rootTransform);
+  Double3 const com =
+      rootTransform.GetStateOrigin() + StaticCast<Double3>(currPose.value.GetTranslation());
+  StateOrigin::Move(com, currPose, prevPose, intPoses, rootTransform);
 
   // Keep the root transform derived from the shifted state.
   ComputeRootTransformCurrent(rigidInertia, currPose, rootTransform);
@@ -598,7 +594,7 @@ void mochi::rigid::SetupActiveCollisionNormals(
   auto const explicitNormals = simParams->experimentalEval.explicitNormals;
   auto const rotWorldFromCollidingT = ToVMatrix3x3Transpose(
       explicitNormals ? transform.worldFromLocalStageStart.rotation
-                      : transform.worldFromLocal.GetRotation());
+                      : transform.GetWorldFromLocal().GetRotation());
 
   // The loops below access the arrays through local spans, which the stores of the normals can't
   // alias, so the compiler needn't reload their pointers and sizes per contact.
@@ -1070,20 +1066,23 @@ static void InitRigidActor_Dynamic(
   // Scaled time step
   reg.emplace<CTimeIntegratorState>(e);
 
-  // Initialize from the root transform. Links aren't tagged yet
+  // Initialize from the root transform. SetRootTransform requires the previous pose, and a
+  // standalone actor's pose history, so emplace them first. Links aren't tagged yet
   // (articulated::compound::InitArticulatedBodyActor tags them), so pass the tag: their state
   // origin stays at the world origin.
   auto const& rootTransform = ecs::Get<CRootTransform const>(reg, e);
   auto const& currState = reg.emplace<CRigidState<TimeStep::Current>>(e).value;
+  auto& prevState = reg.emplace<CRigidState<TimeStep::Previous>>(e).value;
+  reg.emplace<CIntegrationRigidStates>(e);
+  PreciseTransformRT const worldFromLocal = ToPreciseTransformRT(rootTransform.GetWorldFromLocal());
   ecs::InvokeOnEntity(
       &rigid::SetRootTransform,
       reg,
       e,
-      ToPreciseTransformRT(rootTransform.worldFromLocal),
+      std::cref(worldFromLocal),
       ecs::OptionalTag<TagArticulatedLinkActor>{isArticulatedLink});
-  reg.emplace<CRigidState<TimeStep::Previous>>(e, currState);
+  prevState = currState;
   reg.emplace<CRigidState<TimeStep::StageStart>>(e, currState);
-  reg.emplace<CIntegrationRigidStates>(e);
 
   // Velocity components
   reg.emplace<CRigidVel<TimeStep::Previous>>(e);
@@ -1474,8 +1473,8 @@ static void ApplyRigidBoundaryConditions(
 
   for (int i = 0; i < isize(outBC.poseIndices); ++i) {
     if (int const k = outBC.poseIndices[i]; k < RigidSize::kTrans) {
-      outBC.poseValues[i] =
-          StaticCast<real>(StaticCast<double>(outBC.poseValues[i]) - rootTransform.stateOrigin[k]);
+      outBC.poseValues[i] = StaticCast<real>(
+          StaticCast<double>(outBC.poseValues[i]) - rootTransform.GetStateOrigin()[k]);
     }
   }
 }
@@ -1494,7 +1493,7 @@ void mochi::rigid::RecordState(
     CRigidVel<TimeStep::Current> const& currVel,
     CRecordingData& outData) {
   // Record rigid state and velocity
-  auto pos = Rebase(currPose.value.GetTranslation(), rootTransform.stateOrigin, /*to=*/{});
+  auto pos = Rebase(currPose.value.GetTranslation(), rootTransform.GetStateOrigin(), /*to=*/{});
   auto rot = currPose.value.GetRotation().ToReal4();
   auto vcom = ToReal3(currVel.value.GetVCom());
   auto omega = ToReal3(currVel.value.GetOmegaAndVSym().first);
@@ -1579,7 +1578,12 @@ TransformRT mochi::details::InterpolateStaticColliderTransform(
   Vec4r angularDelta;
   Vec4r const pivotLocal = ToSimd(motion.pivotLocal, 1_r);
   FiniteDifferenceRigidTransformLie(
-      1_r, root.worldFromLocal, root.worldFromLocalPrev, pivotLocal, linearDelta, angularDelta);
+      1_r,
+      root.GetWorldFromLocal(),
+      root.worldFromLocalPrev,
+      pivotLocal,
+      linearDelta,
+      angularDelta);
   return IntegrateRigidTransformLie(
       fraction, root.worldFromLocalPrev, pivotLocal, linearDelta, angularDelta);
 }
@@ -1595,16 +1599,16 @@ Aabb mochi::GetStaticColliderStepBounds(
       : root.worldFromLocalPrev;
   TransformRT const last = motion
       ? SampleStaticColliderTransform(root, *motion, stageFractionRange[1])
-      : root.worldFromLocal;
+      : root.GetWorldFromLocal();
   Aabb stepBounds = GetAabb(TransformShape(last, bounds.localShape));
   real roundingPadding = GetRoundingPadding(last);
   if (first != last) {
     stepBounds = EncloseShapes(stepBounds, GetAabb(TransformShape(first, bounds.localShape)));
     roundingPadding = Max(GetRoundingPadding(first), roundingPadding);
   }
-  if (motion && root.worldFromLocal.GetRotation() != root.worldFromLocalPrev.GetRotation()) {
-    Quaternion const deltaRotation =
-        root.worldFromLocal.GetRotation() * root.worldFromLocalPrev.GetRotation().GetConjugate();
+  if (motion && root.GetWorldFromLocal().GetRotation() != root.worldFromLocalPrev.GetRotation()) {
+    Quaternion const deltaRotation = root.GetWorldFromLocal().GetRotation() *
+        root.worldFromLocalPrev.GetRotation().GetConjugate();
     Real3 const rotationVector = deltaRotation.ToRotationVector();
     real const angle = Norm(rotationVector) * (stageFractionRange[1] - stageFractionRange[0]);
     Sphere const sphere = GetBoundingSphere(bounds.localShape);
@@ -1649,15 +1653,15 @@ void InitializeOnce(entt::registry& reg) {
 }
 
 void SetStaticRootTransform(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     CRootTransform& outRootTransform,
     CStaticPrescribedMotion& outMotion) {
   // The first new pose applied since the last step starts at the end pose of the last step.
   if (!outMotion.newPoseApplied) {
-    outRootTransform.worldFromLocalPrev = outRootTransform.worldFromLocal;
+    outRootTransform.worldFromLocalPrev = outRootTransform.GetWorldFromLocal();
     outMotion.newPoseApplied = true;
   }
-  outRootTransform.worldFromLocal = worldFromLocal;
+  outRootTransform.SetPreciseWorldFromLocal(worldFromLocal);
 }
 
 void SetStaticVelocity(
@@ -1678,12 +1682,12 @@ void ApplyStaticStepStart(
   if (outMotion.hasVelocity && IsFinite(dt)) {
     if (outMotion.linearVelocityWorld == Real3{} && outMotion.angularVelocityWorld == Real3{}) {
       // Exact, since integrating a zero velocity does not round-trip the pose bit for bit.
-      outRootTransform.worldFromLocalPrev = outRootTransform.worldFromLocal;
+      outRootTransform.worldFromLocalPrev = outRootTransform.GetWorldFromLocal();
     } else {
       // Static actors have no inertia, so their velocity is in Lie coordinates.
       outRootTransform.worldFromLocalPrev = IntegrateRigidTransformLie(
           -dt,
-          outRootTransform.worldFromLocal,
+          outRootTransform.GetWorldFromLocal(),
           ToSimd(outMotion.pivotLocal, 1_r),
           ToSimd(outMotion.linearVelocityWorld),
           ToSimd(outMotion.angularVelocityWorld));
@@ -1691,7 +1695,7 @@ void ApplyStaticStepStart(
   } else if (!preserveHistory && !outMotion.newPoseApplied) {
     // Without a new pose, a new step stays at the end pose of the last step. A solve-free assembly
     // keeps the current motion instead: the last step, or the newly applied pose.
-    outRootTransform.worldFromLocalPrev = outRootTransform.worldFromLocal;
+    outRootTransform.worldFromLocalPrev = outRootTransform.GetWorldFromLocal();
   }
   outMotion.newPoseApplied = false;
   outMotion.hasVelocity = false;
@@ -1728,7 +1732,7 @@ std::optional<RigidVelocity> TryGetRigidVelocity(entt::registry const& reg, entt
       Vec4r angularVelocityWorld;
       FiniteDifferenceRigidTransformLie(
           dt,
-          root.worldFromLocal,
+          root.GetWorldFromLocal(),
           root.worldFromLocalPrev,
           ToSimd(motion->pivotLocal, 1_r),
           linearVelocityWorld,

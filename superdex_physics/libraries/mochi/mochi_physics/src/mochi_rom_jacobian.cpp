@@ -69,7 +69,7 @@ void mochi::rom::SetupCollidingJacobians(
     using ElementT = typename DiscretizationT::ElementT;
 
     // Create shared differentiable maps. Consider the case where the ROM has no root transform.
-    bool useTransform = transform.worldFromLocal != TransformRT::Identity();
+    bool const useTransform = transform.GetWorldFromLocal() != TransformRT::Identity();
     using DQuad = DMapQuad<ElementT>;
     using DNoTransform = DMap<DQuad, DMapRom>;
     using DWithTransform = DMap<DQuad, DMapRTConst, DMapRom>;
@@ -77,7 +77,7 @@ void mochi::rom::SetupCollidingJacobians(
     DMapRom drom(0, jacobianRom.value, dofOffset.dofsOffset);
     std::optional<DMapRTConst> dtransform;
     if (useTransform) {
-      dtransform.emplace(transform.worldFromLocal);
+      dtransform.emplace(transform.GetWorldFromLocal());
     }
 
     // Compute Jacobians

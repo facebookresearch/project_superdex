@@ -66,7 +66,7 @@ static void AddRigidTransformGradient(
     entt::entity e,
     Span<real const> gradOutput,
     bool isRootTransform) {
-  auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+  auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
 
   // Convert gradient from (translation, quaternion) to (translation, Lie rotation). The conversion
   // reads the rotation, which the root and center-of-mass transforms share.
@@ -496,7 +496,7 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
         joints->jointAxes,
         ecs::Get<CArticulatedParents const>(reg, e),
         ecs::Get<CArticulatedRestTransforms const>(reg, e),
-        ecs::Get<CRootTransform const>(reg, e).worldFromLocal,
+        ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal(),
         ecs::Get<CArticulatedJointTransforms<TimeStep::Current> const>(reg, e),
         ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e),
         linkVelocityGrad,
@@ -650,7 +650,7 @@ static void SetRigidTransformBackward(
   // The rigid state stores the center-of-mass transform. CDiffStateGrad holds dL/d(state) in Lie
   // representation.
   ColumnVector<real, RigidSize::kDAll> gradLie(ecs::Get<CDiffStateGrad const>(reg, e).value);
-  auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).worldFromLocal;
+  auto const& worldFromLocal = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
   if (isRootTransform) {
     // x_com = x_root + R * com_local. A rotation also moves the center of mass, which adds
     // (R * com_local) x dL/dx_com to the rotation gradient.

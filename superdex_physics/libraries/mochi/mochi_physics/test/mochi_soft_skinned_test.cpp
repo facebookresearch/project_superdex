@@ -489,7 +489,7 @@ class SkinReferenceFrameTest : public test::MochiSceneTestBase {
     auto const displacements = Unflatten<Real3 const>(MakeConstSpan(
         reg.get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(e)
             .value));
-    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(e).worldFromLocal;
+    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(e).GetWorldFromLocal();
     for (int node = 0; node < isize(rest); ++node) {
       EXPECT_NEAR_TOL(
           worldFromLocal.TransformPoint(rest[node] + displacements[node]),

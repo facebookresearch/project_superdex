@@ -1654,7 +1654,7 @@ void AssembleBody(
   if (params.assemObj || params.assemRes || params.assemDRes) {
     // Assemble volume terms.
     auto const gravity =
-        ToReal3(rootTransform.worldFromLocal.TransformDirectionInverse(sceneGravity->accel));
+        ToReal3(rootTransform.GetWorldFromLocal().TransformDirectionInverse(sceneGravity->accel));
 
     auto bodyOp = MakeBatchedBodyOp(
         polylineMesh.nodes,
@@ -1686,7 +1686,7 @@ void AssembleBody(
     ColumnVectorView<real> resView = AsView(outActorSnle.fullResidual);
     AddExternalForces(
         externalForces,
-        rootTransform.worldFromLocal,
+        rootTransform.GetWorldFromLocal(),
         AsConstView(currPose.value.displacements),
         AsConstView(stageStartPose.value.displacements),
         params.assemObj ? &outActorSnle.objective : nullptr,

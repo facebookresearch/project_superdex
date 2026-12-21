@@ -210,7 +210,7 @@ static void ResolveBlending(
   // Positions are pre-skinned, and must be initialized.
   auto disp3 = Unflatten<Real3>(MakeSpan(outDisplacements.value));
   auto const rest3 = Unflatten<Real3 const>(MakeConstSpan(skinningData.restCoords));
-  auto const rootFromWorld = Invert(rootTransform.worldFromLocal);
+  auto const rootFromWorld = Invert(rootTransform.GetWorldFromLocal());
   auto pos3 = Unflatten<Real3>(MakeSpan(outPositions.value));
 
   // Initialize pre-skinned positions, needed for contact Jacobians

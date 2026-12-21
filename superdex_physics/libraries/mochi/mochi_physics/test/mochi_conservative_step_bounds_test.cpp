@@ -224,7 +224,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
   void ExpectBoundsContainPostStepUnitCube(entt::entity actor) {
     auto const& reg = GetRegistry();
     Aabb const bounds = reg.get<CConservativeStepBounds const>(actor).worldAabb;
-    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(actor).worldFromLocal;
+    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(actor).GetWorldFromLocal();
     auto const cube = test::CreateMinimalTetMeshUnitCube();
     for (Real3 const& vertexLocal : cube.first) {
       EXPECT_TRUE(ContainsPoint(bounds, worldFromLocal.TransformPoint(vertexLocal)));
@@ -241,7 +241,7 @@ class ConservativeStepBoundsVelocityTest : public test::MochiSceneTestBase {
             .value;
     ColumnVector<real> positions(rest.Rows());
     positions = rest + displacement;
-    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(actor).worldFromLocal;
+    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(actor).GetWorldFromLocal();
     for (Real3 const& positionLocal : Unflatten<Real3>(positions.GetSpan())) {
       EXPECT_TRUE(ContainsPoint(bounds, worldFromLocal.TransformPoint(positionLocal)));
     }

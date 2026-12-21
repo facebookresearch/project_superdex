@@ -19,6 +19,8 @@
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_physics/src/mochi_rigid.h>
 
+#include <functional>
+
 using namespace mochi;
 using namespace mochi::test;
 using namespace mochi::constraint_test;
@@ -115,8 +117,8 @@ void ConstraintTestBase::InitBase() {
     entt::entity const e = _entitiesActors[i];
     reg.template get<CTimeIntegratorState>(e).dtStage = _dtStage;
     if (reg.all_of<TagRigidActor>(e) && !reg.all_of<TagArticulatedLinkActor>(e)) {
-      reg.template get<CRootTransform>(e).stateOrigin =
-          StaticCast<double>(i + 1) * Double3{0.5, -0.25, 0.125};
+      Double3 const origin = StaticCast<double>(i + 1) * Double3{0.5, -0.25, 0.125};
+      ecs::InvokeOnEntity(&rigid::StateOrigin::Move, reg, e, std::cref(origin));
     }
   }
 

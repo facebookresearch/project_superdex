@@ -235,7 +235,8 @@ void mochi::SetupContactSkinCollidingJacobians(
     CCollJacs<CollRole::Colliding>& outJacobians) {
   MOCHI_PROFILE_SCOPE();
 
-  VMatrix3x3r const worldFromLocalT = ToVMatrix3x3Transpose(transform.worldFromLocal.GetRotation());
+  VMatrix3x3r const worldFromLocalT =
+      ToVMatrix3x3Transpose(transform.GetWorldFromLocal().GetRotation());
 
   surfaceDisc.Visit([&](auto const& discImpl) {
     ParallelForEach(
@@ -1809,7 +1810,7 @@ void mochi::QueryColliderDistances(
           "Point-cloud colliders are not supported.");
 
       TransformRT const& worldFromCollider =
-          ecs::Get<CRootTransform const>(reg, collider).worldFromLocal;
+          ecs::Get<CRootTransform const>(reg, collider).GetWorldFromLocal();
       AnyShape const colliderBounds = ExpandColliderBoundsForContact(
           ecs::Get<CBoundingVolume const>(reg, collider).localShape,
           ecs::Get<CContactParams const>(reg, collider),
@@ -3581,11 +3582,17 @@ void mochi::UpdateQuerySdfDistances(
   if (!convergenceStatus || convergenceStatus->stepStatus != ConvergenceStatus::Diverged) {
     if (collisionsAsync) {
       AppendActiveSdfSamplesWorldSpace(
-          *collisionsAsync, collidingSamples, rootTransform.worldFromLocal, contactPointDetails);
+          *collisionsAsync,
+          collidingSamples,
+          rootTransform.GetWorldFromLocal(),
+          contactPointDetails);
     }
     if (collisionsSync) {
       AppendActiveSdfSamplesWorldSpace(
-          *collisionsSync, collidingSamples, rootTransform.worldFromLocal, contactPointDetails);
+          *collisionsSync,
+          collidingSamples,
+          rootTransform.GetWorldFromLocal(),
+          contactPointDetails);
     }
   }
 
@@ -3907,11 +3914,12 @@ void mochi::UpdateQueryActorContactForces(
     PreciseTransformRT const worldFromColliding =
         ecs::Get<CRootTransform const>(reg, colliding).GetPreciseWorldFromLocal();
     // The center of mass of `e` relative to the colliding actor's root, in world axes.
-    Real3 const com = hasRigidActorTag ? Rebase(
-                                             rigidState->value.GetTranslation(),
-                                             ecs::Get<CRootTransform const>(reg, e).stateOrigin,
-                                             worldFromColliding.translation)
-                                       : Real3{};
+    Real3 const com = hasRigidActorTag
+        ? Rebase(
+              rigidState->value.GetTranslation(),
+              ecs::Get<CRootTransform const>(reg, e).GetStateOrigin(),
+              worldFromColliding.translation)
+        : Real3{};
     TransformRT const comFromColliding{worldFromColliding.rotation, -com};
     VMatrix4x4r const comFromCollidingMatT = ToVMatrix4x4Transpose(comFromColliding);
 
@@ -5348,7 +5356,7 @@ void mochi::CheckConservativeStepBounds(entt::registry const& reg, entt::entity 
     auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
 
     // Compute the current world bounds
-    Aabb worldAabb = GetAabb(TransformShape(root.worldFromLocal, bounds.localShape));
+    Aabb worldAabb = GetAabb(TransformShape(root.GetWorldFromLocal(), bounds.localShape));
     worldAabb = ExpandConservativeBoundsWithContactPadding(worldAabb, reg, e);
 
     bool inBounds = AllTrue<3>(

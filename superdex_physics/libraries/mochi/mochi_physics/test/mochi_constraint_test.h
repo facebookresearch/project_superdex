@@ -57,7 +57,7 @@ void TuneValuesForRangeConstraint(real& c, real& dc);
 template <TimeStep kTimeStep>
 void SetRigidTranslation(entt::registry& reg, entt::entity e, Real3 const& t) {
   auto& state = reg.get<CRigidState<kTimeStep>>(e).value;
-  state.SetTranslation(Rebase(t, /*from=*/{}, reg.get<CRootTransform const>(e).stateOrigin));
+  state.SetTranslation(Rebase(t, /*from=*/{}, reg.get<CRootTransform const>(e).GetStateOrigin()));
 }
 
 template <TimeStep kTimeStep>
@@ -101,7 +101,7 @@ void UpdateLinkStates(entt::registry& reg, entt::entity e) {
   auto const& pose = reg.get<CArticulatedReducedPose<kTimeStep> const>(e).value;
   auto const& parents = reg.get<CArticulatedParents const>(e);
   auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-  auto const& worldFromRoot = reg.get<CRootTransform const>(e).worldFromLocal;
+  auto const& worldFromRoot = reg.get<CRootTransform const>(e).GetWorldFromLocal();
   auto& jointTransforms = reg.get<CArticulatedJointTransforms<kTimeStep>>(e);
   auto& linkTransforms = reg.get<CArticulatedLinkTransforms<kTimeStep>>(e);
   articulated::ComputeTransformsFromReducedPose(

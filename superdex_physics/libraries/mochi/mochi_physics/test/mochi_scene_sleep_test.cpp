@@ -990,14 +990,14 @@ TEST_F(SceneSleep, DoesNotRecenterRigidStateAsItFallsAsleep) {
 
   auto const& reg = GetRegistry();
   entt::entity const e = GetEntity(actor->GetHandle());
-  Double3 const origin = reg.get<CRootTransform const>(e).stateOrigin;
+  Double3 const origin = reg.get<CRootTransform const>(e).GetStateOrigin();
   TransformRT const pose = reg.get<CRigidState<TimeStep::Current> const>(e).value;
   // Otherwise, recentering would not move the state origin, and the last checks would be vacuous.
   ASSERT_NE(Real3{}, pose.GetTranslation());
 
   Step();
   ASSERT_FALSE(IsAwake(actor));
-  EXPECT_EQ(origin, reg.get<CRootTransform const>(e).stateOrigin);
+  EXPECT_EQ(origin, reg.get<CRootTransform const>(e).GetStateOrigin());
   EXPECT_EQ(pose, reg.get<CRigidState<TimeStep::Current> const>(e).value);
 
   // The pre-step recenters it, previous pose included, at the start of the step that follows the
@@ -1008,7 +1008,7 @@ TEST_F(SceneSleep, DoesNotRecenterRigidStateAsItFallsAsleep) {
   // Keyed on the precision, not on rigid::kRecenterStates, to pin FP32-only recentering.
   Double3 const expectedOrigin =
       MOCHI_USE_DOUBLE_PRECISION ? origin : origin + StaticCast<Double3>(pose.GetTranslation());
-  EXPECT_EQ(expectedOrigin, reg.get<CRootTransform const>(e).stateOrigin);
+  EXPECT_EQ(expectedOrigin, reg.get<CRootTransform const>(e).GetStateOrigin());
   EXPECT_EQ(
       Rebase(pose, origin, expectedOrigin),
       reg.get<CRigidState<TimeStep::Previous> const>(e).value);
@@ -1503,16 +1503,17 @@ TEST_P(SceneSleepShapelessLink, DisplacementOfMassIsJudged) {
   Step();
   auto& reg = GetRegistry();
   entt::entity const island = GetIsland(_link);
-  auto& root = reg.get<CRootTransform>(GetEntity(_link->GetHandle())).worldFromLocal;
+  auto& root = reg.get<CRootTransform>(GetEntity(_link->GetHandle()));
 
   for (real const angleFactor : {0.9_r, 1.1_r}) {
-    SCOPED_TRACE(angleFactor);
     sleep::WakeUp(reg, island);
     ApplyWakeRequests();
     ASSERT_NO_FATAL_FAILURE(FillRestWindow(island));
     // Turn about the joint axis without waking, as rotation slower than the speed threshold would.
     real const angle = angleFactor * kThreshold / GetJudgedRadius(); // [rad]
-    root.SetRotation(root.GetRotation() * Quaternion::RotationX(angle));
+    PreciseTransformRT turned = root.GetPreciseWorldFromLocal();
+    turned.rotation = turned.rotation * Quaternion::RotationX(angle);
+    root.SetPreciseWorldFromLocal(turned);
     sleep::PreStep(reg);
     EXPECT_EQ(angleFactor < 1_r, !IsAwake(_link));
   }
@@ -1718,8 +1719,10 @@ TEST_F(SceneSleep, FailedDisplacementCheckStartsWindowAtCurrentSolve) {
 
   // Move without waking, as motion slower than the speed threshold would, by far more than the
   // displacement threshold and the rounding noise near the origin.
-  auto& root = reg.get<CRootTransform>(GetEntity(actor->GetHandle())).worldFromLocal;
-  root.SetTranslation(root.GetTranslation() + Real3{1e-3_r, 0_r, 0_r});
+  auto& root = reg.get<CRootTransform>(GetEntity(actor->GetHandle()));
+  PreciseTransformRT moved = root.GetPreciseWorldFromLocal();
+  moved.translation[0] += 1e-3;
+  root.SetPreciseWorldFromLocal(moved);
   JudgeSolve(island);
   ASSERT_TRUE(IsAwake(actor));
 
@@ -3312,7 +3315,7 @@ class SceneSleepParkedBounds : public SceneSleepParking {
         // by at least its contact padding, if it has contact parameters, and the 1 cm absolute
         // padding, without the much larger padding for motion.
         Aabb const tight = GetAabb(TransformShape(
-            reg.get<CRootTransform const>(e).worldFromLocal,
+            reg.get<CRootTransform const>(e).GetWorldFromLocal(),
             reg.get<CBoundingVolume const>(e).localShape));
         real const contactPadding = reg.all_of<CContactParams>(e) ? kContactPadding : 0_r;
         real const minPadding = contactPadding + 0.01_r - 1e-5_r;

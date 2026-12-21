@@ -2089,7 +2089,7 @@ TEST_IF_P(MOCHI_HAS_THREADS, StageContactQueryTest, MovingSyncContactsUseLastAss
     int const stage = reg.get<CTimeIntegratorState const>(e).currentStage;
     return Rebase(
         reg.get<CIntegrationRigidStates const>(e).stages[stage].value,
-        reg.get<CRootTransform const>(e).stateOrigin,
+        reg.get<CRootTransform const>(e).GetStateOrigin(),
         /*to=*/{});
   };
   auto stageTransform = [&](Actor* actor) {
@@ -2217,7 +2217,7 @@ TEST_F(ActorQueryTest, MidpointAsyncContactsLeaveNodeQueriesAtStepEnd) {
   auto const& samplesStart = reg.get<CContactSamples<TimeStep::StageStart> const>(e);
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e);
   // A soft actor's root transform does not change during a step.
-  auto const& transform = reg.get<CRootTransform const>(e).worldFromLocal;
+  auto const& transform = reg.get<CRootTransform const>(e).GetWorldFromLocal();
   for (auto const& cp : contacts) {
     Real3 const start = transform.TransformPoint(samplesStart.positions[cp.sampleIndex]);
     Real3 const stage = actor->GetRootTransform().TransformPoint(samples.positions[cp.sampleIndex]);

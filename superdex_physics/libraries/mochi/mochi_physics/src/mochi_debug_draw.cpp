@@ -651,7 +651,7 @@ DebugDrawData DebugDrawImpl::GatherData() {
       entt::runtime_view view{system->requiredComponentTypes, system->excludedComponentTypes};
       for (entt::entity e : view) {
         auto const& root = ecs::Get<CRootTransform>(_registry, e);
-        _collector.SetTransform(root.worldFromLocal);
+        _collector.SetTransform(root.GetWorldFromLocal());
         system->onDrawEntityLocalSpace(_registry, e, _collector);
       }
     }

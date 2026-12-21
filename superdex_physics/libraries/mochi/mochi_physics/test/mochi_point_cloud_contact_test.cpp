@@ -1000,8 +1000,8 @@ TEST_P(MochiShellActorContactScene, TwoShellActorsWithContact) {
   ASSERT_TRUE(islandEntity != entt::null) << "No island contains both shell actors";
 
   // Get transforms for force conversion.
-  TransformRT const& bottomTransform = reg.get<CRootTransform>(bottomEntity).worldFromLocal;
-  TransformRT const& topTransform = reg.get<CRootTransform>(topEntity).worldFromLocal;
+  TransformRT const& bottomTransform = reg.get<CRootTransform>(bottomEntity).GetWorldFromLocal();
+  TransformRT const& topTransform = reg.get<CRootTransform>(topEntity).GetWorldFromLocal();
 
   // Get DOF offsets to extract per-actor residuals.
   int const bottomDofOffset = reg.get<CDofOffset>(bottomEntity).dofsOffset;
@@ -1273,7 +1273,7 @@ TEST_P(MochiShellSelfContactScene, SingleShellActorWithSelfContact) {
   entt::entity const islandEntity = FindIslandContaining(reg, MakeConstSpan(islandActors));
   ASSERT_TRUE(islandEntity != entt::null) << "No island contains the self-contacting actor";
 
-  TransformRT const& actorTransform = reg.get<CRootTransform>(actorEntity).worldFromLocal;
+  TransformRT const& actorTransform = reg.get<CRootTransform>(actorEntity).GetWorldFromLocal();
   int const actorDofOffset = reg.get<CDofOffset>(actorEntity).dofsOffset;
 
   // Run the collision detection + contact assembly pipeline for the island.
@@ -1520,9 +1520,9 @@ TEST_P(MochiRodActorContactScene, ThreeRodActorsWithContact) {
   CIslandContactSnle const& contactSnle =
       AssembleIslandContactResiduals(reg, islandEntity, GradTarget::Current);
 
-  TransformRT const& bottom1Transform = reg.get<CRootTransform>(bottom1Entity).worldFromLocal;
-  TransformRT const& bottom2Transform = reg.get<CRootTransform>(bottom2Entity).worldFromLocal;
-  TransformRT const& topTransform = reg.get<CRootTransform>(topEntity).worldFromLocal;
+  TransformRT const& bottom1Transform = reg.get<CRootTransform>(bottom1Entity).GetWorldFromLocal();
+  TransformRT const& bottom2Transform = reg.get<CRootTransform>(bottom2Entity).GetWorldFromLocal();
+  TransformRT const& topTransform = reg.get<CRootTransform>(topEntity).GetWorldFromLocal();
 
   int const bottom1DofOffset = reg.get<CDofOffset>(bottom1Entity).dofsOffset;
   int const bottom2DofOffset = reg.get<CDofOffset>(bottom2Entity).dofsOffset;

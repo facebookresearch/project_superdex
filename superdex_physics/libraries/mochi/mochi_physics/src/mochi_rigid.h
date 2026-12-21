@@ -76,11 +76,12 @@ struct CRigidExportParams : NoCopy {
   Motion prescribed for a standalone static rigid actor over the next step. Velocity is applied at
   the beginning of the step, once the time step size is known.
 
-  Between steps, CRootTransform::worldFromLocalPrev and worldFromLocal hold the start and end poses
-  of the last step. SetRootTransform prescribes the end pose of the next step, moving worldFromLocal
-  and setting worldFromLocalPrev to the end pose of the last step. SetVelocity prescribes the start
-  pose of the next step: the end pose moved back by the velocity over the time step.
-  Stage poses assume constant velocity in the pivot's Lie coordinates and the shortest rotation.
+  Between steps, CRootTransform::worldFromLocalPrev and the current root transform hold the start
+  and end poses of the last step. SetRootTransform prescribes the end pose of the next step, moving
+  the current root transform and setting worldFromLocalPrev to the end pose of the last step.
+  SetVelocity prescribes the start pose of the next step: the end pose moved back by the velocity
+  over the time step. Stage poses assume constant velocity in the pivot's Lie coordinates and the
+  shortest rotation.
 */
 struct CStaticPrescribedMotion : NoCopy {
   Real3 pivotLocal{}; // Velocity reference point: the bounding-sphere center
@@ -114,8 +115,8 @@ namespace details {
   if (fraction == 0_r) {
     return root.worldFromLocalPrev;
   }
-  if (fraction == 1_r || root.worldFromLocalPrev == root.worldFromLocal) {
-    return root.worldFromLocal;
+  if (fraction == 1_r || root.worldFromLocalPrev == root.GetWorldFromLocal()) {
+    return root.GetWorldFromLocal();
   }
   return details::InterpolateStaticColliderTransform(root, motion, fraction);
 }
@@ -131,8 +132,8 @@ template <TimeStep kTimeStep>
   if (fraction == 0_r) {
     return root.worldFromLocalPrev;
   }
-  if (fraction == 1_r || root.worldFromLocalPrev == root.worldFromLocal) {
-    return root.worldFromLocal;
+  if (fraction == 1_r || root.worldFromLocalPrev == root.GetWorldFromLocal()) {
+    return root.GetWorldFromLocal();
   }
   // Only standalone static actors move during a step. Others, e.g., static articulated links, start
   // every step at its end pose.
@@ -209,7 +210,7 @@ template <TimeStep kTimeStep>
       collision.collisionResult.positionsOrigin);
   Real3 const com = Rebase(
       collidingState.value.GetTranslation(),
-      collidingRoot.stateOrigin,
+      collidingRoot.GetStateOrigin(),
       worldFromPositions.translation);
   return {worldFromPositions.rotation, ToSimd(worldFromPositions.rotation.GetConjugate() * com)};
 }
@@ -261,7 +262,7 @@ template <TimeStep kTimeStep>
     CRigidState<kTimeStep> const& otherState,
     CRootTransform const& otherRoot) {
   return StaticCast<Real3>(
-      ((root.stateOrigin - otherRoot.stateOrigin) +
+      ((root.GetStateOrigin() - otherRoot.GetStateOrigin()) +
        StaticCast<Double3>(state.value.GetTranslation())) -
       StaticCast<Double3>(otherState.value.GetTranslation()));
 }
@@ -278,15 +279,31 @@ GetRigidCenterOfMassDifference(Registry const& reg, entt::entity e, entt::entity
 
 namespace rigid {
 
+// The only writer of CRootTransform's state origin, as its friend.
+struct StateOrigin {
+  // Moves a standalone dynamic rigid actor's state origin to `newOrigin` and re-expresses its
+  // current and previous poses and its pose history relative to it, keeping their world positions
+  // up to rounding. It leaves the root transform to the caller, which sets it or rebuilds it from
+  // the current pose. Steps derive the stage poses and translational Dirichlet values from these
+  // poses and from world-space targets, so it can run between steps or in the pre-step, as
+  // RecenterState does.
+  static void Move(
+      Double3 const& newOrigin,
+      CRigidState<TimeStep::Current>& currPose,
+      CRigidState<TimeStep::Previous>& prevPose,
+      CIntegrationRigidStates& intPoses,
+      CRootTransform& rootTransform);
+};
+
 // Sets the pose of a dynamic rigid actor. A standalone actor's state origin moves to its center of
 // mass, and its previous pose and pose history are re-expressed relative to it.
 void SetRootTransform(
-    PreciseTransformRT worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     ecs::OptionalTag<TagArticulatedLinkActor> isLink,
     CRigidBodyInertia const& rbInertia,
     CRootTransform& rootTransform,
     CRigidState<TimeStep::Current>& outCurrState,
-    CRigidState<TimeStep::Previous>* prevPose,
+    CRigidState<TimeStep::Previous>& prevPose,
     CIntegrationRigidStates* intPoses);
 
 // Set the velocity of the center of mass and the angular velocity of a standalone dynamic rigid
@@ -338,7 +355,7 @@ void ComputeVelocityAtTimeStepEnd(
 
 // Prescribe the end pose of the next step for a standalone static actor.
 void SetStaticRootTransform(
-    TransformRT const& worldFromLocal,
+    PreciseTransformRT const& worldFromLocal,
     CRootTransform& outRootTransform,
     CStaticPrescribedMotion& outMotion);
 

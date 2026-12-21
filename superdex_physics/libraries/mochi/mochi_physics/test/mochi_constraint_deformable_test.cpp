@@ -77,14 +77,14 @@ struct DeformableNodeToDeformableNodeData {
     Real3 restA = reg.get<CTetrahedralMesh const>(entities[0]).mesh->GetNodeCoordinates()[0];
     Real3 restB = reg.get<CTetrahedralMesh const>(entities[1]).mesh->GetNodeCoordinates()[0];
 
-    auto& txA = reg.get<CRootTransform>(entities[0]).worldFromLocal;
     Quaternion qA = Quaternion::FromAxisAngle(Normalize(Real3{-1_r, 3_r, -1_r}), kPI * 0.3);
     Real3 tA = {0.5_r, -0.5_r, 0.3_r};
-    txA = TransformRT(qA, tA);
-    auto& txB = reg.get<CRootTransform>(entities[1]).worldFromLocal;
+    TransformRT const txA(qA, tA);
+    reg.get<CRootTransform>(entities[0]).SetPreciseWorldFromLocal(ToPreciseTransformRT(txA));
     Quaternion qB = Quaternion::FromAxisAngle(Normalize(Real3{-2_r, -1_r, 1_r}), kPI * 0.3);
     Real3 tB = {0.1_r, -0.2_r, -0.3_r};
-    txB = TransformRT(qB, tB);
+    TransformRT const txB(qB, tB);
+    reg.get<CRootTransform>(entities[1]).SetPreciseWorldFromLocal(ToPreciseTransformRT(txB));
 
     dispA[TimeStep::Current] = {0.2_r, 0.4_r, 0.6_r};
     Real3 wA = txA.TransformPoint(restA + dispA[TimeStep::Current]);
@@ -189,10 +189,10 @@ struct DeformableNodeToRigidCouplingData {
 
     r[TimeStep::Current] = Quaternion::FromAxisAngle(Normalize(Real3{1_r, -2_r, -5_r}), kPI * 0.2);
     t[TimeStep::Current] = Real3{0.3_r, -0.2_r, 0.7_r};
-    auto& softTx = reg.get<CRootTransform>(entities[1]).worldFromLocal;
     Quaternion qs = Quaternion::FromAxisAngle(Normalize(Real3{-2_r, -1_r, 1_r}), kPI * 0.3);
     Real3 ts = {0.1_r, -0.5_r, 0.3_r};
-    softTx = TransformRT(qs, ts);
+    TransformRT const softTx(qs, ts);
+    reg.get<CRootTransform>(entities[1]).SetPreciseWorldFromLocal(ToPreciseTransformRT(softTx));
 
     Real3 rbLocalCom =
         ToReal3(reg.get<CRigidBodyInertia const>(entities[0]).GetCenterOfMassLocal());
@@ -443,10 +443,10 @@ struct DeformableNodePositionData {
     auto& info = reg.get<CConstraintInfo>(GetEntity(reg, constraint->GetHandle(), ExpectOK{}));
     info.actorTargets = {{0, 1, 2}};
 
-    auto& tx = reg.get<CRootTransform>(entities[0]).worldFromLocal;
     Quaternion q = Quaternion::FromAxisAngle(Normalize(Real3{-1_r, 3_r, -1_r}), kPI * 0.3);
     Real3 t = {0.5_r, -0.5_r, 0.3_r};
-    tx = TransformRT(q, t);
+    TransformRT const tx(q, t);
+    reg.get<CRootTransform>(entities[0]).SetPreciseWorldFromLocal(ToPreciseTransformRT(tx));
 
     Real3 rest = reg.get<CTetrahedralMesh const>(entities[0]).mesh->GetNodeCoordinates()[0];
     disp[TimeStep::Current] = tx.TransformPointInverse(cVal + conParams.position) - rest;

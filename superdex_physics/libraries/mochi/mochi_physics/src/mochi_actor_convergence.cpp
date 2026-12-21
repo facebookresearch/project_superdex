@@ -149,8 +149,8 @@ static void GetRigidActorResidualWeights(
   auto const& inertia = ecs::Get<CRigidBodyInertia const>(reg, actor);
   real const mass = inertia.GetMass();
   auto const& rootTransform = ecs::Get<CRootTransform const>(reg, actor);
-  auto const moiWorld =
-      RotateInertia(inertia.GetMomentOfInertiaLocal(), rootTransform.worldFromLocal.GetRotation());
+  auto const moiWorld = RotateInertia(
+      inertia.GetMomentOfInertiaLocal(), rootTransform.GetWorldFromLocal().GetRotation());
 
   outWeights.Resize(RigidSize::kDAll);
 

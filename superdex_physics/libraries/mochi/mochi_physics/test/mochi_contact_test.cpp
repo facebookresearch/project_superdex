@@ -79,7 +79,7 @@ void UpdateArticulatedFullPose(entt::registry& reg, entt::entity entity) {
   auto const& parents = reg.get<CArticulatedParents const>(entity);
   auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(entity);
   auto const& reducedPose = reg.get<CArticulatedReducedPose<TimeStep::Current>>(entity).value;
-  auto const& worldFromRoot = reg.get<CRootTransform const>(entity).worldFromLocal;
+  auto const& worldFromRoot = reg.get<CRootTransform const>(entity).GetWorldFromLocal();
   auto& jointTransforms = reg.get<CArticulatedJointTransforms<TimeStep::Current>>(entity);
   auto& linkTransforms = reg.get<CArticulatedLinkTransforms<TimeStep::Current>>(entity);
   auto& fullDofs = reg.get<CArticulatedFullPose>(entity).value;
@@ -592,7 +592,7 @@ TEST(MochiContact, SetupActiveCollisionNormalsCachesLinearElementNormal) {
   CRootTransform const transform{
       TransformRT{Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r})}};
   auto const surfaceMesh = CreateBoundaryMesh(*mesh);
-  auto const rotation = transform.worldFromLocal.GetRotation();
+  auto const rotation = transform.GetWorldFromLocal().GetRotation();
   auto const checkNormals = [&](auto const& normals) {
     EXPECT_NEAR_EQ(rotation * surfaceMesh.GetElementNormals()[0], normals[0]);
     EXPECT_NEAR_EQ(normals[0], normals[1]);
@@ -702,7 +702,7 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
 
       Quaternion const worldFromLocal = explicitNormals
           ? transform.worldFromLocalStageStart.rotation
-          : transform.worldFromLocal.GetRotation();
+          : transform.GetWorldFromLocal().GetRotation();
       ASSERT_EQ(isize(result.sampleIndices), isize(result.normalColliding));
       for (int i = 0; i < isize(result.sampleIndices); ++i) {
         EXPECT_NEAR_EQ(
@@ -2554,8 +2554,8 @@ class MochiRigidMovingStaticContact : public MochiRigidStaticContact {
     auto& rootTransform = GetRegistry().get<CRootTransform>(_collider);
     rootTransform.worldFromLocalPrev = TransformRT(
         Quaternion::FromRotationVector(Real3(0.05_r, -0.03_r, 0.04_r)) *
-            rootTransform.worldFromLocal.GetRotation(),
-        rootTransform.worldFromLocal.GetTranslation() + Real3(0.02_r, -0.01_r, 0.03_r));
+            rootTransform.GetWorldFromLocal().GetRotation(),
+        rootTransform.GetWorldFromLocal().GetTranslation() + Real3(0.02_r, -0.01_r, 0.03_r));
   }
 
   void TestContactForceAdjoints() {
@@ -2897,7 +2897,7 @@ class MochiSkinnedArticulatedRigidContact : public MochiContactTestBase {
     auto& reg = GetRegistry();
     UpdateArticulatedFullPose(reg, _colliding);
     _pose = reg.get<CArticulatedReducedPose<TimeStep::Current>>(_colliding).value.Duplicate();
-    _boxOrigin = reg.get<CRootTransform const>(_collider).stateOrigin;
+    _boxOrigin = reg.get<CRootTransform const>(_collider).GetStateOrigin();
     _boxState = reg.get<CRigidState<TimeStep::Current>>(_collider).value;
     island::PreStep(reg, /*updateSleepState*/ true);
     UpdateStageStartSamples();
@@ -2908,7 +2908,7 @@ class MochiSkinnedArticulatedRigidContact : public MochiContactTestBase {
     reg.get<CArticulatedReducedPose<TimeStep::Current>>(_colliding).value = _pose;
     UpdateArticulatedFullPose(reg, _colliding);
     // A pre-step may recenter the box, so restore the origin of its poses too.
-    reg.get<CRootTransform>(_collider).stateOrigin = _boxOrigin;
+    ecs::InvokeOnEntity(&rigid::StateOrigin::Move, reg, _collider, std::cref(_boxOrigin));
     reg.get<CRigidState<TimeStep::Current>>(_collider).value = _boxState;
     SetTransformFromState(_collider, _boxState);
   }
@@ -3728,8 +3728,8 @@ class MochiSoftMovingStaticContact : public MochiSoftStaticContact {
     auto& rootTransform = GetRegistry().get<CRootTransform>(_collider);
     rootTransform.worldFromLocalPrev = TransformRT(
         Quaternion::FromRotationVector(Real3(0.05_r, -0.03_r, 0.04_r)) *
-            rootTransform.worldFromLocal.GetRotation(),
-        rootTransform.worldFromLocal.GetTranslation());
+            rootTransform.GetWorldFromLocal().GetRotation(),
+        rootTransform.GetWorldFromLocal().GetTranslation());
   }
 };
 
@@ -3882,7 +3882,7 @@ class MochiSoftRigidContact : public MochiContactTestBase {
     for (int i = 0; i < _numDofsA; i++) {
       posAold.value[i] = (i % 3 == 0) ? -0.01_r : 0.01_r;
     }
-    _originB = reg.get<CRootTransform const>(_collider).stateOrigin;
+    _originB = reg.get<CRootTransform const>(_collider).GetStateOrigin();
     _posB = reg.get<CRigidState<TimeStep::Current>>(_collider).value;
     auto& posBold = reg.get<CRigidState<TimeStep::StageStart>>(_collider).value;
     posBold.SetTranslation(_posB.GetTranslation() + Real3(0.02_r, 0.01_r, -0.01_r));
@@ -3896,7 +3896,7 @@ class MochiSoftRigidContact : public MochiContactTestBase {
     auto& reg = GetRegistry();
     reg.get<CDisplacementSlice<real, TimeStep::Current>>(_colliding).value = _posA;
     // A pre-step may recenter the rigid cube, so restore the origin of its poses too.
-    reg.get<CRootTransform>(_collider).stateOrigin = _originB;
+    ecs::InvokeOnEntity(&rigid::StateOrigin::Move, reg, _collider, std::cref(_originB));
     reg.get<CRigidState<TimeStep::Current>>(_collider).value = _posB;
     SetTransformFromState(_collider, _posB);
   }
@@ -4822,7 +4822,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
         reg.get<CArticulatedJointPoseInfo const>(art),
         reg.get<CArticulatedParents const>(art),
         reg.get<CArticulatedRestTransforms const>(art),
-        reg.get<CRootTransform const>(art).worldFromLocal,
+        reg.get<CRootTransform const>(art).GetWorldFromLocal(),
         reg.get<CArticulatedReducedPose<TimeStep::StageStart> const>(art).value,
         reg.get<CArticulatedJointTransforms<TimeStep::StageStart>>(art),
         reg.get<CArticulatedLinkTransforms<TimeStep::StageStart>>(art),
@@ -5795,7 +5795,7 @@ TEST_P(ContactTorqueScene, Consistency) {
         return mochi::rigid::RigidStateToPreciseRootTransform(
             reg.get<CRigidBodyInertia const>(colliding).GetCenterOfMassLocal(),
             state,
-            reg.get<CRootTransform const>(colliding).stateOrigin);
+            reg.get<CRootTransform const>(colliding).GetStateOrigin());
       };
 
       PreciseTransformRT const worldFromColliding =

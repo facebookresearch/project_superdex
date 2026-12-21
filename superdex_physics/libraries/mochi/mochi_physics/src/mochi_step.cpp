@@ -106,7 +106,7 @@ static Aabb GetCurrentWorldAabb(entt::registry const& reg, entt::entity e) {
   // Every actor with CConservativeStepBounds should have these
   auto const& root = ecs::Get<CRootTransform const>(reg, e);
   auto const& bounds = ecs::Get<CBoundingVolume const>(reg, e);
-  return GetAabb(TransformShape(root.worldFromLocal, bounds.localShape));
+  return GetAabb(TransformShape(root.GetWorldFromLocal(), bounds.localShape));
 }
 
 // Pads step bounds for contact penalty falloff (if any) and a small absolute margin, which also
@@ -249,7 +249,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
   ecs::InvokeForEachGlobal(
       +[](ecs::RequiredTag<TagActorIsAwake>,
           ecs::Excluded<CStaticPrescribedMotion>,
-          CRootTransform& root) { root.worldFromLocalPrev = root.worldFromLocal; },
+          CRootTransform& root) { root.worldFromLocalPrev = root.GetWorldFromLocal(); },
       reg);
   ecs::InvokeForEachGlobal(&rigid::ApplyStaticStepStart, reg);
 
@@ -302,7 +302,7 @@ void mochi::PreStepEcs(entt::registry& reg) {
   if (advanceStep) {
     reg.view<CStaticPrescribedMotion const, CRootTransform const>().each(
         [&](entt::entity e, auto const&, CRootTransform const& root) {
-          if (root.worldFromLocalPrev != root.worldFromLocal) {
+          if (root.worldFromLocalPrev != root.GetWorldFromLocal()) {
             sleep::WakeUp(reg, e);
           }
         });

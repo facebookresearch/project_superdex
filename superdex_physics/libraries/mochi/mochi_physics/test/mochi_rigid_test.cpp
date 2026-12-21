@@ -19,6 +19,7 @@
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/defer.h>
+#include <mochi_core/utils/reflection.h>
 #include <mochi_physics/src/mochi_contact.h>
 #include <mochi_physics/src/mochi_island.h>
 #include <mochi_physics/src/mochi_rigid.h>
@@ -27,6 +28,7 @@
 
 #include <array>
 #include <cmath>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 
@@ -190,14 +192,14 @@ TEST_F(StaticActor, SetRootTransformPrescribesEndPose) {
   // The step moves from start to end, and the velocity is preserved after the step.
   _scene->Step(kDt);
   EXPECT_EQ(start, GetRoot(cube).worldFromLocalPrev);
-  EXPECT_EQ(end, GetRoot(cube).worldFromLocal);
+  EXPECT_EQ(end, GetRoot(cube).GetWorldFromLocal());
   EXPECT_NEAR_TOL(expectedLinVel, cube->GetLinearVelocity(test::ExpectOK{}), kTol);
   EXPECT_NEAR_TOL(expectedAngVel, cube->GetAngularVelocity(test::ExpectOK{}), kTol);
 
   // Without a new prescription, the actor stays.
   _scene->Step(kDt);
   EXPECT_EQ(end, GetRoot(cube).worldFromLocalPrev);
-  EXPECT_EQ(end, GetRoot(cube).worldFromLocal);
+  EXPECT_EQ(end, GetRoot(cube).GetWorldFromLocal());
   EXPECT_EQ(Real3{}, cube->GetLinearVelocity(test::ExpectOK{}));
   EXPECT_NEAR_TOL(Real3{}, cube->GetAngularVelocity(test::ExpectOK{}), kTol);
 }
@@ -221,7 +223,7 @@ TEST_F(StaticActor, SetVelocityPrescribesStartPose) {
       IntegrateRigidTransformLie(-kNewDt, end, GetPivotLocal(cube), ToSimd(linVel), ToSimd(angVel));
   real constexpr kTol = 1e-5_r;
   ExpectNearTransform(start, GetRoot(cube).worldFromLocalPrev, kTol);
-  EXPECT_EQ(end, GetRoot(cube).worldFromLocal);
+  EXPECT_EQ(end, GetRoot(cube).GetWorldFromLocal());
   EXPECT_NEAR_TOL(linVel, cube->GetLinearVelocity(test::ExpectOK{}), 1e-4_r);
   EXPECT_NEAR_TOL(angVel, cube->GetAngularVelocity(test::ExpectOK{}), 1e-4_r);
 }
@@ -239,8 +241,8 @@ TEST_F(StaticActor, ZeroVelocityTeleportsExactly) {
     cube->SetRootTransform(pose, test::ExpectOK{});
     cube->SetVelocity(Real3{}, Real3{}, test::ExpectOK{});
     _scene->Step(kDt);
-    EXPECT_EQ(pose, GetRoot(cube).worldFromLocalPrev) << "i=" << i;
-    EXPECT_EQ(pose, GetRoot(cube).worldFromLocal) << "i=" << i;
+    EXPECT_EQ(pose, GetRoot(cube).worldFromLocalPrev);
+    EXPECT_EQ(pose, GetRoot(cube).GetWorldFromLocal());
   }
 }
 
@@ -259,8 +261,8 @@ TEST_F(StaticActor, PrescribedMotionIsOrderIndependent) {
   _scene->Step(kDt);
 
   EXPECT_EQ(GetRoot(cubeA).worldFromLocalPrev, GetRoot(cubeB).worldFromLocalPrev);
-  EXPECT_EQ(end, GetRoot(cubeA).worldFromLocal);
-  EXPECT_EQ(end, GetRoot(cubeB).worldFromLocal);
+  EXPECT_EQ(end, GetRoot(cubeA).GetWorldFromLocal());
+  EXPECT_EQ(end, GetRoot(cubeB).GetWorldFromLocal());
 }
 
 // Quasistatic steps ignore a prescribed velocity.
@@ -268,7 +270,7 @@ TEST_F(StaticActor, QuasistaticStepIgnoresVelocity) {
   Actor* cube = CreateCube();
   cube->SetVelocity(Real3{1_r, 0_r, 0_r}, Real3{}, test::ExpectOK{});
   _scene->Step(std::numeric_limits<real>::infinity());
-  EXPECT_EQ(GetRoot(cube).worldFromLocal, GetRoot(cube).worldFromLocalPrev);
+  EXPECT_EQ(GetRoot(cube).GetWorldFromLocal(), GetRoot(cube).worldFromLocalPrev);
   EXPECT_EQ(Real3{}, cube->GetLinearVelocity(test::ExpectOK{}));
 }
 
@@ -282,13 +284,13 @@ TEST_F(StaticActor, CaptureRestorePrescribedMotion) {
 
   _scene->Step(kDt);
   TransformRT const expectedPrev = GetRoot(cube).worldFromLocalPrev;
-  TransformRT const expectedCurr = GetRoot(cube).worldFromLocal;
+  TransformRT const expectedCurr = GetRoot(cube).GetWorldFromLocal();
   Real3 const expectedLinVel = cube->GetLinearVelocity(test::ExpectOK{});
 
   _scene->RestoreState(state, /*releaseImmediately=*/true, test::ExpectOK{});
   _scene->Step(kDt);
   EXPECT_EQ(expectedPrev, GetRoot(cube).worldFromLocalPrev);
-  EXPECT_EQ(expectedCurr, GetRoot(cube).worldFromLocal);
+  EXPECT_EQ(expectedCurr, GetRoot(cube).GetWorldFromLocal());
   EXPECT_EQ(expectedLinVel, cube->GetLinearVelocity(test::ExpectOK{}));
 }
 
@@ -419,7 +421,7 @@ TEST_F(StaticActor, StageSamplingPreservesPivotMotionAndEndpoints) {
           (b.GetRotation() * a.GetRotation().GetConjugate()).ToRotationVector() / state.dtStage,
           2e-4_r);
       EXPECT_EQ(start, root.worldFromLocalPrev);
-      EXPECT_EQ(end, root.worldFromLocal);
+      EXPECT_EQ(end, root.GetWorldFromLocal());
     }
   }
   TimeIntegratorState midpoint;
@@ -634,9 +636,9 @@ TEST_F(StaticActor, TurningPlanePreservesHalfSpaceBounds) {
   auto const& motion = reg.get<CStaticPrescribedMotion const>(e);
   auto const& contact = reg.get<CContactParams const>(e);
   Aabb const expected = ExpandColliderBoundsForContact(
-      GetAabb(TransformShape(root.worldFromLocal, bounds.localShape)),
+      GetAabb(TransformShape(root.GetWorldFromLocal(), bounds.localShape)),
       contact,
-      GetRoundingPadding(root.worldFromLocal));
+      GetRoundingPadding(root.GetWorldFromLocal()));
   auto const range = CreateTimeIntegratorParams(IntegrationMethod::DIRK23).StageFractionRange();
   Aabb const sweep = GetStaticColliderStepBounds(root, bounds, contact, &motion, range);
   EXPECT_EQ(expected.GetMin(), sweep.GetMin());
@@ -649,16 +651,17 @@ TEST_F(StaticActor, TurningPlanePreservesHalfSpaceBounds) {
 
 TEST_F(StaticActor, SweptBoundsStayTightAndFailOpenForOverflow) {
   CRootTransform root{TransformRT{}};
-  root.worldFromLocal = TransformRT{Quaternion::RotationZ(0.5_r * kPI), Real3{1_r, 0_r, 0_r}};
+  root.SetPreciseWorldFromLocal(
+      ToPreciseTransformRT(TransformRT{Quaternion::RotationZ(0.5_r * kPI), Real3{1_r, 0_r, 0_r}}));
   CStaticPrescribedMotion motion;
   ContactParams contact;
   CBoundingVolume const sphere{Sphere{Real3{}, 0.5_r}};
   Aabb const expected = ExpandColliderBoundsForContact(
       EncloseShapes(
           GetAabb(TransformShape(root.worldFromLocalPrev, sphere.localShape)),
-          GetAabb(TransformShape(root.worldFromLocal, sphere.localShape))),
+          GetAabb(TransformShape(root.GetWorldFromLocal(), sphere.localShape))),
       contact,
-      GetRoundingPadding(root.worldFromLocal));
+      GetRoundingPadding(root.GetWorldFromLocal()));
   Aabb const sphereSweep =
       GetStaticColliderStepBounds(root, sphere, contact, &motion, Real2{0_r, 1_r});
   EXPECT_EQ(expected.GetMin(), sphereSweep.GetMin());
@@ -687,7 +690,7 @@ TEST_F(StaticActor, StepBoundsContainFarGeometry) {
   Aabb const local = GetAabb(box.localShape);
 
   for (TransformRT const& end : {TransformRT{}, farPose}) {
-    root.worldFromLocal = end;
+    root.SetPreciseWorldFromLocal(ToPreciseTransformRT(end));
     Aabb const bounds = GetStaticColliderStepBounds(
         root, box, noPadding, /*motion=*/nullptr, /*stageFractionRange=*/Real2{0_r, 1_r});
     for (int axis = 0; axis < 3; ++axis) {
@@ -702,12 +705,14 @@ TEST_F(StaticActor, SweptPlaneBoundsDoNotHideIntermediateTilt) {
   real const tilt = 7_r * std::numeric_limits<real>::epsilon();
   CBoundingVolume const plane{Plane{Normalize(Real3{tilt, 1_r, tilt}), 0_r}};
   CRootTransform root{TransformRT{}};
-  root.worldFromLocal = TransformRT{Quaternion::RotationY(0.5_r * kPI)};
+  root.SetPreciseWorldFromLocal(
+      ToPreciseTransformRT(TransformRT{Quaternion::RotationY(0.5_r * kPI)}));
   CStaticPrescribedMotion motion;
   ContactParams contact;
   EXPECT_TRUE(
       IsFinite(GetAabb(TransformShape(root.worldFromLocalPrev, plane.localShape)).GetMax()[1]));
-  EXPECT_TRUE(IsFinite(GetAabb(TransformShape(root.worldFromLocal, plane.localShape)).GetMax()[1]));
+  EXPECT_TRUE(
+      IsFinite(GetAabb(TransformShape(root.GetWorldFromLocal(), plane.localShape)).GetMax()[1]));
   auto const midpoint = SampleStaticColliderTransform(root, motion, 0.5_r);
   EXPECT_EQ(kInf, GetAabb(TransformShape(midpoint, plane.localShape)).GetMax()[1]);
   Aabb const sweep = GetStaticColliderStepBounds(root, plane, contact, &motion, Real2{0_r, 1_r});
@@ -1027,6 +1032,9 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
       StaticCast<Double3>(params.worldFromLocal.GetTranslation()) + StaticCast<Double3>(comOffset),
       test::GetPreciseCom(reg, e),
       1e-6);
+  TransformRT const pose = reg.get<CRigidState<TimeStep::Current> const>(e).value;
+  EXPECT_EQ(pose, reg.get<CRigidState<TimeStep::Previous> const>(e).value);
+  EXPECT_EQ(pose, reg.get<CRigidState<TimeStep::StageStart> const>(e).value);
 
   TransformRT const worldFromCom{Real3{65536.25_r, 65536.5_r, -65536.75_r}};
   box->SetCenterOfMassTransform(worldFromCom, test::ExpectOK{});
@@ -1049,12 +1057,12 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
   PreciseTransformRT const root = reg.get<CRootTransform const>(e).GetPreciseWorldFromLocal();
 
   Double3 const com = test::GetPreciseCom(reg, e);
-  Double3 const origin = reg.get<CRootTransform const>(e).stateOrigin;
+  Double3 const origin = reg.get<CRootTransform const>(e).GetStateOrigin();
   auto const history = poseHistory;
-  ecs::InvokeOnEntity(&rigid::SetRootTransform, GetRegistry(), e, root);
+  ecs::InvokeOnEntity(&rigid::SetRootTransform, GetRegistry(), e, std::cref(root));
   ASSERT_EQ(isize(history), isize(poseHistory));
   ASSERT_EQ(3, isize(velocityHistory));
-  Double3 const newOrigin = reg.get<CRootTransform const>(e).stateOrigin;
+  Double3 const newOrigin = reg.get<CRootTransform const>(e).GetStateOrigin();
   EXPECT_EQ(newOrigin, test::GetPreciseCom(reg, e));
   EXPECT_NEAR_TOL(com, test::GetPreciseCom(reg, e), 1e-6);
   for (int i = 0; i < isize(history); ++i) {
@@ -1089,6 +1097,14 @@ TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
   EXPECT_NEAR_TOL(StaticCast<Double3>(target), test::GetPreciseCom(reg, e), 1e-6);
 }
 
+// Sets a private Double3 member of a root transform by its reflected name.
+static void SetReflectedField(CRootTransform& root, char const* name) {
+  auto const* field = SReflect::GetTypeInfo<CRootTransform>().FindField(name);
+  ASSERT_NE(nullptr, field);
+  Double3 const value{1.0, 0.0, 0.0};
+  field->SetValue(&root, &value);
+}
+
 // A dynamic rigid actor's state origin, the rounding of its root translation and its stage-start
 // root are part of its captured state: captures that differ only in one of them are different
 // states.
@@ -1097,8 +1113,8 @@ TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndPreciseRoots) {
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
   entt::entity const cube = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
   for (auto const perturb : std::initializer_list<void (*)(CRootTransform&)>{
-           [](CRootTransform& root) { root.stateOrigin[0] += 1.0; },
-           [](CRootTransform& root) { root.translationRounding[0] += 1.0; },
+           [](CRootTransform& root) { SetReflectedField(root, "stateOrigin"); },
+           [](CRootTransform& root) { SetReflectedField(root, "translationRounding"); },
            [](CRootTransform& root) { root.worldFromLocalStageStart.translation[0] += 1.0; },
            [](CRootTransform& root) {
              root.worldFromLocalStageStart.rotation = Quaternion::RotationY(1_r);
@@ -1110,6 +1126,18 @@ TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndPreciseRoots) {
     MOCHI_DEFER(_scene->ReleaseState(after));
     EXPECT_FALSE(_scene->IsEqualState(before, after));
   }
+}
+
+// Setting an exact root transform clears the rounding of the rounded one it replaces. At 65,536 m,
+// floats are 1/128 m apart, so in FP32 rounding the translation loses 1/512 m.
+TEST(RootTransform, ExactRootClearsRounding) {
+  PreciseTransformRT const precise{.translation = {65536.0 + 1.0 / 512, 0.0, 0.0}};
+  CRootTransform root;
+  root.SetPreciseWorldFromLocal(precise);
+  EXPECT_EQ(precise.translation, root.GetPreciseWorldFromLocal().translation);
+
+  root.SetPreciseWorldFromLocal(ToPreciseTransformRT(TransformRT{}));
+  EXPECT_EQ(Double3{}, root.GetPreciseWorldFromLocal().translation);
 }
 
 // For consistency at stage exit, a diverged stage puts a rigid actor back at its previous pose and
@@ -1131,7 +1159,7 @@ TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
   auto& previous = reg.get<CRigidState<TimeStep::Previous>>(e).value;
   previous.SetTranslation(previous.GetTranslation() + Real3{1_r / 512, 0_r, 0_r});
   PreciseTransformRT const expected = rigid::RigidStateToPreciseRootTransform(
-      inertia.GetCenterOfMassLocal(), previous, root.stateOrigin);
+      inertia.GetCenterOfMassLocal(), previous, root.GetStateOrigin());
 
   reg.get<CConvergenceStatus>(e).stageStatus = ConvergenceStatus::Diverged;
   auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
@@ -1143,7 +1171,8 @@ TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
   if constexpr (!MOCHI_USE_DOUBLE_PRECISION) {
     // Otherwise, a rollback that cleared or kept the rounding would pass.
     ASSERT_NE(Double3{}, expected.TranslationRounding());
-    ASSERT_NE(root.translationRounding, expected.TranslationRounding());
+    ASSERT_NE(
+        root.GetPreciseWorldFromLocal().TranslationRounding(), expected.TranslationRounding());
   }
 
   ecs::InvokeOnEntity(&rigid::EntityPostStage, reg, e);
@@ -1183,7 +1212,7 @@ TEST_F(RigidStateOrigin, FreeBoxFollowsAnalyticalTrajectory) {
         EXPECT_NEAR_TOL(com(step), test::GetPreciseCom(reg, e), 1e-6);
 
         // The history keeps the step-start poses of the method's last steps, the latest first.
-        Double3 const origin = reg.get<CRootTransform const>(e).stateOrigin;
+        Double3 const origin = reg.get<CRootTransform const>(e).GetStateOrigin();
         auto const& history = reg.get<CIntegrationRigidStates const>(e).prevSteps;
         EXPECT_EQ(Min(step, GetNumSteps(method)), isize(history));
         for (int i = 0; i < isize(history); ++i) {

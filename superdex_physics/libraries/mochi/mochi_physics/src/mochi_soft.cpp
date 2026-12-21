@@ -404,7 +404,7 @@ void mochi::soft::AssembleBody(
       l2g,
       nbs,
       femVolDisc,
-      rootTransform.worldFromLocal,
+      rootTransform.GetWorldFromLocal(),
       materialParams,
       intState,
       currDispl.value,
@@ -1030,7 +1030,7 @@ void mochi::soft::RecenterSolutionUsingRigidTransformEval(
   // approximated by half the diagonal of its bounds. Linear elasticity is not rotation invariant,
   // so it would see any rotation left in the local frame as strain. Its rotations are recentered
   // regardless of rounding noise.
-  real const noiseFloor = deformable::GetRecenteringNoiseFloor(root.worldFromLocal, bounds);
+  real const noiseFloor = deformable::GetRecenteringNoiseFloor(root.GetWorldFromLocal(), bounds);
   bool hasEnoughTranslation = !NearEqual(
       newPivot.GetTranslation(), refPivotPos, Max(params.translationEpsilon, noiseFloor));
   Real3 rotationAxis = {};
@@ -1048,11 +1048,11 @@ void mochi::soft::RecenterSolutionUsingRigidTransformEval(
 
   // Move CRootTransform so that the pivot remains fixed in world space.
   // In other words: (newWorldFromLocal * refPivot) == (oldWorldFromLocal * newPivot)
-  TransformRT oldWorldFromLocal = root.worldFromLocal;
+  TransformRT const oldWorldFromLocal = root.GetWorldFromLocal();
   TransformRT newWorldFromLocal = oldWorldFromLocal * deltaPivot;
   newWorldFromLocal.SetRotation(Normalize(
       newWorldFromLocal.GetRotation())); // Normalize the quaternion to avoid drift over time.
-  root.worldFromLocal = newWorldFromLocal;
+  root.SetPreciseWorldFromLocal(ToPreciseTransformRT(newWorldFromLocal));
 
   // Transform the pivot in the opposite direction (inverse of deltaPivot) to compensate
   MOCHI_ASSERT_VERBOSE(NearEqual(refPivot, Invert(deltaPivot) * pivotEval.value, 1e-4_r));
@@ -1419,7 +1419,7 @@ void soft::UpdateRigidVelocity(
   outRigidVel.centerOfMassLocal = localFromPivot.TransformPoint(centerOfMassPivot);
   FiniteDifferenceRigidTransformLie(
       static_cast<real>(time->DeltaTime()),
-      root.worldFromLocal * localFromPivot,
+      root.GetWorldFromLocal() * localFromPivot,
       root.worldFromLocalPrev * localFromPivotPrev,
       centerOfMassPivot,
       outRigidVel.linearVelocityWorld,

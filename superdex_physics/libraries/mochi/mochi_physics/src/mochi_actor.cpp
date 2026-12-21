@@ -281,7 +281,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
   TransformRT GetRootTransform() const override {
     auto const* transform = ecs::TryGet<CRootTransform const>(reg, e);
-    return transform ? transform->worldFromLocal : TransformRT{};
+    return transform ? transform->GetWorldFromLocal() : TransformRT{};
   }
 
   void CheckDiffStateOverwrite(Error& error) const {
@@ -309,23 +309,22 @@ class ActorInterfaceImpl : public ActorInterface {
     WakeUp();
     MOCHI_DEFER(WakeUp());
 
-    TransformRT const rounded = ToTransformRT(worldFromLocal);
-
     // Articulated actors: set the root and recompute derived state (including mesh skinning).
     if (ecs::Has<TagArticulatedActor>(reg, e)) {
       ScopedSchedulerBinding schedulerBinding(assert_cast<SceneImpl*>(scene));
-      articulated::compound::SetArticulatedRootTransform(reg, e, rounded);
+      articulated::compound::SetArticulatedRootTransform(reg, e, ToTransformRT(worldFromLocal));
       return;
     }
 
     // Dynamic rigid actors also set their rigid state. Standalone static actors move to the new
     // transform over the next step.
-    bool const invoked = ecs::TryInvokeOnEntity(&rigid::SetRootTransform, reg, e, worldFromLocal) ||
-        ecs::TryInvokeOnEntity(&rigid::SetStaticRootTransform, reg, e, std::cref(rounded));
+    bool const invoked =
+        ecs::TryInvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(worldFromLocal)) ||
+        ecs::TryInvokeOnEntity(&rigid::SetStaticRootTransform, reg, e, std::cref(worldFromLocal));
     if (!invoked) {
       // Otherwise, just set the root transform
       MOCHI_ASSERT_VERBOSE(ecs::Has<CRootTransform>(reg, e), "Expected a root transform");
-      ecs::Get<CRootTransform>(reg, e).worldFromLocal = rounded;
+      ecs::Get<CRootTransform>(reg, e).SetPreciseWorldFromLocal(worldFromLocal);
     }
 
     // An external transform change invalidates step history, except for static actors.
@@ -361,7 +360,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
     return Rebase(
         ecs::Get<CRigidState<TimeStep::Current> const>(reg, e).value,
-        ecs::Get<CRootTransform const>(reg, e).stateOrigin,
+        ecs::Get<CRootTransform const>(reg, e).GetStateOrigin(),
         /*to=*/{});
   }
 
@@ -602,7 +601,7 @@ class ActorInterfaceImpl : public ActorInterface {
       // actor does not move.
       PreciseTransformRT const worldFromLocal =
           ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal();
-      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, worldFromLocal);
+      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(worldFromLocal));
 
       // Preserve the rigid velocity field: vcom' = vcom + omega x dcom.
       Vec4r const comShiftWorld = worldFromLocal.rotation * (comLocal - prevComLocal);
@@ -1418,8 +1417,8 @@ class ActorInterfaceImpl : public ActorInterface {
 
     // Set the root transform of each rigid body within the articulation.
     for (int i = 0; i < isize(worldFromLinks); ++i) {
-      ecs::InvokeOnEntity(
-          &rigid::SetRootTransform, reg, links[i], ToPreciseTransformRT(worldFromLinks[i]));
+      PreciseTransformRT const worldFromLink = ToPreciseTransformRT(worldFromLinks[i]);
+      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, links[i], std::cref(worldFromLink));
     }
 
     // Project the link transforms onto the DOFs of the articulation.
@@ -2447,7 +2446,7 @@ class ActorInterfaceImpl : public ActorInterface {
 
     if (!constrainedNodes.empty()) {
       VMatrix4x4r const worldFromLocalT =
-          ToVMatrix4x4Transpose(ecs::Get<CRootTransform const>(reg, e).worldFromLocal);
+          ToVMatrix4x4Transpose(ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal());
       auto const referencePositions3 = Unflatten<Real3 const>(referencePositions);
       DynamicArray<Real3> constrainedPositionsWorld;
       constrainedPositionsWorld.reserve(constrainedNodes.size());
@@ -2772,7 +2771,7 @@ void experimental::GetArticulatedRootDofsFromLinkTransform(
   // The root link sits at rootTransform * parentLinkFromJoint * motion * jointFromChildLink, where
   // motion is the root joint's motion. Its DoFs are those Mochi gives any joint for its motion.
   TransformRT const motion = Invert(joints->parentLinkFromJoint[0]) *
-      Invert(ecs::Get<CRootTransform const>(reg, e).worldFromLocal) * worldFromRootLink *
+      Invert(ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal()) * worldFromRootLink *
       Invert(joints->jointFromChildLink[0]);
   ArticulatedPoseInfo const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e)[0];
   ColumnVector<real, RigidSize::kAll> pose;

@@ -183,7 +183,7 @@ inline DynamicArray<Real3> GetWorldNodePositions(Actor const& actor, int numFiel
 // World center of mass of a dynamic rigid actor, formed in double from its state.
 template <TimeStep kTimeStep = TimeStep::Current>
 inline Double3 GetPreciseCom(entt::registry const& reg, entt::entity e) {
-  return reg.get<CRootTransform const>(e).stateOrigin +
+  return reg.get<CRootTransform const>(e).GetStateOrigin() +
       StaticCast<Double3>(reg.get<CRigidState<kTimeStep> const>(e).value.GetTranslation());
 }
 

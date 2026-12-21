@@ -225,7 +225,8 @@ void SceneRecorder::AddCreateActorEvents() {
     _writer->AddAttribute("static", isStatic, _error);
 
     if (auto const* root = ecs::TryGet<CRootTransform const>(_registry, e)) {
-      WriteTransformAttributes("translation", "rotation", root->worldFromLocal, *_writer, _error);
+      WriteTransformAttributes(
+          "translation", "rotation", root->GetWorldFromLocal(), *_writer, _error);
     }
 
     if (auto const* evalPoint = ecs::TryGet<CRigidTransformEvalPoint const>(_registry, e)) {
@@ -503,7 +504,7 @@ static void WriteActorStepEvent(
       (!isStatic && params.recordDynamicActorState)) {
     auto const* root = ecs::TryGet<CRootTransform const>(reg, e);
     if (root) {
-      WriteTransformAttributes("translation", "rotation", root->worldFromLocal, writer, error);
+      WriteTransformAttributes("translation", "rotation", root->GetWorldFromLocal(), writer, error);
       MOCHI_ERROR_RETURN(error);
     }
 

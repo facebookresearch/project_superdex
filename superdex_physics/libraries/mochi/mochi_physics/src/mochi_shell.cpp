@@ -250,7 +250,7 @@ void mochi::shell::AssembleBody(
 
   if (params.assemObj || params.assemRes || params.assemDRes) {
     auto const gravity =
-        ToReal3(rootTransform.worldFromLocal.TransformDirectionInverse(sceneGravity->accel));
+        ToReal3(rootTransform.GetWorldFromLocal().TransformDirectionInverse(sceneGravity->accel));
 
     // The elements gather the predicted target u₀ + dt·v₀, computed once per assembly.
     ColumnVector<real> predTarget;
@@ -295,7 +295,7 @@ void mochi::shell::AssembleBody(
     ColumnVectorView<real> resView = AsView(outActorSnle.fullResidual);
     AddExternalForces(
         externalForces,
-        rootTransform.worldFromLocal,
+        rootTransform.GetWorldFromLocal(),
         AsConstView(currDispl.value),
         AsConstView(stageStartDispl.value),
         params.assemObj ? &outActorSnle.objective : nullptr,

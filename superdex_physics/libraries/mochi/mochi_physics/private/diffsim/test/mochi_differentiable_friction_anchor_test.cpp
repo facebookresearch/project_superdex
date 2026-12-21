@@ -101,7 +101,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateRestoresForwardSte
   // back-propagation must not move again.
   auto const rigidState = [&] {
     return std::tuple{
-        reg.get<CRootTransform const>(cubeEntity).stateOrigin,
+        reg.get<CRootTransform const>(cubeEntity).GetStateOrigin(),
         reg.get<CRigidState<TimeStep::Current> const>(cubeEntity).value,
         reg.get<CRigidState<TimeStep::Previous> const>(cubeEntity).value};
   };

@@ -152,11 +152,16 @@ struct CConvergenceStatus : public NoCopy {
   MOCHI_STRUCT_END();
 };
 
+namespace rigid {
+struct StateOrigin;
+} // namespace rigid
+
 // The root transform maps an actor's local coordinates to world coordinates. How it relates to the
 // actor's state depends on the kind of actor:
 // - The state of a standalone dynamic rigid actor or an articulated link is its center-of-mass
-//   pose, with its translation relative to `stateOrigin` (the world origin for links). Its root has
-//   the same rotation, with the translation shifted from the center of mass to the local origin.
+//   pose, with its translation relative to the state origin (the world origin for links). Its root
+//   has the same rotation, with the translation shifted from the center of mass to the local
+//   origin.
 // - An articulated actor's root is set directly. With the joint coordinates, it determines the
 //   links' states.
 // - Standalone soft, shell and rod actors express their state, including a ROM's rigid pose, in the
@@ -165,18 +170,22 @@ struct CConvergenceStatus : public NoCopy {
 //   skeleton's reference frame, and skinning places their nodes in world space.
 // - Standalone static actors have no state. Their root is set directly.
 //
-// So only dynamic rigid actors and links use `stateOrigin`: other actors' states are relative to
+// So only dynamic rigid actors and links use the state origin: other actors' states are relative to
 // their root or skeleton, or they have none. In FP32 builds, only the root translations of dynamic
-// rigid actors and links are rounded from double, so only they need `translationRounding`. A root's
-// translation is already in world space: never add `stateOrigin` to it.
+// rigid actors and links are rounded from double, so only they need the translation rounding. A
+// root's translation is already in world space: never add the state origin to it.
 struct CRootTransform : public NoCopy {
   CRootTransform() = default;
   explicit CRootTransform(TransformRT const& x)
-      : worldFromLocal(x),
+      : _worldFromLocal(x),
         worldFromLocalPrev(x),
         worldFromLocalStageStart(ToPreciseTransformRT(x)) {}
+
+ private:
   // For all actors, it stores the current root transform.
-  TransformRT worldFromLocal;
+  TransformRT _worldFromLocal;
+
+ public:
   // For all actors, it stores the root transform at the beginning of the step. For deformable
   // actors, recentering moves it along with the previous-step state, so it is always the frame in
   // which that state is expressed.
@@ -184,6 +193,9 @@ struct CRootTransform : public NoCopy {
   // Used only by dynamic rigid actors (because their root transform represents state), it stores
   // the root transform at the beginning of the stage.
   PreciseTransformRT worldFromLocalStageStart;
+
+ private:
+  friend struct rigid::StateOrigin;
 
   // Used by standalone dynamic rigid actors and all articulated links: the world position that
   // their state translations are relative to (see CRigidState). Standalone actors move it to their
@@ -227,30 +239,39 @@ struct CRootTransform : public NoCopy {
   //   along a plane, and sooner for quaternions off unit length, they can disagree.
   // - Rest allowances scale with world coordinates (SleepParamsInternal::roundingNoiseSteps), so
   //   far actors fall asleep sooner (D138163532).
-  Double3 stateOrigin{};
+  Double3 _stateOrigin{};
 
-  // What rounding the translation of worldFromLocal lost: adding it back gives the unrounded pose.
-  // Nonzero only for dynamic rigid actors and links, whose root transforms are rounded from double
-  // poses; other actors write worldFromLocal directly and keep it zero. Write rounded roots only
-  // through SetPreciseWorldFromLocal, which keeps it in sync.
-  Double3 translationRounding{};
+  // What rounding the translation of _worldFromLocal lost: adding it back gives the unrounded pose.
+  // Nonzero only for dynamic rigid actors and links, whose root transforms are rounded from poses
+  // computed in double.
+  Double3 _translationRounding{};
 
-  [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetPreciseWorldFromLocal() const {
-    return ToPreciseTransformRT(worldFromLocal, translationRounding);
+ public:
+  [[nodiscard]] MOCHI_FORCE_INLINE TransformRT const& GetWorldFromLocal() const {
+    return _worldFromLocal;
   }
 
+  [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetPreciseWorldFromLocal() const {
+    return ToPreciseTransformRT(_worldFromLocal, _translationRounding);
+  }
+
+  // Rounds the root transform and keeps what the rounding lost.
   MOCHI_FORCE_INLINE void SetPreciseWorldFromLocal(PreciseTransformRT const& precise) {
-    worldFromLocal = ToTransformRT(precise);
-    translationRounding = precise.TranslationRounding();
+    _worldFromLocal = ToTransformRT(precise);
+    _translationRounding = precise.TranslationRounding();
+  }
+
+  [[nodiscard]] MOCHI_FORCE_INLINE Double3 const& GetStateOrigin() const {
+    return _stateOrigin;
   }
 
   MOCHI_STRUCT_BEGIN(mochi::CRootTransform);
   MOCHI_ATTRIBUTE(CaptureState);
-  MOCHI_FIELD(worldFromLocal);
+  MOCHI_FIELD_NAME(_worldFromLocal, "worldFromLocal");
   MOCHI_FIELD(worldFromLocalPrev);
   MOCHI_FIELD(worldFromLocalStageStart);
-  MOCHI_FIELD(stateOrigin);
-  MOCHI_FIELD(translationRounding);
+  MOCHI_FIELD_NAME(_stateOrigin, "stateOrigin");
+  MOCHI_FIELD_NAME(_translationRounding, "translationRounding");
   MOCHI_STRUCT_END();
 };
 
@@ -532,8 +553,8 @@ MOCHI_DEFINE_INTEGRATION_COMPONENT(CIntegrationRigidStates, TransformRTContainer
 
 // A rigid pose, by actor type:
 // - Dynamic rigid actors and links: the center-of-mass pose. Its translation is relative to the
-//   actor's own CRootTransform::stateOrigin, and its rotation, like the actor's velocities, is in
-//   world axes. Two actors' translations don't subtract directly: use
+//   actor's own CRootTransform::GetStateOrigin(), and its rotation, like the actor's velocities, is
+//   in world axes. Two actors' translations don't subtract directly: use
 //   GetRigidCenterOfMassDifference, and Rebase to change frames.
 // - ROM soft actors: the rigid transform of their basis in their local frame.
 template <TimeStep kStep>

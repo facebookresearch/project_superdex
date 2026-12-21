@@ -625,7 +625,7 @@ void UpdateJacobianState(
   outJacobian.value.Update(
       bodyShape.shape->GetJointsData()->jointAxes,
       restTransforms,
-      rootTransform.worldFromLocal,
+      rootTransform.GetWorldFromLocal(),
       jointTransforms,
       linkTransforms);
 }

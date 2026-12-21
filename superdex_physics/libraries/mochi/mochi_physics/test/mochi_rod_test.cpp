@@ -2272,7 +2272,7 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
   };
 
   // Sample positions are local, so their derivatives map to the collider frame through the root.
-  TransformRT const& worldFromLocal = reg.get<CRootTransform const>(entity).worldFromLocal;
+  TransformRT const& worldFromLocal = reg.get<CRootTransform const>(entity).GetWorldFromLocal();
   for (int dof = 0; dof < numDofs; ++dof) {
     auto const [positionsPlus, stageStartPositionsMinus] =
         evaluatePerturbedPositions(dof, kEpsilon);

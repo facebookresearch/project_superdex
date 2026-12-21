@@ -364,7 +364,7 @@ static void AccumulateContactWrenchWorldAdjoints(
     auto const relativeCom = [&](entt::entity actor) {
       return ToSimd(Rebase(
           ecs::Get<CRigidState<TimeStep::Current> const>(reg, actor).value.GetTranslation(),
-          ecs::Get<CRootTransform const>(reg, actor).stateOrigin,
+          ecs::Get<CRootTransform const>(reg, actor).GetStateOrigin(),
           worldFromColliding.translation));
     };
 
