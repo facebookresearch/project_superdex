@@ -20,7 +20,8 @@ from __future__ import annotations
 
 import fnmatch
 import pathlib
-from typing import TYPE_CHECKING
+from collections.abc import Callable
+from typing import cast, Protocol, TYPE_CHECKING
 
 import superdex.physics as sdp
 from superdex.physics.paths import get_assets_root
@@ -44,21 +45,34 @@ def _strip_win_extended_prefix(path_str: str) -> str:
     return path_str[4:] if path_str.startswith("\\\\?\\") else path_str
 
 
-def find_actor(scene: sdp.Scene, pattern: str) -> sdp.Actor:
+class ActorIterable[A](Protocol):
+    """A scene that calls a function with each of its actors, such as a `Scene`."""
+
+    def for_each_actor(self, callback: Callable[[A], None], /) -> None: ...
+
+
+class _Named(Protocol):
+    def get_name(self) -> str: ...
+
+
+def find_actor[A](scene: ActorIterable[A], pattern: str) -> A:
     """Returns an actor whose name matches the given pattern. The pattern is specified
     as a case-sensitive string that may contain shell-style wildcards, such as * and ?.
     For example, "my_actor*" will match any actor whose name starts with "my_actor".
     If no actor matches the pattern, or there are multiple candidate actors, an error is
-    raised."""
+    raised. The actor has the type that the scene's `for_each_actor` gives: an `Actor`
+    for a `Scene`."""
 
     if scene is None:
         raise ValueError("There is no scene.")
 
-    found_actor: sdp.Actor | None = None
+    found_actor: A | None = None
 
-    def check_if_matching_actor(actor: sdp.Actor) -> None:
+    def check_if_matching_actor(actor: A) -> None:
         nonlocal found_actor
-        if fnmatch.fnmatchcase(actor.get_name(), pattern):
+        # The actors have names. A wrapper such as a DiffActor forwards `get_name`, which
+        # type checkers do not see.
+        if fnmatch.fnmatchcase(cast(_Named, actor).get_name(), pattern):
             if found_actor is not None:
                 raise ValueError(
                     f'Scene contains multiple actors matching pattern "{pattern}".'
