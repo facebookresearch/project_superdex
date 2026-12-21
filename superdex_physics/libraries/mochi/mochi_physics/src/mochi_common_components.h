@@ -152,24 +152,23 @@ struct CConvergenceStatus : public NoCopy {
   MOCHI_STRUCT_END();
 };
 
-// The root maps local points to world space. Each actor keeps its current and step-start roots.
-// Only dynamic rigid bodies, including dynamic links, use a separate stage-start root.
+// The root transform maps an actor's local coordinates to world coordinates. How it relates to the
+// actor's state depends on the kind of actor:
+// - The state of a standalone dynamic rigid actor or an articulated link is its center-of-mass
+//   pose, with its translation relative to `stateOrigin` (the world origin for links). Its root has
+//   the same rotation, with the translation shifted from the center of mass to the local origin.
+// - An articulated actor's root is set directly. With the joint coordinates, it determines the
+//   links' states.
+// - Standalone soft, shell and rod actors express their state, including a ROM's rigid pose, in the
+//   root's frame.
+// - Soft actors nested in a soft-skinned actor keep an identity root. Their state is in their
+//   skeleton's reference frame, and skinning places their nodes in world space.
+// - Standalone static actors have no state. Their root is set directly.
 //
-// - Standalone soft actors, rods and shells express node displacements in the root frame.
-//   Recentering changes the frame and adjusts the displacements to preserve world positions.
-// - Nested soft actors keep an identity root. Skinning places their deformed nodes in world space.
-// - For a standalone dynamic rigid body, the solver computes the pose at the center of mass.
-//   Shifting that pose to the local origin gives the root. Setting the root updates the pose.
-// - An articulated actor's root and joint coordinates determine each link's center-of-mass pose.
-//   A dynamic link's root follows that pose. A static link's root stays fixed during the solve.
-// - A standalone static actor has no solver state. Its current root is the prescribed end pose.
-//
-// Only rigid state translations are relative to `stateOrigin` (the world origin for links).
-// Never add `stateOrigin` to a root, which is already in world space.
-//
-// `translationRounding` stores the difference between the current root's precise translation
-// and its value rounded to `real`. The difference is zero in FP64 builds.
-// `GetPreciseWorldFromLocal` adds `translationRounding` back in double to recover the precise root.
+// So only dynamic rigid actors and links use `stateOrigin`: other actors' states are relative to
+// their root or skeleton, or they have none. In FP32 builds, only the root translations of dynamic
+// rigid actors and links are rounded from double, so only they need `translationRounding`. A root's
+// translation is already in world space: never add `stateOrigin` to it.
 struct CRootTransform : public NoCopy {
   CRootTransform() = default;
   explicit CRootTransform(TransformRT const& x)
