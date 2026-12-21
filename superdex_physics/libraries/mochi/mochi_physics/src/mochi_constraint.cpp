@@ -747,9 +747,7 @@ void mochi::InitConstraint_RigidPivotToRigidTarget(
   auto actore = GetEntity(reg, handle, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
-      !ecs::Has<CRigidState<TimeStep::Current>>(reg, actore),
-      error,
-      "Invalid actor type for this handle");
+      !ecs::Has<TagRigidActor>(reg, actore), error, "Invalid actor type for this handle");
   MOCHI_ERROR_RETURN(error);
 
   // Create constraint info

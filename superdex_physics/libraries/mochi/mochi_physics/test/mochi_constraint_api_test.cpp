@@ -52,7 +52,7 @@ TEST_F(ConstraintAPI, ExpectAutoCompound) {
   // Step the simulation so that the automatic compound will be created
   _scene->Step(0.01);
 
-  // Now, peak under the hood to make sure that the constraint was automatically added to a
+  // Now, peek under the hood to make sure that the constraint was automatically added to a
   // compound along with the actors.
   entt::registry const& reg = GetRegistry();
   entt::entity constraintEntity = GetEntity(constraintHandle);
@@ -87,7 +87,7 @@ TEST_F(ConstraintAPI, CreateWithInvalidObjId) {
   Constraint* constraint = _scene->CreateRigidSphericalJointConstraint(conParams, ExpectNotOK{});
   EXPECT_EQ((Constraint*)nullptr, constraint);
 
-  // Now, peak under the hood to make sure no constraints nor compounds were created.
+  // Now, peek under the hood to make sure no constraints nor compounds were created.
   entt::registry& reg = GetRegistry();
   EXPECT_EQ(0, reg.view<CConstraintInfo const>().size());
   EXPECT_EQ(0, reg.view<TagCompoundActor const>().size());
