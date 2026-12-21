@@ -160,18 +160,29 @@ class EpisodeLog:
             self._last.setdefault(key, np.zeros(self._envs))
             self._max.setdefault(key, np.full(self._envs, -np.inf))
             self._min.setdefault(key, np.full(self._envs, np.inf))
+        # A piece covering the entire window is its stream's only piece. Accumulate
+        # these streams together, but still emit their endings in the usual order.
+        full = np.array(
+            [p.stream for p in grid.pieces if p.steps == grid.steps], dtype=np.intp
+        )
+        if full.size:
+            self._add_full_streams(full, steps, reward)
         # By end time, then stream: the logs do not depend on the order events arrived in.
         for p in sorted(grid.pieces, key=lambda p: (p.start + p.steps, p.stream)):
-            rows, s = slice(p.start, p.start + p.steps), p.stream
-            for key, values in steps.items():
-                self._sums[key][s] += float(values[rows, s].sum())
-                self._last[key][s] = float(values[p.start + p.steps - 1, s])
-                self._max[key][s] = max(self._max[key][s], float(values[rows, s].max()))
-                self._min[key][s] = np.fmin(
-                    self._min[key][s], np.fmin.reduce(values[rows, s])
-                )
-            self._total[s] += float(reward[rows, s].sum())
-            self._length[s] += p.steps
+            s = p.stream
+            if p.steps != grid.steps:
+                rows = slice(p.start, p.start + p.steps)
+                for key, values in steps.items():
+                    self._sums[key][s] += float(values[rows, s].sum())
+                    self._last[key][s] = float(values[p.start + p.steps - 1, s])
+                    self._max[key][s] = max(
+                        self._max[key][s], float(values[rows, s].max())
+                    )
+                    self._min[key][s] = np.fmin(
+                        self._min[key][s], np.fmin.reduce(values[rows, s])
+                    )
+                self._total[s] += float(reward[rows, s].sum())
+                self._length[s] += p.steps
             if p.outcome != RUNNING:
                 self._end(
                     s,
@@ -182,6 +193,26 @@ class EpisodeLog:
                     reduce,
                     p.solver,
                 )
+
+    def _add_full_streams(
+        self,
+        streams: np.ndarray,
+        steps: Mapping[str, np.ndarray],
+        reward: np.ndarray,
+    ) -> None:
+        # Reduce contiguous time rows to retain NumPy's per-piece pairwise sum.
+        for key, values in steps.items():
+            rows = values.T[streams]
+            self._sums[key][streams] += rows.sum(axis=1)
+            self._last[key][streams] = rows[:, -1]
+            previous = self._max[key][streams]
+            maximum = rows.max(axis=1)
+            self._max[key][streams] = np.where(maximum > previous, maximum, previous)
+            self._min[key][streams] = np.fmin(
+                self._min[key][streams], np.fmin.reduce(rows, axis=1)
+            )
+        self._total[streams] += reward.T[streams].sum(axis=1)
+        self._length[streams] += len(reward)
 
     def _end(
         self,
