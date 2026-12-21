@@ -1055,12 +1055,13 @@ class RolloutSampler:
         step_sums: Sequence[float],
         common_step: int,
         envs: int,
+        previous_common_step: int,
     ) -> list[float]:
-        """Pool curriculum contributions across envs using the Collector's lab rules."""
+        """Pool curriculum contributions using the common clock before and after the window."""
         self._require_healthy()
         return list(
             self._collector.pool_curricula(
-                list(values), list(step_sums), common_step, envs
+                list(values), list(step_sums), common_step, envs, previous_common_step
             )
         )
 

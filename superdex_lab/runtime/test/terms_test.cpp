@@ -608,7 +608,7 @@ TEST(PoolCurriculaTest, RewardCurriculumTakesTheLastReachedStage) {
   std::string error;
   auto const pooled = [&](int64_t step) {
     std::vector<double> values{-0.01};
-    EXPECT_TRUE(PoolCurricula(curricula, test::AllKinds(), values, {}, {.commonStep = step}, error))
+    EXPECT_TRUE(PoolCurricula(curricula, test::AllKinds(), values, {}, {step, step, 1}, error))
         << error;
     return values[0];
   };
@@ -629,8 +629,7 @@ TEST(PoolCurriculaTest, PoolsEachStepInOrderAndClamps) {
   std::vector<double> values{0.1, 0.0};
   std::string error;
 
-  ASSERT_TRUE(PoolCurricula(
-      curricula, test::AllKinds(), values, sums, {.commonStep = 300, .envs = 40}, error))
+  ASSERT_TRUE(PoolCurricula(curricula, test::AllKinds(), values, sums, {298, 300, 40}, error))
       << error;
 
   EXPECT_DOUBLE_EQ(values[0], 0.05 + 0.2);
@@ -645,7 +644,7 @@ TEST(PoolCurriculaTest, LinearProgressRampsOnTheCommonStepClock) {
     std::vector<TermSpec> const curricula{Spec("ramp", "linear_progress", params)};
     std::vector<double> values{0.7};
     bool const pooledOk =
-        PoolCurricula(curricula, test::AllKinds(), values, {}, {.commonStep = step}, error);
+        PoolCurricula(curricula, test::AllKinds(), values, {}, {step, step, 1}, error);
     return pooledOk ? values[0] : -1.0;
   };
   std::string const ramp = R"({"warmupSteps": 100, "rampupSteps": 500})";
@@ -671,8 +670,8 @@ TEST(PoolCurriculaTest, AnAdaptiveCurriculumsFloorRisesWithTheCommonSteps) {
     std::vector<double> values{value};
     std::vector<double> const sums{sum};
     std::string error;
-    EXPECT_TRUE(PoolCurricula(
-        curricula, test::AllKinds(), values, sums, {.commonStep = step, .envs = 10}, error))
+    EXPECT_TRUE(
+        PoolCurricula(curricula, test::AllKinds(), values, sums, {step - 1, step, 10}, error))
         << error;
     return values[0];
   };
@@ -687,7 +686,7 @@ TEST(PoolCurriculaTest, AnAdaptiveCurriculumsFloorRisesWithTheCommonSteps) {
   bad[0].params = R"({"floorSteps": [5, 5]})";
   std::vector<double> values{0.0};
   std::string error;
-  EXPECT_FALSE(PoolCurricula(bad, test::AllKinds(), values, {}, {}, error));
+  EXPECT_FALSE(PoolCurricula(bad, test::AllKinds(), values, {}, {0, 0, 1}, error));
   EXPECT_NE(error.find("floorSteps"), std::string::npos) << error;
 }
 
@@ -840,7 +839,7 @@ TEST(PoolCurriculaTest, TheToleranceCurriculumShrinksWhenEnoughEpisodesEnter) {
     std::vector<double> values{value};
     std::vector<double> const sums{0.0, ended + 8388608.0 * entered};
     std::string error;
-    EXPECT_TRUE(PoolCurricula(curricula, test::AllKinds(), values, sums, {.envs = 2048}, error))
+    EXPECT_TRUE(PoolCurricula(curricula, test::AllKinds(), values, sums, {0, 2, 2048}, error))
         << error;
     return values[0];
   };

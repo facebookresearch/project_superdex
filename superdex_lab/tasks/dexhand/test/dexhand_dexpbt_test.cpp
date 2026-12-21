@@ -121,10 +121,8 @@ LabConfig WithoutGoalKey(LabConfig config, std::string const& key) {
   return config;
 }
 
-/* dexpbt_tolerance_curriculum's pooled scale after one window of kWindowSteps decisions per env
-   that ended at common step `step`, from `scale`, its ended episodes summing `sum` (successes
-   less minMeanSuccesses, plus the margin), bound afresh as the runtime binds it for each window. */
-double PoolOnce(double scale, int64_t step, double sum) {
+/* Pool one window with its entire contribution on the last row. */
+double PoolOnce(double scale, int64_t previousStep, int64_t step, double sum) {
   LabKinds kinds;
   RegisterDexhandKinds(kinds);
   CurriculumKind const* kind = kinds.Curricula().Find("dexpbt_tolerance_curriculum");
@@ -141,16 +139,23 @@ double PoolOnce(double scale, int64_t step, double sum) {
   EXPECT_NE(curriculum, nullptr) << bind.Error();
   std::vector<double> stepSums(kWindowSteps, 0.0);
   stepSums.back() = sum;
-  return curriculum->Pool(scale, {stepSums.data(), stepSums.size()}, {.commonStep = step});
+  return curriculum->Pool(scale, {stepSums.data(), stepSums.size()}, {previousStep, step, 2});
 }
 
 } // namespace
 
+// A 24-row window can advance the common clock by only 16 steps. The last row still counts.
+TEST(DexpbtToleranceCurriculumTest, RaggedWindowsCrossOnlyRealBoundaries) {
+  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 0, 16, 5.0), 2.5);
+  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 2984, 3000, 5.0), 2.25);
+  EXPECT_DOUBLE_EQ(PoolOnce(2.25, 3000, 3016, 5.0), 2.25);
+}
+
 // Two consecutive qualifying windows inside one interval shrink the scale once, not twice.
 TEST(DexpbtToleranceCurriculumTest, ShrinksOncePerInterval) {
   double scale = 2.5;
-  scale = PoolOnce(scale, 3000, 5.0);
-  scale = PoolOnce(scale, 3000 + kWindowSteps, 5.0);
+  scale = PoolOnce(scale, 2976, 3000, 5.0);
+  scale = PoolOnce(scale, 3000, 3024, 5.0);
 
   EXPECT_DOUBLE_EQ(scale, 2.5 * 0.9);
 }
@@ -158,9 +163,9 @@ TEST(DexpbtToleranceCurriculumTest, ShrinksOncePerInterval) {
 // A qualifying window that crosses a multiple of the interval shrinks the scale; one that ends
 // short of it, or one whose episodes average below minMeanSuccesses, does not.
 TEST(DexpbtToleranceCurriculumTest, ShrinksOnlyWhenAQualifyingWindowCrossesTheInterval) {
-  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 2999, 5.0), 2.5);
-  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 6010, 5.0), 2.5 * 0.9);
-  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 6010, -3.0), 2.5);
+  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 2975, 2999, 5.0), 2.5);
+  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 5986, 6010, 5.0), 2.5 * 0.9);
+  EXPECT_DOUBLE_EQ(PoolOnce(2.5, 5986, 6010, -3.0), 2.5);
 }
 
 // The tuning constants have no defaults: a curriculum without them is refused, naming each one.
@@ -181,8 +186,8 @@ TEST(DexpbtToleranceCurriculumTest, RefusesMissingConstants) {
 
 // The scale stops at min.
 TEST(DexpbtToleranceCurriculumTest, StopsAtMin) {
-  EXPECT_DOUBLE_EQ(PoolOnce(1.05, 3000, 5.0), 1.0);
-  EXPECT_DOUBLE_EQ(PoolOnce(1.0, 6000, 5.0), 1.0);
+  EXPECT_DOUBLE_EQ(PoolOnce(1.05, 2976, 3000, 5.0), 1.0);
+  EXPECT_DOUBLE_EQ(PoolOnce(1.0, 5976, 6000, 5.0), 1.0);
 }
 
 // A dexpbt_goal missing any one of its required constants refuses the lab when the env binds it,

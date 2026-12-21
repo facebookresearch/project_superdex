@@ -105,7 +105,8 @@ NB_MODULE(superdex_lab_test_py, m) {
          double value,
          std::vector<double> const& stepSums,
          int64_t commonStep,
-         int64_t envs) {
+         int64_t envs,
+         int64_t previousCommonStep) {
         TermSpec const spec{.name = kind, .kind = kind, .params = params};
         std::vector<double> values{value};
         std::string error;
@@ -114,7 +115,7 @@ NB_MODULE(superdex_lab_test_py, m) {
                 Kinds(),
                 values,
                 stepSums,
-                {.commonStep = commonStep, .envs = envs},
+                {previousCommonStep, commonStep, envs},
                 error)) {
           throw LabError(error);
         }
@@ -124,7 +125,8 @@ NB_MODULE(superdex_lab_test_py, m) {
       nb::arg("params"),
       nb::arg("value"),
       nb::arg("step_sums"),
-      nb::arg("common_step") = 0,
-      nb::arg("envs") = 1,
+      nb::arg("common_step"),
+      nb::arg("envs"),
+      nb::arg("previous_common_step"),
       "One curriculum's pooled value after a window's per-step contribution sums.");
 }

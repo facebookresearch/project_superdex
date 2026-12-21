@@ -839,6 +839,7 @@ class RealCollectorParityTest(unittest.TestCase):
                 step_sums: list[float],
                 common_step: int,
                 envs: int,
+                previous_common_step: int,
             ) -> list[float]:
                 self.pool_calls.append(
                     (list(values), list(step_sums), common_step, envs)

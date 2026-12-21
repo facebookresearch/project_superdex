@@ -689,7 +689,8 @@ class ToleranceCurriculum final : public Curriculum {
       mochi::Span<double const> stepSums,
       WindowProgress const& progress) const override {
     if (value <= _min ||
-        !CrossesInterval(progress.commonStep, static_cast<int64_t>(stepSums.size()), _interval)) {
+        (_interval > 1 &&
+         progress.commonStep / _interval <= progress.previousCommonStep / _interval)) {
       return value;
     }
     double total = 0.0;
@@ -701,18 +702,6 @@ class ToleranceCurriculum final : public Curriculum {
 
  private:
   static constexpr double kMargin = 1e-3;
-
-  /* Whether the window of `steps` decisions per env that ended at common step `step` crossed a
-     multiple of `interval` (every window does for an interval of 0 or 1). */
-  static bool CrossesInterval(int64_t step, int64_t steps, int64_t interval) {
-    if (interval <= 1) {
-      return true;
-    }
-    auto const floorDiv = [interval](int64_t a) {
-      return a >= 0 ? a / interval : -((-a + interval - 1) / interval);
-    };
-    return floorDiv(step) > floorDiv(step - steps);
-  }
 
   int _successes = -1;
   double _minMean = 3.0;

@@ -105,7 +105,11 @@ class Term {
 
 /// Where the run stands at a window boundary, for curricula.
 struct WindowProgress {
-  /// Decisions per env so far on the common clock, over all ranks (mjlab's common_step_counter).
+  constexpr WindowProgress(int64_t previousStep, int64_t step, int64_t numEnvs)
+      : previousCommonStep(previousStep), commonStep(step), envs(numEnvs) {}
+
+  /// Decisions per env over all ranks, before and after the window.
+  int64_t previousCommonStep = 0;
   int64_t commonStep = 0;
   /// Training envs over all ranks (mjlab's num_envs).
   int64_t envs = 1;

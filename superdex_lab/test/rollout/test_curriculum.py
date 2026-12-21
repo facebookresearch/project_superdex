@@ -24,6 +24,7 @@ class _FakeCurriculumCollector:
         self.curriculum_globals = ["gravity_scale", ""]
         self.global_defaults = [0.25]
         self.pool_calls: list[tuple[list[float], list[float], int, int]] = []
+        self.windows: list[tuple[int, int]] = []
         self.pushed_globals: list[dict[str, float]] = []
 
     def global_names(self) -> list[str]:
@@ -35,7 +36,9 @@ class _FakeCurriculumCollector:
         step_sums: list[float],
         common_step: int,
         envs: int,
+        previous_common_step: int,
     ) -> list[float]:
+        self.windows.append((previous_common_step, common_step))
         self.pool_calls.append((list(values), list(step_sums), common_step, envs))
         return [values[0] + 0.1, values[1] + 1.0]
 
@@ -83,6 +86,21 @@ class CurriculumTrackerTest(unittest.TestCase):
         self.assertEqual(restored.common_step_counter, 6)
         self.assertEqual(collector2.pool_calls[-1][2], 6)
         self.assertEqual(collector2.pool_calls[-1][3], 16)
+        self.assertEqual(collector2.windows, [(5, 6)])
+
+    def test_ragged_windows_use_the_cumulative_decision_clock(self) -> None:
+        collector = _FakeCurriculumCollector()
+        tracker = CurriculumTracker(collector, total_envs=4)
+        sums = np.zeros((3, 2))
+        sums[-1, 0] = 1.0
+
+        # Runner advances before pooling. The sampler does both in step().
+        tracker.advance(7)
+        tracker.pool(sums)
+        tracker.step(sums, decisions=9)
+
+        self.assertEqual(collector.windows, [(0, 1), (1, 4)])
+        self.assertEqual(collector.pool_calls[0][1], [0.0, 0.0, 0.0, 0.0, 1.0, 0.0])
 
     def test_reduce_sums_hook_and_atomic_rollback(self) -> None:
         collector = _FakeCurriculumCollector()

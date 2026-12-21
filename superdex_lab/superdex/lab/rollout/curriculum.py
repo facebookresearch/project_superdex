@@ -74,6 +74,7 @@ class CurriculumTracker:
         self._decisions_all: int = 0
         self._base_step_counter: int = 0
         self._decisions_since_base: int = 0
+        self._last_pooled_step: int = 0
         self.warned_undeclared: bool = False
 
     @property
@@ -97,6 +98,7 @@ class CurriculumTracker:
         self._decisions_all = v
         self._base_step_counter = 0
         self._decisions_since_base = v
+        self._last_pooled_step = self.common_step_counter
 
     @property
     def common_step_counter(self) -> int:
@@ -148,8 +150,10 @@ class CurriculumTracker:
             arr.ravel().tolist(),
             step_counter,
             envs,
+            previous_common_step=self._last_pooled_step,
         )
         self.curriculum.update(zip(keys, (float(v) for v in values)))
+        self._last_pooled_step = step_counter
 
     def push_globals(self) -> dict[str, float]:
         """Push declared curriculum globals to the bound collector."""
@@ -238,6 +242,7 @@ class CurriculumTracker:
                 raise ValueError(f"`total_envs` must be at least 1, got {total_envs}.")
             self.total_envs = int(total_envs)
         self._base_step_counter = counter
+        self._last_pooled_step = counter
         self._decisions_since_base = 0
         self._decisions_all = counter * self.total_envs
         saved = state.get("curriculum", {})

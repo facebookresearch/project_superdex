@@ -928,10 +928,10 @@ NB_MODULE(superdex_lab_py, m) {
              std::vector<double> values,
              std::vector<double> const& stepSums,
              int64_t commonStep,
-             int64_t envs) {
+             int64_t envs,
+             int64_t previousCommonStep) {
             mochi::Error error;
-            c.Get().PoolCurricula(
-                values, stepSums, {.commonStep = commonStep, .envs = envs}, error);
+            c.Get().PoolCurricula(values, stepSums, {previousCommonStep, commonStep, envs}, error);
             Check(error);
             return values;
           },
@@ -939,9 +939,11 @@ NB_MODULE(superdex_lab_py, m) {
           nb::arg("step_sums"),
           nb::arg("common_step"),
           nb::arg("envs"),
+          nb::arg("previous_common_step"),
           "The curricula's pooled values (curriculum_names order) after a window from `values`: "
           "`step_sums` is [steps, curricula] row-major, each row the sum over all envs (all ranks) of "
-          "the contributions of the episodes that ended at that step of the window.")
+          "the contributions of the episodes that ended at that step of the window. "
+          "`previous_common_step` and `common_step` are decisions per env before and after collection.")
       .def(
           "open_stream",
           &PyCollector::OpenStream,

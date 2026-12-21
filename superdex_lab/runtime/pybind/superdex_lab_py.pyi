@@ -194,6 +194,7 @@ class Collector:
         step_sums: Sequence[float],
         common_step: int,
         envs: int,
+        previous_common_step: int,
     ) -> list[float]: ...
     def open_stream(
         self,

@@ -42,6 +42,7 @@ def pool_curricula(
     params: str,
     value: float,
     step_sums: Sequence[float],
-    common_step: int = 0,
-    envs: int = 1,
+    common_step: int,
+    envs: int,
+    previous_common_step: int,
 ) -> float: ...
