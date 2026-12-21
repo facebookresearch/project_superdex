@@ -16,9 +16,14 @@
 
 #pragma once
 
+#include <mochi_core/geometry/aabb.h>
+#include <mochi_core/geometry/batch_aabb.h>
+#include <mochi_core/geometry/batch_sphere.h>
+#include <mochi_core/geometry/sphere.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/span.h>
 #include <mochi_core/utils/vmatrix.h>
 
@@ -82,6 +87,34 @@ template <int kBatchSize>
 template <int kBatchSize>
 void StoreBatchReal3(BatchReal3<kBatchSize> const& vals, Span<Real3> out) {
   StoreTransposed<kBatchSize>(&out[0][0], vals[0], vals[1], vals[2]);
+}
+
+// Packs spheres[i] into lane i.
+template <int kBatchSize>
+[[nodiscard]] BatchSphere<kBatchSize> LoadBatchSphere(Span<Sphere const> spheres) {
+  MOCHI_ASSERT_VERBOSE(spheres.size() == kBatchSize, "Expected one sphere per lane.");
+  BatchSphere<kBatchSize> batch = {};
+  for (int i = 0; i < kBatchSize; ++i) {
+    for (int k = 0; k < 3; ++k) {
+      batch.center[k] = Set(batch.center[k], i, spheres[i].GetCenter()[k]);
+    }
+    batch.radius = Set(batch.radius, i, spheres[i].GetRadius());
+  }
+  return batch;
+}
+
+// Packs boxes[i] into lane i.
+template <int kBatchSize>
+[[nodiscard]] BatchAabb<kBatchSize> LoadBatchAabb(Span<Aabb const> boxes) {
+  MOCHI_ASSERT_VERBOSE(boxes.size() == kBatchSize, "Expected one box per lane.");
+  BatchAabb<kBatchSize> batch = {};
+  for (int i = 0; i < kBatchSize; ++i) {
+    for (int k = 0; k < 3; ++k) {
+      batch.min[k] = Set(batch.min[k], i, boxes[i].GetMin()[k]);
+      batch.max[k] = Set(batch.max[k], i, boxes[i].GetMax()[k]);
+    }
+  }
+  return batch;
 }
 
 template <int kBatchSize>

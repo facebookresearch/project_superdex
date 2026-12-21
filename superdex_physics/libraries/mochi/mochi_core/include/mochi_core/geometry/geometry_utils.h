@@ -18,6 +18,7 @@
 
 #include <mochi_core/geometry/aabb.h>
 #include <mochi_core/geometry/any_shape.h>
+#include <mochi_core/geometry/batch_aabb.h>
 #include <mochi_core/geometry/batch_sphere.h>
 #include <mochi_core/geometry/capsule.h>
 #include <mochi_core/geometry/obb.h>
@@ -607,6 +608,14 @@ template <class ShapeT, MOCHI_CONCEPT(IsPrimitiveShape<ShapeT>)>
   return AllTrue<3>((a.VGetMin() <= b.VGetMax()) & (b.VGetMin() <= a.VGetMax()));
 }
 
+namespace details {
+// Pad |R| to counteract arithmetic errors when two edges are parallel and their cross product is
+// (near) null: the edge-edge tests multiply R's rounding by offsets up to the boxes' extents.
+// R carries about 2 ulps of rounding for unit quaternions and more for ones a few ulps off unit
+// norm, which 16 ulps still covers.
+inline constexpr real kObbRotationPadding = 16_r * std::numeric_limits<real>::epsilon();
+} // namespace details
+
 [[nodiscard]] inline bool HasOverlap(Obb const& a, Obb const& b) {
   // Overlap algorithm based on the Separating Axis Theorem. Implemented as described in Christer
   // Ericson's "Real-time Collision Detection" book.
@@ -625,11 +634,7 @@ template <class ShapeT, MOCHI_CONCEPT(IsPrimitiveShape<ShapeT>)>
   Vec4r t = DotVecMat3x3(Tb.VGetTranslation() - Ta.VGetTranslation(), Ta.VGetRotation());
   VMatrix3x3r R = Dot3x3(Transpose3x3(Ta.VGetRotation()), Tb.VGetRotation());
 
-  // Pad |R| to counteract arithmetic errors when two edges are parallel and their cross product is
-  // (near) null: the edge-edge tests multiply R's rounding by offsets up to the boxes' extents.
-  // R carries about 2 ulps of rounding for unit quaternions and more for ones a few ulps off unit
-  // norm, which 16 ulps still covers.
-  real constexpr kEps = 16_r * std::numeric_limits<real>::epsilon();
+  real constexpr kEps = ::mochi::details::kObbRotationPadding;
   VMatrix3x3r Rabs = {Abs(R[0]) + kEps, Abs(R[1]) + kEps, Abs(R[2]) + kEps};
 
   // Retrieve extents of both Obbs.
@@ -745,12 +750,36 @@ template <int kBatchSize>
   return NormSqr(aCenter - b.center) <= Sqr(a.GetRadius() + b.radius);
 }
 
+/**
+ * @brief Test overlap between a sphere and each of a batch of AABBs.
+ *
+ * @param sphere The sphere.
+ * @param aabb The batch of axis-aligned bounding boxes.
+ * @return A per-lane SIMD mask; each box's lane is set if overlap was detected.
+ */
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> HasOverlap(
+    Sphere const& sphere,
+    BatchAabb<kBatchSize> const& aabb) {
+  real const radiusSqr = Sqr(sphere.GetRadius());
+  auto const center = BroadcastEach<BatchReal<kBatchSize>>(sphere.GetCenter());
+
+  // Closest point on each AABB to the sphere center.
+  auto const closestPoint = Clamp(center, aabb.min, aabb.max);
+
+  // Check if distance from sphere center to closest point is less than radius.
+  return NormSqr(closestPoint - center) <= radiusSqr;
+}
+
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasOverlap(Plane const& a, Plane const& b) {
   return (a.GetNormal() != -b.GetNormal()) ||
       (a.GetDistanceFromOrigin() >= -b.GetDistanceFromOrigin());
 }
 
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasOverlap(Obb const& oobb, Aabb const& aabb) {
+  // TODO(T294245965): the box center rounds with the coordinates, but the rotation padding of
+  // HasOverlap(Obb, Obb) scales with the extents, so exact contacts far from the origin can be
+  // rejected; fix with a coordinate-scaled pad.
   return HasOverlap(
       oobb, Obb{MatrixTransformRT{VEye<3>(), aabb.VGetCenter()}, aabb.GetHalfExtents()});
 }
@@ -794,6 +823,26 @@ template <int kBatchSize>
 
   // Check if distance from sphere center to closest point is less than radius.
   return NormSqr(closestPoint - sphere.center) <= Sqr(sphere.radius);
+}
+
+/**
+ * @brief Test overlap between an @ref Aabb and each of a batch of AABBs.
+ *
+ * @param a The axis-aligned bounding box.
+ * @param b The batch of axis-aligned bounding boxes.
+ * @return A per-lane SIMD mask; each box's lane is set if overlap was detected.
+ */
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> HasOverlap(
+    Aabb const& a,
+    BatchAabb<kBatchSize> const& b) {
+  using V = BatchReal<kBatchSize>;
+  auto const aMin = BroadcastEach<V>(a.GetMin());
+  auto const aMax = BroadcastEach<V>(a.GetMax());
+  V const overlapX = (aMin[0] <= b.max[0]) && (b.min[0] <= aMax[0]);
+  V const overlapY = (aMin[1] <= b.max[1]) && (b.min[1] <= aMax[1]);
+  V const overlapZ = (aMin[2] <= b.max[2]) && (b.min[2] <= aMax[2]);
+  return overlapX && overlapY && overlapZ;
 }
 
 // For this purpose, everything under the plane counts as overlap
@@ -849,6 +898,35 @@ template <int kBatchSize>
   return Dot(planeNormal, sphere.center) - planeDist <= sphere.radius;
 }
 
+/**
+ * @brief Test overlap between a @ref Plane and each of a batch of AABBs.
+ *
+ * @note All volume behind the plane counts as overlap. Boxes may be infinite along any axis; a
+ * lane whose projection is NaN counts as overlapping. When a box corner lies within rounding error
+ * of the plane, it can decide differently from the scalar
+ * @ref HasOverlap(Plane const&, Aabb const&), which rounds in a different order.
+ *
+ * @param plane The plane.
+ * @param aabb The batch of axis-aligned bounding boxes.
+ * @return A per-lane SIMD mask; each box's lane is set if overlap was detected.
+ */
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> HasOverlap(
+    Plane const& plane,
+    BatchAabb<kBatchSize> const& aabb) {
+  using V = BatchReal<kBatchSize>;
+  Real3 const normal = plane.GetNormal();
+  // Zero normal components contribute nothing, even on unbounded axes.
+  auto const projectAxis = [&](int axis) MOCHI_FORCE_INLINE_LAMBDA {
+    real const component = normal[axis];
+    return component == 0_r ? V{0_r}
+                            : component * (component < 0_r ? aabb.max[axis] : aabb.min[axis]);
+  };
+  auto const minimumProjection = projectAxis(0) + projectAxis(1) + projectAxis(2);
+  // An indeterminate projection from infinite bounds cannot establish separation.
+  return ~(minimumProjection > plane.GetDistanceFromOrigin());
+}
+
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasOverlap(Sphere const& s, Plane const& p) {
   return HasOverlap(p, s);
 }
@@ -887,6 +965,81 @@ template <int kBatchSize>
   auto const sphereCenterInObbClamped = Clamp(sphereCenterInObb, -obbHalfExt, obbHalfExt);
   return NormSqr(sphereCenterInObbClamped - sphereCenterInObb) <= Sqr(sphere.radius);
 }
+
+/**
+ * @brief Test overlap between an @ref Obb and each of a batch of AABBs.
+ *
+ * @details Runs the 6 face-axis tests of the separating axis test of @ref HasOverlap(Obb const&,
+ * Obb const&) with @p obb as its first box and each box of @p aabb as its second, the boxes' axes
+ * first, against the center offset directly. Without the 9 edge-edge axes it is conservative in
+ * exact arithmetic: a box that only an edge-edge axis separates counts as overlapping. In floating
+ * point it can also reject, at rounding level, boxes that the 15-axis test kept.
+ *
+ * A NaN never culls a lane by itself: an axis test that involves a NaN, from @p obb or from the
+ * lane's box, counts as overlapping, so such a lane is cleared only if another axis separates it.
+ * The same holds for a box that is infinite along an axis: that axis and the 3 axes of @p obb keep
+ * it, so it is cleared only if one of its finite axes separates it.
+ *
+ * @param obb The oriented bounding box.
+ * @param aabb The batch of axis-aligned bounding boxes.
+ * @return A per-lane SIMD mask; each box's lane is set unless one of the 6 axes separates it from
+ * @p obb (a potential overlap).
+ */
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> HasOverlap(
+    Obb const& obb,
+    BatchAabb<kBatchSize> const& aabb) {
+  using V = BatchReal<kBatchSize>;
+  // TODO(T294245965): the box centers round with the coordinates, but the rotation padding scales
+  // with the extents, so exact contacts far from the origin can be rejected; fix with a
+  // coordinate-scaled pad.
+  auto const eb = 0.5_r * (aabb.max - aabb.min);
+  auto const centerB = 0.5_r * (aabb.max + aabb.min);
+  auto const tb = centerB - Broadcast3<V>(obb.VGetCenter());
+  // The scalar test's [a] is obb and [b] each box of aabb (half extents ea, eb). The boxes are not
+  // rotated, so R = Raᵀ, and the center offset tb is t = Raᵀ tb in obb's frame.
+  VMatrix3x3r const Ra = obb.VGetRotation();
+  VMatrix3x3r const RaT = Transpose3x3(Ra);
+  real constexpr kEps = ::mochi::details::kObbRotationPadding;
+  VMatrix3x3r const Rabs{Abs(RaT[0]) + kEps, Abs(RaT[1]) + kEps, Abs(RaT[2]) + kEps};
+  // Test the 3 axes of the boxes first: along them Rᵀ t = tb, so they test each box against obb's
+  // padded world box, and a batch outside it stops here.
+  auto const ra = Broadcast3<V>(DotVecMat3x3(obb.VGetHalfExtents(), Rabs));
+  // ~(a > b) rather than a <= b keeps a box whose test is NaN: only a true separation test may cull
+  // a box.
+  V overlap = ~(Abs(tb[0]) > ra[0] + eb[0]) && ~(Abs(tb[1]) > ra[1] + eb[1]) &&
+      ~(Abs(tb[2]) > ra[2] + eb[2]);
+  if (!AnyTrue(overlap)) {
+    return overlap;
+  }
+
+  // Test the 3 axes of obb.
+  auto const ea = Broadcast3<V>(obb.VGetHalfExtents());
+  auto const t = DotVecMat(tb, Broadcast3x3<V>(Ra));
+  auto const rb = DotMatVec(Broadcast3x3<V>(Rabs), eb);
+  for (int i = 0; i < 3; ++i) {
+    overlap = overlap && ~(Abs(t[i]) > ea[i] + rb[i]);
+  }
+  return overlap;
+}
+
+#if MOCHI_USE_DOUBLE_PRECISION
+/**
+ * @brief Tests @p bv against a batch of boxes stored in float lanes: converts the lanes exactly to
+ * real and calls the real batched test, so the result is the same.
+ */
+template <class Bv, int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE auto HasOverlap(
+    Bv const& bv,
+    BatchAabb<kBatchSize, float> const& boxes) {
+  using V = Simd<real, kBatchSize>;
+  return HasOverlap(
+      bv,
+      BatchAabb<kBatchSize>{
+          {StaticCast<V>(boxes.min[0]), StaticCast<V>(boxes.min[1]), StaticCast<V>(boxes.min[2])},
+          {StaticCast<V>(boxes.max[0]), StaticCast<V>(boxes.max[1]), StaticCast<V>(boxes.max[2])}});
+}
+#endif
 
 template <typename ShapeT, MOCHI_CONCEPT(IsPrimitiveShape<ShapeT>)>
 [[nodiscard]] MOCHI_FORCE_INLINE bool HasOverlap(AnyShape const& lhs, ShapeT const& rhs) {

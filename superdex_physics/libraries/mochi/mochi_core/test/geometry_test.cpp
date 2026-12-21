@@ -19,6 +19,7 @@
 #include <mochi_core/geometry/sdf_bv.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/test/batch_helpers.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
@@ -1885,41 +1886,45 @@ TEST(Sphere, HasOverlap_Obb) {
 
 // Pack one Sphere per SIMD lane into a BatchSphere<kBatchSize>.
 template <int kBatchSize>
-static BatchSphere<kBatchSize> MakeBatchSphere(std::array<Sphere, kBatchSize> const& spheres) {
-  using V = BatchReal<kBatchSize>;
-  real radii[V::kSize] = {};
-  Real3 centers[V::kSize] = {};
-  for (int i = 0; i < kBatchSize; ++i) {
-    radii[i] = spheres[i].GetRadius();
-    centers[i] = spheres[i].GetCenter();
-  }
-  BatchSphere<kBatchSize> batch{};
-  batch.radius = Load<V>(radii);
-  LoadTransposed<V::kSize>(&centers[0][0], batch.center);
-  return batch;
+static BatchSphere<kBatchSize> LoadBatch(Span<Sphere const> spheres) {
+  return test::LoadBatchSphere<kBatchSize>(spheres);
 }
 
-// Verify that the batch HasOverlap overload matches a scalar reference for every sphere.
-template <int kBatchSize, typename Shape, typename ExpectedOverlapFn>
-static void TestOverlapShapeBatchSphere(
+// Pack one Aabb per SIMD lane into a BatchAabb<kBatchSize>.
+template <int kBatchSize>
+static BatchAabb<kBatchSize> LoadBatch(Span<Aabb const> boxes) {
+  return test::LoadBatchAabb<kBatchSize>(boxes);
+}
+
+// Verify that the batch HasOverlap overload matches a scalar reference for every element, except
+// for elements that [isTieFn] calls ties.
+template <
+    int kBatchSize,
+    typename Shape,
+    typename Element,
+    typename ExpectedOverlapFn,
+    typename IsTieFn>
+static void TestOverlapShapeBatch(
     Shape const& shape,
-    Span<Sphere const> spheres,
-    ExpectedOverlapFn const& expectedOverlapFn) {
-  using V = BatchSphere<kBatchSize>;
+    Span<Element const> elements,
+    ExpectedOverlapFn const& expectedOverlapFn,
+    IsTieFn const& isTieFn) {
   using I = std::conditional_t<sizeof(real) == 4, int, int64_t>;
-  ASSERT_FALSE(spheres.empty());
+  ASSERT_FALSE(elements.empty());
   bool sawOverlap = false;
   bool sawNoOverlap = false;
-  for (size_t base = 0; base < spheres.size(); base += kBatchSize) {
-    std::array<Sphere, kBatchSize> lanes = {};
+  for (size_t base = 0; base < elements.size(); base += kBatchSize) {
+    std::array<Element, kBatchSize> lanes = {};
     for (int i = 0; i < kBatchSize; ++i) {
-      lanes[i] = spheres[Min(base + static_cast<size_t>(i), spheres.size() - 1)];
+      lanes[i] = elements[Min(base + static_cast<size_t>(i), elements.size() - 1)];
     }
-    auto const batchSphere = MakeBatchSphere<kBatchSize>(lanes);
-    auto const hasOverlap = ReinterpretCast<Simd<I, V::kSize>>(HasOverlap(shape, batchSphere));
+    auto const hasOverlap = ReinterpretCast<Simd<I, kBatchSize>>(
+        HasOverlap(shape, LoadBatch<kBatchSize>(MakeConstSpan(lanes))));
     for (int i = 0; i < kBatchSize; ++i) {
       bool const expectedOverlap = expectedOverlapFn(lanes[i]);
-      EXPECT_EQ(!!hasOverlap[i], expectedOverlap);
+      if (!!hasOverlap[i] != expectedOverlap) {
+        EXPECT_TRUE(isTieFn(lanes[i])) << "element " << base + static_cast<size_t>(i);
+      }
       sawOverlap |= expectedOverlap;
       sawNoOverlap |= !expectedOverlap;
     }
@@ -1934,8 +1939,11 @@ static void TestOverlapShapeBatchSphere(
     Shape const& shape,
     Span<Sphere const> spheres,
     ExpectedOverlapFn const& expectedOverlapFn) {
-  TestOverlapShapeBatchSphere<4>(shape, spheres, expectedOverlapFn);
-  TestOverlapShapeBatchSphere<8>(shape, spheres, expectedOverlapFn);
+  // Every decision must match.
+  auto const isTieFn = [](Sphere const&) { return false; };
+  TestOverlapShapeBatch<4>(shape, spheres, expectedOverlapFn, isTieFn);
+  TestOverlapShapeBatch<8>(shape, spheres, expectedOverlapFn, isTieFn);
+  TestOverlapShapeBatch<16>(shape, spheres, expectedOverlapFn, isTieFn);
 }
 
 // Uses the scalar HasOverlap overload as the reference.
@@ -2053,6 +2061,413 @@ TEST(BatchSphere, HasOverlap_SdfBv) {
       return Max(-x, x - 1_r) <= sphere.GetRadius() + threshold;
     });
   }
+}
+
+// Uses the scalar HasOverlap overload as the reference. Ties are boxes whose scalar decision flips
+// when the shape grows or shrinks by [tieMargin]; with the default of 0, every decision must match.
+template <typename Shape>
+static void
+TestOverlapShapeBatchAabb(Shape const& shape, Span<Aabb const> boxes, real tieMargin = 0_r) {
+  auto const expectedOverlapFn = [&](Aabb const& box) { return HasOverlap(shape, box); };
+  auto const isTieFn = [&](Aabb const& box) {
+    return tieMargin > 0_r &&
+        HasOverlap(ExpandShape(shape, tieMargin), box) !=
+        HasOverlap(ExpandShape(shape, -tieMargin), box);
+  };
+  TestOverlapShapeBatch<4>(shape, boxes, expectedOverlapFn, isTieFn);
+  TestOverlapShapeBatch<8>(shape, boxes, expectedOverlapFn, isTieFn);
+  TestOverlapShapeBatch<16>(shape, boxes, expectedOverlapFn, isTieFn);
+}
+
+// Sphere, Plane and Obb lanes may round differently from the scalar tests (whose Vec4r dot products
+// add in a backend-specific order), so allow ties within 4 ulps of 16, which bounds the probes'
+// coordinates.
+real constexpr kTieMargin = 64_r * std::numeric_limits<real>::epsilon();
+
+// Moves the probes far from the origin, where rounding grows with the coordinates.
+Real3 constexpr kFarOffset{1000_r, -2000_r, 500_r};
+
+// Runs TestOverlapShapeBatchAabb on [shape] and [boxes], then on both moved by kFarOffset, with the
+// tie margin scaled from 16 to the moved probes' coordinate bound (a heuristic, as near the
+// origin).
+template <typename Shape>
+static void TestOverlapShapeBatchAabbNearAndFar(Shape const& shape, Span<Aabb const> boxes) {
+  TestOverlapShapeBatchAabb(shape, boxes, kTieMargin);
+  real const farTieMargin = kTieMargin * (Max(Abs(kFarOffset)) + 16_r) / 16_r;
+  TransformRT const toFar{kFarOffset};
+  DynamicArray<Aabb> farBoxes;
+  for (Aabb const& box : boxes) {
+    farBoxes.push_back(TransformShape(toFar, box));
+  }
+  TestOverlapShapeBatchAabb(TransformShape(toFar, shape), farBoxes, farTieMargin);
+}
+
+// Random boxes within [-4, 4]^3 that overlap a query near the origin about half of the time. Every
+// eighth box has zero size.
+static DynamicArray<Aabb> RandomBoxes(int count) {
+  auto rng = RandomGenerator(42);
+  DynamicArray<Aabb> boxes;
+  for (int i = 0; i < count; ++i) {
+    Real3 center;
+    SetRandom(rng, -3_r, 3_r, center);
+    Real3 halfExtents;
+    SetRandom(rng, 0_r, 1_r, halfExtents);
+    if (i % 8 == 0) {
+      halfExtents = Real3{};
+    }
+    boxes.push_back(Aabb{center - halfExtents, center + halfExtents});
+  }
+  return boxes;
+}
+
+TEST(BatchAabb, HasOverlap_Aabb) {
+  Aabb const a{Real3{-1_r, -2_r, -3_r}, Real3{1_r, 2_r, 3_r}};
+  real const justAbove1 = std::nextafter(1_r, kInf);
+  DynamicArray<Aabb> boxes = {
+      Aabb{Real3{-0.5_r, -0.5_r, -0.5_r}, Real3{0.5_r, 0.5_r, 0.5_r}}, // fully inside
+      Aabb{Real3{-10_r, -10_r, -10_r}, Real3{10_r, 10_r, 10_r}}, // enclosing
+      Aabb{Real3{1_r, 0_r, 0_r}, Real3{2_r, 1_r, 1_r}}, // touching the +x face
+      Aabb{Real3{1_r, 2_r, 3_r}, Real3{2_r, 3_r, 4_r}}, // touching a corner
+      Aabb{Real3{1_r, 2_r, 3_r}, Real3{1_r, 2_r, 3_r}}, // zero size, on a corner
+      Aabb{Real3{justAbove1, 0_r, 0_r}, Real3{justAbove1, 0_r, 0_r}}, // zero size, just outside
+      Aabb{Real3{justAbove1, 0_r, 0_r}, Real3{2_r, 1_r, 1_r}}, // just separated
+      Aabb{Real3{10_r, 10_r, 10_r}, Real3{11_r, 11_r, 11_r}}, // far, separated
+  };
+  Append(boxes, RandomBoxes(256));
+  TestOverlapShapeBatchAabb(a, boxes);
+
+  // Zero-size query.
+  TestOverlapShapeBatchAabb(Aabb{Real3{1_r, 2_r, 3_r}, Real3{1_r, 2_r, 3_r}}, boxes);
+}
+
+TEST(BatchAabb, HasOverlap_Sphere) {
+  // Probes touch the sphere at the integer points (5, 0, 0) and (3, 4, 0), so the distances are
+  // exact.
+  Sphere const sphere{Real3{0_r, 0_r, 0_r}, 5_r};
+  real const justAbove5 = std::nextafter(5_r, kInf);
+  real const justAbove4 = std::nextafter(4_r, kInf);
+  DynamicArray<Aabb> boxes = {
+      Aabb{Real3{-1_r, -1_r, -1_r}, Real3{1_r, 1_r, 1_r}}, // fully inside
+      Aabb{Real3{-10_r, -10_r, -10_r}, Real3{10_r, 10_r, 10_r}}, // enclosing
+      Aabb{Real3{5_r, -1_r, -1_r}, Real3{6_r, 1_r, 1_r}}, // touching with a face
+      Aabb{Real3{justAbove5, -1_r, -1_r}, Real3{6_r, 1_r, 1_r}}, // just separated from a face
+      Aabb{Real3{3_r, 4_r, -1_r}, Real3{4_r, 5_r, 1_r}}, // touching with an edge
+      Aabb{Real3{3_r, justAbove4, -1_r}, Real3{4_r, 5_r, 1_r}}, // just separated from an edge
+      Aabb{Real3{3_r, 4_r, 0_r}, Real3{3_r, 4_r, 0_r}}, // zero size, on the surface
+      Aabb{Real3{10_r, 10_r, 10_r}, Real3{11_r, 11_r, 11_r}}, // far, separated
+  };
+  TestOverlapShapeBatchAabb(sphere, boxes);
+
+  DynamicArray<Aabb> const randomBoxes = RandomBoxes(256);
+  for (real const radius : {0_r, 0.5_r, 2_r}) {
+    TestOverlapShapeBatchAabbNearAndFar(Sphere{Real3{0.5_r, -0.25_r, 0_r}, radius}, randomBoxes);
+  }
+}
+
+TEST(BatchAabb, HasOverlap_Plane) {
+  // Everything at y <= 2 is behind the plane.
+  Plane const plane{Real3{0_r, 1_r, 0_r}, 2_r};
+  real const justAbove2 = std::nextafter(2_r, kInf);
+  DynamicArray<Aabb> boxes = {
+      Aabb{Real3{-1_r, -6_r, -1_r}, Real3{1_r, -4_r, 1_r}}, // fully behind
+      Aabb{Real3{-1_r, 1_r, -1_r}, Real3{1_r, 3_r, 1_r}}, // straddling
+      Aabb{Real3{-1_r, 2_r, -1_r}, Real3{1_r, 3_r, 1_r}}, // touching from the front
+      Aabb{Real3{-1_r, justAbove2, -1_r}, Real3{1_r, 3_r, 1_r}}, // just in front
+      Aabb{Real3{0_r, 2_r, 0_r}, Real3{0_r, 2_r, 0_r}}, // zero size, on the plane
+      Aabb{Real3{-1_r, 10_r, -1_r}, Real3{1_r, 11_r, 1_r}}, // far in front
+  };
+  TestOverlapShapeBatchAabb(plane, boxes);
+  // A negative normal selects the max corner: here everything at y >= 2 is behind the plane.
+  TestOverlapShapeBatchAabb(Plane{Real3{0_r, -1_r, 0_r}, -2_r}, boxes);
+
+  DynamicArray<Aabb> const randomBoxes = RandomBoxes(256);
+  for (Real3 const& normal : {Real3{1_r, 2_r, -2_r}, Real3{-3_r, 0_r, 4_r}}) {
+    TestOverlapShapeBatchAabbNearAndFar(Plane{Normalize(normal), 0.5_r}, randomBoxes);
+  }
+}
+
+// Tests the Obb batch test on [obb] and [boxes] against the scalar test, as
+// TestOverlapShapeBatchAabb does, in batches of 4, 8 and 16. Without its edge-edge axes the batch
+// test may also keep boxes that the scalar test rejects.
+static void TestOverlapObbBatchAabb(Obb const& obb, Span<Aabb const> boxes, real tieMargin) {
+  auto const expectedOverlapFn = [&](Aabb const& box) { return HasOverlap(obb, box); };
+  auto const isTieFn = [&](Aabb const& box) {
+    return !HasOverlap(obb, box) ||
+        HasOverlap(ExpandShape(obb, tieMargin), box) !=
+        HasOverlap(ExpandShape(obb, -tieMargin), box);
+  };
+  TestOverlapShapeBatch<4>(obb, boxes, expectedOverlapFn, isTieFn);
+  TestOverlapShapeBatch<8>(obb, boxes, expectedOverlapFn, isTieFn);
+  TestOverlapShapeBatch<16>(obb, boxes, expectedOverlapFn, isTieFn);
+}
+
+// TestOverlapObbBatchAabb on [obb] and [boxes], then on both moved by kFarOffset, with the tie
+// margin scaled as in TestOverlapShapeBatchAabbNearAndFar.
+static void TestOverlapObbBatchAabbNearAndFar(Obb const& obb, Span<Aabb const> boxes) {
+  TestOverlapObbBatchAabb(obb, boxes, kTieMargin);
+  real const farTieMargin = kTieMargin * (Max(Abs(kFarOffset)) + 16_r) / 16_r;
+  TransformRT const toFar{kFarOffset};
+  DynamicArray<Aabb> farBoxes;
+  for (Aabb const& box : boxes) {
+    farBoxes.push_back(TransformShape(toFar, box));
+  }
+  TestOverlapObbBatchAabb(TransformShape(toFar, obb), farBoxes, farTieMargin);
+}
+
+// Cubes of half size [halfSize] that touch [obb] at a corner, pushed outward along the corner's
+// direction by each of [gaps] (negative gaps overlap): the boxes farthest from the Obb's center
+// that the test accepts.
+static DynamicArray<Aabb> CornerCubes(Obb const& obb, real halfSize, Span<real const> gaps) {
+  DynamicArray<Aabb> cubes;
+  Real3 const halfExtents = obb.GetHalfExtents();
+  for (int corner = 0; corner < 8; ++corner) {
+    Real3 const local{
+        (corner & 1) ? halfExtents[0] : -halfExtents[0],
+        (corner & 2) ? halfExtents[1] : -halfExtents[1],
+        (corner & 4) ? halfExtents[2] : -halfExtents[2]};
+    Real3 const cornerPoint = obb.GetTransform().TransformPoint(local);
+    Real3 const outward = Normalize(cornerPoint - obb.GetCenter());
+    for (real const gap : gaps) {
+      // The cube's corner nearest the Obb's corner, moved by gap along outward.
+      Real3 const sign{
+          outward[0] < 0_r ? -1_r : 1_r,
+          outward[1] < 0_r ? -1_r : 1_r,
+          outward[2] < 0_r ? -1_r : 1_r};
+      Real3 const center = cornerPoint + gap * outward + halfSize * sign;
+      cubes.push_back(Aabb{center - halfSize, center + halfSize});
+    }
+  }
+  return cubes;
+}
+
+TEST(BatchAabb, HasOverlap_Obb) {
+  TransformRT const transform{
+      Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, kPI / 5_r) *
+          Quaternion::FromAxisAngle(Real3{1_r, 0_r, 0_r}, kPI / 3_r),
+      Real3{1_r, 2_r, 3_r}};
+  Real3 const halfExtents{1_r, 2_r, 0.5_r};
+  Obb const obb{transform, halfExtents};
+  // Cubes centered on the local x axis of the Obb touch its +x face at local x = touchX.
+  real constexpr kProbeHalfSize = 0.25_r;
+  Real3 const axisX = obb.GetTransform().TransformDirection(Real3{1_r, 0_r, 0_r});
+  real const touchX = halfExtents[0] + kProbeHalfSize * Sum(Abs(axisX));
+  auto const cube = [&](real localX) {
+    Real3 const center = obb.GetTransform().TransformPoint(Real3{localX, 0_r, 0_r});
+    return Aabb{center - kProbeHalfSize, center + kProbeHalfSize};
+  };
+  DynamicArray<Aabb> boxes = {
+      cube(0_r), // fully inside
+      Aabb{Real3{-10_r, -10_r, -10_r}, Real3{10_r, 10_r, 10_r}}, // enclosing
+      cube(halfExtents[0]), // straddling the +x face
+      cube(touchX - 0.01_r), // just overlapping
+      cube(touchX + 0.01_r), // just separated
+      cube(halfExtents[0] + 5_r), // far, separated
+  };
+  Append(boxes, RandomBoxes(256));
+  Append(
+      boxes, CornerCubes(obb, kProbeHalfSize, std::array{-0.01_r, -1e-4_r, 0_r, 1e-4_r, 0.01_r}));
+  TestOverlapObbBatchAabbNearAndFar(obb, boxes);
+
+  // Whole batches far from the Obb.
+  DynamicArray<Aabb> farBoxes;
+  for (int i = 0; i < 16; ++i) {
+    Real3 const center = obb.GetCenter() + Real3{20_r + static_cast<real>(i), 0_r, 0_r};
+    farBoxes.push_back(Aabb{center - kProbeHalfSize, center + kProbeHalfSize});
+  }
+  for (Aabb const& box : farBoxes) {
+    EXPECT_FALSE(HasOverlap(obb, box));
+  }
+  EXPECT_FALSE(AnyTrue(HasOverlap(obb, LoadBatch<16>(MakeConstSpan(farBoxes)))));
+  // Boxes 0.01 beyond each positive face of the Obb and of its world box: the batch test rejects
+  // them.
+  Aabb const worldBox = GetAabb(obb);
+  std::array<Aabb, 8> nearBoxes;
+  for (int axis = 0; axis < 3; ++axis) {
+    Real3 local{};
+    local[axis] = 1_r;
+    real const touch =
+        halfExtents[axis] + kProbeHalfSize * Sum(Abs(obb.GetTransform().TransformDirection(local)));
+    Real3 const center = obb.GetTransform().TransformPoint((touch + 0.01_r) * local);
+    nearBoxes[axis] = Aabb{center - kProbeHalfSize, center + kProbeHalfSize};
+    Real3 min = worldBox.GetMin();
+    Real3 max = worldBox.GetMax();
+    min[axis] = worldBox.GetMax()[axis] + 0.01_r;
+    max[axis] = min[axis] + 1_r;
+    nearBoxes[3 + axis] = Aabb{min, max};
+  }
+  nearBoxes[6] = nearBoxes[0];
+  nearBoxes[7] = nearBoxes[3];
+  for (Aabb const& box : nearBoxes) {
+    EXPECT_FALSE(HasOverlap(obb, box));
+  }
+  EXPECT_FALSE(AnyTrue(HasOverlap(obb, LoadBatch<8>(MakeConstSpan(nearBoxes)))));
+
+  // An axis-aligned Obb has exact arithmetic, so its faces touch exactly.
+  Obb const axisAlignedObb{TransformRT{Real3{1_r, 2_r, 3_r}}, halfExtents};
+  Aabb const exactTouchBoxes[] = {
+      Aabb{Real3{2_r, 2_r, 3_r}, Real3{3_r, 3_r, 4_r}}, // touching the +x face
+      Aabb{Real3{2.01_r, 2_r, 3_r}, Real3{3_r, 3_r, 4_r}}, // separated
+      Aabb{Real3{2_r, 2_r, 3_r}, Real3{2_r, 2_r, 3_r}}, // zero size, on the +x face
+  };
+  EXPECT_TRUE(HasOverlap(axisAlignedObb, exactTouchBoxes[0]));
+  TestOverlapObbBatchAabb(axisAlignedObb, exactTouchBoxes, 0_r);
+
+  // A box separated from this Obb only along the cross product of an Obb edge and a box edge.
+  Obb const crossObb{
+      TransformRT{
+          Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, kPI / 4_r) *
+              Quaternion::FromAxisAngle(Real3{1_r, 0_r, 0_r}, kPI / 4_r),
+          Real3{0.5_r, 2.4_r, 2_r}},
+      Real3{1_r, 1_r, 1_r}};
+  Aabb const unitBox{Real3{-1_r, -1_r, -1_r}, Real3{1_r, 1_r, 1_r}};
+  EXPECT_TRUE(HasOverlap(GetAabb(crossObb), unitBox));
+  EXPECT_FALSE(HasOverlap(crossObb, unitBox));
+  Aabb const crossBoxes[] = {unitBox, ExpandShape(unitBox, 1_r)};
+  TestOverlapObbBatchAabb(crossObb, crossBoxes, kTieMargin);
+  // Without the edge-edge axes, the batch test keeps that box.
+  std::array<Aabb, 4> crossLanes;
+  crossLanes.fill(unitBox);
+  EXPECT_TRUE(AllTrue(HasOverlap(crossObb, LoadBatch<4>(MakeConstSpan(crossLanes)))));
+
+  DynamicArray<Aabb> const randomBoxes = RandomBoxes(256);
+  auto rng = RandomGenerator(7);
+  for (int i = 0; i < 8; ++i) {
+    Real3 axis;
+    SetRandom(rng, -1_r, 1_r, axis);
+    Real3 center;
+    SetRandom(rng, -1_r, 1_r, center);
+    Real3 extents;
+    SetRandom(rng, 0_r, 2_r, extents);
+    real const angle = RandomUniformValue(rng, 0_r, kPI);
+    Obb const randomObb{
+        TransformRT{Quaternion::FromAxisAngle(Normalize(axis), angle), center}, extents};
+    DynamicArray<Aabb> boxesNearObb = randomBoxes;
+    Append(boxesNearObb, CornerCubes(randomObb, 0.1_r, std::array{-1e-3_r, 0_r, 1e-3_r}));
+    TestOverlapObbBatchAabbNearAndFar(randomObb, boxesNearObb);
+    // The same probes scaled about the origin, with the tie margin scaled alike.
+    for (real const scale : {1e-3_r, 1e3_r}) {
+      Obb const scaledObb{
+          TransformRT{Quaternion::FromAxisAngle(Normalize(axis), angle), scale * center},
+          scale * extents};
+      DynamicArray<Aabb> scaledBoxes;
+      for (Aabb const& box : boxesNearObb) {
+        scaledBoxes.push_back(Aabb{scale * box.GetMin(), scale * box.GetMax()});
+      }
+      TestOverlapObbBatchAabb(scaledObb, scaledBoxes, scale * kTieMargin);
+    }
+  }
+}
+
+// Checks the batch test of [shape] on [boxes], repeated across the lanes of a kBatchSize-lane
+// packet, against [expected].
+template <int kBatchSize, typename Shape, size_t kCount>
+static void ExpectBatchMask(
+    Shape const& shape,
+    std::array<Aabb, kCount> const& boxes,
+    std::array<bool, kCount> const& expected) {
+  using I = std::conditional_t<sizeof(real) == 4, int, int64_t>;
+  std::array<Aabb, kBatchSize> lanes;
+  for (int i = 0; i < kBatchSize; ++i) {
+    lanes[i] = boxes[i % kCount];
+  }
+  auto const hasOverlap = ReinterpretCast<Simd<I, kBatchSize>>(
+      HasOverlap(shape, LoadBatch<kBatchSize>(MakeConstSpan(lanes))));
+  for (int i = 0; i < kBatchSize; ++i) {
+    EXPECT_EQ(!!hasOverlap[i], expected[i % kCount]) << "lane " << i;
+  }
+}
+
+TEST(BatchAabb, HasOverlap_ObbNaN) {
+  // A NaN never culls a lane by itself, but another axis can still clear the lane.
+  real const nan = std::numeric_limits<real>::quiet_NaN();
+  Quaternion const rotation = Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, kPI / 5_r);
+  Real3 const halfExtents{1_r, 1_r, 1_r};
+  Obb const obb{TransformRT{rotation, Real3{}}, halfExtents};
+  Aabb const overlapping{Real3{-0.5_r, -0.5_r, -0.5_r}, Real3{0.5_r, 0.5_r, 0.5_r}};
+  Aabb const awayX{Real3{5_r, -0.5_r, -0.5_r}, Real3{6_r, 0.5_r, 0.5_r}};
+  Aabb const awayY{Real3{-0.5_r, 5_r, -0.5_r}, Real3{0.5_r, 6_r, 0.5_r}};
+  std::array<Aabb, 3> const boxes = {overlapping, awayX, awayY};
+  ExpectBatchMask<8>(obb, boxes, {true, false, false});
+
+  // A NaN min.x in each box: only the box away along y is cleared, by the y axis.
+  std::array<Aabb, 3> nanBoxes = boxes;
+  for (Aabb& box : nanBoxes) {
+    Real3 min = box.GetMin();
+    min[0] = nan;
+    box = Aabb{min, box.GetMax()};
+  }
+  ExpectBatchMask<8>(obb, nanBoxes, {true, true, false});
+  ExpectBatchMask<16>(obb, nanBoxes, {true, true, false});
+
+  // A NaN x in the Obb's center: the same lanes are set.
+  Obb const nanObb{TransformRT{rotation, Real3{nan, 0_r, 0_r}}, halfExtents};
+  ExpectBatchMask<8>(nanObb, boxes, {true, true, false});
+  ExpectBatchMask<16>(nanObb, boxes, {true, true, false});
+}
+
+TEST(BatchAabb, HasOverlap_InfiniteBounds) {
+  // Boxes infinite along one, two or three axes, or on one side of an axis (as around a Plane),
+  // each overlapping the queries near the origin or separated from them along y.
+  std::array<Aabb, 6> const boxes = {
+      Aabb{Real3{-kInf, -0.5_r, -0.5_r}, Real3{1_r, 0.5_r, 0.5_r}}, // x <= 1, overlapping
+      Aabb{Real3{-kInf, 5_r, -0.5_r}, Real3{kInf, 6_r, 0.5_r}}, // every x, separated
+      Aabb{Real3{-kInf, -0.5_r, -kInf}, Real3{kInf, 0.5_r, kInf}}, // every x and z, overlapping
+      Aabb{Real3{-kInf, 5_r, -kInf}, Real3{kInf, 6_r, kInf}}, // every x and z, separated
+      Aabb{-kInf3, kInf3}, // unbounded
+      Aabb{-kInf3, Real3{kInf, -5_r, kInf}}, // the half-space y <= -5
+  };
+  std::array<bool, 6> const overlapsNearOrigin = {true, false, true, false, true, false};
+  Aabb const aabb{Real3{-1_r, -1_r, -1_r}, Real3{1_r, 1_r, 1_r}};
+  Sphere const sphere{Real3{}, 1_r};
+  // Everything at y <= -2 is behind the plane, whatever the boxes' x and z extents.
+  Plane const plane{Real3{0_r, 1_r, 0_r}, -2_r};
+  std::array<bool, 6> const behindPlane = {false, false, false, false, true, true};
+  // The Obb test keeps the half-space box: its only separating axis, y, is infinite.
+  Obb const obb{
+      TransformRT{Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, kPI / 5_r), Real3{}},
+      Real3{0.7_r, 0.7_r, 0.7_r}};
+  std::array<bool, 6> const keptByObb = {true, false, true, false, true, true};
+  ExpectBatchMask<8>(aabb, boxes, overlapsNearOrigin);
+  ExpectBatchMask<16>(aabb, boxes, overlapsNearOrigin);
+  ExpectBatchMask<8>(sphere, boxes, overlapsNearOrigin);
+  ExpectBatchMask<16>(sphere, boxes, overlapsNearOrigin);
+  ExpectBatchMask<8>(plane, boxes, behindPlane);
+  ExpectBatchMask<16>(plane, boxes, behindPlane);
+  ExpectBatchMask<8>(obb, boxes, keptByObb);
+  ExpectBatchMask<16>(obb, boxes, keptByObb);
+}
+
+TEST(BatchAabb, HasOverlap_FloatLanes) {
+  // Boxes stored in float lanes, as BoxTree stores them, give the same lanes as the same boxes in
+  // real lanes, for every built-in query.
+  using I = std::conditional_t<sizeof(real) == 4, int, int64_t>;
+  DynamicArray<Aabb> boxes = RandomBoxes(16);
+  BatchAabb<16, float> floatBoxes = {};
+  for (int i = 0; i < 16; ++i) {
+    Real3 min = boxes[i].GetMin();
+    Real3 max = boxes[i].GetMax();
+    for (int k = 0; k < 3; ++k) {
+      floatBoxes.min[k] = Set(floatBoxes.min[k], i, static_cast<float>(min[k]));
+      floatBoxes.max[k] = Set(floatBoxes.max[k], i, static_cast<float>(max[k]));
+      min[k] = static_cast<float>(min[k]);
+      max[k] = static_cast<float>(max[k]);
+    }
+    boxes[i] = Aabb{min, max};
+  }
+  BatchAabb<16> const realBoxes = LoadBatch<16>(MakeConstSpan(boxes));
+  auto const expectSameLanes = [&](auto const& query) {
+    auto const fromFloat = ReinterpretCast<Simd<I, 16>>(HasOverlap(query, floatBoxes));
+    auto const fromReal = ReinterpretCast<Simd<I, 16>>(HasOverlap(query, realBoxes));
+    for (int i = 0; i < 16; ++i) {
+      EXPECT_EQ(!!fromFloat[i], !!fromReal[i]) << "lane " << i;
+    }
+  };
+  expectSameLanes(Aabb{Real3{-1_r, -1_r, -1_r}, Real3{1_r, 1_r, 1_r}});
+  expectSameLanes(Sphere{Real3{0.5_r, -0.25_r, 0_r}, 1.5_r});
+  expectSameLanes(Plane{Normalize(Real3{1_r, 2_r, -1_r}), 0.5_r});
+  expectSameLanes(
+      Obb{TransformRT{Quaternion::FromAxisAngle(Real3{0_r, 1_r, 0_r}, kPI / 5_r), Real3{}},
+          Real3{1_r, 2_r, 0.5_r}});
 }
 
 TEST(Sphere, ExpandShape) {
