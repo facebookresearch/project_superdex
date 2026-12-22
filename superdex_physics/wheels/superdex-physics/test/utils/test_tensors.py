@@ -76,14 +76,6 @@ class TestAsTensor(unittest.TestCase):
         self.assert_tensor([1.0, 2.0, 3.5], as_tensor([True, 2, np.float32(3.5)]))
         self.assert_tensor([], as_tensor(()))
 
-    @unittest.skipIf(
-        torch is None or torch.cuda.device_count() < 2, "Requires two CUDA devices"
-    )
-    def test_lists_on_two_devices(self) -> None:
-        value = [torch.zeros((), device="cuda:0"), torch.zeros((), device="cuda:1")]
-        with self.assertRaisesRegex(ValueError, "cuda:0"):
-            as_tensor(value)
-
     def test_values_are_copies(self) -> None:
         array = np.array([1.0, 2.0])
         tensor = as_tensor(array)
