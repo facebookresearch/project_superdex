@@ -32,6 +32,10 @@
 #include <gtest/gtest.h>
 #include <mochi_core/utils/log.h>
 
+#if defined(__linux__)
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#endif
 #include <filesystem>
 #include <set>
 #include <string>
@@ -1677,10 +1681,18 @@ TEST(ComposedLabTest, CompileLabBundleNestedPrefabSiblingRefsAndCycleDetection) 
     ASSERT_TRUE(CompileLabBundle(
         srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr))
         << cErr;
+#if defined(__linux__) && defined(SYS_renameat2) && defined(RENAME_EXCHANGE)
     // Re-compiling into an unmodified verified bundle directory succeeds atomically.
     ASSERT_TRUE(CompileLabBundle(
         srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr))
         << cErr;
+#else
+    // Without atomic directory exchange (Windows / macOS), CompileLabBundle refuses replacing a
+    // non-empty output directory even when its prior manifest verifies cleanly.
+    EXPECT_FALSE(CompileLabBundle(
+        srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr));
+    EXPECT_NE(cErr.find("refusing non-empty directory replacement"), std::string::npos) << cErr;
+#endif
 
     // An unowned file in outputDir must cause CompileLabBundle to refuse without touching it.
     std::filesystem::path const sentinel = cOut.Path() / "unrelated_sentinel.txt";
