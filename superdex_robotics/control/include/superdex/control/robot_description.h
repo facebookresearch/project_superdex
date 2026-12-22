@@ -81,6 +81,9 @@ struct JointDescription {
 /* @brief Mochi-free, friction-free kinematic and inertial tree shared by sim and real robots. */
 struct RobotDescription {
   std::string name;
+  // Stable owning arm family provenance (e.g. "fr3_v2", "tianji_m6"), distinct from combo/instance
+  // display names; used to bind pinned controller calibration artifacts to the intended robot.
+  std::string robotFamily;
   std::string rootLink;
   std::vector<LinkDescription> links;
   std::vector<JointDescription> joints;
@@ -92,6 +95,12 @@ struct ControllerInertialCalibration {
   std::string mode;
   std::map<std::string, double> apparentArmature;
   std::string source;
+  // Independently pinned, versioned calibration artifact path and immutable xxh3_64 content digest
+  // required for missing-OEM joints under mode == "vetted_calibration". Never bypasses OEM
+  // manufacturerArmature when present on RobotDescription.
+  std::string authorityArtifact;
+  std::string authorityHash;
+  std::string authorityVersion;
 };
 
 /* @brief Linear coupled joint limit |q_second| <= intercept - slope * |q_first| carried on a

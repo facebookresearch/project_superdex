@@ -528,6 +528,9 @@ bool BuildPinocchioModelFromDescription(
 std::string SerializeRobotDescription(RobotDescription const& description) {
   nlohmann::json out;
   out["name"] = description.name;
+  if (!description.robotFamily.empty()) {
+    out["robotFamily"] = description.robotFamily;
+  }
   out["rootLink"] = description.rootLink;
   out["links"] = nlohmann::json::array();
   for (LinkDescription const& l : description.links) {
@@ -579,6 +582,9 @@ std::optional<RobotDescription> ParseRobotDescriptionJson(
   RobotDescription desc;
   if (doc.contains("name") && doc["name"].is_string()) {
     desc.name = doc["name"].get<std::string>();
+  }
+  if (doc.contains("robotFamily") && doc["robotFamily"].is_string()) {
+    desc.robotFamily = doc["robotFamily"].get<std::string>();
   }
   if (doc.contains("rootLink") && doc["rootLink"].is_string()) {
     desc.rootLink = doc["rootLink"].get<std::string>();

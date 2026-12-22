@@ -57,6 +57,7 @@ if (SUPERDEX_BUILD_CONTROL)
 else ()
     # Without superdex_control there are no V3 controllers: neither compiled nor registered.
     set_source_files_properties(
+        src/control_lowering.cpp
         src/controllers/controller_osc_v3.cpp
         src/controllers/joint_space_ik_controller.cpp
         PROPERTIES HEADER_FILE_ONLY ON
