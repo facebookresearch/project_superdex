@@ -124,15 +124,11 @@ struct TagIslandIsAwake {};
 struct TagWakeUp {};
 
 // Present on the members of awake islands, so that per-actor step systems can skip the members of
-// sleeping islands. Whether an actor is awake is a property of its island (TagIslandIsAwake).
-// Automatic compounds are never tagged: they have no per-actor step state, and are recreated under
-// new entities when their constraints change, which would make a captured tag fail to restore.
-// Captured, so that the systems visit actors in the same order after a restore.
-struct TagActorIsAwake {
-  MOCHI_STRUCT_BEGIN(mochi::TagActorIsAwake);
-  MOCHI_ATTRIBUTE(CaptureState);
-  MOCHI_STRUCT_END();
-};
+// sleeping islands. Whether an actor is awake is a property of its island (TagIslandIsAwake), so
+// this isn't captured: a restore derives it from the islands. The storage order depends on when
+// actors were woken or put to sleep, so code that iterates the storage must not depend on it.
+// Automatic compounds are never tagged: they have no per-actor step state.
+struct TagActorIsAwake {};
 
 // Marks a dynamic actor that requested sleep since the last PreStep. See RequestSleep.
 struct TagSleepRequested {
@@ -206,9 +202,8 @@ void EnsureAllIslandsAwake(entt::registry& reg);
 // sleep. This can complete deferred wake-ups before capturing state.
 void ApplyTaggedWakeRequests(entt::registry& reg);
 
-// Adds TagActorIsAwake to the actors of the given islands that lack it, in sorted entity order, so
-// that the storage order does not depend on the order in which islands are visited, which a restore
-// does not reproduce. If outTagged is given, appends the actors tagged, in that order.
+// Adds TagActorIsAwake to the actors of the given islands that lack it. If outTagged is given,
+// appends the actors tagged.
 void TagActorsOfIslands(
     entt::registry& reg,
     entt::sparse_set const& islands,
@@ -242,8 +237,15 @@ void SetCanSleep(entt::registry& reg, entt::entity actor, bool canSleep);
 // Returns false if sleep was disabled for the actor with SetCanSleep.
 [[nodiscard]] bool CanSleep(entt::registry const& reg, entt::entity actor);
 
-// FOR UNIT TESTS ONLY: Put an island to sleep immediately. The next PreStep parks its actors.
+// FOR UNIT TESTS ONLY: Put an island to sleep immediately. The next PreStep parks its actors, so do
+// not capture state before it.
 void ForceSleep(entt::registry& reg, entt::entity island);
+
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+// Asserts that TagActorIsAwake marks the members of awake islands, which must hold after PreStep
+// and whenever state is captured.
+void CheckActorAwakeTags(entt::registry const& reg);
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
 
 // Call once during scene initialization.
 void InitializeOnce(entt::registry& reg);

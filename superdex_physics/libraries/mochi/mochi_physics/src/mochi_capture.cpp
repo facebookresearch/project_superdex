@@ -625,8 +625,12 @@ void mochi::capture::RestorePartialState(
   MOCHI_ERROR_RETURN(error);
   size_t dataStartPos = stream.GetPosition();
 
-  // Later errors may leave partially restored state that needs to be stepped again.
-  MOCHI_DEFER(if (!error.IsOK()) { sleep::WakeAll(reg); });
+  // Later errors may leave partially restored state that needs to be stepped again. Also wake all
+  // islands now, so that a capture before that step doesn't record moving actors as asleep.
+  MOCHI_DEFER(if (!error.IsOK()) {
+    sleep::EnsureAllIslandsAwake(reg);
+    sleep::WakeAll(reg);
+  });
   island::CompleteDeferredMaintenance(reg);
 
   // Identify the active non-excluded ctx components.

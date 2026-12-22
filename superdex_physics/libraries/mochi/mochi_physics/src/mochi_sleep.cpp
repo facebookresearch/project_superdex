@@ -195,31 +195,17 @@ void sleep::TagActorsOfIslands(
     entt::sparse_set const& islands,
     DynamicArray<entt::entity>* outTagged) {
   auto const& tags = reg.storage<TagActorIsAwake>();
-  auto const forEachUntagged = [&](auto&& fn) {
-    for (entt::entity island : islands) {
-      ForEachDescendant(reg, reg.get<CIslandMembers const>(island), [&](entt::entity e) {
-        if (!tags.contains(e) && !compound::IsAutoCompound(reg, e)) {
-          fn(e);
-        }
-      });
-    }
-  };
-  size_t numUntagged = 0;
-  forEachUntagged([&](entt::entity) { ++numUntagged; });
-  if (numUntagged == 0) {
-    return;
-  }
-  constexpr size_t kStackBytes = 256 * sizeof(entt::entity);
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, kStackBytes);
-  DynamicArray<entt::entity> actors(&allocator);
-  actors.reserve(numUntagged);
-  forEachUntagged([&](entt::entity e) { actors.push_back(e); });
-  std::ranges::sort(actors);
-  for (entt::entity e : actors) {
-    reg.emplace<TagActorIsAwake>(e);
-  }
-  if (outTagged) {
-    outTagged->append(actors);
+  for (entt::entity island : islands) {
+    ForEachDescendant(reg, ecs::Get<CIslandMembers const>(reg, island), [&](entt::entity e) {
+      if (tags.contains(e) || compound::IsAutoCompound(reg, e)) {
+        return;
+      }
+
+      reg.emplace<TagActorIsAwake>(e);
+      if (outTagged) {
+        outTagged->push_back(e);
+      }
+    });
   }
 }
 
@@ -361,8 +347,7 @@ static bool HasDynamicStepBounds(entt::registry const& reg, entt::entity e) {
   return ecs::Has<CConservativeStepBounds>(reg, e) && !ecs::Has<TagStaticActor>(reg, e);
 }
 
-// Puts the tagged actors of sleeping islands to sleep and removes their TagActorIsAwake, in storage
-// order, which a restore reproduces.
+// Puts the tagged actors of sleeping islands to sleep and removes their TagActorIsAwake.
 static void UntagActorsOfSleepingIslands(entt::registry& reg) {
   auto const& awakeIslands = reg.storage<TagIslandIsAwake>();
   // Removing the current entity does not invalidate the view's iteration.
@@ -379,7 +364,7 @@ static void UntagActorsOfSleepingIslands(entt::registry& reg) {
 }
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
-static void CheckActorAwakeTags(entt::registry const& reg) {
+void sleep::CheckActorAwakeTags(entt::registry const& reg) {
   auto const& awakeIslands = reg.storage<TagIslandIsAwake>();
   for (auto&& [e, memberInfo] : reg.view<CIslandMemberInfo const>().each()) {
     MOCHI_ASSERT_VERBOSE(
@@ -1135,8 +1120,8 @@ void sleep::InitializeOnce(entt::registry& reg) {
   ecs::RegisterComponent<TagCannotSleep>(reg);
   reg.set<CSleepParams>();
   reg.set<CWakeUpRequests>();
-  // Previous states and step bounds are not captured. Must come before
-  // WakeIslandsIfTheyCannotSleep.
+  // Previous states and step bounds are not captured. Must come after the islands are restored,
+  // which tags the awake actors, and before WakeIslandsIfTheyCannotSleep.
   capture::details::RegisterPostRestoreCallback(reg, &ParkSleepingActorsAfterRestore);
   capture::details::RegisterPostRestoreCallback(reg, &WakeIslandsIfTheyCannotSleep);
 }

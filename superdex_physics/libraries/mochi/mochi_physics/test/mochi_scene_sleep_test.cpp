@@ -2105,6 +2105,48 @@ INSTANTIATE_TEST_SUITE_P(
     testing::Bool(),
     [](auto const& info) { return info.param ? "Capture" : "NoCapture"; });
 
+class SceneSleepCapturedState : public SceneSleep, public testing::WithParamInterface<bool> {};
+
+// Moving sleeping actor B next to sleeping actor A wakes B's island, and waking A's island then
+// lets the step merge them. A capture between the wakes applies B's wake early, which must change
+// neither a capture that applies A's wake nor the state after the step.
+TEST_P(SceneSleepCapturedState, DoesNotDependOnCaptureBetweenWakes) {
+  bool const stepBeforeCapture = GetParam();
+  _scene->SetGravity(Real3{});
+  Actor* a = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  Actor* b = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/5_r);
+  a->RequestSleep();
+  b->RequestSleep();
+  Step();
+  ASSERT_FALSE(IsAwake(a) || IsAwake(b));
+  ASSERT_NE(GetIsland(a), GetIsland(b));
+
+  StateHandle const asleep = _scene->CaptureState(test::ExpectOK{});
+
+  auto const wakeAndCapture = [&](bool captureBetweenWakes) {
+    b->SetRootTransform(TransformRT{Real3{-0.1_r, 1.23_r, -0.1_r}}, test::ExpectOK{});
+    if (captureBetweenWakes) {
+      _scene->ReleaseState(_scene->CaptureState(test::ExpectOK{}));
+    }
+    sleep::WakeUp(GetRegistry(), GetIsland(a));
+    if (stepBeforeCapture) {
+      Step();
+    }
+    return _scene->CaptureState(test::ExpectOK{});
+  };
+
+  StateHandle const direct = wakeAndCapture(/*captureBetweenWakes=*/false);
+  _scene->RestoreState(asleep, /*releaseImmediately=*/true, test::ExpectOK{});
+  StateHandle const withCapture = wakeAndCapture(/*captureBetweenWakes=*/true);
+  EXPECT_TRUE(_scene->IsEqualState(direct, withCapture));
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    StepBeforeCapture,
+    SceneSleepCapturedState,
+    testing::Bool(),
+    [](auto const& info) { return info.param ? "Step" : "NoStep"; });
+
 TEST_F(SceneSleep, RequestSleepWinsOverNearbyStaticChanges) {
   Actor* actor = CreateTestActor(ActorType::Rigid);
   ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
@@ -3015,12 +3057,12 @@ INSTANTIATE_TEST_SUITE_P(
     });
 
 /*
-  Skipping sleeping actors in the per-actor step systems must not change results. Each test runs a
-  scenario twice in fresh scenes: as usual, and with every step also running the systems on
-  sleeping actors, by tagging them as awake until the step's PreStep puts them back to sleep. After
-  every step, the captured state and every actor's step bounds, which are not captured, must be
-  bit-identical between the runs. Both runs sort the storage of TagActorIsAwake after each step,
-  since tagging sleeping actors changes its order. The captured state is compared as JSON, which
+  Neither skipping sleeping actors in the per-actor step systems nor the storage order of the awake
+  tags may change results. Each test runs a scenario twice in fresh scenes: as usual, and with every
+  step also running the systems on sleeping actors, by tagging them as awake until the step's
+  PreStep puts them back to sleep. The runs start each step with the tags in opposite orders. After
+  every step, the captured state and every actor's awake tag and step bounds, which are not
+  captured, must be bit-identical between the runs. The captured state is compared as JSON, which
   writes every value exactly but not the unused lanes of SIMD vectors, whose contents can differ
   between scenes.
 */
@@ -3046,11 +3088,15 @@ class SceneSleepSkipping : public SceneSleep {
         reg.emplace<TagActorIsAwake>(e);
       }
     }
+    reg.sort<TagActorIsAwake>(
+        [&](entt::entity a, entt::entity b) { return runOnAllActors ? a < b : b < a; });
     _scene->Step(dt);
-    reg.sort<TagActorIsAwake>(std::less<entt::entity>{});
 
     std::string record =
         capture::CaptureStateToJson(reg, /*prettyMultiLine*/ false, test::ExpectOK{});
+    for (entt::entity e : reg.view<CIslandMemberInfo const>()) {
+      record.push_back(reg.all_of<TagActorIsAwake>(e) ? '1' : '0');
+    }
     auto const append = [&record](auto const& values) {
       record.append(reinterpret_cast<char const*>(values.data()), sizeof(values));
     };
@@ -4140,8 +4186,9 @@ TEST_F(SceneSleep, RestoreStatePreservesUnchangedIslandStorage) {
 }
 
 // Removing a temporary joint rebuilds the auto compound of the remaining joint under a new entity,
-// although the captured actors and joints still exist. Automatic compounds have no awake tag, so
-// the restore succeeds. (With sleeping enabled, the captured island layout rejects the restore.)
+// although the captured actors and joints still exist. With sleeping disabled, the captured state
+// does not refer to the compound, so the restore succeeds. (With sleeping enabled, the captured
+// island layout rejects the restore.)
 TEST_F(SceneSleep, RestoreAfterAutoCompoundRebuild) {
   _scene->SetSleepParams({.canSleep = false}, test::ExpectOK{});
   _scene->SetGravity(Real3{});
@@ -4253,6 +4300,7 @@ TEST_F(SceneSleep, LateRestoreFailureQueuesRecoveryWake) {
   ASSERT_EQ(sizeof(bool) + sizeof(invalidRegionCount), payload.size());
   std::memcpy(payload.data() + sizeof(bool), &invalidRegionCount, sizeof(invalidRegionCount));
   _scene->RestoreStateFromBytes(invalid, test::ExpectNotOK{});
+  EXPECT_TRUE(IsAwake(actor));
   EXPECT_TRUE(GetRegistry().ctx<CWakeUpRequests const>().wakeAll);
   Step();
   EXPECT_TRUE(IsAwake(actor));

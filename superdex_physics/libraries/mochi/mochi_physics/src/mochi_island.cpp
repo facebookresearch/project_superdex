@@ -717,6 +717,10 @@ void island::CompleteDeferredMaintenance(entt::registry& reg) {
 
 static void PrepareForCapture(entt::registry& reg) {
   island::CompleteDeferredMaintenance(reg);
+#if MOCHI_ASSERT_VERBOSE_ENABLED
+  sleep::CheckActorAwakeTags(reg); // A restore rebuilds the tags from the islands
+#endif // MOCHI_ASSERT_VERBOSE_ENABLED
+
   auto& snapshot = reg.ctx<CCapturedIslands>().snapshot;
   if (!reg.ctx<CSleepParams const>().canSleep) {
     snapshot.reset();
@@ -877,8 +881,9 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   }
   reg.clear<TagWakeUp>();
   if (!snapshot) {
+    // Captured while islands could not sleep, so they were all awake.
+    sleep::EnsureAllIslandsAwake(reg);
     if (reg.ctx<CSleepParams const>().canSleep) {
-      sleep::EnsureAllIslandsAwake(reg);
       sleep::WakeAll(reg);
     }
     return;
@@ -971,6 +976,10 @@ static void RestoreIslands(entt::registry& reg, Error& error) {
   }
   reg.ctx<CGlobalIsland>().island = globalIsland;
   UpdateChangedIslands(reg, /*queueWakeUp*/ false);
+
+  // Rebuild the actors' awake tags from the awake islands, since captures don't store them.
+  reg.clear<TagActorIsAwake>();
+  sleep::TagActorsOfIslands(reg, reg.storage<TagIslandIsAwake>());
 }
 
 void island::PreStep(entt::registry& reg, bool updateSleepState) {
