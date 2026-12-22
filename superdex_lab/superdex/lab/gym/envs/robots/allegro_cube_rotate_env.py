@@ -363,6 +363,22 @@ class AllegroCubeRotateEnv(MochiEnv):
     ``cfg.num_rotation_cases``, and as the upper bound on that option."""
     PD_STIFFNESS = 3
     """Stiffness of the PD pose controller."""
+    _SNAPSHOT_ATTRS = (
+        "_previous_target_pose",
+        "_rotation_case",
+        "_target_rotation",
+        "_target_quaternion",
+        "_initial_object_rotation",
+        "_initial_object_translation",
+        "_prev_grasp_distance",
+        "_position_distance",
+        "_prev_position_distance",
+        "_axis_deviation",
+        "_prev_axis_deviation",
+        "_rotation_error",
+        "_rotation_distance",
+        "_prev_rotation_distance",
+    )
 
     _LINK_IDX_RE = re.compile(r"allegro_link_(\d+)")
     """Regex matching the joint-index component of a bot link actor name, e.g.

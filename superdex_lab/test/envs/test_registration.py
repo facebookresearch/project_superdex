@@ -44,6 +44,7 @@ _CONCRETE_ENV_MODULES = (
 )
 _EXPECTED_EXPORTS = (
     "VALID_RENDER_MODES",
+    "EnvSnapshot",
     "MochiEnv",
     "MochiEnvCfg",
     "RenderMode",

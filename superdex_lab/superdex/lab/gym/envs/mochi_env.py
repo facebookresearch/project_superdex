@@ -25,12 +25,17 @@ extend it.
 from __future__ import annotations
 
 import abc
+import copy
+import dataclasses
 import enum
 import json
 import logging
 import os
+import pickle
 import warnings
-from typing import Any, Callable, TYPE_CHECKING
+from functools import partial
+from types import FunctionType
+from typing import Any, Callable, ClassVar, TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -182,6 +187,96 @@ class MochiEnvCfg:
 #######################################################################################
 
 
+@dataclasses.dataclass(frozen=True)
+class EnvSnapshot:
+    """
+    Picklable snapshot of the complete state of a :class:`MochiEnv`, produced by
+    :meth:`MochiEnv.capture_snapshot` and consumed by :meth:`MochiEnv.restore_snapshot`.
+
+    The physics state is stored as caller-owned scene bytes, so a snapshot can be
+    restored into any compatible environment (same class and configuration), including
+    one living in another process. The episode counter is not part of the snapshot: it
+    counts the resets of the environment object, not the state of an episode.
+    """
+
+    version: int
+    """`MochiEnv.SNAPSHOT_VERSION` of the environment class that captured it."""
+    env_type: str
+    """Qualified class name; classes of a launching script are named `__main__.X`."""
+    fingerprint: dict[str, Any]
+    """`MochiEnv._snapshot_fingerprint` of the capturing environment."""
+    scene_state: bytes
+    """Raw scene component memory, including padding: compare scenes through their
+    physics state, not through these bytes."""
+    step_count: int
+    terminated: bool
+    truncated: bool
+    np_random_state: dict[str, Any]
+    np_random_seed: int | None
+    last_observation: StructuredObservation | None
+    last_action: StructuredAction | None
+    last_reward: RewardTerms | None
+    last_info: Info | None
+    task_state: dict[str, Any]
+    """Python-side state of the derived environment (see `_capture_task_state`)."""
+
+
+_FINGERPRINT_PLAIN_TYPES = (bool, int, float, str, type(None))
+
+
+class _FingerprintKind(enum.Enum):
+    SET = "set"
+    FROZENSET = "frozenset"
+    FUNCTION = "function"
+    PARTIAL = "partial"
+
+
+def _fingerprint_value(value: Any) -> Any:
+    """Normalize a config value for a snapshot comparison across processes."""
+    if isinstance(value, (np.generic, np.ndarray)):
+        return _fingerprint_value(value.tolist())
+    if isinstance(value, float) and value != value:
+        return "nan"
+    if isinstance(value, _FINGERPRINT_PLAIN_TYPES):
+        return value
+    # The environment factory, not the fingerprint, must provide equivalent callbacks.
+    if isinstance(value, FunctionType):
+        return _FingerprintKind.FUNCTION
+    if isinstance(value, partial):
+        return (
+            _FingerprintKind.PARTIAL,
+            _fingerprint_value(value.args),
+            _fingerprint_value(value.keywords),
+        )
+    return _fingerprint_container_or_repr(value)
+
+
+def _fingerprint_container_or_repr(value: Any) -> Any:
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        value = dataclasses.asdict(value)
+    if isinstance(value, dict):
+        return {key: _fingerprint_value(value[key]) for key in sorted(value, key=repr)}
+    if isinstance(value, (list, tuple)):
+        return [_fingerprint_value(item) for item in value]
+    if isinstance(value, (set, frozenset)):
+        kind = (
+            _FingerprintKind.SET
+            if isinstance(value, set)
+            else _FingerprintKind.FROZENSET
+        )
+        return (kind, sorted((_fingerprint_value(item) for item in value), key=repr))
+    if type(value).__repr__ is object.__repr__:
+        raise TypeError(
+            f"{type(value).__qualname__} has no stable repr. Define a stable `__repr__` "
+            "or add the field to `_SNAPSHOT_IGNORED_CFG_FIELDS` if it does not "
+            "affect the episode."
+        )
+    return repr(value)
+
+
+#######################################################################################
+
+
 class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
     """
     Base environment class for Mochi, built on top of Gymnasium's Env. This class
@@ -239,6 +334,14 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
     aiding the understanding of the environment state, like force vectors). It is
     guaranteed that this function will be called only if the renderer is available, and
     after the environment has been stepped.
+
+    Derived environments that keep mutable Python-side state across steps (targets,
+    timers, reward potentials, incremental commands...) must make it part of the
+    environment snapshot, either by listing the attributes in `_SNAPSHOT_ATTRS` or by
+    overriding `_capture_task_state` and `_restore_task_state`. Use
+    :class:`superdex.lab.gym.utils.snapshot_testing.SnapshotConformanceMixin` to verify
+    that the snapshot is complete. See "Snapshot state" in the environment authoring
+    docs.
     """
 
     ####################################################################################
@@ -249,6 +352,28 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
     metadata = {
         "render_modes": VALID_RENDER_MODES,
     }
+    SNAPSHOT_VERSION: ClassVar[int] = 1
+    """Snapshot format version. Derived environments override it when the schema of
+    their task state changes, so that stale snapshots are rejected."""
+    _SNAPSHOT_IGNORED_CFG_FIELDS: ClassVar[frozenset[str]] = frozenset(
+        {
+            "num_worker_threads",
+            "use_shared_scenes",
+            "render_mode",
+            "render_size",
+            "mochi_renderer_cfg",
+            "start_paused",
+            "profile",
+            "dump_timings_to_info",
+        }
+    )
+    """Configuration fields that snapshots may differ in: they change how an episode is
+    executed or presented, not the episode itself. `num_worker_threads` does change the
+    physics, but only the first environment of a process sets it, so the fingerprint
+    holds the thread count of the Mochi context instead."""
+    _SNAPSHOT_ATTRS: ClassVar[tuple[str, ...]] = ()
+    """Names of the mutable Python-side attributes captured by the default
+    `_capture_task_state` / `_restore_task_state` hooks."""
 
     # Protected members
     _scene: sdp.Scene
@@ -366,6 +491,17 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
         self._render_size = cfg.render_size
 
         self._render_start_paused = cfg.start_paused
+        cfg_fields = {field.name for field in dataclasses.fields(cfg)}
+        if not self._SNAPSHOT_IGNORED_CFG_FIELDS <= cfg_fields:
+            raise TypeError(
+                "_SNAPSHOT_IGNORED_CFG_FIELDS names fields that the configuration does "
+                f"not have: {sorted(self._SNAPSHOT_IGNORED_CFG_FIELDS - cfg_fields)}."
+            )
+        self._snapshot_config_values = {
+            name: getattr(cfg, name)
+            for name in sorted(cfg_fields - self._SNAPSHOT_IGNORED_CFG_FIELDS)
+        }
+        self._snapshot_cfg: dict[str, Any] | None = None
         self._render_scene_dirty = False
 
         self._mochi_renderer_cfg = cfg.mochi_renderer_cfg
@@ -578,6 +714,168 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
     def is_closed(self) -> bool:
         """Returns whether the environment is closed (i.e. `close` was called)."""
         return self._is_closed
+
+    ####################################################################################
+    # Snapshots of the complete environment state.
+    ####################################################################################
+
+    def capture_snapshot(self) -> EnvSnapshot:
+        """
+        Captures the complete state of the environment: the physics state of the scene,
+        the episode bookkeeping, the environment random generator, the results of the
+        last step, and the Python-side task state of the derived environment. The
+        environment must have been reset at least once. With scene sharing, this writes
+        the state of this environment back into the shared scene, which is harmless
+        since siblings restore their own state before stepping.
+        """
+
+        if self._is_closed:
+            raise ClosedEnvironmentError()
+        if self._episode == 0:
+            raise RuntimeError("reset() must be called before capture_snapshot().")
+        self._check_valid_scene()
+        fingerprint = self._snapshot_fingerprint()
+
+        # With scene sharing, the scene may currently hold the state of a sibling
+        # environment, so bring this environment's state back first.
+        if self._state_snapshot is not None:
+            self._scene.restore_state(
+                handle=self._state_snapshot, release_immediately=False
+            )
+        scene_state = sdp.DynamicArrayUint8()
+        self._scene.capture_state_to_bytes(scene_state)
+
+        return EnvSnapshot(
+            version=self.SNAPSHOT_VERSION,
+            env_type=self._snapshot_env_type(),
+            fingerprint=fingerprint,
+            scene_state=bytes(scene_state),
+            step_count=self._step_count,
+            terminated=self._terminated,
+            truncated=self._truncated,
+            np_random_state=self.np_random.bit_generator.state,
+            np_random_seed=self._np_random_seed,
+            last_observation=copy.deepcopy(self._last_observation),
+            last_action=copy.deepcopy(self._last_action),
+            last_reward=copy.deepcopy(self._last_reward),
+            last_info=copy.deepcopy(self._last_info),
+            task_state=self._capture_task_state(),
+        )
+
+    def restore_snapshot(self, snapshot: EnvSnapshot) -> None:
+        """
+        Restores the complete state of the environment from a snapshot captured by
+        `capture_snapshot` on a compatible environment (same class and configuration),
+        possibly in another process. Restoring does not advance the simulation. As for
+        capturing, the environment must have been reset at least once. Restoring the
+        scene is not transactional: if it raises, restore a known-good snapshot or call
+        `reset()` before stepping again.
+        """
+
+        if self._is_closed:
+            raise ClosedEnvironmentError()
+        if self._episode == 0:
+            raise RuntimeError("reset() must be called before restore_snapshot().")
+        if snapshot.version != self.SNAPSHOT_VERSION:
+            raise ValueError(
+                f"Snapshot version {snapshot.version} is not supported (expected "
+                f"{self.SNAPSHOT_VERSION})."
+            )
+        if snapshot.env_type != self._snapshot_env_type():
+            raise ValueError(
+                f"Snapshot of {snapshot.env_type} cannot be restored into "
+                f"{self._snapshot_env_type()}."
+            )
+        fingerprint = self._snapshot_fingerprint()
+        if snapshot.fingerprint != fingerprint:
+            raise ValueError(
+                "Snapshot of an environment with a different configuration cannot be "
+                f"restored:\n  snapshot:    {snapshot.fingerprint}\n  environment: "
+                f"{fingerprint}"
+            )
+        self._check_valid_scene()
+
+        self._scene.restore_state_from_bytes(snapshot.scene_state)
+        # Replace the per-step state handle, otherwise the next step would restore the
+        # stale handle over the restored state.
+        if self._state_snapshot is not None:
+            stale = self._state_snapshot
+            self._state_snapshot = self._scene.capture_state()
+            self._scene.release_state(stale)
+
+        self._step_count = snapshot.step_count
+        self._terminated = snapshot.terminated
+        self._truncated = snapshot.truncated
+        self.np_random.bit_generator.state = snapshot.np_random_state
+        self._np_random_seed = snapshot.np_random_seed
+        self._last_observation = copy.deepcopy(snapshot.last_observation)
+        self._last_action = copy.deepcopy(snapshot.last_action)
+        self._last_reward = copy.deepcopy(snapshot.last_reward)
+        self._last_info = copy.deepcopy(snapshot.last_info)
+        self._environment_info_cache = None
+        self._restore_task_state(copy.deepcopy(snapshot.task_state))
+
+    def _capture_task_state(self) -> dict[str, Any]:
+        """
+        Returns the Python-side state of the derived environment, as a picklable
+        mapping from name to value. The values must not alias live attributes, since
+        snapshots are immutable. By default, deep copies of the attributes listed in
+        `_SNAPSHOT_ATTRS`.
+
+        The scene bytes hold the dynamic physics state only, not materials, masses,
+        friction or scene parameters, and the global `random` / `np.random` / `torch`
+        generators are not captured either. An environment changing them at reset must
+        capture and re-apply them here and in `_restore_task_state`.
+        """
+        return {
+            name: copy.deepcopy(getattr(self, name)) for name in self._SNAPSHOT_ATTRS
+        }
+
+    def _restore_task_state(self, state: dict[str, Any]) -> None:
+        """
+        Restores the Python-side state returned by `_capture_task_state`. The given
+        state is owned by the environment. By default, sets back every attribute in the
+        mapping.
+        """
+        for name, value in state.items():
+            setattr(self, name, value)
+
+    def _snapshot_fingerprint(self) -> dict[str, Any]:
+        """
+        Returns what a snapshot and the environment restoring it must agree on: the
+        configuration fields that affect the episode, and the worker-thread count of the
+        Mochi context, since the physics only reproduce at the same count. Derived
+        environments with state-relevant constructor arguments outside the
+        configuration extend the base result. Normalize the configuration only when
+        a snapshot is used, so non-snapshot users need no stable config reprs.
+        """
+        if self._snapshot_cfg is None:
+            fingerprint = {}
+            for name, value in self._snapshot_config_values.items():
+                try:
+                    normalized = _fingerprint_value(value)
+                    if pickle.loads(pickle.dumps(normalized)) != normalized:
+                        raise TypeError("The normalized value changes after pickling.")
+                except (
+                    pickle.PickleError,
+                    AttributeError,
+                    TypeError,
+                    ValueError,
+                ) as error:
+                    raise TypeError(
+                        f"Snapshot configuration field {name!r} cannot be fingerprinted: "
+                        f"{error}"
+                    ) from error
+                fingerprint[name] = normalized
+            self._snapshot_cfg = fingerprint
+            self._snapshot_config_values.clear()
+        return {**self._snapshot_cfg, "num_worker_threads": sdp.get_num_threads()}
+
+    def _snapshot_env_type(self) -> str:
+        cls = type(self)
+        # Spawned workers re-import the launching script as `__mp_main__`.
+        module = "__main__" if cls.__module__ == "__mp_main__" else cls.__module__
+        return f"{module}.{cls.__qualname__}"
 
     ####################################################################################
     # Functions handling environment initialization and resetting.

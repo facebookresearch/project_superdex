@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from superdex.lab.gym.envs.mochi_env import (
+    EnvSnapshot,
     MochiEnv,
     MochiEnvCfg,
     RenderMode,
@@ -36,6 +37,7 @@ from superdex.lab.gym.envs.types import (
 
 __all__ = [
     "VALID_RENDER_MODES",
+    "EnvSnapshot",
     "MochiEnv",
     "MochiEnvCfg",
     "RenderMode",

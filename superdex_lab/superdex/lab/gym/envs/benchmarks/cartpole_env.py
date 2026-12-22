@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 import superdex.physics as sdp
@@ -129,6 +129,10 @@ class CartPoleEnv(MochiEnv):
     ####################################################################################
     # Member variables
     ####################################################################################
+
+    _SNAPSHOT_IGNORED_CFG_FIELDS: ClassVar[frozenset[str]] = (
+        MochiEnv._SNAPSHOT_IGNORED_CFG_FIELDS | {"render_control"}
+    )
 
     # Private members.
     _render_control: bool

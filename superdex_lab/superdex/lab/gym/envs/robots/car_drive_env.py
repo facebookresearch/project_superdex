@@ -191,6 +191,15 @@ class CarDriveEnv(MochiEnv):
     THRUST_DOFS = (10, 11)
     COLLISION_CHECK_INTERVAL_SEC = 0.1
     TARGET_RESAMPLE_INTERVAL_SEC = 5.0
+    _SNAPSHOT_ATTRS = (
+        "_target_xz",
+        "_target_step",
+        "_targets_reached",
+        "_car_xz",
+        "_distance_to_target",
+        "_prev_distance_to_target",
+        "_distance_to_obstacle",
+    )
 
     ####################################################################################
     # Member variables
