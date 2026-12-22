@@ -836,7 +836,12 @@ class BotComposer {
 
   BotPrefab Build(ModBotPrefab const& buildParams, Error& error);
 
-  void ApplyOverride(BotPrefab& botPrefab, int index, Override const& block, Error& error);
+  void ApplyOverride(
+      BotPrefab& botPrefab,
+      ModBotPrefab const& buildParams,
+      int index,
+      Override const& block,
+      Error& error);
 
   // Keep issue in the results with the chain that led to its file, or log it.
   void AddIssue(BotComposeIssue issue);
@@ -1013,11 +1018,33 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
   }
   // Apply the recipe's own contact-filter overrides on top of the composed bot. These are matched
   // by party name (link names, or the skin party == the composed bot name), so RebuildBotData's
-  // name-keyed prune keeps the ones whose parties exist and drops any dangling references.
+  // name-keyed prune keeps the ones whose parties exist and drops (with a warning) any dangling
+  // references.
   if (!buildParams.contactOverrides.empty()) {
     _files.back().step = "contactOverrides";
     auto& composed = botPrefab.contactOverrides;
     for (auto const& over : buildParams.contactOverrides) {
+      for (std::string_view const party :
+           {std::string_view(over.linkA), std::string_view(over.linkB)}) {
+        bool const isNestedSoft = std::ranges::any_of(
+            botPrefab.nestedSoftActors,
+            [&](auto const& soft) { return std::string_view(soft.name) == party; });
+        if (FindLinkIndexByName(botPrefab, party) == kIndexNone &&
+            party != GetBotSkinName(botPrefab) && !isNestedSoft) {
+          AddIssue({
+              .severity = BotComposeSeverity::Warning,
+              .file =
+                  _files.back().key.empty() ? DynamicString() : DynamicString(_files.back().name),
+              .message = DynamicString(Format(
+                  "contactOverrides: dropped %s|%s: no link named '%.*s'",
+                  over.linkA.c_str(),
+                  over.linkB.c_str(),
+                  static_cast<int>(party.size()),
+                  party.data())),
+          });
+          break;
+        }
+      }
       // AttachBot may already have contributed a prefixed child override for this same pair. Drop
       // it so the recipe's entry is the only one: readers that stop at the first match would
       // otherwise report the child's value, while spawning applies every entry in order and ends up
@@ -1058,8 +1085,11 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
     MOCHI_ERROR_RETURN(error, {});
     soft->isColliding = over.isColliding.value_or(soft->isColliding);
   }
+  if (_results && _results->keepInheritedBot && isize(_files) == 1) {
+    _results->inheritedBot = botPrefab;
+  }
   if (block) {
-    ApplyOverride(botPrefab, numMods - 1, *block, error);
+    ApplyOverride(botPrefab, buildParams, numMods - 1, *block, error);
     if (_validate) {
       Validate(botPrefab, nullptr, error);
     }
@@ -1070,18 +1100,24 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
 
 void BotComposer::ApplyOverride(
     BotPrefab& botPrefab,
+    ModBotPrefab const& buildParams,
     int index,
     Override const& block,
     Error& error) {
+  bool const isTop = isize(_files) == 1;
   _files.back().step = Format("Override [%d] \"%s\"", index, block.name.c_str());
-  ComposeBotResults results;
+  ComposeBotResults results{.reportOverrides = _results && _results->reportOverrides};
   if (block.enabled) {
     ApplyBotOverrides(
         botPrefab,
         block.entries,
         _files.back().key.empty() ? std::string_view() : std::string_view(_files.back().name),
         &results,
-        error);
+        error,
+        buildParams.contactOverrides);
+  } else {
+    results.overrideEntries.resize(
+        block.entries.size(), BotOverrideEntryResult{.status = BotOverrideStatus::Disabled});
   }
   std::string detail;
   for (auto& issue : results.issues) {
@@ -1094,6 +1130,9 @@ void BotComposer::ApplyOverride(
       }
     }
     AddIssue(std::move(issue));
+  }
+  if (isTop && _results) {
+    _results->overrideEntries = std::move(results.overrideEntries);
   }
   RecordError(error, detail);
 }

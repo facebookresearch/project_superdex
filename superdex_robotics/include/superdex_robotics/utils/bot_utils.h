@@ -18,6 +18,7 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -196,11 +197,11 @@ constexpr int kMaxBotFileNesting = 32;
 /* @brief How bad a @ref BotComposeIssue is. */
 enum class BotComposeSeverity {
   Warning, ///< Composition went on; the intent is met or the problem is harmless.
-  Error, ///< Composition failed.
+  Error, ///< Composition failed, or in report mode the entry was skipped.
 };
 
 /* @brief A problem found while composing a bot, in an @ref Override entry (@ref entry >= 0) or
- * in the file as a whole. */
+ * in the file as a whole (e.g. its legacy @ref ModBotPrefab::contactOverrides). */
 struct BotComposeIssue {
   BotComposeSeverity severity = BotComposeSeverity::Error;
   DynamicString file; ///< The file that declares the entry; empty for an in-memory recipe.
@@ -209,20 +210,45 @@ struct BotComposeIssue {
   int step = -1; ///< Index of the failing step of @ref path, or -1.
   int offset = -1; ///< Byte offset of the failing step in @ref path, or -1.
   DynamicString message;
+  DynamicString hint; ///< E.g. similar names for a key that does not exist.
   DynamicString chain; ///< Files that led to @ref file (see @ref ComposeBot), if nested.
 };
 
 /* @brief Format an issue for a log or an error message: the file, entry and message, the path
- * with a caret under the failing step, and the chain if any. */
+ * with a caret under the failing step, and the hint and chain if any. */
 [[nodiscard]] MOCHI_API std::string FormatBotComposeIssue(BotComposeIssue const& issue);
 
-/* @brief Diagnostics from @ref ComposeBot. */
+/* @brief What became of one @ref BotOverrideEntry. */
+enum class BotOverrideStatus {
+  Applied, ///< Applied, or nothing to do (a remove of an absent element, a glob with no match).
+  Failed, ///< Not applied; see the issues.
+  Disabled, ///< Disabled, or in a disabled @ref Override.
+};
+
+/* @brief Status of one @ref BotOverrideEntry. */
+struct BotOverrideEntryResult {
+  BotOverrideStatus status = BotOverrideStatus::Applied;
+  int matches = 0; ///< Values the path resolved to: one for a literal, each match for a glob.
+};
+
+/* @brief Options and diagnostics of @ref ComposeBot. */
 struct ComposeBotResults {
+  /* @brief [in] Compose every @ref Override in report mode (Studio): failures become issues
+   * instead of an error, and the block applies without the entries that failed. */
+  bool reportOverrides = false;
+  /* @brief [in] Keep the composed bot before the top file's @ref Override in @ref inheritedBot. */
+  bool keepInheritedBot = false;
+
   /* @brief Empty on success. Otherwise the file and step (base or modification index and name)
    * that failed, and the chain of files that led to it. */
   DynamicString errorMessage;
-  /* @brief Warnings from every file, and the error in full. */
+  /* @brief Warnings from every file, the error in full, and the override errors report mode
+   * skipped. */
   DynamicArray<BotComposeIssue> issues;
+  /* @brief The status of each entry of the top file's @ref Override; empty if it has none. */
+  DynamicArray<BotOverrideEntryResult> overrideEntries;
+  /* @brief With @ref keepInheritedBot, the top file's bot before its @ref Override. */
+  std::optional<BotPrefab> inheritedBot;
 };
 
 /* @brief Compose the bot in a .superdex_bot file. A flat bot is loaded as is; a mod bot's base and
@@ -236,8 +262,9 @@ struct ComposeBotResults {
  * @param[in] path Path to the .superdex_bot file.
  * @param[in] loader Loader used to read files.
  * @param[in] validate Validate each loaded bot, each base and the bot after each modification.
- * @param[out] results Optional diagnostics. When nullptr, warnings and failures inside a mod bot
- * (those with a step or chain) are logged; other failures are reported only in @p error.
+ * @param[in,out] results Optional options and diagnostics. When nullptr, warnings and failures
+ * inside a mod bot (those with a step or chain) are logged; other failures are reported only in
+ * @p error.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  * @return The composed bot, or default-constructed on failure (a flat bot that fails validation is
  * still returned). */

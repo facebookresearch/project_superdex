@@ -2723,6 +2723,8 @@ mochi::DynamicArray<mochi::DynamicString> LinkNamesUpToMod(
   using namespace superdex::robotics;
   ModBotPrefab truncated = modBotPrefab;
   if (modIndex >= 0 && modIndex < isize(truncated.modifications)) {
+    // Its legacy contact pairs may name links of the dropped mods.
+    truncated.contactOverrides.clear();
     truncated.modifications.erase(
         truncated.modifications.begin() + modIndex, truncated.modifications.end());
   }
@@ -2788,7 +2790,10 @@ int BotEditor::ComputeFirstFailingModIndex(
   int const numMods = mochi::isize(params.modifications);
   for (int prefixLen = 0; prefixLen <= numMods; ++prefixLen) {
     ModBotPrefab truncated = params;
-    // Keep only the first prefixLen modifications.
+    // Keep only the first prefixLen modifications, and the legacy contact pairs only with all.
+    if (prefixLen < numMods) {
+      truncated.contactOverrides.clear();
+    }
     truncated.modifications.erase(
         truncated.modifications.begin() + prefixLen, truncated.modifications.end());
     mochi::ErrorLog buildError;

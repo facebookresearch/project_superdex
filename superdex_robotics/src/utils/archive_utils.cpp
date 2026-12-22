@@ -19,6 +19,7 @@
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/utils/archive_utils.h>
+#include <superdex_robotics/utils/bot_overrides.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <mochi_core/utils/defer.h>
@@ -349,18 +350,38 @@ static void CollectBotDependencies(
   }
   BotFileContent content = loader.LoadBotFile(path, error, nullptr);
   MOCHI_ERROR_RETURN(error);
+  auto const collect = [&](DynamicString const& file, SReflect::FieldTypeInfo const& field) {
+    if (IsBotPath(file)) {
+      CollectBotDependencies(file, loader, collectedFiles, warnings, error);
+    } else {
+      CollectAsset(file, field, collectedFiles, warnings, error);
+    }
+  };
   std::visit(
       [&](auto& bot) {
         ForEachFilePath(
             bot, [&](DynamicString& file, SReflect::FieldTypeInfo const& field, void const*) {
-              if (IsBotPath(file)) {
-                CollectBotDependencies(file, loader, collectedFiles, warnings, error);
-              } else {
-                CollectAsset(file, field, collectedFiles, warnings, error);
-              }
+              collect(file, field);
             });
       },
       content);
+  // Override values hold file paths as written, relative to this file.
+  auto const* modBot = std::get_if<ModBotPrefab>(&content);
+  auto const* block = modBot && !modBot->modifications.empty()
+      ? std::get_if<Override>(&modBot->modifications.back())
+      : nullptr;
+  if (block == nullptr) {
+    return;
+  }
+  for (auto const& entry : block->entries) {
+    superdex::robotics::details::ForEachOverrideFilePath(
+        entry, [&](std::string const& file, SReflect::FieldTypeInfo const& field) {
+          DynamicString resolved(file);
+          MakePathAbsolute(
+              resolved, std::filesystem::path(std::string(path)), kBotPathMaxParentDepth, error);
+          collect(resolved, field);
+        });
+  }
 }
 
 // Compute the deepest common ancestor (by path components) of a non-empty

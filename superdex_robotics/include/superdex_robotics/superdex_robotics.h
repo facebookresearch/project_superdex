@@ -90,6 +90,18 @@ struct OverrideInsertable : Attribute {
   MOCHI_STRUCT_WITH_BASE(mochi::attribute::OverrideInsertable, mochi::Attribute);
 };
 
+/* @brief [Field Attribute] A bot override's set on a missing element of this pair-keyed array
+ * creates it, and a remove deletes it; the array is not set whole. */
+struct OverridePairKeyed : Attribute {
+  MOCHI_STRUCT_WITH_BASE(mochi::attribute::OverridePairKeyed, mochi::Attribute);
+};
+
+/* @brief [Field Attribute] The default pose: a bot override sets it per joint, as
+ * `defaultPose/<joint>`, never whole. */
+struct OverridePerJoint : Attribute {
+  MOCHI_STRUCT_WITH_BASE(mochi::attribute::OverridePerJoint, mochi::Attribute);
+};
+
 } // namespace mochi::attribute
 #endif // MOCHI_USE_REFLECTION
 
@@ -500,13 +512,13 @@ struct BotPrefab {
   MOCHI_FIELD(links) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
   MOCHI_FIELD(worldFromRoot) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(scale) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(defaultPose)
-  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(defaultPose) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverridePerJoint);
   MOCHI_FIELD(linearTransmissions)
   MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(spatialTendons)
   MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
-  MOCHI_FIELD(contactOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults(/*recursive*/ false));
+  MOCHI_FIELD(contactOverrides)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults(/*recursive*/ false)) MOCHI_ATTRIBUTE(OverridePairKeyed);
   MOCHI_FIELD(cycles) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(skin) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
   MOCHI_FIELD(nestedSoftActors)
@@ -655,7 +667,8 @@ struct AttachNestedSoftActor : BotModBase {
 
 /* @brief One edit of an @ref Override: a property path and what to do there. */
 struct BotOverrideEntry {
-  /* @brief Path of the property by JSON field names and element keys, e.g. `links/palm/mass`. */
+  /* @brief Path of the property by JSON field names and element keys, e.g. `links/palm/mass`.
+   * An unquoted key may be a glob of `*`, `?` and `{a,b}`. */
   DynamicString at;
   /* @brief The value to set or the element to insert; unused by @ref BotOverrideOp::Remove. */
   BotJsonValue value;
@@ -678,7 +691,7 @@ struct BotOverrideEntry {
 /* @brief Modification that overrides properties of the composed bot by path (see
  * @ref ApplyBotOverrides). At most one per mod bot, and it must be the last modification. */
 struct Override : BotModBase {
-  /* @brief The edits. */
+  /* @brief The edits; their order does not matter. */
   DynamicArray<BotOverrideEntry> entries;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::Override)
