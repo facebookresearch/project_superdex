@@ -21,6 +21,10 @@
 #include "internal/controllers_internal.h"
 #endif // MOCHI_INTERNAL
 
+#include <superdex_lab/controllers/inverse_dynamics_joint_actuator.h>
+#include <superdex_robotics/utils/archive_utils.h>
+
+#include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/utils/archive_utils.h>
 
 #include <atomic>
@@ -30,14 +34,21 @@ namespace superdex::lab {
 using robotics::BotEntry;
 using robotics::BotJointPrefab;
 using robotics::BotPrefab;
+using robotics::BotSceneComposeResults;
+using robotics::CheckSpawnable;
 using robotics::CollectBotFiles;
 using robotics::CollectBotSceneFiles;
 using robotics::CollectRootMarkers;
+using robotics::ComposeBot;
+using robotics::ComposeBotResults;
+using robotics::ComposeBotScenePrefab;
 using robotics::ControllerEntry;
 using robotics::CreateRoboticsContext;
 using robotics::DiffPrefab;
 using robotics::DREpisodeEntry;
+using robotics::FileBotLoader;
 using robotics::GetBotSceneBaseRoot;
+using robotics::IsBotArchivePath;
 using robotics::IsBotPath;
 using robotics::IsInlineJson;
 using robotics::LoadBotPrefabFromFile;
@@ -55,33 +66,74 @@ uint64_t task_env_internal::NextSerial() {
   return ++last;
 }
 
-bool task_env_internal::WriteRoleTarget(
+bool WriteRoleTarget(
     std::string& target,
-    std::string const& bot,
-    LinkSets const& sets,
-    std::vector<std::string> const& effectorJoints,
+    std::vector<RobotUnit*> const& units,
     std::string& error) {
-  for (std::string_view const kind : {"actuator", "controller"}) {
-    std::string const role = std::string{kind} + "/robot/";
-    if (target.starts_with(role)) {
-      target = std::string{kind} + "/" + bot + "/" + target.substr(role.size());
+  if (target.starts_with("pair/")) {
+    std::size_t const bar = target.find('|', 5);
+    if (bar != std::string::npos) {
+      std::string left = target.substr(5, bar - 5);
+      std::string right = target.substr(bar + 1);
+      if (!WriteRoleTarget(left, units, error) || !WriteRoleTarget(right, units, error)) {
+        return false;
+      }
+      target = "pair/" + left + "|" + right;
       return true;
     }
   }
-  if (target == "robot/end_effector/joints") {
-    target =
-        "bot/" + bot + "/joints/" + (effectorJoints.empty() ? "*" : Alternatives(effectorJoints));
-  } else if (target.starts_with("robot/groups/") || target.starts_with("robot/fingers/")) {
-    std::string set = target.substr(std::string_view{"robot/"}.size());
-    std::replace(set.begin(), set.end(), '/', '.');
-    auto const members = sets.find(set);
-    if (members == sets.end()) {
-      error = "dr: the robot has no link set " + set + " (a target " + target + ")";
-      return false;
+  auto const rewriteUnitRole = [&](RobotUnit const& u,
+                                   std::string_view rest,
+                                   std::string const& ownerLabel) -> std::optional<bool> {
+    if (rest == "end_effector/joints") {
+      target = "bot/" + u.robotChoice.bot + "/joints/" +
+          (u.effectorJointNames.empty() ? "*" : Alternatives(u.effectorJointNames));
+      return true;
     }
-    target = "bot/" + bot + "/links/" + Alternatives(members->second);
-  } else if (target.starts_with("robot/links/") || target.starts_with("robot/joints/")) {
-    target = "bot/" + bot + target.substr(std::string_view{"robot"}.size());
+    if (rest.starts_with("groups/") || rest.starts_with("fingers/")) {
+      std::string set{rest};
+      std::replace(set.begin(), set.end(), '/', '.');
+      auto const members = u.linkSets.find(set);
+      if (members == u.linkSets.end()) {
+        error = "dr: " + ownerLabel + " has no link set " + set + " (a target " + target + ")";
+        return false;
+      }
+      target = "bot/" + u.robotChoice.bot + "/links/" + Alternatives(members->second);
+      return true;
+    }
+    if (rest.starts_with("links/") || rest.starts_with("joints/")) {
+      target = "bot/" + u.robotChoice.bot + "/" + std::string{rest};
+      return true;
+    }
+    return std::nullopt;
+  };
+  for (RobotUnit const* u : units) {
+    if (u == nullptr || u->slot.empty()) {
+      continue;
+    }
+    if (target.size() > u->slot.size() && target.starts_with(u->slot) &&
+        target[u->slot.size()] == '/') {
+      if (std::optional<bool> const res = rewriteUnitRole(
+              *u, std::string_view{target}.substr(u->slot.size() + 1), "slot '" + u->slot + "'")) {
+        return *res;
+      }
+    }
+  }
+  if (units.size() == 1 && units.front() != nullptr) {
+    RobotUnit const& u = *units.front();
+    for (std::string_view const kind : {"actuator", "controller"}) {
+      std::string const role = std::string{kind} + "/robot/";
+      if (target.starts_with(role)) {
+        target = std::string{kind} + "/" + u.robotChoice.bot + "/" + target.substr(role.size());
+        return true;
+      }
+    }
+    if (target.starts_with("robot/")) {
+      if (std::optional<bool> const res = rewriteUnitRole(
+              u, std::string_view{target}.substr(std::string_view{"robot/"}.size()), "the robot")) {
+        return *res;
+      }
+    }
   }
   return true;
 }
@@ -509,16 +561,30 @@ bool WriteFilterDraws(
 }
 
 /* `dr` (TaskEnvConfig::dr) with its role targets written out (see WriteRoleTarget). In a lab of
-   several slots (`several`), where a role names no one robot, every target names a bot
-   (`bot/<bot>/...`), task objects (`spawn/...`) or the scene; false with `error` set for another.
- */
-bool WriteRoleTargets(
-    std::string& dr,
-    std::string const& bot,
-    LinkSets const& sets,
-    std::vector<std::string> const& effectorJoints,
-    bool several,
-    std::string& error) {
+   several slots, where bare `robot/...` names no one robot, every target after slot-role expansion
+   names a bot (`bot/<bot>/...`), sensor, actuator, controller, pair, task object (`spawn/...`), or
+   the scene; false with `error` set for another. */
+bool IsExplicitMultiSlotTarget(std::string_view t, bool allowFilter) {
+  auto const hasBarePairRobot = [](std::string_view pairTarget) {
+    if (!pairTarget.starts_with("pair/")) {
+      return false;
+    }
+    std::string_view const rest = pairTarget.substr(5);
+    std::size_t const bar = rest.find('|');
+    if (bar == std::string_view::npos) {
+      return rest.starts_with("robot/");
+    }
+    return rest.substr(0, bar).starts_with("robot/") || rest.substr(bar + 1).starts_with("robot/");
+  };
+  return t == "scene" || t.starts_with("scene/") || t.starts_with("spawn/") ||
+      t.starts_with("bot/") || t.starts_with("sensor/") ||
+      (allowFilter && t.starts_with("filter/")) ||
+      (t.starts_with("pair/") && !hasBarePairRobot(t)) ||
+      (t.starts_with("actuator/") && !t.starts_with("actuator/robot/")) ||
+      (t.starts_with("controller/") && !t.starts_with("controller/robot/"));
+}
+
+bool WriteRoleTargets(std::string& dr, std::vector<RobotUnit*> const& units, std::string& error) {
   if (dr.empty()) {
     return true;
   }
@@ -528,6 +594,7 @@ bool WriteRoleTargets(
     error.clear();
     return true;
   }
+  bool const several = units.size() > 1;
   bool changed = false;
   for (picojson::value& entry : root.get<picojson::array>()) {
     if (!entry.is<picojson::object>()) {
@@ -539,15 +606,15 @@ bool WriteRoleTargets(
       continue;
     }
     std::string written = found->second.get<std::string>();
-    if (several && written != "scene" && !written.starts_with("scene/") &&
-        !written.starts_with("spawn/") && !written.starts_with("bot/")) {
-      error =
-          "dr: a lab of several slots names bots (bot/<bot>/...), task objects (spawn/...) or "
-          "the scene, not " +
-          written;
+    if (!WriteRoleTarget(written, units, error)) {
       return false;
     }
-    if (!WriteRoleTarget(written, bot, sets, effectorJoints, error)) {
+    if (several && !IsExplicitMultiSlotTarget(written, /*allowFilter=*/false)) {
+      error =
+          "dr: a lab of several slots names bots (bot/<bot>/..., <slot>/groups/..., "
+          "actuator/<bot>/..., controller/<bot>/...), sensors (sensor/...), task objects "
+          "(spawn/...) or the scene, not " +
+          written;
       return false;
     }
     if (written != found->second.get<std::string>()) {
@@ -581,10 +648,12 @@ std::string Listed(Names const& names) {
 bool ChooseBots(
     BotScenePrefab const& prefab,
     std::unordered_map<std::string, SlotBot> const& slots,
+    std::vector<std::string> const& heldBots,
     std::vector<std::string_view>& bots,
     std::string& error) {
   std::set<std::string_view> slotted;
   std::set<std::string_view> chosen;
+  std::set<std::string_view> held(heldBots.begin(), heldBots.end());
   for (SlotEntry const& slot : prefab.slots) {
     for (DynamicString const& bot : slot.controlledBots) {
       slotted.insert(View(bot));
@@ -618,8 +687,9 @@ bool ChooseBots(
   }
   bots.clear();
   for (BotEntry const& entry : prefab.bots) {
-    if (!slotted.contains(View(entry.name)) || chosen.contains(View(entry.name))) {
-      bots.push_back(View(entry.name));
+    std::string_view const name = View(entry.name);
+    if (!slotted.contains(name) || chosen.contains(name) || held.contains(name)) {
+      bots.push_back(name);
     }
   }
   return true;
@@ -784,7 +854,9 @@ std::optional<ArmEffortTaker> ArmEffortTakerOf(
     taker.source = "lab: armSpecOverrides";
   } else if (jscV3 && HasKey(binding.specPatch, "effort_limit_scale")) {
     taker.source = "lab: the actuators' effortScale";
-  } else if (jscV3 && (arm == choice.controllers.end() || arm->second != "jsc_v3")) {
+  } else if (
+      jscV3 &&
+      (arm == choice.controllers.end() || (arm->second != "jsc_v3" && arm->second != "osc_v3"))) {
     taker.source = "spec (explicit mode)";
   } else {
     taker.source = "spec";
@@ -1043,8 +1115,12 @@ void TaskEnv::Impl::TrackActors() {
 
 bool TaskEnv::Impl::SetContactPairs(std::string& error) {
   for (ContactPairSpec const& pairs : config.contactPairs) {
+    std::string pair = pairs.pair;
+    if (!WriteRoleTarget(pair, units, error)) {
+      return Refuse(error, "contactPairs: " + pairs.pair + ": " + error);
+    }
     superdex::Error status;
-    for (auto const& [a, b] : dr::ResolvePairs(pairs.pair, *botScene, status)) {
+    for (auto const& [a, b] : dr::ResolvePairs(pair, *botScene, status)) {
       ContactPairParamsOverride params =
           scene->HasContactPairParamsOverride(a->GetHandle(), b->GetHandle(), status)
           ? scene->GetContactPairParamsOverride(a->GetHandle(), b->GetHandle(), status)
@@ -1243,7 +1319,7 @@ TransformRT TaskEnv::Impl::EpisodeWorldFromTask() const {
 }
 
 TransformRT TaskEnv::Impl::ObjectFromBase(TaskObject const& object) const {
-  return FromFrame(WorldFromObject(object));
+  return TaskFrameUnit()->FromFrame(WorldFromObject(object));
 }
 
 int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error& error) {
@@ -1434,6 +1510,43 @@ TerminationOutcome TaskEnv::Impl::CriteriaOutcome() const {
   return criteriaAtDecisions ? decisionOutcome : botScene->GetTerminationOutcome();
 }
 
+namespace {
+
+bool SyncComposedV3SpecOverridesFromFile(
+    std::string const& existingOverrides,
+    std::string const& specPath,
+    std::string const& userArmSpecOverrides,
+    control::RobotModel const& sharedModel,
+    std::string& out,
+    std::string& error) {
+  std::string baseSpecText;
+  if (!specPath.empty()) {
+    std::ifstream specFile{specPath};
+    if (!specFile) {
+      return Refuse(error, specPath + ": cannot open V3 controller spec file");
+    }
+    std::stringstream specStream;
+    specStream << specFile.rdbuf();
+    baseSpecText = specStream.str();
+  }
+  // Do not inject position_lower/position_upper from sharedModel here: both keys are optional in
+  // ControllerSpec, SetParamsWithModel reads them from sharedModel->Limits(), and injecting
+  // float32-promoted-to-double mechanical limits before LoadBotScene fails SetParams's strict
+  // `override <= urdf_limit` check whenever SaveToUrdfString's %g formatting rounds a float32
+  // limit inward (e.g. FR3 fr3_joint1: 2.7437f = 2.7437000274658203 > 2.7437).
+  return SyncSpecPatchWithSharedModel(
+      existingOverrides,
+      userArmSpecOverrides,
+      baseSpecText,
+      MakeSharedModelSpecSync(sharedModel),
+      /*includePositionLimits=*/false,
+      /*includeCouplings=*/false,
+      out,
+      error);
+}
+
+} // namespace
+
 TaskEnv::TaskEnv() : _impl(std::make_unique<Impl>()) {}
 
 std::unique_ptr<TaskEnv>
@@ -1500,13 +1613,122 @@ bool TaskEnv::Build(
     registrar(*s.robotics);
   }
   superdex::Error status;
-  BotScenePrefab scenePrefab = LoadBotScenePrefabFromFile(config.botScene, status);
-  if (!status.IsOK()) {
-    return Refuse(error, "cannot load " + config.botScene + ": " + status.GetDescription());
+  bool const composedLab = IsComposedLab(s.config);
+  BotScenePrefab scenePrefab;
+  if (composedLab) {
+    if (!ResolveComposedLab(s.config, s.composed, error)) {
+      return false;
+    }
+    scenePrefab = s.composed.scenePrefab;
+  } else {
+    BotSceneComposeResults sceneComposeRes;
+    scenePrefab = ComposeBotScenePrefab(config.botScene, &sceneComposeRes, status);
+    if (!status.IsOK()) {
+      return Refuse(error, "cannot load " + config.botScene + ": " + status.GetDescription());
+    }
+    superdex::Error spawnErr;
+    std::string spawnDetail;
+    CheckSpawnable(sceneComposeRes, spawnDetail, spawnErr);
+    if (!spawnErr.IsOK()) {
+      return Refuse(
+          error,
+          "cannot spawn " + config.botScene + ": " +
+              (spawnDetail.empty() ? std::string(spawnErr.GetDescription()) : spawnDetail));
+    }
   }
+  auto const isComposedSlot = [](SlotBot const& choice) {
+    return choice.controllerModelSource == "golden_ir" ||
+        choice.controllerModelSource == "golden_bundle";
+  };
+  auto const loadBotPrefab = [&s, &config](
+                                 BotEntry const& entry, superdex::Error& loadStatus) -> BotPrefab {
+    if (s.composed.isComposed && !s.composed.isBundleReload) {
+      if (BotPrefab const* found = s.composed.BotLookup()(View(entry.path))) {
+        return *found;
+      }
+    }
+    robotics::FileBotLoader const botLoader;
+    robotics::ComposeBotResults botRes;
+    BotPrefab composed = robotics::ComposeBotEntry(
+        entry, config.botScene, botLoader, /*validate=*/true, &botRes, loadStatus);
+    if (!loadStatus.IsOK()) {
+      return {};
+    }
+    std::string spawnDetail;
+    robotics::CheckSpawnable(botRes, spawnDetail, loadStatus);
+    if (!loadStatus.IsOK()) {
+      MOCHI_LOG_ERROR(
+          "TaskEnv: bot '%s' is not spawnable: %s", entry.name.c_str(), spawnDetail.c_str());
+      return {};
+    }
+    return composed;
+  };
+  auto const inferRobot = [&s](
+                              RobotRegistry const& reg,
+                              BotEntry const& entry,
+                              SlotBot const& choice,
+                              std::string& inferErr) -> RobotRoles const* {
+    if (s.composed.isComposed && !choice.robot.empty()) {
+      RobotRoles const* const named = reg.Find(choice.robot);
+      if (named == nullptr) {
+        inferErr = "robot '" + choice.robot + "' is not in " + reg.source;
+      }
+      return named;
+    }
+    return InferRobot(reg, entry.path.c_str(), choice.robot, inferErr);
+  };
+  std::string const sceneLabel = !config.botScene.empty() ? config.botScene
+      : !config.source.empty()                            ? config.source
+                                                          : std::string{"composed scene"};
+  std::string const sceneRoot = s.composed.isBundleReload && !s.composed.botsRoot.empty()
+      ? s.composed.botsRoot
+      : GetBotSceneBaseRoot(config.botScene, View(scenePrefab.scene.baseScene));
   std::vector<std::string_view> bots;
-  if (!ChooseBots(scenePrefab, config.slots, bots, error)) {
+  if (!ChooseBots(scenePrefab, config.slots, config.heldBots, bots, error)) {
     return false;
+  }
+  if (!composedLab) {
+    FileBotLoader botLoader;
+    for (BotEntry const& entry : scenePrefab.bots) {
+      std::string_view const name = View(entry.name);
+      if (std::find(bots.begin(), bots.end(), name) == bots.end()) {
+        continue;
+      }
+      std::string_view const botPath = View(entry.path);
+      if (botPath.empty()) {
+        continue;
+      }
+      ComposeBotResults botRes;
+      superdex::Error botErr;
+      if (IsBotArchivePath(botPath)) {
+        auto extracted = robotics::ExtractBotArchiveToCache(botPath, botErr);
+        if (botErr.IsOK()) {
+          auto target = robotics::GetExtractedBotArchiveTarget(extracted, botErr);
+          if (botErr.IsOK()) {
+            BotEntry extractedEntry = entry;
+            extractedEntry.path = target;
+            (void)robotics::ComposeBotEntry(
+                extractedEntry, config.botScene, botLoader, /*validate=*/false, &botRes, botErr);
+          }
+        }
+      } else {
+        (void)robotics::ComposeBotEntry(
+            entry, config.botScene, botLoader, /*validate=*/false, &botRes, botErr);
+      }
+      if (!botErr.IsOK()) {
+        return Refuse(
+            error, "cannot compose bot '" + std::string(name) + "': " + botErr.GetDescription());
+      }
+      superdex::Error spawnErr;
+      std::string spawnDetail;
+      CheckSpawnable(botRes, spawnDetail, spawnErr);
+      if (!spawnErr.IsOK()) {
+        return Refuse(
+            error,
+            "cannot spawn bot '" + std::string(name) + "': " +
+                (spawnDetail.empty() ? std::string(spawnErr.GetDescription()) : spawnDetail));
+      }
+    }
   }
   s.loadedBots.assign(bots.begin(), bots.end());
   // The bot scene skips a controller of a type it does not know.
@@ -1517,7 +1739,7 @@ bool TaskEnv::Build(
             : "unknown type '" + std::string{View(controller.type)} + "'";
       });
   if (!unknownType.empty()) {
-    return Refuse(error, config.botScene + ": " + unknownType);
+    return Refuse(error, sceneLabel + ": " + unknownType);
   }
   if (!s.SetUpUnits(scenePrefab, error)) {
     return false;
@@ -1555,7 +1777,6 @@ bool TaskEnv::Build(
   // The robot's link sets and end-effector joints, which features and DR targets name by role: the
   // registry robot's that the robot's bot scene entry simulates (whose inference, if it fails, is
   // reported below), or the lab's.
-  std::vector<std::string> effectorJoints;
   for (RobotUnit* unit : s.units) {
     if (!registry) {
       if (!LabLinkSets(unit->robotChoice.linkGroups, unit->linkSets, error)) {
@@ -1566,22 +1787,16 @@ bool TaskEnv::Build(
     for (BotEntry const& entry : scenePrefab.bots) {
       std::string inferError;
       RobotRoles const* const inferred = View(entry.name) == unit->robotChoice.bot
-          ? InferRobot(*registry, entry.path.c_str(), unit->robotChoice.robot, inferError)
+          ? inferRobot(*registry, entry, unit->robotChoice, inferError)
           : nullptr;
       if (inferred != nullptr) {
         unit->linkSets = RoleLinkSets(*inferred);
-        if (unit == &s) {
-          effectorJoints = inferred->EndEffectorJoints();
-        }
+        unit->effectorJointNames = inferred->EndEffectorJoints();
       }
     }
   }
-  s.effectorJointNames = effectorJoints;
-  s.scenePlanes = ScenePlanes(
-      std::string{View(scenePrefab.scene.baseScene)},
-      GetBotSceneBaseRoot(config.botScene, View(scenePrefab.scene.baseScene)));
-  if (!WriteRoleTargets(
-          s.config.dr, s.robotChoice.bot, s.linkSets, effectorJoints, s.units.size() > 1, error)) {
+  s.scenePlanes = ScenePlanes(std::string{View(scenePrefab.scene.baseScene)}, sceneRoot);
+  if (!WriteRoleTargets(s.config.dr, s.units, error)) {
     return false;
   }
   std::string drDetail;
@@ -1595,9 +1810,16 @@ bool TaskEnv::Build(
     std::string problem;
     dr::Entry entry = RandomizeFieldEntry(event, problem);
     std::string target{entry.target.c_str()};
-    if (!problem.empty() ||
-        !WriteRoleTarget(target, s.robotChoice.bot, s.linkSets, effectorJoints, problem)) {
+    if (!problem.empty() || !WriteRoleTarget(target, s.units, problem)) {
       return Refuse(error, "events: " + event.name + ": " + problem);
+    }
+    if (s.units.size() > 1 && !IsExplicitMultiSlotTarget(target, /*allowFilter=*/true)) {
+      return Refuse(
+          error,
+          "events: " + event.name +
+              ": a lab of several slots names bots, sensors, controllers, actuators, filters, "
+              "task objects or the scene, not " +
+              target);
     }
     entry.target = DynamicString(target);
     s.drawsGravity = s.drawsGravity ||
@@ -1671,6 +1893,7 @@ bool TaskEnv::Build(
                            startup,
                            gravityCompensated,
                            choices,
+                           isComposedSlot,
                            elastoPlasticFriction = config.elastoPlasticFriction,
                            damping = physics.contactDamping,
                            dampedActors = &s.dampedActors](
@@ -1709,13 +1932,14 @@ bool TaskEnv::Build(
       dampedActors->emplace(prefab.name.c_str());
     }
     std::string problem;
+    bool const skipPlantWrites = choice != choices.end() && isComposedSlot(*choice);
     RobotRoles pinned = roles != nullptr ? *roles : RobotRoles{};
-    if (roles != nullptr && choice != choices.end() &&
+    if (!skipPlantWrites && roles != nullptr && choice != choices.end() &&
         !PinArmSets(pinned, *choice, prefab, {}, problem)) {
       MOCHI_LOG_ERROR("TaskEnv: %s", problem.c_str());
       MOCHI_ERROR_SET(editError, "the registry robot's armature or friction set fails");
     } else if (
-        roles != nullptr && choice != choices.end() &&
+        !skipPlantWrites && roles != nullptr && choice != choices.end() &&
         !EditRegistryPrefab(
             *roles,
             choice->controllers,
@@ -1727,8 +1951,8 @@ bool TaskEnv::Build(
       MOCHI_LOG_ERROR("TaskEnv: %s", problem.c_str());
       MOCHI_ERROR_SET(editError, "the registry robot's prefab changes fail");
     } else if (
-        roles == nullptr && choice != choices.end() && !choice->actuators.empty() &&
-        !EditScenePrefab(choice->actuators, prefab, problem)) {
+        !skipPlantWrites && roles == nullptr && choice != choices.end() &&
+        !choice->actuators.empty() && !EditScenePrefab(choice->actuators, prefab, problem)) {
       MOCHI_LOG_ERROR("TaskEnv: %s", problem.c_str());
       MOCHI_ERROR_SET(editError, "the robot actuators' prefab changes fail");
     }
@@ -1736,6 +1960,14 @@ bool TaskEnv::Build(
   // A registry robot's controllers are written into its scene entry before its bot is created,
   // from its bot's nominal prefab: the registry's changes without startup DR, so a model-based
   // controller's model stays nominal under mass and inertia DR.
+  bool const multiSlotCrossArm = s.units.size() > 1 && s.composed.collisionPolicy.has_value() &&
+      std::ranges::find(s.composed.collisionPolicy->include, "cross_arm") !=
+          s.composed.collisionPolicy->include.end();
+  struct PendingCrossArmDiffIk {
+    std::size_t unitIndex = 0;
+    std::string overrides;
+  };
+  std::vector<PendingCrossArmDiffIk> pendingCrossArmDiffIks;
   for (std::size_t k = 0; registry && k < s.units.size(); ++k) {
     RobotUnit& u = *s.units[k];
     std::optional<RobotRoles>& roles = unitRoles[k];
@@ -1744,14 +1976,13 @@ bool TaskEnv::Build(
           return View(e.name) == u.robotChoice.bot;
         });
     if (entry == scenePrefab.bots.end()) {
-      return Refuse(error, config.botScene + " has no bot '" + u.robotChoice.bot + "'");
+      return Refuse(error, sceneLabel + " has no bot '" + u.robotChoice.bot + "'");
     }
-    RobotRoles const* const inferred =
-        InferRobot(*registry, entry->path.c_str(), u.robotChoice.robot, error);
+    RobotRoles const* const inferred = inferRobot(*registry, *entry, u.robotChoice, error);
     if (inferred == nullptr) {
-      return Refuse(error, config.botScene + ": " + error);
+      return Refuse(error, sceneLabel + ": " + error);
     }
-    BotPrefab prefab = LoadBotPrefabFromFile(View(entry->path), status);
+    BotPrefab prefab = loadBotPrefab(*entry, status);
     if (!status.IsOK()) {
       return Refuse(error, "cannot load " + std::string{entry->path.c_str()});
     }
@@ -1771,7 +2002,16 @@ bool TaskEnv::Build(
               ", which the task needs");
     }
     roles = *inferred;
-    if (!u.robotChoice.controllerModel.empty()) {
+    auto const slotModelIt = s.composed.slotModels.find(u.slot);
+    ComposedSlotModel const* const slotModel =
+        (slotModelIt != s.composed.slotModels.end() && slotModelIt->second.model != nullptr)
+        ? &slotModelIt->second
+        : nullptr;
+    if (isComposedSlot(u.robotChoice)) {
+      // Composed slots derive their controller model strictly from RobotDescription /
+      // golden_bundle, never from an external registry URDF file.
+      roles->controllerModel.clear();
+    } else if (!u.robotChoice.controllerModel.empty()) {
       roles->controllerModel = u.robotChoice.controllerModel;
     }
     for (auto const* specs : {&roles->armControllers, &roles->endEffectorControllers}) {
@@ -1779,7 +2019,9 @@ bool TaskEnv::Build(
         s.robotSpecs.insert(spec);
       }
     }
-    s.controllerModels.insert(roles->controllerModel);
+    if (!roles->controllerModel.empty()) {
+      s.controllerModels.insert(roles->controllerModel);
+    }
     if (u.robotChoice.tcpFrame == "flange") {
       if (roles->toolLink.empty()) {
         return Refuse(
@@ -1810,34 +2052,44 @@ bool TaskEnv::Build(
         patches.push_back(&filterOverrides.back());
       }
     }
-    if (!PinArmSets(*roles, u.robotChoice, prefab, patches, error)) {
-      return Refuse(error, config.botScene + ": " + error);
-    }
-    if (!EditRegistryPrefab(
-            *roles,
-            u.robotChoice.controllers,
-            armSpecOverrides,
-            u.robotChoice.actuators,
-            u.robotChoice.endEffectorJoints == "bot",
-            prefab,
-            error)) {
-      return Refuse(error, config.botScene + ": " + error);
+    if (!isComposedSlot(u.robotChoice)) {
+      if (!PinArmSets(*roles, u.robotChoice, prefab, patches, error)) {
+        return Refuse(error, sceneLabel + ": " + error);
+      }
+      if (!EditRegistryPrefab(
+              *roles,
+              u.robotChoice.controllers,
+              armSpecOverrides,
+              u.robotChoice.actuators,
+              u.robotChoice.endEffectorJoints == "bot",
+              prefab,
+              error)) {
+        return Refuse(error, sceneLabel + ": " + error);
+      }
     }
     // An action filter on a JSC_V3 arm takes the place of its spec's filter: the arm runs in
     // setpoint mode and tracks the filter's reference.
     auto const armController = u.robotChoice.controllers.find(std::string{kArmController});
+    std::string const armFilterName = u.prefix + std::string{kArmController};
+    auto const stripUnitPrefix = [&u](std::string const& name) -> std::optional<std::string> {
+      if (u.prefix.empty()) {
+        return name;
+      }
+      return name.starts_with(u.prefix) ? std::optional<std::string>{name.substr(u.prefix.size())}
+                                        : std::nullopt;
+    };
     bool const explicitMode = u.robotChoice.actuatorMode == "explicit";
-    s.armStreams =
+    u.armStreams =
         ((armController != u.robotChoice.controllers.end() && armController->second == "jsc_v3") ||
          ExplicitJscV3Arm(
              u.robotChoice.controllers, u.robotChoice.actuatorMode, u.robotChoice.actuators)) &&
         std::any_of(
             config.actionFilters.begin(),
             config.actionFilters.end(),
-            [](ActionFilterSpec const& f) { return f.controller == kArmController; });
+            [&armFilterName](ActionFilterSpec const& f) { return f.controller == armFilterName; });
     for (ActionFilterSpec const& filter : config.actionFilters) {
       if ((filter.kind == "ruckig" || filter.kind == "joint_qp") &&
-          filter.controller == kArmController && filter.maxVelocity.empty() &&
+          filter.controller == armFilterName && filter.maxVelocity.empty() &&
           filter.maxAcceleration.empty() && filter.maxJerk.empty()) {
         control::JointTrajectoryFilterConfig limits;
         if (!ArmJointFilter(*roles, armSpecOverrides, limits, error)) {
@@ -1851,21 +2103,29 @@ bool TaskEnv::Build(
     std::set<std::string> referenceParts;
     for (ActionSpec const& actionSpec : config.actions) {
       if (!actionSpec.command.empty()) {
-        referenceParts.insert(actionSpec.controller);
+        if (std::optional<std::string> const part = stripUnitPrefix(actionSpec.controller)) {
+          referenceParts.insert(*part);
+        }
       }
     }
     for (ActionFilterSpec const& filterSpec : config.actionFilters) {
-      std::string const& arm = u.robotChoice.controllers[std::string{kArmController}];
-      if (filterSpec.controller != kArmController || s.armStreams || arm == "actuator" ||
-          arm == "idc_jsc") {
-        referenceParts.insert(filterSpec.controller);
+      std::optional<std::string> const part = stripUnitPrefix(filterSpec.controller);
+      if (!part) {
+        continue;
+      }
+      std::string const arm =
+          armController != u.robotChoice.controllers.end() ? armController->second : std::string{};
+      if (*part != kArmController || u.armStreams || arm == "actuator" || arm == "idc_jsc") {
+        referenceParts.insert(*part);
       }
     }
-    if (u.robotChoice.driver.gravity != "none" &&
+    if (slotModel == nullptr && u.robotChoice.driver.gravity != "none" &&
         !NominalModel(&*roles, prefab, u.driverModel, error)) {
       return Refuse(error, config.botScene + ": " + error);
     }
-    if (DrawsEncoderOffsets(config) &&
+    bool const hasEncoderOffsets = DrawsEncoderOffsets(config) ||
+        s.composed.botNominalEncoderOffsets.contains(u.robotChoice.bot);
+    if (hasEncoderOffsets &&
         std::any_of(
             config.actionFilters.begin(),
             config.actionFilters.end(),
@@ -1878,28 +2138,94 @@ bool TaskEnv::Build(
           "filter reads the simulator's kinematics: use the diff_ik filter's model (solver "
           "\"spec\"), or keep the mjlab filter in a parity variant without encoder offsets");
     }
-    if (u.robotChoice.gravityCompensated && u.robotChoice.driver.gravity == "none" &&
-        DrawsEncoderOffsets(config) && !NominalModel(&*roles, prefab, u.firmwareModel, error)) {
+    if (slotModel == nullptr && u.robotChoice.gravityCompensated &&
+        u.robotChoice.driver.gravity == "none" && hasEncoderOffsets &&
+        !NominalModel(&*roles, prefab, u.firmwareModel, error)) {
       return Refuse(error, config.botScene + ": " + error);
     }
+    std::string const driverMarker =
+        (slotModel != nullptr && u.robotChoice.driver.gravity != "none")
+        ? std::string{"__shared_driver__"}
+        : u.driverModel;
+    bool const deferSharedModel = slotModel != nullptr && slotModel->model != nullptr;
     ArmJscV3Binding armBinding;
     if (!SetUpRegistryControllers(
             *roles,
             u.robotChoice.controllers,
-            s.armStreams ? std::string{"none"} : u.robotChoice.armFilter,
+            u.armStreams ? std::string{"none"} : u.robotChoice.armFilter,
             armSpecOverrides,
             u.robotChoice.actuators,
             referenceParts,
             u.robotChoice.endEffectorJoints == "bot",
             u.robotChoice.explicitActuators || explicitMode,
             explicitMode,
-            u.driverModel,
+            driverMarker,
             prefab,
             *entry,
             u.actuatorLimits,
             armBinding,
-            error)) {
-      return Refuse(error, config.botScene + ": " + error);
+            error,
+            /*skipSharedArmActuators=*/isComposedSlot(u.robotChoice),
+            deferSharedModel)) {
+      return Refuse(error, sceneLabel + ": " + error);
+    }
+    u.armV3Binding = armBinding;
+    // On composed slots, strip plant armature/friction writes from LAB_JOINT_ACTUATORS specs so
+    // JointActuator construction never overwrites the composed Fitted plant dynamics on the actor,
+    // and populate gains-only JSC_V3/OSC_V3 specOverrides from sharedModel before LoadBotScene.
+    if (isComposedSlot(u.robotChoice)) {
+      for (ControllerEntry& controller : entry->controllers) {
+        if (View(controller.type) == kActuatorPartType) {
+          picojson::value initVal;
+          std::string const initText{controller.initArgs.c_str(), controller.initArgs.size()};
+          std::string parseErr;
+          picojson::parse(initVal, initText.begin(), initText.end(), &parseErr);
+          if (parseErr.empty() && initVal.is<picojson::object>() &&
+              initVal.get<picojson::object>().contains("actuators") &&
+              initVal.get<picojson::object>().at("actuators").is<picojson::array>()) {
+            for (picojson::value& actVal :
+                 initVal.get<picojson::object>().at("actuators").get<picojson::array>()) {
+              if (actVal.is<picojson::object>()) {
+                picojson::object& actObj = actVal.get<picojson::object>();
+                actObj.erase("armature");
+                actObj.erase("frictionloss");
+                actObj.erase("viscousDamping");
+              }
+            }
+            controller.initArgs = DynamicString{initVal.serialize().c_str()};
+          }
+        } else if (
+            slotModel != nullptr && slotModel->model != nullptr &&
+            (View(controller.type) == kJscV3Type || View(controller.type) == kOscV3Type)) {
+          picojson::value paramsVal;
+          std::string const paramsText{controller.params.c_str(), controller.params.size()};
+          std::string parseErr;
+          picojson::parse(paramsVal, paramsText.begin(), paramsText.end(), &parseErr);
+          if (parseErr.empty() && paramsVal.is<picojson::object>()) {
+            picojson::object& paramsObj = paramsVal.get<picojson::object>();
+            std::string const existingOv = paramsObj.contains("specOverrides") &&
+                    paramsObj.at("specOverrides").is<std::string>()
+                ? paramsObj.at("specOverrides").get<std::string>()
+                : std::string{};
+            std::string const specPathStr =
+                paramsObj.contains("specPath") && paramsObj.at("specPath").is<std::string>()
+                ? paramsObj.at("specPath").get<std::string>()
+                : std::string{};
+            std::string synced;
+            if (!SyncComposedV3SpecOverridesFromFile(
+                    existingOv,
+                    specPathStr,
+                    u.robotChoice.armSpecOverrides,
+                    *slotModel->model,
+                    synced,
+                    error)) {
+              return Refuse(error, sceneLabel + ": " + error);
+            }
+            paramsObj["specOverrides"] = picojson::value{synced};
+            controller.params = DynamicString{paramsVal.serialize().c_str()};
+          }
+        }
+      }
     }
     u.controllerSources = RegistryControllerSources(*roles, u.robotChoice.controllers);
     // The lab's action filters shape the first unit's controllers (AddFilter).
@@ -1914,14 +2240,22 @@ bool TaskEnv::Build(
                 config.actionFilters.begin(),
                 config.actionFilters.end(),
                 [](ActionFilterSpec const& f) { return f.kind == "joint_qp"; }));
+    if (!u.armEffort && slotModel != nullptr && u.robotChoice.armEffortLimitScale.has_value() &&
+        armController != u.robotChoice.controllers.end() && armController->second == "idc_jsc") {
+      u.armEffort = ArmEffortTaker{
+          .source = "lab", .settable = true, .entryScale = u.robotChoice.armEffortLimitScale};
+    }
     if (u.robotChoice.armEffortLimitScale && !u.armEffort) {
       WarnArmEffortScaleUntaken(config.source.empty() ? config.botScene : config.source, u.slot);
     }
-    // On a robot whose links carry no gravity (gravityCompensated), a JSC_V3 arm commands none, as
-    // on a robot whose firmware compensates all of it; otherwise it commands all modeled gravity.
+    // On a robot whose links carry no gravity (gravityCompensated), a JSC_V3 / OSC_V3 arm commands
+    // none, as on a robot whose firmware compensates all of it; otherwise it commands all modeled
+    // gravity.
     if (u.robotChoice.gravityCompensated) {
       for (ControllerEntry& controller : entry->controllers) {
-        if (std::string_view{controller.type.c_str()} != kJscV3Type) {
+        if ((std::string_view{controller.type.c_str()} != kJscV3Type &&
+             std::string_view{controller.type.c_str()} != kOscV3Type) ||
+            controller.params.empty()) {
           continue;
         }
         picojson::value params;
@@ -1929,7 +2263,7 @@ bool TaskEnv::Build(
         std::string problem;
         picojson::parse(params, text.begin(), text.end(), &problem);
         if (!problem.empty() || !params.is<picojson::object>()) {
-          return Refuse(error, "a registry JSC_V3's params do not parse: " + problem);
+          return Refuse(error, "a registry JSC_V3/OSC_V3's params do not parse: " + problem);
         }
         params.get<picojson::object>()["gravityCompensation"] = picojson::value{"none"};
         controller.params = DynamicString{params.serialize().c_str()};
@@ -1938,7 +2272,7 @@ bool TaskEnv::Build(
     std::vector<RobotActuator> listed;
     std::string unlisted;
     if (u.robotChoice.gravityCompensated &&
-        (u.robotChoice.controllers[std::string{kArmController}] == "idc_jsc" ||
+        ((armController != u.robotChoice.controllers.end() && armController->second == "idc_jsc") ||
          (ParseActuators(u.robotChoice.actuators, listed, unlisted) &&
           std::any_of(listed.begin(), listed.end(), [](RobotActuator const& a) {
             return a.inverseDynamics.has_value();
@@ -1948,29 +2282,57 @@ bool TaskEnv::Build(
           "idc_jsc and pd_gravity_comp compensate the robot's gravity themselves; set "
           "gravityCompensated false");
     }
+    std::shared_ptr<control::RobotModel const> const slotSharedModel =
+        slotModel != nullptr ? slotModel->model : nullptr;
+    control::CollisionGeometry const* const slotComposedCollision =
+        (slotModel != nullptr && slotModel->collisionGeometry.has_value())
+        ? &*slotModel->collisionGeometry
+        : nullptr;
+    bool const slotRowPerLinkPair =
+        slotModel != nullptr ? slotModel->collisionRowPerLinkPair : true;
+    bool const slotCullByLinkSpheres =
+        slotModel != nullptr ? slotModel->collisionCullByLinkSpheres : true;
     if (std::any_of(
             config.actionFilters.begin(),
             config.actionFilters.end(),
-            [](ActionFilterSpec const& f) { return f.kind == "joint_qp"; }) &&
-        !CreateArmJointQp(*roles, prefab, armSpecOverrides, armBinding, s.armJointQp, error)) {
+            [&armFilterName](ActionFilterSpec const& f) {
+              return f.kind == "joint_qp" && f.controller == armFilterName;
+            }) &&
+        !CreateArmJointQp(
+            *roles, prefab, armSpecOverrides, armBinding, s.armJointQp, error, slotSharedModel)) {
       return Refuse(error, config.botScene + ": " + error);
     }
     for (std::size_t f = 0; f < config.actionFilters.size(); ++f) {
       ActionFilterSpec const& filter = config.actionFilters[f];
-      if (filter.kind != "diff_ik") {
+      if (filter.kind != "diff_ik" || filter.controller != armFilterName) {
         continue;
       }
       std::string overrides = filterOverrides[f];
       auto const spec = roles->armControllers.find("ik_jsc");
-      if ((spec != roles->armControllers.end() &&
-           !WriteFilterDraws(
-               {entries.data(), entries.size()},
-               startup,
-               filter.controller,
-               spec->second,
-               overrides,
-               error)) ||
-          !CreateArmIk(*roles, prefab, overrides, config.physicsHz, s.armIk, error)) {
+      if (spec != roles->armControllers.end() &&
+          !WriteFilterDraws(
+              {entries.data(), entries.size()},
+              startup,
+              filter.controller,
+              spec->second,
+              overrides,
+              error)) {
+        return Refuse(error, config.botScene + ": " + error);
+      }
+      if (multiSlotCrossArm) {
+        pendingCrossArmDiffIks.push_back(
+            PendingCrossArmDiffIk{.unitIndex = k, .overrides = std::move(overrides)});
+      } else if (!CreateArmIk(
+                     *roles,
+                     prefab,
+                     overrides,
+                     config.physicsHz,
+                     u.armIk,
+                     error,
+                     slotSharedModel,
+                     slotComposedCollision,
+                     slotRowPerLinkPair,
+                     slotCullByLinkSpheres)) {
         return Refuse(error, config.botScene + ": " + error);
       }
     }
@@ -2001,6 +2363,49 @@ bool TaskEnv::Build(
     u.registryTcp = roles->tcp.value_or(RobotFrame{.link = roles->toolLink});
     u.collisionLinks = roles->collisionLinks;
   }
+  if (!pendingCrossArmDiffIks.empty()) {
+    if (!s.composed.sharedDescription.has_value()) {
+      return Refuse(
+          error, "diff_ik cross_arm: missing pre-merged composed multi-slot sharedDescription");
+    }
+    if (!s.composed.sharedCollisionGeometry.has_value()) {
+      return Refuse(
+          error, "diff_ik cross_arm: missing composed multi-slot sharedCollisionGeometry");
+    }
+    std::vector<MultiSlotArmIkSlot> ikSlots;
+    for (std::size_t k = 0; k < s.units.size(); ++k) {
+      RobotUnit const& u = *s.units[k];
+      auto const smIt = s.composed.slotModels.find(u.slot);
+      if (!unitRoles[k] || !u.registryTcp || smIt == s.composed.slotModels.end() ||
+          smIt->second.model == nullptr) {
+        return Refuse(
+            error,
+            "diff_ik cross_arm: slot '" + u.slot +
+                "' lacks a composed slot model or registry role");
+      }
+      ikSlots.push_back(
+          MultiSlotArmIkSlot{
+              .prefix = u.slot + "_real_",
+              .roles = &*unitRoles[k],
+              .tcp = *u.registryTcp,
+              .model = smIt->second.model});
+    }
+    for (PendingCrossArmDiffIk const& pending : pendingCrossArmDiffIks) {
+      if (!CreateMultiSlotArmIk(
+              *s.composed.sharedDescription,
+              ikSlots,
+              pending.unitIndex,
+              pending.overrides,
+              config.physicsHz,
+              *s.composed.sharedCollisionGeometry,
+              s.composed.sharedCollisionRowPerLinkPair,
+              s.composed.sharedCollisionCullByLinkSpheres,
+              s.units[pending.unitIndex]->armIk,
+              error)) {
+        return Refuse(error, sceneLabel + ": " + error);
+      }
+    }
+  }
   // Without a registry, a scene joint controller the slot types "actuator" becomes an actuator part
   // on the slot's actuators (see SetUpSceneActuatorParts).
   for (RobotUnit* unit : s.units) {
@@ -2013,9 +2418,9 @@ bool TaskEnv::Build(
           return View(e.name) == choice.bot;
         });
     if (entry == scenePrefab.bots.end()) {
-      return Refuse(error, config.botScene + " has no bot '" + choice.bot + "'");
+      return Refuse(error, sceneLabel + " has no bot '" + choice.bot + "'");
     }
-    BotPrefab const prefab = LoadBotPrefabFromFile(View(entry->path), status);
+    BotPrefab const prefab = loadBotPrefab(*entry, status);
     if (!status.IsOK()) {
       return Refuse(error, "cannot load " + std::string{entry->path.c_str()});
     }
@@ -2044,10 +2449,14 @@ bool TaskEnv::Build(
   // A controller that reads its model from the bot file gets the nominal robot, whatever the edit
   // below writes into the bot's prefab (startup mass and inertia DR).
   for (BotEntry& entry : scenePrefab.bots) {
+    if (s.composed.isComposed && !s.composed.isBundleReload &&
+        s.composed.BotLookup()(View(entry.path)) != nullptr) {
+      continue;
+    }
     if (std::find(bots.begin(), bots.end(), View(entry.name)) != bots.end() &&
         !internal::SetUpControllerModels(
             entry, std::filesystem::path{config.botScene}.parent_path().string(), error)) {
-      return Refuse(error, config.botScene + ": " + error);
+      return Refuse(error, sceneLabel + ": " + error);
     }
   }
 #endif // MOCHI_INTERNAL
@@ -2070,20 +2479,31 @@ bool TaskEnv::Build(
   };
   std::string const sceneName{View(scenePrefab.metadata.name)};
   s.scene = context->CreateScene(sceneName.empty() ? kDefaultSceneName : sceneName);
-  BotScene loaded = LoadBotScene(
-      s.scene,
-      scenePrefab,
-      GetBotSceneBaseRoot(config.botScene, View(scenePrefab.scene.baseScene)),
-      {bots.data(), bots.size()},
-      edit,
-      context,
-      s.robotics,
-      status);
+  BotScene loaded = s.composed.isComposed && !s.composed.isBundleReload
+      ? LoadBotScene(
+            s.scene,
+            scenePrefab,
+            sceneRoot,
+            {bots.data(), bots.size()},
+            s.composed.BotLookup(),
+            edit,
+            context,
+            s.robotics,
+            status)
+      : LoadBotScene(
+            s.scene,
+            scenePrefab,
+            sceneRoot,
+            {bots.data(), bots.size()},
+            edit,
+            context,
+            s.robotics,
+            status);
   if (!status.IsOK()) {
     std::string const unknown = ControllerProblem(scenePrefab, bots, &UnknownJointPdKey);
     return Refuse(
         error,
-        "cannot build the bots of " + config.botScene + ": " + status.GetDescription() +
+        "cannot build the bots of " + sceneLabel + ": " + status.GetDescription() +
             (unknown.empty() ? "" : " (" + unknown + ")"));
   }
   s.botScene.emplace(std::move(loaded));
@@ -2171,10 +2591,148 @@ bool TaskEnv::Build(
   for (std::size_t k = 0; k < s.units.size(); ++k) {
     RobotUnit& u = *s.units[k];
     std::optional<RobotRoles> const& roles = unitRoles[k];
+    // On composed slots, inject the immutable shared RobotModel (from DescribeForControl or
+    // golden_bundle + ControllerInertialCalibration + ControllerLimits) into every JSC_V3/OSC_V3
+    // and InverseDynamicsJointActuator before binding so RobotControllers sees the exact model.
+    auto const slotModelIt = s.composed.slotModels.find(u.slot);
+    std::optional<TransformRT> nominalWorldFromRoot;
+    if (slotModelIt != s.composed.slotModels.end() && slotModelIt->second.model != nullptr) {
+      nominalWorldFromRoot = slotModelIt->second.nominalWorldFromRoot;
+      std::shared_ptr<control::RobotModel const> const& sharedModel = slotModelIt->second.model;
+      robotics::Bot* const bot = s.botScene->GetBot(u.robotChoice.bot);
+      Actor* const actor = bot != nullptr ? bot->GetArticulatedActor() : nullptr;
+      if (actor == nullptr) {
+        return Refuse(
+            error,
+            "slots." + u.slot + ": composed bot '" + u.robotChoice.bot +
+                "' has no articulated actor");
+      }
+      if (!ResolvePassiveDofs(*actor, *sharedModel, u.passiveDofs, error)) {
+        return Refuse(error, "slots." + u.slot + ": " + error);
+      }
+      auto const armCtrlIt = u.robotChoice.controllers.find(std::string{kArmController});
+      bool const expectsIdcJscArm =
+          armCtrlIt != u.robotChoice.controllers.end() && armCtrlIt->second == "idc_jsc" &&
+          !ExplicitJscV3Arm(
+              u.robotChoice.controllers, u.robotChoice.actuatorMode, u.robotChoice.actuators);
+      bool boundArmActuator = false;
+      for (robotics::ControllerHandle const handle : bot->GetControllerHandles()) {
+        robotics::ControllerBase* const ctrl = s.robotics->GetController(handle);
+        if (auto* const v3 = dynamic_cast<robotics::ControllerOscV3*>(ctrl)) {
+          robotics::ControllerOscV3::Params params = v3->GetParams();
+          if (!u.armV3Binding.deferredParamsJson.empty() && v3->GetName() == kArmController) {
+            params = robotics::LoadParamsFromPathOrJson<robotics::ControllerOscV3::Params>(
+                u.armV3Binding.deferredParamsJson, status, /*allowPartial=*/false);
+            if (!status.IsOK()) {
+              return Refuse(
+                  error,
+                  "slots." + u.slot + ": failed to parse deferred V3 params on '" +
+                      std::string{v3->GetName()} + "': " + status.GetDescription());
+            }
+          }
+          params.worldGravity = s.scene->GetGravity();
+          params.gravityCompensation =
+              sharedModel->GetGravityCompensation() == control::GravityCompensation::None
+              ? DynamicString{"none"}
+              : DynamicString{"full"};
+          std::string synced;
+          if (!SyncComposedV3SpecOverridesFromFile(
+                  std::string{params.specOverrides.c_str(), params.specOverrides.size()},
+                  std::string{params.specPath.c_str(), params.specPath.size()},
+                  u.robotChoice.armSpecOverrides,
+                  *sharedModel,
+                  synced,
+                  error)) {
+            return Refuse(error, "slots." + u.slot + ": " + error);
+          }
+          params.specOverrides = DynamicString{synced.c_str(), synced.size()};
+          v3->SetParamsWithModel(params, sharedModel, status);
+          if (!status.IsOK()) {
+            return Refuse(
+                error,
+                "slots." + u.slot + ": SetParamsWithModel failed on '" +
+                    std::string{v3->GetName()} + "': " + status.GetDescription());
+          }
+        }
+        if (auto* const actuators = dynamic_cast<LabJointActuators*>(ctrl)) {
+          std::vector<std::string> const& modelJoints = sharedModel->ControlledJointNames();
+          std::set<std::string> const modelJointSet(modelJoints.begin(), modelJoints.end());
+          real const effortScale =
+              static_cast<real>(u.robotChoice.armEffortLimitScale.value_or(1.0));
+          for (std::unique_ptr<robotics::InverseDynamicsJointActuator> const& idAct :
+               actuators->InverseDynamicsActuators()) {
+            Span<DynamicString const> const actJoints = idAct->GetJointNames();
+            std::set<std::string> actJointSet;
+            for (DynamicString const& j : actJoints) {
+              actJointSet.emplace(j.c_str(), j.size());
+            }
+            if (actJoints.size() != modelJoints.size() || actJointSet != modelJointSet) {
+              if (!idAct->IsModelBound()) {
+                return Refuse(
+                    error,
+                    "slots." + u.slot +
+                        ": inverse-dynamics actuator joints do not match the composed slot's "
+                        "shared RobotModel and remained unbound");
+              }
+              continue;
+            }
+            bool exactOrder = true;
+            for (std::size_t i = 0; i < modelJoints.size(); ++i) {
+              if (std::string_view{actJoints[i].c_str(), actJoints[i].size()} != modelJoints[i]) {
+                exactOrder = false;
+                break;
+              }
+            }
+            if (!exactOrder) {
+              return Refuse(
+                  error,
+                  "slots." + u.slot +
+                      ": idc_jsc InverseDynamicsJointActuator controls the same joint set as the "
+                      "shared RobotModel in a different order");
+            }
+            idAct->SetSharedModel(sharedModel, u.passiveDofs, status, effortScale);
+            if (!status.IsOK()) {
+              return Refuse(
+                  error,
+                  "slots." + u.slot + ": SetSharedModel failed on InverseDynamicsJointActuator: " +
+                      status.GetDescription());
+            }
+            idAct->SetNominalWorldFromRoot(nominalWorldFromRoot);
+            boundArmActuator = true;
+          }
+        }
+      }
+      if (expectsIdcJscArm && !boundArmActuator) {
+        return Refuse(
+            error, "slots." + u.slot + ": idc_jsc arm actuator did not bind the shared RobotModel");
+      }
+    }
+    // Unconditional invariant: no InverseDynamicsJointActuator on any slot bot may remain unbound
+    // after TaskEnv::Create (whether or not the slot had a shared RobotModel).
+    if (robotics::Bot const* const slotBot = s.botScene->GetBot(u.robotChoice.bot)) {
+      for (robotics::ControllerHandle const handle : slotBot->GetControllerHandles()) {
+        if (auto* const actuators =
+                dynamic_cast<LabJointActuators*>(s.robotics->GetController(handle))) {
+          for (std::unique_ptr<robotics::InverseDynamicsJointActuator> const& idAct :
+               actuators->InverseDynamicsActuators()) {
+            if (!idAct->IsModelBound()) {
+              return Refuse(
+                  error,
+                  "slots." + u.slot +
+                      ": inverse-dynamics actuator remained unbound at TaskEnv::Create");
+            }
+          }
+        }
+      }
+    }
     u.controllers = RobotControllers::Bind(
         *s.botScene, *s.robotics, s.botScene->GetBotScenePrefab(), u.robotChoice.bot, error);
     if (!u.controllers) {
       return false;
+    }
+    if (slotModelIt != s.composed.slotModels.end() && slotModelIt->second.model != nullptr) {
+      u.controllers->SetSharedModel(slotModelIt->second.model);
+      u.controllers->SetNominalWorldFromRoot(nominalWorldFromRoot);
     }
     for (TaskEnv::BuiltController const& built : BuiltControllersOf(u)) {
       LogOncePerProcess("TaskEnv: built controller " + BuiltControllerLine(built));
@@ -2189,28 +2747,45 @@ bool TaskEnv::Build(
             "slot " + u.robotChoice.bot +
                 ": driver.gravity needs a registry robot's arm or an operational-space arm");
       }
-      if (!registry) {
-        auto const entry =
-            std::find_if(scenePrefab.bots.begin(), scenePrefab.bots.end(), [&u](BotEntry const& e) {
-              return View(e.name) == u.robotChoice.bot;
-            });
-        BotPrefab const nominal = entry == scenePrefab.bots.end()
-            ? BotPrefab{}
-            : LoadBotPrefabFromFile(View(entry->path), status);
-        if (entry == scenePrefab.bots.end() || !status.IsOK() ||
-            !NominalModel(nullptr, nominal, u.driverModel, error)) {
-          return Refuse(error, "slot " + u.robotChoice.bot + ": the driver has no nominal model");
+      if (slotModelIt != s.composed.slotModels.end() &&
+          slotModelIt->second.gravityModel != nullptr) {
+        if (!u.controllers->SetDriver(
+                slotModelIt->second.gravityModel,
+                joints,
+                {u.robotChoice.driver.totalLimit.begin(), u.robotChoice.driver.totalLimit.end()},
+                error)) {
+          return false;
+        }
+      } else {
+        if (!registry) {
+          auto const* const entry = std::find_if(
+              scenePrefab.bots.begin(), scenePrefab.bots.end(), [&u](BotEntry const& e) {
+                return View(e.name) == u.robotChoice.bot;
+              });
+          BotPrefab const nominal =
+              entry == scenePrefab.bots.end() ? BotPrefab{} : loadBotPrefab(*entry, status);
+          if (entry == scenePrefab.bots.end() || !status.IsOK() ||
+              !NominalModel(nullptr, nominal, u.driverModel, error)) {
+            return Refuse(error, "slot " + u.robotChoice.bot + ": the driver has no nominal model");
+          }
+        }
+        if (!u.controllers->SetDriver(
+                u.driverModel,
+                joints,
+                {u.robotChoice.driver.totalLimit.begin(), u.robotChoice.driver.totalLimit.end()},
+                error)) {
+          return false;
         }
       }
-      if (!u.controllers->SetDriver(
-              u.driverModel,
-              joints,
-              {u.robotChoice.driver.totalLimit.begin(), u.robotChoice.driver.totalLimit.end()},
-              error)) {
+    }
+    if (slotModelIt != s.composed.slotModels.end() && slotModelIt->second.gravityModel != nullptr) {
+      if (roles && u.robotChoice.gravityCompensated && u.robotChoice.driver.gravity == "none" &&
+          !u.controllers->SetFirmwareGravity(
+              slotModelIt->second.gravityModel, roles->armJoints, error)) {
         return false;
       }
-    }
-    if (!u.firmwareModel.empty() &&
+    } else if (
+        !u.firmwareModel.empty() &&
         !u.controllers->SetFirmwareGravity(u.firmwareModel, roles->armJoints, error)) {
       return false;
     }
@@ -2318,8 +2893,13 @@ bool TaskEnv::Build(
     return false;
   }
   // A Desk load needs endEffectorGravity, which needs a registry robot with an arm.
-  if (config.deskLoad.mass != 0.0 && !s.BindDeskLoad(*unitRoles.front(), error)) {
-    return false;
+  if (config.deskLoad.mass != 0.0) {
+    if (unitRoles.empty() || !unitRoles.front().has_value()) {
+      return Refuse(error, "deskLoad requires a registered robot role on the primary slot");
+    }
+    if (!s.BindDeskLoad(*unitRoles.front(), error)) {
+      return false;
+    }
   }
   RobotUnit::ObjectPoses objectPoses;
   if (std::ranges::any_of(config.actionFilters, [](ActionFilterSpec const& filterSpec) {
@@ -2564,6 +3144,10 @@ bool TaskEnv::Build(
   s.recordRow.resize(s.spec.record.Dim());
   s.TrackActors();
 
+  if (!s.ApplyNominalEncoderOffsets(error)) {
+    return false;
+  }
+
   s.randomizer->Bind(*s.botScene, status, &drDetail, [&s](std::string_view selector) {
     return s.DelayTarget(selector);
   });
@@ -2574,6 +3158,14 @@ bool TaskEnv::Build(
   s.SnapshotContactPairs(status);
   if (!status.IsOK()) {
     return Refuse(error, std::string{"contact pairs: "} + status.GetDescription());
+  }
+  for (auto& [mountActor, scenePose] : s.mounts) {
+    scenePose = mountActor->GetRootTransform();
+  }
+  // Startup DR may rotate a robot's mount or change gravity; keep controller gravity in the
+  // nominal parentFromBot frame before settle steps run.
+  for (RobotUnit* unit : s.units) {
+    unit->controllers->RefreshGravity();
   }
   // The startup values, which `dr.<key>` reads from the first reset's events on.
   s.SetDrValues(DREpisode{});
@@ -2694,7 +3286,7 @@ Outputs const& TaskEnv::ComponentOutputs() const {
 }
 
 TransformRT TaskEnv::WorldFromBase() const {
-  return _impl->WorldFromFrame();
+  return _impl->TaskFrameUnit()->WorldFromFrame();
 }
 
 TransformRT TaskEnv::WorldFromBase(std::string_view slot, Error& error) const {
@@ -2835,7 +3427,7 @@ std::vector<std::string> TaskEnv::PoseNames() const {
 TransformRT TaskEnv::ResetPoseFromBase(std::string_view object, Error& error) const {
   Impl const& s = *_impl;
   Impl::TaskObject const* const found = s.Object(object, error);
-  return found != nullptr ? s.FromFrame(found->resetWorld) : TransformRT{};
+  return found != nullptr ? s.TaskFrameUnit()->FromFrame(found->resetWorld) : TransformRT{};
 }
 
 void TaskEnv::SetJoints(std::string_view controller, Span<real const> positions, Error& error) {
@@ -3027,7 +3619,13 @@ std::vector<std::string> TaskEnv::InputFiles(mochi::Error& error) const {
     }
   };
   for (std::string const* path :
-       {&config.source, &config.baseSource, &config.task, &config.robots, &config.sharedIk.spec}) {
+       {&config.source,
+        &config.baseSource,
+        &config.embodimentBaseSource,
+        &config.controlBaseSource,
+        &config.task,
+        &config.robots,
+        &config.sharedIk.spec}) {
     add(*path);
   }
   for (ActionFilterSpec const& filter : config.actionFilters) {
@@ -3068,8 +3666,37 @@ std::vector<std::string> TaskEnv::InputFiles(mochi::Error& error) const {
       }
     }
   }
-  std::vector<std::string_view> const bots(s.loadedBots.begin(), s.loadedBots.end());
-  files.merge(CollectBotSceneFiles(config.botScene, {bots.data(), bots.size()}, error));
+  if (s.composed.isComposed) {
+    for (std::string const& path : s.composed.inputFiles) {
+      add(path);
+    }
+    for (auto const& sp : s.composed.scenePrefab.scene.spawnablePrefabs) {
+      std::string const spPath{sp.path.c_str(), sp.path.size()};
+      if (IsBotPath(spPath)) {
+        files.merge(CollectBotFiles(spPath, error));
+      } else if (!spPath.empty() && std::filesystem::is_regular_file(spPath)) {
+        files.merge(robotics::CollectPrefabFiles(spPath, error));
+      }
+    }
+    for (auto const& [_, composedBot] : s.composed.composedBots) {
+      // Collect final resolved FilePath values directly from each effective composed BotPrefab
+      // (already anchored against the declaring lab/bot file), never raw override strings.
+      robotics::BotPrefab botCopy = composedBot;
+      robotics::ForEachFilePath(
+          botCopy, [&](mochi::DynamicString& fp, SReflect::FieldTypeInfo const&, void const*) {
+            if (!fp.empty()) {
+              std::string const resolved{fp.c_str(), fp.size()};
+              if (std::filesystem::is_regular_file(resolved)) {
+                add(resolved);
+              }
+            }
+          });
+    }
+  }
+  {
+    std::vector<std::string_view> const bots(s.loadedBots.begin(), s.loadedBots.end());
+    files.merge(CollectBotSceneFiles(config.botScene, {bots.data(), bots.size()}, error));
+  }
   files.merge(CollectRootMarkers(files, error));
   MOCHI_ERROR_RETURN(error, {});
   std::vector<std::string> paths;
@@ -3125,6 +3752,15 @@ control::JointQp* TaskEnv::ArmJointQp() {
   for (RobotUnit* const unit : _impl->units) {
     if (control::JointQp* const qp = unit->actionManager.ArmJointQp()) {
       return qp;
+    }
+  }
+  return nullptr;
+}
+
+control::IkReferenceGenerator const* TaskEnv::ArmDiffIk(std::string_view slot) const {
+  for (RobotUnit const* const unit : _impl->units) {
+    if ((slot.empty() || unit->slot == slot) && unit->diffIk != nullptr) {
+      return unit->diffIk;
     }
   }
   return nullptr;

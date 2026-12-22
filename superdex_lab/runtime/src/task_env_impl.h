@@ -29,6 +29,7 @@
 #include <superdex/control/controller_setup.h>
 #include <superdex/control/joint_qp.h>
 #include <superdex_lab/component.h>
+#include <superdex_lab/composed_lab.h>
 #include <superdex_lab/controllers/lab_joint_actuators.h>
 #include <superdex_lab/controllers/lab_joint_pd.h>
 #include <superdex_lab/lab_kinds.h>
@@ -153,8 +154,9 @@ inline constexpr std::string_view kArmController = "arm";
 // An actuator part's lab controller (see SetUpRegistryControllers).
 inline constexpr std::string_view kActuatorPartType = "LAB_JOINT_ACTUATORS";
 
-// A JSC_V3 arm's controller type (see robot_setup.h).
+// A JSC_V3 / OSC_V3 arm's controller types (see robot_setup.h).
 inline constexpr std::string_view kJscV3Type = robotics::ControllerJscV3::TypeName();
+inline constexpr std::string_view kOscV3Type = robotics::ControllerOscV3::TypeName();
 
 /* Sets `error` and returns false, for a build step the config stops. */
 inline bool Refuse(std::string& error, std::string message) {
@@ -175,19 +177,6 @@ inline std::string Alternatives(std::vector<std::string> const& names) {
   }
   return glob + "}";
 }
-
-/* DR target `target` written out for the robot's bot `bot` if it is a role target:
-   `robot/links/...` and `robot/joints/...` as `bot/<bot>/...`, `robot/groups/<group>` and
-   `robot/fingers/<finger>/groups/<group>` as the set's links, `robot/end_effector/joints` as the
-   end effector's joints (`effectorJoints`; every joint for a robot without a registry, which is its
-   end effector), `actuator/robot/<part>` as `actuator/<bot>/<part>`, `controller/robot/<name>` as
-   `controller/<bot>/<name>`. False with `error` set for a role target the robot lacks. */
-bool WriteRoleTarget(
-    std::string& target,
-    std::string const& bot,
-    LinkSets const& sets,
-    std::vector<std::string> const& effectorJoints,
-    std::string& error);
 
 /* An axis-aligned box in an actor's frame: the reset rule's object bounds (see ResetValidity). */
 struct Bounds {
@@ -236,11 +225,13 @@ struct DelayBounds {
   double jitterMs = 0.0;
 };
 
-/* The measurement graph's delay lines a `sensor/<glob>` selector names (see
-   TaskEnv::Impl::DelayTarget), and the bounds every selector of the env shares. */
+/* The measurement graph's delay lines and live sensors a `sensor/<glob>` or
+   `bot/<bot>/sensor/<glob>` selector names (see TaskEnv::Impl::DelayTarget), and the delay bounds
+   every selector of the env shares. */
 struct SensorDelays {
   std::vector<SensorDelayLine*> lines;
   std::vector<std::string> nodes;
+  std::vector<SensorBase*> sensors;
   std::map<SensorDelayLine const*, DelayBounds>* bounds = nullptr;
 };
 
@@ -330,6 +321,7 @@ using task_env_internal::kActuatorPartType;
 using task_env_internal::kArmController;
 using task_env_internal::kFaultSuffix;
 using task_env_internal::kJscV3Type;
+using task_env_internal::kOscV3Type;
 using task_env_internal::LabDrKeys;
 using task_env_internal::LinkSets;
 using task_env_internal::NextSerial;
@@ -337,7 +329,6 @@ using task_env_internal::Overlay;
 using task_env_internal::Refuse;
 using task_env_internal::SensorDelays;
 using task_env_internal::View;
-using task_env_internal::WriteRoleTarget;
 
 /* A robot the env drives: the robot of a lab's only slot, or one slot's of a lab of several
    (LabConfig::slots). Its feature, controller and action names start with `prefix`. */
@@ -392,8 +383,10 @@ struct RobotUnit {
   /// set); none and empty without a registry.
   std::optional<RobotFrame> registryTcp;
   std::vector<std::string> collisionLinks;
-  /// The robot's named link sets (`end_effector.<set>.<rest>` features).
+  /// The robot's named link sets (`end_effector.<set>.<rest>` features and `<slot>/groups/<g>`
+  /// role targets) and end-effector joints by name (empty: every joint).
   LinkSets linkSets;
+  std::vector<std::string> effectorJointNames;
   /// Whether the slot's taskFrameRotation turns the task frame from its link's, and that
   /// rotation, normalized.
   bool frameTurned = false;
@@ -419,6 +412,15 @@ struct RobotUnit {
   /// The joints by DOF, read at each physics step when an action filter needs them.
   std::vector<real> jointPositions;
   std::vector<real> jointVelocities;
+  /// Deferred arm V3 params when SetUpRegistryControllers skips URDF export on composed slots.
+  ArmJscV3Binding armV3Binding;
+  /// Passive DOF indices in `robot` matching the composed slot model's passive joints, resolved
+  /// once per slot and shared by idc_jsc, JointQP, DiffIK, and SharedIK.
+  std::vector<int> passiveDofs;
+  /// The diff_ik filter's arm IK until the filter takes it, and non-owning pointer after binding.
+  ArmIk armIk;
+  bool armStreams = false;
+  control::IkReferenceGenerator const* diffIk = nullptr;
 
   /* The controlled robot's link `link`, through the articulation's own link actors, so another
      instance of the same robot never matches; null with `error` set when there is none. */
@@ -514,7 +516,9 @@ struct RobotUnit {
   }
 
   /* Sets each controller's input to its initial input, a pose input to the live tool pose, and a
-     joint-position input to the live joints under SlotBot::jointInputsAtReset "measured". */
+     joint-position input to the live encoder reading under SlotBot::jointInputsAtReset "measured";
+     an uncommanded held joint controller (no driving action term) shifts its held home target into
+     encoder space (q_home + offset) so encoder DR produces zero reset jump. */
   void SetInitialInputs() {
     bool const measuredJoints = robotChoice.jointInputsAtReset == "measured";
     for (std::size_t c = 0; c < inputs.size(); ++c) {
@@ -522,6 +526,15 @@ struct RobotUnit {
         CurrentInput(static_cast<int>(c), inputs[c]);
       } else {
         inputs[c] = initialInputs[c];
+        bool const isJoint = inputKinds[c] == kJointPositions || inputKinds[c] == kJointReference;
+        if (isJoint && !actionManager.Drives(static_cast<int>(c))) {
+          std::vector<int> const& dofs = controllers->Controllers()[c].dofs;
+          for (std::size_t i = 0; i < dofs.size() && i < inputs[c].size(); ++i) {
+            if (real const offset = controllers->MeasurementOffset(dofs[i]); offset != 0_r) {
+              inputs[c][i] += offset;
+            }
+          }
+        }
       }
     }
     ResetActions();
@@ -547,11 +560,9 @@ struct RobotUnit {
   }
 
   /* The joints now as the encoders read them (each position plus its driving controller's
-     measurement offset), when there are action filters, which read them; empty otherwise. */
-  JointState ReadJoints() {
-    if (!actionManager.Filters()) {
-      return {};
-    }
+     measurement offset), unconditionally (used by ReadJoints and partner slices of bimanual
+     cross_arm diff_ik). */
+  JointState ReadJointsUnconditional() {
     auto const dofs = static_cast<std::size_t>(robot->GetNumDofs());
     jointPositions.resize(dofs);
     jointVelocities.resize(dofs);
@@ -565,6 +576,12 @@ struct RobotUnit {
       }
     }
     return {{jointPositions.data(), dofs}, {jointVelocities.data(), dofs}};
+  }
+
+  /* The joints now as the encoders read them, when there are action filters, which read them;
+     empty otherwise. */
+  JointState ReadJoints() {
+    return actionManager.Filters() ? ReadJointsUnconditional() : JointState{};
   }
 
   /* The bones along every finger, from the fingers' common base link to each tip link (the
@@ -757,6 +774,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   };
 
   LabConfig config;
+  ComposedLabResolution composed;
   RoboticsContext* robotics = nullptr;
   /// The bot scene's chosen bots, in a physics scene the env owns.
   std::optional<BotScene> botScene;
@@ -785,9 +803,6 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// Every robot the env drives: this unit first, then the further slots' robots (owned by
   /// `slotUnits`), in the bot scene's slot order.
   std::vector<RobotUnit*> units;
-  /// The primary robot's end-effector joints by name (empty: every joint), as role targets write
-  /// them.
-  std::vector<std::string> effectorJointNames;
   /// The base scene's collision planes by actor name (ScenePlanes); nullopt for one not readable.
   std::map<std::string, std::optional<depen_geometry::PlaneShape>> scenePlanes;
   std::vector<std::unique_ptr<RobotUnit>> slotUnits;
@@ -805,13 +820,9 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::optional<StateHandle> baseline;
 
   EnvSpec spec;
-  /// The diff_ik filter's arm IK until the filter takes it.
-  ArmIk armIk;
   /// The arm's joint trajectory filter limits, which a ruckig or joint_qp filter on the arm
-  /// defaults to; and whether the arm is a JSC_V3 the env put in setpoint mode for an action filter
-  /// to stream its reference into.
+  /// defaults to.
   std::optional<control::JointTrajectoryFilterConfig> armJointFilter;
-  bool armStreams = false;
   /// The arm's nominal model and spec for a joint_qp filter on it.
   lab::ArmJointQp armJointQp;
   /// The last decision's action and the one before it, zeros after a reset (the `action` and
@@ -1050,8 +1061,6 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   TaskEpisodeResult result;
   // The top-level rigid and articulated actors, whose states the finite check reads.
   std::vector<Actor*> trackedActors;
-  /// The diff_ik filter's IK, which the filter owns; null without one.
-  control::IkReferenceGenerator const* diffIk = nullptr;
   /// LabConfig::entities' actors by role.
   std::vector<std::pair<std::string, Actor*>> entityActors;
   /// A pose a `displacement` feature measures and the pose at the end of the episode's reset.
@@ -1164,6 +1173,27 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
      point on its arm controller when that takes no pose input, in its own task frame. */
   static void AddToolFeatures(RobotUnit const& unit, FeatureScene& featureScene);
 
+  /* The unit whose task frame defines task-object poses and gravity_from_base: in a single-slot
+     lab, the robot itself; in a multi-slot lab where exactly one slot sets taskFrame, that slot;
+     otherwise the first unit. */
+  RobotUnit const* TaskFrameUnit() const {
+    if (units.size() > 1) {
+      RobotUnit const* chosen = nullptr;
+      for (RobotUnit const* u : units) {
+        if (!u->robotChoice.taskFrame.empty()) {
+          if (chosen != nullptr) {
+            return this;
+          }
+          chosen = u;
+        }
+      }
+      if (chosen != nullptr) {
+        return chosen;
+      }
+    }
+    return this;
+  }
+
   /* `unit`'s links, for link poses, link sets and contact features, and the first robot's skin. */
   void AddLinkFeatures(RobotUnit const& unit, FeatureScene& featureScene) const;
 
@@ -1245,7 +1275,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       ObjectPoses const& objectPoses,
       std::string& error) const;
 
-  /* The diff_ik filter on the arm `c`, whose input becomes the TCP pose, or null with `error`
+  /* The diff_ik filter on `unit`'s arm `c`, whose input becomes the TCP pose, or null with `error`
      set. */
   std::unique_ptr<ActionFilter>
   DiffIkFilter(ActionFilterSpec const& filterSpec, int c, std::string& error);
@@ -1346,8 +1376,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   void Conclude(Error& error);
 
   /* What an `action.delay` or `sensor.*` selector names: the robots' input delay for `robot`, the
-     measurement graph's delay lines whose node names `sensor/<glob>` matches; null for any other
-     selector. */
+     measurement graph's delay lines and sensors for `sensor/<glob>`, or a bot's sensors for
+     `bot/<bot>/sensor/<glob>`; null for any other selector. */
   void* DelayTarget(std::string_view selector);
 
   /* The interval DR entries' step, with the interval events: features read what they draw, and the
@@ -1385,6 +1415,10 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /* Writes every DR entry, `values` holding the reset entries', and keeps the values for features,
      with any other values given (the objects' pose offsets). */
   void ApplyDR(DREpisode const& values, Error& error);
+
+  /* Writes ComposedLabResolution::botNominalEncoderOffsets to every target bot's controllers and
+     active joint-encoder sensors before startup DR runs. */
+  [[nodiscard]] bool ApplyNominalEncoderOffsets(std::string& error);
 
   /* A reader of global `name`'s value, or an empty one with `error` set. */
   FeatureReader GlobalReader(std::string_view name, std::string& error) const;
@@ -1867,5 +1901,20 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   TransformRT SamplePoseClass(int object, std::string_view poseClass, uint64_t stream, Error& error)
       const;
 };
+
+/* Resolves the actor DOF indices corresponding to `model.PassiveJointNames()` once per slot. */
+[[nodiscard]] bool ResolvePassiveDofs(
+    Actor const& robot,
+    control::RobotModel const& model,
+    std::vector<int>& passiveDofs,
+    std::string& error);
+
+/* DR target `target` written out if it is a role target:
+   `<slot>/groups/<group>`, `<slot>/fingers/<finger>/groups/<group>`, `<slot>/links/...`,
+   `<slot>/joints/...`, `<slot>/end_effector/joints` for any slot in `units` (single- or
+   multi-slot); and in single-slot labs also `robot/...`, `actuator/robot/<part>`,
+   `controller/robot/<name>`. Also rewrites both sides of `pair/<left>|<right>`. False with `error`
+   set for a missing link set or an ambiguous single-robot role in a multi-slot lab. */
+bool WriteRoleTarget(std::string& target, std::vector<RobotUnit*> const& units, std::string& error);
 
 } // namespace superdex::lab

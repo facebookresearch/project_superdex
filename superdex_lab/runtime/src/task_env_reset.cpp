@@ -19,7 +19,9 @@
 
 namespace superdex::lab {
 
+using robotics::Bot;
 using robotics::ControllerBase;
+using robotics::ControllerHandle;
 using robotics::Derive;
 using robotics::DREpisodeEntry;
 using robotics::kTaskRootParentName;
@@ -245,11 +247,11 @@ std::string RefusedEncoderOffset(Span<ControllerBase* const> controllers, int do
   return "DOF " + std::to_string(dof) + " has no controller";
 }
 
-std::unique_ptr<dr::Applier>
-MakeJointEncoderOffset(dr::Entry const& entry, dr::Target const& target, superdex::Error& error) {
-  int32_t const width = entry.distribution.Width();
+std::unique_ptr<JointEncoderOffset> BuildJointEncoderOffset(
+    dr::Target const& target,
+    superdex::Error& error) {
   MOCHI_ERROR_IF(
-      target.dofs.empty() || (width != 1 && width != static_cast<int32_t>(target.dofs.size())),
+      target.dofs.empty(),
       error,
       "DR: encoder.offset needs joints or DOFs, and one value or one per DOF");
   MOCHI_ERROR_RETURN(error, nullptr);
@@ -333,6 +335,17 @@ MakeJointEncoderOffset(dr::Entry const& entry, dr::Target const& target, superde
   return std::make_unique<JointEncoderOffset>(std::move(driven), std::move(encoders));
 }
 
+std::unique_ptr<dr::Applier>
+MakeJointEncoderOffset(dr::Entry const& entry, dr::Target const& target, superdex::Error& error) {
+  int32_t const width = entry.distribution.Width();
+  MOCHI_ERROR_IF(
+      target.dofs.empty() || (width != 1 && width != static_cast<int32_t>(target.dofs.size())),
+      error,
+      "DR: encoder.offset needs joints or DOFs, and one value or one per DOF");
+  MOCHI_ERROR_RETURN(error, nullptr);
+  return BuildJointEncoderOffset(target, error);
+}
+
 /* A delay of `value` in units of `unit` physics steps, in physics steps. */
 int DelaySteps(real value, int unit, superdex::Error& error) {
   MOCHI_ERROR_IF(!(value >= 0_r), error, "DR: a delay is negative");
@@ -346,8 +359,8 @@ std::string CheckAction(std::string_view path, dr::Temporal /*temporal*/) {
 }
 
 std::string CheckSensor(std::string_view path, dr::Temporal temporal) {
-  if (path != "delayMs" && path != "jitterMs") {
-    return "sensor has delayMs and jitterMs, not '" + std::string{path} + "'";
+  if (path != "delayMs" && path != "jitterMs" && path != "extrinsics") {
+    return "sensor has delayMs, jitterMs and extrinsics, not '" + std::string{path} + "'";
   }
   return temporal == dr::Temporal::Interval
       ? "sensor." + std::string{path} + " draws at startup or reset"
@@ -388,14 +401,89 @@ std::unique_ptr<dr::Applier> MakeAction(
       {{.object = delay, .name = "action.delay"}});
 }
 
-/* `sensor.delayMs` and `sensor.jitterMs` on `sensor/<glob>`: the latency and the jitter (ms) of the
-   measurement graph's delay lines whose node names match, one value or one per line. Refused when
-   the largest delayMs + jitterMs the entries can write into a line exceeds its bufferMs. */
+/* `sensor.extrinsics` on `sensor/<glob>` or `bot/<bot>/sensor/<glob>`: perturbs each selected
+   sensor's `parentFromSensor` by a parent-frame tangent-space 6-vector [dx, dy, dz, rx, ry, rz]
+   matching `generate_fleet_dr`'s `_reduce_se3_poses`: t = t_nom + [dx, dy, dz],
+   R = Exp([rx, ry, rz]) * R_nom. */
+class SensorExtrinsics final : public dr::Applier {
+ public:
+  SensorExtrinsics(std::vector<SensorBase*> sensors, std::vector<TransformRT> nominals)
+      : _sensors{std::move(sensors)}, _nominals{std::move(nominals)} {
+    for (SensorBase const* const sensor : _sensors) {
+      _writes.push_back({.object = sensor, .name = "sensor.extrinsics", .index = -1});
+    }
+  }
+
+  void Apply(Span<real const> value, superdex::Error& error) override {
+    for (real const v : value) {
+      MOCHI_ERROR_IF(!mochi::IsFinite(v), error, "DR: sensor.extrinsics value is not finite");
+    }
+    MOCHI_ERROR_RETURN(error);
+    for (std::size_t i = 0; i < _sensors.size(); ++i) {
+      real const* const v = value.size() == 6 ? value.data() : value.data() + 6 * i;
+      Real3 const offset{v[0], v[1], v[2]};
+      Real3 const turn{v[3], v[4], v[5]};
+      TransformRT const& nominal = _nominals[i];
+      _sensors[i]->SetParentFromSensor(
+          TransformRT{
+              Quaternion::FromRotationVector(turn) * nominal.GetRotation(),
+              nominal.GetTranslation() + offset});
+    }
+  }
+
+  void Restore(superdex::Error& /*error*/) override {
+    for (std::size_t i = 0; i < _sensors.size(); ++i) {
+      _sensors[i]->SetParentFromSensor(_nominals[i]);
+    }
+  }
+
+ private:
+  std::vector<SensorBase*> const _sensors;
+  std::vector<TransformRT> const _nominals;
+};
+
+std::unique_ptr<dr::Applier>
+MakeSensorExtrinsics(dr::Entry const& entry, dr::Target const& target, superdex::Error& error) {
+  dr::Selector const parsed = dr::ParseSelector(target.selector);
+  bool const validSelector =
+      target.selector.starts_with("sensor/") || (parsed.root == "bot" && parsed.what == "sensor");
+  MOCHI_ERROR_IF(
+      target.kind != dr::Target::Kind::Host || !validSelector,
+      error,
+      "DR: sensor.extrinsics targets sensor/<glob> or bot/<bot>/sensor/<glob>");
+  MOCHI_ERROR_IF(
+      entry.operation != dr::Operation::Add || !entry.axes.empty(),
+      error,
+      "DR: sensor.extrinsics takes add and all 6 components [dx, dy, dz, rx, ry, rz]");
+  MOCHI_ERROR_RETURN(error, nullptr);
+  SensorDelays const& resolved = *static_cast<SensorDelays*>(target.host);
+  std::vector<SensorBase*> const& sensors = resolved.sensors;
+  MOCHI_ERROR_IF(sensors.empty(), error, "DR: sensor.extrinsics target selects no sensor");
+  int32_t const width = entry.distribution.Width();
+  MOCHI_ERROR_IF(
+      width != 6 && width != static_cast<int32_t>(6 * sensors.size()),
+      error,
+      "DR: sensor.extrinsics draw width must be 6 or 6 per sensor");
+  MOCHI_ERROR_RETURN(error, nullptr);
+  std::vector<TransformRT> nominals;
+  nominals.reserve(sensors.size());
+  for (SensorBase const* const sensor : sensors) {
+    nominals.push_back(sensor->GetParentFromSensor());
+  }
+  return std::make_unique<SensorExtrinsics>(sensors, std::move(nominals));
+}
+
+/* `sensor.delayMs`, `sensor.jitterMs` and `sensor.extrinsics`: delay lines' latency/jitter (ms)
+   on `sensor/<glob>`, or sensors' SE(3) extrinsics perturbation on `sensor/<glob>` or
+   `bot/<bot>/sensor/<glob>`. */
 std::unique_ptr<dr::Applier> MakeSensor(
     dr::Entry const& entry,
     std::string_view path,
     dr::Target const& target,
     superdex::Error& error) {
+  if (path == "extrinsics") {
+    return MakeSensorExtrinsics(entry, target, error);
+  }
   MOCHI_ERROR_IF(
       target.kind != dr::Target::Kind::Host || !target.selector.starts_with("sensor/"),
       error,
@@ -583,22 +671,65 @@ void* TaskEnv::Impl::DelayTarget(std::string_view selector) {
     actionDelay.substeps = substeps;
     return &actionDelay;
   }
-  if (!selector.starts_with("sensor/")) {
-    return nullptr;
+  if (selector.starts_with("sensor/")) {
+    std::string_view const glob = selector.substr(std::string_view{"sensor/"}.size());
+    SensorDelays resolved{.bounds = &delayBounds};
+    SensorGraph const& graph = *botScene->GetSensorGraph();
+    for (std::string_view const node : graph.GetNodeNames()) {
+      SensorBase* const sensor = graph.Find(node);
+      if (sensor == nullptr) {
+        continue;
+      }
+      if (sensor->GetTypeName() == SensorDelayLine::TypeName()) {
+        if (dr::GlobMatch(glob, node)) {
+          resolved.lines.push_back(static_cast<SensorDelayLine*>(sensor));
+          resolved.nodes.emplace_back(node);
+        }
+      } else if (dr::GlobMatch(glob, node)) {
+        resolved.sensors.push_back(sensor);
+      }
+    }
+    if (resolved.sensors.empty() && glob.find('/') == std::string_view::npos) {
+      for (std::string_view const node : graph.GetNodeNames()) {
+        SensorBase* const sensor = graph.Find(node);
+        if (sensor != nullptr && sensor->GetOwningBot() != nullptr &&
+            sensor->GetTypeName() != SensorDelayLine::TypeName() &&
+            dr::GlobMatch(glob, sensor->GetName())) {
+          resolved.sensors.push_back(sensor);
+        }
+      }
+    }
+    sensorDelays.push_back(std::move(resolved));
+    return &sensorDelays.back();
   }
-  std::string_view const glob = selector.substr(std::string_view{"sensor/"}.size());
-  SensorDelays delays{.bounds = &delayBounds};
-  SensorGraph const& graph = *botScene->GetSensorGraph();
-  for (std::string_view const node : graph.GetNodeNames()) {
-    SensorBase* const sensor = graph.Find(node);
-    if (sensor != nullptr && sensor->GetTypeName() == SensorDelayLine::TypeName() &&
-        dr::GlobMatch(glob, node)) {
-      delays.lines.push_back(static_cast<SensorDelayLine*>(sensor));
-      delays.nodes.emplace_back(node);
+  if (selector.starts_with("bot/")) {
+    dr::Selector const parsed = dr::ParseSelector(selector);
+    if (parsed.what == "sensor") {
+      SensorDelays resolved{.bounds = &delayBounds};
+      if (Bot const* const bot = botScene->GetBot(parsed.bot);
+          bot != nullptr && !parsed.glob.empty()) {
+        for (SensorHandle const handle : bot->GetSensorHandles()) {
+          Error status;
+          SensorBase* const sensor = bot->GetSensor(handle, status);
+          if (!status.IsOK() || sensor == nullptr ||
+              sensor->GetTypeName() == SensorDelayLine::TypeName()) {
+            continue;
+          }
+          char const* const linkName = bot->GetSensorLinkName(handle, status);
+          std::string const linkSensor = (status.IsOK() && linkName != nullptr)
+              ? (std::string{linkName} + "/" + std::string{sensor->GetName()})
+              : std::string{};
+          if (dr::GlobMatch(parsed.glob, sensor->GetName()) ||
+              (!linkSensor.empty() && dr::GlobMatch(parsed.glob, linkSensor))) {
+            resolved.sensors.push_back(sensor);
+          }
+        }
+      }
+      sensorDelays.push_back(std::move(resolved));
+      return &sensorDelays.back();
     }
   }
-  sensorDelays.push_back(std::move(delays));
-  return &sensorDelays.back();
+  return nullptr;
 }
 
 void TaskEnv::Impl::AdvanceDR(Error& error) {
@@ -637,6 +768,72 @@ void TaskEnv::Impl::ApplyDR(DREpisode const& values, Error& error) {
     gravityChanged = false;
   }
   SetDrValues(values);
+}
+
+bool TaskEnv::Impl::ApplyNominalEncoderOffsets(std::string& error) {
+  for (auto const& [botName, jointOffsets] : composed.botNominalEncoderOffsets) {
+    Bot const* const bot = botScene->GetBot(botName);
+    Actor* const actor = bot != nullptr ? bot->GetArticulatedActor() : nullptr;
+    if (actor == nullptr || jointOffsets.empty()) {
+      continue;
+    }
+    superdex::Error status;
+    ArticulatedShapeInfo const shape = actor->GetArticulatedShapeInfo(status);
+    if (!status.IsOK()) {
+      return Refuse(
+          error, "nominal encoderZeroOffsets on bot '" + botName + "': " + status.GetDescription());
+    }
+    dr::Target target;
+    target.kind = dr::Target::Kind::Joints;
+    target.bot = bot;
+    target.articulated = actor;
+    target.scene = scene;
+    for (ControllerHandle const handle : bot->GetControllerHandles()) {
+      if (ControllerBase* const ctrl = robotics->GetController(handle)) {
+        target.controllers.push_back(ctrl);
+      }
+    }
+    std::vector<real> values;
+    for (auto const& [jointName, offsetVal] : jointOffsets) {
+      if (offsetVal == 0.0) {
+        continue;
+      }
+      auto const* const it = std::find_if(
+          shape.jointNames.begin(), shape.jointNames.end(), [&jointName](DynamicString const& n) {
+            return View(n) == jointName;
+          });
+      if (it == shape.jointNames.end()) {
+        return Refuse(
+            error,
+            "nominal encoderZeroOffsets: bot '" + botName + "' has no joint '" + jointName + "'");
+      }
+      auto const jointIdx = static_cast<int32_t>(it - shape.jointNames.begin());
+      ArticulatedDofInfo const& info = shape.dofInfo[static_cast<std::size_t>(jointIdx)];
+      if (info.GetSize() == 0) {
+        return Refuse(
+            error,
+            "nominal encoderZeroOffsets: joint '" + jointName + "' on bot '" + botName +
+                "' has no DOFs");
+      }
+      target.joints.push_back(jointIdx);
+      for (int d = 0; d < info.GetSize(); ++d) {
+        target.dofs.push_back(info.offset + d);
+        values.push_back(static_cast<real>(offsetVal));
+      }
+    }
+    if (target.dofs.empty()) {
+      continue;
+    }
+    std::unique_ptr<JointEncoderOffset> const applier = BuildJointEncoderOffset(target, status);
+    if (status.IsOK() && applier != nullptr) {
+      applier->Apply({values.data(), values.size()}, status);
+    }
+    if (!status.IsOK()) {
+      return Refuse(
+          error, "nominal encoderZeroOffsets on bot '" + botName + "': " + status.GetDescription());
+    }
+  }
+  return true;
 }
 
 bool TaskEnv::Impl::SameStartup(DREpisode const& values) const {
@@ -2050,12 +2247,15 @@ bool TaskEnv::Impl::BindResetValidity(std::string& error) {
         error, "resetValidity: '" + rule.object + "' is not a rigid or articulated task object");
   }
   std::string glob = rule.links;
-  if (constexpr std::string_view kSet = "end_effector."; rule.links.starts_with(kSet)) {
-    auto const set = linkSets.find(rule.links.substr(kSet.size()));
-    if (set == linkSets.end()) {
+  std::string_view rest;
+  if (RobotUnit const* const unit = UnitOf(rule.links, rest);
+      unit != nullptr && rest.starts_with("end_effector.")) {
+    constexpr std::string_view kSet = "end_effector.";
+    auto const set = unit->linkSets.find(std::string{rest.substr(kSet.size())});
+    if (set == unit->linkSets.end()) {
       return Refuse(error, "resetValidity: the robot has no link set '" + rule.links + "'");
     }
-    glob = Alternatives(set->second);
+    glob = Alternatives(Prefixed(unit->prefix, set->second));
   }
   for (auto const& [name, link] : features.links) {
     if (dr::GlobMatch(glob, name) && link->GetSurfaceMesh().coordinates.size() >= 3) {
@@ -2489,7 +2689,7 @@ bool TaskEnv::Impl::BindResetDepenetration(std::string& error) {
     };
     auto const consider = [&](dr::Entry const& entry, std::string target) {
       std::string problem;
-      if (!WriteRoleTarget(target, robotChoice.bot, linkSets, effectorJointNames, problem)) {
+      if (!WriteRoleTarget(target, units, problem)) {
         return;
       }
       // The entry's field: its own, or its key's alias (dr::BuiltinKeys, as the randomizer

@@ -476,15 +476,38 @@ void ParseEntry(picojson::value const& item, Entry& entry, Error& error, std::st
   std::string const key = text("key");
   std::string const temporal = text("temporal");
   std::string const target = text("target");
+  bool const fleet = key.starts_with("dr/fleet/");
   entry.key = DynamicString(key);
   entry.target = DynamicString(target);
   entry.stream = DynamicString(text("stream"));
   for (auto const& [name, value] : o) {
+    bool const fleetField = fleet && (name == "field" || name == "operation");
     if (name != "key" && name != "distribution" && name != "temporal" && name != "target" &&
-        name != "stream") {
+        name != "stream" && !fleetField) {
       unknown = name;
       MOCHI_ERROR_SET(error, "DR entries: an entry has an unknown field");
       return;
+    }
+  }
+  if (fleet) {
+    if (o.contains("field")) {
+      std::string const field = text("field");
+      MOCHI_ERROR_IF(field.empty(), error, "DR entries: fleet entry \"field\" must be non-empty");
+      entry.field = DynamicString(field);
+    }
+    if (o.contains("operation")) {
+      std::string const op = text("operation");
+      if (op == "abs") {
+        entry.operation = Operation::Abs;
+      } else if (op == "scale") {
+        entry.operation = Operation::Scale;
+      } else if (op == "add") {
+        entry.operation = Operation::Add;
+      } else {
+        unknown = op;
+        MOCHI_ERROR_SET(error, "DR entries: \"operation\" must be \"abs\", \"scale\" or \"add\"");
+        return;
+      }
     }
   }
   auto const distribution = o.find("distribution");

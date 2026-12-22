@@ -943,4 +943,39 @@ void TaskEnv::Impl::ReapplyEachSubstep(int decision, int substep) {
   }
 }
 
+bool ResolvePassiveDofs(
+    Actor const& robot,
+    control::RobotModel const& model,
+    std::vector<int>& passiveDofs,
+    std::string& error) {
+  passiveDofs.clear();
+  if (model.PassiveCount() <= 0) {
+    return true;
+  }
+  Error status;
+  ArticulatedShapeInfo const shape = robot.GetArticulatedShapeInfo(status);
+  if (!status.IsOK()) {
+    error = std::string{"cannot read articulated shape info for passive joints: "} +
+        status.GetDescription();
+    return false;
+  }
+  passiveDofs.reserve(model.PassiveJointNames().size());
+  for (std::string const& passiveName : model.PassiveJointNames()) {
+    int foundDof = -1;
+    for (std::size_t j = 0; j < shape.jointNames.size() && j < shape.dofInfo.size(); ++j) {
+      if (std::string_view{shape.jointNames[j]} == passiveName && shape.dofInfo[j].GetSize() == 1) {
+        foundDof = shape.dofInfo[j].offset;
+        break;
+      }
+    }
+    if (foundDof < 0) {
+      error = "actor is missing passive joint '" + passiveName +
+          "' declared by the controller RobotModel";
+      return false;
+    }
+    passiveDofs.push_back(foundDof);
+  }
+  return true;
+}
+
 } // namespace superdex::lab

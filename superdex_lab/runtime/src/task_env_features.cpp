@@ -190,13 +190,13 @@ FeatureScene TaskEnv::Impl::Features() {
     if ((first->GetType() == ActorType::Rigid || !object.links.empty()) && !first->IsStatic()) {
       featureScene.velocities[object.name] =
           [this, actor, point = object.actorFromObject.GetTranslation()] {
-            return TwistFromBase(actor, point);
+            return TaskFrameUnit()->TwistFromBase(actor, point);
           };
     }
   }
   // The task root is the world.
   featureScene.poses.emplace(
-      std::string{names::kTaskRoot}, [this] { return FromFrame(TransformRT{}); });
+      std::string{names::kTaskRoot}, [this] { return TaskFrameUnit()->FromFrame(TransformRT{}); });
   for (RobotUnit const* unit : units) {
     AddLinkFeatures(*unit, featureScene);
   }
@@ -235,11 +235,11 @@ FeatureScene TaskEnv::Impl::Features() {
   };
   featureScene.action = &lastAction;
   featureScene.previousAction = &previousAction;
-  featureScene.worldFromBase = [this] { return WorldFromFrame(); };
+  featureScene.worldFromBase = [this] { return TaskFrameUnit()->WorldFromFrame(); };
   featureScene.progress = [this] { return static_cast<double>(result.steps) / maxSteps; };
   featureScene.steps = [this] { return result.steps; };
   featureScene.gravity = [this] {
-    return WorldFromFrame().TransformDirectionInverse(scene->GetGravity());
+    return TaskFrameUnit()->WorldFromFrame().TransformDirectionInverse(scene->GetGravity());
   };
   featureScene.drKeys = drKeys;
   featureScene.drWidths = drWidths;
@@ -1077,19 +1077,18 @@ FeatureReader TaskEnv::Impl::TaskReader(std::string_view name) const {
       }
     }
   }
-  // Only the env's own robot takes action filters.
-  if (diffIk != nullptr && name.ends_with(kIkInfeasibleSuffix) &&
-      UnitOf(name, controller) == this &&
-      controllers->Find(controller.substr(0, controller.size() - kIkInfeasibleSuffix.size())) ==
-          ikArm) {
-    control::IkReferenceGenerator const* const ik = diffIk;
+  if (RobotUnit const* const unit = UnitOf(name, controller); unit != nullptr &&
+      unit->diffIk != nullptr && name.ends_with(kIkInfeasibleSuffix) &&
+      unit->controllers->Find(
+          controller.substr(0, controller.size() - kIkInfeasibleSuffix.size())) == unit->ikArm) {
+    control::IkReferenceGenerator const* const ik = unit->diffIk;
     return {1, [ik](mochi::Span<float> out) {
               out[0] = static_cast<float>(ik->Ik().Diagnostics().infeasibleSolves);
             }};
   }
   // The shared IK's last solve (robotics::JointSpaceIkDiagnostics): the smallest gap over its
-  // collision pairs (m), its collision rows in use, and 1 when a gap was under the safety
-  // distance.
+  // collision pairs (m), its collision rows in use, 1 when a gap was under the safety distance,
+  // and how many below-safety pairs were dropped by the active-pair cap.
   if (sharedIk != nullptr && name.starts_with(kSharedIkPrefix)) {
     std::string const value{name.substr(kSharedIkPrefix.size())};
     robotics::JointSpaceIkController const* const ik = &sharedIk->Controller();
@@ -1106,6 +1105,11 @@ FeatureReader TaskEnv::Impl::TaskReader(std::string_view name) const {
     if (value == "margin_violated") {
       return {1, [ik](mochi::Span<float> out) {
                 out[0] = ik->GetIkDiagnostics().collisionMarginViolated ? 1.0f : 0.0f;
+              }};
+    }
+    if (value == "dropped_below_safety") {
+      return {1, [ik](mochi::Span<float> out) {
+                out[0] = static_cast<float>(ik->GetIkDiagnostics().droppedBelowSafety);
               }};
     }
   }

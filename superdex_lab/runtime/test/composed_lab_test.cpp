@@ -30,6 +30,7 @@
 #include <mochi_core/utils/file_utils.h>
 
 #include <gtest/gtest.h>
+#include <mochi_core/utils/log.h>
 
 #include <filesystem>
 #include <set>
@@ -628,6 +629,112 @@ TEST(ComposedLabTest, SceneOverridesUseUnifiedEngineGlobsPerEntryResultsAndRepor
   }
 }
 
+TEST(ComposedLabTest, MultiSlotLabRefusesBareRobotRoleInsidePairTarget) {
+  auto tmp = CreateTempDirectory("multislot_pair_robot", ExpectOK{});
+  auto const& dir = tmp.Path();
+  WriteText(dir / ".superdex_root", "");
+  WriteText(
+      dir / "arm.superdex_bot",
+      R"({
+        "name": "arm",
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j1", "type": "Revolute", "axis": [0, 0, 1], "minLimit": [-1, -1, -1], "maxLimit": [1, 1, 1]}
+        ],
+        "links": [
+          {"name": "base", "parentLink": -1, "mass": 1.0, "centerOfMass": [0, 0, 0], "momentOfInertia": [0.01, 0, 0, 0.01, 0, 0.01]},
+          {"name": "hand", "parentLink": 0, "mass": 0.5, "centerOfMass": [0, 0, 0], "momentOfInertia": [0.005, 0, 0, 0.005, 0, 0.005]}
+        ]
+      })");
+  WriteText(
+      dir / "st.superdex_scene",
+      R"({
+        "metadata": {"name": "st"},
+        "bots": [
+          {
+            "name": "left_arm",
+            "path": "arm.superdex_bot",
+            "controllers": [{
+              "type": "LAB_JOINT_PD",
+              "name": "arm",
+              "params": "{\"Kp\": [100.0], \"Kd\": [10.0], \"saturation\": [50.0], \"deadband\": [0.0]}"
+            }]
+          },
+          {
+            "name": "right_arm",
+            "path": "arm.superdex_bot",
+            "controllers": [{
+              "type": "LAB_JOINT_PD",
+              "name": "arm",
+              "params": "{\"Kp\": [100.0], \"Kd\": [10.0], \"saturation\": [50.0], \"deadband\": [0.0]}"
+            }]
+          }
+        ],
+        "slots": [
+          {"name": "left", "controlledBots": ["left_arm"]},
+          {"name": "right", "controlledBots": ["right_arm"]}
+        ]
+      })");
+  WriteText(dir / "t.superdex_task", R"({"physicsHz": 200, "timeLimitS": 5.0})");
+  auto const writeLab = [&](std::string const& name, std::string const& extra) {
+    WriteText(
+        dir / name,
+        std::string(R"({
+          "scene": "st.superdex_scene",
+          "task": "t.superdex_task",
+          "physicsHz": 200,
+          "episodeS": 5.0,
+          "controlHz": 20,
+          "maxSteps": 10,
+          "slots": {
+            "left": {"bot": "left_arm", "controllerModelSource": "golden_ir", "gravityCompensated": false, "endEffectorGravity": false, "controllerCalibration": {"mode": "zero"}, "controllerLimits": {}},
+            "right": {"bot": "right_arm", "controllerModelSource": "golden_ir", "gravityCompensated": false, "endEffectorGravity": false, "controllerCalibration": {"mode": "zero"}, "controllerLimits": {}}
+          },
+          "actions": [
+            {"controller": "left.arm", "scale": [0.1]},
+            {"controller": "right.arm", "scale": [0.1]}
+          ],
+          "observations": [
+            {"name": "act", "feature": "action"}
+          ])") +
+            extra + "\n}");
+  };
+
+  mochi::Context* ctx = mochi::CreateContext();
+  MOCHI_DEFER(mochi::DestroyContext(ctx));
+
+  // Control: the identical two-slot lab without a bare pair/robot/ target must construct cleanly.
+  writeLab("lab_ok.superdex_lab", "");
+  {
+    LabConfig okCfg;
+    std::string err;
+    ASSERT_TRUE(LoadLabFile((dir / "lab_ok.superdex_lab").generic_string(), okCfg, err)) << err;
+    mochi::Error okErr;
+    auto okEnv = TaskEnv::Create(ctx, okCfg, superdex::lab::test::AllKinds(), okErr);
+    ASSERT_TRUE(okErr.IsOK()) << okErr.GetDescription();
+    ASSERT_NE(okEnv, nullptr);
+  }
+
+  // DR and Events paths must both refuse bare pair/robot/ targets in a multi-slot lab.
+  for (
+      auto const& [file, extra] : std::initializer_list<std::pair<char const*, char const*>>{
+          {"lab_dr.superdex_lab",
+           R"(, "dr": [{"key": "dr/contact/normal_damping", "temporal": "reset", "target": "pair/robot/links/hand|scene/*", "distribution": ["constant", 0.1]}])"},
+          {"lab_events.superdex_lab",
+           R"(, "events": [{"name": "ev_pair", "kind": "randomize_field", "params": {"temporal": "reset", "target": "pair/robot/links/hand|scene/*", "field": "contact.normalViscousDampingCoefficient", "distribution": ["constant", 0.1]}}])"},
+      }) {
+    writeLab(file, extra);
+    LabConfig badCfg;
+    std::string err;
+    ASSERT_TRUE(LoadLabFile((dir / file).generic_string(), badCfg, err)) << err;
+    ScopedLogCapture log;
+    mochi::Error createErr;
+    EXPECT_EQ(TaskEnv::Create(ctx, badCfg, superdex::lab::test::AllKinds(), createErr), nullptr);
+    EXPECT_FALSE(createErr.IsOK());
+    EXPECT_NE(log.messages.find("a lab of several slots"), std::string::npos) << log.messages;
+  }
+}
+
 TEST(ComposedLabTest, RefusesUnknownControllerLimitJointAndSharedBotOverridesConflict) {
   auto tmp = CreateTempDirectory("composed_limit_and_shared_bot", ExpectOK{});
   auto const& dir = tmp.Path();
@@ -1043,6 +1150,83 @@ TEST(ComposedLabTest, SimultaneousSceneStationBotAndSlotDeviationsAreAllAuditedW
     badJointCfg.slots["arm"].controllerLimits = R"({"effortLimits":{"no_such_joint":10.0}})";
     (void)ExpectResolveFailsWith(badJointCfg, "slots.arm:");
   }
+}
+
+// Minor #3: A composed slot whose deferred inverse-dynamics actuator covers only a subset of the
+// shared RobotModel's controlled joints must be refused at TaskEnv::Create (not at first Step).
+TEST(ComposedLabTest, UnboundDeferredInverseDynamicsActuatorRefusedAtTaskEnvCreate) {
+  auto const tmp = CreateTempDirectory("composed_lab_unbound_id_act", ExpectOK{});
+  std::filesystem::path const& dir = tmp.Path();
+  WriteText(dir / ".superdex_root", "");
+  WriteText(
+      dir / "two_joint.superdex_bot",
+      R"({
+        "name": "two_joint",
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j1", "type": "Revolute", "axis": [0, 0, 1], "minLimit": [-2,-2,-2], "maxLimit": [2,2,2], "effortLimit": 40.0, "velocityLimit": 3.0},
+          {"name": "j2", "type": "Revolute", "axis": [0, 0, 1], "minLimit": [-2,-2,-2], "maxLimit": [2,2,2], "effortLimit": 40.0, "velocityLimit": 3.0}
+        ],
+        "links": [
+          {"name": "base", "parentLink": -1, "mass": 1.0, "centerOfMass": [0,0,0], "momentOfInertia": [0.01,0,0,0.01,0,0.01]},
+          {"name": "l1", "parentLink": 0, "mass": 0.5, "centerOfMass": [0,0,0.1], "momentOfInertia": [0.01,0,0,0.01,0,0.01]},
+          {"name": "l2", "parentLink": 1, "mass": 0.5, "centerOfMass": [0,0,0.1], "momentOfInertia": [0.01,0,0,0.01,0,0.01]}
+        ]
+      })");
+  WriteText(
+      dir / "station.superdex_scene",
+      R"({
+        "metadata": {"name": "two_joint_st"},
+        "bots": [{
+          "name": "arm",
+          "path": "./two_joint.superdex_bot",
+          "controllers": [{
+            "type": "LAB_JOINT_ACTUATORS",
+            "name": "arm",
+            "initArgs": "{\"joints\":[\"j1\"],\"actuators\":[{\"name\":\"partial_id\",\"label\":\"partial_id\",\"type\":\"idc_jsc\",\"joints\":[\"j1\"],\"kp\":[100.0],\"kd\":[10.0],\"effortLimit\":[40.0],\"armature\":[0.1],\"frictionloss\":[0.0],\"viscousDamping\":[0.0],\"gravityCompensation\":true,\"modelPath\":\"__superdex_deferred_shared_model__\"}]}"
+          }]
+        }],
+        "slots": [{"name": "left", "controlledBots": ["arm"]}]
+      })");
+  WriteText(dir / "dummy.superdex_task", R"({"timeLimitS": 1.0})");
+  std::filesystem::path const labPath = dir / "partial_id.superdex_lab";
+  WriteText(
+      labPath,
+      R"({
+        "scene": "station.superdex_scene",
+        "task": "dummy.superdex_task",
+        "controlHz": 50,
+        "physicsHz": 200,
+        "episodeS": 0.2,
+        "slots": {
+          "left": {
+            "bot": "arm",
+            "gravityCompensated": false,
+            "endEffectorGravity": false,
+            "controllerModelSource": "golden_ir",
+            "controllerCalibration": {"mode": "zero"},
+            "controllerLimits": {
+              "velocityLimits": {"j1": 3.0, "j2": 3.0},
+              "effortLimits": {"j1": 40.0, "j2": 40.0}
+            }
+          }
+        },
+        "actions": [{"controller": "arm", "scale": [0.1]}],
+        "observations": [{"name": "act", "feature": "action"}]
+      })");
+
+  LabConfig cfg;
+  std::string loadErr;
+  ASSERT_TRUE(LoadLabFile(labPath.generic_string(), cfg, loadErr)) << loadErr;
+
+  Context* const ctx = CreateContext(0);
+  ASSERT_NE(ctx, nullptr);
+  MOCHI_DEFER(DestroyContext(ctx));
+  ScopedLogCapture log(/*errorsOnly=*/true);
+  Error createErr;
+  EXPECT_EQ(TaskEnv::Create(ctx, cfg, superdex::lab::test::AllKinds(), createErr), nullptr);
+  EXPECT_FALSE(createErr.IsOK());
+  EXPECT_NE(log.messages.find("remained unbound"), std::string::npos) << log.messages;
 }
 
 } // namespace

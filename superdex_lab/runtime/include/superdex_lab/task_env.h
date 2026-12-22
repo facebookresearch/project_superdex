@@ -51,6 +51,7 @@ struct FrameBank;
 } // namespace superdex::recorder
 
 namespace superdex::control {
+class IkReferenceGenerator;
 class JointQp;
 } // namespace superdex::control
 
@@ -505,6 +506,9 @@ class TaskEnv final : public Env {
   /// SetCollisionBodyPose), e.g. a goal bank's clearance check. Changing it changes the env's
   /// filter: a body placed here holds until the next reset places the lab's collisionObjects.
   [[nodiscard]] control::JointQp* ArmJointQp();
+  /// The arm's diff_ik filter's IK reference generator (for `slot`, or the primary slot when
+  /// empty), or null when that slot has no spec diff_ik filter.
+  [[nodiscard]] control::IkReferenceGenerator const* ArmDiffIk(std::string_view slot = {}) const;
   /// The articulation of held bot `bot` (LabConfig::heldBots), or null.
   [[nodiscard]] mochi::Actor* HeldRobot(std::string_view bot) const;
   [[nodiscard]] std::vector<std::pair<mochi::ActorHandle, std::string>> TaskObjectActors() const;

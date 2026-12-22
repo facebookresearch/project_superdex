@@ -130,7 +130,7 @@ void WriteRunConfig(
   fields["format"] = picojson::value{kRunFormat};
   fields["lab"] = config.source.empty() ? picojson::value{} : picojson::value{config.source};
   picojson::object files;
-  files["scene"] = HashedFile(config.botScene, error);
+  files["scene"] = config.botScene.empty() ? picojson::value{} : HashedFile(config.botScene, error);
   files["task"] = HashedFile(config.task, error);
   MOCHI_ERROR_RETURN(error);
   fields["files"] = picojson::value{files};

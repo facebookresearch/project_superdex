@@ -1381,9 +1381,8 @@ class BotRootRotation final : public Applier {
 
 std::string CheckBot(std::string_view path, Temporal temporal) {
   std::string problem = CheckNamedField("bot", path, {"root_position", "root_rotation"});
-  if (problem.empty() && temporal != Temporal::Reset) {
-    problem = "bot." + std::string{path} +
-        " moves the bot's root, which a reset restores, so it draws at reset";
+  if (problem.empty() && temporal == Temporal::Interval) {
+    problem = "bot." + std::string{path} + " draws at startup or reset";
   }
   return problem;
 }

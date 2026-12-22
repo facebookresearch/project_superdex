@@ -1422,14 +1422,45 @@ TEST_F(DrSceneTest, BotRootFieldsShiftAndTurnTheRootFromItsBoundPose) {
   EXPECT_NEAR(at[1], 0.1, 1e-6);
   EXPECT_NEAR(at[2], 0.2, 1e-6);
   auto const quiet = SuppressLogWarning();
-  Entry const startup = FieldEntry(
-      "s",
-      "bot.root_position",
-      R"(["constant", 0])",
-      "bot/robot",
-      Operation::Add,
-      Temporal::Startup);
-  EXPECT_EQ(Randomizer::Create({&startup, 1}, BuiltinKeys(), ExpectNotOK{}), nullptr);
+  // Startup `bot.root_position` and `bot.root_rotation` are supported and persist across resets.
+  {
+    std::vector<Entry> const startupEntries{
+        FieldEntry(
+            "s_pos",
+            "bot.root_position",
+            R"(["uniform_box", [0.2, -0.1, 0.05], [0.2, -0.1, 0.05]])",
+            "bot/robot",
+            Operation::Abs,
+            Temporal::Startup),
+        FieldEntry(
+            "s_rot",
+            "bot.root_rotation",
+            R"(["uniform_box", [0, 0, 0.25], [0, 0, 0.25]])",
+            "bot/robot",
+            Operation::Add,
+            Temporal::Startup)};
+    std::unique_ptr<World> const startupWorld = Build(startupEntries, /*startupSeed*/ 5);
+    Quaternion const expectedRot = Quaternion::FromRotationVector(Real3{0_r, 0_r, 0.25_r});
+    for (int reset = 0; reset < 2; ++reset) {
+      Reset(*startupWorld, startupWorld->randomizer->Draw(Temporal::Reset, reset, 10 + reset));
+      TransformRT const root = startupWorld->arm->GetRootTransform();
+      EXPECT_NEAR(root.GetTranslation()[0], 0.2, 1e-6);
+      EXPECT_NEAR(root.GetTranslation()[1], -0.1, 1e-6);
+      EXPECT_NEAR(root.GetTranslation()[2], 0.05, 1e-6);
+      for (Real3 const& axis : {Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}}) {
+        Real3 const exp = expectedRot * axis;
+        Real3 const act = root.GetRotation() * axis;
+        for (int i = 0; i < 3; ++i) {
+          EXPECT_NEAR(act[i], exp[i], 1e-6);
+        }
+      }
+    }
+  }
+  for (char const* field : {"bot.root_position", "bot.root_rotation"}) {
+    Entry const interval = FieldEntry(
+        "s", field, R"(["constant", 0])", "bot/robot", Operation::Add, Temporal::Interval);
+    EXPECT_EQ(Randomizer::Create({&interval, 1}, BuiltinKeys(), ExpectNotOK{}), nullptr);
+  }
   for (Entry const& refused :
        {FieldEntry("s", "bot.root_position", R"(["constant", 1])", "bot/robot", Operation::Scale),
         FieldEntry("s", "bot.root_rotation", R"(["constant", 0])", "bot/robot"),
