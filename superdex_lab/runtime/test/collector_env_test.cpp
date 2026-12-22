@@ -16,6 +16,7 @@
 
 #include "countdown_env.h"
 
+#include <superdex_lab/batched_policy.h>
 #include <superdex_lab/collector.h>
 #include <superdex_lab/policy/mlp_policy.h>
 #include <superdex_lab/scripted_policy.h>
@@ -33,8 +34,10 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -736,4 +739,289 @@ TEST(CollectorEnv, PositionalAggregateInitializerPreservesVersionAndNoiseDefault
   ASSERT_EQ(drained.complete.status, CollectorStatus::Complete);
   ASSERT_EQ(drained.pieces.size(), 1u);
   EXPECT_EQ(drained.pieces[0]->policyVersion, 7);
+}
+
+namespace {
+
+class StatefulStdBatchedPolicy final : public BatchedPolicy {
+ public:
+  StatefulStdBatchedPolicy(
+      bool emitStd,
+      bool emitMemory,
+      std::optional<int64_t> paramGen = std::nullopt,
+      int toggleGenAfterStep = -1,
+      std::optional<float> overrideStd = std::nullopt)
+      : _emitStd(emitStd),
+        _emitMemory(emitMemory),
+        _paramGen(paramGen),
+        _toggleGenAfterStep(toggleGenAfterStep),
+        _overrideStd(overrideStd) {}
+
+  void Bind(int slots, Env const& prototype, Ready ready, mochi::Error& error) override {
+    MOCHI_ERROR_RETURN(error);
+    _actionDim = prototype.Spec().action.Dim();
+    _ready = std::move(ready);
+    _actions.assign(static_cast<std::size_t>(slots) * _actionDim, 0.0f);
+    _stds.assign(static_cast<std::size_t>(slots) * _actionDim, 0.0f);
+    _memPrev.assign(static_cast<std::size_t>(slots) * 2, 0.0f);
+    _memNext.assign(static_cast<std::size_t>(slots) * 2, 0.0f);
+    _state.assign(static_cast<std::size_t>(slots), 0.0f);
+    _slotStep.assign(static_cast<std::size_t>(slots), 0);
+  }
+
+  void Capture(
+      int slot,
+      Env const& env,
+      std::span<float const> /*observation*/,
+      mochi::Error& error) override {
+    MOCHI_ERROR_RETURN(error);
+    auto const s = static_cast<std::size_t>(slot);
+    if (env.Result().steps == 0) {
+      _state[s] = 0.0f;
+    }
+    _slotStep[s] = env.Result().steps;
+    float const prev = _state[s];
+    float const next = prev + 1.0f;
+    _state[s] = next;
+    for (int i = 0; i < _actionDim; ++i) {
+      _actions[s * _actionDim + i] = 0.02f * static_cast<float>(i + 1);
+      _stds[s * _actionDim + i] =
+          _overrideStd.has_value() ? *_overrideStd : 0.1f * static_cast<float>(i + 1);
+    }
+    _memPrev[s * 2 + 0] = prev;
+    _memPrev[s * 2 + 1] = static_cast<float>(slot);
+    _memNext[s * 2 + 0] = next;
+    _memNext[s * 2 + 1] = static_cast<float>(slot);
+  }
+
+  void Submit(int slot) override {
+    _ready(slot);
+  }
+
+  std::span<float const> Action(int slot) const override {
+    return {
+        _actions.data() + static_cast<std::size_t>(slot) * _actionDim,
+        static_cast<std::size_t>(_actionDim)};
+  }
+
+  std::span<float const> ActionStd(int slot) const override {
+    if (!_emitStd) {
+      return {};
+    }
+    return {
+        _stds.data() + static_cast<std::size_t>(slot) * _actionDim,
+        static_cast<std::size_t>(_actionDim)};
+  }
+
+  std::span<float const> MemoryPrev(int slot) const override {
+    if (!_emitMemory) {
+      return {};
+    }
+    return {_memPrev.data() + static_cast<std::size_t>(slot) * 2, 2};
+  }
+
+  std::span<float const> MemoryNext(int slot) const override {
+    if (!_emitMemory) {
+      return {};
+    }
+    return {_memNext.data() + static_cast<std::size_t>(slot) * 2, 2};
+  }
+
+  std::optional<int64_t> ParameterGeneration(int slot) const override {
+    if (_toggleGenAfterStep >= 0 &&
+        _slotStep[static_cast<std::size_t>(slot)] > _toggleGenAfterStep) {
+      return _paramGen.has_value() ? std::nullopt : std::optional<int64_t>{9};
+    }
+    return _paramGen;
+  }
+
+  void Drain() override {}
+
+ private:
+  bool _emitStd = false;
+  bool _emitMemory = false;
+  std::optional<int64_t> _paramGen;
+  int _toggleGenAfterStep = -1;
+  std::optional<float> _overrideStd;
+  int _actionDim = 0;
+  Ready _ready;
+  std::vector<float> _actions;
+  std::vector<float> _stds;
+  std::vector<float> _memPrev;
+  std::vector<float> _memNext;
+  std::vector<float> _state;
+  std::vector<int> _slotStep;
+};
+
+} // namespace
+
+TEST(CollectorEnv, BatchedPolicyActionStdMemoryAndParameterGenerationHandoff) {
+  mochi::Error error;
+  std::unique_ptr<Collector> collector =
+      Collector::Create(Countdowns({.maxSteps = 4}), LabKinds{}, 1, 71, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 1, error);
+
+  auto fullPolicy = std::make_shared<StatefulStdBatchedPolicy>(
+      /*emitStd=*/true, /*emitMemory=*/true, /*paramGen=*/7);
+
+  // sample=true with policy action_std + affine tanh keeps policyMean and records memory/gen.
+  collector->SetPolicy(
+      {.batched = fullPolicy,
+       .sample = true,
+       .tanhScale = {0.5f, 0.5f, 0.5f},
+       .tanhOffset = {0.01f, -0.02f, 0.03f}},
+      error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(4, error), 1);
+  Drained const sampled = Drain(*collector);
+  ASSERT_EQ(sampled.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(sampled.pieces.size(), 1u);
+  EpisodeRecord const& rec = *sampled.pieces[0];
+  ASSERT_EQ(rec.steps, 4);
+  ASSERT_EQ(rec.memoryDim, 2);
+  ASSERT_EQ(rec.memoryPrev.size(), 8u);
+  ASSERT_EQ(rec.memoryNext.size(), 8u);
+  EXPECT_EQ(rec.parameterGeneration, (std::vector<int64_t>{7, 7, 7, 7}));
+  std::vector<float> const offset{0.01f, -0.02f, 0.03f};
+  bool anyDiff = false;
+  for (int t = 0; t < rec.steps; ++t) {
+    for (int i = 0; i < 3; ++i) {
+      float const mean = rec.policyMean[static_cast<std::size_t>(t) * 3 + i];
+      float const act = rec.action[static_cast<std::size_t>(t) * 3 + i];
+      EXPECT_FLOAT_EQ(mean, 0.02f * static_cast<float>(i + 1));
+      EXPECT_GT(act, offset[i] - 0.5f);
+      EXPECT_LT(act, offset[i] + 0.5f);
+      if (std::abs(act - mean) > 1e-4f) {
+        anyDiff = true;
+      }
+    }
+    EXPECT_FLOAT_EQ(rec.memoryPrev[static_cast<std::size_t>(t) * 2 + 0], static_cast<float>(t));
+    EXPECT_FLOAT_EQ(rec.memoryNext[static_cast<std::size_t>(t) * 2 + 0], static_cast<float>(t + 1));
+  }
+  EXPECT_TRUE(anyDiff);
+
+  // sample=false keeps deterministic actions while keeping memory and generation.
+  collector->SetPolicy({.batched = fullPolicy, .sample = false}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(4, error), 2);
+  Drained const det = Drain(*collector);
+  ASSERT_EQ(det.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(det.pieces.size(), 1u);
+  EXPECT_EQ(det.pieces[0]->action, det.pieces[0]->policyMean);
+  EXPECT_EQ(det.pieces[0]->memoryDim, 2);
+  EXPECT_EQ(det.pieces[0]->parameterGeneration, (std::vector<int64_t>{7, 7, 7, 7}));
+
+  // Plain BatchedPolicy without std or memory stays backwards compatible.
+  auto plainPolicy =
+      std::make_shared<StatefulStdBatchedPolicy>(/*emitStd=*/false, /*emitMemory=*/false);
+  collector->SetPolicy({.batched = plainPolicy, .sample = false}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(4, error), 3);
+  Drained const plain = Drain(*collector);
+  ASSERT_EQ(plain.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(plain.pieces.size(), 1u);
+  EXPECT_EQ(plain.pieces[0]->memoryDim, 0);
+  EXPECT_TRUE(plain.pieces[0]->memoryPrev.empty());
+  EXPECT_TRUE(plain.pieces[0]->memoryNext.empty());
+  EXPECT_TRUE(plain.pieces[0]->parameterGeneration.empty());
+
+  // Starting or stopping parameter_generation mid-piece fails closed.
+  auto stopGenPolicy = std::make_shared<StatefulStdBatchedPolicy>(
+      /*emitStd=*/false, /*emitMemory=*/false, /*paramGen=*/7, /*toggleGenAfterStep=*/0);
+  collector->SetPolicy({.batched = stopGenPolicy, .sample = false}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(4, error), 4);
+  EXPECT_EQ(Drain(*collector).complete.status, CollectorStatus::Failed);
+  collector->Close();
+  collector.reset();
+
+  // Starting parameter_generation mid-piece fails closed too.
+  std::unique_ptr<Collector> startCollector =
+      Collector::Create(Countdowns({.maxSteps = 4}), LabKinds{}, 1, 73, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  startCollector->OpenStream(0, 1, error);
+  auto startGenPolicy = std::make_shared<StatefulStdBatchedPolicy>(
+      /*emitStd=*/false,
+      /*emitMemory=*/false,
+      /*paramGen=*/std::nullopt,
+      /*toggleGenAfterStep=*/0);
+  startCollector->SetPolicy({.batched = startGenPolicy, .sample = false}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(startCollector->StartWindow(4, error), 1);
+  EXPECT_EQ(Drain(*startCollector).complete.status, CollectorStatus::Failed);
+  startCollector->Close();
+  startCollector.reset();
+
+  // Negative per-step action_std fails closed under sample=true.
+  std::unique_ptr<Collector> badStdCollector =
+      Collector::Create(Countdowns({.maxSteps = 4}), LabKinds{}, 1, 79, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  badStdCollector->OpenStream(0, 1, error);
+  auto negStdPolicy = std::make_shared<StatefulStdBatchedPolicy>(
+      /*emitStd=*/true,
+      /*emitMemory=*/false,
+      /*paramGen=*/std::nullopt,
+      /*toggleGenAfterStep=*/-1,
+      /*overrideStd=*/-0.1f);
+  badStdCollector->SetPolicy({.batched = negStdPolicy, .sample = true}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(badStdCollector->StartWindow(4, error), 1);
+  EXPECT_EQ(Drain(*badStdCollector).complete.status, CollectorStatus::Failed);
+}
+
+namespace {
+
+class NonFiniteMemoryBatchedPolicy final : public BatchedPolicy {
+ public:
+  void Bind(int slots, Env const& prototype, Ready ready, mochi::Error& error) override {
+    MOCHI_ERROR_RETURN(error);
+    _actionDim = prototype.Spec().action.Dim();
+    _ready = std::move(ready);
+    _actions.assign(static_cast<std::size_t>(slots) * _actionDim, 0.1f);
+  }
+  void Capture(
+      int /*slot*/,
+      Env const& /*env*/,
+      std::span<float const> /*observation*/,
+      mochi::Error& error) override {
+    MOCHI_ERROR_RETURN(error);
+  }
+  void Submit(int slot) override {
+    _ready(slot);
+  }
+  std::span<float const> Action(int slot) const override {
+    return {
+        _actions.data() + static_cast<std::size_t>(slot) * _actionDim,
+        static_cast<std::size_t>(_actionDim)};
+  }
+  std::span<float const> MemoryPrev(int /*slot*/) const override {
+    return _badMem;
+  }
+  std::span<float const> MemoryNext(int /*slot*/) const override {
+    return _goodMem;
+  }
+  void Drain() override {}
+
+ private:
+  int _actionDim = 0;
+  Ready _ready;
+  std::vector<float> _actions;
+  std::vector<float> _badMem{std::numeric_limits<float>::quiet_NaN(), 0.0f};
+  std::vector<float> _goodMem{1.0f, 0.0f};
+};
+
+} // namespace
+
+TEST(CollectorEnv, NonFiniteMemoryFromBatchedPolicyFailsClosed) {
+  mochi::Error error;
+  std::unique_ptr<Collector> collector =
+      Collector::Create(Countdowns({.maxSteps = 4}), LabKinds{}, 1, 31, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 1, error);
+  auto badMem = std::make_shared<NonFiniteMemoryBatchedPolicy>();
+  collector->SetPolicy({.batched = badMem}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(2, error), 1);
+  EXPECT_EQ(Drain(*collector).complete.status, CollectorStatus::Failed);
 }

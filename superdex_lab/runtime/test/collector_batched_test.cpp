@@ -542,6 +542,7 @@ TEST(CollectorBatched, SetPolicyRefusesWhatItCannotRun) {
   EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = std::numeric_limits<int>::max()}));
   EXPECT_TRUE(refused({.batched = stage, .noiseHoldZeta = -1.0f}));
   EXPECT_TRUE(refused({.batched = stage, .noiseHoldZeta = std::nanf("")}));
+  EXPECT_TRUE(refused({.batched = stage, .sample = true, .actionStd = {0.1f, 0.1f, 0.1f}}));
   mochi::Error none;
   collector->SetScheduling({.consecutiveDecisions = 0}, none);
   EXPECT_FALSE(none.IsOK());

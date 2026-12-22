@@ -14,7 +14,7 @@
 
 from collections.abc import Sequence
 from types import TracebackType
-from typing import ClassVar, Literal, overload, TypedDict
+from typing import ClassVar, Literal, NotRequired, overload, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -105,6 +105,12 @@ class RecordEvent(TypedDict):
     """[T, M] each metric term's value (Collector.metric_names)."""
     curriculum: NDArray[np.float32]
     """[C] each curriculum's contribution when the episode ended, else zeros."""
+    memory_prev: NotRequired[NDArray[np.float32] | None]
+    """Optional [T, M] pre-decision policy memory when a stateful BatchedPolicy emits it."""
+    memory_next: NotRequired[NDArray[np.float32] | None]
+    """Optional [T, M] post-decision policy memory when a stateful BatchedPolicy emits it."""
+    parameter_generation: NotRequired[NDArray[np.int64] | None]
+    """Optional [T] per-decision parameter generation stamped by a BatchedPolicy."""
 
 class CompleteEvent(TypedDict):
     """Receive-verified exact delivered counts, after all operation leases are quiescent.

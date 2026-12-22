@@ -1340,9 +1340,48 @@ struct Collector::Impl {
     if (mean.size() != static_cast<std::size_t>(actionDim)) {
       throw std::runtime_error("The batched policy returned an action of another size.");
     }
+    std::span<float const> const policyStd = op.policy.batched->ActionStd(stream.slot);
+    if (!policyStd.empty() && policyStd.size() != static_cast<std::size_t>(actionDim)) {
+      throw std::runtime_error("The batched policy returned action_std of another size.");
+    }
+    std::span<float const> const memPrev = op.policy.batched->MemoryPrev(stream.slot);
+    std::span<float const> const memNext = op.policy.batched->MemoryNext(stream.slot);
+    if (memPrev.size() != memNext.size()) {
+      throw std::runtime_error(
+          "The batched policy returned mismatched memory_prev and memory_next sizes.");
+    }
+    std::optional<int64_t> const paramGen = op.policy.batched->ParameterGeneration(stream.slot);
+    EpisodeRecord& r = *stream.piece;
+    if (paramGen.has_value()) {
+      if (r.steps > 0 && r.parameterGeneration.empty()) {
+        throw std::runtime_error(
+            "The batched policy started emitting parameter_generation mid-piece.");
+      }
+    } else if (!r.parameterGeneration.empty()) {
+      throw std::runtime_error(
+          "The batched policy stopped emitting parameter_generation mid-piece.");
+    }
+    if (!memPrev.empty()) {
+      if (!Finite(memPrev) || !Finite(memNext)) {
+        throw std::runtime_error("The batched policy returned non-finite memory.");
+      }
+      int const dim = static_cast<int>(memPrev.size());
+      if (r.steps == 0) {
+        r.memoryDim = dim;
+      } else if (r.memoryDim != dim) {
+        throw std::runtime_error("The batched policy changed memory width mid-piece.");
+      }
+      r.memoryPrev.insert(r.memoryPrev.end(), memPrev.begin(), memPrev.end());
+      r.memoryNext.insert(r.memoryNext.end(), memNext.begin(), memNext.end());
+    } else if (r.memoryDim > 0) {
+      throw std::runtime_error("The batched policy stopped emitting memory mid-piece.");
+    }
     ClearDecision(stream);
-    stream.piece->policyMean.insert(stream.piece->policyMean.end(), mean.begin(), mean.end());
-    Advance(stream, op, scratch, Driver::Policy, mean);
+    if (paramGen.has_value()) {
+      r.parameterGeneration.push_back(*paramGen);
+    }
+    r.policyMean.insert(r.policyMean.end(), mean.begin(), mean.end());
+    Advance(stream, op, scratch, Driver::Policy, mean, policyStd);
   }
 
   /* Takes the stream's decision: `proposed` drives with `acted` unless the mixing draw picks the
@@ -1352,7 +1391,8 @@ struct Collector::Impl {
       Operation const& op,
       WorkerScratch& scratch,
       Driver proposed,
-      std::span<float const> acted) {
+      std::span<float const> acted,
+      std::span<float const> policyActionStd = {}) {
     Env& env = *stream.env;
     EpisodeRecord& r = *stream.piece;
     CollectorPolicy const& driving = op.policy;
@@ -1382,13 +1422,29 @@ struct Collector::Impl {
     }
     std::span<float const> action =
         driver == Driver::Expert ? std::span<float const>{stream.label} : acted;
-    if (!driving.actionStd.empty() && !teacherEpisode) {
+    bool const batchedSample =
+        driving.sample && driving.batched != nullptr && driver == Driver::Policy;
+    std::span<float const> activeStd = driving.actionStd;
+    if (batchedSample && !teacherEpisode) {
+      if (policyActionStd.empty()) {
+        throw std::runtime_error(
+            "Collector sample=true with a batched policy requires per-step action_std.");
+      }
+      if (!std::all_of(policyActionStd.begin(), policyActionStd.end(), [](float x) {
+            return std::isfinite(x) && x >= 0.0f;
+          })) {
+        throw std::runtime_error(
+            "The batched policy returned non-finite or negative per-step action_std.");
+      }
+      activeStd = policyActionStd;
+    }
+    if (!activeStd.empty() && !teacherEpisode) {
       scratch.action.assign(action.begin(), action.end());
       std::span<double const> const drawn = DrawNoise(stream, op, scratch, step);
       bool const beforeTanh = !driving.tanhScale.empty() && driver == Driver::Policy;
       bool const hasTanhOffset = !driving.tanhOffset.empty();
       for (int i = 0; i < actionDim; ++i) {
-        double const noise = driving.actionStd[i] * drawn[i];
+        double const noise = activeStd[i] * drawn[i];
         if (beforeTanh) {
           double const scale = driving.tanhScale[i];
           if (hasTanhOffset) {
@@ -1462,7 +1518,10 @@ struct Collector::Impl {
         r.stateValid.size() == steps + 1 && r.advanceSeconds.size() == steps &&
         r.reward.size() == steps && r.rewardTerms.size() == steps * spec.rewards.size() &&
         r.metrics.size() == steps * spec.metrics.size() &&
-        r.curriculum.size() == spec.curricula.size();
+        r.curriculum.size() == spec.curricula.size() && r.memoryDim >= 0 &&
+        r.memoryPrev.size() == steps * static_cast<std::size_t>(r.memoryDim) &&
+        r.memoryNext.size() == steps * static_cast<std::size_t>(r.memoryDim) &&
+        (r.parameterGeneration.empty() || r.parameterGeneration.size() == steps);
   }
 
   void EmitLocked(Shared& g, Stream& stream) {
@@ -1791,7 +1850,7 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
         error,
         "Teacher episodes need an explicit teacher.");
     MOCHI_ERROR_IF(
-        policy.sample && !policy.tanhScale.empty(),
+        policy.sample && !policy.tanhScale.empty() && !policy.batched,
         error,
         "Collector noise before the tanh cannot be combined with policy sampling.");
     MOCHI_ERROR_IF(
@@ -1833,8 +1892,10 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
                  [](float x) { return std::isfinite(x) && x >= 0.0f; })),
         error,
         "Collector Gaussian sampling needs finite nonnegative action stds.");
+    bool const validSamplePolicy =
+        (policy.mlp && policy.mlp->IsStochastic()) || static_cast<bool>(policy.batched);
     MOCHI_ERROR_IF(
-        policy.sample && (!policy.mlp || !policy.mlp->IsStochastic() || !policy.actionStd.empty()),
+        policy.sample && (!validSamplePolicy || !policy.actionStd.empty()),
         error,
         "Collector tanh sampling needs a stochastic policy and no added action noise.");
     MOCHI_ERROR_IF(policy.noiseHoldMax < 1, error, "Collector noise hold max must be at least 1.");

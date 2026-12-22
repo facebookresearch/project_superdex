@@ -213,13 +213,10 @@ class Window:
             ("reward", "reward"),
         ):
             arrays[name] = np.concatenate([e[key] for e in pieces])
-        optional = (
-            (("policy_mean", "act.mean"), ("expert", "act.expert"))
-            if include_policy_mean
-            else (("expert", "act.expert"),)
-        )
-        for key, name in optional:
-            if all(e.get(key) is not None for e in pieces):
+        for key, name in _optional_channels(include_policy_mean):
+            present = sum(e.get(key) is not None for e in pieces)
+            _check_strict_optional(name, present, len(pieces))
+            if present == len(pieces):
                 arrays[name] = np.concatenate([e[key] for e in pieces])
         records = np.concatenate([e["record"] for e in pieces])
         arrays.update(split(records, "rec.", record_names, record_widths))
@@ -251,7 +248,7 @@ class WindowBuilder:
         self.record_names, self.record_widths = record_names, record_widths
         self.columns: dict[str, list[np.ndarray]] = {}
         self.versions: list[int] = []
-        self.optional: set[str] = {"act.mean", "act.expert"}
+        self.optional: set[str] = set(_OPTIONAL_NAMES)
 
     def add(self, event: Mapping[str, Any]) -> None:
         self.grid.add(event)
@@ -262,8 +259,7 @@ class WindowBuilder:
             ("action", "act.exec"),
             ("record", "record"),
             ("driver", "driver"),
-            ("policy_mean", "act.mean"),
-            ("expert", "act.expert"),
+            *_OPTIONAL_CHANNELS,
         ):
             value = event.get(key)
             if value is None:
@@ -330,7 +326,8 @@ class WindowBuilder:
         """Moves channel sources to the window, releasing the builder's ownership."""
         for name in list(self.columns):
             values = self.columns.pop(name)
-            if name in ("act.mean", "act.expert") and name not in self.optional:
+            if name in _OPTIONAL_NAMES and name not in self.optional:
+                _check_strict_optional(name, len(values), len(pieces))
                 continue
             rows = [values[i] for i in order]
             if self.grid.wide and name in ("obs.actor", "obs.critic"):
@@ -338,6 +335,30 @@ class WindowBuilder:
                 arrays.pending[name] = Column(rows, source, pieces)
             else:
                 arrays.pending[name] = Column(rows)
+
+
+_OPTIONAL_CHANNELS: tuple[tuple[str, str], ...] = (
+    ("policy_mean", "act.mean"),
+    ("expert", "act.expert"),
+    ("memory_prev", "mem.prev"),
+    ("memory_next", "mem.next"),
+    ("parameter_generation", "policy.parameter_generation"),
+)
+_OPTIONAL_NAMES: frozenset[str] = frozenset(name for _, name in _OPTIONAL_CHANNELS)
+_STRICT_OPTIONAL_NAMES: frozenset[str] = frozenset({"policy.parameter_generation"})
+
+
+def _optional_channels(include_policy_mean: bool = True) -> tuple[tuple[str, str], ...]:
+    if include_policy_mean:
+        return _OPTIONAL_CHANNELS
+    return tuple(pair for pair in _OPTIONAL_CHANNELS if pair[1] != "act.mean")
+
+
+def _check_strict_optional(name: str, present: int, total: int) -> None:
+    if name in _STRICT_OPTIONAL_NAMES and 0 < present < total:
+        raise ValueError(
+            f"mixed {name} presence across episode pieces ({present}/{total})"
+        )
 
 
 def split(

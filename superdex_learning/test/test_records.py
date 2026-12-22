@@ -15,6 +15,8 @@
 import unittest
 
 import numpy as np
+import numpy.testing as npt
+import superdex_lab_py
 from superdex.lab import (
     DRIVER_EXPERT,
     DRIVER_POLICY,
@@ -24,7 +26,8 @@ from superdex.lab import (
     SUCCESS,
     TIME_LIMIT,
 )
-from superdex.learning.common.records import Window
+from superdex.lab.rollout.grid import Grid
+from superdex.learning.common.records import Window, WindowBuilder
 
 
 def episode(eid: int = 0, steps: int = 2, outcome: int = SUCCESS) -> dict:
@@ -78,3 +81,108 @@ class WindowTest(unittest.TestCase):
             [episode(0, outcome=NONFINITE), episode(1)], ["a"], [3]
         )
         np.testing.assert_array_equal(w.policy_mask(), [False, False, True, True])
+
+    def test_optional_memory_columns_recorded_when_present(self) -> None:
+        plain = episode(0, steps=2)
+        plain["memory_prev"] = None
+        plain["memory_next"] = None
+        plain["parameter_generation"] = None
+        w_plain = Window.from_episodes([plain], ["a"], [3])
+        self.assertNotIn("mem.prev", w_plain.arrays)
+        self.assertNotIn("mem.next", w_plain.arrays)
+        self.assertNotIn("policy.parameter_generation", w_plain.arrays)
+
+        stateful = episode(0, steps=2)
+        stateful["critic"] = np.zeros((3, 0), np.float32)
+        stateful["reward_terms"] = np.zeros((2, 0), np.float32)
+        stateful["metrics"] = np.zeros((2, 0), np.float32)
+        stateful["curriculum"] = np.zeros((0,), np.float32)
+        stateful["advanced_seconds"] = 0.1
+        stateful["memory_prev"] = np.array([[0.0, 1.0], [1.0, 1.0]], np.float32)
+        stateful["memory_next"] = np.array([[1.0, 1.0], [2.0, 1.0]], np.float32)
+        stateful["parameter_generation"] = np.array([0, 1], np.int64)
+        w = Window.from_episodes([stateful], ["a"], [3])
+        npt.assert_array_equal(w["mem.prev"], stateful["memory_prev"])
+        npt.assert_array_equal(w["mem.next"], stateful["memory_next"])
+        npt.assert_array_equal(
+            w["policy.parameter_generation"], stateful["parameter_generation"]
+        )
+
+        for wide in (False, True):
+            grid = Grid(
+                steps=2,
+                first_episode=0,
+                observation=[("obs", 2)],
+                envs=1,
+                action_dim=1,
+                critic_dim=0,
+                terms=(0, 0, 0),
+                max_steps=4,
+                wide=wide,
+            )
+            builder = WindowBuilder(grid, ["a"], [3])
+            builder.add(stateful)
+            wb = builder.finish()
+            npt.assert_array_equal(wb["mem.prev"], stateful["memory_prev"])
+            npt.assert_array_equal(wb["mem.next"], stateful["memory_next"])
+            npt.assert_array_equal(
+                wb["policy.parameter_generation"], stateful["parameter_generation"]
+            )
+
+    def test_legacy_record_event_literal_without_optional_keys_is_valid(self) -> None:
+        legacy: superdex_lab_py.RecordEvent = {
+            "kind": "record",
+            "episode": 0,
+            "operation": 1,
+            "policy_version": 0,
+            "outcome": SUCCESS,
+            "failure": "",
+            "non_finite": "",
+            "solver": {"steps": 1},
+            "window": 0,
+            "t0": 0,
+            "steps": 1,
+            "observation": np.zeros((2, 2), dtype=np.float32),
+            "record": np.zeros((2, 3), dtype=np.float32),
+            "critic": np.zeros((2, 0), dtype=np.float32),
+            "action": np.zeros((1, 1), dtype=np.float32),
+            "policy_mean": np.zeros((1, 1), dtype=np.float32),
+            "expert": None,
+            "driver": np.full(1, DRIVER_POLICY, dtype=np.uint8),
+            "action_valid": np.ones(1, dtype=np.uint8),
+            "state_valid": np.ones(2, dtype=np.uint8),
+            "transition_valid": np.ones(1, dtype=np.uint8),
+            "advance_seconds": np.ones(1, dtype=np.float64),
+            "advanced_seconds": 1.0,
+            "reward": np.zeros(1, dtype=np.float32),
+            "reward_terms": np.zeros((1, 0), dtype=np.float32),
+            "metrics": np.zeros((1, 0), dtype=np.float32),
+            "curriculum": np.zeros(0, dtype=np.float32),
+        }
+        w = Window.from_episodes([legacy], ["a"], [3])
+        self.assertNotIn("mem.prev", w.arrays)
+        self.assertNotIn("mem.next", w.arrays)
+        self.assertNotIn("policy.parameter_generation", w.arrays)
+
+        # Mixed parameter_generation presence across pieces fails closed.
+        with_gen = dict(legacy)
+        with_gen["episode"] = 1
+        with_gen["parameter_generation"] = np.array([7], dtype=np.int64)
+        with self.assertRaisesRegex(ValueError, "parameter_generation"):
+            Window.from_episodes([legacy, with_gen], ["a"], [3])
+        grid = Grid(
+            steps=2,
+            first_episode=0,
+            observation=[("obs", 2)],
+            envs=2,
+            action_dim=1,
+            critic_dim=0,
+            terms=(0, 0, 0),
+            max_steps=4,
+            wide=False,
+        )
+        builder = WindowBuilder(grid, ["a"], [3])
+        builder.add(legacy)
+        builder.add(with_gen)
+        with self.assertRaisesRegex(ValueError, "parameter_generation"):
+            builder.finish()

@@ -793,6 +793,15 @@ class PyCollector {
     d["reward_terms"] = rows(r->rewardTerms, steps, static_cast<int>(spec.rewards.size()));
     d["metrics"] = rows(r->metrics, steps, static_cast<int>(spec.metrics.size()));
     d["curriculum"] = vector(r->curriculum);
+    d["memory_prev"] =
+        r->memoryPrev.empty() ? nb::none() : rows(r->memoryPrev, steps, r->memoryDim);
+    d["memory_next"] =
+        r->memoryNext.empty() ? nb::none() : rows(r->memoryNext, steps, r->memoryDim);
+    d["parameter_generation"] = r->parameterGeneration.empty()
+        ? nb::none()
+        : nb::cast(
+              nb::ndarray<nb::numpy, int64_t const, nb::ndim<1>>(
+                  r->parameterGeneration.data(), {r->parameterGeneration.size()}, owner));
     return d;
   }
 
