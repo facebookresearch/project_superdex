@@ -18,7 +18,7 @@ Common stack of the model predictive controllers (MPC) of SuperDex Lab.
 A controller drives a Gymnasium environment with a parametric curve ``u(t)`` whose
 parameters conventionally use the normalized domain ``[0, 1]^K``; curves enforce that
 domain only when input clamping is enabled. Every few control steps, an
-optimizer searches for the parameters maximizing the sum of
+optimizer (see ``pso.py``) searches for the parameters maximizing the sum of
 environment rewards over the curve horizon. Candidates are rolled out in copies of the
 environment living in spawned worker processes (a ``HybridVectorEnv``), each restored from
 a snapshot of the live environment. Environments must therefore implement
@@ -66,7 +66,8 @@ class OptimizerSettings:
     population: int = 64
     """Number of candidates evaluated per iteration."""
     num_iteration: int = 1
-    """Number of optimization iterations."""
+    """Number of optimization iterations, as defined by each optimizer (e.g. PSO
+    evaluates its initial swarm, then performs ``num_iteration`` updates)."""
     seed: int = 5489
     """Seed of the sampling generator, recreated at every optimization: every replan
     draws the same samples (common random numbers), so that replans are reproducible."""
@@ -76,7 +77,21 @@ Evaluator = Callable[[np.ndarray], np.ndarray]
 """Maps ``(population, dimension)`` candidate parameters to ``(population,)`` rewards."""
 IterationCallback = Callable[[int, np.ndarray], None]
 """Called with the iteration index and the candidate rewards after every evaluation, on
-the optimizer thread."""
+the optimizer thread. Every optimization numbers its first evaluation 0, then counts
+up."""
+
+
+def evaluate_candidates(evaluate: Evaluator, positions: np.ndarray) -> np.ndarray:
+    """Rewards of the candidates (one per row), validating the evaluator's output."""
+    rewards = np.asarray(evaluate(positions), dtype=float)
+    if rewards.shape != (len(positions),):
+        raise ValueError(
+            f"The evaluator returned rewards of shape {rewards.shape}, expected "
+            f"({len(positions)},)."
+        )
+    if not np.all(np.isfinite(rewards)):
+        raise ValueError(f"The evaluator returned non-finite rewards: {rewards}.")
+    return rewards
 
 
 class Optimizer(abc.ABC):
@@ -90,6 +105,10 @@ class Optimizer(abc.ABC):
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         self._future: concurrent.futures.Future[np.ndarray] | None = None
         self._closed = False
+        self.sampled_parameters = np.zeros((0, 0))
+        """Candidates retained by the last optimization, one per row."""
+        self.sampled_rewards = np.zeros(0)
+        """Rewards of `sampled_parameters`."""
 
     def optimize(
         self,
@@ -189,6 +208,12 @@ class Optimizer(abc.ABC):
         """Runs the optimization; called on the background thread."""
 
 
+def make_generator(seed: int) -> np.random.Generator:
+    """Sampling generator of the optimizers: a Mersenne twister, the generator of the C++
+    `mochi_mpc` optimizers these port."""
+    return np.random.Generator(np.random.MT19937(seed))
+
+
 #######################################################################################
 # Receding-horizon controller.
 #######################################################################################
@@ -219,6 +244,10 @@ class Schedule:
 
 
 TransferFn = Callable[[ParametricCurve, ParametricCurve], None]
+
+
+class ControllerConfigError(ValueError):
+    """A curve and schedule incompatible with the live control time step."""
 
 
 class MPCController:
@@ -346,21 +375,23 @@ class MPCController:
         self._time_step = time_step
         self._activate_curve()
         if self._schedule.mode == "pre_optimize":
+            self._check_horizon(self._curve_params)
             if self._preoptimized_parameters is None:
                 self._optimize_pre(env.unwrapped)
             else:
                 self.curve.set_parameters(self._preoptimized_parameters)
         self._prepared = True
 
-    def act(self, env: gym.Env) -> np.ndarray:
-        """Returns the action for the current state of the live environment."""
+    def act(self, env: gym.Env, *, last: bool = False) -> np.ndarray:
+        """Returns the action for the live state. Set ``last`` when the next replan
+        window will not be used; at a boundary this skips launching its optimization."""
         self.prepare(env)
         self._activate_curve()
         if (
             self._schedule.mode == "online"
             and self._step_count % self._schedule.replan_every == 0
         ):
-            self._replan(env.unwrapped)
+            self._replan(env.unwrapped, launch_next=not last)
         action = self.curve.apply_control(self._plan_step * self._control_time_step)
         self._plan_step += 1
         self._step_count += 1
@@ -401,19 +432,28 @@ class MPCController:
             raise RuntimeError("prepare must be called before using the controller.")
         return self._time_step
 
+    def _check_horizon(self, params: CurveParams) -> int:
+        num_steps = rollout_steps(params.horizon, self._control_time_step)
+        if num_steps < 1:
+            raise ControllerConfigError(
+                f"curve.horizon ({params.horizon}) must cover at least one rollout "
+                f"step at the control time step ({self._control_time_step})."
+            )
+        return num_steps
+
     def _check_replan_window(self, params: CurveParams) -> None:
+        num_steps = self._check_horizon(params)
         window = self._schedule.replan_every * self._control_time_step
         if window >= params.horizon:
-            raise ValueError(
+            raise ControllerConfigError(
                 "replan window (replan_every * control time step = "
                 f"{window}) must be strictly less than the MPC horizon "
                 f"({params.horizon})."
             )
         # Without in_opt, a plan is applied one window after its launch, for one more
         # window, which must stay inside the rolled-out steps.
-        num_steps = rollout_steps(params.horizon, self._control_time_step)
         if not self._schedule.in_opt and 2 * self._schedule.replan_every > num_steps:
-            raise ValueError(
+            raise ControllerConfigError(
                 f"Without in_opt, 2 * replan_every ({2 * self._schedule.replan_every}) "
                 f"must not exceed the rolled-out steps of the horizon ({num_steps})."
             )
@@ -448,7 +488,7 @@ class MPCController:
             curve.shift_time_offset(steps * self._control_time_step)
         return curve
 
-    def _replan(self, env: SnapshotEnv) -> None:
+    def _replan(self, env: SnapshotEnv, launch_next: bool = True) -> None:
         # Nothing is in flight at the first step, or after a failed replan.
         fresh = self._step_count == 0 or not self._optimizer.is_running
         if fresh:
@@ -457,7 +497,8 @@ class MPCController:
         # A stale result was rolled out from its launch, `replan_every` steps ago.
         stale = not fresh and not self._schedule.in_opt
         self._plan_step = self._schedule.replan_every if stale else 0
-        self._launch(env, pre_roll=self._schedule.in_opt)
+        if launch_next:
+            self._launch(env, pre_roll=self._schedule.in_opt)
 
     def _launch(self, env: SnapshotEnv, pre_roll: bool) -> None:
         replan_every = self._schedule.replan_every

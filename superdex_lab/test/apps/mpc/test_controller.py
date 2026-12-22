@@ -27,6 +27,7 @@ import numpy as np
 from apps.mpc import controller as controller_module
 from apps.mpc.controller import MPCController, Optimizer, OptimizerSettings, Schedule
 from apps.mpc.curves import CurveParams, CurveType, ParametricCurve, transfer_by_refit
+from apps.mpc.pso import ParticleSwarmOptimizer, PSOParams
 from apps.mpc.rollout import curve_actions, RolloutEvaluator
 from test.apps.mpc.toy_env import (
     _bezier,
@@ -369,6 +370,36 @@ class MPCControllerTest(unittest.TestCase):
         np.testing.assert_array_equal(actions, expected)
         self.assertEqual(3, len({tuple(a) for a in actions}))
 
+    def test_last_step_launches_no_further_optimization(self) -> None:
+        optimizer = _RecordingOptimizer()
+        controller = self._controller(optimizer)
+        env = self._env()
+        controller.act(env, last=True)
+        controller.close()
+        self.assertEqual(1, len(optimizer.calls))
+
+    def test_online_pso_drives_the_point_mass_to_its_target(self) -> None:
+        controller = MPCController(
+            _point_mass_fn(),
+            ParticleSwarmOptimizer(PSOParams()),
+            _BEZIER,
+            OptimizerSettings(population=16, num_iteration=10),
+            Schedule(replan_every=2, initial_guess=0.5),
+            num_envs=2,
+        )
+        self.addCleanup(controller.close)
+        env = self._env()
+        num_steps = 30
+        distances = []
+        for step in range(num_steps):
+            env.step(controller.act(env, last=step + 1 == num_steps))
+            distances.append(float(np.max(np.abs(env.position - 0.25))))
+        # Starting at 0, the target 0.25 is 5 steps away at full speed. Once there, the
+        # small population leaves a steady-state error of a few hundredths.
+        reached = next(i for i, d in enumerate(distances) if d < 0.02)
+        self.assertLessEqual(reached, 8, distances)
+        self.assertLess(max(distances[reached:]), 0.05, distances)
+
     def test_horizon_switch_requires_a_transfer(self) -> None:
         controller = self._controller(_RecordingOptimizer())
         env = self._env()
@@ -642,6 +673,19 @@ class MPCControllerTest(unittest.TestCase):
             self._controller(_RecordingOptimizer(), preoptimized_parameters=np.zeros(8))
         with self.assertRaisesRegex(ValueError, "Unknown schedule mode"):
             self._controller(_RecordingOptimizer(), schedule=Schedule(mode="offline"))
+
+    def test_zero_step_horizons_are_rejected_before_any_rollout(self) -> None:
+        for schedule in (Schedule(), Schedule(mode="pre_optimize")):
+            with self.subTest(mode=schedule.mode):
+                optimizer = _RecordingOptimizer()
+                controller = self._controller(
+                    optimizer,
+                    curve_params=dataclasses.replace(_BEZIER, horizon=1e-12),
+                    schedule=schedule,
+                )
+                with self.assertRaisesRegex(ValueError, "at least one rollout step"):
+                    controller.prepare(self._env())
+                self.assertEqual([], optimizer.calls)
 
     def test_control_time_step_mismatches_raise(self) -> None:
         controller = self._controller(_RecordingOptimizer())

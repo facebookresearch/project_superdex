@@ -145,18 +145,23 @@ class PackagingTest(unittest.TestCase):
 
     def test_wheel_contract_rejects_undeclared_recipe_json(self) -> None:
         project = _source()
-        declared_recipe = next(
-            Path(path)
-            for path in check_artifacts.package_data_paths(project)
-            if "/rllib/recipes/" in path and path.endswith(".json")
-        )
-        undeclared_recipe = (declared_recipe.parent / "undeclared.json").as_posix()
-        with tempfile.TemporaryDirectory() as temporary:
-            wheel = _write_wheel(Path(temporary), project)
-            with zipfile.ZipFile(wheel, "a") as archive:
-                archive.writestr(undeclared_recipe, b"{}")
-            with self.assertRaisesRegex(ValueError, "package data inventory"):
-                check_artifacts.check_wheel(wheel, project)
+        package_data = check_artifacts.package_data_paths(project)
+        for recipe_kind in ("rllib", "mpc"):
+            with self.subTest(recipe_kind=recipe_kind):
+                declared_recipe = next(
+                    Path(path)
+                    for path in package_data
+                    if f"/{recipe_kind}/recipes/" in path and path.endswith(".json")
+                )
+                undeclared_recipe = (
+                    declared_recipe.parent / "undeclared.json"
+                ).as_posix()
+                with tempfile.TemporaryDirectory() as temporary:
+                    wheel = _write_wheel(Path(temporary), project)
+                    with zipfile.ZipFile(wheel, "a") as archive:
+                        archive.writestr(undeclared_recipe, b"{}")
+                    with self.assertRaisesRegex(ValueError, "package data inventory"):
+                        check_artifacts.check_wheel(wheel, project)
 
     def test_wheel_contract_rejects_misplaced_metadata(self) -> None:
         project = _source()
@@ -196,11 +201,13 @@ class PackagingTest(unittest.TestCase):
         self.assertIn('env_spec.namespace == "superdex_gym"', probe)
         self.assertIn("installed_superdex_lab_recipe_manifest", probe)
         self.assertIn("recipe_manifest.PUBLIC_RECIPE_MANIFEST", probe)
+        self.assertIn("superdex/lab/mpc/recipes/manifest.json", probe)
         self.assertIn("json.loads", probe)
         self.assertIn("recipe_manifest.load_recipe_manifest", probe)
         self.assertIn('recipe_manifest.load_recipes("train")', probe)
         self.assertIn("actual_train == expected_train", probe)
         self.assertIn("actual_recipe_json == expected_recipe_json", probe)
+        self.assertIn("actual_selected == expected_selected", probe)
         self.assertNotIn("import superdex.lab", probe)
         self.assertNotIn("from superdex.lab.rllib", probe)
         self.assertNotRegex(probe, r"superdex_gym/[A-Za-z0-9_-]+-v[0-9]+")

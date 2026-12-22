@@ -1,0 +1,9 @@
+{
+    "superdex_mpc/AntGait-v0": {
+        "slug": "ant_gait",
+        "recipes": {
+            "pso": "ant_gait/pso.json",
+            "pso_offline": "ant_gait/pso_offline.json"
+        }
+    }
+}

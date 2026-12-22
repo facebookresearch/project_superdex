@@ -1,0 +1,38 @@
+{
+    "description": "PSO pre-optimization of a fixed-frequency sine joint-target gait for the Ant reward variant, replayed open-loop.",
+    "curve": {
+        "type": "multi_sine_wave_fixed_frequency",
+        "horizon": 20.0,
+        "number_of_knots": 4,
+        "max_frequency": 1.0,
+        "n_wave": 5,
+        "use_input_clamping": false,
+        "clamp_alpha": "inf"
+    },
+    "optimizer": {
+        "population": 300,
+        "num_iteration": 100,
+        "seed": 5489,
+        "w": 0.8,
+        "c1": 0.2,
+        "c2": 0.2
+    },
+    "schedule": {
+        "mode": "pre_optimize",
+        "initial_guess": {
+            "type": "uniform",
+            "low": -1.0,
+            "high": 1.0,
+            "seed": 0
+        },
+        "restart_every_horizon": false,
+        "reset_seed": 0
+    },
+    "rollout": {
+        "num_envs": 30,
+        "num_envs_per_worker": 1
+    },
+    "run": {
+        "steps": 1000
+    }
+}
