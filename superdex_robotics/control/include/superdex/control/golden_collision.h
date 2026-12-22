@@ -171,4 +171,48 @@ struct CollisionPolicy {
     std::string_view prefix,
     std::string& error);
 
+/* @brief One slot's golden collision input for multi-slot ComposeCollisionGeometry. */
+struct SlotCollisionInput {
+  std::string slotName; /* e.g. "left", "right" */
+  std::string framePrefix; /* e.g. "left_real_", "right_real_" */
+  GoldenCollisionSet const* collision = nullptr;
+  bool hasPassiveFingers = false;
+};
+
+/* @brief Lowers golden bot, station scene, and declarative policy directly into the existing
+ * superdex::control::CollisionGeometry consumed by DiffIk, JerkDiffIk, and JointQp. When
+ * activeJointNames is non-empty, only non-Fixed joints in activeJointNames separate kinematic
+ * groups (Fixed, passive, and uncommanded joints collapse into their parent's group); when empty,
+ * every non-Fixed joint separates groups. Skips same-group robot pairs (zero active joints on
+ * their relative chain), skips root/static-group robot bodies against world/scene bodies, skips
+ * selfExclusionMode=="all" / selfExcludedGroups intra-group pairs, refuses "cross_arm"
+ * (single-slot only), and enforces upfront solver invariants (validating activeJointNames against
+ * robot.joints and checking only active joints for JointQp). */
+[[nodiscard]] std::optional<CollisionGeometry> ComposeCollisionGeometry(
+    RobotDescription const& robot,
+    GoldenCollisionSet const& botCollisions,
+    SceneCollisionSet const& sceneCollision,
+    pinocchio::SE3 const& worldFromRoot,
+    CollisionPolicy const& policy,
+    bool hostStreamsPassiveHandDofs,
+    bool forJointQp,
+    std::string& error,
+    std::vector<std::string> const& activeJointNames = {});
+
+/* @brief Multi-slot overload for a world-rooted merged RobotDescription (e.g. from
+ * MergeMultiSlotRobotDescriptions). Accepts "self", "cross_arm", and "scene" in policy.include,
+ * maps each slot's bodies onto slot.framePrefix + link (body name slot.framePrefix + name), keeps
+ * scene bodies in "world" frame with identity transform, applies the same activeJointNames
+ * kinematic-group collapsing (skipping passive-only, uncommanded-only, and static/uncommanded-vs-
+ * scene pairs while keeping cross-arm pairs that cross active joints), preserves per-slot
+ * self-exclusions and passive-finger gating, and enforces the same upfront solver invariants. */
+[[nodiscard]] std::optional<CollisionGeometry> ComposeCollisionGeometry(
+    RobotDescription const& mergedWorldRobot,
+    std::vector<SlotCollisionInput> const& slots,
+    SceneCollisionSet const* scene,
+    CollisionPolicy const& policy,
+    std::string& error,
+    bool forJointQp = false,
+    std::vector<std::string> const& activeJointNames = {});
+
 } // namespace superdex::control

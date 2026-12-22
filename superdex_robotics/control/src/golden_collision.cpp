@@ -39,11 +39,20 @@ using detail::Json;
 using detail::SpecError;
 
 constexpr char const* kSchemaVersion = "golden_collision/1";
+constexpr char const* kWorldFrame = "world";
 constexpr double kUnitQuatTol = 1e-6;
+constexpr double kRotationOrthoTol = 1e-5;
 
 bool IsValidGroup(std::string_view g) {
   return g == "fixed" || g == "arm" || g == "palm" || g == "finger" || g == "mount" ||
       g == "scene" || g == "stand" || g == "dynamic";
+}
+
+bool IsValidSe3(pinocchio::SE3 const& xf) {
+  Eigen::Matrix3d const& r = xf.rotation();
+  return xf.translation().allFinite() && r.allFinite() &&
+      (r.transpose() * r - Eigen::Matrix3d::Identity()).norm() <= kRotationOrthoTol &&
+      r.determinant() > 0.0;
 }
 
 std::string NonEmpty(Fields& f, std::string_view k) {
@@ -163,6 +172,25 @@ bool ParseGroupSelector(std::string_view raw, GroupSelector& out, std::string& e
     }
     s = c + 1;
   }
+}
+
+bool GlobMatch(std::string_view pat, std::string_view txt) {
+  size_t p = 0, t = 0, star = std::string_view::npos, match = 0;
+  while (t < txt.size()) {
+    if (p < pat.size() && pat[p] == '*') {
+      star = p++, match = t;
+    } else if (p < pat.size() && (pat[p] == '?' || pat[p] == txt[t])) {
+      ++p, ++t;
+    } else if (star != std::string_view::npos) {
+      p = star + 1, t = ++match;
+    } else {
+      return false;
+    }
+  }
+  while (p < pat.size() && pat[p] == '*') {
+    ++p;
+  }
+  return p == pat.size();
 }
 
 GoldenCollisionProvenance ReadProvenance(Fields obj) {
@@ -287,6 +315,340 @@ CollisionPolicy ReadPolicyFields(Fields& obj) {
   pol.cullByLinkSpheres = obj.Has("cullByLinkSpheres") ? obj.Bool("cullByLinkSpheres") : true;
   obj.Finish();
   return pol;
+}
+
+/* Maps reachable links to kinematic group IDs. When activeJointNames is non-empty, validates every
+ * named joint against robot.joints and treats only non-Fixed joints in activeJointNames as group
+ * boundaries (Fixed, passive, and uncommanded joints collapse into their parent's group); when
+ * empty, every non-Fixed joint is a boundary. Group 0 is the root/static group. */
+bool ComputeRigidBodyGroups(
+    RobotDescription const& robot,
+    std::vector<std::string> const& activeJointNames,
+    std::unordered_set<std::string_view>& activeSet,
+    std::unordered_map<std::string, int32_t>& rigidGroup,
+    std::string& error) {
+  if (robot.links.empty()) {
+    error = "ComposeCollisionGeometry: RobotDescription has no links";
+    return false;
+  }
+  std::string const root = robot.rootLink.empty() ? robot.links.front().name : robot.rootLink;
+  if (std::ranges::any_of(robot.links, [](LinkDescription const& l) { return l.name.empty(); }) ||
+      std::ranges::find(robot.links, root, &LinkDescription::name) == robot.links.end()) {
+    error = "ComposeCollisionGeometry: invalid link list or missing rootLink '" + root + "'";
+    return false;
+  }
+  std::unordered_map<std::string, std::vector<JointDescription const*>> children;
+  std::unordered_set<std::string_view> knownJoints;
+  knownJoints.reserve(robot.joints.size());
+  for (JointDescription const& j : robot.joints) {
+    children[j.parentLink].push_back(&j);
+    knownJoints.insert(j.name);
+  }
+  activeSet.clear();
+  for (std::string const& name : activeJointNames) {
+    if (!knownJoints.contains(name)) {
+      error = "ComposeCollisionGeometry: activeJointNames references unknown joint '" + name + "'";
+      return false;
+    }
+    activeSet.insert(name);
+  }
+  rigidGroup.emplace(root, 0);
+  int32_t nextGroup = 1;
+  std::vector<std::string> q = {root};
+  for (size_t h = 0; h < q.size(); ++h) {
+    int32_t const pg = rigidGroup.at(q[h]);
+    for (JointDescription const* j : children[q[h]]) {
+      bool const isBoundary =
+          j->kind != JointKind::Fixed && (activeSet.empty() || activeSet.contains(j->name));
+      if (!rigidGroup.emplace(j->childLink, isBoundary ? nextGroup++ : pg).second) {
+        error = "ComposeCollisionGeometry: cycle at link '" + j->childLink + "'";
+        return false;
+      }
+      q.push_back(j->childLink);
+    }
+  }
+  return true;
+}
+
+bool ValidateJointQpChain(
+    RobotDescription const& robot,
+    std::unordered_set<std::string_view> const& activeSet,
+    std::string& error) {
+  for (JointDescription const& j : robot.joints) {
+    if (!activeSet.empty() && !activeSet.contains(j.name)) {
+      continue;
+    }
+    switch (j.kind) {
+      case JointKind::Fixed:
+        break;
+      case JointKind::Continuous:
+        error = "JointQp requires revolute or bounded prismatic; '" + j.name + "' is continuous";
+        return false;
+      case JointKind::Revolute:
+      case JointKind::Prismatic:
+        if (!std::isfinite(j.posLower) || !std::isfinite(j.posUpper) || j.posLower > j.posUpper) {
+          error = std::string("JointQp requires bounded ") +
+              (j.kind == JointKind::Prismatic ? "prismatic" : "revolute") + " '" + j.name + "'";
+          return false;
+        }
+        break;
+    }
+  }
+  return true;
+}
+
+std::optional<CollisionGeometry> ComposeCollisionGeometryImpl(
+    RobotDescription const& robot,
+    std::vector<SlotCollisionInput> const& slots,
+    SceneCollisionSet const* sceneCollision,
+    pinocchio::SE3 const& worldFromRoot,
+    CollisionPolicy const& policy,
+    bool allowCrossArm,
+    bool forJointQp,
+    std::string& error,
+    std::vector<std::string> const& activeJointNames) {
+  error.clear();
+  auto fail = [&](std::string msg) -> std::nullopt_t {
+    error = "ComposeCollisionGeometry: " + std::move(msg);
+    return std::nullopt;
+  };
+  if (!IsValidSe3(worldFromRoot)) {
+    return fail("invalid worldFromRoot SE(3)");
+  }
+  if (slots.empty()) {
+    return fail("slots must not be empty");
+  }
+  bool includeSelf = false, includeCrossArm = false, includeScene = false;
+  for (std::string const& inc : policy.include) {
+    if (inc == "cross_arm") {
+      if (!allowCrossArm) {
+        return fail("policy.include 'cross_arm' requires multi-slot composition");
+      }
+      includeCrossArm = true;
+    } else if (inc == "self") {
+      includeSelf = true;
+    } else if (inc == "scene") {
+      includeScene = true;
+    } else {
+      return fail("unknown policy.include entry '" + inc + "'");
+    }
+  }
+  if (policy.includeFingers != "auto" && policy.includeFingers != "true" &&
+      policy.includeFingers != "false") {
+    return fail("invalid policy.includeFingers '" + policy.includeFingers + "'");
+  }
+
+  std::vector<std::array<GroupSelector, 2>> excludeRules;
+  for (auto const& rule : policy.excludeGroupPairs) {
+    std::array<GroupSelector, 2> parsed;
+    for (size_t s = 0; s < 2; ++s) {
+      std::string selErr;
+      if (!ParseGroupSelector(rule[s], parsed[s], selErr)) {
+        return fail("invalid excludeGroupPairs selector: " + selErr);
+      }
+    }
+    excludeRules.push_back(std::move(parsed));
+  }
+
+  std::unordered_set<std::string_view> activeSet;
+  std::unordered_map<std::string, int32_t> rigidGroup;
+  if (!ComputeRigidBodyGroups(robot, activeJointNames, activeSet, rigidGroup, error) ||
+      (forJointQp && !ValidateJointQpChain(robot, activeSet, error))) {
+    return std::nullopt;
+  }
+
+  struct Meta {
+    std::string name, frame, localLink, group;
+    int32_t rigidGroup = -1;
+    int32_t slotIdx = -1;
+    bool isRobot = false;
+  };
+  struct SlotExclusions {
+    bool excludeAll = false;
+    std::set<std::pair<std::string, std::string>> selfExcl;
+    std::vector<std::unordered_set<std::string_view>> exclGroups;
+  };
+  CollisionGeometry geometry;
+  std::vector<Meta> robotBodies, worldBodies;
+  std::vector<SlotExclusions> slotExclusions(slots.size());
+  std::unordered_set<std::string> allNames, seenPrefixes;
+  auto addBody = [&](Meta m, CollisionBody b) {
+    geometry.bodies.push_back(std::move(b));
+    (m.isRobot ? robotBodies : worldBodies).push_back(std::move(m));
+  };
+  auto checkName = [&](std::string const& name) {
+    if (name.empty() || !allNames.insert(name).second) {
+      error = "ComposeCollisionGeometry: empty or duplicate body name '" + name + "'";
+      return false;
+    }
+    return true;
+  };
+
+  for (size_t slotIdx = 0; slotIdx < slots.size(); ++slotIdx) {
+    SlotCollisionInput const& slot = slots[slotIdx];
+    if (slot.collision == nullptr) {
+      return fail("slot '" + slot.slotName + "' has null collision set");
+    }
+    if (!seenPrefixes.insert(slot.framePrefix).second) {
+      return fail("duplicate slot framePrefix '" + slot.framePrefix + "'");
+    }
+    GoldenCollisionSet const& col = *slot.collision;
+    if (col.selfExclusionMode != "pairs" && col.selfExclusionMode != "all") {
+      return fail("invalid selfExclusionMode '" + col.selfExclusionMode + "'");
+    }
+    SlotExclusions& ex = slotExclusions[slotIdx];
+    ex.excludeAll = (col.selfExclusionMode == "all");
+    for (auto const& pair : col.selfExclusions) {
+      ex.selfExcl.insert(PairKey(pair[0], pair[1]));
+    }
+    for (auto const& grp : col.selfExcludedGroups) {
+      ex.exclGroups.emplace_back(grp.begin(), grp.end());
+    }
+    bool const includeFingers = policy.includeFingers == "true" ||
+        (policy.includeFingers == "auto" && slot.hasPassiveFingers);
+    for (GoldenCollisionPrimitive const& prim : col.bodies) {
+      if (prim.name.empty() || prim.link.empty()) {
+        return fail("robot body has empty name or link");
+      }
+      std::string const bodyName = slot.framePrefix + prim.name;
+      std::string const frameName = slot.framePrefix + prim.link;
+      if (!checkName(bodyName)) {
+        return std::nullopt;
+      }
+      auto const gIt = rigidGroup.find(frameName);
+      if (frameName == kWorldFrame || gIt == rigidGroup.end()) {
+        return fail("robot body '" + bodyName + "' unknown/unreachable link '" + frameName + "'");
+      }
+      if (prim.shape == "box") {
+        return fail("robot body '" + bodyName + "' cannot use shape 'box' (box-box forbidden)");
+      }
+      if ((prim.shape != "sphere" && prim.shape != "capsule") || !(prim.radius > 0.0) ||
+          !std::isfinite(prim.radius) || !prim.p0.allFinite() || !prim.p1.allFinite()) {
+        return fail("robot body '" + bodyName + "' has invalid shape or dims");
+      }
+      if (prim.group != "finger" || includeFingers) {
+        Eigen::Vector3d const end = (prim.shape == "sphere") ? prim.p0 : prim.p1;
+        addBody(
+            {bodyName,
+             frameName,
+             prim.link,
+             prim.group,
+             gIt->second,
+             static_cast<int32_t>(slotIdx),
+             true},
+            {bodyName, frameName, prim.p0, end, prim.radius});
+      }
+    }
+  }
+
+  if (includeScene) {
+    pinocchio::SE3 const rootFromWorld = worldFromRoot.inverse();
+    if (sceneCollision != nullptr) {
+      for (SceneCollisionBody const& sc : sceneCollision->bodies) {
+        if (!checkName(sc.name)) {
+          return std::nullopt;
+        }
+        CollisionBody b{.name = sc.name, .frame = kWorldFrame};
+        if (sc.shape == "box") {
+          pinocchio::SE3 const rfBox = rootFromWorld * sc.pose;
+          b.shape = CollisionShape::Box;
+          b.start = b.end = rfBox.translation();
+          b.rotation = Eigen::Quaterniond(rfBox.rotation()).normalized();
+          b.halfExtents = sc.halfExtents;
+        } else if (sc.shape == "capsule" || sc.shape == "sphere") {
+          Eigen::Vector3d const p0 =
+              (sc.shape == "sphere" && sc.p0.isZero(0.0)) ? sc.pose.translation() : sc.p0;
+          b.start = rootFromWorld.act(p0);
+          b.end = (sc.shape == "sphere") ? b.start : rootFromWorld.act(sc.p1);
+          b.radius = sc.radius;
+        } else {
+          return fail("scene body '" + sc.name + "' invalid shape '" + sc.shape + "'");
+        }
+        addBody({sc.name, kWorldFrame, "", sc.group, -1, -1, false}, std::move(b));
+      }
+    }
+  }
+  for (DynamicObstacleSlot const& obs : policy.dynamicObstacles) {
+    if (!checkName(obs.name)) {
+      return std::nullopt;
+    }
+    CollisionBody b{.name = obs.name, .frame = kWorldFrame};
+    if (obs.shape == "box") {
+      b.shape = CollisionShape::Box;
+      b.halfExtents = obs.halfExtents;
+    } else if (obs.shape == "sphere" || obs.shape == "capsule") {
+      if (obs.shape == "capsule") {
+        b.start = {0.0, 0.0, -0.5 * obs.length};
+        b.end = {0.0, 0.0, 0.5 * obs.length};
+      }
+      b.radius = obs.radius;
+    } else {
+      return fail("dynamic obstacle '" + obs.name + "' invalid shape '" + obs.shape + "'");
+    }
+    addBody({obs.name, kWorldFrame, "", obs.group, -1, -1, false}, std::move(b));
+  }
+
+  auto isExcluded = [&](Meta const& a, Meta const& b) {
+    auto match = [](GroupSelector const& s, Meta const& m) {
+      if (m.group != s.group) {
+        return false;
+      }
+      if (s.globs.empty()) {
+        return true;
+      }
+      if (!m.isRobot) {
+        return std::ranges::any_of(
+            s.globs, [&](std::string const& g) { return GlobMatch(g, m.name); });
+      }
+      return std::ranges::any_of(s.globs, [&](std::string const& g) {
+        return GlobMatch(g, m.frame) || GlobMatch(g, m.localLink);
+      });
+    };
+    return std::ranges::any_of(excludeRules, [&](auto const& r) {
+      return (match(r[0], a) && match(r[1], b)) || (match(r[0], b) && match(r[1], a));
+    });
+  };
+
+  std::set<std::pair<std::string, std::string>> pairSet;
+  if (includeSelf || includeCrossArm) {
+    for (size_t i = 0; i < robotBodies.size(); ++i) {
+      for (size_t j = i + 1; j < robotBodies.size(); ++j) {
+        Meta const &a = robotBodies[i], &b = robotBodies[j];
+        if (a.rigidGroup == b.rigidGroup || isExcluded(a, b)) {
+          continue;
+        }
+        if (a.slotIdx == b.slotIdx) {
+          SlotExclusions const& ex = slotExclusions[static_cast<size_t>(a.slotIdx)];
+          if (!includeSelf || ex.excludeAll ||
+              ex.selfExcl.contains(PairKey(a.localLink, b.localLink)) ||
+              std::ranges::any_of(ex.exclGroups, [&](auto const& g) {
+                return g.contains(a.localLink) && g.contains(b.localLink);
+              })) {
+            continue;
+          }
+        } else if (!includeCrossArm) {
+          continue;
+        }
+        pairSet.insert(PairKey(a.name, b.name));
+      }
+    }
+  }
+  if (!worldBodies.empty()) {
+    for (Meta const& r : robotBodies) {
+      for (Meta const& w : worldBodies) {
+        if (r.rigidGroup != 0 && !isExcluded(r, w)) {
+          pairSet.insert(PairKey(r.name, w.name));
+        }
+      }
+    }
+  }
+  if (pairSet.empty()) {
+    return fail("policy produced zero collision pairs");
+  }
+  for (auto const& [first, second] : pairSet) {
+    geometry.pairs.push_back({first, second});
+  }
+  return geometry;
 }
 
 } // namespace
@@ -505,6 +867,53 @@ GoldenCollisionSet MergeComboGoldenCollisions(
     return {};
   }
   return merged;
+}
+
+std::optional<CollisionGeometry> ComposeCollisionGeometry(
+    RobotDescription const& robot,
+    GoldenCollisionSet const& botCollisions,
+    SceneCollisionSet const& sceneCollision,
+    pinocchio::SE3 const& worldFromRoot,
+    CollisionPolicy const& policy,
+    bool hostStreamsPassiveHandDofs,
+    bool forJointQp,
+    std::string& error,
+    std::vector<std::string> const& activeJointNames) {
+  std::vector<SlotCollisionInput> const slots = {
+      {.slotName = "",
+       .framePrefix = "",
+       .collision = &botCollisions,
+       .hasPassiveFingers = hostStreamsPassiveHandDofs}};
+  return ComposeCollisionGeometryImpl(
+      robot,
+      slots,
+      &sceneCollision,
+      worldFromRoot,
+      policy,
+      /*allowCrossArm=*/false,
+      forJointQp,
+      error,
+      activeJointNames);
+}
+
+std::optional<CollisionGeometry> ComposeCollisionGeometry(
+    RobotDescription const& mergedWorldRobot,
+    std::vector<SlotCollisionInput> const& slots,
+    SceneCollisionSet const* scene,
+    CollisionPolicy const& policy,
+    std::string& error,
+    bool forJointQp,
+    std::vector<std::string> const& activeJointNames) {
+  return ComposeCollisionGeometryImpl(
+      mergedWorldRobot,
+      slots,
+      scene,
+      pinocchio::SE3::Identity(),
+      policy,
+      /*allowCrossArm=*/true,
+      forJointQp,
+      error,
+      activeJointNames);
 }
 
 } // namespace superdex::control
