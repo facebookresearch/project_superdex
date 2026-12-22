@@ -22,6 +22,8 @@
 
 #include <Eigen/Core>
 
+#include <array>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,6 +31,15 @@
 #include <vector>
 
 namespace superdex::control {
+
+/* @brief Explicit controller software/coupled limits (QP/filter constraint rows, never clamps). */
+struct ControllerLimits {
+  std::map<std::string, std::array<double, 2>> positionBounds;
+  std::map<std::string, double> velocityLimits;
+  std::map<std::string, double> effortLimits;
+  std::vector<DiffIkJointCoupling> couplings;
+  VelocityEnvelope velocityEnvelope;
+};
 
 /* @brief Everything that defines a controller's behavior, shared by every host that runs it.
  *

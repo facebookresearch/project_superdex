@@ -145,6 +145,7 @@ add_library(
   src/controller_spec.cpp
   src/dense_qp.cpp
   src/diff_ik.cpp
+  src/golden_collision.cpp
   src/ik_reference.cpp
   src/jerk_diff_ik.cpp
   src/joint_qp.cpp
