@@ -879,6 +879,7 @@ struct JerkDiffIk::Impl {
     }
     diagnostics.status = status;
     diagnostics.jointBoundActive = JerkBoundActive();
+    ++diagnostics.solveAttempts;
     ++diagnostics.solves;
     return status;
   }

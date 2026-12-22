@@ -160,6 +160,18 @@ class Fields {
     return Has(key) ? PerJoint(key, joints) : Eigen::VectorXd();
   }
 
+  Json const& Raw(std::string_view key) {
+    return Get(key);
+  }
+
+  Eigen::VectorXd Vector(std::string_view key) {
+    Json const& value = Get(key);
+    if (!value.is_array()) {
+      throw SpecError(Name(key) + " must be an array of numbers");
+    }
+    return Numbers(key, value);
+  }
+
   /* Rejects any key that was not read. */
   void Finish() const {
     for (auto const& item : _json.items()) {

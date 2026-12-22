@@ -140,16 +140,69 @@ Json WriteBinding(ControllerBinding const& binding) {
     json["collision_geometry"] =
         Json::parse(SerializeCollisionGeometry(*binding.collisionGeometry));
   }
-  if (!model.actuator.urdf.empty()) {
-    json["actuator"] = {{"urdf", model.actuator.urdf}};
+  if (model.description) {
+    json["description"] = Json::parse(SerializeRobotDescription(*model.description));
+  }
+  if (model.armature.size() > 0) {
+    json["armature"] = Numbers(model.armature);
+  }
+  if (!model.couplings.empty()) {
+    Json couplings = Json::array();
+    for (JointCoupling const& c : model.couplings) {
+      couplings.push_back(
+          {{"first", c.first},
+           {"second", c.second},
+           {"intercept", c.intercept},
+           {"slope", c.slope},
+           {"margin", c.margin},
+           {"influence", c.influence},
+           {"max_approach_speed", c.maxApproachSpeed}});
+    }
+    json["couplings"] = couplings;
+  }
+  if (model.limitOverrides.positionLower.size() > 0 ||
+      model.limitOverrides.positionUpper.size() > 0 || model.limitOverrides.velocity.size() > 0 ||
+      model.limitOverrides.effort.size() > 0 || !model.limitOverrides.velocityEnvelope.Empty()) {
+    Json lim = Json::object();
+    if (model.limitOverrides.positionLower.size() > 0) {
+      lim["position_lower"] = Numbers(model.limitOverrides.positionLower);
+    }
+    if (model.limitOverrides.positionUpper.size() > 0) {
+      lim["position_upper"] = Numbers(model.limitOverrides.positionUpper);
+    }
+    if (model.limitOverrides.velocity.size() > 0) {
+      lim["velocity"] = Numbers(model.limitOverrides.velocity);
+    }
+    if (model.limitOverrides.effort.size() > 0) {
+      lim["effort"] = Numbers(model.limitOverrides.effort);
+    }
+    if (!model.limitOverrides.velocityEnvelope.Empty()) {
+      VelocityEnvelope const& e = model.limitOverrides.velocityEnvelope;
+      lim["velocity_envelope"] = {
+          {"position_lower", Numbers(e.positionLower)},
+          {"position_upper", Numbers(e.positionUpper)},
+          {"gain", Numbers(e.gain)},
+          {"offset", Numbers(e.offset)}};
+    }
+    json["limit_overrides"] = lim;
+  }
+  if (!model.actuator.urdf.empty() || model.actuator.description) {
+    Json actuator = Json::object();
+    if (!model.actuator.urdf.empty()) {
+      actuator["urdf"] = model.actuator.urdf;
+    }
+    if (model.actuator.description) {
+      actuator["description"] = Json::parse(SerializeRobotDescription(*model.actuator.description));
+    }
     if (model.actuator.load) {
       LumpedLoad const& load = *model.actuator.load;
-      json["actuator"]["load"] = {
+      actuator["load"] = {
           {"frame", load.frame},
           {"mass", load.mass},
           {"center_of_mass", Numbers(load.centerOfMass)},
           {"inertia", Inertia(load.inertia)}};
     }
+    json["actuator"] = actuator;
   }
   return json;
 }
@@ -157,7 +210,56 @@ Json WriteBinding(ControllerBinding const& binding) {
 ControllerBinding ReadBinding(Fields binding, Json const& document) {
   ControllerBinding result;
   RobotModelConfig& model = result.model;
-  model.urdf = binding.String("urdf");
+  model.urdf = binding.Has("urdf") ? binding.String("urdf") : std::string{};
+  if (binding.Has("description")) {
+    std::string descErr;
+    auto parsed = ParseRobotDescriptionJson(binding.Raw("description").dump(), descErr);
+    if (!parsed) {
+      throw SpecError("binding.description: " + descErr);
+    }
+    model.description = std::move(*parsed);
+  }
+  if (binding.Has("armature")) {
+    model.armature = binding.Vector("armature");
+  }
+  if (binding.Has("couplings")) {
+    for (Fields c : binding.Objects("couplings")) {
+      model.couplings.push_back(
+          JointCoupling{
+              .first = static_cast<int32_t>(c.Integer("first")),
+              .second = static_cast<int32_t>(c.Integer("second")),
+              .intercept = c.Number("intercept"),
+              .slope = c.Number("slope"),
+              .margin = c.Number("margin"),
+              .influence = c.Number("influence"),
+              .maxApproachSpeed = c.Number("max_approach_speed")});
+      c.Finish();
+    }
+  }
+  if (binding.Has("limit_overrides")) {
+    Fields lim = binding.Object("limit_overrides");
+    if (lim.Has("position_lower")) {
+      model.limitOverrides.positionLower = lim.Vector("position_lower");
+    }
+    if (lim.Has("position_upper")) {
+      model.limitOverrides.positionUpper = lim.Vector("position_upper");
+    }
+    if (lim.Has("velocity")) {
+      model.limitOverrides.velocity = lim.Vector("velocity");
+    }
+    if (lim.Has("effort")) {
+      model.limitOverrides.effort = lim.Vector("effort");
+    }
+    if (lim.Has("velocity_envelope")) {
+      Fields e = lim.Object("velocity_envelope");
+      model.limitOverrides.velocityEnvelope.positionLower = e.Vector("position_lower");
+      model.limitOverrides.velocityEnvelope.positionUpper = e.Vector("position_upper");
+      model.limitOverrides.velocityEnvelope.gain = e.Vector("gain");
+      model.limitOverrides.velocityEnvelope.offset = e.Vector("offset");
+      e.Finish();
+    }
+    lim.Finish();
+  }
   model.controlledJoints = binding.Strings("controlled_joints");
   model.passiveJoints = binding.Strings("passive_joints");
   for (Fields frame : binding.Objects("frames")) {
@@ -172,7 +274,17 @@ ControllerBinding ReadBinding(Fields binding, Json const& document) {
       ValueOf(binding.String("gravity_compensation"), kGravityNames, "gravity_compensation");
   if (binding.Has("actuator")) {
     Fields actuator = binding.Object("actuator");
-    model.actuator.urdf = actuator.String("urdf");
+    if (actuator.Has("urdf")) {
+      model.actuator.urdf = actuator.String("urdf");
+    }
+    if (actuator.Has("description")) {
+      std::string descErr;
+      auto parsed = ParseRobotDescriptionJson(actuator.Raw("description").dump(), descErr);
+      if (!parsed) {
+        throw SpecError("binding.actuator.description: " + descErr);
+      }
+      model.actuator.description = std::move(*parsed);
+    }
     if (actuator.Has("load")) {
       Fields load = actuator.Object("load");
       model.actuator.load = LumpedLoad{

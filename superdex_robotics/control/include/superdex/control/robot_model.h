@@ -17,6 +17,7 @@
 #pragma once
 
 #include <superdex/control/detail/pinocchio_warnings.h>
+#include <superdex/control/robot_description.h>
 #include <superdex/control/robot_types.h>
 #include <superdex/control/status.h>
 
@@ -75,8 +76,10 @@ enum class GravityCompensation : uint8_t {
  * gravity by the effort limits, whatever the gravity mode; ExcludeActuatorModel also leaves it out
  * of the commanded gravity. Simulation adapters use it to emulate that actuator. */
 struct ActuatorModelConfig {
-  /* URDF of the actuator-owned bodies. It must contain every controlled joint. */
+  /* URDF of the actuator-owned bodies (legacy). Used when description is unset. */
   std::string urdf;
+  /* Structured description of the actuator-owned bodies (preferred, zero XML). */
+  std::optional<RobotDescription> description;
   std::optional<LumpedLoad> load;
 };
 
@@ -92,7 +95,8 @@ struct VelocityEnvelope {
   Eigen::VectorXd offset; /* [rad/s] */
 
   [[nodiscard]] bool Empty() const {
-    return gain.size() == 0;
+    return positionLower.size() == 0 && positionUpper.size() == 0 && gain.size() == 0 &&
+        offset.size() == 0;
   }
 };
 
@@ -112,7 +116,10 @@ struct JointLimits {
 [[nodiscard]] double VelocityLower(JointLimits const& limits, Eigen::Index joint, double q);
 
 struct RobotModelConfig {
+  /* Legacy URDF XML string; mutually exclusive with description. */
   std::string urdf;
+  /* Structured kinematic/inertial description (preferred: zero XML parsing, zero friction). */
+  std::optional<RobotDescription> description;
   /* Joints the controller commands, in the order used by RobotState and RobotCommand. */
   std::vector<std::string> controlledJoints;
   /* Joints that are measured and modeled but not commanded (e.g. a hand under an arm controller).
@@ -125,6 +132,8 @@ struct RobotModelConfig {
   Eigen::VectorXd armature;
   /* Each empty vector keeps the URDF limits. Position overrides must lie inside the URDF limits. */
   JointLimits limitOverrides;
+  /* Optional linear coupled joint limits carried by this model for downstream consumers. */
+  std::vector<JointCoupling> couplings;
   GravityCompensation gravityCompensation = GravityCompensation::Full;
   ActuatorModelConfig actuator;
 };
@@ -153,6 +162,14 @@ class RobotModel {
   [[nodiscard]] JointLimits const& Limits() const {
     return _limits;
   }
+  [[nodiscard]] std::vector<JointCoupling> const& Couplings() const {
+    return _couplings;
+  }
+  /* @brief Controlled-joint armature values stored in the reduced Pinocchio model. */
+  [[nodiscard]] Eigen::VectorXd ControlledArmature() const;
+  [[nodiscard]] bool HasActuatorModel() const {
+    return _actuatorModel.has_value();
+  }
   [[nodiscard]] GravityCompensation GetGravityCompensation() const {
     return _gravityCompensation;
   }
@@ -180,6 +197,7 @@ class RobotModel {
   std::vector<Eigen::Index> _actuatorQ;
   std::vector<Eigen::Index> _actuatorV;
   JointLimits _limits;
+  std::vector<JointCoupling> _couplings;
 };
 
 /* @brief Per-controller model cache. Update runs one Pinocchio pass per tick; every query reads

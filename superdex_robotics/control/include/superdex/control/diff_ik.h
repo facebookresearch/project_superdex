@@ -329,6 +329,9 @@ struct DiffIkDiagnostics {
   /* Always false: nothing falls back to OSQP. */
   bool osqpFallback = false;
   uint64_t solves = 0;
+  /* Total solve attempts executed (both succeeded and failed; excludes held substeps and
+   * pre-solve InvalidState rejections). */
+  uint64_t solveAttempts = 0;
   /* Time since the previous solve [s]; above 1 / solveRate when Update is not called at a multiple
    * of the solve rate. */
   double solveInterval = 0.0;

@@ -191,8 +191,14 @@ bool AddFrames(
   return true;
 }
 
-/* Replaces each URDF limit with its override when one is given. */
-bool ApplyLimitOverrides(JointLimits const& overrides, JointLimits& limits, std::string& error) {
+/* Replaces each model limit with its override when one is given. When enforceSubsetOnVelEffort is
+ * true (structured golden RobotDescription), velocity and effort overrides must also lie inside
+ * the golden mechanical limits whenever the golden model specifies a finite positive limit. */
+bool ApplyLimitOverrides(
+    JointLimits const& overrides,
+    JointLimits& limits,
+    bool enforceSubsetOnVelEffort,
+    std::string& error) {
   Eigen::Index const count = limits.positionLower.size();
   auto sizeOk = [count](Eigen::VectorXd const& value) {
     return value.size() == 0 || value.size() == count;
@@ -211,7 +217,11 @@ bool ApplyLimitOverrides(JointLimits const& overrides, JointLimits& limits, std:
       return false;
     }
     for (Eigen::Index index = 0; index < count; ++index) {
-      if (limits.positionLower[index] < limits.positionUpper[index] &&
+      bool const bounded =
+          std::isfinite(limits.positionLower[index]) && std::isfinite(limits.positionUpper[index]);
+      bool const legacySentinel =
+          limits.positionLower[index] == 0.0 && limits.positionUpper[index] == 0.0;
+      if (bounded && !legacySentinel &&
           (overrides.positionLower[index] < limits.positionLower[index] ||
            overrides.positionUpper[index] > limits.positionUpper[index])) {
         error = "Position limit overrides must be ordered and inside the URDF limits";
@@ -230,6 +240,16 @@ bool ApplyLimitOverrides(JointLimits const& overrides, JointLimits& limits, std:
     if (!requested->allFinite() || (requested->array() <= 0.0).any()) {
       error = "Velocity and effort limit overrides must be finite and positive";
       return false;
+    }
+    if (enforceSubsetOnVelEffort) {
+      for (Eigen::Index index = 0; index < count; ++index) {
+        double const golden = (*limit)[index];
+        double const tol = std::max(1e-6, 1e-6 * std::max(golden, 0.0));
+        if (std::isfinite(golden) && (golden <= 0.0 || (*requested)[index] > golden + tol)) {
+          error = "Velocity/effort limit override exceeds the golden mechanical limit";
+          return false;
+        }
+      }
     }
     *limit = *requested;
   }
@@ -291,9 +311,20 @@ std::shared_ptr<RobotModel const> RobotModel::Create(
     return nullptr;
   }
 
+  if (!config.urdf.empty() && config.description.has_value()) {
+    error = "RobotModelConfig must specify either urdf or description, not both";
+    return nullptr;
+  }
+  if (!config.actuator.urdf.empty() && config.actuator.description.has_value()) {
+    error = "ActuatorModelConfig must specify either urdf or description, not both";
+    return nullptr;
+  }
+
   std::shared_ptr<RobotModel> model{new RobotModel()};
-  if (!BuildReducedModel(config.urdf, kept, model->_model, error) ||
-      !AddFrames(model->_model, config.frames, error)) {
+  bool const built = config.description
+      ? BuildPinocchioModelFromDescription(*config.description, kept, model->_model, error)
+      : BuildReducedModel(config.urdf, kept, model->_model, error);
+  if (!built || !AddFrames(model->_model, config.frames, error)) {
     return nullptr;
   }
   model->_controlledNames = config.controlledJoints;
@@ -308,11 +339,35 @@ std::shared_ptr<RobotModel const> RobotModel::Create(
       error = "Armature must be empty or one finite, nonnegative value per controlled joint";
       return nullptr;
     }
+    if (config.description) {
+      for (Eigen::Index index = 0; index < count; ++index) {
+        std::string const& jname = config.controlledJoints[static_cast<size_t>(index)];
+        for (JointDescription const& jd : config.description->joints) {
+          if (jd.name == jname && jd.manufacturerArmature &&
+              config.armature[index] >
+                  *jd.manufacturerArmature + std::max(1e-6, 1e-6 * *jd.manufacturerArmature)) {
+            error = "Armature on joint '" + jname + "' exceeds golden manufacturerArmature (" +
+                std::to_string(*jd.manufacturerArmature) + ")";
+            return nullptr;
+          }
+        }
+      }
+    }
     for (Eigen::Index index = 0; index < count; ++index) {
       model->_model.armature[model->_controlledV[index]] = config.armature[index];
     }
   }
 
+  if (config.description) {
+    for (std::string const& jname : config.controlledJoints) {
+      for (JointDescription const& jd : config.description->joints) {
+        if (jd.name == jname && jd.effortLimit == 0.0) {
+          error = "Controlled joint '" + jname + "' has zero effortLimit (non-actuated)";
+          return nullptr;
+        }
+      }
+    }
+  }
   JointLimits& limits = model->_limits;
   limits.positionLower.resize(count);
   limits.positionUpper.resize(count);
@@ -324,14 +379,28 @@ std::shared_ptr<RobotModel const> RobotModel::Create(
     limits.velocity[index] = MaxVelocity(model->_model)[model->_controlledV[index]];
     limits.effort[index] = MaxEffort(model->_model)[model->_controlledV[index]];
   }
-  if (!ApplyLimitOverrides(config.limitOverrides, limits, error)) {
+  if (!ApplyLimitOverrides(config.limitOverrides, limits, config.description.has_value(), error)) {
     return nullptr;
   }
 
+  for (JointCoupling const& c : config.couplings) {
+    if (c.first < 0 || c.first >= count || c.second < 0 || c.second >= count ||
+        c.first == c.second || !std::isfinite(c.intercept) || !std::isfinite(c.slope) ||
+        c.slope <= 0.0 || !std::isfinite(c.margin) || c.margin < 0.0 || c.intercept <= c.margin ||
+        !std::isfinite(c.influence) || c.influence <= c.margin ||
+        !std::isfinite(c.maxApproachSpeed) || c.maxApproachSpeed <= 0.0) {
+      error =
+          "Invalid joint coupling entry on RobotModelConfig (needs distinct joints, positive "
+          "slope/max_approach_speed, and 0 <= margin < influence, margin < intercept)";
+      return nullptr;
+    }
+  }
+  model->_couplings = config.couplings;
+
   model->_gravityCompensation = config.gravityCompensation;
-  bool const hasActuator = !config.actuator.urdf.empty();
+  bool const hasActuator = !config.actuator.urdf.empty() || config.actuator.description.has_value();
   if (config.gravityCompensation == GravityCompensation::ExcludeActuatorModel && !hasActuator) {
-    error = "ExcludeActuatorModel needs an actuator URDF";
+    error = "ExcludeActuatorModel needs an actuator model";
     return nullptr;
   }
   if (config.gravityCompensation == GravityCompensation::Full && hasActuator) {
@@ -339,12 +408,16 @@ std::shared_ptr<RobotModel const> RobotModel::Create(
     return nullptr;
   }
   if (config.actuator.load && !hasActuator) {
-    error = "A lumped load needs an actuator URDF";
+    error = "A lumped load needs an actuator model";
     return nullptr;
   }
   if (hasActuator) {
     pinocchio::Model actuator;
-    if (!BuildReducedModel(config.actuator.urdf, config.controlledJoints, actuator, error)) {
+    bool const builtActuator = config.actuator.description
+        ? BuildPinocchioModelFromDescription(
+              *config.actuator.description, config.controlledJoints, actuator, error)
+        : BuildReducedModel(config.actuator.urdf, config.controlledJoints, actuator, error);
+    if (!builtActuator) {
       error = "Actuator model: " + error;
       return nullptr;
     }
@@ -374,6 +447,14 @@ std::shared_ptr<RobotModel const> RobotModel::Create(
     model->_actuatorModel = std::move(actuator);
   }
   return model;
+}
+
+Eigen::VectorXd RobotModel::ControlledArmature() const {
+  Eigen::VectorXd out(static_cast<Eigen::Index>(_controlledV.size()));
+  for (Eigen::Index i = 0; i < out.size(); ++i) {
+    out[i] = _model.armature[_controlledV[static_cast<size_t>(i)]];
+  }
+  return out;
 }
 
 std::optional<FrameId> RobotModel::FindFrame(std::string_view name) const {

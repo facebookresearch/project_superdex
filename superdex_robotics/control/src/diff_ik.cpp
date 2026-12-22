@@ -894,6 +894,7 @@ struct DiffIk::Impl {
     }
     diagnostics.status = status;
     diagnostics.commandDeviation = (commandedPosition - measured.q).norm();
+    ++diagnostics.solveAttempts;
     if (status != Status::Ok) {
       velocity.setZero();
       previousVelocity.setZero();

@@ -153,6 +153,7 @@ add_library(
   src/osc_qp_controller.cpp
   src/pose_trajectory_filter.cpp
   src/qp_capture.cpp
+  src/robot_description.cpp
   src/robot_model.cpp
   src/robot_types.cpp
   src/ruckig_planner.cpp

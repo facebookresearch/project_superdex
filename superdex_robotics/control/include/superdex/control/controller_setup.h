@@ -35,7 +35,7 @@ namespace superdex::control {
 /* @brief How one host binds a controller spec: everything a controller needs besides the spec. */
 struct ControllerBinding {
   /* URDF, joints, frames, gravity ownership, and actuator model. Its armature and limitOverrides
-   * are ignored: they come from the spec. */
+   * are preserved where the spec leaves them empty; spec entries take precedence when provided. */
   RobotModelConfig model;
   /* The model frames the controller's tasks track: exactly one for the OSC; one IK task per frame
    * for a joint-space spec with ik; unused otherwise. */

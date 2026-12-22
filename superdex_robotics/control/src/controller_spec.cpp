@@ -935,8 +935,27 @@ ParseControllerSpec(std::string_view json, int controlledJoints, std::string& er
 }
 
 void ApplyControllerSpec(ControllerSpec const& spec, RobotModelConfig& config) {
-  config.armature = spec.armature;
-  config.limitOverrides = spec.limits;
+  if (spec.armature.size() > 0) {
+    config.armature = spec.armature;
+  }
+  if (spec.limits.positionLower.size() > 0) {
+    config.limitOverrides.positionLower = spec.limits.positionLower;
+  }
+  if (spec.limits.positionUpper.size() > 0) {
+    config.limitOverrides.positionUpper = spec.limits.positionUpper;
+  }
+  if (spec.limits.velocity.size() > 0) {
+    config.limitOverrides.velocity = spec.limits.velocity;
+  }
+  if (spec.limits.effort.size() > 0) {
+    config.limitOverrides.effort = spec.limits.effort;
+  }
+  if (spec.limits.velocityEnvelope.positionLower.size() > 0 ||
+      spec.limits.velocityEnvelope.positionUpper.size() > 0 ||
+      spec.limits.velocityEnvelope.gain.size() > 0 ||
+      spec.limits.velocityEnvelope.offset.size() > 0) {
+    config.limitOverrides.velocityEnvelope = spec.limits.velocityEnvelope;
+  }
 }
 
 } // namespace superdex::control
