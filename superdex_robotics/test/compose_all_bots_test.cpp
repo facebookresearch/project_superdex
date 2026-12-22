@@ -16,27 +16,115 @@
 
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/json_utils.h>
+#include <mochi_core/utils/overload_visitor.h>
 #include <mochi_core/utils/path.h>
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/superdex_robotics.h>
+#include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <simple_reflection/simple_reflection.h>
 
+#define XXH_INLINE_ALL
+#include "xxhash.h"
+
 #include <algorithm>
+#include <array>
+#include <cinttypes>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <variant>
+#include <vector>
 
 using namespace mochi;
 using namespace superdex::robotics;
 using namespace mochi::test;
 
 namespace {
+
+// The file paths of a bot as the hand-written lists before ForEachFilePath named them, plus the
+// actuator params those lists missed. `isParams` marks a field that may hold inline JSON instead.
+template <typename F>
+void RefForEachLinkPath(BotLinkPrefab& link, F const& f) {
+  f(link.renderModelFile, false);
+  f(link.shapeFile, false);
+  for (auto& sensor : link.sensors) {
+    f(sensor.params, true);
+  }
+  for (auto& actuator : link.actuators) {
+    f(actuator.params, true);
+  }
+}
+
+template <typename F>
+void RefForEachSkinPath(mochi::prefab::ArticulatedSkinPrefab& skin, F const& f) {
+  f(skin.renderModelFile, false);
+  f(skin.shapeFile, false);
+}
+
+template <typename F>
+void RefForEachPath(BotPrefab& botPrefab, F const& f) {
+  for (auto& link : botPrefab.links) {
+    RefForEachLinkPath(link, f);
+  }
+  if (botPrefab.skin.has_value()) {
+    RefForEachSkinPath(*botPrefab.skin, f);
+  }
+  for (auto& soft : botPrefab.nestedSoftActors) {
+    f(soft.renderModelFile, false);
+    f(soft.flowFile, false);
+    f(soft.shapeFile, false);
+  }
+}
+
+template <typename F>
+void RefForEachPath(ModBotPrefab& modBotPrefab, F const& f) {
+  f(modBotPrefab.base, false);
+  for (auto& mod : modBotPrefab.modifications) {
+    std::visit(
+        OverloadVisitor{
+            [&](AttachBot& m) { f(m.path, false); },
+            [&](ReplaceLinkWithBot& m) { f(m.path, false); },
+            [&](AttachLink& m) { RefForEachLinkPath(m.link, f); },
+            [&](ReplaceLink& m) { RefForEachLinkPath(m.link, f); },
+            [&](AttachSkin& m) { RefForEachSkinPath(m.skin, f); },
+            [&](AttachNestedSoftActor& m) {
+              f(m.nestedSoftActor.shapeFile, false);
+              f(m.nestedSoftActor.flowFile, false);
+              f(m.nestedSoftActor.renderModelFile, false);
+            },
+        },
+        mod);
+  }
+}
+
+template <typename T>
+void RefMakePathsAbsolute(T& bot, std::filesystem::path const& basePath, Error& error) {
+  RefForEachPath(bot, [&](DynamicString& path, bool isParams) {
+    if (isParams) {
+      MakeParamsPathAbsolute(path, basePath, error);
+    } else {
+      MakePathAbsolute(path, basePath, kBotPathMaxParentDepth, error);
+    }
+  });
+}
+
+template <typename T>
+void RefMakePathsRelative(T& bot, std::filesystem::path const& basePath, Error& error) {
+  RefForEachPath(bot, [&](DynamicString& path, bool isParams) {
+    if (isParams) {
+      MakeParamsPathRelative(path, basePath, error);
+    } else {
+      MakePathRelative(path, basePath, kBotPathMaxParentDepth, error);
+    }
+  });
+}
 
 // Bot composition as it was before ComposeBot: file loading, LoadBotPrefab and BuildBot recursing
 // into each other, and AttachBot / ReplaceLinkWithBot loading their child. Kept frozen, calling
@@ -53,7 +141,8 @@ bool FrozenIsModBot(std::string_view path, Error& error) {
   return root.get<picojson::object>().contains("base");
 }
 
-BotPrefab FrozenReadBotPrefab(std::string const& path, Error& error) {
+// A bot file as written, with its paths unresolved.
+BotPrefab FrozenReadRawBotPrefab(std::string const& path, Error& error) {
   BotPrefab botPrefab;
   SReflect::IssueList issues;
   MOCHI_ERROR_IF(
@@ -65,12 +154,10 @@ BotPrefab FrozenReadBotPrefab(std::string const& path, Error& error) {
   ApplyLegacyBotJointTypes(botPrefab);
   ApplyLegacyBotSensorFields(botPrefab);
   RebuildBotData(botPrefab, error);
-  MakePathsAbsolute(botPrefab, path, error);
-  MOCHI_ERROR_RETURN(error, {});
   return botPrefab;
 }
 
-ModBotPrefab FrozenReadModBotPrefab(std::string const& path, Error& error) {
+ModBotPrefab FrozenReadRawModBotPrefab(std::string const& path, Error& error) {
   ModBotPrefab modBotPrefab;
   SReflect::IssueList issues;
   MOCHI_ERROR_IF(
@@ -81,7 +168,19 @@ ModBotPrefab FrozenReadModBotPrefab(std::string const& path, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   ApplyLegacyBotJointTypes(modBotPrefab);
   ApplyLegacyBotSensorFields(modBotPrefab);
-  MakePathsAbsolute(modBotPrefab, path, error);
+  return modBotPrefab;
+}
+
+BotPrefab FrozenReadBotPrefab(std::string const& path, Error& error) {
+  BotPrefab botPrefab = FrozenReadRawBotPrefab(path, error);
+  RefMakePathsAbsolute(botPrefab, path, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return botPrefab;
+}
+
+ModBotPrefab FrozenReadModBotPrefab(std::string const& path, Error& error) {
+  ModBotPrefab modBotPrefab = FrozenReadRawModBotPrefab(path, error);
+  RefMakePathsAbsolute(modBotPrefab, path, error);
   MOCHI_ERROR_RETURN(error, {});
   return modBotPrefab;
 }
@@ -348,6 +447,126 @@ BotPrefab FrozenLoadBotPrefab(std::string_view path, bool validate, Error& error
   return botPrefab;
 }
 
+// The files ArchiveBot collected before ForEachFilePath, plus actuator params files: bot files
+// recursively, the files they name, and every string in a params file that resolves to a file.
+// Counts the files that are missing or cannot be parsed in `missing`.
+void RefCollectBotFiles(
+    std::string const& path,
+    std::set<std::filesystem::path>& files,
+    int& missing,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (!files.insert(NormalizeBotPath(path)).second) {
+    return;
+  }
+  auto const collect = [&](DynamicString& file, bool isParams) {
+    if (file.empty() || (isParams && IsInlineJson(std::string_view(file)))) {
+      return;
+    }
+    if (IsBotPath(std::string_view(file))) {
+      RefCollectBotFiles(std::string(file), files, missing, error);
+      return;
+    }
+    auto const filePath = NormalizeBotPath(std::string(file));
+    if (!std::filesystem::exists(filePath)) {
+      ++missing;
+      return;
+    }
+    files.insert(filePath);
+    if (!isParams) {
+      return;
+    }
+    Error parseError;
+    std::vector<picojson::value> pending{ParseJsonFromFile(filePath.generic_string(), parseError)};
+    missing += parseError.IsOK() ? 0 : 1;
+    while (parseError.IsOK() && !pending.empty()) {
+      picojson::value const value = pending.back();
+      pending.pop_back();
+      if (value.is<picojson::object>()) {
+        for (auto const& entry : value.get<picojson::object>()) {
+          pending.push_back(entry.second);
+        }
+      } else if (value.is<picojson::array>()) {
+        for (auto const& element : value.get<picojson::array>()) {
+          pending.push_back(element);
+        }
+      } else if (value.is<std::string>()) {
+        Error resolveError;
+        auto const candidate = ResolveBotPath(
+            value.get<std::string>(), filePath, kBotPathMaxParentDepth, resolveError);
+        if (resolveError.IsOK() && !candidate.empty() &&
+            std::filesystem::is_regular_file(candidate)) {
+          files.insert(candidate);
+        }
+      }
+    }
+  };
+  if (FrozenIsModBot(path, error)) {
+    ModBotPrefab modBotPrefab = FrozenReadModBotPrefab(path, error);
+    MOCHI_ERROR_RETURN(error);
+    RefForEachPath(modBotPrefab, collect);
+  } else {
+    BotPrefab botPrefab = FrozenReadBotPrefab(path, error);
+    MOCHI_ERROR_RETURN(error);
+    RefForEachPath(botPrefab, collect);
+  }
+}
+
+// HashBotFile as it was before ForEachFilePath, also hashing params files.
+std::string RefHashBotFile(std::string const& path, Error& error) {
+  BotPrefab botPrefab = LoadBotPrefabFromFile(path, error);
+  MOCHI_ERROR_RETURN(error, {});
+  XXH3_state_t* state = XXH3_createState();
+  XXH3_64bits_reset(state);
+  auto const hashMesh = [&](DynamicString const& file) {
+    if (file.empty() || !std::filesystem::exists(std::string(file))) {
+      return;
+    }
+    auto const data = ReadFileBytes(std::filesystem::path(std::string(file)), error);
+    XXH3_64bits_update(state, data.data(), data.size());
+  };
+  for (auto const& link : botPrefab.links) {
+    hashMesh(link.renderModelFile);
+    hashMesh(link.shapeFile);
+  }
+  if (botPrefab.skin.has_value()) {
+    hashMesh(botPrefab.skin->renderModelFile);
+    hashMesh(botPrefab.skin->shapeFile);
+  }
+  for (auto const& soft : botPrefab.nestedSoftActors) {
+    hashMesh(soft.renderModelFile);
+    hashMesh(soft.shapeFile);
+  }
+  auto const botsRoot = FindBotsRoot(path);
+  MOCHI_ERROR_IF_NOT(botsRoot.has_value(), error, "No .superdex_root");
+  if (error.IsOK()) {
+    RefMakePathsRelative(botPrefab, *botsRoot / kRootMarkerFile, error);
+  }
+  auto const json = WriteToJsonString(botPrefab, error);
+  XXH3_64bits_update(state, json.c_str(), json.size());
+  std::array<char, 17> hex{};
+  std::snprintf(hex.data(), hex.size(), "%016" PRIx64, XXH3_64bits_digest(state));
+  XXH3_freeState(state);
+  MOCHI_ERROR_RETURN(error, {});
+  return hex.data();
+}
+
+template <typename T>
+void ExpectPathsMatchReference(T const& raw, std::string const& path) {
+  T walked = raw;
+  T reference = raw;
+  Error walkedError;
+  Error referenceError;
+  MakePathsAbsolute(walked, path, walkedError);
+  RefMakePathsAbsolute(reference, path, referenceError);
+  EXPECT_STREQ(walkedError.GetDescription(), referenceError.GetDescription());
+  EXPECT_EQ(SReflect::ToJsonString(walked, true), SReflect::ToJsonString(reference, true));
+  MakePathsRelative(walked, path, walkedError);
+  RefMakePathsRelative(reference, path, referenceError);
+  EXPECT_STREQ(walkedError.GetDescription(), referenceError.GetDescription());
+  EXPECT_EQ(SReflect::ToJsonString(walked, true), SReflect::ToJsonString(reference, true));
+}
+
 DynamicArray<std::filesystem::path> FindAllAssetBotFiles(std::filesystem::path const& assetsDir) {
   DynamicArray<std::filesystem::path> files;
   // Scan bots/, prefabs/, and tasks/ using Windows extended-length paths when needed so Windows
@@ -421,5 +640,50 @@ TEST(ComposeAllBotsTest, MatchesFrozenComposition) {
 
     EXPECT_STREQ(composedError.GetDescription(), frozenError.GetDescription());
     EXPECT_EQ(SReflect::ToJsonString(composed, true), SReflect::ToJsonString(frozen, true));
+  }
+}
+
+// Every bot file's paths resolve, relativize, archive and hash exactly as the hand-written lists
+// did, plus the actuator params and params files those lists missed.
+TEST(ComposeAllBotsTest, FilePathsMatchReferenceLists) {
+  std::filesystem::path const assetsDir(GetAssetsDir());
+  DynamicArray<std::filesystem::path> const files = FindAllAssetBotFiles(assetsDir);
+  ASSERT_FALSE(files.empty());
+
+  auto const suppressWarnings = SuppressLogWarning();
+  auto const suppressErrors = SuppressLogError();
+  for (auto const& file : files) {
+    std::string const path = (assetsDir / file).generic_string();
+    SCOPED_TRACE(path);
+    Error readError;
+    if (FrozenIsModBot(path, readError)) {
+      ModBotPrefab const raw = FrozenReadRawModBotPrefab(path, readError);
+      if (readError.IsOK()) {
+        ExpectPathsMatchReference(raw, path);
+      }
+    } else {
+      BotPrefab const raw = FrozenReadRawBotPrefab(path, readError);
+      if (readError.IsOK()) {
+        ExpectPathsMatchReference(raw, path);
+      }
+    }
+
+    Error collectError;
+    std::set<std::filesystem::path> const collected = CollectBotFiles(path, collectError);
+    Error referenceError;
+    std::set<std::filesystem::path> referenceFiles;
+    int missing = 0;
+    RefCollectBotFiles(path, referenceFiles, missing, referenceError);
+    EXPECT_EQ(collectError.IsOK(), referenceError.IsOK() && missing == 0);
+    if (collectError.IsOK()) {
+      EXPECT_EQ(collected, referenceFiles);
+    }
+
+    Error hashError;
+    DynamicString const hash = HashBotFile(path, hashError);
+    Error referenceHashError;
+    std::string const referenceHash = RefHashBotFile(path, referenceHashError);
+    EXPECT_STREQ(hashError.GetDescription(), referenceHashError.GetDescription());
+    EXPECT_EQ(std::string(hash), referenceHash);
   }
 }

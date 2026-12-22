@@ -246,10 +246,13 @@ MOCHI_API void ArchiveBotScene(ArchiveParams const& params, superdex::Error& err
  *
  * @param[in] botPath The .superdex_bot or .superdex_bot_archive file.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ * @param[out] missingFiles Optional output receiving the missing/unreadable file descriptions when
+ * collection fails due to absent dependencies.
  * @return The bot file and its dependencies, or an empty set on failure. */
 [[nodiscard]] MOCHI_API std::set<std::filesystem::path> CollectBotFiles(
     std::filesystem::path const& botPath,
-    superdex::Error& error);
+    superdex::Error& error,
+    DynamicArray<DynamicString>* missingFiles = nullptr);
 
 /* @brief Collect a .superdex_scene file and every file loading it reads, as absolute paths
  * (@ref NormalizeBotPath, so a scene in a symlink farm lists paths in the farm): the base scene and

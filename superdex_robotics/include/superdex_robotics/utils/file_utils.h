@@ -488,8 +488,7 @@ MOCHI_API void MakeParamsPathAbsolute(
  * @param[in] basePath The base directory (typically the parent directory of the save file).
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  *
- * @note Affects renderModelFile, shapeFile, and each sensor's params path in each link, plus the
- * skin's shapeFile and renderModelFile when a skin is present.
+ * @note Affects every file path @ref ForEachFilePath visits.
  */
 MOCHI_API void MakePathsRelative(
     BotPrefab& botPrefab,
@@ -504,8 +503,7 @@ MOCHI_API void MakePathsRelative(
  * @param[in] basePath The base directory (typically the parent directory of the loaded file).
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  *
- * @note Affects renderModelFile, shapeFile, and each sensor's params path in each link, plus the
- * skin's shapeFile and renderModelFile when a skin is present.
+ * @note Affects every file path @ref ForEachFilePath visits.
  */
 MOCHI_API void MakePathsAbsolute(
     BotPrefab& botPrefab,
@@ -548,9 +546,9 @@ MOCHI_API void ApplyLegacyBotJointTypes(ModBotPrefab& modBotPrefab);
 /**
  * @brief Convert all file paths in a @ref ModBotPrefab to be relative.
  *
- * Every path-bearing field — @ref ModBotPrefab::base, the @c path of any
- * @ref AttachBot or @ref ReplaceLinkWithBot, and the embedded link asset paths
- * in @ref AttachLink and @ref ReplaceLink — is run through @ref UnresolveBotPath.
+ * Every file path @ref ForEachFilePath visits — @ref ModBotPrefab::base, the @c path of any
+ * @ref AttachBot or @ref ReplaceLinkWithBot, and the asset paths of inline links and skins — is
+ * run through @ref UnresolveBotPath.
  * The resulting prefix form (file-relative, `//`, or `@tag/`) is chosen by
  * @ref UnresolveBotPath's priority rules and mirrors how the path was
  * originally written when round-tripped from a load.
@@ -572,7 +570,7 @@ MOCHI_API void MakePathsRelative(
  * @param[in] basePath The base directory (typically the parent directory of the loaded file).
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  *
- * @note Affects the base path and all paths within modifications.
+ * @note Affects every file path @ref ForEachFilePath visits.
  */
 MOCHI_API void MakePathsAbsolute(
     ModBotPrefab& modBotPrefab,
@@ -1159,6 +1157,27 @@ T LoadParamsFromFile(std::string_view path, superdex::Error& error, bool allowPa
  * '[' -- rather than a path to a JSON file. Empty / all-whitespace returns false.
  */
 [[nodiscard]] MOCHI_API bool IsInlineJson(std::string_view value);
+
+/* @brief Called by @ref ForEachFilePath with a path it may change, the field that holds the path,
+ * and the struct that holds the field. */
+using FilePathVisitor =
+    SReflect::detail::FunctionRef< // NOLINT(facebook-hte-DetailCall) -- SReflect exposes
+                                   // FunctionRef only in detail
+        void(DynamicString& path, SReflect::FieldTypeInfo const& field, void const* owner)>;
+
+/**
+ * @brief Call @p visit with every file path in a reflected object: each non-empty string field
+ * marked `mochi::attribute::FilePath`, found through structs, arrays, optionals and variants,
+ * except a value holding inline JSON (per @ref IsInlineJson) in a field that allows it. Fields are
+ * visited in declaration order. A path @p visit changes is written back to its field.
+ */
+MOCHI_API void ForEachFilePath(void* obj, SReflect::TypeInfo const& type, FilePathVisitor visit);
+
+/* @brief Typed overload of @ref ForEachFilePath. */
+template <typename T>
+void ForEachFilePath(T& obj, FilePathVisitor visit) {
+  ForEachFilePath(&obj, SReflect::GetTypeInfo<T>(), visit);
+}
 
 /**
  * @brief Load an SReflect-annotated struct from a value that is EITHER a path to a JSON file OR an

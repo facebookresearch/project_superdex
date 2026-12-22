@@ -20,7 +20,6 @@
 
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
-#include <mochi_core/utils/overload_visitor.h>
 #include <mochi_physics/utils/mochi_path_remap.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
@@ -563,34 +562,6 @@ DynamicString superdex::robotics::UnresolveBotPathFromRoot(
       absPath, basePath, kBotPathMaxParentDepth, /*allowFileRelative=*/false, error);
 }
 
-static void
-MakeLinkPathsRelative(BotLinkPrefab& link, std::filesystem::path const& basePath, Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  MakePathRelative(link.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-  MOCHI_ERROR_RETURN(error);
-  MakePathRelative(link.shapeFile, basePath, kBotPathMaxParentDepth, error);
-  MOCHI_ERROR_RETURN(error);
-  for (auto& sensor : link.sensors) {
-    MakeParamsPathRelative(sensor.params, basePath, error);
-    MOCHI_ERROR_RETURN(error);
-  }
-}
-
-static void
-MakeLinkPathsAbsolute(BotLinkPrefab& link, std::filesystem::path const& basePath, Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  if (!link.renderModelFile.empty()) {
-    MakePathAbsolute(link.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-  }
-  if (!link.shapeFile.empty()) {
-    MakePathAbsolute(link.shapeFile, basePath, kBotPathMaxParentDepth, error);
-  }
-  for (auto& sensor : link.sensors) {
-    MakeParamsPathAbsolute(sensor.params, basePath, error);
-    MOCHI_ERROR_RETURN(error);
-  }
-}
-
 void superdex::robotics::MakePathRelative(
     DynamicString& path,
     std::filesystem::path const& basePath,
@@ -655,116 +626,50 @@ void superdex::robotics::MakeParamsPathAbsolute(
   MakePathAbsolute(params, basePath, kBotPathMaxParentDepth, error);
 }
 
+namespace {
+template <typename T>
+void MakeFilePathsRelative(T& obj, std::filesystem::path const& basePath, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  ForEachFilePath(obj, [&](DynamicString& path, SReflect::FieldTypeInfo const&, void const*) {
+    MakePathRelative(path, basePath, kBotPathMaxParentDepth, error);
+  });
+}
+
+template <typename T>
+void MakeFilePathsAbsolute(T& obj, std::filesystem::path const& basePath, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  ForEachFilePath(obj, [&](DynamicString& path, SReflect::FieldTypeInfo const&, void const*) {
+    MakePathAbsolute(path, basePath, kBotPathMaxParentDepth, error);
+  });
+}
+} // namespace
+
 void superdex::robotics::MakePathsRelative(
     BotPrefab& botPrefab,
     std::filesystem::path const& basePath,
     Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  for (auto& link : botPrefab.links) {
-    MakeLinkPathsRelative(link, basePath, error);
-  }
-  MOCHI_ERROR_RETURN(error);
-  if (botPrefab.skin.has_value()) {
-    MakePathRelative(botPrefab.skin->shapeFile, basePath, kBotPathMaxParentDepth, error);
-    MakePathRelative(botPrefab.skin->renderModelFile, basePath, kBotPathMaxParentDepth, error);
-  }
-  for (auto& soft : botPrefab.nestedSoftActors) {
-    MakePathRelative(soft.shapeFile, basePath, kBotPathMaxParentDepth, error);
-    MakePathRelative(soft.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-  }
+  MakeFilePathsRelative(botPrefab, basePath, error);
 }
 
 void superdex::robotics::MakePathsAbsolute(
     BotPrefab& botPrefab,
     std::filesystem::path const& basePath,
     Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  for (auto& link : botPrefab.links) {
-    MakeLinkPathsAbsolute(link, basePath, error);
-  }
-  MOCHI_ERROR_RETURN(error);
-  if (botPrefab.skin.has_value()) {
-    if (!botPrefab.skin->shapeFile.empty()) {
-      MakePathAbsolute(botPrefab.skin->shapeFile, basePath, kBotPathMaxParentDepth, error);
-    }
-    if (!botPrefab.skin->renderModelFile.empty()) {
-      MakePathAbsolute(botPrefab.skin->renderModelFile, basePath, kBotPathMaxParentDepth, error);
-    }
-  }
-  for (auto& soft : botPrefab.nestedSoftActors) {
-    MakePathAbsolute(soft.shapeFile, basePath, kBotPathMaxParentDepth, error);
-    MakePathAbsolute(soft.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-  }
+  MakeFilePathsAbsolute(botPrefab, basePath, error);
 }
 
 void superdex::robotics::MakePathsRelative(
     ModBotPrefab& modBotPrefab,
     std::filesystem::path const& basePath,
     Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  MakePathRelative(modBotPrefab.base, basePath, kBotPathMaxParentDepth, error);
-  for (auto& mod : modBotPrefab.modifications) {
-    std::visit(
-        OverloadVisitor{
-            [&](AttachBot& m) {
-              MakePathRelative(m.path, basePath, kBotPathMaxParentDepth, error);
-            },
-            [&](ReplaceLinkWithBot& m) {
-              MakePathRelative(m.path, basePath, kBotPathMaxParentDepth, error);
-            },
-            [&](AttachLink& m) { MakeLinkPathsRelative(m.link, basePath, error); },
-            [&](ReplaceLink& m) { MakeLinkPathsRelative(m.link, basePath, error); },
-            [&](AttachSkin& m) {
-              MakePathRelative(m.skin.shapeFile, basePath, kBotPathMaxParentDepth, error);
-              MakePathRelative(m.skin.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-            },
-            [&](AttachNestedSoftActor& m) {
-              MakePathRelative(
-                  m.nestedSoftActor.shapeFile, basePath, kBotPathMaxParentDepth, error);
-              MakePathRelative(
-                  m.nestedSoftActor.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-            },
-        },
-        mod);
-  }
+  MakeFilePathsRelative(modBotPrefab, basePath, error);
 }
 
 void superdex::robotics::MakePathsAbsolute(
     ModBotPrefab& modBotPrefab,
     std::filesystem::path const& basePath,
     Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  MakePathAbsolute(modBotPrefab.base, basePath, kBotPathMaxParentDepth, error);
-  MOCHI_ERROR_RETURN(error);
-  for (auto& mod : modBotPrefab.modifications) {
-    std::visit(
-        OverloadVisitor{
-            [&](AttachBot& m) {
-              MakePathAbsolute(m.path, basePath, kBotPathMaxParentDepth, error);
-            },
-            [&](ReplaceLinkWithBot& m) {
-              MakePathAbsolute(m.path, basePath, kBotPathMaxParentDepth, error);
-            },
-            [&](AttachLink& m) { MakeLinkPathsAbsolute(m.link, basePath, error); },
-            [&](ReplaceLink& m) { MakeLinkPathsAbsolute(m.link, basePath, error); },
-            [&](AttachSkin& m) {
-              if (!m.skin.shapeFile.empty()) {
-                MakePathAbsolute(m.skin.shapeFile, basePath, kBotPathMaxParentDepth, error);
-              }
-              if (!m.skin.renderModelFile.empty()) {
-                MakePathAbsolute(m.skin.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-              }
-            },
-            [&](AttachNestedSoftActor& m) {
-              MakePathAbsolute(
-                  m.nestedSoftActor.shapeFile, basePath, kBotPathMaxParentDepth, error);
-              MakePathAbsolute(
-                  m.nestedSoftActor.renderModelFile, basePath, kBotPathMaxParentDepth, error);
-            },
-        },
-        mod);
-    MOCHI_ERROR_RETURN(error);
-  }
+  MakeFilePathsAbsolute(modBotPrefab, basePath, error);
 }
 
 BotPrefab superdex::robotics::LoadBotPrefabFromUrdfFile(std::string_view path, Error& error) {
@@ -875,7 +780,7 @@ DynamicString superdex::robotics::WriteToJsonString(
     Error& error) {
   MOCHI_ERROR_RETURN(error, "");
   auto json = SReflect::ToJsonString(modBotPrefab, true);
-  return DynamicString{json.c_str(), json.size()};
+  return {json.c_str(), json.size()};
 }
 
 bool superdex::robotics::IsInlineJson(std::string_view value) {
@@ -886,6 +791,89 @@ bool superdex::robotics::IsInlineJson(std::string_view value) {
     return c == '{' || c == '[';
   }
   return false; // empty or all-whitespace -> treat as (empty) path, not inline JSON
+}
+
+namespace {
+bool MayHoldFilePaths(SReflect::TypeInfo const& type) {
+  using SReflect::CoreType;
+  return type._coreType == CoreType::CT_struct || type._coreType == CoreType::CT_array ||
+      type._coreType == CoreType::CT_optional || type._coreType == CoreType::CT_variant;
+}
+
+// Returns true if visit changed the path.
+bool VisitFilePath(
+    void* value,
+    SReflect::FieldTypeInfo const& field,
+    mochi::attribute::FilePath const& filePath,
+    void const* owner,
+    FilePathVisitor visit) {
+  auto const& stringType = static_cast<SReflect::StringTypeInfo const&>(*field._innerTypeInfo);
+  std::string_view const original = stringType.GetString(value);
+  if (original.empty() || (filePath._allowsInlineJson && IsInlineJson(original))) {
+    return false;
+  }
+  DynamicString path{original.data(), original.size()};
+  visit(path, field, owner);
+  if (std::string_view(path) == original) {
+    return false;
+  }
+  stringType.SetString(value, path);
+  return true;
+}
+
+// Returns true if a path was changed.
+bool VisitFilePaths(void* obj, SReflect::TypeInfo const& type, FilePathVisitor visit) {
+  using SReflect::CoreType;
+  bool changed = false;
+  if (type._coreType == CoreType::CT_struct) {
+    auto const& structType = static_cast<SReflect::StructTypeInfo const&>(type);
+    for (SReflect::FieldTypeInfo const* field : structType._fields) {
+      SReflect::TypeInfo const& inner = *field->_innerTypeInfo;
+      auto const* filePath = inner._coreType == CoreType::CT_string
+          ? field->GetAttribute<mochi::attribute::FilePath>()
+          : nullptr;
+      if (filePath == nullptr && !MayHoldFilePaths(inner)) {
+        continue;
+      }
+      // ModifyValue writes a property back only when the callback returns true.
+      field->ModifyValue(obj, [&](void* value) {
+        bool const fieldChanged = filePath != nullptr
+            ? VisitFilePath(value, *field, *filePath, obj, visit)
+            : VisitFilePaths(value, inner, visit);
+        changed |= fieldChanged;
+        return fieldChanged;
+      });
+    }
+  } else if (type._coreType == CoreType::CT_array) {
+    auto const& arrayType = static_cast<SReflect::ArrayTypeInfo const&>(type);
+    if (MayHoldFilePaths(*arrayType._innerTypeInfo)) {
+      size_t const size = arrayType.GetNumElements(obj);
+      for (size_t i = 0; i < size; ++i) {
+        changed |= VisitFilePaths(arrayType.GetElement(obj, i), *arrayType._innerTypeInfo, visit);
+      }
+    }
+  } else if (type._coreType == CoreType::CT_optional) {
+    auto const& optionalType = static_cast<SReflect::OptionalTypeInfo const&>(type);
+    if (void* value = optionalType.GetOptionalValue(obj)) {
+      changed = VisitFilePaths(value, *optionalType._innerTypeInfo, visit);
+    }
+  } else if (type._coreType == CoreType::CT_variant) {
+    auto const& variantType = static_cast<SReflect::VariantTypeInfo const&>(type);
+    std::size_t const index = variantType.GetInnerTypeIndex(obj);
+    if (index < variantType._innerTypes.size()) {
+      changed =
+          VisitFilePaths(variantType.GetInnerObject(obj), *variantType._innerTypes[index], visit);
+    }
+  }
+  return changed;
+}
+} // namespace
+
+void superdex::robotics::ForEachFilePath(
+    void* obj,
+    SReflect::TypeInfo const& type,
+    FilePathVisitor visit) {
+  VisitFilePaths(obj, type, visit);
 }
 
 namespace {
@@ -1059,8 +1047,7 @@ DynamicString superdex::robotics::HashBotFile(std::string_view path, Error& erro
   // operations are reordered but produce the same effective result.
   auto botPrefab = LoadBotPrefabFromFile(botPath, error);
   MOCHI_ERROR_RETURN(error, {});
-  // 3. Hash referenced model files of each link and the skin (uses absolute paths from
-  // LoadBotPrefabFromFile)
+  // 3. Hash the files the bot references (uses absolute paths from LoadBotPrefabFromFile)
   /* A file the tree does not have contributes nothing and warns, rather than failing the hash. A
    * bot may name an asset that is absent -- the open-source export strips some -- and such a tree
    * must still be hashable and archivable, since archiving hashes the bot for its metadata. The
@@ -1077,6 +1064,9 @@ DynamicString superdex::robotics::HashBotFile(std::string_view path, Error& erro
     }
     HashFileIntoState(state, file, error);
   };
+  /* Hash only each struct's mesh files (`renderModelFile` before `shapeFile`): the exact input set
+   * and order stored Unreal `SourceFileHash` values use, so existing imported bots never spuriously
+   * reimport when params or flow files are present. */
   for (auto const& link : botPrefab.links) {
     hashFileIfPresent(link.renderModelFile);
     MOCHI_ERROR_RETURN(error, {});
@@ -1091,6 +1081,7 @@ DynamicString superdex::robotics::HashBotFile(std::string_view path, Error& erro
   }
   for (auto const& soft : botPrefab.nestedSoftActors) {
     hashFileIfPresent(soft.renderModelFile);
+    MOCHI_ERROR_RETURN(error, {});
     hashFileIfPresent(soft.shapeFile);
     MOCHI_ERROR_RETURN(error, {});
   }

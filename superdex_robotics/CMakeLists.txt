@@ -29,6 +29,10 @@ if (NOT MOCHI_USE_HDF5)
     set(MOCHI_BUILD_TESTS OFF)
 endif ()
 mochi_add_library(superdex_robotics)
+if (TARGET superdex_robotics_test)
+    # compose_all_bots_test recomputes HashBotFile.
+    target_link_libraries(superdex_robotics_test PRIVATE xxhash)
+endif ()
 set(MOCHI_BUILD_TESTS "${_superdex_robotics_build_tests}")
 unset(_superdex_robotics_build_tests)
 

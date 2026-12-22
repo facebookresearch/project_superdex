@@ -65,6 +65,16 @@ MOCHI_ENUM_ITEM(Mujoco)
 MOCHI_ENUM_COUNT(Count)
 MOCHI_ENUM_END()
 
+#if MOCHI_USE_REFLECTION
+namespace mochi::attribute {
+
+/* @brief [Struct Attribute] Names the string member that keys elements of an array of this struct,
+ * or two members forming an unordered pair key. Example: MOCHI_ATTRIBUTE(ArrayKey("name")) */
+using ArrayKey = SReflect::Attribute_ArrayKey;
+
+} // namespace mochi::attribute
+#endif // MOCHI_USE_REFLECTION
+
 namespace superdex::robotics {
 
 /**
@@ -96,6 +106,7 @@ struct BotContactOverride {
   bool enable = false; // Should contact between the pair be enabled?
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotContactOverride)
+  MOCHI_ATTRIBUTE(ArrayKey("linkA", "linkB"));
   MOCHI_FIELD(linkA)
   MOCHI_FIELD(linkB)
   MOCHI_FIELD(enable)
@@ -119,6 +130,7 @@ struct BotJointPrefab : mochi::prefab::ArticulatedJointPrefab {
 #endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotJointPrefab)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_BASE_CLASS(mochi::prefab::ArticulatedJointPrefab)
   MOCHI_FIELD(effortLimit) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
@@ -162,13 +174,16 @@ struct BotSensorPrefab {
 #endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotSensorPrefab)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_FIELD(type)
   MOCHI_FIELD(name)
   MOCHI_FIELD(inputs) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(parentFromSensor) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(params) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(params)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath(true));
   MOCHI_FIELD_NAME(_legacyTypeName, "typeName") MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD_NAME(_legacyParamsFile, "paramsFile") MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD_NAME(_legacyParamsFile, "paramsFile")
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_STRUCT_END()
 };
 
@@ -190,9 +205,11 @@ struct BotActuatorPrefab {
 #endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotActuatorPrefab)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_FIELD(type)
   MOCHI_FIELD(name)
-  MOCHI_FIELD(params) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(params)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath(true));
   MOCHI_STRUCT_END()
 };
 
@@ -223,6 +240,7 @@ struct BotLinkPrefab : mochi::prefab::ArticulatedLinkPrefab {
 #endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinkPrefab)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_BASE_CLASS(mochi::prefab::ArticulatedLinkPrefab)
   MOCHI_FIELD(sensors) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(actuators) MOCHI_ATTRIBUTE(NoSerializeDefaults);
@@ -284,8 +302,9 @@ struct BotLinearTransmissionPrefab : BotTransmissionPrefab {
 #endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinearTransmissionPrefab)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_BASE_CLASS(superdex::robotics::BotTransmissionPrefab)
-  MOCHI_FIELD(jointIndices)
+  MOCHI_FIELD(jointIndices) MOCHI_ATTRIBUTE(IndexRef("joints"));
   MOCHI_FIELD(jointCoefficients)
   MOCHI_FIELD(jointAxisDisps)
   MOCHI_STRUCT_END()
@@ -312,6 +331,7 @@ struct BotSpatialTendonPrefab : BotTransmissionPrefab {
 #endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotSpatialTendonPrefab)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_BASE_CLASS(superdex::robotics::BotTransmissionPrefab)
   MOCHI_FIELD(routingElements)
   MOCHI_STRUCT_END()
@@ -468,7 +488,7 @@ struct AttachBot : BotModBase {
   MOCHI_FIELD(parentLinkName)
   MOCHI_FIELD(joint) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(prefix) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(path)
+  MOCHI_FIELD(path) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_FIELD(attachLinearTransmissions) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
@@ -530,7 +550,7 @@ struct ReplaceLinkWithBot : BotModBase {
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(linkToReplace)
   MOCHI_FIELD(prefix) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(path)
+  MOCHI_FIELD(path) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_STRUCT_END()
 };
 
@@ -582,6 +602,7 @@ struct BotLinkOverride {
   std::optional<bool> isRendered; /* If set, the link's ArticulatedLinkPrefab::isRendered. */
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinkOverride)
+  MOCHI_ATTRIBUTE(ArrayKey("link"));
   MOCHI_FIELD(link)
   MOCHI_FIELD(isColliding)
   MOCHI_FIELD(isRendered)
@@ -611,7 +632,7 @@ struct ModBotPrefab {
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::ModBotPrefab)
   MOCHI_FIELD(name)
-  MOCHI_FIELD(base)
+  MOCHI_FIELD(base) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_FIELD(modifications) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(contactOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(linkOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);

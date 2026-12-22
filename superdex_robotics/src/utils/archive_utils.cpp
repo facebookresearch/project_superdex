@@ -24,7 +24,6 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/json_utils.h>
-#include <mochi_core/utils/overload_visitor.h>
 #include <mochi_core/utils/reflection_utils.h>
 
 #include <mochi_physics/utils/mochi_path_remap.h>
@@ -43,6 +42,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <variant>
 #include <vector>
 
 using namespace mochi;
@@ -310,81 +310,31 @@ static void CollectParamsReferences(
   }
 }
 
-/* Collects @p file, if set. Geometry the build does not have is skipped with a warning, like
- * sensor params: the archive mirrors the assets that exist, and a reference to a file that is
- * missing from the source tree is equally missing from the archive, so both fail the same way when
- * something actually needs it. Collecting it regardless would fail the copy and prevent archiving
- * at all. */
-static void CollectAssetIfPresent(
+/* Collect a file a bot names, other than a bot file. A missing file is skipped with a warning:
+ * the archive mirrors the assets that exist, and a reference to a file missing from the source tree
+ * is equally missing from the archive, so both fail the same way when something needs it. The open-
+ * source export, for example, strips internal sensors' params but keeps the bots that name them.
+ * A file the field could have held inline is JSON: its companion assets are collected too. */
+static void CollectAsset(
     DynamicString const& file,
-    std::string const& what,
+    SReflect::FieldTypeInfo const& field,
     std::set<std::filesystem::path>& collectedFiles,
-    DynamicArray<DynamicString>& warnings) {
-  if (file.empty()) {
-    return;
-  }
+    DynamicArray<DynamicString>& warnings,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
   auto const path = NormalizeBotPath(std::string(file));
   if (!std::filesystem::exists(path)) {
     NoteMissingAsset(
-        warnings, what + " '" + path.generic_string() + "' does not exist; archived without it");
+        warnings,
+        std::string(field._name) + " '" + path.generic_string() +
+            "' does not exist; archived without it");
     return;
   }
   collectedFiles.insert(path);
-}
-
-static void CollectNestedSoftActorAssets(
-    mochi::prefab::NestedSoftActorPrefab const& soft,
-    std::set<std::filesystem::path>& collectedFiles,
-    DynamicArray<DynamicString>& warnings) {
-  std::string const what = "file of nested soft actor '" + std::string(soft.name) + "'";
-  CollectAssetIfPresent(soft.shapeFile, what, collectedFiles, warnings);
-  CollectAssetIfPresent(soft.renderModelFile, what, collectedFiles, warnings);
-}
-
-static void CollectLinkAssets(
-    BotLinkPrefab const& link,
-    std::set<std::filesystem::path>& collectedFiles,
-    DynamicArray<DynamicString>& warnings,
-    Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  std::string const onLink = " on link '" + std::string(link.name) + "'";
-  CollectAssetIfPresent(link.shapeFile, "collision shape" + onLink, collectedFiles, warnings);
-  CollectAssetIfPresent(link.renderModelFile, "render model" + onLink, collectedFiles, warnings);
-  for (auto const& sensor : link.sensors) {
-    if (sensor.params.empty() ||
-        IsInlineJson(std::string_view(sensor.params.c_str(), sensor.params.size()))) {
-      // Inline JSON has no backing file to archive.
-      continue;
-    }
-    auto const paramsPath = NormalizeBotPath(std::string(sensor.params));
-    /* A params file the build does not have is skipped with a warning rather than failing the
-     * archive. A sensor type can be absent from a build while the bots that declare it are still
-     * present -- the open-source export strips the internal sensors and their params but keeps the
-     * geometry -- and such a sensor is skipped at load time too, so there is nothing to bundle.
-     *
-     * A params file that exists but cannot be parsed is bundled as-is; see the note on
-     * CollectParamsReferences. Either way the archive is written and mirrors the source. */
-    if (!std::filesystem::exists(paramsPath)) {
-      NoteMissingAsset(
-          warnings,
-          "sensor params '" + paramsPath.generic_string() + "' on link '" + std::string(link.name) +
-              "' do not exist; archived without them");
-      continue;
-    }
-    collectedFiles.insert(paramsPath);
-    CollectParamsReferences(paramsPath, collectedFiles, warnings, error);
-    MOCHI_ERROR_RETURN(error);
+  if (auto const* fp = field.GetAttribute<mochi::attribute::FilePath>();
+      fp != nullptr && fp->_allowsInlineJson) {
+    CollectParamsReferences(path, collectedFiles, warnings, error);
   }
-}
-
-static void CollectSkinAssets(
-    mochi::prefab::ArticulatedSkinPrefab const& skin,
-    std::set<std::filesystem::path>& collectedFiles,
-    DynamicArray<DynamicString>& warnings,
-    Error& error) {
-  MOCHI_ERROR_RETURN(error);
-  CollectAssetIfPresent(skin.shapeFile, "skin collision shape", collectedFiles, warnings);
-  CollectAssetIfPresent(skin.renderModelFile, "skin render model", collectedFiles, warnings);
 }
 
 static void CollectBotDependencies(
@@ -394,54 +344,23 @@ static void CollectBotDependencies(
     DynamicArray<DynamicString>& warnings,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  auto const canonical = NormalizeBotPath(std::string(path));
-  auto [iter, inserted] = collectedFiles.insert(canonical);
-  if (!inserted) {
+  if (!collectedFiles.insert(NormalizeBotPath(std::string(path))).second) {
     return;
   }
-  auto const type = loader.GetBotFileType(path, error);
-  if (type == BotFileType::ModBotPrefab) {
-    auto modBotPrefab = loader.LoadModBotPrefab(path, error);
-    CollectBotDependencies(modBotPrefab.base, loader, collectedFiles, warnings, error);
-    for (auto const& mod : modBotPrefab.modifications) {
-      std::visit(
-          OverloadVisitor{
-              [&](AttachBot const& m) {
-                CollectBotDependencies(m.path, loader, collectedFiles, warnings, error);
-              },
-              [&](ReplaceLinkWithBot const& m) {
-                CollectBotDependencies(m.path, loader, collectedFiles, warnings, error);
-              },
-              [&](AttachLink const& m) {
-                CollectLinkAssets(m.link, collectedFiles, warnings, error);
-              },
-              [&](ReplaceLink const& m) {
-                CollectLinkAssets(m.link, collectedFiles, warnings, error);
-              },
-              [&](AttachSkin const& m) {
-                CollectSkinAssets(m.skin, collectedFiles, warnings, error);
-              },
-              [&](AttachNestedSoftActor const& m) {
-                CollectNestedSoftActorAssets(m.nestedSoftActor, collectedFiles, warnings);
-              },
-          },
-          mod);
-      MOCHI_ERROR_RETURN(error);
-    }
-  } else {
-    auto botPrefab = loader.LoadBotPrefab(path, error);
-    for (auto const& link : botPrefab.links) {
-      CollectLinkAssets(link, collectedFiles, warnings, error);
-      MOCHI_ERROR_RETURN(error);
-    }
-    if (botPrefab.skin.has_value()) {
-      CollectSkinAssets(*botPrefab.skin, collectedFiles, warnings, error);
-      MOCHI_ERROR_RETURN(error);
-    }
-    for (auto const& soft : botPrefab.nestedSoftActors) {
-      CollectNestedSoftActorAssets(soft, collectedFiles, warnings);
-    }
-  }
+  BotFileContent content = loader.LoadBotFile(path, error);
+  MOCHI_ERROR_RETURN(error);
+  std::visit(
+      [&](auto& bot) {
+        ForEachFilePath(
+            bot, [&](DynamicString& file, SReflect::FieldTypeInfo const& field, void const*) {
+              if (IsBotPath(file)) {
+                CollectBotDependencies(file, loader, collectedFiles, warnings, error);
+              } else {
+                CollectAsset(file, field, collectedFiles, warnings, error);
+              }
+            });
+      },
+      content);
 }
 
 // Compute the deepest common ancestor (by path components) of a non-empty
@@ -1120,8 +1039,12 @@ std::set<std::filesystem::path> superdex::robotics::CollectBotSceneFiles(
 
 std::set<std::filesystem::path> superdex::robotics::CollectBotFiles(
     std::filesystem::path const& botPath,
-    Error& error) {
+    Error& error,
+    DynamicArray<DynamicString>* missingFiles) {
   MOCHI_ERROR_RETURN(error, {});
+  if (missingFiles != nullptr) {
+    missingFiles->clear();
+  }
   auto const name = botPath.generic_string();
   MOCHI_ERROR_IF(
       !IsBotPath(name) && !IsBotArchivePath(name),
@@ -1139,7 +1062,13 @@ std::set<std::filesystem::path> superdex::robotics::CollectBotFiles(
   FileBotLoader const loader;
   DynamicArray<DynamicString> warnings;
   CollectBotDependencies(path.generic_string(), loader, files, warnings, error);
-  MOCHI_ERROR_IF(!warnings.empty(), error, "The bot references files that do not exist.");
+  if (missingFiles != nullptr) {
+    *missingFiles = warnings;
+  }
+  // An archive records missing/unreadable assets as warnings; a closure missing a file is
+  // incomplete. Keep the error description a static literal (mochi::Error stores char const*).
+  MOCHI_ERROR_IF(
+      !warnings.empty(), error, "The bot references files that are missing or cannot be read.");
   if (!error.IsOK()) {
     files.clear();
   }
