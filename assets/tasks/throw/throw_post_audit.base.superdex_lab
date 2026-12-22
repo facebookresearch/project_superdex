@@ -607,5 +607,36 @@
     "play": {
       "episodeS": 24.0
     }
-  }
+  },
+  "objects": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.0,
+          0.4643
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    },
+    {
+      "name": "bucket",
+      "prefabName": "bucket",
+      "parentFromSpawn": {
+        "translation": [
+          0.58,
+          0.0,
+          0.26
+        ]
+      }
+    }
+  ]
 }

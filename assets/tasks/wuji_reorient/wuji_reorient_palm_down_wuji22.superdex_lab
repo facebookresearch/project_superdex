@@ -5,7 +5,6 @@
     "description": "wuji_reorient_palm_down.superdex_lab on Wuji Hand 2.2: scene wuji_reorient_palm_down_wuji22.superdex_scene; robots wuji22/wuji22_robots.superdex_robots (its link groups hold the covers); per-link DR vectors on link groups follow the groups' 2.2 links (dr/robot/hand_link_friction_scale +21 covers; dr/robot/link_pseudo_inertia +21 covers without link_20_middle_finger_nail, link_27_ring_finger_nail (no mass in 2.2)). Everything else is the template lab's. Wuji Hand 2.2 variant of the palm-down cube reorientation line."
   },
   "scene": "wuji_reorient_palm_down_wuji22.superdex_scene",
-  "task": "wuji_reorient_palm_down.superdex_task",
   "robots": "../wuji22/wuji22_robots.superdex_robots",
   "slots": {
     "hand": {
@@ -725,5 +724,8 @@
         ]
       ]
     }
+  ],
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [-0.017002778, -0.058233753, -0.117499696]}
   ]
 }

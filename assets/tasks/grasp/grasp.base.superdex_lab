@@ -421,5 +421,25 @@
       "episodeS": 30.0,
       "dropStartupDr": true
     }
-  }
+  },
+  "objects": [
+    {
+      "name": "object",
+      "prefabName": "cylinder",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.0,
+          0.477569
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "object_spawn"
+          }
+        }
+      ]
+    }
+  ]
 }

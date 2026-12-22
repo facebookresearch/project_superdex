@@ -5,7 +5,6 @@
     "description": "Industrial variant of grasp_wuji_fixed_h2_noclip_wmap_wuji22.superdex_lab: scene -> grasp_wuji_fixed_h2_wmap_wuji22_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. Everything else is that lab's."
   },
   "scene": "./grasp_wuji_fixed_h2_wmap_wuji22_industrial.superdex_scene",
-  "task": "grasp.superdex_task",
   "slots": {
     "hand": {
       "bot": "wuji",

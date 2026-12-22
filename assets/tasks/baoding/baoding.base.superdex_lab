@@ -372,5 +372,29 @@
     "play": {
       "episodeS": 30.0
     }
-  }
+  },
+  "objects": [
+    {
+      "name": "ball_a",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          -0.0118,
+          0.0231,
+          -0.0934
+        ]
+      }
+    },
+    {
+      "name": "ball_b",
+      "prefabName": "ball",
+      "parentFromSpawn": {
+        "translation": [
+          0.0206,
+          0.034,
+          -0.1151
+        ]
+      }
+    }
+  ]
 }

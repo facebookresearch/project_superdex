@@ -6,7 +6,6 @@
     "description": "Palm-down cube reorientation on the registry's Tianji M6 + unskinned Wuji Hand 2 (right): the Tianji arm lab (wuji_arm_reorient_tianji) with the arm at its palm-down start pose and the palm-down lab's (wuji_reorient_palm_down) cube spawn, hand-over and gravity curriculum. The spawn departs from wuji-mjlab's and from the palm-down lab's: (0.014, 0.046, -0.089) m in the start wrist's frame, 1.2 cm nearer the palm than the palm-down lab's 0.058, with the reset grasp opened 1.5x (dr/robot/hand_joint_offsets U(-0.45, -0.15) rad on the flex joints) and redrawn with the cube (resetValidity.redrawResetDr). Starts that stayed inside the hand after the redraws, and starts that held the cube for 3 s at zero action and full gravity: 36 of 40 and 29 of 40 at wuji-mjlab's point; 0 of 80 and 64 of 80 at the palm-down lab's point (grasp 1.25x); 0 of 80 and 70 of 80 here. The early ends are all cage_drop. A hand-over sweep over y 0.038-0.058 m at both grasps chose this point. In a 300-iteration local training A/B it cut palm detach from 0.79 to 0.19 against the palm-down lab's point, and 31 of 64 play episodes kept the cube to the time limit, against 2. The gravity curriculum scales the world's gravity (palm_tilt with no pitch), and the arm's JSC_V3 takes up each reset's gravity. Three arm penalties keep the hand from tilting the cube out by gravity: -10 x the commanded flange's squared angle from its start, -100 x its squared offset, -0.2 x the squared flange actions. Contact and joints are the robots' own, not wuji-mjlab's (README.md's table): the registry bot's friction, joint friction, rotor inertia and collision overrides (the slot's endEffectorJoints \"bot\"), Mochi's default contact stiffness and smoothing, and a 0.7-friction cube (scene/cube_default_contact.mochi_prefab)."
   },
   "scene": "wuji_arm_reorient_palm_down.superdex_scene",
-  "task": "wuji_arm_reorient_palm_down.superdex_task",
   "robots": "../robots/lab_robots.superdex_robots",
   "slots": {
     "right": {
@@ -946,5 +945,8 @@
         ]
       ]
     }
+  ],
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.653040797, -0.134588251, 0.120784325]}
   ]
 }

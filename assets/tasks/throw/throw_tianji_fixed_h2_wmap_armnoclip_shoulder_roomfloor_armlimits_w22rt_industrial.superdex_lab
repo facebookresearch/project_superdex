@@ -5,7 +5,6 @@
     "description": "throw_tianji_fixed_h2_wmap_armnoclip_shoulder_floor_armlimits_w22rt_industrial.superdex_lab with the garbage can on the room's floor, 0.900 m below the table top (that lab's can stands on a ground plane 0.42 m below it): scene -> throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial_roomfloor.superdex_scene, task -> throw_wuji_roomfloor.superdex_task and robots -> throw_tianji_roomfloor_robots_rigidtips.superdex_robots, which raise the table, the robot and the cube 0.48 m and keep the task frame on the floor, so that the throw command's floor (z = 0) is the room's; tableTop 0.90 and goalBox z + 0.48 with them. contactPairs damps the cube's contacts with the can and the floor (Mochi normalViscousDampingCoefficient, s/m; 0, undamped, in that lab). Everything else is that lab's."
   },
   "scene": "./throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial_roomfloor.superdex_scene",
-  "task": "throw_wuji_roomfloor.superdex_task",
   "robots": "./throw_tianji_roomfloor_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",
   "actionFilters": [
@@ -1036,5 +1035,9 @@
       },
       "weight": -8.0
     }
+  ],
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.0, 0.0, 0.9443]},
+    {"at": "objects/bucket/parentFromSpawn/translation", "value": [0.58, 0.0, 0.0]}
   ]
 }

@@ -5,7 +5,6 @@
     "description": "wuji_speed_cube_chain_all_be100.superdex_lab on the Wuji Hand 2.2: scene wuji_speed_cube_wuji22_skinned_rigidtips.superdex_scene: the Wuji Hand 2.2 parity hand under its skin, with rigid tips (the 5 pads are rigid links with the 14k tip collision meshes; the skin uses skin_3k_cut_tips), with the Wuji Hand 2.2's link groups and per-link DR entries. Its contact terms (tip_slide, palm_detach and their metrics) see the skin's touches through the skin-contact bone mapping, which needs the skin's own contact points because the speed cube has none. With the slot's skinContactBones (opt-in), the skin's points count for the bone's link and the links welded to it."
   },
   "scene": "wuji_speed_cube_wuji22_skinned_rigidtips.superdex_scene",
-  "task": "wuji_speed_cube.superdex_task",
   "slots": {
     "hand": {
       "bot": "wuji",
@@ -1549,5 +1548,8 @@
       "default": 63,
       "eval": 63
     }
+  ],
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.007202777, 0.060083755, -0.107999702]}
   ]
 }

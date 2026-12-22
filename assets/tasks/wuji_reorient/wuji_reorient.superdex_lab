@@ -6,7 +6,6 @@
     "description": "wuji-mjlab's WujiHand2_Reorient with the reference implementation's constants: turn a 5.4 cm cube in a palm-up hand to successive goal orientations, with wuji-mjlab's reorient terms in C++ (see README.md). For parity its bot copy, cube and scene keep wuji-mjlab's contact and joints (friction 0.7, contact stiffness x4, 1 mm smoothing, link1 colliding with nothing, palm-proximal pairs excluded, damping only from the actuators); the other Wuji labs use the robots' own (README.md's table)."
   },
   "scene": "wuji_reorient.superdex_scene",
-  "task": "wuji_reorient.superdex_task",
   "slots": {
     "hand": {
       "bot": "wuji",

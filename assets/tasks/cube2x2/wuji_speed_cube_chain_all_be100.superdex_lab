@@ -5,7 +5,6 @@
     "description": "The 2x2 cube chain evaluation setup with the 51 mm speed cube (assets/prefabs/speed_cube_2x2) in place of the 68 mm puzzle cube, through scene wuji_speed_cube.superdex_scene and task wuji_speed_cube.superdex_task. Physics, observations, actions, rewards, planner (plan_arms 63) and globals are those of the puzzle cube evaluation setup."
   },
   "scene": "wuji_speed_cube.superdex_scene",
-  "task": "wuji_speed_cube.superdex_task",
   "variants": {
     "eval": {
       "reset": {
@@ -1315,5 +1314,8 @@
     "newtonRelStepTol": 1e-12,
     "newtonMaxIter": 4,
     "elastoPlasticFriction": true
-  }
+  },
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.007202777, 0.060083755, -0.107999702]}
+  ]
 }

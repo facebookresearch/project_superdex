@@ -5,7 +5,6 @@
         "description": "The throw rigid-tips lab (throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips) with four knuckle-posture reward terms added: squared_norm of end_effector.joints.from_initial on the index/middle/ring/pinky MCP flexion joints (slots 4/8/12/16), weight -0.44 each, the grasp knuckle lab's form with its weight scaled by throw/grasp per-step training reward (0.201/0.092). Everything else is that lab's."
     },
     "scene": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene",
-    "task": "throw_wuji.superdex_task",
     "slots": {
         "hand": {
             "bot": "wuji",

@@ -5,7 +5,6 @@
     "description": "The skinned Wuji Hand 2.2 lab of this task on its scene's rigid-tips copy (throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene): the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips (the registry wuji_hand2_2_skinned_rigid_tips_right's two changes). Everything else is that lab's."
   },
   "scene": "throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene",
-  "task": "throw_wuji.superdex_task",
   "slots": {
     "hand": {
       "bot": "wuji",

@@ -770,5 +770,25 @@
         {"key": "dr/contact/object_normal_damping", "distribution": ["constant", 1.0], "temporal": "reset", "target": "spawn/cube"}
       ]
     }
-  }
+  },
+  "objects": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.007202777,
+          0.061583755,
+          -0.107999702
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
+  ]
 }

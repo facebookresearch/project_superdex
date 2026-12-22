@@ -1,0 +1,22 @@
+{
+  "metadata": {
+    "name": "Lift cube (shared task base)",
+    "description": "Shared 50 mm cube spawn and default episode rates for Lift labs."
+  },
+  "physicsHz": 100,
+  "episodeS": 1.0,
+  "settleSteps": 0,
+  "objects": [
+    {
+      "name": "cube",
+      "prefabName": "cube_50mm",
+      "parentFromSpawn": {
+        "translation": [
+          -0.075,
+          -0.025,
+          0.0
+        ]
+      }
+    }
+  ]
+}

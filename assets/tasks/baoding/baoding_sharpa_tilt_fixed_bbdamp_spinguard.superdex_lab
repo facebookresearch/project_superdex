@@ -126,7 +126,6 @@
     }
   ],
   "scene": "baoding_sharpa_tilt.superdex_scene",
-  "task": "baoding_sharpa_tilt.superdex_task",
   "slots": {
     "hand": {
       "bot": "sharpa",
@@ -381,5 +380,9 @@
   "settleSteps": 0,
   "resetSettleSteps": 0,
   "randomInitialStep": false,
-  "taskCriteriaAt": "decision"
+  "taskCriteriaAt": "decision",
+  "labOverrides": [
+    {"at": "objects/ball_a/parentFromSpawn/translation", "value": [-0.0023, 0.0142, -0.0888]},
+    {"at": "objects/ball_b/parentFromSpawn/translation", "value": [-0.0072, 0.0079, -0.1285]}
+  ]
 }

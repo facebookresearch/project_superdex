@@ -5,7 +5,6 @@
     "description": "baoding_tianji_fixed_h2_wmap_armnoclip_side_wuji22_skinned_rigidtips_settled.superdex_lab with 25 control steps (0.5 s) of zero action after each reset, before the episode starts (resetSettleSteps). Its task's start is not at rest on this hand: at zero action the balls fall and roll into place over about 20 control steps. The settle lets them come to rest first, and the spin command takes its rest point from the settled balls. Everything else is a copy of that lab."
   },
   "scene": "baoding_tianji_side_wuji22_skinned_rigidtips.superdex_scene",
-  "task": "baoding_tianji_side_settled_wuji22_skinned_rigidtips.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",
   "actionFilters": [
@@ -472,5 +471,11 @@
   "settleSteps": 0,
   "resetSettleSteps": 25,
   "randomInitialStep": false,
-  "taskCriteriaAt": "decision"
+  "taskCriteriaAt": "decision",
+  "labOverrides": [
+    {"at": "objects/ball_a/parentFromSpawn/translation", "value": [0.633311, -0.047827, 0.122482]},
+    {"at": "objects/ball_a/parentFromSpawn/rotation", "value": [-1.9312e-05, 0.707120509, -4.67e-07, -0.707093028]},
+    {"at": "objects/ball_b/parentFromSpawn/translation", "value": [0.657301, -0.041893, 0.151155]},
+    {"at": "objects/ball_b/parentFromSpawn/rotation", "value": [-1.9312e-05, 0.707120509, -4.67e-07, -0.707093028]}
+  ]
 }

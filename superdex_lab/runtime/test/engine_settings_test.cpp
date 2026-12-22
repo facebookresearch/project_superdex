@@ -23,6 +23,7 @@
 #include "test_kinds.h"
 
 #include <mochi_core/utils/error.h>
+#include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/log.h>
 #include <mochi_physics/mochi_physics.h>
 
@@ -71,7 +72,20 @@ TEST_F(EngineSettingsTest, WarnsOncePerPhysicsRateOverride) {
           warnings.emplace_back(message);
         }
       });
+  mochi::Error tempErr;
+  auto const tempDir = mochi::CreateTempDirectory("engine_settings_rate_warn", tempErr);
+  ASSERT_TRUE(tempErr.IsOK()) << tempErr.GetDescription();
+  std::filesystem::path const legacyTask =
+      tempDir.Path() / "engine_settings_rate_warn.superdex_task";
+  {
+    std::ofstream{legacyTask}
+        << R"({"physicsHz": 200, "timeLimitS": 10.0, "resetState": [)"
+        << R"({"name": "cube", "prefabName": "cube", "parentFromSpawn": {"translation": [0.0, 0.06, -0.11]}}]})";
+  }
   LabConfig config = _config;
+  config.objects.clear();
+  config.criteria = {};
+  config.task = legacyTask.string();
   for (int const rate : {0, 260, 260, 280}) {
     config.physicsHz = rate;
     mochi::Error error;

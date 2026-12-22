@@ -5,7 +5,6 @@
     "description": "The Tianji M6 + Wuji Hand 2 beta1 lab of this task on Wuji Hand 2.2 with rigid fingertips, mounted as Wuji Hand 2 beta1. Changes: scene -> throw_tianji_fixed_h2_wmap_shoulder_w22rt.superdex_scene (the hand swap); robots -> ../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots with slot robot tianji_m6_wuji22_parity_right_skinned (2.2 end effector; arm entry and controllers unchanged); and the events the Wuji 2.2 skinned variant of this line adds (skin_friction + bucket_friction, as its hand-only _wuji22_skinned_rigidtips labs have), because the hand-link pair overrides don't reach the skin. Everything else is that lab's. Training-only."
   },
   "scene": "throw_tianji_fixed_h2_wmap_shoulder_w22rt.superdex_scene",
-  "task": "throw_wuji.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",
   "actionFilters": [

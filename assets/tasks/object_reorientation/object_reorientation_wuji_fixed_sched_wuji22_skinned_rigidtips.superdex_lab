@@ -5,7 +5,6 @@
     "description": "The gate 0.5 lab of this task (object_reorientation_wuji_fixed_gate05_wuji22_skinned_rigidtips) with a fixed tolerance schedule instead of an adaptive gate: minMeanSuccesses 0 makes every curriculum check shrink tolerance_scale by 0.9, and intervalSteps 4000 spaces the checks, so the scale goes from 2.5 to 1.0 in 9 checks (36,000 decisions per env) for every seed. Everything else is that lab's."
   },
   "scene": "object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene",
-  "task": "object_reorientation_wuji.superdex_task",
   "events": [
     {
       "name": "base_reset_noise",

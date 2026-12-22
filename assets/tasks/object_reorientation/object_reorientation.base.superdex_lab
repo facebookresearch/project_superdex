@@ -583,5 +583,25 @@
       ],
       "jointTargetClamp": "soft_limits"
     }
+  ],
+  "objects": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.0,
+          0.0,
+          0.4643
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
   ]
 }

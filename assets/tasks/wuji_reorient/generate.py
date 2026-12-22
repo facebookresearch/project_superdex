@@ -21,26 +21,24 @@
 # Modified by Meta Platforms, Inc. and affiliates. wuji-mjlab's NOTICE is reproduced in NOTICE in
 # this directory.
 
-"""Writes the Wuji palm-up reorientation variant bot, hand controller and task from the
+"""Writes the Wuji palm-up reorientation variant bot and hand controller from the
 constants of wuji-mjlab's ``WujiHand2_Reorient`` task.
 
 Run from this directory with ``python generate.py``; it reads the Wuji Hand 2 beta1 right
-bot and rewrites ``bots/``, ``controllers/`` and the task file.
+bot and rewrites ``bots/`` and ``controllers/``.
 """
 
 from __future__ import annotations
 
 import itertools
 import json
-import math
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
 _BOT_DIR = "bots/hands/wuji_hand2_beta1/right/"
 _BASE_BOT = _HERE.parents[1] / _BOT_DIR / "wuji_hand2_beta1_right.superdex_bot"
 
-# WujiHand2_Reorient's root rotation, default pose, actuators and cube spawn.
-_ROOT_ROTATION_XYZW = (math.sqrt(0.5), math.sqrt(0.5), 0.0, 0.0)
+# WujiHand2_Reorient's default pose and actuators.
 _FINGERS = ("thumb", "index_finger", "middle_finger", "ring_finger", "pinky")
 _DEFAULT_JOINT_POS = [
     *(0.8, -0.3, 0.5, 0.4),
@@ -78,7 +76,6 @@ _HAND_FRICTION = 0.7
 _MJLAB_FINGER_BODIES = ("proximal", "proximal_abd", "middle", "distal")
 _MJLAB_PALM_EXCLUDED = ("proximal", "proximal_abd")
 _MJLAB_NON_COLLIDING_ROLE = "proximal"
-_CUBE_SPAWN_POSITION = (0.0042, 0.06135, -0.0795)
 
 # The layer of each finger's link1, which the scene keeps from touching the cube's.
 _NON_COLLIDING_LAYER = "WujiLink1"
@@ -186,50 +183,6 @@ def _hand_controller() -> dict[str, object]:
     }
 
 
-def _rotate(q: tuple[float, ...], v: tuple[float, ...]) -> list[float]:
-    """Rotates `v` by the unit quaternion `q` (x, y, z, w)."""
-    x, y, z, w = q
-    tx, ty, tz = (
-        2.0 * (y * v[2] - z * v[1]),
-        2.0 * (z * v[0] - x * v[2]),
-        2.0 * (x * v[1] - y * v[0]),
-    )
-    return [
-        v[0] + w * tx + y * tz - z * ty,
-        v[1] + w * ty + z * tx - x * tz,
-        v[2] + w * tz + x * ty - y * tx,
-    ]
-
-
-def _task(bot: dict[str, object]) -> dict[str, object]:
-    """The cube's nominal spawn: the wrist frame (the mounted root's wrist joint, which
-    root rotation aligns with the world) plus ``cube_spawn_position`` (with no noise and no
-    pitch)."""
-    wrist = next(j for j in bot["joints"] if j["name"] == "joint_01_wrist")
-    hand = _rotate(_ROOT_ROTATION_XYZW, wrist["parentLinkFromJoint"]["translation"])
-    center = [round(h + s, 9) for h, s in zip(hand, _CUBE_SPAWN_POSITION, strict=True)]
-    return {
-        "metadata": {
-            "name": "Wuji palm-up reorientation",
-            "description": "A 5.4 cm cube resting in a palm-up Wuji Hand 2 (right), after "
-            "wuji-mjlab's reorientation task; goals, pushes, the cage and palm tilt live in "
-            "the lab file",
-        },
-        "physicsHz": 100,
-        "timeLimitS": 50.0,
-        "resetState": [
-            {
-                "name": "cube",
-                "prefabName": "cube",
-                "parentFromSpawn": {"translation": center},
-                "randomization": [
-                    {"PoseRandomization": {"domainRandomizationClass": "cube_spawn"}}
-                ],
-            }
-        ],
-    }
-
-
 def _write(path: Path, content: dict[str, object], sort_keys: bool) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(content, indent=2, sort_keys=sort_keys) + "\n")
@@ -245,7 +198,6 @@ def main() -> None:
         _hand_controller(),
         sort_keys=False,
     )
-    _write(_HERE / "wuji_reorient.superdex_task", _task(bot), sort_keys=False)
 
 
 if __name__ == "__main__":

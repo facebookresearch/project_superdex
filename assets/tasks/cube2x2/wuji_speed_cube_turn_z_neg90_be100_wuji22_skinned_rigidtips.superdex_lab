@@ -5,7 +5,6 @@
     "description": "Training lab of the speed cube's z-90 layer-turn teacher: one layer turn about the base z axis (in the palm plane), -90 deg only, with the detent-stiffness and wrong-move curricula from step 0, pushes and cube domain randomization. Train it from scratch with wuji_cube2x2_turn_detent.ppo.superdex_learn. The hand is the skinned Wuji Hand 2.2 with rigid fingertips (scene wuji_speed_cube_wuji22_skinned_rigidtips.superdex_scene, the scene of wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips.superdex_lab), with that lab's link groups, skin contact bones and per-link domain randomization; task wuji_speed_cube.superdex_task (the 51 mm speed cube, ../../prefabs/speed_cube_2x2) over ../wuji_reorient/wuji_reorient.base.superdex_lab. Physics: backward Euler at 100 Hz with elasto-plastic friction. One of the seven teachers distilled into the student of wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab."
   },
   "scene": "wuji_speed_cube_wuji22_skinned_rigidtips.superdex_scene",
-  "task": "wuji_speed_cube.superdex_task",
   "variants": {
     "eval": {
       "reset": {
@@ -1767,5 +1766,8 @@
     "newtonRelStepTol": 1e-12,
     "newtonMaxIter": 4,
     "elastoPlasticFriction": true
-  }
+  },
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.007202777, 0.060083755, -0.107999702]}
+  ]
 }

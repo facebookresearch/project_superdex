@@ -5,7 +5,6 @@
     "description": "Industrial variant of object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips.superdex_lab: scene -> object_reorientation_wuji_wuji22_skinned_rigidtips_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. Everything else is that lab's."
   },
   "scene": "./object_reorientation_wuji_wuji22_skinned_rigidtips_industrial.superdex_scene",
-  "task": "object_reorientation_wuji.superdex_task",
   "events": [
     {
       "name": "base_reset_noise",

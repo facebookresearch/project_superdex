@@ -5,7 +5,6 @@
     "description": "Industrial variant of throw_tianji_fixed_h2_wmap_armnoclip_shoulder_w22rt.superdex_lab: scene -> throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent; the bin is the lab garbage can (SDF) with its in-bucket test sizes. The DiffIK collision rows model the industrial table's top: ../mjh_arm/collision/dexpbt_shoulder_throw_industrial_table.collision_geometry.json. Everything else is that lab's."
   },
   "scene": "./throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial.superdex_scene",
-  "task": "throw_wuji.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",
   "actionFilters": [

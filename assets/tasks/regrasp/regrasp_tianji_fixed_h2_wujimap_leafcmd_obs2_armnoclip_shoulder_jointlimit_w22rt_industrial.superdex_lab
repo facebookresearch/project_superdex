@@ -5,7 +5,6 @@
     "description": "Industrial variant of regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab: scene -> regrasp_tianji_restpose_shoulder_w22rt_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. The DiffIK collision rows model the industrial table's top: ../mjh_arm/collision/dexpbt_shoulder_industrial_table.collision_geometry.json. Everything else is that lab's. Joint-limit variant (two stated changes vs the _industrial lab, for the #30 regrasp fix): (1) reward arm_soft_joint_limits = feature_l1(arm.joints.soft_limit_violation), weight -10 (the floor arm-limits lab's term); (2) slots.right.softLimitFactor 1.0 -> 0.9 (the throw labs' value), so the soft range is 90% of the joint range; this ALSO rescales the arm_joints observation by 1/0.9, which is normalized to the soft range."
   },
   "scene": "./regrasp_tianji_restpose_shoulder_w22rt_industrial.superdex_scene",
-  "task": "regrasp_wuji.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",
   "actionFilters": [

@@ -5,7 +5,6 @@
     "description": "grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab with the knuckle-posture reward terms of grasp_wuji_fixed_h2_noclip_wmap_wuji22_skinned_knuckle_rigidtips_industrial.superdex_lab: rewards = grasp.base.superdex_lab's three terms plus knuckle_index, knuckle_middle, knuckle_ring and knuckle_pinky (squared_norm of end_effector.joints.from_initial at joints 4, 8, 12 and 16, the four MCP flexion joints, weight -0.2 each), the same list and weights. The only difference from that lab is the hand: Wuji Hand 2.2 (native, no skin) as in grasp_wuji_fixed_h2_wmap_wuji22_industrial.superdex_scene, which has the same joint order as the skinned hand. Everything else is grasp_wuji_fixed_h2_noclip_wmap_wuji22_industrial.superdex_lab's."
   },
   "scene": "./grasp_wuji_fixed_h2_wmap_wuji22_industrial.superdex_scene",
-  "task": "grasp.superdex_task",
   "slots": {
     "hand": {
       "bot": "wuji",

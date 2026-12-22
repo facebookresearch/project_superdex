@@ -5,7 +5,6 @@
     "description": "mjlab_hand's Baoding-Sharpa-Tilt (palm_tasks.py: hand_tilt 0.3, ball_axis_deg 0; upstream's Sharpa task uses the left hand) on the Sharpa Wave bot. Not plain Baoding-Sharpa (upstream notes that its outer ball rolls out of the open side of the Sharpa cup; here it dropped at 0.5 s under zero action) nor Baoding-Sharpa-TiltThumb (here both balls rolled out past the thumb at 0.4 s under zero action; MuJoCo's rolling friction, which Mochi lacks, likely holds them upstream). The keys of baoding_wuji_fixed_h2 (upstream-parity defaults): policy actions clipped to [-1, 1], targets clamped to the hard joint limits (softLimitFactor 1.0, jointTargetClamp soft_limits from the base), settleSteps 0, resetSettleSteps 0, randomInitialStep false, gravityCompensated false, taskCriteriaAt decision, senseTiming previous (base). Position actuators from the MJCF: kp per joint, damping 2 * 0.9 * sqrt(kp * M_ii) (damping ratio 0.9 at MuJoCo's reflected inertia), no effort limit (upstream has no forcerange). The same ball-hand contact override as the Wuji labs. One added reset event, ball_ball_damping, sets the ball_a-ball_b pair's normal viscous damping to 50 s/m, the value the lab uses for ball-hand pairs; upstream's MuJoCo contact (solref 0.01, 1.0) is damped. The spin score has no guard against stacked balls."
   },
   "scene": "baoding_sharpa_tilt.superdex_scene",
-  "task": "baoding_sharpa_tilt.superdex_task",
   "slots": {
     "hand": {
       "bot": "sharpa",
@@ -260,5 +259,9 @@
   "settleSteps": 0,
   "resetSettleSteps": 0,
   "randomInitialStep": false,
-  "taskCriteriaAt": "decision"
+  "taskCriteriaAt": "decision",
+  "labOverrides": [
+    {"at": "objects/ball_a/parentFromSpawn/translation", "value": [-0.0023, 0.0142, -0.0888]},
+    {"at": "objects/ball_b/parentFromSpawn/translation", "value": [-0.0072, 0.0079, -0.1285]}
+  ]
 }

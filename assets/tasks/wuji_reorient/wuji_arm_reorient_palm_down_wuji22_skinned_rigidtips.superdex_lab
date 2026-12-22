@@ -6,7 +6,6 @@
     "description": "The Wuji Hand 2.2 skinned, rigid-tips version of the palm-down Tianji lab (wuji_arm_reorient_palm_down.superdex_lab), made with the same robot swap as the side-mounted lab's rigid-tips copy (wuji_arm_reorient_tianji_side_wuji22_skinned_rigidtips.superdex_lab): the scene is its rigid-tips copy (wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_scene, the hand swapped for wuji22/bots/tianji_m6_wuji22_registry_right_skinned_rigid_tips.superdex_bot: the hand's five pads are rigid tips with the 14k skin-tip collision meshes and the skin is the 3k mesh cut at the tips); robots: ../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots (the source's robots with the rigid-tips bots, so the lab finds its robot entry); the link pseudo-inertia randomization lists the rigid-tips hand's links (as the side rigid-tips lab); and the start check is the side rigid-tips lab's: resetValidity checks every hand link ('link_*', covers and pads included) at depth 0, where the source lab allows 2 mm on the collision group with 10 retries; it allows 1000 retries (the side lab: 100) because the palm-down start needs more draws: over eval resets 0-255 at seed 0 the mean is 40 draws and the most 226, and with 100 retries 20 of the 256 resets ran out and kept an overlapping draw. Everything else, including the palm-down start pose, task, actions, rewards and observations, is the source lab's."
   },
   "scene": "wuji_arm_reorient_palm_down_wuji22_skinned_rigidtips.superdex_scene",
-  "task": "wuji_arm_reorient_palm_down.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "slots": {
     "right": {
@@ -930,5 +929,8 @@
         ]
       ]
     }
+  ],
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.653040797, -0.134588251, 0.120784325]}
   ]
 }

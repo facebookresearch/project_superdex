@@ -6,7 +6,6 @@
     "description": "The palm-up reorientation task with the hand on an arm, on the registry's FR3 v2 + skinned Wuji Hand 2 (right): the shared palm-up reorientation task, the policy also moving the arm's flange in bounded increments within a box and a tilt cone under the registry's IK-JSC, with the FR3's JSC_V3 QP solver settings (the slot's armSpecOverrides). The skin's contacts count for the finger links under it. The start pose is this lab's (see README.md). Contact and joints are the robots' own, not wuji-mjlab's (README.md's table): the registry bot's friction, joint friction, rotor inertia and collision overrides (the slot's endEffectorJoints \"bot\"), Mochi's default contact stiffness and smoothing, and a 0.7-friction cube (scene/cube_default_contact.superdex_prefab). As in the palm-down labs, the reset grasp opens 1.25x as far (dr/robot/hand_joint_offsets U(-0.375, -0.125) rad on the flex joints, the base's other entries unchanged) and a reset redraw also redraws those offsets (resetValidity.redrawResetDr): 0 of 80 starts begin with the cube inside the hand."
   },
   "scene": "wuji_arm_reorient_fr3.superdex_scene",
-  "task": "wuji_arm_reorient_fr3.superdex_task",
   "robots": "../robots/lab_robots.superdex_robots",
   "slots": {
     "right": {
@@ -763,5 +762,8 @@
     },
     "skin_dr": {"dr": [{"key": "dr/robot/skin_friction_scale", "distribution": ["uniform", 0.7, 1.3, {"power": 2.0}], "temporal": "startup", "target": "robot/groups/collision"}]},
     "eval_skin_dr": {"randomInitialStep": false, "dr": [{"key": "dr/robot/skin_friction_scale", "distribution": ["uniform", 0.7, 1.3, {"power": 2.0}], "temporal": "startup", "target": "robot/groups/collision"}]}
-  }
+  },
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [0.454290282, 0.361425502, 0.020585654]}
+  ]
 }

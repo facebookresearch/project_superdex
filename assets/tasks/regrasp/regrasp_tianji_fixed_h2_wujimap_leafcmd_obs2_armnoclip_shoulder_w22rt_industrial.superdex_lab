@@ -5,7 +5,6 @@
     "description": "Industrial variant of regrasp_tianji_fixed_h2_wujimap_leafcmd_obs2_armnoclip_shoulder_w22rt.superdex_lab: scene -> regrasp_tianji_restpose_shoulder_w22rt_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. The DiffIK collision rows model the industrial table's top: ../mjh_arm/collision/dexpbt_shoulder_industrial_table.collision_geometry.json. Everything else is that lab's."
   },
   "scene": "./regrasp_tianji_restpose_shoulder_w22rt_industrial.superdex_scene",
-  "task": "regrasp_wuji.superdex_task",
   "robots": "../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots",
   "faultPolicy": "end_episode",
   "actionFilters": [

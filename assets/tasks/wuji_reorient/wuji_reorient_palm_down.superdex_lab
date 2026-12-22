@@ -6,7 +6,6 @@
     "description": "wuji-mjlab's WujiHand2_Reorient_PalmDown on the registry's Wuji Hand 2 (right): the shared reorientation task with the hand rolled a half turn to hold the cube under its palm, a hand-over (a force holding the cube up, fading out over the first 10 steps), a gravity curriculum (gravity scaled 0 to 1 by the adaptive episode rule above a floor rising over common steps 40k-240k) and a 5 mm spawn noise. Departure from wuji-mjlab: the palm pitch tilts gravity but does not turn the cube's spawn about the mount (palm_tilt without object and pivot), so the cube is handed over into the tilted hand at (0.014, 0.058, -0.089) m in the wrist frame, not wuji-mjlab's (0.004, 0.038, -0.089); the reset grasp opens 1.25x as far (dr/robot/hand_joint_offsets U(-0.375, -0.125) rad on the flex joints, the base's U(-0.3, -0.1) otherwise unchanged), and a reset redraw also redraws those offsets (resetValidity.redrawResetDr). Why: the mount pivot is about 12 cm from the palm-down cube, so a pitch of up to -0.4 rad moved the cube up to about 5 cm into or away from the palm, once per episode, beyond any redraw: at wuji-mjlab's point and rotation 34 of 40 starts stayed inside the hand after the redraws and 18 of 40 held the cube; with this spawn 0 of 80 and 72 of 80 (palm up: 33 of 40). The task's frame is the wrist (the slot's taskFrame), as in the palm-up lab (see README.md). Contact and joints are the robots' own, not wuji-mjlab's (README.md's table): the registry bot's friction, joint friction, rotor inertia and collision overrides (the slot's endEffectorJoints \"bot\"), Mochi's default contact stiffness and smoothing, and a 0.7-friction cube (scene/cube_default_contact.superdex_prefab)."
   },
   "scene": "wuji_reorient_palm_down.superdex_scene",
-  "task": "wuji_reorient_palm_down.superdex_task",
   "robots": "../robots/lab_robots.superdex_robots",
   "slots": {
     "hand": {
@@ -473,5 +472,8 @@
         ]
       ]
     }
+  ],
+  "labOverrides": [
+    {"at": "objects/cube/parentFromSpawn/translation", "value": [-0.017002778, -0.058233753, -0.117499696]}
   ]
 }

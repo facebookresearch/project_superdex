@@ -6,7 +6,6 @@
     "description": "The shared palm-up reorientation task on the registry's skinned Wuji Hand 2 (right): the skin stands in for the fingers' proximal, middle and tip links, and its contacts with the cube count toward the link whose bone lies nearest (the contact features' skin mapping), so the palm-contact and distal-contact terms see them. The task's frame is the wrist (the slot's taskFrame), as in the palm-up lab (see README.md). Contact and joints are the robots' own, not wuji-mjlab's (README.md's table): the registry bot's friction, joint friction, rotor inertia and collision overrides (the slot's endEffectorJoints \"bot\"), Mochi's default contact stiffness and smoothing, and a 0.7-friction cube (scene/cube_default_contact.superdex_prefab). A reset redraw also redraws the reset grasp's offsets (resetValidity.redrawResetDr), so no start begins with the cube inside the hand."
   },
   "scene": "wuji_reorient_skinned.superdex_scene",
-  "task": "wuji_reorient.superdex_task",
   "robots": "../robots/lab_robots.superdex_robots",
   "slots": {
     "hand": {

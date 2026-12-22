@@ -5,7 +5,6 @@
   "description": "Robustness variant of object_reorientation_wuji_fixed_sched_wuji22_skinned_rigidtips_industrial.superdex_lab: the fixed tolerance schedule shrinks every 16000 steps instead of 4000 (same shrink 0.9, same floor 1.0, still unconditional), so the tolerance reaches 1.0 about four times as late. Everything else is that lab's."
  },
  "scene": "./object_reorientation_wuji_wuji22_skinned_rigidtips_industrial.superdex_scene",
- "task": "object_reorientation_wuji.superdex_task",
  "events": [
   {
    "name": "base_reset_noise",
