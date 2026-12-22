@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -751,3 +752,42 @@ class GenerateFleetDrTest(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, r"present on 1/2 serials"):
                 fleet.generate_fleet_dr([("s1", s1), ("s2", s2)], anchor_dir=root)
+
+    def test_committed_t5_and_t3_single_serial_fleet_dr_pass_check(self) -> None:
+        """Real committed T5 (adp6) & T3 (t3_adp) single-serial placeholders stay in sync."""
+        assets_env = os.environ.get("MOCHI_ASSETS_PATH")
+        self.assertTrue(
+            bool(assets_env),
+            "MOCHI_ASSETS_PATH must be set via test_assets on test_generate_fleet_dr",
+        )
+        assert assets_env is not None
+        stations_root = Path(assets_env) / "bots" / "internal" / "stations"
+        if not stations_root.is_dir():
+            # OSS / external builds exclude internal/ stations.
+            return
+        for family, scene_name in (
+            ("T5", "adp6.superdex_scene"),
+            ("T3", "t3_adp.superdex_scene"),
+        ):
+            station_dir = stations_root / family
+            scene_path = station_dir / scene_name
+            out_path = station_dir / "fleet_dr.superdex_lab"
+            with self.subTest(family=family):
+                self.assertEqual(
+                    fleet.run_cli(
+                        [
+                            "--scenes",
+                            str(scene_path),
+                            "--out",
+                            str(out_path),
+                            "--allow-single-serial",
+                            "--check",
+                        ]
+                    ),
+                    0,
+                    f"Committed {family} fleet DR placeholder out of sync; re-run "
+                    "superdex_generate_fleet_dr --allow-single-serial",
+                )
+                prov = json.loads(fleet.provenance_path_for(out_path).read_text())
+                self.assertTrue(prov.get("singleSerialPlaceholder"))
+                self.assertIn("N >= 2", prov.get("note", ""))
