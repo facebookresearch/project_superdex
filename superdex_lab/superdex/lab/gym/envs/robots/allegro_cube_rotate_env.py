@@ -12,8 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import math
 import re
-from typing import Any
+from numbers import Real
+from typing import Any, Literal
 
 import numpy as np
 import numpy.typing as npt
@@ -113,18 +115,21 @@ class AllegroCubeRotateEnvCfg(MochiEnvCfg):
 
     Each ``reward_*`` option is the weight of the identically named reward term, so it
     lines up with the per-term breakdown the base env reports as ``info["reward_<term>"]``
-    (logged as ``info_reward_<term>_mean``). Every term except ``reward_drop`` is
-    telescoping: the term is ``weight * (potential_now - potential_prev)``, so its episode
-    sum is ``weight * (potential_T - potential_0)``, closed finger-gaiting cycles net zero,
-    and a negative weight penalizes growth of that potential."""
+    (logged as ``info_reward_<term>_mean``). By default, every term except
+    ``reward_drop`` is telescoping: the term is
+    ``weight * (potential_now - potential_prev)``, so its episode sum is
+    ``weight * (potential_T - potential_0)``, closed finger-gaiting cycles net zero, and a
+    negative weight penalizes growth of that potential. @ref grasp_reg_mode and
+    @ref position_mode can instead charge the grasp and position costs on every step."""
     reward_grasp_reg: float = -0.1
-    """Weight on the telescoping grasp-deviation increment, whose potential is
+    """Weight on grasp deviation, whose cost is
     ``sum((q_joints - grasp_pose) ** 2)``. Keeps the hand near the nominal grasp; opposes
     the finger gaiting that rotation requires, so there is a real optimum rather than a
     free win."""
     reward_position: float = -1.0
-    """Weight on the telescoping position-drift increment, whose potential is the cube's
-    full 3-D displacement from its reset position, in metres.
+    """Weight on position drift. By default the term is the telescoping increment of the
+    cube's full 3-D displacement from its reset position, in metres; @ref position_mode,
+    @ref position_axes and @ref position_squared change that cost.
 
     Note the unit mismatch against @ref reward_rotation, whose potential is an angle in
     radians: at ``-1.0`` the two are roughly 30x apart in scale, so drift is nearly free.
@@ -190,9 +195,58 @@ class AllegroCubeRotateEnvCfg(MochiEnvCfg):
     per-step term it creates no cycle the policy can farm."""
     clamp_joint_targets: bool = True
     """If True (default), the commanded joint target is clamped to the articulation's
-    DOF limits after each action increment, preventing the running target from drifting
-    past what the joints can physically reach. If False, the target is an unbounded
-    accumulator."""
+    DOF limits. In incremental mode this prevents the running target from drifting past
+    the limits; absolute-mode actions are already bounded by those limits."""
+    control_mode: Literal["incremental", "absolute"] = "incremental"
+    """``"incremental"`` (default) adds each action to the running joint target;
+    ``"absolute"`` uses each action directly as the joint target [rad], within the
+    action space bounded by the joint DOF limits."""
+    joint_target_stiffness: float = 3.0
+    """Stiffness [N·m/rad] of the articulated pose controller tracking each joint
+    target. Part of the scene identity."""
+    grasp_reg_mode: Literal["potential", "per_step"] = "potential"
+    """``"potential"`` (default) charges the telescoping increment of the grasp cost;
+    ``"per_step"`` charges ``reward_grasp_reg * cost`` every step. Per-step costs make
+    ending an episode early pay off, so pair them with a negative @ref reward_drop.
+    These control and reward options are general env options, but only the MPC env
+    ``superdex_mpc/AllegroCubeRotateLongEpisode-v0`` uses non-default values; no RL
+    recipe is tuned or tested with them."""
+    position_mode: Literal["potential", "per_step"] = "potential"
+    """Like @ref grasp_reg_mode, for the position cost."""
+    position_axes: Literal["xyz", "xz"] = "xyz"
+    """Axes of the cube displacement measured by the position cost: ``"xyz"`` or
+    ``"xz"``."""
+    position_squared: bool = False
+    """If True, the position cost is the squared displacement [m^2] instead of [m]."""
+
+
+def _validate_control_and_reward_options(cfg: AllegroCubeRotateEnvCfg) -> None:
+    """Raises if a control or reward-mode option of ``cfg`` is invalid."""
+    for option, mode in (
+        ("grasp_reg_mode", cfg.grasp_reg_mode),
+        ("position_mode", cfg.position_mode),
+    ):
+        if mode not in {"potential", "per_step"}:
+            raise ValueError(
+                f"{option} must be 'potential' or 'per_step', got {mode!r}."
+            )
+    if cfg.position_axes not in {"xyz", "xz"}:
+        raise ValueError(
+            f"position_axes must be 'xyz' or 'xz', got {cfg.position_axes!r}."
+        )
+    if not isinstance(cfg.position_squared, bool):
+        raise ValueError("position_squared must be a bool.")
+    if cfg.control_mode not in {"incremental", "absolute"}:
+        raise ValueError(
+            f"control_mode must be 'incremental' or 'absolute', got {cfg.control_mode!r}."
+        )
+    stiffness = cfg.joint_target_stiffness
+    if not isinstance(stiffness, Real) or isinstance(stiffness, bool):
+        raise ValueError(
+            f"joint_target_stiffness must be a number, got {type(stiffness).__name__}."
+        )
+    if not math.isfinite(stiffness) or stiffness < 0.0:
+        raise ValueError("joint_target_stiffness must be finite and non-negative.")
 
 
 #######################################################################################
@@ -208,11 +262,13 @@ class AllegroCubeRotateEnv(MochiEnv):
     about the world +Y axis, as fixed by the ``ROTATION_AXIS`` class constant. The axis
     is deliberately not exposed through the config: the task is defined about +Y only.
 
-    Four of the five reward terms are telescoping (potential-based) -- each is the
-    per-step increment of a potential, so its episode sum equals that potential's net
-    change, closed finger-gaiting cycles net zero, and the terms are timestep-invariant.
-    The fifth, ``drop``, is a one-off amount paid on the terminal step (see
-    ``AllegroCubeRotateEnvCfg.reward_drop``). The rotation term uses the geodesic angle
+    By default, four of the five reward terms are telescoping (potential-based) -- each
+    is the per-step increment of a potential, so its episode sum equals that potential's
+    net change, closed finger-gaiting cycles net zero, and the terms are
+    timestep-invariant. The fifth, ``drop``, is a one-off amount paid on the terminal
+    step (see ``AllegroCubeRotateEnvCfg.reward_drop``). `grasp_reg_mode` and
+    `position_mode` can instead charge the grasp and position costs on every step. The
+    rotation term uses the geodesic angle
     to the target,
     ``d = ||to_rotation_vector(R * q_target^-1)||`` in ``[0, pi]``, and pays
     ``-(d_t - d_{t-1})``, so the episode return is the net reduction in orientation
@@ -257,10 +313,12 @@ class AllegroCubeRotateEnv(MochiEnv):
 
     ## Action Space
 
-    The action `control` is an incremental joint-target command for the hand's 16 joints.
-    Each element is bounded to `±(5°/s) / simulation_frequency` (`±8.7e-4` rad at 100 Hz),
-    accumulated onto the running target pose and, when `clamp_joint_targets=True`, clipped
-    to the joint limits.
+    With the default `control_mode="incremental"`, the action `control` is an incremental
+    joint-target command for the hand's 16 joints. Each element is bounded to
+    `±(5°/s) / simulation_frequency` (`±8.7e-4` rad at 100 Hz), accumulated onto the
+    running target pose and, when `clamp_joint_targets=True`, clipped to the joint limits.
+    With `control_mode="absolute"`, each element is instead the joint target itself and is
+    bounded by that joint's physical limits.
 
     ## Observation Space
 
@@ -284,15 +342,16 @@ class AllegroCubeRotateEnv(MochiEnv):
 
     ## Rewards
 
-    Four terms are telescoping (potential-based) increments; `drop` is a one-off amount
-    paid on the terminal step. Every weight comes from the identically named `reward_*`
-    config field and must be `<= 0`.
+    By default four terms are telescoping (potential-based) increments; `drop` is a one-off
+    amount paid on the terminal step. With `grasp_reg_mode` or `position_mode` set to
+    `"per_step"`, that term is instead `weight * cost` on every step. Every weight comes
+    from the identically named `reward_*` config field and must be `<= 0`.
 
     | Term | Weight | Meaning |
     | --- | --- | --- |
     | `rotation` | `-1.0` | Increment of the geodesic angle to the target orientation |
-    | `position` | `-1.0` | Increment of the cube's displacement from its reset position |
-    | `grasp_reg` | `-0.1` | Increment of the squared joint distance from the initial grasp |
+    | `position` | `-1.0` | Increment (or per-step value) of the cube's displacement from its reset position (see `position_*`) |
+    | `grasp_reg` | `-0.1` | Increment (or per-step value) of the squared joint distance from the initial grasp (see `grasp_reg_mode`) |
     | `axis_deviation` | `-0.0` | Increment of the cube's rotation-axis tilt (disabled by default) |
     | `drop` | `0.0` | Paid once on terminating because the cube was dropped |
 
@@ -331,11 +390,17 @@ class AllegroCubeRotateEnv(MochiEnv):
     | `reward_position` | `-1.0` | Weight of the position-drift term |
     | `reward_axis_deviation` | `-0.0` | Weight of the axis-deviation term |
     | `reward_drop` | `0.0` | One-off reward paid on dropping the cube |
-    | `clamp_joint_targets` | `True` | Clamp the running joint target to the DOF limits |
+    | `clamp_joint_targets` | `True` | Clamp the joint target to the DOF limits |
+    | `control_mode` | `"incremental"` | `"incremental"` or `"absolute"` joint-target actions |
+    | `joint_target_stiffness` | `3.0` | Pose-controller stiffness [N·m/rad] |
+    | `grasp_reg_mode` | `"potential"` | `"potential"` or `"per_step"` grasp cost; pair `"per_step"` with a negative `reward_drop` |
+    | `position_mode` | `"potential"` | `"potential"` or `"per_step"` position cost; pair `"per_step"` with a negative `reward_drop` |
+    | `position_axes` | `"xyz"` | Position cost over `"xyz"` or `"xz"` |
+    | `position_squared` | `False` | Use the squared displacement |
 
     ## Scene Identity
 
-    `uid_fields = (has_gravity, tuple(fix_root), two_way_collision)`.
+    `uid_fields = (has_gravity, tuple(fix_root), two_way_collision, joint_target_stiffness)`.
     """
 
     ####################################################################################
@@ -361,8 +426,6 @@ class AllegroCubeRotateEnv(MochiEnv):
     """Number of distinct quarter poses in one full turn (``2 * pi / ROTATION_STEP``).
     Used when re-anchoring the target in multi-turn mode, so that path is unaffected by
     ``cfg.num_rotation_cases``, and as the upper bound on that option."""
-    PD_STIFFNESS = 3
-    """Stiffness of the PD pose controller."""
     _SNAPSHOT_ATTRS = (
         "_previous_target_pose",
         "_rotation_case",
@@ -409,6 +472,7 @@ class AllegroCubeRotateEnv(MochiEnv):
     _prev_rotation_distance: float
     _advance_threshold: float
     _num_rotation_cases: int
+    _control_mode: Literal["incremental", "absolute"]
     _clamp_joint_targets: bool
     _dof_limits: npt.NDArray[float]
     _add_finger_contact: bool
@@ -416,6 +480,10 @@ class AllegroCubeRotateEnv(MochiEnv):
     _add_link_object_relative_positions: bool
     _finger_links: list[list[Any]]
     _finger_link_actors: list[Any]
+    _grasp_reg_mode: Literal["potential", "per_step"]
+    _position_mode: Literal["potential", "per_step"]
+    _position_axes: Literal["xyz", "xz"]
+    _position_squared: bool
 
     ####################################################################################
     # Constructor
@@ -439,6 +507,7 @@ class AllegroCubeRotateEnv(MochiEnv):
                 "add_finger_contact and add_link_contact are "
                 "mutually exclusive; enable at most one."
             )
+        _validate_control_and_reward_options(cfg)
 
         # Initialize the environment.
         self._previous_target_pose = None
@@ -470,6 +539,10 @@ class AllegroCubeRotateEnv(MochiEnv):
         # per-term breakdown reported as ``info["reward_<term>"]``; see
         # AllegroCubeRotateEnvCfg for what each term measures and why its default is what
         # it is.
+        self._grasp_reg_mode = cfg.grasp_reg_mode
+        self._position_mode = cfg.position_mode
+        self._position_axes = cfg.position_axes
+        self._position_squared = cfg.position_squared
         self._rewards_weights = {
             "grasp_reg": cfg.reward_grasp_reg,
             "rotation": cfg.reward_rotation,
@@ -504,10 +577,11 @@ class AllegroCubeRotateEnv(MochiEnv):
             cfg.add_finger_object_relative_positions
         )
 
-        # Stash the joint-target clamping flag and cache the DOF limits used to clamp.
+        # Stash the control options and cache the DOF limits used to clamp.
         # get_articulated_dof_limits returns a (num_dofs, 2) [lower, upper] array; the 6
         # root DOFs are unbounded (+-inf) so clamping the full vector leaves them
         # untouched, while the 16 finger DOFs have finite prefab limits.
+        self._control_mode = cfg.control_mode
         self._clamp_joint_targets: bool = cfg.clamp_joint_targets
         self._dof_limits = mochi_helpers.get_articulated_dof_limits(self._agent).astype(
             np.float32
@@ -521,24 +595,27 @@ class AllegroCubeRotateEnv(MochiEnv):
         # The number of controlled degrees of freedom is the number of joints.
         num_controlled_dofs = num_dofs - 6
 
-        # Setup action space.
-        # For the cube-rotation task we have as controls the target incremental joint
-        # angles.
-        delta_time = 1.0 / cfg.simulation_frequency
-        max_joints_angular_velocity = 5 * np.pi / 180  # 5 deg/s
-        control_limit = (
-            np.ones(num_controlled_dofs, dtype=np.float32)
-            * max_joints_angular_velocity
-            * delta_time
-        )
+        # Setup action space. Preserve the RL incremental action exactly by default;
+        # MPC can instead command absolute targets over the physical joint limits.
+        if self._control_mode == "incremental":
+            delta_time = 1.0 / cfg.simulation_frequency
+            max_joints_angular_velocity = 5 * np.pi / 180  # 5 deg/s
+            control_limit = (
+                np.ones(num_controlled_dofs, dtype=np.float32)
+                * max_joints_angular_velocity
+                * delta_time
+            )
+            control_low, control_high = -control_limit, control_limit
+        else:
+            control_low = self._dof_limits[6:, 0]
+            control_high = self._dof_limits[6:, 1]
         self._setup_action_space(
-            # Incremental joint targets applied at the hinge joints.
             control=ActionSpace(
-                -control_limit,
-                control_limit,
+                control_low,
+                control_high,
                 (num_controlled_dofs,),
                 dtype=np.float32,
-            ),
+            )
         )
 
         # Setup observation space. For observation we have the pose and velocity of
@@ -690,7 +767,7 @@ class AllegroCubeRotateEnv(MochiEnv):
 
         return agent, bot
 
-    def _init_scene(self, cfg: AllegroCubeRotateEnvCfg):
+    def _init_scene(self, cfg: AllegroCubeRotateEnvCfg) -> None:
         # Create the scene parameterized with the configuration parameters.
         # If other environments in the same process already initialized the scene with
         # equivalent parameters, and scene sharing is enabled, then the same scene will
@@ -733,7 +810,7 @@ class AllegroCubeRotateEnv(MochiEnv):
 
                 # Setup PD controller.
                 tracking = sdp.PoseTrackingParams()
-                tracking.stiffness = self.PD_STIFFNESS
+                tracking.stiffness = float(cfg.joint_target_stiffness)
                 controller_params = sdp.PoseControllerParams()
                 controller_params.joint_tracking = [tracking]
                 agent.add_articulated_pose_controller(controller_params)
@@ -786,7 +863,12 @@ class AllegroCubeRotateEnv(MochiEnv):
                 )
                 raise
 
-        uid_fields = (cfg.has_gravity, tuple(cfg.fix_root), cfg.two_way_collision)
+        uid_fields = (
+            cfg.has_gravity,
+            tuple(cfg.fix_root),
+            cfg.two_way_collision,
+            cfg.joint_target_stiffness,
+        )
         self._load_scene(f"scene_{hash(uid_fields)}", scene_builder)
 
         # Define the initial pose and velocity of the agent. This is both the initial
@@ -1066,12 +1148,13 @@ class AllegroCubeRotateEnv(MochiEnv):
 
     @override_from(MochiEnv)
     def _apply_action(self, action: StructuredAction):
-        # Since our action is the increment of the target pose, get previous target pose
         target_pose = self._previous_target_pose.copy()
 
-        # Add the action to the previous target pose. Since we are keeping the root
-        # pose constant, we only need to add the action to the controlled joints.
-        target_pose[6:] += action["control"]
+        # Keep the root target fixed and update only the 16 controlled joints.
+        if self._control_mode == "incremental":
+            target_pose[6:] += action["control"]
+        else:
+            target_pose[6:] = action["control"]
 
         # Optionally clamp the commanded target to the joint DOF limits so the running
         # target does not drift past what the joints can physically reach. Root DOFs
@@ -1198,8 +1281,9 @@ class AllegroCubeRotateEnv(MochiEnv):
             "rotation_remaining": self._rotation_distance,
             "axis_deviation": self._axis_deviation,
             "rotation_case": self._rotation_case,
-            # The position potential itself, in metres. Reported because the reward terms
-            # cannot be read back from the training logs: RLlib's info aggregation makes
+            # Physical 3-D displacement in metres, independent of configured reward axes
+            # or squaring. Reported because the reward terms cannot be read back from the
+            # training logs: RLlib's info aggregation makes
             # ``info["reward_position"]`` unusable for recovering an episode total (it
             # disagrees with the true episode return by ~70x), whereas this is a bounded
             # state variable and averages meaningfully. It is the direct measure of the
@@ -1213,21 +1297,38 @@ class AllegroCubeRotateEnv(MochiEnv):
     def _compute_reward_terms(
         self, action: StructuredAction, observation: StructuredObservation, info: Info
     ) -> RewardTerms:
-        # Telescoping grasp-pose regularization: penalize only the per-step increase in
-        # finger-joint deviation, so a closed gaiting cycle nets zero.
         joint_pose = observation["agent_pose"][6:]
         grasp_distance = float(np.sum((joint_pose - self._grasp_pose) ** 2))
-        grasp_reg = self._rewards_weights["grasp_reg"] * (
-            grasp_distance - self._prev_grasp_distance
-        )
+        if self._grasp_reg_mode == "potential":
+            # Preserve the original arithmetic path exactly for RL.
+            grasp_reg = self._rewards_weights["grasp_reg"] * (
+                grasp_distance - self._prev_grasp_distance
+            )
+        else:
+            grasp_reg = self._rewards_weights["grasp_reg"] * grasp_distance
         self._prev_grasp_distance = grasp_distance
 
-        # Telescoping position drift: penalize only the per-step increase in the cube's
-        # 3D Euclidean displacement from its reset position.
-        position_reward = self._rewards_weights["position"] * (
-            self._position_distance - self._prev_position_distance
-        )
-        self._prev_position_distance = self._position_distance
+        if self._position_axes == "xyz" and not self._position_squared:
+            # Same xyz displacement as below, already computed in _make_observation;
+            # reused to preserve the original arithmetic path exactly for RL.
+            position_cost = self._position_distance
+        else:
+            position_delta = (
+                observation["object_pose"][0] - self._initial_object_translation
+            )
+            if self._position_axes == "xz":
+                position_delta = position_delta[[0, 2]]
+            if self._position_squared:
+                position_cost = float(np.sum(position_delta**2))
+            else:
+                position_cost = float(np.linalg.norm(position_delta))
+        if self._position_mode == "potential":
+            position_reward = self._rewards_weights["position"] * (
+                position_cost - self._prev_position_distance
+            )
+        else:
+            position_reward = self._rewards_weights["position"] * position_cost
+        self._prev_position_distance = position_cost
 
         # Telescoping axis conformity: penalize only the per-step increase in the tilt
         # of the cube's own rotation axis away from the world rotation axis.

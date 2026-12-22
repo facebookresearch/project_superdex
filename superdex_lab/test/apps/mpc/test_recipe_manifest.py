@@ -41,9 +41,11 @@ from superdex.lab.mpc.recipe_manifest import (
 )
 
 _ENV_ID = "superdex_mpc/AntGait-v0"
+_ALLEGRO_ENV_ID = "superdex_mpc/AllegroCubeRotateLongEpisode-v0"
 _CAR_ENV_ID = "superdex_gym/CarDrive-v0"
 _EXPECTED_ASSOCIATIONS = (
     (_CAR_ENV_ID, "mppi"),
+    (_ALLEGRO_ENV_ID, "mppi"),
     (_ENV_ID, "mppi"),
     (_ENV_ID, "pso"),
     (_ENV_ID, "pso_offline"),
@@ -102,6 +104,14 @@ class RecipeManifestTest(unittest.TestCase):
         self.assertEqual("online", mppi.schedule.mode)
         self.assertEqual(math.inf, pso.curve.clamp_alpha)
         self.assertEqual(math.inf, mppi.optimizer.beta)
+        allegro = load_recipes("mppi")[_ALLEGRO_ENV_ID]
+        self.assertEqual(64, len(allegro.schedule.initial_guess))
+        self.assertEqual(1.5, allegro.curve.horizon)
+        self.assertEqual(35.0, allegro.optimizer.beta)
+        self.assertTrue(allegro.optimizer.advance_seed)
+        self.assertEqual(64, allegro.optimizer.population)
+        self.assertEqual(1, allegro.optimizer.num_iteration)
+        self.assertEqual(16, allegro.rollout.num_envs)
         self.assertEqual(64, pso.optimizer.population)
         self.assertEqual(64, mppi.optimizer.population)
         self.assertEqual(0.5, pso.schedule.initial_guess)

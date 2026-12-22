@@ -35,6 +35,7 @@ from superdex.lab.rllib.recipe_manifest import load_recipes
 from test.envs.registry_test_utils import restore_gym_registry, snapshot_gym_registry
 
 _MPC_ENV_ID = "superdex_mpc/AntGait-v0"
+_MPC_ALLEGRO_ENV_ID = "superdex_mpc/AllegroCubeRotateLongEpisode-v0"
 
 
 class MPCRegistrationTest(unittest.TestCase):
@@ -75,7 +76,10 @@ class MPCRegistrationTest(unittest.TestCase):
         register_mpc_envs()
 
         self.assertIs(first_spec, gym.spec(_MPC_ENV_ID))
-        self.assertEqual((_MPC_ENV_ID,), tuple(spec.id for spec in get_mpc_env_specs()))
+        self.assertEqual(
+            (_MPC_ALLEGRO_ENV_ID, _MPC_ENV_ID),
+            tuple(spec.id for spec in get_mpc_env_specs()),
+        )
         self.assertEqual(
             "superdex.lab.gym.registration:make_superdex_env", first_spec.entry_point
         )
@@ -104,6 +108,31 @@ class MPCRegistrationTest(unittest.TestCase):
             first_spec.kwargs,
         )
         self.assertIsNot(first_spec.kwargs["cfg"], first_spec.kwargs["_registered_cfg"])
+
+    def test_allegro_spec_is_the_long_episode_spec_with_mpc_options(self) -> None:
+        gym.registry.clear()
+        register_envs()
+        register_mpc_envs()
+
+        rl_spec = gym.spec("superdex_gym/AllegroCubeRotateLongEpisode-v0")
+        mpc_spec = gym.spec(_MPC_ALLEGRO_ENV_ID)
+        self.assertEqual(rl_spec.entry_point, mpc_spec.entry_point)
+        self.assertEqual(rl_spec.kwargs["env_cls"], mpc_spec.kwargs["env_cls"])
+        self.assertEqual(
+            {
+                **rl_spec.kwargs["cfg"],
+                "reward_grasp_reg": -0.005,
+                "reward_position": -10.0,
+                "reward_drop": -3.0,
+                "control_mode": "absolute",
+                "joint_target_stiffness": 10.0,
+                "grasp_reg_mode": "per_step",
+                "position_mode": "per_step",
+                "position_axes": "xz",
+                "position_squared": True,
+            },
+            mpc_spec.kwargs["cfg"],
+        )
 
     def test_factory_registers_in_calling_process_and_applies_overrides(self) -> None:
         gym.registry.clear()
@@ -138,3 +167,6 @@ class MPCRegistrationTest(unittest.TestCase):
         self.assertEqual(public_specs, get_env_specs())
         self.assertEqual(recipes, load_recipes("train"))
         self.assertNotIn(_MPC_ENV_ID, tuple(spec.id for spec in get_env_specs()))
+        self.assertNotIn(
+            _MPC_ALLEGRO_ENV_ID, tuple(spec.id for spec in get_env_specs())
+        )

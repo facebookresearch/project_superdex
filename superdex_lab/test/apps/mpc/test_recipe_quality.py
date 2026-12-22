@@ -45,9 +45,10 @@ class RecipeQualityTest(unittest.TestCase):
         counters: list[_CollisionCounter] = []
         replay = run_mpc._replay
 
-        def counting_replay(env, controller, recipe):
-            counters.append(_CollisionCounter(env))
-            return replay(counters[0], controller, recipe)
+        def counting_replay(env, *args, **kwargs):
+            counter = _CollisionCounter(env)
+            counters.append(counter)
+            return replay(counter, *args, **kwargs)
 
         with mock.patch.object(run_mpc, "_replay", side_effect=counting_replay):
             summary = run_mpc.run(env_id, "mppi", steps=_STEPS, render_mode="none")

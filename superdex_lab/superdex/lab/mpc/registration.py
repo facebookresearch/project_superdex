@@ -56,6 +56,35 @@ _MPC_ENV_SPECS: tuple[EnvSpec, ...] = (
             },
         },
     ),
+    EnvSpec(
+        id=f"{_NAMESPACE}/AllegroCubeRotateLongEpisode-v0",
+        entry_point="superdex.lab.gym.registration:make_superdex_env",
+        kwargs={
+            "env_cls": (
+                "superdex.lab.gym.envs.robots.allegro_cube_rotate_env"
+                ":AllegroCubeRotateEnv"
+            ),
+            # superdex_gym/AllegroCubeRotateLongEpisode-v0 with absolute joint targets,
+            # a stiffer controller and per-step costs. A rollout's telescoping costs
+            # only score its endpoint, so the hand and cube could wander in between.
+            "cfg": {
+                "steps_per_episode": 5120,
+                "rotation_advance_threshold": 0.1,
+                "num_rotation_cases": 4,
+                "reward_rotation": -1.0,
+                "reward_grasp_reg": -0.005,
+                "reward_position": -10.0,
+                "reward_axis_deviation": -0.0,
+                "reward_drop": -3.0,
+                "control_mode": "absolute",
+                "joint_target_stiffness": 10.0,
+                "grasp_reg_mode": "per_step",
+                "position_mode": "per_step",
+                "position_axes": "xz",
+                "position_squared": True,
+            },
+        },
+    ),
 )
 
 

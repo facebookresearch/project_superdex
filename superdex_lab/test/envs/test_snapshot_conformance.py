@@ -72,6 +72,16 @@ class AntGaitSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
     probe_steps = (0, 1, 20)
 
 
+class AllegroCubeRotateMPCSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
+    # Absolute control and per-step costs, as MPC rollouts restore them. Random
+    # absolute targets drop the cube at step 16, so the replays cross that drop.
+    make_env = staticmethod(
+        partial(make_mpc_env, "superdex_mpc/AllegroCubeRotateLongEpisode-v0")
+    )
+    probe_steps = (0, 1, 10)
+    replay_steps = 15
+
+
 class AntNoTerminationSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
     make_env = staticmethod(
         partial(

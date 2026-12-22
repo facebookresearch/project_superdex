@@ -154,6 +154,10 @@ class RunMPCTest(unittest.TestCase):
                         "6",
                         "--render-mode",
                         "none",
+                        "--log-info",
+                        "rotation_case",
+                        "--log-info",
+                        "is_success",
                     ]
                 ),
             )
@@ -166,6 +170,7 @@ class RunMPCTest(unittest.TestCase):
             params_file=params,
             num_envs=6,
             render_mode="none",
+            log_info=["rotation_case", "is_success"],
         )
 
     def test_cli_selects_named_recipes(self) -> None:
@@ -585,6 +590,35 @@ class RunMPCTest(unittest.TestCase):
         self.assertIn("Terminations: 1; truncations: 1", output)
         self.assertNotIn("torso", output.lower())
         self.assertNotIn("height", output.lower())
+
+    def test_replay_logs_the_requested_info_keys(self) -> None:
+        events: list[object] = []
+        env = _FakeEnv(
+            events,
+            outcomes=[
+                (1.0, False, False, {"rotation_case": 3}),
+                (2.0, False, False, {"rotation_case": 0}),
+            ],
+        )
+        base = load_recipes("pso")[_ENV_ID]
+        recipe = dataclasses.replace(base, run=dataclasses.replace(base.run, steps=2))
+        with (
+            mock.patch.object(env, "get_control_timestep", return_value=1.0),
+            self.assertLogs(run_mpc.logger, level="INFO") as logs,
+        ):
+            run_mpc._replay(
+                env,
+                _FakeController(events, np.zeros(1)),
+                recipe,
+                log_info=("rotation_case", "missing"),
+            )
+        first, second = [o for o in logs.output if "interval return" in o]
+        self.assertTrue(first.endswith("cumulative return=1.00 rotation_case=3"), first)
+        self.assertTrue(
+            second.endswith("cumulative return=3.00 rotation_case=0"), second
+        )
+        (warning,) = [r for r in logs.records if r.levelname == "WARNING"]
+        self.assertIn("--log-info key 'missing'", warning.getMessage())
 
     def test_horizon_restart_is_measured_from_the_last_episode_reset(self) -> None:
         events: list[object] = []

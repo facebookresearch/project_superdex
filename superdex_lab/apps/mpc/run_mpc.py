@@ -324,7 +324,10 @@ def _make_live_env(
 
 
 def _replay(
-    env: gym.Env[Any, Any], controller: MPCController, recipe: MPCRecipe
+    env: gym.Env[Any, Any],
+    controller: MPCController,
+    recipe: MPCRecipe,
+    log_info: Sequence[str] = (),
 ) -> RunSummary:
     time_step = float(env.unwrapped.get_control_timestep())
     horizon_steps = rollout_steps(recipe.curve.horizon, time_step)
@@ -336,6 +339,7 @@ def _replay(
     terminations = 0
     truncations = 0
     final_info: Mapping[str, Any] = {}
+    warned_info_keys: set[str] = set()
     steps_since_reset = 0
     for step in range(recipe.run.steps):
         action = controller.act(
@@ -347,14 +351,19 @@ def _replay(
         interval_return += reward_value
         horizon_return += reward_value
         final_info = info
+        for key in log_info:
+            if key not in info and key not in warned_info_keys:
+                logger.warning("--log-info key %r is missing from step info.", key)
+                warned_info_keys.add(key)
         elapsed = (step + 1) * time_step
         steps_since_reset += 1
         if (step + 1) % steps_per_second == 0:
             logger.info(
-                "t=%.1fs interval return=%.2f cumulative return=%.2f",
+                "t=%.1fs interval return=%.2f cumulative return=%.2f%s",
                 elapsed,
                 interval_return,
                 total_return,
+                "".join(f" {key}={info[key]}" for key in log_info if key in info),
             )
             interval_return = 0.0
         horizon_boundary = steps_since_reset % horizon_steps == 0
@@ -408,11 +417,13 @@ def run(
     params_file: pathlib.Path | None = None,
     num_envs: int | None = None,
     render_mode: str = "auto",
+    log_info: Sequence[str] = (),
     manifest_paths: tuple[pathlib.Path, ...] = (PUBLIC_RECIPE_MANIFEST,),
 ) -> RunSummary:
     """Resolve the recipe named ``recipe_name`` (e.g. ``pso`` or ``pso_offline``; for a
     custom ``recipe_file``, its algorithm), optimize as needed, and replay it in one live
-    environment. Invalid recipes, overrides and parameter files raise `RecipeError`."""
+    environment, logging the ``log_info`` keys of the step info every second. Invalid
+    recipes, overrides and parameter files raise `RecipeError`."""
     try:
         recipe = select_recipe(
             env_id,
@@ -453,7 +464,7 @@ def run(
             _plot_optimizer(env, controller)
             if params_file is not None and preoptimized is None:
                 _save_parameters(params_file, metadata, controller.curve)
-            return _replay(env, controller, recipe)
+            return _replay(env, controller, recipe, log_info)
     finally:
         env.close()
 
@@ -521,6 +532,16 @@ def _parser() -> argparse.ArgumentParser:
         help="auto shows the viewer when this build supports it.",
     )
     parser.add_argument(
+        "--log-info",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help=(
+            "Also log this key of the step info every second, e.g. rotation_case; "
+            "repeatable."
+        ),
+    )
+    parser.add_argument(
         "--list", action="store_true", help="List the envs and their recipes."
     )
     return parser
@@ -550,6 +571,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             params_file=args.params_file,
             num_envs=args.num_envs,
             render_mode=args.render_mode,
+            log_info=args.log_info,
         )
     except RecipeError as error:
         parser.error(str(error))

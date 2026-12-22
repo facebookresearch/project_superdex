@@ -20,11 +20,16 @@ this environment's reward, observation and configuration semantics, which no gen
 test can express.
 """
 
+import math
 import unittest
 
 import gymnasium as gym
+import numpy as np
 import superdex.physics as sdp
-from superdex.lab.gym.envs.robots.allegro_cube_rotate_env import AllegroCubeRotateEnv
+from superdex.lab.gym.envs.robots.allegro_cube_rotate_env import (
+    AllegroCubeRotateEnv,
+    AllegroCubeRotateEnvCfg,
+)
 from superdex.lab.gym.utils.registry import unwrap_mochi_env
 
 ########################################################################################
@@ -93,6 +98,212 @@ class TestAllegroCubeRotate(unittest.TestCase):
                 abs(result.info["reward_rotation"]),
                 0.5 * AllegroCubeRotateEnv.ROTATION_STEP,
             )
+
+    def test_defaults_keep_the_rl_action_bounds_and_reward_formulas(self) -> None:
+        cfg = AllegroCubeRotateEnvCfg()
+        self.assertEqual("incremental", cfg.control_mode)
+        self.assertEqual(3.0, cfg.joint_target_stiffness)
+
+        env = gym.make(_ENV_ID, use_shared_scenes=False)
+        mochi_env = unwrap_mochi_env(env)
+        self.assertIsInstance(mochi_env, AllegroCubeRotateEnv)
+        with env:
+            env.reset(seed=0)
+            # The incremental bound, computed exactly as before the control options.
+            bound = (
+                np.ones(16, dtype=np.float32)
+                * (5 * np.pi / 180)
+                * (1.0 / cfg.simulation_frequency)
+            )
+            np.testing.assert_array_equal(env.action_space.low, -bound)
+            np.testing.assert_array_equal(env.action_space.high, bound)
+
+            # The telescoping terms over the cached 3-D distance, bit for bit.
+            last = mochi_env.get_last_step()
+            observation = {k: v.copy() for k, v in last.observation.items()}
+            joint_pose = observation["agent_pose"][6:]
+            grasp_distance = float(np.sum((joint_pose - mochi_env._grasp_pose) ** 2))
+            mochi_env._prev_grasp_distance = 0.25
+            mochi_env._position_distance = 0.3
+            mochi_env._prev_position_distance = 0.1
+            terms = mochi_env._compute_reward_terms({}, observation, dict(last.info))
+            self.assertEqual(
+                cfg.reward_grasp_reg * (grasp_distance - 0.25), terms["grasp_reg"]
+            )
+            self.assertEqual(cfg.reward_position * (0.3 - 0.1), terms["position"])
+
+    def test_joint_target_stiffness_separates_shared_scenes(self) -> None:
+        with (
+            gym.make(_ENV_ID) as default,
+            gym.make(_ENV_ID, joint_target_stiffness=10.0) as stiff,
+            gym.make(_ENV_ID, joint_target_stiffness=np.float32(10)) as same,
+        ):
+            names = [unwrap_mochi_env(e)._scene_name for e in (default, stiff, same)]
+        self.assertNotEqual(names[0], names[1])
+        self.assertEqual(names[1], names[2])
+
+    def test_absolute_control_uses_joint_limits_and_sets_targets(self) -> None:
+        env = gym.make(
+            _ENV_ID,
+            control_mode="absolute",
+            use_shared_scenes=False,
+        )
+        mochi_env = unwrap_mochi_env(env)
+        self.assertIsInstance(mochi_env, AllegroCubeRotateEnv)
+        with env:
+            env.reset(seed=0)
+            lower = mochi_env._dof_limits[6:, 0]
+            upper = mochi_env._dof_limits[6:, 1]
+            np.testing.assert_array_equal(env.action_space.low, lower)
+            np.testing.assert_array_equal(env.action_space.high, upper)
+
+            root_target = mochi_env._previous_target_pose[:6].copy()
+            target = lower + 0.25 * (upper - lower)
+            mochi_env._apply_action({"control": target})
+
+            np.testing.assert_array_equal(
+                mochi_env._previous_target_pose[:6], root_target
+            )
+            np.testing.assert_array_equal(mochi_env._previous_target_pose[6:], target)
+
+    def test_snapshots_reject_different_control_or_reward_options(self) -> None:
+        source = gym.make(
+            _ENV_ID,
+            control_mode="absolute",
+            joint_target_stiffness=10.0,
+            use_shared_scenes=False,
+        )
+        with source:
+            source.reset(seed=0)
+            snapshot = unwrap_mochi_env(source).capture_snapshot()
+
+        cases = {
+            "control_mode": {
+                "control_mode": "incremental",
+                "joint_target_stiffness": 10.0,
+            },
+            "joint_target_stiffness": {
+                "control_mode": "absolute",
+                "joint_target_stiffness": 3.0,
+            },
+            "grasp_reg_mode": {
+                "control_mode": "absolute",
+                "joint_target_stiffness": 10.0,
+                "grasp_reg_mode": "per_step",
+            },
+        }
+        for name, overrides in cases.items():
+            with (
+                self.subTest(name),
+                gym.make(
+                    _ENV_ID,
+                    use_shared_scenes=False,
+                    **overrides,
+                ) as target,
+            ):
+                target.reset(seed=0)
+                with self.assertRaisesRegex(ValueError, "different configuration"):
+                    unwrap_mochi_env(target).restore_snapshot(snapshot)
+
+    def test_per_step_reward_modes_penalize_absolute_cost(self) -> None:
+        env = gym.make(
+            _ENV_ID,
+            reward_rotation=0.0,
+            reward_grasp_reg=-2.0,
+            grasp_reg_mode="per_step",
+            reward_position=-3.0,
+            position_mode="per_step",
+            position_axes="xz",
+            position_squared=True,
+            reward_axis_deviation=0.0,
+            use_shared_scenes=False,
+        )
+        mochi_env = unwrap_mochi_env(env)
+        self.assertIsInstance(mochi_env, AllegroCubeRotateEnv)
+        with env:
+            env.reset(seed=0)
+            last = mochi_env.get_last_step()
+            observation = {key: value.copy() for key, value in last.observation.items()}
+            # Offset in the observation dtype: a float32 grasp pose rounds g + 0.5 before
+            # it reaches a float64 observation in double builds.
+            agent_dtype = observation["agent_pose"].dtype
+            observation["agent_pose"][6:] = (
+                mochi_env._grasp_pose.astype(agent_dtype) + 0.5
+            )
+            initial_position = np.asarray(mochi_env._initial_object_translation)
+            observation["object_pose"][0][:] = initial_position + [0.1, 0.5, 0.2]
+
+            first = mochi_env._compute_reward_terms({}, observation, dict(last.info))
+            second = mochi_env._compute_reward_terms({}, observation, dict(last.info))
+
+            self.assertAlmostEqual(first["grasp_reg"], -8.0)
+            self.assertAlmostEqual(first["position"], -0.15)
+            self.assertEqual(first["grasp_reg"], second["grasp_reg"])
+            self.assertEqual(first["position"], second["position"])
+
+            mochi_env._grasp_reg_mode = "potential"
+            mochi_env._position_mode = "potential"
+            mochi_env._prev_grasp_distance = 0.0
+            mochi_env._prev_position_distance = 0.0
+            potential_first = mochi_env._compute_reward_terms(
+                {}, observation, dict(last.info)
+            )
+            potential_second = mochi_env._compute_reward_terms(
+                {}, observation, dict(last.info)
+            )
+            self.assertAlmostEqual(potential_first["grasp_reg"], -8.0)
+            self.assertAlmostEqual(potential_first["position"], -0.15)
+            self.assertEqual(potential_second["grasp_reg"], 0.0)
+            self.assertEqual(potential_second["position"], 0.0)
+
+    def test_position_cost_variants(self) -> None:
+        offset = np.array([0.1, 0.5, 0.2])
+        # ("xyz", False) is the RL default, which reuses the distance cached by the step.
+        cases = {
+            ("xyz", True): float(offset @ offset),
+            ("xz", False): np.linalg.norm(offset[[0, 2]]),
+            ("xz", True): float(offset[[0, 2]] @ offset[[0, 2]]),
+        }
+        for (axes, squared), cost in cases.items():
+            env = gym.make(
+                _ENV_ID,
+                reward_rotation=0.0,
+                reward_position=-1.0,
+                position_mode="per_step",
+                position_axes=axes,
+                position_squared=squared,
+                use_shared_scenes=False,
+            )
+            mochi_env = unwrap_mochi_env(env)
+            with self.subTest(axes=axes, squared=squared), env:
+                env.reset(seed=0)
+                last = mochi_env.get_last_step()
+                observation = {k: v.copy() for k, v in last.observation.items()}
+                initial = np.asarray(mochi_env._initial_object_translation)
+                observation["object_pose"][0][:] = initial + offset
+                terms = mochi_env._compute_reward_terms(
+                    {}, observation, dict(last.info)
+                )
+                self.assertAlmostEqual(terms["position"], -cost, places=5)
+
+    def test_control_and_reward_options_are_validated(self) -> None:
+        cases = {
+            "grasp_reg_mode": "unknown",
+            "position_mode": "unknown",
+            "position_axes": "xy",
+            "position_squared": "yes",
+            "control_mode": "relative",
+            "joint_target_stiffness": -1.0,
+        }
+        for option, value in cases.items():
+            with self.subTest(option), self.assertRaisesRegex(ValueError, option):
+                gym.make(_ENV_ID, **{option: value})
+        for stiffness in (math.inf, "10", True, np.bool_(True)):
+            with (
+                self.subTest(stiffness=stiffness),
+                self.assertRaisesRegex(ValueError, "joint_target_stiffness"),
+            ):
+                gym.make(_ENV_ID, joint_target_stiffness=stiffness)
 
     def test_contact_flags_are_mutually_exclusive(self) -> None:
         # The two contact observations report the same contact at different granularity,

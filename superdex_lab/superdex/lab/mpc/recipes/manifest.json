@@ -5,6 +5,12 @@
             "mppi": "car_drive/mppi.json"
         }
     },
+    "superdex_mpc/AllegroCubeRotateLongEpisode-v0": {
+        "slug": "allegro_cube_rotate_long_episode",
+        "recipes": {
+            "mppi": "allegro_cube_rotate_long_episode/mppi.json"
+        }
+    },
     "superdex_mpc/AntGait-v0": {
         "slug": "ant_gait",
         "recipes": {
