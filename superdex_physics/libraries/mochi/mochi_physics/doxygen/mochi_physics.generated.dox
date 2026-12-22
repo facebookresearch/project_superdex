@@ -5593,6 +5593,7 @@
 /// @note The type of constraint determines which methods are applicable.
 /// @note A target moves at its target velocity during the step. BDF2 and BDF3 assume that this velocity also held over the earlier steps they combine, so after it changes, damping is approximate for one step with BDF2 and for two with BDF3.
 /// @note A target velocity that turns a target by more than pi in one step may give inconsistent results.
+/// @note Destroy constraints with @ref mochi::Scene::DestroyConstraint "Scene::DestroyConstraint", never directly.
 ///
 /// @warning Concurrent access to a constraint is illegal.
 ///

@@ -13869,6 +13869,10 @@ class Constraint:
         A target velocity that turns a target by more than pi in one step may give
         inconsistent results.
 
+    Note:
+        Destroy constraints with :meth:`~superdex.physics.Scene.destroy_constraint`,
+        never directly.
+
     Warning:
         Concurrent access to a constraint is illegal.
     """

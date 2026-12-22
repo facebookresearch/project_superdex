@@ -29,6 +29,7 @@
 // approximate for one step with BDF2 and for two with BDF3.
 // @note A target velocity that turns a target by more than pi in one step may give inconsistent
 // results.
+// @note Destroy constraints with @ref Scene::DestroyConstraint, never directly.
 class Constraint [no_init, no_destruct, use_scene] {
 
   // @brief Get the type of the constraint.
