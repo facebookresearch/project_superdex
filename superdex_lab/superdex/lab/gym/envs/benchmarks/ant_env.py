@@ -30,7 +30,7 @@ from superdex.lab.gym.utils import mochi_helpers
 from superdex.physics.paths import get_assets_root
 from superdex.physics.utils.configclasses import configclass
 from superdex.physics.utils.decorators import override_from
-from superdex.physics.utils.transformations import rotvec_to_quat
+from superdex.physics.utils.transformations import rotvec_to_mat, rotvec_to_quat
 
 #######################################################################################
 
@@ -54,6 +54,26 @@ class AntEnvCfg(MochiEnvCfg):
     """Weight of the contact cost term."""
     healthy_reward: float = 1.0
     """Reward given to healthy agents."""
+    upright_weight: float = 0.0
+    """Weight penalizing torso tilt away from upright. Disabled when zero."""
+    heading_weight: float = 0.0
+    """Weight penalizing torso heading away from the +x direction. Disabled when zero."""
+    lateral_weight: float = 0.0
+    """Weight penalizing the torso's absolute world z position (drift from z = 0). Disabled
+    when zero."""
+    flip_up_y: float | None = None
+    """Terminate when the torso's up-axis y component falls below this value, regardless of
+    `terminate_when_unhealthy`."""
+    fall_penalty: float = 0.0
+    """Penalty applied on any termination, but not on truncation. Disabled when zero."""
+    joint_target_stiffness: float | None = None
+    """When set (must be positive), `control` commands joint target angles, mapped linearly
+    from `[-1, 1]` to each actuated joint's limits and tracked by a PD controller with this
+    stiffness [N·m/rad], instead of joint forces. `None` disables. Open-loop periodic
+    targets make self-stabilizing gaits."""
+    joint_target_damping: float = 100.0
+    """Damping [N·m·s/rad] of the joint-target PD controller. Used only with
+    `joint_target_stiffness`."""
     terminate_when_unhealthy: bool = True
     """If `True`, issue a `terminated` signal if unhealthy."""
     healthy_y_range: tuple[float, float] = (0.2, 1.0)
@@ -94,12 +114,15 @@ class AntEnv(MochiEnv):
     ## Description
 
     Ant provides quadrupedal locomotion. The reward favors forward progress and
-    penalizes control effort and contact-wrench magnitude.
+    penalizes control effort and contact-wrench magnitude. Optional shaping terms can
+    additionally penalize torso tilt, heading error, lateral drift, and falls.
 
     ## Action Space
 
     The action is an `(8,)` `Box`. The element `control` is bounded `[-1.0, 1.0]` and
-    applied as external forces on DOFs 6-13 with a force scale of 150.
+    applied as external forces on DOFs 6-13 with a force scale of 150. When
+    `joint_target_stiffness` is set, it instead commands the target angles of DOFs 6-13,
+    mapped linearly from `[-1, 1]` to the joint limits and tracked by a PD controller.
 
     ## Observation Space
 
@@ -118,7 +141,7 @@ class AntEnv(MochiEnv):
 
     ## Rewards
 
-    The scalar reward is the sum of four terms:
+    The scalar reward is the sum of the four base terms and any enabled optional terms:
 
     | Term | Value |
     | --- | --- |
@@ -126,6 +149,10 @@ class AntEnv(MochiEnv):
     | `ctrl` | `-control_cost_weight * dot(control, control)` |
     | `contact` | `-contact_cost_weight * squared norm of the clipped contact wrench` |
     | `survive` | `healthy_reward` while healthy, else `0` |
+    | `upright` | `upright_weight * (torso_up_y - 1)`; present only when its weight is nonzero |
+    | `heading` | `heading_weight * (torso_forward_x - 1)`; present only when its weight is nonzero |
+    | `lateral` | `-lateral_weight * abs(z_position)`, where `z_position` is the torso's absolute world z (drift from `z = 0`, not from the episode start); present only when its weight is nonzero |
+    | `fall` | `-fall_penalty` on any termination (`Unhealthy` or `Flipped`), else `0` (including on truncation); present only when the penalty is nonzero |
 
     ## Starting State
 
@@ -138,8 +165,10 @@ class AntEnv(MochiEnv):
     ## Episode End
 
     The episode terminates (`terminated_reason = "Unhealthy"`) when the torso height
-    leaves `healthy_y_range`, unless `terminate_when_unhealthy=False`. It truncates at
-    `steps_per_episode`.
+    leaves `healthy_y_range`, unless `terminate_when_unhealthy=False`. When `flip_up_y`
+    is set, it also terminates (`terminated_reason = "Flipped"`) if the torso's up-axis
+    y component falls below that threshold, regardless of `terminate_when_unhealthy`;
+    `Flipped` takes precedence when both hold. It truncates at `steps_per_episode`.
 
     ## Arguments
 
@@ -156,6 +185,13 @@ class AntEnv(MochiEnv):
     | `control_cost_weight` | `0.5` | Weight of the control-cost penalty |
     | `contact_cost_weight` | `5e-4` | Weight of the contact-cost penalty |
     | `healthy_reward` | `1.0` | Per-step bonus while healthy |
+    | `upright_weight` | `0.0` | Weight penalizing torso tilt; zero omits the term |
+    | `heading_weight` | `0.0` | Weight penalizing heading error; zero omits the term |
+    | `lateral_weight` | `0.0` | Weight penalizing lateral drift; zero omits the term |
+    | `flip_up_y` | `None` | Optional torso up-axis threshold for flip termination |
+    | `fall_penalty` | `0.0` | Termination penalty; zero omits the term |
+    | `joint_target_stiffness` | `None` | Positive PD stiffness [N·m/rad]; when set, `control` commands joint target angles instead of forces; `None` disables |
+    | `joint_target_damping` | `100.0` | PD damping [N·m·s/rad] of the joint-target controller; ignored without `joint_target_stiffness` |
     | `terminate_when_unhealthy` | `True` | Terminate when the torso leaves the healthy range |
     | `healthy_y_range` | `(0.2, 1.0)` | Torso height band [m] |
     | `contact_force_range` | `(-1.0, 1.0)` | Per-component clip range for each body's contact wrench |
@@ -165,8 +201,12 @@ class AntEnv(MochiEnv):
 
     ## Scene Identity
 
-    `uid_fields = (use_damping, use_gravity, use_low_friction, use_high_friction)`.
+    `uid_fields = (use_damping, use_gravity, use_low_friction, use_high_friction)`, plus
+    the joint-target PD gains when `joint_target_stiffness` is set.
     """
+
+    CONTROL_DOFS = slice(6, 14)
+    """DOFs of the 8 actuated hinge joints, after the 6 root DOFs."""
 
     ####################################################################################
     # Member variables
@@ -177,6 +217,14 @@ class AntEnv(MochiEnv):
     _control_cost_weight: float
     _contact_cost_weight: float
     _healthy_reward: float
+    _upright_weight: float
+    _heading_weight: float
+    _lateral_weight: float
+    _flip_up_y: float | None
+    _fall_penalty: float
+    _joint_target_stiffness: float | None
+    _joint_targets_pending: bool
+    _joint_target_limits: np.ndarray
     _terminate_when_unhealthy: bool
     _healthy_y_range: tuple[float, float]
     _contact_force_range: tuple[float, float]
@@ -193,6 +241,14 @@ class AntEnv(MochiEnv):
         """Constructor for the Ant environment."""
         if not isinstance(cfg, AntEnvCfg):
             cfg = AntEnvCfg(**cfg)
+        if (
+            cfg.joint_target_stiffness is not None
+            and not cfg.joint_target_stiffness > 0
+        ):
+            raise ValueError(
+                "joint_target_stiffness must be positive or None, got "
+                f"{cfg.joint_target_stiffness}."
+            )
 
         # Initialize the base environment.
         super().__init__(cfg)
@@ -202,6 +258,13 @@ class AntEnv(MochiEnv):
         self._contact_cost_weight = cfg.contact_cost_weight
         self._forward_reward_weight = cfg.forward_reward_weight
         self._healthy_reward = cfg.healthy_reward
+        self._upright_weight = cfg.upright_weight
+        self._heading_weight = cfg.heading_weight
+        self._lateral_weight = cfg.lateral_weight
+        self._flip_up_y = cfg.flip_up_y
+        self._fall_penalty = cfg.fall_penalty
+        self._joint_target_stiffness = cfg.joint_target_stiffness
+        self._joint_targets_pending = False
         self._terminate_when_unhealthy = cfg.terminate_when_unhealthy
         self._healthy_y_range = cfg.healthy_y_range
         self._contact_force_range = cfg.contact_force_range
@@ -248,7 +311,7 @@ class AntEnv(MochiEnv):
 
         # Setup action space.
         self._setup_action_space(
-            # Torques applied at the hinge joints.
+            # Joint forces, or joint target angles when joint_target_stiffness is set.
             control=ActionSpace(
                 -control_limit, control_limit, (num_control_joints,), dtype=np.float32
             ),
@@ -302,7 +365,10 @@ class AntEnv(MochiEnv):
             prefab_params = mochi_helpers.PrefabParams()
             prefab_params.agent_actor_name = "Ant"
             prefab_params.add_ground_plane = cfg.use_gravity
-            return mochi_helpers.init_prefab_scene(prefab, prefab_params)
+            scene, agent = mochi_helpers.init_prefab_scene(prefab, prefab_params)
+            if cfg.joint_target_stiffness is not None:
+                self._add_joint_target_controller(scene, agent, cfg)
+            return scene, agent
 
         uid_fields = (
             cfg.use_damping,
@@ -310,6 +376,8 @@ class AntEnv(MochiEnv):
             cfg.use_low_friction,
             cfg.use_high_friction,
         )
+        if cfg.joint_target_stiffness is not None:
+            uid_fields += (cfg.joint_target_stiffness, cfg.joint_target_damping)
         self._load_scene(f"scene_{hash(uid_fields)}", scene_builder)
 
         # Define initial pose and velocity.
@@ -318,6 +386,9 @@ class AntEnv(MochiEnv):
         self._initial_pose[1] = cfg.init_dist_from_ground
         self._initial_pose[7::2] = cfg.init_ankle_angle
         self._initial_velocity = np.zeros(num_dofs, dtype=np.float32)
+        self._joint_target_limits = mochi_helpers.get_articulated_dof_limits(
+            self._agent
+        )[self.CONTROL_DOFS].astype(np.float32)
 
         # Retrieve the actor handles from which we will sample contact forces.
         # Enable contact queries for them.
@@ -327,15 +398,59 @@ class AntEnv(MochiEnv):
             link_actor.register_query(sdp.QueryType.TOTAL_CONTACT_FORCE)
             self._contact_actors.append(link_actor)
 
+    @classmethod
+    def _add_joint_target_controller(
+        cls, scene: sdp.Scene, agent: sdp.Actor, cfg: AntEnvCfg
+    ) -> None:
+        """Adds a PD controller on the revolute joints; destroys the scene on failure."""
+        try:
+            limits = mochi_helpers.get_articulated_dof_limits(agent)[cls.CONTROL_DOFS]
+            if not np.all(np.isfinite(limits)):
+                raise ValueError(
+                    "Joint targets need finite limits on every actuated joint."
+                )
+            tracking = []
+            for joint_type in agent.get_articulated_shape_info().joint_types:
+                params = sdp.PoseTrackingParams()
+                if joint_type == sdp.ArticulatedJointType.REVOLUTE:
+                    params.stiffness = cfg.joint_target_stiffness
+                    params.damping = cfg.joint_target_damping
+                tracking.append(params)
+            controller_params = sdp.PoseControllerParams()
+            controller_params.joint_tracking = tracking
+            agent.add_articulated_pose_controller(controller_params)
+        except Exception:
+            sdp.destroy_scene(scene)
+            raise
+
+    @override_from(MochiEnv)
+    def _reset_scene(self):
+        super()._reset_scene()
+        if self._joint_target_stiffness is not None:
+            # Avoid a velocity kick from the pose controller inferring target velocity.
+            self._agent.reset_articulated_target_pose(
+                mochi_helpers.get_articulated_pose(self._agent)
+            )
+
     ####################################################################################
     # Functions handling environment initialization and resetting.
     ####################################################################################
 
     @override_from(MochiEnv)
+    def _simulate(self, action: StructuredAction):
+        self._joint_targets_pending = self._joint_target_stiffness is not None
+        super()._simulate(action)
+
+    @override_from(MochiEnv)
     def _apply_action(self, action: StructuredAction):
-        start_dof_idx = 6
-        num_control_joints = 8
-        dofs = np.arange(start_dof_idx, start_dof_idx + num_control_joints)
+        if self._joint_target_stiffness is not None:
+            # Set once per control step, on the first substep: the base _simulate may
+            # restore the scene state, targets included, before it.
+            if self._joint_targets_pending:
+                self._joint_targets_pending = False
+                self._set_joint_targets(action["control"])
+            return
+        dofs = np.arange(self.CONTROL_DOFS.start, self.CONTROL_DOFS.stop)
         # The policy emits a normalized control in [-1, 1] per actuated joint;
         # force_scale maps it to the joint force applied to each controlled DoF.
         force_scale = 150
@@ -343,6 +458,15 @@ class AntEnv(MochiEnv):
         forces = control * force_scale
 
         self._agent.set_external_forces_on_dofs(dofs, forces)
+
+    def _set_joint_targets(self, control: np.ndarray) -> None:
+        lower, upper = self._joint_target_limits.T
+        # Root DOFs copy the current pose; harmless, as their gains are zero.
+        target_pose = mochi_helpers.get_articulated_pose(self._agent)
+        target_pose[self.CONTROL_DOFS] = lower + (control + 1.0) * 0.5 * (upper - lower)
+        # Targets are held for the whole control period, so a zero target velocity
+        # avoids the damping kick that inferring it from the jump would cause.
+        self._agent.reset_articulated_target_pose(target_pose)
 
     @override_from(MochiEnv)
     def _make_observation(self) -> tuple[StructuredObservation, Info]:
@@ -412,6 +536,14 @@ class AntEnv(MochiEnv):
         }
         return obs, info
 
+    def _torso_rotation(self) -> np.ndarray:
+        """Torso rotation matrix."""
+        return rotvec_to_mat(mochi_helpers.get_articulated_pose(self._agent)[3:6])
+
+    def _torso_up_y(self) -> float:
+        """Vertical component of the torso's up axis: 1 upright, -1 upside down."""
+        return float(self._torso_rotation()[1, 1])
+
     @override_from(MochiEnv)
     def _compute_reward_terms(
         self, action: StructuredAction, observation: StructuredObservation, info: Info
@@ -429,13 +561,27 @@ class AntEnv(MochiEnv):
         # Compute contact cost.
         contact_cost = -self._contact_cost_weight * info["sqr_sum_of_contact_forces"]
 
-        # Fill in the reward terms.
-        return {
+        # Fill in the reward terms. Optional terms are omitted when disabled so the
+        # registered RL environments retain their existing info schema.
+        terms = {
             "forward": forward_reward,
             "ctrl": control_cost,
             "contact": contact_cost,
             "survive": healthy_reward,
         }
+        if self._upright_weight != 0.0 or self._heading_weight != 0.0:
+            rotation = self._torso_rotation()
+            # rotation[1, 1]: torso up axis along +y; rotation[0, 0]: forward axis along +x.
+            if self._upright_weight != 0.0:
+                terms["upright"] = self._upright_weight * (float(rotation[1, 1]) - 1.0)
+            if self._heading_weight != 0.0:
+                terms["heading"] = self._heading_weight * (float(rotation[0, 0]) - 1.0)
+        if self._lateral_weight != 0.0:
+            terms["lateral"] = -self._lateral_weight * abs(info["z_position"])
+        if self._fall_penalty != 0.0:
+            # Updated by _check_stop_criteria, which runs after this method.
+            terms["fall"] = 0.0
+        return terms
 
     @override_from(MochiEnv)
     def _check_stop_criteria(
@@ -457,6 +603,12 @@ class AntEnv(MochiEnv):
         if self._terminate_when_unhealthy and not info["is_healthy"]:
             info["terminated_reason"] = "Unhealthy"
             self._terminated = True
+
+        if self._flip_up_y is not None and self._torso_up_y() < self._flip_up_y:
+            info["terminated_reason"] = "Flipped"
+            self._terminated = True
+        if self._fall_penalty != 0.0 and self._terminated:
+            reward["fall"] = -self._fall_penalty
 
 
 #######################################################################################

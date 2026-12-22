@@ -275,9 +275,15 @@ def register_envs() -> None:
 
 def get_env_specs() -> tuple[EnvSpec, ...]:
     """Return all registered SuperDex specs in deterministic (name, numeric version) order."""
+    return get_namespace_env_specs(_NAMESPACE)
+
+
+def get_namespace_env_specs(namespace: str) -> tuple[EnvSpec, ...]:
+    """Return the registered specs of `namespace` in deterministic (name, numeric
+    version) order."""
     return tuple(
         sorted(
-            (spec for spec in gym.registry.values() if spec.namespace == _NAMESPACE),
+            (spec for spec in gym.registry.values() if spec.namespace == namespace),
             key=lambda spec: (spec.name, -1 if spec.version is None else spec.version),
         )
     )

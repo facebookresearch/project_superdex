@@ -35,6 +35,7 @@ from superdex.lab.gym.utils.snapshot_testing import (
     SnapshotConformanceMixin,
     StepRecord,
 )
+from superdex.lab.mpc.registration import make_mpc_env
 from superdex.physics.utils.configclasses import configclass
 
 ########################################################################################
@@ -64,6 +65,11 @@ class AntSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
     # that termination.
     probe_steps = (0, 1)
     replay_steps = 5
+
+
+class AntGaitSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
+    make_env = staticmethod(partial(make_mpc_env, "superdex_mpc/AntGait-v0"))
+    probe_steps = (0, 1, 20)
 
 
 class AntNoTerminationSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
