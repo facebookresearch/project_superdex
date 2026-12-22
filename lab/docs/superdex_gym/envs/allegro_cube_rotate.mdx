@@ -18,11 +18,13 @@ This environment sets up an Allegro hand that rotates a rigid cube one quarter t
 about the world +Y axis, as fixed by the ``ROTATION_AXIS`` class constant. The axis
 is deliberately not exposed through the config: the task is defined about +Y only.
 
-Four of the five reward terms are telescoping (potential-based) -- each is the
-per-step increment of a potential, so its episode sum equals that potential's net
-change, closed finger-gaiting cycles net zero, and the terms are timestep-invariant.
-The fifth, ``drop``, is a one-off amount paid on the terminal step (see
-``AllegroCubeRotateEnvCfg.reward_drop``). The rotation term uses the geodesic angle
+By default, four of the five reward terms are telescoping (potential-based) -- each
+is the per-step increment of a potential, so its episode sum equals that potential's
+net change, closed finger-gaiting cycles net zero, and the terms are
+timestep-invariant. The fifth, ``drop``, is a one-off amount paid on the terminal
+step (see ``AllegroCubeRotateEnvCfg.reward_drop``). `grasp_reg_mode` and
+`position_mode` can instead charge the grasp and position costs on every step. The
+rotation term uses the geodesic angle
 to the target,
 ``d = ||to_rotation_vector(R * q_target^-1)||`` in ``[0, pi]``, and pays
 ``-(d_t - d_{t-1})``, so the episode return is the net reduction in orientation
@@ -67,10 +69,12 @@ An episode terminates when the cube falls below ``HEALTHY_HEIGHT``.
 
 ## Action Space
 
-The action `control` is an incremental joint-target command for the hand's 16 joints.
-Each element is bounded to `±(5°/s) / simulation_frequency` (`±8.7e-4` rad at 100 Hz),
-accumulated onto the running target pose and, when `clamp_joint_targets=True`, clipped
-to the joint limits.
+With the default `control_mode="incremental"`, the action `control` is an incremental
+joint-target command for the hand's 16 joints. Each element is bounded to
+`±(5°/s) / simulation_frequency` (`±8.7e-4` rad at 100 Hz), accumulated onto the
+running target pose and, when `clamp_joint_targets=True`, clipped to the joint limits.
+With `control_mode="absolute"`, each element is instead the joint target itself and is
+bounded by that joint's physical limits.
 
 ## Observation Space
 
@@ -94,15 +98,16 @@ block with a 12-element per-finger block (`agent_finger_contact`).
 
 ## Rewards
 
-Four terms are telescoping (potential-based) increments; `drop` is a one-off amount
-paid on the terminal step. Every weight comes from the identically named `reward_*`
-config field and must be `<= 0`.
+By default four terms are telescoping (potential-based) increments; `drop` is a one-off
+amount paid on the terminal step. With `grasp_reg_mode` or `position_mode` set to
+`"per_step"`, that term is instead `weight * cost` on every step. Every weight comes
+from the identically named `reward_*` config field and must be `<= 0`.
 
 | Term | Weight | Meaning |
 | --- | --- | --- |
 | `rotation` | `-1.0` | Increment of the geodesic angle to the target orientation |
-| `position` | `-1.0` | Increment of the cube's displacement from its reset position |
-| `grasp_reg` | `-0.1` | Increment of the squared joint distance from the initial grasp |
+| `position` | `-1.0` | Increment (or per-step value) of the cube's displacement from its reset position (see `position_*`) |
+| `grasp_reg` | `-0.1` | Increment (or per-step value) of the squared joint distance from the initial grasp (see `grasp_reg_mode`) |
 | `axis_deviation` | `-0.0` | Increment of the cube's rotation-axis tilt (disabled by default) |
 | `drop` | `0.0` | Paid once on terminating because the cube was dropped |
 
@@ -141,11 +146,17 @@ configuration section), `AllegroCubeRotateEnvCfg` accepts:
 | `reward_position` | `-1.0` | Weight of the position-drift term |
 | `reward_axis_deviation` | `-0.0` | Weight of the axis-deviation term |
 | `reward_drop` | `0.0` | One-off reward paid on dropping the cube |
-| `clamp_joint_targets` | `True` | Clamp the running joint target to the DOF limits |
+| `clamp_joint_targets` | `True` | Clamp the joint target to the DOF limits |
+| `control_mode` | `"incremental"` | `"incremental"` or `"absolute"` joint-target actions |
+| `joint_target_stiffness` | `3.0` | Pose-controller stiffness [N·m/rad] |
+| `grasp_reg_mode` | `"potential"` | `"potential"` or `"per_step"` grasp cost; pair `"per_step"` with a negative `reward_drop` |
+| `position_mode` | `"potential"` | `"potential"` or `"per_step"` position cost; pair `"per_step"` with a negative `reward_drop` |
+| `position_axes` | `"xyz"` | Position cost over `"xyz"` or `"xz"` |
+| `position_squared` | `False` | Use the squared displacement |
 
 ## Scene Identity
 
-`uid_fields = (has_gravity, tuple(fix_root), two_way_collision)`.
+`uid_fields = (has_gravity, tuple(fix_root), two_way_collision, joint_target_stiffness)`.
 
 ## Variants
 

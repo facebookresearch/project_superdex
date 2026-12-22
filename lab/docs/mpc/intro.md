@@ -184,6 +184,7 @@ recipes are:
 | `superdex_mpc/AntGait-v0` | `pso` | PSO | Online, plans again every 2 steps | Fixed-frequency sine waves, 2 s |
 | `superdex_mpc/AntGait-v0` | `pso_offline` | PSO | Offline | Fixed-frequency sine waves, 20 s |
 | `superdex_mpc/AntGait-v0` | `mppi` | MPPI | Online, plans again every step | Fixed-frequency sine waves, 2 s |
+| `superdex_mpc/AllegroCubeRotateLongEpisode-v0` | `mppi` | MPPI | Online, plans again every step | Bezier curve, 1.5 s |
 
 `superdex_gym/CarDrive-v0` is the normal [CarDrive](../superdex_gym/envs/car_drive.mdx)
 environment.
@@ -199,6 +200,50 @@ MPC:
 
 It is only for MPC, so it is not in the
 [Gallery of Environments](../superdex_gym/envs/overview.mdx).
+
+`superdex_mpc/AllegroCubeRotateLongEpisode-v0` is a version of the long-episode
+[AllegroCubeRotate](../superdex_gym/envs/allegro_cube_rotate.mdx) made for MPC:
+
+- Its actions set the joint targets directly, not changes to them, and the joints
+  track their targets more stiffly.
+- Its grasp and position costs are paid on every step, not only as changes. The
+  position cost is the squared horizontal drift of the cube. Otherwise, a plan only pays
+  for where the hand and cube end up, so they can wander in between.
+- Dropping the cube costs a penalty of 3.
+
+Its rewards are not comparable to the RL environment. It is only for MPC too.
+
+To check progress, watch the target rather than the reward. Add `--log-info rotation_case`
+and `--log-info rotation_remaining` to the command to log both once per simulated second.
+`rotation_case` is the quarter-turn index (0 to 3, then back to 0). The remaining angle,
+in radians, should fall as the cube approaches the target and jump up when the target
+advances. A case that stays unchanged with little movement in the angle can indicate a
+stall. Neither field changes the reward or the run.
+
+:::caution The Allegro recipe takes hours
+On a Linux host with 160–192 cores, a control step took about 3 seconds, or roughly
+four hours for the full 5120-step episode at that rate. This uses the MPC-specific
+control and rewards above. To check setup quickly, reduce both the step count and the
+search size:
+
+```bash
+uv run python -m apps.mpc.run_mpc \
+  --env superdex_mpc/AllegroCubeRotateLongEpisode-v0 \
+  --recipe mppi \
+  --steps 100 \
+  --set optimizer.population=8 \
+  --num-envs 4 \
+  --log-info rotation_case \
+  --log-info rotation_remaining \
+  --render-mode none
+```
+
+Use the full search settings to measure performance. Results can vary by platform and
+with `schedule.reset_seed`. The runner uses the same seed at the start and after each
+drop or time limit, so it restarts from the same quarter-turn pose rather than sampling
+a new one. A failing start can therefore repeat. To try a different start, run again
+with `--set schedule.reset_seed=N`.
+:::
 
 ## Change a Recipe
 
@@ -298,6 +343,7 @@ warning.
 | `--num-envs N` | Number of environment copies that try plans. |
 | `--params-file PATH` | Saves or loads an offline plan. |
 | `--render-mode {auto,human,none}` | Picks the viewer. The default is `auto`. |
+| `--log-info KEY` | Also logs this key of the step info every second, such as `rotation_case`. You can repeat it. |
 
 `--env` and one of `--recipe` or `--algorithm` are required, unless you use `--list`.
 
@@ -496,4 +542,5 @@ uv run python -m apps.mpc.run_mpc \
 - [Running Example Environments](../superdex_gym/running_examples.md)
 - [Training with Ray/RLlib](../superdex_gym/rllib.md), which trains a policy instead of
   planning
-- [CarDrive](../superdex_gym/envs/car_drive.mdx) and [Ant](../superdex_gym/envs/ant.mdx)
+- [CarDrive](../superdex_gym/envs/car_drive.mdx), [Ant](../superdex_gym/envs/ant.mdx)
+  and [AllegroCubeRotate](../superdex_gym/envs/allegro_cube_rotate.mdx)
