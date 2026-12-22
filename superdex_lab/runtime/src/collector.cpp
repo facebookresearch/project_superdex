@@ -68,10 +68,28 @@ std::atomic<bool> gLiveEngine{false};
 constexpr std::string_view kRunKey = "run";
 // The Collector's draws: Derive(EpisodeSeed(its envs' seed, episode), key, step).
 constexpr std::string_view kNoiseKey = "collector/noise";
+constexpr std::string_view kNoiseHoldKey = "collector/noise_hold";
 constexpr std::string_view kDriverKey = "collector/driver";
 constexpr std::string_view kTeacherEpisodeKey = "collector/teacher_episode";
 /* atanh's argument stays inside (-1, 1) for a mean on the tanh's bound. */
 constexpr double kMaxTanh = 1.0 - 1e-6;
+
+std::vector<double> BuildNoiseHoldCdf(int maxHold, float zeta) {
+  if (maxHold <= 1) {
+    return {};
+  }
+  std::vector<double> cdf(static_cast<std::size_t>(maxHold), 0.0);
+  double total = 0.0;
+  for (int k = 1; k <= maxHold; ++k) {
+    total += std::pow(static_cast<double>(k), -static_cast<double>(zeta));
+    cdf[static_cast<std::size_t>(k - 1)] = total;
+  }
+  for (double& v : cdf) {
+    v /= total;
+  }
+  cdf.back() = 1.0;
+  return cdf;
+}
 
 bool Finite(std::span<float const> values) {
   return std::all_of(values.begin(), values.end(), [](float x) { return std::isfinite(x); });
@@ -182,6 +200,11 @@ struct Stream {
   /// Whether the teacher drives the current episode end to end (CollectorPolicy::
   /// teacherEpisodeFraction).
   bool teacherEpisode = false;
+  /// Held noise state per env slot (cleared only on episode reset or noise-config change).
+  std::vector<double> heldNoise;
+  int noiseHoldRemaining = 0;
+  int noiseHoldMax = 1;
+  float noiseHoldZeta = 2.0f;
 };
 
 /* Forgets the stream's prepared decision. */
@@ -192,13 +215,19 @@ void ClearDecision(Stream& stream) {
 
 struct WorkerScratch {
   explicit WorkerScratch(int actions)
-      : mean(actions), sample(actions), scripted(actions), action(actions), noise(actions) {}
+      : mean(actions),
+        sample(actions),
+        scripted(actions),
+        action(actions),
+        noise(actions),
+        noiseDouble(actions) {}
   std::vector<float> inference;
   std::vector<float> mean;
   std::vector<float> sample;
   std::vector<float> scripted;
   std::vector<float> action;
   std::vector<float> noise;
+  std::vector<double> noiseDouble;
 };
 
 /* A pool member owns a strided slice of the finite episode range. Prefer a stream's resident
@@ -289,6 +318,7 @@ struct Operation {
     return counts.window >= 0;
   }
   CollectorPolicy policy;
+  std::shared_ptr<std::vector<double> const> noiseHoldCdf;
   std::shared_ptr<std::vector<float> const> globals;
   CollectorComplete counts;
   std::optional<EvaluationSchedule> eval;
@@ -375,6 +405,7 @@ struct Collector::Impl {
     int64_t operations = 0;
     int64_t trainingHighwater = -1;
     CollectorPolicy policy;
+    std::shared_ptr<std::vector<double> const> noiseHoldCdf;
     CollectorScheduling scheduling;
     /// The globals' values in EnvSpec::globalNames order.
     std::shared_ptr<std::vector<float> const> globals;
@@ -1006,6 +1037,45 @@ struct Collector::Impl {
         static_cast<std::size_t>(observationDim)};
   }
 
+  /* Draws or reuses per-env noise. With noiseHoldMax == 1, matches baseline i.i.d. draws. */
+  [[nodiscard]] std::span<double const>
+  DrawNoise(Stream& stream, Operation const& op, WorkerScratch& scratch, int64_t step) const {
+    if (op.policy.noiseHoldMax <= 1) {
+      uint64_t rng = robotics::Derive(
+          EpisodeSeed(DrawSeed(op, stream), stream.episode),
+          kNoiseKey,
+          static_cast<uint64_t>(step));
+      for (double& n : scratch.noiseDouble) {
+        n = robotics::Normal(rng);
+      }
+      return scratch.noiseDouble;
+    }
+    if (stream.noiseHoldRemaining <= 0 || static_cast<int>(stream.heldNoise.size()) != actionDim) {
+      stream.heldNoise.resize(static_cast<std::size_t>(actionDim));
+      uint64_t rng = robotics::Derive(
+          EpisodeSeed(DrawSeed(op, stream), stream.episode),
+          kNoiseKey,
+          static_cast<uint64_t>(step));
+      for (double& n : stream.heldNoise) {
+        n = robotics::Normal(rng);
+      }
+      uint64_t holdRng = robotics::Derive(
+          EpisodeSeed(DrawSeed(op, stream), stream.episode),
+          kNoiseHoldKey,
+          static_cast<uint64_t>(step));
+      double const u = robotics::Uniform(holdRng, 0.0, 1.0);
+      int hold = 1;
+      if (op.noiseHoldCdf && !op.noiseHoldCdf->empty()) {
+        auto const& cdf = *op.noiseHoldCdf;
+        auto const it = std::upper_bound(cdf.begin(), cdf.end(), u);
+        hold = std::min(static_cast<int>(it - cdf.begin()) + 1, op.policy.noiseHoldMax);
+      }
+      stream.noiseHoldRemaining = hold;
+    }
+    --stream.noiseHoldRemaining;
+    return stream.heldNoise;
+  }
+
   /* Appends the decision's reward terms, reward and metrics, and the contributions so far. */
   void CaptureTerms(EpisodeRecord& piece, Env const& env) const {
     std::size_t const rewards = spec.rewards.size();
@@ -1150,11 +1220,22 @@ struct Collector::Impl {
     bool const episodeReset = stream.reset;
     if (episodeReset) {
       Reset(stream, op);
+      stream.heldNoise.clear();
+      stream.noiseHoldRemaining = 0;
+      stream.noiseHoldMax = op.policy.noiseHoldMax;
+      stream.noiseHoldZeta = op.policy.noiseHoldZeta;
       double const share = op.policy.teacherEpisodeFraction;
       uint64_t rng = robotics::Derive(
           EpisodeSeed(DrawSeed(op, stream), stream.episode), kTeacherEpisodeKey, uint64_t{0});
       stream.teacherEpisode =
           op.Training() && share > 0.0 && robotics::Uniform(rng, 0.0, 1.0) < share;
+    } else if (
+        stream.noiseHoldMax != op.policy.noiseHoldMax ||
+        stream.noiseHoldZeta != op.policy.noiseHoldZeta) {
+      stream.heldNoise.clear();
+      stream.noiseHoldRemaining = 0;
+      stream.noiseHoldMax = op.policy.noiseHoldMax;
+      stream.noiseHoldZeta = op.policy.noiseHoldZeta;
     }
     PreparePolicies(stream, op, episodeReset);
     if (!stream.piece) {
@@ -1194,12 +1275,10 @@ struct Collector::Impl {
     }
     if (driving.mlp) {
       if (driving.sample) {
-        uint64_t rng = robotics::Derive(
-            EpisodeSeed(DrawSeed(op, stream), stream.episode),
-            kNoiseKey,
-            static_cast<uint64_t>(stream.env->Result().steps));
-        for (float& n : scratch.noise) {
-          n = static_cast<float>(robotics::Normal(rng));
+        std::span<double const> const drawn =
+            DrawNoise(stream, op, scratch, stream.env->Result().steps);
+        for (int i = 0; i < actionDim; ++i) {
+          scratch.noise[i] = static_cast<float>(drawn[i]);
         }
         driving.mlp->Sample(
             {obs.data(), obs.size()},
@@ -1305,13 +1384,10 @@ struct Collector::Impl {
         driver == Driver::Expert ? std::span<float const>{stream.label} : acted;
     if (!driving.actionStd.empty() && !teacherEpisode) {
       scratch.action.assign(action.begin(), action.end());
-      uint64_t rng = robotics::Derive(
-          EpisodeSeed(DrawSeed(op, stream), stream.episode),
-          kNoiseKey,
-          static_cast<uint64_t>(step));
+      std::span<double const> const drawn = DrawNoise(stream, op, scratch, step);
       bool const beforeTanh = !driving.tanhScale.empty() && driver == Driver::Policy;
       for (int i = 0; i < actionDim; ++i) {
-        double const noise = driving.actionStd[i] * robotics::Normal(rng);
+        double const noise = driving.actionStd[i] * drawn[i];
         if (beforeTanh) {
           double const scale = driving.tanhScale[i];
           double const unit = std::clamp(scratch.action[i] / scale, -kMaxTanh, kMaxTanh);
@@ -1533,6 +1609,7 @@ struct Collector::Impl {
   static std::shared_ptr<Operation> SnapshotOperation(Shared const& g) {
     auto op = std::make_shared<Operation>();
     op->policy = g.policy;
+    op->noiseHoldCdf = g.noiseHoldCdf;
     op->globals = g.globals;
     op->leaseDecisions = g.scheduling.consecutiveDecisions;
     if (g.operations == std::numeric_limits<int64_t>::max() ||
@@ -1738,6 +1815,15 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
         policy.sample && (!policy.mlp || !policy.mlp->IsStochastic() || !policy.actionStd.empty()),
         error,
         "Collector tanh sampling needs a stochastic policy and no added action noise.");
+    MOCHI_ERROR_IF(policy.noiseHoldMax < 1, error, "Collector noise hold max must be at least 1.");
+    MOCHI_ERROR_IF(
+        policy.noiseHoldMax > CollectorPolicy::kMaxNoiseHold,
+        error,
+        "Collector noise hold max is too large.");
+    MOCHI_ERROR_IF(
+        !std::isfinite(policy.noiseHoldZeta) || policy.noiseHoldZeta < 0.0f,
+        error,
+        "Collector noise hold zeta must be finite and nonnegative.");
     if (policy.mlp) {
       CheckPolicy(*policy.mlp, s.spec.observation, s.spec.action, error);
     }
@@ -1752,6 +1838,14 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
       MOCHI_ERROR_IF(
           s.stop || s.failed, error, "Collector closed or failed while binding its policy.");
       MOCHI_ERROR_RETURN(error);
+    }
+    bool const noiseConfigChanged = policy.noiseHoldMax != g.policy.noiseHoldMax ||
+        policy.noiseHoldZeta != g.policy.noiseHoldZeta;
+    if (noiseConfigChanged) {
+      g.noiseHoldCdf = policy.noiseHoldMax > 1
+          ? std::make_shared<std::vector<double> const>(
+                BuildNoiseHoldCdf(policy.noiseHoldMax, policy.noiseHoldZeta))
+          : nullptr;
     }
     g.policy = std::move(policy);
   });

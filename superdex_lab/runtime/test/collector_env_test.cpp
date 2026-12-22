@@ -35,6 +35,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <span>
 #include <string>
 #include <thread>
 #include <utility>
@@ -468,6 +469,251 @@ TEST(CollectorEnv, StopWindowRacingTheNaturalEndCountsEveryDecisionOnce) {
     mochi::Error popError;
     EXPECT_EQ(collector->Pop(std::chrono::microseconds{0}, popError), nullptr);
   }
+}
+
+/* One-layer policy for the countdown env with zero mean and std = 1. */
+static std::shared_ptr<MlpPolicy const> StochasticUnitPolicy() {
+  picojson::object const file{
+      {"inputs", test::Features({"a", "b"}, {4, 2})},
+      {"outputs", test::Features({"act"}, {3})},
+      {"layers",
+       picojson::value{picojson::array{
+           test::Dense(std::vector<float>(36, 0.0f), {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f})}}},
+      {"std",
+       picojson::value{picojson::object{
+           {"kind", picojson::value{"clampedStd"}},
+           {"min", picojson::value{1.0}},
+           {"max", picojson::value{1.0}}}}}};
+  std::string detail;
+  std::shared_ptr<MlpPolicy const> policy =
+      MlpPolicy::Parse(picojson::value{file}.serialize(), detail);
+  EXPECT_NE(policy, nullptr) << detail;
+  return policy;
+}
+
+TEST(CollectorEnv, NoiseHoldMaxOneIsBitIdenticalToBaseline) {
+  auto collect = [](CollectorPolicy policy) {
+    mochi::Error error;
+    std::unique_ptr<Collector> collector =
+        Collector::Create(Countdowns({.maxSteps = 6}), LabKinds{}, 2, 13, error);
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    collector->OpenStream(0, 2, error);
+    collector->SetPolicy(std::move(policy), error);
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(collector->StartWindow(12, error), 1);
+    Drained drained = Drain(*collector);
+    std::sort(drained.pieces.begin(), drained.pieces.end(), [](auto const& a, auto const& b) {
+      return a->episode < b->episode;
+    });
+    return drained;
+  };
+
+  auto const stoch = StochasticUnitPolicy();
+  Drained const baseSample = collect({.mlp = stoch, .sample = true});
+  Drained const explicitSample =
+      collect({.mlp = stoch, .sample = true, .noiseHoldMax = 1, .noiseHoldZeta = 2.0f});
+  ASSERT_EQ(baseSample.pieces.size(), explicitSample.pieces.size());
+  for (std::size_t i = 0; i < baseSample.pieces.size(); ++i) {
+    EXPECT_EQ(baseSample.pieces[i]->action, explicitSample.pieces[i]->action);
+  }
+
+  auto const det = TinyPolicy();
+  Drained const baseStd = collect({.mlp = det, .actionStd = {0.2f, 0.3f, 0.4f}});
+  Drained const explicitStd = collect(
+      {.mlp = det, .actionStd = {0.2f, 0.3f, 0.4f}, .noiseHoldMax = 1, .noiseHoldZeta = 2.0f});
+  ASSERT_EQ(baseStd.pieces.size(), explicitStd.pieces.size());
+  for (std::size_t i = 0; i < baseStd.pieces.size(); ++i) {
+    EXPECT_EQ(baseStd.pieces[i]->action, explicitStd.pieces[i]->action);
+  }
+}
+
+TEST(CollectorEnv, NoiseHoldGreaterThanOneHoldsAcrossStepsAndResetsOnEpisodeBoundary) {
+  mochi::Error error;
+  auto const stoch = StochasticUnitPolicy();
+  std::unique_ptr<Collector> collector =
+      Collector::Create(Countdowns({.maxSteps = 6}), LabKinds{}, 1, 29, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 1, error);
+  collector->SetPolicy(
+      {.mlp = stoch, .sample = true, .noiseHoldMax = 6, .noiseHoldZeta = 0.5f}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(36, error), 1);
+  Drained const drained = Drain(*collector);
+  ASSERT_EQ(drained.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(drained.pieces.size(), 6u);
+
+  int repeatedSteps = 0;
+  for (std::size_t ep = 0; ep < drained.pieces.size(); ++ep) {
+    auto const& piece = *drained.pieces[ep];
+    ASSERT_EQ(piece.steps, 6);
+    for (int t = 1; t < piece.steps; ++t) {
+      std::span<float const> const prev{
+          piece.action.data() + static_cast<std::size_t>(t - 1) * 3, 3};
+      std::span<float const> const cur{piece.action.data() + static_cast<std::size_t>(t) * 3, 3};
+      if (std::equal(prev.begin(), prev.end(), cur.begin())) {
+        ++repeatedSteps;
+      }
+    }
+    if (ep > 0) {
+      // Episode boundary resets hold state so step 0 does not reuse the last draw.
+      auto const& prevPiece = *drained.pieces[ep - 1];
+      std::span<float const> const prevLast{
+          prevPiece.action.data() + static_cast<std::size_t>(prevPiece.steps - 1) * 3, 3};
+      std::span<float const> const curFirst{piece.action.data(), 3};
+      EXPECT_FALSE(std::equal(prevLast.begin(), prevLast.end(), curFirst.begin()));
+    }
+  }
+  EXPECT_GT(repeatedSteps, 0);
+
+  // Episode 1 matches a fresh collector starting at episode 1 with no hold leak.
+  collector->Close();
+  collector.reset();
+  std::unique_ptr<Collector> fresh =
+      Collector::Create(Countdowns({.maxSteps = 6}), LabKinds{}, 1, 29, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  fresh->OpenStream(1, 1, error);
+  fresh->SetPolicy({.mlp = stoch, .sample = true, .noiseHoldMax = 6, .noiseHoldZeta = 0.5f}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(fresh->StartWindow(6, error), 1);
+  Drained const freshDrained = Drain(*fresh);
+  ASSERT_EQ(freshDrained.pieces.size(), 1u);
+  EXPECT_EQ(freshDrained.pieces[0]->action, drained.pieces[1]->action);
+}
+
+TEST(CollectorEnv, NoiseHoldResetsWhenNoiseConfigChangesMidEpisode) {
+  auto const stoch = StochasticUnitPolicy();
+  auto rowAt = [](EpisodeRecord const& piece, int t) {
+    return std::span<float const>{piece.action.data() + static_cast<std::size_t>(t) * 3, 3};
+  };
+  auto rowsEqual = [](std::span<float const> a, std::span<float const> b) {
+    return std::equal(a.begin(), a.end(), b.begin());
+  };
+
+  // Pick a seed where a hold is still active across the window boundary.
+  uint64_t chosenSeed = 0;
+  std::vector<float> keptW1;
+  for (uint64_t seed = 1; seed <= 64; ++seed) {
+    mochi::Error error;
+    std::unique_ptr<Collector> probe =
+        Collector::Create(Countdowns({.maxSteps = 40}), LabKinds{}, 1, seed, error);
+    ASSERT_TRUE(error.IsOK()) << error.ToString();
+    probe->OpenStream(0, 1, error);
+    probe->SetPolicy(
+        {.mlp = stoch, .sample = true, .noiseHoldMax = 40, .noiseHoldZeta = 0.0f}, error);
+    ASSERT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(probe->StartWindow(2, error), 1);
+    Drained const w1 = Drain(*probe);
+    ASSERT_EQ(w1.pieces.size(), 1u);
+    EXPECT_EQ(probe->StartWindow(6, error), 2);
+    Drained const w2 = Drain(*probe);
+    ASSERT_EQ(w2.pieces.size(), 1u);
+    if (rowsEqual(rowAt(*w1.pieces[0], 0), rowAt(*w1.pieces[0], 1)) &&
+        rowsEqual(rowAt(*w1.pieces[0], 1), rowAt(*w2.pieces[0], 0)) &&
+        rowsEqual(rowAt(*w2.pieces[0], 0), rowAt(*w2.pieces[0], 3))) {
+      chosenSeed = seed;
+      keptW1 = w1.pieces[0]->action;
+      break;
+    }
+  }
+  ASSERT_GT(chosenSeed, 0u);
+
+  // SetPolicy with unchanged noise hold settings keeps held noise across windows.
+  {
+    mochi::Error error;
+    std::unique_ptr<Collector> persistCollector =
+        Collector::Create(Countdowns({.maxSteps = 40}), LabKinds{}, 1, chosenSeed, error);
+    ASSERT_TRUE(error.IsOK()) << error.ToString();
+    persistCollector->OpenStream(0, 1, error);
+    persistCollector->SetPolicy(
+        {.mlp = stoch, .sample = true, .version = 1, .noiseHoldMax = 40, .noiseHoldZeta = 0.0f},
+        error);
+    ASSERT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(persistCollector->StartWindow(2, error), 1);
+    Drained const pw1 = Drain(*persistCollector);
+    ASSERT_EQ(pw1.pieces.size(), 1u);
+    EXPECT_EQ(pw1.pieces[0]->action, keptW1);
+
+    persistCollector->SetPolicy(
+        {.mlp = stoch, .sample = true, .version = 2, .noiseHoldMax = 40, .noiseHoldZeta = 0.0f},
+        error);
+    ASSERT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(persistCollector->StartWindow(4, error), 2);
+    Drained const pw2 = Drain(*persistCollector);
+    ASSERT_EQ(pw2.pieces.size(), 1u);
+    EXPECT_TRUE(rowsEqual(rowAt(*pw1.pieces[0], 1), rowAt(*pw2.pieces[0], 0)));
+    EXPECT_TRUE(rowsEqual(rowAt(*pw2.pieces[0], 0), rowAt(*pw2.pieces[0], 3)));
+  }
+
+  // Lowering noiseHoldMax mid-episode resets the held draw right away.
+  mochi::Error error;
+  std::unique_ptr<Collector> collector =
+      Collector::Create(Countdowns({.maxSteps = 40}), LabKinds{}, 1, chosenSeed, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 1, error);
+  collector->SetPolicy(
+      {.mlp = stoch, .sample = true, .noiseHoldMax = 40, .noiseHoldZeta = 0.0f}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(2, error), 1);
+  Drained const w1 = Drain(*collector);
+  ASSERT_EQ(w1.pieces.size(), 1u);
+  EXPECT_EQ(w1.pieces[0]->action, keptW1);
+
+  collector->SetPolicy(
+      {.mlp = stoch, .sample = true, .noiseHoldMax = 2, .noiseHoldZeta = 0.0f}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(20, error), 2);
+  Drained const w2 = Drain(*collector);
+  ASSERT_EQ(w2.pieces.size(), 1u);
+  ASSERT_EQ(w2.pieces[0]->steps, 20);
+
+  EXPECT_FALSE(rowsEqual(rowAt(*w1.pieces[0], 1), rowAt(*w2.pieces[0], 0)));
+
+  int maxRun = 1;
+  int curRun = 1;
+  for (int t = 1; t < w2.pieces[0]->steps; ++t) {
+    if (rowsEqual(rowAt(*w2.pieces[0], t - 1), rowAt(*w2.pieces[0], t))) {
+      ++curRun;
+      maxRun = std::max(maxRun, curRun);
+    } else {
+      curRun = 1;
+    }
+  }
+  EXPECT_LE(maxRun, 2);
+}
+
+TEST(CollectorEnv, EvaluationBetweenTrainingWindowsPreservesHeldNoiseState) {
+  auto runSequence = [](bool runEvalBetween) {
+    mochi::Error error;
+    auto const stoch = StochasticUnitPolicy();
+    std::unique_ptr<Collector> collector =
+        Collector::Create(Countdowns({.maxSteps = 12}), LabKinds{}, 1, 47, error);
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    collector->OpenStream(0, 1, error);
+    CollectorPolicy const trainPolicy{
+        .mlp = stoch, .sample = true, .version = 1, .noiseHoldMax = 12, .noiseHoldZeta = 0.0f};
+    collector->SetPolicy(trainPolicy, error);
+    EXPECT_TRUE(error.IsOK()) << error.ToString();
+    EXPECT_EQ(collector->StartWindow(4, error), 1);
+    Drained const w1 = Drain(*collector);
+    EXPECT_EQ(w1.complete.status, CollectorStatus::Complete);
+
+    if (runEvalBetween) {
+      collector->SetPolicy({.mlp = stoch, .sample = false, .version = -1}, error);
+      EXPECT_TRUE(error.IsOK()) << error.ToString();
+      collector->Start(0, 1, error);
+      EXPECT_TRUE(error.IsOK()) << error.ToString();
+      EXPECT_EQ(Drain(*collector).complete.status, CollectorStatus::Complete);
+      collector->SetPolicy(trainPolicy, error);
+      EXPECT_TRUE(error.IsOK()) << error.ToString();
+    }
+
+    EXPECT_EQ(collector->StartWindow(8, error), 2);
+    Drained const w2 = Drain(*collector);
+    EXPECT_EQ(w2.complete.status, CollectorStatus::Complete);
+    return w2.pieces[0]->action;
+  };
+
+  EXPECT_EQ(runSequence(/*runEvalBetween=*/false), runSequence(/*runEvalBetween=*/true));
 }
 
 TEST(CollectorEnv, PositionalAggregateInitializerPreservesVersionAndNoiseDefaults) {

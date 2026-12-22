@@ -257,6 +257,8 @@ struct PyExplorationConfig {
   bool sample = false;
   std::vector<float> actionStd{};
   std::vector<float> tanhScale{};
+  int noiseHoldMax = 1;
+  float noiseHoldZeta = 2.0f;
 };
 
 struct PyTeacherConfig {
@@ -442,6 +444,8 @@ class PyCollector {
       policy.sample = spec.exploration.sample;
       policy.actionStd = spec.exploration.actionStd;
       policy.tanhScale = spec.exploration.tanhScale;
+      policy.noiseHoldMax = spec.exploration.noiseHoldMax;
+      policy.noiseHoldZeta = spec.exploration.noiseHoldZeta;
       policy.expertFraction = spec.teacher.expertFraction;
       policy.teacherEpisodeFraction = spec.teacher.episodeFraction;
       policy.version = version;
@@ -906,27 +910,36 @@ NB_MODULE(superdex_lab_py, m) {
 
   nb::class_<PyExplorationConfig>(
       m, "ExplorationConfig", "Action exploration and sampling settings for a Collector policy.")
+      .def_ro_static("MAX_NOISE_HOLD", &CollectorPolicy::kMaxNoiseHold)
       .def(
           "__init__",
           [](PyExplorationConfig* self,
              bool sample,
              std::vector<float> actionStd,
-             std::vector<float> tanhScale) {
+             std::vector<float> tanhScale,
+             int noiseHoldMax,
+             float noiseHoldZeta) {
             new (self) PyExplorationConfig{
                 .sample = sample,
                 .actionStd = std::move(actionStd),
                 .tanhScale = std::move(tanhScale),
+                .noiseHoldMax = noiseHoldMax,
+                .noiseHoldZeta = noiseHoldZeta,
             };
           },
           nb::kw_only(),
           nb::arg("sample") = false,
           nb::arg("action_std") = std::vector<float>{},
-          nb::arg("tanh_scale") = std::vector<float>{})
+          nb::arg("tanh_scale") = std::vector<float>{},
+          nb::arg("noise_hold_max") = 1,
+          nb::arg("noise_hold_zeta") = 2.0f)
       .def_ro("sample", &PyExplorationConfig::sample)
       .def_prop_ro(
           "action_std", [](PyExplorationConfig const& self) { return FloatTuple(self.actionStd); })
       .def_prop_ro(
-          "tanh_scale", [](PyExplorationConfig const& self) { return FloatTuple(self.tanhScale); });
+          "tanh_scale", [](PyExplorationConfig const& self) { return FloatTuple(self.tanhScale); })
+      .def_ro("noise_hold_max", &PyExplorationConfig::noiseHoldMax)
+      .def_ro("noise_hold_zeta", &PyExplorationConfig::noiseHoldZeta);
 
   nb::class_<PyTeacherConfig>(
       m, "TeacherConfig", "Teacher labeling and mixing settings for a Collector policy.")

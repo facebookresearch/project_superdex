@@ -502,6 +502,11 @@ TEST(CollectorBatched, SetPolicyRefusesWhatItCannotRun) {
   EXPECT_TRUE(refused({.batched = stage, .tanhScale = {1.0f, 1.0f}}));
   EXPECT_TRUE(refused({.batched = stage, .tanhScale = {1.0f, 0.0f, 1.0f}}));
   EXPECT_TRUE(refused({.batched = stage, .tanhScale = {1.0f, std::nanf(""), 1.0f}}));
+  EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = 0}));
+  EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = CollectorPolicy::kMaxNoiseHold + 1}));
+  EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = std::numeric_limits<int>::max()}));
+  EXPECT_TRUE(refused({.batched = stage, .noiseHoldZeta = -1.0f}));
+  EXPECT_TRUE(refused({.batched = stage, .noiseHoldZeta = std::nanf("")}));
   mochi::Error none;
   collector->SetScheduling({.consecutiveDecisions = 0}, none);
   EXPECT_FALSE(none.IsOK());
@@ -515,6 +520,11 @@ TEST(CollectorBatched, SetPolicyRefusesWhatItCannotRun) {
   EXPECT_TRUE(later.IsOK()) << later.ToString();
   EXPECT_EQ(window.complete.decisions, 6);
   EXPECT_EQ(window.pieces[0]->driver, std::vector<Driver>(3, Driver::Policy));
+
+  mochi::Error atLimit;
+  collector->SetPolicy(
+      {.mlp = TinyPolicy(), .noiseHoldMax = CollectorPolicy::kMaxNoiseHold}, atLimit);
+  EXPECT_TRUE(atLimit.IsOK()) << atLimit.ToString();
 }
 
 } // namespace

@@ -14,7 +14,7 @@
 
 from collections.abc import Sequence
 from types import TracebackType
-from typing import Literal, overload, TypedDict
+from typing import ClassVar, Literal, overload, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -158,18 +158,26 @@ class MlpPolicy:
 class ExplorationConfig:
     """Action exploration and sampling settings for a Collector policy."""
 
+    MAX_NOISE_HOLD: ClassVar[int]
+
     @property
     def sample(self) -> bool: ...
     @property
     def action_std(self) -> tuple[float, ...]: ...
     @property
     def tanh_scale(self) -> tuple[float, ...]: ...
+    @property
+    def noise_hold_max(self) -> int: ...
+    @property
+    def noise_hold_zeta(self) -> float: ...
     def __init__(
         self,
         *,
         sample: bool = False,
         action_std: Sequence[float] = (),
         tanh_scale: Sequence[float] = (),
+        noise_hold_max: int = 1,
+        noise_hold_zeta: float = 2.0,
     ) -> None: ...
 
 class TeacherConfig:
