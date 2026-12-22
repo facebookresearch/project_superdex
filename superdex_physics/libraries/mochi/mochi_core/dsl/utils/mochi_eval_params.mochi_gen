@@ -45,7 +45,7 @@ struct SaturationHessianParams [equality(default)] {
   // @brief Return true iff all three flags are true.
   //
   // @return True iff all three flags are true.
-  fn AllTrue() -> bool [const];
+  fn AllTrue() -> bool [const, nodiscard];
 };
 
 // @brief [Experimental] Evaluation settings common to the full scene.

@@ -22,7 +22,7 @@ namespace model;
 //
 // @param[in] path File path to load.
 // @return @ref ModelData that was loaded.
-fn model::LoadFromFile(StringView path) -> ModelData [export, mochi_error, no_capi];
+fn model::LoadFromFile(StringView path) -> ModelData [export, mochi_error, nodiscard, no_capi];
 
 // @brief Load model data from a file without calling @ref model::AutoCorrect nor @ref
 // model::Validate. Can be used to load a model that is not currently in a valid state.
@@ -32,13 +32,13 @@ fn model::LoadFromFile(StringView path) -> ModelData [export, mochi_error, no_ca
 //
 // @param[in] path File path to load.
 // @return @ref ModelData that was loaded.
-fn model::LoadFromFileUnchecked(StringView path) -> ModelData [export, mochi_error, no_capi];
+fn model::LoadFromFileUnchecked(StringView path) -> ModelData [export, mochi_error, nodiscard, no_capi];
 
 // @brief Convenience overload using @ref MeshFileType::Legacy.
 //
 // @param[in] data File contents in memory.
 // @return @ref ModelData that was loaded.
-fn model::LoadFromBytes(Span<char const> data) -> ModelData [export, mochi_error, overloaded, no_capi];
+fn model::LoadFromBytes(Span<char const> data) -> ModelData [export, mochi_error, nodiscard, overloaded, no_capi];
 
 // @brief Load model data from a file in memory. Then, @ref model::AutoCorrect and @ref
 // model::Validate will be called automatically.
@@ -49,13 +49,13 @@ fn model::LoadFromBytes(Span<char const> data) -> ModelData [export, mochi_error
 // (@ref MeshFileType::PLY, @ref MeshFileType::OFF, @ref MeshFileType::STL,
 // @ref MeshFileType::OBJ), dispatches directly to that reader.
 // @return @ref ModelData that was loaded.
-fn model::LoadFromBytes(Span<char const> data, MeshFileType format) -> ModelData [export, mochi_error, overloaded, no_capi];
+fn model::LoadFromBytes(Span<char const> data, MeshFileType format) -> ModelData [export, mochi_error, nodiscard, overloaded, no_capi];
 
 // @brief Convenience overload using @ref MeshFileType::Legacy.
 //
 // @param[in] data File contents in memory.
 // @return @ref ModelData that was loaded.
-fn model::LoadFromBytesUnchecked(Span<char const> data) -> ModelData [export, mochi_error, overloaded, no_capi];
+fn model::LoadFromBytesUnchecked(Span<char const> data) -> ModelData [export, mochi_error, nodiscard, overloaded, no_capi];
 
 // @brief Load model data from a file in memory without calling @ref model::AutoCorrect nor @ref
 // model::Validate. Can be used to load a model that is not currently in a valid state.
@@ -66,7 +66,7 @@ fn model::LoadFromBytesUnchecked(Span<char const> data) -> ModelData [export, mo
 // (@ref MeshFileType::PLY, @ref MeshFileType::OFF, @ref MeshFileType::STL,
 // @ref MeshFileType::OBJ), dispatches directly to that reader.
 // @return @ref ModelData that was loaded.
-fn model::LoadFromBytesUnchecked(Span<char const> data, MeshFileType format) -> ModelData [export, mochi_error, overloaded, no_capi];
+fn model::LoadFromBytesUnchecked(Span<char const> data, MeshFileType format) -> ModelData [export, mochi_error, nodiscard, overloaded, no_capi];
 
 // @brief Save a model to a file of the specified format.
 //
@@ -98,7 +98,7 @@ fn model::SaveToFile(ModelDataView const& data, StringView path, FileFormat form
 //
 // @param[in] data Model data to serialize.
 // @return JSON string containing the model data.
-fn model::SaveToJsonString(ModelData const& data) -> String [export, mochi_error, no_capi];
+fn model::SaveToJsonString(ModelData const& data) -> String [export, mochi_error, nodiscard, no_capi];
 
 // @brief Check the model for errors.
 //

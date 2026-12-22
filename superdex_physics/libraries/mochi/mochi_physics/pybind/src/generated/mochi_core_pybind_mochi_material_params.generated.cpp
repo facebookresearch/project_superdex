@@ -57,6 +57,8 @@ MOCHI_NO_INLINE void Define_NeoHookeanMaterialParams(PybindRegistry& registry) {
       , nb::arg("psd_strategy") = mochi::NeoHookeanMaterialParams{}.psdStrategy
     )
     .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
     .def("__copy__", [](mochi::NeoHookeanMaterialParams const& self) { return mochi::NeoHookeanMaterialParams(self); })
     .def("__deepcopy__", [](mochi::NeoHookeanMaterialParams const& self, nb::dict) { return mochi::NeoHookeanMaterialParams(self); })
     .def_rw("youngs_modulus", &mochi::NeoHookeanMaterialParams::youngsModulus, "Young's modulus [Pa]. Must be positive.")

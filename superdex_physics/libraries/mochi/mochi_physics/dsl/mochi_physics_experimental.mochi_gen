@@ -54,7 +54,7 @@ fn experimental::SetSimulationTime(Scene* scene, double totalSimulationTimeSec [
 fn experimental::RestoreStateFromScene(Scene* sceneTo, Scene const* sceneFrom, StateHandle handleFrom) -> void [mochi_error];
 fn experimental::ApplyImprovedConvergenceSettings(Scene* scene) -> void [mochi_error];
 
-fn experimental::GetContactForceWorldBatch(Span<Actor const* const> actors, Span<Actor const* const> colliders) -> real [mochi_error, units("N")];
+fn experimental::GetContactForceWorldBatch(Span<Actor const* const> actors, Span<Actor const* const> colliders) -> real [mochi_error, nodiscard, units("N")];
 
 // @brief Set the preconditioner type for an actor.
 //
@@ -82,9 +82,9 @@ fn experimental::GetContactForceWorldBatch(Span<Actor const* const> actors, Span
 fn experimental::SetActorPreconditionerType(Actor* actor, PreconditionerType preconditionerType) -> void [mochi_error];
 
 fn experimental::EnableNewtonEulerInertia(Actor* actor, bool enable) -> void [mochi_error, reflection_setter("newtonEulerInertiaEnabled")];
-fn experimental::IsNewtonEulerInertiaEnabled(Actor const* actor) -> bool [mochi_error, reflection_getter("newtonEulerInertiaEnabled")];
+fn experimental::IsNewtonEulerInertiaEnabled(Actor const* actor) -> bool [mochi_error, nodiscard, reflection_getter("newtonEulerInertiaEnabled")];
 fn experimental::SetSoftMaterialParamsField(Actor* actor, SoftMaterialParams const& params, int elementIndex) -> void [mochi_error];
-fn experimental::GetSoftMaterialParamsField(Actor const* actor, int elementIndex) -> SoftMaterialParams [mochi_error];
+fn experimental::GetSoftMaterialParamsField(Actor const* actor, int elementIndex) -> SoftMaterialParams [mochi_error, nodiscard];
 
 // @brief Control type for individual control channels when setting articulated actor targets.
 //
@@ -199,7 +199,7 @@ fn experimental::AttachDisplacementControlActuator(Actor* actor, int transmissio
 fn experimental::AttachForceControlActuator(Actor* actor, int transmissionIndex, experimental::ForceControlActuatorParams const& params) -> void [mochi_error];
 fn experimental::AttachMcKibbenActuator(Actor* actor, int transmissionIndex, experimental::McKibbenActuatorParams const& params) -> void [mochi_error];
 fn experimental::SetTransmissionActuatorStateVariables(Actor* actor, int transmissionIndex, Span<real const> stateVariables) -> void [mochi_error];
-fn experimental::GetTransmissionDisplacement(Actor const* actor, int transmissionIndex) -> real [mochi_error];
+fn experimental::GetTransmissionDisplacement(Actor const* actor, int transmissionIndex) -> real [mochi_error, nodiscard];
 
 // @brief Get a transmission's displacement Jacobian at the actor's current pose.
 //
@@ -217,7 +217,7 @@ fn experimental::GetTransmissionDisplacement(Actor const* actor, int transmissio
 // @ref Actor::GetArticulatedShapeInfo. A revolute joint has one entry at that offset.
 fn experimental::GetTransmissionDisplacementJacobian(Actor const* actor, int transmissionIndex, Span<real> outJacobian) -> void [mochi_error];
 fn experimental::GetTransmissionActuatorStateVariables(Actor const* actor, int transmissionIndex, Span<real> outStateVariables) -> void [mochi_error];
-fn experimental::GetNumTransmissionActuatorStateVariables(Actor const* actor, int transmissionIndex) -> int [mochi_error];
+fn experimental::GetNumTransmissionActuatorStateVariables(Actor const* actor, int transmissionIndex) -> int [mochi_error, nodiscard];
 
 // @brief Parameters controlling IK solver behavior.
 //
@@ -301,7 +301,7 @@ class experimental::IKSolver [no_init, no_destruct, no_reflection] {
   // @return Current IK solver parameters.
   //
   // @see IKSolver::SetSolverParams
-  fn GetSolverParams() -> experimental::IKSolverParams [pure, virtual, const];
+  fn GetSolverParams() -> experimental::IKSolverParams [pure, virtual, const, nodiscard];
 
   // @brief Create a position target constraint for IK.
   //
@@ -424,7 +424,7 @@ fn experimental::DestroyIKSolver(experimental::IKSolver* solver [nullable], Cont
 // @note Call on any thread.
 //
 // @see experimental::CreateIKSolver, experimental::DestroyIKSolver
-fn experimental::IsValidIKSolver(experimental::IKSolver const* solver [nullable], Context* context) -> bool [mochi_error];
+fn experimental::IsValidIKSolver(experimental::IKSolver const* solver [nullable], Context* context) -> bool [mochi_error, nodiscard];
 
 class experimental::NewtonEulerTerms [no_init, no_destruct, no_reflection] {
   fn Compute(real dt, Span<real const> q, Span<real const> dq, Span<real> outM, Span<real> outC, Span<real> outJ, Span<real> outJtF) -> void [pure, virtual, mochi_error];
@@ -450,7 +450,7 @@ struct experimental::ExperimentalSoftSkinnedActorParams [equality(default), no_r
   DynamicArray<experimental::ExperimentalSoftActorParams> softParams;
 };
 
-fn experimental::GenerateTubularRodModelData(Span<Real3 const> nodes [units("m")], Span<Real3 const> elementFrameAxes, real radius [units("m")], int numCrossSectionSegments, bool isClosedLoop) -> ModelData [mochi_error, no_capi];
+fn experimental::GenerateTubularRodModelData(Span<Real3 const> nodes [units("m")], Span<Real3 const> elementFrameAxes, real radius [units("m")], int numCrossSectionSegments, bool isClosedLoop) -> ModelData [mochi_error, no_capi, nodiscard];
 
 fn experimental::ShellMaterialParamsFrom3dIsotropic(real youngsModulus3d, real poissonsRatio3d, real density3d, real thickness) -> ShellMaterialParams [mochi_error];
 
@@ -472,7 +472,7 @@ fn experimental::ShellMaterialParamsFrom3dIsotropic(real youngsModulus3d, real p
 // @return Normal viscous damping coefficient [s/m]; 0 on error.
 //
 // @see EffectiveCoefficientOfRestitution, ContactParams::normalViscousDampingCoefficient
-fn experimental::CalibrateNormalViscousDampingCoefficient(real cor, real impactVelocity) -> real [mochi_error, units("s/m")];
+fn experimental::CalibrateNormalViscousDampingCoefficient(real cor, real impactVelocity) -> real [mochi_error, nodiscard, units("s/m")];
 
 // @brief Effective coefficient of restitution (CoR) produced by a normal viscous damping
 // coefficient at an impact velocity.
@@ -494,7 +494,7 @@ fn experimental::CalibrateNormalViscousDampingCoefficient(real cor, real impactV
 // @return Effective coefficient of restitution; 0 on error.
 //
 // @see CalibrateNormalViscousDampingCoefficient, ContactParams::normalViscousDampingCoefficient
-fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoefficient, real impactVelocity) -> real [mochi_error];
+fn experimental::EffectiveCoefficientOfRestitution(real normalViscousDampingCoefficient, real impactVelocity) -> real [mochi_error, nodiscard];
 
 struct experimental::DebugStats {
   // @brief Largest relative error of the residual norm across integration stages, awake simulation
@@ -504,7 +504,7 @@ struct experimental::DebugStats {
   real maxResidualNormRelativeError;
 };
 
-fn experimental::GetDebugStats(Scene const* scene) -> experimental::DebugStats [mochi_error];
+fn experimental::GetDebugStats(Scene const* scene) -> experimental::DebugStats [mochi_error, nodiscard];
 
 // @brief [Experimental] Parameters controlling what data gets included in a scene recording.
 //

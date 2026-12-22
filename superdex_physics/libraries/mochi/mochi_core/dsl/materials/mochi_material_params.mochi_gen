@@ -16,7 +16,7 @@
 constant real kDefaultDensity = 1000.0;
 
 // @brief Parameters for the Smith stable Neo-Hookean material model.
-struct NeoHookeanMaterialParams {
+struct NeoHookeanMaterialParams [equality(default)] {
   // @brief Young's modulus [Pa]. Must be positive.
   real youngsModulus [units("Pa")] = 1e5;
 
@@ -147,7 +147,7 @@ struct PerElementSoftMaterialData [equality(default), no_capi] {
   // materials.
   //
   // @return Number of elements.
-  fn GetNumElements() -> int [const];
+  fn GetNumElements() -> int [const, nodiscard];
 };
 
 // @brief Non-owning view of per-element soft material data.

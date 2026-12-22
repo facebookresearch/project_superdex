@@ -115,7 +115,7 @@ struct MeshData [no_capi, equality(default)] {
   fn GetNumElements() -> int [const];
   // @brief Return true if the mesh is empty.
   // @return True if the mesh is empty.
-  fn IsEmpty() -> bool [const];
+  fn IsEmpty() -> bool [const, nodiscard];
 };
 
 // @brief Non-owning view of mesh data for a SuperDex actor or model file.
@@ -149,5 +149,5 @@ struct MeshDataView [no_capi, equality(default), view_of(MeshData)] {
   fn GetNumElements() -> int [const];
   // @brief Return true if the mesh is empty.
   // @return True if the mesh is empty.
-  fn IsEmpty() -> bool [const];
+  fn IsEmpty() -> bool [const, nodiscard];
 };

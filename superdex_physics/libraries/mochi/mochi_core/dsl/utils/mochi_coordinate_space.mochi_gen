@@ -135,41 +135,41 @@ struct CoordinateSpace [equality(default)] {
   // @brief Return SuperDex Physics' default coordinate space convention.
   //
   // @return X-forward, Y-left, Z-up, in meters.
-  fn Default() -> CoordinateSpace [static];
+  fn Default() -> CoordinateSpace [static, nodiscard];
 
   // @brief Return Unreal Engine's coordinate space convention.
   //
   // @return X-forward, Y-right, Z-up, in centimeters.
-  fn Unreal() -> CoordinateSpace [static];
+  fn Unreal() -> CoordinateSpace [static, nodiscard];
 
   // @brief Return Unity's coordinate space convention.
   //
   // @return X-right, Y-up, Z-forward, in meters.
-  fn Unity() -> CoordinateSpace [static];
+  fn Unity() -> CoordinateSpace [static, nodiscard];
 
   // @brief Return OpenGL's coordinate space convention.
   //
   // @return X-right, Y-up, Z-backward, in meters.
-  fn OpenGL() -> CoordinateSpace [static];
+  fn OpenGL() -> CoordinateSpace [static, nodiscard];
 
   // @brief Return Filament's coordinate space convention.
   //
   // @return X-right, Y-up, Z-backward, in meters.
-  fn Filament() -> CoordinateSpace [static];
+  fn Filament() -> CoordinateSpace [static, nodiscard];
 
   // @brief Return the unit vector pointing right, in this space's own coordinates.
   //
   // @return The unit vector pointing right, in this space's own coordinates.
-  fn GetRight() -> Real3 [const];
+  fn GetRight() -> Real3 [const, nodiscard];
 
   // @brief Return the unit vector pointing up, in this space's own coordinates.
   //
   // @return The unit vector pointing up, in this space's own coordinates.
-  fn GetUp() -> Real3 [const];
+  fn GetUp() -> Real3 [const, nodiscard];
 
   // @brief Return the unit vector pointing forward, in this space's own coordinates.
   //
   // @return The unit vector pointing forward, in this space's own coordinates.
-  fn GetForward() -> Real3 [const];
+  fn GetForward() -> Real3 [const, nodiscard];
 
 };

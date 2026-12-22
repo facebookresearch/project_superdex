@@ -39,14 +39,14 @@ struct ActiveAnisoArapMaterialParams [equality(default)] {
   // @return The azimuthal angle.
   //
   // @see ComputeFiberDirection, GetPhi
-  fn GetTheta() -> real [const];
+  fn GetTheta() -> real [const, nodiscard];
 
   // @brief Returns the elevation angle (φ) [rad] from the stored fiber direction.
   //
   // @return The elevation angle.
   //
   // @see ComputeFiberDirection, GetTheta
-  fn GetPhi() -> real [const];
+  fn GetPhi() -> real [const, nodiscard];
 
   // @brief Computes the fiber direction unit vector from spherical angles.
   //
@@ -54,5 +54,5 @@ struct ActiveAnisoArapMaterialParams [equality(default)] {
   // @param[in] phi Elevation angle (φ) [rad].
   //
   // @return Unit vector: (cos(φ)cos(θ), sin(φ), cos(φ)sin(θ)).
-  fn ComputeFiberDirection(real theta, real phi) -> Real3 [static];
+  fn ComputeFiberDirection(real theta, real phi) -> Real3 [static, nodiscard];
 };
