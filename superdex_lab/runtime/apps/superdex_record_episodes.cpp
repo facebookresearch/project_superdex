@@ -1960,7 +1960,26 @@ int main(int argc, char** argv) {
   }
   std::map<std::string, std::string> files;
   AddFileProperties(kSceneFileProperty, config.botScene, files, status);
-  AddFileProperties(kTaskFileProperty, config.task, files, status);
+  if (!config.task.empty()) {
+    AddFileProperties(kTaskFileProperty, config.task, files, status);
+  } else {
+    files["lab.family"] = !config.baseSource.empty()
+        ? config.baseSource
+        : (!config.source.empty() ? config.source : opts.lab);
+    if (!config.source.empty() && std::filesystem::is_regular_file(config.source)) {
+      AddFileProperties("lab.file", config.source, files, status);
+    }
+    std::string specJson;
+    std::string specErr;
+    if (!DumpCanonicalEpisodeSpec(config, specJson, specErr)) {
+      MOCHI_LOG_ERROR("%s: %s", opts.lab.c_str(), specErr.c_str());
+      return 1;
+    }
+    files["scene.task.episode_spec"] = std::move(specJson);
+    if (!config.taskSpawnablePrefabs.empty()) {
+      files["scene.task.spawnable_prefabs"] = config.taskSpawnablePrefabs;
+    }
+  }
   if (!status.IsOK()) {
     MOCHI_LOG_ERROR("%s: %s", opts.lab.c_str(), status.GetDescription());
     return 1;

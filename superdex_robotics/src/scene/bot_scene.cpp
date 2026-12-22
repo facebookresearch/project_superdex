@@ -2176,6 +2176,25 @@ ActorSkinRenderModel const* BotScene::FindSkinRenderModel(ActorHandle actor) con
   return it != impl_->skinRenderModels.end() ? &it->second : nullptr;
 }
 
+void BotScene::RegisterSpawnablePrefab(std::string_view name, std::string_view path, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(!impl_, error, "BotScene is not initialized");
+  MOCHI_ERROR_IF(name.empty(), error, "BotScene::RegisterSpawnablePrefab: name is empty");
+  MOCHI_ERROR_IF(path.empty(), error, "BotScene::RegisterSpawnablePrefab: path is empty");
+  MOCHI_ERROR_RETURN(error);
+  std::string const key(name);
+  std::string const resolved(path);
+  auto const existing = impl_->spawnablePrefabPaths.find(key);
+  if (existing != impl_->spawnablePrefabPaths.end()) {
+    if (existing->second != resolved) {
+      MOCHI_ERROR_SET(
+          error, "BotScene::RegisterSpawnablePrefab: conflicting path for existing prefab name");
+    }
+    return;
+  }
+  impl_->spawnablePrefabPaths.emplace(key, resolved);
+}
+
 Span<ActorHandle const> BotScene::SpawnPrefabInstance(
     std::string_view instanceName,
     std::string_view prefabName,

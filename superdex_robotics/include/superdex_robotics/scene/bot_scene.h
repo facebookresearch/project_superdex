@@ -670,6 +670,13 @@ class MOCHI_API BotScene {
       TransformRT const& worldFromInstance,
       superdex::Error& error);
 
+  /* @brief Register a resolved spawnable prefab path at runtime (e.g. for task-injected spawnables
+   * during recording replay) without mutating the scene file on disk. Idempotent when @p name is
+   * already registered with the same path; fails if @p name is empty, @p path is empty/missing, or
+   * @p name is already mapped to a different path. */
+  void
+  RegisterSpawnablePrefab(std::string_view name, std::string_view path, superdex::Error& error);
+
   /* @brief Like the overload above, with @p edit, a @ref DiffPrefab result, set in the prefab
    * before its shapes load, e.g. to rebuild a recorded spawn. An empty edit changes nothing; one
    * that does not fit the prefab spawns nothing. */

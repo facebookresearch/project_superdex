@@ -28,8 +28,8 @@ from rrd_video.recording import Recording, static_text
 
 Vector = tuple[float, float, float]
 REGISTRY_SCHEMA = "superdex.rrd_video.camera/1"
-# Properties that name a task, most specific first.
-_TASK_PROPERTIES = ("scene.task.filename", "task", "env", "scene")
+# Properties that name a task or lab family, most specific first.
+_TASK_PROPERTIES = ("scene.task.filename", "lab.family", "lab", "task", "env", "scene")
 _ACTORS_PREFIX = "/data/physics/actors/"
 
 

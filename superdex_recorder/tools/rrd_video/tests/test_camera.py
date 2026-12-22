@@ -91,6 +91,19 @@ class RegistryTest(unittest.TestCase):
             self.key({"scene.task.filename": "C:\\Users\\u\\t3.mochi_bot_task"}),
             "scene.task.filename=t3.mochi_bot_task",
         )
+        self.assertEqual(
+            self.key(
+                {
+                    "lab.family": "/home/u/project_superdex/assets/tasks/wuji_reorient/wuji_reorient.base.superdex_lab",
+                    "lab": lab,
+                }
+            ),
+            "lab.family=tasks/wuji_reorient/wuji_reorient.base.superdex_lab",
+        )
+        self.assertEqual(
+            self.key({"lab": lab}),
+            "lab=tasks/a/b.superdex_lab",
+        )
 
     def test_without_properties_the_key_is_the_actor_names(self) -> None:
         self.assertEqual(self.key({}), "actors=cube+floor+wall")

@@ -71,6 +71,7 @@ def rebuild_scene(
     robotics_context: sdr.RoboticsContext,
     *,
     bot_task_path: str | Path | None = None,
+    task_objects: list[dict[str, Any]] | None = None,
 ) -> RebuiltScene:
     """Load a SuperDex scene and optional task, then apply the recorded setup.
 
@@ -88,34 +89,99 @@ def rebuild_scene(
     Unreal recordings do, the given files must have the same content hash. A spawn whose
     prefab the recording names, in a ``scene.prefab.<spawn>`` property, is rebuilt from
     that prefab rather than its nominal one.
+
+    For native ``.superdex_lab`` recordings (which carry no ``.superdex_task`` file),
+    pass ``task_objects`` directly or leave ``bot_task_path`` as ``None`` to spawn from
+    the recording's embedded ``scene.task.episode_spec`` property. Passing a
+    ``.superdex_lab`` file via ``bot_task_path`` verifies its recorded ``lab.file`` hash
+    when present, and requires either ``task_objects`` or ``scene.task.episode_spec``
+    (raw ``.superdex_lab`` files are not parsed directly because derived labs inherit
+    objects from their ``base`` chain).
     """
     properties = _episode_properties(recording)
     _check_recorded_file(properties, "scene.archive", Path(bot_scene_path))
-    if bot_task_path is not None:
+    is_lab_path = (
+        bot_task_path is not None and Path(bot_task_path).suffix == ".superdex_lab"
+    )
+    if bot_task_path is not None and not is_lab_path:
         _check_recorded_file(properties, "scene.task", Path(bot_task_path))
+    elif is_lab_path:
+        _check_recorded_file(properties, "lab.file", Path(bot_task_path))
+        if task_objects is None and "scene.task.episode_spec" not in properties:
+            raise ValueError(
+                "Cannot spawn task objects directly from a raw .superdex_lab file "
+                f"({bot_task_path}) without an embedded 'scene.task.episode_spec' "
+                "property in the recording; pass task_objects explicitly."
+            )
     import superdex.robotics as sdr  # @manual
+
+    scene_prefab = sdr.load_bot_scene_prefab_from_file(str(bot_scene_path))
+    world_from_task_root = (
+        scene_prefab.scene.task_root
+        if scene_prefab.scene.task_root is not None
+        else sdp.TransformRT()
+    )
+    if "scene.task.root_transform" in properties:
+        rt_doc = json.loads(properties["scene.task.root_transform"])
+        world_from_task_root = sdp.TransformRT(
+            rotation=rt_doc.get("rotation") or [0.0, 0.0, 0.0, 1.0],
+            translation=rt_doc.get("translation") or [0.0, 0.0, 0.0],
+        )
 
     bot_scene = sdr.load_bot_scene(
         str(bot_scene_path),
-        _recorded_bots(
-            sdr.load_bot_scene_prefab_from_file(str(bot_scene_path)), properties
-        ),
+        _recorded_bots(scene_prefab, properties),
         _recorded_edits(recording, _BOT_EDITS),
         robotics_context,
     )
+    if "scene.task.spawnable_prefabs" in properties:
+        injected = json.loads(properties["scene.task.spawnable_prefabs"])
+        pairs: list[tuple[str, str]] = []
+        if isinstance(injected, list):
+            for item in injected:
+                if isinstance(item, dict) and item.get("name") and item.get("path"):
+                    pairs.append((str(item["name"]), str(item["path"])))
+        elif isinstance(injected, dict):
+            for k, v in injected.items():
+                if isinstance(k, str) and isinstance(v, str) and k and v:
+                    pairs.append((k, v))
+        existing_names = {str(sp.name) for sp in scene_prefab.scene.spawnable_prefabs}
+        for name, path_str in pairs:
+            if name not in existing_names:
+                sdr.register_spawnable_prefab(bot_scene, name, path_str)
     scene = bot_scene.get_scene()
     assert scene is not None
-    spawned = (
-        {}
-        if bot_task_path is None
-        else _spawn_bot_task(
+    recorded_prefabs = _recorded_prefabs(properties)
+    recorded_spawn_edits = json.loads(_recorded_edits(recording, _SPAWN_EDITS) or "{}")
+    if bot_task_path is not None and not is_lab_path:
+        spawned = _spawn_bot_task(
             bot_scene,
             scene,
             Path(bot_task_path),
-            _recorded_prefabs(properties),
-            json.loads(_recorded_edits(recording, _SPAWN_EDITS) or "{}"),
+            recorded_prefabs,
+            recorded_spawn_edits,
         )
-    )
+    elif task_objects is not None:
+        spawned = _spawn_object_dicts(
+            bot_scene,
+            scene,
+            task_objects,
+            recorded_prefabs,
+            recorded_spawn_edits,
+            world_from_task_root=world_from_task_root,
+        )
+    elif "scene.task.episode_spec" in properties:
+        spec_doc = json.loads(properties["scene.task.episode_spec"])
+        spawned = _spawn_object_dicts(
+            bot_scene,
+            scene,
+            spec_doc.get("objects") or [],
+            recorded_prefabs,
+            recorded_spawn_edits,
+            world_from_task_root=world_from_task_root,
+        )
+    else:
+        spawned = {}
     _place_static_actors(recording, scene)
     gravity = recording.component_samples(_GRAVITY)
     if gravity:
@@ -271,6 +337,70 @@ def _recorded_bots(prefab: sdr.BotScenePrefab, properties: dict[str, str]) -> li
     )
     retired = {bot for slot in selected for bot in offered[slot]} - kept
     return [str(entry.name) for entry in prefab.bots if str(entry.name) not in retired]
+
+
+def _spawn_object_dicts(
+    bot_scene: sdr.BotScene,
+    scene: sdp.Scene,
+    objects: list[dict[str, Any]],
+    recorded_prefabs: dict[str, str],
+    recorded_edits: dict[str, Any],
+    world_from_task_root: sdp.TransformRT | None = None,
+) -> dict[str, list[str]]:
+    spawns = {str(obj["name"]): obj for obj in objects}
+    world_from_spawns: dict[str, sdp.TransformRT] = {}
+
+    def _transform_of(obj: dict[str, Any]) -> sdp.TransformRT:
+        if (
+            "translation" in obj
+            or "rotation" in obj
+            or "domainRandomizationClass" in obj
+        ):
+            raise ValueError(
+                f"Native object {obj.get('name')!r} uses legacy flat fields; "
+                "use parentFromSpawn and randomization instead."
+            )
+        pfs = obj.get("parentFromSpawn") or {}
+        translation = pfs.get("translation") or [0.0, 0.0, 0.0]
+        rotation = pfs.get("rotation") or [0.0, 0.0, 0.0, 1.0]
+        return sdp.TransformRT(rotation=rotation, translation=translation)
+
+    def world_from_spawn(
+        name: str, visiting: set[str] | None = None
+    ) -> sdp.TransformRT:
+        if name in world_from_spawns:
+            return world_from_spawns[name]
+        seen = set() if visiting is None else visiting
+        if name in seen:
+            raise ValueError(f"Cycle in task object parent chain at {name!r}.")
+        seen.add(name)
+        parent = str(spawns[name].get("parent") or "")
+        if parent in ("", "task_root"):
+            world_from_parent = (
+                world_from_task_root
+                if world_from_task_root is not None
+                else sdp.TransformRT()
+            )
+        else:
+            if parent not in spawns:
+                raise ValueError(
+                    f"Task object {name!r} names unknown parent {parent!r}."
+                )
+            world_from_parent = world_from_spawn(parent, seen)
+        world_from_spawns[name] = world_from_parent * _transform_of(spawns[name])
+        return world_from_spawns[name]
+
+    spawned: dict[str, list[str]] = {}
+    for name, obj in spawns.items():
+        edit = recorded_edits.get(name)
+        handles = bot_scene.spawn_prefab_instance(
+            name,
+            recorded_prefabs.get(name, str(obj["prefabName"])),
+            world_from_spawn(name),
+            "" if edit is None else json.dumps(edit),
+        )
+        spawned[name] = [scene.get_actor(handle).get_name() for handle in handles]
+    return spawned
 
 
 def _spawn_bot_task(

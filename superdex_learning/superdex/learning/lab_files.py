@@ -105,7 +105,7 @@ def write_run_lab(lab: str, write: Callable[[str, str], str], directory: str) ->
 
 def _resolve_declared_paths(values: dict[str, Any], directory: str) -> dict[str, Any]:
     for key in ("scene", "task", "robots"):
-        if key in values:
+        if key in values and isinstance(values[key], str) and values[key]:
             values[key] = os.path.normpath(os.path.join(directory, values[key]))
     for slot in values.get("slots", {}).values():
         source = slot.get("linkGroupsFrom")
@@ -184,12 +184,72 @@ def success_source(lab: str) -> str:
         return "metric"
     if any(term.get("success") for term in values.get("terminations", [])):
         return "outcome"
+    criteria = values.get("criteria")
+    success_obj = criteria.get("success") if isinstance(criteria, dict) else None
+    success_items: list[Any] = (
+        list(success_obj.get("criteria") or []) if isinstance(success_obj, dict) else []
+    )
+    success_prereqs: list[Any] = (
+        list(success_obj.get("prerequisiteCriteria") or [])
+        if isinstance(success_obj, dict)
+        else []
+    )
+    for override in values.get("labOverrides") or ():
+        if not isinstance(override, dict) or not override.get("enabled", True):
+            continue
+        at = str(override.get("at", ""))
+        op = str(override.get("op", "Set")).lower()
+        if at == "criteria/success/criteria":
+            if op == "remove":
+                success_items = []
+            elif isinstance(override.get("value"), list):
+                success_items = list(override["value"])
+        elif at == "criteria/success/prerequisiteCriteria":
+            if op == "remove":
+                success_prereqs = []
+            elif isinstance(override.get("value"), list):
+                success_prereqs = list(override["value"])
+        elif at == "criteria/success":
+            if op == "remove":
+                success_items = []
+                success_prereqs = []
+            elif isinstance(override.get("value"), dict):
+                ov_val = override["value"]
+                if "criteria" in ov_val:
+                    success_items = list(ov_val.get("criteria") or [])
+                if "prerequisiteCriteria" in ov_val:
+                    success_prereqs = list(ov_val.get("prerequisiteCriteria") or [])
+        elif at.startswith("criteria/success/criteria/"):
+            target_key = at[len("criteria/success/criteria/") :].split("/", 1)[0]
+            if op == "insert":
+                success_items.append(override.get("value") or {"name": target_key})
+            elif op == "remove":
+                success_items = [
+                    item
+                    for item in success_items
+                    if not (
+                        isinstance(item, dict)
+                        and (
+                            item.get("name") == target_key
+                            or any(
+                                isinstance(v, dict) and v.get("name") == target_key
+                                for v in item.values()
+                            )
+                        )
+                    )
+                ]
+    if success_items or success_prereqs:
+        return "outcome"
     task = values.get("task")
     if not task:
         return ""
     with open(task, encoding="utf-8") as f:
         success = json.load(f).get("terminationCriteria", {}).get("success", {})
-    return "outcome" if success.get("criteria") else ""
+    return (
+        "outcome"
+        if (success.get("criteria") or success.get("prerequisiteCriteria"))
+        else ""
+    )
 
 
 def _expand_link_groups_from(slot: dict[str, Any], directory: str, at: str) -> None:

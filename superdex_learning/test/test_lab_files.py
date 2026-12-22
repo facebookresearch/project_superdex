@@ -106,6 +106,21 @@ class LabFilesTest(unittest.TestCase):
         )
         write(task, {"terminationCriteria": {"success": {"criteria": [{}]}}})
         self.assertEqual(success_source(self.lab), "outcome")
+        native = write(
+            os.path.join(self.root, "task", "native.superdex_lab"),
+            {
+                "scene": "scene.json",
+                "physicsHz": 200,
+                "episodeS": 10.0,
+                "criteria": {"success": {"combinator": "All", "criteria": [{}]}},
+            },
+        )
+        self.assertEqual(success_source(native), "outcome")
+        native_empty = write(
+            os.path.join(self.root, "task", "native_empty.superdex_lab"),
+            {"scene": "scene.json", "physicsHz": 200, "episodeS": 10.0},
+        )
+        self.assertEqual(success_source(native_empty), "")
 
     def test_a_pool_succeeds_as_its_labs_do_or_by_outcome_when_they_differ(
         self,

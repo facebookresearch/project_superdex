@@ -88,7 +88,7 @@ One fixed camera per video, from the first of:
 Recordings of one task rendered together share the pick of the first of them by path,
 unless it keeps less than 90% of a recording's subject in view; so the other recordings in
 a run can change a recording's camera. The task key comes from the episode properties
-`scene.task.filename`, `task`, `env` or `scene`; recordings without them never share.
+`scene.task.filename`, `lab.family`, `lab`, `task`, `env` or `scene`; recordings without them never share.
 
 `camera show` prints the task key and the camera a render would use. `camera pick --out
 DIR` writes stills of the four best candidates and `<stem>.camera.json`: the best camera,

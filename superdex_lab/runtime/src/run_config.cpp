@@ -24,6 +24,12 @@
 
 #include <picojson/picojson.h>
 
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+
+#include <array>
+#include <cinttypes>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -131,7 +137,24 @@ void WriteRunConfig(
   fields["lab"] = config.source.empty() ? picojson::value{} : picojson::value{config.source};
   picojson::object files;
   files["scene"] = config.botScene.empty() ? picojson::value{} : HashedFile(config.botScene, error);
-  files["task"] = HashedFile(config.task, error);
+  if (!config.task.empty()) {
+    files["task"] = HashedFile(config.task, error);
+  } else {
+    files["task"] = picojson::value{};
+    std::string specJson;
+    std::string specErr;
+    if (!DumpCanonicalEpisodeSpec(config, specJson, specErr)) {
+      MOCHI_LOG_ERROR("WriteRunConfig: failed to build canonical episodeSpec: %s", specErr.c_str());
+      MOCHI_ERROR_SET(error, "failed to build canonical episodeSpec");
+      return;
+    }
+    XXH64_hash_t const h = XXH3_64bits(specJson.data(), specJson.size());
+    std::array<char, 17> buf{};
+    std::snprintf(buf.data(), buf.size(), "%016" PRIx64, h);
+    picojson::object ep;
+    ep["xxh3_64"] = picojson::value{std::string{buf.data()}};
+    files["episodeSpec"] = picojson::value{ep};
+  }
   MOCHI_ERROR_RETURN(error);
   fields["files"] = picojson::value{files};
   WriteWhole(ResolvedLabPath(stem), DumpLabConfig(config), error);

@@ -352,6 +352,17 @@ void DefineModBotBindings(nb::module_& m) {
       nb::arg("declaring_file") = "",
       "The DiffPrefab edit that makes what the entries make of nominal.");
   m.def(
+      "register_spawnable_prefab",
+      [](BotScene& botScene, std::string_view name, std::string_view path) {
+        Error error;
+        botScene.RegisterSpawnablePrefab(name, path, error);
+        Raise(error);
+      },
+      nb::arg("bot_scene"),
+      nb::arg("name"),
+      nb::arg("path"),
+      "Register a resolved spawnable prefab path on a loaded BotScene.");
+  m.def(
       "compose_bot_scene_prefab",
       [](std::string_view path, bool reportOverrides) {
         BotSceneComposeResults results{.reportOverrides = reportOverrides};

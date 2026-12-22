@@ -828,3 +828,47 @@ class RebuildSceneTest(unittest.TestCase):
                 getattr(cross, quantity)().tolist(),
                 quantity,
             )
+
+    def test_rebuilds_native_lab_from_embedded_episode_spec_without_task_file(
+        self,
+    ) -> None:
+        live, spawned = self.load_live_scene()
+        live_scene = physics_scene(live)
+        task_doc = json.loads(self.task_path.read_text())
+        episode_spec = json.dumps({"objects": task_doc["resetState"], "criteria": {}})
+        path, _ = self.record(
+            live_scene,
+            spawned,
+            1,
+            recorder.EpisodeMetadata({"scene.task.episode_spec": episode_spec}),
+        )
+
+        # Rebuild with bot_task_path=None using only the embedded native lab episode_spec.
+        rebuilt = recorder.rebuild_scene(
+            EpisodeReader(path),
+            BOT_SCENE_PATH,
+            self.context,
+        )
+        self.assertCountEqual(rebuilt.spawned_actors, [SPAWN_NAME])
+
+        # Also rebuild by passing a native .superdex_lab directly (zero .superdex_task).
+        native_lab = self.directory / "native.superdex_lab"
+        native_lab.write_text(json.dumps({"objects": task_doc["resetState"]}))
+        rebuilt_from_lab = recorder.rebuild_scene(
+            EpisodeReader(path),
+            BOT_SCENE_PATH,
+            self.context,
+            bot_task_path=native_lab,
+        )
+        self.assertCountEqual(rebuilt_from_lab.spawned_actors, [SPAWN_NAME])
+
+        # Recording without embedded scene.task.episode_spec given a .superdex_lab path
+        # must raise ValueError instructing the caller to pass task_objects (no raw parse).
+        no_spec_path, _ = self.record(live_scene, spawned, 1)
+        with self.assertRaisesRegex(ValueError, "task_objects"):
+            recorder.rebuild_scene(
+                EpisodeReader(no_spec_path),
+                BOT_SCENE_PATH,
+                self.context,
+                bot_task_path=native_lab,
+            )
