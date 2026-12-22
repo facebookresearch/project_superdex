@@ -352,6 +352,25 @@ void DefineModBotBindings(nb::module_& m) {
       nb::arg("declaring_file") = "",
       "The DiffPrefab edit that makes what the entries make of nominal.");
   m.def(
+      "compose_bot_scene_prefab",
+      [](std::string_view path, bool reportOverrides) {
+        BotSceneComposeResults results{.reportOverrides = reportOverrides};
+        Error error;
+        BotScenePrefab scene = ComposeBotScenePrefab(path, &results, error);
+        Raise(error, FirstError(results.issues));
+        std::vector<std::string> unresolved;
+        unresolved.reserve(results.unresolvedAbstractPaths.size());
+        for (DynamicString const& p : results.unresolvedAbstractPaths) {
+          unresolved.emplace_back(p.c_str(), p.size());
+        }
+        return std::make_pair(std::move(scene), std::move(unresolved));
+      },
+      nb::arg("path"),
+      nb::kw_only(),
+      nb::arg("report_overrides") = false,
+      "Compose a .superdex_scene file with base inheritance and overrides. Returns (scene, "
+      "unresolved_abstract_paths).");
+  m.def(
       "compose_bot_entry",
       [](BotEntry const& entry,
          std::string_view scenePath,
