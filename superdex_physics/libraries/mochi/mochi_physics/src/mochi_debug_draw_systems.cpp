@@ -1007,7 +1007,7 @@ static void RegisterDebugDrawSystem_ContactSamplesBsh(DebugDrawInternal& debugDr
     system.onDrawEntityLocalSpace =
         [depth](entt::registry const& reg, entt::entity e, DebugDrawCollector& out) {
           auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
-          if (samples.bsh.has_value()) {
+          if (samples.bsh) {
             DrawBshLevel(*samples.bsh, depth, out);
           }
         };

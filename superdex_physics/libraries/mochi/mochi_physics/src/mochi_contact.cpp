@@ -1023,7 +1023,7 @@ template <TimeStep kTimeStep>
 
   Span<Real3 const> outPositionsToQuery = activeBoundaryFaces
       ? MakeConstSpan(contactSamples.activePositions)
-      : MakeConstSpan(contactSamples.positions);
+      : contactSamples.positions;
   Span<int const> outIndices =
       activeBoundaryFaces ? MakeConstSpan(contactSamples.activeIndices) : Span<int const>{};
 
@@ -3230,7 +3230,7 @@ static void UpdateCollisionSamplePositionsImplInternal(
     }
 
     Span<real const> const values = nodeValues.GetConstSpan();
-    Span<Real3> const positions = MakeSpan(outSamples.positions);
+    Span<Real3> const positions = outSamples.GetDeformablePositions();
     Span<Real3> const activePositions = MakeSpan(outSamples.activePositions);
     Span<int> const activeIndices = MakeSpan(outSamples.activeIndices);
 
@@ -3249,7 +3249,7 @@ static void UpdateCollisionSamplePositionsImplInternal(
   });
 
   MOCHI_ASSERT(
-      !outSamples.bsh.has_value(),
+      !outSamples.bsh,
       "SphereOctTree does not currently support refitting. You could rebuild the tree from scratch, "
       "or add a Refit method, but the best solution probably involves a different data structure "
       "(e.g. an AABB tree).");

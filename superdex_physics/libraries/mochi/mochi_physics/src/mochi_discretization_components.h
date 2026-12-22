@@ -407,6 +407,19 @@ struct CFemSegmentDiscretization : public CVariant<
   };
 };
 
+// Quadrature weights of all the elements of a discretization, in element order.
+template <typename DiscretizationT>
+[[nodiscard]] DynamicArray<real> ComputeQuadratureWeights(DiscretizationT const& discretization) {
+  DynamicArray<real> weights;
+  weights.reserve(discretization.GetNumQuadPoints());
+  discretization.Visit([&](auto const& disc) {
+    for (auto const& element : disc.femElements) {
+      weights.append(MakeConstSpan(element.quadWeights));
+    }
+  });
+  return weights;
+}
+
 /*
 Component used to store the active subset of an actor's tet volume elements
 as well as corresponding weights needed to perform FEM operations.

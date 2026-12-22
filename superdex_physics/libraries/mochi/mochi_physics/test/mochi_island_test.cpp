@@ -808,7 +808,7 @@ TEST_F(MochiIsland, ShouldRunSingleThreaded) {
   entt::entity const secondActor = addRigidActor(/*numContactSamples*/ 2999);
   auto& secondSamples = reg.get<CContactSamples<TimeStep::Current>>(secondActor);
   EXPECT_TRUE(island::ShouldRunSingleThreaded(reg, islandEntity, descendants));
-  secondSamples.positions.emplace_back();
+  secondSamples = CContactSamples<TimeStep::Current>{3000};
   EXPECT_FALSE(island::ShouldRunSingleThreaded(reg, islandEntity, descendants));
 
   // Actors with active boundary faces are counted by their active faces, not by their contact

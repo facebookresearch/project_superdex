@@ -44,11 +44,10 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <variant>
-#include <vector>
 
 using namespace mochi;
 using namespace mochi::dmap;
@@ -587,7 +586,7 @@ void mochi::rigid::SetupActiveCollisionNormals(
   MOCHI_PROFILE_SCOPE();
 
   MOCHI_ASSERT_VERBOSE(
-      samples.normals.has_value() && samples.normals->size() == samples.positions.size(),
+      samples.normals.size() == samples.positions.size(),
       "Contact sample normals should be pre-computed for rigid actors");
 
   auto const explicitNormals = simParams->experimentalEval.explicitNormals;
@@ -597,7 +596,7 @@ void mochi::rigid::SetupActiveCollisionNormals(
 
   // The loops below access the arrays through local spans, which the stores of the normals can't
   // alias, so the compiler needn't reload their pointers and sizes per contact.
-  auto const normals = MakeConstSpan(*samples.normals);
+  auto const normals = samples.normals;
 
   for (auto& activeCollision : activeCollisions) {
     auto& collisionResult = activeCollision.collisionResult;
@@ -1113,12 +1112,6 @@ static void InitRigidActor_Dynamic(
     MOCHI_ASSERT(boundaryMesh, "Surface mesh is missing.");
     reg.emplace<TagUseContact>(e);
 
-    // Temporary for initialization. Not stored as component to reduce memory footprint.
-    auto const surfDiscr =
-        CFemSurfaceDiscretization::Create(params.boundaryElementType, *boundaryMesh);
-
-    // Active boundary faces.
-    CActiveBoundaryFaces* activeBoundaryFaces = nullptr;
     if (params.boundarySubsampling) {
       MOCHI_ERROR_IF_NOT(
           params.boundarySubsampling->subsamplingDensity >= 0_r &&
@@ -1126,60 +1119,39 @@ static void InitRigidActor_Dynamic(
           error,
           "Boundary subsampling density must be between 0 and 1.");
       MOCHI_ERROR_RETURN(error);
-      if (params.boundarySubsampling->subsamplingDensity < 1_r) {
-        activeBoundaryFaces = &reg.emplace<CActiveBoundaryFaces>(
-            e, CreateActiveBoundaryFaces(*params.boundarySubsampling, boundaryMesh, surfDiscr));
-      }
     }
 
-    if (!activeBoundaryFaces) {
-      reg.emplace<CContactQuadratureWeights>(e, surfDiscr);
-    }
+    // Contact samples with respect to the root transform. Contact requires a surface mesh, which
+    // only GridSdfShapes have.
+    auto const* meshShape = assert_cast<GridSdfShape const*>(shapePtr);
+    auto const& shapeSamples = meshShape->GetRigidContactSamples(params.boundaryElementType);
+    auto& contactSamples = reg.emplace<CContactSamples<TimeStep::Current>>(e, shapeSamples);
+    int const numSamples = isize(contactSamples.positions);
 
-    // Initialize contact sample with respect to the root transform.
-    int const numSamples = surfDiscr.GetNumQuadPoints();
-    auto& contactSamples = reg.emplace<CContactSamples<TimeStep::Current>>(e, numSamples);
-    surfDiscr.Visit([&](auto& discrImpl) {
-      constexpr int kNumQuadsPerFace = std::decay_t<decltype(discrImpl)>::kNumQuads;
-      int const numBoundFaces = boundaryMesh->GetNumElements();
-
-      contactSamples.normals = std::vector<Real3>(numSamples);
-      if (activeBoundaryFaces) {
-        contactSamples.activePositions.reserve(numSamples);
-        contactSamples.activeIndices.reserve(numSamples);
-      }
-
-      // Add trace samples
-      auto const normals = boundaryMesh->GetElementNormals();
-      int count = 0;
-      for (int i = 0; i < numBoundFaces; ++i) {
-        bool const storePointAsActive = activeBoundaryFaces && activeBoundaryFaces->Contains(i);
-        auto const& posLocalQuads = discrImpl.femElements[i].mapEvaluated;
-        Real3 const normalLocal = normals[i];
-        for (int j = 0; j < kNumQuadsPerFace; ++j) {
-          contactSamples.positions[count] = posLocalQuads[j];
-          (*contactSamples.normals)[count] = normalLocal;
-          if (storePointAsActive) {
-            contactSamples.activePositions.push_back(posLocalQuads[j]);
-            contactSamples.activeIndices.push_back(count);
+    if (params.boundarySubsampling && params.boundarySubsampling->subsamplingDensity < 1_r) {
+      auto const& activeBoundaryFaces = reg.emplace<CActiveBoundaryFaces>(
+          e,
+          CreateActiveBoundaryFaces(
+              *params.boundarySubsampling,
+              boundaryMesh,
+              CFemSurfaceDiscretization::Create(params.boundaryElementType, *boundaryMesh)));
+      int const numQuadsPerFace = activeBoundaryFaces.NumQuadPerFace();
+      size_t const numActiveSamples = activeBoundaryFaces.ViewIndices().size() * numQuadsPerFace;
+      contactSamples.activePositions.reserve(numActiveSamples);
+      contactSamples.activeIndices.reserve(numActiveSamples);
+      for (int face = 0; face < boundaryMesh->GetNumElements(); ++face) {
+        if (activeBoundaryFaces.Contains(face)) {
+          for (int i = face * numQuadsPerFace; i < (face + 1) * numQuadsPerFace; ++i) {
+            contactSamples.activePositions.push_back(contactSamples.positions[i]);
+            contactSamples.activeIndices.push_back(i);
           }
-          count++;
         }
       }
-
-      // Create SphereTree to accelerate collision detection.
-      // Increasing kMaxSamplePointsPerLeaf makes the spatial partitioning faster/coarser.
-      // Decreasing it makes the partitioning slower/finer. Do not decrease it too much because we
-      // don't want to have leaf nodes with only one point (might as well test the point not the
-      // sphere).
-      int constexpr kMaxSamplePointsPerLeaf = 16;
-      auto const samplePoints = activeBoundaryFaces ? MakeConstSpan(contactSamples.activePositions)
-                                                    : MakeConstSpan(contactSamples.positions);
-      contactSamples.bsh = SphereOctTree::FromPoints(samplePoints, kMaxSamplePointsPerLeaf);
-#if MOCHI_DEBUG && MOCHI_ASSERT_ENABLED
-      contactSamples.bsh->AssertTreeIsValid(samplePoints);
-#endif
-    });
+      contactSamples.bsh = MakeContactSphereTree(contactSamples.activePositions);
+    } else {
+      contactSamples.bsh = meshShape->GetRigidContactSphereTree(params.boundaryElementType);
+      reg.emplace<CContactQuadratureWeights>(e, shapeSamples);
+    }
 
     // Emplace helper component to map stage-start and current contact results
     reg.emplace<CContactCorrespondence</*kIsSync*/ false>>(e, numSamples);

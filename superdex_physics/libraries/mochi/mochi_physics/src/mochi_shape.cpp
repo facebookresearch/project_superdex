@@ -15,6 +15,7 @@
  */
 
 #include "mochi_shape.h"
+#include "mochi_discretization_components.h"
 #include "mochi_ecs_registry.h"
 #include "mochi_rod.h"
 
@@ -177,6 +178,54 @@ GridSdfShape::RequestGridSdf(GridSdfParams const& params, bool* outIsPending, Er
   }
 
   return {};
+}
+
+std::shared_ptr<SphereOctTree const> mochi::MakeContactSphereTree(Span<Real3 const> positions) {
+  // Increasing kMaxSamplePointsPerLeaf makes the spatial partitioning faster/coarser.
+  // Decreasing it makes the partitioning slower/finer. Do not decrease it too much because we don't
+  // want to have leaf nodes with only one point (might as well test the point not the sphere).
+  int constexpr kMaxSamplePointsPerLeaf = 16;
+  auto bsh = std::make_shared<SphereOctTree const>(
+      SphereOctTree::FromPoints(positions, kMaxSamplePointsPerLeaf));
+#if MOCHI_DEBUG && MOCHI_ASSERT_ENABLED
+  bsh->AssertTreeIsValid(positions);
+#endif
+  return bsh;
+}
+
+RigidContactSamples const& GridSdfShape::GetRigidContactSamples(
+    ActorBoundaryElementType elementType) const {
+  std::scoped_lock lock(_rigidContactMutex);
+  auto& cached = _rigidContactSamples[static_cast<size_t>(elementType)];
+  if (!cached) {
+    auto samples = std::make_unique<RigidContactSamples>();
+    auto const& mesh = *GetSurfaceMesh();
+    auto const surface = CFemSurfaceDiscretization::Create(elementType, mesh);
+    samples->positions.reserve(surface.GetNumQuadPoints());
+    samples->normals.reserve(surface.GetNumQuadPoints());
+    surface.Visit([&](auto const& disc) {
+      for (int face = 0; face < isize(disc.femElements); ++face) {
+        for (Real3 const& position : disc.femElements[face].mapEvaluated) {
+          samples->positions.push_back(position);
+          samples->normals.push_back(mesh.GetElementNormals()[face]);
+        }
+      }
+    });
+    samples->weights = ComputeQuadratureWeights(surface);
+    cached = std::move(samples);
+  }
+  return *cached;
+}
+
+std::shared_ptr<SphereOctTree const> GridSdfShape::GetRigidContactSphereTree(
+    ActorBoundaryElementType elementType) const {
+  auto const& samples = GetRigidContactSamples(elementType);
+  std::scoped_lock lock(_rigidContactMutex);
+  auto& cached = _rigidContactSphereTrees[static_cast<size_t>(elementType)];
+  if (!cached) {
+    cached = MakeContactSphereTree(samples.positions);
+  }
+  return cached;
 }
 
 static SkinningData ToSkinningData(LinearMeshEmbedding const& embedding) {

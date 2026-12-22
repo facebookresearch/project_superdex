@@ -31,6 +31,9 @@
 #include <functional>
 #include <initializer_list>
 #include <limits>
+#include <numeric>
+#include <thread>
+#include <utility>
 
 using namespace mochi;
 
@@ -839,6 +842,81 @@ namespace {
 class RigidScene : public test::MochiContextTestBase {};
 class RigidStateOrigin : public test::MochiSceneTestBase {};
 } // namespace
+
+// Actors created concurrently in different scenes share the contact samples of their shape and
+// element type, except for a subsampled actor's active samples, weights and sphere tree. The actors
+// keep the shape, and so the samples, alive after its handle is released.
+TEST_IF_F(MOCHI_HAS_THREADS, RigidScene, ActorsShareContactSamplesOfShape) {
+  auto const [coordinates, connectivity] = test::CreateMinimalTriMeshUnitCube();
+  std::array const shapes{
+      test::CreateUnitCubeTetMeshShape(_mochiContext),
+      _mochiContext->CreateTriMeshShape(
+          Flatten(MakeConstSpan(coordinates)),
+          Flatten(MakeConstSpan(connectivity)),
+          test::ExpectOK{})};
+  std::array constexpr kElementTypes{
+      std::pair{ActorBoundaryElementType::P1Q1, 1}, std::pair{ActorBoundaryElementType::P1Q3, 3}};
+  int constexpr kNumActors = 4;
+  int constexpr kSubsampledActor = kNumActors - 1;
+
+  for (ShapeHandle const& shape : shapes) {
+    std::array<std::array<ContactSamples const*, kNumActors>, kElementTypes.size()> samples{};
+    for (int type = 0; type < isize(kElementTypes); ++type) {
+      ActorBoundaryElementType const elementType = kElementTypes[type].first;
+      int const numQuads = kElementTypes[type].second;
+      auto& typeSamples = samples[type];
+      std::array<Span<real const>, kNumActors> weights{};
+      std::array<std::thread, kNumActors> threads;
+      for (int i = 0; i < kNumActors; ++i) {
+        threads[i] = std::thread([&, i] {
+          _mochiContext->BindThisThread();
+          MOCHI_DEFER(_mochiContext->UnbindThisThread());
+          Scene* const scene = _mochiContext->CreateScene("Scene");
+          RigidActorParams params;
+          params.shape = shape;
+          params.boundaryElementType = elementType;
+          params.colliderType = ColliderType::None; // A pending SDF would keep the shape alive too
+          if (i == kSubsampledActor) {
+            params.boundarySubsampling = BoundarySubsamplingParams{.subsamplingDensity = 0.5_r};
+          }
+          Actor* const actor = scene->CreateRigidActor(params, test::ExpectOK{});
+          auto const& reg = test::GetRegistry(scene);
+          entt::entity const e = GetEntity(reg, actor->GetHandle(), test::ExpectOK{});
+          typeSamples[i] = &ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
+          weights[i] = GetContactSampleWeights(reg, e);
+        });
+      }
+      for (std::thread& thread : threads) {
+        thread.join();
+      }
+
+      EXPECT_EQ(12 * numQuads, isize(typeSamples[0]->positions));
+      EXPECT_NEAR(6_r, std::accumulate(weights[0].begin(), weights[0].end(), 0_r), 1e-5_r);
+      for (int i = 1; i < kNumActors; ++i) {
+        bool const isSubsampled = i == kSubsampledActor;
+        EXPECT_EQ(typeSamples[0]->positions.data(), typeSamples[i]->positions.data());
+        EXPECT_EQ(typeSamples[0]->normals.data(), typeSamples[i]->normals.data());
+        EXPECT_EQ(isSubsampled, typeSamples[0]->bsh != typeSamples[i]->bsh);
+        EXPECT_EQ(isSubsampled, weights[0].data() != weights[i].data());
+      }
+    }
+
+    _mochiContext->ReleaseShape(shape);
+    for (auto const& typeSamples : samples) {
+      for (ContactSamples const* const actorSamples : typeSamples) {
+        bool const isSubsampled = actorSamples == typeSamples[kSubsampledActor];
+        EXPECT_EQ(
+            isSubsampled ? isize(actorSamples->activePositions) : isize(actorSamples->positions),
+            actorSamples->bsh->GetNumSamples());
+        EXPECT_TRUE(IsFinite(Flatten(actorSamples->positions)));
+        ASSERT_EQ(actorSamples->positions.size(), actorSamples->normals.size());
+        for (Real3 const& normal : actorSamples->normals) {
+          EXPECT_NEAR_EQ(1_r, Norm(normal));
+        }
+      }
+    }
+  }
+}
 
 // A stack of cubes dropped on a static box, with a cube hanging from a joint on the top one, moves
 // the same when translated far from the origin. The offsets and the scene's positions are dyadic,

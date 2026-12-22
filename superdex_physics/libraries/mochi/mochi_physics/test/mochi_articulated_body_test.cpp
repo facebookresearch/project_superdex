@@ -3066,7 +3066,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, DebugSamplesFollowTheQueriedPose) {
   entt::entity const e = GetEntity(actor);
   auto& reg = GetRegistry();
   auto const& samples = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e);
-  auto const before = samples.positions;
+  DynamicArray<Real3> const before(samples.positions);
 
   auto& debugDraw = _scene->GetDebugDraw();
   debugDraw.Enable(true);
@@ -3113,7 +3113,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, DebugSamplesFollowTheQueriedPose) {
     active.Recompute(Span<int const>{}, MakeConstSpan(disc.femElements));
   });
   EXPECT_TRUE(debugDraw.GatherData().spheres.positions.empty());
-  EXPECT_EQ(before, samples.positions);
+  EXPECT_SPAN_EQ(before, samples.positions);
 }
 
 // Guards joint-pose resets from leaving skin-only public displacements stale.
@@ -4247,12 +4247,12 @@ TEST_P(NonColliderContactInputsTest, SkipsGeometryOnlyWithoutCandidates) {
   EXPECT_TRUE(step());
   auto const& current = ecs::Get<CContactSamples<TimeStep::Current> const>(reg, e).positions;
   auto const& start = ecs::Get<CContactSamples<TimeStep::StageStart> const>(reg, e).positions;
-  auto const initialCurrent = current;
-  auto const initialStart = start;
+  DynamicArray<Real3> const initialCurrent(current);
+  DynamicArray<Real3> const initialStart(start);
 
   EXPECT_FALSE(step());
-  EXPECT_EQ(initialCurrent, current);
-  EXPECT_EQ(initialStart, start);
+  EXPECT_SPAN_EQ(initialCurrent, current);
+  EXPECT_SPAN_EQ(initialStart, start);
   EXPECT_EQ(0_r, Norm(actor->GetContactForceWorld(test::ExpectOK{})));
   for (int i = 0; Norm(refActor->GetContactForceWorld(test::ExpectOK{})) == 0_r; ++i) {
     ASSERT_LT(i, 50);

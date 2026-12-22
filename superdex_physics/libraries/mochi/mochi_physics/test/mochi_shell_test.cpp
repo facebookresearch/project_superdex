@@ -1321,7 +1321,7 @@ TEST_F(MochiShellContactSkinTest, ContactJacobianMatchesFiniteDifferences) {
     displacement(dof) += kEpsilon;
     ecs::InvokeOnEntity(
         linear_contact_skin::UpdatePositionsAndSamples<TimeStep::Current>, reg, entity);
-    auto const positionsPlus = samples.positions;
+    DynamicArray<Real3> const positionsPlus(samples.positions);
 
     displacement = baseDisplacement;
     displacement(dof) -= kEpsilon;

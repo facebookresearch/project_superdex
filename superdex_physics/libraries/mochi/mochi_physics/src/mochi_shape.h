@@ -25,6 +25,7 @@
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/grid_sdf.h>
 #include <mochi_core/geometry/model_data.h>
+#include <mochi_core/geometry/sphere_tree.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/materials/material_params.h>
@@ -38,6 +39,7 @@
 
 #include <marl/mutex.h> // for mochi::TaskMutex
 
+#include <array>
 #include <limits>
 #include <map>
 #include <memory>
@@ -266,7 +268,20 @@ struct SampleMeshInfo {
   DynamicArray<real> boundaryElementWeights;
 };
 
-// Base class for shapes that have a GridSdf.
+// Contact samples of a shape's surface mesh at rest: the quadrature points of its faces, in face
+// order. They are the same for every rigid actor with the shape and boundary element type.
+struct RigidContactSamples : NoCopy {
+  DynamicArray<Real3> positions;
+  DynamicArray<Real3> normals;
+  DynamicArray<real> weights;
+};
+
+// Creates a sphere tree to cull the contact samples at these positions in collision detection.
+[[nodiscard]] std::shared_ptr<SphereOctTree const> MakeContactSphereTree(
+    Span<Real3 const> positions);
+
+// Base class for shapes with a surface mesh. Caches data computed from it: the GridSdf and the
+// contact samples of rigid actors.
 class GridSdfShape : public Shape {
  public:
   GridSdfShape() = default;
@@ -298,10 +313,28 @@ class GridSdfShape : public Shape {
     return _gridSdfSem;
   }
 
+  // Return the contact samples of rigid actors with this shape and element type. The first call
+  // for each type computes them, and the shape keeps them for its lifetime.
+  [[nodiscard]] RigidContactSamples const& GetRigidContactSamples(
+      ActorBoundaryElementType elementType) const;
+
+  // Return a sphere tree of the positions of those samples, computed and kept in the same way.
+  // Separate from the samples because subsampled actors need a tree of their active samples.
+  [[nodiscard]] std::shared_ptr<SphereOctTree const> GetRigidContactSphereTree(
+      ActorBoundaryElementType elementType) const;
+
  private:
   mutable TaskMutex _gridSdfMutex;
   mutable TaskSemaphore _gridSdfSem;
   mutable std::shared_ptr<GridSdf const> _gridSdf;
+
+  // By element type
+  static constexpr auto kNumElementTypes = static_cast<size_t>(ActorBoundaryElementType::Count);
+  mutable TaskMutex _rigidContactMutex;
+  mutable std::array<std::unique_ptr<RigidContactSamples const>, kNumElementTypes>
+      _rigidContactSamples;
+  mutable std::array<std::shared_ptr<SphereOctTree const>, kNumElementTypes>
+      _rigidContactSphereTrees;
 };
 
 // Describes a soft tetrahedral mesh. Can be shared by actors.

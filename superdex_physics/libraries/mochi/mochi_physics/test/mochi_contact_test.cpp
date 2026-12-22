@@ -664,9 +664,10 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
       TransformRT{Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r})}};
   transform.worldFromLocalStageStart.rotation =
       Quaternion::FromRotationVector(Real3{-0.5_r, 0.1_r, 0.3_r});
-  CContactSamples<TimeStep::Current> samples{4};
-  samples.normals = {
+  std::array const normals{
       Real3{1_r, 0_r, 0_r}, Real3{0_r, 1_r, 0_r}, Real3{0_r, 0_r, 1_r}, Real3{0.6_r, 0.8_r, 0_r}};
+  CContactSamples<TimeStep::Current> samples{isize(normals)};
+  samples.normals = normals;
   std::array const colliderFromWorld{
       Quaternion::FromRotationVector(Real3{0.3_r, 0.2_r, -0.1_r}),
       Quaternion::FromRotationVector(Real3{-0.2_r, 0.4_r, 0.1_r}),
@@ -708,7 +709,7 @@ TEST(MochiContact, SetupActiveCollisionNormalsMapsRigidNormalsToColliderFrame) {
         EXPECT_NEAR_EQ(
             kScale *
                 (colliderFromWorld[numJacobians == 1 ? 0 : i] *
-                 (worldFromLocal * (*samples.normals)[result.sampleIndices[i]])),
+                 (worldFromLocal * normals[result.sampleIndices[i]])),
             result.normalColliding[i]);
       }
     }
@@ -1194,8 +1195,8 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
   entt::entity const e = GetEntity(cube);
   auto const& current = GetRegistry().get<CContactSamples<TimeStep::Current> const>(e).positions;
   auto const& start = GetRegistry().get<CContactSamples<TimeStep::StageStart> const>(e).positions;
-  auto const initialCurrent = current;
-  auto const initialStart = start;
+  DynamicArray<Real3> const initialCurrent(current);
+  DynamicArray<Real3> const initialStart(start);
   for (int step = 0; step < 10; ++step) {
     _scene->Step(0.01_r);
   }
@@ -1208,8 +1209,8 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
     EXPECT_GT(error, kMapErrorTol);
     EXPECT_LT(error, 0.5_r * kCubeSide);
   }
-  EXPECT_EQ(initialCurrent, current);
-  EXPECT_EQ(initialStart, start);
+  EXPECT_SPAN_EQ(initialCurrent, current);
+  EXPECT_SPAN_EQ(initialStart, start);
 
   // An actor that lists the cube, while the cube lists no actor, makes its maps and samples follow
   // it again.
@@ -1227,8 +1228,8 @@ TEST_P(MochiMappedSdfUpdates, SkipsCollidersThatNoActorLists) {
   ASSERT_TRUE(IsPotentialCollider(e));
   EXPECT_LT(GetMapError<TimeStep::Current>(e), kMapErrorTol);
   EXPECT_LT(GetMapError<TimeStep::StageStart>(e), kMapErrorTol);
-  EXPECT_NE(initialCurrent, current);
-  EXPECT_NE(initialStart, start);
+  EXPECT_FALSE(test::EqualSpan(initialCurrent, current));
+  EXPECT_FALSE(test::EqualSpan(initialStart, start));
 }
 
 INSTANTIATE_TEST_SUITE_P(

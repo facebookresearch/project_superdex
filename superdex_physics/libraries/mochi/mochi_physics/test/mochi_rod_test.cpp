@@ -2263,12 +2263,13 @@ TEST_P(MochiRodContactSkinCollidingJacobian, MatchesFiniteDifferences) {
     for (auto [island] : reg.view<TagIsland>().each()) {
       auto const& descendants = reg.get<CIslandDescendants const>(island);
       UpdateStageStartDataPipeline(reg, descendants);
-      auto const defaultStageStartPositions = stageStartSamples.positions;
+      DynamicArray<Real3> const defaultStageStartPositions(stageStartSamples.positions);
       CollisionDetectionPipeline<TimeStep::Current>(reg, descendants);
       CollisionDetectionPipeline<TimeStep::StageStart>(reg, descendants);
-      EXPECT_EQ(defaultStageStartPositions, stageStartSamples.positions);
+      EXPECT_SPAN_EQ(defaultStageStartPositions, stageStartSamples.positions);
     }
-    return std::pair{samples.positions, stageStartSamples.positions};
+    return std::pair{
+        DynamicArray<Real3>(samples.positions), DynamicArray<Real3>(stageStartSamples.positions)};
   };
 
   // Sample positions are local, so their derivatives map to the collider frame through the root.

@@ -51,7 +51,6 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -267,21 +266,20 @@ VisitContactDiscretization(ContactDiscretizationReg reg, entt::entity e, Fn&& vi
 class CContactQuadratureWeights : public NoCopy {
  public:
   template <typename DiscretizationT>
-  explicit CContactQuadratureWeights(DiscretizationT const& discretization) {
-    _weights.reserve(discretization.GetNumQuadPoints());
-    discretization.Visit([&](auto const& disc) {
-      for (auto const& element : disc.femElements) {
-        _weights.append(MakeConstSpan(element.quadWeights));
-      }
-    });
-  }
+  explicit CContactQuadratureWeights(DiscretizationT const& discretization)
+      : _ownedWeights(ComputeQuadratureWeights(discretization)) {}
+
+  // Views the weights of a rigid actor's shape, which the actor's CShape keeps alive.
+  explicit CContactQuadratureWeights(RigidContactSamples const& shapeSamples)
+      : _shapeWeights(shapeSamples.weights) {}
 
   [[nodiscard]] Span<real const> View() const {
-    return _weights;
+    return _shapeWeights.empty() ? MakeConstSpan(_ownedWeights) : _shapeWeights;
   }
 
  private:
-  DynamicArray<real> _weights;
+  DynamicArray<real> _ownedWeights;
+  Span<real const> _shapeWeights; // Empty if the actor owns its weights
 };
 
 // Integration weights of the contact samples, in sample order. For actors with active faces, these
@@ -295,17 +293,32 @@ class CContactQuadratureWeights : public NoCopy {
   return reg.get<CContactQuadratureWeights const>(e).View();
 }
 
-/// @brief Contains a vector of potential contact points of an actor in local space.
+/// @brief Potential contact points of an actor in local space.
 struct ContactSamples : public NoCopy {
-  ContactSamples(int numSamples) : positions(numSamples) {}
+ private:
+  std::vector<Real3> _deformablePositions; // Viewed by positions
 
-  /// @brief Physical position of sample point
-  std::vector<Real3> positions;
+ public:
+  // Samples of a deformable actor, which owns their positions.
+  ContactSamples(int numSamples)
+      : _deformablePositions(numSamples), positions(_deformablePositions) {}
 
-  // Rigid actors store their contact sample normals because they never change. Soft actors don't
-  // because computing all the normals would be expensive. Instead, soft actors compute the
+  // Views the samples of a rigid actor's shape, which the actor's CShape keeps alive.
+  ContactSamples(RigidContactSamples const& shapeSamples)
+      : positions(shapeSamples.positions), normals(shapeSamples.normals) {}
+
+  // Positions of a deformable actor's samples, to update them.
+  [[nodiscard]] Span<Real3> GetDeformablePositions() {
+    return _deformablePositions;
+  }
+
+  /// @brief Physical position of each sample point
+  Span<Real3 const> positions;
+
+  // Rigid actors have precomputed contact sample normals because they never change. Soft actors
+  // don't because computing all the normals would be expensive. Instead, soft actors compute the
   // normals on-demand after determining which points are actually in contact.
-  std::optional<std::vector<Real3>> normals;
+  Span<Real3 const> normals;
 
   /// @brief Physical positions and indices of the sample points on active boundary faces,
   /// satisfying activePositions[i] = positions[activeIndices[i]]. The last update populates them if
@@ -314,8 +327,8 @@ struct ContactSamples : public NoCopy {
   std::vector<int> activeIndices;
 
   /// @brief Optional BSH tree to accelerate collision detection by culling only sample points that
-  /// are potentially in contact.
-  std::optional<SphereOctTree> bsh;
+  /// are potentially in contact. Subsampled rigid actors have their own, of the active samples.
+  std::shared_ptr<SphereOctTree const> bsh;
 };
 
 // Columns of the contact Jacobians on each element of a contact skin: one per actor DoF that the

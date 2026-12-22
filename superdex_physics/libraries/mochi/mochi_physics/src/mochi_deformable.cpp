@@ -217,8 +217,7 @@ void deformable::SetupActiveCollisionNormals(
   MOCHI_PROFILE_SCOPE();
 
   MOCHI_ASSERT_VERBOSE(
-      !contactPositions.normals.has_value(),
-      "Expected no pre-computed normals for a deformable actor");
+      contactPositions.normals.empty(), "Expected no pre-computed normals for a deformable actor");
 
   auto const explicitNormals = simParams->experimentalEval.explicitNormals;
   ColumnVectorView<real const> displForNormals =
