@@ -34,6 +34,15 @@ All notable changes to this repository will be documented here.
   sync shared-model armature and limits over registry patch values, and compile
   self-contained offline bundles (`CompileLabBundle`) that refuse unparseable
   JSON assets.
+- **Robot-ready URDF export (`superdex-robot-urdf/1`).** Added
+  `ExportRobotUrdfString` / `ExportRobotUrdfFile`, `CheckRobotUrdfString` /
+  `CheckRobotUrdfFile`, `LoadRobotUrdfNameMapFile`, and `ParseRobotUrdfStamp`
+  to export deterministic, strict XML 1.0 URDFs with per-bot and per-part
+  golden/fitted provenance hashes, SHA-256 `body_hash`, stripped `<dynamics>`,
+  and strict velocity-limit verification. Non-robot URDF export preserves
+  `velocity="1"` for unset limits with a non-actuating XML provenance marker,
+  while URDF import refuses to promote ambiguous unstamped `velocity="1"`
+  placeholders into `velocityLimit`.
 
 ## [1.2.0]
 

@@ -79,6 +79,14 @@ std::string ExportBotPrefabToUrdfXml(BotPrefab const& botPrefab, Error& error);
 
 void ExportBotPrefabToUrdfFile(BotPrefab const& botPrefab, std::string_view path, Error& error);
 
+DynamicString SaveBotSceneToUrdfStringCanonicalFloat(
+    BotScenePrefab const& scene,
+    std::string_view rootPath,
+    SceneUrdfOptions const& options,
+    SceneUrdfMeshWriter const& mesh,
+    Error& error,
+    std::string_view scenePath = {});
+
 /* @brief Mesh written for one link `<visual>` or `<collision>`. */
 struct UrdfMeshReference {
   /* @brief URDF mesh `filename`, or empty to omit the element. */
@@ -87,6 +95,12 @@ struct UrdfMeshReference {
   std::optional<Real4> rgba;
 };
 
+/* @brief Non-actuating XML comment markers placed inside `<limit>` by non-robot URDF exporters
+ * (`SaveToUrdfString`/`SaveToUrdfFile`/`SaveBotSceneToUrdfString`) so re-import distinguishes a
+ * legacy-compatible `velocity="1"` placeholder from a genuinely authored unit velocity limit. */
+inline constexpr std::string_view kUrdfVelocityPlaceholderMarker = "superdex:velocity_placeholder";
+inline constexpr std::string_view kUrdfVelocityAuthoredMarker = "superdex:velocity_authored";
+
 /* @brief How @ref AppendBotToUrdf names a bot's links and joints and writes their meshes and
  * velocity limits. A null callback keeps the single-bot exporter's behavior. */
 struct UrdfBotWriter {
@@ -94,9 +108,21 @@ struct UrdfBotWriter {
   std::function<std::string(std::string_view name)> rename;
   /* @brief Mesh for a link's render model (@p visual) or collision shape. Null omits all meshes. */
   std::function<UrdfMeshReference(BotLinkPrefab const& link, bool visual, Error& error)> mesh;
-  /* @brief Velocity limit of a non-fixed joint with position limits. Null writes a placeholder 1,
-   * since @ref BotJointPrefab has no velocity limit. */
-  std::function<double(BotJointPrefab const& joint, Error& error)> velocity;
+  /* @brief Authored velocity limit of a non-fixed joint, or nullopt when absent (emitting
+   * placeholder `1` with @ref kUrdfVelocityPlaceholderMarker outside strict robot export). Null
+   * reads @ref BotJointPrefab::velocityLimit when set (refusing non-positive or non-finite values)
+   * and falls back only when absent. */
+  std::function<std::optional<double>(BotJointPrefab const& joint, Error& error)> velocity;
+  /* @brief When true, quantize exported numbers and RPY calculations to float round-trip precision
+   * (9 significant digits) so float and double builds emit byte-for-byte identical URDFs. */
+  bool canonicalFloat = false;
+  /* @brief Emit `<dynamics damping="..." friction="..."/>` on joints (false strips plant friction).
+   */
+  bool includeDynamics = true;
+  /* @brief When true (strict robot URDF export), require every movable joint — including base-scene
+   * articulated actors — to carry paired bounds (unless continuous) and valid float32-safe effort.
+   */
+  bool strictLimits = false;
 };
 
 /* @brief Append a bot's links and joints (all but the root joint) under @p robotXml. */
@@ -115,7 +141,8 @@ void AppendUrdfFixedJoint(
     std::string_view name,
     std::string_view parent,
     std::string_view child,
-    TransformRT const& parentFromChild);
+    TransformRT const& parentFromChild,
+    bool canonicalFloat = false);
 
 /* @brief Print a URDF document to a string. */
 std::string PrintUrdf(tinyxml2::XMLDocument const& doc);

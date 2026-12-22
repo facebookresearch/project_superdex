@@ -883,13 +883,21 @@ struct SceneUrdfOptions {
   DynamicString instanceName = DynamicString("real");
   /* @brief Strip a leading "link_NN_" or "joint_NN_" index from SuperDex names. */
   bool stripIndexPrefixes = false;
-  /* @brief Velocity limits by joint name. @ref BotJointPrefab has none of its own. */
+  /* @brief Per-joint velocity limit overrides [rad/s or m/s]. By default each movable joint uses
+   * @ref BotJointPrefab::velocityLimit when set; an entry here overrides the bot's value. */
   DynamicArray<SceneUrdfJointVelocityLimit> jointVelocityLimits;
-  /* @brief Fail if a joint with position limits has no entry in @ref jointVelocityLimits. When
-   * false, such joints get a placeholder velocity of 1, as @ref SaveToUrdfFile writes. */
+  /* @brief Fail if a movable joint has no velocity limit from either
+   * @ref BotJointPrefab::velocityLimit or @ref jointVelocityLimits. When false, such joints get a
+   * placeholder velocity of 1 tagged with a non-actuating `<!--superdex:velocity_placeholder-->`
+   * XML comment (so consumers see a non-zero speed while re-import leaves `velocityLimit` unset),
+   * matching @ref SaveToUrdfFile. */
   bool requireVelocityLimits = true;
   /* @brief Extra frames to add, e.g. ROS names for a bot's base and tool links. */
   DynamicArray<SceneUrdfLinkAlias> linkAliases;
+  /* @brief Emit per-joint `<dynamics damping="..." friction="..."/>` elements. True by default for
+   * general URDF round-trips; set false for real-robot URDF exports (`superdex-robot-urdf/1`) so
+   * plant-fitted simulation friction/damping is stripped from robot-facing URDFs. */
+  bool includeDynamics = true;
 };
 
 /* @brief How a URDF refers to a mesh that a @ref SceneUrdfMeshWriter wrote. */

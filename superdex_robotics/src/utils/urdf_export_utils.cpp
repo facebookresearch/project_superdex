@@ -16,6 +16,7 @@
 
 #include "urdf_utils.h"
 
+#include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/sensors/sensor_camera.h>
 
 #include <mochi_core/utils/constants.h>
@@ -55,7 +56,18 @@ constexpr char const* kJointTypePrismatic = "prismatic";
 constexpr char const* kJointTypeFixed = "fixed";
 constexpr char const* kJointTypeFloating = "floating";
 
-std::string FormatDouble(double v) {
+std::string FormatDouble(double v, bool canonicalFloat = false) {
+  if (canonicalFloat) {
+    // Quantize to float and emit float round-trip precision (9 significant digits) regardless of
+    // whether `real` is float or double, so checked-in real-robot URDFs match across builds.
+    auto f = static_cast<float>(v);
+    if (f == 0.0f) {
+      f = 0.0f;
+    }
+    std::ostringstream ss;
+    ss << std::setprecision(std::numeric_limits<float>::max_digits10) << f;
+    return ss.str();
+  }
   // Avoid printing "-0" — normalize negative zero to positive zero.
   if (v == 0.0) {
     v = 0.0;
@@ -67,25 +79,63 @@ std::string FormatDouble(double v) {
   return ss.str();
 }
 
-std::string FormatXyz(double x, double y, double z) {
-  return FormatDouble(x) + " " + FormatDouble(y) + " " + FormatDouble(z);
+std::string FormatXyz(double x, double y, double z, bool canonicalFloat = false) {
+  return FormatDouble(x, canonicalFloat) + " " + FormatDouble(y, canonicalFloat) + " " +
+      FormatDouble(z, canonicalFloat);
 }
 
 // Quaternion → URDF fixed-axis XYZ Euler angles (roll, pitch, yaw). Inverts the importer's
 // RotationZ(yaw) * RotationY(pitch) * RotationX(roll). Uses atan2 and handles gimbal lock at
 // pitch ≈ ±π/2.
-std::string FormatRpy(Quaternion const& q) {
-  Matrix3x3r const rot = ToMatrix3x3(q);
-  auto const r00 = static_cast<double>(rot[0][0]);
-  auto const r01 = static_cast<double>(rot[0][1]);
-  auto const r10 = static_cast<double>(rot[1][0]);
-  auto const r11 = static_cast<double>(rot[1][1]);
-  auto const r20 = static_cast<double>(rot[2][0]);
-  auto const r21 = static_cast<double>(rot[2][1]);
-  auto const r22 = static_cast<double>(rot[2][2]);
+std::string FormatRpy(Quaternion const& q, bool canonicalFloat = false) {
+  double r00 = 0.0;
+  double r01 = 0.0;
+  double r10 = 0.0;
+  double r11 = 0.0;
+  double r20 = 0.0;
+  double r21 = 0.0;
+  double r22 = 0.0;
+  if (canonicalFloat) {
+    auto qx = static_cast<double>(static_cast<float>(q.data[0]));
+    auto qy = static_cast<double>(static_cast<float>(q.data[1]));
+    auto qz = static_cast<double>(static_cast<float>(q.data[2]));
+    auto qw = static_cast<double>(static_cast<float>(q.data[3]));
+    double const norm = std::sqrt(qx * qx + qy * qy + qz * qz + qw * qw);
+    if (norm > 0.0) {
+      qx /= norm;
+      qy /= norm;
+      qz /= norm;
+      qw /= norm;
+    }
+    double const xx = qx * qx;
+    double const yy = qy * qy;
+    double const zz = qz * qz;
+    double const xy = qx * qy;
+    double const xz = qx * qz;
+    double const yz = qy * qz;
+    double const wx = qw * qx;
+    double const wy = qw * qy;
+    double const wz = qw * qz;
+    r00 = 1.0 - 2.0 * (yy + zz);
+    r01 = 2.0 * (xy - wz);
+    r10 = 2.0 * (xy + wz);
+    r11 = 1.0 - 2.0 * (xx + zz);
+    r20 = 2.0 * (xz - wy);
+    r21 = 2.0 * (yz + wx);
+    r22 = 1.0 - 2.0 * (xx + yy);
+  } else {
+    Matrix3x3r const rot = ToMatrix3x3(q);
+    r00 = static_cast<double>(rot[0][0]);
+    r01 = static_cast<double>(rot[0][1]);
+    r10 = static_cast<double>(rot[1][0]);
+    r11 = static_cast<double>(rot[1][1]);
+    r20 = static_cast<double>(rot[2][0]);
+    r21 = static_cast<double>(rot[2][1]);
+    r22 = static_cast<double>(rot[2][2]);
+  }
 
   double const cosPitch = std::sqrt(r00 * r00 + r10 * r10);
-  constexpr double kHalfPi = static_cast<double>(kPI) / 2.0;
+  double const kHalfPi = canonicalFloat ? 1.57079632679489661923 : (static_cast<double>(kPI) / 2.0);
   // Near pitch = ±π/2 the yaw/roll terms (r00, r10 and r21, r22) all collapse toward zero, so the
   // atan2-based split of yaw and roll becomes ill-conditioned. Two effects compound near the pole:
   // (1) exactly at the singularity r21/r10 vanish identically, losing the coupled angle; and (2)
@@ -116,19 +166,37 @@ std::string FormatRpy(Quaternion const& q) {
       roll = std::atan2(-r01, r11);
     }
   }
-  return FormatDouble(roll) + " " + FormatDouble(pitch) + " " + FormatDouble(yaw);
+  if (canonicalFloat) {
+    constexpr double kZeroAngleEps = 1e-6;
+    if (std::abs(roll) < kZeroAngleEps) {
+      roll = 0.0;
+    }
+    if (std::abs(pitch) < kZeroAngleEps) {
+      pitch = 0.0;
+    }
+    if (std::abs(yaw) < kZeroAngleEps) {
+      yaw = 0.0;
+    }
+  }
+  return FormatDouble(roll, canonicalFloat) + " " + FormatDouble(pitch, canonicalFloat) + " " +
+      FormatDouble(yaw, canonicalFloat);
 }
 
-void WriteOrigin(tx::XMLElement* parentXml, Real3 const& translation, Quaternion const& rotation) {
+void WriteOrigin(
+    tx::XMLElement* parentXml,
+    Real3 const& translation,
+    Quaternion const& rotation,
+    bool canonicalFloat = false) {
   tx::XMLElement* originXml = parentXml->GetDocument()->NewElement("origin");
   originXml->SetAttribute(
       "xyz",
       FormatXyz(
           static_cast<double>(translation[0]),
           static_cast<double>(translation[1]),
-          static_cast<double>(translation[2]))
+          static_cast<double>(translation[2]),
+          canonicalFloat)
           .c_str());
-  originXml->SetAttribute("rpy", FormatRpy(rotation).c_str());
+  originXml->SetAttribute("rpy", FormatRpy(rotation, canonicalFloat).c_str());
   parentXml->InsertEndChild(originXml);
 }
 
@@ -189,7 +257,7 @@ std::string MakeRelativeMeshPath(
   return "./" + rel.generic_string();
 }
 
-void WriteInertial(tx::XMLElement* linkXml, BotLinkPrefab const& link) {
+void WriteInertial(tx::XMLElement* linkXml, BotLinkPrefab const& link, bool canonicalFloat) {
   tx::XMLDocument* doc = linkXml->GetDocument();
   double const mass = link.mass.value_or(0.0);
   Real3 const com = link.centerOfMass.value_or(Real3{});
@@ -199,25 +267,34 @@ void WriteInertial(tx::XMLElement* linkXml, BotLinkPrefab const& link) {
   linkXml->InsertEndChild(inertialXml);
 
   tx::XMLElement* massXml = doc->NewElement("mass");
-  massXml->SetAttribute("value", FormatDouble(mass).c_str());
+  massXml->SetAttribute("value", FormatDouble(mass, canonicalFloat).c_str());
   inertialXml->InsertEndChild(massXml);
 
   tx::XMLElement* originXml = doc->NewElement("origin");
   originXml->SetAttribute(
       "xyz",
       FormatXyz(
-          static_cast<double>(com[0]), static_cast<double>(com[1]), static_cast<double>(com[2]))
+          static_cast<double>(com[0]),
+          static_cast<double>(com[1]),
+          static_cast<double>(com[2]),
+          canonicalFloat)
           .c_str());
   originXml->SetAttribute("rpy", "0 0 0");
   inertialXml->InsertEndChild(originXml);
 
   tx::XMLElement* inertiaXml = doc->NewElement("inertia");
-  inertiaXml->SetAttribute("ixx", FormatDouble(static_cast<double>(moi[0])).c_str());
-  inertiaXml->SetAttribute("ixy", FormatDouble(static_cast<double>(moi[1])).c_str());
-  inertiaXml->SetAttribute("ixz", FormatDouble(static_cast<double>(moi[2])).c_str());
-  inertiaXml->SetAttribute("iyy", FormatDouble(static_cast<double>(moi[3])).c_str());
-  inertiaXml->SetAttribute("iyz", FormatDouble(static_cast<double>(moi[4])).c_str());
-  inertiaXml->SetAttribute("izz", FormatDouble(static_cast<double>(moi[5])).c_str());
+  inertiaXml->SetAttribute(
+      "ixx", FormatDouble(static_cast<double>(moi[0]), canonicalFloat).c_str());
+  inertiaXml->SetAttribute(
+      "ixy", FormatDouble(static_cast<double>(moi[1]), canonicalFloat).c_str());
+  inertiaXml->SetAttribute(
+      "ixz", FormatDouble(static_cast<double>(moi[2]), canonicalFloat).c_str());
+  inertiaXml->SetAttribute(
+      "iyy", FormatDouble(static_cast<double>(moi[3]), canonicalFloat).c_str());
+  inertiaXml->SetAttribute(
+      "iyz", FormatDouble(static_cast<double>(moi[4]), canonicalFloat).c_str());
+  inertiaXml->SetAttribute(
+      "izz", FormatDouble(static_cast<double>(moi[5]), canonicalFloat).c_str());
   inertialXml->InsertEndChild(inertiaXml);
 }
 
@@ -228,7 +305,8 @@ void WriteMeshElement(
     UrdfMeshReference const& mesh,
     Real3 const& scale,
     Quaternion const& rotation,
-    Real3 const& translation) {
+    Real3 const& translation,
+    bool canonicalFloat) {
   if (mesh.filename.empty()) {
     return;
   }
@@ -239,7 +317,7 @@ void WriteMeshElement(
   linkXml->InsertEndChild(elem);
 
   // Origin (baked transform).
-  WriteOrigin(elem, translation, rotation);
+  WriteOrigin(elem, translation, rotation, canonicalFloat);
 
   tx::XMLElement* geometryXml = doc->NewElement("geometry");
   elem->InsertEndChild(geometryXml);
@@ -254,7 +332,8 @@ void WriteMeshElement(
         FormatXyz(
             static_cast<double>(scale[0]),
             static_cast<double>(scale[1]),
-            static_cast<double>(scale[2]))
+            static_cast<double>(scale[2]),
+            canonicalFloat)
             .c_str());
   }
   geometryXml->InsertEndChild(meshXml);
@@ -267,8 +346,11 @@ void WriteMeshElement(
     colorXml->SetAttribute(
         "rgba",
         (FormatXyz(
-             static_cast<double>(c[0]), static_cast<double>(c[1]), static_cast<double>(c[2])) +
-         " " + FormatDouble(static_cast<double>(c[3])))
+             static_cast<double>(c[0]),
+             static_cast<double>(c[1]),
+             static_cast<double>(c[2]),
+             canonicalFloat) +
+         " " + FormatDouble(static_cast<double>(c[3]), canonicalFloat))
             .c_str());
     materialXml->InsertEndChild(colorXml);
     elem->InsertEndChild(materialXml);
@@ -306,8 +388,11 @@ void ValidateBotForUrdf(BotPrefab const& bot, Error& error) {
 
 // Generate URDF XML string from BotPrefab. When urdfDir is non-empty, mesh elements are included
 // with paths resolved relative to urdfDir. When urdfDir is empty, mesh elements are omitted.
-std::string
-GenerateUrdfXml(BotPrefab const& bot, std::filesystem::path const& urdfDir, Error& error) {
+std::string GenerateUrdfXml(
+    BotPrefab const& bot,
+    std::filesystem::path const& urdfDir,
+    bool canonicalFloat,
+    Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
   tx::XMLDocument doc;
@@ -316,6 +401,7 @@ GenerateUrdfXml(BotPrefab const& bot, std::filesystem::path const& urdfDir, Erro
   doc.InsertEndChild(robotXml);
 
   UrdfBotWriter writer;
+  writer.canonicalFloat = canonicalFloat;
   if (!urdfDir.empty()) {
     writer.mesh = [&urdfDir](BotLinkPrefab const& link, bool visual, Error&) {
       return UrdfMeshReference{
@@ -344,6 +430,7 @@ void superdex::robotics::AppendBotToUrdf(
   int const numLinks = static_cast<int>(bot.links.size());
   tx::XMLDocument* doc = robotXml->GetDocument();
 
+  bool const cf = writer.canonicalFloat;
   // Write links (all links are emitted).
   for (int i = 0; i < numLinks; ++i) {
     auto const& link = bot.links[i];
@@ -362,7 +449,8 @@ void superdex::robotics::AppendBotToUrdf(
             writer.mesh(link, true, error),
             link.renderModelScale,
             link.renderModelRotation,
-            link.renderModelTranslation);
+            link.renderModelTranslation,
+            cf);
       }
 
       // Collision.
@@ -374,7 +462,8 @@ void superdex::robotics::AppendBotToUrdf(
             writer.mesh(link, false, error),
             link.shapeScale,
             link.shapeRotation,
-            link.shapeTranslation);
+            link.shapeTranslation,
+            cf);
       }
       MOCHI_ERROR_RETURN(error);
     }
@@ -384,7 +473,7 @@ void superdex::robotics::AppendBotToUrdf(
     // would make them re-import with mass/com/inertia set, breaking fidelity. URDF has no density,
     // so a density-specified link gets no <inertial> either and re-imports at the default density.
     if (link.mass) {
-      WriteInertial(linkXml, link);
+      WriteInertial(linkXml, link, cf);
     }
   }
 
@@ -413,7 +502,7 @@ void superdex::robotics::AppendBotToUrdf(
     // and re-express the axis through the joint -> child-link rotation below. For URDF-imported
     // bots parentJointFromLink is identity, so this reduces to the raw parentLinkFromJoint / axis.
     TransformRT const xf = joint.parentLinkFromJoint * link.parentJointFromLink;
-    WriteOrigin(jointXml, xf.GetTranslation(), xf.GetRotation());
+    WriteOrigin(jointXml, xf.GetTranslation(), xf.GetRotation(), cf);
 
     // Axis, re-expressed in the child link frame (see the origin note above). The joint's
     // axis-aligned limits are exported as scalars via ExtractScalarLimit, which is
@@ -425,39 +514,92 @@ void superdex::robotics::AppendBotToUrdf(
         FormatXyz(
             static_cast<double>(axis[0]),
             static_cast<double>(axis[1]),
-            static_cast<double>(axis[2]))
+            static_cast<double>(axis[2]),
+            cf)
             .c_str());
     jointXml->InsertEndChild(axisXml);
 
     WriteJointLinks(jointXml, parentName, rename(link.name));
 
-    // Dynamics.
-    double const damping = joint.friction.viscous;
-    double const friction = joint.friction.coulomb;
-    tx::XMLElement* dynamicsXml = doc->NewElement("dynamics");
-    dynamicsXml->SetAttribute("damping", FormatDouble(damping).c_str());
-    dynamicsXml->SetAttribute("friction", FormatDouble(friction).c_str());
-    jointXml->InsertEndChild(dynamicsXml);
+    // Dynamics (omitted for real-robot URDF exports where includeDynamics == false).
+    if (writer.includeDynamics) {
+      double const damping = joint.friction.viscous;
+      double const friction = joint.friction.coulomb;
+      tx::XMLElement* dynamicsXml = doc->NewElement("dynamics");
+      dynamicsXml->SetAttribute("damping", FormatDouble(damping, cf).c_str());
+      dynamicsXml->SetAttribute("friction", FormatDouble(friction, cf).c_str());
+      jointXml->InsertEndChild(dynamicsXml);
+    }
 
     bool const isContinuous = typeName == std::string_view(kJointTypeContinuous);
+    bool const isMovable = typeName != std::string_view(kJointTypeFixed);
+    // In strict robot export mode (strictLimits set), every movable joint — including base-scene
+    // articulated actors — must emit a valid <limit> with paired bounds (unless continuous),
+    // finite non-negative float32-safe effort, and strict velocity limit.
+    if (isMovable && writer.strictLimits) {
+      if (!isContinuous && (!joint.minLimit.has_value() || !joint.maxLimit.has_value())) {
+        MOCHI_ERROR_SET(
+            error, "Strict URDF export refused: movable joint is missing paired position bounds");
+        return;
+      }
+      auto const effortChk = static_cast<double>(joint.effortLimit);
+      auto const effortEmitted = static_cast<float>(effortChk);
+      if (!std::isfinite(effortChk) || effortChk < 0.0 || !std::isfinite(effortEmitted) ||
+          effortEmitted < 0.0f || (effortChk > 0.0 && effortEmitted == 0.0f)) {
+        MOCHI_ERROR_SET(
+            error, "Strict URDF export refused: movable joint has invalid or underflowing effort");
+        return;
+      }
+    }
     if (isContinuous || (joint.minLimit.has_value() && joint.maxLimit.has_value())) {
       // URDF requires the effort attribute; emit the effortLimit verbatim so it round-trips
       // (< 0 unbounded, 0 non-actuated, > 0 finite).
       auto const effort = static_cast<double>(joint.effortLimit);
-      // Velocity is unmodeled: fixed joints, and every joint when there is no velocity callback,
-      // get a placeholder.
-      double const velocity = writer.velocity && typeName != std::string_view(kJointTypeFixed)
-          ? writer.velocity(joint, error)
-          : 1.0;
-      MOCHI_ERROR_RETURN(error);
+      // URDF requires the velocity attribute on <limit>. When no velocityLimit is configured,
+      // preserve legacy consumer compatibility by emitting velocity="1" with a non-actuating XML
+      // comment marker so re-import leaves velocityLimit unset rather than immobilizing consumers
+      // with velocity="0" or colliding with a genuinely authored velocityLimit of 1.
+      std::optional<double> authoredVelocity;
+      if (isMovable) {
+        if (writer.velocity) {
+          authoredVelocity = writer.velocity(joint, error);
+          MOCHI_ERROR_RETURN(error);
+        } else if (joint.velocityLimit.has_value()) {
+          auto const v = static_cast<double>(*joint.velocityLimit);
+          if (!std::isfinite(v) || v <= 0.0) {
+            MOCHI_ERROR_SET(error, "Joint velocityLimit must be positive and finite");
+            return;
+          }
+          authoredVelocity = v;
+        }
+        if (writer.strictLimits &&
+            (!authoredVelocity.has_value() || !std::isfinite(*authoredVelocity) ||
+             *authoredVelocity <= 0.0 || !std::isfinite(static_cast<float>(*authoredVelocity)) ||
+             static_cast<float>(*authoredVelocity) <= 0.0f)) {
+          MOCHI_ERROR_SET(
+              error, "Strict URDF export refused: movable joint has invalid or missing velocity");
+          return;
+        }
+      }
+      double const velocity = authoredVelocity.value_or(1.0);
+      std::string const velocityStr = FormatDouble(velocity, cf);
       tx::XMLElement* limitXml = doc->NewElement("limit");
-      limitXml->SetAttribute("effort", FormatDouble(effort).c_str());
-      limitXml->SetAttribute("velocity", FormatDouble(velocity).c_str());
+      limitXml->SetAttribute("effort", FormatDouble(effort, cf).c_str());
+      limitXml->SetAttribute("velocity", velocityStr.c_str());
       if (!isContinuous) {
         double const lower = ExtractScalarLimit(joint.minLimit, joint.axis);
         double const upper = ExtractScalarLimit(joint.maxLimit, joint.axis);
-        limitXml->SetAttribute("lower", FormatDouble(lower).c_str());
-        limitXml->SetAttribute("upper", FormatDouble(upper).c_str());
+        limitXml->SetAttribute("lower", FormatDouble(lower, cf).c_str());
+        limitXml->SetAttribute("upper", FormatDouble(upper, cf).c_str());
+      }
+      if (isMovable && !writer.strictLimits) {
+        if (!authoredVelocity.has_value()) {
+          limitXml->InsertEndChild(
+              doc->NewComment(std::string(kUrdfVelocityPlaceholderMarker).c_str()));
+        } else if (velocityStr == "1" || static_cast<float>(velocity) == 1.0f) {
+          limitXml->InsertEndChild(
+              doc->NewComment(std::string(kUrdfVelocityAuthoredMarker).c_str()));
+        }
       }
       jointXml->InsertEndChild(limitXml);
     }
@@ -475,13 +617,15 @@ void superdex::robotics::AppendUrdfFixedJoint(
     std::string_view name,
     std::string_view parent,
     std::string_view child,
-    TransformRT const& parentFromChild) {
+    TransformRT const& parentFromChild,
+    bool canonicalFloat) {
   tx::XMLDocument* doc = robotXml->GetDocument();
   tx::XMLElement* jointXml = doc->NewElement("joint");
   jointXml->SetAttribute("name", std::string(name).c_str());
   jointXml->SetAttribute("type", kJointTypeFixed);
   robotXml->InsertEndChild(jointXml);
-  WriteOrigin(jointXml, parentFromChild.GetTranslation(), parentFromChild.GetRotation());
+  WriteOrigin(
+      jointXml, parentFromChild.GetTranslation(), parentFromChild.GetRotation(), canonicalFloat);
   WriteJointLinks(jointXml, parent, child);
 }
 
@@ -492,7 +636,7 @@ std::string superdex::robotics::PrintUrdf(tx::XMLDocument const& doc) {
 }
 
 std::string superdex::robotics::ExportBotPrefabToUrdfXml(BotPrefab const& botPrefab, Error& error) {
-  return GenerateUrdfXml(botPrefab, {}, error);
+  return GenerateUrdfXml(botPrefab, {}, false, error);
 }
 
 void superdex::robotics::ExportBotPrefabToUrdfFile(
@@ -505,7 +649,7 @@ void superdex::robotics::ExportBotPrefabToUrdfFile(
   fs::path const urdfPath(path);
   fs::path const urdfDir = urdfPath.parent_path();
 
-  std::string const xmlStr = GenerateUrdfXml(botPrefab, urdfDir, error);
+  std::string const xmlStr = GenerateUrdfXml(botPrefab, urdfDir, false, error);
   MOCHI_ERROR_RETURN(error);
 
   // Write to file. Creates parent directories as needed.
@@ -544,8 +688,15 @@ class SceneUrdfExporter {
       BotScenePrefab const& scene,
       std::string_view rootPath,
       SceneUrdfOptions const& options,
-      SceneUrdfMeshWriter const& mesh)
-      : _scene(scene), _rootPath(rootPath), _options(options), _mesh(mesh) {}
+      SceneUrdfMeshWriter const& mesh,
+      bool canonicalFloat = false,
+      std::string_view scenePath = {})
+      : _scene(scene),
+        _rootPath(rootPath),
+        _scenePath(scenePath),
+        _options(options),
+        _mesh(mesh),
+        _canonicalFloat(canonicalFloat) {}
 
   std::string Export(Error& error) {
     MOCHI_ERROR_RETURN(error, {});
@@ -617,7 +768,8 @@ class SceneUrdfExporter {
       }
     }
     MOCHI_ERROR_RETURN(error);
-    BotPrefab const bot = LoadBotPrefabFromFile(std::string_view(entry.path), error);
+    BotPrefab const bot =
+        ComposeBotEntry(entry, _scenePath, FileBotLoader{}, /*validate=*/true, nullptr, error);
     MOCHI_ERROR_RETURN(error);
     AddBot(bot, prefix, entry.parentFromBot, error);
   }
@@ -631,6 +783,7 @@ class SceneUrdfExporter {
       Error& error) {
     auto const urdfName = [this, &prefix](std::string_view name) { return prefix + Name(name); };
     UrdfBotWriter writer;
+    writer.canonicalFloat = _canonicalFloat;
     writer.rename = urdfName;
     if (_mesh) {
       writer.mesh = [this, &urdfName](BotLinkPrefab const& link, bool visual, Error& meshError) {
@@ -638,6 +791,8 @@ class SceneUrdfExporter {
         return UrdfMeshReference{.filename = std::string(mesh.filename), .rgba = mesh.rgba};
       };
     }
+    writer.includeDynamics = _options.includeDynamics;
+    writer.strictLimits = _canonicalFloat;
     writer.velocity = [this](BotJointPrefab const& joint, Error& velocityError) {
       return Velocity(joint, velocityError);
     };
@@ -645,13 +800,15 @@ class SceneUrdfExporter {
     MOCHI_ERROR_RETURN(error);
 
     std::string const root = urdfName(bot.links[0].name);
-    AppendUrdfFixedJoint(_robotXml, root + "_placement", kWorldLink, root, worldFromBot);
+    AppendUrdfFixedJoint(
+        _robotXml, root + "_placement", kWorldLink, root, worldFromBot, _canonicalFloat);
     for (auto const& link : bot.links) {
       for (auto const& alias : _options.linkAliases) {
         if (Name(link.name) == std::string_view(alias.link)) {
           std::string const aliasName = prefix + std::string(alias.alias);
           AppendUrdfLink(_robotXml, aliasName);
-          AppendUrdfFixedJoint(_robotXml, aliasName + "_alias", urdfName(link.name), aliasName, {});
+          AppendUrdfFixedJoint(
+              _robotXml, aliasName + "_alias", urdfName(link.name), aliasName, {}, _canonicalFloat);
         }
       }
       int index = 0;
@@ -667,25 +824,91 @@ class SceneUrdfExporter {
     }
   }
 
-  double Velocity(BotJointPrefab const& joint, Error& error) const {
+  std::optional<double> Velocity(BotJointPrefab const& joint, Error& error) const {
     std::string const name = Name(joint.name);
     for (auto const& limit : _options.jointVelocityLimits) {
-      if (std::string_view(limit.joint) == name) {
+      if (std::string_view(limit.joint) == name ||
+          std::string_view(limit.joint) == std::string_view(joint.name)) {
+        if (!std::isfinite(limit.velocity) || limit.velocity <= 0_r) {
+          MOCHI_LOG_ERROR(
+              "Invalid velocity limit override for joint %s: %g",
+              name.c_str(),
+              static_cast<double>(limit.velocity));
+          MOCHI_ERROR_SET(
+              error, "SceneUrdfOptions::jointVelocityLimits velocity must be positive and finite");
+          return std::nullopt;
+        }
         return static_cast<double>(limit.velocity);
       }
     }
+    if (joint.velocityLimit.has_value()) {
+      if (!std::isfinite(*joint.velocityLimit) || *joint.velocityLimit <= 0_r) {
+        MOCHI_LOG_ERROR(
+            "Invalid velocityLimit on joint %s: %g",
+            name.c_str(),
+            static_cast<double>(*joint.velocityLimit));
+        MOCHI_ERROR_SET(error, "Joint velocityLimit must be positive and finite");
+        return std::nullopt;
+      }
+      return static_cast<double>(*joint.velocityLimit);
+    }
     if (_options.requireVelocityLimits) {
       MOCHI_LOG_ERROR("No velocity limit for joint %s", name.c_str());
-      MOCHI_ERROR_SET(error, "Joint has no entry in SceneUrdfOptions::jointVelocityLimits");
+      MOCHI_ERROR_SET(
+          error, "Joint has no velocityLimit in bot data or SceneUrdfOptions::jointVelocityLimits");
     }
-    return 1.0;
+    return std::nullopt;
+  }
+
+  void LoadNestedPrefabsNormalized(
+      prefab::ScenePrefab& current,
+      std::string const& normalizedRoot,
+      std::unordered_set<std::string>& activePaths,
+      Error& error) {
+    MOCHI_ERROR_RETURN(error);
+    std::string_view const prefabFile =
+        current.sourceFilePath ? std::string_view(*current.sourceFilePath) : std::string_view();
+    for (auto& nested : current.prefabs) {
+      if (nested.path.empty()) {
+        if (nested.prefab) {
+          LoadNestedPrefabsNormalized(*nested.prefab, normalizedRoot, activePaths, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+        continue;
+      }
+      // Lexically collapse `..` segments before opening so deep relative prefab chains stay well
+      // under Windows MAX_PATH (260).
+      DynamicString const resolved =
+          prefab::GetPrefabFullPath(nested.path, normalizedRoot, prefabFile);
+      std::string const normalized =
+          std::filesystem::path(std::string(resolved)).lexically_normal().generic_string();
+      if (!activePaths.insert(normalized).second) {
+        MOCHI_ERROR_SET(error, "Cyclic nested prefab reference detected during URDF export");
+        return;
+      }
+      prefab::ScenePrefab loaded = prefab::ShallowLoadFromFile(normalized, error);
+      if (!error.IsOK()) {
+        activePaths.erase(normalized);
+        return;
+      }
+      LoadNestedPrefabsNormalized(loaded, normalizedRoot, activePaths, error);
+      activePaths.erase(normalized);
+      MOCHI_ERROR_RETURN(error);
+      nested.prefab = std::make_shared<prefab::ScenePrefab>(std::move(loaded));
+    }
   }
 
   void AddBaseScene(Error& error) {
-    prefab::ScenePrefab base =
-        prefab::ShallowLoadFromFile(std::string_view(_scene.scene.baseScene), error);
+    std::string const normalizedBase = std::filesystem::path(std::string(_scene.scene.baseScene))
+                                           .lexically_normal()
+                                           .generic_string();
+    std::string const normalizedRoot =
+        std::filesystem::path(_rootPath).lexically_normal().generic_string();
+    prefab::ScenePrefab base = prefab::ShallowLoadFromFile(normalizedBase, error);
     MOCHI_ERROR_RETURN(error);
-    prefab::LoadNestedPrefabs(base, _rootPath, error);
+    std::unordered_set<std::string> activePaths{normalizedBase};
+    LoadNestedPrefabsNormalized(base, normalizedRoot, activePaths, error);
+    MOCHI_ERROR_RETURN(error);
     AddPrefab(base, "", TransformRT::Identity(), error);
   }
 
@@ -795,17 +1018,42 @@ class SceneUrdfExporter {
     std::string const frame = name + "_frame";
     AppendUrdfLink(_robotXml, frame);
     if (!IsCamera(type)) {
-      AppendUrdfFixedJoint(_robotXml, name + "_joint", parent, frame, parentFromSensor);
+      AppendUrdfFixedJoint(
+          _robotXml, name + "_joint", parent, frame, parentFromSensor, _canonicalFloat);
       return;
     }
     // A camera's parentFromSensor is its optical frame (Z forward, X right, Y down). Its frame
     // follows ROS REP-103 (X forward, Z up).
     TransformRT const frameFromOptical(Quaternion(-0.5_r, 0.5_r, -0.5_r, 0.5_r));
+    TransformRT parentFromFrame = parentFromSensor * Invert(frameFromOptical);
+    if (_canonicalFloat) {
+      auto const& pq = parentFromSensor.GetRotation();
+      auto const ax = static_cast<double>(static_cast<float>(pq.data[0]));
+      auto const ay = static_cast<double>(static_cast<float>(pq.data[1]));
+      auto const az = static_cast<double>(static_cast<float>(pq.data[2]));
+      auto const aw = static_cast<double>(static_cast<float>(pq.data[3]));
+      double constexpr bx = 0.5;
+      double constexpr by = -0.5;
+      double constexpr bz = 0.5;
+      double constexpr bw = 0.5;
+      double const rx = aw * bx + ax * bw + ay * bz - az * by;
+      double const ry = aw * by - ax * bz + ay * bw + az * bx;
+      double const rz = aw * bz + ax * by - ay * bx + az * bw;
+      double const rw = aw * bw - ax * bx - ay * by - az * bz;
+      parentFromFrame = TransformRT(
+          Quaternion(
+              static_cast<real>(rx),
+              static_cast<real>(ry),
+              static_cast<real>(rz),
+              static_cast<real>(rw)),
+          parentFromSensor.GetTranslation());
+    }
     std::string const optical = name + "_optical_frame";
     AppendUrdfLink(_robotXml, optical);
     AppendUrdfFixedJoint(
-        _robotXml, name + "_joint", parent, frame, parentFromSensor * Invert(frameFromOptical));
-    AppendUrdfFixedJoint(_robotXml, name + "_optical_joint", frame, optical, frameFromOptical);
+        _robotXml, name + "_joint", parent, frame, parentFromFrame, _canonicalFloat);
+    AppendUrdfFixedJoint(
+        _robotXml, name + "_optical_joint", frame, optical, frameFromOptical, _canonicalFloat);
   }
 
   /* URDF link names must be unique, and so must joint names. SuperDex also needs joint names to
@@ -840,14 +1088,30 @@ class SceneUrdfExporter {
 
   BotScenePrefab const& _scene;
   std::string _rootPath;
+  std::string _scenePath;
   SceneUrdfOptions const& _options;
   SceneUrdfMeshWriter const& _mesh;
+  bool _canonicalFloat = false;
   std::vector<Sensor> _sensors;
   tx::XMLDocument _doc;
   tx::XMLElement* _robotXml = nullptr;
 };
 
 } // namespace
+
+DynamicString superdex::robotics::SaveBotSceneToUrdfStringCanonicalFloat(
+    BotScenePrefab const& scene,
+    std::string_view rootPath,
+    SceneUrdfOptions const& options,
+    SceneUrdfMeshWriter const& mesh,
+    Error& error,
+    std::string_view scenePath) {
+  MOCHI_ERROR_RETURN(error, {});
+  std::string const xml =
+      SceneUrdfExporter(scene, rootPath, options, mesh, true, scenePath).Export(error);
+  MOCHI_ERROR_RETURN(error, {});
+  return DynamicString(xml.c_str(), xml.size());
+}
 
 DynamicString superdex::robotics::SaveBotSceneToUrdfString(
     BotScenePrefab const& scene,

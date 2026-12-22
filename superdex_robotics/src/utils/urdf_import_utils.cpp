@@ -18,6 +18,7 @@
 
 #include "geom_utils.h"
 
+#include <superdex/control/robot_urdf_stamp.h>
 #include <superdex_robotics/utils/bot_utils.h>
 
 #include <mochi_core/utils/basic_utils.h>
@@ -31,7 +32,10 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -89,6 +93,7 @@ struct ParsedJoint {
   real lower = 0_r;
   real upper = 0_r;
   real effort = 0_r;
+  std::optional<real> velocity;
 };
 
 struct ParsedModel {
@@ -98,17 +103,61 @@ struct ParsedModel {
   DynamicArray<DynamicString> warnings;
 };
 
-// Parse a single real from an attribute string; returns fallback if null or unparseable.
-real ParseReal(char const* str, real fallback) {
+// Parse a present numeric attribute strictly into `real`: refuses empty, trailing non-whitespace
+// garbage (e.g. "2junk"), NaN/Inf, or values that overflow `real` (e.g. 1e100 in float32).
+bool ParseStrictPresentReal(char const* str, real& out, double* outDouble = nullptr) {
   if (str == nullptr) {
-    return fallback;
+    return false;
   }
   char* end = nullptr;
   double const v = std::strtod(str, &end);
-  if (end == str) {
-    return fallback;
+  if (end == nullptr || end == str || !std::isfinite(v)) {
+    return false;
   }
-  return static_cast<real>(v);
+  while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') {
+    ++end;
+  }
+  if (*end != '\0') {
+    return false;
+  }
+  real const r = static_cast<real>(v);
+  if (!std::isfinite(r)) {
+    return false;
+  }
+  out = r;
+  if (outDouble != nullptr) {
+    *outDouble = v;
+  }
+  return true;
+}
+
+std::string_view TrimAscii(std::string_view s) {
+  while (!s.empty() &&
+         (s.front() == ' ' || s.front() == '\t' || s.front() == '\r' || s.front() == '\n')) {
+    s.remove_prefix(1);
+  }
+  while (!s.empty() &&
+         (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) {
+    s.remove_suffix(1);
+  }
+  return s;
+}
+
+bool HasVerifiedRobotUrdfStamp(std::string_view xmlText) {
+  superdex::control::RobotUrdfStamp stamp;
+  std::string_view bodyAfterStamp;
+  std::string stampErr;
+  if (!superdex::control::ParseRobotUrdfStamp(xmlText, stamp, &bodyAfterStamp, stampErr)) {
+    return false;
+  }
+  return superdex::control::ComputeRobotUrdfBodyHash(bodyAfterStamp) == stamp.bodyHash;
+}
+
+// Parse a single finite real from an attribute string; returns fallback if null, non-finite, or
+// carrying trailing non-whitespace garbage (e.g. "2junk").
+real ParseReal(char const* str, real fallback) {
+  real r = fallback;
+  return ParseStrictPresentReal(str, r) ? r : fallback;
 }
 
 // Parse exactly N whitespace-separated reals from an attribute string. A null string (absent
@@ -340,7 +389,11 @@ ParsedLink ParseLink(
   return link;
 }
 
-ParsedJoint ParseJoint(tx::XMLElement const* jointXml, Error& error) {
+ParsedJoint ParseJoint(
+    tx::XMLElement const* jointXml,
+    bool hasVerifiedRobotStamp,
+    DynamicArray<DynamicString>& warnings,
+    Error& error) {
   ParsedJoint joint;
   char const* name = jointXml->Attribute("name");
   MOCHI_ERROR_IF(name == nullptr, error, "URDF <joint> missing name attribute");
@@ -395,14 +448,78 @@ ParsedJoint ParseJoint(tx::XMLElement const* jointXml, Error& error) {
 
   if (tx::XMLElement const* limitXml = jointXml->FirstChildElement("limit")) {
     joint.hasLimits = true;
-    joint.lower = ParseReal(limitXml->Attribute("lower"), 0_r);
-    joint.upper = ParseReal(limitXml->Attribute("upper"), 0_r);
-    joint.effort = ParseReal(limitXml->Attribute("effort"), 0_r);
+    if (char const* const loStr = limitXml->Attribute("lower"); loStr != nullptr) {
+      if (!ParseStrictPresentReal(loStr, joint.lower)) {
+        MOCHI_ERROR_SET(error, "URDF <limit> has invalid 'lower' attribute");
+        return joint;
+      }
+    }
+    if (char const* const hiStr = limitXml->Attribute("upper"); hiStr != nullptr) {
+      if (!ParseStrictPresentReal(hiStr, joint.upper)) {
+        MOCHI_ERROR_SET(error, "URDF <limit> has invalid 'upper' attribute");
+        return joint;
+      }
+    }
+    if (char const* const effStr = limitXml->Attribute("effort"); effStr != nullptr) {
+      if (!ParseStrictPresentReal(effStr, joint.effort)) {
+        MOCHI_ERROR_SET(error, "URDF <limit> has invalid 'effort' attribute");
+        return joint;
+      }
+    }
+    bool hasPlaceholderMarker = false;
+    bool hasAuthoredMarker = false;
+    for (tx::XMLNode const* child = limitXml->FirstChild(); child != nullptr;
+         child = child->NextSibling()) {
+      if (tx::XMLComment const* const comment = child->ToComment()) {
+        std::string_view const text = TrimAscii(comment->Value());
+        if (text == kUrdfVelocityPlaceholderMarker) {
+          hasPlaceholderMarker = true;
+        } else if (text == kUrdfVelocityAuthoredMarker) {
+          hasAuthoredMarker = true;
+        }
+      }
+    }
+    if (hasPlaceholderMarker && hasAuthoredMarker) {
+      MOCHI_ERROR_SET(error, "URDF <limit> has conflicting velocity provenance markers");
+      return joint;
+    }
+    if (char const* const velStr = limitXml->Attribute("velocity"); velStr != nullptr) {
+      real velVal = 0_r;
+      double velDouble = 0.0;
+      if (!ParseStrictPresentReal(velStr, velVal, &velDouble) || velDouble <= 0.0 ||
+          velVal <= 0_r) {
+        MOCHI_ERROR_SET(error, "URDF <limit> 'velocity' attribute must be positive and finite");
+        return joint;
+      }
+      if (hasPlaceholderMarker) {
+        if (velDouble != 1.0) {
+          MOCHI_ERROR_SET(
+              error, "URDF <limit> has velocity placeholder marker on a non-placeholder velocity");
+          return joint;
+        }
+      } else if (velDouble == 1.0 && !hasVerifiedRobotStamp && !hasAuthoredMarker) {
+        // Legacy pre-change SuperDex exports wrote velocity="1" whenever velocityLimit was unset.
+        // Fail closed on ambiguous unstamped unit limits so placeholders are never promoted to
+        // real-robot hardware exports; genuine 1.0 limits round-trip via either a verified
+        // superdex-robot-urdf/1 stamp or <!--superdex:velocity_authored-->.
+        warnings.push_back(DynamicString(
+            "URDF joint '" + joint.name +
+            "' has ambiguous unstamped <limit velocity=\"1\"> matching legacy placeholder; "
+            "leaving velocityLimit unset"));
+      } else {
+        joint.velocity = velVal;
+      }
+    } else if (hasPlaceholderMarker || hasAuthoredMarker) {
+      MOCHI_ERROR_SET(
+          error, "URDF <limit> has velocity provenance marker without a 'velocity' attribute");
+      return joint;
+    }
   }
   return joint;
 }
 
-ParsedModel ParseUrdfDocument(tx::XMLDocument const& doc, Error& error) {
+ParsedModel
+ParseUrdfDocument(tx::XMLDocument const& doc, bool hasVerifiedRobotStamp, Error& error) {
   ParsedModel model;
   tx::XMLElement const* robot = doc.RootElement();
   MOCHI_ERROR_IF(robot == nullptr, error, "URDF has no root element");
@@ -435,7 +552,7 @@ ParsedModel ParseUrdfDocument(tx::XMLDocument const& doc, Error& error) {
   }
   for (tx::XMLElement const* jointXml = robot->FirstChildElement("joint"); jointXml != nullptr;
        jointXml = jointXml->NextSiblingElement("joint")) {
-    ParsedJoint joint = ParseJoint(jointXml, error);
+    ParsedJoint joint = ParseJoint(jointXml, hasVerifiedRobotStamp, model.warnings, error);
     MOCHI_ERROR_RETURN(error, model);
     model.joints.push_back(std::move(joint));
   }
@@ -476,6 +593,9 @@ BotJointPrefab FromParsedJoint(ParsedJoint const& parsedJoint) {
     // (< 0 unbounded, 0 non-actuated, > 0 finite). When no <limit> is present the joint keeps the
     // BotJointPrefab default (kEffortUnbounded).
     outJoint.effortLimit = parsedJoint.effort;
+    if (parsedJoint.velocity.has_value()) {
+      outJoint.velocityLimit = *parsedJoint.velocity;
+    }
   }
 
   if (parsedJoint.type == "continuous") {
@@ -669,11 +789,22 @@ void superdex::robotics::LoadBotPrefabFromUrdfFile(
     UrdfImportInfo& outInfo,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
+  std::filesystem::path const filePath(path);
+  std::error_code ec;
+  MOCHI_ERROR_IF(std::filesystem::is_directory(filePath, ec), error, "Failed to load .urdf file");
+  MOCHI_ERROR_RETURN(error);
+  std::ifstream in(filePath, std::ios::binary);
+  MOCHI_ERROR_IF(!in.is_open(), error, "Failed to load .urdf file");
+  MOCHI_ERROR_RETURN(error);
+  std::string const xmlBytes(
+      (std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  MOCHI_ERROR_IF(in.bad(), error, "Failed to load .urdf file");
+  MOCHI_ERROR_RETURN(error);
   tx::XMLDocument doc;
-  tx::XMLError const result = doc.LoadFile(std::string(path).c_str());
+  tx::XMLError const result = doc.Parse(xmlBytes.data(), xmlBytes.size());
   MOCHI_ERROR_IF(result != tx::XML_SUCCESS, error, "Failed to load .urdf file");
   MOCHI_ERROR_RETURN(error);
-  ParsedModel const model = ParseUrdfDocument(doc, error);
+  ParsedModel const model = ParseUrdfDocument(doc, HasVerifiedRobotUrdfStamp(xmlBytes), error);
   MOCHI_ERROR_RETURN(error);
   PopulateFromParsedModel(outData, model, path, outInfo, error);
 }
@@ -687,7 +818,7 @@ void superdex::robotics::LoadBotPrefabFromUrdfXml(
   tx::XMLError const result = doc.Parse(xmlString.data(), xmlString.size());
   MOCHI_ERROR_IF(result != tx::XML_SUCCESS, error, "Failed to parse URDF XML string");
   MOCHI_ERROR_RETURN(error);
-  ParsedModel const model = ParseUrdfDocument(doc, error);
+  ParsedModel const model = ParseUrdfDocument(doc, HasVerifiedRobotUrdfStamp(xmlString), error);
   MOCHI_ERROR_RETURN(error);
   UrdfImportInfo info;
   PopulateFromParsedModel(outData, model, {}, info, error);

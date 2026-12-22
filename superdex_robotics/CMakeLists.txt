@@ -47,6 +47,13 @@ target_link_libraries(superdex_robotics
     tinyxml2
 )
 
+# Header-only provenance stamp helper (<superdex/control/robot_urdf_stamp.h>) is used by
+# robot_urdf.cpp and urdf_import_utils.cpp even when SUPERDEX_BUILD_CONTROL=OFF (e.g. Unreal).
+target_include_directories(superdex_robotics
+    PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/control/include"
+)
+
 if (SUPERDEX_BUILD_CONTROL)
     target_link_libraries(superdex_robotics PRIVATE superdex_control)
     # The tests build robot models of their own, and superdex_robotics does not export
