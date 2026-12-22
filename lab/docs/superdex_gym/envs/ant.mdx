@@ -13,12 +13,15 @@ title: "Ant"
 ## Description
 
 Ant provides quadrupedal locomotion. The reward favors forward progress and
-penalizes control effort and contact-wrench magnitude.
+penalizes control effort and contact-wrench magnitude. Optional shaping terms can
+additionally penalize torso tilt, heading error, lateral drift, and falls.
 
 ## Action Space
 
 The action is an `(8,)` `Box`. The element `control` is bounded `[-1.0, 1.0]` and
-applied as external forces on DOFs 6-13 with a force scale of 150.
+applied as external forces on DOFs 6-13 with a force scale of 150. When
+`joint_target_stiffness` is set, it instead commands the target angles of DOFs 6-13,
+mapped linearly from `[-1, 1]` to the joint limits and tracked by a PD controller.
 
 ## Observation Space
 
@@ -37,7 +40,7 @@ removes 1.
 
 ## Rewards
 
-The scalar reward is the sum of four terms:
+The scalar reward is the sum of the four base terms and any enabled optional terms:
 
 | Term | Value |
 | --- | --- |
@@ -45,6 +48,10 @@ The scalar reward is the sum of four terms:
 | `ctrl` | `-control_cost_weight * dot(control, control)` |
 | `contact` | `-contact_cost_weight * squared norm of the clipped contact wrench` |
 | `survive` | `healthy_reward` while healthy, else `0` |
+| `upright` | `upright_weight * (torso_up_y - 1)`; present only when its weight is nonzero |
+| `heading` | `heading_weight * (torso_forward_x - 1)`; present only when its weight is nonzero |
+| `lateral` | `-lateral_weight * abs(z_position)`, where `z_position` is the torso's absolute world z (drift from `z = 0`, not from the episode start); present only when its weight is nonzero |
+| `fall` | `-fall_penalty` on any termination (`Unhealthy` or `Flipped`), else `0` (including on truncation); present only when the penalty is nonzero |
 
 ## Starting State
 
@@ -57,8 +64,10 @@ its legs.
 ## Episode End
 
 The episode terminates (`terminated_reason = "Unhealthy"`) when the torso height
-leaves `healthy_y_range`, unless `terminate_when_unhealthy=False`. It truncates at
-`steps_per_episode`.
+leaves `healthy_y_range`, unless `terminate_when_unhealthy=False`. When `flip_up_y`
+is set, it also terminates (`terminated_reason = "Flipped"`) if the torso's up-axis
+y component falls below that threshold, regardless of `terminate_when_unhealthy`;
+`Flipped` takes precedence when both hold. It truncates at `steps_per_episode`.
 
 ## Arguments
 
@@ -75,6 +84,13 @@ configuration section), `AntEnvCfg` accepts:
 | `control_cost_weight` | `0.5` | Weight of the control-cost penalty |
 | `contact_cost_weight` | `5e-4` | Weight of the contact-cost penalty |
 | `healthy_reward` | `1.0` | Per-step bonus while healthy |
+| `upright_weight` | `0.0` | Weight penalizing torso tilt; zero omits the term |
+| `heading_weight` | `0.0` | Weight penalizing heading error; zero omits the term |
+| `lateral_weight` | `0.0` | Weight penalizing lateral drift; zero omits the term |
+| `flip_up_y` | `None` | Optional torso up-axis threshold for flip termination |
+| `fall_penalty` | `0.0` | Termination penalty; zero omits the term |
+| `joint_target_stiffness` | `None` | Positive PD stiffness [N·m/rad]; when set, `control` commands joint target angles instead of forces; `None` disables |
+| `joint_target_damping` | `100.0` | PD damping [N·m·s/rad] of the joint-target controller; ignored without `joint_target_stiffness` |
 | `terminate_when_unhealthy` | `True` | Terminate when the torso leaves the healthy range |
 | `healthy_y_range` | `(0.2, 1.0)` | Torso height band [m] |
 | `contact_force_range` | `(-1.0, 1.0)` | Per-component clip range for each body's contact wrench |
@@ -84,7 +100,8 @@ configuration section), `AntEnvCfg` accepts:
 
 ## Scene Identity
 
-`uid_fields = (use_damping, use_gravity, use_low_friction, use_high_friction)`.
+`uid_fields = (use_damping, use_gravity, use_low_friction, use_high_friction)`, plus
+the joint-target PD gains when `joint_target_stiffness` is set.
 
 ## Variants
 

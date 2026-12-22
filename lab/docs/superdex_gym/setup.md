@@ -35,6 +35,11 @@ uv sync --extra core
 This command builds physics, robotics and Gym together. The README's extras table
 covers the other combinations.
 
+On Linux and macOS, Clang 17 or newer must be on `PATH` as `clang` and `clang++`, or
+set `CC` and `CXX` to it. Run `uv sync` from the repository root and do not set
+`UV_NO_CONFIG`: the root `pyproject.toml` holds the uv settings the native builds
+need.
+
 :::note FP64 native simulation
 Build the `fp64` extra and set `SUPERDEX_PRECISION=fp64` before importing
 SuperDex to run the native Physics and Robotics simulation in FP64. SuperDex Lab
