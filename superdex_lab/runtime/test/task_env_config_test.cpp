@@ -3251,12 +3251,20 @@ TEST(LabDumpTest, CheckedInLabsUseNoLegacyTaskKeyAndNoLeafWholesaleObjectsOrCrit
   std::filesystem::path const assets = superdex::lab::test::SuperdexAssets(status);
   ASSERT_TRUE(status.IsOK()) << status.GetDescription();
 
+  std::filesystem::path walkRoot = assets;
+#ifdef _WIN32
+  std::wstring const nativeRoot = std::filesystem::absolute(assets).lexically_normal().wstring();
+  if (nativeRoot.rfind(L"\\\\?\\", 0) != 0) {
+    walkRoot = std::filesystem::path(L"\\\\?\\" + nativeRoot);
+  }
+#endif
   std::vector<std::pair<std::string, std::filesystem::path>> labFiles;
-  for (auto const& entry : std::filesystem::recursive_directory_iterator(assets)) {
+  for (auto const& entry : std::filesystem::recursive_directory_iterator(walkRoot)) {
     if (!entry.is_regular_file() || entry.path().extension() != ".superdex_lab") {
       continue;
     }
-    labFiles.emplace_back(entry.path().lexically_relative(assets).generic_string(), entry.path());
+    std::filesystem::path const rel = entry.path().lexically_relative(walkRoot);
+    labFiles.emplace_back(rel.generic_string(), assets / rel);
   }
 
   auto const audit = superdex::lab::test::AuditLabFilesForDuplicates(labFiles);
