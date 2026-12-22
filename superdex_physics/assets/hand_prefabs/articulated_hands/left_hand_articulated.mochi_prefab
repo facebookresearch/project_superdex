@@ -1,0 +1,1430 @@
+{
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "name": "WristRoot",
+            "type": "Free"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "name": "WristForearmHard",
+            "type": "Hard"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.5235987901687622,
+              0.0872664600610733,
+              1.0471975803375244
+            ],
+            "minLimit": [
+              -0.5235987901687622,
+              -0.7853981852531433,
+              -0.5235987901687622
+            ],
+            "name": "ThumbCMCFlex",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.37538692355155945,
+                0.4245840609073639,
+                -0.007778849918395281,
+                0.8238644003868103
+              ],
+              "translation": [
+                0.0271206796169281,
+                0.015613649971783161,
+                -0.014184489846229553
+              ]
+            },
+            "type": "Spherical"
+          },
+          {
+            "axis": [
+              -0.08618640154600143,
+              -0.9962790012359619,
+              -2.1836774166672512e-08
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.2617993950843811,
+              0.5235987901687622,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.2617993950843811,
+              -0.5235987901687622,
+              -0.5235987901687622
+            ],
+            "name": "ThumbCMCAbad",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.26023027300834656,
+                0.02433091029524803,
+                0.12567800283432007,
+                0.9570230841636658
+              ],
+              "translation": [
+                0.03358453884720802,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0.06817510724067688,
+              5.338884179195702e-08,
+              0.9976733922958374
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.3490658402442932,
+              0.1745329201221466,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.0872664600610733,
+              -0.2617993950843811,
+              -0.2617993950843811
+            ],
+            "name": "ThumbMCP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.08270376920700073,
+                -0.07696173340082169,
+                -0.08406221866607666,
+                0.9900356531143188
+              ],
+              "translation": [
+                0.04393637180328369,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              -0.0834536924958229,
+              -2.6941438591165934e-07,
+              0.9965116381645203
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.0872664600610733,
+              0.1745329201221466,
+              2.094395160675049
+            ],
+            "minLimit": [
+              -0.2617993950843811,
+              -0.1745329201221466,
+              -0.5235987901687622
+            ],
+            "name": "ThumbIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.08350589871406555,
+                0.06501573324203491,
+                -0.05827412009239197,
+                0.9926750659942627
+              ],
+              "translation": [
+                0.04566634073853493,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.3490658402442932,
+              0.5235987901687622,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.3490658402442932,
+              -0.5235987901687622,
+              -0.3490658402442932
+            ],
+            "name": "IndexMCP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.030683090910315514,
+                -0.01885557919740677,
+                0.04328145086765289,
+                0.998413622379303
+              ],
+              "translation": [
+                0.1297246366739273,
+                0.00988710019737482,
+                -0.031825240701436996
+              ]
+            },
+            "type": "Spherical"
+          },
+          {
+            "axis": [
+              0.0020183345768600702,
+              -1.4692292937823481e-09,
+              0.9999979734420776
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.1745329201221466,
+              0.0872664600610733,
+              2.094395160675049
+            ],
+            "minLimit": [
+              -0.1745329201221466,
+              -0.1745329201221466,
+              -0.2617993950843811
+            ],
+            "name": "IndexPIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.02585241012275219,
+                -0.007116059772670269,
+                0.003292940091341734,
+                0.9996350407600403
+              ],
+              "translation": [
+                0.05125311017036438,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0.021136358380317688,
+              7.871951090976381e-09,
+              0.9997766017913818
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.2617993950843811,
+              0.0872664600610733,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.2617993950843811,
+              -0.0872664600610733,
+              -0.5235987901687622
+            ],
+            "name": "IndexDIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.016056010499596596,
+                -0.02714879997074604,
+                -0.07203402370214462,
+                0.9969033598899841
+              ],
+              "translation": [
+                0.03284275904297829,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.2617993950843811,
+              0.5235987901687622,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.2617993950843811,
+              -0.5235987901687622,
+              -0.2617993950843811
+            ],
+            "name": "MiddleMCP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.009066320024430752,
+                -0.05146557837724686,
+                0.05183574929833412,
+                0.997287392616272
+              ],
+              "translation": [
+                0.12925218045711517,
+                0.003436699975281954,
+                -0.0023323099594563246
+              ]
+            },
+            "type": "Spherical"
+          },
+          {
+            "axis": [
+              -0.002081521088257432,
+              -8.557043074119974e-09,
+              0.9999978542327881
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.1745329201221466,
+              0.0872664600610733,
+              2.094395160675049
+            ],
+            "minLimit": [
+              -0.1745329201221466,
+              -0.0872664600610733,
+              -0.2617993950843811
+            ],
+            "name": "MiddlePIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.011228240095078945,
+                -0.004378870129585266,
+                -0.00197825999930501,
+                0.999925434589386
+              ],
+              "translation": [
+                0.05800943076610565,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              -0.09697971493005753,
+              -7.280679170662552e-09,
+              0.9952863454818726
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.1745329201221466,
+              0.1745329201221466,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.1745329201221466,
+              -0.1745329201221466,
+              -0.5235987901687622
+            ],
+            "name": "MiddleDIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.034319549798965454,
+                -0.004611860029399395,
+                -0.09300704300403595,
+                0.9950631260871887
+              ],
+              "translation": [
+                0.03722916916012764,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.4363323152065277,
+              0.5235987901687622,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.4363323152065277,
+              -0.5235987901687622,
+              -0.3490658402442932
+            ],
+            "name": "RingMCP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.053159359842538834,
+                -0.12310340255498886,
+                0.049813490360975266,
+                0.9897162318229675
+              ],
+              "translation": [
+                0.11985646188259125,
+                0.008823390118777752,
+                0.023601679131388664
+              ]
+            },
+            "type": "Spherical"
+          },
+          {
+            "axis": [
+              -0.02228173241019249,
+              -7.474872276702627e-09,
+              0.9997517466545105
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.1745329201221466,
+              0.1745329201221466,
+              2.094395160675049
+            ],
+            "minLimit": [
+              -0.1745329201221466,
+              -0.1745329201221466,
+              -0.2617993950843811
+            ],
+            "name": "RingPIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.03363252058625221,
+                -0.0027898401021957397,
+                0.005676019936800003,
+                0.9994142651557922
+              ],
+              "translation": [
+                0.05269743874669075,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              -0.07611303776502609,
+              -2.0694439939461517e-08,
+              0.9970992207527161
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.2617993950843811,
+              0.1745329201221466,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.2617993950843811,
+              -0.1745329201221466,
+              -0.5235987901687622
+            ],
+            "name": "RingDIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.003477460006251931,
+                0.029179420322179794,
+                -0.025028549134731293,
+                0.9992548227310181
+              ],
+              "translation": [
+                0.03591001033782959,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              1.0471975803375244,
+              0.7853981852531433,
+              0.4363323152065277
+            ],
+            "minLimit": [
+              -1.0471975803375244,
+              -0.7853981852531433,
+              -0.2617993950843811
+            ],
+            "name": "PinkyCMC",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.20703598856925964,
+                -0.1403428465127945,
+                0.018311800435185432,
+                0.9680416584014893
+              ],
+              "translation": [
+                0.04604535177350044,
+                0.012729506008327007,
+                0.03107915259897709
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              1,
+              0,
+              0
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.2617993950843811,
+              0.5235987901687622,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.5235987901687622,
+              -0.5235987901687622,
+              -0.5235987901687622
+            ],
+            "name": "PinkyMCP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.09111303836107254,
+                0.004071353934705257,
+                0.02812921814620495,
+                0.9954348802566528
+              ],
+              "translation": [
+                0.061689916998147964,
+                0,
+                0
+              ]
+            },
+            "type": "Spherical"
+          },
+          {
+            "axis": [
+              -0.0450485497713089,
+              6.083920922606012e-09,
+              0.9989848136901855
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.1745329201221466,
+              0.1745329201221466,
+              2.094395160675049
+            ],
+            "minLimit": [
+              -0.1745329201221466,
+              -0.1745329201221466,
+              -0.2617993950843811
+            ],
+            "name": "PinkyPIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                -0.03761665150523186,
+                -0.04293771833181381,
+                -0.013286050409078598,
+                0.998280942440033
+              ],
+              "translation": [
+                0.041514068841934204,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              -0.04572242125868797,
+              1.728547971424632e-08,
+              0.998954176902771
+            ],
+            "limitStiffness": 1000,
+            "maxLimit": [
+              0.2617993950843811,
+              0.1745329201221466,
+              1.5707963705062866
+            ],
+            "minLimit": [
+              -0.2617993950843811,
+              -0.1745329201221466,
+              -0.5235987901687622
+            ],
+            "name": "PinkyDIP",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.0006447400082834065,
+                0.04917066916823387,
+                -0.024018829688429832,
+                0.9985013604164124
+              ],
+              "translation": [
+                0.027447819709777832,
+                0,
+                0
+              ]
+            },
+            "type": "Revolute"
+          }
+        ],
+        "links": [
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "WristRoot",
+            "shape": "hand_prefabs/link_models/wrist_root_mesh.mochi.h5",
+            "shapeRotation": [
+              0,
+              0.7071067690849304,
+              0,
+              0.7071068286895752
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              1,
+              0.9999999403953552
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "ForearmStub",
+            "parentLink": 0
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "ThumbMetacarpal",
+            "parentLink": 0,
+            "shape": "hand_prefabs/link_models/thumb_metacarpal_mesh.mochi.h5",
+            "shapeRotation": [
+              -0.2709391415119171,
+              0.2823337912559509,
+              -0.25993815064430237,
+              0.8827863931655884
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.032122500240802765,
+              -0.011524220928549767,
+              -0.0039817397482693195
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "ThumbProximal",
+            "parentLink": 2,
+            "shape": "hand_prefabs/link_models/thumb_proximal_mesh.mochi.h5",
+            "shapeRotation": [
+              -0.44721511006355286,
+              0.21512825787067413,
+              -0.4397776126861572,
+              0.7485413551330566
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.06654670089483261,
+              0.003367032390087843,
+              -0.005126025527715683
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "ThumbMedial",
+            "parentLink": 3,
+            "shape": "hand_prefabs/link_models/thumb_medial_mesh.mochi.h5",
+            "shapeRotation": [
+              -0.4327819049358368,
+              0.26937103271484375,
+              -0.3202611804008484,
+              0.7984809875488281
+            ],
+            "shapeScale": [
+              1,
+              1,
+              0.9999999403953552
+            ],
+            "shapeTranslation": [
+              -0.10898283123970032,
+              -0.015749771147966385,
+              0.010900035500526428
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "ThumbDistal",
+            "parentLink": 4,
+            "shape": "hand_prefabs/link_models/thumb_distal_mesh.mochi.h5",
+            "shapeRotation": [
+              -0.49116504192352295,
+              0.1635204404592514,
+              -0.3220161497592926,
+              0.7926686406135559
+            ],
+            "shapeScale": [
+              1,
+              1,
+              0.9999999403953552
+            ],
+            "shapeTranslation": [
+              -0.15215332806110382,
+              -0.03326995670795441,
+              -0.005070500075817108
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "IndexProximal",
+            "parentLink": 0,
+            "shape": "hand_prefabs/link_models/index_proximal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.00890838447958231,
+              0.7193179130554199,
+              -0.052300825715065,
+              0.69265216588974
+            ],
+            "shapeScale": [
+              0.9999998807907104,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.12870663404464722,
+              0.003428140189498663,
+              0.03690434992313385
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "IndexMedial",
+            "parentLink": 6,
+            "shape": "hand_prefabs/link_models/index_medial_mesh.mochi.h5",
+            "shapeRotation": [
+              0.028808357194066048,
+              0.7253071069717407,
+              -0.03602989763021469,
+              0.6868780851364136
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.17939503490924835,
+              0.002632866147905588,
+              0.03961922600865364
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "IndexDistal",
+            "parentLink": 7,
+            "shape": "hand_prefabs/link_models/index_distal_mesh.mochi.h5",
+            "shapeRotation": [
+              -0.013477297499775887,
+              0.7443627119064331,
+              0.024423707276582718,
+              0.6671926975250244
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              0.9999999403953552,
+              0.9999999403953552
+            ],
+            "shapeTranslation": [
+              -0.207861989736557,
+              -0.029176199808716774,
+              0.050632357597351074
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "MiddleProximal",
+            "parentLink": 0,
+            "shape": "hand_prefabs/link_models/middle_proximal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.043064262717962265,
+              0.7415803670883179,
+              -0.03024255484342575,
+              0.6687970161437988
+            ],
+            "shapeScale": [
+              0.9999998807907104,
+              1,
+              0.9999999403953552
+            ],
+            "shapeTranslation": [
+              -0.12799419462680817,
+              0.009770513512194157,
+              0.01566523313522339
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "MiddleMedial",
+            "parentLink": 9,
+            "shape": "hand_prefabs/link_models/middle_medial_mesh.mochi.h5",
+            "shapeRotation": [
+              0.04897100478410721,
+              0.744878351688385,
+              -0.02077917754650116,
+              0.6650761961936951
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              0.9999999403953552,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.18589484691619873,
+              0.008662322536110878,
+              0.01750083453953266
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "MiddleDistal",
+            "parentLink": 10,
+            "shape": "hand_prefabs/link_models/middle_distal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.0021795860957354307,
+              0.7495360374450684,
+              0.06651820242404938,
+              0.6586094498634338
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.22058260440826416,
+              -0.03405817970633507,
+              0.018681401386857033
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "RingProximal",
+            "parentLink": 0,
+            "shape": "hand_prefabs/link_models/ring_proximal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.07281279563903809,
+              0.7868823409080505,
+              0.0023658890277147293,
+              0.6127878427505493
+            ],
+            "shapeScale": [
+              0.9999998807907104,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.12224055081605911,
+              0.004292658064514399,
+              0.006267605349421501
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "RingMedial",
+            "parentLink": 12,
+            "shape": "hand_prefabs/link_models/ring_medial_mesh.mochi.h5",
+            "shapeRotation": [
+              0.09785270690917969,
+              0.7876380681991577,
+              0.025148002430796623,
+              0.6077982187271118
+            ],
+            "shapeScale": [
+              0.9999998807907104,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.17484192550182343,
+              0.0058130379766225815,
+              0.00758408335968852
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "RingDistal",
+            "parentLink": 13,
+            "shape": "hand_prefabs/link_models/ring_distal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.07944614440202713,
+              0.7716776132583618,
+              0.04593583196401596,
+              0.6293582916259766
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.2108619064092636,
+              -0.004757163114845753,
+              -0.004723856691271067
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "PinkyMetacarpal",
+            "parentLink": 0,
+            "shape": "hand_prefabs/link_models/pinky_metacarpal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.15934494137763977,
+              0.7837461829185486,
+              0.13344815373420715,
+              0.5852714776992798
+            ],
+            "shapeScale": [
+              0.9999998807907104,
+              1,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.05360070988535881,
+              -5.555537063628435e-05,
+              -0.019367214292287827
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "PinkyProximal",
+            "parentLink": 15,
+            "shape": "hand_prefabs/link_models/pinky_proximal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.1267945021390915,
+              0.7854620814323425,
+              0.04561496898531914,
+              0.6040627360343933
+            ],
+            "shapeScale": [
+              0.9999998807907104,
+              1,
+              0.9999999403953552
+            ],
+            "shapeTranslation": [
+              -0.1150498017668724,
+              0.002798844361677766,
+              -0.020560404285788536
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "PinkyMedial",
+            "parentLink": 16,
+            "shape": "hand_prefabs/link_models/pinky_medial_mesh.mochi.h5",
+            "shapeRotation": [
+              0.14082227647304535,
+              0.8100176453590393,
+              0.0776643455028534,
+              0.5639227628707886
+            ],
+            "shapeScale": [
+              0.9999998211860657,
+              1,
+              0.9999999403953552
+            ],
+            "shapeTranslation": [
+              -0.15777966380119324,
+              -0.0003481912426650524,
+              -0.006947627291083336
+            ]
+          },
+          {
+            "contact": {
+              "frictionWithColliderNormal": false,
+              "penaltyCoefficient": 10000000000,
+              "penaltyThresholdDefault": 0.003000000026077032,
+              "viscousFrictionCoefficient": 20
+            },
+            "density": 10,
+            "layer": "LeftHand",
+            "name": "PinkyDistal",
+            "parentLink": 17,
+            "shape": "hand_prefabs/link_models/pinky_distal_mesh.mochi.h5",
+            "shapeRotation": [
+              0.11697317659854889,
+              0.784507691860199,
+              0.09749478846788406,
+              0.6011320948600769
+            ],
+            "shapeScale": [
+              0.9999999403953552,
+              0.9999999403953552,
+              0.9999998807907104
+            ],
+            "shapeTranslation": [
+              -0.18341897428035736,
+              -0.009236626327037811,
+              -0.02509523555636406
+            ]
+          }
+        ],
+        "name": "LeftHandArticulated"
+      }
+    ]
+  },
+  "controllers": [
+    {
+      "articulatedActor": "LeftHandArticulated",
+      "linkPosTracking": [
+        {
+          "stiffness": 1000,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 200,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 200,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 200,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 200,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 200,
+          "damping": 1,
+          "saturation": -1
+        }
+      ],
+      "linkRotTracking": [
+        {
+          "stiffness": 10,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        }
+      ],
+      "jointTracking": [
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 0,
+          "damping": 0,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 50,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 50,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 50,
+          "damping": 1,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        },
+        {
+          "stiffness": 5,
+          "damping": 0.099999994,
+          "saturation": -1
+        }
+      ]
+    }
+  ],
+  "contactFilter": {
+    "actorContactSymmetric": [
+      {
+        "enable": false,
+        "includeNestedActors": true,
+        "actors": [
+          "LeftHandArticulated",
+          "LeftHandArticulated"
+        ]
+      }
+    ]
+  }
+}
