@@ -1858,4 +1858,73 @@ TEST(ComposedLabTest, CompileLabBundleRefusesReservedAndPathTraversalSlotNames) 
   }
 }
 
+TEST(ComposedLabTest, NativeLabWithoutSuperdexTaskRunsTaskEnvAndCompileLabBundle) {
+  UnifiedFixture const fx;
+  WriteText(
+      fx.dir / "unit1_native_pd.superdex_scene",
+      R"({
+        "metadata": {"name": "unit1_native_pd"},
+        "base": "station_unit1.superdex_scene",
+        "overrides": [
+          {"at": "bots/arm_left/controllers", "value": [{
+            "type": "LAB_JOINT_PD",
+            "name": "arm",
+            "params": "{\"Kp\": [100.0], \"Kd\": [10.0], \"saturation\": [50.0], \"deadband\": [0.0]}"
+          }]}
+        ]
+      })");
+  std::filesystem::path const nativeLab = fx.dir / "native_no_task.superdex_lab";
+  WriteText(
+      nativeLab,
+      R"({
+        "scene": "unit1_native_pd.superdex_scene",
+        "physicsHz": 200,
+        "controlHz": 50,
+        "episodeS": 0.2,
+        "collisionPolicy": {"include": ["self", "scene"]},
+        "observations": [{"name": "act", "feature": "action"}],
+        "actions": [{"controller": "arm", "scale": [0.1]}],
+        "objects": [],
+        "slots": {
+          "left": {
+            "bot": "arm_left",
+            "gravityCompensated": false,
+            "endEffectorGravity": false,
+            "controllerModelSource": "golden_ir",
+            "controllerCalibration": {"mode": "vetted_calibration", "apparentArmature": {"j1": 0.12}},
+            "controllerLimits": {"velocityLimits": {"j1": 3.0}, "effortLimits": {"j1": 40.0}}
+          }
+        }
+      })");
+
+  LabConfig cfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(nativeLab.generic_string(), cfg, err)) << err;
+  EXPECT_TRUE(cfg.task.empty());
+
+  mochi::Context* const ctx = mochi::CreateContext(0);
+  ASSERT_NE(ctx, nullptr);
+  MOCHI_DEFER(mochi::DestroyContext(ctx));
+
+  mochi::Error envErr;
+  auto env = TaskEnv::Create(ctx, cfg, superdex::lab::test::AllKinds(), envErr);
+  ASSERT_NE(env, nullptr) << envErr.GetDescription();
+  env->Reset(0, ExpectOK{});
+  std::array<float, 1> const zeroAction{0.0f};
+  env->Step(MakeConstSpan(zeroAction), ExpectOK{});
+  env.reset();
+
+  auto bundleDir = CreateTempDirectory("native_no_task_bundle", ExpectOK{});
+  std::string resolvedOut;
+  std::string runCfgOut;
+  ASSERT_TRUE(CompileLabBundle(
+      nativeLab.generic_string(), bundleDir.Path().generic_string(), resolvedOut, runCfgOut, err))
+      << err;
+  EXPECT_FALSE(std::filesystem::exists(bundleDir.Path() / "compiled.superdex_task"));
+  LabConfig reloaded;
+  ASSERT_TRUE(LoadLabFile(resolvedOut, reloaded, err)) << err;
+  EXPECT_TRUE(reloaded.task.empty());
+  EXPECT_EQ(reloaded.physicsHz, 200);
+}
+
 } // namespace

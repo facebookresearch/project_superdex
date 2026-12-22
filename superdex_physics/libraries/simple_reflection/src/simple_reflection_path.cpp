@@ -109,9 +109,32 @@ static std::string PairKey(std::string_view a, std::string_view b) {
 }
 
 Attribute_ArrayKey const* GetArrayKey(ArrayTypeInfo const& type) {
-  return type._innerTypeInfo->_coreType == CoreType::CT_struct
-      ? type._innerTypeInfo->GetAttribute<Attribute_ArrayKey>()
-      : nullptr;
+  if (type._innerTypeInfo->_coreType == CoreType::CT_struct) {
+    return type._innerTypeInfo->GetAttribute<Attribute_ArrayKey>();
+  }
+  if (type._innerTypeInfo->_coreType == CoreType::CT_variant) {
+    auto const& variant = static_cast<VariantTypeInfo const&>(*type._innerTypeInfo);
+    if (variant._innerTypes.empty()) {
+      return nullptr;
+    }
+    Attribute_ArrayKey const* common = nullptr;
+    for (TypeInfo const* alt : variant._innerTypes) {
+      if (alt->_coreType != CoreType::CT_struct) {
+        return nullptr;
+      }
+      auto const* key = alt->GetAttribute<Attribute_ArrayKey>();
+      if (key == nullptr) {
+        return nullptr;
+      }
+      if (common == nullptr) {
+        common = key;
+      } else if (common->_member != key->_member || common->_pairedMember != key->_pairedMember) {
+        return nullptr;
+      }
+    }
+    return common;
+  }
+  return nullptr;
 }
 
 namespace {
@@ -152,13 +175,26 @@ ElementKey(Attribute_ArrayKey const& key, StructTypeInfo const& elementType, voi
   return PairKey(first, second);
 }
 
+static std::string
+ElementKeyForType(Attribute_ArrayKey const& key, TypeInfo const& elementType, void const* element) {
+  if (elementType._coreType == CoreType::CT_variant) {
+    auto const& variant = static_cast<VariantTypeInfo const&>(elementType);
+    size_t const idx = variant.GetInnerTypeIndex(element);
+    if (idx >= variant._innerTypes.size()) {
+      return {};
+    }
+    return ElementKey(
+        key,
+        static_cast<StructTypeInfo const&>(*variant._innerTypes[idx]),
+        variant.GetInnerObject(element));
+  }
+  return ElementKey(key, static_cast<StructTypeInfo const&>(elementType), element);
+}
+
 std::string GetArrayElementKey(ArrayTypeInfo const& type, void const* array, size_t index) {
   Attribute_ArrayKey const* const key = GetArrayKey(type);
   assert(key != nullptr);
-  return ElementKey(
-      *key,
-      static_cast<StructTypeInfo const&>(*type._innerTypeInfo),
-      type.GetElement(array, index));
+  return ElementKeyForType(*key, *type._innerTypeInfo, type.GetElement(array, index));
 }
 
 // The key a step names in a keyed array. A pair's names may be in either order.
@@ -652,29 +688,42 @@ bool SetJsonAtPath(
 
 using OnArray =
     FunctionRef<bool(PathWalk& walk, ArrayTypeInfo const& type, void* array, size_t step)>;
+using OnMap = FunctionRef<bool(PathWalk& walk, MapTypeInfo const& type, void* map, size_t step)>;
 
-// Walk to the resizable keyed array that holds the element path's last step names, and call
-// onArray with it and the index of that step.
+// Walk to the resizable keyed array (or string-keyed map when onMap is provided) that holds the
+// element path's last step names, and invoke the callback with it and the index of that step.
 static bool ModifyArrayAt(
     void* obj,
     TypeInfo const& typeInfo,
     std::string_view path,
     PathError* outError,
-    OnArray onArray) {
+    OnArray onArray,
+    OnMap onMap) {
   PathWalk walk;
   auto const onEnd = [&](WalkNode const& end) {
     size_t const last = walk.steps.size() - 1;
-    size_t const arrayStep = last > 0 ? last - 1 : kNoStep;
+    size_t const containerStep = last > 0 ? last - 1 : kNoStep;
     WalkNode node = end;
     if (!Unwrap(node)) {
-      return FailUnwrap(walk, arrayStep, node);
+      return FailUnwrap(walk, containerStep, node);
+    }
+    if (node.type->_coreType == CoreType::CT_map) {
+      auto const& mapType = static_cast<MapTypeInfo const&>(*node.type);
+      if (mapType._keyTypeInfo->_coreType != CoreType::CT_string) {
+        return walk.FailAtStep(
+            containerStep, walk.StepName(containerStep) + " is not a string-keyed map");
+      } else if (node.value == nullptr) {
+        return FailReadOnly(walk);
+      }
+      walk.modified = onMap(walk, mapType, node.value, last);
+      return walk.modified;
     }
     auto const* const type = node.type->_coreType == CoreType::CT_array
         ? static_cast<ArrayTypeInfo const*>(node.type)
         : nullptr;
     if (type == nullptr || !type->CanResize() || GetArrayKey(*type) == nullptr) {
       return walk.FailAtStep(
-          arrayStep, walk.StepName(arrayStep) + " is not a resizable keyed array");
+          containerStep, walk.StepName(containerStep) + " is not a resizable keyed array");
     } else if (node.value == nullptr) {
       return FailReadOnly(walk);
     }
@@ -716,21 +765,30 @@ bool InsertAtPath(
           }
         }
         picojson::value withKey = json;
-        if (withKey.is<picojson::object>()) {
-          auto& members = withKey.get<picojson::object>();
+        auto const injectKey = [&](picojson::object& members) {
           size_t const bar = key._pairedMember.empty() ? std::string::npos : step.name.find('|');
           members.emplace(key._member, step.name.substr(0, bar));
           if (bar != std::string::npos) {
             members.emplace(key._pairedMember, step.name.substr(bar + 1));
           }
+        };
+        if (withKey.is<picojson::object>()) {
+          auto& members = withKey.get<picojson::object>();
+          if (type._innerTypeInfo->_coreType == CoreType::CT_variant) {
+            if (members.size() == 1 && members.begin()->second.is<picojson::object>()) {
+              injectKey(members.begin()->second.get<picojson::object>());
+            }
+          } else {
+            injectKey(members);
+          }
         }
-        auto const& elementType = static_cast<StructTypeInfo const&>(*type._innerTypeInfo);
+        TypeInfo const& elementType = *type._innerTypeInfo;
         void* const element = elementType.New();
         SR_DEFER(elementType.Delete(element));
         if (!ReadJson(elementType, nullptr, withKey, element, path, issues)) {
           return false;
         }
-        std::string const actual = ElementKey(key, elementType, element);
+        std::string const actual = ElementKeyForType(key, elementType, element);
         if (actual != expected) {
           issues.push_back(
               {std::string{path}, "Key " + Quoted(actual) + " does not match the path"});
@@ -738,6 +796,34 @@ bool InsertAtPath(
         }
         return type.InsertElement(array, type.GetNumElements(array), element) ||
             FailElementOps(walk, i);
+      },
+      [&](PathWalk& walk, MapTypeInfo const& type, void* map, size_t i) {
+        PathStep const& step = walk.steps[i];
+        if (step.name.empty()) {
+          return walk.FailAtStep(i, "Expected the key of the new map entry");
+        }
+        bool exists = false;
+        type.Enumerate(const_cast<void const*>(map), [&](void const* key, void const*) -> bool {
+          if (detail::MapKeyText(type, key) == step.name) {
+            exists = true;
+            return false;
+          }
+          return true;
+        });
+        if (exists) {
+          return walk.FailAtStep(i, "Key " + Quoted(step.name) + " already exists");
+        }
+        TypeInfo const& keyType = *type._keyTypeInfo;
+        TypeInfo const& valType = *type._valueTypeInfo;
+        void* const keyObj = keyType.New();
+        SR_DEFER(keyType.Delete(keyObj));
+        void* const valObj = valType.New();
+        SR_DEFER(valType.Delete(valObj));
+        if (!ReadJson(keyType, nullptr, picojson::value{step.name}, keyObj, path, issues) ||
+            !ReadJson(valType, nullptr, json, valObj, path, issues)) {
+          return false;
+        }
+        return type.Insert(map, keyObj, valObj) || FailElementOps(walk, i);
       });
   return ReturnIssues(issues, outIssues) && ok;
 }
@@ -762,6 +848,23 @@ bool RemoveAtPath(void* obj, TypeInfo const& typeInfo, std::string_view path, Pa
           return walk.FailAtStep(i, "Expected an element key or index");
         }
         return type.EraseElement(array, *index) || FailElementOps(walk, i);
+      },
+      [&](PathWalk& walk, MapTypeInfo const& type, void* map, size_t i) {
+        PathStep const& step = walk.steps[i];
+        if (step.name.empty()) {
+          return walk.FailAtStep(i, "Expected a map entry key");
+        }
+        TypeInfo const& keyType = *type._keyTypeInfo;
+        void* const keyObj = keyType.New();
+        SR_DEFER(keyType.Delete(keyObj));
+        std::vector<IssueReport> issues;
+        if (!ReadJson(keyType, nullptr, picojson::value{step.name}, keyObj, path, issues)) {
+          return walk.FailAtStep(i, "Key " + Quoted(step.name) + " not found");
+        }
+        if (!type.Remove(map, keyObj)) {
+          return walk.FailAtStep(i, "Key " + Quoted(step.name) + " not found");
+        }
+        return true;
       });
 }
 
@@ -1217,7 +1320,10 @@ bool Differ::CompareKeyed(
       return false;
     }
   }
-  auto const& elementType = static_cast<StructTypeInfo const&>(*type._innerTypeInfo);
+  TypeInfo const& elementType = *type._innerTypeInfo;
+  if (!key->_pairedMember.empty() && elementType._coreType != CoreType::CT_struct) {
+    return false;
+  }
   for (size_t i = 0; i < keysA->size() && !Stopped(); ++i) {
     _steps.push_back({.name = (*keysA)[i], .isKey = true});
     auto const found = unmatchedB.find((*keysA)[i]);
@@ -1229,8 +1335,9 @@ bool Differ::CompareKeyed(
       unmatchedB.erase(found);
       // Members of a pair may be swapped, and setting one would change the key mid-edit
       bool const swapped = !key->_pairedMember.empty() &&
-          ReadKeyMember(elementType, key->_member, elementA) !=
-              ReadKeyMember(elementType, key->_member, elementB);
+          ReadKeyMember(static_cast<StructTypeInfo const&>(elementType), key->_member, elementA) !=
+              ReadKeyMember(
+                  static_cast<StructTypeInfo const&>(elementType), key->_member, elementB);
       PathValue const at{.type = &elementType, .field = nullptr, .value = elementB};
       if (swapped) {
         Emit(EditOp::Set, &at);

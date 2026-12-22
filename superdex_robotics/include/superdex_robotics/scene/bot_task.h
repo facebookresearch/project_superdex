@@ -122,6 +122,7 @@ struct SpawnEntry {
   DynamicString _legacyDomainRandomizationClass;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::SpawnEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
   MOCHI_FIELD(name)
   MOCHI_FIELD(prefabName)
   MOCHI_FIELD(parent) MOCHI_ATTRIBUTE(NoSerializeDefaults);
@@ -194,6 +195,8 @@ constexpr std::string_view kExternalTaskObjectPrefix = "external.";
  * against a threshold.
  */
 struct SphericalProximity {
+  /* @brief Optional unique key for targeting this criterion via typed lab overrides. */
+  DynamicString name;
   DynamicString taskObjectA;
   DynamicString taskObjectB;
   ProximityComparator comparator = ProximityComparator::LessThan;
@@ -208,6 +211,8 @@ struct SphericalProximity {
   bool horizontal = false;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::SphericalProximity)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
+  MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(taskObjectA)
   MOCHI_FIELD(taskObjectB)
   MOCHI_FIELD(comparator)
@@ -223,6 +228,8 @@ struct SphericalProximity {
  * expressed in another task object's local frame.
  */
 struct RelativeBounds {
+  /* @brief Optional unique key for targeting this criterion via typed lab overrides. */
+  DynamicString name;
   DynamicString targetTaskObject;
   DynamicString taskObject;
   BoundsComparator comparator = BoundsComparator::Inside;
@@ -241,6 +248,8 @@ struct RelativeBounds {
   real evaluationRateS = 0.05_r;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::RelativeBounds)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
+  MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(targetTaskObject)
   MOCHI_FIELD(taskObject)
   MOCHI_FIELD(comparator)
@@ -258,6 +267,8 @@ struct RelativeBounds {
  * body-local axis on another, or nearly perpendicular to it, compared in the world frame.
  */
 struct AxisAlignment {
+  /* @brief Optional unique key for targeting this criterion via typed lab overrides. */
+  DynamicString name;
   DynamicString taskObjectA;
   Real3 axisALocal = {};
   DynamicString taskObjectB;
@@ -272,6 +283,8 @@ struct AxisAlignment {
   real evaluationRateS = 0.05_r;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::AxisAlignment)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
+  MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(taskObjectA)
   MOCHI_FIELD(axisALocal)
   MOCHI_FIELD(taskObjectB)
@@ -294,6 +307,8 @@ struct AxisAlignment {
  * closed rod or a member does not resolve.
  */
 struct RingAround {
+  /* @brief Optional unique key for targeting this criterion via typed lab overrides. */
+  DynamicString name;
   DynamicString ringTaskObject;
   DynamicArray<DynamicString> memberTaskObjects;
   /* @brief The long axis of a member that is not a rod, in its local frame. */
@@ -326,6 +341,8 @@ struct RingAround {
   real evaluationRateS = 0.05_r;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::RingAround)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
+  MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(ringTaskObject)
   MOCHI_FIELD(memberTaskObjects)
   MOCHI_FIELD(memberAxisLocal) MOCHI_ATTRIBUTE(NoSerializeDefaults);
@@ -355,6 +372,8 @@ using LeafCriterion = std::variant<SphericalProximity, RelativeBounds, AxisAlign
  * result; a leaf's own `latch` and `evaluationRateS` are not used, and a latched leaf is refused.
  */
 struct Group {
+  /* @brief Optional unique key for targeting this group via typed lab overrides. */
+  DynamicString name;
   CriteriaCombinator combinator = CriteriaCombinator::All;
   DynamicArray<LeafCriterion> criteria;
   /* @brief See @ref TerminationCriterion. */
@@ -363,8 +382,10 @@ struct Group {
   real evaluationRateS = 0.05_r;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::Group)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
+  MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(combinator)
-  MOCHI_FIELD(criteria)
+  MOCHI_FIELD(criteria) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(latch) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(evaluationRateS) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("s"));
   MOCHI_STRUCT_END()
@@ -425,7 +446,7 @@ struct CriteriaGroup {
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::CriteriaGroup)
   MOCHI_FIELD(combinator)
-  MOCHI_FIELD(criteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(criteria) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(validationTimeS) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(Units("s"));
   MOCHI_FIELD(prerequisiteCriteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(latchGroup) MOCHI_ATTRIBUTE(NoSerializeDefaults);
@@ -469,7 +490,8 @@ struct TerminationCriteria {
   MOCHI_STRUCT_BEGIN(superdex::robotics::TerminationCriteria)
   MOCHI_FIELD(success) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(failure) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(interimCriteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(interimCriteria)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_STRUCT_END()
 };
 

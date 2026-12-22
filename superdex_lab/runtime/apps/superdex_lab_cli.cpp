@@ -1006,6 +1006,21 @@ int Dump(Options const& options, LabKinds const& /*kinds*/) {
   return 0;
 }
 
+int EpisodeSpec(Options const& options, LabKinds const& /*kinds*/) {
+  LabConfig config;
+  if (!Load(options, config)) {
+    return 1;
+  }
+  std::string json;
+  std::string error;
+  if (!DumpCanonicalEpisodeSpec(config, json, error)) {
+    MOCHI_LOG_ERROR("%s: %s", options.lab.c_str(), error.c_str());
+    return 1;
+  }
+  std::fputs(json.c_str(), stdout);
+  return 0;
+}
+
 int Files(Options const& options, LabKinds const& kinds) {
   LabConfig config;
   if (!Load(options, config)) {
@@ -1198,6 +1213,7 @@ int main(int argc, char** argv) {
        {"--variant", "--globals"},
        &Frames},
       {"dump", {"--lab"}, {"--variant", "--globals"}, &Dump},
+      {"episode-spec", {"--lab"}, {"--variant", "--globals"}, &EpisodeSpec},
       {"files", {"--lab"}, {"--variant", "--globals"}, &Files},
       {"resets",
        {"--lab"},

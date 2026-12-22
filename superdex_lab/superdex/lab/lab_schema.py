@@ -76,6 +76,7 @@ LAB_SECTIONS: dict[str, tuple[str, ...]] = {
         "poseClasses",
         "seed",
         "taskSpawnablePrefabs",
+        "objects",
     ),
     "outputs": (
         "observations",
@@ -87,6 +88,7 @@ LAB_SECTIONS: dict[str, tuple[str, ...]] = {
         "events",
         "commands",
         "terminations",
+        "criteria",
         "taskCriteriaAt",
         "stateBounds",
         "appliedDefaults",
@@ -112,6 +114,7 @@ LAB_ROOT_KEYS = (
     "controlBase",
     "slotMap",
     "dropDr",
+    "labOverrides",
     "collisionPolicy",
     "dynamicObstacles",
     "variants",

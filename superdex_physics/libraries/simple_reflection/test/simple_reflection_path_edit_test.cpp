@@ -609,6 +609,171 @@ TEST(SReflectPathEdit, KeyedDiffPreservesIndexRefOrderOnMiddleInsertAndReorder) 
   EXPECT_EQ(varEdits[0].op, SReflect::EditOp::Set);
 }
 
+struct GateA {
+  std::string name;
+  float threshold = 0.0f;
+  SR_BeginStruct(SReflectPathEditTest::GateA);
+  SRA_ArrayKey("name");
+  SR_Field(name);
+  SR_Field(threshold);
+  SR_EndStruct();
+};
+
+struct GateB {
+  std::string name;
+  int count = 0;
+  SR_BeginStruct(SReflectPathEditTest::GateB);
+  SRA_ArrayKey("name");
+  SR_Field(name);
+  SR_Field(count);
+  SR_EndStruct();
+};
+
+struct GateHolder {
+  std::vector<std::variant<GateA, GateB>> gates;
+  SR_BeginStruct(SReflectPathEditTest::GateHolder);
+  SR_Field(gates);
+  SR_EndStruct();
+};
+
+TEST(SReflectPathEdit, KeyedVariantArraySupportsVisitSetInsertRemoveAndDiff) {
+  auto const& kHolder = SReflect::GetTypeInfo<GateHolder>();
+  GateHolder h{
+      .gates = {GateA{.name = "near", .threshold = 0.05f}, GateB{.name = "hits", .count = 3}}};
+
+  picojson::value got;
+  ASSERT_TRUE(SReflect::GetJsonAtPath(&h, kHolder, "gates/near/threshold", got));
+  EXPECT_NEAR(got.get<double>(), 0.05, 1e-6);
+  ASSERT_TRUE(
+      SReflect::SetJsonAtPath(&h, kHolder, "gates/hits/count", picojson::value{int64_t{7}}));
+  EXPECT_EQ(std::get<GateB>(h.gates[1]).count, 7);
+
+  // Insert injects the key into the active variant alternative's struct object.
+  picojson::value const insJson{picojson::object{
+      {"GateA", picojson::value{picojson::object{{"threshold", picojson::value{0.2}}}}}}};
+  ASSERT_TRUE(SReflect::InsertAtPath(&h, kHolder, "gates/far", insJson));
+  ASSERT_EQ(h.gates.size(), 3u);
+  EXPECT_EQ(std::get<GateA>(h.gates[2]).name, "far");
+  EXPECT_NEAR(std::get<GateA>(h.gates[2]).threshold, 0.2f, 1e-6);
+
+  ASSERT_TRUE(SReflect::RemoveAtPath(&h, kHolder, "gates/near"));
+  ASSERT_EQ(h.gates.size(), 2u);
+  EXPECT_EQ(std::get<GateB>(h.gates[0]).name, "hits");
+
+  // Diff across keyed variant elements must compare via TypeInfo (no StructTypeInfo downcast UB).
+  GateHolder hEdited = h;
+  std::get<GateB>(hEdited.gates[0]).count = 42;
+  std::vector<std::pair<std::string, int64_t>> scalarEdits;
+  SReflect::Diff(
+      kHolder,
+      &h,
+      &hEdited,
+      [&](std::string const& path, SReflect::EditOp op, picojson::value const& value) {
+        if (op == SReflect::EditOp::Set && value.is<double>()) {
+          scalarEdits.emplace_back(path, static_cast<int64_t>(value.get<double>()));
+        }
+      });
+  ASSERT_EQ(scalarEdits.size(), 1u);
+  EXPECT_EQ(scalarEdits[0].first, "gates/hits/count");
+  EXPECT_EQ(scalarEdits[0].second, 42);
+}
+
+struct GateKeyedId {
+  std::string id;
+  int count = 0;
+  SR_BeginStruct(SReflectPathEditTest::GateKeyedId);
+  SRA_ArrayKey("id");
+  SR_Field(id);
+  SR_Field(count);
+  SR_EndStruct();
+};
+
+struct GateUnkeyed {
+  int count = 0;
+  SR_BeginStruct(SReflectPathEditTest::GateUnkeyed);
+  SR_Field(count);
+  SR_EndStruct();
+};
+
+struct MismatchedVariantHolder {
+  std::vector<std::variant<GateA, GateKeyedId>> gates;
+  SR_BeginStruct(SReflectPathEditTest::MismatchedVariantHolder);
+  SR_Field(gates);
+  SR_EndStruct();
+};
+
+struct PartiallyKeyedVariantHolder {
+  std::vector<std::variant<GateA, GateUnkeyed>> gates;
+  SR_BeginStruct(SReflectPathEditTest::PartiallyKeyedVariantHolder);
+  SR_Field(gates);
+  SR_EndStruct();
+};
+
+TEST(SReflectPathEdit, VariantArrayWithMismatchedOrMissingArrayKeyIsNotKeyAddressable) {
+  {
+    auto const& kMismatched = SReflect::GetTypeInfo<MismatchedVariantHolder>();
+    MismatchedVariantHolder m{
+        .gates = {
+            GateA{.name = "near", .threshold = 0.05f}, GateKeyedId{.id = "hits", .count = 3}}};
+    picojson::value got;
+    EXPECT_FALSE(SReflect::GetJsonAtPath(&m, kMismatched, "gates/near/threshold", got));
+    EXPECT_FALSE(
+        SReflect::SetJsonAtPath(&m, kMismatched, "gates/near/threshold", picojson::value{0.5}));
+    picojson::value const ins{picojson::object{
+        {"GateA", picojson::value{picojson::object{{"threshold", picojson::value{0.2}}}}}}};
+    EXPECT_FALSE(SReflect::InsertAtPath(&m, kMismatched, "gates/far", ins));
+    EXPECT_FALSE(SReflect::RemoveAtPath(&m, kMismatched, "gates/near"));
+    // Positional indexing still works as a normal unkeyed array.
+    ASSERT_TRUE(SReflect::GetJsonAtPath(&m, kMismatched, "gates/0/threshold", got));
+    EXPECT_NEAR(got.get<double>(), 0.05, 1e-6);
+  }
+  {
+    auto const& kPartial = SReflect::GetTypeInfo<PartiallyKeyedVariantHolder>();
+    PartiallyKeyedVariantHolder p{
+        .gates = {GateA{.name = "near", .threshold = 0.05f}, GateUnkeyed{.count = 3}}};
+    picojson::value got;
+    EXPECT_FALSE(SReflect::GetJsonAtPath(&p, kPartial, "gates/near/threshold", got));
+    EXPECT_FALSE(
+        SReflect::SetJsonAtPath(&p, kPartial, "gates/near/threshold", picojson::value{0.5}));
+    picojson::value const ins{picojson::object{
+        {"GateA", picojson::value{picojson::object{{"threshold", picojson::value{0.2}}}}}}};
+    EXPECT_FALSE(SReflect::InsertAtPath(&p, kPartial, "gates/far", ins));
+    EXPECT_FALSE(SReflect::RemoveAtPath(&p, kPartial, "gates/near"));
+    ASSERT_TRUE(SReflect::GetJsonAtPath(&p, kPartial, "gates/0/threshold", got));
+    EXPECT_NEAR(got.get<double>(), 0.05, 1e-6);
+  }
+}
+
+struct StageMapHolder {
+  std::unordered_map<std::string, GateA> stages;
+  SR_BeginStruct(SReflectPathEditTest::StageMapHolder);
+  SR_Field(stages);
+  SR_EndStruct();
+};
+
+TEST(SReflectPathEdit, StringKeyedMapSupportsVisitSetInsertAndRemove) {
+  auto const& kStages = SReflect::GetTypeInfo<StageMapHolder>();
+  StageMapHolder h{.stages = {{"grasp", GateA{.name = "near", .threshold = 0.05f}}}};
+
+  picojson::value got;
+  ASSERT_TRUE(SReflect::GetJsonAtPath(&h, kStages, "stages/grasp/threshold", got));
+  EXPECT_NEAR(got.get<double>(), 0.05, 1e-6);
+  ASSERT_TRUE(
+      SReflect::SetJsonAtPath(&h, kStages, "stages/grasp/threshold", picojson::value{0.12}));
+  EXPECT_NEAR(h.stages.at("grasp").threshold, 0.12f, 1e-6);
+
+  picojson::value const ins{
+      picojson::object{{"name", picojson::value{"place"}}, {"threshold", picojson::value{0.02}}}};
+  ASSERT_TRUE(SReflect::InsertAtPath(&h, kStages, "stages/place", ins));
+  EXPECT_EQ(h.stages.size(), 2u);
+  EXPECT_NEAR(h.stages.at("place").threshold, 0.02f, 1e-6);
+  EXPECT_FALSE(SReflect::InsertAtPath(&h, kStages, "stages/place", ins));
+
+  ASSERT_TRUE(SReflect::RemoveAtPath(&h, kStages, "stages/grasp"));
+  EXPECT_EQ(h.stages.size(), 1u);
+  EXPECT_FALSE(SReflect::RemoveAtPath(&h, kStages, "stages/grasp"));
+}
+
 } // namespace
 } // namespace SReflectPathEditTest
 

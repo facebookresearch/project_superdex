@@ -20,6 +20,7 @@
 #include <superdex_lab/reset_sampler.h>
 
 #include <superdex_robotics/scene/bot_scene.h>
+#include <superdex_robotics/scene/bot_task.h>
 #include <superdex_robotics/sensors/image_transform.h>
 #include <superdex_robotics/utils/bot_utils.h>
 
@@ -1357,6 +1358,17 @@ struct LabConfig {
   /// successes; see TerminationSpec), each kind checked in this order: the first that holds names
   /// the ending.
   std::vector<TerminationSpec> terminations;
+  /// First-class episode objects to spawn on top of `botScene` (reusing `robotics::SpawnEntry`,
+  /// keyed by `name`, insertable/removable via `labOverrides`). Mutually exclusive with legacy
+  /// `task` (`.superdex_task`).
+  mochi::DynamicArray<superdex::robotics::SpawnEntry> objects;
+  /// First-class task termination criteria (success/failure groups & leaves, reusing
+  /// `robotics::TerminationCriteria`). Mutually exclusive with legacy `task` (`.superdex_task`).
+  superdex::robotics::TerminationCriteria criteria;
+  /// Leaf-only typed reflection overrides (`ApplyOverrides`) targeting inherited `LabConfig`
+  /// fields such as `objects/...`, `criteria/...`, `physicsHz`, `episodeS`, and `taskCriteriaAt`.
+  /// Consumed and cleared during `LoadLabFile` so resolved configs stay flat.
+  mochi::DynamicArray<superdex::robotics::BotOverrideEntry> labOverrides;
   /// When the task's criteria (its file's terminationCriteria) are checked: "substep" after every
   /// physics step, in the bot scene (see BotScene::StartTermination); "decision" once per
   /// decision, after its physics substeps, so that what holds only between two decisions' ends
@@ -1517,6 +1529,11 @@ struct LabConfig {
   MOCHI_FIELD(events) SUPERDEX_LAB_OWNER(Merged);
   MOCHI_FIELD(commands) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(terminations) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(objects)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults)
+  MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(criteria) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(labOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(LeafOnly);
   MOCHI_FIELD(taskCriteriaAt) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(faultPolicy) SUPERDEX_LAB_OWNER(ControlBase);
   MOCHI_FIELD(appliedDefaults) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(LeafOnly);
@@ -1696,5 +1713,23 @@ std::string CheckLabConfig(LabConfig& config);
 
 /// Ownership axis of reflected SlotBot field `field` (by its JSON name), or nullopt if unlisted.
 [[nodiscard]] std::optional<LabFieldOwner> SlotBotFieldOwner(std::string_view field);
+
+/// Materializes a LabConfig's episode task specification (`objects`, `criteria`, `physicsHz`,
+/// `episodeS`) as a `robotics::BotTaskPrefab` — directly from native LabConfig fields when
+/// `config.task` is empty, or via the one-way legacy `.superdex_task` converter (handling both
+/// `resetState` and `_legacySpawns` and strictly refusing mutual exclusion with native
+/// `objects`/`criteria`).
+[[nodiscard]] bool ResolveLabTaskSpec(
+    LabConfig const& config,
+    superdex::robotics::BotTaskPrefab& out,
+    int& physicsHzOut,
+    double& episodeSOut,
+    std::string& error);
+
+/// Canonical sorted JSON dump of a lab's resolved episode specification (`objects`, `criteria`,
+/// `taskCriteriaAt`, `physicsHz`, `episodeS`), identical before and after retiring
+/// `.superdex_task`.
+[[nodiscard]] bool
+DumpCanonicalEpisodeSpec(LabConfig const& config, std::string& outJson, std::string& error);
 
 } // namespace superdex::lab

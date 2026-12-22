@@ -21,6 +21,8 @@
 #include <superdex_lab/robots.h>
 #include <superdex_lab/task_env_config.h>
 
+#include <superdex_robotics/utils/bot_overrides.h>
+
 #include <mochi_core/utils/error.h>
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_physics/mochi_physics.h>
@@ -41,6 +43,7 @@
 #include <vector>
 
 using namespace superdex::lab;
+namespace robotics = superdex::robotics;
 
 namespace {
 
@@ -2207,6 +2210,7 @@ TEST(LabAuthoringTest, SectionsCoverEveryResolvedFieldOnceWithTheSameType) {
         "scene",
         "task",
         "directory",
+        "labOverrides",
         "collisionPolicy",
         "dynamicObstacles",
         "variants"}) {
@@ -2672,4 +2676,563 @@ TEST(LabAuthoringTest, SingleEntrySlotMapRewritesQualifiedActionsAndRebasesSpawn
                 lc.extraJson + "}"),
         lc.expected);
   }
+}
+
+constexpr char const* kTwoObjectsJson = R"([
+          {
+            "name": "cube",
+            "prefabName": "cube_50mm",
+            "parentFromSpawn": {"translation": [0.1, 0.2, 0.3], "rotation": [0, 0, 0, 1]}
+          },
+          {
+            "name": "tray",
+            "prefabName": "tray_std",
+            "parentFromSpawn": {"translation": [0.4, 0.0, 0.0], "rotation": [0, 0, 0, 1]}
+          }
+        ])";
+
+constexpr char const* kNestedCriteriaJson = R"({
+          "success": {
+            "combinator": "All",
+            "validationTimeS": 0.1,
+            "criteria": [
+              {
+                "RelativeBounds": {
+                  "name": "cube_in_zone",
+                  "targetTaskObject": "tray",
+                  "taskObject": "cube",
+                  "comparator": "Inside",
+                  "xRangeM": [-0.1, 0.1],
+                  "yRangeM": [-0.1, 0.1],
+                  "zRangeM": [0.0, 0.2]
+                }
+              },
+              {
+                "Group": {
+                  "name": "stage_a",
+                  "combinator": "All",
+                  "criteria": [
+                    {
+                      "SphericalProximity": {
+                        "name": "plug_near",
+                        "taskObjectA": "cube",
+                        "taskObjectB": "tray",
+                        "comparator": "LessThan",
+                        "thresholdM": 0.08
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        })";
+
+TEST(LabAuthoringTest, NativeLabObjectsCriteriaRatesOwnershipAndLeafRefusal) {
+  EXPECT_EQ(LabConfigFieldOwner("objects"), LabFieldOwner::TaskBase);
+  EXPECT_EQ(LabConfigFieldOwner("criteria"), LabFieldOwner::TaskBase);
+  EXPECT_EQ(LabConfigFieldOwner("labOverrides"), LabFieldOwner::LeafOnly);
+
+  // 1) Native standalone/task-base lab loads objects + criteria (incl. nested Group) + rates with
+  //    zero legacy `task` file.
+  auto const basePath = WriteLabFile(
+      "native_task_base.superdex_lab",
+      std::string(R"({
+        "scene": "a.mochi_bot_scene",
+        "slots": {"arm": {"bot": "robot"}},
+        "integration": {"physicsHz": 200},
+        "reset": {"episodeS": 10.0, "objects": )") +
+          kTwoObjectsJson + R"(}, "outputs": {"taskCriteriaAt": "decision", "criteria": )" +
+          kNestedCriteriaJson + "}}");
+
+  LabConfig baseCfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(basePath.generic_string(), baseCfg, err)) << err;
+  EXPECT_TRUE(baseCfg.task.empty());
+  EXPECT_EQ(baseCfg.physicsHz, 200);
+  EXPECT_DOUBLE_EQ(baseCfg.episodeS, 10.0);
+  ASSERT_EQ(baseCfg.objects.size(), 2u);
+  EXPECT_EQ(std::string(baseCfg.objects[0].name), "cube");
+  ASSERT_EQ(baseCfg.criteria.success.criteria.size(), 2u);
+
+  // 2) Required rates on native labs: missing/zero/negative/non-multiple physicsHz or missing
+  //    episodeS/maxSteps is refused (both via LoadLabFile and direct ResolveLabTaskSpec).
+  struct RateRejectCase {
+    char const* file;
+    char const* json;
+    char const* needle;
+  };
+  for (
+      RateRejectCase const& rc : {
+          RateRejectCase{
+              "native_no_hz.superdex_lab",
+              R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"controlHz":50,"episodeS":5.0})",
+              "physicsHz must be positive"},
+          RateRejectCase{
+              "native_zero_hz.superdex_lab",
+              R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"physicsHz":0,"controlHz":50,"episodeS":5.0})",
+              "physicsHz"},
+          RateRejectCase{
+              "native_neg_hz.superdex_lab",
+              R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"physicsHz":-100,"controlHz":50,"episodeS":5.0})",
+              "physicsHz"},
+          RateRejectCase{
+              "native_nonmult_hz.superdex_lab",
+              R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"physicsHz":125,"controlHz":50,"episodeS":5.0})",
+              "physicsHz"},
+          RateRejectCase{
+              "native_no_ep.superdex_lab",
+              R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"physicsHz":200})",
+              "episodeS"},
+      }) {
+    ExpectLoadLabFailsWith(WriteLabFile(rc.file, rc.json), rc.needle);
+  }
+  {
+    LabConfig directCfg;
+    directCfg.botScene = "a.mochi_bot_scene";
+    directCfg.controlHz = 50;
+    directCfg.physicsHz = 0;
+    directCfg.episodeS = 5.0;
+    robotics::BotTaskPrefab outTask;
+    int hz = 0;
+    double ep = 0.0;
+    std::string directErr;
+    EXPECT_FALSE(ResolveLabTaskSpec(directCfg, outTask, hz, ep, directErr));
+    EXPECT_NE(directErr.find("physicsHz"), std::string::npos) << directErr;
+  }
+
+  // 3) Structural leaf refusal: leaf labs may NOT author `objects` or `criteria` wholesale, and
+  //    base labs may NOT author leaf-only `labOverrides`.
+  for (std::string const& badKey :
+       {std::string{R"("objects": [{"name": "c", "prefabName": "p"}])"},
+        std::string{R"("criteria": {"success": {"combinator": "All", "criteria": []}})"}}) {
+    ExpectLoadLabFailsWith(
+        WriteLabFile(
+            "native_bad_leaf.superdex_lab",
+            R"({"base": "native_task_base.superdex_lab", )" + badKey + "}"),
+        "labOverrides");
+  }
+  WriteLabFile(
+      "native_bad_base_ov.superdex_lab",
+      R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"physicsHz":200,"episodeS":5.0,"labOverrides":[{"at":"physicsHz","value":400}]})");
+  ExpectLoadLabFailsWith(
+      WriteLabFile(
+          "native_child_of_bad_base.superdex_lab",
+          R"({"base": "native_bad_base_ov.superdex_lab"})"),
+      "labOverrides");
+}
+
+TEST(LabAuthoringTest, LeafLabOverridesEditObjectsCriteriaNestedGroupsGlobsRatesAndReportMode) {
+  WriteLabFile(
+      "ov_task_base.superdex_lab",
+      std::string(R"({
+        "scene": "a.mochi_bot_scene",
+        "slots": {"arm": {"bot": "robot"}},
+        "controlHz": 50,
+        "physicsHz": 200,
+        "episodeS": 10.0,
+        "objects": )") +
+          kTwoObjectsJson + R"(, "criteria": )" + kNestedCriteriaJson + "}");
+
+  // Leaf edits objects (Set, Insert, Remove, glob), criteria (top-level leaf, nested Group leaf,
+  // heterogeneous variant glob, Insert), and rates (physicsHz: 1000, episodeS: 120,
+  // taskCriteriaAt).
+  auto const leafPath = WriteLabFile(
+      "ov_leaf.superdex_lab",
+      R"({
+        "base": "ov_task_base.superdex_lab",
+        "labOverrides": [
+          {"at": "objects/cube/parentFromSpawn/translation", "value": [0.5, 0.6, 0.7]},
+          {"at": "objects/cube/prefabName", "value": "cube_60mm"},
+          {
+            "at": "objects/extra",
+            "op": "Insert",
+            "value": {
+              "prefabName": "foam_pad",
+              "parentFromSpawn": {"translation": [0.0, 0.0, 0.05], "rotation": [0, 0, 0, 1]}
+            }
+          },
+          {"at": "criteria/success/criteria/cube_in_zone/zRangeM", "value": [0.15, 0.9]},
+          {"at": "criteria/success/criteria/stage_a/criteria/plug_near/thresholdM", "value": 0.02},
+          {"at": "criteria/success/criteria/*/evaluationRateS", "value": 0.0},
+          {
+            "at": "criteria/success/criteria/extra_prox",
+            "op": "Insert",
+            "value": {
+              "SphericalProximity": {
+                "taskObjectA": "cube",
+                "taskObjectB": "extra",
+                "comparator": "LessThan",
+                "thresholdM": 0.04
+              }
+            }
+          },
+          {"at": "physicsHz", "value": 1000},
+          {"at": "episodeS", "value": 120.0},
+          {"at": "taskCriteriaAt", "value": "substep"}
+        ]
+      })");
+
+  LabConfig cfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(leafPath.generic_string(), cfg, err)) << err;
+  EXPECT_TRUE(cfg.labOverrides.empty());
+  EXPECT_EQ(cfg.physicsHz, 1000);
+  EXPECT_DOUBLE_EQ(cfg.episodeS, 120.0);
+  EXPECT_EQ(cfg.taskCriteriaAt, "substep");
+  ASSERT_EQ(cfg.objects.size(), 3u);
+  EXPECT_EQ(std::string(cfg.objects[0].prefabName), "cube_60mm");
+  EXPECT_NEAR(static_cast<double>(cfg.objects[0].parentFromSpawn.GetTranslation()[0]), 0.5, 1e-6);
+  EXPECT_EQ(std::string(cfg.objects[2].name), "extra");
+  ASSERT_EQ(cfg.criteria.success.criteria.size(), 3u);
+  auto const& rb = std::get<robotics::RelativeBounds>(cfg.criteria.success.criteria[0]);
+  EXPECT_NEAR(static_cast<double>(rb.zRangeM[0]), 0.15, 1e-6);
+  EXPECT_NEAR(static_cast<double>(rb.evaluationRateS), 0.0, 1e-6);
+  auto const& grp = std::get<robotics::Group>(cfg.criteria.success.criteria[1]);
+  EXPECT_NEAR(static_cast<double>(grp.evaluationRateS), 0.0, 1e-6);
+  auto const& nested = std::get<robotics::SphericalProximity>(grp.criteria[0]);
+  EXPECT_NEAR(static_cast<double>(nested.thresholdM), 0.02, 1e-6);
+  auto const& added = std::get<robotics::SphericalProximity>(cfg.criteria.success.criteria[2]);
+  EXPECT_EQ(std::string(added.name), "extra_prox");
+  EXPECT_NEAR(static_cast<double>(added.thresholdM), 0.04, 1e-6);
+
+  // Dangling criterion path fails loudly.
+  auto const danglingPath = WriteLabFile(
+      "ov_dangling.superdex_lab",
+      R"({
+        "base": "ov_task_base.superdex_lab",
+        "labOverrides": [
+          {"at": "criteria/success/criteria/does_not_exist/thresholdM", "value": 0.1}
+        ]
+      })");
+  {
+    LabConfig bad;
+    std::string badErr;
+    EXPECT_FALSE(LoadLabFile(danglingPath.generic_string(), bad, badErr));
+    EXPECT_NE(badErr.find("does_not_exist"), std::string::npos) << badErr;
+  }
+
+  // Report mode records both applied and failed entries without aborting the block.
+  {
+    LabConfig reportTarget = cfg;
+    mochi::DynamicArray<robotics::BotOverrideEntry> entries = {
+        robotics::BotOverrideEntry{.at = "objects/cube/prefabName", .value = {R"("cube_70mm")"}},
+        robotics::BotOverrideEntry{
+            .at = "criteria/success/criteria/ghost/thresholdM", .value = {"0.5"}},
+    };
+    robotics::ComposeBotResults report{.reportOverrides = true};
+    mochi::Error reportErr;
+    robotics::ApplyOverrides(
+        reportTarget, mochi::MakeConstSpan(entries), "report_test", &report, reportErr);
+    EXPECT_TRUE(reportErr.IsOK());
+    ASSERT_EQ(report.overrideEntries.size(), 2u);
+    EXPECT_EQ(report.overrideEntries[0].status, robotics::BotOverrideStatus::Applied);
+    EXPECT_EQ(report.overrideEntries[1].status, robotics::BotOverrideStatus::Failed);
+    EXPECT_EQ(std::string(reportTarget.objects[0].prefabName), "cube_70mm");
+  }
+}
+
+TEST(
+    LabAuthoringTest,
+    LegacyTaskConverterHandlesResetStateAndLegacySpawnsRefusesBothAndDetectsMutants) {
+  constexpr char const* kModernObjects =
+      R"([{"name":"table","prefabName":"table_std","parentFromSpawn":{"translation":[0.0,0.0,0.0],"rotation":[0,0,0,1]}},)"
+      R"({"name":"block","prefabName":"block_50mm","parentFromSpawn":{"translation":[0.25,-0.1,0.05],"rotation":[0,0,0,1]},"randomization":[{"PoseRandomization":{"domainRandomizationClass":"block_pose"}}]}])";
+  constexpr char const* kLegacySpawns =
+      R"([{"name":"table","prefabName":"table_std","translation":[0.0,0.0,0.0],"rotation":[0,0,0,1]},)"
+      R"({"name":"block","prefabName":"block_50mm","translation":[0.25,-0.1,0.05],"rotation":[0,0,0,1],"domainRandomizationClass":"block_pose"}])";
+  auto const makeCriteriaJson = [](char const* nameField) {
+    return std::string(R"({"success":{"combinator":"All","criteria":[{"RelativeBounds":{)") +
+        nameField +
+        R"("targetTaskObject":"table","taskObject":"block","comparator":"Inside","xRangeM":[-0.5,0.5],"yRangeM":[-0.5,0.5],"zRangeM":[-0.5,0.5]}}]}})";
+  };
+
+  WriteLabFile(
+      "conv_modern.superdex_task",
+      std::string(R"({"physicsHz":200,"timeLimitS":12.0,"resetState":)") + kModernObjects +
+          R"(,"terminationCriteria":)" + makeCriteriaJson("") + "}");
+  WriteLabFile(
+      "conv_legacy_spawns.superdex_task",
+      std::string(R"({"physicsHz":200,"timeLimitS":12.0,"spawns":)") + kLegacySpawns +
+          R"(,"terminationCriteria":)" + makeCriteriaJson("") + "}");
+
+  auto const modernLabPath = WriteLabFile(
+      "conv_modern.superdex_lab",
+      R"({"scene":"a.mochi_bot_scene","task":"conv_modern.superdex_task","slots":{"arm":{"bot":"robot"}}})");
+  auto const legacySpawnsLabPath = WriteLabFile(
+      "conv_legacy_spawns.superdex_lab",
+      R"({"scene":"a.mochi_bot_scene","task":"conv_legacy_spawns.superdex_task","slots":{"arm":{"bot":"robot"}}})");
+  auto const nativeLabPath = WriteLabFile(
+      "conv_native.superdex_lab",
+      std::string(
+          R"({"scene":"a.mochi_bot_scene","slots":{"arm":{"bot":"robot"}},"physicsHz":200,"episodeS":12.0,"objects":)") +
+          kModernObjects + R"(,"criteria":)" + makeCriteriaJson(R"("name":"block_bounds",)") + "}");
+
+  std::string err;
+  auto const loadDumpAndSeed = [&](std::filesystem::path const& path, LabConfig& cfg) {
+    EXPECT_TRUE(LoadLabFile(path.generic_string(), cfg, err)) << err;
+    std::string dump;
+    EXPECT_TRUE(DumpCanonicalEpisodeSpec(cfg, dump, err)) << err;
+    robotics::BotTaskPrefab task;
+    int hz = 0;
+    double ep = 0.0;
+    EXPECT_TRUE(ResolveLabTaskSpec(cfg, task, hz, ep, err)) << err;
+    return std::pair{std::move(dump), robotics::ComputeTaskEpisodeSeed(task)};
+  };
+  LabConfig modernCfg;
+  LabConfig legacySpawnsCfg;
+  LabConfig nativeCfg;
+  auto const [modernDump, modernSeed] = loadDumpAndSeed(modernLabPath, modernCfg);
+  auto const [legacyDump, legacySeed] = loadDumpAndSeed(legacySpawnsLabPath, legacySpawnsCfg);
+  auto const [nativeDump, nativeSeed] = loadDumpAndSeed(nativeLabPath, nativeCfg);
+  EXPECT_EQ(modernDump, legacyDump);
+  EXPECT_EQ(modernDump, nativeDump);
+  EXPECT_EQ(modernSeed, legacySeed);
+  EXPECT_EQ(modernSeed, nativeSeed);
+
+  // Mutual exclusion: setting BOTH legacy `task` and native `objects`/`criteria` fails loudly.
+  ExpectLoadLabFailsWith(
+      WriteLabFile(
+          "conv_both.superdex_lab",
+          R"({"scene":"a.mochi_bot_scene","task":"conv_modern.superdex_task","slots":{"arm":{"bot":"robot"}},"objects":[{"name":"block","prefabName":"block_50mm"}]})"),
+      "both legacy 'task' and native");
+
+  // Mutant checks on canonical episode spec: dropping objects, dropping criteria, or flipping
+  // taskCriteriaAt substep <-> decision MUST change DumpCanonicalEpisodeSpec.
+  for (auto const& mutate : {
+           std::function<void(LabConfig&)>{[](LabConfig& c) {
+             c.objects.clear();
+             c.criteria.success.criteria.clear();
+           }},
+           std::function<void(LabConfig&)>{
+               [](LabConfig& c) { c.criteria.success.criteria.clear(); }},
+           std::function<void(LabConfig&)>{[](LabConfig& c) { c.taskCriteriaAt = "substep"; }},
+       }) {
+    LabConfig mutated = nativeCfg;
+    mutate(mutated);
+    std::string d;
+    ASSERT_TRUE(DumpCanonicalEpisodeSpec(mutated, d, err)) << err;
+    EXPECT_NE(d, nativeDump);
+  }
+}
+
+TEST(LabAuthoringTest, LegacyTaskConverterRefusesNonIdentityTaskRootOffset) {
+  auto const shiftedTaskPath = WriteLabFile(
+      "shifted_offset.superdex_task",
+      R"({
+        "physicsHz": 200,
+        "timeLimitS": 5.0,
+        "taskRootOffset": {
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "translation": [0.1, 0.0, 0.0]
+        },
+        "resetState": [
+          {"name": "block", "prefabName": "block_50mm"}
+        ]
+      })");
+  auto const identityTaskPath = WriteLabFile(
+      "identity_offset.superdex_task",
+      R"({
+        "physicsHz": 200,
+        "timeLimitS": 5.0,
+        "taskRootOffset": {
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "translation": [0.0, 0.0, 0.0]
+        },
+        "resetState": [
+          {"name": "block", "prefabName": "block_50mm"}
+        ]
+      })");
+
+  LabConfig shiftedCfg;
+  shiftedCfg.botScene = "a.mochi_bot_scene";
+  shiftedCfg.task = shiftedTaskPath.generic_string();
+  shiftedCfg.controlHz = 50;
+  robotics::BotTaskPrefab outTask;
+  int hz = 0;
+  double ep = 0.0;
+  std::string err;
+  EXPECT_FALSE(ResolveLabTaskSpec(shiftedCfg, outTask, hz, ep, err));
+  EXPECT_NE(err.find("taskRootOffset"), std::string::npos) << err;
+
+  LabConfig identityCfg = shiftedCfg;
+  identityCfg.task = identityTaskPath.generic_string();
+  EXPECT_TRUE(ResolveLabTaskSpec(identityCfg, outTask, hz, ep, err)) << err;
+}
+
+TEST(LabAuthoringTest, InterimCriteriaSupportsOverridesAndCanonicalEpisodeSpecParity) {
+  auto const legacyTaskPath = WriteLabFile(
+      "interim_legacy.superdex_task",
+      R"({
+        "physicsHz": 200,
+        "timeLimitS": 10.0,
+        "resetState": [
+          {"name": "peg", "prefabName": "peg_prefab"}
+        ],
+        "terminationCriteria": {
+          "interimCriteria": {
+            "approach": {
+              "combinator": "All",
+              "validationTimeS": 0.25,
+              "latchGroup": false,
+              "criteria": [
+                {
+                  "SphericalProximity": {
+                    "taskObjectA": "peg",
+                    "taskObjectB": "external.Board.hole",
+                    "comparator": "LessThan",
+                    "thresholdM": 0.03
+                  }
+                }
+              ]
+            },
+            "seated": {
+              "combinator": "All",
+              "prerequisiteCriteria": ["approach"],
+              "latchGroup": true,
+              "criteria": [
+                {
+                  "SphericalProximity": {
+                    "taskObjectA": "peg",
+                    "taskObjectB": "external.Board.hole",
+                    "comparator": "LessThan",
+                    "thresholdM": 0.005
+                  }
+                }
+              ]
+            }
+          },
+          "success": {
+            "combinator": "All",
+            "prerequisiteCriteria": ["seated"]
+          }
+        }
+      })");
+  auto const legacyLabPath = WriteLabFile(
+      "interim_legacy.superdex_lab",
+      R"({
+        "scene": "a.mochi_bot_scene",
+        "task": "interim_legacy.superdex_task",
+        "controlHz": 50,
+        "slots": {"arm": {"bot": "robot"}}
+      })");
+  auto const baseLabPath = WriteLabFile(
+      "interim_base.base.superdex_lab",
+      R"({
+        "scene": "a.mochi_bot_scene",
+        "physicsHz": 200,
+        "episodeS": 10.0,
+        "controlHz": 50,
+        "slots": {"arm": {"bot": "robot"}},
+        "objects": [
+          {"name": "peg", "prefabName": "peg_prefab"}
+        ],
+        "criteria": {
+          "interimCriteria": {
+            "approach": {
+              "combinator": "All",
+              "validationTimeS": 0.1,
+              "latchGroup": true,
+              "criteria": [
+                {
+                  "SphericalProximity": {
+                    "name": "near_hole",
+                    "taskObjectA": "peg",
+                    "taskObjectB": "external.Board.hole",
+                    "comparator": "LessThan",
+                    "thresholdM": 0.08
+                  }
+                }
+              ]
+            },
+            "obsolete": {
+              "combinator": "All",
+              "criteria": [
+                {
+                  "SphericalProximity": {
+                    "taskObjectA": "peg",
+                    "taskObjectB": "external.Board.hole",
+                    "comparator": "LessThan",
+                    "thresholdM": 0.5
+                  }
+                }
+              ]
+            }
+          },
+          "success": {
+            "combinator": "All",
+            "prerequisiteCriteria": ["seated"]
+          }
+        }
+      })");
+  auto const childLabPath = WriteLabFile(
+      "interim_child.superdex_lab",
+      R"({
+        "base": "interim_base.base.superdex_lab",
+        "labOverrides": [
+          {"at": "criteria/interimCriteria/approach/validationTimeS", "value": 0.25},
+          {"at": "criteria/interimCriteria/approach/latchGroup", "value": false},
+          {"at": "criteria/interimCriteria/approach/criteria/near_hole/thresholdM", "value": 0.03},
+          {"at": "criteria/interimCriteria/obsolete", "op": "Remove"},
+          {
+            "at": "criteria/interimCriteria/seated",
+            "op": "Insert",
+            "value": {
+              "combinator": "All",
+              "prerequisiteCriteria": ["approach"],
+              "latchGroup": true,
+              "criteria": [
+                {
+                  "SphericalProximity": {
+                    "name": "seated_gate",
+                    "taskObjectA": "peg",
+                    "taskObjectB": "external.Board.hole",
+                    "comparator": "LessThan",
+                    "thresholdM": 0.005
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      })");
+  (void)legacyTaskPath;
+  (void)baseLabPath;
+
+  LabConfig legacyCfg;
+  LabConfig childCfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(legacyLabPath.generic_string(), legacyCfg, err)) << err;
+  ASSERT_TRUE(LoadLabFile(childLabPath.generic_string(), childCfg, err)) << err;
+
+  ASSERT_EQ(childCfg.criteria.interimCriteria.size(), 2u);
+  EXPECT_EQ(childCfg.criteria.interimCriteria.count("obsolete"), 0u);
+  ASSERT_EQ(childCfg.criteria.interimCriteria.count("approach"), 1u);
+  ASSERT_EQ(childCfg.criteria.interimCriteria.count("seated"), 1u);
+  EXPECT_FALSE(childCfg.criteria.interimCriteria.at("approach").latchGroup);
+  EXPECT_NEAR(childCfg.criteria.interimCriteria.at("approach").validationTimeS, 0.25_r, 1e-6_r);
+
+  std::string legacyDump;
+  std::string childDump;
+  ASSERT_TRUE(DumpCanonicalEpisodeSpec(legacyCfg, legacyDump, err)) << err;
+  ASSERT_TRUE(DumpCanonicalEpisodeSpec(childCfg, childDump, err)) << err;
+  EXPECT_EQ(legacyDump, childDump);
+  EXPECT_NE(childDump.find("\"interimCriteria\""), std::string::npos);
+  EXPECT_NE(childDump.find("\"prerequisiteCriteria\""), std::string::npos);
+  EXPECT_NE(childDump.find("\"latchGroup\""), std::string::npos);
+
+  // Removing a typo'd/absent interimCriteria key must fail loudly rather than silently dropping
+  // the warning while leaving the intended criterion active.
+  auto const typoLabPath = WriteLabFile(
+      "interim_typo_remove.superdex_lab",
+      R"({
+        "base": "interim_base.base.superdex_lab",
+        "labOverrides": [
+          {"at": "criteria/interimCriteria/obsoleteTypo", "op": "Remove"}
+        ]
+      })");
+  LabConfig typoCfg;
+  std::string typoErr;
+  EXPECT_FALSE(LoadLabFile(typoLabPath.generic_string(), typoCfg, typoErr));
+  EXPECT_NE(typoErr.find("labOverrides"), std::string::npos) << typoErr;
 }

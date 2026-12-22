@@ -232,12 +232,24 @@ FieldTypeInfo const* FindMember(StructTypeInfo const& type, std::string_view nam
   return nullptr;
 }
 
-// The value an optional holds (null if it is empty), and its type.
+// The value an optional or variant holds (null if empty/valueless), and its type.
 void const* Unwrap(TypeInfo const*& type, void const* value) {
-  while (value != nullptr && type->_coreType == CoreType::CT_optional) {
-    auto const& optional = static_cast<OptionalTypeInfo const&>(*type);
-    value = optional.GetOptionalValue(value);
-    type = optional._innerTypeInfo;
+  while (value != nullptr) {
+    if (type->_coreType == CoreType::CT_optional) {
+      auto const& optional = static_cast<OptionalTypeInfo const&>(*type);
+      value = optional.GetOptionalValue(value);
+      type = optional._innerTypeInfo;
+    } else if (type->_coreType == CoreType::CT_variant) {
+      auto const& variant = static_cast<SReflect::VariantTypeInfo const&>(*type);
+      size_t const index = variant.GetInnerTypeIndex(value);
+      if (index >= variant._innerTypes.size()) {
+        return nullptr;
+      }
+      value = variant.GetInnerObject(value);
+      type = variant._innerTypes[index];
+    } else {
+      break;
+    }
   }
   return value;
 }
@@ -246,6 +258,13 @@ ArrayTypeInfo const* AsKeyedArray(TypeInfo const& type) {
   auto const* array =
       type._coreType == CoreType::CT_array ? static_cast<ArrayTypeInfo const*>(&type) : nullptr;
   return array && array->CanResize() && SReflect::GetArrayKey(*array) ? array : nullptr;
+}
+
+SReflect::MapTypeInfo const* AsStringMap(TypeInfo const& type) {
+  auto const* map = type._coreType == CoreType::CT_map
+      ? static_cast<SReflect::MapTypeInfo const*>(&type)
+      : nullptr;
+  return map && map->_keyTypeInfo->_coreType == CoreType::CT_string ? map : nullptr;
 }
 
 template <typename Attribute>
@@ -349,6 +368,17 @@ bool WalkJson(
         return false;
       }
     }
+  } else if (inner->_coreType == CoreType::CT_variant && json.is<picojson::object>()) {
+    auto& obj = json.get<picojson::object>();
+    if (obj.size() == 1) {
+      auto const& variant = static_cast<SReflect::VariantTypeInfo const&>(*inner);
+      auto const& [altName, altVal] = *obj.begin();
+      for (TypeInfo const* altType : variant._innerTypes) {
+        if (std::string_view(altType->_name) == altName) {
+          return WalkJson(*altType, field, obj.begin()->second, visit);
+        }
+      }
+    }
   } else if (inner->_coreType == CoreType::CT_array && json.is<picojson::array>()) {
     for (auto& element : json.get<picojson::array>()) {
       if (!WalkJson(
@@ -359,7 +389,7 @@ bool WalkJson(
   } else if (inner->_coreType == CoreType::CT_map && json.is<picojson::object>()) {
     auto const& map = static_cast<SReflect::MapTypeInfo const&>(*inner);
     for (auto& [_, element] : json.get<picojson::object>()) {
-      if (!WalkJson(*map._valueTypeInfo, nullptr, element, visit)) {
+      if (!WalkJson(*map._valueTypeInfo, field, element, visit)) {
         return false;
       }
     }
@@ -803,13 +833,14 @@ class OverrideBlock {
     TypeInfo const* type = node.type;
     void const* held = Unwrap(type, node.value);
     ArrayTypeInfo const* array = AsKeyedArray(*type);
+    SReflect::MapTypeInfo const* map = AsStringMap(*type);
     if (held == nullptr) {
       // An entry may end at an unset optional, never pass through it.
       refused |= IsMembersOnly(node.field, *node.type);
       return {"", refused ? "" : FormatKeys(keys)};
     } else if (array && IsIndexStep(steps[k])) {
       return {};
-    } else if (IsSetWhole(*type, array)) {
+    } else if (IsSetWhole(*type, array, map)) {
       return stop(k, refused);
     }
     bool const pairs = array && IsPairKeyed(node.field);
@@ -826,6 +857,9 @@ class OverrideBlock {
           if (array) {
             result = ProbeAt(
                 steps, k + 1, keys, next, {node.field, SReflect::GetArrayKey(*array)}, refused);
+            return;
+          } else if (map) {
+            result = ProbeAt(steps, k + 1, keys, next, {}, refused);
             return;
           }
           keys.back() = next.field->_name;
@@ -1047,8 +1081,11 @@ class OverrideBlock {
   }
 
   // A value an entry sets whole: a path cannot go into it.
-  static bool IsSetWhole(TypeInfo const& type, ArrayTypeInfo const* keyedArray) {
-    return type._coreType != CoreType::CT_struct && keyedArray == nullptr;
+  static bool IsSetWhole(
+      TypeInfo const& type,
+      ArrayTypeInfo const* keyedArray,
+      SReflect::MapTypeInfo const* stringMap) {
+    return type._coreType != CoreType::CT_struct && keyedArray == nullptr && stringMap == nullptr;
   }
 
   // A value never set whole: a struct value there sets its members, a pose is set per joint.
@@ -1097,6 +1134,15 @@ class OverrideBlock {
       for (size_t i = 0; i < array->GetNumElements(value); ++i) {
         names.push_back(SReflect::GetArrayElementKey(*array, value, i));
       }
+    } else if (SReflect::MapTypeInfo const* map = AsStringMap(type)) {
+      map->Enumerate(value, [&](void const* key, void const*) -> bool {
+        picojson::value keyJson;
+        map->_keyTypeInfo->Serialize(key, keyJson);
+        if (keyJson.is<std::string>()) {
+          names.push_back(keyJson.get<std::string>());
+        }
+        return true;
+      });
     }
     return SuggestNames(name, names);
   }
@@ -1276,7 +1322,8 @@ class OverrideBlock {
     TypeInfo const* type = node.type;
     void const* held = Unwrap(type, node.value);
     ArrayTypeInfo const* array = AsKeyedArray(*type);
-    if (held && (IsSetWhole(*type, array) || (array && IsIndexStep(steps[k])))) {
+    SReflect::MapTypeInfo const* map = AsStringMap(*type);
+    if (held && (IsSetWhole(*type, array, map) || (array && IsIndexStep(steps[k])))) {
       return Fail(
           steps,
           k,
@@ -1299,10 +1346,15 @@ class OverrideBlock {
           if (array && k + 1 == steps.size() && _op != BotOverrideOp::Set) {
             PlanElement(node.field, *array, keys, true, value, steps);
             return;
+          } else if (map && k + 1 == steps.size() && _op != BotOverrideOp::Set) {
+            PlanMapElement(node.field, *map, keys, true, value, steps);
+            return;
           }
           ElementContext nextContext{};
           if (array) {
             nextContext = {node.field, SReflect::GetArrayKey(*array)};
+          } else if (map) {
+            nextContext = {};
           } else {
             keys.back() = next.field->_name;
             if (!CheckField(*next.field, context, steps, k)) {
@@ -1322,11 +1374,13 @@ class OverrideBlock {
         Fail(steps, k, "several elements are named " + Quoted(keys.back()));
       } else if (array && k + 1 == steps.size() && _op != BotOverrideOp::Set && error.step == k) {
         PlanElement(node.field, *array, keys, false, value, steps);
-      } else if (_globDepth > 0 && error.step < _depth && (array || !held)) {
+      } else if (map && k + 1 == steps.size() && _op != BotOverrideOp::Set && error.step == k) {
+        PlanMapElement(node.field, *map, keys, false, value, steps);
+      } else if (_globDepth > 0 && error.step < _depth && (array || map || !held)) {
         // A glob match without the element or optional the rest of the path needs.
       } else if (array && IsPairKeyed(node.field) && _op == BotOverrideOp::Set && error.step == k) {
         PlanNewPair(steps, k, *array, {node.field, SReflect::GetArrayKey(*array)}, keys, value);
-      } else if (array && held && error.step == k && _globDepth == 0) {
+      } else if ((array || map) && held && error.step == k && _globDepth == 0) {
         // The block may insert the element: decided once every entry is planned.
         _dangling.push_back(
             {_entry, keys, static_cast<int>(k), error.message, Hint(*type, held, steps[k].name)});
@@ -1374,6 +1428,38 @@ class OverrideBlock {
       Fail(steps, last, "an insert's value is the whole element, an object");
     } else if (
         _op == BotOverrideOp::Remove || Convert(*array._innerTypeInfo, nullptr, element, steps)) {
+      ++_out.overrideEntries[_entry].matches;
+      AddEdit(_op, keys, element);
+    }
+  }
+
+  void PlanMapElement(
+      FieldTypeInfo const* mapField,
+      SReflect::MapTypeInfo const& map,
+      Keys const& keys,
+      bool found,
+      picojson::value const& value,
+      std::vector<PathStep> const& steps) {
+    size_t const last = steps.size() - 1;
+    picojson::value element = _op == BotOverrideOp::Insert ? value : picojson::value();
+    if (!IsInsertable(mapField)) {
+      Fail(
+          steps,
+          last,
+          "entries of " + Quoted(mapField ? mapField->_name : "") +
+              " cannot be inserted or removed");
+    } else if (_op == BotOverrideOp::Insert && found) {
+      Fail(steps, last, Quoted(keys.back()) + " already exists");
+    } else if (_op == BotOverrideOp::Remove && !found) {
+      if (!_glob) {
+        AddIssue(
+            BotComposeSeverity::Warning,
+            _entry,
+            static_cast<int>(last),
+            Quoted(keys.back()) + " is already absent");
+      }
+    } else if (
+        _op == BotOverrideOp::Remove || Convert(*map._valueTypeInfo, nullptr, element, steps)) {
       ++_out.overrideEntries[_entry].matches;
       AddEdit(_op, keys, element);
     }

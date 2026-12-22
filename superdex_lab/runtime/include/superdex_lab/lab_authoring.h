@@ -110,6 +110,7 @@ struct LabResetSection {
   decltype(LabConfig::poseClasses) poseClasses{};
   decltype(LabConfig::seed) seed{};
   decltype(LabConfig::taskSpawnablePrefabs) taskSpawnablePrefabs{};
+  decltype(LabConfig::objects) objects{};
 
   MOCHI_STRUCT_BEGIN(superdex::lab::LabResetSection)
   MOCHI_FIELD(episodeS) MOCHI_ATTRIBUTE(Units("s"));
@@ -127,6 +128,7 @@ struct LabResetSection {
   MOCHI_FIELD(seed);
   MOCHI_FIELD(taskSpawnablePrefabs)
   MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(objects) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -140,6 +142,7 @@ struct LabOutputsSection {
   decltype(LabConfig::events) events{};
   decltype(LabConfig::commands) commands{};
   decltype(LabConfig::terminations) terminations{};
+  decltype(LabConfig::criteria) criteria{};
   decltype(LabConfig::taskCriteriaAt) taskCriteriaAt{};
   decltype(LabConfig::stateBounds) stateBounds{};
   decltype(LabConfig::appliedDefaults) appliedDefaults{};
@@ -162,6 +165,7 @@ struct LabOutputsSection {
   MOCHI_FIELD(events);
   MOCHI_FIELD(commands);
   MOCHI_FIELD(terminations);
+  MOCHI_FIELD(criteria) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(taskCriteriaAt);
   MOCHI_FIELD(stateBounds) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(appliedDefaults) MOCHI_ATTRIBUTE(NoSerializeDefaults);

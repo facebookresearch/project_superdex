@@ -26,6 +26,8 @@
 #include <superdex_lab/params.h>
 #include <superdex_lab/robots.h>
 
+#include <superdex_robotics/utils/bot_overrides.h>
+
 #include <mochi_core/solvers/nonlinear_solver_params.h>
 #include <mochi_core/utils/json_utils.h>
 
@@ -40,6 +42,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <mutex>
 #include <optional>
 #include <set>
 #include <stdexcept>
@@ -891,9 +894,44 @@ std::string CheckActionInterface(LabConfig const& config) {
   return {};
 }
 
+bool MaterializeNativeTaskPrefab(
+    LabConfig const& config,
+    robotics::BotTaskPrefab& out,
+    std::string& error,
+    char const* validatePrefix = "") {
+  for (robotics::SpawnEntry const& sp : config.objects) {
+    if (sp._legacyTranslation != mochi::Real3{} || sp._legacyRotation != mochi::Quaternion{} ||
+        !sp._legacyDomainRandomizationClass.empty()) {
+      error = "objects." + std::string(sp.name) +
+          ": native lab objects do not accept legacy 'translation', 'rotation', or "
+          "'domainRandomizationClass'; use 'parentFromSpawn' and 'randomization'";
+      return false;
+    }
+  }
+  out.resetState = config.objects;
+  out.terminationCriteria = config.criteria;
+  out.physicsHz = config.physicsHz;
+  out.timeLimitS = static_cast<mochi::real>(config.episodeS);
+  mochi::Error status;
+  robotics::ValidateBotTaskPrefab(out, status);
+  if (!status.IsOK()) {
+    error = std::string{validatePrefix} + status.GetDescription();
+    return false;
+  }
+  return true;
+}
+
+bool HasNativeTaskFields(LabConfig const& config) {
+  return !config.objects.empty() || robotics::IsAuthored(config.criteria);
+}
+
 std::string CheckSettings(LabConfig const& config) {
-  if (config.botScene.empty() || config.task.empty()) {
-    return "scene and task are required";
+  if (config.botScene.empty()) {
+    return "scene is required";
+  }
+  bool const hasNativeTask = HasNativeTaskFields(config);
+  if (!config.task.empty() && hasNativeTask) {
+    return "lab sets both legacy 'task' and native 'objects'/'criteria'; use only one";
   }
   bool const composedLab = IsComposedLab(config);
   if (!composedLab) {
@@ -936,6 +974,22 @@ std::string CheckSettings(LabConfig const& config) {
       config.maxSteps < 0 || config.settleSteps < 0 || config.resetSettleSteps < 0) {
     return "controlHz must be positive, and physicsHz, episodeS, maxSteps, settleSteps and "
            "resetSettleSteps not negative";
+  }
+  if (config.task.empty()) {
+    if (config.physicsHz <= 0) {
+      return "physicsHz must be positive on a native lab (without a legacy task file)";
+    }
+    if (config.physicsHz % config.controlHz != 0) {
+      return "physicsHz must be a positive multiple of controlHz";
+    }
+    if (!(config.episodeS > 0.0) && config.maxSteps <= 0) {
+      return "episodeS (or maxSteps) must be positive on a native lab (without a legacy task file)";
+    }
+    robotics::BotTaskPrefab synth;
+    std::string nativeErr;
+    if (!MaterializeNativeTaskPrefab(config, synth, nativeErr, "objects/criteria: ")) {
+      return nativeErr;
+    }
   }
   if (config.clipActions && !(*config.clipActions > 0)) {
     return "clipActions must be positive";
@@ -1753,6 +1807,13 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
   }
   if (merged.contains("directory")) {
     return "base " + basePath.string() + " sets directory, which only the lab file may";
+  }
+  if (merged.contains("labOverrides")) {
+    return "base " + basePath.string() + " sets labOverrides, which only the leaf lab may";
+  }
+  if (fields.contains("objects") || fields.contains("criteria")) {
+    return "leaf lab may not author 'objects' or 'criteria' wholesale; put shared definitions in "
+           "the task base and edit via 'labOverrides'";
   }
   auto const rebase = [&](picojson::object& object, char const* key) {
     auto const relative = object.find(key);
@@ -2829,6 +2890,10 @@ std::string MergeMultiAxis(
     MultiAxisMergeInfo& info) {
   picojson::object& leaf = root.get<picojson::object>();
   info.multiAxis = true;
+  if (leaf.contains("objects") || leaf.contains("criteria")) {
+    return "leaf lab may not author 'objects' or 'criteria' wholesale; put shared definitions in "
+           "the task base and edit via 'labOverrides'";
+  }
 
   std::array<ParentAxis, 3> parents{{
       {.key = "embodimentBase",
@@ -3190,6 +3255,7 @@ std::optional<LabFieldOwner> SlotBotFieldOwner(std::string_view field) {
 std::string DumpLabConfig(LabConfig const& config) {
   LabConfig resolved = config;
   resolved.variants.clear();
+  resolved.labOverrides.clear();
   auto const absolute = [](std::string& path) {
     if (!path.empty() && !path.starts_with("//") && !path.starts_with("@")) {
       path = std::filesystem::absolute(path).lexically_normal().string();
@@ -3282,6 +3348,31 @@ bool LoadLabFile(
       }
     }
   }
+  {
+    picojson::object const& mergedObj = root.get<picojson::object>();
+    bool const hasTaskKey = mergedObj.contains("task") && mergedObj.at("task").is<std::string>() &&
+        !mergedObj.at("task").get<std::string>().empty();
+    if (hasTaskKey && (mergedObj.contains("objects") || mergedObj.contains("criteria"))) {
+      error = path + ": lab sets both legacy 'task' and native 'objects'/'criteria'; use only one";
+      return false;
+    }
+    if (auto const objIt = mergedObj.find("objects");
+        objIt != mergedObj.end() && objIt->second.is<picojson::array>()) {
+      for (picojson::value const& item : objIt->second.get<picojson::array>()) {
+        if (!item.is<picojson::object>()) {
+          continue;
+        }
+        auto const& itemObj = item.get<picojson::object>();
+        for (char const* legacyKey : {"translation", "rotation", "domainRandomizationClass"}) {
+          if (itemObj.contains(legacyKey)) {
+            error = path + ": native lab objects do not accept legacy '" + legacyKey +
+                "'; use 'parentFromSpawn' and 'randomization'";
+            return false;
+          }
+        }
+      }
+    }
+  }
   // Simple Reflection parses the text itself: its picojson takes integers as int64. It counts an
   // unknown key, an unknown enum value or a value of the wrong type as an issue.
   LabConfig loaded;
@@ -3303,6 +3394,82 @@ bool LoadLabFile(
   if (!unknown.empty() || issues > 0) {
     error = path + ": " + (unknown.empty() ? "values do not fit the lab's fields" : unknown);
     return false;
+  }
+  if (!loaded.labOverrides.empty()) {
+    auto const checkLegacySpawnObj = [&](picojson::object const& ovObj) -> bool {
+      for (char const* legacyKey : {"translation", "rotation", "domainRandomizationClass"}) {
+        if (ovObj.contains(legacyKey)) {
+          error = path + ": labOverrides on objects cannot set legacy '" + legacyKey +
+              "'; use 'parentFromSpawn' and 'randomization'";
+          return false;
+        }
+      }
+      return true;
+    };
+    for (robotics::BotOverrideEntry const& ov : loaded.labOverrides) {
+      if (!ov.enabled) {
+        continue;
+      }
+      std::string_view const atView(ov.at.c_str(), ov.at.size());
+      if (atView == "objects") {
+        if (!ov.value.text.empty()) {
+          picojson::value ovVal;
+          std::string ovParseErr;
+          picojson::parse(ovVal, ov.value.text.begin(), ov.value.text.end(), &ovParseErr);
+          if (ovParseErr.empty() && ovVal.is<picojson::array>()) {
+            for (picojson::value const& elem : ovVal.get<picojson::array>()) {
+              if (elem.is<picojson::object>() &&
+                  !checkLegacySpawnObj(elem.get<picojson::object>())) {
+                return false;
+              }
+            }
+          }
+        }
+      } else if (atView.starts_with("objects/")) {
+        std::string_view const rest = atView.substr(8);
+        size_t const slash = rest.find('/');
+        if (slash == std::string_view::npos) {
+          // Target is a SpawnEntry (`objects/<name>`): reject legacy flat keys in its object value.
+          if (!ov.value.text.empty()) {
+            picojson::value ovVal;
+            std::string ovParseErr;
+            picojson::parse(ovVal, ov.value.text.begin(), ov.value.text.end(), &ovParseErr);
+            if (ovParseErr.empty() && ovVal.is<picojson::object>() &&
+                !checkLegacySpawnObj(ovVal.get<picojson::object>())) {
+              return false;
+            }
+          }
+        } else {
+          // Target is a direct child field of a SpawnEntry (`objects/<name>/<field>`): reject
+          // legacy SpawnEntry keys while allowing legitimate nested Transforms (e.g.
+          // `objects/<name>/parentFromSpawn` with `{translation, rotation}`).
+          std::string_view const field = rest.substr(slash + 1);
+          if (field == "translation" || field == "rotation" ||
+              field == "domainRandomizationClass") {
+            error = path + ": labOverrides on objects cannot set legacy '" + std::string(field) +
+                "'; use 'parentFromSpawn' and 'randomization'";
+            return false;
+          }
+        }
+      }
+    }
+    mochi::DynamicArray<robotics::BotOverrideEntry> pending = std::move(loaded.labOverrides);
+    loaded.labOverrides.clear();
+    robotics::ComposeBotResults overrideRes;
+    mochi::Error overrideErr;
+    robotics::ApplyOverrides(
+        loaded, mochi::MakeConstSpan(pending), path, &overrideRes, overrideErr);
+    if (!overrideErr.IsOK() || !overrideRes.issues.empty()) {
+      std::string detail = overrideErr.IsOK() ? std::string{} : overrideErr.GetDescription();
+      if (!overrideRes.issues.empty()) {
+        if (!detail.empty()) {
+          detail += ": ";
+        }
+        detail += std::string(overrideRes.issues.front().message);
+      }
+      error = path + ": labOverrides: " + detail;
+      return false;
+    }
   }
   if (auto const slotsIt = root.get<picojson::object>().find(std::string{kSlotsKey});
       slotsIt != root.get<picojson::object>().end() && slotsIt->second.is<picojson::object>()) {
@@ -3374,6 +3541,171 @@ bool LoadLabFile(
   loaded.source = path;
   loaded.baseSource = std::move(mergeInfo.baseFile);
   config = std::move(loaded);
+  return true;
+}
+
+namespace {
+
+void LogOnce(bool isWarning, std::string const& line) {
+  static std::mutex mutex;
+  static std::set<std::string, std::less<>> logged;
+  std::scoped_lock const lock{mutex};
+  if (logged.insert(line).second) {
+    if (isWarning) {
+      MOCHI_LOG_WARNING("%s", line.c_str());
+    } else {
+      MOCHI_LOG("%s", line.c_str());
+    }
+  }
+}
+
+void LogWarningOnce(std::string const& line) {
+  LogOnce(true, line);
+}
+
+void LogInfoOnce(std::string const& line) {
+  LogOnce(false, line);
+}
+
+void StripCriterionNames(robotics::TerminationCriteria& criteria) {
+  auto const stripLeaf = [](robotics::LeafCriterion& leaf) {
+    std::visit([](auto& c) { c.name.clear(); }, leaf);
+  };
+  auto const stripGroup = [&](robotics::CriteriaGroup& group) {
+    for (robotics::TerminationCriterion& item : group.criteria) {
+      std::visit(
+          [&](auto& c) {
+            c.name.clear();
+            if constexpr (std::is_same_v<std::decay_t<decltype(c)>, robotics::Group>) {
+              for (robotics::LeafCriterion& leaf : c.criteria) {
+                stripLeaf(leaf);
+              }
+            }
+          },
+          item);
+    }
+  };
+  stripGroup(criteria.success);
+  stripGroup(criteria.failure);
+  for (auto& [_, interim] : criteria.interimCriteria) {
+    stripGroup(interim);
+  }
+}
+
+} // namespace
+
+bool ResolveLabTaskSpec(
+    LabConfig const& config,
+    robotics::BotTaskPrefab& out,
+    int& physicsHzOut,
+    double& episodeSOut,
+    std::string& error) {
+  error.clear();
+  out = {};
+  physicsHzOut = 0;
+  episodeSOut = 0.0;
+
+  bool const hasNative = HasNativeTaskFields(config);
+  if (!config.task.empty() && hasNative) {
+    error = "lab sets both legacy 'task' and native 'objects'/'criteria'; use only one";
+    return false;
+  }
+
+  if (config.task.empty()) {
+    if (config.physicsHz <= 0 || config.controlHz < 1 || config.physicsHz % config.controlHz != 0) {
+      error = "the env's physicsHz must be a positive multiple of controlHz";
+      return false;
+    }
+    if (!(config.episodeS > 0.0) && config.maxSteps <= 0) {
+      error = "native lab sets neither positive episodeS nor maxSteps";
+      return false;
+    }
+    if (!MaterializeNativeTaskPrefab(config, out, error)) {
+      return false;
+    }
+    physicsHzOut = config.physicsHz;
+    episodeSOut = config.episodeS;
+    return true;
+  }
+
+  // One-way legacy .superdex_task converter (handles both `resetState` and `_legacySpawns`).
+  LogInfoOnce(
+      "LabConfig: legacy 'task' file '" + config.task +
+      "' is deprecated; migrate to native LabConfig objects/criteria/rates");
+  mochi::Error status;
+  out = robotics::LoadBotTaskPrefabFromFile(config.task, status);
+  if (!status.IsOK()) {
+    error = status.GetDescription();
+    return false;
+  }
+  if (out.taskRootOffset.has_value()) {
+    mochi::Real3 const t = out.taskRootOffset->GetTranslation();
+    mochi::Quaternion const q = out.taskRootOffset->GetRotation();
+    bool const translationIsZero =
+        std::abs(t[0]) <= 1e-6_r && std::abs(t[1]) <= 1e-6_r && std::abs(t[2]) <= 1e-6_r;
+    bool const rotationIsIdentity = std::abs(q.data[3]) >= 1_r - 1e-5_r &&
+        std::abs(q.data[0]) <= 1e-5_r && std::abs(q.data[1]) <= 1e-5_r &&
+        std::abs(q.data[2]) <= 1e-5_r;
+    if (!translationIsZero || !rotationIsIdentity) {
+      error = "legacy task '" + config.task +
+          "' sets a non-identity taskRootOffset, which has no LabConfig equivalent; "
+          "bake the offset into the scene's taskRoot or spawn poses";
+      return false;
+    }
+  }
+  physicsHzOut = config.physicsHz > 0 ? config.physicsHz : out.physicsHz;
+  if (config.physicsHz > 0 && out.physicsHz > 0 && config.physicsHz != out.physicsHz) {
+    LogWarningOnce(
+        "TaskEnv: physicsHz " + std::to_string(config.physicsHz) +
+        " (the lab's, a variant's or a tool's) replaces " + config.task + "'s " +
+        std::to_string(out.physicsHz));
+  }
+  if (physicsHzOut <= 0 || config.controlHz < 1 || physicsHzOut % config.controlHz != 0) {
+    error = (config.physicsHz > 0 ? "the env's" : config.task + ":") +
+        std::string{" physicsHz must be a positive multiple of controlHz"};
+    return false;
+  }
+  episodeSOut = config.episodeS > 0.0 ? config.episodeS : static_cast<double>(out.timeLimitS);
+  if (!(episodeSOut > 0.0) && config.maxSteps <= 0) {
+    error = config.task + ": the task sets no timeLimitS";
+    return false;
+  }
+  out.physicsHz = physicsHzOut;
+  out.timeLimitS = static_cast<mochi::real>(episodeSOut);
+  return true;
+}
+
+bool DumpCanonicalEpisodeSpec(LabConfig const& config, std::string& outJson, std::string& error) {
+  robotics::BotTaskPrefab task;
+  int physicsHz = 0;
+  double episodeS = 0.0;
+  if (!ResolveLabTaskSpec(config, task, physicsHz, episodeS, error)) {
+    return false;
+  }
+  StripCriterionNames(task.terminationCriteria);
+
+  auto const parseReflected = [&](std::string const& text, picojson::value& dst) -> bool {
+    std::string parseErr;
+    picojson::parse(dst, text.begin(), text.end(), &parseErr);
+    if (!parseErr.empty()) {
+      error = "DumpCanonicalEpisodeSpec: failed to parse serialized field: " + parseErr;
+      return false;
+    }
+    return true;
+  };
+  picojson::value objectsVal;
+  picojson::value criteriaVal;
+  if (!parseReflected(SReflect::ToJsonString(task.resetState), objectsVal) ||
+      !parseReflected(SReflect::ToJsonString(task.terminationCriteria), criteriaVal)) {
+    return false;
+  }
+  picojson::object doc;
+  doc["criteria"] = criteriaVal;
+  doc["episodeS"] = picojson::value{episodeS};
+  doc["objects"] = objectsVal;
+  doc["physicsHz"] = picojson::value{static_cast<int64_t>(physicsHz)};
+  doc["taskCriteriaAt"] = picojson::value{std::string{TaskCriteriaAt(config)}};
+  outJson = picojson::value{doc}.serialize(/*prettify=*/true);
   return true;
 }
 

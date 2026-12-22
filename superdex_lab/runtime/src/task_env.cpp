@@ -2545,32 +2545,18 @@ bool TaskEnv::Build(
       return Refuse(error, status.GetDescription());
     }
   }
-  s.task = LoadBotTaskPrefabFromFile(config.task, status);
-  if (!status.IsOK()) {
-    return Refuse(error, status.GetDescription());
+  double episodeS = 0.0;
+  std::string taskErr;
+  if (!ResolveLabTaskSpec(config, s.task, s.physicsHz, episodeS, taskErr)) {
+    return Refuse(error, taskErr);
   }
   s.criteriaAtDecisions = TaskCriteriaAt(config) == names::kTaskCriteriaAtDecision;
   s.senseLive = config.senseTiming != names::kSenseTimingPrevious;
   s.worldFromTask = ComputeWorldFromTask(scenePrefab.scene, s.task);
-  s.physicsHz = config.physicsHz > 0 ? config.physicsHz : s.task.physicsHz;
-  if (config.physicsHz > 0 && s.task.physicsHz > 0 && config.physicsHz != s.task.physicsHz) {
-    LogOncePerProcess(
-        "TaskEnv: physicsHz " + std::to_string(config.physicsHz) +
-            " (the lab's, a variant's or a tool's) replaces " + config.task + "'s " +
-            std::to_string(s.task.physicsHz),
-        /*warning=*/true);
-  }
-  if (s.physicsHz <= 0 || s.physicsHz % config.controlHz != 0) {
-    return Refuse(
-        error,
-        (config.physicsHz > 0 ? "the env's" : config.task + ":") +
-            std::string{" physicsHz must be a positive multiple of controlHz"});
-  }
-  double const episodeS = config.episodeS > 0.0 ? config.episodeS : s.task.timeLimitS;
   s.maxSteps = config.maxSteps > 0 ? config.maxSteps
                                    : static_cast<int>(std::lround(episodeS * config.controlHz));
   if (s.maxSteps <= 0) {
-    return Refuse(error, config.task + ": the task sets no timeLimitS");
+    return Refuse(error, "episodeS/maxSteps must yield at least one control step");
   }
   if (!s.SpawnTaskObjects(startup, error) || !s.CheckCriteria(error) || !s.SetContactPairs(error) ||
       !s.SetContactDefaults(physics.contactDamping, error)) {
