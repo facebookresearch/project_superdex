@@ -1217,20 +1217,23 @@ LabConfig LiftLabWithAPlate() {
       picojson::value{picojson::object{
           {"name", picojson::value{"plate"}},
           {"path", picojson::value{"./plate.superdex_prefab"}}}});
-  picojson::value task = ReadJson(lift / "lift.superdex_task");
-  std::istringstream state{R"([
-      {"name": "plate", "prefabName": "plate",
-       "parentFromSpawn": {"translation": [-0.1, 0.05, 0.0]}},
-      {"name": "cube", "prefabName": "cube_50mm",
-       "parentFromSpawn": {"translation": [-0.025, 0.125, 0.02]}}])"};
-  std::string const error = picojson::parse(task.get<picojson::object>()["resetState"], state);
-  EXPECT_TRUE(error.empty()) << error;
-
   LabConfig config = test::LiftLab();
   config.botScene =
       test::WriteLabFile(dir + "lift.superdex_scene", scene.serialize(/*prettify*/ true)).string();
-  config.task =
-      test::WriteLabFile(dir + "lift.superdex_task", task.serialize(/*prettify*/ true)).string();
+  config.task.clear();
+  config.objects.clear();
+  {
+    superdex::robotics::SpawnEntry plate;
+    plate.name = "plate";
+    plate.prefabName = "plate";
+    plate.parentFromSpawn.SetTranslation(mochi::Real3{-0.1_r, 0.05_r, 0.0_r});
+    superdex::robotics::SpawnEntry cube;
+    cube.name = "cube";
+    cube.prefabName = "cube_50mm";
+    cube.parentFromSpawn.SetTranslation(mochi::Real3{-0.025_r, 0.125_r, 0.02_r});
+    config.objects.push_back(std::move(plate));
+    config.objects.push_back(std::move(cube));
+  }
   return config;
 }
 

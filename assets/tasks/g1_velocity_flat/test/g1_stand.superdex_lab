@@ -4,7 +4,6 @@
     "description": "The G1 holding mjlab's HOME_KEYFRAME under mjlab's actuators with zero actions: in MuJoCo (superdex_lab/tasks/locomotion/tools/mujoco_stand.py) it falls forward within 1.5 s, and the stand test checks that it falls the same way here"
   },
   "scene": "../g1_velocity.superdex_scene",
-  "task": "../g1_velocity.superdex_task",
   "slots": {
     "robot": {
       "bot": "g1",

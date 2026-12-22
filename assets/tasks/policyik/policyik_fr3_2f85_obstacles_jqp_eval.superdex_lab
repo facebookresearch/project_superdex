@@ -10,7 +10,6 @@
   "scene": "../../bots/lab_scenes/fr3_tabletop_obstacles/fr3_tabletop_obstacles.superdex_scene",
   "episodeS": 6.0,
   "taskCriteriaAt": "substep",
-  "task": "policyik_obstacle_spheres.superdex_task",
   "successMetric": "pose/strict_success",
   "slots": {
     "right": {
@@ -1149,6 +1148,64 @@
     {
       "name": "arm.filter.brake_overlaps",
       "feature": "arm.filter.brake_overlaps"
+    }
+  ],
+  "labOverrides": [
+    {
+      "at": "objects/obstacle_0",
+      "op": "Insert",
+      "value": {
+        "prefabName": "obstacle_sphere_r40mm",
+        "parentFromSpawn": {
+          "translation": [
+            -0.5,
+            0.0,
+            -5.0
+          ]
+        }
+      }
+    },
+    {
+      "at": "objects/obstacle_1",
+      "op": "Insert",
+      "value": {
+        "prefabName": "obstacle_sphere_r60mm",
+        "parentFromSpawn": {
+          "translation": [
+            -0.5,
+            0.0,
+            -5.0
+          ]
+        }
+      }
+    },
+    {
+      "at": "objects/obstacle_2",
+      "op": "Insert",
+      "value": {
+        "prefabName": "obstacle_sphere_r80mm",
+        "parentFromSpawn": {
+          "translation": [
+            -0.5,
+            0.0,
+            -5.0
+          ]
+        }
+      }
+    },
+    {
+      "at": "objects/obstacle_3",
+      "op": "Insert",
+      "value": {
+        "prefabName": "obstacle_sphere_r100mm",
+        "parentFromSpawn": {
+          "translation": [
+            -0.5,
+            0.0,
+            -5.0
+          ]
+        }
+      }
     }
   ]
 }

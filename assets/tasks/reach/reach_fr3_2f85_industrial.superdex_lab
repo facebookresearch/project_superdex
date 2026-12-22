@@ -4,7 +4,6 @@
     "description": "Industrial variant of reach_fr3_2f85.superdex_lab: scene -> fr3_tabletop_industrial.superdex_scene; the table is the industrial lab table (SDF), same top height, tableBox = its top's extent. Everything else is that lab's."
   },
   "scene": "./../../bots/lab_scenes/fr3_tabletop/fr3_tabletop_industrial.superdex_scene",
-  "task": "reach.superdex_task",
   "robots": "../robots/lab_robots.superdex_robots",
   "slots": {
     "right": {
@@ -207,5 +206,7 @@
       "dropNoise": true,
       "dropStartupDr": true
     }
-  }
+  },
+  "physicsHz": 500,
+  "episodeS": 1.0
 }

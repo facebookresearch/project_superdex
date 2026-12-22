@@ -222,7 +222,7 @@ def train_lab(v: str, g1: dict) -> dict:  # noqa: C901
         "fingertips; written by generate.py",
     }
     lab["scene"] = f"sharpa_walk_{v}.superdex_scene"
-    lab["task"] = "sharpa_walk.superdex_task"
+    lab.pop("task", None)
     lab["slots"] = {
         "robot": {
             "bot": "sharpa",
@@ -366,9 +366,6 @@ def main() -> None:
     shutil.copyfile(
         _G1 / "scene" / "g1_flat_full_collision.mochi_scene",
         _HERE / "scene" / "g1_flat_full_collision.mochi_scene",
-    )
-    shutil.copyfile(
-        _G1 / "g1_velocity.superdex_task", _HERE / "sharpa_walk.superdex_task"
     )
     shutil.copyfile(
         _G1 / "g1_velocity_flat.ppo.superdex_learn",

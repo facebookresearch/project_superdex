@@ -4,7 +4,6 @@
     "description": "g1_velocity_flat_mjlab_full_collision's MDP remapped to a free Wuji Hand 2 on two fingertips; written by generate.py"
   },
   "scene": "wuji_walk_im.superdex_scene",
-  "task": "wuji_walk.superdex_task",
   "slots": {
     "robot": {
       "bot": "wuji",

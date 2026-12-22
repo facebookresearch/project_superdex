@@ -59,8 +59,10 @@ inline std::filesystem::path WriteLabFrom(
   lab = picojson::value{FlatLabKeys(lab)};
   over = picojson::value{FlatLabKeys(over)};
   picojson::object& fields = lab.get<picojson::object>();
-  for (char const* key : {"scene", "task"}) {
-    fields[key] = picojson::value{(base.parent_path() / fields[key].get<std::string>()).string()};
+  for (char const* key : {"scene", "task", "base"}) {
+    if (fields.contains(key) && fields[key].is<std::string>()) {
+      fields[key] = picojson::value{(base.parent_path() / fields[key].get<std::string>()).string()};
+    }
   }
   for (auto const& [key, value] : over.get<picojson::object>()) {
     fields[key] = value;

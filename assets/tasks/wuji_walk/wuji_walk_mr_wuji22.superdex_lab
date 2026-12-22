@@ -4,7 +4,6 @@
     "description": "wuji_walk_mr.superdex_lab on Wuji Hand 2.2: scene wuji_walk_mr_wuji22.superdex_scene. Everything else is the template lab's. Wuji Hand 2.2 variant of the Wuji walk (mr) line."
   },
   "scene": "wuji_walk_mr_wuji22.superdex_scene",
-  "task": "wuji_walk.superdex_task",
   "slots": {
     "robot": {
       "bot": "wuji",

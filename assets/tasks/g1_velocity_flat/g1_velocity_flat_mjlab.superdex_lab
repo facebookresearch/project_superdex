@@ -4,7 +4,6 @@
     "description": "g1_velocity_flat plus mjlab's angular momentum penalty and torso COM DR, written by generate_labs.py; all of Unitree-G1-Flat's MDP but its self-collision penalty (README.md)"
   },
   "scene": "g1_velocity.superdex_scene",
-  "task": "g1_velocity.superdex_task",
   "slots": {
     "robot": {
       "bot": "g1",

@@ -4,7 +4,6 @@
     "description": "unitree_rl_mjlab's Unitree-G1-Flat (Apache-2.0, @1425b15) on SuperDex Lab, written by generate_labs.py: 200 Hz physics, 50 Hz policy, mjlab's actuators, observations, twist command and curriculum, events, terms and termination, without the angular momentum penalty, the torso COM DR and self collision (README.md)"
   },
   "scene": "g1_velocity.superdex_scene",
-  "task": "g1_velocity.superdex_task",
   "slots": {
     "robot": {
       "bot": "g1",

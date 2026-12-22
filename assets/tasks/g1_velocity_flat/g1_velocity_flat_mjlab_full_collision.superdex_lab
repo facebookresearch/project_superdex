@@ -4,7 +4,6 @@
     "description": "g1_velocity_flat_mjlab on g1_velocity_full_collision.superdex_scene (mjlab's FULL_COLLISION: body-ground and self contact), written by generate_labs.py"
   },
   "scene": "g1_velocity_full_collision.superdex_scene",
-  "task": "g1_velocity.superdex_task",
   "slots": {
     "robot": {
       "bot": "g1",

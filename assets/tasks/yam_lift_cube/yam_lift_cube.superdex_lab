@@ -5,7 +5,6 @@
     "description": "mjlab 1.6.0's Mjlab-Lift-Cube-Yam: lift a 4 cm cube to a target resampled every 8-12 s, with mjlab's lift terms in C++ (see README.md)."
   },
   "scene": "yam_lift_cube.superdex_scene",
-  "task": "yam_lift_cube.superdex_task",
   "slots": {"arm": {"bot": "yam", "gravityCompensated": false, "baseLink": "arm", "softLimitFactor": 0.9}},
   "controlHz": 50,
   "physicsHz": 200,
@@ -179,5 +178,25 @@
   "variants": {
     "eval": {"randomInitialStep": false},
     "play": {"randomInitialStep": false, "dropNoise": true, "dropStartupDr": true}
-  }
+  },
+  "objects": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {
+        "translation": [
+          0.3,
+          0.0,
+          0.035
+        ]
+      },
+      "randomization": [
+        {
+          "PoseRandomization": {
+            "domainRandomizationClass": "cube_spawn"
+          }
+        }
+      ]
+    }
+  ]
 }

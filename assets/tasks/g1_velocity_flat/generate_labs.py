@@ -216,7 +216,6 @@ def flat_lab(joints: list[str]) -> dict:  # noqa: C901
             ),
         },
         "scene": "g1_velocity.superdex_scene",
-        "task": "g1_velocity.superdex_task",
         "slots": {
             "robot": {
                 "bot": "g1",
