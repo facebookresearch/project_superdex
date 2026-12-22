@@ -24,6 +24,9 @@
 using namespace mochi;
 
 void ContactCorrespondence::Clear() {
+  // Allocate the stamps on first use, to save memory in instances that never match contacts.
+  _stamp.resize(_numSamples, 0);
+
   // Check roll-over of the epoch counter.
   if (_epoch == std::numeric_limits<int>::max()) {
     _epoch = 0;

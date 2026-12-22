@@ -21,8 +21,6 @@
 #include <mochi_core/utils/no_copy.h>
 #include <mochi_core/utils/span.h>
 
-#include <algorithm>
-
 namespace mochi {
 
 /**
@@ -39,18 +37,17 @@ class ContactCorrespondence : public NoCopy {
 
   ContactCorrespondence() = default;
 
-  explicit ContactCorrespondence(int numSamples) : _numSamples(numSamples) {
-    // Preallocate memory for arrays used with all collider types.
-    _stamp.resize_noinit(_numSamples);
-    _missing.reserve(_numSamples);
-    std::ranges::fill(_stamp, 0);
-  }
+  explicit ContactCorrespondence(int numSamples) : _numSamples(numSamples) {}
 
   [[nodiscard]] MOCHI_FORCE_INLINE Span<Pair const> GetMissingSamples(
       Span<int const> srcSamples,
       Span<int const> srcFeatures,
       Span<int const> dstSamples,
       Span<int const> dstFeatures) {
+    // Nothing can be missing, so don't allocate the scratch space.
+    if (srcSamples.empty()) {
+      return {};
+    }
     return (srcFeatures.empty() && dstFeatures.empty())
         ? GetMissingSamplesImpl(srcSamples, dstSamples)
         : GetMissingSamplesImpl(srcSamples, srcFeatures, dstSamples, dstFeatures);
