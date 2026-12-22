@@ -392,8 +392,7 @@ static Sphere CalcBoundingSphere_FromAabb(Span<Real3 const> coordinates, bool sh
                                     : CalcAabbRadiusSqr(aabb.VGetMin(), aabb.VGetMax(), center);
 
   // Ensure both distance and squared-distance tests keep boundary points inside after rounding.
-  real constexpr kPadding = 4_r * std::numeric_limits<real>::epsilon();
-  radiusSqr += radiusSqr * kPadding;
+  radiusSqr += radiusSqr * kBoundPadding;
 
   real const radius = Sqrt(radiusSqr);
   return Sphere{center, radius};
@@ -429,8 +428,7 @@ static Sphere CalcBoundingSphereIndexed_FromAabb(
   }
 
   // Ensure both distance and squared-distance tests keep boundary points inside after rounding.
-  real constexpr kPadding = 4_r * std::numeric_limits<real>::epsilon();
-  radiusSqr += radiusSqr * kPadding;
+  radiusSqr += radiusSqr * kBoundPadding;
 
   real const radius = Sqrt(radiusSqr);
   return Sphere{ToReal3(center), radius};
@@ -700,8 +698,7 @@ static void DeterministicallyShuffle(Span<Real3> points) {
   // Recomputing around the rounded, denormalized center makes the public sphere conservative.
   Vec4r const center = origin + normalizedSphere.center * normalizationScale;
   real radiusSqr = CalcMaxDistanceSqr(points, center);
-  real constexpr kPadding = 4_r * std::numeric_limits<real>::epsilon();
-  radiusSqr += radiusSqr * kPadding;
+  radiusSqr += radiusSqr * kBoundPadding;
   return Sphere{center, Sqrt(radiusSqr)};
 }
 

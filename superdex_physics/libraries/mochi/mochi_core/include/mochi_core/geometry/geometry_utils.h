@@ -39,6 +39,13 @@
 
 namespace mochi {
 
+/**
+ * @brief Relative padding that keeps boundary points inside bounding volumes after rounding: a
+ * bounding sphere's squared radius grows by this fraction, a bounding box by this fraction of its
+ * largest coordinate magnitude.
+ */
+inline constexpr real kBoundPadding = 4_r * std::numeric_limits<real>::epsilon();
+
 /**************************************************************************************************
   NearEqual: (abs(a-b) <= epsilon)
 */

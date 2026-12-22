@@ -17,12 +17,14 @@
 #include "config.h"
 
 #include <mochi_core/contact/contact_utils.h>
+#include <mochi_core/geometry/box_tree.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/sdf_bv.h>
 #include <mochi_core/geometry/sphere_tree.h>
 #include <mochi_core/utils/debug.h>
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/rand_utils.h>
 #include <mochi_physics/mochi_physics.h>
 
@@ -34,6 +36,7 @@
 #include <algorithm>
 #include <functional>
 #include <memory>
+#include <numeric>
 #include <string>
 #include <string_view>
 
@@ -504,6 +507,17 @@ MOCHI_FORCE_INLINE Simd<real, kBatchSize> HasOverlap(
   return (sphere.center[1] + sphere.radius) >= planeBv.y;
 }
 
+MOCHI_FORCE_INLINE bool HasOverlap(DummyPlaneBv const& planeBv, Aabb const& box) {
+  return box.GetMax()[1] >= planeBv.y;
+}
+
+template <int kBatchSize>
+MOCHI_FORCE_INLINE Simd<real, kBatchSize> HasOverlap(
+    DummyPlaneBv const& planeBv,
+    BatchAabb<kBatchSize> const& box) {
+  return box.max[1] >= planeBv.y;
+}
+
 } // namespace
 
 // This benchmark case focuses on BSH culling. It uses DummyPlaneBv which does a minimal amount
@@ -561,6 +575,127 @@ BENCHMARK_CAPTURE(FindIntersectingSamples_Mesh_vs_Bsh, FindIntersectingSamples_M
 BENCHMARK_CAPTURE(FindIntersectingSamples_Mesh_vs_Bsh, FindIntersectingSamples_Mesh_vs_Bsh_OverlapPct50, kMeshPath, 0.5_r)->Name("FindIntersectingSamples/MeshVsBsh/OverlapPct50");
 BENCHMARK_CAPTURE(FindIntersectingSamples_Mesh_vs_Bsh, FindIntersectingSamples_Mesh_vs_Bsh_OverlapPct75, kMeshPath, 0.75_r)->Name("FindIntersectingSamples/MeshVsBsh/OverlapPct75");
 BENCHMARK_CAPTURE(FindIntersectingSamples_Mesh_vs_Bsh, FindIntersectingSamples_Mesh_vs_Bsh_OverlapPct100, kMeshPath, 1.0_r)->Name("FindIntersectingSamples/MeshVsBsh/OverlapPct100");
+// clang-format on
+
+// The BoxTree counterpart of FindIntersectingSamples/MeshVsBsh: a tree over the same sample points
+// (one-node elements), queried with DummyPlaneBv or with a culling shape that keeps (about) the
+// same points.
+enum class BoxTreeQuery { Dummy, Plane, Aabb, Sphere, Obb };
+
+static BoxTree16 BuildBoxTreeOverPoints(Span<Real3 const> positions) {
+  DynamicArray<int> nodes(isize(positions));
+  std::iota(nodes.begin(), nodes.end(), 0);
+  return BoxTree16::FromMesh(Flatten(positions), nodes, /*numNodesPerElement*/ 1);
+}
+
+template <class Bv>
+static void BenchmarkFindIntersectingElements_BoxTree(
+    benchmark::State& state,
+    BoxTree16 const& tree,
+    Bv const& bv,
+    int numPoints) {
+  DynamicArray<int> candidates;
+  candidates.reserve(numPoints);
+  std::function<void()> const benchmarkIteration = [&]() {
+    tree.FindIntersectingElements(bv, candidates);
+  };
+  for (auto _ : state) {
+    CallNoInline(benchmarkIteration);
+  }
+  state.counters["points/second"] =
+      benchmark::Counter(state.iterations() * numPoints, benchmark::Counter::kIsRate);
+  state.counters["hits"] = benchmark::Counter(
+      state.iterations() * candidates.size(), benchmark::Counter::kAvgIterations);
+}
+
+static void FindIntersectingElements_Mesh_vs_BoxTree(
+    benchmark::State& state,
+    std::string_view meshPath,
+    real percentVolumeOverlap,
+    BoxTreeQuery query) {
+  auto* context = mochi::CreateContext(0);
+  MOCHI_DEFER(mochi::DestroyContext(context));
+  auto positions = GetSamplesPositionsFromMesh(context, meshPath);
+  BoxTree16 const tree = BuildBoxTreeOverPoints(positions);
+
+  // Every query keeps the points with y >= yThreshold, as DummyPlaneBv does for the BSH.
+  Aabb const bounds = CalcAabb(positions);
+  real yThreshold = Lerp(bounds.GetMax()[1], bounds.GetMin()[1], percentVolumeOverlap);
+  if (percentVolumeOverlap == 0_r) {
+    yThreshold += 1_r;
+  }
+  // At 0% the slab has zero height above the bounds, so it stays a valid box.
+  Aabb const box{
+      Real3{bounds.GetMin()[0], yThreshold, bounds.GetMin()[2]},
+      Real3{bounds.GetMax()[0], Max(bounds.GetMax()[1], yThreshold), bounds.GetMax()[2]}};
+  int const numPoints = isize(positions);
+  switch (query) {
+    case BoxTreeQuery::Dummy:
+      BenchmarkFindIntersectingElements_BoxTree(
+          state, tree, DummyPlaneBv{.y = yThreshold}, numPoints);
+      return;
+    case BoxTreeQuery::Plane:
+      BenchmarkFindIntersectingElements_BoxTree(
+          state, tree, Plane{Real3{0_r, -1_r, 0_r}, -yThreshold}, numPoints);
+      return;
+    case BoxTreeQuery::Aabb:
+      BenchmarkFindIntersectingElements_BoxTree(state, tree, box, numPoints);
+      return;
+    case BoxTreeQuery::Sphere: {
+      // So large that, within the bounds, its surface is nearly the plane y = yThreshold.
+      real const radius = 1000_r * Max(bounds.GetSize());
+      Real3 const center{bounds.GetCenter()[0], yThreshold + radius, bounds.GetCenter()[2]};
+      BenchmarkFindIntersectingElements_BoxTree(state, tree, Sphere{center, radius}, numPoints);
+      return;
+    }
+    case BoxTreeQuery::Obb:
+      BenchmarkFindIntersectingElements_BoxTree(
+          state, tree, Obb{TransformRT{box.GetCenter()}, box.GetHalfExtents()}, numPoints);
+      return;
+  }
+}
+
+// clang-format off
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy00, kMeshPath, 0.00_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct00");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy01, kMeshPath, 0.01_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct01");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy05, kMeshPath, 0.05_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct05");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy10, kMeshPath, 0.1_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct10");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy25, kMeshPath, 0.25_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct25");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy50, kMeshPath, 0.5_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct50");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy75, kMeshPath, 0.75_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct75");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Dummy100, kMeshPath, 1.0_r, BoxTreeQuery::Dummy)->Name("FindIntersectingElements/MeshVsBoxTree/OverlapPct100");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane00, kMeshPath, 0.00_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct00");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane01, kMeshPath, 0.01_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct01");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane05, kMeshPath, 0.05_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct05");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane10, kMeshPath, 0.1_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct10");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane25, kMeshPath, 0.25_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct25");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane50, kMeshPath, 0.5_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct50");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane75, kMeshPath, 0.75_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct75");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Plane100, kMeshPath, 1.0_r, BoxTreeQuery::Plane)->Name("FindIntersectingElements/MeshVsBoxTree/Plane/OverlapPct100");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb00, kMeshPath, 0.00_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct00");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb01, kMeshPath, 0.01_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct01");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb05, kMeshPath, 0.05_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct05");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb10, kMeshPath, 0.1_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct10");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb25, kMeshPath, 0.25_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct25");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb50, kMeshPath, 0.5_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct50");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb75, kMeshPath, 0.75_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct75");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Aabb100, kMeshPath, 1.0_r, BoxTreeQuery::Aabb)->Name("FindIntersectingElements/MeshVsBoxTree/Aabb/OverlapPct100");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere00, kMeshPath, 0.00_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct00");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere01, kMeshPath, 0.01_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct01");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere05, kMeshPath, 0.05_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct05");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere10, kMeshPath, 0.1_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct10");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere25, kMeshPath, 0.25_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct25");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere50, kMeshPath, 0.5_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct50");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere75, kMeshPath, 0.75_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct75");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Sphere100, kMeshPath, 1.0_r, BoxTreeQuery::Sphere)->Name("FindIntersectingElements/MeshVsBoxTree/Sphere/OverlapPct100");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb00, kMeshPath, 0.00_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct00");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb01, kMeshPath, 0.01_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct01");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb05, kMeshPath, 0.05_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct05");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb10, kMeshPath, 0.1_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct10");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb25, kMeshPath, 0.25_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct25");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb50, kMeshPath, 0.5_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct50");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb75, kMeshPath, 0.75_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct75");
+BENCHMARK_CAPTURE(FindIntersectingElements_Mesh_vs_BoxTree, Obb100, kMeshPath, 1.0_r, BoxTreeQuery::Obb)->Name("FindIntersectingElements/MeshVsBoxTree/Obb/OverlapPct100");
 // clang-format on
 
 // This benchmark uses both BSH culling and an SDF collider, similar to the actual code in
