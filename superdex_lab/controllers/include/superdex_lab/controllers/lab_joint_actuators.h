@@ -224,6 +224,10 @@ class LabJointActuators final : public robotics::ControllerBase {
   /// Its position, pd and ideal_pd actuators.
   [[nodiscard]] mochi::Span<std::unique_ptr<robotics::JointActuator> const> Actuators() const;
 
+  /// Its idc_jsc and pd_gravity_comp inverse-dynamics actuators.
+  [[nodiscard]] mochi::Span<std::unique_ptr<robotics::InverseDynamicsJointActuator> const>
+  InverseDynamicsActuators() const;
+
  private:
   ~LabJointActuators() override = default;
 

@@ -443,4 +443,299 @@ TEST_F(InverseDynamicsJointActuatorTest, TracksAStepUnderGravityInEitherForm) {
   RecordProperty("worst_form_gap_rad", std::to_string(worst));
 }
 
+/* With an injected sharedModel, InverseDynamicsJointActuator uses the immutable controller model
+ * directly without reading modelPath or live actor joint inertia (zero plant armature DR leak). */
+TEST_F(InverseDynamicsJointActuatorTest, SharedModelIgnoresPlantArmature) {
+  Pose();
+  std::ifstream file{_modelPath};
+  std::stringstream urdf;
+  urdf << file.rdbuf();
+  superdex::control::RobotModelConfig config;
+  config.urdf = urdf.str();
+  for (int i = 0; i < kArm; ++i) {
+    config.controlledJoints.push_back("fr3_joint" + std::to_string(i + 1));
+  }
+  std::vector<real> const controllerArmature(kArm, 0.1_r);
+  std::vector<real> const plantArmature(kArm, 5.0_r);
+  config.armature = Eigen::VectorXd::Constant(kArm, 0.1);
+  // An unbounded (+inf) effort limit on sharedModel must be refused loudly (no silent fallback).
+  {
+    std::string infErr;
+    auto const infModel = superdex::control::RobotModel::Create(config, infErr);
+    ASSERT_NE(infModel, nullptr) << infErr;
+    InverseDynamicsJointActuatorParams infParams = Params(/*explicitLaw*/ true);
+    infParams.modelPath = DynamicString("");
+    infParams.sharedModel = infModel;
+    Error err;
+    InverseDynamicsJointActuator failed{_actor, infParams, err};
+    EXPECT_FALSE(err.IsOK());
+  }
+  config.limitOverrides.effort = Eigen::VectorXd::Constant(kArm, 87.0);
+  std::string modelError;
+  auto const sharedModel = superdex::control::RobotModel::Create(config, modelError);
+  ASSERT_NE(sharedModel, nullptr) << modelError;
+
+  InverseDynamicsJointActuatorParams params = Params(/*explicitLaw*/ true);
+  params.modelPath = DynamicString("");
+  params.armature = DynamicArray<real>(plantArmature.begin(), plantArmature.end());
+  params.sharedModel = sharedModel;
+
+  InverseDynamicsJointActuator actuator{_actor, params, ExpectOK{}};
+  EXPECT_EQ(actuator.GetModel(), sharedModel);
+
+  std::vector<JointActuatorTargets> targets;
+  std::vector<real> accelerations;
+  Targets(targets, accelerations);
+  std::vector<real> q(_dofs);
+  std::vector<real> qd(_dofs);
+  _actor->GetArticulatedPose(q, ExpectOK{});
+  _actor->GetArticulatedJointVelocities(qd, ExpectOK{});
+  std::vector<real> efforts(_dofs, 0_r);
+  actuator.Compute(targets, accelerations, q, qd, efforts, ExpectOK{});
+
+  Eigen::VectorXd const expectedController = JscLaw(targets, accelerations, controllerArmature);
+  Eigen::VectorXd const leakedPlant = JscLaw(targets, accelerations, plantArmature);
+  Span<real const> const net = actuator.GetNetEfforts();
+  double maxGapController = 0.0;
+  double maxGapPlant = 0.0;
+  for (int i = 0; i < kArm; ++i) {
+    maxGapController =
+        std::max(maxGapController, std::abs(static_cast<double>(net[i]) - expectedController[i]));
+    maxGapPlant = std::max(maxGapPlant, std::abs(static_cast<double>(net[i]) - leakedPlant[i]));
+  }
+  EXPECT_LT(maxGapController, 1e-4);
+  EXPECT_GT(maxGapPlant, 1.0);
+}
+
+/* With a sharedModel declaring passive joints, Compute populates qPassive and dqPassive from the
+ * live actor state every tick so downstream joints (e.g. a hand) enter the dynamics model. */
+TEST_F(InverseDynamicsJointActuatorTest, SharedModelFeedsLivePassiveDofsIntoDynamics) {
+  std::ifstream file{_modelPath};
+  std::stringstream urdf;
+  urdf << file.rdbuf();
+  superdex::control::RobotModelConfig config;
+  config.urdf = urdf.str();
+  constexpr int kControlled = 5;
+  for (int i = 0; i < kControlled; ++i) {
+    config.controlledJoints.push_back("fr3_joint" + std::to_string(i + 1));
+  }
+  config.passiveJoints = {"fr3_joint6", "fr3_joint7"};
+  config.armature = Eigen::VectorXd::Constant(kControlled, 0.1);
+  config.limitOverrides.effort = Eigen::VectorXd::Constant(kControlled, 87.0);
+  std::string modelError;
+  auto const sharedModel = superdex::control::RobotModel::Create(config, modelError);
+  ASSERT_NE(sharedModel, nullptr) << modelError;
+  ASSERT_EQ(sharedModel->PassiveCount(), 2);
+
+  InverseDynamicsJointActuatorParams params = Params(/*explicitLaw*/ true);
+  params.joints = {"fr3_joint[1-5]"};
+  params.modelPath = DynamicString("");
+  params.sharedModel = sharedModel;
+  params.passiveDofIndices = {ArmDof(5), ArmDof(6)};
+
+  InverseDynamicsJointActuator actuator{_actor, params, ExpectOK{}};
+  ASSERT_EQ(actuator.GetPassiveDofs().size(), 2u);
+  EXPECT_EQ(actuator.GetPassiveDofs()[0], ArmDof(5));
+  EXPECT_EQ(actuator.GetPassiveDofs()[1], ArmDof(6));
+
+  std::vector<real> q(_dofs, 0_r);
+  std::vector<real> qd(_dofs, 0_r);
+  std::vector<real> const baseArm{0.1_r, -0.5_r, 0.2_r, -1.8_r, 0.3_r};
+  for (int i = 0; i < kControlled; ++i) {
+    q[ArmDof(i)] = baseArm[i];
+  }
+  std::vector<JointActuatorTargets> targets(_dofs);
+  for (int i = 0; i < kControlled; ++i) {
+    targets[ArmDof(i)].position = baseArm[i];
+  }
+  std::vector<real> const accelerations(_dofs, 0_r);
+
+  // Evaluate with passive joints at neutral vs moved with velocity.
+  q[ArmDof(5)] = 0.0_r;
+  q[ArmDof(6)] = 0.0_r;
+  std::vector<real> effortsNeutral(_dofs, 0_r);
+  actuator.Compute(targets, accelerations, q, qd, effortsNeutral, ExpectOK{});
+  std::vector<real> const netNeutral(
+      actuator.GetNetEfforts().begin(), actuator.GetNetEfforts().end());
+
+  q[ArmDof(5)] = 1.4_r;
+  q[ArmDof(6)] = -0.9_r;
+  qd[ArmDof(5)] = 0.8_r;
+  qd[ArmDof(6)] = -0.6_r;
+  std::vector<real> effortsMoved(_dofs, 0_r);
+  actuator.Compute(targets, accelerations, q, qd, effortsMoved, ExpectOK{});
+  std::vector<real> const netMoved(
+      actuator.GetNetEfforts().begin(), actuator.GetNetEfforts().end());
+
+  // Direct reference from ModelWorkspace with live passive DOFs.
+  superdex::control::ModelWorkspace workspace{sharedModel};
+  workspace.SetGravity({0.0, 0.0, -9.81});
+  superdex::control::RobotState state;
+  state.q.resize(kControlled);
+  state.dq.resize(kControlled);
+  for (int i = 0; i < kControlled; ++i) {
+    state.q[i] = q[ArmDof(i)];
+    state.dq[i] = qd[ArmDof(i)];
+  }
+  state.qPassive =
+      Eigen::Vector2d{static_cast<double>(q[ArmDof(5)]), static_cast<double>(q[ArmDof(6)])};
+  state.dqPassive =
+      Eigen::Vector2d{static_cast<double>(qd[ArmDof(5)]), static_cast<double>(qd[ArmDof(6)])};
+  ASSERT_EQ(workspace.Update(state), superdex::control::Status::Ok);
+  Eigen::VectorXd const expectedMoved = workspace.Bias();
+
+  double passiveDelta = 0.0;
+  for (int i = 0; i < kControlled; ++i) {
+    EXPECT_NEAR(netMoved[i], expectedMoved[i], 1e-4) << i;
+    passiveDelta =
+        std::max(passiveDelta, std::abs(static_cast<double>(netMoved[i] - netNeutral[i])));
+  }
+  EXPECT_GT(passiveDelta, 1e-3) << "moving passive joints changes arm dynamics";
+}
+
+/* Acceptance Test B6 + B3 unit check: passive joint resolution is order-independent (by name, not
+ * actor DOF order), effort clips strictly at sharedModel->Limits().effort * effortLimitScale, and
+ * mismatched gravityCompensation fails loudly. */
+TEST_F(InverseDynamicsJointActuatorTest, PassiveOrderIndependentAndSingleSourceEffortLimit) {
+  std::ifstream file{_modelPath};
+  std::stringstream urdf;
+  urdf << file.rdbuf();
+  superdex::control::RobotModelConfig config;
+  config.urdf = urdf.str();
+  constexpr int kControlled = 5;
+  for (int i = 0; i < kControlled; ++i) {
+    config.controlledJoints.push_back("fr3_joint" + std::to_string(i + 1));
+  }
+  // Deliberately reversed order vs actor DOF order (fr3_joint7 before fr3_joint6).
+  config.passiveJoints = {"fr3_joint7", "fr3_joint6"};
+  config.armature = Eigen::VectorXd::Constant(kControlled, 0.15);
+  config.limitOverrides.effort =
+      (Eigen::VectorXd(kControlled) << 20.0, 20.0, 15.0, 15.0, 6.0).finished();
+  std::string modelError;
+  auto const sharedModel = superdex::control::RobotModel::Create(config, modelError);
+  ASSERT_NE(sharedModel, nullptr) << modelError;
+
+  // Shared refusal table: mismatched gravity, missing/swapped/duplicate/overlapping passive DOFs,
+  // and ExcludeActuatorModel all fail loudly.
+  superdex::control::RobotModelConfig exclCfg = config;
+  exclCfg.actuator.urdf = config.urdf;
+  exclCfg.gravityCompensation = superdex::control::GravityCompensation::ExcludeActuatorModel;
+  std::string exclErr;
+  auto exclModel = superdex::control::RobotModel::Create(exclCfg, exclErr);
+  ASSERT_NE(exclModel, nullptr) << exclErr;
+
+  struct BadBinding {
+    std::shared_ptr<superdex::control::RobotModel const> model;
+    std::vector<int> passive;
+    bool gravityComp = true;
+  };
+  for (BadBinding const& b : std::vector<BadBinding>{
+           {sharedModel, {ArmDof(6), ArmDof(5)}, false}, // gravity mismatch
+           {sharedModel, {}, true}, // missing passive
+           {sharedModel, {ArmDof(5), ArmDof(6)}, true}, // swapped passive order
+           {sharedModel, {ArmDof(6), ArmDof(6)}, true}, // duplicate passive
+           {sharedModel, {ArmDof(0), ArmDof(5)}, true}, // overlaps controlled DOF
+           {exclModel, {ArmDof(6), ArmDof(5)}, true}, // ExcludeActuatorModel
+       }) {
+    InverseDynamicsJointActuatorParams bad = Params(/*explicitLaw*/ true);
+    bad.joints = {"fr3_joint[1-5]"};
+    bad.modelPath = DynamicString("");
+    bad.sharedModel = b.model;
+    bad.passiveDofIndices = b.passive;
+    bad.gravityCompensation = b.gravityComp;
+    Error err;
+    InverseDynamicsJointActuator failed{_actor, bad, err};
+    EXPECT_FALSE(err.IsOK());
+  }
+
+  // Actuator effortScale (0.5) must be preserved when BindSharedModel installs a shared model.
+  {
+    InverseDynamicsJointActuatorParams scaled = Params(/*explicitLaw*/ true);
+    scaled.joints = {"fr3_joint[1-5]"};
+    scaled.effortScale = {0.5_r};
+    scaled.modelPath = DynamicString("");
+    scaled.sharedModel = sharedModel;
+    scaled.passiveDofIndices = {ArmDof(6), ArmDof(5)};
+    scaled.sharedEffortLimitScale = 1_r;
+    InverseDynamicsJointActuator act{_actor, scaled, ExpectOK{}};
+    EXPECT_NEAR(
+        act.GetGains()[0].effortLimit,
+        static_cast<real>(sharedModel->Limits().effort[0]) * 0.5_r,
+        1e-4_r);
+
+    // Truncated state spans fail cleanly via error instead of OOB indexing passive DOFs.
+    DynamicArray<JointActuatorTargets> targets(ArmDof(5), JointActuatorTargets{});
+    DynamicArray<real> shortState(ArmDof(5), 0_r);
+    DynamicArray<real> efforts(ArmDof(5), 0_r);
+    Error spanErr;
+    act.Compute(targets, {}, shortState, shortState, efforts, spanErr);
+    EXPECT_FALSE(spanErr.IsOK());
+  }
+
+  InverseDynamicsJointActuatorParams params = Params(/*explicitLaw*/ true);
+  params.joints = {"fr3_joint[1-5]"};
+  params.effortLimit = {87_r}; // Motor param is larger; sharedModel->Limits().effort * 0.9 wins.
+  params.modelPath = DynamicString("");
+  params.sharedModel = sharedModel;
+  params.passiveDofIndices = {ArmDof(6), ArmDof(5)};
+  params.sharedEffortLimitScale = 0.9_r;
+
+  InverseDynamicsJointActuator actuator{_actor, params, ExpectOK{}};
+  ASSERT_EQ(actuator.GetPassiveDofs().size(), 2u);
+  EXPECT_EQ(actuator.GetPassiveDofs()[0], ArmDof(6));
+  EXPECT_EQ(actuator.GetPassiveDofs()[1], ArmDof(5));
+
+  // Verify name-mapped passive order matches explicit ModelWorkspace reference within float tol.
+  std::vector<real> q(_dofs, 0_r);
+  std::vector<real> qd(_dofs, 0_r);
+  std::vector<real> const baseArm{0.2_r, -0.4_r, 0.15_r, -1.6_r, 0.25_r};
+  for (int i = 0; i < kControlled; ++i) {
+    q[ArmDof(i)] = baseArm[i];
+  }
+  q[ArmDof(5)] = 1.2_r;
+  q[ArmDof(6)] = -0.8_r;
+  qd[ArmDof(5)] = 0.7_r;
+  qd[ArmDof(6)] = -0.5_r;
+
+  std::vector<JointActuatorTargets> targets(_dofs);
+  for (int i = 0; i < kControlled; ++i) {
+    targets[ArmDof(i)].position = baseArm[i];
+  }
+  std::vector<real> const accelerations(_dofs, 0_r);
+  std::vector<real> efforts(_dofs, 0_r);
+  actuator.Compute(targets, accelerations, q, qd, efforts, ExpectOK{});
+
+  superdex::control::ModelWorkspace ws{sharedModel};
+  ws.SetGravity({0.0, 0.0, -9.81});
+  superdex::control::RobotState state;
+  state.q.resize(kControlled);
+  state.dq.resize(kControlled);
+  for (int i = 0; i < kControlled; ++i) {
+    state.q[i] = q[ArmDof(i)];
+    state.dq[i] = qd[ArmDof(i)];
+  }
+  // Matches sharedModel->PassiveJointNames() order: fr3_joint7 (ArmDof(6)), fr3_joint6 (ArmDof(5)).
+  state.qPassive =
+      Eigen::Vector2d{static_cast<double>(q[ArmDof(6)]), static_cast<double>(q[ArmDof(5)])};
+  state.dqPassive =
+      Eigen::Vector2d{static_cast<double>(qd[ArmDof(6)]), static_cast<double>(qd[ArmDof(5)])};
+  ASSERT_EQ(ws.Update(state), superdex::control::Status::Ok);
+  Eigen::VectorXd const expected = ws.Bias();
+  for (int i = 0; i < kControlled; ++i) {
+    double const cap = config.limitOverrides.effort[i] * 0.9;
+    double const clipped = std::clamp(expected[i], -cap, cap);
+    EXPECT_NEAR(actuator.GetNetEfforts()[i], clipped, 1e-4) << i;
+  }
+
+  // Huge target error saturates strictly at sharedModel->Limits().effort * 0.9 (NOT 87 Nm motor).
+  for (int i = 0; i < kControlled; ++i) {
+    targets[ArmDof(i)].position = baseArm[i] + 10.0_r;
+  }
+  actuator.Compute(targets, accelerations, q, qd, efforts, ExpectOK{});
+  for (int i = 0; i < kControlled; ++i) {
+    double const expectedCap = config.limitOverrides.effort[i] * 0.9;
+    EXPECT_NEAR(std::abs(static_cast<double>(actuator.GetNetEfforts()[i])), expectedCap, 1e-4) << i;
+  }
+}
+
 } // namespace

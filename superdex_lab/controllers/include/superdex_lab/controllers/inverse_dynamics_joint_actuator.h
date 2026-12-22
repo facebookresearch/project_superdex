@@ -22,7 +22,13 @@
 #include <superdex_robotics/superdex_robotics.h>
 
 #include <memory>
+#include <optional>
 #include <string_view>
+#include <vector>
+
+namespace superdex::control {
+class RobotModel;
+} // namespace superdex::control
 
 namespace superdex::robotics {
 
@@ -51,6 +57,8 @@ struct InverseDynamicsJointActuatorParams {
    * the joints' armature, dry friction and natural damping overrides, as for a JointActuator. */
   DynamicArray<DynamicString> joints;
   DynamicArray<real> effortLimit;
+  /* Optional per-joint (or scalar) effort scale preserved across shared-model bindings. */
+  DynamicArray<real> effortScale;
   DynamicArray<real> armature;
   DynamicArray<real> frictionloss;
   DynamicArray<real> viscousDamping;
@@ -74,6 +82,15 @@ struct InverseDynamicsJointActuatorParams {
   /* The URDF of the robot model (e.g. the controller model a JSC loads), whose joints include the
    * matched joints by name; its other movable joints are locked at their neutral positions. */
   DynamicString modelPath;
+  /* Optional shared immutable controller RobotModel (composed / opted-in slots). When non-null,
+   * used directly instead of reading modelPath or live actor joint inertia (zero plant DR leak),
+   * and any passive joints declared by the model are read from the live actor every Compute. */
+  std::shared_ptr<superdex::control::RobotModel const> sharedModel;
+  /* Explicit actor DOF indices for each passive joint in sharedModel->PassiveJointNames() order.
+   * Must match sharedModel->PassiveCount() when sharedModel is set. */
+  std::vector<int> passiveDofIndices;
+  /* Scale factor in (0, 1] applied to sharedModel->Limits().effort when sharedModel is set. */
+  real sharedEffortLimitScale = 1_r;
 };
 
 /* @brief Inverse-dynamics joint-space control as an actuator on a group of joints (an arm), after
@@ -146,6 +163,27 @@ class InverseDynamicsJointActuator final : public ActuatorBase {
 
   /* @brief Replaces each joint's natural viscous damping (see JointActuator::SetNaturalDamping). */
   void SetNaturalDamping(Span<real const> damping, superdex::Error& error);
+
+  /* @brief Injects a shared immutable @ref control::RobotModel (composed / opted-in slots), never
+   * reading live actor joint inertia. @p passiveDofIndices must match
+   * `sharedModel->PassiveCount()` in `sharedModel->PassiveJointNames()` order. Synchronizes the
+   * actuator's effort clip with `sharedModel->Limits().effort * effortLimitScale` (refusing
+   * non-finite or non-positive model effort limits) and validates gravity compensation consistency.
+   */
+  void SetSharedModel(
+      std::shared_ptr<superdex::control::RobotModel const> sharedModel,
+      std::vector<int> passiveDofIndices,
+      superdex::Error& error,
+      real effortLimitScale = 1_r);
+
+  /* @brief Sets the nominal world-from-root placement (`parentFromBot`) used when rotating world
+   * gravity into the controller model's root frame (composed slots). A real robot does not know its
+   * mount DR error, so composed slots pass their nominal placement rather than reading live actor
+   * root rotation; nullopt keeps the legacy live-actor behavior. */
+  void SetNominalWorldFromRoot(std::optional<mochi::TransformRT> nominalWorldFromRoot);
+
+  [[nodiscard]] std::shared_ptr<superdex::control::RobotModel const> GetModel() const;
+  [[nodiscard]] Span<int const> GetPassiveDofs() const;
 
  private:
   struct Impl;

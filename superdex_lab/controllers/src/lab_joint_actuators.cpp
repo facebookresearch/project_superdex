@@ -333,7 +333,6 @@ void LabJointActuators::ConfigureFromSceneEntry(
   _inverseDynamics.clear();
   _inverseDynamicsNames.clear();
   DynamicArray<LabActuatorSpec> specs;
-  DynamicArray<DynamicArray<real>> inverseDynamicsScales;
   for (LabActuatorSpec const& spec : args.actuators) {
     std::string_view const type{spec.type.c_str()};
     if (type != "idc_jsc" && type != "pd_gravity_comp") {
@@ -341,7 +340,6 @@ void LabJointActuators::ConfigureFromSceneEntry(
       specs.push_back(spec);
       continue;
     }
-    inverseDynamicsScales.push_back(spec.effortScale);
     Error status;
     _inverseDynamicsNames.push_back(spec.name);
     _inverseDynamics.push_back(
@@ -350,6 +348,7 @@ void LabJointActuators::ConfigureFromSceneEntry(
             InverseDynamicsJointActuatorParams{
                 .joints = spec.joints,
                 .effortLimit = spec.effortLimit,
+                .effortScale = spec.effortScale,
                 .armature = spec.armature,
                 .frictionloss = spec.frictionloss,
                 .viscousDamping = spec.viscousDamping,
@@ -380,12 +379,6 @@ void LabJointActuators::ConfigureFromSceneEntry(
     ScaleEffortLimits(
         Span<real const>{specs[a].effortScale.data(), specs[a].effortScale.size()},
         *_actuators[a],
-        error);
-  }
-  for (std::size_t a = 0; a < _inverseDynamics.size(); ++a) {
-    ScaleEffortLimits(
-        Span<real const>{inverseDynamicsScales[a].data(), inverseDynamicsScales[a].size()},
-        *_inverseDynamics[a],
         error);
   }
   MOCHI_ERROR_RETURN(error);
@@ -749,6 +742,11 @@ void LabJointActuators::SetParamsJson(std::string_view json, Error& error) {
 
 Span<std::unique_ptr<JointActuator> const> LabJointActuators::Actuators() const {
   return {_actuators.data(), _actuators.size()};
+}
+
+Span<std::unique_ptr<InverseDynamicsJointActuator> const>
+LabJointActuators::InverseDynamicsActuators() const {
+  return {_inverseDynamics.data(), _inverseDynamics.size()};
 }
 
 } // namespace superdex::lab
