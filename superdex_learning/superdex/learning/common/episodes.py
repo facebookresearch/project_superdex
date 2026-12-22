@@ -17,12 +17,12 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any
 
 import numpy as np
 from superdex.lab import CAPPED_RESIDUAL_EDGES, RUNNING
-from superdex.lab.rollout.grid import Grid, OUTCOME_NAMES
+from superdex.lab.rollout.grid import Grid, OUTCOME_NAMES, Piece
 
 HISTORY = 100
 
@@ -107,6 +107,45 @@ def lab_failure_terminations(
     return names, frozenset(faults)
 
 
+def _piece_reductions(
+    pieces: Sequence[Piece], values: Sequence[np.ndarray], reward: np.ndarray
+) -> tuple[np.ndarray, ...] | None:
+    """For each piece (rows) and [T, N] array of `values` (columns), as float64: the sum, last
+    value, max and NaN-skipping min of the piece's steps, as numpy gives them on the piece's own
+    column of the array (but for which NaN, or which zero of a min, comes out: fmin.reduce of one
+    column orders its comparisons unlike the elementwise fmin of a block); and the piece's sum of
+    `reward`. The pieces of a length are reduced together, the arrays of a dtype together; each
+    piece's steps of an array are summed as a contiguous row, which numpy adds in the order it adds
+    the piece's column (pairwise). None unless every array is floating point."""
+    arrays = [*values, reward]
+    if not pieces or not all(np.issubdtype(a.dtype, np.floating) for a in arrays):
+        return None
+    starts = np.array([p.start for p in pieces], dtype=np.intp)
+    streams = np.array([p.stream for p in pieces], dtype=np.intp)
+    lengths = np.array([p.steps for p in pieces], dtype=np.intp)
+    out = np.zeros((4, len(pieces), len(arrays)))
+    by_dtype: dict[np.dtype, list[int]] = {}
+    for column, a in enumerate(arrays):
+        by_dtype.setdefault(a.dtype, []).append(column)
+    for columns in by_dtype.values():
+        stacked = np.stack([arrays[c] for c in columns], axis=-1)
+        for length in np.unique(lengths):
+            if length == 0:
+                continue  # a piece of no steps adds nothing
+            sel = np.flatnonzero(lengths == length)
+            steps = starts[sel][None, :] + np.arange(length)[:, None]
+            block = stacked[steps, streams[sel][None, :]]
+            rows = sel[:, None]
+            out[0, rows, columns] = np.ascontiguousarray(np.moveaxis(block, 0, -1)).sum(
+                axis=-1
+            )
+            out[1, rows, columns] = block[-1]
+            out[2, rows, columns] = block.max(axis=0)
+            out[3, rows, columns] = np.fmin.reduce(block, axis=0)
+    sums, last, high, low = (out[i, :, :-1] for i in range(4))
+    return sums, last, high, low, out[0, :, -1]
+
+
 def termination(outcome: str, failure: str) -> str:
     """The Episode_Termination term of an episode that ended with `outcome` (an OUTCOME_NAMES
     value) and the engine's failure reason: the failing criterion or termination's name."""
@@ -134,10 +173,10 @@ class EpisodeLog:
         self._faults: frozenset[str] = frozenset()
         self._non_finite: list[str] = []
         self._ended = 0
-        self._sums: dict[str, np.ndarray] = {}
-        self._last: dict[str, np.ndarray] = {}
-        self._max: dict[str, np.ndarray] = {}
-        self._min: dict[str, np.ndarray] = {}
+        self._keys: dict[str, int] = {}
+        self._table = np.zeros((envs, 4, 0))
+        """Each stream's live episode sum, last value, max and min of each key, in the key's
+        column (`_keys`): the only copy of them, so a copy or a pickle of the log goes on alike."""
         self._total = np.zeros(envs)
         self._length = np.zeros(envs, np.int64)
         self._history: dict[str, deque[float]] = {}
@@ -152,67 +191,116 @@ class EpisodeLog:
         """Adds a window: each reward term's [T, N] rewards, each metric's log key to its [T, N]
         values and reduction ("mean", "last", "max", "min" or "sum"), and the [T, N] reward. As
         superdex_lab's Min reduce, "min" skips each NaN value; an episode of NaN values only logs
-        inf."""
+        inf. A piece of no steps (the Collector delivers none) adds nothing, but can end its
+        episode."""
         steps = {**terms, **{k: v for k, (v, _) in metrics.items()}}
         reduce = {k: r for k, (_, r) in metrics.items()}
-        for key in steps:
-            self._sums.setdefault(key, np.zeros(self._envs))
-            self._last.setdefault(key, np.zeros(self._envs))
-            self._max.setdefault(key, np.full(self._envs, -np.inf))
-            self._min.setdefault(key, np.full(self._envs, np.inf))
-        # A piece covering the entire window is its stream's only piece. Accumulate
-        # these streams together, but still emit their endings in the usual order.
-        full = np.array(
-            [p.stream for p in grid.pieces if p.steps == grid.steps], dtype=np.intp
-        )
-        if full.size:
-            self._add_full_streams(full, steps, reward)
+        self._grow(steps)
         # By end time, then stream: the logs do not depend on the order events arrived in.
-        for p in sorted(grid.pieces, key=lambda p: (p.start + p.steps, p.stream)):
+        pieces = sorted(grid.pieces, key=lambda p: (p.start + p.steps, p.stream))
+        reduced = _piece_reductions(pieces, list(steps.values()), reward)
+        if reduced is None:
+            self._add_pieces(pieces, steps, terms, reduce, reward)
+            return
+        sums, last, high, low, total = reduced
+        keys = [self._keys[k] for k in steps]
+        every = keys == list(range(len(self._keys)))
+        # A piece that covers the window is its stream's only piece of any steps; a stream that
+        # also has a piece of no steps is added in order, so that piece's ending comes first.
+        empty = {p.stream for p in pieces if not p.steps}
+        whole = [p.steps == grid.steps and p.stream not in empty for p in pieces]
+        self._add_whole(pieces, whole, keys, every, reduced, grid.steps)
+        for j, p in enumerate(pieces):
             s = p.stream
-            if p.steps != grid.steps:
-                rows = slice(p.start, p.start + p.steps)
+            if p.steps and not whole[j]:
+                # Each stream's row of every key, in place; a window without some keys, a copy.
+                row = self._table[s] if every else self._table[s][:, keys]
+                row[0] += sums[j]
+                row[1] = last[j]
+                np.copyto(row[2], high[j], where=high[j] > row[2])
+                np.fmin(row[3], low[j], out=row[3])
+                if not every:
+                    self._table[s][:, keys] = row
+                self._total[s] += total[j]
+                self._length[s] += p.steps
+            if p.outcome != RUNNING:
+                self._end_piece(p, terms, reduce)
+
+    def _add_whole(
+        self,
+        pieces: Sequence[Piece],
+        whole: Sequence[bool],
+        keys: list[int],
+        every: bool,
+        reduced: tuple[np.ndarray, ...],
+        steps: int,
+    ) -> None:
+        """Adds the `whole` pieces, which cover the window and so are each their stream's only
+        piece, to their streams' rows at once; `add` still ends their episodes in order."""
+        j = np.flatnonzero(whole)
+        if not j.size:
+            return
+        sums, last, high, low, total = (r[j] for r in reduced)
+        streams = np.array([pieces[i].stream for i in j], dtype=np.intp)
+        index = (streams,) if every else np.ix_(streams, np.arange(4), keys)
+        rows = self._table[index]
+        rows[:, 0] += sums
+        rows[:, 1] = last
+        np.copyto(rows[:, 2], high, where=high > rows[:, 2])
+        np.fmin(rows[:, 3], low, out=rows[:, 3])
+        self._table[index] = rows
+        self._total[streams] += total
+        self._length[streams] += steps
+
+    def _add_pieces(
+        self,
+        pieces: list[Piece],
+        steps: Mapping[str, np.ndarray],
+        terms: Mapping[str, np.ndarray],
+        reduce: Mapping[str, str],
+        reward: np.ndarray,
+    ) -> None:
+        """`add` one piece and key at a time: for values `_piece_reductions` leaves to it, and the
+        reference its tests compare `add` to."""
+        for p in pieces:
+            if p.steps:
+                rows, s = slice(p.start, p.start + p.steps), p.stream
+                live = self._table[s]
                 for key, values in steps.items():
-                    self._sums[key][s] += float(values[rows, s].sum())
-                    self._last[key][s] = float(values[p.start + p.steps - 1, s])
-                    self._max[key][s] = max(
-                        self._max[key][s], float(values[rows, s].max())
-                    )
-                    self._min[key][s] = np.fmin(
-                        self._min[key][s], np.fmin.reduce(values[rows, s])
-                    )
+                    c = self._keys[key]
+                    live[0, c] += float(values[rows, s].sum())
+                    live[1, c] = float(values[p.start + p.steps - 1, s])
+                    live[2, c] = max(live[2, c], float(values[rows, s].max()))
+                    live[3, c] = np.fmin(live[3, c], np.fmin.reduce(values[rows, s]))
                 self._total[s] += float(reward[rows, s].sum())
                 self._length[s] += p.steps
             if p.outcome != RUNNING:
-                self._end(
-                    s,
-                    OUTCOME_NAMES[p.outcome],
-                    p.failure,
-                    p.non_finite,
-                    terms,
-                    reduce,
-                    p.solver,
-                )
+                self._end_piece(p, terms, reduce)
 
-    def _add_full_streams(
-        self,
-        streams: np.ndarray,
-        steps: Mapping[str, np.ndarray],
-        reward: np.ndarray,
+    def _grow(self, keys: Iterable[str]) -> None:
+        """Columns for the keys first seen now: a sum and last value of 0, a max of -inf, a min
+        of inf for every stream."""
+        new = [k for k in keys if k not in self._keys]
+        if not new:
+            return
+        columns = np.zeros((self._envs, 4, len(new)))
+        columns[:, 2], columns[:, 3] = -np.inf, np.inf
+        self._table = np.concatenate([self._table, columns], axis=2)
+        for key in new:
+            self._keys[key] = len(self._keys)
+
+    def _end_piece(
+        self, p: Piece, terms: Mapping[str, np.ndarray], reduce: Mapping[str, str]
     ) -> None:
-        # Reduce contiguous time rows to retain NumPy's per-piece pairwise sum.
-        for key, values in steps.items():
-            rows = values.T[streams]
-            self._sums[key][streams] += rows.sum(axis=1)
-            self._last[key][streams] = rows[:, -1]
-            previous = self._max[key][streams]
-            maximum = rows.max(axis=1)
-            self._max[key][streams] = np.where(maximum > previous, maximum, previous)
-            self._min[key][streams] = np.fmin(
-                self._min[key][streams], np.fmin.reduce(rows, axis=1)
-            )
-        self._total[streams] += reward.T[streams].sum(axis=1)
-        self._length[streams] += len(reward)
+        self._end(
+            p.stream,
+            OUTCOME_NAMES[p.outcome],
+            p.failure,
+            p.non_finite,
+            terms,
+            reduce,
+            p.solver,
+        )
 
     def _end(
         self,
@@ -224,8 +312,11 @@ class EpisodeLog:
         reduce: Mapping[str, str],
         solver: Mapping[str, Any] | None = None,
     ) -> None:
+        sums, last, high, low = self._table[s].tolist()
+        # Python floats divide as numpy's do, but for 0, which numpy's float divides into inf.
+        length_s = self._episode_length_s or np.float64(0.0)
         logs = {
-            f"Episode_Reward/{name}": self._sums[name][s] / self._episode_length_s
+            f"Episode_Reward/{name}": sums[self._keys[name]] / length_s
             for name in terms
         }
         reason = termination(outcome, failure)
@@ -239,12 +330,13 @@ class EpisodeLog:
             for name in self._non_finite:
                 logs[f"Episode_NonFinite/{name}"] = 0.0
         for key, how in reduce.items():
+            c = self._keys[key]
             logs[key] = {
-                "mean": self._sums[key][s] / max(int(self._length[s]), 1),
-                "last": self._last[key][s],
-                "max": self._max[key][s],
-                "min": self._min[key][s],
-                "sum": self._sums[key][s],
+                "mean": sums[c] / max(int(self._length[s]), 1),
+                "last": last[c],
+                "max": high[c],
+                "min": low[c],
+                "sum": sums[c],
             }[how]
         if solver is not None:
             logs.update(solver_logs(solver))
@@ -253,13 +345,9 @@ class EpisodeLog:
         for key, value in logs.items():
             self._history.setdefault(key, deque(maxlen=HISTORY)).append(float(value))
         self._ended += 1
-        for table in (self._sums, self._last):
-            for values in table.values():
-                values[s] = 0.0
-        for values in self._max.values():
-            values[s] = -np.inf
-        for values in self._min.values():
-            values[s] = np.inf
+        self._table[s, 0:2] = 0.0
+        self._table[s, 2] = -np.inf
+        self._table[s, 3] = np.inf
         self._total[s] = 0.0
         self._length[s] = 0
 

@@ -12,11 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
+import pickle
+import types
 import unittest
+from typing import cast
+from unittest import mock
 
 import numpy as np
-from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, RUNNING, TIME_LIMIT
-from superdex.lab.rollout.grid import Grid
+from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, RUNNING, SUCCESS, TIME_LIMIT
+from superdex.lab.rollout.grid import Grid, Piece
 from superdex.learning.common.episodes import EpisodeLog, lab_failure_terminations
 from superdex.learning.common.records import Window
 from superdex.learning.common.run import nonfinite_causes
@@ -75,6 +80,16 @@ class LearningGridTest(unittest.TestCase):
                 "train/nonfinite/bounds": 1.0,
             },
         )
+
+
+def _bits(values: object, zeros: bool = False) -> bytes:
+    """The bytes of `values` as float64, every NaN made the same: which NaN an operation on two NaNs
+    returns depends on its operand order, and no log tells NaNs apart. With `zeros`, every zero
+    too: which zero fmin returns of two depends on its order as well, and no log tells them apart
+    (a summary's mean adds them to the same float)."""
+    a = np.asarray(values, dtype=np.float64)
+    a = np.where(np.isnan(a), np.nan, a)
+    return (np.where(a == 0.0, 0.0, a) if zeros else a).tobytes()
 
 
 class EpisodeLogTest(unittest.TestCase):
@@ -349,3 +364,216 @@ class EpisodeLogTest(unittest.TestCase):
         self.assertEqual(empty_w["act.exec"].shape, (0, 2))
         self.assertEqual(empty_w["act.mean"].shape, (0, 2))
         self.assertEqual(empty_w["rec.r"].shape, (0, 3))
+
+    def test_add_gives_the_bits_of_one_piece_and_key_at_a_time(self) -> None:
+        """`add` reduces the pieces of a length and the arrays of a dtype together, and adds the
+        pieces that cover the whole window to their streams at once; its logs and live sums are
+        those of `_add_pieces`, which reduces each piece's column alone (a NaN's sign bit aside,
+        and a zero min's: see the next test)."""
+        rng = np.random.default_rng(0)
+        special = np.array([np.nan, np.inf, -np.inf, -0.0, 0.0])
+        for envs in (1, 7):
+            together = EpisodeLog(envs=envs, episode_length_s=2.0)
+            alone = EpisodeLog(envs=envs, episode_length_s=2.0)
+            for window, steps in enumerate((1, 5, 8, 9, 16, 37, 130, 260)):
+                pieces = []
+                for stream in range(envs):
+                    start = 0
+                    while start < steps:
+                        whole = start == 0 and rng.random() < 0.5
+                        n = steps if whole else int(rng.integers(1, steps - start + 1))
+                        last = start + n == steps
+                        outcome = (
+                            RUNNING
+                            if last and rng.random() < 0.5
+                            else int(
+                                rng.choice([SUCCESS, TIME_LIMIT, FAILURE, NONFINITE])
+                            )
+                        )
+                        pieces.append(
+                            Piece(
+                                stream=stream,
+                                start=start,
+                                steps=n,
+                                outcome=outcome,
+                                failure=str(rng.choice(["", "block_dropped", "fell"])),
+                                non_finite="state: hand"
+                                if outcome == NONFINITE
+                                else "",
+                            )
+                        )
+                        start += n
+
+                def values(
+                    dtype: type, shape: tuple[int, int] = (steps, envs)
+                ) -> np.ndarray:
+                    v = rng.standard_normal(shape) * 10 ** rng.uniform(-3, 3, shape)
+                    odd = rng.random(shape) < 0.05
+                    v[odd] = rng.choice(special, int(odd.sum()))
+                    return v.astype(dtype)
+
+                terms = {"r": values(np.float32), "r64": values(np.float64)}
+                metrics = {
+                    "Metrics/mean": (values(np.float32), "mean"),
+                    "Metrics/max": (values(np.float32), "max"),
+                    "Metrics/min": (values(np.float64), "min"),
+                    "Metrics/sum": (values(np.float32), "sum"),
+                }
+                if window >= 3:
+                    metrics["Metrics/late"] = (values(np.float32), "last")
+                if window == 5:
+                    del metrics["Metrics/sum"]
+                reward = values(np.float32)
+                order = rng.permutation(len(pieces))
+                window_grid = cast(
+                    Grid,
+                    types.SimpleNamespace(
+                        pieces=[pieces[i] for i in order], steps=steps
+                    ),
+                )
+                together.add(window_grid, terms, metrics, reward)
+                with mock.patch(
+                    "superdex.learning.common.episodes._piece_reductions",
+                    return_value=None,
+                ):
+                    alone.add(window_grid, terms, metrics, reward)
+                self.assertEqual(
+                    _bits(together._table[:, 3], zeros=True),
+                    _bits(alone._table[:, 3], zeros=True),
+                )
+                for mine, theirs in (
+                    (together._table[:, :3], alone._table[:, :3]),
+                    (together._total, alone._total),
+                    (together._length, alone._length),
+                    (list(together.summary().values()), list(alone.summary().values())),
+                ):
+                    self.assertEqual(_bits(mine), _bits(theirs))
+                self.assertEqual(together._history.keys(), alone._history.keys())
+                for key, history in together._history.items():
+                    self.assertEqual(_bits(history), _bits(alone._history[key]), key)
+
+    def test_add_logs_the_bits_of_one_piece_at_a_time_on_zeros_nans_and_infinities(
+        self,
+    ) -> None:
+        """Windows of signed zeros, NaNs and infinities only, at the lengths where numpy's
+        pairwise summation changes branch: `add` logs (`summary`) the same floats as
+        `_add_pieces`, which reduces each piece's column alone. Its episodes' values are those
+        floats too, but for the sign of a zero "min" (np.fmin.reduce of one column orders its
+        comparisons unlike the elementwise fmin of a block) and of a NaN: a key's summary is the
+        mean of its recent episodes, and adding a zero of either sign gives the same float."""
+        rng = np.random.default_rng(1)
+        envs = 5
+        together = EpisodeLog(envs=envs, episode_length_s=1.0)
+        alone = EpisodeLog(envs=envs, episode_length_s=1.0)
+        choices = (
+            np.array([-0.0, 0.0]),
+            np.array([-0.0, 0.0, np.nan]),
+            np.array([-0.0, np.inf, -np.inf]),
+        )
+        for steps in (1, 7, 8, 9, 127, 128, 129, 255, 256, 257):
+            for values in choices:
+                pieces = [
+                    Piece(stream=s, start=0, steps=steps, outcome=SUCCESS)
+                    for s in range(envs)
+                ]
+
+                def draw(
+                    dtype: type, values: np.ndarray = values, steps: int = steps
+                ) -> np.ndarray:
+                    return rng.choice(values, (steps, envs)).astype(dtype)
+
+                terms = {"r": draw(np.float32), "r64": draw(np.float64)}
+                metrics = {
+                    f"Metrics/{how}": (draw(np.float32), how)
+                    for how in ("mean", "last", "max", "min", "sum")
+                }
+                grid = cast(Grid, types.SimpleNamespace(pieces=pieces, steps=steps))
+                reward = draw(np.float32)
+                together.add(grid, terms, metrics, reward)
+                with mock.patch(
+                    "superdex.learning.common.episodes._piece_reductions",
+                    return_value=None,
+                ):
+                    alone.add(grid, terms, metrics, reward)
+                ours, theirs = together.summary(), alone.summary()
+                self.assertEqual(list(ours), list(theirs))
+                self.assertEqual(
+                    _bits(list(ours.values())), _bits(list(theirs.values()))
+                )
+                for key, history in together._history.items():
+                    self.assertEqual(
+                        _bits(history, zeros=key == "Metrics/min"),
+                        _bits(alone._history[key], zeros=key == "Metrics/min"),
+                        (key, steps),
+                    )
+
+    def test_a_copied_or_pickled_log_goes_on_like_the_original(self) -> None:
+        """The live sums are kept once, in the table, so a deep copy or a pickle of a log taken
+        mid-episode ends that episode with the same logs as the original: a reward of 1 in each
+        of two windows logs 2."""
+        ones = np.ones((1, 1), np.float32)
+        terms = {"r": ones}
+        metrics = {"Metrics/sum": (ones, "sum")}
+
+        def window(outcome: int) -> Grid:
+            piece = Piece(stream=0, start=0, steps=1, outcome=outcome)
+            return cast(Grid, types.SimpleNamespace(pieces=[piece], steps=1))
+
+        log = EpisodeLog(envs=1, episode_length_s=1.0)
+        log.add(window(RUNNING), terms, metrics, ones)
+        for other in (log, copy.deepcopy(log), pickle.loads(pickle.dumps(log))):
+            other.add(window(SUCCESS), terms, metrics, ones)
+            summary = other.summary()
+            for key in ("Episode_Reward/r", "Metrics/sum", "Train/mean_reward"):
+                self.assertEqual(summary[key], 2.0, key)
+
+    def test_a_piece_of_no_steps_adds_nothing_but_can_end_its_episode(self) -> None:
+        """A piece of no steps (the Collector delivers none) adds nothing to its stream, with or
+        without keys and in either path, and its ending comes before the rest of the window:
+        stream 0's first episode logs the first window only."""
+        reward = np.array([[1.0, 2.0], [3.0, 4.0]], np.float32)
+        first = [Piece(stream=s, start=0, steps=2, outcome=RUNNING) for s in (0, 1)]
+        second = [
+            Piece(stream=0, start=0, steps=0, outcome=SUCCESS),
+            Piece(stream=0, start=0, steps=2, outcome=RUNNING),
+            Piece(stream=1, start=0, steps=2, outcome=TIME_LIMIT),
+            Piece(stream=1, start=1, steps=0, outcome=RUNNING),
+        ]
+        for keys in (False, True):
+            terms = {"r": reward} if keys else {}
+            metrics = {"Metrics/max": (reward, "max")} if keys else {}
+
+            def run(
+                batched: bool,
+                terms: dict[str, np.ndarray] = terms,
+                metrics: dict[str, tuple[np.ndarray, str]] = metrics,
+            ) -> EpisodeLog:
+                log = EpisodeLog(envs=2, episode_length_s=1.0)
+                for pieces, scale in ((first, 1), (second, 10)):
+                    grid = cast(Grid, types.SimpleNamespace(pieces=pieces, steps=2))
+                    window = (grid, terms, metrics, reward * np.float32(scale))
+                    if batched:
+                        log.add(*window)
+                        continue
+                    with mock.patch(
+                        "superdex.learning.common.episodes._piece_reductions",
+                        return_value=None,
+                    ):
+                        log.add(*window)
+                return log
+
+            together, alone = run(True), run(False)
+            for log in (together, alone):
+                self.assertEqual(list(log._history["Train/mean_reward"]), [4.0, 66.0])
+                self.assertEqual(
+                    list(log._history["Train/mean_episode_length"]), [2.0, 4.0]
+                )
+                self.assertEqual(list(log._total), [40.0, 0.0])
+                self.assertEqual(list(log._length), [2, 0])
+                if keys:
+                    self.assertEqual(
+                        list(log._history["Episode_Reward/r"]), [4.0, 12.0]
+                    )
+                    self.assertEqual(list(log._history["Metrics/max"]), [3.0, 4.0])
+            self.assertEqual(_bits(together._table), _bits(alone._table))
+            self.assertEqual(together._history.keys(), alone._history.keys())
