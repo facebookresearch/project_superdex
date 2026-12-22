@@ -217,6 +217,9 @@ std::string CheckJointQpFaultTerminations(LabConfig const& config, std::string c
     }
     std::string const feature = prefix + f.controller + ".filter.fault";
     auto const endsOnFault = [&feature](TerminationSpec const& t) {
+      if (!t.thresholdScaleFeature.empty()) {
+        return false;
+      }
       float const threshold = t.thresholds.empty() ? t.threshold : t.thresholds.front();
       bool const fires =
           (t.compare == TerminationCompare::Above && threshold >= 0.0f && threshold < 1.0f) ||
@@ -1114,13 +1117,13 @@ void TaskEnv::Impl::TrackActors() {
 }
 
 bool TaskEnv::Impl::SetContactPairs(std::string& error) {
-  auto const applyOne =
-      [&](ContactPairSpec const& pairs,
-          std::set<std::pair<ActorHandle::ValueType, ActorHandle::ValueType>>& applied) -> bool {
+  // dr::ResolvePairs expands all pooled candidates on both sides directly without mutating aliases.
+  for (ContactPairSpec const& pairs : config.contactPairs) {
     std::string pair = pairs.pair;
     if (!WriteRoleTarget(pair, units, error)) {
       return Refuse(error, "contactPairs: " + pairs.pair + ": " + error);
     }
+    std::set<std::pair<ActorHandle::ValueType, ActorHandle::ValueType>> applied;
     superdex::Error status;
     for (auto const& [a, b] : dr::ResolvePairs(pair, *botScene, status)) {
       auto const lo = std::min(a->GetHandle().value, b->GetHandle().value);
@@ -1138,58 +1141,6 @@ bool TaskEnv::Impl::SetContactPairs(std::string& error) {
     if (!status.IsOK()) {
       return Refuse(error, "contactPairs: " + pairs.pair + ": " + status.GetDescription());
     }
-    return true;
-  };
-  if (config.contactPairs.empty()) {
-    return true;
-  }
-  std::vector<TaskObject const*> pooled;
-  for (TaskObject const& o : objects) {
-    if (!o.pool.empty()) {
-      pooled.push_back(&o);
-    }
-  }
-  // Register contact pair overrides across every candidate combination of matched pooled objects.
-  for (ContactPairSpec const& pairs : config.contactPairs) {
-    std::set<std::pair<ActorHandle::ValueType, ActorHandle::ValueType>> applied;
-    bool const hasWildcard = pairs.pair.find_first_of("*?{") != std::string::npos;
-    std::vector<TaskObject const*> activePools;
-    for (TaskObject const* o : pooled) {
-      if (hasWildcard || pairs.pair.find(o->name) != std::string::npos) {
-        activePools.push_back(o);
-      }
-    }
-    if (activePools.empty()) {
-      if (!applyOne(pairs, applied)) {
-        return false;
-      }
-      continue;
-    }
-    auto const visit = [&](auto&& self, std::size_t idx) -> bool {
-      if (idx == activePools.size()) {
-        return applyOne(pairs, applied);
-      }
-      TaskObject const& o = *activePools[idx];
-      for (TaskObject::PooledCandidate const& cand : o.pool) {
-        botScene->SetPrefabInstanceHidden(cand.instanceName, false);
-        botScene->SetPrefabInstanceAlias(o.name, cand.instanceName);
-        bool const ok = self(self, idx + 1);
-        botScene->SetPrefabInstanceHidden(cand.instanceName, true);
-        if (!ok) {
-          return false;
-        }
-      }
-      return true;
-    };
-    if (!visit(visit, 0)) {
-      return false;
-    }
-  }
-  for (TaskObject const* o : pooled) {
-    for (std::size_t k = 0; k < o->pool.size(); ++k) {
-      botScene->SetPrefabInstanceHidden(o->pool[k].instanceName, k != o->activeIndex);
-    }
-    botScene->SetPrefabInstanceAlias(o->name, o->pool[o->activeIndex].instanceName);
   }
   return true;
 }
@@ -1230,6 +1181,61 @@ bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string&
 
 constexpr std::string_view kParkedContactLayer = "__superdex_parked__";
 
+namespace {
+
+void PinActorAtCurrentPose(Actor* actor, Error& error) {
+  if (actor->GetType() == ActorType::Rigid) {
+    actor->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
+    MOCHI_ERROR_RETURN(error);
+    Real3 const comWorld = actor->GetCenterOfMassTransform(error).GetTranslation();
+    MOCHI_ERROR_RETURN(error);
+    std::array<int, 6> const dofs{0, 1, 2, 3, 4, 5};
+    std::array<real, 6> const vals{comWorld[0], comWorld[1], comWorld[2], 0_r, 0_r, 0_r};
+    actor->AddBoundaryConditionDofsWorld(dofs, vals, error);
+    MOCHI_ERROR_RETURN(error);
+  } else if (actor->GetType() == ActorType::Articulated) {
+    int const numDofs = actor->GetNumDofs();
+    if (numDofs > 0) {
+      std::vector<real> zeros(static_cast<std::size_t>(numDofs), 0_r);
+      actor->SetArticulatedJointVelocities({zeros.data(), zeros.size()}, error);
+      MOCHI_ERROR_RETURN(error);
+      std::vector<real> pose(static_cast<std::size_t>(numDofs), 0_r);
+      actor->GetArticulatedPose({pose.data(), pose.size()}, error);
+      MOCHI_ERROR_RETURN(error);
+      std::vector<int> dofs(static_cast<std::size_t>(numDofs));
+      for (int d = 0; d < numDofs; ++d) {
+        dofs[static_cast<std::size_t>(d)] = d;
+      }
+      actor->AddBoundaryConditionDofsWorld(
+          {dofs.data(), dofs.size()}, {pose.data(), pose.size()}, error);
+      MOCHI_ERROR_RETURN(error);
+    }
+  }
+}
+
+} // namespace
+
+void TaskEnv::Impl::SetParkedBoundaryConditions(bool pinned, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (TaskObject& object : objects) {
+    for (std::size_t k = 0; k < object.pool.size(); ++k) {
+      if (k == object.activeIndex) {
+        continue;
+      }
+      for (Actor* const actor : object.pool[k].actors) {
+        if (actor->IsStatic()) {
+          continue;
+        }
+        actor->ClearBoundaryConditions();
+        if (pinned) {
+          PinActorAtCurrentPose(actor, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+      }
+    }
+  }
+}
+
 void TaskEnv::Impl::ParkPooledCandidate(
     TaskObject::PooledCandidate& candidate,
     int parkSlot,
@@ -1263,33 +1269,8 @@ void TaskEnv::Impl::ParkPooledCandidate(
     actor->ClearBoundaryConditions();
     actor->SetRootTransform(parkPose * candidate.spawnFromActor[a], error);
     MOCHI_ERROR_RETURN(error);
-    if (actor->GetType() == ActorType::Rigid) {
-      actor->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
-      MOCHI_ERROR_RETURN(error);
-      Real3 const comWorld = actor->GetCenterOfMassTransform(error).GetTranslation();
-      MOCHI_ERROR_RETURN(error);
-      std::array<int, 6> const dofs{0, 1, 2, 3, 4, 5};
-      std::array<real, 6> const vals{comWorld[0], comWorld[1], comWorld[2], 0_r, 0_r, 0_r};
-      actor->AddBoundaryConditionDofsWorld(dofs, vals, error);
-      MOCHI_ERROR_RETURN(error);
-    } else if (actor->GetType() == ActorType::Articulated) {
-      int const numDofs = actor->GetNumDofs();
-      if (numDofs > 0) {
-        std::vector<real> zeros(static_cast<std::size_t>(numDofs), 0_r);
-        actor->SetArticulatedJointVelocities({zeros.data(), zeros.size()}, error);
-        MOCHI_ERROR_RETURN(error);
-        std::vector<real> pose(static_cast<std::size_t>(numDofs), 0_r);
-        actor->GetArticulatedPose({pose.data(), pose.size()}, error);
-        MOCHI_ERROR_RETURN(error);
-        std::vector<int> dofs(static_cast<std::size_t>(numDofs));
-        for (int d = 0; d < numDofs; ++d) {
-          dofs[static_cast<std::size_t>(d)] = d;
-        }
-        actor->AddBoundaryConditionDofsWorld(
-            {dofs.data(), dofs.size()}, {pose.data(), pose.size()}, error);
-        MOCHI_ERROR_RETURN(error);
-      }
-    }
+    PinActorAtCurrentPose(actor, error);
+    MOCHI_ERROR_RETURN(error);
   }
   for (Actor* const link : candidate.links) {
     if (layerIdx < candidate.contactLayers.size() && !candidate.contactLayers[layerIdx].empty()) {
@@ -1392,11 +1373,13 @@ void TaskEnv::Impl::ActivatePooledCandidate(
   }
   botScene->SetPrefabInstanceHidden(active.instanceName, false);
   botScene->SetPrefabInstanceAlias(object.name, active.instanceName);
-  object.activeIndex = activeIdx;
   object.activePrefab = active.prefabName;
   object.actors = active.actors;
   object.links = active.links;
   object.spawnFromActor = active.spawnFromActor;
+  object.actorFromObject = active.actorFromObject;
+  object.derivedMass = active.derivedMass;
+  object.derivedBboxExtents = active.derivedBboxExtents;
   object.resetWorld = ObjectAt(object, worldFromSpawn);
   if (!active.editJson.empty()) {
     objectEdits[object.name] = active.editJson;
@@ -1405,10 +1388,166 @@ void TaskEnv::Impl::ActivatePooledCandidate(
   }
 }
 
+namespace {
+
+struct ObjectIntrinsicMetrics {
+  float mass = 0.0f;
+  std::array<float, 3> bboxExtents{};
+};
+
+std::vector<Actor const*> CollectIntrinsicParts(
+    Scene const* scene,
+    std::vector<Actor*> const& actors,
+    std::vector<Actor*> const& links,
+    bool& readFailed) {
+  std::vector<Actor const*> parts;
+  parts.reserve(links.size() + actors.size());
+  for (Actor const* const link : links) {
+    parts.push_back(link);
+  }
+  bool skipFirstArticulated = !links.empty();
+  for (Actor const* const actor : actors) {
+    if (actor->GetType() != ActorType::Articulated) {
+      parts.push_back(actor);
+    } else if (skipFirstArticulated) {
+      skipFirstArticulated = false;
+    } else if (scene != nullptr) {
+      Error nestedErr;
+      auto const nested = actor->GetNestedLinkActors(nestedErr);
+      if (nestedErr.IsOK()) {
+        for (ActorHandle const h : nested) {
+          if (Actor const* const nestedLink = scene->GetActor(h); nestedLink != nullptr) {
+            parts.push_back(nestedLink);
+          }
+        }
+      } else {
+        readFailed = true;
+        MOCHI_LOG_WARNING(
+            "TaskEnv: failed to read nested links for actor '%s': %s",
+            actor->GetName(),
+            nestedErr.GetDescription());
+      }
+    }
+  }
+  return parts;
+}
+
+float ReadObjectMassFromParts(std::vector<Actor const*> const& parts, bool partsFailed) {
+  float mass = 0.0f;
+  bool anyDynamic = false;
+  bool massFailed = partsFailed;
+  for (Actor const* const part : parts) {
+    if (part->IsStatic()) {
+      continue;
+    }
+    anyDynamic = true;
+    Error massErr;
+    real const m = part->GetMass(massErr);
+    if (massErr.IsOK() && std::isfinite(m)) {
+      mass += static_cast<float>(m);
+    } else {
+      massFailed = true;
+      MOCHI_LOG_WARNING(
+          "TaskEnv: failed to read mass for actor '%s': %s",
+          part->GetName(),
+          massErr.GetDescription());
+    }
+  }
+  return (partsFailed || (anyDynamic && massFailed)) ? std::numeric_limits<float>::quiet_NaN()
+                                                     : mass;
+}
+
+float ReadObjectMass(
+    Scene const* scene,
+    std::vector<Actor*> const& actors,
+    std::vector<Actor*> const& links) {
+  bool partsFailed = false;
+  std::vector<Actor const*> const parts = CollectIntrinsicParts(scene, actors, links, partsFailed);
+  return ReadObjectMassFromParts(parts, partsFailed);
+}
+
+ObjectIntrinsicMetrics ReadObjectIntrinsicMetrics(
+    Scene const* scene,
+    std::vector<Actor*> const& actors,
+    std::vector<Actor*> const& links) {
+  ObjectIntrinsicMetrics metrics;
+  bool partsFailed = false;
+  std::vector<Actor const*> const parts = CollectIntrinsicParts(scene, actors, links, partsFailed);
+  metrics.mass = ReadObjectMassFromParts(parts, partsFailed);
+  if (parts.empty() && !partsFailed) {
+    return metrics;
+  }
+  TransformRT const rootFromWorld =
+      parts.empty() ? TransformRT{} : Invert(parts.front()->GetRootTransform());
+  bool anyBox = false;
+  bool boxFailed = partsFailed;
+  std::array<double, 3> lo{};
+  std::array<double, 3> hi{};
+  for (Actor const* const part : parts) {
+    Error boxErr;
+    mochi::Aabb const aabb = part->GetAabbLocal(boxErr);
+    if (!boxErr.IsOK()) {
+      boxFailed = true;
+      MOCHI_LOG_WARNING(
+          "TaskEnv: failed to read local AABB for actor '%s': %s",
+          part->GetName(),
+          boxErr.GetDescription());
+      continue;
+    }
+    TransformRT const rootFromPart = rootFromWorld * part->GetRootTransform();
+    Real3 const mn = aabb.GetMin();
+    Real3 const mx = aabb.GetMax();
+    for (int c = 0; c < 8; ++c) {
+      Real3 const corner{(c & 1) ? mx[0] : mn[0], (c & 2) ? mx[1] : mn[1], (c & 4) ? mx[2] : mn[2]};
+      Real3 const p = rootFromPart.TransformPoint(corner);
+      for (int k = 0; k < 3; ++k) {
+        auto const v = static_cast<double>(p[k]);
+        if (!anyBox) {
+          lo[k] = v;
+          hi[k] = v;
+        } else {
+          lo[k] = std::min(lo[k], v);
+          hi[k] = std::max(hi[k], v);
+        }
+      }
+      anyBox = true;
+    }
+  }
+  if (boxFailed) {
+    float const nan = std::numeric_limits<float>::quiet_NaN();
+    metrics.bboxExtents = {nan, nan, nan};
+  } else if (anyBox) {
+    for (int k = 0; k < 3; ++k) {
+      metrics.bboxExtents[k] = static_cast<float>(hi[k] - lo[k]);
+    }
+  }
+  return metrics;
+}
+
+} // namespace
+
+void TaskEnv::Impl::RefreshObjectMassMetrics() {
+  for (TaskObject& object : objects) {
+    if (!object.pool.empty()) {
+      for (TaskObject::PooledCandidate& cand : object.pool) {
+        cand.derivedMass = ReadObjectMass(scene, cand.actors, cand.links);
+      }
+      object.derivedMass = object.pool[object.activeIndex].derivedMass;
+    } else {
+      object.derivedMass = ReadObjectMass(scene, object.actors, object.links);
+    }
+  }
+}
+
 bool TaskEnv::Impl::SpawnTaskObjects(
     DREpisode const& startup,
     int64_t startupEpisode,
     std::string& error) {
+  superdex::Error expandStatus;
+  robotics::ExpandPrefabCandidateSets(task, botScene->GetBotScenePrefab(), expandStatus);
+  if (!expandStatus.IsOK()) {
+    return Refuse(error, expandStatus.GetDescription());
+  }
   std::set<std::string> knownPrefabs;
   for (robotics::PrefabEntry const& entry : botScene->GetBotScenePrefab().scene.spawnablePrefabs) {
     knownPrefabs.emplace(entry.name.c_str(), entry.name.size());
@@ -1421,10 +1560,34 @@ bool TaskEnv::Impl::SpawnTaskObjects(
   prefabDraws.clear();
   hasRandomStartupPrefab = false;
 
+  // Track per-candidate objectFrame and poseClass metadata declared on PrefabSelection::candidates.
+  std::unordered_map<std::string, std::unordered_map<std::string, robotics::PrefabCandidate>>
+      candidatesByObject;
+  auto const addPoseDrawUnique = [&](std::string const& objName, std::string const& poseCls) {
+    if (poseCls.empty()) {
+      return;
+    }
+    for (PoseDraw const& existing : draws) {
+      if (existing.object == objName && existing.poseClass == poseCls) {
+        return;
+      }
+    }
+    draws.push_back({objName, poseCls});
+  };
+
   std::unordered_map<std::string, std::size_t> startupSelectedIndex;
   for (SpawnEntry const& entry : task.resetState) {
     DynamicArray<DynamicString> const selection = GetPrefabSelection(entry);
     if (!selection.empty()) {
+      auto const typedCandidates = robotics::GetPrefabSelectionCandidates(entry);
+      for (robotics::PrefabCandidate const& cand : typedCandidates) {
+        std::string const objName = entry.name.c_str();
+        std::string const pName = cand.prefabName.c_str();
+        candidatesByObject[objName][pName] = cand;
+        if (!cand.poseClass.empty()) {
+          addPoseDrawUnique(objName, cand.poseClass.c_str());
+        }
+      }
       PrefabDraw pd;
       pd.object = entry.name.c_str();
       pd.mode = robotics::GetPrefabSelectionMode(entry);
@@ -1480,7 +1643,7 @@ bool TaskEnv::Impl::SpawnTaskObjects(
     }
     DynamicString const poseClass = GetPoseRandomizationClass(entry);
     if (!poseClass.empty()) {
-      draws.push_back({entry.name.c_str(), poseClass.c_str()});
+      addPoseDrawUnique(entry.name.c_str(), poseClass.c_str());
     }
   }
 
@@ -1500,6 +1663,24 @@ bool TaskEnv::Impl::SpawnTaskObjects(
     return nullptr;
   };
 
+  auto const candidateObjectFrame = [&](std::string const& objName,
+                                        std::string const& prefabName) -> TransformRT {
+    TransformRT frame{};
+    if (auto const objIt = candidatesByObject.find(objName); objIt != candidatesByObject.end()) {
+      if (auto const cIt = objIt->second.find(prefabName);
+          cIt != objIt->second.end() && cIt->second.objectFrame.has_value()) {
+        frame.SetTranslation(*cIt->second.objectFrame);
+        return frame;
+      }
+    }
+    if (auto const f = config.objectFrames.find(objName); f != config.objectFrames.end()) {
+      std::array<double, 3> const& t = f->second.translation;
+      frame.SetTranslation(
+          Real3{static_cast<real>(t[0]), static_cast<real>(t[1]), static_cast<real>(t[2])});
+    }
+    return frame;
+  };
+
   bool anyPooled = false;
   for (ResolvedSpawn const& spawn : resolved) {
     PrefabDraw const* const pd = findPrefabDraw(View(spawn.name));
@@ -1509,18 +1690,13 @@ bool TaskEnv::Impl::SpawnTaskObjects(
           .name = spawn.name.c_str(),
           .activePrefab = pd->prefabs.front(),
           .activeIndex = 0,
+          .candidateCount = pd->prefabs.size(),
           .selectionMode = robotics::PrefabSelectionMode::PerEpisode,
           .actors = {},
           .links = {},
           .spawnFromActor = {},
           .actorFromObject = {},
           .resetWorld = {}};
-      if (auto const frame = config.objectFrames.find(object.name);
-          frame != config.objectFrames.end()) {
-        std::array<double, 3> const& t = frame->second.translation;
-        object.actorFromObject.SetTranslation(
-            Real3{static_cast<real>(t[0]), static_cast<real>(t[1]), static_cast<real>(t[2])});
-      }
       TransformRT const spawnFromWorld = Invert(spawn.worldFromSpawn);
       for (std::size_t k = 0; k < pd->prefabs.size(); ++k) {
         std::string const& candPrefab = pd->prefabs[k];
@@ -1546,6 +1722,7 @@ bool TaskEnv::Impl::SpawnTaskObjects(
         cand.prefabName = candPrefab;
         cand.instanceName = poolName;
         cand.editJson = std::move(candEditJson);
+        cand.actorFromObject = candidateObjectFrame(object.name, candPrefab);
         for (ActorHandle const handle : handles) {
           Actor* const actor = scene->GetActor(handle);
           if (actor->IsStatic()) {
@@ -1570,20 +1747,24 @@ bool TaskEnv::Impl::SpawnTaskObjects(
           cand.initialArticulatedPoses.push_back(std::move(initPose));
           cand.contactLayers.emplace_back(actor->GetContactLayer());
         }
-        if (Actor const* const first = cand.actors.front();
-            first->GetType() == ActorType::Articulated) {
-          for (ActorHandle const linkHandle : first->GetNestedLinkActors(status)) {
-            Actor* const link = scene->GetActor(linkHandle);
-            cand.links.push_back(link);
-            cand.contactLayers.emplace_back(link->GetContactLayer());
-          }
-          if (!status.IsOK() || cand.links.empty()) {
+        if (cand.actors.front()->GetType() == ActorType::Articulated) {
+          auto const nested = cand.actors.front()->GetNestedLinkActors(status);
+          if (!status.IsOK() || nested.empty()) {
             return Refuse(
                 error,
                 "task object " + object.name + " pooled candidate '" + candPrefab +
                     "' is an articulated actor without links: " + status.GetDescription());
           }
+          for (ActorHandle const linkHandle : nested) {
+            Actor* const link = scene->GetActor(linkHandle);
+            cand.links.push_back(link);
+            cand.contactLayers.emplace_back(link->GetContactLayer());
+          }
         }
+        ObjectIntrinsicMetrics const metrics =
+            ReadObjectIntrinsicMetrics(scene, cand.actors, cand.links);
+        cand.derivedMass = metrics.mass;
+        cand.derivedBboxExtents = metrics.bboxExtents;
         object.pool.push_back(std::move(cand));
       }
       objects.push_back(std::move(object));
@@ -1613,6 +1794,7 @@ bool TaskEnv::Impl::SpawnTaskObjects(
         .activeIndex = startupSelectedIndex.contains(spawn.name.c_str())
             ? startupSelectedIndex.at(spawn.name.c_str())
             : 0,
+        .candidateCount = pd != nullptr ? pd->prefabs.size() : 1,
         .selectionMode = robotics::PrefabSelectionMode::PerEnv,
         .actors = {},
         .spawnFromActor = {},
@@ -1624,24 +1806,23 @@ bool TaskEnv::Impl::SpawnTaskObjects(
       object.actors.push_back(actor);
       object.spawnFromActor.push_back(spawnFromWorld * actor->GetRootTransform());
     }
-    if (Actor const* const first = object.actors.front();
-        first->GetType() == ActorType::Articulated) {
-      for (ActorHandle const link : first->GetNestedLinkActors(status)) {
-        object.links.push_back(scene->GetActor(link));
-      }
-      if (!status.IsOK() || object.links.empty()) {
+    if (object.actors.front()->GetType() == ActorType::Articulated) {
+      auto const nested = object.actors.front()->GetNestedLinkActors(status);
+      if (!status.IsOK() || nested.empty()) {
         return Refuse(
             error,
             "task object " + object.name +
                 " is an articulated actor without links: " + status.GetDescription());
       }
+      for (ActorHandle const link : nested) {
+        object.links.push_back(scene->GetActor(link));
+      }
     }
-    if (auto const frame = config.objectFrames.find(object.name);
-        frame != config.objectFrames.end()) {
-      std::array<double, 3> const& t = frame->second.translation;
-      object.actorFromObject.SetTranslation(
-          Real3{static_cast<real>(t[0]), static_cast<real>(t[1]), static_cast<real>(t[2])});
-    }
+    object.actorFromObject = candidateObjectFrame(object.name, object.activePrefab);
+    ObjectIntrinsicMetrics const metrics =
+        ReadObjectIntrinsicMetrics(scene, object.actors, object.links);
+    object.derivedMass = metrics.mass;
+    object.derivedBboxExtents = metrics.bboxExtents;
     object.resetWorld = ObjectAt(object, spawn.worldFromSpawn);
     objects.push_back(std::move(object));
   }
@@ -1734,6 +1915,13 @@ bool TaskEnv::Impl::BindStation(std::string& error) {
     return true;
   }
   for (std::size_t i = 0; i < stationBounds.size(); ++i) {
+    if (hasPostResetMassDr && station.alpha[i].ends_with(".mass")) {
+      return Refuse(
+          error,
+          "station: alpha feature '" + station.alpha[i] +
+              "' cannot depend on randomized reset/interval object mass (applied after station "
+              "draw)");
+    }
     stationBounds[i] = ReaderOf(station.alpha[i], FeatureOptions{}, error);
     if (!stationBounds[i]) {
       return Refuse(error, "station: " + error);
@@ -1762,6 +1950,13 @@ bool TaskEnv::Impl::BindBasePose(std::string& error) {
     return true;
   }
   if (!base.scale.empty()) {
+    if (hasPostResetMassDr && base.scale.ends_with(".mass")) {
+      return Refuse(
+          error,
+          "basePose: scale feature '" + base.scale +
+              "' cannot depend on randomized reset/interval object mass (applied after basePose "
+              "draw)");
+    }
     basePoseScale = ReaderOf(base.scale, FeatureOptions{}, error);
     if (!basePoseScale) {
       return Refuse(error, "basePose: " + error);
@@ -2324,6 +2519,16 @@ bool TaskEnv::Build(
             entries.end(),
             [](dr::Entry const& entry) { return entry.temporal == dr::Temporal::Startup; }),
         entries.end());
+  }
+  for (dr::Entry const& entry : entries) {
+    if (entry.temporal != dr::Temporal::Startup) {
+      std::string_view const fld{entry.field.c_str(), entry.field.size()};
+      std::string_view const key{entry.key.c_str(), entry.key.size()};
+      if (fld == "body.mass" || fld == "body.density" || fld == "body.mass_com" ||
+          key == "dr/task/object_mass_com") {
+        s.hasPostResetMassDr = true;
+      }
+    }
   }
   s.randomizer = dr::Randomizer::Create(
       {entries.data(), entries.size()}, LabDrKeys(), status, &drDetail, LabFields());
@@ -3609,7 +3814,13 @@ bool TaskEnv::Build(
   s.randomizer->Bind(*s.botScene, status, &drDetail, [&s](std::string_view selector) {
     return s.DelayTarget(selector);
   });
-  s.randomizer->ApplyStartup(startup, status);
+  s.SetParkedBoundaryConditions(false, status);
+  if (status.IsOK()) {
+    s.randomizer->ApplyStartup(startup, status);
+  }
+  if (status.IsOK()) {
+    s.SetParkedBoundaryConditions(true, status);
+  }
   if (!status.IsOK()) {
     return Refuse(error, "dr: " + (drDetail.empty() ? status.GetDescription() : drDetail));
   }

@@ -162,9 +162,9 @@ names `embodimentBase` or `controlBase`) or when any slot sets `controllerModelS
 
 ### Generic object spawning (`PrefabSelection`)
 
-Entries in `objects` support `PrefabSelection` randomization (`prefabNames`, optional `mode`:
-`PerEnv` or `PerEpisode`) drawn deterministically from the episode seed under
-`dr/spawn/<name>/prefab` (and replayable via `drValues`):
+Entries in `objects` support `PrefabSelection` randomization (`prefabNames`, keyed `candidates`,
+or a named scene `candidateSet`, optional `mode`: `PerEnv` or `PerEpisode`) drawn deterministically
+from the episode seed under `dr/spawn/<name>/prefab` (and replayable via `drValues`):
 - `PerEnv` (default) draws once at `TaskEnv::Create` from `EpisodeSeed(seed, startupEpisode)` with
   zero extra actors and zero reset overhead (`Spec().carriesEpisodeState = true` when `> 1`
   candidates).
@@ -173,6 +173,25 @@ Entries in `objects` support `PrefabSelection` randomization (`prefabNames`, opt
   candidates out of bounds (`z = -100 - 2 * i`) with zero velocity, pinned boundary conditions,
   disabled contacts, and hidden from `BotScene` rendering/criteria and `PhysicsRecorder`
   (`InactiveTaskObjectActors()`, `ActiveObjectPrefabs()`, `scene.prefab.<name>`).
+- **Cross-family reusable candidate sets (zero new asset types):** scenes declare named sets in
+  `BotScenePrefab::prefabCandidateSets` (composed across scenes via `base` + `overrides`), and labs
+  across any task family reference `"candidateSet": "<name>"` without duplicating candidate lists.
+- **Derived descriptors & relative thresholds/terms (zero hand-copied JSON):** every task object
+  exposes Mochi-derived `<object>.bbox_extents` (3, from `Actor::GetAabbLocal`),
+  `<object>.bbox_{x,y,z,max}` (1 each), `<object>.mass` (1, from `Actor::GetMass`),
+  `<object>.prefab_one_hot` (`K`), and `<object>.descriptor` (`K + 4`: `[one_hot, bbox_xyz, mass]`).
+  `TerminationSpec::thresholdScaleFeature` and lift term scale parameters (`object_height`
+  `offsetScaleFeature`, `object_is_lifted` `graspScaleFeature` & `minHeightScaleFeature`,
+  `object_goal_distance` `graspScaleFeature` & `minHeightScaleFeature` & `stdScaleFeature`,
+  `object_ee_distance` `stdScaleFeature`, `at_goal`/`object_at_target` `thresholdScaleFeature`) multiply thresholds/offsets by any scalar
+  feature (e.g. `"item.bbox_z"`, `"item.bbox_max"`).
+- **Type-name keyed `randomization` & keyed `candidates` (`ApplyOverrides`):** `SpawnRandomization`
+  alternatives are keyed by type name (`ArrayKey("$type")`), and `PrefabCandidate` is keyed by
+  `prefabName` (`ArrayKey("prefabName")`, `OverrideInsertable`), so `labOverrides` edits, inserts,
+  or removes candidates by stable path
+  (`objects/item/randomization/PrefabSelection/candidates/mug/parentFromSpawn/translation`) and
+  scene `overrides` edit `prefabCandidateSets/<set>/candidates/<prefab>/...` through the single
+  `ApplyOverrides` engine.
 
 ### Flat reference and example
 

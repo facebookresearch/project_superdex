@@ -324,6 +324,34 @@ struct SceneSensorEntry {
   MOCHI_STRUCT_END()
 };
 
+/* @brief Per-candidate authoring data for a @ref PrefabSelection or @ref PrefabCandidateSet. */
+struct PrefabCandidate {
+  DynamicString prefabName;
+  std::optional<TransformRT> parentFromSpawn;
+  DynamicString poseClass;
+  std::optional<Real3> objectFrame;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::PrefabCandidate)
+  MOCHI_ATTRIBUTE(ArrayKey("prefabName"))
+  MOCHI_FIELD(prefabName)
+  MOCHI_FIELD(parentFromSpawn) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(poseClass) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(objectFrame) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_STRUCT_END()
+};
+
+/* @brief Named generic-object candidate set authored once on a scene and shared across labs. */
+struct PrefabCandidateSet {
+  DynamicString name;
+  DynamicArray<PrefabCandidate> candidates{};
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::PrefabCandidateSet)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(candidates) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_STRUCT_END()
+};
+
 /**
  * @brief Complete parameter set for a .superdex_scene file.
  *
@@ -369,6 +397,10 @@ struct BotScenePrefab {
    * overrides can address individual colliders (`sceneCollision/<name>/...`). */
   DynamicArray<SceneColliderEntry> sceneCollision;
 
+  /* Named candidate sets for generic-object PrefabSelection, composable across scenes and shared
+   * across task families without duplicating candidate lists in labs. */
+  DynamicArray<PrefabCandidateSet> prefabCandidateSets{};
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotScenePrefab)
   MOCHI_FIELD(metadata) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(scene)
@@ -380,6 +412,8 @@ struct BotScenePrefab {
   MOCHI_FIELD(overrides) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD(abstract) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD(sceneCollision)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(prefabCandidateSets)
   MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_STRUCT_END()
 

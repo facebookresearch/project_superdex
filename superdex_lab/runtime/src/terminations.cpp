@@ -41,6 +41,20 @@ bool Terminations::Bind(
           std::to_string(values.size());
       return false;
     }
+    FeatureReader scaleReader;
+    if (!spec.thresholdScaleFeature.empty()) {
+      scaleReader = resolve(spec.thresholdScaleFeature, error);
+      if (!scaleReader) {
+        error = "termination " + spec.name + " thresholdScaleFeature: " + error;
+        return false;
+      }
+      if (scaleReader.width != 1) {
+        error = "termination " + spec.name + ": thresholdScaleFeature '" +
+            spec.thresholdScaleFeature + "' must have width 1 (got " +
+            std::to_string(scaleReader.width) + ")";
+        return false;
+      }
+    }
     _entries.push_back(
         {spec.name,
          spec.compare,
@@ -51,6 +65,7 @@ bool Terminations::Bind(
          /*held*/ false,
          /*nan*/ false,
          spec.thresholds,
+         std::move(scaleReader),
          spec.timeOut       ? Ending::TimeOut
              : spec.success ? Ending::Success
                             : Ending::Failure});
@@ -109,9 +124,22 @@ std::string const* Terminations::FirstHeld(Ending ending) const {
 
 void Terminations::Read(Entry& entry) {
   entry.reader.read({entry.values.data(), entry.values.size()});
+  float scale = 1.0f;
+  if (entry.scaleReader) {
+    entry.scaleReader.read({&scale, 1});
+    if (!std::isfinite(scale)) {
+      entry.nan = true;
+      return;
+    }
+  }
   for (std::size_t i = 0; i < entry.values.size(); ++i) {
     float const v = entry.values[i];
-    float const threshold = entry.thresholds.empty() ? entry.threshold : entry.thresholds[i];
+    float const threshold =
+        (entry.thresholds.empty() ? entry.threshold : entry.thresholds[i]) * scale;
+    if (!std::isfinite(threshold)) {
+      entry.nan = true;
+      return;
+    }
     entry.nan = entry.nan || std::isnan(v);
     switch (entry.compare) {
       case TerminationCompare::Above:

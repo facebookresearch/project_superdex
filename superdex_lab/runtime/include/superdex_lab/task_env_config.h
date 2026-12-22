@@ -837,6 +837,10 @@ struct TerminationSpec {
   std::vector<float> thresholds{};
   bool timeOut = false;
   bool success = false;
+  /// Optional scalar (width-1) feature whose live value multiplies `threshold` / `thresholds` at
+  /// evaluation time (e.g. `"item.bbox_z"` for object-relative lift thresholds). Empty = raw
+  /// thresholds.
+  std::string thresholdScaleFeature{};
   /// For a termination the env bound without the lab listing it (TaskEnv::ImplicitTerminations),
   /// as a run's resolved lab writes it (WithImplicitBinds): the lab keys and values that bound it,
   /// comma-separated, e.g. "faultPolicy=end_episode". Empty for the lab's own; informational, a
@@ -852,6 +856,7 @@ struct TerminationSpec {
   MOCHI_FIELD(thresholds);
   MOCHI_FIELD(timeOut);
   MOCHI_FIELD(success) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(thresholdScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(autoBound) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };

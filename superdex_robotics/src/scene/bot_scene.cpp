@@ -105,6 +105,43 @@ void ValidateBotScenePrefab(BotScenePrefab const& params, Error& error) {
     MOCHI_ERROR_RETURN(error);
   }
 
+  std::unordered_set<std::string> candidateSetNames;
+  for (auto const& set : params.prefabCandidateSets) {
+    MOCHI_ERROR_IF(
+        set.name.empty(), error, "BotScenePrefab: prefabCandidateSets entry has empty name");
+    MOCHI_ERROR_RETURN(error);
+    MOCHI_ERROR_IF(
+        !candidateSetNames.insert(std::string(set.name)).second,
+        error,
+        "BotScenePrefab: duplicate prefabCandidateSets name");
+    MOCHI_ERROR_RETURN(error);
+    MOCHI_ERROR_IF(
+        set.candidates.empty(),
+        error,
+        "BotScenePrefab: prefabCandidateSets entry needs at least one candidate");
+    MOCHI_ERROR_RETURN(error);
+    std::unordered_set<std::string_view> seenCandidates;
+    for (auto const& cand : set.candidates) {
+      std::string_view const candName = cand.prefabName;
+      MOCHI_ERROR_IF(
+          candName.empty() || !seenCandidates.insert(candName).second,
+          error,
+          "BotScenePrefab: prefabCandidateSets candidate prefabName must be non-empty and unique");
+      MOCHI_ERROR_RETURN(error);
+      MOCHI_ERROR_IF(
+          !prefabNames.contains(std::string(candName)),
+          error,
+          "BotScenePrefab: prefabCandidateSets candidate prefabName not in spawnablePrefabs");
+      MOCHI_ERROR_RETURN(error);
+      std::string_view const candPose = cand.poseClass;
+      MOCHI_ERROR_IF(
+          candPose.find('/') != std::string_view::npos,
+          error,
+          "BotScenePrefab: PrefabCandidate poseClass may not contain '/'");
+      MOCHI_ERROR_RETURN(error);
+    }
+  }
+
   std::unordered_set<std::string> sensorNames;
   for (auto const& sensor : params.sensors) {
     MOCHI_ERROR_IF(sensor.type.empty(), error, "BotScenePrefab: sensor entry has empty type");

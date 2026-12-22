@@ -21,6 +21,7 @@
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/json_utils.h>
 #include <superdex_robotics/core/loader.h>
+#include <superdex_robotics/scene/bot_task.h>
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_overrides.h>
@@ -2801,6 +2802,111 @@ TEST(BotOverridesTest, FitOverrideBlockRefusesReplaceWithNormallyAndWithSkipFitB
     EXPECT_FALSE(err.IsOK()) << "skipFitBlocks=" << skipFit;
     EXPECT_NE(std::string(err.GetDescription()).find("replace/with"), std::string::npos)
         << err.GetDescription();
+  }
+}
+
+TEST(
+    BotOverridesTest,
+    TypeKeyedVariantRandomizationSupportsSetInsertRemoveGlobReportAndRefusesIndex) {
+  auto const makeTask = [] {
+    return FromJson<BotTaskPrefab>(R"({
+      "resetState": [{
+        "name": "cube",
+        "prefabName": "cube",
+        "randomization": [{
+          "PrefabSelection": {
+            "mode": "PerEpisode",
+            "candidates": [
+              {"prefabName": "cube", "poseClass": "p0"},
+              {"prefabName": "cube_heavy", "poseClass": "p1"}
+            ]
+          }
+        }]
+      }]
+    })");
+  };
+
+  // Set, Insert, Remove, and glob through stable variant-type key `PrefabSelection`.
+  {
+    BotTaskPrefab task = makeTask();
+    auto const entries = FromJson<DynamicArray<BotOverrideEntry>>(R"([
+      {"at": "resetState/cube/randomization/PrefabSelection/candidates/cube_heavy/parentFromSpawn",
+       "value": {"translation": [0.1, 0.2, 0.3]}},
+      {"at": "resetState/cube/randomization/PrefabSelection/candidates/block_red",
+       "op": "Insert",
+       "value": {"poseClass": "p2"}},
+      {"at": "resetState/cube/randomization/PrefabSelection/candidates/cube",
+       "op": "Remove"},
+      {"at": "resetState/cube/randomization/PoseRandomization",
+       "op": "Insert",
+       "value": {"domainRandomizationClass": "root_pose"}}
+    ])");
+    ComposeBotResults res;
+    Error err;
+    ApplyOverrides(task, entries, {}, &res, err);
+    ASSERT_TRUE(err.IsOK()) << err.GetDescription()
+                            << (res.issues.empty() ? ""
+                                                   : (": " + std::string(res.issues[0].message)));
+    // Second block: glob over all surviving/inserted candidates.
+    auto const globEntries = FromJson<DynamicArray<BotOverrideEntry>>(R"([
+      {"at": "resetState/*/randomization/PrefabSelection/candidates/*/poseClass",
+       "value": "shared_pose"}
+    ])");
+    ApplyOverrides(task, globEntries, {}, &res, ExpectOK{});
+    auto const cands = GetPrefabSelectionCandidates(task.resetState[0]);
+    ASSERT_EQ(cands.size(), 2u);
+    EXPECT_EQ(std::string_view(cands[0].prefabName), "cube_heavy");
+    ASSERT_TRUE(cands[0].parentFromSpawn.has_value());
+    EXPECT_NEAR(cands[0].parentFromSpawn->GetTranslation()[0], 0.1_r, 1e-6_r);
+    EXPECT_EQ(std::string_view(cands[0].poseClass), "shared_pose");
+    EXPECT_EQ(std::string_view(cands[1].prefabName), "block_red");
+    EXPECT_EQ(std::string_view(cands[1].poseClass), "shared_pose");
+    EXPECT_EQ(std::string_view(GetPoseRandomizationClass(task.resetState[0])), "root_pose");
+  }
+
+  // Index `#0` and dangling/unknown variant type fail loudly.
+  {
+    BotTaskPrefab task = makeTask();
+    auto const badIdx = FromJson<DynamicArray<BotOverrideEntry>>(
+        R"([{"at": "resetState/cube/randomization/#0/mode", "value": "PerEnv"}])");
+    ComposeBotResults res;
+    Error err;
+    ApplyOverrides(task, badIdx, {}, &res, err);
+    EXPECT_FALSE(err.IsOK());
+    ASSERT_FALSE(res.issues.empty());
+    EXPECT_NE(
+        std::string(res.issues[0].message).find("named by key, not by index"), std::string::npos);
+  }
+  {
+    BotTaskPrefab task = makeTask();
+    auto const badType = FromJson<DynamicArray<BotOverrideEntry>>(
+        R"([{"at": "resetState/cube/randomization/NoSuchType/mode", "value": "PerEnv"}])");
+    ComposeBotResults res;
+    Error err;
+    ApplyOverrides(task, badType, {}, &res, err);
+    EXPECT_FALSE(err.IsOK());
+    EXPECT_FALSE(res.issues.empty());
+  }
+
+  // Report mode records appliedPaths for valid edits and skips bad entries with issues.
+  {
+    BotTaskPrefab task = makeTask();
+    auto const mixed = FromJson<DynamicArray<BotOverrideEntry>>(R"([
+      {"at": "resetState/cube/randomization/PrefabSelection/mode", "value": "PerEnv"},
+      {"at": "resetState/cube/randomization/NoSuchType/mode", "value": "PerEnv"}
+    ])");
+    ComposeBotResults res;
+    res.reportOverrides = true;
+    ApplyOverrides(task, mixed, {}, &res, ExpectOK{});
+    EXPECT_EQ(GetPrefabSelectionMode(task.resetState[0]), PrefabSelectionMode::PerEnv);
+    ASSERT_EQ(res.overrideEntries.size(), 2u);
+    EXPECT_EQ(res.overrideEntries[0].status, BotOverrideStatus::Applied);
+    EXPECT_EQ(res.overrideEntries[1].status, BotOverrideStatus::Failed);
+    ASSERT_FALSE(res.appliedPaths.empty());
+    EXPECT_EQ(
+        std::string_view(res.appliedPaths[0]),
+        "resetState/cube/randomization/PrefabSelection/mode");
+    EXPECT_FALSE(res.issues.empty());
   }
 }
 

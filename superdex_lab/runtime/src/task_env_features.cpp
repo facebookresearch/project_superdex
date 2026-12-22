@@ -193,6 +193,58 @@ FeatureScene TaskEnv::Impl::Features() {
             FrameActor(object), object.actorFromObject.GetTranslation());
       };
     }
+    // Mochi-derived fixed-width object descriptors (zero hand-copied JSON; follow active pooled
+    // candidate on every reset).
+    int const oneHotWidth = static_cast<int>(std::max<std::size_t>(1, object.candidateCount));
+    featureScene.vectors.emplace(
+        object.name + ".bbox_extents",
+        std::pair<int, std::function<void(mochi::Span<float>)>>{
+            3, [&object](mochi::Span<float> out) {
+              out[0] = object.derivedBboxExtents[0];
+              out[1] = object.derivedBboxExtents[1];
+              out[2] = object.derivedBboxExtents[2];
+            }});
+    for (int axis = 0; axis < 3; ++axis) {
+      char const suffix[3] = {'x', 'y', 'z'};
+      featureScene.vectors.emplace(
+          object.name + ".bbox_" + suffix[axis],
+          std::pair<int, std::function<void(mochi::Span<float>)>>{
+              1, [&object, axis](mochi::Span<float> out) {
+                out[0] = object.derivedBboxExtents[static_cast<std::size_t>(axis)];
+              }});
+    }
+    featureScene.vectors.emplace(
+        object.name + ".bbox_max",
+        std::pair<int, std::function<void(mochi::Span<float>)>>{
+            1, [&object](mochi::Span<float> out) {
+              auto const& e = object.derivedBboxExtents;
+              out[0] = (std::isfinite(e[0]) && std::isfinite(e[1]) && std::isfinite(e[2]))
+                  ? std::max({e[0], e[1], e[2]})
+                  : std::numeric_limits<float>::quiet_NaN();
+            }});
+    featureScene.vectors.emplace(
+        object.name + ".mass",
+        std::pair<int, std::function<void(mochi::Span<float>)>>{
+            1, [&object](mochi::Span<float> out) { out[0] = object.derivedMass; }});
+    auto const writeOneHot = [&object, oneHotWidth](mochi::Span<float> out) {
+      std::fill(out.begin(), out.begin() + oneHotWidth, 0.0f);
+      if (object.activeIndex < static_cast<std::size_t>(oneHotWidth)) {
+        out[object.activeIndex] = 1.0f;
+      }
+    };
+    featureScene.vectors.emplace(
+        object.name + ".prefab_one_hot",
+        std::pair<int, std::function<void(mochi::Span<float>)>>{oneHotWidth, writeOneHot});
+    featureScene.vectors.emplace(
+        object.name + ".descriptor",
+        std::pair<int, std::function<void(mochi::Span<float>)>>{
+            oneHotWidth + 4, [&object, oneHotWidth, writeOneHot](mochi::Span<float> out) {
+              writeOneHot(out);
+              out[static_cast<std::size_t>(oneHotWidth)] = object.derivedBboxExtents[0];
+              out[static_cast<std::size_t>(oneHotWidth) + 1] = object.derivedBboxExtents[1];
+              out[static_cast<std::size_t>(oneHotWidth) + 2] = object.derivedBboxExtents[2];
+              out[static_cast<std::size_t>(oneHotWidth) + 3] = object.derivedMass;
+            }});
   }
   // The task root is the world.
   featureScene.poses.emplace(
@@ -238,7 +290,8 @@ FeatureScene TaskEnv::Impl::Features() {
           scene->GetActor(heldLinks[l]));
     }
   }
-  // A contact feature's actor: an articulated or pooled task object by name, else a scene actor.
+  // A contact feature's actor: an articulated or pooled task object by name, else a scene
+  // actor.
   featureScene.actor = [this](std::string_view name) -> Actor* {
     for (TaskObject const& object : objects) {
       if (object.name == name && (!object.links.empty() || !object.pool.empty())) {

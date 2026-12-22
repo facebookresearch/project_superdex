@@ -137,6 +137,11 @@ namespace superdex::lab {
 ///   `<object>.rotation_from_base.quat_unique` (the same with w >= 0, mjlab's `quat_unique`),
 ///   `<object>.rotation_from_base.rot6d`: the object's pose in the base frame (the task frame, see
 ///   SlotBot::taskFrame).
+/// - `<object>.bbox_extents` (3: `[dx, dy, dz]` m), `<object>.bbox_x` / `.bbox_y` / `.bbox_z` /
+///   `.bbox_max` (1 each, usable in relative thresholds & lift-term scale features),
+///   `<object>.mass` (1, kg), `<object>.prefab_one_hot` (`K`), `<object>.descriptor` (`K + 4`:
+///   `[one_hot, bbox_xyz, mass]`): Mochi-derived intrinsic object properties read from
+///   `Actor::GetAabbLocal()` and `Actor::GetMass()` at build time.
 /// - `<object>.translation_from_<frame>`: the object's position minus the frame's, in base axes.
 /// - `<object>.translation_in_<frame>`, `<object>.rotation_in_<frame>.quat`,
 ///   `<object>.rotation_in_<frame>.rot6d`: the object's pose in the frame's frame, e.g. in the

@@ -739,6 +739,7 @@ void TaskEnv::Impl::AdvanceDR(Error& error) {
     drValues[entry.key.c_str()].assign(entry.value.begin(), entry.value.end());
   }
   if (!drawn.empty()) {
+    RefreshObjectMassMetrics();
     for (RobotUnit* unit : units) {
       unit->controllers->RefreshGravity();
     }
@@ -755,12 +756,26 @@ void TaskEnv::Impl::SetDrValues(DREpisode const& values) {
 }
 
 void TaskEnv::Impl::ApplyDR(DREpisode const& values, Error& error) {
+  SetParkedBoundaryConditions(false, error);
+  MOCHI_ERROR_RETURN(error);
   if (restoredSkipPoseDr) {
     randomizer->ApplyResetKeeping(values, {kPoseFields.data(), kPoseFields.size()}, error);
   } else {
     randomizer->ApplyReset(values, error);
   }
-  MOCHI_ERROR_RETURN(error);
+  // Always re-pin parked candidates even if reset DR fails, returning the first error.
+  Error repinErr;
+  SetParkedBoundaryConditions(true, repinErr);
+  if (!error.IsOK()) {
+    return;
+  }
+  if (!repinErr.IsOK()) {
+    error =
+        std::move(repinErr); // NOLINT(performance-move-const-arg) -- Error copy-assign is private
+    return;
+  }
+  // Refresh derived mass after reset events & reset DR (body.mass / body.density edits).
+  RefreshObjectMassMetrics();
   if (drawsGravity) {
     // The drawn gravity is the episode's own, which a reset event's gravity replaces until the
     // next reset.
@@ -1686,13 +1701,42 @@ void TaskEnv::Impl::ResetDraw(
   DREpisode values = EpisodeValues(episode, error, draw, depen.active ? depen.handDraw : 0);
   uint64_t const seed = ParseSeed(View(values.episodeSeed), error);
   MOCHI_ERROR_RETURN(error);
+  // Pre-bind current episode's pooled candidate metadata before DrawStationAlpha so station bounds
+  // referencing derived descriptors (e.g. cube.bbox_z) read THIS episode's selection, never the
+  // previous episode's.
+  if (stationBounds[0] && std::any_of(objects.begin(), objects.end(), [](TaskObject const& o) {
+        return !o.pool.empty();
+      })) {
+    DynamicArray<ResolvedSpawn> const pre =
+        ResolveResetState(task, values.values, TransformRT{}, error);
+    MOCHI_ERROR_RETURN(error);
+    for (ResolvedSpawn const& spawn : pre) {
+      for (TaskObject& object : objects) {
+        if (object.name != spawn.name.c_str() || object.pool.empty()) {
+          continue;
+        }
+        for (std::size_t k = 0; k < object.pool.size(); ++k) {
+          if (object.pool[k].prefabName == spawn.prefabName.c_str()) {
+            TaskObject::PooledCandidate const& cand = object.pool[k];
+            object.activeIndex = k;
+            object.activePrefab = cand.prefabName;
+            object.actors = cand.actors;
+            object.links = cand.links;
+            object.spawnFromActor = cand.spawnFromActor;
+            object.actorFromObject = cand.actorFromObject;
+            object.derivedMass = cand.derivedMass;
+            object.derivedBboxExtents = cand.derivedBboxExtents;
+            break;
+          }
+        }
+      }
+    }
+  }
   stationAlpha = DrawStationAlpha(seed);
   DynamicArray<ResolvedSpawn> const resolved =
       ResolveResetState(task, values.values, EpisodeWorldFromTask(), error);
   MOCHI_ERROR_RETURN(error);
   scene->RestoreState(*baseline, /*releaseImmediately*/ false, error);
-  MOCHI_ERROR_RETURN(error);
-  MoveMounts(seed, error);
   MOCHI_ERROR_RETURN(error);
   ResetControllers();
   for (ResolvedSpawn const& spawn : resolved) {
@@ -1714,6 +1758,10 @@ void TaskEnv::Impl::ResetDraw(
         MOCHI_ERROR_RETURN(error);
         ActivatePooledCandidate(object, activeIdx, spawn.worldFromSpawn, error);
         MOCHI_ERROR_RETURN(error);
+        if (validityObject != nullptr && object.name == config.resetValidity.object) {
+          validityObject = FrameActor(object);
+          validityBounds = ObjectBounds(*validityObject, object.links);
+        }
         continue;
       }
       object.resetWorld = ObjectAt(object, spawn.worldFromSpawn);
@@ -1735,6 +1783,8 @@ void TaskEnv::Impl::ResetDraw(
       }
     }
   }
+  MOCHI_ERROR_RETURN(error);
+  MoveMounts(seed, error);
   MOCHI_ERROR_RETURN(error);
   BeginEpisode(episode, seed, values, restore, bankEpisode, frame, error);
   MOCHI_ERROR_RETURN(error);
@@ -2481,10 +2531,18 @@ bool TaskEnv::Impl::BindResetDepenetration(std::string& error) {
       body.moved = robot;
     } else {
       for (TaskObject const& object : objects) {
-        if (object.name == name && object.actors.size() == 1 && object.links.empty() &&
-            object.actors.front()->GetType() == ActorType::Rigid) {
-          body.moved = object.actors.front();
-          body.own.push_back(body.moved->GetHandle());
+        if (object.name == name) {
+          if (!object.pool.empty()) {
+            return Refuse(
+                error,
+                "resetDepenetration: pooled PrefabSelection object '" + name +
+                    "' is not supported as a depenetration body (use per_env mode)");
+          }
+          if (object.actors.size() == 1 && object.links.empty() &&
+              object.actors.front()->GetType() == ActorType::Rigid) {
+            body.moved = object.actors.front();
+            body.own.push_back(body.moved->GetHandle());
+          }
         }
       }
       if (body.moved == nullptr) {

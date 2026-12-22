@@ -632,6 +632,27 @@ Target ResolveTarget(
   target.scene = scene;
   target.selector = selector;
   Selector const parsed = ParseSelector(selector);
+  auto const forEachSpawnInstance = [&](std::string_view logicalName, auto&& fn) -> std::size_t {
+    std::size_t poolCount = 0;
+    for (std::size_t k = 0;; ++k) {
+      std::string const poolName = std::string(logicalName) + "__pool_" + std::to_string(k);
+      Span<ActorHandle const> const poolHandles = world.GetPrefabInstanceActors(poolName);
+      if (poolHandles.empty()) {
+        break;
+      }
+      ++poolCount;
+      if (!fn(poolHandles, poolCount)) {
+        return poolCount;
+      }
+    }
+    if (poolCount == 0) {
+      Span<ActorHandle const> const handles = world.GetPrefabInstanceActors(logicalName);
+      if (!handles.empty()) {
+        (void)fn(handles, 0);
+      }
+    }
+    return poolCount;
+  };
   if (void* const host = hosts ? hosts(selector) : nullptr) {
     target.kind = Target::Kind::Host;
     target.host = host;
@@ -663,9 +684,12 @@ Target ResolveTarget(
     target.kind = Target::Kind::Fixtures;
     std::set<Actor const*> taken;
     for (DynamicString const& name : world.GetPrefabInstanceNames()) {
-      for (ActorHandle const handle : world.GetPrefabInstanceActors(View(name))) {
-        taken.insert(scene->GetActor(handle));
-      }
+      forEachSpawnInstance(View(name), [&](Span<ActorHandle const> handles, std::size_t) {
+        for (ActorHandle const handle : handles) {
+          taken.insert(scene->GetActor(handle));
+        }
+        return true;
+      });
     }
     DynamicArray<Actor*> all(static_cast<std::size_t>(scene->GetNumActors()));
     scene->GetActors({all.data(), all.size()}, error);
@@ -684,31 +708,67 @@ Target ResolveTarget(
     }
     MOCHI_ERROR_IF(target.actors.empty(), error, "DR target: a scene selector selects no fixture");
   } else if (parsed.root == "spawn" && !parsed.what.empty()) {
-    Actor* articulated = nullptr;
-    for (ActorHandle const handle : world.GetPrefabInstanceActors(parsed.bot)) {
-      Actor* const actor = scene->GetActor(handle);
-      if (articulated == nullptr && actor != nullptr &&
-          actor->GetType() == ActorType::Articulated) {
-        articulated = actor;
+    bool foundArticulated = false;
+    auto const selectOne = [&](Span<ActorHandle const> handles) -> bool {
+      for (ActorHandle const handle : handles) {
+        if (!error.IsOK()) {
+          return false;
+        }
+        Actor* const actor = scene->GetActor(handle);
+        if (actor != nullptr && actor->GetType() == ActorType::Articulated) {
+          foundArticulated = true;
+          std::size_t const actorsBefore = target.actors.size();
+          SelectArticulatedParts(*actor, parsed.what, parsed.glob, *scene, target, error);
+          if (error.IsOK() && parsed.what == "links" && target.actors.size() == actorsBefore) {
+            MOCHI_ERROR_SET(
+                error,
+                "DR target: spawn/<object>/links/<glob> matched no link on an articulated "
+                "candidate");
+          }
+          return true;
+        }
       }
-    }
+      return false;
+    };
+    (void)forEachSpawnInstance(
+        parsed.bot, [&](Span<ActorHandle const> handles, std::size_t poolCount) -> bool {
+          if (parsed.what == "joints" && poolCount > 1) {
+            MOCHI_ERROR_SET(
+                error,
+                "DR target: spawn/<object>/joints/<glob> is unsupported on multi-candidate pooled "
+                "PrefabSelection objects (candidates have independent DOF spaces); use per_env "
+                "mode");
+            return false;
+          }
+          if (!selectOne(handles) && poolCount > 0) {
+            MOCHI_ERROR_SET(
+                error,
+                "DR target: spawn/<object>/links/<glob> requires every pooled PrefabSelection "
+                "candidate to be articulated");
+            return false;
+          }
+          return error.IsOK();
+        });
+    MOCHI_ERROR_RETURN(error, {});
     MOCHI_ERROR_IF(
-        articulated == nullptr,
+        !foundArticulated,
         error,
         "DR target: spawn/<object>/{links,joints}/<glob> names no articulated task object");
     MOCHI_ERROR_RETURN(error, {});
-    SelectArticulatedParts(*articulated, parsed.what, parsed.glob, *scene, target, error);
   } else if (parsed.root == "spawn") {
     target.kind = Target::Kind::Spawn;
     for (DynamicString const& name : world.GetPrefabInstanceNames()) {
       if (!GlobMatch(parsed.glob, View(name))) {
         continue;
       }
-      for (ActorHandle const handle : world.GetPrefabInstanceActors(View(name))) {
-        if (Actor* const actor = scene->GetActor(handle)) {
-          target.actors.push_back(actor);
+      forEachSpawnInstance(View(name), [&](Span<ActorHandle const> handles, std::size_t) {
+        for (ActorHandle const handle : handles) {
+          if (Actor* const actor = scene->GetActor(handle)) {
+            target.actors.push_back(actor);
+          }
         }
-      }
+        return true;
+      });
     }
     MOCHI_ERROR_IF(target.actors.empty(), error, "DR target: a spawn selector selects nothing");
   } else if (parsed.root == "controller") {

@@ -300,7 +300,15 @@ bool TaskEnv::Impl::BindTerminations(std::string& error) {
               ", but faultPolicy \"end_episode\" ends a fault as a failure";
           return false;
         }
-        read = read || t.feature == feature;
+        if (t.feature == feature && !t.timeOut && !t.success && t.thresholdScaleFeature.empty()) {
+          float const threshold = t.thresholds.empty() ? t.threshold : t.thresholds.front();
+          bool const fires =
+              (t.compare == TerminationCompare::Above && threshold >= 0.0f && threshold < 1.0f) ||
+              (t.compare == TerminationCompare::AtLeast && threshold > 0.0f && threshold <= 1.0f);
+          if (fires) {
+            read = true;
+          }
+        }
       }
       if (!read) {
         std::string name = feature;

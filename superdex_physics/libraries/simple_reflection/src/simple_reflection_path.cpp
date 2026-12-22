@@ -108,6 +108,8 @@ static std::string PairKey(std::string_view a, std::string_view b) {
   return std::string{std::min(a, b)} + "|" + std::string{std::max(a, b)};
 }
 
+constexpr std::string_view kVariantTypeArrayKey = "$type";
+
 Attribute_ArrayKey const* GetArrayKey(ArrayTypeInfo const& type) {
   if (type._innerTypeInfo->_coreType == CoreType::CT_struct) {
     return type._innerTypeInfo->GetAttribute<Attribute_ArrayKey>();
@@ -124,6 +126,9 @@ Attribute_ArrayKey const* GetArrayKey(ArrayTypeInfo const& type) {
       }
       auto const* key = alt->GetAttribute<Attribute_ArrayKey>();
       if (key == nullptr) {
+        return nullptr;
+      }
+      if (key->_member == kVariantTypeArrayKey && !key->_pairedMember.empty()) {
         return nullptr;
       }
       if (common == nullptr) {
@@ -182,6 +187,9 @@ ElementKeyForType(Attribute_ArrayKey const& key, TypeInfo const& elementType, vo
     size_t const idx = variant.GetInnerTypeIndex(element);
     if (idx >= variant._innerTypes.size()) {
       return {};
+    }
+    if (key._member == kVariantTypeArrayKey) {
+      return std::string{variant._innerTypes[idx]->_name};
     }
     return ElementKey(
         key,
@@ -775,7 +783,18 @@ bool InsertAtPath(
         if (withKey.is<picojson::object>()) {
           auto& members = withKey.get<picojson::object>();
           if (type._innerTypeInfo->_coreType == CoreType::CT_variant) {
-            if (members.size() == 1 && members.begin()->second.is<picojson::object>()) {
+            if (key._member == kVariantTypeArrayKey) {
+              auto const& variant = static_cast<VariantTypeInfo const&>(*type._innerTypeInfo);
+              bool const alreadyWrapped = members.size() == 1 &&
+                  std::ranges::any_of(variant._innerTypes, [&](TypeInfo const* alt) {
+                                            return alt->_name == members.begin()->first;
+                                          });
+              if (!alreadyWrapped) {
+                picojson::object wrapped;
+                wrapped.emplace(step.name, withKey);
+                withKey = picojson::value{wrapped};
+              }
+            } else if (members.size() == 1 && members.begin()->second.is<picojson::object>()) {
               injectKey(members.begin()->second.get<picojson::object>());
             }
           } else {

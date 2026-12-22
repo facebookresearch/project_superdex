@@ -774,6 +774,66 @@ TEST(SReflectPathEdit, StringKeyedMapSupportsVisitSetInsertAndRemove) {
   EXPECT_FALSE(SReflect::RemoveAtPath(&h, kStages, "stages/grasp"));
 }
 
+struct PoseRand {
+  std::string poseClass;
+  SR_BeginStruct(SReflectPathEditTest::PoseRand);
+  SRA_ArrayKey("$type");
+  SR_Field(poseClass);
+  SR_EndStruct();
+};
+
+struct PrefabRand {
+  std::vector<std::string> names;
+  SR_BeginStruct(SReflectPathEditTest::PrefabRand);
+  SRA_ArrayKey("$type");
+  SR_Field(names);
+  SR_EndStruct();
+};
+
+struct TypeKeyedHolder {
+  std::vector<std::variant<PoseRand, PrefabRand>> items;
+  SR_BeginStruct(SReflectPathEditTest::TypeKeyedHolder);
+  SR_Field(items);
+  SR_EndStruct();
+};
+
+TEST(SReflectPathEdit, TypeKeyedVariantArraySupportsVisitSetInsertRemoveAndDiff) {
+  auto const& kHolder = SReflect::GetTypeInfo<TypeKeyedHolder>();
+  TypeKeyedHolder h{.items = {PrefabRand{.names = {"a", "b"}}}};
+
+  picojson::value got;
+  ASSERT_TRUE(SReflect::GetJsonAtPath(&h, kHolder, "items/PrefabRand/names", got));
+  EXPECT_EQ(got.get<picojson::array>().size(), 2u);
+  ASSERT_TRUE(
+      SReflect::SetJsonAtPath(
+          &h,
+          kHolder,
+          "items/PrefabRand/names",
+          picojson::value{picojson::array{picojson::value{"x"}}}));
+  EXPECT_EQ(std::get<PrefabRand>(h.items[0]).names, (std::vector<std::string>{"x"}));
+
+  // Unwrapped Insert wraps automatically under the path step's variant type name.
+  picojson::value const unwrapped{picojson::object{{"poseClass", picojson::value{"tight"}}}};
+  ASSERT_TRUE(SReflect::InsertAtPath(&h, kHolder, "items/PoseRand", unwrapped));
+  ASSERT_EQ(h.items.size(), 2u);
+  EXPECT_EQ(std::get<PoseRand>(h.items[1]).poseClass, "tight");
+  // Duplicate key or mismatched wrapped type name fails loudly.
+  EXPECT_FALSE(SReflect::InsertAtPath(&h, kHolder, "items/PoseRand", unwrapped));
+  picojson::value const wrongWrapped{
+      picojson::object{{"PrefabRand", picojson::value{picojson::object{}}}}};
+  TypeKeyedHolder h2;
+  EXPECT_FALSE(SReflect::InsertAtPath(&h2, kHolder, "items/PoseRand", wrongWrapped));
+
+  int editCount = 0;
+  SReflect::Diff(
+      kHolder, &h2, &h, [&](std::string const&, SReflect::EditOp, picojson::value const&) {
+        ++editCount;
+      });
+  EXPECT_GT(editCount, 0);
+  ASSERT_TRUE(SReflect::RemoveAtPath(&h, kHolder, "items/PoseRand"));
+  EXPECT_EQ(h.items.size(), 1u);
+}
+
 } // namespace
 } // namespace SReflectPathEditTest
 

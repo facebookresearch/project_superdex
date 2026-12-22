@@ -73,6 +73,9 @@ class Terminations {
     bool nan = false;
     /// One threshold per value in place of `threshold`; empty for none.
     std::vector<float> thresholds{};
+    /// Optional width-1 feature multiplying `threshold` / `thresholds` (object-relative
+    /// thresholds).
+    FeatureReader scaleReader{};
     Ending ending = Ending::Failure;
   };
 

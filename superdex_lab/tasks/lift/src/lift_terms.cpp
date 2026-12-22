@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -114,12 +115,14 @@ struct ObjectEeDistanceParams {
   std::string object;
   std::string site;
   double stdDev = 0.0;
+  std::string stdScaleFeature;
   double clamp = 1.0;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::lift::ObjectEeDistanceParams)
   MOCHI_FIELD(object)
   MOCHI_FIELD(site)
   MOCHI_FIELD_NAME(stdDev, "std")
+  MOCHI_FIELD(stdScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(clamp)
   MOCHI_STRUCT_END()
 };
@@ -130,28 +133,36 @@ struct ObjectLiftedParams {
   std::string site;
   std::string contact;
   double graspM = 0.06;
+  std::string graspScaleFeature;
   std::optional<double> minHeightM;
+  std::string minHeightScaleFeature;
   std::string command;
   double stdDev = 0.0;
+  std::string stdScaleFeature;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::lift::ObjectLiftedParams)
   MOCHI_FIELD(object)
   MOCHI_FIELD(site)
   MOCHI_FIELD(contact)
   MOCHI_FIELD(graspM)
+  MOCHI_FIELD(graspScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(minHeightM)
+  MOCHI_FIELD(minHeightScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(command)
   MOCHI_FIELD_NAME(stdDev, "std")
+  MOCHI_FIELD(stdScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
 struct ObjectHeightParams {
   std::string object;
   double offset = 0.0;
+  std::string offsetScaleFeature;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::lift::ObjectHeightParams)
   MOCHI_FIELD(object)
   MOCHI_FIELD(offset)
+  MOCHI_FIELD(offsetScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -159,11 +170,13 @@ struct AtGoalParams {
   std::string command;
   std::vector<std::string> commands;
   double threshold = 0.05;
+  std::string thresholdScaleFeature;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::lift::AtGoalParams)
   MOCHI_FIELD(command)
   MOCHI_FIELD(commands)
   MOCHI_FIELD(threshold)
+  MOCHI_FIELD(thresholdScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -171,11 +184,13 @@ struct ObjectTargetParams {
   std::string command;
   std::string object;
   double threshold = 0.05;
+  std::string thresholdScaleFeature;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::lift::ObjectTargetParams)
   MOCHI_FIELD(command)
   MOCHI_FIELD(object)
   MOCHI_FIELD(threshold)
+  MOCHI_FIELD(thresholdScaleFeature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -220,6 +235,16 @@ double Kernel(Span<float const> v, double std) {
 /* 1 - tanh(|v| / std). */
 double TanhKernel(Span<float const> v, double std) {
   return 1.0 - std::tanh(std::sqrt(SquaredNorm(v)) / std);
+}
+
+/* Multiplies `base` by a bound width-1 scale feature, returning NaN when the scale is non-finite.
+ */
+double Scaled(double base, int scaleFeature, TermView const& view) {
+  if (scaleFeature < 0) {
+    return base;
+  }
+  double const scale = static_cast<double>(view.Feature(scaleFeature)[0]);
+  return std::isfinite(scale) ? base * scale : std::numeric_limits<double>::quiet_NaN();
 }
 
 class StagedPositionReward final : public Term {
@@ -290,9 +315,11 @@ struct LiftFeatures {
   int reach = -1;
   int contact = -1;
   double graspM = 0.06;
+  int graspScale = -1;
   /* The object's position in the task root's frame, bound only with a minHeightM. */
   int height = -1;
   double minHeightM = 0.0;
+  int minHeightScale = -1;
 
   /* Binds p's object, site and contact, and with a minHeightM the object's height; fails unless
      all are given, graspM is above 0 and any minHeightM is finite. */
@@ -305,15 +332,24 @@ struct LiftFeatures {
     if (!bind.Failed() && p.minHeightM && !std::isfinite(*p.minHeightM)) {
       bind.Fail("needs a finite minHeightM");
     }
+    if (!bind.Failed() && !p.minHeightScaleFeature.empty() && !p.minHeightM) {
+      bind.Fail("minHeightScaleFeature requires minHeightM");
+    }
     if (bind.Failed()) {
       return f;
     }
     f.graspM = p.graspM;
     f.reach = bind.Feature(names::TranslationFrom(p.object, p.site), 3);
     f.contact = bind.Feature(p.contact, 1);
+    if (!p.graspScaleFeature.empty()) {
+      f.graspScale = bind.Feature(p.graspScaleFeature, 1);
+    }
     if (p.minHeightM) {
       f.minHeightM = *p.minHeightM;
       f.height = bind.Feature(names::TranslationFrom(p.object, names::kTaskRoot), 3);
+      if (!p.minHeightScaleFeature.empty()) {
+        f.minHeightScale = bind.Feature(p.minHeightScaleFeature, 1);
+      }
     }
     return f;
   }
@@ -321,9 +357,14 @@ struct LiftFeatures {
   /* 1 while the object touches nothing through `contact`, the site is within graspM of it and, with
      a minHeightM, the object is at least that high. */
   [[nodiscard]] double Lifted(TermView const& view) const {
+    double const effGrasp = Scaled(graspM, graspScale, view);
+    double const effMinHeight = height >= 0 ? Scaled(minHeightM, minHeightScale, view) : minHeightM;
+    if (!std::isfinite(effGrasp) || !std::isfinite(effMinHeight)) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
     return view.Feature(contact)[0] <= 0.0f &&
-            std::sqrt(SquaredNorm(view.Feature(reach))) < graspM &&
-            (height < 0 || view.Feature(height)[2] >= minHeightM)
+            std::sqrt(SquaredNorm(view.Feature(reach))) < effGrasp &&
+            (height < 0 || view.Feature(height)[2] >= effMinHeight)
         ? 1.0
         : 0.0;
   }
@@ -343,14 +384,22 @@ class ObjectEeDistance final : public Term {
     term->_std = p.stdDev;
     term->_clamp = p.clamp;
     term->_reach = bind.Feature(names::TranslationFrom(p.object, p.site), 3);
+    if (!p.stdScaleFeature.empty()) {
+      term->_stdScale = bind.Feature(p.stdScaleFeature, 1);
+    }
     return term;
   }
   double Value(TermView const& view, Span<float> /*state*/) const override {
-    return std::min(TanhKernel(view.Feature(_reach), _std), _clamp);
+    double const effStd = Scaled(_std, _stdScale, view);
+    if (!std::isfinite(effStd) || !(effStd > 0.0)) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    return std::min(TanhKernel(view.Feature(_reach), effStd), _clamp);
   }
 
  private:
   int _reach = -1;
+  int _stdScale = -1;
   double _std = 1.0;
   double _clamp = 1.0;
 };
@@ -359,8 +408,8 @@ class ObjectIsLifted final : public Term {
  public:
   static std::unique_ptr<Term> Make(TermBind& bind) {
     auto const p = bind.Params<lift::ObjectLiftedParams>();
-    if (!bind.Failed() && (!p.command.empty() || p.stdDev != 0.0)) {
-      bind.Fail("takes no command or std");
+    if (!bind.Failed() && (!p.command.empty() || p.stdDev != 0.0 || !p.stdScaleFeature.empty())) {
+      bind.Fail("takes no command, std, or stdScaleFeature");
     }
     auto term = std::make_unique<ObjectIsLifted>();
     term->_lift = LiftFeatures::Bind(bind, p);
@@ -387,17 +436,25 @@ class ObjectGoalDistance final : public Term {
       return nullptr;
     }
     term->_std = p.stdDev;
+    if (!p.stdScaleFeature.empty()) {
+      term->_stdScale = bind.Feature(p.stdScaleFeature, 1);
+    }
     term->_bring = bind.Feature(
         names::TranslationFrom(names::FeatureOf(p.command, lift::kTargetOutput), p.object), 3);
     return term;
   }
   double Value(TermView const& view, Span<float> /*state*/) const override {
-    return _lift.Lifted(view) * TanhKernel(view.Feature(_bring), _std);
+    double const effStd = Scaled(_std, _stdScale, view);
+    if (!std::isfinite(effStd) || !(effStd > 0.0)) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    return _lift.Lifted(view) * TanhKernel(view.Feature(_bring), effStd);
   }
 
  private:
   LiftFeatures _lift;
   int _bring = -1;
+  int _stdScale = -1;
   double _std = 1.0;
 };
 
@@ -494,15 +551,23 @@ class ObjectHeight final : public Term {
     auto term = std::make_unique<ObjectHeight>();
     term->_offset = p.offset;
     term->_position = bind.Feature(names::TranslationFrom(p.object, names::kTaskRoot), 3);
+    if (!p.offsetScaleFeature.empty()) {
+      term->_offsetScale = bind.Feature(p.offsetScaleFeature, 1);
+    }
     return term;
   }
   [[nodiscard]] double Value(TermView const& view, Span<float> /*state*/) const override {
-    return view.Feature(_position)[2] - _offset;
+    double const effOffset = Scaled(_offset, _offsetScale, view);
+    if (!std::isfinite(effOffset)) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    return view.Feature(_position)[2] - effOffset;
   }
 
  private:
   double _offset = 0.0;
   int _position = -1;
+  int _offsetScale = -1;
 };
 
 class AtGoal final : public Term {
@@ -520,16 +585,23 @@ class AtGoal final : public Term {
     }
     auto term = std::make_unique<AtGoal>();
     term->_threshold = p.threshold;
+    if (!p.thresholdScaleFeature.empty()) {
+      term->_thresholdScale = bind.Feature(p.thresholdScaleFeature, 1);
+    }
     for (std::string const& command : p.commands) {
       term->_errors.push_back(bind.Feature(names::FeatureOf(command, lift::kErrorOutput), 1));
     }
     return term;
   }
   [[nodiscard]] double Value(TermView const& view, Span<float> /*state*/) const override {
+    double const effThreshold = Scaled(_threshold, _thresholdScale, view);
+    if (!std::isfinite(effThreshold)) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
     return std::all_of(
                _errors.begin(),
                _errors.end(),
-               [this, &view](int error) { return view.Feature(error)[0] < _threshold; })
+               [effThreshold, &view](int error) { return view.Feature(error)[0] < effThreshold; })
         ? 1.0
         : 0.0;
   }
@@ -537,6 +609,7 @@ class AtGoal final : public Term {
  private:
   std::vector<int> _errors;
   double _threshold = 0.0;
+  int _thresholdScale = -1;
 };
 
 /* An object's distance to a position command's target, or whether it is within `threshold` of it
@@ -558,7 +631,11 @@ class ObjectTarget final : public Term {
     if (!_atTarget) {
       return distance;
     }
-    return distance < _threshold ? 1.0 : 0.0;
+    double const effThreshold = Scaled(_threshold, _thresholdScale, view);
+    if (!std::isfinite(effThreshold)) {
+      return std::numeric_limits<double>::quiet_NaN();
+    }
+    return distance < effThreshold ? 1.0 : 0.0;
   }
 
  private:
@@ -573,6 +650,9 @@ class ObjectTarget final : public Term {
     auto term = std::make_unique<ObjectTarget>();
     term->_atTarget = atTarget;
     term->_threshold = p.threshold;
+    if (!p.thresholdScaleFeature.empty()) {
+      term->_thresholdScale = bind.Feature(p.thresholdScaleFeature, 1);
+    }
     term->_offset = bind.Feature(
         names::TranslationFrom(names::FeatureOf(p.command, lift::kTargetOutput), p.object), 3);
     return term;
@@ -581,6 +661,7 @@ class ObjectTarget final : public Term {
   int _offset = -1;
   bool _atTarget = false;
   double _threshold = 0.0;
+  int _thresholdScale = -1;
 };
 
 class RewardCurriculum final : public Curriculum {

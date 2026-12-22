@@ -396,16 +396,44 @@ void ValidateRandomization(SpawnEntry const& spawn, Error& error) {
     } else if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
       ++selectionCount;
       MOCHI_ERROR_IF(
-          selection->prefabNames.empty(),
+          selection->prefabNames.empty() && selection->candidates.empty() &&
+              selection->candidateSet.empty(),
           error,
-          "BotTaskPrefab: PrefabSelection needs at least one prefab name");
+          "BotTaskPrefab: PrefabSelection needs prefabNames, candidates, or candidateSet");
       MOCHI_ERROR_RETURN(error);
-      std::unordered_set<std::string_view> seen;
+      MOCHI_ERROR_IF(
+          !selection->candidateSet.empty() &&
+              (!selection->prefabNames.empty() || !selection->candidates.empty()),
+          error,
+          "BotTaskPrefab: PrefabSelection candidateSet may not be combined with prefabNames or "
+          "candidates");
+      MOCHI_ERROR_RETURN(error);
+      std::unordered_set<std::string_view> seenNames;
       for (auto const& prefabName : selection->prefabNames) {
         MOCHI_ERROR_IF(
-            prefabName.empty() || !seen.insert(std::string_view(prefabName)).second,
+            prefabName.empty() || !seenNames.insert(std::string_view(prefabName)).second,
             error,
             "BotTaskPrefab: PrefabSelection prefab names must be non-empty and distinct");
+        MOCHI_ERROR_RETURN(error);
+      }
+      std::unordered_set<std::string_view> seenCandidates;
+      for (auto const& candidate : selection->candidates) {
+        std::string_view const candName = candidate.prefabName;
+        MOCHI_ERROR_IF(
+            candName.empty() || !seenCandidates.insert(candName).second,
+            error,
+            "BotTaskPrefab: PrefabSelection candidate prefab names must be non-empty and distinct");
+        MOCHI_ERROR_RETURN(error);
+        MOCHI_ERROR_IF(
+            !seenNames.empty() && !seenNames.contains(candName),
+            error,
+            "BotTaskPrefab: PrefabSelection candidate prefabName must appear in prefabNames");
+        MOCHI_ERROR_RETURN(error);
+        std::string_view const candPose = candidate.poseClass;
+        MOCHI_ERROR_IF(
+            candPose.find('/') != std::string_view::npos,
+            error,
+            "BotTaskPrefab: PrefabCandidate poseClass may not contain '/'");
         MOCHI_ERROR_RETURN(error);
       }
     }
@@ -618,7 +646,15 @@ DynamicString GetPoseRandomizationClass(SpawnEntry const& entry) {
 DynamicArray<DynamicString> GetPrefabSelection(SpawnEntry const& entry) {
   for (auto const& randomization : entry.randomization) {
     if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
-      return selection->prefabNames;
+      if (!selection->prefabNames.empty()) {
+        return selection->prefabNames;
+      }
+      DynamicArray<DynamicString> names;
+      names.reserve(selection->candidates.size());
+      for (auto const& candidate : selection->candidates) {
+        names.push_back(candidate.prefabName);
+      }
+      return names;
     }
   }
   return {};
@@ -631,6 +667,56 @@ PrefabSelectionMode GetPrefabSelectionMode(SpawnEntry const& entry) {
     }
   }
   return PrefabSelectionMode::PerEnv;
+}
+
+DynamicArray<PrefabCandidate> GetPrefabSelectionCandidates(SpawnEntry const& entry) {
+  for (auto const& randomization : entry.randomization) {
+    if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
+      return selection->candidates;
+    }
+  }
+  return {};
+}
+
+DynamicString GetPrefabSelectionCandidateSet(SpawnEntry const& entry) {
+  for (auto const& randomization : entry.randomization) {
+    if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
+      return selection->candidateSet;
+    }
+  }
+  return {};
+}
+
+void ExpandPrefabCandidateSets(BotTaskPrefab& task, BotScenePrefab const& scene, Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (SpawnEntry& entry : task.resetState) {
+    for (SpawnRandomization& randomization : entry.randomization) {
+      auto* const selection = std::get_if<PrefabSelection>(&randomization);
+      if (selection == nullptr || selection->candidateSet.empty()) {
+        continue;
+      }
+      MOCHI_ERROR_IF(
+          !selection->prefabNames.empty() || !selection->candidates.empty(),
+          error,
+          "PrefabSelection: candidateSet may not be combined with prefabNames or candidates");
+      MOCHI_ERROR_RETURN(error);
+      std::string_view const setName = selection->candidateSet;
+      PrefabCandidateSet const* matched = nullptr;
+      for (PrefabCandidateSet const& set : scene.prefabCandidateSets) {
+        if (std::string_view(set.name) == setName) {
+          matched = &set;
+          break;
+        }
+      }
+      MOCHI_ERROR_IF(
+          matched == nullptr || matched->candidates.empty(),
+          error,
+          "PrefabSelection: unknown or empty scene candidateSet");
+      MOCHI_ERROR_RETURN(error);
+      selection->candidates = matched->candidates;
+      selection->candidateSet.clear();
+    }
+  }
 }
 
 uint64_t ComputeTaskEpisodeSeed(BotTaskPrefab const& task) {
@@ -659,6 +745,28 @@ uint64_t ComputeTaskEpisodeSeed(BotTaskPrefab const& task) {
     addText(GetPoseRandomizationClass(entry));
     for (auto const& prefab : GetPrefabSelection(entry)) {
       addText(prefab);
+    }
+    if (DynamicString const setName = GetPrefabSelectionCandidateSet(entry); !setName.empty()) {
+      addText(setName);
+    }
+    for (auto const& cand : GetPrefabSelectionCandidates(entry)) {
+      addText(cand.prefabName);
+      if (cand.parentFromSpawn.has_value()) {
+        Real3 const ct = cand.parentFromSpawn->GetTranslation();
+        Real4 const cq = cand.parentFromSpawn->GetRotation().ToReal4();
+        for (real const value : {ct[0], ct[1], ct[2], cq[0], cq[1], cq[2], cq[3]}) {
+          addReal(value);
+        }
+      }
+      if (!cand.poseClass.empty()) {
+        addText(cand.poseClass);
+      }
+      if (cand.objectFrame.has_value()) {
+        for (real const value :
+             {(*cand.objectFrame)[0], (*cand.objectFrame)[1], (*cand.objectFrame)[2]}) {
+          addReal(value);
+        }
+      }
     }
     if (GetPrefabSelectionMode(entry) == PrefabSelectionMode::PerEpisode) {
       addText("PerEpisode");
@@ -703,15 +811,29 @@ ApplyPoseOffset(TransformRT const& parentFromSpawn, DREpisodeEntry const& offset
 /* @brief The candidate a `[index]` prefab value selects. */
 DynamicString
 SelectPrefab(PrefabSelection const& selection, DREpisodeEntry const& index, Error& error) {
+  size_t const count =
+      !selection.prefabNames.empty() ? selection.prefabNames.size() : selection.candidates.size();
   bool const valid = index.value.size() == 1 && index.value[0] >= 0.0_r &&
-      std::floor(index.value[0]) == index.value[0] &&
-      index.value[0] < static_cast<real>(selection.prefabNames.size());
+      std::floor(index.value[0]) == index.value[0] && index.value[0] < static_cast<real>(count);
   MOCHI_ERROR_IF(
       !valid,
       error,
       "ResolveResetState: a spawn prefab value must be an index into its PrefabSelection");
   MOCHI_ERROR_RETURN(error, {});
-  return selection.prefabNames[static_cast<size_t>(index.value[0])];
+  auto const idx = static_cast<size_t>(index.value[0]);
+  return !selection.prefabNames.empty() ? selection.prefabNames[idx]
+                                        : selection.candidates[idx].prefabName;
+}
+
+PrefabCandidate const* FindCandidate(
+    PrefabSelection const& selection,
+    std::string_view prefabName) {
+  for (auto const& cand : selection.candidates) {
+    if (std::string_view(cand.prefabName) == prefabName) {
+      return &cand;
+    }
+  }
+  return nullptr;
 }
 
 } // namespace
@@ -754,18 +876,40 @@ DynamicArray<ResolvedSpawn> ResolveResetState(
     entry.prefabName = spawn.prefabName;
     entry.parent = spawn.parent;
     entry.parentFromSpawn = spawn.parentFromSpawn;
+    // Resolve PrefabSelection first so candidate-specific parentFromSpawn and poseClass take effect
+    // before PoseRandomization applies the pose offset.
+    DynamicString poseClassOverride;
     for (auto const& randomization : spawn.randomization) {
-      if (auto const* pose = std::get_if<PoseRandomization>(&randomization)) {
-        if (auto const* offset =
-                valueOf(SpawnPoseDRKey(spawn.name, pose->domainRandomizationClass))) {
-          entry.parentFromSpawn = ApplyPoseOffset(entry.parentFromSpawn, *offset, error);
-        }
-      } else if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
+      if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
         if (auto const* index = valueOf(SpawnPrefabDRKey(spawn.name))) {
           entry.prefabName = SelectPrefab(*selection, *index, error);
+          MOCHI_ERROR_RETURN(error, {});
+        }
+        if (auto const* cand = FindCandidate(*selection, std::string_view(entry.prefabName))) {
+          if (cand->parentFromSpawn.has_value()) {
+            entry.parentFromSpawn = *cand->parentFromSpawn;
+          }
+          if (!cand->poseClass.empty()) {
+            poseClassOverride = cand->poseClass;
+          }
         }
       }
-      MOCHI_ERROR_RETURN(error, {});
+    }
+    if (!poseClassOverride.empty()) {
+      if (auto const* offset = valueOf(SpawnPoseDRKey(spawn.name, poseClassOverride))) {
+        entry.parentFromSpawn = ApplyPoseOffset(entry.parentFromSpawn, *offset, error);
+        MOCHI_ERROR_RETURN(error, {});
+      }
+    } else {
+      for (auto const& randomization : spawn.randomization) {
+        if (auto const* pose = std::get_if<PoseRandomization>(&randomization)) {
+          if (auto const* offset =
+                  valueOf(SpawnPoseDRKey(spawn.name, pose->domainRandomizationClass))) {
+            entry.parentFromSpawn = ApplyPoseOffset(entry.parentFromSpawn, *offset, error);
+          }
+        }
+        MOCHI_ERROR_RETURN(error, {});
+      }
     }
   }
 

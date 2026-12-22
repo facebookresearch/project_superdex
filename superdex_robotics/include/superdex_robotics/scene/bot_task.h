@@ -45,6 +45,7 @@ struct PoseRandomization {
   DynamicString domainRandomizationClass;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::PoseRandomization)
+  MOCHI_ATTRIBUTE(ArrayKey("$type"))
   MOCHI_FIELD(domainRandomizationClass)
   MOCHI_STRUCT_END()
 };
@@ -75,16 +76,23 @@ namespace superdex::robotics {
 /*
  * @brief Spawn one of several prefabs for an entry, chosen per env or per episode.
  *
- * The entry keeps its name, which is the object's identity in recordings and criteria; only the
- * prefab varies. The DR system draws the choice under @ref SpawnPrefabDRKey. With no draw the entry
- * uses its nominal @ref SpawnEntry::prefabName.
+ * Candidates may be declared via @ref prefabNames, keyed @ref candidates, or a named scene
+ * @ref candidateSet (from @ref BotScenePrefab::prefabCandidateSets). @ref candidateSet is mutually
+ * exclusive with @ref prefabNames and @ref candidates; edit per-candidate fields through scene
+ * overrides (`prefabCandidateSets/<set>/candidates/<prefab>/...`) via @ref ApplyOverrides.
  */
 struct PrefabSelection {
-  DynamicArray<DynamicString> prefabNames;
+  DynamicArray<DynamicString> prefabNames{};
+  DynamicArray<PrefabCandidate> candidates{};
+  DynamicString candidateSet{};
   PrefabSelectionMode mode = PrefabSelectionMode::PerEnv;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::PrefabSelection)
-  MOCHI_FIELD(prefabNames)
+  MOCHI_ATTRIBUTE(ArrayKey("$type"))
+  MOCHI_FIELD(prefabNames) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(candidates)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(candidateSet) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(mode) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
@@ -151,7 +159,8 @@ struct SpawnEntry {
   MOCHI_FIELD(name)
   MOCHI_FIELD(prefabName)
   MOCHI_FIELD(parent) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(randomization) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(randomization)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(parentFromSpawn) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyTranslation, "translation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyRotation, "rotation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
@@ -773,6 +782,17 @@ MOCHI_API DynamicArray<DynamicString> GetPrefabSelection(SpawnEntry const& entry
 /* @brief The draw mode of @p entry's @ref PrefabSelection, or @ref PrefabSelectionMode::PerEnv if
  * it has none. */
 MOCHI_API PrefabSelectionMode GetPrefabSelectionMode(SpawnEntry const& entry);
+
+/* @brief The typed per-candidate overrides of @p entry's @ref PrefabSelection, or empty if none. */
+MOCHI_API DynamicArray<PrefabCandidate> GetPrefabSelectionCandidates(SpawnEntry const& entry);
+
+/* @brief The named scene candidate set of @p entry's @ref PrefabSelection, or empty if none. */
+MOCHI_API DynamicString GetPrefabSelectionCandidateSet(SpawnEntry const& entry);
+
+/* @brief Resolve every @ref PrefabSelection::candidateSet in @p task against
+ * @p scene.prefabCandidateSets. */
+MOCHI_API void
+ExpandPrefabCandidateSets(BotTaskPrefab& task, BotScenePrefab const& scene, superdex::Error& error);
 
 /* @brief A seed for an episode of @p task: a hash of its reset state (each entry's name, prefab,
  * parent, pose and randomization), so it repeats exactly for the same task file and differs between

@@ -773,11 +773,19 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       /// Constraints between two of this candidate's actors or links and their built stiffness,
       /// cached on first ScaleConstraints while active.
       std::optional<std::vector<std::pair<Constraint*, real>>> constraints;
+      /// Canonical objectFrame override for this candidate (else LabConfig::objectFrames /
+      /// identity).
+      TransformRT actorFromObject{};
+      /// Mochi-derived intrinsic properties (read from Actor::GetMass / Actor::GetAabbLocal at
+      /// build).
+      float derivedMass = 0.0f;
+      std::array<float, 3> derivedBboxExtents{};
     };
 
     std::string name;
     std::string activePrefab;
     std::size_t activeIndex = 0;
+    std::size_t candidateCount = 1;
     robotics::PrefabSelectionMode selectionMode = robotics::PrefabSelectionMode::PerEnv;
     std::vector<Actor*> actors;
     /// An articulated object's link actors (its first actor's), the root link first; empty for a
@@ -785,9 +793,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     std::vector<Actor*> links;
     /// Each actor's pose in the spawn's frame, which stays fixed as the spawn moves.
     std::vector<TransformRT> spawnFromActor;
-    /// The object's frame in its first actor's frame (LabConfig::objectFrames); identity when the
-    /// lab names none.
+    /// The object's frame in its first actor's frame (LabConfig::objectFrames or candidate
+    /// objectFrame); identity when neither names one.
     TransformRT actorFromObject{};
+    /// Active candidate's Mochi-derived mass [kg] and local bbox extents [m] (read at build time).
+    float derivedMass = 0.0f;
+    std::array<float, 3> derivedBboxExtents{};
     TransformRT resetWorld{};
     /// Whether a support force (the Support effect) acts on the object.
     bool supported = false;
@@ -836,6 +847,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   DynamicArray<robotics::DREpisodeEntry> startupPrefabEntries;
   /// True when any PerEnv PrefabSelection has > 1 candidates (env carries startup choice state).
   bool hasRandomStartupPrefab = false;
+  bool hasPostResetMassDr = false;
   /// Every robot the env drives: this unit first, then the further slots' robots (owned by
   /// `slotUnits`), in the bot scene's slot order.
   std::vector<RobotUnit*> units;
@@ -1176,6 +1188,15 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       std::size_t activeIdx,
       TransformRT const& worldFromSpawn,
       Error& error);
+
+  /* Refreshes Mochi-derived mass for all task objects and pooled candidates (called in ApplyDR
+     during BeginEpisode so startup & reset body.mass / body.density / body.mass_com edits are
+     reflected in <object>.mass and <object>.descriptor before any observation is read). */
+  void RefreshObjectMassMetrics();
+
+  /* Clears or re-applies parked boundary conditions on inactive pooled candidates around DR
+     applications (Mochi refuses center-of-mass edits on actors with translation BCs). */
+  void SetParkedBoundaryConditions(bool pinned, Error& error);
 
   /* Binds the station randomization's features (LabConfig::station), or returns false with `error`
      set. */

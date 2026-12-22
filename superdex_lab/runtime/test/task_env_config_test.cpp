@@ -3251,191 +3251,22 @@ TEST(LabDumpTest, CheckedInLabsUseNoLegacyTaskKeyAndNoLeafWholesaleObjectsOrCrit
   std::filesystem::path const assets = superdex::lab::test::SuperdexAssets(status);
   ASSERT_TRUE(status.IsOK()) << status.GetDescription();
 
-  auto taskContext = [](std::string const& rel) -> std::string {
-    std::vector<std::string> parts;
-    std::size_t pos = 0;
-    while (pos <= rel.size()) {
-      std::size_t const slash = rel.find('/', pos);
-      parts.push_back(
-          rel.substr(pos, slash == std::string::npos ? std::string::npos : slash - pos));
-      if (slash == std::string::npos) {
-        break;
-      }
-      pos = slash + 1;
-    }
-    if (parts.size() >= 3 && parts[0] == "tasks" && parts[1] == "internal") {
-      return "tasks/internal/" + parts[2];
-    }
-    if (parts.size() >= 2 && parts[0] == "tasks") {
-      return "tasks/" + parts[1];
-    }
-    return std::filesystem::path(rel).parent_path().generic_string();
-  };
-
-  using ScopeKey = std::pair<std::string, std::string>;
-  std::map<ScopeKey, std::vector<std::string>> objBlocks;
-  std::map<ScopeKey, std::vector<std::string>> critBlocks;
-  std::map<ScopeKey, std::set<std::string>> objEntries;
-  std::map<ScopeKey, std::set<std::string>> critLeaves;
-  std::map<std::size_t, int> overrideHist;
-  std::size_t totalOverrides = 0;
-
-  auto walkCriteria = [&](auto& self,
-                          picojson::object const& grp,
-                          std::vector<std::string> const& scopes,
-                          std::string const& rel) -> void {
-    auto it = grp.find("criteria");
-    if (it == grp.end() || !it->second.is<picojson::array>()) {
-      return;
-    }
-    for (picojson::value const& item : it->second.get<picojson::array>()) {
-      if (!item.is<picojson::object>() || item.get<picojson::object>().size() != 1u) {
-        continue;
-      }
-      auto const& [kind, val] = *item.get<picojson::object>().begin();
-      if (!val.is<picojson::object>()) {
-        continue;
-      }
-      if (kind == "Group") {
-        self(self, val.get<picojson::object>(), scopes, rel);
-      } else {
-        picojson::object body = val.get<picojson::object>();
-        body.erase("name");
-        picojson::object canonical{{kind, picojson::value{body}}};
-        std::string const serialized = picojson::value{canonical}.serialize();
-        for (std::string const& scope : scopes) {
-          critLeaves[{scope, serialized}].insert(rel);
-        }
-      }
-    }
-  };
-
-  int checked = 0;
+  std::vector<std::pair<std::string, std::filesystem::path>> labFiles;
   for (auto const& entry : std::filesystem::recursive_directory_iterator(assets)) {
     if (!entry.is_regular_file() || entry.path().extension() != ".superdex_lab") {
       continue;
     }
-    ++checked;
-    std::string const rel = entry.path().lexically_relative(assets).generic_string();
-    std::ifstream in{entry.path()};
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    picojson::value root;
-    std::string parseErr;
-    picojson::parse(root, text.begin(), text.end(), &parseErr);
-    ASSERT_TRUE(parseErr.empty()) << rel << ": " << parseErr;
-    ASSERT_TRUE(root.is<picojson::object>()) << rel;
-    picojson::object const& obj = root.get<picojson::object>();
-    EXPECT_FALSE(obj.contains("task")) << "legacy 'task' key in " << rel;
-
-    picojson::value const* objs = nullptr;
-    if (auto it = obj.find("objects"); it != obj.end()) {
-      objs = &it->second;
-    } else if (auto r = obj.find("reset"); r != obj.end() && r->second.is<picojson::object>()) {
-      auto const& robj = r->second.get<picojson::object>();
-      if (auto oit = robj.find("objects"); oit != robj.end()) {
-        objs = &oit->second;
-      }
-    }
-    picojson::value const* crit = nullptr;
-    if (auto it = obj.find("criteria"); it != obj.end()) {
-      crit = &it->second;
-    } else if (auto o = obj.find("outputs"); o != obj.end() && o->second.is<picojson::object>()) {
-      auto const& oobj = o->second.get<picojson::object>();
-      if (auto cit = oobj.find("criteria"); cit != oobj.end()) {
-        crit = &cit->second;
-      }
-    }
-
-    bool const isLeaf =
-        obj.contains("base") || obj.contains("embodimentBase") || obj.contains("controlBase");
-    if (isLeaf) {
-      EXPECT_EQ(objs, nullptr) << "leaf wholesale 'objects' in " << rel;
-      EXPECT_EQ(crit, nullptr) << "leaf wholesale 'criteria' in " << rel;
-    }
-    if (auto oit = obj.find("labOverrides"); oit != obj.end() &&
-        oit->second.is<picojson::array>() && !oit->second.get<picojson::array>().empty()) {
-      std::size_t const n = oit->second.get<picojson::array>().size();
-      ++overrideHist[n];
-      totalOverrides += n;
-    }
-
-    std::vector<std::string> scopes{"task:" + taskContext(rel)};
-    if (auto sit = obj.find("scene"); sit != obj.end() && sit->second.is<std::string>() &&
-        !sit->second.get<std::string>().empty()) {
-      std::filesystem::path const resolvedScene =
-          (entry.path().parent_path() / sit->second.get<std::string>()).lexically_normal();
-      scopes.push_back("scene:" + resolvedScene.lexically_relative(assets).generic_string());
-    }
-
-    if (objs != nullptr && objs->is<picojson::array>() && !objs->get<picojson::array>().empty()) {
-      std::string const serialized = objs->serialize();
-      for (std::string const& scope : scopes) {
-        objBlocks[{scope, serialized}].push_back(rel);
-      }
-      for (picojson::value const& elem : objs->get<picojson::array>()) {
-        if (!elem.is<picojson::object>()) {
-          continue;
-        }
-        picojson::object const& eobj = elem.get<picojson::object>();
-        bool nonTrivial = false;
-        for (auto const& [k, _] : eobj) {
-          if (k != "name" && k != "prefabName") {
-            nonTrivial = true;
-            break;
-          }
-        }
-        if (nonTrivial) {
-          std::string const entrySerialized = elem.serialize();
-          for (std::string const& scope : scopes) {
-            objEntries[{scope, entrySerialized}].insert(rel);
-          }
-        }
-      }
-    }
-    if (crit != nullptr && crit->is<picojson::object>() && !crit->get<picojson::object>().empty()) {
-      std::string const serialized = crit->serialize();
-      for (std::string const& scope : scopes) {
-        critBlocks[{scope, serialized}].push_back(rel);
-      }
-      for (char const* grp : {"success", "failure"}) {
-        auto git = crit->get<picojson::object>().find(grp);
-        if (git != crit->get<picojson::object>().end() && git->second.is<picojson::object>()) {
-          walkCriteria(walkCriteria, git->second.get<picojson::object>(), scopes, rel);
-        }
-      }
-      if (auto iit = crit->get<picojson::object>().find("interimCriteria");
-          iit != crit->get<picojson::object>().end() && iit->second.is<picojson::object>()) {
-        for (auto const& [_, stage] : iit->second.get<picojson::object>()) {
-          if (stage.is<picojson::object>()) {
-            walkCriteria(walkCriteria, stage.get<picojson::object>(), scopes, rel);
-          }
-        }
-      }
-    }
+    labFiles.emplace_back(entry.path().lexically_relative(assets).generic_string(), entry.path());
   }
-  EXPECT_GT(checked, 100);
 
-  for (auto const& [key, files] : objBlocks) {
-    EXPECT_EQ(files.size(), 1u) << "duplicate objects block in " << key.first
-                                << " (first: " << files.front() << ")";
+  auto const audit = superdex::lab::test::AuditLabFilesForDuplicates(labFiles);
+  EXPECT_GT(audit.checked, 100);
+  for (std::string const& v : audit.violations) {
+    ADD_FAILURE() << v;
   }
-  for (auto const& [key, files] : critBlocks) {
-    EXPECT_EQ(files.size(), 1u) << "duplicate criteria block in " << key.first
-                                << " (first: " << files.front() << ")";
-  }
-  for (auto const& [key, files] : objEntries) {
-    EXPECT_EQ(files.size(), 1u) << "duplicate non-trivial object entry in " << key.first
-                                << " (first: " << *files.begin()
-                                << "): " << key.second.substr(0, 120);
-  }
-  for (auto const& [key, files] : critLeaves) {
-    EXPECT_EQ(files.size(), 1u) << "duplicate criterion leaf in " << key.first
-                                << " (first: " << *files.begin()
-                                << "): " << key.second.substr(0, 120);
-  }
-  std::cout << "[lab-lint] checked " << checked << " labs; " << totalOverrides
+  std::cout << "[lab-lint] checked " << audit.checked << " labs; " << audit.totalOverrides
             << " labOverrides entries across leaves; histogram:";
-  for (auto const& [cnt, leaves] : overrideHist) {
+  for (auto const& [cnt, leaves] : audit.overrideHist) {
     std::cout << " " << cnt << "->" << leaves;
   }
   std::cout << "\n";

@@ -248,4 +248,40 @@ TEST_F(TerminationsTest, ThresholdsCompareEachValueWithItsOwn) {
   EXPECT_EQ(error, "termination outside: thresholds holds 3 values for a feature of 2");
 }
 
+TEST_F(TerminationsTest, ThresholdScaleFeatureMultipliesThresholdsAndRejectsNonScalarOrNan) {
+  TerminationSpec spec = Spec("lifted", "a", TerminationCompare::Above, 2.0f);
+  spec.thresholdScaleFeature = "b";
+  Terminations terminations;
+  Bind(terminations, {spec});
+
+  b = {0.1f}; // effective threshold = 0.2
+  a = {0.19f, 0.0f};
+  EXPECT_EQ(Held(terminations), "");
+  a = {0.21f, 0.0f};
+  EXPECT_EQ(Held(terminations), "lifted");
+
+  b = {0.2f}; // effective threshold = 0.4
+  EXPECT_EQ(Held(terminations), "");
+  a = {0.41f, 0.0f};
+  EXPECT_EQ(Held(terminations), "lifted");
+
+  b = {std::numeric_limits<float>::quiet_NaN()};
+  EXPECT_FALSE(terminations.Sample());
+
+  TerminationSpec nonScalar = spec;
+  nonScalar.thresholdScaleFeature = "a"; // width 2
+  Terminations bad;
+  std::string error;
+  EXPECT_FALSE(bad.Bind(
+      std::vector<TerminationSpec>{nonScalar},
+      [this](std::string_view name, std::string&) {
+        auto& src = name == "a" ? a : b;
+        return FeatureReader{static_cast<int>(src.size()), [&src](mochi::Span<float> out) {
+                               std::copy(src.begin(), src.end(), out.begin());
+                             }};
+      },
+      error));
+  EXPECT_NE(error.find("must have width 1"), std::string::npos) << error;
+}
+
 } // namespace
