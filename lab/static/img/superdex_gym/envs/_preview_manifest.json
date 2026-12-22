@@ -13,6 +13,13 @@
     "render_version": 2,
     "sha256": "0023b4a2dc292a5b76bda9638bfa2773cfc4e92a6c0fcda4a1c8f840fd9a7e0a"
   },
+  "car_drive": {
+    "env_id": "superdex_gym/CarDrive-v0",
+    "import_path": "superdex.lab.gym.envs.robots.car_drive_env.CarDriveEnv",
+    "num_frames": 150,
+    "render_version": 2,
+    "sha256": "9b6818a3d2c7b2a7e3dbedac331a248953abaa0bf40ecca421ec909326008a41"
+  },
   "cart_pole": {
     "env_id": "superdex_gym/CartPole-v0",
     "import_path": "superdex.lab.gym.envs.benchmarks.cartpole_env.CartPoleEnv",

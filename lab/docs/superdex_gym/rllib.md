@@ -51,6 +51,22 @@ unmanaged uv project, `uv run` reuses the existing environment without synchroni
 dependencies or replacing installed packages with local source builds. See
 [Dependencies for apps](./setup.md#dependencies-for-apps).
 
+Ray 2.49 detects scripts started with `uv run` and tries to rebuild the uv environment
+for its workers, which fails here because `pyproject.toml` is not inside
+`apps/rllib`. Turn that hook off once per shell before training:
+
+**Bash (macOS / Linux):**
+
+```bash
+export RAY_ENABLE_UV_RUN_RUNTIME_ENV=0
+```
+
+**PowerShell:**
+
+```powershell
+$env:RAY_ENABLE_UV_RUN_RUNTIME_ENV = "0"
+```
+
 ### Working Directory
 
 All paths in this guide are relative to the `superdex_lab` project root. Change to the
@@ -156,6 +172,7 @@ build the trainable set is:
 | --- | --- | --- |
 | `superdex_gym/AllegroCubeRotateLongEpisode-v0` | `allegro_cube_rotate_long_episode` | `superdex/lab/rllib/recipes/allegro_cube_rotate_long_episode/train.json` |
 | `superdex_gym/AntNoContact-v0` | `ant_no_contact` | `superdex/lab/rllib/recipes/ant_no_contact/train.json` |
+| `superdex_gym/CarDrive-v0` | `car_drive` | `superdex/lab/rllib/recipes/car_drive/train.json` |
 | `superdex_gym/CartPole-v0` | `cart_pole` | `superdex/lab/rllib/recipes/cart_pole/train.json` |
 | `superdex_gym/HalfCheetah-v0` | `half_cheetah` | `superdex/lab/rllib/recipes/half_cheetah/train.json` |
 
@@ -163,8 +180,8 @@ The registered bases `superdex_gym/Ant-v0` and `superdex_gym/AllegroCubeRotate-v
 not trainable because the manifest has no entry for those exact IDs. The slug affects
 only the Tune trial directory name.
 
-The Ant, CartPole and HalfCheetah recipes use assets included in the checkout. The
-Allegro recipe also needs the [bot assets](./setup.md#bot-assets), which resolve
+The Ant, CarDrive, CartPole and HalfCheetah recipes use assets included in the checkout.
+The Allegro recipe also needs the [bot assets](./setup.md#bot-assets), which resolve
 through the same asset discovery as the physics assets.
 
 The Allegro recipe sets `gamma=1` (its reward terms are telescoping, which is exact

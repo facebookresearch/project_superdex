@@ -85,6 +85,9 @@ uv run python run_sample.py superdex_gym/HalfCheetah-v0 --render-mode none
 
 # Run the Allegro in-hand cube rotation (needs the bot assets; see setup)
 uv run python run_sample.py superdex_gym/AllegroCubeRotate-v0 --action_sampler random --num_episodes 1
+
+# Drive the car around the sphere obstacle
+uv run python run_sample.py superdex_gym/CarDrive-v0 --action_sampler random --num_episodes 1
 ```
 
 ### Available Sample Environments
@@ -97,6 +100,7 @@ uv run python run_sample.py superdex_gym/AllegroCubeRotate-v0 --action_sampler r
 - `superdex_gym/AntFullObservation-v0`
 - `superdex_gym/AntNoContact-v0`
 - `superdex_gym/AntRotationVector-v0`
+- `superdex_gym/CarDrive-v0`
 - `superdex_gym/CartPole-v0`
 - `superdex_gym/CartPoleActuateOnPole-v0`
 - `superdex_gym/HalfCheetah-v0`

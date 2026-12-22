@@ -178,10 +178,17 @@ cd superdex_lab/apps/rllib
 uv run python train_samples.py --help
 ```
 
+Before training with `uv run`, set `RAY_ENABLE_UV_RUN_RUNTIME_ENV=0`; otherwise Ray 2.49
+stops with a `pyproject.toml is not in the working_dir` error. See
+[Training with Ray/RLlib](./rllib.md).
+
 ## Running the Tests
 
-Complete the install first. The tests require `pytest`. Use the `superdex_lab` project
-root, the directory holding `pyproject.toml` and `test/`, as your working directory.
+Complete the install first, including the [dependencies for apps/](#dependencies-for-apps):
+the tests import the `apps/` scripts, so `test/apps/test_benchmark_cli.py` needs `tqdm`
+and `test/rllib/test_registry_and_checkpoint.py` needs `ray[rllib]`. The tests also
+require `pytest`. Use the `superdex_lab` project root, the directory holding
+`pyproject.toml` and `test/`, as your working directory.
 
 Install the test requirement:
 
