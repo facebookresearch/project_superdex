@@ -396,6 +396,7 @@ std::shared_ptr<RobotModel const> RobotModel::Create(
     }
   }
   model->_couplings = config.couplings;
+  model->_sourceConfig = config;
 
   model->_gravityCompensation = config.gravityCompensation;
   bool const hasActuator = !config.actuator.urdf.empty() || config.actuator.description.has_value();

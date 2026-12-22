@@ -176,6 +176,11 @@ class RobotModel {
   /* @brief Looks the frame up by name. Allocates; resolve frames at setup, not per control step. */
   [[nodiscard]] std::optional<FrameId> FindFrame(std::string_view name) const;
 
+  /* @brief Original RobotModelConfig used to create this model (enables lossless setup replay). */
+  [[nodiscard]] RobotModelConfig const& SourceConfig() const {
+    return _sourceConfig;
+  }
+
   /* @brief The reduced Pinocchio model: controlled and passive joints only. */
   [[nodiscard]] pinocchio::Model const& PinocchioModel() const {
     return _model;
@@ -198,6 +203,7 @@ class RobotModel {
   std::vector<Eigen::Index> _actuatorV;
   JointLimits _limits;
   std::vector<JointCoupling> _couplings;
+  RobotModelConfig _sourceConfig;
 };
 
 /* @brief Per-controller model cache. Update runs one Pinocchio pass per tick; every query reads

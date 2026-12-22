@@ -29,6 +29,11 @@
 #include <memory>
 #include <string_view>
 
+namespace superdex::control {
+struct CollisionGeometry;
+struct RobotDescription;
+} // namespace superdex::control
+
 namespace superdex::robotics {
 
 /* @brief Parameters for JointSpaceIkController.
@@ -176,6 +181,13 @@ class MOCHI_API JointSpaceIkController {
  private:
   friend MOCHI_API JointSpaceIkController
   CreateJointSpaceIkController(JointSpaceIkControllerParams const& params, superdex::Error& error);
+#ifndef SUPERDEX_ROBOTICS_WITHOUT_CONTROL
+  friend MOCHI_API JointSpaceIkController CreateJointSpaceIkControllerWithModel(
+      JointSpaceIkControllerParams const& params,
+      superdex::control::RobotDescription const& description,
+      superdex::control::CollisionGeometry const* collisionGeometry,
+      superdex::Error& error);
+#endif
 
   struct Impl;
   std::unique_ptr<Impl> _impl;
@@ -185,5 +197,16 @@ class MOCHI_API JointSpaceIkController {
  * Returns an empty controller and sets error when any of them is rejected. */
 MOCHI_API JointSpaceIkController
 CreateJointSpaceIkController(JointSpaceIkControllerParams const& params, superdex::Error& error);
+
+#ifndef SUPERDEX_ROBOTICS_WITHOUT_CONTROL
+/* @brief Builds the controller directly from an in-memory RobotDescription and optional composed
+ * CollisionGeometry (no URDF file I/O). Refuses conflicting spec collision_geometry when
+ * collisionGeometry is provided. */
+MOCHI_API JointSpaceIkController CreateJointSpaceIkControllerWithModel(
+    JointSpaceIkControllerParams const& params,
+    superdex::control::RobotDescription const& description,
+    superdex::control::CollisionGeometry const* collisionGeometry,
+    superdex::Error& error);
+#endif
 
 } // namespace superdex::robotics

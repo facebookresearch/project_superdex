@@ -35,6 +35,7 @@
 namespace superdex::control {
 struct ControllerSpec;
 class JointSpaceController;
+class RobotModel;
 } // namespace superdex::control
 
 namespace superdex::robotics {
@@ -190,7 +191,19 @@ class MOCHI_API ControllerOscV3 : public ControllerBase, public JointMeasurement
   Initialize(std::string_view baseLinkName, std::string_view eeLinkName, superdex::Error& error);
 
   [[nodiscard]] Params GetParams() const;
+  /* @brief Configure the controller from params. When a shared RobotModel was previously supplied
+   * via @ref SetParamsWithModel, reuses that retained model via @ref SetParamsWithModel instead of
+   * rebuilding from params.modelPath. */
   void SetParams(Params const& params, superdex::Error& error);
+  /* @brief Configure the controller from an already-built in-memory RobotModel, bypassing
+   * params.modelPath file I/O, and retain that model for subsequent @ref SetParams calls.
+   * Validates params.gravityCompensation, params.emulateActuatorGravity, params.EELinkFromEE, and
+   * spec armature/limits against sharedModel. params.specPath may be a file path, inline JSON, or
+   * empty when params.specOverrides supplies the complete inline spec JSON. */
+  void SetParamsWithModel(
+      Params const& params,
+      std::shared_ptr<control::RobotModel const> sharedModel,
+      superdex::Error& error);
   void ConfigureFromSceneEntry(
       std::string_view paramArgs,
       std::string_view initArgs,
@@ -285,6 +298,8 @@ class MOCHI_API ControllerOscV3 : public ControllerBase, public JointMeasurement
 
   Params _params;
   std::unique_ptr<Impl> _impl;
+  /* @brief Retained shared RobotModel from SetParamsWithModel; reused on later SetParams calls. */
+  std::shared_ptr<control::RobotModel const> _sharedModel;
 
   ActorHandle _baseLinkHandle;
   ActorHandle _eeLinkHandle;

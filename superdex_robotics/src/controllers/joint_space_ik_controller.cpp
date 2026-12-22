@@ -25,6 +25,7 @@
 #include <superdex/control/controller_spec.h>
 #include <superdex/control/ik_reference.h>
 #include <superdex/control/joint_space_controller.h>
+#include <superdex/control/robot_description.h>
 
 #include <Eigen/Geometry>
 
@@ -160,14 +161,13 @@ std::optional<control::ControllerSpec> LoadSpec(
   return spec;
 }
 
-control::ControllerBinding MakeBinding(
+control::ControllerBinding MakeBindingBase(
     JointSpaceIkControllerParams const& params,
     control::ControllerSpec const& spec,
-    std::string urdf,
+    control::CollisionGeometry const* explicitCollisionGeometry,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   control::ControllerBinding binding;
-  binding.model.urdf = std::move(urdf);
   binding.model.controlledJoints = ToStrings(params.controlledJoints);
   binding.model.passiveJoints = ToStrings(params.passiveJoints);
   binding.model.gravityCompensation = ToString(params.gravityCompensation) == "none"
@@ -179,12 +179,22 @@ control::ControllerBinding MakeBinding(
       : ToString(params.faultPolicy) == "brake" ? control::FaultPolicy::Brake
                                                 : control::FaultPolicy::ReturnError;
   binding.controlPeriod = static_cast<double>(params.controlDt);
-  std::string geometryError;
-  binding.collisionGeometry =
-      control::LoadSpecCollisionGeometry(spec, ToString(params.specPath), geometryError);
-  if (!geometryError.empty()) {
-    MOCHI_LOG_ERROR("JointSpaceIkController %s", geometryError.c_str());
-    MOCHI_ERROR_SET(error, "JointSpaceIkController could not load the spec's collision geometry");
+  if (explicitCollisionGeometry != nullptr) {
+    MOCHI_ERROR_IF(
+        !spec.collisionGeometry.empty(),
+        error,
+        "JointSpaceIkController received both composed collisionGeometry and spec "
+        "collision_geometry");
+    MOCHI_ERROR_RETURN(error, {});
+    binding.collisionGeometry = *explicitCollisionGeometry;
+  } else {
+    std::string geometryError;
+    binding.collisionGeometry =
+        control::LoadSpecCollisionGeometry(spec, ToString(params.specPath), geometryError);
+    if (!geometryError.empty()) {
+      MOCHI_LOG_ERROR("JointSpaceIkController %s", geometryError.c_str());
+      MOCHI_ERROR_SET(error, "JointSpaceIkController could not load the spec's collision geometry");
+    }
   }
   return binding;
 }
@@ -283,6 +293,42 @@ struct JointSpaceIkController::Impl {
       }
     }
   }
+  static std::unique_ptr<Impl> Build(
+      JointSpaceIkControllerParams const& params,
+      control::ControllerBinding binding,
+      control::ControllerSpec spec,
+      Error& error) {
+    auto impl = std::make_unique<Impl>();
+    impl->params = params;
+    impl->setup.binding = std::move(binding);
+    impl->setup.spec = std::move(spec);
+
+    std::string controlError;
+    impl->ownedController = control::CreateController(impl->setup, controlError);
+    impl->controller = dynamic_cast<control::JointSpaceController*>(impl->ownedController.get());
+    if (impl->controller == nullptr) {
+      MOCHI_LOG_ERROR("JointSpaceIkController %s", controlError.c_str());
+      MOCHI_ERROR_SET(error, "JointSpaceIkController rejected its configuration");
+      return nullptr;
+    }
+
+    int const joints = isize(params.controlledJoints);
+    int const passive = isize(params.passiveJoints);
+    int const tasks = isize(params.taskFrames);
+    impl->state.q.setZero(joints);
+    impl->state.dq.setZero(joints);
+    impl->state.qPassive.setZero(passive);
+    impl->state.dqPassive.setZero(passive);
+    impl->command = control::RobotCommand{joints};
+    impl->efforts.resize(joints);
+    std::fill(impl->efforts.begin(), impl->efforts.end(), 0_r);
+    impl->referencePositions.resize(joints);
+    std::fill(impl->referencePositions.begin(), impl->referencePositions.end(), 0_r);
+    impl->collisionRows.resize(kCollisionRowValues * isize(impl->Ik().Ik().CollisionRows()));
+    impl->targets.resize(tasks);
+    impl->hasTarget.assign(tasks, false);
+    return impl;
+  }
 };
 
 JointSpaceIkController::JointSpaceIkController() = default;
@@ -305,37 +351,30 @@ JointSpaceIkController superdex::robotics::CreateJointSpaceIkController(
     MOCHI_ERROR_SET(error, "JointSpaceIkController could not read modelPath");
     return result;
   }
-  auto impl = std::make_unique<JointSpaceIkController::Impl>();
-  impl->params = params;
-  impl->setup.binding = MakeBinding(params, *spec, *std::move(urdf), error);
+  control::ControllerBinding binding = MakeBindingBase(params, *spec, nullptr, error);
   MOCHI_ERROR_RETURN(error, result);
-  impl->setup.spec = *std::move(spec);
+  binding.model.urdf = *std::move(urdf);
+  result._impl =
+      JointSpaceIkController::Impl::Build(params, std::move(binding), *std::move(spec), error);
+  return result;
+}
 
-  std::string controlError;
-  impl->ownedController = control::CreateController(impl->setup, controlError);
-  impl->controller = dynamic_cast<control::JointSpaceController*>(impl->ownedController.get());
-  if (impl->controller == nullptr) {
-    MOCHI_LOG_ERROR("JointSpaceIkController %s", controlError.c_str());
-    MOCHI_ERROR_SET(error, "JointSpaceIkController rejected its configuration");
+JointSpaceIkController superdex::robotics::CreateJointSpaceIkControllerWithModel(
+    JointSpaceIkControllerParams const& params,
+    control::RobotDescription const& description,
+    control::CollisionGeometry const* collisionGeometry,
+    Error& error) {
+  JointSpaceIkController result;
+  ValidateParams(params, error);
+  std::optional<control::ControllerSpec> spec = LoadSpec(params, error);
+  if (!spec) {
     return result;
   }
-
-  int const joints = isize(params.controlledJoints);
-  int const passive = isize(params.passiveJoints);
-  int const tasks = isize(params.taskFrames);
-  impl->state.q.setZero(joints);
-  impl->state.dq.setZero(joints);
-  impl->state.qPassive.setZero(passive);
-  impl->state.dqPassive.setZero(passive);
-  impl->command = control::RobotCommand{joints};
-  impl->efforts.resize(joints);
-  std::fill(impl->efforts.begin(), impl->efforts.end(), 0_r);
-  impl->referencePositions.resize(joints);
-  std::fill(impl->referencePositions.begin(), impl->referencePositions.end(), 0_r);
-  impl->collisionRows.resize(kCollisionRowValues * isize(impl->Ik().Ik().CollisionRows()));
-  impl->targets.resize(tasks);
-  impl->hasTarget.assign(tasks, false);
-  result._impl = std::move(impl);
+  control::ControllerBinding binding = MakeBindingBase(params, *spec, collisionGeometry, error);
+  MOCHI_ERROR_RETURN(error, result);
+  binding.model.description = description;
+  result._impl =
+      JointSpaceIkController::Impl::Build(params, std::move(binding), *std::move(spec), error);
   return result;
 }
 

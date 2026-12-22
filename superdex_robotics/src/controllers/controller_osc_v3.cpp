@@ -125,12 +125,94 @@ struct ControllerOscV3::Impl {
   Impl(
       std::unique_ptr<control::ControllerBase> owned,
       control::FrameId base,
-      control::ControllerSetup setupValue)
+      control::ControllerSetup setupValue,
+      std::string taskFrame = kTaskFrameName)
       : controller(std::move(owned)),
         osc(dynamic_cast<control::OscQpController*>(controller.get())),
         jsc(dynamic_cast<control::JointSpaceController*>(controller.get())),
         baseFrame(base),
+        taskFrameName(std::move(taskFrame)),
         setup(std::move(setupValue)) {}
+
+  static std::unique_ptr<Impl> Create(
+      std::unique_ptr<control::ControllerBase> owned,
+      std::string const& baseFrameName,
+      control::ControllerSetup setupValue,
+      std::string taskFrame,
+      int controlledJoints,
+      int passiveJoints,
+      bool emulateActuator,
+      Error& error) {
+    std::optional<control::FrameId> const base = owned->Model().FindFrame(baseFrameName);
+    if (!base) {
+      MOCHI_ERROR_SET(error, "ControllerOscV3 model has no frame for the base link");
+      return nullptr;
+    }
+    auto impl = std::make_unique<Impl>(
+        std::move(owned), *base, std::move(setupValue), std::move(taskFrame));
+    impl->state.q.setZero(controlledJoints);
+    impl->state.dq.setZero(controlledJoints);
+    impl->state.qPassive.setZero(passiveJoints);
+    impl->state.dqPassive.setZero(passiveJoints);
+    impl->command = control::RobotCommand{controlledJoints};
+    impl->jointGoal.setZero(controlledJoints);
+    impl->stream = {
+        .position = Eigen::VectorXd::Zero(controlledJoints),
+        .velocity = Eigen::VectorXd::Zero(controlledJoints),
+        .acceleration = Eigen::VectorXd::Zero(controlledJoints),
+        .trajectoryId = impl->streamIds.Next()};
+    impl->emulateActuatorGravity = emulateActuator;
+    return impl;
+  }
+
+  static std::unique_ptr<Impl> CreateFromSetup(
+      Params const& params,
+      bool specPathIsInline,
+      control::ControllerSetup& setup,
+      std::shared_ptr<control::RobotModel const> sharedModel,
+      std::string const& baseFrameName,
+      std::string taskFrameName,
+      int controlledJoints,
+      int passiveJoints,
+      Error& error) {
+    MOCHI_ERROR_RETURN(error, nullptr);
+    if (!setup.spec.collisionGeometry.empty()) {
+      if (params.specPath.empty() || specPathIsInline) {
+        MOCHI_ERROR_SET(
+            error,
+            "ControllerOscV3::SetParamsWithModel needs a file specPath to load collision_geometry");
+        return nullptr;
+      }
+      std::string geometryError;
+      setup.binding.collisionGeometry =
+          control::LoadSpecCollisionGeometry(setup.spec, ToString(params.specPath), geometryError);
+      if (!geometryError.empty()) {
+        MOCHI_LOG_ERROR("ControllerOscV3 %s", geometryError.c_str());
+        MOCHI_ERROR_SET(error, "ControllerOscV3 could not load the spec's collision geometry");
+        return nullptr;
+      }
+    }
+
+    std::string controllerError;
+    std::unique_ptr<control::ControllerBase> controller = sharedModel != nullptr
+        ? control::CreateController(setup, std::move(sharedModel), controllerError)
+        : control::CreateController(setup, controllerError);
+    if (controller == nullptr) {
+      MOCHI_LOG_ERROR("ControllerOscV3 %s", controllerError.c_str());
+    }
+    MOCHI_ERROR_IF(controller == nullptr, error, "ControllerOscV3 rejected its configuration");
+    MOCHI_ERROR_RETURN(error, nullptr);
+
+    return Create(
+        std::move(controller),
+        baseFrameName,
+        std::move(setup),
+        std::move(taskFrameName),
+        controlledJoints,
+        passiveJoints,
+        params.emulateActuatorGravity,
+        error);
+  }
 
   /* Pose goals for osc_qp and for jsc with ik; joint goals otherwise. */
   [[nodiscard]] bool PoseDriven() const {
@@ -198,6 +280,7 @@ struct ControllerOscV3::Impl {
   control::OscQpController* osc;
   control::JointSpaceController* jsc;
   control::FrameId baseFrame;
+  std::string taskFrameName;
   control::RobotState state;
   /* The model's kinematics at the encoders' reading, for the tool pose under measurement offsets
      (see GetCurrentInput); made on first use. */
@@ -220,10 +303,201 @@ struct ControllerOscV3::Impl {
 
 namespace {
 
+/* Tolerance on spec-vs-sharedModel parameter agreement in SetParamsWithModel. */
+constexpr double kSpecModelTolerance = 1e-6;
+/* Tolerance on EELinkFromEE agreement against the sharedModel task frame (covers float32
+ * TransformRT precision). */
+constexpr double kTaskFrameTolerance = 1e-5;
+
 /* The IK solve rate of a pose-driven jsc spec; zero otherwise. */
 double IkSolveRate(control::ControllerSpec const& spec) {
   auto const* jsc = std::get_if<control::JointSpaceControllerConfig>(&spec.controller);
   return jsc != nullptr && jsc->ik ? jsc->ik->ik.solveRate : 0.0;
+}
+
+std::optional<control::GravityCompensation> ParseGravityCompensation(std::string_view value) {
+  if (value == "full") {
+    return control::GravityCompensation::Full;
+  }
+  if (value == "none") {
+    return control::GravityCompensation::None;
+  }
+  if (value == "exclude_actuator_model") {
+    return control::GravityCompensation::ExcludeActuatorModel;
+  }
+  return std::nullopt;
+}
+
+std::optional<control::FaultPolicy> ParseFaultPolicy(std::string_view value) {
+  if (value == "return_error") {
+    return control::FaultPolicy::ReturnError;
+  }
+  if (value == "hold_position") {
+    return control::FaultPolicy::HoldPosition;
+  }
+  if (value == "brake") {
+    return control::FaultPolicy::Brake;
+  }
+  return std::nullopt;
+}
+
+bool VectorsAgree(Eigen::VectorXd const& a, Eigen::VectorXd const& b, double tol) {
+  return a.size() == b.size() && (a.size() == 0 || (a - b).lpNorm<Eigen::Infinity>() <= tol);
+}
+
+void CheckSpecMatchesSharedModel(
+    control::ControllerSpec const& spec,
+    control::RobotModel const& model,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  auto const checkVec =
+      [&](Eigen::VectorXd const& a, Eigen::VectorXd const& b, char const* errLiteral) {
+        if (a.size() > 0 && !VectorsAgree(a, b, kSpecModelTolerance)) {
+          MOCHI_LOG_ERROR("%s", errLiteral);
+          error.SetFirstError(errLiteral, __FILE__, __LINE__);
+        }
+      };
+  control::JointLimits const& ml = model.Limits();
+  checkVec(
+      spec.armature,
+      model.ControlledArmature(),
+      "ControllerOscV3::SetParamsWithModel spec 'armature' disagrees with sharedModel");
+  checkVec(
+      spec.limits.effort,
+      ml.effort,
+      "ControllerOscV3::SetParamsWithModel spec 'effort_limits' disagrees with sharedModel");
+  checkVec(
+      spec.limits.velocity,
+      ml.velocity,
+      "ControllerOscV3::SetParamsWithModel spec 'velocity_limits' disagrees with sharedModel");
+  checkVec(
+      spec.limits.positionLower,
+      ml.positionLower,
+      "ControllerOscV3::SetParamsWithModel spec 'position_lower' disagrees with sharedModel");
+  checkVec(
+      spec.limits.positionUpper,
+      ml.positionUpper,
+      "ControllerOscV3::SetParamsWithModel spec 'position_upper' disagrees with sharedModel");
+  MOCHI_ERROR_RETURN(error);
+  if (!spec.limits.velocityEnvelope.Empty()) {
+    control::VelocityEnvelope const& se = spec.limits.velocityEnvelope;
+    control::VelocityEnvelope const& me = ml.velocityEnvelope;
+    if (me.Empty() || !VectorsAgree(se.positionLower, me.positionLower, kSpecModelTolerance) ||
+        !VectorsAgree(se.positionUpper, me.positionUpper, kSpecModelTolerance) ||
+        !VectorsAgree(se.gain, me.gain, kSpecModelTolerance) ||
+        !VectorsAgree(se.offset, me.offset, kSpecModelTolerance)) {
+      MOCHI_LOG_ERROR(
+          "ControllerOscV3::SetParamsWithModel spec 'velocity_envelope' disagrees with "
+          "sharedModel");
+      MOCHI_ERROR_SET(
+          error,
+          "ControllerOscV3::SetParamsWithModel spec 'velocity_envelope' disagrees with "
+          "sharedModel");
+    }
+  }
+}
+
+void CheckCommonParams(ControllerOscV3Params const& params, int eeLinkIndex, Error& error) {
+  std::string const gravity = ToString(params.gravityCompensation);
+  std::string const faultPolicy = ToString(params.faultPolicy);
+  MOCHI_ERROR_IF(eeLinkIndex < 0, error, "ControllerOscV3::Initialize must be called first");
+  MOCHI_ERROR_IF(
+      !params.loadInertia.empty() && isize(params.loadInertia) != 6,
+      error,
+      "ControllerOscV3 loadInertia must be empty or six entries");
+  MOCHI_ERROR_IF(
+      (params.loadMass != 0_r || !params.loadInertia.empty()) && params.loadFrame.empty(),
+      error,
+      "ControllerOscV3 loadMass and loadInertia require a non-empty loadFrame");
+  MOCHI_ERROR_IF(
+      !ParseGravityCompensation(gravity).has_value(),
+      error,
+      "ControllerOscV3 gravityCompensation must be full, none, or exclude_actuator_model");
+  MOCHI_ERROR_IF(
+      !ParseFaultPolicy(faultPolicy).has_value(),
+      error,
+      "ControllerOscV3 faultPolicy must be return_error, hold_position or brake");
+  MOCHI_ERROR_IF(
+      !IsFinite(params.controlDt) || params.controlDt <= 0_r,
+      error,
+      "ControllerOscV3 controlDt must be positive");
+}
+
+std::vector<std::string> CollectJointNames(
+    DynamicArray<int> const& dofs,
+    std::vector<std::string> const& jointNames) {
+  std::vector<std::string> out;
+  out.reserve(static_cast<size_t>(isize(dofs)));
+  for (int const dof : dofs) {
+    out.push_back(jointNames[dof]);
+  }
+  return out;
+}
+
+template <typename RejectFn>
+std::optional<control::ControllerSpec> ParseAndCheckSpec(
+    ControllerOscV3Params const& params,
+    int joints,
+    bool allowInlineSpec,
+    std::string_view typeName,
+    RejectFn&& rejectSpec,
+    bool& outSpecPathIsInline,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, std::nullopt);
+  outSpecPathIsInline = allowInlineSpec && !params.specPath.empty() &&
+      IsInlineJson(std::string_view(params.specPath));
+  std::string specError;
+  std::optional<std::string> specJson;
+  if (!params.specPath.empty()) {
+    std::optional<std::string> specText = outSpecPathIsInline
+        ? std::optional<std::string>(ToString(params.specPath))
+        : ReadFile(ToString(params.specPath));
+    if (!specText) {
+      MOCHI_ERROR_SET(error, "ControllerOscV3 could not read specPath");
+      return std::nullopt;
+    }
+    specJson = control::MergeControllerSpec(*specText, ToString(params.specOverrides), specError);
+  } else if (allowInlineSpec && !params.specOverrides.empty()) {
+    specJson = ToString(params.specOverrides);
+  } else {
+    MOCHI_ERROR_SET(
+        error, "ControllerOscV3::SetParamsWithModel requires specPath or inline specOverrides");
+    return std::nullopt;
+  }
+
+  std::optional<control::ControllerSpec> spec;
+  if (specJson) {
+    spec = control::ParseControllerSpec(*specJson, joints, specError);
+  }
+  if (!spec) {
+    MOCHI_LOG_ERROR("ControllerOscV3 %s", specError.c_str());
+    MOCHI_ERROR_SET(error, "ControllerOscV3 rejected its controller spec");
+    return std::nullopt;
+  }
+  double const effortLimitScale =
+      std::visit([](auto const& config) { return config.base.effortLimitScale; }, spec->controller);
+  MOCHI_ERROR_IF(
+      !std::isfinite(effortLimitScale) || effortLimitScale <= 0.0 || effortLimitScale > 1.0,
+      error,
+      "ControllerOscV3 effort_limit_scale must be in (0, 1]");
+  MOCHI_ERROR_RETURN(error, std::nullopt);
+  if (std::string_view const rejection = rejectSpec(*spec); !rejection.empty()) {
+    MOCHI_LOG_ERROR(
+        "%.*s %.*s",
+        static_cast<int>(typeName.size()),
+        typeName.data(),
+        static_cast<int>(rejection.size()),
+        rejection.data());
+    MOCHI_ERROR_SET(
+        error, "ControllerOscV3 or ControllerJscV3 got a spec for the other controller");
+    return std::nullopt;
+  }
+  MOCHI_ERROR_IF(
+      IkSolveRate(*spec) * static_cast<double>(params.controlDt) > 1.0 + 1e-9,
+      error,
+      "ControllerJscV3 needs controlDt at most 1 / the spec's ik solve_rate");
+  MOCHI_ERROR_RETURN(error, std::nullopt);
+  return spec;
 }
 
 } // namespace
@@ -252,6 +526,7 @@ void ControllerOscV3::Initialize(
   }
 
   _impl.reset();
+  _sharedModel.reset();
   Span<ActorHandle const> const& links = actor->GetNestedLinkActors(error);
   ArticulatedShapeInfo const shapeInfo = actor->GetArticulatedShapeInfo(error);
   MOCHI_ERROR_RETURN(error);
@@ -329,23 +604,10 @@ ControllerOscV3::Params ControllerOscV3::GetParams() const {
 }
 
 void ControllerOscV3::CheckParams(Params const& params, Error& error) const {
+  CheckCommonParams(params, _eeLinkIndex, error);
   std::string const gravity = ToString(params.gravityCompensation);
-  std::string const faultPolicy = ToString(params.faultPolicy);
-  MOCHI_ERROR_IF(_eeLinkIndex < 0, error, "ControllerOscV3::Initialize must be called first");
   MOCHI_ERROR_IF(params.modelPath.empty(), error, "ControllerOscV3 modelPath must not be empty");
   MOCHI_ERROR_IF(params.specPath.empty(), error, "ControllerOscV3 specPath must not be empty");
-  MOCHI_ERROR_IF(
-      !params.loadInertia.empty() && isize(params.loadInertia) != 6,
-      error,
-      "ControllerOscV3 loadInertia must be empty or six entries");
-  MOCHI_ERROR_IF(
-      (params.loadMass != 0_r || !params.loadInertia.empty()) && params.loadFrame.empty(),
-      error,
-      "ControllerOscV3 loadMass and loadInertia require a non-empty loadFrame");
-  MOCHI_ERROR_IF(
-      gravity != "full" && gravity != "none" && gravity != "exclude_actuator_model",
-      error,
-      "ControllerOscV3 gravityCompensation must be full, none, or exclude_actuator_model");
   MOCHI_ERROR_IF(
       gravity == "exclude_actuator_model" && params.actuatorModelPath.empty(),
       error,
@@ -354,87 +616,44 @@ void ControllerOscV3::CheckParams(Params const& params, Error& error) const {
       params.emulateActuatorGravity && params.actuatorModelPath.empty(),
       error,
       "ControllerOscV3 emulateActuatorGravity needs actuatorModelPath");
-  MOCHI_ERROR_IF(
-      faultPolicy != "return_error" && faultPolicy != "hold_position" && faultPolicy != "brake",
-      error,
-      "ControllerOscV3 faultPolicy must be return_error, hold_position or brake");
-  MOCHI_ERROR_IF(
-      !IsFinite(params.controlDt) || params.controlDt <= 0_r,
-      error,
-      "ControllerOscV3 controlDt must be positive");
 }
 
 void ControllerOscV3::SetParams(Params const& params, Error& error) {
+  if (_sharedModel != nullptr) {
+    SetParamsWithModel(params, _sharedModel, error);
+    return;
+  }
+
   CheckParams(params, error);
   MOCHI_ERROR_RETURN(error);
 
-  std::string const modelPath = ToString(params.modelPath);
-  std::optional<std::string> const urdf = ReadFile(modelPath);
+  std::optional<std::string> const urdf = ReadFile(ToString(params.modelPath));
   if (!urdf) {
     MOCHI_ERROR_SET(error, "ControllerOscV3 could not read modelPath");
     return;
   }
 
-  std::optional<std::string> const specText = ReadFile(ToString(params.specPath));
-  if (!specText) {
-    MOCHI_ERROR_SET(error, "ControllerOscV3 could not read specPath");
-    return;
-  }
   int const joints = isize(_dofIndices);
-  std::string specError;
-  std::optional<std::string> const specJson =
-      control::MergeControllerSpec(*specText, ToString(params.specOverrides), specError);
-  std::optional<control::ControllerSpec> spec;
-  if (specJson) {
-    spec = control::ParseControllerSpec(*specJson, joints, specError);
-  }
-  if (!spec) {
-    MOCHI_LOG_ERROR("ControllerOscV3 %s", specError.c_str());
-    MOCHI_ERROR_SET(error, "ControllerOscV3 rejected its controller spec");
-    return;
-  }
-  MOCHI_ERROR_IF(!spec, error, "ControllerOscV3 rejected its controller spec");
-  MOCHI_ERROR_RETURN(error);
-  double const effortLimitScale =
-      std::visit([](auto const& config) { return config.base.effortLimitScale; }, spec->controller);
-  MOCHI_ERROR_IF(
-      !std::isfinite(effortLimitScale) || effortLimitScale <= 0.0 || effortLimitScale > 1.0,
-      error,
-      "ControllerOscV3 effort_limit_scale must be in (0, 1]");
-  MOCHI_ERROR_RETURN(error);
-  if (std::string_view const rejection = RejectSpec(*spec); !rejection.empty()) {
-    MOCHI_LOG_ERROR(
-        "%s %.*s",
-        std::string(GetTypeName()).c_str(),
-        static_cast<int>(rejection.size()),
-        rejection.data());
-    MOCHI_ERROR_SET(
-        error, "ControllerOscV3 or ControllerJscV3 got a spec for the other controller");
-    return;
-  }
-  MOCHI_ERROR_IF(
-      IkSolveRate(*spec) * static_cast<double>(params.controlDt) > 1.0 + 1e-9,
-      error,
-      "ControllerJscV3 needs controlDt at most 1 / the spec's ik solve_rate");
+  bool specPathIsInline = false;
+  std::optional<control::ControllerSpec> spec = ParseAndCheckSpec(
+      params,
+      joints,
+      /*allowInlineSpec=*/false,
+      GetTypeName(),
+      [this](control::ControllerSpec const& s) { return RejectSpec(s); },
+      specPathIsInline,
+      error);
   MOCHI_ERROR_RETURN(error);
 
   control::ControllerSetup setup{.spec = std::move(*spec), .binding = {}};
   control::ControllerBinding& binding = setup.binding;
   control::RobotModelConfig& modelConfig = binding.model;
   modelConfig.urdf = *urdf;
-  for (int const dof : _dofIndices) {
-    modelConfig.controlledJoints.push_back(_jointNames[dof]);
-  }
-  for (int const dof : _passiveDofIndices) {
-    modelConfig.passiveJoints.push_back(_jointNames[dof]);
-  }
+  modelConfig.controlledJoints = CollectJointNames(_dofIndices, _jointNames);
+  modelConfig.passiveJoints = CollectJointNames(_passiveDofIndices, _jointNames);
   modelConfig.frames = {{kTaskFrameName, _modelEEFrameName, ToPinocchio(params.EELinkFromEE)}};
-  std::string const gravity = ToString(params.gravityCompensation);
-  if (gravity == "none") {
-    modelConfig.gravityCompensation = control::GravityCompensation::None;
-  } else if (gravity == "exclude_actuator_model") {
-    modelConfig.gravityCompensation = control::GravityCompensation::ExcludeActuatorModel;
-  }
+  modelConfig.gravityCompensation =
+      ParseGravityCompensation(ToString(params.gravityCompensation)).value();
   if (!params.actuatorModelPath.empty()) {
     std::optional<std::string> const actuatorUrdf = ReadFile(ToString(params.actuatorModelPath));
     if (!actuatorUrdf) {
@@ -456,50 +675,170 @@ void ControllerOscV3::SetParams(Params const& params, Error& error) {
     }
   }
   binding.taskFrames = {kTaskFrameName};
-  binding.faultPolicy = ToString(params.faultPolicy) == "hold_position"
-      ? control::FaultPolicy::HoldPosition
-      : ToString(params.faultPolicy) == "brake" ? control::FaultPolicy::Brake
-                                                : control::FaultPolicy::ReturnError;
+  binding.faultPolicy = ParseFaultPolicy(ToString(params.faultPolicy)).value();
   binding.controlPeriod = static_cast<double>(params.controlDt);
-  std::string geometryError;
-  binding.collisionGeometry =
-      control::LoadSpecCollisionGeometry(setup.spec, ToString(params.specPath), geometryError);
-  if (!geometryError.empty()) {
-    MOCHI_LOG_ERROR("ControllerOscV3 %s", geometryError.c_str());
-    MOCHI_ERROR_SET(error, "ControllerOscV3 could not load the spec's collision geometry");
-    return;
-  }
-
-  std::string controllerError;
-  std::unique_ptr<control::ControllerBase> controller =
-      control::CreateController(setup, controllerError);
-  if (controller == nullptr) {
-    MOCHI_LOG_ERROR("ControllerOscV3 %s", controllerError.c_str());
-  }
-  MOCHI_ERROR_IF(controller == nullptr, error, "ControllerOscV3 rejected its configuration");
+  auto impl = Impl::CreateFromSetup(
+      params,
+      /*specPathIsInline=*/false,
+      setup,
+      /*sharedModel=*/nullptr,
+      _modelBaseFrameName,
+      kTaskFrameName,
+      joints,
+      isize(_passiveDofIndices),
+      error);
   MOCHI_ERROR_RETURN(error);
-
-  std::optional<control::FrameId> const baseFrame =
-      controller->Model().FindFrame(_modelBaseFrameName);
-  if (!baseFrame) {
-    MOCHI_ERROR_SET(error, "ControllerOscV3 model has no frame for the base link");
-    return;
-  }
-  auto impl = std::make_unique<Impl>(std::move(controller), *baseFrame, std::move(setup));
-  impl->state.q.setZero(joints);
-  impl->state.dq.setZero(joints);
-  impl->state.qPassive.setZero(isize(_passiveDofIndices));
-  impl->state.dqPassive.setZero(isize(_passiveDofIndices));
-  impl->command = control::RobotCommand{joints};
-  impl->jointGoal.setZero(joints);
-  impl->stream = {
-      .position = Eigen::VectorXd::Zero(joints),
-      .velocity = Eigen::VectorXd::Zero(joints),
-      .acceleration = Eigen::VectorXd::Zero(joints),
-      .trajectoryId = impl->streamIds.Next()};
-  impl->emulateActuatorGravity = params.emulateActuatorGravity;
   _impl = std::move(impl);
   _params = params;
+}
+
+void ControllerOscV3::SetParamsWithModel(
+    Params const& params,
+    std::shared_ptr<control::RobotModel const> sharedModel,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      sharedModel == nullptr, error, "ControllerOscV3::SetParamsWithModel requires a RobotModel");
+  CheckCommonParams(params, _eeLinkIndex, error);
+  MOCHI_ERROR_RETURN(error);
+
+  std::string const gravityStr = ToString(params.gravityCompensation);
+  if (ParseGravityCompensation(gravityStr).value() != sharedModel->GetGravityCompensation()) {
+    MOCHI_LOG_ERROR(
+        "ControllerOscV3::SetParamsWithModel gravityCompensation '%s' disagrees with sharedModel",
+        gravityStr.c_str());
+    MOCHI_ERROR_SET(
+        error,
+        "ControllerOscV3::SetParamsWithModel gravityCompensation does not match sharedModel");
+    return;
+  }
+  MOCHI_ERROR_IF(
+      params.emulateActuatorGravity && !sharedModel->HasActuatorModel(),
+      error,
+      "ControllerOscV3::SetParamsWithModel emulateActuatorGravity requires sharedModel to have an "
+      "actuator model");
+  MOCHI_ERROR_IF(
+      params.loadMass != 0_r || !params.loadInertia.empty() || !params.loadFrame.empty(),
+      error,
+      "ControllerOscV3::SetParamsWithModel does not apply params loadMass/loadInertia/loadFrame "
+      "overrides; bake lumped loads into the shared RobotModel instead");
+  MOCHI_ERROR_RETURN(error);
+
+  int const joints = isize(_dofIndices);
+  std::vector<std::string> expectedControlled = CollectJointNames(_dofIndices, _jointNames);
+  std::vector<std::string> expectedPassive = CollectJointNames(_passiveDofIndices, _jointNames);
+  MOCHI_ERROR_IF(
+      sharedModel->ControlledJointNames() != expectedControlled ||
+          sharedModel->PassiveJointNames() != expectedPassive,
+      error,
+      "ControllerOscV3::SetParamsWithModel sharedModel joints do not match the actor");
+  MOCHI_ERROR_RETURN(error);
+  if (GetTypeName() == ControllerOscV3::TypeName() && !sharedModel->Couplings().empty()) {
+    MOCHI_LOG_ERROR(
+        "ControllerOscV3: sharedModel carries %zu joint coupling(s), which OSC_V3 does not "
+        "support",
+        sharedModel->Couplings().size());
+    MOCHI_ERROR_SET(error, "ControllerOscV3: coupling not supported by osc_v3");
+    return;
+  }
+
+  bool specPathIsInline = false;
+  std::optional<control::ControllerSpec> spec = ParseAndCheckSpec(
+      params,
+      joints,
+      /*allowInlineSpec=*/true,
+      GetTypeName(),
+      [this](control::ControllerSpec const& s) { return RejectSpec(s); },
+      specPathIsInline,
+      error);
+  MOCHI_ERROR_RETURN(error);
+
+  CheckSpecMatchesSharedModel(*spec, *sharedModel, error);
+  MOCHI_ERROR_RETURN(error);
+
+  std::string taskFrameName;
+  std::optional<control::FrameId> const eeFrame = sharedModel->FindFrame(_modelEEFrameName);
+  std::optional<control::FrameId> const taskFrame = sharedModel->FindFrame(kTaskFrameName);
+  pinocchio::SE3 const expectedEELinkFromEE = ToPinocchio(params.EELinkFromEE);
+  if (taskFrame.has_value()) {
+    if (!eeFrame.has_value()) {
+      MOCHI_ERROR_SET(
+          error, "ControllerOscV3::SetParamsWithModel sharedModel has no frame for the EE link");
+      return;
+    }
+    pinocchio::Model const& pinModel = sharedModel->PinocchioModel();
+    pinocchio::Frame const& eePinFrame = pinModel.frames.at(*eeFrame);
+    pinocchio::Frame const& taskPinFrame = pinModel.frames.at(*taskFrame);
+    if (taskPinFrame.parentJoint != eePinFrame.parentJoint) {
+      MOCHI_LOG_ERROR(
+          "ControllerOscV3::SetParamsWithModel '%s' frame is not rigidly attached to EE link '%s'",
+          kTaskFrameName,
+          _modelEEFrameName.c_str());
+      MOCHI_ERROR_SET(
+          error,
+          "ControllerOscV3::SetParamsWithModel osc_v3_task frame is not rigidly attached to EE "
+          "link");
+      return;
+    }
+    pinocchio::SE3 const actualEELinkFromEE = eePinFrame.placement.actInv(taskPinFrame.placement);
+    double const frameErr =
+        pinocchio::log6(actualEELinkFromEE.actInv(expectedEELinkFromEE)).toVector().norm();
+    if (frameErr > kTaskFrameTolerance) {
+      MOCHI_LOG_ERROR(
+          "ControllerOscV3::SetParamsWithModel params.EELinkFromEE disagrees with '%s' frame "
+          "(se(3) error = %g)",
+          kTaskFrameName,
+          frameErr);
+      MOCHI_ERROR_SET(
+          error,
+          "ControllerOscV3::SetParamsWithModel EELinkFromEE disagrees with sharedModel "
+          "osc_v3_task frame");
+      return;
+    }
+    taskFrameName = kTaskFrameName;
+  } else if (
+      eeFrame.has_value() &&
+      pinocchio::log6(expectedEELinkFromEE).toVector().norm() <= kTaskFrameTolerance) {
+    taskFrameName = _modelEEFrameName;
+  } else {
+    MOCHI_ERROR_SET(
+        error,
+        "ControllerOscV3::SetParamsWithModel sharedModel must define osc_v3_task or the EE link "
+        "frame with identity EELinkFromEE");
+    return;
+  }
+
+  control::ControllerSetup setup{.spec = std::move(*spec), .binding = {}};
+  control::ControllerBinding& binding = setup.binding;
+  control::RobotModelConfig& modelConfig = binding.model;
+  modelConfig = sharedModel->SourceConfig();
+  modelConfig.controlledJoints = std::move(expectedControlled);
+  modelConfig.passiveJoints = std::move(expectedPassive);
+  modelConfig.gravityCompensation = sharedModel->GetGravityCompensation();
+  if (taskFrameName == kTaskFrameName &&
+      std::ranges::none_of(modelConfig.frames, [&](control::FrameConfig const& f) {
+        return f.name == kTaskFrameName;
+      })) {
+    modelConfig.frames.push_back({kTaskFrameName, _modelEEFrameName, expectedEELinkFromEE});
+  }
+  binding.taskFrames = {taskFrameName};
+  binding.faultPolicy = ParseFaultPolicy(ToString(params.faultPolicy)).value();
+  binding.controlPeriod = static_cast<double>(params.controlDt);
+  std::shared_ptr<control::RobotModel const> retainedModel = sharedModel;
+  auto impl = Impl::CreateFromSetup(
+      params,
+      specPathIsInline,
+      setup,
+      std::move(sharedModel),
+      _modelBaseFrameName,
+      std::move(taskFrameName),
+      joints,
+      isize(_passiveDofIndices),
+      error);
+  MOCHI_ERROR_RETURN(error);
+  _impl = std::move(impl);
+  _params = params;
+  _sharedModel = std::move(retainedModel);
 }
 
 void ControllerOscV3::ConfigureFromSceneEntry(
@@ -723,7 +1062,8 @@ void ControllerOscV3::WriteToolPoseAtReading(Span<real> input, Error& error) {
     impl.readingState.qPassive[index] =
         static_cast<double>(obsv.dofPositions[_passiveDofIndices[index]]);
   }
-  std::optional<control::FrameId> const task = impl.controller->Model().FindFrame(kTaskFrameName);
+  std::optional<control::FrameId> const task =
+      impl.controller->Model().FindFrame(impl.taskFrameName);
   MOCHI_ERROR_IF(
       !task || impl.readingWorkspace->UpdateKinematics(impl.readingState) != control::Status::Ok,
       error,
