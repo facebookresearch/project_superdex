@@ -32,10 +32,13 @@ are in ``curves.py`` and the rollout workers in ``rollout.py``.
 from __future__ import annotations
 
 import abc
+import collections
 import concurrent.futures
 import dataclasses
 import logging
 import math
+import threading
+import time
 from collections.abc import Callable
 from typing import Literal
 
@@ -104,12 +107,59 @@ def evaluate_candidates(
     return rewards
 
 
+_DEFAULT_HISTORY_WINDOW = 500
+
+
+_HISTORY_COLUMNS = (
+    "iterations",
+    "seconds",
+    "total_seconds",
+    "reward_max",
+    "reward_min",
+)
+"""Fields of `OptimizationHistory` recorded per iteration, in row order."""
+
+
+@dataclasses.dataclass(frozen=True)
+class OptimizationHistory:
+    """What an optimizer recorded, one entry per iteration (evaluation of candidates).
+    PSO also evaluates its initial swarm, so it records ``num_iteration + 1`` entries
+    per optimization; MPPI records ``num_iteration``."""
+
+    iterations: np.ndarray
+    """Integer indices of the iterations in the window, counted over all
+    optimizations."""
+    seconds: np.ndarray
+    """Wall-clock time [s] spent evaluating the candidates of each iteration."""
+    total_seconds: np.ndarray
+    """Running total of `seconds` over all optimizations."""
+    reward_max: np.ndarray
+    """Highest finite candidate reward of each iteration (NaN without one)."""
+    reward_min: np.ndarray
+    """Lowest finite candidate reward of each iteration (NaN without one)."""
+    last_run_max: np.ndarray
+    """Highest finite candidate reward of each iteration of the last completed
+    optimization."""
+    last_run_mean: np.ndarray
+    """Mean finite candidate reward of each iteration of the last completed
+    optimization."""
+    last_run_min: np.ndarray
+    """Lowest finite candidate reward of each iteration of the last completed
+    optimization."""
+    window_size: int = _DEFAULT_HISTORY_WINDOW
+    """Capacity of the rolling history, even before it fills."""
+
+
 class Optimizer(abc.ABC):
     """
     Derivative-free optimizer of curve parameters. Optimizations run on a background
     thread, so that `optimize_async` can overlap with the simulation of the live
-    environment until `join`.
+    environment until `join`. Every evaluation of candidates is timed and recorded, and
+    exposed through `history`.
     """
+
+    HISTORY_WINDOW = _DEFAULT_HISTORY_WINDOW
+    """Number of most recent iterations kept in the history."""
 
     def __init__(self) -> None:
         self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
@@ -119,6 +169,14 @@ class Optimizer(abc.ABC):
         """Candidates retained by the last optimization, one per row."""
         self.sampled_rewards = np.zeros(0)
         """Rewards of `sampled_parameters`."""
+        # Written on the optimization thread, read on the caller's thread.
+        self._history_lock = threading.Lock()
+        self._history_rows: collections.deque[tuple[float, ...]] = collections.deque(
+            maxlen=self.HISTORY_WINDOW
+        )
+        self._num_iterations = 0
+        self._total_seconds = 0.0
+        self._last_run_stats = np.zeros((0, 3))
 
     def optimize(
         self,
@@ -150,7 +208,7 @@ class Optimizer(abc.ABC):
                 "first."
             )
         self._future = self._executor.submit(
-            self._run,
+            self._recorded_run,
             settings,
             curve.copy(),
             evaluate,
@@ -184,6 +242,58 @@ class Optimizer(abc.ABC):
         del curve
         if settings.population <= 0:
             raise ValueError("Population must be positive.")
+
+    def history(self) -> OptimizationHistory:
+        """Snapshot of the recorded iterations; safe while an optimization runs."""
+        with self._history_lock:
+            rows = np.array(self._history_rows, dtype=float).reshape(
+                -1, len(_HISTORY_COLUMNS)
+            )
+            last_run = self._last_run_stats
+        columns = {name: rows[:, i] for i, name in enumerate(_HISTORY_COLUMNS)}
+        columns["iterations"] = columns["iterations"].astype(np.int64)
+        return OptimizationHistory(
+            **columns,
+            last_run_max=last_run[:, 0],
+            last_run_mean=last_run[:, 1],
+            last_run_min=last_run[:, 2],
+            window_size=self.HISTORY_WINDOW,
+        )
+
+    def _recorded_run(
+        self,
+        settings: OptimizerSettings,
+        curve: ParametricCurve,
+        evaluate: Evaluator,
+        initial_guesses: np.ndarray | None,
+        callback: IterationCallback | None,
+    ) -> np.ndarray:
+        run_stats: list[tuple[float, float, float]] = []
+
+        def timed_evaluate(parameters: np.ndarray) -> np.ndarray:
+            start = time.perf_counter()
+            rewards = evaluate(parameters)
+            seconds = time.perf_counter() - start
+            values = np.asarray(rewards, dtype=float).ravel()
+            finite = values[np.isfinite(values)]
+            high, mean, low = (
+                (finite.max(), finite.mean(), finite.min())
+                if finite.size
+                else (math.nan,) * 3
+            )
+            run_stats.append((high, mean, low))
+            with self._history_lock:
+                self._total_seconds += seconds
+                self._history_rows.append(
+                    (self._num_iterations, seconds, self._total_seconds, high, low)
+                )
+                self._num_iterations += 1
+            return rewards
+
+        result = self._run(settings, curve, timed_evaluate, initial_guesses, callback)
+        with self._history_lock:
+            self._last_run_stats = np.array(run_stats, dtype=float).reshape(-1, 3)
+        return result
 
     @staticmethod
     def _split_initial_guesses(
@@ -351,6 +461,10 @@ class MPCController:
     def plan_step(self) -> int:
         """Number of control steps elapsed since the time zero of `curve`."""
         return self._plan_step
+
+    def optimization_history(self) -> OptimizationHistory:
+        """Snapshot of what the optimizer recorded; safe while it runs."""
+        return self._optimizer.history()
 
     def set_curve_params(self, params: CurveParams) -> None:
         """Validate and queue an online curve switch for ``prepare()`` or ``act()``.

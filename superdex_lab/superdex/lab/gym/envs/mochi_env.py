@@ -100,6 +100,10 @@ VALID_RENDER_MODES: tuple[str | None, ...] = (None, "human", "rgb_array")
 """
 
 
+class InteractiveViewerStartupError(RuntimeError):
+    """The interactive viewer could not start."""
+
+
 class RenderMode(enum.Enum):
     """
     .. deprecated::
@@ -1289,7 +1293,7 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
                     SimulationTime,
                 )
             except ImportError as e:
-                raise RuntimeError(
+                raise InteractiveViewerStartupError(
                     'render_mode="human" requires the internal interactive viewer '
                     "(superdex.lab.gym.viewer.internal), which is available in "
                     'internal builds only. Use render_mode="rgb_array" or None.'
@@ -1297,7 +1301,10 @@ class MochiEnv(abc.ABC, Env[ObservationSpace, ActionSpace]):
             # The window renders the scene offscreen and blits it into its own client
             # window; the server never opens a window of its own.
             renderer_cfg.offscreen = True
-            window = InteractiveWindow(renderer_cfg)
+            try:
+                window = InteractiveWindow(renderer_cfg)
+            except RuntimeError as error:
+                raise InteractiveViewerStartupError(str(error)) from error
             window.add_info_tab("Environment", self._environment_info)
             window.set_simulation_time_provider(
                 lambda: SimulationTime(

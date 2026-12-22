@@ -94,6 +94,27 @@ class MPPITest(unittest.TestCase):
         )
         return result, optimizer
 
+    def test_history_records_every_iteration_and_replaces_the_last_run(self) -> None:
+        recorder = _Recorder()
+        optimizer = MPPIOptimizer(MPPIParams(sigma=(0.1,)))
+        self.addCleanup(optimizer.close)
+        for seed in (1, 2):
+            optimizer.optimize(
+                OptimizerSettings(population=8, num_iteration=2, seed=seed),
+                _curve(),
+                recorder,
+                np.full(4, 0.5),
+            )
+        history = optimizer.history()
+        np.testing.assert_array_equal(history.iterations, [0, 1, 2, 3])
+        np.testing.assert_array_equal(
+            history.reward_max, [r.max() for r in recorder.rewards]
+        )
+        self.assertFalse(np.array_equal(recorder.rewards[1], recorder.rewards[3]))
+        np.testing.assert_array_equal(
+            history.last_run_max, [r.max() for r in recorder.rewards[2:]]
+        )
+
     def test_all_non_finite_rewards_raise(self) -> None:
         for bad in (math.nan, math.inf, -math.inf):
             with (

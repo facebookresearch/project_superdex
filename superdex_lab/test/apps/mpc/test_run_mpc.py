@@ -19,6 +19,7 @@ import dataclasses
 import io
 import json
 import math
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -37,8 +38,10 @@ from superdex.lab.mpc.recipe_manifest import (
     MPCRecipe,
     UniformGuessRecipe,
 )
+from test.apps.mpc.toy_env import PointMassEnv
 
 _ENV_ID = "superdex_mpc/AntGait-v0"
+_HISTORY = object()
 
 
 class _FakeEnv:
@@ -54,9 +57,16 @@ class _FakeEnv:
         )
         self.unwrapped = self
         self.index = 0
+        self.viewer: object | None = None
 
     def get_control_timestep(self) -> float:
         return 0.5
+
+    def get_renderer(self) -> object | None:
+        return self.viewer
+
+    def user_requested_close(self) -> bool:
+        return self.viewer is not None and self.viewer.user_requested_close()
 
     def reset(self, *, seed: int | None = None):
         self.events.append(("reset", seed))
@@ -79,6 +89,7 @@ class _FakeController:
         self.events = events
         self.curve = SimpleNamespace(parameters=parameters)
         self.last_flags: list[bool] = []
+        self.optimization_history = lambda: _HISTORY
 
     def prepare(self, env: _FakeEnv) -> None:
         self.events.append("prepare")
@@ -408,6 +419,54 @@ class RunMPCTest(unittest.TestCase):
             )
         make_env.assert_not_called()
 
+    def _run_steps(
+        self, viewer: object | None, steps: int
+    ) -> tuple[list[object], run_mpc.RunSummary]:
+        events: list[object] = []
+        env = _FakeEnv(events)
+        env.viewer = viewer
+        recipe = load_recipes("mppi")[_ENV_ID]
+        recipe = dataclasses.replace(
+            recipe, run=dataclasses.replace(recipe.run, steps=steps)
+        )
+        with (
+            mock.patch.object(run_mpc, "make_mpc_env", return_value=env),
+            mock.patch.object(run_mpc, "select_recipe", return_value=recipe),
+            mock.patch.object(
+                run_mpc,
+                "_build_controller",
+                return_value=_FakeController(events, np.zeros(1)),
+            ),
+            mock.patch.object(
+                run_mpc.plot,
+                "plot_history",
+                side_effect=lambda v, h: events.append(("plot", v, h)),
+            ),
+        ):
+            summary = run_mpc.run(_ENV_ID, "mppi", render_mode="none")
+        return events, summary
+
+    def test_optimizer_plots_after_prepare_and_every_step_with_a_viewer(self) -> None:
+        viewer = SimpleNamespace(user_requested_close=lambda: False)
+        events, _ = self._run_steps(viewer, steps=2)
+        plots = [e for e in events if isinstance(e, tuple) and e[0] == "plot"]
+        self.assertEqual([("plot", viewer, _HISTORY)] * 3, plots)
+        self.assertEqual(
+            ("plot", viewer, _HISTORY), events[events.index("prepare") + 1]
+        )
+
+    def test_closing_the_viewer_stops_the_replay(self) -> None:
+        steps_until_close = iter([False, True])
+        viewer = SimpleNamespace(user_requested_close=lambda: next(steps_until_close))
+        events, summary = self._run_steps(viewer, steps=5)
+        self.assertEqual(2, sum(e == "act" for e in events))
+        self.assertEqual(2.0, summary.total_return)  # The closing step is counted.
+        self.assertEqual(["controller_exit", "close"], events[-2:])
+
+    def test_optimizer_is_not_plotted_without_a_viewer(self) -> None:
+        events, _ = self._run_steps(None, steps=2)
+        self.assertFalse(any(isinstance(e, tuple) and e[0] == "plot" for e in events))
+
     def test_factory_dispatch_is_explicit(self) -> None:
         action_space = gym.spaces.Box(
             low=np.array([-1.0]), high=np.array([1.0]), dtype=np.float64
@@ -586,7 +645,9 @@ class RunMPCTest(unittest.TestCase):
         )
 
     def test_render_resolution(self) -> None:
-        def patched(binary: bool, interactive: bool) -> contextlib.ExitStack:
+        def patched(
+            binary: bool, interactive: bool, platform: str = "win32", display: str = ""
+        ) -> contextlib.ExitStack:
             stack = contextlib.ExitStack()
             stack.enter_context(
                 mock.patch.object(run_mpc, "MOCHI_RENDERER_VIEWER_AVAILABLE", binary)
@@ -596,16 +657,23 @@ class RunMPCTest(unittest.TestCase):
                     run_mpc, "is_interactive_viewer_available", lambda: interactive
                 )
             )
+            stack.enter_context(mock.patch.object(run_mpc.sys, "platform", platform))
+            environ = {k: v for k, v in os.environ.items() if "DISPLAY" not in k}
+            if display:
+                environ["DISPLAY"] = display
+            stack.enter_context(mock.patch.dict(os.environ, environ, clear=True))
             return stack
 
-        with patched(binary=True, interactive=True):
-            self.assertEqual("human", run_mpc._resolve_render_mode("auto"))
-            self.assertEqual("human", run_mpc._resolve_render_mode("human"))
-        for binary, interactive, reason in (
-            (False, True, "mochi_viewer_app"),
-            (True, False, "interactive viewing"),
+        for platform, display in (("win32", ""), ("linux", ":0")):
+            with patched(True, True, platform, display):
+                self.assertEqual("human", run_mpc._resolve_render_mode("auto"))
+                self.assertEqual("human", run_mpc._resolve_render_mode("human"))
+        for binary, interactive, platform, reason in (
+            (False, True, "win32", "mochi_viewer_app"),
+            (True, False, "win32", "interactive viewing"),
+            (True, True, "linux", "no display"),
         ):
-            with patched(binary, interactive):
+            with patched(binary, interactive, platform):
                 with self.assertWarnsRegex(UserWarning, reason):
                     self.assertIsNone(run_mpc._resolve_render_mode("auto"))
                 with self.assertRaisesRegex(ValueError, "--render-mode human"):
@@ -613,3 +681,35 @@ class RunMPCTest(unittest.TestCase):
         self.assertIsNone(run_mpc._resolve_render_mode("none"))
         with self.assertRaisesRegex(ValueError, "Unknown render mode"):
             run_mpc._resolve_render_mode("rgb_array")
+
+    def test_auto_falls_back_when_the_viewer_fails_to_start(self) -> None:
+        env = object()
+        failure = run_mpc.InteractiveViewerStartupError(
+            "mochi_viewer_app exited with code 127"
+        )
+        with mock.patch.object(
+            run_mpc, "make_mpc_env", side_effect=[failure, env]
+        ) as make_env:
+            with self.assertWarnsRegex(UserWarning, "failed to start"):
+                self.assertIs(env, run_mpc._make_live_env(_ENV_ID, "human", "auto"))
+        self.assertIsNone(make_env.call_args.kwargs["render_mode"])
+        with (
+            mock.patch.object(run_mpc, "make_mpc_env", side_effect=failure),
+            self.assertRaises(RuntimeError),
+        ):
+            run_mpc._make_live_env(_ENV_ID, "human", "human")
+
+    def test_auto_propagates_unrelated_environment_error(self) -> None:
+        with mock.patch.object(
+            run_mpc, "make_mpc_env", side_effect=RuntimeError("environment failed")
+        ) as make_env:
+            with self.assertRaisesRegex(RuntimeError, "environment failed"):
+                run_mpc._make_live_env(_ENV_ID, "human", "auto")
+        make_env.assert_called_once_with(_ENV_ID, render_mode="human")
+
+    def test_plain_environments_have_no_viewer(self) -> None:
+        env = PointMassEnv()
+        controller = mock.Mock()
+        run_mpc._plot_optimizer(env, controller)
+        controller.optimization_history.assert_not_called()
+        self.assertFalse(run_mpc._user_requested_close(env))

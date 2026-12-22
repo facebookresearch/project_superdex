@@ -222,6 +222,97 @@ class OptimizerTest(unittest.TestCase):
                 OptimizerSettings(), curve, lambda p: np.zeros(len(p)), None
             )
 
+    def test_history_records_every_evaluation(self) -> None:
+        optimizer = _RecordingOptimizer()
+        self.addCleanup(optimizer.close)
+        curve = _bezier(np.full(8, 0.5))
+        clock = mock.Mock(perf_counter=mock.Mock(side_effect=[0.0, 0.5, 1.0, 1.25]))
+        with mock.patch.object(controller_module, "time", clock):
+            for reward in (3.0, -1.0):
+                optimizer.optimize(
+                    OptimizerSettings(),
+                    curve,
+                    lambda p, r=reward: np.full(len(p), r),
+                    curve.parameters,
+                )
+
+        history = optimizer.history()
+        np.testing.assert_array_equal(history.iterations, [0, 1])
+        np.testing.assert_allclose(history.seconds, [0.5, 0.25])
+        np.testing.assert_allclose(history.total_seconds, [0.5, 0.75])
+        np.testing.assert_array_equal(history.reward_max, [3.0, -1.0])
+        np.testing.assert_array_equal(history.reward_min, [3.0, -1.0])
+        self.assertEqual(np.int64, history.iterations.dtype)
+        np.testing.assert_array_equal(history.last_run_max, [-1.0])
+        np.testing.assert_array_equal(history.last_run_mean, [-1.0])
+        np.testing.assert_array_equal(history.last_run_min, [-1.0])
+
+    def test_history_is_readable_during_an_optimization(self) -> None:
+        optimizer = _RecordingOptimizer()
+        self.addCleanup(optimizer.close)
+        curve = _bezier(np.full(8, 0.5))
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def evaluate(parameters: np.ndarray) -> np.ndarray:
+            release.wait()
+            return np.zeros(len(parameters))
+
+        optimizer.optimize_async(OptimizerSettings(), curve, evaluate, curve.parameters)
+        history = optimizer.history()
+        self.assertEqual(0, len(history.iterations))
+        self.assertEqual(0, len(history.last_run_max))
+        release.set()
+        optimizer.join()
+        self.assertEqual(1, len(optimizer.history().iterations))
+
+    def test_history_shows_the_optimization_in_flight(self) -> None:
+        first_done, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        class _TwoEvaluations(_RecordingOptimizer):
+            def _run(self, settings, curve, evaluate, initial_guesses, callback):
+                evaluate(curve.parameters[None])
+                first_done.set()
+                release.wait()
+                return super()._run(
+                    settings, curve, evaluate, initial_guesses, callback
+                )
+
+        optimizer = _TwoEvaluations()
+        self.addCleanup(optimizer.close)
+        curve = _bezier(np.full(8, 0.5))
+        release.set()
+        optimizer.optimize(
+            OptimizerSettings(), curve, lambda p: np.full(len(p), 7.0), curve.parameters
+        )
+        release.clear()
+        first_done.clear()
+        optimizer.optimize_async(
+            OptimizerSettings(), curve, lambda p: np.full(len(p), 3.0), curve.parameters
+        )
+        self.assertTrue(first_done.wait(timeout=10))
+        history = optimizer.history()
+        np.testing.assert_array_equal(history.reward_max, [7.0, 7.0, 3.0])
+        # The completed optimization stays the last run until the new one finishes.
+        np.testing.assert_array_equal([7.0, 7.0], history.last_run_max)
+        release.set()
+        optimizer.join()
+        np.testing.assert_array_equal([3.0, 3.0], optimizer.history().last_run_max)
+
+    def test_history_window_is_bounded(self) -> None:
+        class _TwoIterationWindow(_RecordingOptimizer):
+            HISTORY_WINDOW = 2
+
+        optimizer = _TwoIterationWindow()
+        self.addCleanup(optimizer.close)
+        curve = _bezier(np.full(8, 0.5))
+        for _ in range(3):
+            optimizer.optimize(
+                OptimizerSettings(), curve, lambda p: np.ones(len(p)), curve.parameters
+            )
+        np.testing.assert_array_equal(optimizer.history().iterations, [1, 2])
+
 
 class MPCControllerTest(unittest.TestCase):
     def _controller(self, optimizer: Optimizer, **kwargs) -> MPCController:

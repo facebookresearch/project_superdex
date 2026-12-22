@@ -22,6 +22,7 @@ import functools
 import json
 import logging
 import math
+import os
 import pathlib
 import sys
 import warnings
@@ -30,6 +31,7 @@ from typing import Any
 
 import gymnasium as gym
 import numpy as np
+from superdex.lab.gym.envs.mochi_env import InteractiveViewerStartupError
 from superdex.lab.gym.viewer import is_interactive_viewer_available
 from superdex.lab.mpc.recipe_manifest import (
     CurveRecipe,
@@ -45,6 +47,7 @@ from superdex.lab.mpc.recipe_manifest import (
 from superdex.lab.mpc.registration import make_mpc_env
 from superdex.physics.viewer.mochi_renderer import MOCHI_RENDERER_VIEWER_AVAILABLE
 
+from . import plot
 from .controller import (
     ControllerConfigError,
     MPCController,
@@ -132,11 +135,15 @@ def _resolve_render_mode(requested: str) -> str | None:
     if requested == "none":
         return None
     # Human rendering needs the mochi_viewer binary and the interactive window, which
-    # only internal builds ship.
+    # only internal builds ship, and a display.
     if not MOCHI_RENDERER_VIEWER_AVAILABLE:
         reason = "mochi_viewer_app was not found; build it or set its path env var"
     elif not is_interactive_viewer_available():
         reason = "interactive viewing is not supported in this build"
+    elif sys.platform.startswith("linux") and not (
+        os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    ):
+        reason = "no display was found (DISPLAY and WAYLAND_DISPLAY are unset)"
     else:
         return "human"
     if requested == "auto":
@@ -287,6 +294,35 @@ def _build_controller(
     )
 
 
+def _plot_optimizer(env: gym.Env[Any, Any], controller: MPCController) -> None:
+    """Updates the optimizer plots when the live environment is shown in a viewer."""
+    get_renderer = getattr(env.unwrapped, "get_renderer", None)
+    viewer = None if get_renderer is None else get_renderer()
+    if viewer is not None:
+        plot.plot_history(viewer, controller.optimization_history())
+
+
+def _user_requested_close(env: gym.Env[Any, Any]) -> bool:
+    requested = getattr(env.unwrapped, "user_requested_close", None)
+    return requested is not None and bool(requested())
+
+
+def _make_live_env(
+    env_id: str, render_mode: str | None, requested: str
+) -> gym.Env[Any, Any]:
+    try:
+        return make_mpc_env(env_id, render_mode=render_mode)
+    except InteractiveViewerStartupError as error:
+        # `auto` falls back only when the viewer itself cannot start.
+        if render_mode is None or requested != "auto":
+            raise
+        warnings.warn(
+            f"The viewer failed to start ({error}). Falling back to render mode none.",
+            stacklevel=2,
+        )
+        return make_mpc_env(env_id, render_mode=None)
+
+
 def _replay(
     env: gym.Env[Any, Any], controller: MPCController, recipe: MPCRecipe
 ) -> RunSummary:
@@ -339,6 +375,10 @@ def _replay(
                 truncated,
                 "" if reason is None else f", reason={reason}",
             )
+        if _user_requested_close(env):
+            logger.info("Viewer closed at t=%.1fs; stopping.", elapsed)
+            break
+        _plot_optimizer(env, controller)
         restart = horizon_boundary and recipe.schedule.restart_every_horizon
         if restart:
             logger.info("Restarting the plan at t=%.1fs.", elapsed)
@@ -389,7 +429,7 @@ def run(
         raise RecipeError("--params-file is only valid for pre_optimize recipes.")
     effective_render_mode = _resolve_render_mode(render_mode)
     env_fn = functools.partial(make_mpc_env, env_id, render_mode=None)
-    env = make_mpc_env(env_id, render_mode=effective_render_mode)
+    env = _make_live_env(env_id, effective_render_mode, render_mode)
     try:
         env.reset(seed=recipe.schedule.reset_seed)
         curve_params = _curve_params(recipe.curve, env.action_space)
@@ -410,6 +450,7 @@ def run(
                 controller.prepare(env)
             except ControllerConfigError as error:
                 raise RecipeError(str(error)) from error
+            _plot_optimizer(env, controller)
             if params_file is not None and preoptimized is None:
                 _save_parameters(params_file, metadata, controller.curve)
             return _replay(env, controller, recipe)

@@ -181,6 +181,27 @@ class PSOTest(unittest.TestCase):
         )
         np.testing.assert_array_equal(recorder.positions[1], guesses)
 
+    def test_history_records_the_initial_swarm_and_every_iteration(self) -> None:
+        recorder = _Recorder()
+        _, optimizer = self._optimize(recorder, num_iteration=3)
+        history = optimizer.history()
+        np.testing.assert_array_equal(history.iterations, [0, 1, 2, 3])
+        np.testing.assert_array_equal(
+            history.reward_max, [r.max() for r in recorder.rewards]
+        )
+        np.testing.assert_array_equal(
+            history.reward_min, [r.min() for r in recorder.rewards]
+        )
+        np.testing.assert_array_equal(
+            history.last_run_max, [r.max() for r in recorder.rewards]
+        )
+        np.testing.assert_allclose(
+            history.last_run_mean, [r.mean() for r in recorder.rewards]
+        )
+        np.testing.assert_array_equal(
+            history.last_run_min, [r.min() for r in recorder.rewards]
+        )
+
     def test_invalid_settings_raise(self) -> None:
         with self.assertRaisesRegex(ValueError, "Population must be positive"):
             self._optimize(population=0)
