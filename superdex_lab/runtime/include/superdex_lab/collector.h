@@ -105,11 +105,21 @@ struct CollectorPolicy {
   /// reset: their decisions are Expert rows with the teacher's action and no action noise. A
   /// batched policy still sees, and records, every decision.
   double teacherEpisodeFraction = 0.0;
-  /// For Policy rows with means `tanhScale * tanh(u)`, use `actionStd` in u's units:
-  /// a = tanhScale * tanh(atanh(mean / tanhScale) + std * noise).
-  /// Empty: add noise in physical action units. Must be empty when `sample` is true.
+  /// For Policy rows with means `tanhScale * tanh(u) + tanhOffset`, adds `actionStd` noise in
+  /// u's units: `tanhScale * tanh(atanh((mean - tanhOffset) / tanhScale) + std * noise) +
+  /// tanhOffset`. Empty: add noise in action units. Must be empty when `sample` is true.
   std::vector<float> tanhScale{};
   int64_t version = 0;
+  static constexpr int kMaxNoiseHold = 1 << 16;
+  /// Max steps to hold one noise draw per env slot (1 gives per-step i.i.d. noise; upper-bounded
+  /// by `kMaxNoiseHold`). When > 1, each draw picks hold length k in [1, noiseHoldMax] with
+  /// P(k) ~ k^(-noiseHoldZeta). Resets on episode reset or noise-hold config change; survives
+  /// weight updates with unchanged settings.
+  int noiseHoldMax = 1;
+  float noiseHoldZeta = 2.0f;
+  /// Optional offset paired with `tanhScale` (empty means 0). Needs non-empty `tanhScale`,
+  /// `actionDim` length, and finite values.
+  std::vector<float> tanhOffset{};
 };
 
 /// Exact delivered counts. A cancelled/failed operation is never a learning window.

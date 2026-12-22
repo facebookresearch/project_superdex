@@ -469,3 +469,25 @@ TEST(CollectorEnv, StopWindowRacingTheNaturalEndCountsEveryDecisionOnce) {
     EXPECT_EQ(collector->Pop(std::chrono::microseconds{0}, popError), nullptr);
   }
 }
+
+TEST(CollectorEnv, PositionalAggregateInitializerPreservesVersionAndNoiseDefaults) {
+  mochi::Error error;
+  auto const det = TinyPolicy();
+  CollectorPolicy const legacy{det, nullptr, nullptr, nullptr, false, {}, 0.0, 0.0, {}, 7};
+  EXPECT_EQ(legacy.version, 7);
+  EXPECT_EQ(legacy.noiseHoldMax, 1);
+  EXPECT_FLOAT_EQ(legacy.noiseHoldZeta, 2.0f);
+  EXPECT_TRUE(legacy.tanhOffset.empty());
+
+  std::unique_ptr<Collector> collector =
+      Collector::Create(Countdowns({.maxSteps = 4}), LabKinds{}, 1, 11, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 1, error);
+  collector->SetPolicy(legacy, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(collector->StartWindow(2, error), 1);
+  Drained const drained = Drain(*collector);
+  ASSERT_EQ(drained.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(drained.pieces.size(), 1u);
+  EXPECT_EQ(drained.pieces[0]->policyVersion, 7);
+}
