@@ -1990,6 +1990,30 @@ TEST_F(SceneSleep, RequestSleepWinsOverChangesBeforeTheStep) {
   EXPECT_FALSE(IsAwake(actor));
 }
 
+TEST_F(SceneSleep, RequestSleepAfterMovingFindsContactInUpdateQueries) {
+  _scene->SetGravity(Real3{});
+  Actor* other = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/5_r);
+  actor->RegisterQuery(QueryType::ContactPoints, test::ExpectOK{});
+  other->RequestSleep();
+  actor->RequestSleep();
+  Step();
+  ASSERT_FALSE(IsAwake(other) || IsAwake(actor));
+  ASSERT_NE(GetIsland(other), GetIsland(actor));
+
+  // Move the sleeping cube just into the top of the other one, which doesn't request sleep again.
+  TransformRT const moved{Real3{-0.1_r, 1.199_r, -0.1_r}};
+  actor->SetRootTransform(moved, test::ExpectOK{});
+  actor->RequestSleep();
+  _scene->UpdateQueries(test::ExpectOK{});
+  EXPECT_FALSE(actor->GetContactPointsWorld(test::ExpectOK{}).empty());
+
+  // The step merges their islands, so both wake and separate.
+  Step();
+  EXPECT_TRUE(IsAwake(other));
+  EXPECT_GT(actor->GetRootTransform().GetTranslation()[1], moved.GetTranslation()[1]);
+}
+
 TEST_F(SceneSleep, RequestSleepIgnoredWhenIslandsCannotSleep) {
   _scene->SetSleepParams({.canSleep = false}, test::ExpectOK{});
   Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/0.5_r);
@@ -2031,19 +2055,48 @@ class SceneSleepRequestOnAsleepIsland : public SceneSleep,
 
 TEST_P(SceneSleepRequestOnAsleepIsland, KeepsItAsleepDespiteEarlierWakes) {
   bool const captureBeforeStep = GetParam();
-  Actor* actor = CreateTestActor(ActorType::Rigid);
-  ASSERT_NO_FATAL_FAILURE(StepUntilAsleep(actor));
-  actor->SetVelocity(Real3{0_r, 1_r, 0_r}, Real3{}, test::ExpectOK{});
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  actor->RequestSleep();
+  Step();
+  ASSERT_FALSE(IsAwake(actor));
+  Real3 const velocity{0_r, 1_r, 0_r};
+  actor->SetVelocity(velocity, Real3{}, test::ExpectOK{});
   actor->RequestSleep();
   actor->SetRootTransform(actor->GetRootTransform(), test::ExpectOK{});
   if (captureBeforeStep) {
-    // Capturing must not change the outcome.
-    _scene->ReleaseState(_scene->CaptureState(test::ExpectOK{}));
+    // Capturing and restoring change neither the state nor the outcome.
+    _scene->RestoreState(
+        _scene->CaptureState(test::ExpectOK{}), /*releaseImmediately=*/true, test::ExpectOK{});
+    EXPECT_EQ(velocity, actor->GetLinearVelocity(test::ExpectOK{}));
   }
   Real3 const position = GetPosition(actor);
   Step();
   EXPECT_FALSE(IsAwake(actor));
   EXPECT_EQ(position, GetPosition(actor));
+  EXPECT_EQ(Real3{}, actor->GetLinearVelocity(test::ExpectOK{}));
+}
+
+TEST_P(SceneSleepRequestOnAsleepIsland, KeepsMovedActorInPlaceWhenAMergeWakesIt) {
+  bool const captureBeforeStep = GetParam();
+  _scene->SetGravity(Real3{});
+  Actor const* awakeActor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/1_r);
+  Actor* actor = CreateTestActor(ActorType::Rigid, /*bottomHeight=*/5_r);
+  actor->RequestSleep();
+  Step();
+  ASSERT_FALSE(IsAwake(actor));
+  ASSERT_TRUE(IsAwake(awakeActor));
+
+  // The next step merges the islands only after it has shifted the states of awake actors.
+  _scene->SetForceSingleIsland(true);
+  TransformRT const moved{Real3{-0.1_r, 1.23_r, -0.1_r}};
+  actor->SetRootTransform(moved, test::ExpectOK{});
+  actor->RequestSleep();
+  if (captureBeforeStep) {
+    _scene->ReleaseState(_scene->CaptureState(test::ExpectOK{}));
+  }
+  Step();
+  EXPECT_TRUE(IsAwake(actor));
+  EXPECT_NEAR(moved.GetTranslation()[1], actor->GetRootTransform().GetTranslation()[1], 1e-3_r);
 }
 
 INSTANTIATE_TEST_SUITE_P(

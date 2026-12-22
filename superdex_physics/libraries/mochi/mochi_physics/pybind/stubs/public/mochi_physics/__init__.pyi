@@ -14484,7 +14484,8 @@ class Scene:
         """Refresh registered queries without advancing the simulation.
 
         The scene state is unchanged, step callbacks are not invoked, the step counter
-        is not incremented, and no island is woken during the call.
+        is not incremented, and the next step wakes and puts to sleep the same islands
+        as without the call.
 
         If no registered query requires contact detection or force evaluation (see
         :class:`~superdex.physics.QueryType`), queries are recomputed from the current
@@ -14537,11 +14538,6 @@ class Scene:
             :meth:`~superdex.physics.Actor.get_convergence_status`), since the
             divergence reset their actors instead of solving them. Their queries keep
             the values of the diverged step.
-
-        Note:
-            Force evaluation may merge or split islands, e.g., if actors moved into
-            potential contact. The islands whose composition changes, including sleeping
-            ones, wake at the next step.
 
         See Also:
             :meth:`~superdex.physics.Scene.step`,

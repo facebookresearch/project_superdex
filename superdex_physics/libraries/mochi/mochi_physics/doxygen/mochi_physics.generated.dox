@@ -5983,7 +5983,7 @@
 ///
 /// @brief Refresh registered queries without advancing the simulation.
 ///
-/// @details The scene state is unchanged, step callbacks are not invoked, the step counter is not incremented, and no island is woken during the call.
+/// @details The scene state is unchanged, step callbacks are not invoked, the step counter is not incremented, and the next step wakes and puts to sleep the same islands as without the call.
 ///
 /// If no registered query requires contact detection or force evaluation (see @ref mochi::QueryType "QueryType"), queries are recomputed from the current state. Otherwise, contacts and forces are first evaluated for the current state, and all queries are refreshed from that evaluation. If some query requires contact detection or force evaluation, but this is not supported, queries that don't require it are still recomputed, those that do are left unchanged, and an error is reported.
 ///
@@ -6001,7 +6001,6 @@
 /// @note When forces are evaluated, prescribed inputs set since the last step (static actor poses and velocities, controller and constraint targets, boundary condition targets) are applied as the next step would apply them, and remain pending for it. All refreshed queries describe this evaluated configuration, which differs from the scene state while boundary condition targets are pending (see @ref mochi::Actor::AddBoundaryConditionDofsWorld "Actor::AddBoundaryConditionDofsWorld").
 /// @note Force evaluation costs a state capture, a solve-free assembly of all islands, and a state restore. It requires state capture support, which ROM actors and ROM/FOM switching currently prevent.
 /// @note Forces are not evaluated for islands whose last step diverged (see @ref mochi::Actor::GetConvergenceStatus "Actor::GetConvergenceStatus"), since the divergence reset their actors instead of solving them. Their queries keep the values of the diverged step.
-/// @note Force evaluation may merge or split islands, e.g., if actors moved into potential contact. The islands whose composition changes, including sleeping ones, wake at the next step.
 ///
 /// @see @ref mochi::Scene::Step "Step", @ref mochi::Actor::RegisterQuery "Actor::RegisterQuery"
 ///
