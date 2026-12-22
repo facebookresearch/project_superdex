@@ -735,6 +735,60 @@ std::optional<GoldenCollisionSet> ParseGoldenCollisionJson(
         }
       }
     }
+    if (root.Has("mergedLinks")) {
+      Json const& m = root.Raw("mergedLinks");
+      if (!m.is_object()) {
+        throw SpecError("mergedLinks must be an object");
+      }
+      std::set<std::string> bodyLinks;
+      for (GoldenCollisionPrimitive const& b : set.bodies) {
+        bodyLinks.insert(b.link);
+      }
+      for (auto const& [child, val] : m.items()) {
+        if (child.empty()) {
+          throw SpecError("mergedLinks child link key must be non-empty");
+        }
+        Fields entry(val, "mergedLinks." + child);
+        std::string const parent = NonEmpty(entry, "parent");
+        if (parent == child) {
+          throw SpecError("mergedLinks." + child + " cannot parent a link to itself");
+        }
+        Fields tf = entry.Object("parentFromChild");
+        Eigen::Vector3d const t = tf.Fixed("translation", 3);
+        Eigen::Vector4d const qv = UnitQuat(tf, "rotation");
+        Eigen::Quaterniond const q(qv[3], qv[0], qv[1], qv[2]);
+        tf.Finish();
+        entry.Finish();
+        set.mergedLinks.emplace(
+            child,
+            MergedCollisionLink{
+                .parent = parent, .parentFromChild = pinocchio::SE3(q.toRotationMatrix(), t)});
+      }
+      for (auto const& [child, info] : set.mergedLinks) {
+        if (!bodyLinks.contains(info.parent) && !set.mergedLinks.contains(info.parent)) {
+          throw SpecError(
+              "mergedLinks." + child + " references unknown parent link '" + info.parent + "'");
+        }
+      }
+    }
+    if (root.Has("omittedLinks")) {
+      Json const& m = root.Raw("omittedLinks");
+      if (!m.is_object()) {
+        throw SpecError("omittedLinks must be an object");
+      }
+      for (auto const& [link, val] : m.items()) {
+        if (link.empty() || !val.is_string()) {
+          throw SpecError("omittedLinks." + link + " must be a non-empty reason string");
+        }
+        std::string const reason = val.get<std::string>();
+        bool const hasNonWs =
+            std::ranges::any_of(reason, [](unsigned char c) { return !std::isspace(c); });
+        if (!hasNonWs) {
+          throw SpecError("omittedLinks." + link + " reason must not be blank/whitespace-only");
+        }
+        set.omittedLinks.emplace(link, reason);
+      }
+    }
     root.Finish();
     return set;
   });

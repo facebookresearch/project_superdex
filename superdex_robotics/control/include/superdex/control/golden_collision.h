@@ -72,6 +72,14 @@ struct GoldenCollisionProvenance {
   bool operator==(GoldenCollisionProvenance const&) const = default;
 };
 
+/* @brief Fixed-joint child link whose collision geometry was baked into its ancestor link frame. */
+struct MergedCollisionLink {
+  std::string parent;
+  pinocchio::SE3 parentFromChild = pinocchio::SE3::Identity();
+
+  bool operator==(MergedCollisionLink const&) const = default;
+};
+
 /* @brief Layer-1 golden controller collision document (*.golden_collision.json). */
 struct GoldenCollisionSet {
   std::string schemaVersion = "golden_collision/1";
@@ -87,6 +95,11 @@ struct GoldenCollisionSet {
   /* Sub-bot link groups whose intra-group pairs are excluded (populated when merging a sub-bot
    * with selfExclusionMode == "all"). */
   std::vector<std::vector<std::string>> selfExcludedGroups;
+  /* Optional fixed-joint links merged into ancestor collision bodies: child link -> parent + pose.
+   */
+  std::map<std::string, MergedCollisionLink> mergedLinks;
+  /* Optional links intentionally omitted from collision fitting: link name -> non-empty reason. */
+  std::map<std::string, std::string> omittedLinks;
 
   bool operator==(GoldenCollisionSet const&) const = default;
 };
