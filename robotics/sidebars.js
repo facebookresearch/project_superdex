@@ -40,6 +40,7 @@ function internalCategoryItems() {
       items: [
         'internal/agents',
         'internal/scenes_and_tasks',
+        'internal/robot_urdf_export',
         'internal/asset_versioning',
         'internal/asset_catalog_namespaces',
         {
