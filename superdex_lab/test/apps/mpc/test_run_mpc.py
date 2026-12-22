@@ -375,6 +375,22 @@ class RunMPCTest(unittest.TestCase):
         self.assertIn("Unknown optimizer field", stderr.getvalue())
         self.assertNotIn("Traceback", stderr.getvalue())
 
+    def test_cli_reports_unavailable_human_viewer_as_usage_error(self) -> None:
+        stderr = io.StringIO()
+        with (
+            mock.patch.object(run_mpc, "MOCHI_RENDERER_VIEWER_AVAILABLE", False),
+            mock.patch.object(run_mpc, "make_mpc_env") as make_env,
+            contextlib.redirect_stderr(stderr),
+            self.assertRaises(SystemExit) as raised,
+        ):
+            run_mpc.main(
+                ["--env", _ENV_ID, "--recipe", "pso", "--render-mode", "human"]
+            )
+        self.assertEqual(2, raised.exception.code)
+        self.assertIn("--render-mode human is unavailable", stderr.getvalue())
+        self.assertNotIn("Traceback", stderr.getvalue())
+        make_env.assert_not_called()
+
     def test_cli_reports_curve_and_schedule_validation_as_usage_errors(self) -> None:
         for name, override, message in (
             ("pso", "curve.horizon=0.01", "replan window"),
@@ -670,13 +686,13 @@ class RunMPCTest(unittest.TestCase):
                 self.assertEqual("human", run_mpc._resolve_render_mode("human"))
         for binary, interactive, platform, reason in (
             (False, True, "win32", "mochi_viewer_app"),
-            (True, False, "win32", "interactive viewing"),
+            (True, False, "win32", "only available in Meta-internal"),
             (True, True, "linux", "no display"),
         ):
             with patched(binary, interactive, platform):
                 with self.assertWarnsRegex(UserWarning, reason):
                     self.assertIsNone(run_mpc._resolve_render_mode("auto"))
-                with self.assertRaisesRegex(ValueError, "--render-mode human"):
+                with self.assertRaisesRegex(run_mpc.RecipeError, "--render-mode human"):
                     run_mpc._resolve_render_mode("human")
         self.assertIsNone(run_mpc._resolve_render_mode("none"))
         with self.assertRaisesRegex(ValueError, "Unknown render mode"):

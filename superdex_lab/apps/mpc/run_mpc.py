@@ -136,10 +136,10 @@ def _resolve_render_mode(requested: str) -> str | None:
         return None
     # Human rendering needs the mochi_viewer binary and the interactive window, which
     # only internal builds ship, and a display.
-    if not MOCHI_RENDERER_VIEWER_AVAILABLE:
+    if not is_interactive_viewer_available():
+        reason = "the interactive viewer is only available in Meta-internal builds"
+    elif not MOCHI_RENDERER_VIEWER_AVAILABLE:
         reason = "mochi_viewer_app was not found; build it or set its path env var"
-    elif not is_interactive_viewer_available():
-        reason = "interactive viewing is not supported in this build"
     elif sys.platform.startswith("linux") and not (
         os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
     ):
@@ -149,7 +149,7 @@ def _resolve_render_mode(requested: str) -> str | None:
     if requested == "auto":
         warnings.warn(f"{reason}. Falling back to render mode none.", stacklevel=2)
         return None
-    raise ValueError(
+    raise RecipeError(
         f"--render-mode human is unavailable: {reason}. Rerun with --render-mode "
         "none for headless use."
     )
