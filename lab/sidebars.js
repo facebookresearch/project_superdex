@@ -89,6 +89,7 @@ function internalCategoryItems() {
  * files, the superdex-train trainer, the eval tool and the example tasks. The
  * SuperDex Gym category documents the earlier Gymnasium
  * environments, the RLlib training scripts and the benchmarking tools.
+ * Model Predictive Control has its own category.
  */
 module.exports = {
   docsSidebar: [
@@ -150,6 +151,12 @@ module.exports = {
         'superdex_gym/render',
         'superdex_gym/visualize_training_history',
       ],
+    },
+    {
+      type: 'category',
+      label: 'Model Predictive Control',
+      collapsed: false,
+      items: ['mpc/intro'],
     },
     ...internalCategoryItems(),
   ],
