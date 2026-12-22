@@ -19,6 +19,7 @@
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/bot_utils.h>
 
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -26,6 +27,7 @@
 
 #if MOCHI_USE_REFLECTION
 #include <picojson/picojson.h>
+#include <simple_reflection/simple_reflection.h>
 #endif
 
 namespace superdex::robotics {
@@ -35,6 +37,54 @@ constexpr int kMaxOverridePathBytes = 4096; ///< Length of a @ref BotOverrideEnt
 constexpr int kMaxOverridePathSteps = 64; ///< Steps in a @ref BotOverrideEntry::at.
 constexpr int kMaxOverrideGlobBytes = 256; ///< Length of a glob step (each side of a pair).
 constexpr int kMaxOverrideGlobAlternatives = 64; ///< Patterns a glob's `{a,b}` groups expand to.
+
+/* @brief Optional hooks for @ref ApplyOverrides on domain root types that support `replace`/`with`
+ * entries. */
+struct OverrideOptions {
+  /* @brief Apply one `replace`/`with` entry to @p root during the apply phase. Returns the number
+   * of matched targets (> 0 on success); on failure, sets @p problem and returns 0. When unset and
+   * @ref callerHandlesReplace is false, any `replace`/`with` entry fails loudly instead of being
+   * silently skipped. */
+  std::function<int(void* root, BotOverrideEntry const& entry, std::string& problem)> applyReplace;
+  /* @brief Set true only when the caller itself already handles `replace`/`with` entries (such as
+   * @ref ComposeBot). Default false so callers that omit @ref applyReplace fail loudly on
+   * `replace`/`with` entries instead of dropping them silently. */
+  bool callerHandlesReplace = false;
+};
+
+/* @brief Apply reflection-driven @ref BotOverrideEntry edits to any reflected root object.
+ *
+ * @details Runs the single unified override engine shared by bots, scenes, prefabs and labs:
+ * keyed-array globs (`*`, `?`, `{a,b}`), literal-shadows-glob and non-shadowed overlap detection,
+ * keyed-array insert/remove on @ref mochi::attribute::OverrideInsertable fields, partial struct
+ * merges, optional engage/null-clear, `FilePath` resolution relative to @p file, `NotOverridable`
+ * and key-field refusal, report mode (`results->reportOverrides`), per-entry results
+ * (`results->overrideEntries`) and structured diagnostics (`results->issues`) with typo hints.
+ *
+ * Bot-specific rules (`defaultPose/<joint>`, contact pairs, `IndexRef` names, `RebuildBotData`
+ * and `fit` provenance) apply only through @ref ApplyBotOverrides. */
+#if MOCHI_USE_REFLECTION
+MOCHI_API void ApplyOverrides(
+    void* root,
+    SReflect::TypeInfo const& rootType,
+    Span<BotOverrideEntry const> entries,
+    std::string_view file,
+    ComposeBotResults* results,
+    superdex::Error& error,
+    OverrideOptions const& options = {});
+
+/* @brief Typed convenience wrapper over @ref ApplyOverrides. */
+template <typename T>
+void ApplyOverrides(
+    T& root,
+    Span<BotOverrideEntry const> entries,
+    std::string_view file,
+    ComposeBotResults* results,
+    superdex::Error& error,
+    OverrideOptions const& options = {}) {
+  ApplyOverrides(&root, SReflect::GetTypeInfo<T>(), entries, file, results, error, options);
+}
+#endif
 
 /* @brief Apply override entries to a composed bot (the engine behind the @ref Override mod).
  *
@@ -199,12 +249,6 @@ void ApplyComposedBotOverrides(
     Span<DynamicString const> unsatisfiedAbstractPaths = {});
 
 #if MOCHI_USE_REFLECTION
-/* @brief True when a declared abstract path @p pending is completely satisfied by @p appliedPaths:
- * either covered directly/by an ancestor in @p appliedPaths, or (when @p pending resolves to a
- * reflected struct) every serialized non-internal field of that struct is recursively satisfied.
- * Partial struct writes (e.g. writing only `friction/viscous` without `friction/coulomb`) return
- * false while complete struct writes (e.g. writing both `translation` and `rotation` of a
- * `TransformRT`) return true. */
 /* @brief Update per-declaration abstract coverage after a batch of committed non-dropped leaf
  * override writes.
  *
@@ -220,15 +264,18 @@ MOCHI_API void UpdateAbstractCoverage(
     Span<DynamicString const> appliedPaths,
     std::set<std::string>& unresolvedPaths,
     std::map<std::string, std::set<std::string>>& pendingAggregateLeaves);
-
-/* @brief Convenience single-block check (does not carry partial struct progress across blocks;
- * prefer @ref UpdateAbstractCoverage for multi-block composition). */
-[[nodiscard]] MOCHI_API bool IsAbstractPathSatisfied(
-    void const* root,
-    SReflect::TypeInfo const& rootType,
-    std::string_view pending,
-    Span<DynamicString const> appliedPaths);
 #endif // MOCHI_USE_REFLECTION
+
+void ApplyBotOverridesPreResolved(
+    BotPrefab& botPrefab,
+    Span<BotOverrideEntry const> entries,
+    std::string_view file,
+    ComposeBotResults* results,
+    superdex::Error& error,
+    Span<BotContactOverride const> legacyContactOverrides = {},
+    BotFitProvenance const* fit = nullptr,
+    Span<DynamicString const> declaredAbstractPaths = {},
+    Span<DynamicString const> unsatisfiedAbstractPaths = {});
 
 } // namespace details
 
@@ -251,6 +298,14 @@ MOCHI_API void ForEachOverrideFilePath(
  * replaced by what @p rewrite returns for it, unless that is empty. */
 MOCHI_API void RewriteOverrideFilePaths(
     BotOverrideEntry& entry,
+    SReflect::detail::FunctionRef<
+        std::string(std::string const& path, SReflect::FieldTypeInfo const& field)> rewrite);
+
+/* @brief Like @ref RewriteOverrideFilePaths, resolving @p entry.at against any reflected @p
+ * rootType (such as @ref BotScenePrefab or @ref BotPrefab) via canonical @c SReflect::ParsePath. */
+MOCHI_API void RewriteOverrideFilePaths(
+    BotOverrideEntry& entry,
+    SReflect::TypeInfo const& rootType,
     SReflect::detail::FunctionRef<
         std::string(std::string const& path, SReflect::FieldTypeInfo const& field)> rewrite);
 #endif // MOCHI_USE_REFLECTION

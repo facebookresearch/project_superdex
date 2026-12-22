@@ -25,6 +25,7 @@
 #include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/reflection_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
+#include <simple_reflection/simple_reflection_path.h>
 #include <superdex_robotics/controllers/controller_base.h>
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/scene/bot_scene.h>
@@ -32,6 +33,7 @@
 #include <superdex_robotics/sensors/sensor_graph.h>
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/archive_utils.h>
+#include <superdex_robotics/utils/bot_overrides.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
@@ -152,6 +154,28 @@ void ValidateBotScenePrefab(BotScenePrefab const& params, Error& error) {
   }
 }
 
+void ResolveBotEntryOverrideValueFilePaths(
+    BotOverrideEntry& ov,
+    std::filesystem::path const& basePath,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  RewriteOverrideFilePaths(ov, [&](std::string const& filePath, SReflect::FieldTypeInfo const&) {
+    DynamicString resolved(filePath);
+    MakePathAbsolute(resolved, basePath, kBotPathMaxParentDepth, error);
+    return error.IsOK() ? std::string(resolved) : std::string{};
+  });
+}
+
+void ResolveBotEntryOverrideEntryPaths(
+    BotOverrideEntry& ov,
+    std::filesystem::path const& basePath,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MakePathAbsolute(ov.replace, basePath, kBotPathMaxParentDepth, error);
+  MakePathAbsolute(ov.with, basePath, kBotPathMaxParentDepth, error);
+  ResolveBotEntryOverrideValueFilePaths(ov, basePath, error);
+}
+
 void ResolvePaths(BotScenePrefab& params, std::filesystem::path const& basePath, Error& error) {
   MOCHI_ERROR_RETURN(error);
   MakePathAbsolute(params.scene.baseScene, basePath, kBotPathMaxParentDepth, error);
@@ -160,6 +184,10 @@ void ResolvePaths(BotScenePrefab& params, std::filesystem::path const& basePath,
   }
   for (auto& bot : params.bots) {
     MakePathAbsolute(bot.path, basePath, kBotPathMaxParentDepth, error);
+    for (auto& ov : bot.overrides) {
+      ResolveBotEntryOverrideEntryPaths(ov, basePath, error);
+      MOCHI_ERROR_RETURN(error);
+    }
     for (auto& ctrl : bot.controllers) {
       MakeParamsPathAbsolute(ctrl.params, basePath, error);
       // NOTE: ctrl.initArgs is intentionally NOT path-resolved here. Today its only fields are link
@@ -598,16 +626,130 @@ std::optional<ActorSkinRenderModel> superdex::robotics::MakeSkinRenderModel(Bot 
 }
 
 // ---------------------------------------------------------------------------
-// LoadBotScenePrefabFromFile
+// Unified scene override hook & ComposeBotScenePrefab (with base inheritance)
 // ---------------------------------------------------------------------------
 
-BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(
+namespace {
+
+struct SceneAbstractState {
+  std::set<std::string> declared;
+  std::set<std::string> unresolved;
+  std::map<std::string, std::set<std::string>> pendingAggregateLeaves;
+  std::set<std::string> goldenDeviations;
+};
+
+void AddSceneAbstractPatterns(
+    BotScenePrefab const& scene,
+    Span<DynamicString const> patterns,
+    std::string_view filePath,
+    SceneAbstractState& abstractState,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (patterns.empty()) {
+    return;
+  }
+  std::string problem;
+  DynamicArray<std::string> const resolved =
+      ResolveAbstractPatterns(&scene, SReflect::GetTypeInfo<BotScenePrefab>(), patterns, problem);
+  if (!problem.empty()) {
+    MOCHI_LOG_ERROR(
+        "BotScenePrefab '%.*s': invalid abstract pattern: %s",
+        static_cast<int>(filePath.size()),
+        filePath.data(),
+        problem.c_str());
+    MOCHI_ERROR_SET(error, "BotScenePrefab: invalid abstract path pattern");
+    return;
+  }
+  for (std::string const& p : resolved) {
+    abstractState.declared.insert(p);
+    abstractState.unresolved.insert(p);
+    abstractState.pendingAggregateLeaves.erase(p);
+  }
+}
+
+void MarkSceneAppliedPaths(
+    BotScenePrefab const& scene,
+    Span<DynamicString const> appliedPaths,
+    SceneAbstractState& abstractState,
+    bool recordDeviations) {
+  for (DynamicString const& raw : appliedPaths) {
+    std::string_view const written(raw.c_str(), raw.size());
+    if (recordDeviations) {
+      bool const underDeclared = std::ranges::any_of(
+          abstractState.declared,
+          [&](std::string const& decl) { return IsPathAtOrUnder(written, decl); });
+      if (!underDeclared) {
+        abstractState.goldenDeviations.insert(std::string(written));
+      }
+    }
+  }
+  superdex::robotics::details::UpdateAbstractCoverage(
+      &scene,
+      SReflect::GetTypeInfo<BotScenePrefab>(),
+      appliedPaths,
+      abstractState.unresolved,
+      abstractState.pendingAggregateLeaves);
+}
+
+void ApplySceneBlockOverrides(
+    BotScenePrefab& scene,
+    Span<BotOverrideEntry const> entries,
+    std::string_view declaringFile,
+    bool isTopLevel,
+    bool recordDeviations,
+    SceneAbstractState& abstractState,
+    BotSceneComposeResults* results,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  // Capture bot paths before overrides so successful replace/with entries also satisfy any
+  // `bots/<name>/path` abstract requirement.
+  std::unordered_map<std::string, std::string> botPathsBefore;
+  for (BotEntry const& b : scene.bots) {
+    botPathsBefore.emplace(std::string(b.name), std::string(b.path));
+  }
+  ComposeBotResults ovResults;
+  ovResults.reportOverrides = results != nullptr && results->reportOverrides;
+  ApplyOverrides(
+      scene, entries, declaringFile, &ovResults, error, MakeBotSceneOverrideOptions(declaringFile));
+  if (results != nullptr) {
+    for (BotComposeIssue& issue : ovResults.issues) {
+      results->issues.push_back(std::move(issue));
+    }
+    if (isTopLevel) {
+      results->overrideEntries = std::move(ovResults.overrideEntries);
+    }
+  } else {
+    for (BotComposeIssue const& issue : ovResults.issues) {
+      superdex::robotics::details::ReportIssue(issue, nullptr);
+    }
+  }
+  MOCHI_ERROR_RETURN(error);
+  superdex::robotics::details::ResolveSceneBotEntryOverrideValueFilePaths(
+      scene, MakeConstSpan(ovResults.appliedPaths), declaringFile, error);
+  MOCHI_ERROR_RETURN(error);
+  MarkSceneAppliedPaths(scene, ovResults.appliedPaths, abstractState, recordDeviations);
+  for (BotEntry const& b : scene.bots) {
+    auto const it = botPathsBefore.find(std::string(b.name));
+    if (it != botPathsBefore.end() && it->second != std::string(b.path)) {
+      DynamicString const replacedPath("bots/" + std::string(b.name) + "/path");
+      MarkSceneAppliedPaths(
+          scene, MakeSingletonConstSpan(replacedPath), abstractState, /*recordDeviations=*/false);
+    }
+  }
+  ApplyLegacySensorTransforms(scene);
+  ApplyLegacyBotEntryTransforms(scene);
+}
+
+BotScenePrefab LoadBotScenePrefabRecursive(
     std::string_view requestedPath,
+    std::vector<std::string>& activeFiles,
+    SceneAbstractState& abstractState,
+    BotSceneComposeResults* results,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
 
-  // Error descriptions must be string literals (Error stores a non-owning
-  // char const*), so the offending path is surfaced via MOCHI_LOG_ERROR.
+  // Error descriptions must be string literals (Error stores a non-owning char const*), so the
+  // offending path is surfaced via MOCHI_LOG_ERROR.
   std::string const pathStr = RemapBotFilePath(requestedPath, error);
   MOCHI_ERROR_RETURN(error, {});
   std::string_view const path(pathStr);
@@ -616,7 +758,7 @@ BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(
   if (IsSceneArchivePath(path)) {
     auto const targetPath = ResolveBotSceneFile(path, error);
     MOCHI_ERROR_RETURN(error, {});
-    return LoadBotScenePrefabFromFile(targetPath, error);
+    return LoadBotScenePrefabRecursive(targetPath, activeFiles, abstractState, results, error);
   }
 
   if (!IsBotScenePath(path)) {
@@ -637,25 +779,117 @@ BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(
     return {};
   }
 
-  // Parse the scene JSON once; the same tree drives both the struct deserialize and the initArgs
-  // extraction below (a controller's nested "initArgs" object is not a ControllerEntry field, so it
-  // must be pulled out separately -- see AttachControllerInitArgs). Parsing once avoids reading and
-  // parsing the file twice.
+  std::string const canonicalKey = CanonicalBotFileKey(pathStr);
+  if (Contains(activeFiles, canonicalKey)) {
+    MOCHI_LOG_ERROR("BotScenePrefab: inheritance cycle detected at '%s'", pathStr.c_str());
+    MOCHI_ERROR_SET(error, "BotScenePrefab: scene inheritance cycle detected");
+    return {};
+  }
+  if (isize(activeFiles) >= kMaxBotSceneNesting) {
+    MOCHI_LOG_ERROR("BotScenePrefab: scene inheritance nests deeper than %d", kMaxBotSceneNesting);
+    MOCHI_ERROR_SET(error, "BotScenePrefab: scene inheritance nests too deeply");
+    return {};
+  }
+  activeFiles.push_back(canonicalKey);
+  bool const isTopLevel = activeFiles.size() == 1;
+  MOCHI_DEFER(activeFiles.pop_back());
+
+  // Parse the scene JSON once; the same tree drives both struct deserialization and legacy
+  // initArgs extraction below, avoiding reading and parsing the file twice.
   picojson::value const rawRoot = ParseJsonFromFile(pathStr, error);
   MOCHI_ERROR_RETURN(error, {});
 
-  // Deserialize with strict DeserializeFlags::Default (warn on extraneous keys). A controller's
-  // nested "initArgs" object is captured directly by the JsonString-tagged
-  // ControllerEntry::initArgs field, and ControllerEntry carries IgnoreExtraneousFields so legacy
-  // scenes (which interleave flat controller keys) still load cleanly -- while typos elsewhere in
-  // the scene are still flagged.
+  // Deserialize with strict DeserializeFlags::Default (warn on extraneous keys). ControllerEntry
+  // carries IgnoreExtraneousFields so legacy scenes (interleaved flat controller keys) still load
+  // cleanly while typos elsewhere in the scene are still flagged.
   BotScenePrefab params;
   SReflect::IssueList issues;
-  SReflect::FromJsonValue(params, rawRoot, SReflect::DeserializeFlags::Default, &issues);
+  bool const parsedOk =
+      SReflect::FromJsonValue(params, rawRoot, SReflect::DeserializeFlags::Default, &issues);
   if (!issues.empty()) {
     LogDeserializationWarnings(
         Format("Issues detected while loading a bot scene from JSON file '%s':", pathStr.c_str()),
         issues);
+  }
+  if (!parsedOk) {
+    // Reject hard type/value deserialization errors (e.g. `"abstract": 42`) while keeping
+    // extraneous/unknown-field notices as warnings for legacy compatibility (matches loader.cpp).
+    BotScenePrefab strictParams;
+    SReflect::IssueList hardIssues;
+    if (!SReflect::FromJsonValue(
+            strictParams, rawRoot, SReflect::DeserializeFlags::None, &hardIssues)) {
+      MOCHI_LOG_ERROR("Failed to parse BotScenePrefab JSON file '%s'", pathStr.c_str());
+      MOCHI_ERROR_SET(error, "Failed to parse BotScenePrefab JSON file");
+      return {};
+    }
+  }
+
+  // Inherited scene: compose parent first, merge metadata + abstract flag, then apply overrides.
+  if (!params.base.empty()) {
+    // Validate authored top-level keys against the allowed child-header set so newly added body
+    // fields (such as prefabCandidateSets) cannot slip past an incomplete non-empty check.
+    bool hasDisallowedKey = false;
+    if (rawRoot.is<picojson::object>()) {
+      for (auto const& [k, _] : rawRoot.get<picojson::object>()) {
+        if (k != "base" && k != "metadata" && k != "abstract" && k != "overrides") {
+          hasDisallowedKey = true;
+          break;
+        }
+      }
+    }
+    if (hasDisallowedKey) {
+      MOCHI_LOG_ERROR(
+          "BotScenePrefab '%s': a scene with 'base' may only set metadata, abstract, and overrides "
+          "(use overrides to edit bots, sensors, slots, or scene)",
+          pathStr.c_str());
+      MOCHI_ERROR_SET(
+          error,
+          "BotScenePrefab: a scene with base may only set metadata, abstract, and overrides");
+      return {};
+    }
+    std::string const basePath =
+        ResolveBotPath(std::string_view(params.base), path, kBotPathMaxParentDepth, error)
+            .generic_string();
+    MOCHI_ERROR_RETURN(error, {});
+    BotScenePrefab composed =
+        LoadBotScenePrefabRecursive(basePath, activeFiles, abstractState, results, error);
+    MOCHI_ERROR_RETURN(error, {});
+
+    if (!params.metadata.name.empty()) {
+      composed.metadata.name = params.metadata.name;
+    }
+    if (!params.metadata.description.empty()) {
+      composed.metadata.description = params.metadata.description;
+    }
+    if (!params.metadata.version.empty()) {
+      composed.metadata.version = params.metadata.version;
+    }
+    if (!params.metadata.author.empty()) {
+      composed.metadata.author = params.metadata.author;
+    }
+    if (!params.overrides.empty()) {
+      bool const recordDeviations = !abstractState.declared.empty();
+      ApplySceneBlockOverrides(
+          composed,
+          params.overrides,
+          path,
+          isTopLevel,
+          recordDeviations,
+          abstractState,
+          results,
+          error);
+      MOCHI_ERROR_RETURN(error, {});
+    }
+    if (!params.abstract.empty()) {
+      AddSceneAbstractPatterns(composed, params.abstract, path, abstractState, error);
+      MOCHI_ERROR_RETURN(error, {});
+    }
+    composed.base.clear();
+    composed.overrides.clear();
+    composed.abstract.clear();
+    ValidateBotScenePrefab(composed, error);
+    MOCHI_ERROR_RETURN(error, {});
+    return composed;
   }
 
   ValidateBotScenePrefab(params, error);
@@ -664,14 +898,233 @@ BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(
   ResolvePaths(params, path, error);
   MOCHI_ERROR_RETURN(error, {});
 
-  // New scenes need nothing here (reflection already captured initArgs); this only folds legacy
-  // flat controller fields into initArgs for backwards compatibility.
   ApplyLegacyControllerInitArgs(params, rawRoot);
-  // Likewise fold legacy flat sensor translation/rotation into parentFromSensor.
   ApplyLegacySensorTransforms(params);
-  // ...and legacy flat bot translation/rotation into parentFromBot.
   ApplyLegacyBotEntryTransforms(params);
+
+  if (!params.overrides.empty()) {
+    bool const recordDeviations = !abstractState.declared.empty();
+    ApplySceneBlockOverrides(
+        params,
+        params.overrides,
+        path,
+        isTopLevel,
+        recordDeviations,
+        abstractState,
+        results,
+        error);
+    MOCHI_ERROR_RETURN(error, {});
+    params.overrides.clear();
+    ValidateBotScenePrefab(params, error);
+    MOCHI_ERROR_RETURN(error, {});
+  }
+  if (!params.abstract.empty()) {
+    AddSceneAbstractPatterns(params, params.abstract, path, abstractState, error);
+    MOCHI_ERROR_RETURN(error, {});
+  }
+  params.abstract.clear();
   return params;
+}
+
+} // namespace
+
+void superdex::robotics::details::ResolveSceneBotEntryOverrideValueFilePaths(
+    BotScenePrefab& scene,
+    Span<DynamicString const> appliedPaths,
+    std::string_view declaringFile,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (declaringFile.empty()) {
+    return;
+  }
+  std::filesystem::path const declaringPath{std::string(declaringFile)};
+  for (BotEntry& bot : scene.bots) {
+    std::string const botPath = "bots/" + std::string(bot.name);
+    std::string const ovPrefix = botPath + "/overrides";
+    bool resolveAllOverrides = false;
+    std::set<size_t> indicesToResolve;
+    for (DynamicString const& applied : appliedPaths) {
+      std::string_view const p(applied);
+      if (p == "bots" || p == botPath || p == ovPrefix) {
+        resolveAllOverrides = true;
+        break;
+      }
+      if (p.starts_with(ovPrefix + "/")) {
+        std::string_view const rest = p.substr(ovPrefix.size() + 1);
+        size_t const slash = rest.find('/');
+        std::string_view const idxStr =
+            slash == std::string_view::npos ? rest : rest.substr(0, slash);
+        std::string_view const subField =
+            slash == std::string_view::npos ? std::string_view{} : rest.substr(slash + 1);
+        // Only resolve when this block wrote the whole override entry or its `value` subfield;
+        // toggling `enabled`/`note`/`was` on an inherited entry must not re-resolve its already-
+        // absolute file path.
+        if (!subField.empty() && subField != "value" && !subField.starts_with("value/")) {
+          continue;
+        }
+        size_t idx = 0;
+        bool ok = !idxStr.empty();
+        for (char const c : idxStr) {
+          if (c < '0' || c > '9') {
+            ok = false;
+            break;
+          }
+          idx = idx * 10 + static_cast<size_t>(c - '0');
+        }
+        if (ok && idx < static_cast<size_t>(isize(bot.overrides))) {
+          indicesToResolve.insert(idx);
+        } else {
+          resolveAllOverrides = true;
+          break;
+        }
+      }
+    }
+    if (resolveAllOverrides) {
+      for (BotOverrideEntry& ov : bot.overrides) {
+        ResolveBotEntryOverrideValueFilePaths(ov, declaringPath, error);
+        MOCHI_ERROR_RETURN(error);
+      }
+    } else {
+      for (size_t const idx : indicesToResolve) {
+        ResolveBotEntryOverrideValueFilePaths(
+            bot.overrides[static_cast<int>(idx)], declaringPath, error);
+        MOCHI_ERROR_RETURN(error);
+      }
+    }
+  }
+}
+
+OverrideOptions superdex::robotics::MakeBotSceneOverrideOptions(std::string_view declaringFile) {
+  std::string const fileCopy(declaringFile);
+  OverrideOptions options;
+  options.applyReplace =
+      [fileCopy](void* root, BotOverrideEntry const& entry, std::string& problem) -> int {
+    auto& scene = *static_cast<BotScenePrefab*>(root);
+    Error resolveErr;
+    std::string const replacePath = fileCopy.empty()
+        ? std::string(entry.replace)
+        : ResolveBotPath(
+              std::string_view(entry.replace), fileCopy, kBotPathMaxParentDepth, resolveErr)
+              .generic_string();
+    if (!resolveErr.IsOK()) {
+      problem = std::string("failed to resolve replace path '") + std::string(entry.replace) +
+          "': " + resolveErr.GetDescription();
+      return 0;
+    }
+    std::string const withPath = fileCopy.empty()
+        ? std::string(entry.with)
+        : ResolveBotPath(std::string_view(entry.with), fileCopy, kBotPathMaxParentDepth, resolveErr)
+              .generic_string();
+    if (!resolveErr.IsOK()) {
+      problem = std::string("failed to resolve replace 'with' path '") + std::string(entry.with) +
+          "': " + resolveErr.GetDescription();
+      return 0;
+    }
+    if (!fileCopy.empty()) {
+      if (!std::filesystem::is_regular_file(replacePath)) {
+        problem = "replace target '" + replacePath + "' not found";
+        return 0;
+      }
+      if (!std::filesystem::is_regular_file(withPath)) {
+        problem = "replace 'with' file '" + withPath + "' not found";
+        return 0;
+      }
+    }
+    if (std::filesystem::is_regular_file(replacePath) &&
+        std::filesystem::is_regular_file(withPath)) {
+      FileBotLoader const botLoader;
+      std::string reason;
+      if (!IsBotDescendantOf(botLoader, withPath, replacePath, reason)) {
+        problem = "'" + withPath + "' is not a descendant of '" + replacePath + "': " + reason;
+        return 0;
+      }
+    }
+    std::string const replaceKey = CanonicalBotFileKey(replacePath);
+    int matched = 0;
+    for (BotEntry& bot : scene.bots) {
+      if (!entry.scope.empty() && bot.name != entry.scope) {
+        continue;
+      }
+      if (CanonicalBotFileKey(std::string_view(bot.path)) == replaceKey) {
+        bot.path = DynamicString(withPath);
+        ++matched;
+      }
+    }
+    if (matched == 0) {
+      problem = "replace '" + replacePath + "' (scope '" + std::string(entry.scope) +
+          "') matched no bot in scene";
+    }
+    return matched;
+  };
+  return options;
+}
+
+void superdex::robotics::CheckSpawnable(
+    BotSceneComposeResults const& results,
+    std::string& detail,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  if (results.IsSpawnable()) {
+    detail.clear();
+    return;
+  }
+  std::string msg = "Scene cannot be spawned: unsatisfied abstract paths=[";
+  for (int i = 0; i < isize(results.unresolvedAbstractPaths); ++i) {
+    if (i > 0) {
+      msg += ", ";
+    }
+    msg += std::string(results.unresolvedAbstractPaths[i]);
+  }
+  msg += "]";
+  detail = std::move(msg);
+  MOCHI_ERROR_SET(error, "Cannot spawn an abstract scene");
+}
+
+void superdex::robotics::CheckSpawnable(BotSceneComposeResults const& results, Error& error) {
+  std::string detail;
+  CheckSpawnable(results, detail, error);
+}
+
+BotScenePrefab superdex::robotics::ComposeBotScenePrefab(
+    std::string_view requestedPath,
+    BotSceneComposeResults* results,
+    Error& error) {
+  if (results != nullptr) {
+    bool const reportOverrides = results->reportOverrides;
+    *results = {};
+    results->reportOverrides = reportOverrides;
+  }
+  std::vector<std::string> activeFiles;
+  SceneAbstractState abstractState;
+  BotScenePrefab composed =
+      LoadBotScenePrefabRecursive(requestedPath, activeFiles, abstractState, results, error);
+  MOCHI_ERROR_RETURN(error, {});
+  if (results != nullptr) {
+    results->declaredAbstractPaths.clear();
+    for (std::string const& p : abstractState.declared) {
+      results->declaredAbstractPaths.push_back(DynamicString(p));
+    }
+    results->unresolvedAbstractPaths.clear();
+    for (std::string const& p : abstractState.unresolved) {
+      results->unresolvedAbstractPaths.push_back(DynamicString(p));
+    }
+    results->pendingAbstractLeaves = abstractState.pendingAggregateLeaves;
+    results->goldenDeviations.clear();
+    for (std::string const& p : abstractState.goldenDeviations) {
+      results->goldenDeviations.push_back(DynamicString(p));
+    }
+  }
+  // Incompleteness lives in BotSceneComposeResults (and the non-reflected producer stamp), never in
+  // the serialized BotScenePrefab::abstract list.
+  composed._hasUnresolvedAbstractPaths = !abstractState.unresolved.empty();
+  composed.abstract.clear();
+  return composed;
+}
+
+BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(
+    std::string_view requestedPath,
+    Error& error) {
+  return ComposeBotScenePrefab(requestedPath, nullptr, error);
 }
 
 // ---------------------------------------------------------------------------
@@ -822,6 +1275,7 @@ struct BotScene::Impl {
   BotScenePrefab params;
   /* Changes a selected bot's prefab once, before declaring or constructing its sensors. */
   BotPrefabEdit editBot;
+  std::string scenePath;
   struct PreparedBot {
     DynamicString path;
     BotPrefab prefab;
@@ -924,6 +1378,10 @@ struct BotScene::Impl {
    * posed relative to the scene root. RemoveBot destroys detached dependants; ~Impl releases the
    * remainder. Declarations awaiting inputs live only in params.sensors. */
   std::unordered_map<std::string, SensorHandle> sceneSensors;
+
+  /* True for simulation-entry LoadBotScene overloads (guards both immediate and deferred
+   * PrepareBots/InitializeBot/spawnable activation); false only for 4-arg preview LoadBotScene. */
+  bool enforceBotSpawnability = true;
 
   /* The termination criteria being decided, written by any thread and evaluated on the stepping
    * thread; see StartTermination. */
@@ -1387,7 +1845,8 @@ BotPrefab const* PrepareBotPrefab(
     BotScene::Impl& impl,
     BotEntry const& botEntry,
     Error& error,
-    BotPrefabLookup const& findBotPrefab = {}) {
+    BotPrefabLookup const& findBotPrefab = {},
+    IBotLoader const* loader = nullptr) {
   MOCHI_ERROR_RETURN(error, nullptr);
   std::string const name(botEntry.name);
   if (auto const cached = impl.preparedBots.find(name); cached != impl.preparedBots.end()) {
@@ -1400,9 +1859,36 @@ BotPrefab const* PrepareBotPrefab(
   }
   std::string_view const botPath(botEntry.path.c_str(), botEntry.path.size());
   BotPrefab const* const loadedPrefab = findBotPrefab ? findBotPrefab(botPath) : nullptr;
-  BotPrefab botPrefab =
-      loadedPrefab != nullptr ? *loadedPrefab : LoadBotPrefabFromFile(botPath, error);
-  MOCHI_ERROR_RETURN(error, nullptr);
+  FileBotLoader const defaultLoader;
+  BotPrefab botPrefab;
+  if (loadedPrefab != nullptr) {
+    if (impl.enforceBotSpawnability &&
+        (loadedPrefab->_hasUnresolvedAbstractPaths || !loadedPrefab->abstract.empty())) {
+      MOCHI_LOG_ERROR("BotScene: cannot instantiate abstract bot '%s'", name.c_str());
+      MOCHI_ERROR_SET(error, "Cannot spawn an abstract or incompletely fitted bot");
+      return nullptr;
+    }
+    botPrefab = *loadedPrefab;
+  } else {
+    ComposeBotResults botResults;
+    botPrefab = ComposeBotEntry(
+        botEntry,
+        impl.scenePath,
+        loader != nullptr ? *loader : defaultLoader,
+        /*validate=*/true,
+        &botResults,
+        error);
+    MOCHI_ERROR_RETURN(error, nullptr);
+    if (impl.enforceBotSpawnability) {
+      std::string spawnDetail;
+      CheckSpawnable(botResults, spawnDetail, error);
+      if (!error.IsOK()) {
+        MOCHI_LOG_ERROR(
+            "BotScene: bot '%s' is not spawnable: %s", name.c_str(), spawnDetail.c_str());
+        return nullptr;
+      }
+    }
+  }
 
   // The bot is placed at parentFromBot relative to the scene root (identity scene root == world
   // for now, until scene spawn transforms are supported).
@@ -1502,7 +1988,8 @@ void PrepareSelectedBots(
     BotScene::Impl& impl,
     Span<DynamicString const> names,
     Error& error,
-    BotPrefabLookup const& lookup = {}) {
+    BotPrefabLookup const& lookup = {},
+    IBotLoader const* loader = nullptr) {
   MOCHI_ERROR_RETURN(error);
   DynamicArray<DynamicString> selection;
   std::unordered_set<std::string_view> unique;
@@ -1523,7 +2010,7 @@ void PrepareSelectedBots(
             return unique.contains(std::string_view(name));
           })) {
     for (std::string_view const name : names) {
-      PrepareBotPrefab(impl, *FindBotEntry(impl.params, name), error, lookup);
+      PrepareBotPrefab(impl, *FindBotEntry(impl.params, name), error, lookup, loader);
       MOCHI_ERROR_RETURN(error);
     }
     return;
@@ -1533,7 +2020,7 @@ void PrepareSelectedBots(
     return;
   }
   for (std::string_view const name : names) {
-    PrepareBotPrefab(impl, *FindBotEntry(impl.params, name), error, lookup);
+    PrepareBotPrefab(impl, *FindBotEntry(impl.params, name), error, lookup, loader);
     MOCHI_ERROR_RETURN(error);
   }
   impl.CancelSensorStepCallback();
@@ -1620,10 +2107,26 @@ Bot* BotScene::GetOrLoadSpawnableBot(std::string_view name, Error& error) {
       "BotScene: spawnable prefab is not a bot archive (.superdex_bot_archive/.superdex_bot)");
   MOCHI_ERROR_RETURN(error, nullptr);
 
-  /* The stored spawnable path is already absolute (resolved at scene load), so
-   * the bot archive loads without further path resolution. */
-  BotPrefab botPrefab = LoadBotPrefabFromFile(path, error);
+  /* Compose the spawnable bot and enforce spawnability before instantiation. */
+  std::string resolvedBotPath = path;
+  if (IsBotArchivePath(path)) {
+    DynamicString const extractedDir = ExtractBotArchiveToCache(path, error);
+    MOCHI_ERROR_RETURN(error, nullptr);
+    resolvedBotPath = std::string(GetExtractedBotArchiveTarget(extractedDir, error));
+    MOCHI_ERROR_RETURN(error, nullptr);
+  }
+  FileBotLoader const spawnLoader;
+  ComposeBotResults spawnResults;
+  BotPrefab botPrefab =
+      ComposeBot(resolvedBotPath, spawnLoader, /*validate=*/true, &spawnResults, error);
   MOCHI_ERROR_RETURN(error, nullptr);
+  std::string spawnDetail;
+  CheckSpawnable(spawnResults, spawnDetail, error);
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR(
+        "BotScene: spawnable bot '%s' is not spawnable: %s", nameStr.c_str(), spawnDetail.c_str());
+    return nullptr;
+  }
 
   Scene* const scene = impl_->ResolveScene();
   MOCHI_ERROR_IF(scene == nullptr, error, "BotScene: scene is not available");
@@ -1727,8 +2230,28 @@ Span<ActorHandle const> BotScene::SpawnEditedPrefabInstance(
     MOCHI_ERROR_IF(!impl_->botsCtx, error, "BotScene: bots context is not initialized");
     MOCHI_ERROR_IF(edit, error, "BotScene: a bot-file spawnable cannot take a prefab edit");
     MOCHI_ERROR_RETURN(error, {});
-    BotPrefab botPrefab = LoadBotPrefabFromFile(path, error);
+    std::string resolvedBotPath = path;
+    if (IsBotArchivePath(path)) {
+      DynamicString const extractedDir = ExtractBotArchiveToCache(path, error);
+      MOCHI_ERROR_RETURN(error, {});
+      resolvedBotPath = std::string(GetExtractedBotArchiveTarget(extractedDir, error));
+      MOCHI_ERROR_RETURN(error, {});
+    }
+    FileBotLoader const spawnLoader;
+    ComposeBotResults spawnResults;
+    BotPrefab botPrefab =
+        ComposeBot(resolvedBotPath, spawnLoader, /*validate=*/true, &spawnResults, error);
     MOCHI_ERROR_RETURN(error, {});
+    std::string spawnDetail;
+    CheckSpawnable(spawnResults, spawnDetail, error);
+    if (!error.IsOK()) {
+      MOCHI_LOG_ERROR(
+          "BotScene: spawnable bot '%.*s' is not spawnable: %s",
+          static_cast<int>(instanceName.size()),
+          instanceName.data(),
+          spawnDetail.c_str());
+      return {};
+    }
     botPrefab.name = DynamicString(instanceName);
     botPrefab.worldFromRoot = worldFromInstance;
     Bot* const bot = CreateBot(scene, botPrefab, impl_->botsCtx, error);
@@ -2057,7 +2580,7 @@ static Bot* InstantiateBot(
     IBotLoader const* loader = nullptr) {
   MOCHI_ERROR_RETURN(error, nullptr);
 
-  BotPrefab const* const botPrefab = PrepareBotPrefab(impl, botEntry, error, findBotPrefab);
+  BotPrefab const* const botPrefab = PrepareBotPrefab(impl, botEntry, error, findBotPrefab, loader);
   MOCHI_ERROR_RETURN(error, nullptr);
   Bot* bot = loader != nullptr ? botsCtx->CreateBot(scene, *botPrefab, *loader, error)
                                : CreateBot(scene, *botPrefab, botsCtx, error);
@@ -2213,7 +2736,7 @@ static void PopulateBotScene(
     }
   }
   if (!selection.empty() || params.bots.empty() || !botsToInitialize) {
-    PrepareSelectedBots(impl, MakeConstSpan(selection), error, findBotPrefab);
+    PrepareSelectedBots(impl, MakeConstSpan(selection), error, findBotPrefab, loader);
   } else {
     SensorScope const scope{.scene = scene, .robotics = botsCtx};
     impl.sensorGraph.Build(scope, error);
@@ -2255,6 +2778,12 @@ static void PopulateCallerOwnedBotScene(
     BotPrefabLookup const& findBotPrefab,
     IBotLoader const* loader,
     std::optional<Span<std::string_view const>> botsToInitialize) {
+  MOCHI_ERROR_RETURN(error);
+  if (prefab._hasUnresolvedAbstractPaths || !prefab.abstract.empty()) {
+    MOCHI_LOG_ERROR("LoadBotScene: cannot instantiate abstract scene");
+    MOCHI_ERROR_SET(error, "Cannot spawn an abstract scene");
+    return;
+  }
   impl.context = context;
   impl.botsCtx = botsCtx;
   impl.onDestroyHandle = botsCtx->RegisterOnDestroy(
@@ -2265,6 +2794,9 @@ static void PopulateCallerOwnedBotScene(
   // JSON in LoadBotScenePrefabFromFile). A prefab built directly in memory must set ControllerEntry
   // initArgs itself for controllers that need them (see ControllerBase::ConfigureFromSceneEntry).
   impl.params = prefab;
+  if (impl.scenePath.empty() && !rootPath.empty()) {
+    impl.scenePath = (std::filesystem::path(rootPath) / "<scene>").generic_string();
+  }
 
   PopulateBotScene(impl, scene, rootPath, botsCtx, error, findBotPrefab, loader, botsToInitialize);
   MOCHI_ERROR_RETURN(error);
@@ -2310,7 +2842,17 @@ static void PopulateOwnedBotScene(
   /* 1. Load and validate the .superdex_scene file. */
   std::string const scenePath = ResolveBotSceneFile(path, error);
   MOCHI_ERROR_RETURN(error);
-  BotScenePrefab params = LoadBotScenePrefabFromFile(scenePath, error);
+  BotSceneComposeResults sceneResults;
+  BotScenePrefab params = ComposeBotScenePrefab(scenePath, &sceneResults, error);
+  MOCHI_ERROR_RETURN(error);
+  if (impl.enforceBotSpawnability) {
+    std::string spawnDetail;
+    CheckSpawnable(sceneResults, spawnDetail, error);
+    if (!error.IsOK()) {
+      MOCHI_LOG_ERROR("LoadBotScene: %s", spawnDetail.c_str());
+      return;
+    }
+  }
   if (botsToInitialize) {
     CheckBotsDeclared(params, *botsToInitialize, error);
   }
@@ -2336,6 +2878,7 @@ static void PopulateOwnedBotScene(
   impl.sceneHandle = createdScene->GetHandle();
   impl.ownsScene = true;
   impl.params = std::move(params);
+  impl.scenePath = scenePath;
 
   PopulateBotScene(impl, createdScene, rootPath, botsCtx, error, {}, nullptr, botsToInitialize);
   MOCHI_ERROR_RETURN(error);
@@ -2349,6 +2892,7 @@ BotScene superdex::robotics::LoadBotScene(
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   BotScene botScene;
+  botScene.impl_->enforceBotSpawnability = false;
   PopulateOwnedBotScene(*botScene.impl_, path, std::nullopt, context, botsCtx, error);
   MOCHI_ERROR_RETURN(error, {});
   return botScene;
@@ -2421,7 +2965,8 @@ BotScene superdex::robotics::LoadBotScene(
     return {};
   }
 
-  /* The prefab is already loaded and path-resolved (e.g. by an asset); validate it. */
+  /* The prefab is already loaded and path-resolved (e.g. by an asset); validate it before
+   * PopulateCallerOwnedBotScene enforces scene & bot spawnability. */
   ValidateBotScenePrefab(prefab, error);
   MOCHI_ERROR_RETURN(error, {});
 
@@ -2441,6 +2986,169 @@ BotScene superdex::robotics::LoadBotScene(
       findBotPrefab,
       loader,
       std::nullopt);
+  MOCHI_ERROR_RETURN(error, {});
+  return botScene;
+}
+
+BotPrefab superdex::robotics::ComposeBotEntry(
+    BotEntry const& botEntry,
+    std::string_view scenePath,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  BotPrefab composed;
+  DynamicString baseBotPath = botEntry.path;
+  if (IsBotArchivePath(baseBotPath)) {
+    DynamicString const extractedDir = ExtractBotArchiveToCache(baseBotPath, error);
+    MOCHI_ERROR_RETURN(error, {});
+    baseBotPath = GetExtractedBotArchiveTarget(extractedDir, error);
+    MOCHI_ERROR_RETURN(error, {});
+  }
+  if (botEntry.overrides.empty()) {
+    composed = ComposeBot(std::string_view(baseBotPath), loader, validate, results, error);
+  } else {
+    // Anchor wrapper file paths against scenePath when given, otherwise a synthetic sibling path
+    // so relative paths work without creating a false self-cycle on botEntry.path.
+    std::string const anchor = !scenePath.empty()
+        ? std::string(scenePath)
+        : (std::filesystem::path(std::string(botEntry.path)).parent_path() / "<bot_entry>")
+              .generic_string();
+    ModBotPrefab wrapper;
+    wrapper.base = baseBotPath;
+    {
+      Error nameErr;
+      auto const baseDoc = loader.LoadBotFile(std::string_view(baseBotPath), nameErr, nullptr);
+      if (nameErr.IsOK()) {
+        std::visit([&](auto const& b) { wrapper.name = b.name; }, baseDoc);
+      }
+      if (wrapper.name.empty()) {
+        wrapper.name = !botEntry.name.empty() ? botEntry.name : DynamicString("bot_entry");
+      }
+    }
+    Override ov;
+    ov.name = "BotEntryOverrides";
+    ov.entries = botEntry.overrides;
+    wrapper.modifications.push_back(std::move(ov));
+    composed = superdex::robotics::details::ComposeBotWithPreResolvedOverrides(
+        wrapper, anchor, loader, validate, results, error);
+  }
+  MOCHI_ERROR_RETURN(error, {});
+  if (botEntry.weldRoot.has_value() && !composed.joints.empty()) {
+    composed.joints[0].type =
+        *botEntry.weldRoot ? ArticulatedJointType::Hard : ArticulatedJointType::Free;
+  }
+  return composed;
+}
+
+BotPrefab superdex::robotics::ComposeBotEntry(
+    BotEntry const& botEntry,
+    std::string_view scenePath,
+    bool validate,
+    ComposeBotResults* results,
+    Error& error) {
+  return ComposeBotEntry(botEntry, scenePath, FileBotLoader{}, validate, results, error);
+}
+
+DynamicArray<DynamicString> superdex::robotics::CollectBotEntryFiles(
+    BotEntry const& botEntry,
+    std::string_view scenePath,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  std::set<std::filesystem::path> allFiles;
+  auto addBotTree = [&](std::string_view p) {
+    if (p.empty()) {
+      return;
+    }
+    std::filesystem::path const raw{std::string(p)};
+    bool const isOsAbs = !p.starts_with("//") && raw.is_absolute();
+    std::filesystem::path const resolved = (isOsAbs || scenePath.empty())
+        ? raw
+        : ResolveBotPath(
+              p, std::filesystem::path(std::string(scenePath)), kBotPathMaxParentDepth, error);
+    MOCHI_ERROR_RETURN(error);
+    std::set<std::filesystem::path> const sub = CollectBotFiles(resolved, error);
+    MOCHI_ERROR_RETURN(error);
+    allFiles.insert(sub.begin(), sub.end());
+  };
+  addBotTree(std::string_view(botEntry.path));
+  MOCHI_ERROR_RETURN(error, {});
+  for (BotOverrideEntry const& ov : botEntry.overrides) {
+    if (!ov.enabled) {
+      continue;
+    }
+    if (!ov.with.empty()) {
+      addBotTree(std::string_view(ov.with));
+      MOCHI_ERROR_RETURN(error, {});
+    }
+    ForEachOverrideFilePath(ov, [&](std::string const& filePath, SReflect::FieldTypeInfo const&) {
+      if (!error.IsOK() || filePath.empty()) {
+        return;
+      }
+      std::filesystem::path const raw{filePath};
+      bool const isOsAbs =
+          !filePath.starts_with("//") && !filePath.starts_with("@") && raw.is_absolute();
+      std::filesystem::path const resolved = (isOsAbs || scenePath.empty())
+          ? raw
+          : ResolveBotPath(
+                filePath,
+                std::filesystem::path(std::string(scenePath)),
+                kBotPathMaxParentDepth,
+                error);
+      if (!error.IsOK()) {
+        return;
+      }
+      if (IsBotPath(resolved.generic_string())) {
+        addBotTree(resolved.generic_string());
+      } else {
+        allFiles.insert(NormalizeBotPath(resolved.generic_string()));
+      }
+    });
+    MOCHI_ERROR_RETURN(error, {});
+  }
+  DynamicArray<DynamicString> out;
+  out.reserve(allFiles.size());
+  for (std::filesystem::path const& f : allFiles) {
+    out.push_back(DynamicString(f.generic_string()));
+  }
+  return out;
+}
+
+BotScene superdex::robotics::LoadBotScene(
+    Scene* scene,
+    BotScenePrefab const& prefab,
+    std::string_view rootPath,
+    Span<std::string_view const> botsToInitialize,
+    BotPrefabLookup const& findBotPrefab,
+    BotPrefabEdit const& edit,
+    Context* context,
+    RoboticsContext* botsCtx,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF(scene == nullptr, error, "LoadBotScene: scene must not be null");
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF(context == nullptr, error, "LoadBotScene: context must not be null");
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF(botsCtx == nullptr, error, "LoadBotScene: botsCtx must not be null");
+  MOCHI_ERROR_RETURN(error, {});
+  ValidateBotScenePrefab(prefab, error);
+  CheckBotsDeclared(prefab, botsToInitialize, error);
+  MOCHI_ERROR_RETURN(error, {});
+
+  BotScene botScene;
+  botScene.impl_->editBot = edit;
+  PopulateCallerOwnedBotScene(
+      *botScene.impl_,
+      scene,
+      prefab,
+      std::string(rootPath),
+      context,
+      botsCtx,
+      error,
+      findBotPrefab,
+      nullptr,
+      botsToInitialize);
   MOCHI_ERROR_RETURN(error, {});
   return botScene;
 }
@@ -2466,11 +3174,43 @@ BotScene superdex::robotics::LoadBotScene(
   MOCHI_ERROR_RETURN(error, {});
   std::string const scenePath = ResolveBotSceneFile(path, error);
   MOCHI_ERROR_RETURN(error, {});
-  BotScenePrefab const prefab = LoadBotScenePrefabFromFile(scenePath, error);
+  BotSceneComposeResults sceneComposeRes;
+  BotScenePrefab const prefab = ComposeBotScenePrefab(scenePath, &sceneComposeRes, error);
   MOCHI_ERROR_RETURN(error, {});
+  std::string sceneSpawnDetail;
+  CheckSpawnable(sceneComposeRes, sceneSpawnDetail, error);
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR("LoadBotScene: %s", sceneSpawnDetail.c_str());
+    return {};
+  }
   std::string const rootPath = GetBotSceneBaseRoot(
       scenePath, std::string_view(prefab.scene.baseScene.c_str(), prefab.scene.baseScene.size()));
-  return LoadBotScene(scene, prefab, rootPath, botsToInitialize, edit, context, botsCtx, error);
+  MOCHI_ERROR_IF(scene == nullptr, error, "LoadBotScene: scene must not be null");
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF(context == nullptr, error, "LoadBotScene: context must not be null");
+  MOCHI_ERROR_RETURN(error, {});
+  MOCHI_ERROR_IF(botsCtx == nullptr, error, "LoadBotScene: botsCtx must not be null");
+  MOCHI_ERROR_RETURN(error, {});
+  ValidateBotScenePrefab(prefab, error);
+  CheckBotsDeclared(prefab, botsToInitialize, error);
+  MOCHI_ERROR_RETURN(error, {});
+
+  BotScene botScene;
+  botScene.impl_->editBot = edit;
+  botScene.impl_->scenePath = scenePath;
+  PopulateCallerOwnedBotScene(
+      *botScene.impl_,
+      scene,
+      prefab,
+      rootPath,
+      context,
+      botsCtx,
+      error,
+      {},
+      nullptr,
+      botsToInitialize);
+  MOCHI_ERROR_RETURN(error, {});
+  return botScene;
 }
 
 BotScene superdex::robotics::LoadBotScene(
@@ -2528,11 +3268,25 @@ BotScene superdex::robotics::LoadBotScene(
   // entries. An archive loads from, and takes its root from, its extracted copy.
   std::string const scenePath = ResolveBotSceneFile(path, error);
   MOCHI_ERROR_RETURN(error, {});
-  BotScenePrefab prefab = LoadBotScenePrefabFromFile(scenePath, error);
+  BotSceneComposeResults sceneComposeRes;
+  BotScenePrefab prefab = ComposeBotScenePrefab(scenePath, &sceneComposeRes, error);
+  MOCHI_ERROR_RETURN(error, {});
+  std::string sceneSpawnDetail;
+  CheckSpawnable(sceneComposeRes, sceneSpawnDetail, error);
+  if (!error.IsOK()) {
+    MOCHI_LOG_ERROR("LoadBotScene: %s", sceneSpawnDetail.c_str());
+    return {};
+  }
+
+  std::string const rootPath = GetBotSceneBaseRoot(
+      scenePath, std::string_view(prefab.scene.baseScene.c_str(), prefab.scene.baseScene.size()));
+  ValidateBotScenePrefab(prefab, error);
   MOCHI_ERROR_RETURN(error, {});
 
-  std::string rootPath = GetBotSceneBaseRoot(
-      scenePath, std::string_view(prefab.scene.baseScene.c_str(), prefab.scene.baseScene.size()));
-
-  return LoadBotScene(scene, prefab, rootPath, context, botsCtx, error);
+  BotScene botScene;
+  botScene.impl_->scenePath = scenePath;
+  PopulateCallerOwnedBotScene(
+      *botScene.impl_, scene, prefab, rootPath, context, botsCtx, error, {}, nullptr, std::nullopt);
+  MOCHI_ERROR_RETURN(error, {});
+  return botScene;
 }

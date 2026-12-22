@@ -57,20 +57,27 @@ class SceneAsset : public Asset, public IAssetReferencer {
   BotTaskCache& GetTaskCache();
   std::string const& GetBotsRootPath() const;
   [[nodiscard]] bool IsArchive() const;
+  [[nodiscard]] superdex::robotics::BotSceneComposeResults const& GetComposeResults() const;
+  [[nodiscard]] bool IsSpawnable() const;
+  [[nodiscard]] std::string const& GetSpawnBlockReason() const;
   [[nodiscard]] bool SaveArchiveCopy(mochi::Path const& path) const;
   bool ExtractArchiveToLooseFiles(mochi::Path const& directory, mochi::Path& scenePath) const;
+
+ public:
+  static std::unique_ptr<SceneAsset>
+  Create(std::string const& name, mochi::Path const& path, AssetManager* manager);
 
  private:
   friend class AssetManager;
   using Asset::Asset;
-  static std::unique_ptr<SceneAsset>
-  Create(std::string const& name, mochi::Path const& path, AssetManager* manager);
   // Moves inline controller params to files (asking where, starting in @p sceneDirectory) and
   // writes modified params files. Runs before the scene is written, so an archive bundles them.
   bool SaveControllerParams(mochi::Path const& sceneDirectory);
 
  private:
   superdex::robotics::BotScenePrefab _prefab;
+  superdex::robotics::BotSceneComposeResults _composeResults;
+  std::string _spawnBlockReason;
   ControllerParamsCache _controllerParams;
   BotTaskCache _taskCache;
   std::string _botsRootPath;
@@ -78,6 +85,7 @@ class SceneAsset : public Asset, public IAssetReferencer {
   mochi::Path _archiveTargetPath;
   std::optional<mochi::DynamicString> _archiveComment;
   bool _isArchive = false;
+  bool _isDerivedAuthored = false;
 };
 
 } // namespace superdex::studio

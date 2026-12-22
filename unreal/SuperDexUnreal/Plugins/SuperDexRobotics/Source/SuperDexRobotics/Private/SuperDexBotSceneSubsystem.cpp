@@ -15,6 +15,8 @@
  */
 
 #include "SuperDexBotSceneSubsystem.h"
+#include <filesystem>
+#include <unordered_map>
 
 #include "ISuperDexRoboticsModule.h"
 #include "MochiGameInstanceSubsystem.h"
@@ -26,9 +28,12 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 
+#include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/scene/bot_task.h>
 #include <superdex_robotics/superdex_robotics.h>
+#include <superdex_robotics/utils/archive_utils.h>
+#include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
 #include <optional>
@@ -335,6 +340,8 @@ bool USuperDexBotSceneSubsystem::LoadScene(const FString& InScenePath, const FSt
       [PimplPtr, StdScenePath, MochiContext, RoboticsContext, &LoadErrorString, &bLoadSucceeded](
           mochi::Scene* Scene) {
         superdex::Error LocalError;
+        // LoadBotScene enforces scene spawnability and preserves deferred bot initialization
+        // (botsToInitialize = {}); selected bots are checked when PrepareBots runs.
         superdex::robotics::BotScene Loaded = superdex::robotics::LoadBotScene(
             Scene,
             StdScenePath,

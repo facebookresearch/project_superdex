@@ -2372,6 +2372,36 @@ struct bots::ControllerEntry [no_reflection, ignore_extraneous_fields] {
   String initArgs [json_string, no_serialize_defaults] = "{}";
 };
 
+// @brief One nominal per-joint encoder zero offset on a BotEntry.
+struct bots::EncoderZeroOffsetEntry [no_reflection] {
+  // @brief Joint name.
+  String joint;
+  // @brief Nominal zero offset [rad or m].
+  double value [no_serialize_defaults] = 0.0;
+  // @brief Calibration tolerance [rad or m].
+  double tolerance [no_serialize_defaults] = 0.0;
+};
+
+// @brief One Layer-2 static station controller collider on BotScenePrefab.
+struct bots::SceneColliderEntry [no_reflection] {
+  // @brief Unique collider name.
+  String name;
+  // @brief Collision group (default "scene").
+  String group [no_serialize_defaults] = "scene";
+  // @brief Primitive shape: "box", "sphere", or "capsule".
+  String shape;
+  // @brief Station world pose for "box" (center + orientation) or "sphere" center.
+  TransformRT pose [no_serialize_defaults];
+  // @brief Box half-extents [m].
+  Real3 halfExtents [no_serialize_defaults];
+  // @brief Capsule endpoint p0 or sphere center [m].
+  Real3 p0 [no_serialize_defaults];
+  // @brief Capsule endpoint p1 [m].
+  Real3 p1 [no_serialize_defaults];
+  // @brief Sphere or capsule radius [m].
+  real radius [no_serialize_defaults] = 0.0;
+};
+
 // @brief A bot (robot) to instantiate in the scene.
 struct bots::BotEntry [no_reflection] {
   // @brief Unique instance name (used for runtime lookup via GetBot(name)).
@@ -2391,6 +2421,10 @@ struct bots::BotEntry [no_reflection] {
   // @brief Key naming the teleoperator rig that drives this bot; the consumer maps it to a
   // concrete class. Empty means use the consumer's default for the slot this bot fills.
   String roboperatorClass [no_serialize_defaults];
+  // @brief Optional explicit root-joint authority (true = Hard, false = Free; unset keeps bot root).
+  Optional<bool> weldRoot [no_serialize_defaults];
+  // @brief Optional nominal per-joint encoder zero offsets, keyed by joint name.
+  DynamicArray<bots::EncoderZeroOffsetEntry> encoderZeroOffsets [no_serialize_defaults];
   // @brief Legacy key captured on load: older assets stored a flat `translation`. Folded into
   // @ref parentFromBot by ApplyLegacyBotEntryTransforms and cleared (so re-saves omit it).
   Real3 _legacyTranslation [no_python, no_serialize_defaults, reflection_name("translation")];
@@ -2462,6 +2496,13 @@ struct bots::BotScenePrefab [no_reflection] {
   // named entries in the file, as every other named collection in this schema is. Empty means the
   // scene declares no slots and offers no choice.
   DynamicArray<bots::SlotEntry> slots [no_serialize_defaults];
+  // @brief Optional parent .superdex_scene file to inherit from before applying overrides.
+  String base [no_serialize_defaults];
+  // @brief Path patterns (Override/glob syntax) declaring per-unit calibrations that concrete
+  // derived scenes must supply before spawning. Empty means concrete.
+  DynamicArray<String> abstract [no_serialize_defaults];
+  // @brief Optional Layer-2 static station controller collision bodies, keyed by name.
+  DynamicArray<bots::SceneColliderEntry> sceneCollision [no_serialize_defaults];
 };
 
 // @brief Load bot scene parameters from a .superdex_scene JSON file.

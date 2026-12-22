@@ -1050,6 +1050,20 @@ void superdex::robotics::SaveToFile(
   }
   for (auto& bot : temp.bots) {
     MakePathRelative(bot.path, basePath, kBotPathMaxParentDepth, error);
+    for (auto& ov : bot.overrides) {
+      MakePathRelative(ov.replace, basePath, kBotPathMaxParentDepth, error);
+      MakePathRelative(ov.with, basePath, kBotPathMaxParentDepth, error);
+      RewriteOverrideFilePaths(
+          ov, [&](std::string const& filePath, SReflect::FieldTypeInfo const&) {
+            if (!error.IsOK() || filePath.empty()) {
+              return std::string{};
+            }
+            DynamicString rel(filePath);
+            MakePathRelative(rel, basePath, kBotPathMaxParentDepth, error);
+            return error.IsOK() ? std::string(rel) : std::string{};
+          });
+      MOCHI_ERROR_RETURN(error);
+    }
     for (auto& ctrl : bot.controllers) {
       MakeParamsPathRelative(ctrl.params, basePath, error);
     }

@@ -29,7 +29,15 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 
+#include <superdex_robotics/core/loader.h>
+#include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
+#include <superdex_robotics/utils/file_utils.h>
+
+#if WITH_EDITOR
+#include <filesystem>
+#endif
+#include <string>
 
 namespace {
 bool IsSceneExternallyOwned(const UWorld* World) {
@@ -342,6 +350,85 @@ void USuperDexBotComponent::CreateBotAndArticulatedActor() {
   }
   FSuperDexBotLoader Loader;
   mochi::ErrorLog E{};
+  if (!Bot->IsSpawnable()) {
+    const FString& Reason = Bot->GetSpawnBlockReason();
+    const FString Failure = FString::Printf(
+        TEXT("CheckSpawnable:%s"), Reason.IsEmpty() ? TEXT("abstract_or_incomplete") : *Reason);
+    bBotCreationFailed = true;
+    if (LastBotCreationFailure != Failure) {
+      SDR_LOG(
+          Error,
+          TEXT("Refusing to spawn abstract or incomplete bot '%s' on '%s': %s"),
+          *GetNameSafe(Bot),
+          *GetNameSafe(GetOwner()),
+          Reason.IsEmpty() ? TEXT("Cannot spawn an abstract or incompletely fitted bot") : *Reason);
+      LastBotCreationFailure = Failure;
+    }
+    return;
+  }
+#if WITH_EDITOR
+  const FString SourceFile = Bot->GetSourceFilePath();
+  if (!SourceFile.IsEmpty()) {
+    const std::string SourceFileUtf8(TCHAR_TO_UTF8(*SourceFile));
+    std::error_code FsErr;
+    std::string CheckTargetPath;
+    if (std::filesystem::is_regular_file(SourceFileUtf8, FsErr) && !FsErr) {
+      if (superdex::robotics::IsBotPath(SourceFileUtf8)) {
+        CheckTargetPath = SourceFileUtf8;
+      } else if (superdex::robotics::IsBotArchivePath(SourceFileUtf8)) {
+        mochi::Error ExtractErr;
+        auto ExtractedDir =
+            superdex::robotics::ExtractBotArchiveToCache(SourceFileUtf8, ExtractErr);
+        if (ExtractErr.IsOK()) {
+          CheckTargetPath = std::string(
+              superdex::robotics::GetExtractedBotArchiveTarget(ExtractedDir, ExtractErr));
+        }
+      }
+    }
+    if (!CheckTargetPath.empty()) {
+      superdex::robotics::FileBotLoader FileLoader;
+      superdex::robotics::ComposeBotResults ComposeResults;
+      mochi::Error ComposeErr;
+      (void)superdex::robotics::ComposeBot(
+          CheckTargetPath, FileLoader, /*validate=*/false, &ComposeResults, ComposeErr);
+      if (ComposeErr.IsOK()) {
+        std::string SpawnDetail;
+        mochi::Error SpawnErr;
+        superdex::robotics::CheckSpawnable(ComposeResults, SpawnDetail, SpawnErr);
+        if (!SpawnErr.IsOK()) {
+          const char* Msg = SpawnDetail.empty() ? SpawnErr.GetDescription() : SpawnDetail.c_str();
+          const FString Failure = FString::Printf(TEXT("CheckSpawnable:%hs"), Msg);
+          bBotCreationFailed = true;
+          if (LastBotCreationFailure != Failure) {
+            SDR_LOG(
+                Error,
+                TEXT("Refusing to spawn abstract or incomplete bot '%s' on '%s': %hs"),
+                *GetNameSafe(Bot),
+                *GetNameSafe(GetOwner()),
+                Msg);
+            LastBotCreationFailure = Failure;
+          }
+          return;
+        }
+      } else {
+        const char* Msg = ComposeErr.GetDescription();
+        const FString Failure = FString::Printf(TEXT("ComposeBot:%hs"), Msg);
+        bBotCreationFailed = true;
+        if (LastBotCreationFailure != Failure) {
+          SDR_LOG(
+              Error,
+              TEXT("Refusing to spawn bot '%s' on '%s': ComposeBot failed for '%s': %hs"),
+              *GetNameSafe(Bot),
+              *GetNameSafe(GetOwner()),
+              *SourceFile,
+              Msg);
+          LastBotCreationFailure = Failure;
+        }
+        return;
+      }
+    }
+  }
+#endif
   superdex::robotics::BotPrefab BotPrefab = Bot->GetBotPrefab();
   // override default pose if InitialPose is set
   if (InitialPose.Num() == BotPrefab._numDofs) {

@@ -2759,6 +2759,71 @@
 /// @brief The controller's init args as a serialized JSON object -- the contents of the scene entry's nested "initArgs" object (e.g. {"baseLinkName":..,"eeLinkName":..} for link-resolved controllers, or a model path for a learned controller). Passed verbatim to ControllerBase::ConfigureFromSceneEntry, which deserializes it into a controller-specific struct, so the scene loader never needs to know a controller's fields. Reflected with the JsonString attribute: on load the nested "initArgs" object is captured into this string, and on save it is re-emitted as a nested object (round-trip identity), so no bespoke parsing is needed. May also be set or modified directly (e.g. from Python) before LoadBotScene. Defaults to an empty object ("{}"), which NoSerializeDefaults omits from the saved file. (Legacy scenes that interleave flat controller fields instead of a nested "initArgs" object are folded into this string at load time -- see LoadBotScenePrefabFromFile; new scenes and all saves use the nested form.)
 ///
 
+/// @struct superdex::robotics::EncoderZeroOffsetEntry
+///
+/// @brief One nominal per-joint encoder zero offset on a BotEntry.
+///
+
+/// @var superdex::robotics::EncoderZeroOffsetEntry::joint
+///
+/// @brief Joint name.
+///
+
+/// @var superdex::robotics::EncoderZeroOffsetEntry::value
+///
+/// @brief Nominal zero offset [rad or m].
+///
+
+/// @var superdex::robotics::EncoderZeroOffsetEntry::tolerance
+///
+/// @brief Calibration tolerance [rad or m].
+///
+
+/// @struct superdex::robotics::SceneColliderEntry
+///
+/// @brief One Layer-2 static station controller collider on BotScenePrefab.
+///
+
+/// @var superdex::robotics::SceneColliderEntry::name
+///
+/// @brief Unique collider name.
+///
+
+/// @var superdex::robotics::SceneColliderEntry::group
+///
+/// @brief Collision group (default "scene").
+///
+
+/// @var superdex::robotics::SceneColliderEntry::shape
+///
+/// @brief Primitive shape: "box", "sphere", or "capsule".
+///
+
+/// @var superdex::robotics::SceneColliderEntry::pose
+///
+/// @brief Station world pose for "box" (center + orientation) or "sphere" center.
+///
+
+/// @var superdex::robotics::SceneColliderEntry::halfExtents
+///
+/// @brief Box half-extents [m].
+///
+
+/// @var superdex::robotics::SceneColliderEntry::p0
+///
+/// @brief Capsule endpoint p0 or sphere center [m].
+///
+
+/// @var superdex::robotics::SceneColliderEntry::p1
+///
+/// @brief Capsule endpoint p1 [m].
+///
+
+/// @var superdex::robotics::SceneColliderEntry::radius
+///
+/// @brief Sphere or capsule radius [m].
+///
+
 /// @struct superdex::robotics::BotEntry
 ///
 /// @brief A bot (robot) to instantiate in the scene.
@@ -2797,6 +2862,16 @@
 /// @var superdex::robotics::BotEntry::roboperatorClass
 ///
 /// @brief Key naming the teleoperator rig that drives this bot; the consumer maps it to a concrete class. Empty means use the consumer's default for the slot this bot fills.
+///
+
+/// @var superdex::robotics::BotEntry::weldRoot
+///
+/// @brief Optional explicit root-joint authority (true = Hard, false = Free; unset keeps bot root).
+///
+
+/// @var superdex::robotics::BotEntry::encoderZeroOffsets
+///
+/// @brief Optional nominal per-joint encoder zero offsets, keyed by joint name.
 ///
 
 /// @var superdex::robotics::BotEntry::_legacyTranslation
@@ -2911,6 +2986,21 @@
 /// @var superdex::robotics::BotScenePrefab::slots
 ///
 /// @brief Slots this scene offers, and which bots may fill each. A map in meaning, an array of named entries in the file, as every other named collection in this schema is. Empty means the scene declares no slots and offers no choice.
+///
+
+/// @var superdex::robotics::BotScenePrefab::base
+///
+/// @brief Optional parent .superdex_scene file to inherit from before applying overrides.
+///
+
+/// @var superdex::robotics::BotScenePrefab::abstract
+///
+/// @brief Path patterns (Override/glob syntax) declaring per-unit calibrations that concrete derived scenes must supply before spawning. Empty means concrete.
+///
+
+/// @var superdex::robotics::BotScenePrefab::sceneCollision
+///
+/// @brief Optional Layer-2 static station controller collision bodies, keyed by name.
 ///
 
 /// @fn BotScenePrefab superdex::robotics::LoadBotScenePrefabFromFile(std::string_view path, superdex::Error& error)

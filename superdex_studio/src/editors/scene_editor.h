@@ -152,6 +152,8 @@ class SceneEditor : public AssetEditor {
   // Bot prefabs rebuilt and copied from the AssetManager by OnStartPhysics, keyed by bot path, for
   // CreatePhysicsActors. Rebuilding mutates the asset, so it must happen on the UI thread.
   std::unordered_map<std::string, superdex::robotics::BotPrefab> _physicsBotPrefabs;
+  // Set by OnStartPhysics if ComposeBotEntry fails for any scene bot; blocks CreatePhysicsActors.
+  std::string _physicsComposeError;
   // GetReferenceProblem results by path; cleared on activation in case a .superdex_root changed.
   std::unordered_map<std::string, std::string> _referenceProblems;
   // The scene copied by OnStartPhysics, with unsaved file-backed controller params inlined.

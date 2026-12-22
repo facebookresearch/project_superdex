@@ -234,6 +234,26 @@ class SUPERDEXROBOTICS_API USuperDexBot : public UMochiArticulationBase {
   UFUNCTION(BlueprintPure, Category = "SuperDex Robotics|Bot")
   const FString& GetBotPrefabJson() const;
 
+  /**
+   * Returns whether this bot satisfied CheckSpawnable when imported.
+   *
+   * @return False when imported from an abstract or incompletely fitted .superdex_bot file.
+   */
+  UFUNCTION(BlueprintPure, Category = "SuperDex Robotics|Bot")
+  bool IsSpawnable() const {
+    return bIsSpawnable;
+  }
+
+  /**
+   * Returns the CheckSpawnable diagnostic recorded when IsSpawnable() is false.
+   *
+   * @return Human-readable spawn refusal detail, or empty when spawnable.
+   */
+  UFUNCTION(BlueprintPure, Category = "SuperDex Robotics|Bot")
+  const FString& GetSpawnBlockReason() const {
+    return SpawnBlockReason;
+  }
+
   /** Returns the BotPrefab */
   const superdex::robotics::BotPrefab& GetBotPrefab() const;
 
@@ -333,6 +353,14 @@ class SUPERDEXROBOTICS_API USuperDexBot : public UMochiArticulationBase {
   /** Fully-resolved BotPrefab JSON. */
   UPROPERTY()
   FString BotPrefabJson;
+
+  /** False when imported from an abstract or incompletely fitted .superdex_bot file. */
+  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SuperDex Robotics|Bot")
+  bool bIsSpawnable = true;
+
+  /** Human-readable CheckSpawnable refusal reason when bIsSpawnable is false, empty otherwise. */
+  UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "SuperDex Robotics|Bot")
+  FString SpawnBlockReason;
 
   /** Generated skeletal mesh with per-link bones and render geometry baked in. */
   UPROPERTY(

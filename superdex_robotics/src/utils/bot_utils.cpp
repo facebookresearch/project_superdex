@@ -1239,8 +1239,15 @@ std::string GetBotCacheKey(std::string_view path) {
 // name the chain in errors) and caches each composed file.
 class BotComposer {
  public:
-  BotComposer(IBotLoader const& loader, bool validate, ComposeBotResults* results)
-      : _loader(loader), _validate(validate), _results(results) {}
+  BotComposer(
+      IBotLoader const& loader,
+      bool validate,
+      ComposeBotResults* results,
+      bool allowTopPreResolvedFilePaths = false)
+      : _loader(loader),
+        _validate(validate),
+        _results(results),
+        _allowTopPreResolvedFilePaths(allowTopPreResolvedFilePaths) {}
 
   BotPrefab ComposeFile(std::string_view path, Error& error) {
     AbstractState state;
@@ -1412,6 +1419,7 @@ class BotComposer {
   IBotLoader const& _loader;
   bool const _validate;
   ComposeBotResults* const _results;
+  bool const _allowTopPreResolvedFilePaths = false;
   DynamicArray<File> _files;
   std::unordered_map<std::string, ComposedFile> _cache;
   DynamicArray<Replacement> _replacements; // In effect, outermost file first.
@@ -2359,16 +2367,31 @@ void BotComposer::ApplyOverride(
     }
   }
   if (block.enabled) {
-    superdex::robotics::details::ApplyComposedBotOverrides(
-        botPrefab,
-        block.entries,
-        _files.back().key.empty() ? std::string_view() : std::string_view(_files.back().name),
-        &results,
-        error,
-        buildParams.contactOverrides,
-        block.fit.has_value() ? &(*block.fit) : nullptr,
-        declaredVec,
-        unresolvedVec);
+    std::string_view const declaringFile =
+        _files.back().key.empty() ? std::string_view() : std::string_view(_files.back().name);
+    if (_allowTopPreResolvedFilePaths && _files.size() == 1) {
+      superdex::robotics::details::ApplyBotOverridesPreResolved(
+          botPrefab,
+          block.entries,
+          declaringFile,
+          &results,
+          error,
+          buildParams.contactOverrides,
+          block.fit.has_value() ? &(*block.fit) : nullptr,
+          declaredVec,
+          unresolvedVec);
+    } else {
+      superdex::robotics::details::ApplyComposedBotOverrides(
+          botPrefab,
+          block.entries,
+          declaringFile,
+          &results,
+          error,
+          buildParams.contactOverrides,
+          block.fit.has_value() ? &(*block.fit) : nullptr,
+          declaredVec,
+          unresolvedVec);
+    }
   } else {
     results.overrideEntries.resize(
         block.entries.size(), BotOverrideEntryResult{.status = BotOverrideStatus::Disabled});
@@ -2652,6 +2675,23 @@ BotPrefab superdex::robotics::ComposeBot(
   composer.Report();
   return botPrefab;
 }
+
+namespace superdex::robotics::details {
+BotPrefab ComposeBotWithPreResolvedOverrides(
+    ModBotPrefab const& modBotPrefab,
+    std::string_view path,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  ResetComposeBotOutputs(results);
+  BotComposer composer(loader, validate, results, /*allowTopPreResolvedFilePaths=*/true);
+  BotPrefab botPrefab = composer.ComposeRecipe(modBotPrefab, path, error);
+  composer.Report();
+  return botPrefab;
+}
+} // namespace superdex::robotics::details
 
 BotPrefab superdex::robotics::BuildBot(
     ModBotPrefab const& buildParams,

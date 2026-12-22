@@ -186,6 +186,8 @@ void mochi::DeclareSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module
   registry.StoreClass(nb::class_<superdex::robotics::JointSpaceIkControllerObsv>(m_bots, "JointSpaceIkControllerObsv", "Measured state consumed by :class:`~superdex.robotics.JointSpaceIkController`,\nin the order of its parameters' joint lists."));
   registry.StoreClass(nb::class_<superdex::robotics::JointSpaceIkController>(m_bots, "JointSpaceIkController", "Differential IK streaming into the shared joint-space controller, over one robot\nmodel.\n\nEvery task frame follows its target pose through superdex::control::DiffIk,\nwhose joint reference drives superdex::control::JointSpaceController. Both use\nthe same robot model, so a model with several arms (and their hands as passive\njoints) is one plant: one IK problem and one controller for all of them. It is\nnot tied to a Mochi actor: the host maps state from and efforts to however many\nactors carry the joints. Create it with\n:func:`~superdex.robotics.create_joint_space_ik_controller`."));
   registry.StoreClass(nb::class_<superdex::robotics::ControllerEntry>(m_bots, "ControllerEntry", "A controller instance to create and attach to a bot."));
+  registry.StoreClass(nb::class_<superdex::robotics::EncoderZeroOffsetEntry>(m_bots, "EncoderZeroOffsetEntry", "One nominal per-joint encoder zero offset on a BotEntry."));
+  registry.StoreClass(nb::class_<superdex::robotics::SceneColliderEntry>(m_bots, "SceneColliderEntry", "One Layer-2 static station controller collider on BotScenePrefab."));
   registry.StoreClass(nb::class_<superdex::robotics::BotEntry>(m_bots, "BotEntry", "A bot (robot) to instantiate in the scene."));
   registry.StoreClass(nb::class_<superdex::robotics::SensorGraphNodeView>(m_bots, "SensorGraphNodeView", "Borrowed identity of a selected sensor graph output. Valid only until graph\nmutation or destruction."));
   registry.StoreClass(nb::class_<superdex::robotics::SlotEntry>(m_bots, "SlotEntry", "One slot a scene offers, and the bots eligible to fill it."));
@@ -3118,9 +3120,72 @@ MOCHI_NO_INLINE void Define_bots_ControllerEntry(PybindRegistry& registry) {
 
 }
 
+MOCHI_NO_INLINE void Define_bots_EncoderZeroOffsetEntry(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::EncoderZeroOffsetEntry>()
+    .def("__init__", [](superdex::robotics::EncoderZeroOffsetEntry* self, nb::object joint, nb::object value, nb::object tolerance) {
+      superdex::robotics::EncoderZeroOffsetEntry result{};
+      result.joint = nb::cast<mochi::DynamicString>(joint);
+      result.value = nb::cast<double>(value);
+      result.tolerance = nb::cast<double>(tolerance);
+      new (self) superdex::robotics::EncoderZeroOffsetEntry(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("joint") = superdex::robotics::EncoderZeroOffsetEntry{}.joint
+      , nb::arg("value") = superdex::robotics::EncoderZeroOffsetEntry{}.value
+      , nb::arg("tolerance") = superdex::robotics::EncoderZeroOffsetEntry{}.tolerance
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::EncoderZeroOffsetEntry const& self) { return superdex::robotics::EncoderZeroOffsetEntry(self); })
+    .def("__deepcopy__", [](superdex::robotics::EncoderZeroOffsetEntry const& self, nb::dict) { return superdex::robotics::EncoderZeroOffsetEntry(self); })
+    .def_rw("joint", &superdex::robotics::EncoderZeroOffsetEntry::joint, "Joint name.")
+    .def_rw("value", &superdex::robotics::EncoderZeroOffsetEntry::value, "Nominal zero offset [rad or m].")
+    .def_rw("tolerance", &superdex::robotics::EncoderZeroOffsetEntry::tolerance, "Calibration tolerance [rad or m].")
+  ;
+
+}
+
+MOCHI_NO_INLINE void Define_bots_SceneColliderEntry(PybindRegistry& registry) {
+  registry.GetClass<superdex::robotics::SceneColliderEntry>()
+    .def("__init__", [](superdex::robotics::SceneColliderEntry* self, nb::object name, nb::object group, nb::object shape, nb::object pose, nb::object half_extents, nb::object p0, nb::object p1, nb::object radius) {
+      superdex::robotics::SceneColliderEntry result{};
+      result.name = nb::cast<mochi::DynamicString>(name);
+      result.group = nb::cast<mochi::DynamicString>(group);
+      result.shape = nb::cast<mochi::DynamicString>(shape);
+      result.pose = nb::cast<mochi::TransformRT>(pose);
+      result.halfExtents = nb::cast<mochi::Real3>(half_extents);
+      result.p0 = nb::cast<mochi::Real3>(p0);
+      result.p1 = nb::cast<mochi::Real3>(p1);
+      result.radius = nb::cast<mochi::real>(radius);
+      new (self) superdex::robotics::SceneColliderEntry(std::move(result));
+    }
+      , nb::kw_only()
+      , nb::arg("name") = superdex::robotics::SceneColliderEntry{}.name
+      , nb::arg("group") = superdex::robotics::SceneColliderEntry{}.group
+      , nb::arg("shape") = superdex::robotics::SceneColliderEntry{}.shape
+      , nb::arg("pose").sig("...") = superdex::robotics::SceneColliderEntry{}.pose
+      , nb::arg("half_extents").sig("...") = superdex::robotics::SceneColliderEntry{}.halfExtents
+      , nb::arg("p0").sig("...") = superdex::robotics::SceneColliderEntry{}.p0
+      , nb::arg("p1").sig("...") = superdex::robotics::SceneColliderEntry{}.p1
+      , nb::arg("radius") = superdex::robotics::SceneColliderEntry{}.radius
+    )
+    .def(nb::init<>())
+    .def("__copy__", [](superdex::robotics::SceneColliderEntry const& self) { return superdex::robotics::SceneColliderEntry(self); })
+    .def("__deepcopy__", [](superdex::robotics::SceneColliderEntry const& self, nb::dict) { return superdex::robotics::SceneColliderEntry(self); })
+    .def_rw("name", &superdex::robotics::SceneColliderEntry::name, "Unique collider name.")
+    .def_rw("group", &superdex::robotics::SceneColliderEntry::group, "Collision group (default \"scene\").")
+    .def_rw("shape", &superdex::robotics::SceneColliderEntry::shape, "Primitive shape: \"box\", \"sphere\", or \"capsule\".")
+    .def_rw("pose", &superdex::robotics::SceneColliderEntry::pose, "Station world pose for \"box\" (center + orientation) or \"sphere\" center.")
+    .def_prop_rw("half_extents", [](superdex::robotics::SceneColliderEntry& self) -> mochi::Real3& { return self.halfExtents; }, [](superdex::robotics::SceneColliderEntry& self, nb::object val) { self.halfExtents = nb::cast<mochi::Real3>(val); }, "Box half-extents [m].")
+    .def_prop_rw("p0", [](superdex::robotics::SceneColliderEntry& self) -> mochi::Real3& { return self.p0; }, [](superdex::robotics::SceneColliderEntry& self, nb::object val) { self.p0 = nb::cast<mochi::Real3>(val); }, "Capsule endpoint p0 or sphere center [m].")
+    .def_prop_rw("p1", [](superdex::robotics::SceneColliderEntry& self) -> mochi::Real3& { return self.p1; }, [](superdex::robotics::SceneColliderEntry& self, nb::object val) { self.p1 = nb::cast<mochi::Real3>(val); }, "Capsule endpoint p1 [m].")
+    .def_rw("radius", &superdex::robotics::SceneColliderEntry::radius, "Sphere or capsule radius [m].")
+  ;
+
+}
+
 MOCHI_NO_INLINE void Define_bots_BotEntry(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotEntry>()
-    .def("__init__", [](superdex::robotics::BotEntry* self, nb::object name, nb::object path, nb::object parent_from_bot, nb::object initial_pose, nb::object has_gravity, nb::object controllers, nb::object roboperator_class) {
+    .def("__init__", [](superdex::robotics::BotEntry* self, nb::object name, nb::object path, nb::object parent_from_bot, nb::object initial_pose, nb::object has_gravity, nb::object controllers, nb::object roboperator_class, nb::object weld_root, nb::object encoder_zero_offsets) {
       superdex::robotics::BotEntry result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.path = nb::cast<mochi::DynamicString>(path);
@@ -3129,6 +3194,8 @@ MOCHI_NO_INLINE void Define_bots_BotEntry(PybindRegistry& registry) {
       result.hasGravity = nb::cast<bool>(has_gravity);
       result.controllers = nb::cast<mochi::DynamicArray<superdex::robotics::ControllerEntry>>(controllers);
       result.roboperatorClass = nb::cast<mochi::DynamicString>(roboperator_class);
+      result.weldRoot = nb::cast<std::optional<bool>>(weld_root);
+      result.encoderZeroOffsets = nb::cast<mochi::DynamicArray<superdex::robotics::EncoderZeroOffsetEntry>>(encoder_zero_offsets);
       new (self) superdex::robotics::BotEntry(std::move(result));
     }
       , nb::kw_only()
@@ -3139,6 +3206,8 @@ MOCHI_NO_INLINE void Define_bots_BotEntry(PybindRegistry& registry) {
       , nb::arg("has_gravity") = superdex::robotics::BotEntry{}.hasGravity
       , nb::arg("controllers").sig("...") = superdex::robotics::BotEntry{}.controllers
       , nb::arg("roboperator_class") = superdex::robotics::BotEntry{}.roboperatorClass
+      , nb::arg("weld_root").sig("...") = superdex::robotics::BotEntry{}.weldRoot
+      , nb::arg("encoder_zero_offsets").sig("...") = superdex::robotics::BotEntry{}.encoderZeroOffsets
     )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::BotEntry const& self) { return superdex::robotics::BotEntry(self); })
@@ -3150,6 +3219,8 @@ MOCHI_NO_INLINE void Define_bots_BotEntry(PybindRegistry& registry) {
     .def_rw("has_gravity", &superdex::robotics::BotEntry::hasGravity, "False builds every link of the bot without gravity, as for a robot whose own\ncontroller compensates gravity; the scene's other actors keep theirs.")
     .def_prop_rw("controllers", [](superdex::robotics::BotEntry& self) -> mochi::DynamicArray<superdex::robotics::ControllerEntry>& { return self.controllers; }, [](superdex::robotics::BotEntry& self, nb::object val) { self.controllers = nb::cast<mochi::DynamicArray<superdex::robotics::ControllerEntry>>(val); }, "Controllers to create and attach to this bot.")
     .def_rw("roboperator_class", &superdex::robotics::BotEntry::roboperatorClass, "Key naming the teleoperator rig that drives this bot; the consumer maps it to a\nconcrete class. Empty means use the consumer's default for the slot this bot\nfills.")
+    .def_prop_rw("weld_root", [](superdex::robotics::BotEntry& self) -> std::optional<bool>& { return self.weldRoot; }, [](superdex::robotics::BotEntry& self, nb::handle val) { self.weldRoot = val.is_none() ? std::optional<bool>{} : nb::cast<std::optional<bool>>(val); }, "Optional explicit root-joint authority (true = Hard, false = Free; unset keeps\nbot root).", nb::for_setter(nb::arg("value").none()))
+    .def_prop_rw("encoder_zero_offsets", [](superdex::robotics::BotEntry& self) -> mochi::DynamicArray<superdex::robotics::EncoderZeroOffsetEntry>& { return self.encoderZeroOffsets; }, [](superdex::robotics::BotEntry& self, nb::object val) { self.encoderZeroOffsets = nb::cast<mochi::DynamicArray<superdex::robotics::EncoderZeroOffsetEntry>>(val); }, "Optional nominal per-joint encoder zero offsets, keyed by joint name.")
   ;
 
 }
@@ -3218,13 +3289,16 @@ MOCHI_NO_INLINE void Define_bots_SceneSensorEntry(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_bots_BotScenePrefab(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotScenePrefab>()
-    .def("__init__", [](superdex::robotics::BotScenePrefab* self, nb::object metadata, nb::object scene, nb::object bots, nb::object sensors, nb::object slots) {
+    .def("__init__", [](superdex::robotics::BotScenePrefab* self, nb::object metadata, nb::object scene, nb::object bots, nb::object sensors, nb::object slots, nb::object base, nb::object abstract, nb::object scene_collision) {
       superdex::robotics::BotScenePrefab result{};
       result.metadata = nb::cast<superdex::robotics::BotSceneMetadata>(metadata);
       result.scene = nb::cast<superdex::robotics::BaseSceneParams>(scene);
       result.bots = nb::cast<mochi::DynamicArray<superdex::robotics::BotEntry>>(bots);
       result.sensors = nb::cast<mochi::DynamicArray<superdex::robotics::SceneSensorEntry>>(sensors);
       result.slots = nb::cast<mochi::DynamicArray<superdex::robotics::SlotEntry>>(slots);
+      result.base = nb::cast<mochi::DynamicString>(base);
+      result.abstract = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(abstract);
+      result.sceneCollision = nb::cast<mochi::DynamicArray<superdex::robotics::SceneColliderEntry>>(scene_collision);
       new (self) superdex::robotics::BotScenePrefab(std::move(result));
     }
       , nb::kw_only()
@@ -3233,6 +3307,9 @@ MOCHI_NO_INLINE void Define_bots_BotScenePrefab(PybindRegistry& registry) {
       , nb::arg("bots").sig("...") = superdex::robotics::BotScenePrefab{}.bots
       , nb::arg("sensors").sig("...") = superdex::robotics::BotScenePrefab{}.sensors
       , nb::arg("slots").sig("...") = superdex::robotics::BotScenePrefab{}.slots
+      , nb::arg("base") = superdex::robotics::BotScenePrefab{}.base
+      , nb::arg("abstract").sig("...") = superdex::robotics::BotScenePrefab{}.abstract
+      , nb::arg("scene_collision").sig("...") = superdex::robotics::BotScenePrefab{}.sceneCollision
     )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::BotScenePrefab const& self) { return superdex::robotics::BotScenePrefab(self); })
@@ -3242,6 +3319,9 @@ MOCHI_NO_INLINE void Define_bots_BotScenePrefab(PybindRegistry& registry) {
     .def_prop_rw("bots", [](superdex::robotics::BotScenePrefab& self) -> mochi::DynamicArray<superdex::robotics::BotEntry>& { return self.bots; }, [](superdex::robotics::BotScenePrefab& self, nb::object val) { self.bots = nb::cast<mochi::DynamicArray<superdex::robotics::BotEntry>>(val); }, "Robots to instantiate.")
     .def_prop_rw("sensors", [](superdex::robotics::BotScenePrefab& self) -> mochi::DynamicArray<superdex::robotics::SceneSensorEntry>& { return self.sensors; }, [](superdex::robotics::BotScenePrefab& self, nb::object val) { self.sensors = nb::cast<mochi::DynamicArray<superdex::robotics::SceneSensorEntry>>(val); }, "Scene-level sensors (not attached to any bot).")
     .def_prop_rw("slots", [](superdex::robotics::BotScenePrefab& self) -> mochi::DynamicArray<superdex::robotics::SlotEntry>& { return self.slots; }, [](superdex::robotics::BotScenePrefab& self, nb::object val) { self.slots = nb::cast<mochi::DynamicArray<superdex::robotics::SlotEntry>>(val); }, "Slots this scene offers, and which bots may fill each. A map in meaning, an\narray of named entries in the file, as every other named collection in this\nschema is. Empty means the scene declares no slots and offers no choice.")
+    .def_rw("base", &superdex::robotics::BotScenePrefab::base, "Optional parent .superdex_scene file to inherit from before applying overrides.")
+    .def_prop_rw("abstract", [](superdex::robotics::BotScenePrefab& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.abstract; }, [](superdex::robotics::BotScenePrefab& self, nb::object val) { self.abstract = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Path patterns (Override/glob syntax) declaring per-unit calibrations that\nconcrete derived scenes must supply before spawning. Empty means concrete.")
+    .def_prop_rw("scene_collision", [](superdex::robotics::BotScenePrefab& self) -> mochi::DynamicArray<superdex::robotics::SceneColliderEntry>& { return self.sceneCollision; }, [](superdex::robotics::BotScenePrefab& self, nb::object val) { self.sceneCollision = nb::cast<mochi::DynamicArray<superdex::robotics::SceneColliderEntry>>(val); }, "Optional Layer-2 static station controller collision bodies, keyed by name.")
   ;
 
 }
@@ -4098,6 +4178,8 @@ void mochi::DefineSuperdexRobotics_SuperdexRobotics([[maybe_unused]] nb::module_
   );
 
   Define_bots_ControllerEntry(registry);
+  Define_bots_EncoderZeroOffsetEntry(registry);
+  Define_bots_SceneColliderEntry(registry);
   Define_bots_BotEntry(registry);
   Define_bots_SensorGraphNodeView(registry);
   Define_bots_SlotEntry(registry);

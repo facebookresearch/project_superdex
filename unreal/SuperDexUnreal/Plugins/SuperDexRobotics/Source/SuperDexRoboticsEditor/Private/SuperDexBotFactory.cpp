@@ -756,6 +756,51 @@ bool USuperDexBotFactory::ImportBotFromFile(
 
   // Populate USuperDexBot fields.
   Bot->BotName = BotName;
+  Bot->bIsSpawnable = true;
+  Bot->SpawnBlockReason.Empty();
+  {
+    const std::string SourcePathUtf8(TCHAR_TO_UTF8(*SourcePath));
+    std::string CheckTargetPath;
+    mochi::Error ExtractErr;
+    if (superdex::robotics::IsBotPath(SourcePathUtf8)) {
+      CheckTargetPath = SourcePathUtf8;
+    } else if (superdex::robotics::IsBotArchivePath(SourcePathUtf8)) {
+      auto ExtractedDir = superdex::robotics::ExtractBotArchiveToCache(SourcePathUtf8, ExtractErr);
+      if (ExtractErr.IsOK()) {
+        CheckTargetPath =
+            std::string(superdex::robotics::GetExtractedBotArchiveTarget(ExtractedDir, ExtractErr));
+      } else {
+        Bot->bIsSpawnable = false;
+        Bot->SpawnBlockReason = UTF8_TO_TCHAR(ExtractErr.GetDescription());
+      }
+    }
+    if (!CheckTargetPath.empty()) {
+      superdex::robotics::FileBotLoader FileLoader;
+      superdex::robotics::ComposeBotResults ComposeResults;
+      mochi::Error ComposeErr;
+      (void)superdex::robotics::ComposeBot(
+          CheckTargetPath, FileLoader, /*validate=*/false, &ComposeResults, ComposeErr);
+      if (ComposeErr.IsOK()) {
+        std::string SpawnDetail;
+        mochi::Error SpawnErr;
+        superdex::robotics::CheckSpawnable(ComposeResults, SpawnDetail, SpawnErr);
+        if (!SpawnErr.IsOK()) {
+          Bot->bIsSpawnable = false;
+          Bot->SpawnBlockReason =
+              UTF8_TO_TCHAR(SpawnDetail.empty() ? SpawnErr.GetDescription() : SpawnDetail.c_str());
+        }
+      } else {
+        UE_LOG(
+            LogTemp,
+            Warning,
+            TEXT("SuperDexBotFactory: ComposeBot failed for '%s': %s"),
+            *SourcePath,
+            UTF8_TO_TCHAR(ComposeErr.GetDescription()));
+        Bot->bIsSpawnable = false;
+        Bot->SpawnBlockReason = UTF8_TO_TCHAR(ComposeErr.GetDescription());
+      }
+    }
+  }
 
   // Remap model paths in the resolved params from absolute disk paths to UE asset paths
   // so that FUnrealBotLoader can resolve them to UE assets at runtime.

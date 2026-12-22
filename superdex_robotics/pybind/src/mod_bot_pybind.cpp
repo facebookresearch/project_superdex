@@ -20,6 +20,7 @@
 #include "pybind_include.h"
 
 #include <superdex_robotics/core/loader.h>
+#include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_overrides.h>
 #include <superdex_robotics/utils/bot_utils.h>
@@ -350,6 +351,45 @@ void DefineModBotBindings(nb::module_& m) {
       nb::arg("entries"),
       nb::arg("declaring_file") = "",
       "The DiffPrefab edit that makes what the entries make of nominal.");
+  m.def(
+      "compose_bot_entry",
+      [](BotEntry const& entry,
+         std::string_view scenePath,
+         bool validate,
+         bool reportOverrides,
+         bool skipFitBlocks) {
+        ComposeBotResults results{
+            .reportOverrides = reportOverrides, .skipFitBlocks = skipFitBlocks};
+        Error error;
+        BotPrefab bot = ComposeBotEntry(entry, scenePath, validate, &results, error);
+        Raise(error, FirstError(results.issues));
+        return std::make_pair(std::move(bot), std::move(results));
+      },
+      nb::arg("entry"),
+      nb::arg("scene_path") = "",
+      nb::kw_only(),
+      nb::arg("validate") = true,
+      nb::arg("report_overrides") = false,
+      nb::arg("skip_fit_blocks") = false,
+      "Compose a BotEntry, applying BotEntry.overrides (including replace/with) and weld_root "
+      "once. Returns (bot, results).");
+  m.def(
+      "collect_bot_entry_files",
+      [](BotEntry const& entry, std::string_view scenePath) {
+        Error error;
+        DynamicArray<DynamicString> const files = CollectBotEntryFiles(entry, scenePath, error);
+        Raise(error);
+        std::vector<std::string> out;
+        out.reserve(files.size());
+        for (DynamicString const& f : files) {
+          out.emplace_back(f.c_str(), f.size());
+        }
+        return out;
+      },
+      nb::arg("entry"),
+      nb::arg("scene_path") = "",
+      "Every file referenced while composing a BotEntry (including replace/with leaves in "
+      "BotEntry.overrides): absolute paths, sorted.");
   m.def(
       "collect_bot_files",
       [](std::string_view path) {

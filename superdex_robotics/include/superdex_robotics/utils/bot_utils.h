@@ -917,5 +917,13 @@ namespace details {
  */
 void InheritAsChild(BotPrefab& bot, DynamicString const& name);
 
+BotPrefab ComposeBotWithPreResolvedOverrides(
+    ModBotPrefab const& modBotPrefab,
+    std::string_view path,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    superdex::Error& error);
+
 } // namespace details
 } // namespace superdex::robotics

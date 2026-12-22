@@ -56,8 +56,10 @@ namespace mochi {
     DefDynamicArray<superdex::robotics::CriteriaGroupStatus>(m_bots, "DynamicArrayCriteriaGroupStatus");
     DefDynamicArray<superdex::robotics::DREpisode>(m_bots, "DynamicArrayDREpisode");
     DefDynamicArray<superdex::robotics::DREpisodeEntry>(m_bots, "DynamicArrayDREpisodeEntry");
+    DefDynamicArray<superdex::robotics::EncoderZeroOffsetEntry>(m_bots, "DynamicArrayEncoderZeroOffsetEntry");
     DefDynamicArray<superdex::robotics::PrefabEntry>(m_bots, "DynamicArrayPrefabEntry");
     DefDynamicArray<superdex::robotics::ResolvedSpawn>(m_bots, "DynamicArrayResolvedSpawn");
+    DefDynamicArray<superdex::robotics::SceneColliderEntry>(m_bots, "DynamicArraySceneColliderEntry");
     DefDynamicArray<superdex::robotics::SceneSensorEntry>(m_bots, "DynamicArraySceneSensorEntry");
     DefDynamicArray<superdex::robotics::SceneUrdfJointVelocityLimit>(m_bots, "DynamicArraySceneUrdfJointVelocityLimit");
     DefDynamicArray<superdex::robotics::SceneUrdfLinkAlias>(m_bots, "DynamicArraySceneUrdfLinkAlias");

@@ -26,6 +26,7 @@
 #include <array>
 #include <filesystem>
 #include <map>
+#include <new>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -355,6 +356,24 @@ bool WalkJson(
         return false;
       }
     }
+  } else if (inner->_coreType == CoreType::CT_map && json.is<picojson::object>()) {
+    auto const& map = static_cast<SReflect::MapTypeInfo const&>(*inner);
+    for (auto& [_, element] : json.get<picojson::object>()) {
+      if (!WalkJson(*map._valueTypeInfo, nullptr, element, visit)) {
+        return false;
+      }
+    }
+  } else if (inner->_coreType == CoreType::CT_variant && json.is<picojson::object>()) {
+    auto const& var = static_cast<SReflect::VariantTypeInfo const&>(*inner);
+    auto& obj = json.get<picojson::object>();
+    if (obj.size() == 1) {
+      auto it = obj.begin();
+      for (TypeInfo const* alt : var._innerTypes) {
+        if (alt != nullptr && alt->_name == it->first) {
+          return WalkJson(*alt, nullptr, it->second, visit);
+        }
+      }
+    }
   }
   return true;
 }
@@ -374,6 +393,7 @@ FilePathIn(TypeInfo const& type, FieldTypeInfo const* field, picojson::value con
 template <typename Rewrite>
 bool WalkOverrideFilePaths(
     BotOverrideEntry const& entry,
+    TypeInfo const& rootType,
     picojson::value& value,
     Rewrite const& rewrite) {
   std::vector<PathStep> steps;
@@ -386,8 +406,8 @@ bool WalkOverrideFilePaths(
   if (steps.empty()) {
     return false;
   }
-  // Fields by name or alias, keyed elements by any key.
-  TypeInfo const* type = &SReflect::GetTypeInfo<BotPrefab>();
+  // Fields by name or alias, keyed elements by any key (quoted keys with '/' included).
+  TypeInfo const* type = &rootType;
   StructTypeInfo const* owner = nullptr;
   FieldTypeInfo const* field = nullptr;
   for (PathStep const& step : steps) {
@@ -403,6 +423,21 @@ bool WalkOverrideFilePaths(
       type = field->_innerTypeInfo;
     } else if (type->_coreType == CoreType::CT_array) {
       type = static_cast<ArrayTypeInfo const*>(type)->_innerTypeInfo;
+    } else if (type->_coreType == CoreType::CT_map) {
+      type = static_cast<SReflect::MapTypeInfo const*>(type)->_valueTypeInfo;
+    } else if (type->_coreType == CoreType::CT_variant) {
+      auto const* var = static_cast<SReflect::VariantTypeInfo const*>(type);
+      TypeInfo const* next = nullptr;
+      for (TypeInfo const* alt : var->_innerTypes) {
+        if (alt != nullptr && alt->_name == step.name) {
+          next = alt;
+          break;
+        }
+      }
+      if (next == nullptr) {
+        return false;
+      }
+      type = next;
     } else {
       return false;
     }
@@ -439,10 +474,68 @@ struct Edit {
   bool dropped = false; // Not applied: a literal shadows this glob edit, or the pose does not fit.
 };
 
-// Plans every entry into edits against the bot before the block, then applies them to a copy.
+// Owning copy of any reflected root type using SReflect::TypeInfo copy/destroy hooks.
+struct TypeErasedCopy {
+  TypeInfo const& type;
+  void* ptr = nullptr;
+
+  TypeErasedCopy(TypeInfo const& t, void const* src) : type(t) {
+    MOCHI_ASSERT(t._constructInPlaceByCopy != nullptr && t._destructInPlace != nullptr);
+    ptr = ::operator new(t._sizeInBytes, std::align_val_t{t._alignment});
+    t._constructInPlaceByCopy(ptr, src);
+  }
+
+  ~TypeErasedCopy() {
+    if (ptr != nullptr) {
+      type._destructInPlace(ptr);
+      ::operator delete(ptr, std::align_val_t{type._alignment});
+    }
+  }
+
+  TypeErasedCopy(TypeErasedCopy const&) = delete;
+  TypeErasedCopy& operator=(TypeErasedCopy const&) = delete;
+  TypeErasedCopy(TypeErasedCopy&&) = delete;
+  TypeErasedCopy& operator=(TypeErasedCopy&&) = delete;
+
+  // Commit or roll back without destroying dst before a potentially throwing copy: move-assigns
+  // known root types directly (avoiding a second deep copy) and falls back to reflected in-place
+  // Set for other reflected roots.
+  void MoveOrCopyTo(void* dst) {
+    if (&type == &SReflect::GetTypeInfo<BotPrefab>()) {
+      *static_cast<BotPrefab*>(dst) = std::move(*static_cast<BotPrefab*>(ptr));
+      return;
+    }
+    if (&type == &SReflect::GetTypeInfo<BotScenePrefab>()) {
+      *static_cast<BotScenePrefab*>(dst) = std::move(*static_cast<BotScenePrefab*>(ptr));
+      return;
+    }
+    type.Set(ptr, dst);
+  }
+};
+
+// Plans every entry into edits against any reflected root before the block, then applies them to a
+// copy. Bot-specific hooks (RebuildBotData, defaultPose/<joint>, contact pairs, IndexRef names,
+// fit provenance) run only when bot != nullptr.
 class OverrideBlock {
  public:
-  // Plans against bot; Run commits the result to target, null when only planning.
+  // Generic reflected root constructor (scenes, prefabs, labs, or any reflected struct).
+  OverrideBlock(
+      void const* root,
+      void* target,
+      TypeInfo const& rootType,
+      Span<BotOverrideEntry const> entries,
+      std::string_view file,
+      ComposeBotResults& out,
+      OverrideOptions const& options = {})
+      : _root(root),
+        _target(target),
+        _rootType(rootType),
+        _entries(entries),
+        _file(file),
+        _out(out),
+        _options(options) {}
+
+  // BotPrefab constructor (enables bot-specific hooks on top of the same engine).
   OverrideBlock(
       BotPrefab const& bot,
       BotPrefab* target,
@@ -453,9 +546,12 @@ class OverrideBlock {
       bool replacementsHandled = false,
       BotFitProvenance const* fit = nullptr,
       Span<DynamicString const> declaredAbstractPaths = {},
-      Span<DynamicString const> unsatisfiedAbstractPaths = {})
-      : _bot(bot),
+      Span<DynamicString const> unsatisfiedAbstractPaths = {},
+      bool allowPreResolvedFilePaths = false)
+      : _root(&bot),
         _target(target),
+        _rootType(SReflect::GetTypeInfo<BotPrefab>()),
+        _bot(&bot),
         _entries(entries),
         _file(file),
         _legacy(legacyContactOverrides),
@@ -463,6 +559,8 @@ class OverrideBlock {
         _fit(fit),
         _declaredAbstractPaths(declaredAbstractPaths),
         _unsatisfiedAbstractPaths(unsatisfiedAbstractPaths),
+        _options(OverrideOptions{.callerHandlesReplace = replacementsHandled}),
+        _allowPreResolvedFilePaths(allowPreResolvedFilePaths),
         _replacementsHandled(replacementsHandled) {}
 
   static bool IsPathUnderAbstractSet(std::string_view path, Span<DynamicString const> abstractSet) {
@@ -485,10 +583,15 @@ class OverrideBlock {
     if (isize(_entries) > kMaxOverrideEntries) {
       return FailBlock(
           "an Override has at most " + std::to_string(kMaxOverrideEntries) + " entries");
-    } else if (!IsRebuilt(_bot)) {
+    } else if (_root == nullptr || _target == nullptr) {
+      return FailBlock("override root is null");
+    } else if (
+        _rootType._constructInPlaceByCopy == nullptr || _rootType._destructInPlace == nullptr) {
+      return FailBlock("override root type is not copyable via reflection");
+    } else if (_bot != nullptr && !IsRebuilt(*_bot)) {
       return FailBlock("the bot is not rebuilt (see RebuildBotData)");
     }
-    if (_fit != nullptr) {
+    if (_bot != nullptr && _fit != nullptr) {
       if (_fit->method.empty() || _fit->baseHash.empty()) {
         return FailBlock("fit override requires non-empty fit.method and fit.baseHash");
       }
@@ -498,7 +601,7 @@ class OverrideBlock {
       for (DynamicString const& p : _declaredAbstractPaths) {
         absStrs.emplace_back(p.c_str(), p.size());
       }
-      DynamicString const actualHash = ComputePhysicsBotHash(_bot, absStrs, hashErr);
+      DynamicString const actualHash = ComputePhysicsBotHash(*_bot, absStrs, hashErr);
       if (!hashErr.IsOK()) {
         return FailBlock(
             std::string("failed to compute physics baseHash: ") + hashErr.GetDescription());
@@ -509,11 +612,13 @@ class OverrideBlock {
             ", base bot physics hash is " + Quoted(std::string(actualHash)));
       }
     }
-    _pose = GetBotPoseByJoint(_bot);
+    if (_bot != nullptr) {
+      _pose = GetBotPoseByJoint(*_bot);
+    }
     for (int i = 0; i < isize(_entries) && !Stopped(); ++i) {
       PlanEntry(i);
     }
-    if (_fit != nullptr) {
+    if (_bot != nullptr && _fit != nullptr) {
       std::vector<int> editCountByEntry(_entries.size(), 0);
       for (Edit const& edit : _edits) {
         if (EntryFailed(edit.entry)) {
@@ -551,7 +656,9 @@ class OverrideBlock {
       }
     }
     CheckDangling();
-    CheckLegacyPairs();
+    if (_bot != nullptr) {
+      CheckLegacyPairs();
+    }
     _order.resize(_edits.size());
     std::iota(_order.begin(), _order.end(), size_t{0});
     std::ranges::sort(_order, [&](size_t a, size_t b) {
@@ -578,15 +685,17 @@ class OverrideBlock {
       for (Edit& edit : _edits) {
         edit.dropped = false;
       }
-      BotPrefab work = _bot;
+      TypeErasedCopy work(_rootType, _root);
       ResolveOverlaps(/*pose=*/false);
       auto const beforeApply = _out.overrideEntries;
-      if (!Apply(work)) {
+      if (!Apply(work.ptr)) {
         return;
       }
       _applied = _out.overrideEntries;
       size_t const issuesBeforeChecks = _out.issues.size();
-      CheckResult(work);
+      if (_bot != nullptr) {
+        CheckResult(*static_cast<BotPrefab const*>(work.ptr));
+      }
       if (_blockFailed) {
         return;
       }
@@ -602,8 +711,8 @@ class OverrideBlock {
         }
       }
       if (!rejected) {
-        WarnAfterCommit(work);
-        *_target = std::move(work);
+        WarnAfterCommit(work.ptr);
+        work.MoveOrCopyTo(_target);
       }
     }
   }
@@ -611,7 +720,7 @@ class OverrideBlock {
   // The concrete paths the one entry targets, as planning resolves them (see
   // ResolveBotOverrideTargets).
   DynamicArray<std::string> Targets(std::string& problem) {
-    if (!IsRebuilt(_bot)) {
+    if (_bot != nullptr && !IsRebuilt(*_bot)) {
       problem = "the bot is not rebuilt (see RebuildBotData)";
       return {};
     }
@@ -623,9 +732,9 @@ class OverrideBlock {
     problem = error != _out.issues.end() ? std::string(error->message)
         : !_dangling.empty()             ? _dangling.front().message
                                          : "";
-    bool const posed =
+    bool const posed = _bot != nullptr &&
         std::ranges::any_of(_edits, [](Edit const& edit) { return edit.pose.has_value(); });
-    BotPoseByJoint const pose = posed ? GetBotPoseByJoint(_bot) : BotPoseByJoint();
+    BotPoseByJoint const pose = posed ? GetBotPoseByJoint(*_bot) : BotPoseByJoint();
     std::set<std::string> paths;
     for (Edit const& edit : _edits) {
       size_t const dofs = edit.pose ? DofCount(pose, edit.keys.back()) : 0;
@@ -654,8 +763,7 @@ class OverrideBlock {
     _out.overrideEntries.resize(1);
     _depth = steps.size();
     Keys keys;
-    return ProbeAt(
-        steps, 0, keys, {&_bot, &SReflect::GetTypeInfo<BotPrefab>(), nullptr}, {}, false);
+    return ProbeAt(steps, 0, keys, {_root, &_rootType, nullptr}, {}, false);
   }
 
   bool Failed() const {
@@ -722,15 +830,15 @@ class OverrideBlock {
           }
           keys.back() = next.field->_name;
           bool nextRefused = refused || !FieldRefusal(*next.field, context).empty();
-          if (next.field->HasAttribute<attribute::OverridePerJoint>()) {
+          if (_bot != nullptr && next.field->HasAttribute<attribute::OverridePerJoint>()) {
             // Set per joint with degrees of freedom, as <field>/<joint>.
             auto const* const joint = k + 1 < steps.size() && !IsIndexStep(steps[k + 1])
                 ? std::ranges::find(
-                      _bot.joints,
+                      _bot->joints,
                       std::string_view(steps[k + 1].name),
                       [](auto const& j) { return std::string_view(j.name); })
-                : _bot.joints.end();
-            bool const named = joint != _bot.joints.end();
+                : _bot->joints.end();
+            bool const named = joint != _bot->joints.end();
             if (k + 1 < steps.size() && !named) {
               result = {};
               return;
@@ -853,12 +961,16 @@ class OverrideBlock {
     std::string problem;
     if (!entry.enabled) {
       return;
+    } else if (std::string const checkProblem =
+                   superdex::robotics::details::CheckOverrideEntry(entry);
+               !checkProblem.empty()) {
+      FailEntry(i, -1, checkProblem);
+      return;
     } else if (!entry.replace.empty()) {
-      if (!_replacementsHandled) {
-        FailEntry(
-            i,
-            -1,
-            "a replace/with entry requires bot composition (ComposeBot) and cannot be applied directly");
+      if (_options.applyReplace) {
+        _replaceEntries.push_back(i);
+      } else if (!_options.callerHandlesReplace && !_replacementsHandled) {
+        FailEntry(i, -1, "replace/with entries are not supported without a caller replace handler");
       }
       return;
     } else if (entry.at.size() > kMaxOverridePathBytes) {
@@ -899,8 +1011,8 @@ class OverrideBlock {
   template <typename Fn>
   bool WithResolved(Keys const& keys, Fn&& fn, SReflect::PathError& error) const {
     return SReflect::VisitPath(
-        &_bot,
-        SReflect::GetTypeInfo<BotPrefab>(),
+        _root,
+        _rootType,
         FormatKeys(keys),
         [&](void const* value, TypeInfo const& type, FieldTypeInfo const* field) {
           fn(Node{value, &type, field});
@@ -954,12 +1066,15 @@ class OverrideBlock {
 
   // A party of a pair key that is neither a link nor the skin, or empty.
   std::string_view MissingParty(std::string_view pair) const {
+    if (_bot == nullptr) {
+      return {};
+    }
     for (std::string_view const party :
          {pair.substr(0, pair.find('|')), pair.substr(pair.find('|') + 1)}) {
-      bool const isNestedSoft = std::ranges::any_of(_bot.nestedSoftActors, [&](auto const& soft) {
+      bool const isNestedSoft = std::ranges::any_of(_bot->nestedSoftActors, [&](auto const& soft) {
         return std::string_view(soft.name) == party;
       });
-      if (FindLinkIndexByName(_bot, party) == kIndexNone && party != GetBotSkinName(_bot) &&
+      if (FindLinkIndexByName(*_bot, party) == kIndexNone && party != GetBotSkinName(*_bot) &&
           !isNestedSoft) {
         return party;
       }
@@ -988,10 +1103,13 @@ class OverrideBlock {
 
   // A pair step's canonical key, or empty if it is not <a>|<b> with @skin on a skinned bot.
   std::string PairStepKey(std::string_view name) const {
+    if (_bot == nullptr) {
+      return {};
+    }
     size_t const bar = name.find('|');
     return bar == std::string_view::npos
         ? ""
-        : BotContactPairKey(_bot, name.substr(0, bar), name.substr(bar + 1));
+        : BotContactPairKey(*_bot, name.substr(0, bar), name.substr(bar + 1));
   }
 
   std::string PlanPairKey(std::vector<PathStep> const& steps, size_t k) {
@@ -1019,7 +1137,7 @@ class OverrideBlock {
     }
     // One side of a step: a glob, or @skin, which is the skin's name exactly.
     std::string problem;
-    std::string const skin(GetBotSkinName(_bot));
+    std::string const skin = _bot != nullptr ? std::string(GetBotSkinName(*_bot)) : std::string();
     auto const side = [&](std::string_view part) {
       return [isSkin = part == "@skin", &skin, patterns = ExpandGlob(part, problem)](
                  std::string_view key) {
@@ -1110,7 +1228,7 @@ class OverrideBlock {
     }
     bool const glob = IsGlob(steps[k]);
     std::map<std::string, int> joints;
-    for (auto const& joint : _bot.joints) {
+    for (auto const& joint : _bot->joints) {
       if (glob ? GlobMatch(patterns, joint.name) : std::string_view(joint.name) == steps[k].name) {
         ++joints[std::string(joint.name)];
       }
@@ -1129,7 +1247,8 @@ class OverrideBlock {
           steps,
           k,
           Quoted(steps[k].name) + " not found",
-          Hint(SReflect::GetTypeInfo<DynamicArray<BotJointPrefab>>(), &_bot.joints, steps[k].name));
+          Hint(
+              SReflect::GetTypeInfo<DynamicArray<BotJointPrefab>>(), &_bot->joints, steps[k].name));
     }
     _out.overrideEntries[_entry].matches += glob ? 0 : 1;
   }
@@ -1137,7 +1256,7 @@ class OverrideBlock {
   void PlanPath(std::vector<PathStep> const& steps, picojson::value const& value) {
     Keys keys;
     _pair.clear();
-    PlanPathAt(steps, 0, keys, {&_bot, &SReflect::GetTypeInfo<BotPrefab>(), nullptr}, {}, value);
+    PlanPathAt(steps, 0, keys, {_root, &_rootType, nullptr}, {}, value);
   }
 
   void PlanPathAt(
@@ -1189,7 +1308,8 @@ class OverrideBlock {
             if (!CheckField(*next.field, context, steps, k)) {
               return;
             } else if (
-                next.field->HasAttribute<attribute::OverridePerJoint>() && k + 1 < steps.size()) {
+                _bot != nullptr && next.field->HasAttribute<attribute::OverridePerJoint>() &&
+                k + 1 < steps.size()) {
               PlanPose(steps, k + 1, keys, value);
               return;
             }
@@ -1313,21 +1433,27 @@ class OverrideBlock {
           valueField->HasAttribute<attribute::NotOverridable>()) {
         fail("value member " + Quoted(valueField->_name) + " cannot be overridden");
       } else if (
-          valueField && valueField->GetAttribute<mochi::attribute::IndexRef>() != nullptr &&
+          _bot != nullptr && valueField &&
+          valueField->GetAttribute<mochi::attribute::IndexRef>() != nullptr &&
           valueType._coreType >= CoreType::CT_uint8 && valueType._coreType <= CoreType::CT_int64) {
         // Links and joints share names: joint i belongs to link i.
-        int const index = text ? FindLinkIndexByName(_bot, *text) : kIndexNone;
+        int const index = text ? FindLinkIndexByName(*_bot, *text) : kIndexNone;
         auto const joint = std::ranges::find_if(
-            _bot.joints, [&](auto const& j) { return text && std::string_view(j.name) == *text; });
+            _bot->joints, [&](auto const& j) { return text && std::string_view(j.name) == *text; });
         if (!text) {
           fail(Quoted(valueField->_name) + " is written as link or joint names, not indices");
-        } else if (index == kIndexNone && joint == _bot.joints.end()) {
+        } else if (index == kIndexNone && joint == _bot->joints.end()) {
           fail("no link or joint named " + Quoted(*text));
         }
         value = picojson::value(
-            static_cast<int64_t>(index != kIndexNone ? index : joint - _bot.joints.begin()));
+            static_cast<int64_t>(index != kIndexNone ? index : joint - _bot->joints.begin()));
       } else if (std::string const* path = FilePathIn(valueType, valueField, value);
                  path && !_file.empty()) {
+        if (_allowPreResolvedFilePaths && !path->starts_with("//") && !path->starts_with("@") &&
+            std::filesystem::path(*path).is_absolute()) {
+          // Pre-validated and absolutized against the declaring scene by ResolvePaths.
+          return Planning();
+        }
         DynamicString resolved(*path);
         Error error;
         MakePathAbsolute(
@@ -1421,7 +1547,7 @@ class OverrideBlock {
   }
 
   // Apply an entry's edits with op, all or none.
-  void ApplyEntry(BotPrefab& work, size_t begin, size_t end, BotOverrideOp op) {
+  void ApplyEntry(void* work, size_t begin, size_t end, BotOverrideOp op) {
     auto const applies = [&](Edit const& edit) {
       return edit.op == op && !edit.pose && !edit.dropped;
     };
@@ -1430,9 +1556,10 @@ class OverrideBlock {
     if (count == 0 || EntryFailed(edits[0].entry)) {
       return;
     }
-    std::optional<BotPrefab> const undo =
-        _out.reportOverrides && count > 1 ? std::optional(work) : std::nullopt;
-    auto const& type = SReflect::GetTypeInfo<BotPrefab>();
+    std::optional<TypeErasedCopy> undo;
+    if (_out.reportOverrides && count > 1) {
+      undo.emplace(_rootType, work);
+    }
     for (Edit const& edit : edits) {
       if (!applies(edit)) {
         continue;
@@ -1441,14 +1568,14 @@ class OverrideBlock {
       SReflect::PathError pathError;
       std::vector<SReflect::IssueReport> issues;
       bool const applied = op == BotOverrideOp::Remove
-          ? SReflect::RemoveAtPath(&work, type, path, &pathError)
+          ? SReflect::RemoveAtPath(work, _rootType, path, &pathError)
           : op == BotOverrideOp::Insert
-          ? SReflect::InsertAtPath(&work, type, path, edit.value, &pathError, &issues)
-          : SReflect::SetJsonAtPath(&work, type, path, edit.value, &pathError, &issues);
+          ? SReflect::InsertAtPath(work, _rootType, path, edit.value, &pathError, &issues)
+          : SReflect::SetJsonAtPath(work, _rootType, path, edit.value, &pathError, &issues);
       if (!applied) {
         FailEntry(edit.entry, -1, issues.empty() ? pathError.message : issues.front().ToString());
         if (undo) {
-          work = *undo;
+          undo->MoveOrCopyTo(work);
         }
         return;
       }
@@ -1509,10 +1636,33 @@ class OverrideBlock {
     SetBotPoseByJoint(work, pose);
   }
 
-  // Return false if the block failed as a whole. Removes and sets apply per entry; inserts in key
-  // order, so file order never shows in the bot. The second rebuild clamps the pose to the joint
-  // limits, as for every bot.
-  bool Apply(BotPrefab& work) {
+  // Return false if the block failed as a whole. Replace hooks (when supplied) run first; removes
+  // and sets apply per entry; inserts apply in key order so file order never leaks into the output.
+  // For BotPrefab roots, rebuild and pose clamping run after edits.
+  bool Apply(void* work) {
+    for (int const entryIdx : _replaceEntries) {
+      if (Stopped()) {
+        return false;
+      }
+      if (EntryFailed(entryIdx)) {
+        continue;
+      }
+      std::optional<TypeErasedCopy> undo;
+      if (_out.reportOverrides) {
+        undo.emplace(_rootType, work);
+      }
+      std::string problem;
+      int const matched = _options.applyReplace(work, _entries[entryIdx], problem);
+      if (!problem.empty() || matched <= 0) {
+        FailEntry(
+            entryIdx, -1, problem.empty() ? "replace entry matched nothing" : std::move(problem));
+        if (undo) {
+          undo->MoveOrCopyTo(work);
+        }
+      } else {
+        _out.overrideEntries[entryIdx].matches += matched;
+      }
+    }
     ForEachEntry(
         [&](size_t begin, size_t end) { ApplyEntry(work, begin, end, BotOverrideOp::Remove); });
     for (size_t const i : _order) {
@@ -1520,11 +1670,18 @@ class OverrideBlock {
     }
     ForEachEntry(
         [&](size_t begin, size_t end) { ApplyEntry(work, begin, end, BotOverrideOp::Set); });
-    if (Stopped() || !Rebuild(work)) {
+    if (Stopped()) {
       return false;
     }
-    RestorePose(work);
-    return !Stopped() && Rebuild(work);
+    if (_bot != nullptr) {
+      auto& workBot = *static_cast<BotPrefab*>(work);
+      if (!Rebuild(workBot)) {
+        return false;
+      }
+      RestorePose(workBot);
+      return !Stopped() && Rebuild(workBot);
+    }
+    return true;
   }
 
   // Fail the entries whose applied edits hold path, else the block.
@@ -1570,10 +1727,10 @@ class OverrideBlock {
         }
       }
     }
-    std::set<std::string> const before = SensorNames(_bot);
+    std::set<std::string> const before = SensorNames(*_bot);
     std::set<std::string> const after = SensorNames(work);
     std::set<std::pair<std::string, std::string>> beforeLocalRefs;
-    for (auto const& link : _bot.links) {
+    for (auto const& link : _bot->links) {
       for (auto const& sensor : link.sensors) {
         std::string const owner = std::string(link.name) + "/" + std::string(sensor.name);
         for (std::string_view const input : sensor.inputs) {
@@ -1640,8 +1797,9 @@ class OverrideBlock {
     }
   }
 
-  // Warnings about the committed bot: globs that matched nothing and clamped poses.
-  void WarnAfterCommit(BotPrefab const& work) {
+  // Warnings about the committed result: globs that matched nothing (all roots) and bot-specific
+  // clamped poses / provenance path tracking.
+  void WarnAfterCommit(void const* work) {
     for (int const entry : _globEntries) {
       if (entry >= 0 && _out.overrideEntries[entry].status == BotOverrideStatus::Applied &&
           _out.overrideEntries[entry].matches == 0) {
@@ -1649,7 +1807,16 @@ class OverrideBlock {
         _out.issues.back().reason = BotComposeIssueReason::GlobMatchesNothing;
       }
     }
-    BotPoseByJoint const pose = GetBotPoseByJoint(work);
+    if (_bot == nullptr) {
+      for (Edit const& edit : _edits) {
+        if (!edit.dropped && !EntryFailed(edit.entry)) {
+          _out.appliedPaths.push_back(DynamicString(FormatKeys(edit.keys)));
+        }
+      }
+      return;
+    }
+    auto const& workBot = *static_cast<BotPrefab const*>(work);
+    BotPoseByJoint const pose = GetBotPoseByJoint(workBot);
     for (Edit const& edit : _edits) {
       if (edit.pose && !edit.dropped && !EntryFailed(edit.entry) &&
           *edit.pose != pose.at(edit.keys.back())) {
@@ -1671,8 +1838,10 @@ class OverrideBlock {
     }
   }
 
-  BotPrefab const& _bot;
-  BotPrefab* const _target;
+  void const* const _root;
+  void* const _target;
+  TypeInfo const& _rootType;
+  BotPrefab const* const _bot = nullptr;
   Span<BotOverrideEntry const> const _entries;
   std::string_view const _file;
   Span<BotContactOverride const> const _legacy;
@@ -1680,6 +1849,9 @@ class OverrideBlock {
   BotFitProvenance const* const _fit = nullptr;
   Span<DynamicString const> const _declaredAbstractPaths;
   Span<DynamicString const> const _unsatisfiedAbstractPaths;
+  OverrideOptions const _options;
+  bool _allowPreResolvedFilePaths = false;
+  DynamicArray<int> _replaceEntries;
   DynamicArray<std::vector<PathStep>> _steps;
   DynamicArray<Edit> _edits; // In entry order.
   DynamicArray<size_t> _order; // Edits by path, then entry.
@@ -1744,8 +1916,28 @@ std::string superdex::robotics::FormatBotComposeIssue(BotComposeIssue const& iss
   return issue.chainLinks.empty() ? text : text + "\n  chain: " + FormatBotChain(issue.chainLinks);
 }
 
-namespace {
+void superdex::robotics::ApplyOverrides(
+    void* root,
+    SReflect::TypeInfo const& rootType,
+    Span<BotOverrideEntry const> entries,
+    std::string_view file,
+    ComposeBotResults* results,
+    Error& error,
+    OverrideOptions const& options) {
+  MOCHI_ERROR_RETURN(error);
+  ComposeBotResults local;
+  ComposeBotResults& out = results != nullptr ? *results : local;
+  OverrideBlock block(root, root, rootType, entries, file, out, options);
+  block.Run();
+  if (results == nullptr) {
+    for (BotComposeIssue const& issue : out.issues) {
+      details::ReportIssue(issue, nullptr);
+    }
+  }
+  MOCHI_ERROR_IF(block.Failed() && !out.reportOverrides, error, "Overrides failed");
+}
 
+namespace {
 void ApplyBotOverridesImpl(
     BotPrefab& botPrefab,
     Span<BotOverrideEntry const> entries,
@@ -1756,7 +1948,8 @@ void ApplyBotOverridesImpl(
     bool replacementsHandled,
     BotFitProvenance const* fit,
     Span<DynamicString const> declaredAbstractPaths,
-    Span<DynamicString const> unsatisfiedAbstractPaths) {
+    Span<DynamicString const> unsatisfiedAbstractPaths,
+    bool allowPreResolvedFilePaths) {
   MOCHI_ERROR_RETURN(error);
   ComposeBotResults local;
   ComposeBotResults& out = results != nullptr ? *results : local;
@@ -1770,7 +1963,8 @@ void ApplyBotOverridesImpl(
       replacementsHandled,
       fit,
       declaredAbstractPaths,
-      unsatisfiedAbstractPaths);
+      unsatisfiedAbstractPaths,
+      allowPreResolvedFilePaths);
   block.Run();
   if (results == nullptr) {
     for (BotComposeIssue const& issue : out.issues) {
@@ -1779,7 +1973,6 @@ void ApplyBotOverridesImpl(
   }
   MOCHI_ERROR_IF(block.Failed() && !out.reportOverrides, error, "Bot overrides failed");
 }
-
 } // namespace
 
 void superdex::robotics::ApplyBotOverrides(
@@ -1802,7 +1995,8 @@ void superdex::robotics::ApplyBotOverrides(
       /*replacementsHandled=*/false,
       fit,
       declaredAbstractPaths,
-      unsatisfiedAbstractPaths);
+      unsatisfiedAbstractPaths,
+      /*allowPreResolvedFilePaths=*/false);
 }
 
 void superdex::robotics::details::ApplyComposedBotOverrides(
@@ -1825,7 +2019,32 @@ void superdex::robotics::details::ApplyComposedBotOverrides(
       /*replacementsHandled=*/true,
       fit,
       declaredAbstractPaths,
-      unsatisfiedAbstractPaths);
+      unsatisfiedAbstractPaths,
+      /*allowPreResolvedFilePaths=*/false);
+}
+
+void superdex::robotics::details::ApplyBotOverridesPreResolved(
+    BotPrefab& botPrefab,
+    Span<BotOverrideEntry const> entries,
+    std::string_view file,
+    ComposeBotResults* results,
+    Error& error,
+    Span<BotContactOverride const> legacyContactOverrides,
+    BotFitProvenance const* fit,
+    Span<DynamicString const> declaredAbstractPaths,
+    Span<DynamicString const> unsatisfiedAbstractPaths) {
+  ApplyBotOverridesImpl(
+      botPrefab,
+      entries,
+      file,
+      results,
+      error,
+      legacyContactOverrides,
+      /*replacementsHandled=*/true,
+      fit,
+      declaredAbstractPaths,
+      unsatisfiedAbstractPaths,
+      /*allowPreResolvedFilePaths=*/true);
 }
 
 bool superdex::robotics::IsBotOverrideGlob(std::string_view at) {
@@ -2161,18 +2380,30 @@ void superdex::robotics::ForEachOverrideFilePath(
     SReflect::detail::FunctionRef<void(std::string const& path, FieldTypeInfo const& field)>
         visit) {
   picojson::value value;
-  WalkOverrideFilePaths(entry, value, [&](std::string const& path, FieldTypeInfo const& field) {
-    visit(path, field);
-    return std::string();
-  });
+  WalkOverrideFilePaths(
+      entry,
+      SReflect::GetTypeInfo<BotPrefab>(),
+      value,
+      [&](std::string const& path, FieldTypeInfo const& field) {
+        visit(path, field);
+        return std::string();
+      });
 }
 
 void superdex::robotics::RewriteOverrideFilePaths(
     BotOverrideEntry& entry,
     SReflect::detail::FunctionRef<std::string(std::string const& path, FieldTypeInfo const& field)>
         rewrite) {
+  RewriteOverrideFilePaths(entry, SReflect::GetTypeInfo<BotPrefab>(), rewrite);
+}
+
+void superdex::robotics::RewriteOverrideFilePaths(
+    BotOverrideEntry& entry,
+    TypeInfo const& rootType,
+    SReflect::detail::FunctionRef<std::string(std::string const& path, FieldTypeInfo const& field)>
+        rewrite) {
   picojson::value value;
-  if (WalkOverrideFilePaths(entry, value, rewrite)) {
+  if (WalkOverrideFilePaths(entry, rootType, value, rewrite)) {
     entry.value.text = DynamicString(value.serialize());
   }
 }
@@ -2589,15 +2820,4 @@ void superdex::robotics::details::UpdateAbstractCoverage(
     }
     ++it;
   }
-}
-
-bool superdex::robotics::details::IsAbstractPathSatisfied(
-    void const* root,
-    SReflect::TypeInfo const& rootType,
-    std::string_view pending,
-    Span<DynamicString const> appliedPaths) {
-  std::set<std::string> unresolved{std::string(pending)};
-  std::map<std::string, std::set<std::string>> pendingLeaves;
-  UpdateAbstractCoverage(root, rootType, appliedPaths, unresolved, pendingLeaves);
-  return unresolved.empty();
 }

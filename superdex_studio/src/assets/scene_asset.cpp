@@ -28,6 +28,8 @@
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
+#include <fstream>
+
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/error.h>
@@ -382,7 +384,8 @@ SceneAsset::Create(std::string const& name, mochi::Path const& path, AssetManage
     archiveComment = std::move(metadata.comment);
   }
 
-  auto prefab = superdex::robotics::LoadBotScenePrefabFromFile(loadPath, error);
+  superdex::robotics::BotSceneComposeResults composeResults;
+  auto prefab = superdex::robotics::ComposeBotScenePrefab(loadPath, &composeResults, error);
   if (!error.IsOK()) {
     MOCHI_LOG_ERROR("Failed to load SceneAsset: %s", path.ToString().c_str());
     return nullptr;
@@ -390,33 +393,90 @@ SceneAsset::Create(std::string const& name, mochi::Path const& path, AssetManage
 
   // Recursively load referenced assets so they show up in the AssetManager and
   // participate in reference tracking.
-  if (!prefab.scene.baseScene.empty()) {
-    manager->LoadMochiPrefabAsset(prefab.scene.baseScene);
-  }
-  for (auto const& entry : prefab.scene.spawnablePrefabs) {
-    if (!entry.path.empty()) {
-      // Spawnable prefabs can be either .mochi_scene prefabs or bot archives
-      if (superdex::robotics::IsBotArchivePath(entry.path) ||
-          superdex::robotics::IsBotPath(entry.path)) {
-        manager->LoadBotAsset(entry.path);
-      } else {
-        manager->LoadMochiPrefabAsset(entry.path);
+  if (manager != nullptr) {
+    if (!prefab.scene.baseScene.empty()) {
+      manager->LoadMochiPrefabAsset(prefab.scene.baseScene);
+    }
+    for (auto const& entry : prefab.scene.spawnablePrefabs) {
+      if (!entry.path.empty()) {
+        // Spawnable prefabs can be either .mochi_scene prefabs or bot archives
+        if (superdex::robotics::IsBotArchivePath(entry.path) ||
+            superdex::robotics::IsBotPath(entry.path)) {
+          manager->LoadBotAsset(entry.path);
+        } else {
+          manager->LoadMochiPrefabAsset(entry.path);
+        }
       }
     }
-  }
-  for (auto const& bot : prefab.bots) {
-    if (!bot.path.empty()) {
-      manager->LoadBotAsset(bot.path);
+    for (auto const& bot : prefab.bots) {
+      if (!bot.path.empty()) {
+        manager->LoadBotAsset(bot.path);
+      }
     }
   }
 
   auto asset = std::unique_ptr<SceneAsset>(new SceneAsset(name, path, AssetType::Scene, manager));
   asset->_prefab = std::move(prefab);
+  asset->_composeResults = composeResults;
+  {
+    mochi::Error spawnErr;
+    superdex::robotics::CheckSpawnable(asset->_composeResults, asset->_spawnBlockReason, spawnErr);
+    if (spawnErr.IsOK()) {
+      superdex::robotics::FileBotLoader botLoader;
+      for (auto const& botEntry : asset->_prefab.bots) {
+        if (botEntry.path.empty()) {
+          continue;
+        }
+        if (!botEntry.overrides.empty()) {
+          mochi::Error botErr;
+          superdex::robotics::ComposeBotResults botRes;
+          (void)superdex::robotics::ComposeBotEntry(
+              botEntry, loadPath, botLoader, /*validate=*/false, &botRes, botErr);
+          std::string botDetail;
+          if (botErr.IsOK()) {
+            superdex::robotics::CheckSpawnable(botRes, botDetail, botErr);
+          }
+          if (!botErr.IsOK()) {
+            asset->_spawnBlockReason = "Bot '" + std::string(botEntry.name) +
+                "': " + (botDetail.empty() ? botErr.GetDescription() : botDetail);
+            break;
+          }
+          continue;
+        }
+        BotAsset* botAsset = manager != nullptr ? manager->LoadBotAsset(botEntry.path) : nullptr;
+        std::unique_ptr<BotAsset> ownedBot;
+        if (manager == nullptr) {
+          ownedBot = BotAsset::Create(
+              std::string(botEntry.name), mochi::Path{std::string(botEntry.path)}, nullptr);
+          botAsset = ownedBot.get();
+        }
+        if (botAsset != nullptr && !botAsset->IsSpawnable()) {
+          asset->_spawnBlockReason =
+              "Bot '" + std::string(botEntry.name) + "': " + botAsset->GetSpawnBlockReason();
+          break;
+        }
+      }
+    }
+  }
   asset->_isArchive = isArchive;
   if (isArchive) {
     asset->_archiveExtractedDir = mochi::Path{extractedDirPath};
     asset->_archiveTargetPath = mochi::Path{loadPath};
     asset->_archiveComment = std::move(archiveComment);
+  }
+  // Refuse destructive flat saves of scenes authored with base inheritance, overrides, or abstract
+  // declarations (loose or archived) until an authored-document editor preserves those fields.
+  {
+    std::ifstream rawStream(loadPath);
+    picojson::value rawJson;
+    if (rawStream && picojson::parse(rawJson, rawStream).empty() &&
+        rawJson.is<picojson::object>()) {
+      auto const& obj = rawJson.get<picojson::object>();
+      if (obj.contains("base") || obj.contains("overrides") || obj.contains("abstract")) {
+        asset->_isDerivedAuthored = true;
+        asset->SetReadOnly(true);
+      }
+    }
   }
 
   // Resolve the base directory used for the base scene's relative shape/prefab paths: the
@@ -426,12 +486,26 @@ SceneAsset::Create(std::string const& name, mochi::Path const& path, AssetManage
       ? botsRoot->string()
       : mochi::Path{std::string(asset->_prefab.scene.baseScene)}.GetParentPath().ToString();
 
-  manager->RegisterReferencer(asset.get());
+  if (manager != nullptr) {
+    manager->RegisterReferencer(asset.get());
+  }
   return asset;
 }
 
 char const* SceneAsset::GetTypeLabel() const {
   return _isArchive ? "Scene Arch." : "Scene";
+}
+
+superdex::robotics::BotSceneComposeResults const& SceneAsset::GetComposeResults() const {
+  return _composeResults;
+}
+
+bool SceneAsset::IsSpawnable() const {
+  return _spawnBlockReason.empty();
+}
+
+std::string const& SceneAsset::GetSpawnBlockReason() const {
+  return _spawnBlockReason;
 }
 
 bool SceneAsset::RendersThumbnail() const {
@@ -604,10 +678,17 @@ bool SceneAsset::SaveControllerParams(mochi::Path const& sceneDirectory) {
 }
 
 bool SceneAsset::SupportsSaveAs() const {
-  return true;
+  return !_isDerivedAuthored;
 }
 
 bool SceneAsset::SaveAs(mochi::Path const& path) {
+  if (_isDerivedAuthored) {
+    MOCHI_LOG_ERROR(
+        "Refusing SaveAs on derived/abstract scene '%s': saving flattened prefab would drop "
+        "base/overrides/abstract metadata",
+        GetPath().ToString().c_str());
+    return false;
+  }
   if (!SaveControllerParams((_isArchive ? _archiveTargetPath : path).GetParentPath())) {
     return false;
   }
@@ -620,6 +701,13 @@ bool SceneAsset::SaveAs(mochi::Path const& path) {
 }
 
 bool SceneAsset::SaveArchiveCopy(mochi::Path const& path) const {
+  if (_isDerivedAuthored) {
+    MOCHI_LOG_ERROR(
+        "Refusing archive copy of derived/abstract scene '%s': flattening would lose authored "
+        "base/overrides/abstract metadata",
+        GetPath().ToString().c_str());
+    return false;
+  }
   if (!_isArchive || !superdex::robotics::IsSceneArchivePath(path.GetExtensionLowercase())) {
     MOCHI_LOG_ERROR("Scene archive output must end with .superdex_scene_archive");
     return false;
@@ -715,18 +803,20 @@ bool SceneAsset::ExtractArchiveToLooseFiles(mochi::Path const& directory, mochi:
   };
   auto const targetRelative = extractedTarget.lexically_relative(extractedRoot);
   auto const editableTarget = destination / targetRelative;
-  auto editablePrefab = _prefab;
-  if (!RebaseScenePaths(editablePrefab, extractedRoot, destination)) {
-    cleanup();
-    return false;
-  }
+  if (!_isDerivedAuthored) {
+    auto editablePrefab = _prefab;
+    if (!RebaseScenePaths(editablePrefab, extractedRoot, destination)) {
+      cleanup();
+      return false;
+    }
 
-  mochi::ErrorLog saveError;
-  superdex::robotics::SaveToFile(editablePrefab, editableTarget.generic_string(), saveError);
-  if (!saveError.IsOK()) {
-    cleanup();
-    MOCHI_LOG_ERROR("Failed to save extracted editable scene");
-    return false;
+    mochi::ErrorLog saveError;
+    superdex::robotics::SaveToFile(editablePrefab, editableTarget.generic_string(), saveError);
+    if (!saveError.IsOK()) {
+      cleanup();
+      MOCHI_LOG_ERROR("Failed to save extracted editable scene");
+      return false;
+    }
   }
   std::filesystem::remove(destination / superdex::robotics::kSceneArchiveMetadataFile, error);
 #if MOCHI_INTERNAL

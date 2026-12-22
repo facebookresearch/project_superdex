@@ -17,6 +17,7 @@
 #include <mochi_renderer/windows_compat.h>
 
 #include "assets/bot_asset.h"
+#include "assets/scene_asset.h"
 #include "rendering/scene_stage.h"
 
 #include <mochi_core/mochi_init.h>
@@ -333,6 +334,52 @@ TEST(AbstractBotStagingTest, ArchivedAbstractBotReportsNotSpawnable) {
   EXPECT_TRUE(buildOk);
   EXPECT_FALSE(asset->IsSpawnable());
   EXPECT_FALSE(asset->GetSpawnBlockReason().empty());
+}
+
+TEST(AbstractBotStagingTest, SceneWithArchivedAbstractBotHonorsInstanceFittingOverrides) {
+  Initialize();
+  MOCHI_DEFER(ShutDown());
+
+  auto const tempDir = CreateTempDirectory("studio_scene_archive_overrides", ErrorAssert{});
+  auto const& dir = tempDir.Path();
+  (void)WriteAbstractBotArchive(dir);
+
+  // 1) Scene referencing the archived abstract bot WITHOUT fitting overrides must be unspawnable.
+  std::filesystem::path const unfittedScenePath = dir / "unfitted.superdex_scene";
+  WriteTextFile(
+      unfittedScenePath,
+      R"({
+        "metadata": {"name": "unfitted"},
+        "bots": [
+          {"name": "arm", "path": "abstract_arm.superdex_bot_archive"}
+        ]
+      })");
+  auto unfittedScene =
+      SceneAsset::Create("unfitted", mochi::Path{unfittedScenePath.generic_string()}, nullptr);
+  ASSERT_NE(unfittedScene, nullptr);
+  EXPECT_FALSE(unfittedScene->IsSpawnable());
+  EXPECT_FALSE(unfittedScene->GetSpawnBlockReason().empty());
+
+  // 2) Scene referencing the same archive WITH a fitting instance override must be spawnable.
+  std::filesystem::path const fittedScenePath = dir / "fitted.superdex_scene";
+  WriteTextFile(
+      fittedScenePath,
+      R"({
+        "metadata": {"name": "fitted"},
+        "bots": [
+          {
+            "name": "arm",
+            "path": "abstract_arm.superdex_bot_archive",
+            "overrides": [
+              {"at": "joints/j1/inertia", "value": 0.05}
+            ]
+          }
+        ]
+      })");
+  auto fittedScene =
+      SceneAsset::Create("fitted", mochi::Path{fittedScenePath.generic_string()}, nullptr);
+  ASSERT_NE(fittedScene, nullptr);
+  EXPECT_TRUE(fittedScene->IsSpawnable()) << fittedScene->GetSpawnBlockReason();
 }
 
 } // namespace

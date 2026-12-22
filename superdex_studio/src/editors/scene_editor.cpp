@@ -937,6 +937,11 @@ void SceneEditor::ShowTabContents() {
   ImGui::BeginDisabled(!CanSimulate());
   _mochiScene.ShowPlayToolbarOverViewport();
   ImGui::EndDisabled();
+  if (_sceneAsset && !_sceneAsset->IsSpawnable()) {
+    ShowAbstractViewportBanner(
+        "Abstract / incomplete scene — Play disabled until fitted",
+        _sceneAsset->GetSpawnBlockReason());
+  }
   ImGui::EndChild(); // Viewport_Child
 }
 
@@ -1303,11 +1308,16 @@ void SceneEditor::OnTaskEdited(bool structural) {
 //--------------------------------------------------------------------------------------------------
 
 bool SceneEditor::CanSimulate() const {
-  return !_stage.IsEmpty();
+  return !_stage.IsEmpty() && _sceneAsset && _sceneAsset->IsSpawnable();
 }
 
 void SceneEditor::CreatePhysicsActors(mochi::Scene* scene, mochi::Error& e) {
   MOCHI_ERROR_RETURN(e);
+  if (!_physicsComposeError.empty()) {
+    MOCHI_LOG_ERROR("%s", _physicsComposeError.c_str());
+    MOCHI_ERROR_SET(e, "Failed to compose scene bot for simulation");
+    return;
+  }
   auto* mochiContext = _studio->GetMochiContext();
   auto* botsContext = _studio->GetRoboticsContext();
 
@@ -1623,21 +1633,59 @@ void SceneEditor::OnStartPhysics() {
   }
 
   _physicsBotPrefabs.clear();
+  _physicsComposeError.clear();
   auto& assetManager = _studio->GetAssetManager();
-  auto const copyBotPrefab = [&](std::string const& path) {
+  auto const copyBotPrefab = [&](std::string const& path) -> bool {
     if (path.empty() || _physicsBotPrefabs.contains(path)) {
-      return;
+      return true;
     }
     if (auto* botAsset = assetManager.FindAssetByPath<BotAsset>(mochi::Path{path})) {
       botAsset->Rebuild(_studio->GetBotLoader());
+      if (!botAsset->IsSpawnable()) {
+        _physicsComposeError = "SceneEditor: task bot '" + path +
+            "' cannot be spawned: " + botAsset->GetSpawnBlockReason();
+        MOCHI_LOG_ERROR("%s", _physicsComposeError.c_str());
+        _physicsBotPrefabs.clear();
+        return false;
+      }
       _physicsBotPrefabs.emplace(path, botAsset->GetBotPrefab());
     }
+    return true;
   };
-  for (auto const& bot : _physicsScenePrefab.bots) {
-    copyBotPrefab(std::string(bot.path));
+  std::string const scenePath = _sceneAsset ? _sceneAsset->GetPath().ToString() : std::string{};
+  for (auto& bot : _physicsScenePrefab.bots) {
+    if (bot.path.empty()) {
+      continue;
+    }
+    mochi::Error composeErr;
+    superdex::robotics::ComposeBotResults botResults;
+    auto composed = superdex::robotics::ComposeBotEntry(
+        bot, scenePath, _studio->GetBotLoader(), /*validate=*/true, &botResults, composeErr);
+    if (composeErr.IsOK()) {
+      std::string spawnDetail;
+      superdex::robotics::CheckSpawnable(botResults, spawnDetail, composeErr);
+      if (!composeErr.IsOK()) {
+        _physicsComposeError =
+            "SceneEditor: bot '" + std::string(bot.name) + "' is not spawnable: " + spawnDetail;
+        MOCHI_LOG_ERROR("%s", _physicsComposeError.c_str());
+        _physicsBotPrefabs.clear();
+        return;
+      }
+      std::string const entryKey = "studio_entry://" + std::string(bot.name);
+      _physicsBotPrefabs.emplace(entryKey, std::move(composed));
+      bot.path = mochi::DynamicString(entryKey);
+    } else {
+      _physicsComposeError = "SceneEditor: ComposeBotEntry failed for '" + std::string(bot.name) +
+          "': " + composeErr.GetDescription();
+      MOCHI_LOG_ERROR("%s", _physicsComposeError.c_str());
+      _physicsBotPrefabs.clear();
+      return;
+    }
   }
   for (auto const& spawn : _taskSpawns) {
-    copyBotPrefab(spawn.prefabPath.ToString());
+    if (!copyBotPrefab(spawn.prefabPath.ToString())) {
+      return;
+    }
   }
 }
 
@@ -1648,6 +1696,7 @@ void SceneEditor::OnStopPhysics() {
   _simData.Consume();
   _physicsActors.clear();
   _physicsBotPrefabs.clear();
+  _physicsComposeError.clear();
   _showCurrentTaskTransforms = false;
 }
 

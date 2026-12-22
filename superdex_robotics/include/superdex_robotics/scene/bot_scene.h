@@ -18,6 +18,8 @@
 #include <mochi_physics/mochi_physics.h>
 #include <superdex_physics.h>
 #include <superdex_robotics/core/context.h>
+#include <superdex_robotics/superdex_robotics.h>
+#include <superdex_robotics/utils/bot_overrides.h>
 
 #include <functional>
 #include <memory>
@@ -71,8 +73,9 @@ struct PrefabEntry {
   DynamicString path;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::PrefabEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_FIELD(name)
-  MOCHI_FIELD(path)
+  MOCHI_FIELD(path) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_STRUCT_END()
 };
 
@@ -97,8 +100,9 @@ struct BaseSceneParams {
   std::optional<TransformRT> taskRoot;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BaseSceneParams)
-  MOCHI_FIELD(baseScene)
-  MOCHI_FIELD(spawnablePrefabs) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(baseScene) MOCHI_ATTRIBUTE(FilePath);
+  MOCHI_FIELD(spawnablePrefabs)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(taskRoot) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
@@ -134,11 +138,54 @@ struct ControllerEntry {
   // baseLinkName/eeLinkName) as flat siblings -- load without tripping strict extraneous-field
   // validation; those keys are folded into initArgs at load time.
   MOCHI_STRUCT_BEGIN(superdex::robotics::ControllerEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_ATTRIBUTE(IgnoreExtraneousFields);
   MOCHI_FIELD(type)
   MOCHI_FIELD(name)
-  MOCHI_FIELD(params)
+  MOCHI_FIELD(params) MOCHI_ATTRIBUTE(FilePath(true));
   MOCHI_FIELD(initArgs) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_STRUCT_END()
+};
+
+/* @brief One nominal per-joint encoder zero offset on a @ref BotEntry, keyed by @ref joint so
+ * reflection overrides can address `bots/<bot>/encoderZeroOffsets/<joint>/value` individually. */
+struct EncoderZeroOffsetEntry {
+  DynamicString joint;
+  double value = 0.0;
+  double tolerance = 0.0;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::EncoderZeroOffsetEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("joint"));
+  MOCHI_FIELD(joint)
+  MOCHI_FIELD(value) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(tolerance) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_STRUCT_END()
+};
+
+/* @brief One Layer-2 static station controller collider on @ref BotScenePrefab, keyed by @ref name
+ * so reflection overrides can address `sceneCollision/<name>/...` individually. */
+struct SceneColliderEntry {
+  DynamicString name;
+  DynamicString group = "scene";
+  /* Primitive shape: "box" | "sphere" | "capsule". */
+  DynamicString shape;
+  /* Station world pose for "box" (center + orientation) or "sphere" center. */
+  TransformRT pose = TransformRT::Identity();
+  Real3 halfExtents = {};
+  Real3 p0 = {};
+  Real3 p1 = {};
+  real radius = 0.0_r;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::SceneColliderEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
+  MOCHI_FIELD(name)
+  MOCHI_FIELD(group) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(shape)
+  MOCHI_FIELD(pose) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(halfExtents) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(p0) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(p1) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(radius) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -170,6 +217,18 @@ struct BotEntry {
   /// class. Empty means use the consumer's default for the slot this bot fills.
   DynamicString roboperatorClass;
 
+  /* Optional explicit root-joint authority for this station bot: true welds the root joint
+   * (ArticulatedJointType::Hard), false makes it Free; unset preserves the bot's own root joint. */
+  std::optional<bool> weldRoot;
+
+  /* Optional nominal per-joint encoder zero offsets, keyed by joint name so reflection overrides
+   * can address individual joints (`bots/<bot>/encoderZeroOffsets/<joint>/value`). */
+  DynamicArray<EncoderZeroOffsetEntry> encoderZeroOffsets;
+
+  /* Optional per-bot-instance reflection overrides applied once via @ref ComposeBotEntry (supports
+   * `replace`/`with` leaf substitution, globs, and field overrides). */
+  DynamicArray<BotOverrideEntry> overrides;
+
   // --- LEGACY (remove once all .mochi_bot_scene assets carry `parentFromBot`) ---
   // Older assets stored placement as separate flat `translation`/`rotation` keys. These capture
   // them on load; LoadBotScenePrefabFromFile folds them into `parentFromBot` and clears them (so
@@ -179,13 +238,19 @@ struct BotEntry {
   Quaternion _legacyRotation = {};
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_FIELD(name)
-  MOCHI_FIELD(path)
+  MOCHI_FIELD(path) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_FIELD(parentFromBot) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(initialPose) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(hasGravity) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(controllers) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(controllers)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(roboperatorClass) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(weldRoot) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(encoderZeroOffsets)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(overrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyTranslation, "translation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyRotation, "rotation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
@@ -204,6 +269,7 @@ struct SlotEntry {
   DynamicArray<DynamicString> controlledBots;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::SlotEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_FIELD(name)
   MOCHI_FIELD(controlledBots)
   MOCHI_STRUCT_END()
@@ -245,12 +311,14 @@ struct SceneSensorEntry {
   Quaternion _legacyRotation = {};
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::SceneSensorEntry)
+  MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_ATTRIBUTE(IgnoreExtraneousFields);
   MOCHI_FIELD(type)
   MOCHI_FIELD(name)
   MOCHI_FIELD(inputs) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(parentFromSensor) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(params) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(params)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath(true));
   MOCHI_FIELD_NAME(_legacyTranslation, "translation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD_NAME(_legacyRotation, "rotation") MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
@@ -281,14 +349,99 @@ struct BotScenePrefab {
    * them. */
   DynamicArray<SlotEntry> slots;
 
+  /* Optional parent .superdex_scene file to inherit from before applying @ref overrides. */
+  DynamicString base;
+
+  /* Path-addressed overrides (and bot `replace`/`with` entries) applied on top of @ref base using
+   * the same reflection override schema as `.superdex_bot`. */
+  DynamicArray<BotOverrideEntry> overrides;
+
+  /* Path patterns (same syntax and glob rules as Override entries) declaring per-unit calibrations
+   * that concrete derived scenes must supply before spawning. Empty means concrete. Preview
+   * primitives (@ref ComposeBotScenePrefab, @ref LoadBotScene, @ref RoboticsContext::CreateBot)
+   * open and stage abstract scenes freely for Studio viewport display; incompleteness is reported
+   * in @ref BotSceneComposeResults and enforced via @ref CheckSpawnable by simulation/runtime
+   * entry points (`TaskEnv`, `ResolveComposedLab`, bundle reload, Unreal runtime spawn, and Studio
+   * Play). */
+  DynamicArray<DynamicString> abstract;
+
+  /* Optional Layer-2 static station controller collision bodies, keyed by name so reflection
+   * overrides can address individual colliders (`sceneCollision/<name>/...`). */
+  DynamicArray<SceneColliderEntry> sceneCollision;
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotScenePrefab)
   MOCHI_FIELD(metadata) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(scene)
-  MOCHI_FIELD(bots) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(sensors) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(slots) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(bots) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(sensors) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(slots) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(base)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(overrides) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(abstract) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(sceneCollision)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_STRUCT_END()
+
+  // [Internal] Non-reflected producer-side spawnability proof stamped by ComposeBotScenePrefab when
+  // unresolved abstract paths remain after composition (because ComposeBotScenePrefab clears
+  // `abstract` on the flattened output). Travels with the composed BotScenePrefab across in-memory
+  // LoadBotScene handoffs.
+  bool _hasUnresolvedAbstractPaths = false;
 };
+
+/* @brief Build @ref OverrideOptions for applying @ref BotOverrideEntry blocks to a
+ * @ref BotScenePrefab through the unified @ref ApplyOverrides engine (enabling bot `replace`/`with`
+ * entries with optional `scope` matching `BotEntry::name`). */
+[[nodiscard]] MOCHI_API OverrideOptions MakeBotSceneOverrideOptions(std::string_view declaringFile);
+
+/* @brief Diagnostics and spawnability state produced by @ref ComposeBotScenePrefab.
+ * Incompleteness lives here, never on the returned composed @ref BotScenePrefab. */
+struct BotSceneComposeResults {
+  /* @brief Canonical abstract paths declared across the scene inheritance chain. */
+  DynamicArray<DynamicString> declaredAbstractPaths;
+  /* @brief Canonical abstract paths not satisfied by any later override entry in the chain. Empty
+   * iff @ref IsSpawnable() is true. */
+  DynamicArray<DynamicString> unresolvedAbstractPaths;
+  /* @brief Remaining leaf paths for partially-satisfied aggregate abstract declarations (keyed by
+   * the declared aggregate parent path), enabling Lab to continue partial scene coverage cleanly.
+   */
+  std::map<std::string, std::set<std::string>> pendingAbstractLeaves;
+  /* @brief Canonical scene paths written by derived overrides outside @ref declaredAbstractPaths
+   * (recorded for audit, matching @ref ComposeBotResults::goldenDeviations). */
+  DynamicArray<DynamicString> goldenDeviations;
+  /* @brief When true, bad override entries are reported in @ref issues and skipped instead of
+   * failing the load (same report mode as @ref ComposeBotResults::reportOverrides). */
+  bool reportOverrides = false;
+  /* @brief Structured override issues (path, step, offset, typo hints, unmatched-glob warnings). */
+  DynamicArray<BotComposeIssue> issues;
+  /* @brief Per-entry outcome for the top-level scene's overrides (in entry order). */
+  DynamicArray<BotOverrideEntryResult> overrideEntries;
+
+  [[nodiscard]] bool IsSpawnable() const {
+    return unresolvedAbstractPaths.empty();
+  }
+};
+
+/* @brief Fail @p error with a detailed message in @p detail if @p results represents an abstract
+ * scene. Enforced by simulation/runtime entry points (`TaskEnv`, `ResolveComposedLab`, bundle
+ * reload, Unreal runtime spawn, Studio Play, and selected runtime @ref LoadBotScene overloads).
+ * Explicit preview @ref LoadBotScene(std::string_view, ...) and @ref RoboticsContext::CreateBot
+ * permit Studio to stage abstract scenes. */
+MOCHI_API void
+CheckSpawnable(BotSceneComposeResults const& results, std::string& detail, superdex::Error& error);
+
+/* @brief Convenience overload of @ref CheckSpawnable without a separate detail string. */
+MOCHI_API void CheckSpawnable(BotSceneComposeResults const& results, superdex::Error& error);
+
+/**
+ * @brief Compose bot scene parameters from a .superdex_scene JSON file, optionally recording
+ * composition diagnostics and spawnability in @p results.
+ */
+MOCHI_API BotScenePrefab ComposeBotScenePrefab(
+    std::string_view path,
+    BotSceneComposeResults* results,
+    superdex::Error& error);
 
 /**
  * @brief Load bot scene parameters from a .superdex_scene JSON file.
@@ -366,7 +519,7 @@ struct BotOverrideEntry;
     superdex::Error& error);
 
 /* @brief Returns the first reflection path where @p replayed differs from @p edited under
- * index-ref-aware @ref DiffBot, or empty if they match. */
+ * `SReflect::Diff`, or empty if they match. */
 [[nodiscard]] MOCHI_API std::string FirstBotReplayMismatchPath(
     BotPrefab const& replayed,
     BotPrefab const& edited);
@@ -766,13 +919,28 @@ class MOCHI_API BotScene {
       Context* context,
       RoboticsContext* botsCtx,
       superdex::Error& error);
+  friend MOCHI_API BotScene LoadBotScene(
+      Scene* scene,
+      BotScenePrefab const& prefab,
+      std::string_view rootPath,
+      Span<std::string_view const> botsToInitialize,
+      BotPrefabLookup const& findBotPrefab,
+      BotPrefabEdit const& edit,
+      Context* context,
+      RoboticsContext* botsCtx,
+      superdex::Error& error);
   BotScene();
 
   std::unique_ptr<Impl> impl_;
 };
 
 /**
- * @brief Load a .superdex_scene file and instantiate all scene objects.
+ * @brief Load a .superdex_scene file and instantiate all scene objects (preview primitive).
+ *
+ * Like @ref CreateBot, this is a preview primitive: it opens abstract or partially-fitted scenes
+ * for inspection and Studio staging without refusing spawn completeness. Simulation and runtime
+ * entry points (@ref ResolveComposedLab, `TaskEnv`, bundle reload, Unreal runtime spawn, Studio
+ * Play) call @ref CheckSpawnable on @ref ComposeBotScenePrefab results before spawning.
  *
  * Creates the physics scene from the base_scene, instantiates all bots with placement and
  * initial pose, and creates controllers via the provided RoboticsContext.
@@ -918,5 +1086,65 @@ MOCHI_API BotScene LoadBotScene(
     Context* context,
     RoboticsContext* botsCtx,
     superdex::Error& error);
+
+/**
+ * @brief Maximum `.superdex_scene` `base` inheritance chain depth accepted by scene loading and
+ * archive dependency collection.
+ */
+inline constexpr int kMaxBotSceneNesting = 16;
+
+/* @brief Composes a @ref BotEntry into a @ref BotPrefab, applying @ref BotEntry::overrides
+ * (including `replace`/`with` leaf substitution, globs, and field overrides) and @ref
+ * BotEntry::weldRoot exactly once. */
+[[nodiscard]] MOCHI_API BotPrefab ComposeBotEntry(
+    BotEntry const& botEntry,
+    std::string_view scenePath,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    superdex::Error& error);
+
+/* @brief Convenience overload of @ref ComposeBotEntry using @ref FileBotLoader. */
+[[nodiscard]] MOCHI_API BotPrefab ComposeBotEntry(
+    BotEntry const& botEntry,
+    std::string_view scenePath,
+    bool validate,
+    ComposeBotResults* results,
+    superdex::Error& error);
+
+/* @brief Collects every `.superdex_bot` file referenced while composing @p botEntry, including
+ * leaf files bound by `replace`/`with` entries in @ref BotEntry::overrides. */
+[[nodiscard]] MOCHI_API DynamicArray<DynamicString>
+CollectBotEntryFiles(BotEntry const& botEntry, std::string_view scenePath, superdex::Error& error);
+
+/* @brief Like the overload above, taking already-composed in-memory bot prefabs from @p
+ * findBotPrefab before falling back to @ref ComposeBotEntry, while selecting @p botsToInitialize
+ * and applying @p edit. Callers returning a prefab from @p findBotPrefab own applying @ref
+ * BotEntry::overrides and @ref BotEntry::weldRoot (via @ref ComposeBotEntry); LoadBotScene does
+ * not re-apply them. C++ only. */
+MOCHI_API BotScene LoadBotScene(
+    Scene* scene,
+    BotScenePrefab const& prefab,
+    std::string_view rootPath,
+    Span<std::string_view const> botsToInitialize,
+    BotPrefabLookup const& findBotPrefab,
+    BotPrefabEdit const& edit,
+    Context* context,
+    RoboticsContext* botsCtx,
+    superdex::Error& error);
+
+namespace details {
+
+/* @brief Resolves file paths inside any `bots[].overrides[].value` written by an override block
+ * against @p declaringFile, touching only override entries whose whole entry or `value` subfield
+ * appears in @p appliedPaths (so toggling e.g. `enabled` on an inherited entry never re-resolves
+ * its already-absolute file path). Shared by scene composition and Lab `sceneOverrides`. */
+MOCHI_API void ResolveSceneBotEntryOverrideValueFilePaths(
+    BotScenePrefab& scene,
+    Span<DynamicString const> appliedPaths,
+    std::string_view declaringFile,
+    superdex::Error& error);
+
+} // namespace details
 
 } // namespace superdex::robotics

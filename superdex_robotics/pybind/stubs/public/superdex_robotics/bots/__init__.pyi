@@ -324,6 +324,27 @@ type ArrayLikeDREpisodeEntry = (
     Sequence[DREpisodeEntry] | DynamicArrayDREpisodeEntry | npt.NDArray[Any]
 )
 
+class DynamicArrayEncoderZeroOffsetEntry:
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, size: int, value: EncoderZeroOffsetEntry = ...) -> None: ...
+    @overload
+    def __init__(self, sequence: Sequence[EncoderZeroOffsetEntry]) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> EncoderZeroOffsetEntry: ...
+    def __setitem__(self, index: int, value: EncoderZeroOffsetEntry) -> None: ...
+    def __iter__(self) -> Iterator[EncoderZeroOffsetEntry]: ...
+    def append(self, value: EncoderZeroOffsetEntry) -> None: ...
+    def clear(self) -> None: ...
+    def resize(self, size: int) -> None: ...
+
+type ArrayLikeEncoderZeroOffsetEntry = (
+    Sequence[EncoderZeroOffsetEntry] |
+    DynamicArrayEncoderZeroOffsetEntry |
+    npt.NDArray[Any]
+)
+
 class DynamicArrayPrefabEntry:
     @overload
     def __init__(self) -> None: ...
@@ -360,6 +381,25 @@ class DynamicArrayResolvedSpawn:
 
 type ArrayLikeResolvedSpawn = (
     Sequence[ResolvedSpawn] | DynamicArrayResolvedSpawn | npt.NDArray[Any]
+)
+
+class DynamicArraySceneColliderEntry:
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, size: int, value: SceneColliderEntry = ...) -> None: ...
+    @overload
+    def __init__(self, sequence: Sequence[SceneColliderEntry]) -> None: ...
+    def __len__(self) -> int: ...
+    def __getitem__(self, index: int) -> SceneColliderEntry: ...
+    def __setitem__(self, index: int, value: SceneColliderEntry) -> None: ...
+    def __iter__(self) -> Iterator[SceneColliderEntry]: ...
+    def append(self, value: SceneColliderEntry) -> None: ...
+    def clear(self) -> None: ...
+    def resize(self, size: int) -> None: ...
+
+type ArrayLikeSceneColliderEntry = (
+    Sequence[SceneColliderEntry] | DynamicArraySceneColliderEntry | npt.NDArray[Any]
 )
 
 class DynamicArraySceneSensorEntry:
@@ -4772,6 +4812,68 @@ class ControllerEntry:
         init_args: str = ...,
     ) -> None: ...
 
+class EncoderZeroOffsetEntry:
+    """One nominal per-joint encoder zero offset on a BotEntry."""
+    joint: str
+    """Joint name."""
+    value: float
+    """Nominal zero offset [rad or m]."""
+    tolerance: float
+    """Calibration tolerance [rad or m]."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        joint: str = ...,
+        value: float = ...,
+        tolerance: float = ...,
+    ) -> None: ...
+
+class SceneColliderEntry:
+    """One Layer-2 static station controller collider on BotScenePrefab."""
+    name: str
+    """Unique collider name."""
+    group: str
+    """Collision group (default "scene")."""
+    shape: str
+    """Primitive shape: "box", "sphere", or "capsule"."""
+    pose: mochi_physics.TransformRT
+    """Station world pose for "box" (center + orientation) or "sphere" center."""
+    @property
+    def half_extents(self) -> mochi_physics.Real3:
+        """Box half-extents [m]."""
+    @half_extents.setter
+    def half_extents(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def p0(self) -> mochi_physics.Real3:
+        """Capsule endpoint p0 or sphere center [m]."""
+    @p0.setter
+    def p0(self, value: mochi_physics.Real3Like) -> None: ...
+    @property
+    def p1(self) -> mochi_physics.Real3:
+        """Capsule endpoint p1 [m]."""
+    @p1.setter
+    def p1(self, value: mochi_physics.Real3Like) -> None: ...
+    radius: float
+    """Sphere or capsule radius [m]."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        name: str = ...,
+        group: str = ...,
+        shape: str = ...,
+        pose: mochi_physics.TransformRTLike = ...,
+        half_extents: mochi_physics.Real3Like = ...,
+        p0: mochi_physics.Real3Like = ...,
+        p1: mochi_physics.Real3Like = ...,
+        radius: float = ...,
+    ) -> None: ...
+
 class BotEntry:
     """A bot (robot) to instantiate in the scene."""
     name: str
@@ -4803,6 +4905,15 @@ class BotEntry:
     concrete class. Empty means use the consumer's default for the slot this bot
     fills.
     """
+    weld_root: Optional[bool]
+    """Optional explicit root-joint authority (true = Hard, false = Free; unset keeps
+    bot root).
+    """
+    @property
+    def encoder_zero_offsets(self) -> DynamicArrayEncoderZeroOffsetEntry:
+        """Optional nominal per-joint encoder zero offsets, keyed by joint name."""
+    @encoder_zero_offsets.setter
+    def encoder_zero_offsets(self, value: ArrayLikeEncoderZeroOffsetEntry) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -4816,6 +4927,8 @@ class BotEntry:
         has_gravity: bool = ...,
         controllers: ArrayLikeControllerEntry = ...,
         roboperator_class: str = ...,
+        weld_root: Optional[bool] = ...,
+        encoder_zero_offsets: ArrayLikeEncoderZeroOffsetEntry = ...,
     ) -> None: ...
 
 class SensorGraphNodeView:
@@ -4924,6 +5037,22 @@ class BotScenePrefab:
         """
     @slots.setter
     def slots(self, value: ArrayLikeSlotEntry) -> None: ...
+    base: str
+    """Optional parent .superdex_scene file to inherit from before applying overrides.
+    """
+    @property
+    def abstract(self) -> mochi_physics.DynamicArrayString:
+        """Path patterns (Override/glob syntax) declaring per-unit calibrations that
+        concrete derived scenes must supply before spawning. Empty means concrete.
+        """
+    @abstract.setter
+    def abstract(self, value: mochi_physics.ArrayLikeString) -> None: ...
+    @property
+    def scene_collision(self) -> DynamicArraySceneColliderEntry:
+        """Optional Layer-2 static station controller collision bodies, keyed by name.
+        """
+    @scene_collision.setter
+    def scene_collision(self, value: ArrayLikeSceneColliderEntry) -> None: ...
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -4935,6 +5064,9 @@ class BotScenePrefab:
         bots: ArrayLikeBotEntry = ...,
         sensors: ArrayLikeSceneSensorEntry = ...,
         slots: ArrayLikeSlotEntry = ...,
+        base: str = ...,
+        abstract: mochi_physics.ArrayLikeString = ...,
+        scene_collision: ArrayLikeSceneColliderEntry = ...,
     ) -> None: ...
 
 def load_bot_scene_prefab_from_file(path: str) -> BotScenePrefab:

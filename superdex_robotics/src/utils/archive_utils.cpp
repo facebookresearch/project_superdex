@@ -853,10 +853,14 @@ std::string ToBotArchivePathText(std::string const& botPath) {
   return botPath.substr(0, botPath.size() - extension.size()) + std::string(kBotArchiveExtension);
 }
 
-/* Points the raw bot path of every entry in `entries[].path` at its archive (see ToBotArchivePath),
- * keeping the path's relative, //-rooted or tagged form. Entries naming anything else are left
- * alone. */
-void RewriteRawBotPathsIn(picojson::object& parent, std::string const& entries) {
+/* Points raw bot paths in `entries[].path` at their generated archive, skipping any path that
+ * stayed raw (e.g. a bot entry carrying enabled `replace`/`with` overrides whose base chain must
+ * stay inspectable as raw `.superdex_bot` files). */
+void RewriteRawBotPathsIn(
+    picojson::object& parent,
+    std::string const& entries,
+    std::filesystem::path const& sceneFile,
+    std::map<std::filesystem::path, std::filesystem::path> const& generatedArchives) {
   auto const list = parent.find(entries);
   if (list == parent.end() || !list->second.is<picojson::array>()) {
     return;
@@ -869,22 +873,174 @@ void RewriteRawBotPathsIn(picojson::object& parent, std::string const& entries) 
     auto const path = entry.find("path");
     if (path != entry.end() && path->second.is<std::string>() &&
         IsBotPath(path->second.get<std::string>())) {
-      path->second = picojson::value(ToBotArchivePathText(path->second.get<std::string>()));
+      Error resolveErr;
+      DynamicString resolved(path->second.get<std::string>());
+      MakePathAbsolute(resolved, sceneFile, kBotPathMaxParentDepth, resolveErr);
+      if (resolveErr.IsOK() &&
+          generatedArchives.contains(ToBotArchivePath(NormalizeBotPath(std::string(resolved))))) {
+        path->second = picojson::value(ToBotArchivePathText(path->second.get<std::string>()));
+      }
     }
   }
 }
 
-/* Points every raw bot path in a .superdex_scene JSON document -- scene bots and bot
- * spawnables -- at its archive. */
-void RewriteRawBotPaths(picojson::value& sceneJson) {
+/* Points every archived raw bot path in a .superdex_scene JSON document -- scene bots, bot
+ * spawnables, and derived scene override values naming archived bots -- at its generated archive.
+ */
+void RewriteRawBotPaths(
+    picojson::value& sceneJson,
+    std::filesystem::path const& sceneFile,
+    std::map<std::filesystem::path, std::filesystem::path> const& generatedArchives) {
   if (!sceneJson.is<picojson::object>()) {
     return;
   }
   auto& root = sceneJson.get<picojson::object>();
-  RewriteRawBotPathsIn(root, "bots");
+  RewriteRawBotPathsIn(root, "bots", sceneFile, generatedArchives);
   auto const scene = root.find("scene");
   if (scene != root.end() && scene->second.is<picojson::object>()) {
-    RewriteRawBotPathsIn(scene->second.get<picojson::object>(), "spawnablePrefabs");
+    RewriteRawBotPathsIn(
+        scene->second.get<picojson::object>(), "spawnablePrefabs", sceneFile, generatedArchives);
+  }
+  // Reuse the canonical SReflect::ParsePath + typed FilePath walker for derived scene overrides
+  // (handles quoted keys like bots/"left/arm"/path, whole-array bots replacements, and ignores
+  // non-FilePath text such as metadata/description).
+  if (auto const ovIt = root.find("overrides");
+      ovIt != root.end() && ovIt->second.is<picojson::array>()) {
+    for (auto& item : ovIt->second.get<picojson::array>()) {
+      if (!item.is<picojson::object>()) {
+        continue;
+      }
+      auto& entry = item.get<picojson::object>();
+      auto const atIt = entry.find("at");
+      auto const valIt = entry.find("value");
+      if (atIt == entry.end() || !atIt->second.is<std::string>() || valIt == entry.end()) {
+        continue;
+      }
+      BotOverrideEntry ov;
+      ov.at = DynamicString(atIt->second.get<std::string>());
+      ov.value.text = DynamicString(valIt->second.serialize());
+      bool rewritten = false;
+      RewriteOverrideFilePaths(
+          ov,
+          SReflect::GetTypeInfo<BotScenePrefab>(),
+          [&](std::string const& rawPath, SReflect::FieldTypeInfo const&) -> std::string {
+            if (!IsBotPath(rawPath)) {
+              return {};
+            }
+            Error resolveErr;
+            DynamicString resolved(rawPath);
+            MakePathAbsolute(resolved, sceneFile, kBotPathMaxParentDepth, resolveErr);
+            if (resolveErr.IsOK() &&
+                generatedArchives.contains(
+                    ToBotArchivePath(NormalizeBotPath(std::string(resolved))))) {
+              rewritten = true;
+              return ToBotArchivePathText(rawPath);
+            }
+            return {};
+          });
+      if (rewritten) {
+        picojson::value updated;
+        std::string parseErr;
+        picojson::parse(updated, ov.value.text.begin(), ov.value.text.end(), &parseErr);
+        if (parseErr.empty()) {
+          valIt->second = std::move(updated);
+        }
+      }
+    }
+  }
+}
+
+bool BotEntryHasEnabledReplacements(BotEntry const& bot) {
+  return std::ranges::any_of(bot.overrides, [](BotOverrideEntry const& ov) {
+    return ov.enabled && (!ov.replace.empty() || !ov.with.empty());
+  });
+}
+
+/* Collect every raw .superdex_bot file in a scene and its base chain that must stay raw (not be
+ * collapsed into an opaque .superdex_bot_archive) because an enabled bot-entry or scene-level
+ * replace/with override depends on its raw inheritance graph. */
+void CollectRawPreservedBots(
+    std::filesystem::path const& sceneCanonical,
+    BotScenePrefab const& prefab,
+    std::set<std::filesystem::path>& rawPreservedBots,
+    std::set<std::filesystem::path>& extraRawSceneOverrideBots,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (auto const& bot : prefab.bots) {
+    if (!IsBotArchivePath(bot.path) && BotEntryHasEnabledReplacements(bot)) {
+      rawPreservedBots.insert(NormalizeBotPath(std::string(bot.path)));
+    }
+    for (auto const& ov : bot.overrides) {
+      if (!ov.enabled) {
+        continue;
+      }
+      for (DynamicString const* ref : {&ov.replace, &ov.with}) {
+        if (!ref->empty() && IsBotPath(*ref)) {
+          rawPreservedBots.insert(NormalizeBotPath(std::string(*ref)));
+        }
+      }
+    }
+  }
+  // Walk scene and inherited base scenes for scene-level replace/with entries.
+  std::filesystem::path cur = sceneCanonical;
+  std::set<std::filesystem::path> seenScenes;
+  for (int depth = 0; depth < kMaxBotSceneNesting && seenScenes.insert(cur).second; ++depth) {
+    Error readErr;
+    picojson::value const raw = ParseJsonFromFile(cur.generic_string(), readErr);
+    if (!readErr.IsOK() || !raw.is<picojson::object>()) {
+      break;
+    }
+    auto const& obj = raw.get<picojson::object>();
+    if (auto const ovIt = obj.find("overrides");
+        ovIt != obj.end() && ovIt->second.is<picojson::array>()) {
+      for (auto const& item : ovIt->second.get<picojson::array>()) {
+        if (!item.is<picojson::object>()) {
+          continue;
+        }
+        auto const& entry = item.get<picojson::object>();
+        if (auto const enIt = entry.find("enabled");
+            enIt != entry.end() && enIt->second.is<bool>() && !enIt->second.get<bool>()) {
+          continue;
+        }
+        bool hasRep = false;
+        for (char const* key : {"replace", "with"}) {
+          if (auto const it = entry.find(key); it != entry.end() && it->second.is<std::string>() &&
+              !it->second.get<std::string>().empty()) {
+            hasRep = true;
+            auto const resolved = NormalizeBotPath(ResolveBotPath(
+                                                       it->second.get<std::string>(),
+                                                       cur.generic_string(),
+                                                       kBotPathMaxParentDepth,
+                                                       error)
+                                                       .generic_string());
+            MOCHI_ERROR_RETURN(error);
+            if (IsBotPath(resolved.generic_string())) {
+              rawPreservedBots.insert(resolved);
+              extraRawSceneOverrideBots.insert(resolved);
+            }
+          }
+        }
+        // Any scene-level replacement can target any bot entry built from it: preserve all raw
+        // bots in the scene whose inheritance chain may reference the replaced file.
+        if (hasRep) {
+          for (auto const& bot : prefab.bots) {
+            if (!IsBotArchivePath(bot.path) && IsBotPath(bot.path)) {
+              rawPreservedBots.insert(NormalizeBotPath(std::string(bot.path)));
+            }
+          }
+        }
+      }
+    }
+    auto const baseIt = obj.find("base");
+    if (baseIt == obj.end() || !baseIt->second.is<std::string>() ||
+        baseIt->second.get<std::string>().empty()) {
+      break;
+    }
+    cur = NormalizeBotPath(
+        ResolveBotPath(
+            baseIt->second.get<std::string>(), cur.generic_string(), kBotPathMaxParentDepth, error)
+            .generic_string());
+    MOCHI_ERROR_RETURN(error);
   }
 }
 
@@ -909,7 +1065,9 @@ static void CollectBotSceneDependencies(
     std::optional<Span<std::string_view const>> bots,
     std::set<std::filesystem::path>& collectedFiles,
     DynamicArray<DynamicString>& warnings,
-    Error& error) {
+    Error& error,
+    std::set<std::filesystem::path> const* rawPreservedBots = nullptr,
+    std::set<std::filesystem::path> const* extraRawSceneOverrideBots = nullptr) {
   MOCHI_ERROR_RETURN(error);
   FileBotLoader const loader;
   auto const isCollected = [&](BotEntry const& bot) {
@@ -924,8 +1082,33 @@ static void CollectBotSceneDependencies(
     }
   };
 
-  // 1. The .superdex_scene file itself.
+  // 1. The .superdex_scene file itself and any inherited parent .superdex_scene chain.
   collectedFiles.insert(sceneCanonical);
+  {
+    std::filesystem::path cur = sceneCanonical;
+    for (int depth = 0; depth < kMaxBotSceneNesting; ++depth) {
+      Error readErr;
+      picojson::value const raw = ParseJsonFromFile(cur.generic_string(), readErr);
+      if (!readErr.IsOK() || !raw.is<picojson::object>()) {
+        break;
+      }
+      auto const& obj = raw.get<picojson::object>();
+      auto const it = obj.find("base");
+      if (it == obj.end() || !it->second.is<std::string>() ||
+          it->second.get<std::string>().empty()) {
+        break;
+      }
+      auto const basePath = NormalizeBotPath(
+          ResolveBotPath(
+              it->second.get<std::string>(), cur.generic_string(), kBotPathMaxParentDepth, error)
+              .generic_string());
+      MOCHI_ERROR_RETURN(error);
+      if (!collectedFiles.insert(basePath).second) {
+        break;
+      }
+      cur = basePath;
+    }
+  }
 
   // 2. Base scene and its transitive shape/prefab dependencies, resolved against the same root
   //    BotScene loads them with.
@@ -946,7 +1129,11 @@ static void CollectBotSceneDependencies(
     if (IsBotArchivePath(spawnPathString)) {
       collectedFiles.insert(spawnPath);
     } else if (IsBotPath(spawnPathString)) {
-      collectRawBot(spawnPath);
+      if (rawPreservedBots != nullptr && rawPreservedBots->contains(spawnPath)) {
+        CollectBotDependencies(spawnPathString, loader, collectedFiles, warnings, error);
+      } else {
+        collectRawBot(spawnPath);
+      }
       MOCHI_ERROR_RETURN(error);
     } else {
       CollectScenePrefabDependencies(
@@ -954,17 +1141,72 @@ static void CollectBotSceneDependencies(
       MOCHI_ERROR_RETURN(error);
     }
   }
+  if (extraRawSceneOverrideBots != nullptr) {
+    for (auto const& rawRef : *extraRawSceneOverrideBots) {
+      CollectBotDependencies(rawRef.generic_string(), loader, collectedFiles, warnings, error);
+      MOCHI_ERROR_RETURN(error);
+    }
+  }
 
-  // 4. Bots. Archives are opaque blobs — we do not walk their dependency trees.
+  // 4. Bots and their instance override dependencies. Archives are opaque blobs — we do not walk
+  //    their dependency trees.
   for (auto const& bot : prefab.bots) {
     if (!isCollected(bot)) {
       continue;
     }
     auto const botPath = NormalizeBotPath(std::string(bot.path));
+    bool const keepRaw = BotEntryHasEnabledReplacements(bot) ||
+        (rawPreservedBots != nullptr && rawPreservedBots->contains(botPath));
     if (IsBotArchivePath(bot.path)) {
       collectedFiles.insert(botPath);
+    } else if (keepRaw) {
+      // Bots participating in enabled replace/with overrides keep raw .superdex_bot subgraphs so
+      // descendant checks and mixed instances stay consistent after extraction.
+      CollectBotDependencies(botPath.generic_string(), loader, collectedFiles, warnings, error);
+      MOCHI_ERROR_RETURN(error);
     } else {
       collectRawBot(botPath);
+      MOCHI_ERROR_RETURN(error);
+    }
+    for (auto const& ov : bot.overrides) {
+      if (!ov.enabled) {
+        continue;
+      }
+      for (DynamicString const* ref : {&ov.replace, &ov.with}) {
+        if (ref->empty()) {
+          continue;
+        }
+        auto const refPath = NormalizeBotPath(std::string(*ref));
+        if (IsBotArchivePath(*ref)) {
+          collectedFiles.insert(refPath);
+        } else if (IsBotPath(refPath.generic_string())) {
+          CollectBotDependencies(refPath.generic_string(), loader, collectedFiles, warnings, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+      }
+      ForEachOverrideFilePath(
+          ov, [&](std::string const& filePath, SReflect::FieldTypeInfo const& field) {
+            if (!error.IsOK()) {
+              return;
+            }
+            DynamicString resolved(filePath);
+            bool const isOsAbs = !filePath.starts_with("//") && !filePath.starts_with("@") &&
+                std::filesystem::path(filePath).is_absolute();
+            if (!isOsAbs) {
+              MakePathAbsolute(resolved, sceneCanonical, kBotPathMaxParentDepth, error);
+              if (!error.IsOK()) {
+                return;
+              }
+            }
+            auto const assetPath = NormalizeBotPath(std::string(resolved));
+            if (IsBotArchivePath(resolved)) {
+              collectedFiles.insert(assetPath);
+            } else if (IsBotPath(assetPath.generic_string())) {
+              collectRawBot(assetPath);
+            } else {
+              CollectAsset(resolved, field, collectedFiles, warnings, error);
+            }
+          });
       MOCHI_ERROR_RETURN(error);
     }
   }
@@ -1149,9 +1391,14 @@ void superdex::robotics::ArchiveBotScene(ArchiveParams const& params, Error& err
   auto const prefab = LoadBotScenePrefabFromFile(sceneCanonical.generic_string(), error);
   MOCHI_ERROR_RETURN(error);
 
-  // Raw bots are archived on the fly. Each generated archive is stored where it would sit beside
-  // its raw bot, so the archived scene only changes those bots' path extensions and every relative
-  // or tagged path still resolves after extraction. Nothing is written beside the sources.
+  // Raw bots without replacement overrides are archived on the fly; bots participating in enabled
+  // bot-entry or scene-level replace/with overrides stay as raw .superdex_bot subgraphs across all
+  // instances so CheckDescends and mixed scenes stay consistent after extraction.
+  std::set<std::filesystem::path> rawPreservedBots;
+  std::set<std::filesystem::path> extraRawSceneOverrideBots;
+  CollectRawPreservedBots(
+      sceneCanonical, prefab, rawPreservedBots, extraRawSceneOverrideBots, error);
+  MOCHI_ERROR_RETURN(error);
   std::set<std::filesystem::path> rawBotPaths;
   for (auto const& bot : prefab.bots) {
     if (IsBotArchivePath(bot.path)) {
@@ -1162,11 +1409,17 @@ void superdex::robotics::ArchiveBotScene(ArchiveParams const& params, Error& err
         error,
         "bots[].path entries must be .superdex_bot or .superdex_bot_archive files.");
     MOCHI_ERROR_RETURN(error);
-    rawBotPaths.insert(NormalizeBotPath(std::string(bot.path)));
+    auto const norm = NormalizeBotPath(std::string(bot.path));
+    if (!rawPreservedBots.contains(norm)) {
+      rawBotPaths.insert(norm);
+    }
   }
   for (auto const& spawnPrefab : prefab.scene.spawnablePrefabs) {
     if (IsBotPath(spawnPrefab.path)) {
-      rawBotPaths.insert(NormalizeBotPath(std::string(spawnPrefab.path)));
+      auto const norm = NormalizeBotPath(std::string(spawnPrefab.path));
+      if (!rawPreservedBots.contains(norm)) {
+        rawBotPaths.insert(norm);
+      }
     }
   }
   std::optional<mochi::TempDirCleanup> generatedDir;
@@ -1201,7 +1454,9 @@ void superdex::robotics::ArchiveBotScene(ArchiveParams const& params, Error& err
       std::nullopt,
       collectedFiles,
       warnings,
-      error);
+      error,
+      &rawPreservedBots,
+      &extraRawSceneOverrideBots);
   MOCHI_ERROR_RETURN(error);
 
   // Map files to roots and compute deepest common ancestor (same logic as ArchiveBot).
@@ -1276,12 +1531,19 @@ void superdex::robotics::ArchiveBotScene(ArchiveParams const& params, Error& err
       rootToArchiveRel.at(srcRoot),
       std::filesystem::relative(sceneCanonical, srcRoot).generic_string());
 
-  // Added before the collected files so it takes the scene file's place.
+  // Rewrite every scene file in the archive (child and any inherited base scenes) before copying
+  // collected files so each takes its original file's place with generated archive paths.
   if (!generatedArchives.empty()) {
-    auto sceneJson = mochi::ParseJsonFromFile(sceneCanonical.generic_string(), error);
-    MOCHI_ERROR_RETURN(error);
-    RewriteRawBotPaths(sceneJson);
-    AddDataEntry(srcArchivePath, sceneJson.serialize(true));
+    for (auto const& [file, root] : fileToRoot) {
+      if (!IsBotScenePath(file.generic_string())) {
+        continue;
+      }
+      auto sceneJson = mochi::ParseJsonFromFile(file.generic_string(), error);
+      MOCHI_ERROR_RETURN(error);
+      RewriteRawBotPaths(sceneJson, file, generatedArchives);
+      auto const rel = file.lexically_relative(root).generic_string();
+      AddDataEntry(JoinArchivePath(rootToArchiveRel.at(root), rel), sceneJson.serialize(true));
+    }
   }
 
   // Add every collected file at its root-relative position inside the archive.
