@@ -602,7 +602,8 @@ SaveToFile(BotPrefab const& botPrefab, std::string_view path, superdex::Error& e
 WriteToJsonString(BotPrefab const& botPrefab, superdex::Error& error);
 
 /**
- * @brief Serialize @ref ModBotPrefab to a JSON string.
+ * @brief Serialize @ref ModBotPrefab to a JSON string. An @ref Override entry's `value` or `was`
+ * is left out when absent or not valid JSON; an explicit null is written.
  *
  * @param modBotPrefab The mod bot prefab to serialize.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
@@ -610,6 +611,11 @@ WriteToJsonString(BotPrefab const& botPrefab, superdex::Error& error);
  */
 [[nodiscard]] MOCHI_API DynamicString
 WriteToJsonString(ModBotPrefab const& modBotPrefab, superdex::Error& error);
+
+/* @brief Write a recipe's modifications to JSON as @ref WriteToJsonString(ModBotPrefab const&,
+ * superdex::Error&) does, e.g. for a clipboard. */
+[[nodiscard]] MOCHI_API DynamicString
+WriteToJsonString(DynamicArray<BotMod> const& modifications, superdex::Error& error);
 
 /**
  * @brief Deserialize @ref BotPrefab from a JSON string.

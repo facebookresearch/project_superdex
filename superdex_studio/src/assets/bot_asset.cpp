@@ -115,7 +115,8 @@ BotAsset::Create(std::string const& name, mochi::Path const& path, AssetManager*
           },
           mod);
     }
-    auto botPrefab = superdex::robotics::BuildBot(modBotPrefab, loader, false, error);
+    auto botPrefab = superdex::robotics::ComposeBot(
+        modBotPrefab, path.ToString(), loader, false, nullptr, error);
     if (!error.IsOK()) {
       MOCHI_LOG_ERROR("Failed to build bot from: %s", path.ToString().c_str());
       return nullptr;
@@ -212,8 +213,8 @@ void BotAsset::Rebuild(
   if (_botType == superdex::robotics::BotFileType::ModBotPrefab) {
     // Build into a local so a failing build does not clobber the last good
     // prefab. Only commit on success; keep the retained prefab otherwise.
-    superdex::robotics::BotPrefab built =
-        superdex::robotics::BuildBot(_modBotPrefab, loader, false, e);
+    superdex::robotics::BotPrefab built = superdex::robotics::ComposeBot(
+        _modBotPrefab, GetPath().ToString(), loader, false, nullptr, e);
     if (e.IsOK()) {
       _botPrefab = std::move(built);
     }

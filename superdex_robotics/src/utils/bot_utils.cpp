@@ -16,6 +16,8 @@
 
 #include <superdex_robotics/utils/bot_utils.h>
 
+#include <superdex_robotics/utils/bot_overrides.h>
+
 #include <mochi_core/articulated_body/articulated_body.h>
 #include <mochi_core/geometry/model_data.h>
 #include <mochi_core/utils/container_utils.h>
@@ -810,13 +812,14 @@ std::string GetBotCacheKey(std::string_view path) {
 // name the chain in errors) and caches each composed file.
 class BotComposer {
  public:
-  BotComposer(IBotLoader const& loader, bool validate) : _loader(loader), _validate(validate) {}
+  BotComposer(IBotLoader const& loader, bool validate, ComposeBotResults* results)
+      : _loader(loader), _validate(validate), _results(results) {}
 
   BotPrefab ComposeFile(std::string_view path, Error& error);
 
   BotPrefab ComposeRecipe(ModBotPrefab const& modBotPrefab, std::string_view path, Error& error);
 
-  void Report(ComposeBotResults* results) const;
+  void Report() const;
 
  private:
   struct File {
@@ -833,13 +836,20 @@ class BotComposer {
 
   BotPrefab Build(ModBotPrefab const& buildParams, Error& error);
 
+  void ApplyOverride(BotPrefab& botPrefab, int index, Override const& block, Error& error);
+
+  // Keep issue in the results with the chain that led to its file, or log it.
+  void AddIssue(BotComposeIssue issue);
+
   std::string FormatChain() const;
 
-  // Describe the first error with the file and step that set it.
-  void RecordError(Error const& error);
+  // Describe the first error with the file and step that set it, and detail if not empty instead of
+  // the error's description.
+  void RecordError(Error const& error, std::string const& detail = {});
 
   IBotLoader const& _loader;
   bool const _validate;
+  ComposeBotResults* const _results;
   DynamicArray<File> _files;
   std::unordered_map<std::string, ComposedFile> _cache;
   std::string _errorMessage;
@@ -869,7 +879,9 @@ BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
       _errorMessage = Format("%s: %s", error.GetDescription(), FormatChain().c_str());
       _logError = true;
     } else {
-      BotFileContent content = _loader.LoadBotFile(path, error);
+      std::string detail;
+      BotFileContent content = _loader.LoadBotFile(path, error, &detail);
+      RecordError(error, detail);
       if (auto const* modBotPrefab = std::get_if<ModBotPrefab>(&content)) {
         botPrefab = Build(*modBotPrefab, error);
       } else {
@@ -904,9 +916,9 @@ BotComposer::ComposeRecipe(ModBotPrefab const& modBotPrefab, std::string_view pa
   return botPrefab;
 }
 
-void BotComposer::Report(ComposeBotResults* results) const {
-  if (results) {
-    results->errorMessage = _errorMessage;
+void BotComposer::Report() const {
+  if (_results) {
+    _results->errorMessage = _errorMessage;
   } else if (_logError) {
     MOCHI_LOG_ERROR("%s", _errorMessage.c_str());
   }
@@ -960,17 +972,23 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
     }
   }
   botPrefab.name = buildParams.name;
+  auto const& mods = buildParams.modifications;
+  int const numMods = isize(mods);
+  auto const* block = numMods > 0 ? std::get_if<Override>(&mods.back()) : nullptr;
   // Process each modification
-  for (int iMod = 0; iMod < isize(buildParams.modifications); ++iMod) {
-    auto const& mod = buildParams.modifications[iMod];
+  for (int iMod = 0; iMod < numMods - (block ? 1 : 0); ++iMod) {
+    auto const& mod = mods[iMod];
     std::visit(
         [&](auto const& m) {
           _files.back().step =
               Format("%s [%d] \"%s\"", GetBotModTypeName(mod), iMod, m.name.c_str());
-          if (!m.enabled) {
+          using Mod = std::decay_t<decltype(m)>;
+          if constexpr (std::is_same_v<Mod, Override>) {
+            MOCHI_ERROR_SET(error, "The Override modification must be the last modification");
+          }
+          if (!m.enabled || !error.IsOK()) {
             return;
           }
-          using Mod = std::decay_t<decltype(m)>;
           auto const attachBot = [&](AttachBot const& attachMod) {
             CheckParentLink(botPrefab, attachMod, error);
             AttachComposedBot(
@@ -980,7 +998,7 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
             attachBot(m);
           } else if constexpr (std::is_same_v<Mod, ReplaceLinkWithBot>) {
             attachBot(ReplaceLinkWithAttachBot(botPrefab, m, _loader, error));
-          } else {
+          } else if constexpr (!std::is_same_v<Mod, Override>) {
             ApplyMod(botPrefab, m, _loader, _validate, error);
           }
         },
@@ -1040,7 +1058,55 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
     MOCHI_ERROR_RETURN(error, {});
     soft->isColliding = over.isColliding.value_or(soft->isColliding);
   }
+  if (block) {
+    ApplyOverride(botPrefab, numMods - 1, *block, error);
+    if (_validate) {
+      Validate(botPrefab, nullptr, error);
+    }
+    MOCHI_ERROR_RETURN(error, {});
+  }
   return botPrefab;
+}
+
+void BotComposer::ApplyOverride(
+    BotPrefab& botPrefab,
+    int index,
+    Override const& block,
+    Error& error) {
+  _files.back().step = Format("Override [%d] \"%s\"", index, block.name.c_str());
+  ComposeBotResults results;
+  if (block.enabled) {
+    ApplyBotOverrides(
+        botPrefab,
+        block.entries,
+        _files.back().key.empty() ? std::string_view() : std::string_view(_files.back().name),
+        &results,
+        error);
+  }
+  std::string detail;
+  for (auto& issue : results.issues) {
+    if (issue.severity == BotComposeSeverity::Error && !error.IsOK()) {
+      BotComposeIssue inFile = issue;
+      inFile.file.clear();
+      detail = FormatBotComposeIssue(inFile);
+      if (_results == nullptr) {
+        continue; // Logged with the error.
+      }
+    }
+    AddIssue(std::move(issue));
+  }
+  RecordError(error, detail);
+}
+
+void BotComposer::AddIssue(BotComposeIssue issue) {
+  if (isize(_files) > 1) {
+    issue.chain = DynamicString(FormatChain());
+  }
+  if (_results) {
+    _results->issues.push_back(std::move(issue));
+  } else {
+    MOCHI_LOG_WARNING("%s", FormatBotComposeIssue(issue).c_str());
+  }
 }
 
 std::string BotComposer::FormatChain() const {
@@ -1051,7 +1117,7 @@ std::string BotComposer::FormatChain() const {
   return chain;
 }
 
-void BotComposer::RecordError(Error const& error) {
+void BotComposer::RecordError(Error const& error, std::string const& detail) {
   if (error.IsOK() || !_errorMessage.empty()) {
     return;
   }
@@ -1060,8 +1126,8 @@ void BotComposer::RecordError(Error const& error) {
   if (!file.step.empty()) {
     _errorMessage += file.step + ": ";
   }
-  _errorMessage += error.GetDescription();
-  _logError = isize(_files) > 1 || !file.step.empty();
+  _errorMessage += detail.empty() ? error.GetDescription() : detail;
+  _logError = isize(_files) > 1 || !file.step.empty() || !detail.empty();
   if (isize(_files) > 1) {
     _errorMessage += "\n  chain: " + FormatChain();
   }
@@ -1076,9 +1142,9 @@ BotPrefab superdex::robotics::ComposeBot(
     ComposeBotResults* results,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  BotComposer composer(loader, validate);
+  BotComposer composer(loader, validate, results);
   BotPrefab botPrefab = composer.ComposeFile(path, error);
-  composer.Report(results);
+  composer.Report();
   return botPrefab;
 }
 
@@ -1090,9 +1156,9 @@ BotPrefab superdex::robotics::ComposeBot(
     ComposeBotResults* results,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  BotComposer composer(loader, validate);
+  BotComposer composer(loader, validate, results);
   BotPrefab botPrefab = composer.ComposeRecipe(modBotPrefab, path, error);
-  composer.Report(results);
+  composer.Report();
   return botPrefab;
 }
 

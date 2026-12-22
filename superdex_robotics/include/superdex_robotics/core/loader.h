@@ -18,6 +18,7 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <string>
 #include <variant>
 
 namespace mochi {
@@ -71,8 +72,10 @@ struct MOCHI_API IBotLoader {
 
   /* @brief Load a Mochi Bot source as whichever of @ref BotPrefab or @ref ModBotPrefab it holds; do
    * not use the result if @p error is set. The default calls @ref GetBotFileType, then
-   * @ref LoadBotPrefab or @ref LoadModBotPrefab. */
-  virtual BotFileContent LoadBotFile(std::string_view path, superdex::Error& error) const;
+   * @ref LoadBotPrefab or @ref LoadModBotPrefab. On failure, a loader that knows more than the
+   * error's fixed text (e.g. which modification type is unknown) writes it to @p outDetail. */
+  virtual BotFileContent
+  LoadBotFile(std::string_view path, superdex::Error& error, std::string* outDetail) const;
 
   /**
    * @brief  Load a Mochi shape from a model resource.
@@ -119,7 +122,8 @@ struct MOCHI_API FileBotLoader : IBotLoader {
   BotFileType GetBotFileType(std::string_view path, superdex::Error& error) const override;
   BotPrefab LoadBotPrefab(std::string_view path, superdex::Error& error) const override;
   ModBotPrefab LoadModBotPrefab(std::string_view path, superdex::Error& error) const override;
-  BotFileContent LoadBotFile(std::string_view path, superdex::Error& error) const override;
+  BotFileContent LoadBotFile(std::string_view path, superdex::Error& error, std::string* outDetail)
+      const override;
   ShapeHandle LoadShape(
       std::string_view path,
       Real3 const& bakeScale,

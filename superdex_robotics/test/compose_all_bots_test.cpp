@@ -99,6 +99,7 @@ void RefForEachPath(ModBotPrefab& modBotPrefab, F const& f) {
               f(m.nestedSoftActor.flowFile, false);
               f(m.nestedSoftActor.renderModelFile, false);
             },
+            [&](Override&) {},
         },
         mod);
   }
@@ -376,7 +377,7 @@ BotPrefab FrozenBuildBot(ModBotPrefab const& buildParams, bool validate, Error& 
             FrozenAttachBot(botPrefab, m, validate, error);
           } else if constexpr (std::is_same_v<Mod, ReplaceLinkWithBot>) {
             FrozenReplaceLinkWithBot(botPrefab, m, validate, error);
-          } else {
+          } else if constexpr (!std::is_same_v<Mod, Override>) {
             ApplyMod(botPrefab, m, unusedLoader, validate, error);
           }
         },

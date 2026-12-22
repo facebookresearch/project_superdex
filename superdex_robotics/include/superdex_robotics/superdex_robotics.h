@@ -72,8 +72,74 @@ namespace mochi::attribute {
  * or two members forming an unordered pair key. Example: MOCHI_ATTRIBUTE(ArrayKey("name")) */
 using ArrayKey = SReflect::Attribute_ArrayKey;
 
+/* @brief [Field Attribute] A bot override (@ref superdex::robotics::Override) cannot set this
+ * field. */
+struct NotOverridable : Attribute {
+  MOCHI_STRUCT_WITH_BASE(mochi::attribute::NotOverridable, mochi::Attribute);
+};
+
+/* @brief [Field Attribute] A bot override can set this field's members, but not the field as a
+ * whole: not a keyed array's elements as a set, insert or remove, and not an optional's presence.
+ */
+struct OverrideMembersOnly : Attribute {
+  MOCHI_STRUCT_WITH_BASE(mochi::attribute::OverrideMembersOnly, mochi::Attribute);
+};
+
+/* @brief [Field Attribute] A bot override can insert and remove elements of this keyed array. */
+struct OverrideInsertable : Attribute {
+  MOCHI_STRUCT_WITH_BASE(mochi::attribute::OverrideInsertable, mochi::Attribute);
+};
+
 } // namespace mochi::attribute
 #endif // MOCHI_USE_REFLECTION
+
+namespace superdex::robotics {
+
+/* @brief A JSON value of any kind, kept as its compact text so this header needs no JSON library
+ * (Unreal includes it without one). Reflection reads and writes it as the value itself. Empty text
+ * is an absent value, which reflection writes as null and bot file writers leave out; an explicit
+ * null is "null". */
+struct BotJsonValue {
+  DynamicString text;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotJsonValue const& rhs) const = default;
+#endif
+};
+
+/* @brief What a @ref BotOverrideEntry does at its path. */
+enum class BotOverrideOp {
+  Set, ///< Replace the value (a struct value sets only the members it lists).
+  Insert, ///< Add an element to a keyed array that allows it.
+  Remove, ///< Remove an element from a keyed array that allows it.
+  Count ///< Number of enum values.
+};
+
+#if MOCHI_USE_REFLECTION
+namespace details {
+/* @brief The reflection type of @ref BotJsonValue. */
+MOCHI_API SReflect::TypeInfo const& GetBotJsonValueTypeInfo();
+} // namespace details
+#endif // MOCHI_USE_REFLECTION
+
+} // namespace superdex::robotics
+
+#if MOCHI_USE_REFLECTION
+template <>
+struct SReflectTypeTraits<superdex::robotics::BotJsonValue> {
+  static constexpr SReflect::CoreType coreType = SReflect::CoreType::CT_other;
+  static SReflect::TypeInfo const& GetTypeInfo() {
+    return superdex::robotics::details::GetBotJsonValueTypeInfo();
+  }
+};
+#endif // MOCHI_USE_REFLECTION
+
+MOCHI_ENUM_BEGIN(superdex::robotics::BotOverrideOp)
+MOCHI_ENUM_ITEM(Set)
+MOCHI_ENUM_ITEM(Insert)
+MOCHI_ENUM_ITEM(Remove)
+MOCHI_ENUM_COUNT(Count)
+MOCHI_ENUM_END()
 
 namespace superdex::robotics {
 
@@ -181,9 +247,10 @@ struct BotSensorPrefab {
   MOCHI_FIELD(parentFromSensor) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(params)
   MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath(true));
-  MOCHI_FIELD_NAME(_legacyTypeName, "typeName") MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD_NAME(_legacyTypeName, "typeName")
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD_NAME(_legacyParamsFile, "paramsFile")
-  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_STRUCT_END()
 };
 
@@ -242,8 +309,8 @@ struct BotLinkPrefab : mochi::prefab::ArticulatedLinkPrefab {
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinkPrefab)
   MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_BASE_CLASS(mochi::prefab::ArticulatedLinkPrefab)
-  MOCHI_FIELD(sensors) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(actuators) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(sensors) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(actuators) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_STRUCT_END()
 };
 
@@ -428,21 +495,26 @@ struct BotPrefab {
   std::optional<SelfContactFilter> selfContactFilter;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotPrefab)
-  MOCHI_FIELD(name)
-  MOCHI_FIELD(joints) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(links) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(joints) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
+  MOCHI_FIELD(links) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
   MOCHI_FIELD(worldFromRoot) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(scale) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(defaultPose) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(linearTransmissions) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(spatialTendons) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(defaultPose)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(linearTransmissions)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(spatialTendons)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(contactOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults(/*recursive*/ false));
   MOCHI_FIELD(cycles) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(skin) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(nestedSoftActors) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD_NAME(_skinBoneLinks, "skinBoneLinks") MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(skin) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
+  MOCHI_FIELD(nestedSoftActors)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
+  MOCHI_FIELD_NAME(_skinBoneLinks, "skinBoneLinks")
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD_NAME(_nestedSoftBoneLinks, "nestedSoftBoneLinks")
-  MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD(selfContactFilter) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
@@ -581,6 +653,40 @@ struct AttachNestedSoftActor : BotModBase {
   MOCHI_STRUCT_END()
 };
 
+/* @brief One edit of an @ref Override: a property path and what to do there. */
+struct BotOverrideEntry {
+  /* @brief Path of the property by JSON field names and element keys, e.g. `links/palm/mass`. */
+  DynamicString at;
+  /* @brief The value to set or the element to insert; unused by @ref BotOverrideOp::Remove. */
+  BotJsonValue value;
+  BotOverrideOp op = BotOverrideOp::Set;
+  bool enabled = true;
+  DynamicString note;
+  /* @brief The inherited value when the entry was written. Kept, not acted on. */
+  BotJsonValue was;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::BotOverrideEntry)
+  MOCHI_FIELD(at)
+  MOCHI_FIELD(value)
+  MOCHI_FIELD(op) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(enabled) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(note) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(was)
+  MOCHI_STRUCT_END()
+};
+
+/* @brief Modification that overrides properties of the composed bot by path (see
+ * @ref ApplyBotOverrides). At most one per mod bot, and it must be the last modification. */
+struct Override : BotModBase {
+  /* @brief The edits. */
+  DynamicArray<BotOverrideEntry> entries;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::Override)
+  MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
+  MOCHI_FIELD(entries)
+  MOCHI_STRUCT_END()
+};
+
 /**
  * @brief A bot modification action.
  */
@@ -590,7 +696,8 @@ using BotMod = std::variant<
     ReplaceLink,
     ReplaceLinkWithBot,
     AttachSkin,
-    AttachNestedSoftActor>;
+    AttachNestedSoftActor,
+    Override>;
 
 /**
  * @brief An override of a link's flags on a composed bot, e.g. to let a skin mod collide and render

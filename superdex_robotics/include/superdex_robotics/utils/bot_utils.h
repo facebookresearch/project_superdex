@@ -18,6 +18,7 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <string>
 #include <utility>
 
 namespace superdex::robotics {
@@ -192,15 +193,41 @@ MOCHI_API void ApplyMod(
 /* @brief The most bot files one composition nests: a file, its base or attached bot, and so on. */
 constexpr int kMaxBotFileNesting = 32;
 
+/* @brief How bad a @ref BotComposeIssue is. */
+enum class BotComposeSeverity {
+  Warning, ///< Composition went on; the intent is met or the problem is harmless.
+  Error, ///< Composition failed.
+};
+
+/* @brief A problem found while composing a bot, in an @ref Override entry (@ref entry >= 0) or
+ * in the file as a whole. */
+struct BotComposeIssue {
+  BotComposeSeverity severity = BotComposeSeverity::Error;
+  DynamicString file; ///< The file that declares the entry; empty for an in-memory recipe.
+  int entry = -1; ///< Index of the entry in its block, or -1.
+  DynamicString path; ///< The entry's path as written.
+  int step = -1; ///< Index of the failing step of @ref path, or -1.
+  int offset = -1; ///< Byte offset of the failing step in @ref path, or -1.
+  DynamicString message;
+  DynamicString chain; ///< Files that led to @ref file (see @ref ComposeBot), if nested.
+};
+
+/* @brief Format an issue for a log or an error message: the file, entry and message, the path
+ * with a caret under the failing step, and the chain if any. */
+[[nodiscard]] MOCHI_API std::string FormatBotComposeIssue(BotComposeIssue const& issue);
+
 /* @brief Diagnostics from @ref ComposeBot. */
 struct ComposeBotResults {
   /* @brief Empty on success. Otherwise the file and step (base or modification index and name)
    * that failed, and the chain of files that led to it. */
   DynamicString errorMessage;
+  /* @brief Warnings from every file, and the error in full. */
+  DynamicArray<BotComposeIssue> issues;
 };
 
 /* @brief Compose the bot in a .superdex_bot file. A flat bot is loaded as is; a mod bot's base and
- * attached bots are composed recursively, then its modifications are applied in order.
+ * attached bots are composed recursively, then its modifications are applied in order, then its
+ * legacy @ref ModBotPrefab::contactOverrides, then its @ref Override (see @ref ApplyBotOverrides).
  *
  * @details Each file is loaded once per call (@ref IBotLoader::LoadBotFile) and identified by its
  * canonical path. A file that references itself, or a chain deeper than @ref kMaxBotFileNesting,
@@ -209,8 +236,8 @@ struct ComposeBotResults {
  * @param[in] path Path to the .superdex_bot file.
  * @param[in] loader Loader used to read files.
  * @param[in] validate Validate each loaded bot, each base and the bot after each modification.
- * @param[out] results Optional diagnostics. When nullptr, failures inside a mod bot (those with a
- * step or chain) are logged; other failures are reported only in @p error.
+ * @param[out] results Optional diagnostics. When nullptr, warnings and failures inside a mod bot
+ * (those with a step or chain) are logged; other failures are reported only in @p error.
  * @param[in,out] error Error status. Check @ref Error::IsOK for success.
  * @return The composed bot, or default-constructed on failure (a flat bot that fails validation is
  * still returned). */

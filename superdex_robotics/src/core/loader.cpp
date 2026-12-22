@@ -15,6 +15,7 @@
  */
 
 #include <superdex_robotics/core/loader.h>
+#include <superdex_robotics/utils/bot_overrides.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
@@ -26,6 +27,7 @@
 #include <iterator>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 using namespace mochi;
 using namespace superdex::robotics;
@@ -66,8 +68,24 @@ picojson::value ParseBotFile(std::string_view path, Error& error) {
 }
 
 template <typename T>
-T ReadBotFile(picojson::value const& root, std::string_view path, Error& error) {
+T ReadBotFile(
+    picojson::value const& root,
+    std::string_view path,
+    Error& error,
+    std::string* outDetail = nullptr) {
   MOCHI_ERROR_RETURN(error, {});
+  if constexpr (std::is_same_v<T, ModBotPrefab>) {
+    std::string problem = superdex::robotics::details::CheckModBotJson(root);
+    if (!problem.empty()) {
+      if (outDetail != nullptr) {
+        *outDetail = std::move(problem);
+      } else {
+        MOCHI_LOG_ERROR("'%s': %s", std::string(path).c_str(), problem.c_str());
+      }
+      MOCHI_ERROR_SET(error, "Invalid bot modifications");
+      return {};
+    }
+  }
   if (!root.is<picojson::object>()) {
     if constexpr (std::is_same_v<T, BotPrefab>) {
       MOCHI_ERROR_SET(error, "Failed to load BotPrefab .mochi_bot (JSON) file");
@@ -137,11 +155,12 @@ ModBotPrefab FileBotLoader::LoadModBotPrefab(std::string_view path, Error& error
   return ReadBotFile<ModBotPrefab>(root, path, error);
 }
 
-BotFileContent FileBotLoader::LoadBotFile(std::string_view path, Error& error) const {
+BotFileContent
+FileBotLoader::LoadBotFile(std::string_view path, Error& error, std::string* outDetail) const {
   MOCHI_ERROR_RETURN(error, {});
   picojson::value const root = ParseBotFile(path, error);
   if (HasModBotBaseKey(root, error)) {
-    return ReadBotFile<ModBotPrefab>(root, path, error);
+    return ReadBotFile<ModBotPrefab>(root, path, error, outDetail);
   }
   return ReadBotFile<BotPrefab>(root, path, error);
 }
@@ -161,7 +180,8 @@ ModelData IBotLoader::LoadModelData(std::string_view path, Error& error) const {
   return mochi::model_utils::LoadFromFile(path, error);
 }
 
-BotFileContent IBotLoader::LoadBotFile(std::string_view path, Error& error) const {
+BotFileContent
+IBotLoader::LoadBotFile(std::string_view path, Error& error, std::string* /*outDetail*/) const {
   MOCHI_ERROR_RETURN(error, {});
   BotFileType const type = GetBotFileType(path, error);
   MOCHI_ERROR_RETURN(error, {});

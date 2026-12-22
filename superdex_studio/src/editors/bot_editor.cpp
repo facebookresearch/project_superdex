@@ -16,6 +16,7 @@
 
 #include "editors/bot_editor.h"
 #include "app/app.h"
+#include "editors/bot_mod_order.h"
 #include "editors/nested_soft_actors.h"
 #include "io/glb_export.h"
 #include "rendering/measure_tool.h"
@@ -63,11 +64,21 @@ static void PrepopulateModification(
     superdex::robotics::BotMod& newMod);
 
 template <typename T>
+std::string ClipboardJson(T const& value) {
+  return SReflect::ToJsonString(value, false);
+}
+
+// The bot file writer leaves out absent override values.
+static std::string ClipboardJson(mochi::DynamicArray<superdex::robotics::BotMod> const& mods) {
+  return std::string(superdex::robotics::WriteToJsonString(mods, mochi::ErrorLog{}));
+}
+
+template <typename T>
 bool CopyPasteContextMenu(char const* id, T& value) {
   bool changed = false;
   if (ImGui::BeginPopupContextItem(id, ImGuiPopupFlags_MouseButtonRight)) {
     if (ImGui::Selectable("Copy")) {
-      ImGui::SetClipboardText(SReflect::ToJsonString(value, false).c_str());
+      ImGui::SetClipboardText(ClipboardJson(value).c_str());
     }
     if (ImGui::Selectable("Paste")) {
       char const* clipboard = ImGui::GetClipboardText();
@@ -1128,7 +1139,8 @@ void BotEditor::OnAppSettingsChanged(AppSettings const& settings) {
 
 std::string BotEditor::TakeUndoSnapshot() const {
   if (_botAsset->GetBotFileType() == superdex::robotics::BotFileType::ModBotPrefab) {
-    return SReflect::ToJsonString(_botAsset->GetModBotPrefab(), false);
+    return std::string(
+        superdex::robotics::WriteToJsonString(_botAsset->GetModBotPrefab(), mochi::ErrorLog{}));
   }
   return SReflect::ToJsonString(_botAsset->GetBotPrefab(), false);
 }
@@ -2224,6 +2236,7 @@ void BotEditor::AddSkin() {
     BotMod mod = AttachSkin{};
     PrepopulateModification(modBotPrefab, _studio->GetBotLoader(), mod);
     modBotPrefab.modifications.push_back(std::move(mod));
+    KeepOverrideLast(modBotPrefab);
   } else {
     _botAsset->GetBotPrefab().skin = mochi::prefab::ArticulatedSkinPrefab{};
   }
@@ -2669,7 +2682,7 @@ static void PrepopulateModification(
         } else if constexpr (std::is_same_v<T, AttachNestedSoftActor>) {
           m.nestedSoftActor.name = uniqueName;
           m.nestedSoftActor.link = firstLeafName;
-        } else { // ReplaceLinkWithBot
+        } else if constexpr (std::is_same_v<T, ReplaceLinkWithBot>) {
           m.linkToReplace = firstLeafName;
         }
       },
@@ -2691,7 +2704,8 @@ static std::string ModificationLabel(superdex::robotics::BotMod const& mod) {
             : std::is_same_v<T, superdex::robotics::AttachSkin>              ? "Attach Skin"
             : std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>
             ? "Attach Nested Soft Actor"
-            : "Replace Link With Bot";
+            : std::is_same_v<T, superdex::robotics::Override> ? "Override"
+                                                              : "Replace Link With Bot";
         if (!m.name.empty()) {
           label += " (";
           label += m.name;
@@ -3082,6 +3096,10 @@ bool BotEditor::ShowModBotPrefabEditorWidgets(
     changed = true;
   }
 
+  // Whatever the edit (add, drag, paste), the Override block stays last.
+  if (changed) {
+    KeepOverrideLast(modBotPrefab);
+  }
   return changed;
 }
 

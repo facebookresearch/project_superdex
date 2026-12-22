@@ -328,8 +328,11 @@ TEST(ContactDefaultTest, ACombosBotsShareOneFilter) {
   // Loads every bot file as written, but gives the named ones the rule given.
   struct RuleLoader : FileBotLoader {
     std::vector<std::pair<std::string, SelfContactFilter>> rules;
-    BotFileContent LoadBotFile(std::string_view path, superdex::Error& error) const override {
-      BotFileContent content = FileBotLoader::LoadBotFile(path, error);
+    BotFileContent LoadBotFile(
+        std::string_view path,
+        superdex::Error& error,
+        std::string* outDetail) const override {
+      BotFileContent content = FileBotLoader::LoadBotFile(path, error, outDetail);
       if (auto* prefab = std::get_if<BotPrefab>(&content)) {
         for (auto const& [name, rule] : rules) {
           if (path.ends_with(name)) {

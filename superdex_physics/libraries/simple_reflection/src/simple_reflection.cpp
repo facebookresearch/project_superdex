@@ -53,9 +53,6 @@ using detail::Format;
 using detail::FormatPathStep;
 using detail::StripNamespaces;
 
-// Maximum allowed length for a type name
-static constexpr size_t kMaxTypeNameLen = 256;
-
 /////////////////////////////////////////////////////////////////////////////
 // Debugging
 /////////////////////////////////////////////////////////////////////////////
@@ -3564,28 +3561,25 @@ EnumTypeInfo* detail::MakeEnum(
   return ti;
 };
 
+// A copy of name that lives as long as the type info.
+static char const* CopyTypeName(std::string const& name) {
+  char* copy = new char[name.size() + 1];
+  strncpy(copy, name.c_str(), name.size() + 1);
+  return copy;
+}
+
 static char const* MakeCStyleArrayName(char const* typeName, size_t arraySize) {
-  char buffer[kMaxTypeNameLen];
-  const int len = snprintf(buffer, sizeof(buffer), "%s[%zu]", typeName, arraySize);
-  SR_ASSERT(len > 0 && static_cast<size_t>(len) < sizeof(buffer), "Type name is too long");
-  char* formattedName = new char[len + 1];
-  strncpy(formattedName, buffer, size_t(len + 1));
-  return formattedName;
+  return CopyTypeName(Format("%s[%zu]", typeName, arraySize));
 }
 
 static char const* MakeTemplateArrayName(
     char const* outerName,
     char const* innerName,
     size_t arraySizeOrZeroIfDynamic) {
-  char buffer[kMaxTypeNameLen];
-  const int len = arraySizeOrZeroIfDynamic
-      ? snprintf(
-            buffer, sizeof(buffer), "%s<%s,%zu>", outerName, innerName, arraySizeOrZeroIfDynamic)
-      : snprintf(buffer, sizeof(buffer), "%s<%s>", outerName, innerName);
-  SR_ASSERT(len > 0 && static_cast<size_t>(len) < sizeof(buffer), "Type name is too long");
-  char* formattedName = new char[len + 1];
-  strncpy(formattedName, buffer, size_t(len + 1));
-  return formattedName;
+  return CopyTypeName(
+      arraySizeOrZeroIfDynamic
+          ? Format("%s<%s,%zu>", outerName, innerName, arraySizeOrZeroIfDynamic)
+          : Format("%s<%s>", outerName, innerName));
 }
 
 ArrayTypeInfo* detail::MakeFixedArrayTypeInfoImpl(
@@ -3697,12 +3691,7 @@ char const* detail::MakeTypeName(
     char const* d,
     const char* e,
     char const* f) {
-  char buffer[kMaxTypeNameLen];
-  int len = snprintf(buffer, sizeof(buffer), "%s%s%s%s%s%s", a, b, c, d, e, f);
-  SR_ASSERT(len > 0 && static_cast<size_t>(len) < sizeof(buffer), "Type name is too long");
-  char* newName = new char[len + 1];
-  strncpy(newName, buffer, size_t(len + 1));
-  return newName;
+  return CopyTypeName(std::string(a) + b + c + d + e + f);
 }
 
 TypeInfo const& GetPrimitiveInfo(CoreType type) {

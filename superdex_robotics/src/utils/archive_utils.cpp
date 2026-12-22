@@ -347,7 +347,7 @@ static void CollectBotDependencies(
   if (!collectedFiles.insert(NormalizeBotPath(std::string(path))).second) {
     return;
   }
-  BotFileContent content = loader.LoadBotFile(path, error);
+  BotFileContent content = loader.LoadBotFile(path, error, nullptr);
   MOCHI_ERROR_RETURN(error);
   std::visit(
       [&](auto& bot) {

@@ -20,6 +20,7 @@
 
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
+#include <mochi_core/utils/json_utils.h>
 #include <mochi_physics/utils/mochi_path_remap.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
@@ -775,12 +776,62 @@ DynamicString superdex::robotics::WriteToJsonString(BotPrefab const& botPrefab, 
   return DynamicString{json.c_str(), json.size()};
 }
 
+namespace {
+// Leave out an override entry's absent `value` or `was`, and one whose text is not JSON (so it
+// reloads as missing, never as null); an explicit null is kept.
+void OmitAbsentOverrideValues(DynamicArray<BotMod> const& mods, picojson::value& modsJson) {
+  auto const isAbsent = [](BotJsonValue const& value) {
+    picojson::value parsed;
+    return value.text.empty() || !SReflect::FromJsonString(parsed, std::string(value.text));
+  };
+  auto& modsArr = modsJson.get<picojson::array>();
+  for (size_t m = 0; m < mods.size() && m < modsArr.size(); ++m) {
+    auto const* block = std::get_if<Override>(&mods[m]);
+    if (block == nullptr) {
+      continue;
+    }
+    auto& override = modsArr[m].get<picojson::object>()["Override"];
+    auto& entries = override.get<picojson::object>()["entries"].get<picojson::array>();
+    for (size_t i = 0; i < block->entries.size() && i < entries.size(); ++i) {
+      auto& entry = entries[i].get<picojson::object>();
+      if (isAbsent(block->entries[i].value)) {
+        entry.erase("value");
+      }
+      if (isAbsent(block->entries[i].was)) {
+        entry.erase("was");
+      }
+    }
+  }
+}
+
+std::string ModBotJsonText(ModBotPrefab const& modBotPrefab) {
+  picojson::value json;
+  SReflect::ToJsonValue(modBotPrefab, json);
+  if (!modBotPrefab.modifications.empty()) {
+    OmitAbsentOverrideValues(
+        modBotPrefab.modifications, json.get<picojson::object>()["modifications"]);
+  }
+  return json.serialize(true);
+}
+} // namespace
+
 DynamicString superdex::robotics::WriteToJsonString(
     ModBotPrefab const& modBotPrefab,
     Error& error) {
   MOCHI_ERROR_RETURN(error, "");
-  auto json = SReflect::ToJsonString(modBotPrefab, true);
+  std::string const json = ModBotJsonText(modBotPrefab);
   return {json.c_str(), json.size()};
+}
+
+DynamicString superdex::robotics::WriteToJsonString(
+    DynamicArray<BotMod> const& mods,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, "");
+  picojson::value json;
+  SReflect::ToJsonValue(mods, json);
+  OmitAbsentOverrideValues(mods, json);
+  std::string const text = json.serialize(true);
+  return DynamicString{text.c_str(), text.size()};
 }
 
 bool superdex::robotics::IsInlineJson(std::string_view value) {
@@ -965,11 +1016,11 @@ void superdex::robotics::SaveToFile(
     auto temp = modBotPrefab;
     MakePathsRelative(temp, path, error);
     MOCHI_ERROR_RETURN(error);
-    bool const success = SReflect::SaveToJsonFile(temp, std::string(path).c_str());
-    if (!success) {
+    std::string const json = ModBotJsonText(temp);
+    WriteFile(std::string(path), Span<char const>(json.data(), json.size()), error);
+    if (!error.IsOK()) {
       MOCHI_LOG_ERROR("Failed to save ModBotPrefab to: %s", std::string(path).c_str());
     }
-    MOCHI_ERROR_IF(!success, error, "Failed to save ModBotPrefab to .superdex_bot (JSON) file");
   } else {
     MOCHI_LOG_ERROR("Failed to save ModBotPrefab to: %s", std::string(path).c_str());
     MOCHI_ERROR_SET(error, "Unsupported file extension; expected .superdex_bot");
