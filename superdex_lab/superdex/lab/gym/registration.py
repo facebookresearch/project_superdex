@@ -88,6 +88,14 @@ _PUBLIC_ENV_SPECS: tuple[EnvSpec, ...] = (
         },
     ),
     EnvSpec(
+        id=f"{_NAMESPACE}/CarDrive-v0",
+        entry_point=_FACTORY_ENTRY_POINT,
+        kwargs={
+            "env_cls": "superdex.lab.gym.envs.robots.car_drive_env:CarDriveEnv",
+            "cfg": {},
+        },
+    ),
+    EnvSpec(
         id=f"{_NAMESPACE}/CartPole-v0",
         entry_point=_FACTORY_ENTRY_POINT,
         kwargs={

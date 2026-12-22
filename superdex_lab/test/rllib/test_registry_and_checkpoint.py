@@ -33,7 +33,7 @@ from apps.rllib.checkpoint_env import (
     prepare_checkpoint_env_config,
     resolve_checkpoint_env_spec,
 )
-from apps.rllib.utils import _superdex_env_creator, register_envs
+from apps.rllib.utils import _superdex_env_creator, cap_minibatch_size, register_envs
 from gymnasium.envs.registration import EnvSpec
 from superdex.lab.gym.registration import register_envs as register_gym_envs
 from test.envs.registry_test_utils import restore_gym_registry, snapshot_gym_registry
@@ -74,6 +74,24 @@ class RegistryAndCheckpointTest(unittest.TestCase):
             gym.spec("superdex_gym/CartPole-v0"),
             (call.args[0] for call in superdex_creator.call_args_list),
         )
+
+    def test_minibatch_size_is_capped_to_the_learner_batch(self) -> None:
+        training = {"train_batch_size": 1024, "minibatch_size": 2048}
+        with self.assertLogs(rllib_utils.logger, level="WARNING"):
+            cap_minibatch_size(training, num_learners=1)
+        self.assertEqual(1024, training["minibatch_size"])
+
+        training = {"train_batch_size": 4096, "minibatch_size": 2048}
+        cap_minibatch_size(training, num_learners=4)
+        self.assertEqual(1024, training["minibatch_size"])
+
+        for num_learners in (0, 1):
+            training = {"train_batch_size": 4096, "minibatch_size": 2048}
+            cap_minibatch_size(training, num_learners=num_learners)
+            self.assertEqual(2048, training["minibatch_size"])
+        training = {"train_batch_size": 512}
+        cap_minibatch_size(training, num_learners=1)
+        self.assertNotIn("minibatch_size", training)
 
     def test_ray_creator_forwards_env_config_to_spec_make(self) -> None:
         overrides = {"replace": {"user": True}, "added": [2]}

@@ -1,0 +1,261 @@
+{
+  "actors": {
+    "articulated": [
+      {
+        "joints": [
+          {
+            "maxLimit": [
+              1000,
+              0,
+              0
+            ],
+            "minLimit": [
+              -1000,
+              0,
+              0
+            ],
+            "type": "Free"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "maxLimit": [
+              0,
+              0,
+              0.40000000596046448
+            ],
+            "minLimit": [
+              0,
+              0,
+              -0.40000000596046448
+            ],
+            "name": "front_left_wheel_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0,
+                0,
+                0.70710700750350952,
+                0.70710700750350952
+              ],
+              "translation": [
+                0.16249999403953552,
+                -0.12999999523162842,
+                -0.029999999329447746
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "maxLimit": [
+              0,
+              0,
+              0.40000000596046448
+            ],
+            "minLimit": [
+              0,
+              0,
+              -0.40000000596046448
+            ],
+            "name": "front_right_wheel_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0,
+                0,
+                0.70710700750350952,
+                0.70710700750350952
+              ],
+              "translation": [
+                0.16249999403953552,
+                0.12999999523162842,
+                -0.029999999329447746
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "front_left_wheel_steering_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.5,
+                0.5,
+                0.5,
+                0.5
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "front_right_wheel_steering_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0.5,
+                0.5,
+                0.5,
+                0.5
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "rear_left_wheel_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0,
+                0.70710700750350952,
+                0.70710700750350952,
+                0
+              ],
+              "translation": [
+                -0.16249999403953552,
+                -0.12999999523162842,
+                -0.029999999329447746
+              ]
+            },
+            "type": "Revolute"
+          },
+          {
+            "axis": [
+              0,
+              0,
+              1
+            ],
+            "name": "rear_right_wheel_joint",
+            "parentLinkFromJoint": {
+              "rotation": [
+                0,
+                0.70710700750350952,
+                0.70710700750350952,
+                0
+              ],
+              "translation": [
+                -0.16249999403953552,
+                0.12999999523162842,
+                -0.029999999329447746
+              ]
+            },
+            "type": "Revolute"
+          }
+        ],
+        "links": [
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "chassis_link",
+            "shape": "car/individual_meshes/mesh_000.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "front_left_dummy",
+            "parentLink": 0,
+            "shape": "car/individual_meshes/mesh_001.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "front_right_dummy",
+            "parentLink": 0,
+            "shape": "car/individual_meshes/mesh_002.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "front_left_wheel",
+            "parentLink": 1,
+            "shape": "car/individual_meshes/mesh_003.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "front_right_wheel",
+            "parentLink": 2,
+            "shape": "car/individual_meshes/mesh_004.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "rear_left_wheel",
+            "parentLink": 0,
+            "shape": "car/individual_meshes/mesh_005.mochi.h5"
+          },
+          {
+            "boundaryElementType": "P1Q1",
+            "colliderType": "Mesh",
+            "density": 1000,
+            "layer": "Object",
+            "name": "rear_right_wheel",
+            "parentLink": 0,
+            "shape": "car/individual_meshes/mesh_006.mochi.h5"
+          }
+        ],
+        "name": "car"
+      }
+    ]
+  },
+  "contactFilter": {
+    "actorContactSymmetric": [
+      {
+        "actors": [
+          "car",
+          "car"
+        ],
+        "enable": false
+      }
+    ]
+  },
+  "controllers": [
+    {
+      "articulatedActor": "car",
+      "jointTracking": [
+        {},
+        {
+          "damping": 1,
+          "stiffness": 10
+        },
+        {
+          "damping": 1,
+          "stiffness": 10
+        },
+        {},
+        {},
+        {},
+        {}
+      ]
+    }
+  ]
+}

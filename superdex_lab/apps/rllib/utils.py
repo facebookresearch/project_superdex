@@ -54,3 +54,18 @@ def register_envs() -> None:
     # registry above, so every spec from get_env_specs() is a live SuperDex spec.
     for env_spec in get_env_specs():
         tune.register_env(env_spec.id, _superdex_env_creator(env_spec))
+
+
+def cap_minibatch_size(training: dict[str, Any], num_learners: int) -> None:
+    """Lowers ``training["minibatch_size"]`` to each learner's share of
+    ``training["train_batch_size"]``, which PPO requires, warning when it changes."""
+    learner_batch = training["train_batch_size"] // max(1, num_learners)
+    minibatch_size = training.get("minibatch_size")
+    if minibatch_size is not None and minibatch_size > learner_batch:
+        logger.warning(
+            "minibatch_size %d exceeds the per-learner train batch %d; using %d.",
+            minibatch_size,
+            learner_batch,
+            learner_batch,
+        )
+        training["minibatch_size"] = learner_batch

@@ -11,6 +11,12 @@
             "train": "ant_no_contact/train.json"
         }
     },
+    "superdex_gym/CarDrive-v0": {
+        "slug": "car_drive",
+        "recipes": {
+            "train": "car_drive/train.json"
+        }
+    },
     "superdex_gym/CartPole-v0": {
         "slug": "cart_pole",
         "recipes": {

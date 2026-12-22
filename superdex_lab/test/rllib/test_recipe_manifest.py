@@ -29,6 +29,7 @@ from superdex.lab.rllib.recipe_manifest import (
 EXPECTED_PUBLIC_RECIPE_ASSOCIATIONS = (
     ("superdex_gym/AllegroCubeRotateLongEpisode-v0", "train"),
     ("superdex_gym/AntNoContact-v0", "train"),
+    ("superdex_gym/CarDrive-v0", "train"),
     ("superdex_gym/CartPole-v0", "train"),
     ("superdex_gym/HalfCheetah-v0", "train"),
 )
@@ -62,6 +63,7 @@ class RecipeManifestTest(unittest.TestCase):
             (
                 "allegro_cube_rotate_long_episode",
                 "ant_no_contact",
+                "car_drive",
                 "cart_pole",
                 "half_cheetah",
             ),

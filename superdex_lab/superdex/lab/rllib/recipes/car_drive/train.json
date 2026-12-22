@@ -1,0 +1,24 @@
+{
+  "description": "PPO recipe for the CarDrive env. PPO is the recommended workflow. SAC uses the experimental shared baseline. vf_clip_param=10000: it clamps the squared value error, and collision penalties push early returns to -50..-500, so the default 10 stops value learning. vf_loss_coeff=0.5 with lr=1e-4: the policy and value function share one trunk; lower vf_loss_coeff learns slowly, and lr=3e-4 stalls at the do-nothing optimum. minibatch_size=512: with 32 env runners (64 minibatches per epoch), return rose steadily to about 10, with about 2.5 targets reached per episode, within 2M env steps. stop_criteria has only an env-step cap because single iterations spike above the plateau, so a return threshold would end runs early.",
+  "normalize_observations": true,
+  "stop_criteria": {
+    "num_env_steps_sampled_lifetime": 20000000
+  },
+  "ppo": {
+    "env_runners": {
+      "batch_mode": "truncate_episodes",
+      "rollout_fragment_length": 256
+    },
+    "training": {
+      "entropy_coeff": 0.001,
+      "gamma": 0.99,
+      "lambda_": 0.95,
+      "lr": 0.0001,
+      "minibatch_size": 512,
+      "num_epochs": 15,
+      "vf_clip_param": 10000.0,
+      "vf_loss_coeff": 0.5
+    },
+    "train_batch_size_per_runner": 1024
+  }
+}

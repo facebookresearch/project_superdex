@@ -55,11 +55,11 @@ from superdex.physics.viewer.mochi_renderer import MOCHI_RENDERER_VIEWER_AVAILAB
 try:
     from .callbacks import CheckpointVideoGeneratorCallback, LogRewardAndInfoCallbacks
     from .recipe_manifest import load_recipes, PUBLIC_RECIPE_MANIFEST, Recipe
-    from .utils import register_envs
+    from .utils import cap_minibatch_size, register_envs
 except ImportError:
     from callbacks import CheckpointVideoGeneratorCallback, LogRewardAndInfoCallbacks
     from recipe_manifest import load_recipes, PUBLIC_RECIPE_MANIFEST, Recipe
-    from utils import register_envs
+    from utils import cap_minibatch_size, register_envs
 
 ########################################################################################
 
@@ -250,6 +250,8 @@ def _apply_ppo_overrides(
             )
         # ``train_batch_size_per_runner`` scales with the number of runners at runtime.
         training["train_batch_size"] = per_runner * train_cfg.num_env_runners
+        # A small --num_env_runners can make the recipe's minibatch too large for PPO.
+        cap_minibatch_size(training, train_cfg.num_learners)
     if training:
         cfg.training(**training)
 

@@ -40,6 +40,7 @@ _CONCRETE_ENV_MODULES = (
     "superdex.lab.gym.envs.benchmarks.cartpole_env",
     "superdex.lab.gym.envs.benchmarks.halfcheetah_env",
     "superdex.lab.gym.envs.robots.allegro_cube_rotate_env",
+    "superdex.lab.gym.envs.robots.car_drive_env",
 )
 _EXPECTED_EXPORTS = (
     "VALID_RENDER_MODES",
@@ -72,6 +73,7 @@ _EXPECTED_PUBLIC_IDS = (
     "superdex_gym/AntFullObservation-v0",
     "superdex_gym/AntNoContact-v0",
     "superdex_gym/AntRotationVector-v0",
+    "superdex_gym/CarDrive-v0",
     "superdex_gym/CartPole-v0",
     "superdex_gym/CartPoleActuateOnPole-v0",
     "superdex_gym/HalfCheetah-v0",
