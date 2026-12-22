@@ -84,6 +84,18 @@ used via `PrefabSelection` in `randomization`, drawn deterministically under
   candidates are parked out of bounds (`z <= -100`) with collisions disabled and hidden from
   rendering, criteria, and episode recordings (`scene.prefab.<name>` records the chosen prefab for
   rebuild).
+- **Cross-family candidate sets:** scenes declare reusable named sets in `prefabCandidateSets`
+  (composed via scene `base` + `overrides`), and labs in any task family reference them by
+  `"candidateSet"` without duplicating candidate lists.
+- **Derived descriptors & relative metrics/rewards/terminations:** every task object automatically
+  exposes Mochi-derived `<object>.bbox_extents`, `<object>.bbox_{x,y,z,max}`, `<object>.mass`,
+  `<object>.prefab_one_hot`, and `<object>.descriptor` (`[one_hot, bbox_xyz, mass]`); terminations
+  and lift metrics/rewards (`object_height`, `object_is_lifted`, `object_goal_distance`,
+  `object_ee_distance`, `at_goal`, `object_at_target`) accept scalar `*ScaleFeature` params
+  (e.g. `"item.bbox_z"`, `"item.bbox_max"`) for object-relative thresholds and offsets.
+- **Stable override paths:** `randomization` is keyed by type name and `candidates` by `prefabName`
+  (`objects/item/randomization/PrefabSelection/candidates/<prefab>/...`), editable via
+  `labOverrides` (`ApplyOverrides`).
 
 ## Anatomy of a Lab File: Reach
 
