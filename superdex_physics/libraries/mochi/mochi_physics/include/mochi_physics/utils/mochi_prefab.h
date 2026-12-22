@@ -15,7 +15,7 @@
  */
 
 // Documentation for all public types and functions in this file lives:
-//   mochi_physics/mochi_physics_prefab.mochi_gen
+//   mochi_physics/dsl/mochi_physics_prefab.mochi_gen
 
 #pragma once
 
