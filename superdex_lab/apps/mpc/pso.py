@@ -24,9 +24,9 @@ from .controller import (
     evaluate_candidates,
     Evaluator,
     IterationCallback,
-    make_generator,
     Optimizer,
     OptimizerSettings,
+    SamplingGenerator,
 )
 from .curves import ParametricCurve
 
@@ -63,6 +63,7 @@ class ParticleSwarmOptimizer(Optimizer):
     with ``r_p, r_g ~ U[0, 1]`` drawn per coordinate and no velocity clamping. Bests are
     only replaced by strictly better rewards. There are ``num_iteration + 1``
     evaluations. `sampled_parameters` and `sampled_rewards` are the personal bests.
+    Successes reported by the evaluator are ignored.
     """
 
     def __init__(self, params: PSOParams) -> None:
@@ -76,26 +77,25 @@ class ParticleSwarmOptimizer(Optimizer):
         evaluate: Evaluator,
         initial_guesses: np.ndarray | None,
         callback: IterationCallback | None,
+        rng: SamplingGenerator,
     ) -> np.ndarray:
         dimension = curve.dimension
         guesses = self._split_initial_guesses(
             settings, initial_guesses, dimension, mandatory=False
         )
         population = settings.population
-        rng = make_generator(settings.seed)
 
         # Draws are interleaved per coordinate: position (without guesses), velocity.
         if len(guesses) > 0:
             particle_guess = np.arange(population) % len(guesses)
             position = guesses[particle_guess]
             velocity = rng.uniform(-1.0, 1.0, (population, dimension))
-            reward = evaluate_candidates(evaluate, guesses)[particle_guess]
+            reward = evaluate_candidates(evaluate, guesses).rewards[particle_guess]
         else:
             draws = rng.random((population, dimension, 2))
             position = draws[..., 0]
             velocity = -1.0 + 2.0 * draws[..., 1]
-            reward = evaluate_candidates(evaluate, position)
-
+            reward = evaluate_candidates(evaluate, position).rewards
         best_position, best_reward = position.copy(), reward.copy()
         if callback is not None:
             callback(0, reward)
@@ -111,7 +111,7 @@ class ParticleSwarmOptimizer(Optimizer):
             )
             position = reflect_into_unit_interval(position + velocity)
 
-            reward = evaluate_candidates(evaluate, position)
+            reward = evaluate_candidates(evaluate, position).rewards
             if callback is not None:
                 callback(iteration + 1, reward)
             improved = reward > best_reward

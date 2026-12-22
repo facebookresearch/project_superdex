@@ -31,7 +31,8 @@ class PointMassEnv(gym.Env):
     """
     Point mass driven by velocity commands, rewarded for staying close to a target:
     ``x' = x + dt * u`` and ``reward = -||x' - target||^2``. Terminates after
-    ``terminate_after`` steps when set.
+    ``terminate_after`` steps and reports ``info["success"]`` from ``success_after``
+    steps when set. Records the seed of its last reset.
     """
 
     metadata = {"render_modes": [None]}
@@ -42,19 +43,24 @@ class PointMassEnv(gym.Env):
         control_frequency: int = 20,
         target: float = 0.25,
         terminate_after: int | None = None,
+        success_after: int | None = None,
     ) -> None:
         self.observation_space = gym.spaces.Box(-np.inf, np.inf, (dim,), np.float64)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (dim,), np.float64)
+        self._action_box = self.action_space
         self._dt = 1.0 / control_frequency
         self._target = np.full(dim, target)
         self._terminate_after = terminate_after
+        self._success_after = success_after
         self._x = np.zeros(dim)
         self._step_count = 0
+        self.reset_seed: int | None = None
 
     def reset(
         self, *, seed: int | None = None, options: dict[str, Any] | None = None
     ) -> tuple[np.ndarray, dict[str, Any]]:
         super().reset(seed=seed)
+        self.reset_seed = seed
         self._x = np.zeros_like(self._target)
         self._step_count = 0
         return self._x.copy(), {}
@@ -62,7 +68,7 @@ class PointMassEnv(gym.Env):
     def step(
         self, action: np.ndarray
     ) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
-        action = np.clip(action, self.action_space.low, self.action_space.high)
+        action = np.clip(action, self._action_box.low, self._action_box.high)
         self._x = self._x + self._dt * action
         self._step_count += 1
         reward = -float(np.sum((self._x - self._target) ** 2))
@@ -70,7 +76,13 @@ class PointMassEnv(gym.Env):
             self._terminate_after is not None
             and self._step_count >= self._terminate_after
         )
-        return self._x.copy(), reward, terminated, False, {}
+        success = (
+            self._success_after is not None and self._step_count >= self._success_after
+        )
+        return self._x.copy(), reward, terminated, False, {"success": success}
+
+    def get_reset_seed(self) -> int | None:
+        return self.reset_seed
 
     def capture_snapshot(self) -> tuple[np.ndarray, int]:
         return self._x.copy(), self._step_count
@@ -88,21 +100,48 @@ class PointMassEnv(gym.Env):
 
 
 class FaultyPointMassEnv(PointMassEnv):
-    """Point mass whose `step` raises, exits its process or hangs."""
+    """Point mass that raises, exits its process or hangs on `step` or a chosen reset."""
 
-    def __init__(self, fault: Literal["raise", "exit", "hang"], **kwargs: Any) -> None:
+    def __init__(
+        self,
+        fault: Literal["raise", "exit", "hang"],
+        *,
+        fail_on_reset_seed: int | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(**kwargs)
         self._fault = fault
+        self._fail_on_reset_seed = fail_on_reset_seed
+
+    def reset(
+        self, *, seed: int | None = None, options: dict[str, Any] | None = None
+    ) -> tuple[np.ndarray, dict[str, Any]]:
+        if seed is not None and seed == self._fail_on_reset_seed:
+            self._fail()
+        return super().reset(seed=seed, options=options)
 
     def step(
         self, action: np.ndarray
     ) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
+        if self._fail_on_reset_seed is None:
+            self._fail()
+        return super().step(action)
+
+    def _fail(self) -> None:
         if self._fault == "raise":
             raise FloatingPointError("invalid state")
         if self._fault == "exit":
             os._exit(1)
-        time.sleep(600.0)
-        return super().step(action)
+        time.sleep(10.0)
+
+
+class DictSpacePointMassEnv(PointMassEnv):
+    """`PointMassEnv` declaring dictionary spaces, which vector envs cannot batch."""
+
+    def __init__(self, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        self.observation_space = gym.spaces.Dict({"x": self.observation_space})
+        self.action_space = gym.spaces.Dict({"u": self.action_space})
 
 
 ########################################################################################
@@ -133,5 +172,5 @@ def _reference_return(
     return sum(env.step(a)[1] for a in curve_actions(curve, num_steps, _DT))
 
 
-def _point_mass_fn() -> functools.partial:
-    return functools.partial(PointMassEnv, dim=_DIM)
+def _point_mass_fn(**kwargs: Any) -> functools.partial:
+    return functools.partial(PointMassEnv, dim=_DIM, **kwargs)

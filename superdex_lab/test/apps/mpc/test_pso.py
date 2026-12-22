@@ -99,6 +99,17 @@ class PSOTest(unittest.TestCase):
         np.testing.assert_array_equal(first, second)
         self.assertFalse(np.array_equal(first, other))
 
+    def test_global_stream_seeding_is_deterministic(self) -> None:
+        state = np.random.get_state()
+        self.addCleanup(np.random.set_state, state)
+        np.random.seed(11)
+        first, _ = self._optimize(num_iteration=5, seed=None)
+        second, _ = self._optimize(num_iteration=5, seed=None)
+        np.random.seed(12)
+        other, _ = self._optimize(num_iteration=5, seed=None)
+        np.testing.assert_array_equal(first, second)
+        self.assertFalse(np.array_equal(first, other))
+
     def test_generator_is_recreated_for_every_optimization(self) -> None:
         optimizer = ParticleSwarmOptimizer(PSOParams())
         self.addCleanup(optimizer.close)

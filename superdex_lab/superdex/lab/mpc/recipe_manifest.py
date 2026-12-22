@@ -67,6 +67,7 @@ class ScheduleRecipe:
     mode: Literal["pre_optimize", "online"]
     replan_every: int
     in_opt: bool
+    asynchronous: bool
     warm_start: bool
     initial_guess: InitialGuessRecipe
     restart_every_horizon: bool
@@ -75,10 +76,12 @@ class ScheduleRecipe:
 
 @dataclass(frozen=True)
 class RolloutRecipe:
-    """Rollout-worker sizing."""
+    """Rollout-worker sizing and scoring."""
 
     num_envs: int
     num_envs_per_worker: int
+    success_key: str | None
+    termination_penalty: float | None
 
 
 @dataclass(frozen=True)
@@ -114,6 +117,7 @@ class MPPIRecipe:
     include_nominal: bool
     clamp_parameters: bool
     noise_curve: CurveRecipe | None
+    ou_beta: float
 
 
 OptimizerRecipe: TypeAlias = PSORecipe | MPPIRecipe
@@ -175,18 +179,37 @@ _MPPI_FIELDS = _COMMON_OPTIMIZER_FIELDS | {
     "include_nominal",
     "clamp_parameters",
     "noise_curve",
+    "ou_beta",
 }
+_ROLLOUT_FIELDS = frozenset(
+    {"num_envs", "num_envs_per_worker", "success_key", "termination_penalty"}
+)
 _COMMON_SCHEDULE_FIELDS = frozenset({"mode", "initial_guess", "reset_seed"})
 _PRE_OPTIMIZE_FIELDS = _COMMON_SCHEDULE_FIELDS | {"restart_every_horizon"}
-_ONLINE_FIELDS = _COMMON_SCHEDULE_FIELDS | {"replan_every", "in_opt", "warm_start"}
+_ONLINE_FIELDS = _COMMON_SCHEDULE_FIELDS | {
+    "replan_every",
+    "in_opt",
+    "asynchronous",
+    "warm_start",
+}
 _SCHEDULE_DEFAULTS: dict[str, Any] = {
     "initial_guess": 0.5,
     "restart_every_horizon": False,
     "reset_seed": 0,
 }
 _MODE_SCHEDULE_DEFAULTS: dict[str, dict[str, Any]] = {
-    "online": {"replan_every": 1, "in_opt": False, "warm_start": True},
-    "pre_optimize": {"replan_every": 1, "in_opt": False, "warm_start": False},
+    "online": {
+        "replan_every": 1,
+        "in_opt": False,
+        "asynchronous": True,
+        "warm_start": True,
+    },
+    "pre_optimize": {
+        "replan_every": 1,
+        "in_opt": False,
+        "asynchronous": True,
+        "warm_start": False,
+    },
 }
 """Schedule defaults; fields a mode does not accept keep these values."""
 
@@ -244,6 +267,7 @@ def _defaults(algorithm: str) -> dict[str, Any]:
                 "include_nominal": True,
                 "clamp_parameters": True,
                 "noise_curve": None,
+                "ou_beta": 0.0,
             }
         )
     return {
@@ -259,7 +283,12 @@ def _defaults(algorithm: str) -> dict[str, Any]:
         },
         "optimizer": optimizer,
         "schedule": {"mode": "online"},
-        "rollout": {"num_envs": 8, "num_envs_per_worker": 1},
+        "rollout": {
+            "num_envs": 8,
+            "num_envs_per_worker": 1,
+            "success_key": None,
+            "termination_penalty": None,
+        },
         "run": {"steps": 400},
     }
 
@@ -483,6 +512,10 @@ def _parse_schedule(value: object, algorithm: str) -> ScheduleRecipe:
     config = {**_SCHEDULE_DEFAULTS, **_MODE_SCHEDULE_DEFAULTS[mode], **config}
     initial_guess = _parse_initial_guess(config["initial_guess"])
     warm_start = _boolean(config["warm_start"], "schedule.warm_start")
+    in_opt = _boolean(config["in_opt"], "schedule.in_opt")
+    asynchronous = _boolean(config["asynchronous"], "schedule.asynchronous")
+    if in_opt and not asynchronous:
+        raise ValueError("schedule.in_opt only applies to asynchronous schedules.")
     if algorithm == "mppi":
         if initial_guess is None:
             raise ValueError("MPPI requires a non-null schedule.initial_guess.")
@@ -493,7 +526,8 @@ def _parse_schedule(value: object, algorithm: str) -> ScheduleRecipe:
         replan_every=_integer(
             config["replan_every"], "schedule.replan_every", minimum=1
         ),
-        in_opt=_boolean(config["in_opt"], "schedule.in_opt"),
+        in_opt=in_opt,
+        asynchronous=asynchronous,
         warm_start=warm_start,
         initial_guess=initial_guess,
         restart_every_horizon=_boolean(
@@ -515,6 +549,8 @@ def _parse_optimizer(
         "num_iteration": _integer(
             config["num_iteration"], "optimizer.num_iteration", minimum=0
         ),
+        # None (NumPy's global stream) is Python-only: it is not reproducible from the
+        # command line.
         "seed": _integer(config["seed"], "optimizer.seed", minimum=0),
         "advance_seed": _boolean(config["advance_seed"], "optimizer.advance_seed"),
     }
@@ -544,7 +580,12 @@ def _parse_optimizer(
         config["clamp_parameters"], "optimizer.clamp_parameters"
     )
     noise_value = config["noise_curve"]
-    if clamp_parameters and noise_value is None and max(sigma) > 1.0:
+    if (
+        clamp_parameters
+        and noise_value is None
+        and config["ou_beta"] == 0
+        and max(sigma) > 1.0
+    ):
         raise ValueError(
             "optimizer.sigma must be at most 1 with clamp_parameters, which "
             "rejection-samples the perturbations in [0, 1]."
@@ -582,6 +623,43 @@ def _parse_optimizer(
         include_nominal=include_nominal,
         clamp_parameters=clamp_parameters,
         noise_curve=noise_curve,
+        ou_beta=_ou_beta(config["ou_beta"], noise_curve),
+    )
+
+
+def _ou_beta(value: object, noise_curve: CurveRecipe | None) -> float:
+    ou_beta = _number(value, "optimizer.ou_beta", minimum=0.0)
+    if ou_beta > 1.0:
+        raise ValueError("optimizer.ou_beta must be <= 1.")
+    if ou_beta > 0.0 and noise_curve is not None:
+        raise ValueError("optimizer.ou_beta cannot be combined with a noise_curve.")
+    return ou_beta
+
+
+def _parse_rollout(value: object) -> RolloutRecipe:
+    rollout = _object(value, "rollout")
+    _reject_unknown(rollout, _ROLLOUT_FIELDS, "rollout")
+    num_envs = _integer(rollout["num_envs"], "rollout.num_envs", minimum=1)
+    num_envs_per_worker = _integer(
+        rollout["num_envs_per_worker"],
+        "rollout.num_envs_per_worker",
+        minimum=1,
+    )
+    if num_envs % num_envs_per_worker != 0:
+        raise ValueError(
+            "rollout.num_envs must be divisible by rollout.num_envs_per_worker."
+        )
+    success_key = rollout["success_key"]
+    penalty = rollout["termination_penalty"]
+    return RolloutRecipe(
+        num_envs=num_envs,
+        num_envs_per_worker=num_envs_per_worker,
+        success_key=(
+            None if success_key is None else _string(success_key, "rollout.success_key")
+        ),
+        termination_penalty=(
+            None if penalty is None else _number(penalty, "rollout.termination_penalty")
+        ),
     )
 
 
@@ -595,8 +673,6 @@ def parse_recipe(
     algorithm = algorithm_of(recipe)
     _reject_unknown(config, _TOP_LEVEL_FIELDS, "recipe")
     description = _string(config["description"], "description")
-    rollout = _object(config["rollout"], "rollout")
-    _reject_unknown(rollout, frozenset({"num_envs", "num_envs_per_worker"}), "rollout")
     run = _object(config["run"], "run")
     _reject_unknown(run, frozenset({"steps"}), "run")
     curve = _parse_curve(config["curve"])
@@ -613,15 +689,19 @@ def parse_recipe(
             math.isfinite(optimizer.beta)
         ):
             raise ValueError('Sine curves require optimizer.beta="inf" with MPPI.')
-    num_envs = _integer(rollout["num_envs"], "rollout.num_envs", minimum=1)
-    num_envs_per_worker = _integer(
-        rollout["num_envs_per_worker"],
-        "rollout.num_envs_per_worker",
-        minimum=1,
-    )
-    if num_envs % num_envs_per_worker != 0:
+    if (
+        isinstance(optimizer, MPPIRecipe)
+        and optimizer.ou_beta > 0.0
+        and curve.type not in _ADDITIVE_CURVE_TYPES
+    ):
         raise ValueError(
-            "rollout.num_envs must be divisible by rollout.num_envs_per_worker."
+            f"curve.type {curve.type!r} does not support optimizer.ou_beta."
+        )
+    rollout = _parse_rollout(config["rollout"])
+    if algorithm == "pso" and rollout.success_key is not None:
+        raise ValueError(
+            "rollout.success_key is only used by MPPI; PSO ignores successes while the "
+            "rollouts still stop at the first one."
         )
     return MPCRecipe(
         env_id=env_id,
@@ -632,10 +712,7 @@ def parse_recipe(
         curve=curve,
         optimizer=optimizer,
         schedule=_parse_schedule(config["schedule"], algorithm),
-        rollout=RolloutRecipe(
-            num_envs=num_envs,
-            num_envs_per_worker=num_envs_per_worker,
-        ),
+        rollout=rollout,
         run=RunRecipe(steps=_integer(run["steps"], "run.steps", minimum=0)),
     )
 

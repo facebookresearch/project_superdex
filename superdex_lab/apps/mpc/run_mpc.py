@@ -58,7 +58,7 @@ from .controller import (
 from .curves import create_curve, CurveParams, CurveType, ParametricCurve
 from .mppi import MPPIOptimizer, MPPIParams
 from .pso import ParticleSwarmOptimizer, PSOParams
-from .rollout import rollout_steps
+from .rollout import rollout_steps, RolloutScoring
 
 logger: logging.Logger = logging.getLogger(__name__)
 
@@ -117,6 +117,7 @@ def _make_mppi(recipe: MPCRecipe, action_space: gym.Space[Any]) -> Optimizer:
             include_nominal=params.include_nominal,
             clamp_parameters=params.clamp_parameters,
             noise_curve=noise_curve,
+            ou_beta=params.ou_beta,
         )
     )
 
@@ -192,6 +193,7 @@ def _schedule(recipe: MPCRecipe, dimension: int) -> Schedule:
         mode=recipe.schedule.mode,
         replan_every=recipe.schedule.replan_every,
         in_opt=recipe.schedule.in_opt,
+        asynchronous=recipe.schedule.asynchronous,
         warm_start=recipe.schedule.warm_start,
         initial_guess=_initial_guess(recipe, dimension),
         reset_seed=recipe.schedule.reset_seed,
@@ -291,6 +293,10 @@ def _build_controller(
         num_envs_per_worker=recipe.rollout.num_envs_per_worker,
         callback=_optimizer_callback(recipe.algorithm),
         preoptimized_parameters=preoptimized_parameters,
+        rollout_scoring=RolloutScoring(
+            success_key=recipe.rollout.success_key,
+            termination_penalty=recipe.rollout.termination_penalty,
+        ),
     )
 
 

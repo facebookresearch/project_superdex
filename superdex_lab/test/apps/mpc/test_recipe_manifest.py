@@ -477,6 +477,55 @@ class RecipeManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SECTION.FIELD=JSON"):
             select_recipe(_ENV_ID, "pso", overrides=("optimizer=1",))
 
+    def test_new_fields_default_off(self) -> None:
+        recipe = _parse("mppi", _public_config("mppi"))
+        self.assertEqual(0.0, recipe.optimizer.ou_beta)
+        self.assertTrue(recipe.schedule.asynchronous)
+        self.assertIsNone(recipe.rollout.success_key)
+        self.assertIsNone(recipe.rollout.termination_penalty)
+
+    def test_new_fields_are_parsed(self) -> None:
+        config = _public_config("mppi")
+        config["curve"].update({"type": "piecewise_constant", "number_of_knots": 3})
+        config["optimizer"].update({"seed": 7, "ou_beta": 0.85})
+        config["schedule"]["asynchronous"] = False
+        config["rollout"].update({"success_key": "success", "termination_penalty": -1})
+        recipe = _parse("mppi", config)
+        self.assertEqual(7, recipe.optimizer.seed)
+        self.assertEqual(0.85, recipe.optimizer.ou_beta)
+        self.assertFalse(recipe.schedule.asynchronous)
+        self.assertEqual("success", recipe.rollout.success_key)
+        self.assertEqual(-1.0, recipe.rollout.termination_penalty)
+
+    def test_new_fields_are_validated(self) -> None:
+        cases = (
+            ("optimizer", {"ou_beta": 1.5}, ValueError, "ou_beta"),
+            ("optimizer", {"ou_beta": 0.5}, ValueError, "does not support"),
+            (
+                "optimizer",
+                {"ou_beta": 0.5, "noise_curve": {"type": "bezier_curve"}},
+                ValueError,
+                "noise_curve",
+            ),
+            ("schedule", {"asynchronous": False, "in_opt": True}, ValueError, "in_opt"),
+            ("schedule", {"asynchronous": 1}, TypeError, "asynchronous"),
+            ("rollout", {"success_key": 1}, TypeError, "success_key"),
+            ("rollout", {"termination_penalty": "x"}, TypeError, "termination"),
+            ("optimizer", {"seed": None}, TypeError, "optimizer.seed"),
+        )
+        for section, values, error, message in cases:
+            with self.subTest(values=values):
+                config = _public_config("mppi")
+                config[section].update(values)
+                with self.assertRaisesRegex(error, message):
+                    _parse("mppi", config)
+
+    def test_pso_rejects_a_success_key(self) -> None:
+        config = _public_config("pso")
+        config["rollout"]["success_key"] = "success"
+        with self.assertRaisesRegex(ValueError, "only used by MPPI"):
+            _parse("pso", config)
+
     def test_mppi_requires_an_initial_guess(self) -> None:
         for mode in (
             "online",

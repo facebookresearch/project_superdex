@@ -18,6 +18,7 @@ the mochi_mpc binding tests and MPCControlBase behavior)."""
 import concurrent.futures
 import dataclasses
 import functools
+import math
 import threading
 import unittest
 from unittest import mock
@@ -25,11 +26,25 @@ from unittest import mock
 import gymnasium as gym
 import numpy as np
 from apps.mpc import controller as controller_module
-from apps.mpc.controller import MPCController, Optimizer, OptimizerSettings, Schedule
+from apps.mpc.controller import (
+    evaluate_candidates,
+    make_generator,
+    MPCController,
+    Optimizer,
+    OptimizerSettings,
+    PlanResult,
+    Schedule,
+)
 from apps.mpc.curves import CurveParams, CurveType, ParametricCurve, transfer_by_refit
 from apps.mpc.mppi import MPPIOptimizer, MPPIParams
 from apps.mpc.pso import ParticleSwarmOptimizer, PSOParams
-from apps.mpc.rollout import curve_actions, RolloutEvaluator
+from apps.mpc.rollout import (
+    curve_actions,
+    Evaluation,
+    rollout_steps,
+    RolloutEvaluator,
+    RolloutScoring,
+)
 from test.apps.mpc.toy_env import (
     _bezier,
     _BEZIER,
@@ -61,7 +76,9 @@ class _RecordingOptimizer(Optimizer):
         self.gate = gate
         self.calls: list[tuple[np.ndarray, float, ParametricCurve]] = []
 
-    def _run(self, settings, curve, evaluate, initial_guesses, callback) -> np.ndarray:
+    def _run(
+        self, settings, curve, evaluate, initial_guesses, callback, rng
+    ) -> np.ndarray:
         if self.gate is not None and self.calls:
             self.gate.wait()
         if self.fail_on_call == len(self.calls):
@@ -75,6 +92,24 @@ class _RecordingOptimizer(Optimizer):
         recorded = np.zeros(0) if len(guesses) == 0 else guess.copy()
         self.calls.append((recorded, reward, curve))
         return guess + self.delta
+
+
+########################################################################################
+
+
+class _DrawingOptimizer(Optimizer):
+    """Returns the first parameters' worth of normal draws of its sampling generator,
+    drawn once `start` is set."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.start = threading.Event()
+
+    def _run(
+        self, settings, curve, evaluate, initial_guesses, callback, rng
+    ) -> np.ndarray:
+        self.start.wait()
+        return rng.standard_normal(curve.dimension)
 
 
 ########################################################################################
@@ -94,6 +129,7 @@ class SettingsTest(unittest.TestCase):
                 mode="online",
                 replan_every=1,
                 in_opt=False,
+                asynchronous=True,
                 warm_start=True,
                 initial_guess=0.5,
                 reset_seed=0,
@@ -142,6 +178,58 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, message):
                 Optimizer._split_initial_guesses(
                     settings, guesses, dimension, mandatory
+                )
+
+
+class SamplingGeneratorTest(unittest.TestCase):
+    def setUp(self) -> None:
+        state = np.random.get_state()
+        self.addCleanup(np.random.set_state, state)
+
+    def test_integer_seeds_create_a_mersenne_twister_generator(self) -> None:
+        expected = np.random.Generator(np.random.MT19937(3)).standard_normal(4)
+        np.testing.assert_array_equal(make_generator(3).standard_normal(4), expected)
+
+    def test_none_copies_the_global_stream_and_leaves_it_untouched(self) -> None:
+        np.random.seed(123)
+        np.random.randn()  # Leaves a cached Gaussian in the legacy state.
+        state = np.random.get_state()
+        draws = make_generator(None).standard_normal((3, 2))
+        after = np.random.get_state()
+        self.assertEqual(state[2:], after[2:])
+        np.testing.assert_array_equal(state[1], after[1])
+        np.testing.assert_array_equal(draws, np.random.randn(3, 2))
+
+    def test_global_stream_is_captured_at_launch(self) -> None:
+        optimizer = _DrawingOptimizer()
+        self.addCleanup(optimizer.close)
+        self.addCleanup(optimizer.start.set)
+        curve = _bezier(np.full(8, 0.5))
+        np.random.seed(123)
+        expected = np.random.RandomState(123).standard_normal(8)
+        optimizer.optimize_async(
+            OptimizerSettings(seed=None), curve, lambda p: np.zeros(len(p)), None
+        )
+        # The worker draws only after the reseed, so a generator created on the
+        # worker would see the 999 stream.
+        np.random.seed(999)
+        optimizer.start.set()
+        np.testing.assert_array_equal(optimizer.join(), expected)
+
+    def test_evaluations_report_successes(self) -> None:
+        positions = np.zeros((2, 1))
+        evaluation = evaluate_candidates(
+            lambda p: Evaluation(np.array([1.0, 2.0]), np.array([True, False])),
+            positions,
+        )
+        np.testing.assert_array_equal(evaluation.successes, [True, False])
+        self.assertIsNone(
+            evaluate_candidates(lambda p: np.zeros(2), positions).successes
+        )
+        for bad in (np.array([1, 0]), np.array([True])):
+            with self.assertRaisesRegex(ValueError, "successes"):
+                evaluate_candidates(
+                    lambda p, b=bad: Evaluation(np.zeros(2), b), positions
                 )
 
 
@@ -266,17 +354,27 @@ class OptimizerTest(unittest.TestCase):
         optimizer.join()
         self.assertEqual(1, len(optimizer.history().iterations))
 
+    def test_failed_submit_leaves_the_optimizer_idle(self) -> None:
+        optimizer = _RecordingOptimizer()
+        curve = _bezier(np.full(8, 0.5))
+        optimizer.close()
+        with self.assertRaises(RuntimeError):
+            optimizer.optimize_async(
+                OptimizerSettings(), curve, lambda p: np.zeros(len(p)), None
+            )
+        self.assertFalse(optimizer.is_running)
+
     def test_history_shows_the_optimization_in_flight(self) -> None:
         first_done, release = threading.Event(), threading.Event()
         self.addCleanup(release.set)
 
         class _TwoEvaluations(_RecordingOptimizer):
-            def _run(self, settings, curve, evaluate, initial_guesses, callback):
+            def _run(self, settings, curve, evaluate, initial_guesses, callback, rng):
                 evaluate(curve.parameters[None])
                 first_done.set()
                 release.wait()
                 return super()._run(
-                    settings, curve, evaluate, initial_guesses, callback
+                    settings, curve, evaluate, initial_guesses, callback, rng
                 )
 
         optimizer = _TwoEvaluations()
@@ -322,10 +420,10 @@ class MPCControllerTest(unittest.TestCase):
                 initial_guess=kwargs.pop("initial_guess", np.linspace(0.2, 0.8, 8))
             )
         controller = MPCController(
-            _point_mass_fn(),
+            kwargs.pop("env_fn", _point_mass_fn()),
             optimizer,
             kwargs.pop("curve_params", _BEZIER),
-            OptimizerSettings(population=2),
+            kwargs.pop("settings", OptimizerSettings(population=2)),
             schedule,
             num_envs=2,
             **kwargs,
@@ -802,12 +900,50 @@ class MPCControllerTest(unittest.TestCase):
         self._controller(
             _RecordingOptimizer(), schedule=Schedule(replan_every=6, in_opt=True)
         ).prepare(self._env())
+        # Synchronous plans are installed fresh and may be committed for every
+        # rolled-out step, so only that bounds the window.
+        steps = rollout_steps(_BEZIER.horizon, _DT)
+        self._controller(
+            _RecordingOptimizer(),
+            schedule=Schedule(replan_every=steps, asynchronous=False, warm_start=False),
+        ).prepare(self._env())
+        controller = self._controller(
+            _RecordingOptimizer(),
+            schedule=Schedule(
+                replan_every=steps + 1, asynchronous=False, warm_start=False
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "rolled-out steps"):
+            controller.prepare(self._env())
+        with self.assertRaisesRegex(ValueError, "online schedules"):
+            self._controller(
+                _RecordingOptimizer(),
+                schedule=Schedule(mode="pre_optimize", asynchronous=False),
+            )
+        with self.assertRaisesRegex(ValueError, "ignores successes"):
+            self._controller(
+                _RecordingOptimizer(),
+                rollout_scoring=RolloutScoring(success_key="success"),
+            )
         with self.assertRaisesRegex(ValueError, "initial_guess"):
             self._controller(_RecordingOptimizer(), initial_guess=np.zeros(3))
         with self.assertRaisesRegex(ValueError, "preoptimized_parameters"):
             self._controller(_RecordingOptimizer(), preoptimized_parameters=np.zeros(8))
         with self.assertRaisesRegex(ValueError, "Unknown schedule mode"):
             self._controller(_RecordingOptimizer(), schedule=Schedule(mode="offline"))
+        with self.assertRaisesRegex(ValueError, "in_opt"):
+            self._controller(
+                _RecordingOptimizer(),
+                schedule=Schedule(in_opt=True, asynchronous=False),
+            )
+        with self.assertRaisesRegex(ValueError, "guess_fn"):
+            self._controller(_RecordingOptimizer(), guess_fn=lambda env: np.zeros(8))
+        with self.assertRaisesRegex(ValueError, "plan_callback"):
+            self._controller(
+                _RecordingOptimizer(),
+                schedule=Schedule(mode="pre_optimize"),
+                plan_callback=lambda result: None,
+            )
 
     def test_zero_step_horizons_are_rejected_before_any_rollout(self) -> None:
         for schedule in (Schedule(), Schedule(mode="pre_optimize")):
@@ -838,3 +974,169 @@ class MPCControllerTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "different control time steps"):
                 controller.act(self._env())
         close.assert_called_once()
+
+    def _sync_schedule(self, **kwargs) -> Schedule:
+        return Schedule(
+            asynchronous=False,
+            initial_guess=kwargs.pop("initial_guess", np.linspace(0.2, 0.8, 8)),
+            **kwargs,
+        )
+
+    def test_synchronous_replans_from_the_current_state(self) -> None:
+        optimizer = _RecordingOptimizer()
+        initial = np.linspace(0.2, 0.8, 8)
+        controller = self._controller(
+            optimizer, schedule=self._sync_schedule(replan_every=2)
+        )
+        env = self._env()
+        actions, positions = [], []
+        for _ in range(3):
+            positions.append(env.position)
+            actions.append(controller.act(env))
+            self.assertFalse(optimizer.is_running)
+            env.step(actions[-1])
+
+        self.assertEqual(len(optimizer.calls), 2)
+        first = _bezier(initial + 0.01)
+        np.testing.assert_allclose(optimizer.calls[0][0], initial)
+        np.testing.assert_allclose(actions[0], first.apply_control(0.0))
+        np.testing.assert_allclose(actions[1], first.apply_control(_DT))
+        # The second optimization starts from the live state at step 2, warm-started
+        # from the first plan re-based to step 2, and is played from its start.
+        guess = first.copy()
+        guess.shift_time_offset(2 * _DT)
+        np.testing.assert_allclose(optimizer.calls[1][0], guess.parameters)
+        self.assertAlmostEqual(
+            optimizer.calls[1][1],
+            _reference_return(guess, np.zeros((0, _DIM)), positions[2]),
+            places=12,
+        )
+        second = _bezier(guess.parameters + 0.01)
+        np.testing.assert_allclose(actions[2], second.apply_control(0.0))
+        self.assertEqual(1, controller.plan_step)
+
+    def test_guess_fn_supplies_the_guesses_from_the_live_env(self) -> None:
+        optimizer = _RecordingOptimizer()
+        envs = []
+
+        def guess_fn(env) -> np.ndarray:
+            envs.append(env)
+            return np.full(8, 0.3)
+
+        controller = self._controller(
+            optimizer, schedule=self._sync_schedule(), guess_fn=guess_fn
+        )
+        env = self._env()
+        controller.act(env)
+        np.testing.assert_array_equal(optimizer.calls[0][0], np.full(8, 0.3))
+        self.assertEqual(envs, [env])
+
+    def test_plan_callback_sets_the_commit_length(self) -> None:
+        optimizer = _RecordingOptimizer()
+        results: list[PlanResult] = []
+        lengths = iter((3, None, None))
+
+        def plan_callback(result: PlanResult) -> int | None:
+            results.append(result)
+            return next(lengths)
+
+        controller = self._controller(
+            optimizer,
+            schedule=self._sync_schedule(replan_every=2),
+            plan_callback=plan_callback,
+        )
+        env = self._env()
+        for _ in range(6):
+            env.step(controller.act(env))
+
+        self.assertEqual([r.step_count for r in results], [0, 3, 5])
+        np.testing.assert_allclose(
+            results[0].parameters, np.linspace(0.2, 0.8, 8) + 0.01
+        )
+        self.assertEqual(len(optimizer.calls), 3)
+
+    def test_plan_callback_commit_length_is_validated(self) -> None:
+        steps = rollout_steps(_BEZIER.horizon, _DT)
+        for length in (0, steps + 1, 2.0, True):
+            with self.subTest(length=length):
+                controller = self._controller(
+                    _RecordingOptimizer(),
+                    schedule=self._sync_schedule(),
+                    plan_callback=lambda result, n=length: n,
+                )
+                with self.assertRaisesRegex(ValueError, "commit steps"):
+                    controller.act(self._env())
+        controller = self._controller(
+            _RecordingOptimizer(),
+            schedule=self._sync_schedule(),
+            plan_callback=lambda result: steps,
+        )
+        env = self._env()
+        for _ in range(steps):
+            env.step(controller.act(env))
+        self.assertEqual(steps, controller.plan_step)
+
+    def test_plan_callback_runs_asynchronously_without_commit_lengths(self) -> None:
+        step_counts = []
+        controller = self._controller(
+            _RecordingOptimizer(),
+            plan_callback=lambda result: step_counts.append(result.step_count),
+        )
+        env = self._env()
+        for _ in range(3):
+            env.step(controller.act(env))
+        self.assertEqual(step_counts, [0, 1, 2])
+        controller = self._controller(
+            _RecordingOptimizer(), plan_callback=lambda result: 2
+        )
+        env = self._env()
+        with self.assertWarnsRegex(UserWarning, "only synchronous"):
+            env.step(controller.act(env))
+        # The plan stays installed and the next optimization is launched.
+        self.assertTrue(controller._optimizer.is_running)
+
+    def test_rollout_scoring_reports_successes_to_the_plan(self) -> None:
+        results: list[PlanResult] = []
+        controller = self._controller(
+            MPPIOptimizer(MPPIParams(beta=math.inf, sigma=(0.1,))),
+            env_fn=_point_mass_fn(success_after=1),
+            settings=OptimizerSettings(population=4),
+            schedule=self._sync_schedule(),
+            plan_callback=results.append,
+            rollout_scoring=RolloutScoring(success_key="success"),
+        )
+        controller.act(self._env())
+        np.testing.assert_array_equal(results[0].sampled_successes, [True] * 4)
+        self.assertEqual(results[0].sampled_rewards.shape, (4,))
+
+    def test_failed_rollout_reset_is_followed_by_fresh_workers(self) -> None:
+        controller = self._controller(
+            _RecordingOptimizer(),
+            env_fn=functools.partial(
+                FaultyPointMassEnv, "raise", fail_on_reset_seed=42, dim=_DIM
+            ),
+            schedule=self._sync_schedule(),
+        )
+        env = self._env()
+        controller.act(env)
+        failed = controller._evaluator
+        with self.assertRaisesRegex(RuntimeError, "failed in reset"):
+            controller.reset(rollout_seed=42)
+        self.assertTrue(failed.closed)
+
+        controller.act(env)
+        self.assertIsNot(controller._evaluator, failed)
+        self.assertFalse(controller._evaluator.closed)
+
+    def test_reset_seeds_the_rollout_environments(self) -> None:
+        controller = self._controller(
+            _RecordingOptimizer(), schedule=self._sync_schedule()
+        )
+        controller.reset(rollout_seed=[4, 4])
+        controller.act(self._env())
+        vector_env = controller._evaluator._vector_env
+        self.assertEqual(list(vector_env.call("get_reset_seed")), [4, 4])
+        controller.reset(rollout_seed=9)
+        self.assertEqual(list(vector_env.call("get_reset_seed")), [9, 10])
+        controller.reset()
+        self.assertEqual(list(vector_env.call("get_reset_seed")), [9, 10])
