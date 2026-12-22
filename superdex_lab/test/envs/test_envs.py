@@ -46,6 +46,18 @@ class TestOnlyEnvCase:
 
 PUBLIC_TEST_ONLY_ENV_CASES = (
     TestOnlyEnvCase(
+        name="allegro_cube_rotate_test_multi_turn",
+        base_env_id="superdex_gym/AllegroCubeRotate-v0",
+        test_only_env_id="superdex_gym/AllegroCubeRotateTestMultiTurn-v0",
+        cfg={"rotation_advance_threshold": 0.1},
+    ),
+    TestOnlyEnvCase(
+        name="allegro_cube_rotate_test_no_gravity",
+        base_env_id="superdex_gym/AllegroCubeRotate-v0",
+        test_only_env_id="superdex_gym/AllegroCubeRotateTestNoGravity-v0",
+        cfg={"has_gravity": False},
+    ),
+    TestOnlyEnvCase(
         name="ant_test_no_dynamics",
         base_env_id="superdex_gym/Ant-v0",
         test_only_env_id="superdex_gym/AntTestNoDynamics-v0",

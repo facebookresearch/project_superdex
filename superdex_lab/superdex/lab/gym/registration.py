@@ -28,8 +28,33 @@ from gymnasium.envs.registration import EnvSpec
 
 _NAMESPACE = "superdex_gym"
 _FACTORY_ENTRY_POINT = "superdex.lab.gym.registration:make_superdex_env"
+_CUBE_ROTATE_ENTRY_POINT = (
+    "superdex.lab.gym.envs.robots.allegro_cube_rotate_env:AllegroCubeRotateEnv"
+)
 
 _PUBLIC_ENV_SPECS: tuple[EnvSpec, ...] = (
+    EnvSpec(
+        id=f"{_NAMESPACE}/AllegroCubeRotate-v0",
+        entry_point=_FACTORY_ENTRY_POINT,
+        kwargs={"env_cls": _CUBE_ROTATE_ENTRY_POINT, "cfg": {}},
+    ),
+    EnvSpec(
+        id=f"{_NAMESPACE}/AllegroCubeRotateLongEpisode-v0",
+        entry_point=_FACTORY_ENTRY_POINT,
+        kwargs={
+            "env_cls": _CUBE_ROTATE_ENTRY_POINT,
+            "cfg": {
+                "steps_per_episode": 5120,
+                "rotation_advance_threshold": 0.1,
+                "num_rotation_cases": 4,
+                "reward_rotation": -1.0,
+                "reward_grasp_reg": -0.1,
+                "reward_position": -30.0,
+                "reward_axis_deviation": -0.0,
+                "reward_drop": 0.0,
+            },
+        },
+    ),
     EnvSpec(
         id=f"{_NAMESPACE}/Ant-v0",
         entry_point=_FACTORY_ENTRY_POINT,

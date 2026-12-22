@@ -27,6 +27,7 @@ from superdex.lab.rllib.recipe_manifest import (
 )
 
 EXPECTED_PUBLIC_RECIPE_ASSOCIATIONS = (
+    ("superdex_gym/AllegroCubeRotateLongEpisode-v0", "train"),
     ("superdex_gym/AntNoContact-v0", "train"),
     ("superdex_gym/CartPole-v0", "train"),
     ("superdex_gym/HalfCheetah-v0", "train"),
@@ -58,7 +59,12 @@ class RecipeManifestTest(unittest.TestCase):
             tuple((env_id, recipe.kind) for env_id, recipe in recipes.items()),
         )
         self.assertEqual(
-            ("ant_no_contact", "cart_pole", "half_cheetah"),
+            (
+                "allegro_cube_rotate_long_episode",
+                "ant_no_contact",
+                "cart_pole",
+                "half_cheetah",
+            ),
             tuple(recipe.slug for recipe in recipes.values()),
         )
 
@@ -69,6 +75,8 @@ class RecipeManifestTest(unittest.TestCase):
         self.assertNotIn("superdex_gym/Ant-v0", recipes)
         self.assertNotIn("superdex_gym/AntFullObservation-v0", recipes)
         self.assertNotIn("superdex_gym/CartPoleActuateOnPole-v0", recipes)
+        self.assertIn("superdex_gym/AllegroCubeRotateLongEpisode-v0", recipes)
+        self.assertNotIn("superdex_gym/AllegroCubeRotate-v0", recipes)
 
     def test_loaded_recipe_data_is_fresh(self) -> None:
         first = load_recipes("train")

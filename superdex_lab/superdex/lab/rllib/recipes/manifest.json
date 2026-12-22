@@ -1,4 +1,10 @@
 {
+    "superdex_gym/AllegroCubeRotateLongEpisode-v0": {
+        "slug": "allegro_cube_rotate_long_episode",
+        "recipes": {
+            "train": "allegro_cube_rotate_long_episode/train.json"
+        }
+    },
     "superdex_gym/AntNoContact-v0": {
         "slug": "ant_no_contact",
         "recipes": {

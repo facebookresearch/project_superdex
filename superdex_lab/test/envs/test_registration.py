@@ -39,6 +39,7 @@ _CONCRETE_ENV_MODULES = (
     "superdex.lab.gym.envs.benchmarks.ant_env",
     "superdex.lab.gym.envs.benchmarks.cartpole_env",
     "superdex.lab.gym.envs.benchmarks.halfcheetah_env",
+    "superdex.lab.gym.envs.robots.allegro_cube_rotate_env",
 )
 _EXPECTED_EXPORTS = (
     "VALID_RENDER_MODES",
@@ -65,6 +66,8 @@ _EXPECTED_EXPORTS = (
 # ``_PUBLIC_ENV_SPECS`` on purpose: comparing the registry against the same tuple the
 # registrar iterates would be tautological and could not catch a wrong/missing/extra ID.
 _EXPECTED_PUBLIC_IDS = (
+    "superdex_gym/AllegroCubeRotate-v0",
+    "superdex_gym/AllegroCubeRotateLongEpisode-v0",
     "superdex_gym/Ant-v0",
     "superdex_gym/AntFullObservation-v0",
     "superdex_gym/AntNoContact-v0",

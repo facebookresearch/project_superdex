@@ -1,0 +1,20 @@
+{
+  "description": "Training recipe for the long-episode, multi-turn Allegro cube-rotation env. PPO is the recommended workflow. SAC uses the experimental shared baseline. gamma=1: every reward term is telescoping, which is exact only at gamma=1; at 0.99 a quarter turn is worth less than the cost of one finger-gaiting cycle. vf_clip_param=200: it clamps the squared value error, so it must cover episode returns (~6-11); the default 10 stops value learning on early-episode states. entropy_coeff=0.001: keeps the policy's std from collapsing onto the do-nothing action. stop_criteria: episode_return_mean is set well above the ~6.3 plateau because it fires on a single noisy sample; the env-step cap is what ends a run: 8192000 is 500 iterations at the default 32 env runners (512 steps per runner per iteration). normalize_observations is off: 60 of the 211 observation dims are contact forces that are often exactly zero, and normalizing them performed worse in an A/B test.",
+  "stop_criteria": {
+    "episode_return_mean": 20.0,
+    "num_env_steps_sampled_lifetime": 8192000
+  },
+  "ppo": {
+    "env_runners": {
+      "rollout_fragment_length": 128,
+      "batch_mode": "truncate_episodes"
+    },
+    "training": {
+      "minibatch_size": 128,
+      "gamma": 1.0,
+      "entropy_coeff": 0.001,
+      "vf_clip_param": 200.0
+    },
+    "train_batch_size_per_runner": 512
+  }
+}
