@@ -18,7 +18,7 @@ Common stack of the model predictive controllers (MPC) of SuperDex Lab.
 A controller drives a Gymnasium environment with a parametric curve ``u(t)`` whose
 parameters conventionally use the normalized domain ``[0, 1]^K``; curves enforce that
 domain only when input clamping is enabled. Every few control steps, an
-optimizer (see ``pso.py``) searches for the parameters maximizing the sum of
+optimizer (see ``pso.py`` and ``mppi.py``) searches for the parameters maximizing the sum of
 environment rewards over the curve horizon. Candidates are rolled out in copies of the
 environment living in spawned worker processes (a ``HybridVectorEnv``), each restored from
 a snapshot of the live environment. Environments must therefore implement
@@ -66,22 +66,32 @@ class OptimizerSettings:
     population: int = 64
     """Number of candidates evaluated per iteration."""
     num_iteration: int = 1
-    """Number of optimization iterations, as defined by each optimizer (e.g. PSO
-    evaluates its initial swarm, then performs ``num_iteration`` updates)."""
+    """Number of optimization iterations, as defined by each optimizer: PSO evaluates
+    its initial swarm, then performs ``num_iteration`` updates; MPPI evaluates
+    ``num_iteration`` populations."""
     seed: int = 5489
     """Seed of the sampling generator, recreated at every optimization: every replan
-    draws the same samples (common random numbers), so that replans are reproducible."""
+    draws the same samples. These common random numbers are a well-known technique to
+    remove the sampling noise from policy search: candidates, and replans, are compared
+    on the same random draws, so that differences in reward come from the parameters.
+    The cost is that the search only explores along those draws."""
+    advance_seed: bool = False
+    """If True, the controller's ``k``-th optimization since its last reset uses
+    ``seed + k``, so that successive replans explore different samples."""
 
 
 Evaluator = Callable[[np.ndarray], np.ndarray]
 """Maps ``(population, dimension)`` candidate parameters to ``(population,)`` rewards."""
 IterationCallback = Callable[[int, np.ndarray], None]
 """Called with the iteration index and the candidate rewards after every evaluation, on
-the optimizer thread. Every optimization numbers its first evaluation 0, then counts
-up."""
+the optimizer thread. Every optimization numbers its first evaluation 0 (the initial
+swarm for PSO, the first population for MPPI). MPPI reports raw candidate rewards,
+which may include NaN or positive or negative infinity."""
 
 
-def evaluate_candidates(evaluate: Evaluator, positions: np.ndarray) -> np.ndarray:
+def evaluate_candidates(
+    evaluate: Evaluator, positions: np.ndarray, *, require_finite: bool = True
+) -> np.ndarray:
     """Rewards of the candidates (one per row), validating the evaluator's output."""
     rewards = np.asarray(evaluate(positions), dtype=float)
     if rewards.shape != (len(positions),):
@@ -89,7 +99,7 @@ def evaluate_candidates(evaluate: Evaluator, positions: np.ndarray) -> np.ndarra
             f"The evaluator returned rewards of shape {rewards.shape}, expected "
             f"({len(positions)},)."
         )
-    if not np.all(np.isfinite(rewards)):
+    if require_finite and not np.all(np.isfinite(rewards)):
         raise ValueError(f"The evaluator returned non-finite rewards: {rewards}.")
     return rewards
 
@@ -168,6 +178,12 @@ class Optimizer(abc.ABC):
     def close(self) -> None:
         self._closed = True
         self._executor.shutdown(wait=True)
+
+    def check(self, settings: OptimizerSettings, curve: ParametricCurve) -> None:
+        """Raises if ``settings`` cannot optimize ``curve``, before any rollout."""
+        del curve
+        if settings.population <= 0:
+            raise ValueError("Population must be positive.")
 
     @staticmethod
     def _split_initial_guesses(
@@ -290,6 +306,7 @@ class MPCController:
         self._env_fn = env_fn
         self._optimizer = optimizer
         self._settings = settings
+        self._num_optimizations = 0
         self._schedule = schedule
         self._num_envs = num_envs
         self._num_envs_per_worker = num_envs_per_worker
@@ -313,6 +330,7 @@ class MPCController:
                     f"initial_guess has {guess.size} values, expected {dimension}."
                 )
             self._curve.set_parameters(guess)
+        optimizer.check(settings, self._curve)
         self._initial_curve_params = curve_params
         self._initial_parameters = self._curve.parameters
         self._curves: dict[CurveParams, ParametricCurve] = {curve_params: self._curve}
@@ -335,23 +353,24 @@ class MPCController:
         return self._plan_step
 
     def set_curve_params(self, params: CurveParams) -> None:
-        """Queue an online curve switch for the first ``prepare()`` or the next ``act()``.
+        """Validate and queue an online curve switch for ``prepare()`` or ``act()``.
 
+        If the control time step is not known yet, horizon checks are deferred.
         A deferred validation or transfer error cancels the switch and propagates.
         """
         if self._schedule.mode != "online":
             raise ValueError("Curves can only be switched in online mode.")
         if self._time_step is not None:
             self._check_replan_window(params)
-        if params not in self._curves:
-            self._curves[params] = create_curve(params)
-        if (
-            self._curves[params] is not self._curve
-            and self._transfer_parameters is None
-        ):
+        curve = self._curves.get(params)
+        if curve is None:
+            curve = create_curve(params)
+        self._optimizer.check(self._settings, curve)
+        if curve is not self._curve and self._transfer_parameters is None:
             raise NotImplementedError(
                 "transfer_parameters must be provided when switching curves."
             )
+        self._curves[params] = curve
         self._curve_params = params
 
     def prepare(self, env: gym.Env) -> None:
@@ -407,6 +426,7 @@ class MPCController:
             self._curve.set_parameters(self._initial_parameters)
         self._step_count = 0
         self._plan_step = 0
+        self._num_optimizations = 0
 
     def close(self) -> None:
         try:
@@ -518,12 +538,21 @@ class MPCController:
             rollout_curve.parameters if self._schedule.warm_start else None
         )
         self._optimizer.optimize_async(
-            self._settings,
+            self._next_settings(),
             rollout_curve,
             self._rollout_evaluator.evaluate,
             initial_guesses,
             self._callback,
         )
+
+    def _next_settings(self) -> OptimizerSettings:
+        settings = self._settings
+        if settings.advance_seed:
+            settings = dataclasses.replace(
+                settings, seed=settings.seed + self._num_optimizations
+            )
+        self._num_optimizations += 1
+        return settings
 
     def _optimize_pre(self, env: SnapshotEnv) -> None:
         curve = self.curve
@@ -533,7 +562,7 @@ class MPCController:
         )
         curve.set_parameters(
             self._optimizer.optimize(
-                self._settings,
+                self._next_settings(),
                 curve,
                 self._rollout_evaluator.evaluate,
                 initial_guesses,

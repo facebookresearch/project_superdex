@@ -30,7 +30,7 @@ from superdex.lab.rllib.recipe_manifest import (
 )
 
 PUBLIC_RECIPE_MANIFEST = Path(__file__).with_name("recipes") / "manifest.json"
-ALGORITHMS = ("pso",)
+ALGORITHMS = ("mppi", "pso")
 _RECIPE_NAME = re.compile(r"(?P<algorithm>[a-z]+)(_[a-z0-9]+)*")
 
 
@@ -95,12 +95,28 @@ class PSORecipe:
     population: int
     num_iteration: int
     seed: int
+    advance_seed: bool
     w: float
     c1: float
     c2: float
 
 
-OptimizerRecipe: TypeAlias = PSORecipe
+@dataclass(frozen=True)
+class MPPIRecipe:
+    """Path-integral optimizer values."""
+
+    population: int
+    num_iteration: int
+    seed: int
+    advance_seed: bool
+    beta: float
+    sigma: tuple[float, ...]
+    include_nominal: bool
+    clamp_parameters: bool
+    noise_curve: CurveRecipe | None
+
+
+OptimizerRecipe: TypeAlias = PSORecipe | MPPIRecipe
 
 
 @dataclass(frozen=True)
@@ -132,6 +148,9 @@ CURVE_TYPES = frozenset(
         "piecewise_constant",
     }
 )
+_ADDITIVE_CURVE_TYPES = frozenset(
+    {"bezier_curve", "piecewise_linear", "piecewise_constant"}
+)
 _TOP_LEVEL_FIELDS = frozenset(
     {"description", "curve", "optimizer", "schedule", "rollout", "run"}
 )
@@ -146,8 +165,17 @@ _CURVE_FIELDS = frozenset(
         "clamp_alpha",
     }
 )
-_COMMON_OPTIMIZER_FIELDS = frozenset({"population", "num_iteration", "seed"})
+_COMMON_OPTIMIZER_FIELDS = frozenset(
+    {"population", "num_iteration", "seed", "advance_seed"}
+)
 _PSO_FIELDS = _COMMON_OPTIMIZER_FIELDS | {"w", "c1", "c2"}
+_MPPI_FIELDS = _COMMON_OPTIMIZER_FIELDS | {
+    "beta",
+    "sigma",
+    "include_nominal",
+    "clamp_parameters",
+    "noise_curve",
+}
 _COMMON_SCHEDULE_FIELDS = frozenset({"mode", "initial_guess", "reset_seed"})
 _PRE_OPTIMIZE_FIELDS = _COMMON_SCHEDULE_FIELDS | {"restart_every_horizon"}
 _ONLINE_FIELDS = _COMMON_SCHEDULE_FIELDS | {"replan_every", "in_opt", "warm_start"}
@@ -196,16 +224,28 @@ def recipe_names(
     return tuple(sorted(names))
 
 
-def _defaults() -> dict[str, Any]:
-    # Recipe defaults follow the MPC samples.
+def _defaults(algorithm: str) -> dict[str, Any]:
+    # Recipe defaults follow the MPC samples (e.g. MPPI predictive sampling with sigma
+    # 0.1), not the lower-level optimizer defaults in apps/mpc, which follow the C++
+    # optimizer and are never used by recipes.
     optimizer: dict[str, Any] = {
         "population": 64,
         "num_iteration": 1,
         "seed": 5489,
-        "w": 0.8,
-        "c1": 0.2,
-        "c2": 0.2,
+        "advance_seed": False,
     }
+    if algorithm == "pso":
+        optimizer.update({"w": 0.8, "c1": 0.2, "c2": 0.2})
+    else:
+        optimizer.update(
+            {
+                "beta": "inf",
+                "sigma": [0.1],
+                "include_nominal": True,
+                "clamp_parameters": True,
+                "noise_curve": None,
+            }
+        )
     return {
         "description": "",
         "curve": {
@@ -245,8 +285,7 @@ def resolve_config(
     """Apply defaults, recipe values, ordered ``SECTION.FIELD=JSON`` overrides, and flags."""
     if not isinstance(config, dict):
         raise TypeError("MPC recipe must contain a JSON object.")
-    algorithm_of(recipe)
-    resolved = _merge(_defaults(), config)
+    resolved = _merge(_defaults(algorithm_of(recipe)), config)
     for override in overrides:
         path, separator, raw_value = override.partition("=")
         parts = path.split(".")
@@ -426,7 +465,7 @@ def _inertia_weight(value: object) -> float:
     return w
 
 
-def _parse_schedule(value: object) -> ScheduleRecipe:
+def _parse_schedule(value: object, algorithm: str) -> ScheduleRecipe:
     config = _object(value, "schedule")
     mode = _string(config.get("mode"), "schedule.mode")
     try:
@@ -442,14 +481,21 @@ def _parse_schedule(value: object) -> ScheduleRecipe:
             f"{error} To change schedule.mode, use a recipe file (--recipe-file)."
         ) from None
     config = {**_SCHEDULE_DEFAULTS, **_MODE_SCHEDULE_DEFAULTS[mode], **config}
+    initial_guess = _parse_initial_guess(config["initial_guess"])
+    warm_start = _boolean(config["warm_start"], "schedule.warm_start")
+    if algorithm == "mppi":
+        if initial_guess is None:
+            raise ValueError("MPPI requires a non-null schedule.initial_guess.")
+        if mode == "online" and not warm_start:
+            raise ValueError("Online MPPI requires warm_start=true.")
     return ScheduleRecipe(
         mode=mode,
         replan_every=_integer(
             config["replan_every"], "schedule.replan_every", minimum=1
         ),
         in_opt=_boolean(config["in_opt"], "schedule.in_opt"),
-        warm_start=_boolean(config["warm_start"], "schedule.warm_start"),
-        initial_guess=_parse_initial_guess(config["initial_guess"]),
+        warm_start=warm_start,
+        initial_guess=initial_guess,
         restart_every_horizon=_boolean(
             config["restart_every_horizon"], "schedule.restart_every_horizon"
         ),
@@ -457,21 +503,85 @@ def _parse_schedule(value: object) -> ScheduleRecipe:
     )
 
 
-def _parse_optimizer(value: object) -> OptimizerRecipe:
+def _parse_optimizer(
+    value: object, algorithm: str, curve_config: dict[str, Any]
+) -> OptimizerRecipe:
     config = _object(value, "optimizer")
-    _reject_unknown(config, _PSO_FIELDS, "optimizer")
+    _reject_unknown(
+        config, _PSO_FIELDS if algorithm == "pso" else _MPPI_FIELDS, "optimizer"
+    )
     common = {
         "population": _integer(config["population"], "optimizer.population", minimum=1),
         "num_iteration": _integer(
             config["num_iteration"], "optimizer.num_iteration", minimum=0
         ),
         "seed": _integer(config["seed"], "optimizer.seed", minimum=0),
+        "advance_seed": _boolean(config["advance_seed"], "optimizer.advance_seed"),
     }
-    return PSORecipe(
+    if algorithm == "pso":
+        return PSORecipe(
+            **common,
+            w=_inertia_weight(config["w"]),
+            c1=_number(config["c1"], "optimizer.c1", minimum=0.0),
+            c2=_number(config["c2"], "optimizer.c2", minimum=0.0),
+        )
+    sigma_value = config["sigma"]
+    if not isinstance(sigma_value, list):
+        raise TypeError("optimizer.sigma must be an array.")
+    if not sigma_value:
+        raise ValueError("optimizer.sigma must not be empty.")
+    sigma = tuple(
+        _number(item, f"optimizer.sigma[{index}]", minimum=0.0)
+        for index, item in enumerate(sigma_value)
+    )
+    include_nominal = _boolean(config["include_nominal"], "optimizer.include_nominal")
+    if include_nominal and common["population"] < 2:
+        raise ValueError(
+            "optimizer.population must be at least 2 with include_nominal, so that "
+            "the guess is not the only candidate."
+        )
+    clamp_parameters = _boolean(
+        config["clamp_parameters"], "optimizer.clamp_parameters"
+    )
+    noise_value = config["noise_curve"]
+    if clamp_parameters and noise_value is None and max(sigma) > 1.0:
+        raise ValueError(
+            "optimizer.sigma must be at most 1 with clamp_parameters, which "
+            "rejection-samples the perturbations in [0, 1]."
+        )
+    noise_curve = None
+    if noise_value is not None:
+        noise_overrides = _object(noise_value, "optimizer.noise_curve")
+        if "horizon" in noise_overrides:
+            # The primary curve samples the noise over its own horizon.
+            raise ValueError(
+                "optimizer.noise_curve.horizon is inherited from curve.horizon."
+            )
+        noise_curve = _parse_curve(
+            _merge(curve_config, noise_overrides), "optimizer.noise_curve"
+        )
+        if noise_curve.type not in _ADDITIVE_CURVE_TYPES:
+            raise ValueError(
+                "optimizer.noise_curve must be zero-centered; sine-wave curves have "
+                "a 0.5 baseline."
+            )
+        if noise_curve.use_input_clamping:
+            raise ValueError(
+                "optimizer.noise_curve.use_input_clamping must be false to preserve "
+                "zero-centered Gaussian noise."
+            )
+    return MPPIRecipe(
         **common,
-        w=_inertia_weight(config["w"]),
-        c1=_number(config["c1"], "optimizer.c1", minimum=0.0),
-        c2=_number(config["c2"], "optimizer.c2", minimum=0.0),
+        beta=_number(
+            config["beta"],
+            "optimizer.beta",
+            minimum=0.0,
+            allow_infinity_literal=True,
+        ),
+        sigma=sigma,
+        include_nominal=include_nominal,
+        clamp_parameters=clamp_parameters,
+        noise_curve=noise_curve,
     )
 
 
@@ -490,7 +600,19 @@ def parse_recipe(
     run = _object(config["run"], "run")
     _reject_unknown(run, frozenset({"steps"}), "run")
     curve = _parse_curve(config["curve"])
-    optimizer = _parse_optimizer(config["optimizer"])
+    optimizer = _parse_optimizer(config["optimizer"], algorithm, config["curve"])
+    if isinstance(optimizer, MPPIRecipe):
+        if (
+            optimizer.noise_curve is not None
+            and curve.type not in _ADDITIVE_CURVE_TYPES
+        ):
+            raise ValueError(
+                f"curve.type {curve.type!r} does not support optimizer.noise_curve."
+            )
+        if curve.type in {"multi_sine_wave", "multi_sine_wave_fixed_frequency"} and (
+            math.isfinite(optimizer.beta)
+        ):
+            raise ValueError('Sine curves require optimizer.beta="inf" with MPPI.')
     num_envs = _integer(rollout["num_envs"], "rollout.num_envs", minimum=1)
     num_envs_per_worker = _integer(
         rollout["num_envs_per_worker"],
@@ -509,7 +631,7 @@ def parse_recipe(
         description=description,
         curve=curve,
         optimizer=optimizer,
-        schedule=_parse_schedule(config["schedule"]),
+        schedule=_parse_schedule(config["schedule"], algorithm),
         rollout=RolloutRecipe(
             num_envs=num_envs,
             num_envs_per_worker=num_envs_per_worker,

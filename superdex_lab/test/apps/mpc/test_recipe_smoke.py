@@ -12,7 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 import superdex.physics as sdp
@@ -52,3 +55,22 @@ class RecipeSmokeTest(unittest.TestCase):
                 finally:
                     self.doCleanups()
                     self.tearDown()
+
+    def test_custom_recipe_runs_mppi_as_a_pre_optimization(self) -> None:
+        config = {
+            "description": "MPPI pre-optimization smoke test.",
+            "optimizer": {"population": 2, "num_iteration": 1},
+            "schedule": {"mode": "pre_optimize", "initial_guess": 0.5},
+            "rollout": {"num_envs": 2},
+            "run": {"steps": 5},
+        }
+        with tempfile.TemporaryDirectory() as temporary:
+            recipe_file = Path(temporary) / "mppi.json"
+            recipe_file.write_text(json.dumps(config), encoding="utf-8")
+            summary = run(
+                "superdex_mpc/AntGait-v0",
+                "mppi",
+                recipe_file=recipe_file,
+                render_mode="none",
+            )
+        self.assertTrue(np.isfinite(summary.total_return))

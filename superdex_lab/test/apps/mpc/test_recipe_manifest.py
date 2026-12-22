@@ -29,6 +29,7 @@ from superdex.lab.mpc.recipe_manifest import (
     CURVE_TYPES,
     load_recipe_manifest,
     load_recipes,
+    MPPIRecipe,
     parse_recipe,
     PIECEWISE_MIN_KNOTS,
     PSORecipe,
@@ -40,7 +41,10 @@ from superdex.lab.mpc.recipe_manifest import (
 )
 
 _ENV_ID = "superdex_mpc/AntGait-v0"
+_CAR_ENV_ID = "superdex_gym/CarDrive-v0"
 _EXPECTED_ASSOCIATIONS = (
+    (_CAR_ENV_ID, "mppi"),
+    (_ENV_ID, "mppi"),
     (_ENV_ID, "pso"),
     (_ENV_ID, "pso_offline"),
 )
@@ -81,7 +85,7 @@ def _write_manifest(directory: Path, relative_path: str) -> Path:
 
 class RecipeManifestTest(unittest.TestCase):
     def test_public_associations_match_frozen_baseline(self) -> None:
-        self.assertEqual(("pso", "pso_offline"), recipe_names())
+        self.assertEqual(("mppi", "pso", "pso_offline"), recipe_names())
         actual = tuple(
             sorted(
                 (env_id, name)
@@ -91,15 +95,32 @@ class RecipeManifestTest(unittest.TestCase):
         )
         self.assertEqual(_EXPECTED_ASSOCIATIONS, actual)
         pso = load_recipes("pso")[_ENV_ID]
+        mppi = load_recipes("mppi")[_ENV_ID]
         self.assertIsInstance(pso.optimizer, PSORecipe)
+        self.assertIsInstance(mppi.optimizer, MPPIRecipe)
         self.assertEqual("online", pso.schedule.mode)
+        self.assertEqual("online", mppi.schedule.mode)
         self.assertEqual(math.inf, pso.curve.clamp_alpha)
+        self.assertEqual(math.inf, mppi.optimizer.beta)
         self.assertEqual(64, pso.optimizer.population)
+        self.assertEqual(64, mppi.optimizer.population)
         self.assertEqual(0.5, pso.schedule.initial_guess)
         self.assertEqual(1000, pso.run.steps)
+        self.assertEqual(1000, mppi.run.steps)
         offline = load_recipes("pso_offline")[_ENV_ID]
-        for recipe in (pso, offline):
+        for recipe in (pso, mppi, offline):
             self.assertEqual("multi_sine_wave_fixed_frequency", recipe.curve.type)
+
+    def test_car_drive_recipe_is_online_mppi(self) -> None:
+        car = load_recipes("mppi")[_CAR_ENV_ID]
+        self.assertEqual("car_drive", car.slug)
+        self.assertIsInstance(car.optimizer, MPPIRecipe)
+        self.assertEqual("online", car.schedule.mode)
+        self.assertEqual(2.0, car.curve.horizon)
+        self.assertEqual(5, car.curve.number_of_knots)
+        self.assertEqual((0.4,), car.optimizer.sigma)
+        self.assertEqual(1000, car.run.steps)
+        self.assertNotIn(_CAR_ENV_ID, load_recipes("pso"))
 
     def test_ant_offline_pso_recipe_pre_optimizes_an_open_loop_sine_gait(self) -> None:
         offline = load_recipes("pso_offline")[_ENV_ID]
@@ -121,7 +142,9 @@ class RecipeManifestTest(unittest.TestCase):
     def test_recipe_names_select_their_algorithm(self) -> None:
         for name, algorithm in (
             ("pso", "pso"),
+            ("mppi", "mppi"),
             ("pso_offline", "pso"),
+            ("mppi_long_horizon", "mppi"),
         ):
             with self.subTest(name):
                 self.assertEqual(algorithm, algorithm_of(name))
@@ -160,7 +183,8 @@ class RecipeManifestTest(unittest.TestCase):
         )
 
     def test_recipes_never_contain_environment_configuration(self) -> None:
-        self.assertNotIn("env_config", _public_config("pso"))
+        for algorithm in ("pso", "mppi"):
+            self.assertNotIn("env_config", _public_config(algorithm))
 
     def test_rejects_unknown_fields(self) -> None:
         for name, section, field in (
@@ -208,6 +232,24 @@ class RecipeManifestTest(unittest.TestCase):
                 "must not be empty",
             ),
             ("divergent_inertia", "pso", {"optimizer": {"w": 1.0}}, "less than 1"),
+            (
+                "mppi_nominal_only",
+                "mppi",
+                {"optimizer": {"population": 1}},
+                "at least 2 with include_nominal",
+            ),
+            (
+                "mppi_rejection_sigma",
+                "mppi",
+                {"optimizer": {"sigma": [1.5]}},
+                "at most 1 with clamp_parameters",
+            ),
+            (
+                "online_mppi_without_warm_start",
+                "mppi",
+                {"schedule": {"warm_start": False}},
+                "Online MPPI requires",
+            ),
         ):
             with self.subTest(name):
                 config = _public_config(algorithm)
@@ -220,7 +262,7 @@ class RecipeManifestTest(unittest.TestCase):
 
     def test_select_recipe_rejects_missing_and_malformed_recipes(self) -> None:
         with self.assertRaisesRegex(ValueError, "No 'pso' MPC recipe is registered"):
-            select_recipe("superdex_gym/CarDrive-v0", "pso")
+            select_recipe(_CAR_ENV_ID, "pso")
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "recipe.json"
             path.write_text("[]", encoding="utf-8")
@@ -264,6 +306,73 @@ class RecipeManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "finite"):
             _parse("pso", config)
 
+    def test_mppi_sine_curves_require_infinite_beta(self) -> None:
+        for curve_type in ("multi_sine_wave", "multi_sine_wave_fixed_frequency"):
+            with self.subTest(curve_type=curve_type):
+                config = _public_config("mppi")
+                config["curve"]["type"] = curve_type
+                config["optimizer"]["beta"] = 10.0
+                with self.assertRaisesRegex(ValueError, 'optimizer.beta="inf"'):
+                    _parse("mppi", config)
+                config["optimizer"]["beta"] = "inf"
+                optimizer = _parse("mppi", config).optimizer
+                self.assertIsInstance(optimizer, MPPIRecipe)
+                self.assertEqual(math.inf, optimizer.beta)
+
+    def test_optimizer_advance_seed_defaults_to_false_and_can_be_enabled(self) -> None:
+        for algorithm in ("pso", "mppi"):
+            with self.subTest(algorithm=algorithm):
+                config = _public_config(algorithm)
+                config["optimizer"].pop("advance_seed", None)
+                self.assertFalse(_parse(algorithm, config).optimizer.advance_seed)
+                config["optimizer"]["advance_seed"] = True
+                self.assertTrue(_parse(algorithm, config).optimizer.advance_seed)
+
+    def test_rejects_empty_mppi_sigma(self) -> None:
+        config = _public_config("mppi")
+        config["optimizer"]["sigma"] = []
+        with self.assertRaisesRegex(ValueError, "must not be empty"):
+            _parse("mppi", config)
+
+    def test_rejects_non_zero_centered_noise_curve(self) -> None:
+        config = _public_config("mppi")
+        config["optimizer"]["noise_curve"] = {"type": "multi_sine_wave_fixed_frequency"}
+        with self.assertRaisesRegex(ValueError, "zero-centered"):
+            _parse("mppi", config)
+
+    def test_rejects_clamped_noise_curve(self) -> None:
+        config = _public_config("mppi")
+        config["optimizer"]["noise_curve"] = {
+            "type": "bezier_curve",
+            "use_input_clamping": True,
+        }
+        with self.assertRaisesRegex(ValueError, "must be false"):
+            _parse("mppi", config)
+
+    def test_rejects_noise_curve_horizon(self) -> None:
+        config = _public_config("mppi")
+        config["optimizer"]["noise_curve"] = {"type": "bezier_curve", "horizon": 0.5}
+        with self.assertRaisesRegex(ValueError, "inherited from curve.horizon"):
+            _parse("mppi", config)
+
+    def test_noise_curve_inherits_the_primary_curve_shape(self) -> None:
+        config = _public_config("mppi")
+        config["curve"].update(
+            {"type": "bezier_curve", "horizon": 1.5, "number_of_knots": 5}
+        )
+        config["optimizer"]["noise_curve"] = {"type": "bezier_curve"}
+        noise_curve = _parse("mppi", config).optimizer.noise_curve
+        self.assertIsNotNone(noise_curve)
+        self.assertEqual(1.5, noise_curve.horizon)
+        self.assertEqual(5, noise_curve.number_of_knots)
+
+    def test_rejects_noise_for_non_additive_primary_curve(self) -> None:
+        config = _public_config("mppi")
+        config["curve"]["type"] = "multi_sine_wave"
+        config["optimizer"]["noise_curve"] = {"type": "bezier_curve"}
+        with self.assertRaisesRegex(ValueError, "does not support"):
+            _parse("mppi", config)
+
     def test_rejects_indivisible_rollout_worker_sizing(self) -> None:
         config = _public_config("pso")
         config["rollout"] = {"num_envs": 3, "num_envs_per_worker": 2}
@@ -275,12 +384,16 @@ class RecipeManifestTest(unittest.TestCase):
         pso["optimizer"]["beta"] = "inf"
         with self.assertRaisesRegex(ValueError, "beta"):
             _parse("pso", pso)
+        mppi = _public_config("mppi")
+        mppi["optimizer"]["w"] = 0.8
+        with self.assertRaisesRegex(ValueError, r"Unknown optimizer field\(s\): w\."):
+            _parse("mppi", mppi)
 
     def test_rejects_invalid_curve_specific_knot_counts(self) -> None:
-        pso = _public_config("pso")
-        pso["curve"].update({"type": "bezier_curve", "number_of_knots": 2})
+        mppi = _public_config("mppi")
+        mppi["curve"].update({"type": "bezier_curve", "number_of_knots": 2})
         with self.assertRaisesRegex(ValueError, r"\[3, 9\]"):
-            _parse("pso", pso)
+            _parse("mppi", mppi)
         pso = _public_config("pso")
         pso["curve"].update({"type": "piecewise_linear", "number_of_knots": 1})
         with self.assertRaisesRegex(ValueError, ">= 2"):
@@ -354,11 +467,32 @@ class RecipeManifestTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SECTION.FIELD=JSON"):
             select_recipe(_ENV_ID, "pso", overrides=("optimizer=1",))
 
+    def test_mppi_requires_an_initial_guess(self) -> None:
+        for mode in (
+            "online",
+            "pre_optimize",
+        ):
+            with self.subTest(mode):
+                config = _public_config("mppi")
+                config["schedule"] = {"mode": mode, "initial_guess": None}
+                with self.assertRaisesRegex(
+                    ValueError, "non-null schedule.initial_guess"
+                ):
+                    _parse("mppi", config)
+
+    def test_pre_optimize_mppi_accepts_the_default_guess(self) -> None:
+        config = _public_config("mppi")
+        config["schedule"] = {"mode": "pre_optimize"}
+        recipe = _parse("mppi", config)
+        self.assertEqual("pre_optimize", recipe.schedule.mode)
+        self.assertEqual(0.5, recipe.schedule.initial_guess)
+
     def test_mode_specific_fields_are_rejected(self) -> None:
-        pso = _public_config("pso")
-        pso["schedule"]["restart_every_horizon"] = True
-        with self.assertRaisesRegex(ValueError, "restart_every_horizon"):
-            _parse("pso", pso)
+        for algorithm in ("pso", "mppi"):
+            config = _public_config(algorithm)
+            config["schedule"]["restart_every_horizon"] = True
+            with self.assertRaisesRegex(ValueError, "restart_every_horizon"):
+                _parse(algorithm, config)
 
     def test_mode_override_points_to_recipe_files(self) -> None:
         with self.assertRaisesRegex(ValueError, "in_opt.*--recipe-file"):
@@ -417,3 +551,18 @@ class RecipeManifestTest(unittest.TestCase):
         self.assertEqual(64, recipe.optimizer.population)
         self.assertEqual(400, recipe.run.steps)
         self.assertEqual("bezier_curve", recipe.curve.type)
+
+    def test_custom_mppi_recipe_defaults_to_predictive_sampling(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "custom.json"
+            path.write_text(
+                json.dumps({"description": "custom", "schedule": {"mode": "online"}}),
+                encoding="utf-8",
+            )
+            recipe = select_recipe(_ENV_ID, "mppi", recipe_file=path)
+        self.assertIsInstance(recipe.optimizer, MPPIRecipe)
+        self.assertEqual(math.inf, recipe.optimizer.beta)
+        self.assertEqual((0.1,), recipe.optimizer.sigma)
+        self.assertTrue(recipe.optimizer.include_nominal)
+        self.assertTrue(recipe.optimizer.clamp_parameters)
+        self.assertIsNone(recipe.optimizer.noise_curve)

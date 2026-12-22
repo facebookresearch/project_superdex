@@ -29,6 +29,7 @@ import gymnasium as gym
 import numpy as np
 from apps.mpc import run_mpc
 from apps.mpc.curves import create_curve
+from apps.mpc.mppi import MPPIOptimizer
 from apps.mpc.pso import ParticleSwarmOptimizer
 from superdex.lab.mpc.recipe_manifest import (
     ALGORITHMS,
@@ -411,7 +412,7 @@ class RunMPCTest(unittest.TestCase):
         action_space = gym.spaces.Box(
             low=np.array([-1.0]), high=np.array([1.0]), dtype=np.float64
         )
-        self.assertEqual({"pso"}, set(run_mpc._OPTIMIZER_FACTORIES))
+        self.assertEqual({"pso", "mppi"}, set(run_mpc._OPTIMIZER_FACTORIES))
         self.assertEqual(set(ALGORITHMS), set(run_mpc._OPTIMIZER_FACTORIES))
         self.assertIsInstance(
             run_mpc._OPTIMIZER_FACTORIES["pso"](
@@ -419,6 +420,26 @@ class RunMPCTest(unittest.TestCase):
             ),
             ParticleSwarmOptimizer,
         )
+        self.assertIsInstance(
+            run_mpc._OPTIMIZER_FACTORIES["mppi"](
+                load_recipes("mppi")[_ENV_ID], action_space
+            ),
+            MPPIOptimizer,
+        )
+
+    def test_controller_uses_the_recipe_advance_seed_setting(self) -> None:
+        env = _FakeEnv([])
+        recipe = load_recipes("mppi")[_ENV_ID]
+        recipe = dataclasses.replace(
+            recipe, optimizer=dataclasses.replace(recipe.optimizer, advance_seed=True)
+        )
+        curve_params = run_mpc._curve_params(recipe.curve, env.action_space)
+        with mock.patch.object(run_mpc, "MPCController") as controller:
+            run_mpc._build_controller(recipe, env, lambda: env, curve_params, None)
+        controller.assert_called_once()
+        _, optimizer, _, settings, _ = controller.call_args.args
+        self.addCleanup(optimizer.close)
+        self.assertTrue(settings.advance_seed)
 
     def test_uniform_guess_matches_legacy_random_state(self) -> None:
         recipe = load_recipes("pso")[_ENV_ID]
@@ -547,6 +568,19 @@ class RunMPCTest(unittest.TestCase):
                 "PSO Iteration=0 Globally Best=5.0",
                 "PSO Iteration=1 Globally Best=5.0",
                 "PSO Iteration=0 Globally Best=2.0",
+            ],
+            [record.getMessage() for record in logs.records],
+        )
+        callback = run_mpc._optimizer_callback("mppi")
+        with self.assertLogs(run_mpc.logger, level="INFO") as logs:
+            callback(0, np.array([1.0, 5.0]))
+            callback(1, np.array([3.0, np.nan]))
+            callback(0, np.array([2.0]))
+        self.assertEqual(
+            [
+                "MPPI Iteration=0 Globally Best=5.0",
+                "MPPI Iteration=1 Globally Best=5.0",
+                "MPPI Iteration=0 Globally Best=2.0",
             ],
             [record.getMessage() for record in logs.records],
         )

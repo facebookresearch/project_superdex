@@ -35,6 +35,7 @@ from superdex.lab.mpc.recipe_manifest import (
     CurveRecipe,
     load_recipes,
     MPCRecipe,
+    MPPIRecipe,
     PSORecipe,
     PUBLIC_RECIPE_MANIFEST,
     recipe_names,
@@ -52,6 +53,7 @@ from .controller import (
     Schedule,
 )
 from .curves import create_curve, CurveParams, CurveType, ParametricCurve
+from .mppi import MPPIOptimizer, MPPIParams
 from .pso import ParticleSwarmOptimizer, PSOParams
 from .rollout import rollout_steps
 
@@ -96,8 +98,29 @@ def _make_pso(recipe: MPCRecipe, action_space: gym.Space[Any]) -> Optimizer:
     return ParticleSwarmOptimizer(PSOParams(w=params.w, c1=params.c1, c2=params.c2))
 
 
+def _make_mppi(recipe: MPCRecipe, action_space: gym.Space[Any]) -> Optimizer:
+    params = recipe.optimizer
+    if not isinstance(params, MPPIRecipe):
+        raise TypeError("MPPI factory received a non-MPPI recipe.")
+    noise_curve = (
+        None
+        if params.noise_curve is None
+        else _curve_params(params.noise_curve, action_space)
+    )
+    return MPPIOptimizer(
+        MPPIParams(
+            beta=params.beta,
+            sigma=params.sigma,
+            include_nominal=params.include_nominal,
+            clamp_parameters=params.clamp_parameters,
+            noise_curve=noise_curve,
+        )
+    )
+
+
 _OPTIMIZER_FACTORIES: dict[str, Callable[[MPCRecipe, gym.Space[Any]], Optimizer]] = {
     "pso": _make_pso,
+    "mppi": _make_mppi,
 }
 
 
@@ -135,7 +158,9 @@ def _optimizer_callback(algorithm: str) -> Callable[[int, np.ndarray], None]:
         # earlier ones (different start state and horizon).
         if iteration == 0:
             best = -math.inf
-        best = max(best, float(np.max(rewards)))
+        finite = rewards[np.isfinite(rewards)]
+        if finite.size > 0:
+            best = max(best, float(np.max(finite)))
         logger.info("%s Iteration=%d Globally Best=%s", label, iteration, best)
 
     return callback
@@ -246,6 +271,7 @@ def _build_controller(
         population=optimizer_recipe.population,
         num_iteration=optimizer_recipe.num_iteration,
         seed=optimizer_recipe.seed,
+        advance_seed=optimizer_recipe.advance_seed,
     )
     dimension = create_curve(curve_params).dimension
     return MPCController(
@@ -414,7 +440,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     selector.add_argument(
         "--recipe",
-        help="Run a named recipe of the env, e.g. pso or pso_offline (--list).",
+        help="Run a named recipe of the env, e.g. pso, pso_offline or mppi (--list).",
     )
     parser.add_argument(
         "--recipe-file",

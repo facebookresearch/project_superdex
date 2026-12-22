@@ -27,6 +27,7 @@ import numpy as np
 from apps.mpc import controller as controller_module
 from apps.mpc.controller import MPCController, Optimizer, OptimizerSettings, Schedule
 from apps.mpc.curves import CurveParams, CurveType, ParametricCurve, transfer_by_refit
+from apps.mpc.mppi import MPPIOptimizer, MPPIParams
 from apps.mpc.pso import ParticleSwarmOptimizer, PSOParams
 from apps.mpc.rollout import curve_actions, RolloutEvaluator
 from test.apps.mpc.toy_env import (
@@ -370,6 +371,35 @@ class MPCControllerTest(unittest.TestCase):
         np.testing.assert_array_equal(actions, expected)
         self.assertEqual(3, len({tuple(a) for a in actions}))
 
+    def test_advance_seed_offsets_each_optimization_until_reset(self) -> None:
+        for advance, offsets in ((False, [0] * 5), (True, [0, 1, 2, 0, 1])):
+            with self.subTest(advance=advance):
+                optimizer = _RecordingOptimizer()
+                seeds: list[int] = []
+                run = optimizer._run
+
+                def recording_run(settings, *args, run=run, seeds=seeds):
+                    seeds.append(settings.seed)
+                    return run(settings, *args)
+
+                optimizer._run = recording_run
+                controller = MPCController(
+                    _point_mass_fn(),
+                    optimizer,
+                    _BEZIER,
+                    OptimizerSettings(population=2, advance_seed=advance),
+                    Schedule(replan_every=1, initial_guess=0.5),
+                    num_envs=2,
+                )
+                self.addCleanup(controller.close)
+                env = self._env()
+                controller.act(env)
+                controller.act(env)
+                controller.reset()
+                controller.act(env)
+                controller.close()
+                self.assertEqual([5489 + offset for offset in offsets], seeds)
+
     def test_last_step_launches_no_further_optimization(self) -> None:
         optimizer = _RecordingOptimizer()
         controller = self._controller(optimizer)
@@ -453,6 +483,20 @@ class MPCControllerTest(unittest.TestCase):
 
         env.step(controller.act(env))
         self.assertIs(active, controller.curve)
+
+    def test_curve_switch_checks_optimizer_before_queueing(self) -> None:
+        optimizer = MPPIOptimizer(MPPIParams(sigma=(0.1,) * 4))
+        transfer = mock.Mock()
+        controller = self._controller(optimizer, transfer_parameters=transfer)
+        env = self._env()
+        controller.prepare(env)
+        curve = controller.curve
+        incompatible = dataclasses.replace(_BEZIER, number_of_knots=3)
+        with self.assertRaisesRegex(ValueError, "Sigma size must divide dimension"):
+            controller.set_curve_params(incompatible)
+        controller.act(env, last=True)
+        self.assertIs(curve, controller.curve)
+        transfer.assert_not_called()
 
     def test_optimization_errors_surface_at_the_next_boundary(self) -> None:
         optimizer = _RecordingOptimizer(fail_on_call=1)
