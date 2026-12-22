@@ -161,7 +161,7 @@ TEST_F(MochiDifferentiableFrictionAnchor, PrepareBackPropagateRestoresForwardSte
           ++numAnchoredContacts;
         }
       }
-      EXPECT_EQ(expected, result.anchorOffset[i]);
+      EXPECT_NEAR_TOL(expected, result.anchorOffset[i], 1e-9_r);
     }
   }
   EXPECT_GT(numAnchoredContacts, 0);

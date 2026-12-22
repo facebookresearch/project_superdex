@@ -667,6 +667,19 @@ TEST_F(FrictionAnchors, RebuildOfFilledOffsetsKeepsAnchorPoints) {
   EXPECT_EQ(2, isize(anchors));
   EXPECT_EQ((Double3{1.0, 0.0, 0.0}), FindAnchorPoint(anchors, index, 0, plane));
   EXPECT_EQ((Double3{0.0, 0.0, 2.0}), FindAnchorPoint(anchors, index, 1, plane));
+
+  // An unloaded contact that doesn't move stays exactly unloaded over the steps, even if its
+  // position in the collider's frame rounds.
+  ActiveCollision unloaded = MakeCollision(plane, {0}, {Real3{}});
+  auto& result = unloaded.collisionResult;
+  result.positionsOrigin = {3.0, 1024.3, -7.7};
+  result.posColliding = {Real3{0.1_r, 1e-6_r, -0.3_r}};
+  result.posCollidingStageStart = result.posColliding;
+  for (int step = 0; step < 3; ++step) {
+    RebuildAnchors(anchors, index, samples, {unloaded});
+    FillAnchorOffsets(index, anchors, Span<ActiveCollision>(&unloaded, size_t{1}));
+    EXPECT_EQ(Real3{}, result.anchorOffset[0]);
+  }
 }
 
 // Only the contacts that keep their anchors have one, including zero offsets. Contacts that do not

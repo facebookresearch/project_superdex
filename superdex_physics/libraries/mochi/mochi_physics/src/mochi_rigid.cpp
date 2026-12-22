@@ -66,6 +66,13 @@ void rigid::EntityGetSolution(
   TransformToRawPose(state.value, outSolution.TopRows<RigidSize::kAll>(RigidSize::kAll));
 }
 
+// The current and previous poses go through this function, which is not inlined, so equal poses
+// stay equal and a resting body doesn't creep: its stage-start pose derives from the previous one.
+MOCHI_NO_INLINE static TransformRT
+RebaseState(TransformRT const& state, Double3 const& oldOrigin, Double3 const& newOrigin) {
+  return Rebase(state, oldOrigin, newOrigin);
+}
+
 void rigid::StateOrigin::Move(
     Double3 const& newOrigin,
     CRigidState<TimeStep::Current>& currPose,
@@ -73,10 +80,10 @@ void rigid::StateOrigin::Move(
     CIntegrationRigidStates& intPoses,
     CRootTransform& rootTransform) {
   Double3 const oldOrigin = rootTransform._stateOrigin;
-  currPose.value = Rebase(currPose.value, oldOrigin, newOrigin);
-  prevPose.value = Rebase(prevPose.value, oldOrigin, newOrigin);
+  currPose.value = RebaseState(currPose.value, oldOrigin, newOrigin);
+  prevPose.value = RebaseState(prevPose.value, oldOrigin, newOrigin);
   for (auto& pose : intPoses.prevSteps) {
-    pose.value = Rebase(pose.value, oldOrigin, newOrigin);
+    pose.value = RebaseState(pose.value, oldOrigin, newOrigin);
   }
   rootTransform._stateOrigin = newOrigin;
 }
@@ -294,20 +301,30 @@ static void ComputePoseAtStageStart(
   integration::ApplyTimeIntegration<TimeTarget::StageStart>(intState, intPoses, stageStartPose);
 }
 
+// The current and stage-start roots both come from this function, which is not inlined, so equal
+// states give identical roots and a resting body doesn't creep.
+MOCHI_NO_INLINE static PreciseTransformRT ComputeRootTransformFromState(
+    CRigidBodyInertia const& rigidInertia,
+    TransformRT const& state,
+    Double3 const& stateOrigin) {
+  return rigid::RigidStateToPreciseRootTransform(
+      rigidInertia.GetCenterOfMassLocal(), state, stateOrigin);
+}
+
 void mochi::rigid::ComputeRootTransformAtStageStart(
     CRigidBodyInertia const& rigidInertia,
     CRigidState<TimeStep::StageStart> const& stageStartPose,
     CRootTransform& rootTransform) {
-  rootTransform.worldFromLocalStageStart = RigidStateToPreciseRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), stageStartPose.value, rootTransform.GetStateOrigin());
+  rootTransform.worldFromLocalStageStart = ComputeRootTransformFromState(
+      rigidInertia, stageStartPose.value, rootTransform.GetStateOrigin());
 }
 
 void mochi::rigid::ComputeRootTransformCurrent(
     CRigidBodyInertia const& rigidInertia,
     CRigidState<TimeStep::Current> const& currPose,
     CRootTransform& rootTransform) {
-  rootTransform.SetPreciseWorldFromLocal(RigidStateToPreciseRootTransform(
-      rigidInertia.GetCenterOfMassLocal(), currPose.value, rootTransform.GetStateOrigin()));
+  rootTransform.SetPreciseWorldFromLocal(
+      ComputeRootTransformFromState(rigidInertia, currPose.value, rootTransform.GetStateOrigin()));
 }
 
 void mochi::rigid::ComputeVelocityAtStageStart(

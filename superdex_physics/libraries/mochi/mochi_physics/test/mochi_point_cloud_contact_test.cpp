@@ -919,11 +919,12 @@ TEST_P(MochiShellActorContactScene, TranslatedCopyFindsTheSameContacts) {
     for (auto const& [current, stageStart] : {expected, expectedReverse}) {
       ASSERT_FALSE(current.empty());
       ASSERT_EQ(current.size(), stageStart.size());
+      if (currentInContact) {
+        EXPECT_EQ(current, stageStart);
+        continue;
+      }
       for (int i = 0; i < isize(current); ++i) {
-        EXPECT_NEAR(
-            currentInContact ? 0_r : 2_r * kContactRadius,
-            Norm(current[i] - stageStart[i]),
-            1e-6_r);
+        EXPECT_NEAR(2_r * kContactRadius, Norm(current[i] - stageStart[i]), 1e-6_r);
       }
     }
     EXPECT_EQ(expected, contacts(topCopy, bottomCopy));

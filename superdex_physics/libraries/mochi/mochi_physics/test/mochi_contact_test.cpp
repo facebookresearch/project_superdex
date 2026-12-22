@@ -765,12 +765,12 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
     return _scene->CreateRigidActor(params, ExpectOK{});
   }
 
-  // Creates a dynamic cube with 0.5 m sides, centered at the origin of its actor frame.
-  Actor* CreateCube(TransformRT const& worldFromCube) {
+  // Creates a dynamic cube with 0.5 m sides, centered at `center` in its actor frame.
+  Actor* CreateCube(TransformRT const& worldFromCube, Real3 const& center = {}) {
     auto [coordinates, connectivity] =
         test::CreateMinimalTetMeshUnitCube(Real3{0.5_r, 0.5_r, 0.5_r});
     for (auto& coordinate : coordinates) {
-      coordinate -= Real3{0.25_r, 0.25_r, 0.25_r};
+      coordinate += center - Real3{0.25_r, 0.25_r, 0.25_r};
     }
     RigidActorParams params;
     params.shape = _mochiContext->CreateTetMeshShape(
@@ -803,6 +803,15 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
     ASSERT_NE(cubes[i], nullptr);
   }
 
+  // The root of this cube, away from its center of mass, rounds when it is derived from its state.
+  Real3 const center{0.37_r, -0.61_r, 0.23_r};
+  Actor* const offsetCube = CreateCube(worldFromCube * TransformRT{-center}, center);
+  ASSERT_NE(offsetCube, nullptr);
+
+  // Its root needs more precision than float.
+  auto& offsetState = GetRegistry().get<CRigidState<TimeStep::Current>>(GetEntity(offsetCube));
+  offsetState.value.SetTranslation(offsetState.value.GetTranslation() + Real3{0_r, 0_r, 0x1p-21_r});
+
   // The frame of plane contact positions, moved near the cube in world coordinates, rounds at the
   // scale of the offset in double. Float positions absorb that: 1e-12 is below their resolution.
   real const copyTol = GetParam() == FarCollider::Plane ? 1e-12_r : 0_r;
@@ -815,7 +824,29 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
     auto& reg = GetRegistry();
     reg.ctx<CSceneTime>().Advance(0.001);
     PreStepEcs(reg);
+
+    // Compute both roots as a step does, for an unchanged state.
+    entt::entity const e = GetEntity(offsetCube);
+    ecs::InvokeOnEntity(&rigid::EntityPreFirstStage, reg, e);
+    ecs::InvokeOnEntity(&rigid::EntityPreStage, reg, e);
+    auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
+    auto& root = reg.get<CRootTransform>(e);
+    ColumnVector<real, RigidSize::kAll> solution;
+    TransformToRawPose(state.value, solution);
+    rigid::EntityPostNewSolution(
+        solution, {}, {}, CDofOffset{}, reg.get<CRigidBodyInertia const>(e), state, root);
+    EXPECT_EQ(root.GetPreciseWorldFromLocal().rotation, root.worldFromLocalStageStart.rotation);
+    EXPECT_EQ(
+        root.GetPreciseWorldFromLocal().translation, root.worldFromLocalStageStart.translation);
+
     DetectCollisions<TimeStep::Current>(reg);
+    auto const& collisions =
+        reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
+    EXPECT_TRUE(collisions.HasContact());
+    for (auto const& collision : collisions) {
+      auto const& result = collision.collisionResult;
+      EXPECT_EQ(result.posColliding, result.posCollidingStageStart);
+    }
 
     std::array<DynamicArray<Real3>, 2> positions;
     for (int pair : {0, 1}) {

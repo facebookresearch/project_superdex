@@ -387,6 +387,22 @@ static void UpdatePotentialColliders(
   }
 }
 
+// The current and stage-start collider frames both come from this function, which is not inlined,
+// so equal poses give identical frames and a resting pair doesn't creep.
+MOCHI_NO_INLINE static PreciseTransformRT ComputeWorldFromContactPositions(
+    PreciseTransformRT const& worldFromCollider,
+    Double3 const& positionsOrigin) {
+  return GetWorldFromContactPositions(worldFromCollider, positionsOrigin);
+}
+
+// The current and stage-start point-cloud queries both take their relative pose from this function,
+// which is not inlined, so equal poses give identical results and a resting pair doesn't creep.
+MOCHI_NO_INLINE static TransformRT ComputeColliderFromColliding(
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider) {
+  return InvertAndCompose(worldFromCollider, worldFromColliding);
+}
+
 // Note: outContacts and outSdf are in the frame of worldFromCollider: the collider's axes, from the
 // contact positions' origin, which planes move (see ContactDetectionResult::positionsOrigin).
 template <class T>
@@ -588,7 +604,8 @@ static void QueryPointCloud(
   outIsSdfGradUnitary = true;
 
   bool const selfContact = (colliding == collider);
-  TransformRT const colliderFromColliding = InvertAndCompose(worldFromCollider, worldFromColliding);
+  TransformRT const colliderFromColliding =
+      ComputeColliderFromColliding(worldFromColliding, worldFromCollider);
 
   // Get collider-side data from registry.
   auto const& colliderDiscretization =
@@ -835,7 +852,7 @@ static void QueryPointCloudPointsOnly(
       colliderDisplacements,
       worldFromColliderStageStart.rotation,
       samplesStageStart,
-      InvertAndCompose(worldFromColliderStageStart, worldFromCollidingStageStart),
+      ComputeColliderFromColliding(worldFromCollidingStageStart, worldFromColliderStageStart),
       sampleIndices,
       colliderFeatureIndices,
       /*radius=*/0_r,
@@ -1506,7 +1523,7 @@ static void DetectCollisionsWithPotentialColliders(
           intState, reg, collider, root, worldFromCollidingStageStart);
     }
 
-    PreciseTransformRT const worldFromPositions = GetWorldFromContactPositions(
+    PreciseTransformRT const worldFromPositions = ComputeWorldFromContactPositions(
         GetContactRootTransform<kTimeStep>(intState, reg, collider, root),
         resultPerCollider[c]->positionsOrigin);
     DetectCollisionsWithSingleCollider<kTimeStep>(
@@ -1523,7 +1540,7 @@ static void DetectCollisionsWithPotentialColliders(
       // WARNING: Do not use CBoundingVolume or CSpatialHashTable here. They contain
       // TimeStep::Current data, while this path evaluates TimeStep::StageStart.
       if (!resultPerCollider[c]->sampleIndices.empty()) {
-        PreciseTransformRT const worldFromPositionsStageStart = GetWorldFromContactPositions(
+        PreciseTransformRT const worldFromPositionsStageStart = ComputeWorldFromContactPositions(
             GetContactRootTransform<TimeStep::StageStart>(intState, reg, collider, root),
             resultPerCollider[c]->positionsOrigin);
         EvalStageStartContactWithSingleCollider(
