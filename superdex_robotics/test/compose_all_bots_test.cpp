@@ -575,6 +575,91 @@ void ExpectPathsMatchReference(T const& raw, std::string const& path) {
   EXPECT_EQ(SReflect::ToJsonString(walked, true), SReflect::ToJsonString(reference, true));
 }
 
+// Returns true iff a bot file (or any transitive base / attached child / replace-with target) uses
+// v10 unified config features (`abstract`, `controllerCollision`, `Override.fit`,
+// `Override.baseHash`, or `Override.entries[*].scope`) that the frozen pre-ComposeBot reference
+// below did not support.
+bool UsesUnifiedConfigFeatures(std::string const& path, std::set<std::string>& visited) {
+  std::string const canon = NormalizeBotPath(path).generic_string();
+  if (!visited.insert(canon).second) {
+    return false;
+  }
+  Error parseError;
+  picojson::value const root = ParseJsonFromFile(path, parseError);
+  if (!parseError.IsOK() || !root.is<picojson::object>()) {
+    return false;
+  }
+  auto const& obj = root.get<picojson::object>();
+  if (obj.contains("abstract") || obj.contains("controllerCollision")) {
+    return true;
+  }
+  auto const checkChild = [&](std::string const& rel) -> bool {
+    if (rel.empty()) {
+      return false;
+    }
+    Error resErr;
+    auto const resolved = ResolveBotPath(rel, path, kBotPathMaxParentDepth, resErr);
+    return resErr.IsOK() && !resolved.empty() && std::filesystem::exists(resolved) &&
+        UsesUnifiedConfigFeatures(resolved.generic_string(), visited);
+  };
+  if (auto const it = obj.find("base"); it != obj.end() && it->second.is<std::string>()) {
+    if (checkChild(it->second.get<std::string>())) {
+      return true;
+    }
+  }
+  if (auto const it = obj.find("modifications");
+      it != obj.end() && it->second.is<picojson::array>()) {
+    for (auto const& modVal : it->second.get<picojson::array>()) {
+      if (!modVal.is<picojson::object>()) {
+        continue;
+      }
+      auto const& mo = modVal.get<picojson::object>();
+      if (auto const ov = mo.find("Override");
+          ov != mo.end() && ov->second.is<picojson::object>()) {
+        auto const& ovo = ov->second.get<picojson::object>();
+        if (ovo.contains("fit") || ovo.contains("baseHash")) {
+          return true;
+        }
+        if (auto const ent = ovo.find("entries");
+            ent != ovo.end() && ent->second.is<picojson::array>()) {
+          for (auto const& ev : ent->second.get<picojson::array>()) {
+            if (!ev.is<picojson::object>()) {
+              continue;
+            }
+            auto const& eo = ev.get<picojson::object>();
+            if (eo.contains("scope")) {
+              return true;
+            }
+            for (char const* k : {"replace", "with"}) {
+              if (auto const rk = eo.find(k); rk != eo.end() && rk->second.is<std::string>()) {
+                if (checkChild(rk->second.get<std::string>())) {
+                  return true;
+                }
+              }
+            }
+          }
+        }
+      }
+      for (char const* mk : {"AttachBot", "ReplaceLinkWithBot"}) {
+        if (auto const m = mo.find(mk); m != mo.end() && m->second.is<picojson::object>()) {
+          auto const& sub = m->second.get<picojson::object>();
+          if (auto const p = sub.find("path"); p != sub.end() && p->second.is<std::string>()) {
+            if (checkChild(p->second.get<std::string>())) {
+              return true;
+            }
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+bool UsesUnifiedConfigFeatures(std::string const& path) {
+  std::set<std::string> visited;
+  return UsesUnifiedConfigFeatures(path, visited);
+}
+
 DynamicArray<std::filesystem::path> FindAllAssetBotFiles(std::filesystem::path const& assetsDir) {
   DynamicArray<std::filesystem::path> files;
   // Scan bots/, prefabs/, and tasks/ using Windows extended-length paths when needed so Windows
@@ -638,17 +723,28 @@ TEST(ComposeAllBotsTest, MatchesFrozenComposition) {
   auto const suppressWarnings = SuppressLogWarning();
   auto const suppressErrors = SuppressLogError();
   FileBotLoader const loader;
+  int legacyChecked = 0;
   for (auto const& file : files) {
     std::string const path = (assetsDir / file).generic_string();
     SCOPED_TRACE(path);
-    Error frozenError;
-    BotPrefab const frozen = FrozenLoadBotPrefab(path, /*validate=*/true, frozenError);
     Error composedError;
     BotPrefab const composed = LoadBotPrefab(path, loader, /*validate=*/true, composedError);
+    if (UsesUnifiedConfigFeatures(path)) {
+      EXPECT_TRUE(composedError.IsOK()) << composedError.GetDescription();
+      continue;
+    }
+    ++legacyChecked;
+    Error frozenError;
+    BotPrefab const frozen = FrozenLoadBotPrefab(path, /*validate=*/true, frozenError);
 
     EXPECT_STREQ(composedError.GetDescription(), frozenError.GetDescription());
     EXPECT_EQ(SReflect::ToJsonString(composed, true), SReflect::ToJsonString(frozen, true));
   }
+#if MOCHI_INTERNAL
+  EXPECT_GE(legacyChecked, 319);
+#else
+  EXPECT_GT(legacyChecked, 0);
+#endif
 }
 
 // Every bot file's paths resolve, relativize, archive and hash exactly as the hand-written lists
@@ -660,9 +756,24 @@ TEST(ComposeAllBotsTest, FilePathsMatchReferenceLists) {
 
   auto const suppressWarnings = SuppressLogWarning();
   auto const suppressErrors = SuppressLogError();
+  int legacyChecked = 0;
   for (auto const& file : files) {
     std::string const path = (assetsDir / file).generic_string();
     SCOPED_TRACE(path);
+    if (UsesUnifiedConfigFeatures(path)) {
+      // Pre-ForEachFilePath reference lists predate controllerCollision/fit/scope; verify the live
+      // walker still collects and hashes these files cleanly.
+      Error collectError;
+      std::set<std::filesystem::path> const collected = CollectBotFiles(path, collectError);
+      EXPECT_TRUE(collectError.IsOK()) << collectError.GetDescription();
+      EXPECT_FALSE(collected.empty());
+      Error hashError;
+      DynamicString const hash = HashBotFile(path, hashError);
+      EXPECT_TRUE(hashError.IsOK()) << hashError.GetDescription();
+      EXPECT_FALSE(hash.empty());
+      continue;
+    }
+    ++legacyChecked;
     Error readError;
     if (FrozenIsModBot(path, readError)) {
       ModBotPrefab const raw = FrozenReadRawModBotPrefab(path, readError);
@@ -694,4 +805,9 @@ TEST(ComposeAllBotsTest, FilePathsMatchReferenceLists) {
     EXPECT_STREQ(hashError.GetDescription(), referenceHashError.GetDescription());
     EXPECT_EQ(std::string(hash), referenceHash);
   }
+#if MOCHI_INTERNAL
+  EXPECT_GE(legacyChecked, 319);
+#else
+  EXPECT_GT(legacyChecked, 0);
+#endif
 }
