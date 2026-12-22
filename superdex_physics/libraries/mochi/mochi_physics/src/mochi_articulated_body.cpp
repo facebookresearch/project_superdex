@@ -2234,12 +2234,13 @@ void articulated::compound::UpdateJacobiansPipeline(
   }
 }
 
+template <typename RigidAssembler, typename SingleDofAssembler>
 static void AssembleJointForces(
     AssemblyParams const& params,
     Span<ArticulatedJointType const> jointTypes,
     Span<ArticulatedDofInfo const> jointDofInfo,
-    std::function<bool(int, double*, RigidGradient*, RigidHessian*)> const& assemblerRigidBody,
-    std::function<bool(int, double*, real*, real*)> const& assemblerSingleDof,
+    RigidAssembler const& assemblerRigidBody,
+    SingleDofAssembler const& assemblerSingleDof,
     CActorSnle& outCompoundSnle) {
   MOCHI_ASSERT_VERBOSE(outCompoundSnle.UseReduced(), "Reduced SNLE must be enabled.");
   if (!params.assemObj && !params.assemRes && !params.assemDRes) {
