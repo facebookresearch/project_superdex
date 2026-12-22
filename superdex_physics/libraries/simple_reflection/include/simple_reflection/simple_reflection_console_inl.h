@@ -94,15 +94,8 @@ zero.
 [[nodiscard]] std::vector<ConsoleToken>
 ConsoleTokenize(std::string_view input, std::string& outError, size_t* outErrorOffset = nullptr);
 
-/**
-One step of a console path (see SplitConsolePath).
-*/
-struct ConsolePathStep {
-  std::string name; // Decoded name: a quoted step's string value, otherwise the text as written
-  size_t offset = 0; // Position of the step's first character in the path
-  size_t length = 0; // Length of the step as written, including quotes
-  bool isQuoted = false;
-};
+// One step of a console path (see SplitConsolePath).
+using ConsolePathStep = PathStep;
 
 /**
 Split a console path into steps at each '/'. Paths use the syntax of IssueReport paths: a step is a
@@ -112,7 +105,7 @@ returned as they are, so callers decide what they mean.
 
 Return false if a quoted step is unterminated, is not a valid JSON string, or is followed by
 anything but '/'. Then outError is set to an error message, outErrorOffset to the position of the
-problem in the path, and outSteps is unspecified.
+problem in the path, and outSteps holds the steps before the problem.
 */
 [[nodiscard]] bool SplitConsolePath(
     std::string_view path,

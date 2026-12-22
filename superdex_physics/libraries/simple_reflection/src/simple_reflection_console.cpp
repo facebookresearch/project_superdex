@@ -18,6 +18,7 @@
 
 #if SIMPLE_REFLECTION_ENABLE
 
+#include "simple_reflection_path_walk.h"
 #include "simple_reflection_utils.h"
 
 SR_WARNING_PUSH()
@@ -28,14 +29,11 @@ SR_WARNING_POP()
 
 #include <algorithm>
 #include <cassert>
-#include <charconv>
 #include <exception>
-#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -382,11 +380,6 @@ std::string detail::FormatConsoleError(
 // ConsoleExecute
 /////////////////////////////////////////////////////////////////////////////
 
-// A name as a JSON string, for messages
-static std::string Quoted(std::string_view name) {
-  return picojson::value{std::string{name}}.serialize();
-}
-
 // Return the last step of path, ignoring a trailing '/', or nullopt if there is none.
 static std::optional<ConsolePathStep> LastStep(std::string_view path) {
   std::vector<ConsolePathStep> steps;
@@ -403,76 +396,28 @@ static std::optional<ConsolePathStep> LastStep(std::string_view path) {
 
 namespace {
 
-constexpr size_t kNoStep = std::numeric_limits<size_t>::max();
-
-// A value reached by walking a path. value is null when the walk is const.
-struct WalkNode {
-  void* value = nullptr;
-  void const* constValue = nullptr;
-  TypeInfo const* type = nullptr;
-};
-
-// What a path step names
-struct Member {
-  WalkNode parent; // Holds the member, with optionals and variants unwrapped
-  FieldTypeInfo const* field = nullptr;
-  MethodInfo const* method = nullptr;
-  WalkNode element; // An array element or map value, when there is no field or method
-};
-
-struct WalkContext {
+struct WalkContext : PathWalk {
   WalkContext(
       std::string_view fullPath,
       Span<std::string const> arguments,
       size_t start,
       TypeInfo const& root)
-      : path(fullPath),
-        args(arguments),
-        pathStart(std::min(start, fullPath.size())),
-        rootType(&root),
-        rootStep(LastStep(fullPath.substr(0, pathStart))) {}
+      : path(fullPath), args(arguments) {
+    rootType = &root;
+    rootOffset = std::min(start, fullPath.size());
+    rootStep = LastStep(fullPath.substr(0, rootOffset));
+    findMethods = true;
+    readOnlyAttribute = true;
+  }
 
   std::string_view path;
   Span<std::string const> args;
-  size_t pathStart = 0;
-  TypeInfo const* rootType = nullptr;
-  std::optional<ConsolePathStep> rootStep; // The last step of path[0, pathStart)
-  std::vector<ConsolePathStep> steps; // Of path[pathStart, end), with offsets into path
-  size_t step = kNoStep; // The step being processed, which exceptions are reported at
-  // The first read-only member on the path. A mutable walk is const after it.
-  size_t readOnlyStep = kNoStep;
-  bool modified = false; // A set or non-const call succeeded
   bool isMethod = false; // The path resolves to a method
-  std::string error;
   size_t errorToken = 0;
-  size_t errorOffset = 0;
 
   bool Fail(size_t token, size_t offset, std::string message) {
-    error = std::move(message);
     errorToken = token;
-    errorOffset = offset;
-    return false;
-  }
-
-  // Step i, or for kNoStep the step that reached the object, if any.
-  [[nodiscard]] ConsolePathStep const* Step(size_t i) const {
-    if (i != kNoStep) {
-      assert(i < steps.size());
-      return &steps[i];
-    }
-    return rootStep ? &*rootStep : nullptr;
-  }
-
-  // Report an error at step i, or at the object itself for kNoStep.
-  bool FailAtStep(size_t i, std::string message) {
-    ConsolePathStep const* const pathStep = Step(i);
-    return Fail(0, pathStep != nullptr ? pathStep->offset : pathStart, std::move(message));
-  }
-
-  // The object itself is named by its type when no step reached it.
-  [[nodiscard]] std::string StepName(size_t i) const {
-    ConsolePathStep const* const pathStep = Step(i);
-    return pathStep != nullptr ? Quoted(pathStep->name) : std::string{rootType->_name};
+    return FailAt(step, offset, std::move(message));
   }
 };
 
@@ -510,30 +455,22 @@ class OwnedValues {
 
 } // namespace
 
-// Split path[pathStart, end) into ctx.steps. Unquoted empty, "." and ".." steps are errors.
-static bool ParsePath(WalkContext& ctx) {
-  std::string error;
-  size_t offset = 0;
-  if (!SplitConsolePath(ctx.path.substr(ctx.pathStart), ctx.steps, &error, &offset)) {
-    return ctx.Fail(0, ctx.pathStart + offset, std::move(error));
-  }
-  for (size_t i = 0; i < ctx.steps.size(); ++i) {
-    ConsolePathStep& step = ctx.steps[i];
-    step.offset += ctx.pathStart;
-    if (step.isQuoted) {
-      continue;
-    } else if (step.name.empty()) {
-      return ctx.Fail(
-          0, std::min(step.offset, ctx.path.size() - 1), "Unexpected \"/\" after empty string");
-    } else if (step.name == "." || step.name == "..") {
-      return ctx.FailAtStep(i, "Unsupported " + Quoted(step.name) + " in command path");
+// Split path[rootOffset, end) into ctx.steps, with offsets into path.
+static bool ParseCommandPath(WalkContext& ctx) {
+  PathError error;
+  if (!ParsePath(ctx.path.substr(ctx.rootOffset), ctx.steps, &error)) {
+    // Keep the console's wording for unsupported steps.
+    constexpr std::string_view kSuffix = " in path";
+    if (error.message.ends_with(kSuffix)) {
+      error.message.replace(
+          error.message.size() - kSuffix.size(), kSuffix.size(), " in command path");
     }
+    return ctx.Fail(0, ctx.rootOffset + error.offset, std::move(error.message));
+  }
+  for (PathStep& step : ctx.steps) {
+    step.offset += ctx.rootOffset;
   }
   return true;
-}
-
-static bool IsReadOnlyMember(FieldTypeInfo const& field) {
-  return field.IsReadOnly() || field.HasAttribute<Attribute_ReadOnly>();
 }
 
 static bool HasReadOnlyDescendants(TypeInfo const& type, std::vector<TypeInfo const*>& visited) {
@@ -570,149 +507,6 @@ static bool HasReadOnlyDescendants(TypeInfo const& type, std::vector<TypeInfo co
         HasReadOnlyDescendants(*pair->_infoU, visited);
   }
   return false;
-}
-
-// Return the text that names a map key in a path: its JSON text, as in MapTypeInfo::SerializeInner.
-static std::string MapKeyText(MapTypeInfo const& mapType, void const* key) {
-  picojson::value json;
-  mapType._keyTypeInfo->SerializeInner(key, json);
-  return json.is<std::string>() ? json.get<std::string>() : json.serialize();
-}
-
-// Replace node with the value inside its optionals and variants. Return false, with node at the
-// optional or variant, if an optional is empty or a variant is valueless.
-static bool Unwrap(WalkNode& node) {
-  for (;;) {
-    if (node.type->_coreType == CoreType::CT_optional) {
-      auto const& optional = static_cast<OptionalTypeInfo const&>(*node.type);
-      void const* const inner = optional.GetOptionalValue(node.constValue);
-      if (inner == nullptr) {
-        return false;
-      }
-      void* const value = node.value != nullptr ? optional.GetOptionalValue(node.value) : nullptr;
-      node = {value, inner, optional._innerTypeInfo};
-    } else if (node.type->_coreType == CoreType::CT_variant) {
-      auto const& variant = static_cast<VariantTypeInfo const&>(*node.type);
-      size_t const index = variant.GetInnerTypeIndex(node.constValue);
-      if (index >= variant._innerTypes.size()) {
-        return false;
-      }
-      void* const value = node.value != nullptr ? variant.GetInnerObject(node.value) : nullptr;
-      node = {value, variant.GetInnerObject(node.constValue), variant._innerTypes[index]};
-    } else {
-      return true;
-    }
-  }
-}
-
-// Report that step reached node, an empty optional or a valueless variant.
-static bool FailUnwrap(WalkContext& ctx, size_t step, WalkNode const& node) {
-  bool const isOptional = node.type->_coreType == CoreType::CT_optional;
-  return ctx.FailAtStep(
-      step,
-      std::string{isOptional ? "Optional " : "Variant "} + ctx.StepName(step) + " has no value");
-}
-
-// Unwrap node, then find what step i names in it.
-static bool FindMember(WalkContext& ctx, WalkNode node, size_t i, Member& out) {
-  ctx.step = i;
-  if (!Unwrap(node)) {
-    assert(i > 0); // The walk starts at a struct
-    return FailUnwrap(ctx, i - 1, node);
-  }
-  out.parent = node;
-  assert(i < ctx.steps.size());
-  std::string const& name = ctx.steps[i].name;
-  TypeInfo const& type = *node.type;
-  if (type._coreType == CoreType::CT_struct) {
-    auto const& structType = static_cast<StructTypeInfo const&>(type);
-    out.field = structType.FindField(name);
-    out.method = out.field != nullptr ? nullptr : structType.FindMethod(name);
-    if (out.field != nullptr || out.method != nullptr) {
-      return true;
-    }
-  } else if (type._coreType == CoreType::CT_array) {
-    auto const& arrayType = static_cast<ArrayTypeInfo const&>(type);
-    size_t index = 0;
-    char const* const nameEnd = name.data() + name.size();
-    auto const [indexEnd, indexError] = std::from_chars(name.data(), nameEnd, index);
-    if (indexError == std::errc{} && indexEnd == nameEnd &&
-        index < arrayType.GetNumElements(node.constValue)) {
-      void* const value = node.value != nullptr ? arrayType.GetElement(node.value, index) : nullptr;
-      out.element = {value, arrayType.GetElement(node.constValue, index), arrayType._innerTypeInfo};
-      return true;
-    }
-  } else if (type._coreType == CoreType::CT_map) {
-    auto const& mapType = static_cast<MapTypeInfo const&>(type);
-    // Enumerate may ignore the callback's request to stop, so later keys must not undo a match.
-    bool found = false;
-    auto const find = [&](void const* key, auto* value) {
-      if (!found && MapKeyText(mapType, key) == name) {
-        found = true;
-        if constexpr (std::is_same_v<decltype(value), void*>) {
-          out.element = {value, value, mapType._valueTypeInfo};
-        } else {
-          out.element = {nullptr, value, mapType._valueTypeInfo};
-        }
-      }
-      return !found;
-    };
-    if (node.value != nullptr) {
-      mapType.Enumerate(node.value, find);
-    } else {
-      mapType.Enumerate(node.constValue, find);
-    }
-    if (found) {
-      return true;
-    }
-  } else {
-    assert(i > 0);
-    return ctx.Fail(
-        0, ctx.steps[i].offset - 1, "Unexpected \"/\" after value " + ctx.StepName(i - 1));
-  }
-  return ctx.FailAtStep(i, Quoted(name) + " not found");
-}
-
-using OnWalkEnd = FunctionRef<bool(WalkNode const& node)>;
-
-// Walk steps [i, end) from node, then call onEnd with the value reached. Each member is stepped
-// into inside the previous member's callback, so property values stay alive for the rest of the
-// walk. A writable property is written back after the rest of the walk only if it modified
-// something.
-static bool Walk(WalkContext& ctx, WalkNode const& node, size_t i, size_t end, OnWalkEnd onEnd) {
-  if (i == end) {
-    return onEnd(node);
-  }
-  Member member;
-  if (!FindMember(ctx, node, i, member)) {
-    return false;
-  }
-  if (member.method != nullptr) {
-    return ctx.Fail(
-        0,
-        ctx.steps[i + 1].offset - 1,
-        "Unexpected \"/\" after method " + Quoted(member.method->_name));
-  } else if (member.field == nullptr) {
-    return Walk(ctx, member.element, i + 1, end, onEnd);
-  }
-  FieldTypeInfo const& field = *member.field;
-  TypeInfo const* const type = field._innerTypeInfo;
-  bool ok = false;
-  if (member.parent.value != nullptr && !IsReadOnlyMember(field)) {
-    field.ModifyValue(member.parent.value, [&](void* value) {
-      ok = Walk(ctx, {value, value, type}, i + 1, end, onEnd);
-      ctx.step = i; // An exception from the setter is reported at this step
-      return ctx.modified;
-    });
-  } else {
-    if (ctx.readOnlyStep == kNoStep && IsReadOnlyMember(field)) {
-      ctx.readOnlyStep = i;
-    }
-    field.VisitValue(member.parent.constValue, [&](void const* value) {
-      ok = Walk(ctx, {nullptr, value, type}, i + 1, end, onEnd);
-    });
-  }
-  return ok;
 }
 
 // True for the exception picojson throws when asked to serialize a NaN or infinity
@@ -797,12 +591,12 @@ static bool LoadArgument(
 }
 
 // The type of a member that is not a method
-static TypeInfo const& ValueType(Member const& member) {
+static TypeInfo const& ValueType(PathMember const& member) {
   return member.field != nullptr ? *member.field->_innerTypeInfo : *member.element.type;
 }
 
 // Call cb with the current value of a member that is not a method.
-static void VisitMemberValue(Member const& member, FunctionRef<void(void const*)> cb) {
+static void VisitMemberValue(PathMember const& member, FunctionRef<void(void const*)> cb) {
   if (member.field == nullptr) {
     cb(member.element.constValue);
   } else {
@@ -811,7 +605,7 @@ static void VisitMemberValue(Member const& member, FunctionRef<void(void const*)
 }
 
 // Read or set a value: a field or property, an array element or map value, or the object itself.
-static bool ExecuteValue(WalkContext& ctx, Member const& member, std::string& output) {
+static bool ExecuteValue(WalkContext& ctx, PathMember const& member, std::string& output) {
   FieldTypeInfo const* const field = member.field;
   TypeInfo const& type = ValueType(member);
   if (ctx.args.size() == 0) {
@@ -857,7 +651,7 @@ static bool ExecuteValue(WalkContext& ctx, Member const& member, std::string& ou
   return true;
 }
 
-static bool CallMethod(WalkContext& ctx, Member const& member, std::string& output) {
+static bool CallMethod(WalkContext& ctx, PathMember const& member, std::string& output) {
   MethodInfo const& method = *member.method;
   size_t const last = ctx.steps.size() - 1;
   size_t const numArgs = method._args.size();
@@ -922,13 +716,13 @@ static bool CallMethod(WalkContext& ctx, Member const& member, std::string& outp
 
 static bool Execute(WalkContext& ctx, WalkNode const& root, std::string& output) {
   if (ctx.steps.empty()) {
-    Member member;
+    PathMember member;
     member.element = root;
     return ExecuteValue(ctx, member, output);
   }
   size_t const last = ctx.steps.size() - 1;
   return Walk(ctx, root, 0, last, [&](WalkNode const& parent) {
-    Member member;
+    PathMember member;
     if (!FindMember(ctx, parent, last, member)) {
       return false;
     }
@@ -946,7 +740,7 @@ static bool RunCommand(WalkContext& ctx, std::string* outError, FunctionRef<bool
     if (ctx.rootType->_coreType != CoreType::CT_struct) {
       ok = ctx.FailAtStep(kNoStep, "Requires a class or struct");
     } else {
-      ok = ParsePath(ctx) && command();
+      ok = ParseCommandPath(ctx) && command();
     }
   } catch (std::exception const& e) {
     ok = ctx.FailAtStep(ctx.step, std::string{"Exception: "} + e.what());
@@ -960,7 +754,7 @@ static bool RunCommand(WalkContext& ctx, std::string* outError, FunctionRef<bool
     return true;
   }
   std::string error =
-      FormatConsoleError(ctx.error, ctx.path, args, ctx.errorToken, ctx.errorOffset);
+      FormatConsoleError(ctx.error.message, ctx.path, args, ctx.errorToken, ctx.error.offset);
   if (outError != nullptr) {
     *outError = std::move(error);
   } else {
@@ -1098,7 +892,8 @@ static std::string GetMethodSignature(MethodInfo const& method) {
   return "(" + args + ") -> " + (returnType != nullptr ? returnType->_nameWithNamespace : "void");
 }
 
-// visit is called only when classification, container size or serialization needs the value.
+// name returns the entry's path step. visit is called only when classification, container size or
+// serialization needs the value.
 template <typename Name, typename Visit>
 static void AddConsoleListEntry(
     std::vector<ConsoleListEntry>& entries,
@@ -1119,7 +914,7 @@ static void AddConsoleListEntry(
   std::string error;
   try {
     text = name();
-    entry._name = FormatPathStep(*text);
+    entry._name = *text;
     entry._kind = IsDirectoryType(type) ? ConsoleEntryKind::Directory : ConsoleEntryKind::Field;
     if (!wrapped && !container && !ShouldSerializeValue(type, params)) {
       return;
@@ -1169,7 +964,7 @@ static bool ListValue(
     auto const& structType = static_cast<StructTypeInfo const&>(type);
     for (FieldTypeInfo const* field : structType._fields) {
       if (!field->HasAttribute<Attribute_HideFromEditor>()) {
-        auto const name = [&] { return std::string{field->_name}; };
+        auto const name = [&] { return FormatPathStep(field->_name); };
         AddConsoleListEntry(
             entries,
             name,
@@ -1190,8 +985,21 @@ static bool ListValue(
   } else if (type._coreType == CoreType::CT_array) {
     auto const& arrayType = static_cast<ArrayTypeInfo const&>(type);
     size_t const size = arrayType.GetNumElements(node.constValue);
+    std::optional<std::vector<std::string>> names;
+    try {
+      names = ArrayStepNames(arrayType, node.constValue);
+    } catch (std::logic_error const&) {
+      throw;
+    } catch (...) {
+      // Fall back to index names inside AddConsoleListEntry so a throwing element getter records
+      // its own error without aborting sibling entries.
+    }
     for (size_t i = 0; i < size; ++i) {
-      auto const name = [&] { return std::to_string(i); };
+      auto const name = [&] {
+        return names
+            ? (*names)[i]
+            : (GetArrayKey(arrayType) != nullptr ? "#" + std::to_string(i) : std::to_string(i));
+      };
       AddConsoleListEntry(
           entries,
           name,
@@ -1202,7 +1010,7 @@ static bool ListValue(
   } else {
     auto const& mapType = static_cast<MapTypeInfo const&>(type);
     mapType.Enumerate(node.constValue, [&](void const* key, void const* value) {
-      auto const name = [&] { return MapKeyText(mapType, key); };
+      auto const name = [&] { return FormatPathStep(MapKeyText(mapType, key)); };
       AddConsoleListEntry(
           entries, name, *mapType._valueTypeInfo, [&](auto const& cb) { cb(value); }, params);
       return true;
@@ -1222,7 +1030,7 @@ static bool List(
   }
   size_t const last = ctx.steps.size() - 1;
   return Walk(ctx, root, 0, last, [&](WalkNode const& parent) {
-    Member member;
+    PathMember member;
     if (!FindMember(ctx, parent, last, member)) {
       return false;
     } else if (member.method != nullptr) {
@@ -1453,9 +1261,9 @@ static void CompleteStep(
     ConsoleAutoCompleteParams const& params,
     ConsoleAutoCompleteResult& result) {
   std::vector<Candidate> candidates;
-  auto const add = [&](std::string const& name, TypeInfo const& type) {
+  auto const add = [&](std::string const& step, TypeInfo const& type) {
     if (!params._directoriesOnly || CanBeDirectory(type)) {
-      candidates.push_back({QuoteConsoleToken(FormatPathStep(name)), StepKind(type, params)});
+      candidates.push_back({QuoteConsoleToken(step), StepKind(type, params)});
     }
   };
   TypeInfo const& type = *node.type;
@@ -1463,7 +1271,7 @@ static void CompleteStep(
     auto const& structType = static_cast<StructTypeInfo const&>(type);
     for (FieldTypeInfo const* field : structType._fields) {
       if (!field->HasAttribute<Attribute_HideFromEditor>()) {
-        add(std::string{field->_name}, *field->_innerTypeInfo);
+        add(FormatPathStep(field->_name), *field->_innerTypeInfo);
       }
     }
     for (MethodInfo const* method : structType._methods) {
@@ -1474,9 +1282,24 @@ static void CompleteStep(
   } else if (type._coreType == CoreType::CT_map) {
     auto const& mapType = static_cast<MapTypeInfo const&>(type);
     mapType.Enumerate(node.constValue, [&](void const* key, void const*) {
-      add(MapKeyText(mapType, key), *mapType._valueTypeInfo);
+      add(FormatPathStep(MapKeyText(mapType, key)), *mapType._valueTypeInfo);
       return true;
     });
+  } else if (type._coreType == CoreType::CT_array) {
+    auto const& arrayType = static_cast<ArrayTypeInfo const&>(type);
+    if (GetArrayKey(arrayType) != nullptr) {
+      try {
+        for (std::string const& step : ArrayStepNames(arrayType, node.constValue)) {
+          if (!step.starts_with('#')) {
+            add(step, *arrayType._innerTypeInfo);
+          }
+        }
+      } catch (std::logic_error const&) {
+        throw;
+      } catch (...) {
+        // Ignore throwing element getters during completion candidate enumeration.
+      }
+    }
   }
   SetCandidates(std::move(candidates), typed, std::nullopt, params, result);
 }
@@ -1550,7 +1373,7 @@ static std::vector<Candidate> NamedArguments(TypeInfo const& type, size_t maxLen
 // Complete the one argument that sets a value, if a set would succeed.
 static void CompleteValueArgument(
     WalkContext const& ctx,
-    Member const& member,
+    PathMember const& member,
     std::string_view typed,
     ConsoleAutoCompleteParams const& params,
     ConsoleAutoCompleteResult& result) {
@@ -1668,7 +1491,7 @@ bool detail::ConsoleAutoComplete(
       isStep ? Span<std::string const>{} : Span<std::string const>{completion.args};
   WalkContext ctx(path, args, pathStart, typeInfo);
   WalkNode const root{nullptr, obj, &typeInfo};
-  auto const complete = [&](Member const& member) {
+  auto const complete = [&](PathMember const& member) {
     if (!isStep) {
       if (member.method != nullptr) {
         CompleteMethodArgument(ctx, *member.method, typed, params, outResult);
@@ -1688,13 +1511,13 @@ bool detail::ConsoleAutoComplete(
   std::string ignoredError;
   return RunCommand(ctx, outError != nullptr ? outError : &ignoredError, [&] {
     if (ctx.steps.empty()) {
-      Member member;
+      PathMember member;
       member.element = root;
       return complete(member);
     }
     size_t const last = ctx.steps.size() - 1;
     return Walk(ctx, root, 0, last, [&](WalkNode const& parent) {
-      Member member;
+      PathMember member;
       return FindMember(ctx, parent, last, member) && complete(member);
     });
   });

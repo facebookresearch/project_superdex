@@ -2100,4 +2100,44 @@ TEST(SReflectConsole, CompleteErrors) {
   EXPECT_EQ(error, "\"nope\" not found\n  | nope\n  | ^");
 }
 
+struct ThrowingKeyItem {
+  bool shouldThrow = false;
+  std::string label;
+
+  SR_BeginStruct(SReflectConsoleTest::ThrowingKeyItem);
+  SRA_ArrayKey("name");
+  SR_Property("name", [](ThrowingKeyItem const& item) {
+    if (item.shouldThrow) {
+      throw std::runtime_error("key getter failed");
+    }
+    return item.label;
+  });
+  SR_Field(label);
+  SR_EndStruct();
+};
+
+struct ThrowingKeyHolder {
+  std::vector<ThrowingKeyItem> items;
+
+  SR_BeginStruct(SReflectConsoleTest::ThrowingKeyHolder);
+  SR_Field(items);
+  SR_EndStruct();
+};
+
+TEST(SReflectConsole, ThrowingKeyGetterFallsBackPerEntry) {
+  ThrowingKeyHolder h;
+  h.items.push_back({.shouldThrow = true, .label = "bad"});
+  h.items.push_back({.shouldThrow = false, .label = "good"});
+  std::string error;
+  auto const result = SReflect::ConsoleAutoComplete(&h, "items/", {}, &error);
+  EXPECT_TRUE(error.empty()) << error;
+  EXPECT_EQ(result._candidates, (std::vector<std::string>{"good"}));
+
+  auto const entries = SReflect::ConsoleList(&h, "items", {}, &error);
+  EXPECT_TRUE(error.empty()) << error;
+  ASSERT_EQ(entries.size(), 2u);
+  EXPECT_EQ(entries[0]._name, "#0");
+  EXPECT_EQ(entries[1]._name, "good");
+}
+
 } // namespace SReflectConsoleTest

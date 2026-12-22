@@ -17,6 +17,7 @@
 #pragma once
 
 #include <simple_reflection/simple_reflection.h>
+#include <simple_reflection/simple_reflection_path.h>
 
 #if SIMPLE_REFLECTION_ENABLE
 
@@ -44,9 +45,7 @@ Examples:
 
 Path resolution:
   - obj must be a class or struct described by typeInfo.
-  - Paths follow detail::SplitConsolePath syntax, traversing optionals and variants through their
-    contained values.
-  - Methods must be last.
+  - Steps resolve as in VisitPath, and can also name methods. Methods must be last.
 
 Argument resolution:
   - A value takes no arguments to read or one to set.
@@ -137,6 +136,7 @@ struct ConsoleListEntry {
 /**
 Follow path as in ConsoleExecute, then list the entries that can be referenced there. obj must be a
 class or struct described by typeInfo. pathStart skips a prefix already resolved by the caller.
+Elements of a keyed array are named by key, or by "#<index>" when their key is empty or shared.
 
 See ConsoleListParams for options to customize what is captured and ConsoleListEntry for the
 output. Nothing is written through obj.
@@ -223,7 +223,7 @@ is written through obj.
 
 Path steps:
   - The first token is a path, and only its last step is completed: a field, property or method
-    name or a map key. Array indices do not complete.
+    name, a map key or the key of a keyed array. Array indices do not complete.
   - The default is the first candidate.
   - A step that ConsoleList can list is a Directory, unless ConsoleList shows its value, or it is an
     optional or variant that may hold another kind of value. Those can be set as a whole as well,

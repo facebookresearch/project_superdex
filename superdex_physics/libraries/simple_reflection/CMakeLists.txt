@@ -50,6 +50,8 @@ target_sources(simple_reflection
     PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src/simple_reflection.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/simple_reflection_console.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/simple_reflection_path.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/simple_reflection_path_walk.h
     ${CMAKE_CURRENT_SOURCE_DIR}/src/simple_reflection_utils.h
     PUBLIC FILE_SET HEADERS
     BASE_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/include/
@@ -58,10 +60,11 @@ target_sources(simple_reflection
     ${CMAKE_CURRENT_SOURCE_DIR}/include/simple_reflection/simple_reflection_console.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/simple_reflection/simple_reflection_console_inl.h
     ${CMAKE_CURRENT_SOURCE_DIR}/include/simple_reflection/simple_reflection_inl.h
+    ${CMAKE_CURRENT_SOURCE_DIR}/include/simple_reflection/simple_reflection_path.h
 )
 
 target_link_libraries(simple_reflection PRIVATE cityhash PUBLIC picojson)
-target_compile_features(simple_reflection PRIVATE cxx_std_17)
+target_compile_features(simple_reflection PRIVATE cxx_std_20)
 
 if (SR_USE_NLOHMANN_JSON)
     target_compile_definitions(simple_reflection PUBLIC "SR_USE_NLOHMANN_JSON=1")
@@ -79,8 +82,9 @@ if (SR_BUILD_TESTS)
         test/simple_reflection_test.cpp
         test/simple_reflection_console_test.cpp
         test/simple_reflection_method_test.cpp
+        test/simple_reflection_path_test.cpp
         test/simple_reflection_property_test.cpp
         test/type_definitions.cpp)
     target_link_libraries(simple_reflection_test PRIVATE simple_reflection gtest_main)
-    target_compile_features(simple_reflection_test PRIVATE cxx_std_17)
+    target_compile_features(simple_reflection_test PRIVATE cxx_std_20)
 endif ()
