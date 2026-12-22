@@ -912,6 +912,17 @@ TEST(ArrayUtils, SortAndRemoveDuplicates) {
   }
 }
 
+TEST(ArrayUtils, IsUnique) {
+  auto const isUnique = [](DynamicArray<int> const& v) { return IsUnique(MakeConstSpan(v)); };
+  EXPECT_TRUE(isUnique({}));
+  EXPECT_TRUE(isUnique({3}));
+  EXPECT_TRUE(isUnique({-1, 0, 2, 5}));
+  EXPECT_TRUE(isUnique({5, 2, 0, -1}));
+  EXPECT_TRUE(isUnique({0, 2, 1, 3}));
+  EXPECT_FALSE(isUnique({0, 1, 1, 2}));
+  EXPECT_FALSE(isUnique({0, 1, 2, 0}));
+}
+
 TEST(ArrayUtils, IsFinite) {
   constexpr size_t kMaxTestSize = 5 * Simd<real>::kSize + /* ±min, ±max, ±lowest */ 6;
 

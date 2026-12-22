@@ -625,6 +625,12 @@ void SortAndRemoveDuplicates(ContainerT& v) {
 
 template <typename T, typename SZ>
 [[nodiscard]] bool IsUnique(Span<T const, SZ> v) {
+  // Strictly increasing elements are unique, so they don't need the hash set.
+  auto const isNotIncreasing = [](T const& a, T const& b) { return !(a < b); };
+  if (std::adjacent_find(v.begin(), v.end(), isNotIncreasing) == v.end()) {
+    return true;
+  }
+
   std::unordered_set<T> set;
   for (auto const& e : v) {
     if (!set.insert(e).second) {
