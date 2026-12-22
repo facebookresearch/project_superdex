@@ -308,6 +308,74 @@ calling `super()`.
 - Add `info["terminated_reason"]` or `info["truncated_reason"]` to explain why the
   episode ended.
 
+### Snapshot state
+
+`MochiEnv` captures the scene physics, the step count and end flags, `np_random` and
+the last step result. It cannot see the Python-side state of your environment, such
+as targets, timers, reward potentials or accumulated commands. If you leave it out,
+a restored environment silently continues from the wrong state.
+
+- List those attributes in `_SNAPSHOT_ATTRS`. They are deep-copied on capture and set
+  back on restore.
+- For state that is not a plain attribute, override `_capture_task_state()` and
+  `_restore_task_state(state)`. Return copies, not live objects.
+- The scene bytes do not include materials, masses, friction or scene parameters, nor
+  the global `random`, `np.random` and `torch` generators. If your `reset()` changes
+  them, capture and re-apply them in these hooks.
+- Constructor arguments outside the configuration that change the episode belong in
+  `_snapshot_fingerprint()`: extend the base result.
+- Configuration is checked on the first snapshot capture or restore, not when the
+  environment is created. Keep configuration values fixed after construction.
+  Sets are compared by their contents. Ordinary objects that are not dataclasses
+  or supported containers need a process-independent `__repr__` describing their
+  settings. Exclude a field with `_SNAPSHOT_IGNORED_CFG_FIELDS` only if it does not
+  affect the episode.
+- Python functions compare without checking their identity or behavior. A
+  `functools.partial` also compares its bound positional and keyword arguments.
+  Use the same behavior in the main environment and its rollout workers; the
+  fingerprint cannot catch a callback mismatch.
+- Bump `SNAPSHOT_VERSION` when the schema of your task state changes.
+- Wrappers are not part of the snapshot.
+
+Verify your environment with the conformance harness. It replays restored snapshots
+bit for bit, in-process and in a spawned worker, and checks that every attribute is
+restored. The spawned worker does not run your test module's registration, so give
+the harness a module-level factory that registers your environment before
+`gym.make` (`register_env_spec` accepts an identical spec again):
+
+```python
+import unittest
+from functools import partial
+from typing import Any
+
+import gymnasium as gym
+from gymnasium.envs.registration import EnvSpec
+
+from superdex.lab.gym.registration import register_env_spec
+from superdex.lab.gym.utils.snapshot_testing import SnapshotConformanceMixin
+
+
+def make_my_env(**kwargs: Any) -> gym.Env:
+    register_env_spec(
+        EnvSpec(
+            id="superdex_gym/MyCustom-v0",
+            entry_point="superdex.lab.gym.registration:make_superdex_env",
+            kwargs={"env_cls": "my_package.my_custom_env:MyCustomEnv", "cfg": {}},
+        )
+    )
+    return gym.make("superdex_gym/MyCustom-v0", **kwargs)
+
+
+class MyEnvSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
+    make_env = staticmethod(partial(make_my_env))
+    # Take snapshots around the events of the environment, such as target changes.
+    probe_steps = (0, 1, 25)
+```
+
+`make_env` must be a picklable `functools.partial` whose keywords are configuration
+fields; otherwise the configuration-variant tests are skipped. The harness's own
+`make_registered_env` only covers the built-in SuperDex environments.
+
 ### Base Configuration
 
 | Field | Type | Default |

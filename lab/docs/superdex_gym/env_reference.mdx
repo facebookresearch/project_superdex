@@ -87,13 +87,33 @@ Do not assume the ordering when reading a saved rollout. Use `env.to_structured_
 `get_renderer()` returns the active `Viewer`, or `None` when rendering is disabled or
 after `close()`.
 
+### Snapshots
+
+`capture_snapshot()` returns an `EnvSnapshot` holding the complete state of the
+environment: the scene physics, the step count and end flags, `np_random`, the last
+step result and the Python-side task state. `restore_snapshot(snapshot)` puts the
+environment back in that state without stepping it.
+
+- Both require a prior `reset()`, and raise `ClosedEnvironmentError` after `close()`.
+- Snapshots are picklable, so they can be restored in another process.
+- Restoring raises `ValueError` if the snapshot comes from another class, another
+  snapshot version, or a different configuration. Presentation fields such as the
+  render mode, scene sharing and profiling may differ. The Mochi worker-thread count
+  must match, since the physics only reproduce at the same count.
+- Restoring is not transactional: if it raises, restore a known-good snapshot or
+  call `reset()` before stepping again.
+- Wrappers such as `TimeLimit` are not part of the snapshot.
+
+To make a custom environment's snapshots complete, see
+[Snapshot state](./environments.mdx#snapshot-state).
+
 ### Package Exports
 
 `superdex.lab.gym.envs` re-exports these framework types: `MochiEnv`, `MochiEnvCfg`,
-`VALID_RENDER_MODES`, the deprecated `RenderMode`, and the type aliases `Action`,
-`ActionSpace`, `ActionSpaceStructure`, `Info`, `Observation`, `ObservationSpace`,
-`ObservationSpaceStructure`, `ResetResult`, `RewardTerms`, `StepResult`,
-`StructuredAction`, `StructuredObservation` and `StructuredStepResult`.
+`EnvSnapshot`, `VALID_RENDER_MODES`, the deprecated `RenderMode`, and the type aliases
+`Action`, `ActionSpace`, `ActionSpaceStructure`, `Info`, `Observation`,
+`ObservationSpace`, `ObservationSpaceStructure`, `ResetResult`, `RewardTerms`,
+`StepResult`, `StructuredAction`, `StructuredObservation` and `StructuredStepResult`.
 
 Import concrete environment classes from their own modules. They are **not** re-exported
 from `superdex.lab.gym.envs.benchmarks` or `superdex.lab.gym.envs.robots`.
