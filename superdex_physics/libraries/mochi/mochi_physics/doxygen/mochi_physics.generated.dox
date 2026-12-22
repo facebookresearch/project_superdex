@@ -6888,6 +6888,7 @@
 /// @note Thread-safe as long as the synchronous Scene and Actor APIs are only accessed within callbacks.
 /// @note Outside of callbacks, store @ref mochi::ActorHandle "ActorHandle" (not Actor*).
 /// @note The AsyncScene owns its underlying @ref mochi::Scene "Scene".
+/// @note Destroy async scenes with @ref mochi::Context::DestroyAsyncScene "Context::DestroyAsyncScene", never directly.
 ///
 /// @warning Concurrent access to the underlying @ref mochi::Scene "Scene" outside of callbacks is illegal.
 ///

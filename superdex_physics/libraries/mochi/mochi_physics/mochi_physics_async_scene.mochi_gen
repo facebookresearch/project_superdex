@@ -26,6 +26,7 @@
 // callbacks.
 // @note Outside of callbacks, store @ref ActorHandle (not Actor*).
 // @note The AsyncScene owns its underlying @ref Scene.
+// @note Destroy async scenes with @ref Context::DestroyAsyncScene, never directly.
 class AsyncScene [no_init, no_destruct, no_python, no_capi] {
   // @brief Get the @ref Context that owns this @ref AsyncScene.
   //
