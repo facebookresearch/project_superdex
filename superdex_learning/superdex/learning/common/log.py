@@ -20,9 +20,12 @@ from __future__ import annotations
 import json
 import math
 import os
+import time
 from collections.abc import Callable, Mapping
 
-from tensorboardX import SummaryWriter
+from tensorboardX.event_file_writer import EventsWriter
+from tensorboardX.proto.event_pb2 import Event
+from tensorboardX.summary import scalar as scalar_summary
 
 
 Sink = Callable[[Mapping[str, float], int], None]
@@ -33,7 +36,11 @@ class RunLog:
     def __init__(self, directory: str, sink: Sink | None = None) -> None:
         """`sink` gets each entry's TensorBoard scalars with its step."""
         self._jsonl = open(os.path.join(directory, "log.jsonl"), "a", encoding="utf-8")
-        self._tensorboard = SummaryWriter(os.path.join(directory, "tensorboard"))
+        # We flush every step, so write directly rather than starting a multiprocessing queue
+        # and a resource tracker for TensorBoard's background thread.
+        logdir = os.path.join(directory, "tensorboard")
+        os.makedirs(logdir, exist_ok=True)
+        self._tensorboard = EventsWriter(os.path.join(logdir, "events"))
         self._sink = sink
 
     def write(self, entry: dict, step: int) -> None:
@@ -48,8 +55,13 @@ class RunLog:
             for tag, scalar in entry.items()
             if isinstance(scalar, (int, float)) and math.isfinite(scalar)
         }
+        wall_time = time.time()
         for tag, scalar in scalars.items():
-            self._tensorboard.add_scalar(tag, scalar, step)
+            self._tensorboard.write_event(
+                Event(
+                    wall_time=wall_time, step=step, summary=scalar_summary(tag, scalar)
+                )
+            )
         self._tensorboard.flush()
         if self._sink is not None:
             self._sink(scalars, step)
