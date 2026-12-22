@@ -489,6 +489,8 @@ MOCHI_NO_INLINE void Define_bots_BotContactOverride(PybindRegistry& registry) {
       , nb::arg("enable") = superdex::robotics::BotContactOverride{}.enable
     )
     .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
     .def("__copy__", [](superdex::robotics::BotContactOverride const& self) { return superdex::robotics::BotContactOverride(self); })
     .def("__deepcopy__", [](superdex::robotics::BotContactOverride const& self, nb::dict) { return superdex::robotics::BotContactOverride(self); })
     .def_rw("link_a", &superdex::robotics::BotContactOverride::linkA, "The first link or nested soft actor in the pair, or\n:attr:`~superdex.robotics.BotPrefab.name` for the skin.")

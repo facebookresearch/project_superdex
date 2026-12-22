@@ -2,6 +2,25 @@
 
 All notable changes to this repository will be documented here.
 
+## [Unreleased]
+
+### What's New
+
+- **Bot overrides.** A `.superdex_bot` file can be a child of another bot:
+  `{"name": ..., "base": <parent>}` with an `Override` modification that sets
+  properties by path, keyed by name (e.g. `joints/*/friction/coulomb`). A child
+  follows every change to its parent except the values it pins. Entries can
+  insert and remove sensors, actuators, transmissions and tendons, and
+  `replace`/`with` entries build the parent from other bot files (for example a
+  combo with a tuned arm). Old builds reject files that use these instead of
+  loading the parent.
+- **`RemoveLink` and `RenameLinks` modifications** remove a link with its
+  descendants, and rename links and joints with every reference to them.
+- **Overrides without files.** `ApplyBotOverrides`, `DiffBotOverrides` and
+  converters to and from `DiffPrefab` edits (format unchanged) work in memory.
+- **Python.** Mod bot recipes, every modification, `compose_bot` with its
+  diagnostics, and the in-memory override functions are now bound.
+
 ## [1.2.0]
 
 This release adds SuperDex Lab (beta) for training robot policies on the CPU,

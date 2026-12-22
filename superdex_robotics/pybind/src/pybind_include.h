@@ -67,3 +67,6 @@
 #endif
 
 #define SUPERDEX_ROBOTICS_MODULE_NAME MOCHI_PYBIND_MODULE_NAME(superdex_robotics)
+
+/* Bind mod bot recipes, overrides and composition (mod_bot_pybind.cpp) on the bots module. */
+void DefineModBotBindings(nanobind::module_& m);

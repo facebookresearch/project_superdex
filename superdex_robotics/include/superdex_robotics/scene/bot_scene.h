@@ -336,6 +336,41 @@ MOCHI_API DynamicString DiffPrefab(BotPrefab const& original, BotPrefab const& e
 MOCHI_API DynamicString
 DiffPrefab(mochi::prefab::ScenePrefab const& original, mochi::prefab::ScenePrefab const& edited);
 
+struct BotComposeIssue;
+struct BotOverrideEntry;
+
+/* @brief The override entries, declared in @p declaringFile, that make what @p edit, a
+ * @ref DiffPrefab result, makes of @p nominal (see @ref DiffBotOverrides), e.g. to save an
+ * episode's bot as a child. @p issues (optional, else logged) names what they leave out; @p error
+ * is set if the edit does not fit @p nominal. */
+[[nodiscard]] MOCHI_API DynamicArray<BotOverrideEntry> PrefabEditToBotOverrides(
+    BotPrefab const& nominal,
+    std::string_view edit,
+    std::string_view declaringFile,
+    DynamicArray<BotComposeIssue>* issues,
+    superdex::Error& error);
+
+/* @brief The @ref DiffPrefab edit that makes what @p entries make of @p nominal (see
+ * @ref ApplyBotOverrides). It fails when Lab's replay of the edit (@ref LoadBotScene) would not
+ * make the same bot, e.g. for an entry that clears an optional, naming the first value that
+ * differs, and for a `replace` entry, which acts while a bot file is composed.
+ *
+ * @param[in] declaringFile The file that declares the entries, for file paths in values.
+ * @param[out] issues Optional: what failed and why. When nullptr, it is logged.
+ * @return The edit, empty when the entries change nothing. */
+[[nodiscard]] MOCHI_API DynamicString BotOverridesToPrefabEdit(
+    BotPrefab const& nominal,
+    Span<BotOverrideEntry const> entries,
+    std::string_view declaringFile,
+    DynamicArray<BotComposeIssue>* issues,
+    superdex::Error& error);
+
+/* @brief Returns the first reflection path where @p replayed differs from @p edited under
+ * index-ref-aware @ref DiffBot, or empty if they match. */
+[[nodiscard]] MOCHI_API std::string FirstBotReplayMismatchPath(
+    BotPrefab const& replayed,
+    BotPrefab const& edited);
+
 struct BotTaskPrefab;
 struct TerminationOutcome;
 

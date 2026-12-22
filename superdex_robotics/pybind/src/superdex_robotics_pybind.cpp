@@ -362,6 +362,7 @@ NB_MODULE(SUPERDEX_ROBOTICS_MODULE_NAME, m) {
   // shutdown/atexit).
   static mochi::Guarded<superdex::robotics::RoboticsContext*> g_botsContext{nullptr};
   auto m_bots = nb::borrow<nb::module_>(m.attr("bots"));
+  DefineModBotBindings(m_bots);
 
   m_bots.def(
       "create_context",

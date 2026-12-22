@@ -151,7 +151,7 @@ struct bots::BotLinkPrefab(prefab::ArticulatedLinkPrefab) [equality(default), no
 // @ref Scene::EnableActorContactSymmetric.
 //
 // @see BotPrefab::contactOverrides, Scene::EnableActorContactSymmetric
-struct bots::BotContactOverride [no_reflection] {
+struct bots::BotContactOverride [equality(default), no_reflection] {
   // @brief The first link or nested soft actor in the pair, or @ref BotPrefab::name for the skin.
   String linkA;
   // @brief The second link or nested soft actor in the pair, or @ref BotPrefab::name for the skin.

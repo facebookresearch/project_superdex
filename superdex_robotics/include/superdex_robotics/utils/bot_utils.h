@@ -18,6 +18,7 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <cstdint>
 #include <map>
 #include <optional>
 #include <string>
@@ -174,6 +175,42 @@ MOCHI_API void ApplyMod(
     bool validate,
     superdex::Error& error);
 
+/* @brief The key composition identifies a bot file by: its canonical path (symlinks resolved),
+ * else the lexically normal one. Two spellings of one file have the same key. */
+[[nodiscard]] MOCHI_API std::string CanonicalBotFileKey(std::string_view path);
+
+/* @brief The bot files @p recipe itself references that composing it reads, in order: its `base`,
+ * the paths of enabled AttachBot and ReplaceLinkWithBot modifications, and the `with` of enabled
+ * replace entries in enabled Override blocks (not their `replace`, which names a file to swap out).
+ * Direct references only, as stored: the files those reference are not listed. An Override block
+ * that is not the last modification fails composition; its entries are listed anyway. */
+[[nodiscard]] MOCHI_API DynamicArray<std::string> GetReferencedBotFiles(ModBotPrefab const& recipe);
+
+/* @brief Whether @p withPath descends from @p replacePath through its `base` chain, as a
+ * `replace`/`with` entry needs.
+ *
+ * @param[out] reason Empty if it does, else why not (a file that does not load, or not a child). */
+[[nodiscard]] MOCHI_API bool IsBotDescendantOf(
+    IBotLoader const& loader,
+    std::string_view withPath,
+    std::string_view replacePath,
+    std::string& reason);
+
+/* @brief The default-pose values of a joint type, as @ref RebuildBotData lays them out: Mochi's DOF
+ * count, except a Free (root) joint, which has none. */
+[[nodiscard]] MOCHI_API int GetBotJointNumDofs(ArticulatedJointType type);
+
+/* @brief A default pose by joint name. */
+using BotPoseByJoint = std::map<std::string, DynamicArray<real>>;
+
+/* @brief Each joint's default-pose values of a rebuilt bot, by name (joints without DOFs absent).
+ */
+[[nodiscard]] MOCHI_API BotPoseByJoint GetBotPoseByJoint(BotPrefab const& botPrefab);
+
+/* @brief Write @p pose into a rebuilt bot's default pose by joint name: a joint whose values in
+ * @p pose have its DOF count takes them, any other gets zeros. */
+MOCHI_API void SetBotPoseByJoint(BotPrefab& botPrefab, BotPoseByJoint const& pose);
+
 /* @brief Apply a @ref RemoveLink modification to a bot. What it drops is logged as warnings
  * (@ref ComposeBot reports them as issues instead).
  *
@@ -242,10 +279,23 @@ enum class BotComposeSeverity {
   Error, ///< Composition failed, or in report mode the entry was skipped.
 };
 
+/* @brief One file in the chain of files that led to another (see @ref ComposeBot). */
+struct BotChainLink {
+  DynamicString file;
+  DynamicString step; ///< The step of the previous file that referenced it; empty for the first.
+};
+
+/* @brief What a @ref BotComposeIssue is about, for tools that act on a kind of issue. */
+enum class BotComposeIssueReason : uint8_t {
+  Other, ///< Anything else; read the message.
+  GlobMatchesNothing, ///< An enabled glob entry matched nothing (a warning).
+};
+
 /* @brief A problem found while composing a bot, in an @ref Override entry (@ref entry >= 0) or
  * in the file as a whole (e.g. its legacy @ref ModBotPrefab::contactOverrides). */
 struct BotComposeIssue {
   BotComposeSeverity severity = BotComposeSeverity::Error;
+  BotComposeIssueReason reason = BotComposeIssueReason::Other;
   DynamicString file; ///< The file that declares the entry; empty for an in-memory recipe.
   int entry = -1; ///< Index of the entry in its block, or -1.
   DynamicString path; ///< The entry's path as written.
@@ -253,8 +303,13 @@ struct BotComposeIssue {
   int offset = -1; ///< Byte offset of the failing step in @ref path, or -1.
   DynamicString message;
   DynamicString hint; ///< E.g. similar names for a key that does not exist.
-  DynamicString chain; ///< Files that led to @ref file (see @ref ComposeBot), if nested.
+  /* @brief The files that led to @ref file (see @ref ComposeBot), the top file first, if nested
+   * (@ref FormatBotChain writes them). */
+  DynamicArray<BotChainLink> chainLinks;
 };
+
+/* @brief A chain of files as logs show it: `<file> -> (<step>) <file> ...`. */
+[[nodiscard]] MOCHI_API std::string FormatBotChain(Span<BotChainLink const> links);
 
 /* @brief Format an issue for a log or an error message: the file, entry and message, the path
  * with a caret under the failing step, and the hint and chain if any. */
@@ -273,7 +328,8 @@ struct BotReplacement {
   DynamicString with; ///< The file loaded instead.
   DynamicString file; ///< The file whose @ref Override declares the entry.
   int entry = -1; ///< Index of the entry in that block.
-  DynamicString chain; ///< Where it first applied: the files and step that referenced @ref replace.
+  /* @brief Where it first applied: the files that led to @ref replace, ending at it. */
+  DynamicArray<BotChainLink> chainLinks;
 };
 
 /* @brief Where a link of a composed bot and its joint come from in the top file. The two indices
@@ -784,6 +840,11 @@ namespace details {
   real const s4 = scale * scale * scale * scale;
   return type == ArticulatedJointType::Prismatic ? s4 : s4 * scale;
 }
+
+/* @brief Make a composed base bot what a child file named @p name starts from: the skin's bone
+ * bindings recorded by link name, contact pairs with the skin renamed with the bot, and the name.
+ */
+void InheritAsChild(BotPrefab& bot, DynamicString const& name);
 
 } // namespace details
 } // namespace superdex::robotics

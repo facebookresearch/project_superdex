@@ -183,6 +183,10 @@ struct BotContactOverride {
   DynamicString linkB; // The second link or nested soft actor, or BotPrefab::name for the skin.
   bool enable = false; // Should contact between the pair be enabled?
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotContactOverride const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotContactOverride)
   MOCHI_ATTRIBUTE(ArrayKey("linkA", "linkB"));
   MOCHI_FIELD(linkA)
@@ -540,6 +544,10 @@ struct BotModBase {
   /// Whether to enable the modification or not.
   bool enabled = true;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotModBase const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotModBase)
   MOCHI_FIELD(name)
   MOCHI_FIELD(enabled)
@@ -567,6 +575,10 @@ struct AttachBot : BotModBase {
    * dropped. Spatial tendons are dropped either way. */
   bool attachLinearTransmissions = false;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(AttachBot const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::AttachBot)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(parentLinkName)
@@ -590,6 +602,10 @@ struct AttachLink : BotModBase {
   /// Parameters for the new link to attach.
   BotLinkPrefab link;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(AttachLink const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::AttachLink)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(parentLinkName)
@@ -608,6 +624,10 @@ struct ReplaceLink : BotModBase {
 
   /// New link parameters.
   BotLinkPrefab link;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(ReplaceLink const& rhs) const = default;
+#endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::ReplaceLink)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
@@ -630,6 +650,10 @@ struct ReplaceLinkWithBot : BotModBase {
   /// File path to the .superdex_bot file used as the replacement.
   DynamicString path;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(ReplaceLinkWithBot const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::ReplaceLinkWithBot)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(linkToReplace)
@@ -645,6 +669,10 @@ struct AttachSkin : BotModBase {
   /// The skin skinned over the bot's links (shape .mochi.h5 + render .glb).
   mochi::prefab::ArticulatedSkinPrefab skin;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(AttachSkin const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::AttachSkin)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(skin)
@@ -658,6 +686,10 @@ struct AttachNestedSoftActor : BotModBase {
   /// The nested soft actor, posed in the frame of its link, or of the bot's articulation root
   /// without one.
   mochi::prefab::NestedSoftActorPrefab nestedSoftActor;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(AttachNestedSoftActor const& rhs) const = default;
+#endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::AttachNestedSoftActor)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
@@ -684,6 +716,10 @@ struct BotOverrideEntry {
   /* @brief The file loaded instead of @ref replace; a descendant of it through `base`. */
   DynamicString with;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotOverrideEntry const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotOverrideEntry)
   MOCHI_FIELD(at) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(value)
@@ -702,6 +738,10 @@ struct Override : BotModBase {
   /* @brief The edits; their order does not matter. */
   DynamicArray<BotOverrideEntry> entries;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(Override const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::Override)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(entries)
@@ -714,6 +754,10 @@ struct Override : BotModBase {
 struct RemoveLink : BotModBase {
   /* @brief The link to remove: not the root, and not a link the skin is bound to. */
   DynamicString link;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(RemoveLink const& rhs) const = default;
+#endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::RemoveLink)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
@@ -728,6 +772,10 @@ struct BotRename {
   /* @brief The new name: not empty, and no link's, joint's or the skin's name before the mod. */
   DynamicString to;
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotRename const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotRename)
   MOCHI_FIELD(from)
   MOCHI_FIELD(to)
@@ -739,6 +787,10 @@ struct BotRename {
 struct RenameLinks : BotModBase {
   /* @brief The renames, applied together: no name is renamed twice or swapped. */
   DynamicArray<BotRename> renames;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(RenameLinks const& rhs) const = default;
+#endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::RenameLinks)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
@@ -769,6 +821,10 @@ struct BotLinkOverride {
   std::optional<bool> isColliding; /* If set, the item's isColliding. */
   std::optional<bool> isRendered; /* If set, the link's ArticulatedLinkPrefab::isRendered. */
 
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotLinkOverride const& rhs) const = default;
+#endif
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotLinkOverride)
   MOCHI_ATTRIBUTE(ArrayKey("link"));
   MOCHI_FIELD(link)
@@ -797,6 +853,10 @@ struct ModBotPrefab {
 
   /* Overrides of link flags applied on top of the composed bot, after all modifications. */
   DynamicArray<BotLinkOverride> linkOverrides;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(ModBotPrefab const& rhs) const = default;
+#endif
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::ModBotPrefab)
   MOCHI_FIELD(name)

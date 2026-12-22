@@ -374,7 +374,7 @@ static void CollectBotDependencies(
     return;
   }
   for (auto const& entry : block->entries) {
-    superdex::robotics::details::ForEachOverrideFilePath(
+    superdex::robotics::ForEachOverrideFilePath(
         entry, [&](std::string const& file, SReflect::FieldTypeInfo const& field) {
           DynamicString resolved(file);
           MakePathAbsolute(

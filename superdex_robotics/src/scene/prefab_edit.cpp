@@ -20,9 +20,14 @@
 #include <mochi_core/utils/reflection_utils.h>
 #include <mochi_physics/utils/mochi_prefab.h>
 #include <superdex_robotics/scene/bot_scene.h>
+#include <superdex_robotics/utils/bot_overrides.h>
+#include <superdex_robotics/utils/bot_utils.h>
+#include <superdex_robotics/utils/file_utils.h>
 
 #include <simple_reflection/simple_reflection.h>
+#include <simple_reflection/simple_reflection_path.h>
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -180,6 +185,21 @@ bool Sparse(
   return true;
 }
 
+// The path of the first value an edit resets (a null, which ApplyPrefabEdit refuses), or empty.
+std::string ResetPath(picojson::value const& json, std::string const& path = {}) {
+  if (json.is<picojson::null>() || !json.is<picojson::object>()) {
+    return json.is<picojson::null>() ? path : std::string();
+  }
+  for (auto const& [key, member] : json.get<picojson::object>()) {
+    std::string found =
+        ResetPath(member, (path.empty() ? "" : path + "/") + SReflect::QuotePathStep(key));
+    if (!found.empty()) {
+      return found;
+    }
+  }
+  return {};
+}
+
 template <typename Prefab>
 void ApplyPrefabEdits(std::string_view edit, Prefab& prefab, Error& error) {
   MOCHI_ERROR_RETURN(error);
@@ -229,4 +249,89 @@ void superdex::robotics::ApplyPrefabEdit(
     prefab::ScenePrefab& prefab,
     Error& error) {
   ApplyPrefabEdits(edit, prefab, error);
+}
+
+DynamicArray<BotOverrideEntry> superdex::robotics::PrefabEditToBotOverrides(
+    BotPrefab const& nominal,
+    std::string_view edit,
+    std::string_view declaringFile,
+    DynamicArray<BotComposeIssue>* issues,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  BotPrefab edited = nominal;
+  ApplyPrefabEdit(edit, edited, error);
+  RebuildBotData(edited, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return DiffBotOverrides(nominal, edited, declaringFile, issues);
+}
+
+DynamicString superdex::robotics::BotOverridesToPrefabEdit(
+    BotPrefab const& nominal,
+    Span<BotOverrideEntry const> entries,
+    std::string_view declaringFile,
+    DynamicArray<BotComposeIssue>* issues,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  auto const replace = std::ranges::find_if(
+      entries, [](BotOverrideEntry const& e) { return e.enabled && !e.replace.empty(); });
+  if (replace != entries.end()) {
+    details::ReportIssue(
+        {.file = DynamicString(declaringFile),
+         .entry = static_cast<int>(replace - entries.begin()),
+         .message = DynamicString("a prefab edit cannot replace bot files")},
+        issues);
+    MOCHI_ERROR_SET(error, "The overrides do not convert to a prefab edit");
+    return {};
+  }
+  ComposeBotResults results;
+  BotPrefab edited = nominal;
+  ApplyBotOverrides(edited, entries, declaringFile, &results, error);
+  DynamicString edit = DiffPrefab(nominal, edited);
+  // Lab rebuilds the bot from the edit alone, so the edit must rebuild exactly this one; a replace
+  // entry acts only while a bot file is composed.
+  BotPrefab replayed = nominal;
+  Error replayError;
+  ApplyPrefabEdit(edit, replayed, replayError);
+  // Where the replay goes wrong: the value it refuses to reset, else the first value it misses.
+  std::string differs;
+  if (!replayError.IsOK()) {
+    differs =
+        ResetPath(ParseJsonFromString(Span<char const>(edit.data(), edit.size()), ErrorAssert{}));
+  } else {
+    differs = FirstBotReplayMismatchPath(replayed, edited);
+  }
+  auto const at = std::ranges::find(
+      entries, std::string_view(differs), [](auto const& e) { return std::string_view(e.at); });
+  if (error.IsOK() && (!replayError.IsOK() || !differs.empty())) {
+    results.issues.push_back(
+        {.file = DynamicString(declaringFile),
+         .entry = at == entries.end() ? -1 : static_cast<int>(at - entries.begin()),
+         .path = DynamicString(differs),
+         .message = DynamicString(
+             !replayError.IsOK()
+                 ? std::string("Lab cannot replay the prefab edit: ") + replayError.GetDescription()
+                 : std::string("Lab's replay of the prefab edit differs here"))});
+    MOCHI_ERROR_SET(error, "The overrides do not convert to a prefab edit");
+  }
+  for (BotComposeIssue& issue : results.issues) {
+    details::ReportIssue(std::move(issue), issues);
+  }
+  MOCHI_ERROR_RETURN(error, {});
+  return edit;
+}
+
+std::string superdex::robotics::FirstBotReplayMismatchPath(
+    BotPrefab const& replayed,
+    BotPrefab const& edited) {
+  std::string differs;
+  SReflect::Diff(
+      SReflect::GetTypeInfo<BotPrefab>(),
+      &replayed,
+      &edited,
+      [&](std::string const& path, SReflect::EditOp, picojson::value const&) {
+        if (differs.empty()) {
+          differs = path;
+        }
+      });
+  return differs;
 }

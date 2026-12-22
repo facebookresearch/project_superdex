@@ -139,16 +139,125 @@ static int AlphaNumCompare(std::string_view l, std::string_view r) {
   return 0;
 }
 
-// Returns the number of DOFs for a bot joint. Revolute/Prismatic/Spherical
-// contribute via GetJointTypeNumDofs; Hard/Cycle contribute 0. Free
-// technically contributes 6, but Free joints are only allowed on the root
-// of Mochi Bots and are stripped from defaultPose, therefore 0 here.
-static int BotJointNumDofs(ArticulatedJointType type) {
+std::string superdex::robotics::CanonicalBotFileKey(std::string_view path) {
+  if (path.empty()) {
+    return {};
+  }
+  std::filesystem::path const filePath(path);
+  std::error_code errorCode;
+  std::filesystem::path const canonical = std::filesystem::weakly_canonical(filePath, errorCode);
+  return (errorCode ? filePath.lexically_normal() : canonical).generic_string();
+}
+
+DynamicArray<std::string> superdex::robotics::GetReferencedBotFiles(ModBotPrefab const& recipe) {
+  DynamicArray<std::string> files;
+  if (!recipe.base.empty()) {
+    files.emplace_back(recipe.base);
+  }
+  for (auto const& mod : recipe.modifications) {
+    auto const* attach = std::get_if<AttachBot>(&mod);
+    auto const* replaceLink = std::get_if<ReplaceLinkWithBot>(&mod);
+    auto const* block = std::get_if<Override>(&mod);
+    if (attach && attach->enabled) {
+      files.emplace_back(attach->path);
+    } else if (replaceLink && replaceLink->enabled) {
+      files.emplace_back(replaceLink->path);
+    }
+    for (auto const& entry :
+         block && block->enabled ? block->entries : Span<BotOverrideEntry const>{}) {
+      if (entry.enabled && !entry.with.empty()) {
+        files.emplace_back(entry.with);
+      }
+    }
+  }
+  return files;
+}
+
+bool superdex::robotics::IsBotDescendantOf(
+    IBotLoader const& loader,
+    std::string_view withPath,
+    std::string_view replacePath,
+    std::string& reason) {
+  reason.clear();
+  std::string const replaceKey = CanonicalBotFileKey(replacePath);
+  std::string path(withPath);
+  for (int depth = 0; depth < kMaxBotFileNesting; ++depth) {
+    Error error;
+    std::string detail;
+    BotFileContent const content = loader.LoadBotFile(path, error, &detail);
+    if (!error.IsOK()) {
+      reason = Format(
+          "\"%s\": %s",
+          path.c_str(),
+          detail.empty() ? std::string(error.GetDescription()).c_str() : detail.c_str());
+      return false;
+    }
+    auto const* recipe = std::get_if<ModBotPrefab>(&content);
+    if (recipe == nullptr || recipe->base.empty()) {
+      break;
+    } else if (CanonicalBotFileKey(recipe->base) == replaceKey) {
+      return true;
+    }
+    path = recipe->base;
+  }
+  reason = Format(
+      R"("%s" is not a child of "%s")",
+      std::string(withPath).c_str(),
+      std::string(replacePath).c_str());
+  return false;
+}
+
+std::string superdex::robotics::FormatBotChain(Span<BotChainLink const> links) {
+  std::string chain;
+  for (size_t i = 0; i < links.size(); ++i) {
+    chain += i == 0 ? std::string(links[i].file)
+                    : Format(" -> (%s) %s", links[i].step.c_str(), links[i].file.c_str());
+  }
+  return chain;
+}
+
+// Free technically contributes 6, but Free joints are only allowed on the root of Mochi Bots and
+// are stripped from defaultPose, therefore 0 here.
+int superdex::robotics::GetBotJointNumDofs(ArticulatedJointType type) {
   if (type == ArticulatedJointType::Free) {
     return 0;
   }
   auto const dofs = articulated::GetJointTypeNumDofs(type);
   return dofs.first + dofs.second;
+}
+
+BotPoseByJoint superdex::robotics::GetBotPoseByJoint(BotPrefab const& botPrefab) {
+  MOCHI_ASSERT_VERBOSE(
+      botPrefab._dofIndices.size() == botPrefab.defaultPose.size(),
+      "GetBotPoseByJoint: _dofIndices/defaultPose size mismatch (call RebuildBotData first)");
+  BotPoseByJoint pose;
+  for (size_t k = 0; k < botPrefab._dofIndices.size(); ++k) {
+    int const jointIdx = botPrefab._dofIndices[k];
+    MOCHI_ASSERT_VERBOSE(
+        jointIdx >= 0 && jointIdx < isize(botPrefab.joints),
+        "GetBotPoseByJoint: _dofIndices is stale or unrebuilt (call RebuildBotData first)");
+    pose[std::string(botPrefab.joints[jointIdx].name)].push_back(botPrefab.defaultPose[k]);
+  }
+  return pose;
+}
+
+void superdex::robotics::SetBotPoseByJoint(BotPrefab& botPrefab, BotPoseByJoint const& pose) {
+  MOCHI_ASSERT_VERBOSE(
+      botPrefab._dofIndices.size() == botPrefab.defaultPose.size(),
+      "SetBotPoseByJoint: _dofIndices/defaultPose size mismatch (call RebuildBotData first)");
+  std::map<std::string, size_t> written;
+  for (size_t k = 0; k < botPrefab._dofIndices.size(); ++k) {
+    int const jointIdx = botPrefab._dofIndices[k];
+    MOCHI_ASSERT_VERBOSE(
+        jointIdx >= 0 && jointIdx < isize(botPrefab.joints),
+        "SetBotPoseByJoint: _dofIndices is stale or unrebuilt (call RebuildBotData first)");
+    auto const& joint = botPrefab.joints[jointIdx];
+    auto const found = pose.find(std::string(joint.name));
+    size_t const i = written[std::string(joint.name)]++;
+    bool const fits = found != pose.end() &&
+        isize(found->second) == GetBotJointNumDofs(joint.type) && i < found->second.size();
+    botPrefab.defaultPose[k] = fits ? found->second[i] : 0_r;
+  }
 }
 
 // Returns the expected number of DOFs for a BotPrefab congurent with
@@ -157,7 +266,7 @@ static int BotJointNumDofs(ArticulatedJointType type) {
 static int ComputeExpectedNumDofs(BotPrefab const& botPrefab) {
   int numDofs = 0;
   for (auto const& joint : botPrefab.joints) {
-    numDofs += BotJointNumDofs(joint.type);
+    numDofs += GetBotJointNumDofs(joint.type);
   }
   return numDofs;
 }
@@ -1104,18 +1213,6 @@ struct PartSources {
   std::optional<int> skin; // Empty: no skin.
 };
 
-// One key for every spelling of a file. Bot loaders resolve //, @tag and file-relative references
-// (and snapshot remaps) to absolute paths; this folds the rest (".", "..", symlinks).
-std::string GetBotFileKey(std::string_view path) {
-  if (path.empty()) {
-    return {};
-  }
-  std::filesystem::path const filePath(path);
-  std::error_code errorCode;
-  std::filesystem::path const canonical = std::filesystem::weakly_canonical(filePath, errorCode);
-  return (errorCode ? filePath.lexically_normal() : canonical).generic_string();
-}
-
 // Lexical cache identity: preserves symlink directory context so two symlinks A/part and B/part
 // pointing at one canonical file still resolve sibling relative assets against their own folder.
 std::string GetBotCacheKey(std::string_view path) {
@@ -1124,7 +1221,6 @@ std::string GetBotCacheKey(std::string_view path) {
   }
   return std::filesystem::path(path).lexically_normal().generic_string();
 }
-
 // Composes the bots of one top-level call: tracks the files being composed (to detect cycles and
 // name the chain in errors) and caches each composed file.
 class BotComposer {
@@ -1184,9 +1280,6 @@ class BotComposer {
   // Check the entries of the recipe's Override and put its replacements in effect.
   void AddReplacements(Override const& block, int index, Error& error);
 
-  // Why with does not descend from replace through its base chain, or empty if it does.
-  std::string CheckDescends(std::string const& with, std::string const& replace) const;
-
   // Whether path, its base chain, a bot it attaches or a with it replaces a bot with, at any depth,
   // is the file with this key.
   bool IsBuiltFrom(std::string const& path, std::string const& key) const;
@@ -1204,6 +1297,9 @@ class BotComposer {
 
   // Keep issue in the results with the chain that led to its file, or log it.
   void AddIssue(BotComposeIssue issue);
+
+  // The files being composed, with the step of each that referenced the next.
+  DynamicArray<BotChainLink> ChainLinks() const;
 
   std::string FormatChain() const;
 
@@ -1228,7 +1324,7 @@ class BotComposer {
 // names, however that file is reached, the original means the original at every level.
 BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  std::string key = GetBotFileKey(path);
+  std::string key = CanonicalBotFileKey(path);
   std::string resolved(path);
   for (auto& replacement : _replacements) {
     replacement.used |= !key.empty() && replacement.replaceKey == key;
@@ -1242,10 +1338,11 @@ BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
           .with = DynamicString(replacement.with),
           .file = DynamicString(replacement.file),
           .entry = replacement.entry,
-          .chain = DynamicString(
-              Format("%s -> (%s) ", FormatChain().c_str(), _files.back().step.c_str()) +
-              std::string(path)),
       });
+      auto& recorded = _results->replacements.back();
+      recorded.chainLinks = ChainLinks();
+      recorded.chainLinks.push_back(
+          {.file = DynamicString(path), .step = DynamicString(_files.back().step)});
       replacement.recorded = true;
     }
     key = replacement.withKey;
@@ -1346,7 +1443,7 @@ BotPrefab BotComposer::ComposeResolved(std::string key, std::string_view path, E
 BotPrefab
 BotComposer::ComposeRecipe(ModBotPrefab const& modBotPrefab, std::string_view path, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  std::string key = GetBotFileKey(path);
+  std::string key = CanonicalBotFileKey(path);
   std::string cycleKey = key.empty() ? key : CycleKey(key);
   _files.push_back(
       {.key = std::move(key),
@@ -1396,33 +1493,9 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
   // Rebuild to populate _dofIndices before any mods
   RebuildBotData(botPrefab, error);
   MOCHI_ERROR_RETURN(error, {});
-  // A base authored with its own skin (a standalone skinned .superdex_bot) has no _skinBoneLinks:
-  // its baked bone indices match its own link order. Mods below add, remove and re-sort links, and
-  // nothing would record that the mapping used to be identity -- the skin would then silently bind
-  // each bone to whatever link ends up at that index. Capture the mapping now, while it still
-  // holds. ApplyMod(AttachSkin) does the same for a skin attached later.
-  if (botPrefab.skin.has_value() && botPrefab._skinBoneLinks.empty()) {
-    botPrefab._skinBoneLinks.reserve(isize(botPrefab.links));
-    for (auto const& link : botPrefab.links) {
-      botPrefab._skinBoneLinks.push_back(link.name);
-    }
-  }
-  // Likewise for the base's nested soft actors without a link.
   RecordNestedSoftBoneLinks(botPrefab, _loader, error);
   MOCHI_ERROR_RETURN(error, {});
-  // Set the combo name. A skinned base refers to its skin by its own name (see GetBotSkinName), so
-  // re-point those overrides to the combo name, which RebuildBotData would otherwise prune.
-  if (botPrefab.skin.has_value()) {
-    std::string_view const baseName(botPrefab.name);
-    for (auto& over : botPrefab.contactOverrides) {
-      for (DynamicString* party : {&over.linkA, &over.linkB}) {
-        if (std::string_view(*party) == baseName) {
-          *party = buildParams.name;
-        }
-      }
-    }
-  }
-  botPrefab.name = buildParams.name;
+  superdex::robotics::details::InheritAsChild(botPrefab, buildParams.name);
   bool const isTop = _results && isize(_files) == 1;
   std::optional<PartSources> sources;
   if (isTop) {
@@ -1600,7 +1673,7 @@ void BotComposer::ApplyOverride(
   _files.back().step = Format("Override [%d] \"%s\"", index, block.name.c_str());
   ComposeBotResults results{.reportOverrides = _results && _results->reportOverrides};
   if (block.enabled) {
-    ApplyBotOverrides(
+    superdex::robotics::details::ApplyComposedBotOverrides(
         botPrefab,
         block.entries,
         _files.back().key.empty() ? std::string_view() : std::string_view(_files.back().name),
@@ -1646,14 +1719,14 @@ void BotComposer::AddReplacements(Override const& block, int index, Error& error
     } else if (block.enabled && entry.enabled && !entry.replace.empty()) {
       std::string const replace(entry.replace);
       std::string const with(entry.with);
-      problem = CheckDescends(with, replace);
-      if (problem.empty() && IsBuiltFrom(with, _files.back().key)) {
+      if (IsBotDescendantOf(_loader, with, replace, problem) &&
+          IsBuiltFrom(with, _files.back().key)) {
         problem = "a bot cannot be replaced with this file or a bot built from it";
       }
       if (!problem.empty()) {
         FailReplacement(i, replace, problem, error);
       } else {
-        std::string const replaceKey = GetBotFileKey(replace);
+        std::string const replaceKey = CanonicalBotFileKey(replace);
         if (conflictedKeys.contains(replaceKey)) {
           FailReplacement(
               i,
@@ -1690,7 +1763,7 @@ void BotComposer::AddReplacements(Override const& block, int index, Error& error
           _replacements.push_back(
               {.replaceKey = replaceKey,
                .replace = replace,
-               .withKey = GetBotFileKey(with),
+               .withKey = CanonicalBotFileKey(with),
                .with = with,
                .file = _files.back().name,
                .scope = scope,
@@ -1708,62 +1781,19 @@ bool BotComposer::IsBuiltFrom(std::string const& path, std::string const& key) c
   while (!key.empty() && !pending.empty()) {
     std::string const file = std::move(pending.back());
     pending.pop_back();
-    if (GetBotFileKey(file) == key) {
+    if (CanonicalBotFileKey(file) == key) {
       return true;
-    } else if (!seen.insert(GetBotFileKey(file)).second) {
+    } else if (!seen.insert(CanonicalBotFileKey(file)).second) {
       continue;
     }
     Error error;
     std::string detail;
     BotFileContent const content = _loader.LoadBotFile(file, error, &detail);
-    auto const* recipe = std::get_if<ModBotPrefab>(&content);
-    if (!error.IsOK() || recipe == nullptr) {
-      continue;
-    } else if (!recipe->base.empty()) {
-      pending.emplace_back(recipe->base);
-    }
-    for (auto const& mod : recipe->modifications) {
-      auto const* attach = std::get_if<AttachBot>(&mod);
-      auto const* replaceLink = std::get_if<ReplaceLinkWithBot>(&mod);
-      auto const* block = std::get_if<Override>(&mod);
-      if (attach && attach->enabled) {
-        pending.emplace_back(attach->path);
-      } else if (replaceLink && replaceLink->enabled) {
-        pending.emplace_back(replaceLink->path);
-      }
-      for (auto const& entry :
-           block && block->enabled ? block->entries : Span<BotOverrideEntry const>{}) {
-        if (entry.enabled && !entry.with.empty()) {
-          pending.emplace_back(entry.with);
-        }
-      }
+    if (auto const* recipe = std::get_if<ModBotPrefab>(&content); error.IsOK() && recipe) {
+      Append(pending, GetReferencedBotFiles(*recipe));
     }
   }
   return false;
-}
-
-std::string BotComposer::CheckDescends(std::string const& with, std::string const& replace) const {
-  std::string const replaceKey = GetBotFileKey(replace);
-  std::string path = with;
-  for (int depth = 0; depth < kMaxBotFileNesting; ++depth) {
-    Error error;
-    std::string detail;
-    BotFileContent const content = _loader.LoadBotFile(path, error, &detail);
-    if (!error.IsOK()) {
-      return Format(
-          "\"%s\": %s",
-          path.c_str(),
-          detail.empty() ? std::string(error.GetDescription()).c_str() : detail.c_str());
-    }
-    auto const* recipe = std::get_if<ModBotPrefab>(&content);
-    if (recipe == nullptr || recipe->base.empty()) {
-      break;
-    } else if (GetBotFileKey(recipe->base) == replaceKey) {
-      return {};
-    }
-    path = recipe->base;
-  }
-  return Format("\"%s\" is not a child of it", with.c_str());
 }
 
 void BotComposer::FailReplacement(
@@ -1795,7 +1825,7 @@ DynamicString BotComposer::IssueFile() const {
 
 void BotComposer::AddIssue(BotComposeIssue issue) {
   if (isize(_files) > 1) {
-    issue.chain = DynamicString(FormatChain());
+    issue.chainLinks = ChainLinks();
   }
   if (_results) {
     _results->issues.push_back(std::move(issue));
@@ -1804,12 +1834,18 @@ void BotComposer::AddIssue(BotComposeIssue issue) {
   }
 }
 
-std::string BotComposer::FormatChain() const {
-  std::string chain = _files.front().name;
-  for (int i = 1; i < isize(_files); ++i) {
-    chain += Format(" -> (%s) %s", _files[i - 1].step.c_str(), _files[i].name.c_str());
+DynamicArray<BotChainLink> BotComposer::ChainLinks() const {
+  DynamicArray<BotChainLink> links;
+  for (int i = 0; i < isize(_files); ++i) {
+    links.push_back(
+        {.file = DynamicString(_files[i].name),
+         .step = DynamicString(i == 0 ? "" : _files[i - 1].step)});
   }
-  return chain;
+  return links;
+}
+
+std::string BotComposer::FormatChain() const {
+  return FormatBotChain(ChainLinks());
 }
 
 void BotComposer::RecordError(Error const& error, std::string const& detail) {
@@ -2575,7 +2611,7 @@ void superdex::robotics::SortBotPrefab(BotPrefab& botPrefab, Error& error) {
   int dofCount = 0;
   for (int i = 0; i < numLinks; ++i) {
     auto const& joint = botPrefab.joints[i];
-    int const jointDofs = BotJointNumDofs(joint.type);
+    int const jointDofs = GetBotJointNumDofs(joint.type);
     if (jointDofs > 0) {
       oldJointToDof[i] = dofCount;
       dofCount += jointDofs;
@@ -2616,7 +2652,7 @@ void superdex::robotics::SortBotPrefab(BotPrefab& botPrefab, Error& error) {
   for (int newIdx = 0; newIdx < numLinks; ++newIdx) {
     int const oldIdx = newOrder[newIdx];
     auto const& joint = botPrefab.joints[oldIdx];
-    int const jointDofs = BotJointNumDofs(joint.type);
+    int const jointDofs = GetBotJointNumDofs(joint.type);
     int const oldDofStart = oldJointToDof[oldIdx];
     for (int k = 0; k < jointDofs; ++k) {
       if (oldDofStart != kIndexNone && oldDofStart + k < isize(botPrefab.defaultPose)) {
@@ -2922,6 +2958,29 @@ DynamicArray<real> superdex::robotics::BuildArticulatedPoseFromBotPose(
     pose[i + numBaseDofs] = srcPose[i];
   }
   return pose;
+}
+
+void superdex::robotics::details::InheritAsChild(BotPrefab& bot, DynamicString const& name) {
+  // A flat skinned bot binds bones to links by index. Record those bindings by link name while they
+  // hold, since later changes re-sort links (ApplyMod(AttachSkin) does the same).
+  if (bot.skin.has_value() && bot._skinBoneLinks.empty()) {
+    bot._skinBoneLinks.reserve(isize(bot.links));
+    for (auto const& link : bot.links) {
+      bot._skinBoneLinks.push_back(link.name);
+    }
+  }
+  // The skin is named after the bot (see GetBotSkinName), so pairs naming it follow the rename.
+  if (bot.skin.has_value()) {
+    std::string_view const baseName(bot.name);
+    for (auto& over : bot.contactOverrides) {
+      for (DynamicString* party : {&over.linkA, &over.linkB}) {
+        if (std::string_view(*party) == baseName) {
+          *party = name;
+        }
+      }
+    }
+  }
+  bot.name = name;
 }
 
 std::string_view superdex::robotics::GetBotSkinName(BotPrefab const& botPrefab) {

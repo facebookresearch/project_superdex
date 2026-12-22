@@ -29,6 +29,7 @@
 
 #include <picojson/picojson.h>
 #include <simple_reflection/simple_reflection.h>
+#include <simple_reflection/simple_reflection_path.h>
 
 #include <algorithm>
 #include <cmath>
@@ -37,6 +38,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -307,6 +309,202 @@ TEST_F(ArmTest, ReportModeChecksEachReapplyUntilNothingNewFails) {
   EXPECT_EQ(readers.results.overrideEntries[0].status, BotOverrideStatus::Failed);
   EXPECT_EQ(readers.results.overrideEntries[1].status, BotOverrideStatus::Applied);
   EXPECT_EQ(Link(readers.bot, "l2").mass, 5_r);
+}
+
+TEST_F(ArmTest, ResolvedTargetsAreTheValuesTheEngineWrites) {
+  std::string arm = kArm;
+  arm.replace(arm.find(R"("name": "arm",)"), 14, R"("name": "arm", "skin": {}, "contactOverrides": [
+    {"linkA": "l2", "linkB": "l1", "enable": true}, {"linkA": "tip", "linkB": "base", "enable": true},
+    {"linkA": "arm", "linkB": "l2", "enable": true}],)");
+  BotPrefab const bot = Bot(arm);
+  struct Case {
+    std::string entry;
+    std::vector<std::string> targets;
+    std::string problem = {};
+  };
+  for (Case const& c : std::vector<Case>{
+           {R"({"at": "contactOverrides/*|l1/enable", "value": false})",
+            {"contactOverrides/l1|l2/enable"}},
+           {R"({"at": "contactOverrides/@skin|*/enable", "value": false})",
+            {"contactOverrides/arm|l2/enable"}},
+           // One member of a struct value, at every match.
+           {R"({"at": "joints/j{1,3}/friction", "value": {"coulomb": 0.7}})",
+            {"joints/j1/friction/coulomb", "joints/j3/friction/coulomb"}},
+           // A glob whose value is already there still writes it.
+           {R"({"at": "joints/j1*/friction/coulomb", "value": 0.1})",
+            {"joints/j1/friction/coulomb"}},
+           {R"({"at": "links/l1/mass", "value": 9, "enabled": false})", {"links/l1/mass"}},
+           // Literals come back canonical.
+           {R"({"at": "contactOverrides/l2|l1/enable", "value": false})",
+            {"contactOverrides/l1|l2/enable"}},
+           {R"({"at": "contactOverrides/l2|@skin/enable", "value": false})",
+            {"contactOverrides/arm|l2/enable"}},
+           // Only the joints the value fits; world_joint has no degrees of freedom.
+           {R"({"at": "defaultPose/*", "value": [0.5]})",
+            {"defaultPose/j1", "defaultPose/j2", "defaultPose/j3"}},
+           {R"({"at": "defaultPose/j1", "value": [1, 2]})",
+            {},
+            "defaultPose/j1 takes an array of 1 numbers"},
+           {R"({"at": "links/{l1/mass", "value": 1})", {}, "unmatched brace"},
+           {R"({"at": "links/l9/mass", "value": 1})", {}, "\"l9\" not found"}}) {
+    std::string problem;
+    DynamicArray<std::string> const targets =
+        ResolveBotOverrideTargets(bot, FromJson<BotOverrideEntry>(c.entry), problem);
+    EXPECT_EQ(std::vector<std::string>(targets.begin(), targets.end()), c.targets) << c.entry;
+    EXPECT_NE(problem.find(c.problem), std::string::npos) << c.entry << ": " << problem;
+    EXPECT_EQ(problem.empty(), c.problem.empty()) << c.entry << ": " << problem;
+  }
+
+  // A literal's canonical path, also where the engine writes elsewhere: a new pair is created
+  // whole. No bot type has a field alias today.
+  for (auto const& [json, canonical] : std::vector<std::pair<std::string, std::string>>{
+           {R"({"at": "contactOverrides/tip|@skin/enable", "value": false})",
+            "contactOverrides/arm|tip/enable"},
+           {R"({"at": "contactOverrides/l2|@skin/enable", "value": false})",
+            "contactOverrides/arm|l2/enable"},
+           {R"({"at": "joints/j1/friction", "value": {"coulomb": 0.7}})", "joints/j1/friction"},
+           {R"({"at": "links/tip/sensors/cam", "op": "Remove"})", "links/tip/sensors/cam"},
+           {R"({"at": "defaultPose/j2", "value": [0.5]})", "defaultPose/j2"}}) {
+    std::string problem;
+    auto const entry = FromJson<BotOverrideEntry>(json);
+    std::ignore = ResolveBotOverrideTargets(bot, entry, problem);
+    EXPECT_EQ(problem, "") << json;
+    EXPECT_EQ(CanonicalBotOverridePath(bot, entry.at), canonical) << json;
+  }
+  std::string problem;
+  EXPECT_EQ(
+      ResolveBotOverrideTargets(
+          bot,
+          FromJson<BotOverrideEntry>(
+              R"({"at": "contactOverrides/tip|@skin/enable", "value": false})"),
+          problem),
+      DynamicArray<std::string>{"contactOverrides/arm|tip"});
+  // A new pair takes only its own members, as its path does.
+  EXPECT_EQ(
+      ResolveBotOverrideTargets(
+          bot,
+          FromJson<BotOverrideEntry>(R"({"at": "contactOverrides/l1|tip/bogus", "value": 1})"),
+          problem),
+      DynamicArray<std::string>{});
+  EXPECT_NE(problem.find("a contact pair has no member \"bogus\""), std::string::npos) << problem;
+  EXPECT_EQ(CanonicalBotOverridePath(bot, "contactOverrides/l1|tip/bogus"), "");
+}
+
+TEST_F(ArmTest, PathsAreCanonicalAndCutToWhatAnEntryMayTarget) {
+  std::string arm = kArm;
+  arm.replace(arm.find(R"("name": "arm",)"), 14, R"("name": "arm", "skin": {}, "contactOverrides": [
+    {"linkA": "l2", "linkB": "arm", "enable": true}],
+    "cycles": [{"parentLink": 1, "childLink": 3}],)");
+  BotPrefab const bot = Bot(arm);
+  struct Case {
+    std::string path;
+    std::string canonical;
+    std::string addressable;
+  };
+  for (Case const& c : std::vector<Case>{
+           {"contactOverrides/@skin|l2/enable",
+            "contactOverrides/arm|l2/enable",
+            "contactOverrides/arm|l2/enable"},
+           // A pair the block would create.
+           {"contactOverrides/tip|@skin/enable",
+            "contactOverrides/arm|tip/enable",
+            "contactOverrides/arm|tip/enable"},
+           // Set whole, as DiffBotOverrides writes a new skin pair.
+           {"contactOverrides/@skin|tip", "contactOverrides/arm|tip", "contactOverrides/arm|tip"},
+           {"contactOverrides/tip|nope/enable", "", ""},
+           {"cycles/#0/stiffness", "cycles/#0/stiffness", "cycles"},
+           {"joints/j3/maxLimit/2", "joints/j3/maxLimit/2", "joints/j3/maxLimit"},
+           // Unset in l1: an entry ends at it.
+           {"links/l1/boundarySubsampling/subsamplingDensity", "", "links/l1/boundarySubsampling"},
+           {"links/l2/boundarySubsampling/subsamplingDensity",
+            "links/l2/boundarySubsampling/subsamplingDensity",
+            "links/l2/boundarySubsampling/subsamplingDensity"},
+           {"links/l1/name", "links/l1/name", ""},
+           {"skinBoneLinks/#0", "skinBoneLinks/#0", ""},
+           {"links", "links", ""},
+           {"defaultPose", "defaultPose", ""},
+           {"defaultPose/j2", "defaultPose/j2", "defaultPose/j2"},
+           {"defaultPose/j2/#0", "defaultPose/j2/#0", "defaultPose/j2"},
+           // A joint without degrees of freedom has no pose to set.
+           {"defaultPose/world_joint", "defaultPose/world_joint", ""},
+           {"links/tip/sensors/cam/params",
+            "links/tip/sensors/cam/params",
+            "links/tip/sensors/cam/params"},
+           {"links/l9/mass", "", ""},
+           {"links/l*/mass", "", ""},
+           // A glob anywhere, even inside a value set whole.
+           {"cycles/#0/s*", "", ""}}) {
+    EXPECT_EQ(CanonicalBotOverridePath(bot, c.path), c.canonical) << c.path;
+    EXPECT_EQ(AddressableBotOverridePath(bot, c.path), c.addressable) << c.path;
+  }
+  EXPECT_EQ(BotContactPairKey(bot, "tip", "@skin"), "arm|tip");
+  EXPECT_EQ(BotContactPairKey(bot, "l2", "l1"), "l1|l2");
+  EXPECT_EQ(BotContactPairKey(bot, "l2", ""), "");
+
+  // On a bot without a skin; malformed paths resolve to nothing and never fail.
+  BotPrefab const skinless = Bot(kArm);
+  EXPECT_EQ(BotContactPairKey(skinless, "@skin", "l1"), "");
+  EXPECT_EQ(AddressableBotOverridePath(skinless, "skin/layer"), "");
+  for (std::string const path :
+       {"contactOverrides/@skin|l1/enable",
+        "contactOverrides/l1/enable",
+        "contactOverrides/|l1/enable",
+        "contactOverrides/l1|/enable",
+        "contactOverrides/|",
+        "contactOverrides/@skin|@skin",
+        "",
+        "/",
+        "\"",
+        "links/\"tip",
+        "links//mass",
+        "links/#99/mass",
+        "joints/#0/name",
+        "defaultPose/#0",
+        "defaultPose/nope",
+        "links/tip/sensors/*",
+        "skin/layer"}) {
+    EXPECT_EQ(CanonicalBotOverridePath(skinless, path), "") << path;
+    EXPECT_EQ(AddressableBotOverridePath(skinless, path), "") << path;
+  }
+}
+
+TEST(BotOverridesTest, BotFileKeysFoldSpellingsAndSymlinks) {
+  EXPECT_EQ(
+      CanonicalBotFileKey("/bots/a/../arm.superdex_bot"),
+      CanonicalBotFileKey("/bots/arm.superdex_bot"));
+  auto const tempDir = CreateTempDirectory("bot_overrides_test", ExpectOK{});
+  std::filesystem::path const& dir = tempDir.Path();
+  WriteFile(dir / "real" / "arm.superdex_bot", "{}", ExpectOK{});
+  std::error_code linked;
+  std::filesystem::create_directory_symlink(dir / "real", dir / "link", linked);
+  if (linked) {
+    GTEST_SKIP() << "no symlinks: " << linked.message();
+  }
+  EXPECT_EQ(
+      CanonicalBotFileKey((dir / "link" / "arm.superdex_bot").generic_string()),
+      CanonicalBotFileKey((dir / "real" / "arm.superdex_bot").generic_string()));
+}
+
+TEST(BotOverridesTest, PosesFollowTheirJointsByName) {
+  BotPrefab bot = Bot(kArm);
+  BotPoseByJoint pose = GetBotPoseByJoint(bot);
+  EXPECT_EQ(pose, (BotPoseByJoint{{"j1", {0.1_r}}, {"j2", {0.2_r}}, {"j3", {0.3_r}}}));
+  bot.joints[FindLinkIndexByName(bot, "l2")].type = ArticulatedJointType::Spherical;
+  RebuildBotData(bot, ExpectOK{});
+  SetBotPoseByJoint(bot, pose);
+  EXPECT_EQ(
+      GetBotPoseByJoint(bot),
+      (BotPoseByJoint{{"j1", {0.1_r}}, {"j2", {0, 0, 0}}, {"j3", {0.3_r}}}));
+  EXPECT_EQ(GetBotJointNumDofs(ArticulatedJointType::Spherical), 3);
+  EXPECT_EQ(GetBotJointNumDofs(ArticulatedJointType::Free), 0);
+}
+
+TEST(BotOverridesTest, AGlobIsAnUnquotedStepWithAWildcardOrBraces) {
+  EXPECT_TRUE(IsBotOverrideGlob("links/*/mass"));
+  EXPECT_TRUE(IsBotOverrideGlob("joints/j{1,2}/friction"));
+  EXPECT_TRUE(IsBotOverrideGlob("contactOverrides/l?|@skin/enable"));
+  EXPECT_FALSE(IsBotOverrideGlob("links/l1/mass"));
+  EXPECT_FALSE(IsBotOverrideGlob(R"(links/"a*b"/mass)"));
 }
 
 TEST_F(ArmTest, ContactPairsMatchEitherOrderAndTheSkinAndCannotRepeatTheLegacyList) {
@@ -777,7 +975,7 @@ TEST_F(ArmTest, Caps) {
 TEST(BotOverridesTest, FileStructureIsCheckedStrictly) {
   auto const check = [](std::string const& modifications) {
     std::string const text = R"({"base": "", "modifications": )" + modifications + "}";
-    return superdex::robotics::details::CheckModBotJson(
+    return superdex::robotics::CheckModBotJson(
         ParseJsonFromString(Span<char const>(text.data(), text.size()), ExpectOK{}));
   };
   std::string const override = R"({"Override": {"entries": [{"at": "links/a/mass", "value": 1}]}})";
@@ -858,6 +1056,21 @@ TEST(BotOverridesTest, FilesKeepAnExplicitNullAndLeaveOutAnAbsentValue) {
   std::get<Override>(modBot.modifications[0]).entries[0].value.text = "{oops";
   EXPECT_EQ(
       std::string(WriteToJsonString(modBot, ExpectOK{})).find("\"value\""), std::string::npos);
+}
+
+TEST(BotOverridesTest, RewritingFilePathsChangesOnlyTheFilePathFields) {
+  auto entry = FromJson<BotOverrideEntry>(
+      R"({"at": "links/l1/sensors/cam.json", "op": "Insert",
+          "value": {"params": "cam.json", "type": "cam.json"}})");
+  RewriteOverrideFilePaths(entry, [](std::string const& path, SReflect::FieldTypeInfo const&) {
+    return path == "cam.json" ? std::string("cameras/cam.json") : std::string();
+  });
+  auto const parse = [](std::string_view text) {
+    return ParseJsonFromString(Span<char const>(text.data(), text.size()), ExpectOK{});
+  };
+  EXPECT_EQ(
+      parse(std::string_view(entry.value.text)),
+      parse(R"({"params": "cameras/cam.json", "type": "cam.json"})"));
 }
 
 TEST(BotOverridesTest, AFilePathIsResolvedAgainstTheDeclaringFileAndArchived) {
@@ -1370,7 +1583,7 @@ TEST_F(ReplaceTest, AChildBuildsItsParentFromOtherFiles) {
           {"/bots/arm.superdex_bot", "/bots/arm_sysid.superdex_bot"},
           {"/bots/hand_base.superdex_bot", "/bots/hand_base_sysid.superdex_bot"}}));
   EXPECT_EQ(
-      std::string(child.results.replacements[0].chain),
+      FormatBotChain(child.results.replacements[0].chainLinks),
       "/bots/sysid_combo.superdex_bot -> (base) /bots/combo.superdex_bot -> (base) "
       "/bots/arm.superdex_bot");
 }
@@ -1507,6 +1720,75 @@ TEST_F(ReplaceTest, AttachmentOrderDoesNotChangeTheBotOrTheError) {
   }
 }
 
+TEST(BotOverridesTest, ARecipeReadsOnlyTheBotFilesOfWhatIsEnabled) {
+  auto const recipe = FromJson<ModBotPrefab>(R"({"name": "r", "base": "/bots/base.superdex_bot",
+    "modifications": [
+      {"AttachBot": {"enabled": false, "path": "/bots/off.superdex_bot"}},
+      {"AttachBot": {"path": "/bots/hand.superdex_bot"}},
+      {"ReplaceLinkWithBot": {"linkToReplace": "l1", "path": "/bots/l1.superdex_bot"}},
+      {"Override": {"entries": [
+        {"replace": "/bots/arm.superdex_bot", "with": "/bots/arm_sysid.superdex_bot"},
+        {"enabled": false, "replace": "/bots/arm.superdex_bot", "with": "/bots/arm_v2.superdex_bot"},
+        {"at": "links/l1/mass", "value": 1}]}},
+      {"Override": {"enabled": false, "entries": [
+        {"replace": "/bots/hand.superdex_bot", "with": "/bots/hand_v2.superdex_bot"}]}}]})");
+  EXPECT_EQ(
+      GetReferencedBotFiles(recipe),
+      (DynamicArray<std::string>{
+          "/bots/base.superdex_bot",
+          "/bots/hand.superdex_bot",
+          "/bots/l1.superdex_bot",
+          "/bots/arm_sysid.superdex_bot"}));
+}
+
+TEST_F(ReplaceTest, AWithFileMustDescendFromTheFileItReplaces) {
+  std::string reason;
+  EXPECT_TRUE(IsBotDescendantOf(loader, "/bots/arm_sysid.superdex_bot", kArmPath, reason));
+  EXPECT_EQ(reason, "");
+  EXPECT_FALSE(IsBotDescendantOf(loader, "/bots/hand_base_sysid.superdex_bot", kArmPath, reason));
+  EXPECT_EQ(
+      reason,
+      "\"/bots/hand_base_sysid.superdex_bot\" is not a child of \"/bots/arm.superdex_bot\"");
+}
+
+TEST_F(ReplaceTest, AGlobAReplacementEmptiesIsReportedByReason) {
+  // The ancestor's glob reaches the hand's finger, which the replacing hand removes.
+  loader.files["/bots/fingered.superdex_bot"] = Child(
+      "fingered", "/bots/combo.superdex_bot", R"([{"at": "links/h_fing*/mass", "value": 0.2}])");
+  loader.files["/bots/no_finger.superdex_bot"] = FromJson<ModBotPrefab>(R"({
+    "name": "hand", "base": "/bots/hand_base.superdex_bot",
+    "modifications": [{"RemoveLink": {"link": "finger"}}]})");
+  loader.files["/bots/top.superdex_bot"] = Child(
+      "top",
+      "/bots/fingered.superdex_bot",
+      "[" + Replace("/bots/hand_base.superdex_bot", "/bots/no_finger.superdex_bot") + "]");
+  for (bool const report : {false, true}) {
+    Composed const top = Compose("/bots/top.superdex_bot", loader, report);
+    EXPECT_EQ(top.errorMessage, "");
+    auto const glob = std::ranges::find(
+        top.results.issues, BotComposeIssueReason::GlobMatchesNothing, &BotComposeIssue::reason);
+    ASSERT_NE(glob, top.results.issues.end()) << report;
+    EXPECT_EQ(std::string(glob->file), "/bots/fingered.superdex_bot");
+    EXPECT_EQ(glob->severity, BotComposeSeverity::Warning);
+    std::vector<std::pair<std::string, std::string>> links;
+    for (auto const& link : glob->chainLinks) {
+      links.emplace_back(link.file, link.step);
+    }
+    EXPECT_EQ(
+        links,
+        (std::vector<std::pair<std::string, std::string>>{
+            {"/bots/top.superdex_bot", ""}, {"/bots/fingered.superdex_bot", "base"}}));
+    EXPECT_EQ(
+        FormatBotChain(glob->chainLinks),
+        "/bots/top.superdex_bot -> (base) /bots/fingered.superdex_bot");
+    ASSERT_EQ(top.results.replacements.size(), 1);
+    auto const& replaced = top.results.replacements[0];
+    ASSERT_FALSE(replaced.chainLinks.empty());
+    EXPECT_EQ(std::string(replaced.chainLinks.back().file), "/bots/hand_base.superdex_bot");
+    EXPECT_EQ(std::string(replaced.chainLinks.back().step), "base");
+  }
+}
+
 TEST_F(ReplaceTest, Rules) {
   loader.files["/bots/unused.superdex_bot"] = Bot(kHandBase);
   loader.files["/bots/unused_child.superdex_bot"] =
@@ -1528,7 +1810,8 @@ TEST_F(ReplaceTest, Rules) {
   for (
       Case const& c : std::vector<Case>{
           {R"({"replace": "/bots/arm.superdex_bot", "with": "/bots/hand_base_sysid.superdex_bot"})",
-           "\"/bots/hand_base_sysid.superdex_bot\" is not a child of it\n  | /bots/arm.superdex_bot"},
+           "\"/bots/hand_base_sysid.superdex_bot\" is not a child of \"/bots/arm.superdex_bot\"\n  | "
+           "/bots/arm.superdex_bot"},
           {R"({"replace": "/bots/unused.superdex_bot", "with": "/bots/unused_child.superdex_bot"})",
            "nothing in this bot uses it\n  | /bots/unused.superdex_bot"},
           {R"({"replace": "/bots/arm.superdex_bot", "with": "/bots/top.superdex_bot"})",
@@ -1633,6 +1916,24 @@ TEST(BotOverridesTest, AReplacementResolvesAgainstItsFileAndIsArchived) {
       NormalizeBotPath(dir / "arm_sysid" / "arm_sysid.superdex_bot"),
       NormalizeBotPath(dir / "arm_sysid" / "paint.glb")};
   EXPECT_EQ(CollectBotFiles(childPath, ExpectOK{}), expected);
+}
+
+TEST(BotOverridesTest, ResolveBotOverrideTargetsRejectsUnrebuiltBot) {
+  auto const expectNotRebuilt = [](BotPrefab const& bot, char const* at) {
+    std::string problem;
+    EXPECT_TRUE(
+        ResolveBotOverrideTargets(bot, BotOverrideEntry{.at = at, .value = {"[0.1]"}}, problem)
+            .empty());
+    EXPECT_NE(problem.find("not rebuilt"), std::string::npos) << at << ": " << problem;
+  };
+  // 1) Missing RebuildBotData (empty _dofIndices).
+  expectNotRebuilt(FromJson<BotPrefab>(kArm), "defaultPose/j1");
+  // 2) Rebuilt-then-mutated bot whose _dofIndices holds a stale out-of-range joint index.
+  BotPrefab stale = Bot(kArm);
+  ASSERT_FALSE(stale._dofIndices.empty());
+  stale.joints.pop_back();
+  stale.links.pop_back();
+  expectNotRebuilt(stale, "defaultPose/*");
 }
 
 } // namespace

@@ -68,24 +68,8 @@ picojson::value ParseBotFile(std::string_view path, Error& error) {
 }
 
 template <typename T>
-T ReadBotFile(
-    picojson::value const& root,
-    std::string_view path,
-    Error& error,
-    std::string* outDetail = nullptr) {
+T ReadContent(picojson::value const& root, std::string_view path, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  if constexpr (std::is_same_v<T, ModBotPrefab>) {
-    std::string problem = superdex::robotics::details::CheckModBotJson(root);
-    if (!problem.empty()) {
-      if (outDetail != nullptr) {
-        *outDetail = std::move(problem);
-      } else {
-        MOCHI_LOG_ERROR("'%s': %s", std::string(path).c_str(), problem.c_str());
-      }
-      MOCHI_ERROR_SET(error, "Invalid bot modifications");
-      return {};
-    }
-  }
   if (!root.is<picojson::object>()) {
     if constexpr (std::is_same_v<T, BotPrefab>) {
       MOCHI_ERROR_SET(error, "Failed to load BotPrefab .mochi_bot (JSON) file");
@@ -131,7 +115,36 @@ T ReadBotFile(
   return out;
 }
 
+template <typename T>
+T ReadBotFile(
+    picojson::value const& root,
+    std::string_view path,
+    Error& error,
+    std::string* outDetail = nullptr) {
+  MOCHI_ERROR_RETURN(error, {});
+  if constexpr (std::is_same_v<T, ModBotPrefab>) {
+    std::string problem = superdex::robotics::CheckModBotJson(root);
+    if (!problem.empty()) {
+      if (outDetail != nullptr) {
+        *outDetail = std::move(problem);
+      } else {
+        MOCHI_LOG_ERROR("'%s': %s", std::string(path).c_str(), problem.c_str());
+      }
+      MOCHI_ERROR_SET(error, "Invalid bot modifications");
+      return {};
+    }
+  }
+  return ReadContent<T>(root, path, error);
+}
+
 } // namespace
+
+ModBotPrefab superdex::robotics::ReadModBotPrefab(
+    picojson::value const& root,
+    std::string_view path,
+    Error& error) {
+  return ReadContent<ModBotPrefab>(root, path, error);
+}
 
 BotFileType FileBotLoader::GetBotFileType(std::string_view path, Error& error) const {
   MOCHI_ERROR_RETURN(error, {});

@@ -25,6 +25,10 @@ namespace mochi {
 struct ModelData;
 } // namespace mochi
 
+namespace picojson {
+class value;
+} // namespace picojson
+
 namespace superdex::robotics {
 
 /* @brief The content of one .superdex_bot file: a flat bot or a mod bot recipe. */
@@ -131,6 +135,12 @@ struct MOCHI_API FileBotLoader : IBotLoader {
       Context* context,
       superdex::Error& error) const override;
 };
+
+/* @brief Read a mod bot recipe from its parsed file JSON as @ref FileBotLoader does after its
+ * checks (@ref CheckModBotJson): reflection (issues are logged), the legacy joint-type and sensor
+ * fixes, and file paths made absolute against @p path. */
+[[nodiscard]] MOCHI_API ModBotPrefab
+ReadModBotPrefab(picojson::value const& root, std::string_view path, superdex::Error& error);
 
 /**
  * @brief Load bot parameters from an abstract source using a custom loader (e.g. SuperDexStudio,
