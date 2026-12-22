@@ -178,6 +178,15 @@ struct EnvSpec {
   std::vector<std::string> curricula{};
 };
 
+/// Provenance of the action executed by the most recent Env::Step().
+struct StepAppliedAction {
+  /// Pre-clip action override when the env replaced the caller's action (Spec().action.Dim()
+  /// values); empty when the caller's action ran unmodified. Valid until the next Step or Reset.
+  mochi::Span<float const> action{};
+  /// True when the env replayed a taped action (sets Driver::Replay in Collector).
+  bool replayed = false;
+};
+
 /// What the Collector drives: an env stepped one decision at a time. It is created, stepped and
 /// destroyed on one worker thread, with its Mochi context bound there.
 ///
@@ -194,6 +203,10 @@ class Env {
   virtual ~Env() = default;
   virtual void Reset(int64_t episode, mochi::Error& error) = 0;
   virtual void Step(mochi::Span<float const> action, mochi::Error& error) = 0;
+  /// Pre-clip action override from the last Step(). Default: empty (caller's action stands).
+  [[nodiscard]] virtual StepAppliedAction LastAppliedAction() const {
+    return {};
+  }
   /// Writes the observation (Spec().observation.Dim() values) or the record features
   /// (Spec().record.Dim() values).
   virtual void WriteObservation(mochi::Span<float> out, mochi::Error& error) const = 0;

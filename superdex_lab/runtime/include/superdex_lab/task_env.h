@@ -247,6 +247,7 @@ class TaskEnv final : public Env {
   /// for an action of the wrong size, a step without a successful reset, an episode already done,
   /// or a controller that fails.
   void Step(mochi::Span<float const> action, mochi::Error& error) override;
+  [[nodiscard]] StepAppliedAction LastAppliedAction() const override;
   /// Writes the observation (Spec().observation.Dim() values) or record features
   /// (Spec().record.Dim() values).
   void WriteObservation(mochi::Span<float> out, mochi::Error& error) const override;

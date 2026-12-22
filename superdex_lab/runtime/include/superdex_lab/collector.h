@@ -41,7 +41,7 @@ class MlpPolicy;
 class ScriptedPolicyFactory;
 struct WindowProgress;
 
-enum class Driver : uint8_t { Policy, Expert, Scripted };
+enum class Driver : uint8_t { Policy, Expert, Scripted, Replay };
 enum class CollectorStatus : uint8_t { Complete, Cancelled, Failed };
 
 /// One episode portion within an operation. Lease migration never ends a portion.
@@ -91,6 +91,8 @@ struct EpisodeRecord {
   std::vector<float> memoryNext{};
   /// One weight generation per decision when a batched policy supplies it. Empty otherwise.
   std::vector<int64_t> parameterGeneration{};
+  /// Collector stream slot that executed this episode piece (-1 if unset).
+  int slot = -1;
 };
 
 struct CollectorPolicy {

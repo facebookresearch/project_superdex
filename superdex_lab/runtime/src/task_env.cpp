@@ -4026,6 +4026,10 @@ void TaskEnv::Step(Span<float const> action, Error& error) {
   }
 }
 
+StepAppliedAction TaskEnv::LastAppliedAction() const {
+  return {};
+}
+
 std::vector<real> const& TaskEnv::InitialInput(std::string_view controller, Error& error) const {
   static std::vector<real> const kNone;
   MOCHI_ERROR_RETURN(error, kNone);
