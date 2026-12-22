@@ -1,0 +1,547 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+Common stack of the model predictive controllers (MPC) of SuperDex Lab.
+
+A controller drives a Gymnasium environment with a parametric curve ``u(t)`` whose
+parameters conventionally use the normalized domain ``[0, 1]^K``; curves enforce that
+domain only when input clamping is enabled. Every few control steps, an
+optimizer searches for the parameters maximizing the sum of
+environment rewards over the curve horizon. Candidates are rolled out in copies of the
+environment living in spawned worker processes (a ``HybridVectorEnv``), each restored from
+a snapshot of the live environment. Environments must therefore implement
+``capture_snapshot``, ``restore_snapshot`` and ``get_control_timestep``, as ``MochiEnv``
+does.
+
+This module holds the optimizer protocol and the receding-horizon controller. The curves
+are in ``curves.py`` and the rollout workers in ``rollout.py``.
+"""
+
+from __future__ import annotations
+
+import abc
+import concurrent.futures
+import dataclasses
+import logging
+import math
+from collections.abc import Callable
+from typing import Literal
+
+import gymnasium as gym
+import numpy as np
+
+from .curves import create_curve, CurveParams, ParametricCurve
+from .rollout import (
+    curve_actions,
+    rollout_steps,
+    RolloutContext,
+    RolloutEvaluator,
+    SnapshotEnv,
+)
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+
+#######################################################################################
+# Optimizers.
+#######################################################################################
+
+
+@dataclasses.dataclass(frozen=True)
+class OptimizerSettings:
+    """Settings shared by all optimizers. Rewards are maximized."""
+
+    population: int = 64
+    """Number of candidates evaluated per iteration."""
+    num_iteration: int = 1
+    """Number of optimization iterations."""
+    seed: int = 5489
+    """Seed of the sampling generator, recreated at every optimization: every replan
+    draws the same samples (common random numbers), so that replans are reproducible."""
+
+
+Evaluator = Callable[[np.ndarray], np.ndarray]
+"""Maps ``(population, dimension)`` candidate parameters to ``(population,)`` rewards."""
+IterationCallback = Callable[[int, np.ndarray], None]
+"""Called with the iteration index and the candidate rewards after every evaluation, on
+the optimizer thread."""
+
+
+class Optimizer(abc.ABC):
+    """
+    Derivative-free optimizer of curve parameters. Optimizations run on a background
+    thread, so that `optimize_async` can overlap with the simulation of the live
+    environment until `join`.
+    """
+
+    def __init__(self) -> None:
+        self._executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        self._future: concurrent.futures.Future[np.ndarray] | None = None
+        self._closed = False
+
+    def optimize(
+        self,
+        settings: OptimizerSettings,
+        curve: ParametricCurve,
+        evaluate: Evaluator,
+        initial_guesses: np.ndarray | None,
+        callback: IterationCallback | None = None,
+    ) -> np.ndarray:
+        """Runs an optimization and returns the best parameters found."""
+        self.optimize_async(settings, curve, evaluate, initial_guesses, callback)
+        return self.join()
+
+    def optimize_async(
+        self,
+        settings: OptimizerSettings,
+        curve: ParametricCurve,
+        evaluate: Evaluator,
+        initial_guesses: np.ndarray | None,
+        callback: IterationCallback | None = None,
+    ) -> None:
+        """Starts an optimization in the background. ``curve`` defines the parameter
+        space; it is copied, so the caller may keep modifying it."""
+        if self._closed:
+            raise RuntimeError("optimize_async called after close.")
+        if self._future is not None:
+            raise RuntimeError(
+                "optimize_async called while an optimization is in flight; call join "
+                "first."
+            )
+        self._future = self._executor.submit(
+            self._run,
+            settings,
+            curve.copy(),
+            evaluate,
+            initial_guesses,
+            callback,
+        )
+
+    def join(self) -> np.ndarray:
+        """Waits for the optimization in flight and returns its result, re-raising any
+        error raised during the optimization."""
+        future = self._future
+        if future is None:
+            raise RuntimeError("join called with no optimization in flight.")
+        try:
+            return future.result()
+        finally:
+            # An interrupted wait keeps the optimization tracked until it completes.
+            if future.done():
+                self._future = None
+
+    @property
+    def is_running(self) -> bool:
+        return self._future is not None
+
+    def close(self) -> None:
+        self._closed = True
+        self._executor.shutdown(wait=True)
+
+    @staticmethod
+    def _split_initial_guesses(
+        settings: OptimizerSettings,
+        initial_guesses: np.ndarray | None,
+        dimension: int,
+        mandatory: bool,
+    ) -> np.ndarray:
+        """Validates the initial guesses and returns them as a ``(N, dimension)``
+        array."""
+        if settings.population <= 0:
+            raise ValueError("Population must be positive.")
+        if dimension <= 0:
+            raise ValueError("dimension must be positive.")
+        guesses = (
+            np.zeros(0)
+            if initial_guesses is None
+            else np.asarray(initial_guesses, dtype=float).ravel()
+        )
+        if guesses.size % dimension != 0:
+            raise ValueError("initial guess size must be a multiple of dimension.")
+        num_guesses = guesses.size // dimension
+        if mandatory and num_guesses < 1:
+            raise ValueError("initial guess must be provided.")
+        if num_guesses > settings.population:
+            raise ValueError("number of initial guesses must not exceed population.")
+        return guesses.reshape(num_guesses, dimension)
+
+    @abc.abstractmethod
+    def _run(
+        self,
+        settings: OptimizerSettings,
+        curve: ParametricCurve,
+        evaluate: Evaluator,
+        initial_guesses: np.ndarray | None,
+        callback: IterationCallback | None,
+    ) -> np.ndarray:
+        """Runs the optimization; called on the background thread."""
+
+
+#######################################################################################
+# Receding-horizon controller.
+#######################################################################################
+
+
+@dataclasses.dataclass(frozen=True)
+class Schedule:
+    """Optimization and replay schedule of an MPC controller."""
+
+    mode: Literal["pre_optimize", "online"] = "online"
+    """Optimize once in ``prepare`` and replay open-loop, or replan while acting."""
+    replan_every: int = 1
+    """Online: number of control steps between replans."""
+    in_opt: bool = False
+    """Online: pre-roll the committed control inside the optimization, instead of
+    re-basing its result by the elapsed replan window when it is installed."""
+    warm_start: bool = True
+    """Online: pass the current plan as the initial guess of every optimization."""
+    initial_guess: float | tuple[float, ...] | None = 0.5
+    """Initial plan of the first curve: a scalar for every parameter, a full vector, or
+    None for zero parameters. It is the initial guess of the first optimization, except
+    that None passes no guess to a pre_optimize optimization (an online warm start
+    passes the zero plan). Curves created by a switch get theirs from the transfer."""
+    reset_seed: int = 0
+    """Seed of the rollout environments' first reset. Every rollout then restores a
+    snapshot of the live environment, which overrides that state when the snapshot
+    covers the random generator, as `MochiEnv` snapshots do."""
+
+
+TransferFn = Callable[[ParametricCurve, ParametricCurve], None]
+
+
+class MPCController:
+    """
+    Schedules optimization and applies the resulting curve to a live environment.
+
+    Candidates are scored with the actions and rewards of the unwrapped environment, so
+    the live environment must not have action wrappers; reward wrappers are ignored. If
+    the rollout workers fail (see `RolloutEvaluator`), the error surfaces at the next
+    replan boundary and the following replan spawns new workers.
+    ``rollout_timeout`` bounds every call to the workers [s].
+    """
+
+    def __init__(
+        self,
+        env_fn: Callable[[], gym.Env],
+        optimizer: Optimizer,
+        curve_params: CurveParams,
+        settings: OptimizerSettings,
+        schedule: Schedule,
+        *,
+        num_envs: int = 8,
+        num_envs_per_worker: int = 1,
+        transfer_parameters: TransferFn | None = None,
+        callback: IterationCallback | None = None,
+        preoptimized_parameters: np.ndarray | None = None,
+        rollout_timeout: float | None = None,
+    ) -> None:
+        if schedule.mode not in ("pre_optimize", "online"):
+            raise ValueError(f"Unknown schedule mode: {schedule.mode}.")
+        if schedule.replan_every < 1:
+            raise ValueError(
+                f"replan_every must be >= 1 (got {schedule.replan_every})."
+            )
+        if preoptimized_parameters is not None and schedule.mode != "pre_optimize":
+            raise ValueError(
+                "preoptimized_parameters can only be used in pre_optimize mode."
+            )
+
+        self._env_fn = env_fn
+        self._optimizer = optimizer
+        self._settings = settings
+        self._schedule = schedule
+        self._num_envs = num_envs
+        self._num_envs_per_worker = num_envs_per_worker
+        self._rollout_timeout = rollout_timeout
+        self._transfer_parameters = transfer_parameters
+        self._callback = callback
+        self._preoptimized_parameters = (
+            None
+            if preoptimized_parameters is None
+            else np.array(preoptimized_parameters, dtype=float)
+        )
+        self._curve_params = curve_params
+        self._curve: ParametricCurve = create_curve(curve_params)
+        if schedule.initial_guess is not None:
+            dimension = self._curve.dimension
+            guess = np.asarray(schedule.initial_guess, dtype=float).ravel()
+            if guess.size == 1:
+                guess = np.full(dimension, guess.item())
+            elif guess.size != dimension:
+                raise ValueError(
+                    f"initial_guess has {guess.size} values, expected {dimension}."
+                )
+            self._curve.set_parameters(guess)
+        self._initial_curve_params = curve_params
+        self._initial_parameters = self._curve.parameters
+        self._curves: dict[CurveParams, ParametricCurve] = {curve_params: self._curve}
+        self._step_count = 0
+        # The applied curve is evaluated at its elapsed time rather than shifted every
+        # step, since knot curves cannot shift exactly by a fraction of a sample.
+        self._plan_step = 0
+        self._time_step: float | None = None
+        self._evaluator: RolloutEvaluator | None = None
+        self._prepared = False
+
+    @property
+    def curve(self) -> ParametricCurve:
+        """The curve being applied; its time zero is `plan_step` control steps ago."""
+        return self._curve
+
+    @property
+    def plan_step(self) -> int:
+        """Number of control steps elapsed since the time zero of `curve`."""
+        return self._plan_step
+
+    def set_curve_params(self, params: CurveParams) -> None:
+        """Queue an online curve switch for the first ``prepare()`` or the next ``act()``.
+
+        A deferred validation or transfer error cancels the switch and propagates.
+        """
+        if self._schedule.mode != "online":
+            raise ValueError("Curves can only be switched in online mode.")
+        if self._time_step is not None:
+            self._check_replan_window(params)
+        if params not in self._curves:
+            self._curves[params] = create_curve(params)
+        if (
+            self._curves[params] is not self._curve
+            and self._transfer_parameters is None
+        ):
+            raise NotImplementedError(
+                "transfer_parameters must be provided when switching curves."
+            )
+        self._curve_params = params
+
+    def prepare(self, env: gym.Env) -> None:
+        """Binds the live time step and performs pre-optimization when requested."""
+        wrapper = env
+        while isinstance(wrapper, gym.Wrapper):
+            if isinstance(wrapper, gym.ActionWrapper):
+                raise ValueError(
+                    "The live environment has action wrappers, but candidates are "
+                    "rolled out with the actions of the unwrapped environment."
+                )
+            wrapper = wrapper.env
+        time_step = float(env.unwrapped.get_control_timestep())
+        if self._time_step is not None and not math.isclose(time_step, self._time_step):
+            raise ValueError(
+                "The controller was prepared for a different control time step."
+            )
+        if self._prepared:
+            return
+
+        self._time_step = time_step
+        self._activate_curve()
+        if self._schedule.mode == "pre_optimize":
+            if self._preoptimized_parameters is None:
+                self._optimize_pre(env.unwrapped)
+            else:
+                self.curve.set_parameters(self._preoptimized_parameters)
+        self._prepared = True
+
+    def act(self, env: gym.Env) -> np.ndarray:
+        """Returns the action for the current state of the live environment."""
+        self.prepare(env)
+        self._activate_curve()
+        if (
+            self._schedule.mode == "online"
+            and self._step_count % self._schedule.replan_every == 0
+        ):
+            self._replan(env.unwrapped)
+        action = self.curve.apply_control(self._plan_step * self._control_time_step)
+        self._plan_step += 1
+        self._step_count += 1
+        return action
+
+    def reset(self) -> None:
+        """Drains online work and rewinds the plan. A pre-optimized plan is replayed as
+        optimized; an online plan restarts from the initial curve and guess."""
+        self._drain()
+        if self._schedule.mode == "online":
+            self._curve_params = self._initial_curve_params
+            self._curve = self._curves[self._initial_curve_params]
+            self._curve.set_parameters(self._initial_parameters)
+        self._step_count = 0
+        self._plan_step = 0
+
+    def close(self) -> None:
+        try:
+            self._drain()
+        finally:
+            # Shutting the optimizer down first waits for an optimization a Ctrl-C left
+            # running, so the workers are never closed under it.
+            try:
+                self._optimizer.close()
+            finally:
+                if self._evaluator is not None:
+                    self._evaluator.close()
+
+    def __enter__(self) -> MPCController:
+        return self
+
+    def __exit__(self, *ignored: object) -> None:
+        self.close()
+
+    @property
+    def _control_time_step(self) -> float:
+        if self._time_step is None:
+            raise RuntimeError("prepare must be called before using the controller.")
+        return self._time_step
+
+    def _check_replan_window(self, params: CurveParams) -> None:
+        window = self._schedule.replan_every * self._control_time_step
+        if window >= params.horizon:
+            raise ValueError(
+                "replan window (replan_every * control time step = "
+                f"{window}) must be strictly less than the MPC horizon "
+                f"({params.horizon})."
+            )
+        # Without in_opt, a plan is applied one window after its launch, for one more
+        # window, which must stay inside the rolled-out steps.
+        num_steps = rollout_steps(params.horizon, self._control_time_step)
+        if not self._schedule.in_opt and 2 * self._schedule.replan_every > num_steps:
+            raise ValueError(
+                f"Without in_opt, 2 * replan_every ({2 * self._schedule.replan_every}) "
+                f"must not exceed the rolled-out steps of the horizon ({num_steps})."
+            )
+
+    def _activate_curve(self) -> None:
+        params = self._curve_params
+        try:
+            if self._schedule.mode == "online":
+                self._check_replan_window(params)
+            curve = self._curves[params]
+            if curve is self._curve:
+                return
+            if self._transfer_parameters is None:
+                raise NotImplementedError(
+                    "transfer_parameters must be provided when switching curves."
+                )
+            candidate = curve.copy()
+            self._transfer_parameters(self._rebased_curve(self._plan_step), candidate)
+            curve.set_parameters(candidate.parameters)
+        except Exception:
+            self._curve_params = self._curve.params
+            raise
+        self._drain()
+        self._step_count = 0
+        self._plan_step = 0
+        self._curve = curve
+
+    def _rebased_curve(self, steps: int) -> ParametricCurve:
+        """Copy of the applied curve whose time zero is ``steps`` steps later."""
+        curve = self.curve.copy()
+        if steps > 0:
+            curve.shift_time_offset(steps * self._control_time_step)
+        return curve
+
+    def _replan(self, env: SnapshotEnv) -> None:
+        # Nothing is in flight at the first step, or after a failed replan.
+        fresh = self._step_count == 0 or not self._optimizer.is_running
+        if fresh:
+            self._launch(env, pre_roll=False)
+        self.curve.set_parameters(self._optimizer.join())
+        # A stale result was rolled out from its launch, `replan_every` steps ago.
+        stale = not fresh and not self._schedule.in_opt
+        self._plan_step = self._schedule.replan_every if stale else 0
+        self._launch(env, pre_roll=self._schedule.in_opt)
+
+    def _launch(self, env: SnapshotEnv, pre_roll: bool) -> None:
+        replan_every = self._schedule.replan_every
+        pre_roll_actions = np.zeros((0, self.curve.target_dimension))
+        if pre_roll:
+            pre_roll_actions = curve_actions(
+                self.curve,
+                replan_every,
+                self._control_time_step,
+                start_step=self._plan_step,
+            )
+        rollout_curve = self._rebased_curve(
+            self._plan_step + (replan_every if pre_roll else 0)
+        )
+        self._load_evaluator(env, rollout_curve, pre_roll_actions)
+        initial_guesses = (
+            rollout_curve.parameters if self._schedule.warm_start else None
+        )
+        self._optimizer.optimize_async(
+            self._settings,
+            rollout_curve,
+            self._rollout_evaluator.evaluate,
+            initial_guesses,
+            self._callback,
+        )
+
+    def _optimize_pre(self, env: SnapshotEnv) -> None:
+        curve = self.curve
+        self._load_evaluator(env, curve.copy(), np.zeros((0, curve.target_dimension)))
+        initial_guesses = (
+            None if self._schedule.initial_guess is None else curve.parameters
+        )
+        curve.set_parameters(
+            self._optimizer.optimize(
+                self._settings,
+                curve,
+                self._rollout_evaluator.evaluate,
+                initial_guesses,
+                self._callback,
+            )
+        )
+
+    def _load_evaluator(
+        self,
+        env: SnapshotEnv,
+        curve: ParametricCurve,
+        pre_roll_actions: np.ndarray,
+    ) -> None:
+        evaluator = self._rollout_evaluator
+        evaluator.load(
+            RolloutContext(
+                snapshot=env.capture_snapshot(),
+                curve=curve,
+                num_steps=rollout_steps(curve.params.horizon, self._control_time_step),
+                pre_roll_actions=pre_roll_actions,
+            )
+        )
+
+    @property
+    def _rollout_evaluator(self) -> RolloutEvaluator:
+        if self._evaluator is not None and self._evaluator.closed:
+            self._evaluator = None  # Failed workers are replaced.
+        if self._evaluator is None:
+            evaluator = RolloutEvaluator(
+                self._env_fn,
+                self._num_envs,
+                self._num_envs_per_worker,
+                seed=self._schedule.reset_seed,
+                timeout=self._rollout_timeout,
+            )
+            if not math.isclose(evaluator.time_step, self._control_time_step):
+                evaluator.close()
+                raise ValueError(
+                    "The live environment and the rollout environments have different "
+                    "control time steps."
+                )
+            self._evaluator = evaluator
+        return self._evaluator
+
+    def _drain(self) -> None:
+        """Waits for, and discards, the optimization in flight. Its plan is no longer
+        wanted, so an error it raised is logged instead of re-raised."""
+        if self._optimizer.is_running:
+            try:
+                self._optimizer.join()
+            except Exception:
+                logger.warning("Discarded a failed optimization.", exc_info=True)
