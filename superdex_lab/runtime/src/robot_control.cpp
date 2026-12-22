@@ -537,17 +537,24 @@ void RobotControllers::ApplyDriver(Error& error) {
   for (std::size_t i = 0; i < n; ++i) {
     int const d = f.dofs[i];
     real const gi = static_cast<real>(gravity[static_cast<Eigen::Index>(i)]);
-    real u = _forces[d];
+    f.gravity[i] = static_cast<float>(gi);
     if (!f.totalLimit.empty()) {
+      // Builtin implicit PD/Position actuators pre-add kd*v; clamp and account load on net torque.
+      real implicitDamping = 0_r;
+      for (std::size_t c = 0; c < _controllers.size(); ++c) {
+        implicitDamping += _outputs[c][d] - _efforts[c][d];
+      }
+      real const net = _forces[d] - implicitDamping;
       real const bound = f.totalLimit[i];
-      f.load[i] = std::max(f.load[i], static_cast<float>(std::abs(gi + u) / bound));
+      f.load[i] = std::max(f.load[i], static_cast<float>(std::abs(gi + net) / bound));
       if (std::abs(gi) > bound) {
         f.load[n] = 1.0f;
       }
-      u = std::clamp(u, -bound - gi, bound - gi);
+      real const clampedNet = std::clamp(net, -bound - gi, bound - gi);
+      _forces[d] = gi + clampedNet + implicitDamping;
+    } else {
+      _forces[d] = gi + _forces[d];
     }
-    f.gravity[i] = static_cast<float>(gi);
-    _forces[d] = gi + u;
   }
 }
 
