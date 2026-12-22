@@ -24,6 +24,7 @@
 
 #include "actions/pose_input.h"
 
+#include <mochi_core/utils/log.h>
 #include <superdex_robotics/domain_randomization/derive.h>
 #include <superdex_robotics/domain_randomization/random.h>
 
@@ -182,17 +183,22 @@ class JointQpFilter final : public ActionFilter {
       std::unique_ptr<control::JointQp> qp,
       std::vector<int> dofs,
       std::vector<JointQpBody> bodies,
-      bool faultOnPredictedOverlap)
+      bool faultOnPredictedOverlap,
+      std::vector<int> passiveDofs)
       : _qp{std::move(qp)},
         _dofs{std::move(dofs)},
+        _passiveDofs{std::move(passiveDofs)},
         _bodies{std::move(bodies)},
         _faultOnPredictedOverlap{faultOnPredictedOverlap},
         _faultOnFailedSolve{_qp->Config().solveFailure == control::JointQpSolveFailure::Fault} {
     auto const width = static_cast<Eigen::Index>(_dofs.size());
+    auto const passiveWidth = static_cast<Eigen::Index>(_passiveDofs.size());
     _goal.setZero(width);
     _lastGoal.setZero(width);
     _measured.q.setZero(width);
     _measured.dq.setZero(width);
+    _measured.qPassive.setZero(passiveWidth);
+    _measured.dqPassive.setZero(passiveWidth);
     _reference.position.setZero(width);
     _reference.velocity.setZero(width);
     _reference.acceleration.setZero(width);
@@ -349,12 +355,33 @@ class JointQpFilter final : public ActionFilter {
   }
 
  private:
-  /* The joints into _measured, at the filter's clock. */
+  /* The joints into _measured, at the filter's clock. Out-of-bounds mappings write NaN so the
+     controller returns InvalidState instead of reading past the state buffer. */
   void Measure(JointState joints) {
+    constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
     for (std::size_t i = 0; i < _dofs.size(); ++i) {
       auto const k = static_cast<Eigen::Index>(i);
-      _measured.q[k] = joints.positions[_dofs[i]];
-      _measured.dq[k] = joints.velocities[_dofs[i]];
+      int const dof = _dofs[i];
+      if (dof < 0 || static_cast<std::size_t>(dof) >= joints.positions.size() ||
+          static_cast<std::size_t>(dof) >= joints.velocities.size()) {
+        _measured.q[k] = kNan;
+        _measured.dq[k] = kNan;
+      } else {
+        _measured.q[k] = joints.positions[static_cast<std::size_t>(dof)];
+        _measured.dq[k] = joints.velocities[static_cast<std::size_t>(dof)];
+      }
+    }
+    for (std::size_t i = 0; i < _passiveDofs.size(); ++i) {
+      auto const k = static_cast<Eigen::Index>(i);
+      int const dof = _passiveDofs[i];
+      if (dof < 0 || static_cast<std::size_t>(dof) >= joints.positions.size() ||
+          static_cast<std::size_t>(dof) >= joints.velocities.size()) {
+        _measured.qPassive[k] = kNan;
+        _measured.dqPassive[k] = kNan;
+      } else {
+        _measured.qPassive[k] = joints.positions[static_cast<std::size_t>(dof)];
+        _measured.dqPassive[k] = joints.velocities[static_cast<std::size_t>(dof)];
+      }
     }
     _measured.time = _time;
   }
@@ -387,6 +414,7 @@ class JointQpFilter final : public ActionFilter {
 
   std::unique_ptr<control::JointQp> _qp;
   std::vector<int> const _dofs;
+  std::vector<int> const _passiveDofs;
   std::vector<JointQpBody> const _bodies;
   bool const _faultOnPredictedOverlap;
   /// Whether the QP's config has control::JointQpSolveFailure::Fault: an update that does not
@@ -422,36 +450,44 @@ class DiffIkFilter final : public ActionFilter {
   DiffIkFilter(
       std::unique_ptr<control::IkReferenceGenerator> ik,
       pinocchio::SE3 const& modelFromInput,
-      std::vector<int> dofs,
+      std::vector<DiffIkActorSlice> slices,
+      std::size_t activeSlice,
       std::shared_ptr<control::RobotModel const> model,
       control::FrameId tcp)
       : _ik{std::move(ik)},
         _modelFromInput{modelFromInput},
-        _dofs{std::move(dofs)},
+        _slices{std::move(slices)},
+        _activeSlice{activeSlice},
         _model{std::move(model)},
         _tcp{tcp} {
-    Eigen::Index const width = static_cast<Eigen::Index>(_dofs.size());
+    for (std::size_t s = 0; s < _slices.size(); ++s) {
+      if (s == _activeSlice) {
+        _qOffset = _totalQ;
+        _qCount = static_cast<Eigen::Index>(_slices[s].dofs.size());
+      }
+      _totalQ += static_cast<Eigen::Index>(_slices[s].dofs.size());
+      _totalPassive += static_cast<Eigen::Index>(_slices[s].passiveDofs.size());
+    }
     if (_model != nullptr) {
       _workspace.emplace(_model);
       _poseWorkspace.emplace(_model);
       _referenceWorkspace.emplace(_model);
-      _referenceJacobian.setZero(6, width);
-      _jacobian.setZero(6, width);
+      _referenceJacobian.setZero(6, _totalQ);
+      _jacobian.setZero(6, _totalQ);
       _sigma.assign(4, 0.0);
       _nullSpeed.assign(1 + kNullSpeedLags.size(), 0.0);
       _selfMotion.assign(1, 0.0);
-      _velocity.assign(_dofs.size(), 0.0);
-      _postureOffset.assign(_dofs.size(), 0.0);
-      _margin.assign(_dofs.size(), 0.0);
+      _velocity.assign(static_cast<std::size_t>(_qCount), 0.0);
+      _postureOffset.assign(static_cast<std::size_t>(_qCount), 0.0);
+      _margin.assign(static_cast<std::size_t>(_qCount), 0.0);
     }
-    _measured.q.setZero(width);
-    _measured.dq.setZero(width);
-    // The model has no passive joints (see CreateArmIk).
-    _measured.qPassive.setZero(0);
-    _measured.dqPassive.setZero(0);
-    _stateReference.position.setZero(width);
-    _stateReference.velocity.setZero(width);
-    _stateReference.acceleration.setZero(width);
+    _measured.q.setZero(_totalQ);
+    _measured.dq.setZero(_totalQ);
+    _measured.qPassive.setZero(_totalPassive);
+    _measured.dqPassive.setZero(_totalPassive);
+    _stateReference.position.setZero(_qCount);
+    _stateReference.velocity.setZero(_qCount);
+    _stateReference.acceleration.setZero(_qCount);
   }
 
   [[nodiscard]] ActionFilterState State() const override {
@@ -463,7 +499,8 @@ class DiffIkFilter final : public ActionFilter {
   }
 
   [[nodiscard]] std::optional<TcpReference> CartesianReference() const override {
-    control::FrameReference const* const filtered = _ik->FilteredTaskReference(0);
+    int32_t const taskIndex = _ik->Ik().TaskCount() == 1 ? 0 : static_cast<int32_t>(_activeSlice);
+    control::FrameReference const* const filtered = _ik->FilteredTaskReference(taskIndex);
     control::FrameReference reference;
     if (filtered != nullptr && _applied) {
       reference = *filtered;
@@ -497,13 +534,11 @@ class DiffIkFilter final : public ActionFilter {
   }
 
   bool ToolPose(JointState joints, Span<real> pose) const override {
-    if (!_poseWorkspace || pose.size() != 7) {
+    if (!_poseWorkspace || pose.size() != static_cast<std::size_t>(kPoseWidth)) {
       return false;
     }
     control::RobotState state = _measured;
-    for (std::size_t i = 0; i < _dofs.size(); ++i) {
-      state.q[static_cast<Eigen::Index>(i)] = joints.positions[_dofs[i]];
-    }
+    FillState(joints, state);
     if (_poseWorkspace->UpdateKinematics(state) != control::Status::Ok) {
       return false;
     }
@@ -523,21 +558,38 @@ class DiffIkFilter final : public ActionFilter {
   }
 
   void Reset(Span<real const> input, JointState joints) override {
+    _loggedInvalidState = false;
     _goal.assign(input.begin(), input.end());
     _time = 0.0;
+    _solves = 0;
+    _failedSolves.fill(0);
+    _atDecision = {};
     Measure(joints);
     control::ReferenceSeed const seed = Seed();
     // A state that does not fit the model leaves the IK where it was, which tests catch.
-    (void)_ik->Reset(_measured, seed);
+    control::Status const resetStatus = _ik->Reset(_measured, seed);
+    if (resetStatus != control::Status::Ok) {
+      auto const idx = static_cast<std::size_t>(resetStatus);
+      if (idx < _failedSolves.size()) {
+        ++_failedSolves[idx];
+      }
+      if (resetStatus == control::Status::InvalidState) {
+        MOCHI_LOG_ERROR(
+            "DiffIkFilter: Reset returned InvalidState (q=%td, qPassive=%td)",
+            static_cast<std::ptrdiff_t>(_measured.q.size()),
+            static_cast<std::ptrdiff_t>(_measured.qPassive.size()));
+      }
+    }
     // Until the first Apply, the reference is the restart's: the measured joints, at rest or
     // moving with the seed.
     _applied = false;
-    _stateReference.position = _measured.q;
-    _stateReference.velocity =
-        seed.velocity.size() != 0 ? seed.velocity : Eigen::VectorXd::Zero(_measured.q.size());
+    _stateReference.position = _measured.q.segment(_qOffset, _qCount);
+    _stateReference.velocity = seed.velocity.size() != 0
+        ? Eigen::VectorXd{seed.velocity.segment(_qOffset, _qCount)}
+        : Eigen::VectorXd::Zero(_qCount);
     _stateReference.acceleration = seed.acceleration.size() != 0
-        ? seed.acceleration
-        : Eigen::VectorXd::Zero(_measured.q.size());
+        ? Eigen::VectorXd{seed.acceleration.segment(_qOffset, _qCount)}
+        : Eigen::VectorXd::Zero(_qCount);
     if (_workspace) {
       std::fill(_postureOffset.begin(), _postureOffset.end(), 0.0);
       std::fill(_velocity.begin(), _velocity.end(), 0.0);
@@ -545,30 +597,77 @@ class DiffIkFilter final : public ActionFilter {
     }
   }
 
+  void Decide() override {
+    _atDecision = Fallbacks();
+  }
+
   void Apply(Span<real const> input, JointState joints, double dt, JointReferenceOut out) override {
     if (!std::equal(input.begin(), input.end(), _goal.begin(), _goal.end())) {
       _goal.assign(input.begin(), input.end());
-      (void)_ik->SetTaskGoal(0, _modelFromInput * TcpPose(input), _time);
+      int32_t const taskIndex = _ik->Ik().TaskCount() == 1 ? 0 : static_cast<int32_t>(_activeSlice);
+      (void)_ik->SetTaskGoal(taskIndex, _modelFromInput * TcpPose(input), _time);
     }
     Measure(joints);
+    uint64_t const attemptsBefore = _ik->Ik().Diagnostics().solveAttempts;
     // A failed solve holds the commanded configuration, which the reference then tracks. An update
     // the generator refuses (a measured state that is not finite) writes no reference, so the last
     // one is held at rest.
-    if (_ik->Update(_measured, _reference) != control::Status::Ok) {
-      _reference.position = _stateReference.position;
-      _reference.velocity.setZero(_stateReference.position.size());
-      _reference.acceleration.setZero(_stateReference.position.size());
+    control::Status const updateStatus = _ik->Update(_measured, _reference);
+    bool const attempted = _ik->Ik().Diagnostics().solveAttempts > attemptsBefore;
+    if (updateStatus != control::Status::Ok) {
+      if (attempted) {
+        ++_solves;
+      }
+      auto const idx = static_cast<std::size_t>(updateStatus);
+      if (idx < _failedSolves.size()) {
+        ++_failedSolves[idx];
+      }
+      if (updateStatus == control::Status::InvalidState && !_loggedInvalidState) {
+        _loggedInvalidState = true;
+        MOCHI_LOG_ERROR(
+            "DiffIkFilter: Update returned InvalidState (q=%td, qPassive=%td)",
+            static_cast<std::ptrdiff_t>(_measured.q.size()),
+            static_cast<std::ptrdiff_t>(_measured.qPassive.size()));
+      }
+      _stateReference.velocity.setZero(_qCount);
+      _stateReference.acceleration.setZero(_qCount);
+    } else {
+      if (attempted) {
+        ++_solves;
+        control::Status const ikStatus = _ik->IkStatus();
+        if (ikStatus != control::Status::Ok) {
+          auto const idx = static_cast<std::size_t>(ikStatus);
+          if (idx < _failedSolves.size()) {
+            ++_failedSolves[idx];
+          }
+        }
+      }
+      _stateReference.position = _reference.position.segment(_qOffset, _qCount);
+      _stateReference.velocity = _reference.velocity.segment(_qOffset, _qCount);
+      _stateReference.acceleration = _reference.acceleration.segment(_qOffset, _qCount);
     }
-    Write(_reference, out);
-    _stateReference = _reference;
+    Write(_stateReference, out);
     _applied = true;
     if (_workspace) {
       for (std::size_t i = 0; i < _velocity.size(); ++i) {
-        _velocity[i] = _reference.velocity[static_cast<Eigen::Index>(i)];
+        _velocity[i] = _stateReference.velocity[static_cast<Eigen::Index>(i)];
       }
       Condition(dt);
     }
     _time += dt;
+  }
+
+  [[nodiscard]] ActionFilterFallbacks Fallbacks() const override {
+    return {.solves = _solves, .failedSolves = _failedSolves};
+  }
+
+  [[nodiscard]] ActionFilterFallbacks DecisionFallbacks() const override {
+    ActionFilterFallbacks const now = Fallbacks();
+    ActionFilterFallbacks decision{.solves = now.solves - _atDecision.solves};
+    for (std::size_t status = 0; status < decision.failedSolves.size(); ++status) {
+      decision.failedSolves[status] = now.failedSolves[status] - _atDecision.failedSolves[status];
+    }
+    return decision;
   }
 
   [[nodiscard]] std::optional<IkConditioning> Conditioning() const override {
@@ -589,12 +688,12 @@ class DiffIkFilter final : public ActionFilter {
   }
 
   bool SetPostureOffset(Span<real const> offset, Span<real const> nominal) override {
-    if (nominal.size() != offset.size() || offset.size() != _dofs.size()) {
+    if (nominal.size() != offset.size() || offset.size() != static_cast<std::size_t>(_qCount)) {
       return false;
     }
-    Eigen::VectorXd target(static_cast<Eigen::Index>(offset.size()));
+    Eigen::VectorXd target = _slices.size() == 1 ? Eigen::VectorXd(_qCount) : _measured.q;
     for (std::size_t i = 0; i < offset.size(); ++i) {
-      target[static_cast<Eigen::Index>(i)] = nominal[i] + offset[i];
+      target[_qOffset + static_cast<Eigen::Index>(i)] = nominal[i] + offset[i];
     }
     if (_ik->SetPostureTarget(target) != control::Status::Ok) {
       return false;
@@ -611,15 +710,16 @@ class DiffIkFilter final : public ActionFilter {
      model. */
   bool ModelReference(control::FrameReference& out) const {
     control::RobotState state = _measured;
-    state.q = _stateReference.position;
-    state.dq = _stateReference.velocity;
+    state.q.segment(_qOffset, _qCount) = _stateReference.position;
+    state.dq.segment(_qOffset, _qCount) = _stateReference.velocity;
     if (_referenceWorkspace->UpdateKinematics(state) != control::Status::Ok) {
       return false;
     }
     _referenceWorkspace->FrameJacobian(_tcp, _referenceJacobian);
     out.pose = _referenceWorkspace->FramePose(_tcp);
     out.twist = _referenceWorkspace->FrameVelocity(_tcp);
-    out.acceleration = _referenceJacobian * _stateReference.acceleration +
+    out.acceleration =
+        _referenceJacobian.middleCols(_qOffset, _qCount) * _stateReference.acceleration +
         _referenceWorkspace->FrameBiasAcceleration(_tcp);
     return true;
   }
@@ -629,8 +729,8 @@ class DiffIkFilter final : public ActionFilter {
      model's); at rest without a seed that fits. */
   [[nodiscard]] control::ReferenceSeed Seed() const {
     control::ReferenceSeed seed;
-    std::size_t const n = _dofs.size();
-    if (_seed.size() != n + 19) {
+    auto const n = static_cast<std::size_t>(_qCount);
+    if (_slices.size() != 1 || _seed.size() != n + 19) {
       return seed;
     }
     seed.velocity = _measured.dq;
@@ -638,16 +738,16 @@ class DiffIkFilter final : public ActionFilter {
     for (std::size_t i = 0; i < n; ++i) {
       seed.acceleration[static_cast<Eigen::Index>(i)] = _seed[i];
     }
-    std::array<real, 7> pose{};
+    std::array<real, kPoseWidth> pose{};
     std::copy(
         _seed.begin() + static_cast<std::ptrdiff_t>(n),
-        _seed.begin() + static_cast<std::ptrdiff_t>(n + 7),
+        _seed.begin() + static_cast<std::ptrdiff_t>(n + kPoseWidth),
         pose.begin());
     control::FrameReference task;
     task.pose = _modelFromInput * TcpPose(Span<real const>{pose.data(), pose.size()});
     Eigen::Matrix3d const& rotation = _modelFromInput.rotation();
     for (int k = 0; k < 2; ++k) {
-      float const* const v = _seed.data() + n + 7 + 6 * k;
+      float const* const v = _seed.data() + n + kPoseWidth + 6 * k;
       control::Vector6d& out = k == 0 ? task.twist : task.acceleration;
       out.head<3>() = rotation * Eigen::Vector3d{v[0], v[1], v[2]};
       out.tail<3>() = rotation * Eigen::Vector3d{v[3], v[4], v[5]};
@@ -664,14 +764,17 @@ class DiffIkFilter final : public ActionFilter {
       return;
     }
     _workspace->FrameJacobian(_tcp, _jacobian);
-    Eigen::Index const n = _jacobian.cols();
-    Eigen::JacobiSVD<Eigen::MatrixXd> const position(_jacobian.topRows(3));
-    Eigen::MatrixXd weighted = _jacobian;
+    Eigen::MatrixXd const activeJ = _jacobian.middleCols(_qOffset, _qCount);
+    Eigen::VectorXd const activeDq = _measured.dq.segment(_qOffset, _qCount);
+    Eigen::JacobiSVD<Eigen::MatrixXd> const position(activeJ.topRows(3));
+    Eigen::MatrixXd weighted = activeJ;
     weighted.bottomRows(3) *= std::sqrt(0.05);
     Eigen::JacobiSVD<Eigen::MatrixXd> const w6(weighted);
-    Eigen::JacobiSVD<Eigen::MatrixXd> const full(_jacobian, Eigen::ComputeFullV);
-    double const sigmaPosition = position.singularValues()[2];
-    double const sigmaW6 = w6.singularValues()[w6.singularValues().size() - 1];
+    Eigen::JacobiSVD<Eigen::MatrixXd> const full(activeJ, Eigen::ComputeFullV);
+    Eigen::VectorXd const& posSingular = position.singularValues();
+    double const sigmaPosition = posSingular.size() >= 3 ? posSingular[2] : 0.0;
+    Eigen::VectorXd const& w6Singular = w6.singularValues();
+    double const sigmaW6 = w6Singular.size() > 0 ? w6Singular[w6Singular.size() - 1] : 0.0;
     // N q̇ = q̇ - V_r V_rᵀ q̇ over the singular values above 1e-6 of the largest.
     Eigen::VectorXd const& s = full.singularValues();
     Eigen::Index rank = 0;
@@ -679,13 +782,13 @@ class DiffIkFilter final : public ActionFilter {
       ++rank;
     }
     Eigen::MatrixXd const v = full.matrixV().leftCols(rank);
-    Eigen::VectorXd const null = _measured.dq - v * (v.transpose() * _measured.dq);
+    Eigen::VectorXd const null = activeDq - v * (v.transpose() * activeDq);
     double const speed = null.norm();
     control::JointLimits const& limits = _model->Limits();
-    for (Eigen::Index i = 0; i < n; ++i) {
-      double const q = _measured.q[i];
+    for (Eigen::Index i = 0; i < _qCount; ++i) {
+      double const q = _measured.q[_qOffset + i];
       _margin[static_cast<std::size_t>(i)] =
-          std::min(q - limits.positionLower[i], limits.positionUpper[i] - q);
+          std::min(q - limits.positionLower[_qOffset + i], limits.positionUpper[_qOffset + i] - q);
     }
     // Histories at the physics rate: each step's speed and sigmas, newest first.
     if (dt <= 0.0) {
@@ -725,22 +828,69 @@ class DiffIkFilter final : public ActionFilter {
     }
   }
 
+  void FillState(JointState activeJoints, control::RobotState& state) const {
+    constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
+    Eigen::Index qIdx = 0;
+    Eigen::Index pIdx = 0;
+    for (std::size_t s = 0; s < _slices.size(); ++s) {
+      DiffIkActorSlice const& slice = _slices[s];
+      JointState const js =
+          (s == _activeSlice || !slice.readJoints) ? activeJoints : slice.readJoints();
+      bool const hasVel = !js.velocities.empty();
+      for (int const dof : slice.dofs) {
+        if (dof < 0 || static_cast<std::size_t>(dof) >= js.positions.size() ||
+            (hasVel && static_cast<std::size_t>(dof) >= js.velocities.size())) {
+          state.q[qIdx] = kNan;
+          if (hasVel) {
+            state.dq[qIdx] = kNan;
+          }
+        } else {
+          state.q[qIdx] = js.positions[static_cast<std::size_t>(dof)];
+          if (hasVel) {
+            state.dq[qIdx] = js.velocities[static_cast<std::size_t>(dof)];
+          }
+        }
+        ++qIdx;
+      }
+      for (int const dof : slice.passiveDofs) {
+        if (dof < 0 || static_cast<std::size_t>(dof) >= js.positions.size() ||
+            (hasVel && static_cast<std::size_t>(dof) >= js.velocities.size())) {
+          state.qPassive[pIdx] = kNan;
+          if (hasVel) {
+            state.dqPassive[pIdx] = kNan;
+          }
+        } else {
+          state.qPassive[pIdx] = js.positions[static_cast<std::size_t>(dof)];
+          if (hasVel) {
+            state.dqPassive[pIdx] = js.velocities[static_cast<std::size_t>(dof)];
+          }
+        }
+        ++pIdx;
+      }
+    }
+  }
+
   void Measure(JointState joints) {
     _measured.time = _time;
-    for (std::size_t i = 0; i < _dofs.size(); ++i) {
-      _measured.q[static_cast<Eigen::Index>(i)] = joints.positions[_dofs[i]];
-      _measured.dq[static_cast<Eigen::Index>(i)] = joints.velocities[_dofs[i]];
-    }
+    FillState(joints, _measured);
   }
 
   static constexpr std::array<double, 6> kNullSpeedLags{0.02, 0.04, 0.08, 0.16, 0.32, 0.64};
 
   std::unique_ptr<control::IkReferenceGenerator> _ik;
   pinocchio::SE3 const _modelFromInput;
-  std::vector<int> const _dofs;
+  std::vector<DiffIkActorSlice> const _slices;
+  std::size_t const _activeSlice = 0;
+  Eigen::Index _qOffset = 0;
+  Eigen::Index _qCount = 0;
+  Eigen::Index _totalQ = 0;
+  Eigen::Index _totalPassive = 0;
   /// The input it last set as the IK's goal.
   std::vector<real> _goal;
   double _time = 0.0;
+  uint64_t _solves = 0;
+  std::array<uint64_t, control::kJointQpStatusCount> _failedSolves{};
+  ActionFilterFallbacks _atDecision{};
   control::RobotState _measured;
   control::JointReference _reference;
   /// The mid-motion start for the next Reset (see SetResetSeed); empty: at rest.
@@ -761,6 +911,7 @@ class DiffIkFilter final : public ActionFilter {
   control::JointReference _stateReference;
   /// Whether it applied since its last Reset (the target filter then holds this episode's sample).
   bool _applied = false;
+  bool _loggedInvalidState = false;
   control::Matrix6Xd _jacobian;
   double _dt = 0.005;
   std::deque<double> _speeds;
@@ -862,9 +1013,78 @@ std::unique_ptr<ActionFilter> MakeJointQpFilter(
     std::unique_ptr<control::JointQp> qp,
     std::vector<int> dofs,
     std::vector<JointQpBody> bodies,
-    bool faultOnPredictedOverlap) {
+    bool faultOnPredictedOverlap,
+    std::vector<int> passiveDofs) {
+  if (!qp || std::ranges::any_of(dofs, [](int d) { return d < 0; }) ||
+      std::ranges::any_of(passiveDofs, [](int d) { return d < 0; })) {
+    return nullptr;
+  }
+  control::RobotState probe;
+  probe.q.setZero(static_cast<Eigen::Index>(dofs.size()));
+  probe.dq.setZero(static_cast<Eigen::Index>(dofs.size()));
+  probe.qPassive.setZero(static_cast<Eigen::Index>(passiveDofs.size()));
+  probe.dqPassive.setZero(static_cast<Eigen::Index>(passiveDofs.size()));
+  if (qp->Reset(probe) != control::Status::Ok) {
+    MOCHI_LOG_ERROR(
+        "MakeJointQpFilter: DOF counts (controlled=%zu, passive=%zu) do not match JointQp model",
+        dofs.size(),
+        passiveDofs.size());
+    return nullptr;
+  }
   return std::make_unique<JointQpFilter>(
-      std::move(qp), std::move(dofs), std::move(bodies), faultOnPredictedOverlap);
+      std::move(qp),
+      std::move(dofs),
+      std::move(bodies),
+      faultOnPredictedOverlap,
+      std::move(passiveDofs));
+}
+
+std::unique_ptr<ActionFilter> MakeDiffIkFilter(
+    std::unique_ptr<control::IkReferenceGenerator> ik,
+    pinocchio::SE3 const& modelFromInput,
+    std::vector<DiffIkActorSlice> slices,
+    std::size_t activeSlice,
+    std::shared_ptr<control::RobotModel const> model,
+    control::FrameId tcp) {
+  if (!ik || slices.empty() || activeSlice >= slices.size()) {
+    return nullptr;
+  }
+  std::size_t totalQ = 0;
+  std::size_t totalPassive = 0;
+  for (DiffIkActorSlice const& slice : slices) {
+    if (std::ranges::any_of(slice.dofs, [](int d) { return d < 0; }) ||
+        std::ranges::any_of(slice.passiveDofs, [](int d) { return d < 0; })) {
+      return nullptr;
+    }
+    totalQ += slice.dofs.size();
+    totalPassive += slice.passiveDofs.size();
+  }
+  if (model != nullptr &&
+      (static_cast<int>(totalQ) != model->ControlledCount() ||
+       static_cast<int>(totalPassive) != model->PassiveCount())) {
+    MOCHI_LOG_ERROR(
+        "MakeDiffIkFilter: DOF counts (controlled=%zu, passive=%zu) do not match RobotModel "
+        "(controlled=%d, passive=%d)",
+        totalQ,
+        totalPassive,
+        model->ControlledCount(),
+        model->PassiveCount());
+    return nullptr;
+  }
+  control::RobotState probe;
+  probe.q.setZero(static_cast<Eigen::Index>(totalQ));
+  probe.dq.setZero(static_cast<Eigen::Index>(totalQ));
+  probe.qPassive.setZero(static_cast<Eigen::Index>(totalPassive));
+  probe.dqPassive.setZero(static_cast<Eigen::Index>(totalPassive));
+  if (ik->Reset(probe) != control::Status::Ok) {
+    MOCHI_LOG_ERROR(
+        "MakeDiffIkFilter: DOF counts (controlled=%zu, passive=%zu) do not match DiffIK model",
+        totalQ,
+        totalPassive);
+    return nullptr;
+  }
+  return std::make_unique<DiffIkFilter>(
+      std::move(ik), modelFromInput, std::move(slices), activeSlice, std::move(model), tcp);
 }
 
 std::unique_ptr<ActionFilter> MakeDiffIkFilter(
@@ -872,9 +1092,13 @@ std::unique_ptr<ActionFilter> MakeDiffIkFilter(
     pinocchio::SE3 const& modelFromInput,
     std::vector<int> dofs,
     std::shared_ptr<control::RobotModel const> model,
-    control::FrameId tcp) {
-  return std::make_unique<DiffIkFilter>(
-      std::move(ik), modelFromInput, std::move(dofs), std::move(model), tcp);
+    control::FrameId tcp,
+    std::vector<int> passiveDofs) {
+  std::vector<DiffIkActorSlice> slices;
+  slices.push_back(
+      DiffIkActorSlice{.dofs = std::move(dofs), .passiveDofs = std::move(passiveDofs)});
+  return MakeDiffIkFilter(
+      std::move(ik), modelFromInput, std::move(slices), /*activeSlice=*/0, std::move(model), tcp);
 }
 
 void ActionManager::AddSlice(ActionSlice slice, int controller, bool substeps, DeltaAnchor anchor) {
@@ -978,17 +1202,19 @@ void ActionManager::ApplyPosture(
 
 void ActionManager::WriteStream(Stream const& stream, int substep, std::vector<real>& held) {
   Span<float const> const all = stream.read();
-  if (all.size() < 8 || !(all[0] > 0.0f) || held.size() < 7) {
+  auto const poseWidth = static_cast<std::size_t>(kPoseWidth);
+  if (all.size() < 1 + poseWidth || !(all[0] > 0.0f) || held.size() < poseWidth) {
     return;
   }
   Span<float const> const poses = all.subspan(1);
-  std::size_t const count = poses.size() / 7;
+  std::size_t const count = poses.size() / poseWidth;
   // The physics step's time in grid steps; the 1e-9 keeps a step on a grid time at that sample.
   double const position = substep * stream.physicsDt / all[0] + 1e-9;
   std::size_t const k = std::min(count - 1, static_cast<std::size_t>(std::max(0.0, position)));
-  std::array<real, 7> pose{};
-  std::copy_n(poses.data() + 7 * k, 7, pose.begin());
-  WritePoseInput(stream.toInput(PoseFromInput({pose.data(), pose.size()})), {held.data(), 7});
+  std::array<real, kPoseWidth> pose{};
+  std::copy_n(poses.data() + poseWidth * k, poseWidth, pose.begin());
+  WritePoseInput(
+      stream.toInput(PoseFromInput({pose.data(), pose.size()})), {held.data(), poseWidth});
 }
 
 void ActionManager::Anchor(
@@ -1036,6 +1262,12 @@ int ActionManager::BoundTargets(int controller) const {
     }
   }
   return bound;
+}
+
+bool ActionManager::Drives(int controller) const {
+  return std::any_of(_terms.begin(), _terms.end(), [controller](Term const& term) {
+    return term.controller == controller;
+  });
 }
 
 bool ActionManager::HasShapedSlice(int controller) const {
@@ -1199,7 +1431,13 @@ void ActionManager::Reset(Span<std::vector<real> const> inputs, JointState joint
     }
     if (term.slice && term.slice->Anchored()) {
       std::vector<real> const& input = inputs[term.controller];
-      term.start = ActionSlice::Anchor({input.data(), input.size()});
+      if (input.size() >= static_cast<std::size_t>(kPoseWidth)) {
+        term.start = ActionSlice::Anchor({input.data(), input.size()});
+        term.needsAnchor = false;
+      } else {
+        term.start = {};
+        term.needsAnchor = true;
+      }
     }
   }
 }
@@ -1330,7 +1568,24 @@ void ActionManager::Apply(
         continue;
       }
       if (term.slice->Anchored()) {
-        term.slice->ApplyAnchored(values, term.start, inputs[term.controller]);
+        std::vector<real>& held = inputs[term.controller];
+        auto const poseWidth = static_cast<std::size_t>(kPoseWidth);
+        if (term.needsAnchor || held.size() < poseWidth) {
+          if (held.size() < poseWidth) {
+            _current.clear();
+            current(term.controller, _current);
+            if (_current.size() >= poseWidth) {
+              held = _current;
+            }
+          }
+          if (term.needsAnchor && held.size() >= poseWidth) {
+            term.start = ActionSlice::Anchor({held.data(), held.size()});
+            term.needsAnchor = false;
+          }
+        }
+        if (held.size() >= poseWidth) {
+          term.slice->ApplyAnchored(values, term.start, held);
+        }
         continue;
       }
       // The anchor replaces the held positions; one that can't be had leaves them.

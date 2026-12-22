@@ -15,6 +15,7 @@
  */
 
 #include "action_manager.h"
+#include "robot_setup.h"
 
 #include <superdex/control/ik_reference.h>
 #include <superdex/control/joint_qp.h>
@@ -22,9 +23,12 @@
 #include <superdex/control/robot_model.h>
 
 #include <gtest/gtest.h>
+#include <mochi_core/utils/file_utils.h>
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -855,6 +859,180 @@ TEST(ActionFiltersTest, ADiffIkHoldsItsReferenceAtRestWhenTheIkRefusesAnUpdate) 
   for (int i = 0; i < 2; ++i) {
     EXPECT_TRUE(std::isfinite(out.positions[i]) && std::isfinite(out.velocities[i]));
   }
+}
+
+// A model with passive joints (e.g. an arm carrying a hand) solves cleanly in both DiffIkFilter
+// and JointQpFilter when passiveDofs are bound: solves > 0, failedSolves[InvalidState] == 0,
+// ToolPose on finger_link responds to the passive joint (catching wrong passive indices), DiffIK
+// moves the arm toward a reachable shifted TCP goal, and wrong passive-DOF counts are refused.
+TEST(ActionFiltersTest, DiffIkAndJointQpWithPassiveDofsSolveAndTrack) {
+  control::RobotModelConfig modelCfg;
+  modelCfg.urdf = R"(<robot name="arm_with_hand">
+  <link name="base"/>
+  <link name="upper">
+    <inertial><origin xyz="0 0 0.15"/><mass value="1"/>
+      <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial>
+  </link>
+  <link name="lower">
+    <inertial><origin xyz="0 0 0.15"/><mass value="1"/>
+      <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial>
+  </link>
+  <link name="finger_link">
+    <inertial><origin xyz="0 0 0.05"/><mass value="0.1"/>
+      <inertia ixx="0.001" iyy="0.001" izz="0.001" ixy="0" ixz="0" iyz="0"/></inertial>
+  </link>
+  <joint name="shoulder" type="revolute">
+    <parent link="base"/><child link="upper"/><axis xyz="0 1 0"/>
+    <limit lower="-2" upper="2" effort="50" velocity="3"/>
+  </joint>
+  <joint name="elbow" type="revolute">
+    <parent link="upper"/><child link="lower"/><origin xyz="0 0 0.3"/><axis xyz="0 1 0"/>
+    <limit lower="-2" upper="2" effort="50" velocity="3"/>
+  </joint>
+  <joint name="finger" type="revolute">
+    <parent link="lower"/><child link="finger_link"/><origin xyz="0 0 0.3"/><axis xyz="1 0 0"/>
+    <limit lower="-1" upper="1" effort="5" velocity="5"/>
+  </joint>
+</robot>)";
+  modelCfg.controlledJoints = {"shoulder", "elbow"};
+  modelCfg.passiveJoints = {"finger"};
+  std::string error;
+  std::shared_ptr<control::RobotModel const> const model =
+      control::RobotModel::Create(modelCfg, error);
+  ASSERT_NE(model, nullptr) << error;
+  ASSERT_EQ(model->PassiveCount(), 1);
+  // Put TCP on finger_link (below the passive finger joint) so wrong passive indices fail!
+  std::optional<control::FrameId> const tcp = model->FindFrame("finger_link");
+  ASSERT_TRUE(tcp.has_value());
+
+  std::vector<int> const passiveDofs{2};
+  std::vector<real> q{0.0f, 0.25f, 0.60f, -0.5f};
+  std::vector<real> dq{0.0f, 0.0f, 0.0f, 0.0f};
+  JointState const state{{q.data(), q.size()}, {dq.data(), dq.size()}};
+  auto const invalid = static_cast<std::size_t>(control::Status::InvalidState);
+
+  // Passive-size mismatches must be refused loudly by BOTH MakeDiffIkFilter and MakeJointQpFilter.
+  control::JointSpaceIkConfig ikCfg;
+  ikCfg.ik.solveRate = 500.0;
+  control::BindIkTasks(ikCfg, {"finger_link"});
+  control::JointQpConfig const badQpCfg = TwoJointQpConfig(false, false);
+  for (std::vector<int> const& badPassive : {std::vector<int>{}, std::vector<int>{2, 2}}) {
+    auto badGen = control::IkReferenceGenerator::Create(model, ikCfg, error);
+    ASSERT_NE(badGen, nullptr) << error;
+    EXPECT_EQ(
+        MakeDiffIkFilter(
+            std::move(badGen), pinocchio::SE3::Identity(), kDofs, model, *tcp, badPassive),
+        nullptr);
+    auto badQp = control::JointQp::Create(model, badQpCfg, error);
+    ASSERT_NE(badQp, nullptr) << error;
+    EXPECT_EQ(MakeJointQpFilter(std::move(badQp), kDofs, {}, false, badPassive), nullptr);
+  }
+
+  // DiffIkFilter with passive DOFs: ToolPose on finger_link responds to q[2], IK solves Ok, and
+  // arm moves toward target.
+  std::unique_ptr<control::IkReferenceGenerator> gen =
+      control::IkReferenceGenerator::Create(model, ikCfg, error);
+  ASSERT_NE(gen, nullptr) << error;
+  std::unique_ptr<ActionFilter> const diffIk =
+      MakeDiffIkFilter(std::move(gen), pinocchio::SE3::Identity(), kDofs, model, *tcp, passiveDofs);
+  ASSERT_NE(diffIk, nullptr);
+
+  std::array<real, 7> startPose{};
+  ASSERT_TRUE(diffIk->ToolPose({{q.data(), q.size()}, {}}, {startPose.data(), startPose.size()}));
+  std::vector<real> qZeroFinger = q;
+  qZeroFinger[2] = 0.0f;
+  std::array<real, 7> zeroFingerPose{};
+  ASSERT_TRUE(diffIk->ToolPose(
+      {{qZeroFinger.data(), qZeroFinger.size()}, {}},
+      {zeroFingerPose.data(), zeroFingerPose.size()}));
+  // Rotating the passive x-axis finger joint by 0.6 rad changes finger_link's quaternion x.
+  EXPECT_GT(std::abs(startPose[3] - zeroFingerPose[3]), 0.2f);
+
+  std::vector<real> targetPose(startPose.begin(), startPose.end());
+  targetPose[0] += 0.05f;
+  diffIk->Reset({startPose.data(), startPose.size()}, state);
+  Reference out;
+  for (int step = 0; step < 25; ++step) {
+    diffIk->Apply({targetPose.data(), targetPose.size()}, state, 0.002, out.Out());
+  }
+  ActionFilterFallbacks const ikDiag = diffIk->Fallbacks();
+  EXPECT_EQ(ikDiag.solves, 25U);
+  EXPECT_EQ(ikDiag.failedSolves[invalid], 0U);
+  std::optional<IkConditioning> const cond = diffIk->Conditioning();
+  ASSERT_TRUE(cond.has_value());
+  ASSERT_EQ(cond->sigma.size(), 4U);
+  // A 2-DOF arm cannot span 3D translation; its 3rd translational singular value is 0 (never OOB).
+  EXPECT_DOUBLE_EQ(cond->sigma[0], 0.0);
+  double const move = std::hypot(out.positions[0] - q[1], out.positions[1] - q[3]);
+  EXPECT_GT(move, 1e-2) << "DiffIK with passive DOFs must move toward a reachable target";
+
+  // JointQpFilter with passive DOFs: solves Ok and tracks goal without faulting.
+  control::JointQpConfig const qpCfg = TwoJointQpConfig(false, false);
+  std::unique_ptr<control::JointQp> qp = control::JointQp::Create(model, qpCfg, error);
+  ASSERT_NE(qp, nullptr) << error;
+  std::unique_ptr<ActionFilter> const qpFilter =
+      MakeJointQpFilter(std::move(qp), kDofs, {}, false, passiveDofs);
+  ASSERT_NE(qpFilter, nullptr);
+  std::vector<real> const qpStart{q[1], q[3]};
+  std::vector<real> const qpGoal{q[1] + 0.2f, q[3] - 0.1f};
+  qpFilter->Reset({qpStart.data(), qpStart.size()}, state);
+  for (int step = 0; step < 50; ++step) {
+    qpFilter->Apply({qpGoal.data(), qpGoal.size()}, state, 0.002, out.Out());
+  }
+  EXPECT_FALSE(qpFilter->Failed());
+  EXPECT_GT(qpFilter->Fallbacks().solves, 0U);
+  EXPECT_EQ(qpFilter->Fallbacks().failedSolves[invalid], 0U);
+  EXPECT_GT(out.positions[0], q[1] + 1e-3f);
+}
+
+TEST(ActionFiltersTest, SharedModelCreateArmIkRefusesMissingTcpFrameWhenTcpHasOffset) {
+  std::shared_ptr<control::RobotModel const> const model = TwoJointArm();
+  auto const tempDir =
+      mochi::CreateTempDirectory("superdex_action_filters_ik_spec", mochi::ErrorAssert{});
+  std::filesystem::path const specPath = tempDir.Path() / "ik_spec.json";
+  {
+    std::ofstream out{specPath};
+    ASSERT_TRUE(out.is_open());
+    out << R"({
+      "effort_limit_scale": 0.9, "hold_stiffness": 100, "hold_damping": 20,
+      "jsc": {
+        "feedback_law": "inverse_dynamics", "kp": 400, "kd": 40,
+        "velocity_feed_forward": true, "acceleration_feed_forward": false,
+        "setpoint_mode": true,
+        "filter": {"max_velocity": 1, "max_acceleration": 2, "max_jerk": 10},
+        "ik": {
+          "solve_rate": 500, "velocity_hold": "first_order", "damping": 1e-6,
+          "gain": 10, "position_weight": [1, 1, 1], "orientation_weight": [0, 0, 0],
+          "joint_limits": {"mode": "damper", "margin": 0.1, "influence": 0.1, "stop_distance": 0.0025},
+          "reference_velocity_cutoff": 10,
+          "target_filter": {
+            "max_linear_velocity": [1, 1, 1], "max_linear_acceleration": [5, 5, 5],
+            "max_linear_jerk": [200, 200, 200], "max_angular_velocity": [2.5, 2.5, 2.5],
+            "max_angular_acceleration": [17, 17, 17], "max_angular_jerk": [1000, 1000, 1000]
+          }
+        }
+      }
+    })";
+  }
+
+  RobotRoles roles;
+  roles.name = "arm";
+  roles.baseLink = "base";
+  roles.toolLink = "lower";
+  roles.armJoints = {"shoulder", "elbow"};
+  roles.armControllers["ik_jsc"] = specPath.string();
+  roles.tcp = RobotFrame{.link = "lower", .offset = {0.0f, 0.0f, 0.1f}};
+
+  superdex::robotics::BotPrefab emptyPrefab;
+  ArmIk armIk;
+  std::string err;
+  EXPECT_FALSE(CreateArmIk(roles, emptyPrefab, "", 500, armIk, err, model));
+  EXPECT_NE(err.find("non-identity TCP"), std::string::npos) << err;
+
+  // With identity TCP offset/rotation, falling back to tcp.link is exact and succeeds.
+  roles.tcp = RobotFrame{.link = "lower", .offset = {0.0f, 0.0f, 0.0f}};
+  err.clear();
+  EXPECT_TRUE(CreateArmIk(roles, emptyPrefab, "", 500, armIk, err, model)) << err;
 }
 
 } // namespace

@@ -21,6 +21,8 @@
 
 namespace superdex::lab {
 
+inline constexpr int kPoseWidth = 7;
+
 /* A pose input as a transform, its rotation normalized. */
 inline mochi::TransformRT PoseFromInput(mochi::Span<mochi::real const> input) {
   return mochi::TransformRT{

@@ -34,7 +34,6 @@ namespace {
 
 constexpr int kPoseDeltaWidth = 6;
 constexpr int kTranslationWidth = 3;
-constexpr int kPoseWidth = 7;
 
 /* Scales `v` down so its norm is at most `maxNorm`; 0 leaves it. */
 void ClipNorm(Real3& v, real maxNorm) {

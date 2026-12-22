@@ -265,19 +265,43 @@ std::unique_ptr<ActionFilter> MakeJointQpFilter(
     std::unique_ptr<superdex::control::JointQp> qp,
     std::vector<int> dofs,
     std::vector<JointQpBody> bodies = {},
-    bool faultOnPredictedOverlap = false);
+    bool faultOnPredictedOverlap = false,
+    std::vector<int> passiveDofs = {});
+/// One robot actor's DOF slice in a DiffIkFilter (1 entry for single-arm; N entries for bimanual
+/// cross_arm diff_ik where partner arms' joints are passive and read at their live measured
+/// states).
+struct DiffIkActorSlice {
+  std::vector<int> dofs;
+  std::vector<int> passiveDofs;
+  /// Empty for the active unit (which uses the JointState passed to Reset/Apply/ToolPose);
+  /// for partner units, reads that unit's live (q, dq) with measurement offsets.
+  std::function<JointState()> readJoints;
+};
+
 /// Differential IK (ActionFilterSpec "diff_ik"): the input is a TCP pose (see
 /// PoseFromInput) in a frame at `modelFromInput` in the IK model's root frame, and `ik`'s
 /// task 0 follows it; the reference is `ik`'s for the controller's joints, `dofs`, at the step's
 /// start, as JSC_V3 runs its IK. The IK restarts at the measured joints. With
 /// `model` and `tcp`, the IK's model and its TCP frame, it also reports the arm's conditioning
-/// (Conditioning).
+/// (Conditioning). Returns null when controlled/passive DOF counts do not fit the model.
 std::unique_ptr<ActionFilter> MakeDiffIkFilter(
     std::unique_ptr<superdex::control::IkReferenceGenerator> ik,
     pinocchio::SE3 const& modelFromInput,
     std::vector<int> dofs,
     std::shared_ptr<superdex::control::RobotModel const> model = nullptr,
-    superdex::control::FrameId tcp = 0);
+    superdex::control::FrameId tcp = 0,
+    std::vector<int> passiveDofs = {});
+
+/// Multi-slot bimanual DiffIkFilter overload: reads all units in `slices` (with partner arms'
+/// joints as passive DOFs in the merged model), tracks `activeSlice`'s single TCP task, and slices
+/// out `activeSlice`'s joint reference. Returns null when DOF counts do not fit the model.
+std::unique_ptr<ActionFilter> MakeDiffIkFilter(
+    std::unique_ptr<superdex::control::IkReferenceGenerator> ik,
+    pinocchio::SE3 const& modelFromInput,
+    std::vector<DiffIkActorSlice> slices,
+    std::size_t activeSlice,
+    std::shared_ptr<superdex::control::RobotModel const> model,
+    superdex::control::FrameId tcp);
 
 /// The TCP's position in the articulation root frame (a pose input's) and its position Jacobian
 /// there, one column per joint of the filtered controller, read from the live robot.
@@ -400,6 +424,8 @@ class ActionManager {
   /// How many of controller `controller`'s input values its slices' last Apply moved onto one of
   /// their bounds (see ActionSlice::Apply); 0 after a held decision (see Held).
   [[nodiscard]] int BoundTargets(int controller) const;
+  /// Whether any action term drives controller `controller`.
+  [[nodiscard]] bool Drives(int controller) const;
   /// Whether one of controller `controller`'s slices takes the legacy action path
   /// (ActionSlice::Shaped), whose bounds BoundTargets does not count.
   [[nodiscard]] bool HasShapedSlice(int controller) const;
@@ -519,6 +545,8 @@ class ActionManager {
     DeltaAnchor anchor = DeltaAnchor::Held;
     /// An anchored slice's episode-start input (see ActionSlice::Anchored).
     mochi::TransformRT start{};
+    /// True only when Reset saw an empty/short input and deferred anchoring to Apply.
+    bool needsAnchor = false;
     JointCommand command;
     int width = 0;
     /// How many input values the slice's last Apply moved onto a bound, for BoundTargets.
