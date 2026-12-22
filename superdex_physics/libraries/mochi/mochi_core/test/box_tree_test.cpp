@@ -312,7 +312,7 @@ TEST(BoxTree16, RefitsLeavesWithTheLastMeshNode) {
 
 // Exceeds the refit task size to exercise parallel work, and 256 leaves to pack two node levels. A
 // far triangle makes a leaf child of the root.
-TEST(BoxTree16, RefitsInParallelTasksLikeSerially) {
+TEST_IF(MOCHI_HAS_THREADS, BoxTree16, RefitsInParallelTasksLikeSerially) {
   TaskScheduler scheduler(3);
   auto rng = RandomGenerator(13);
   Mesh mesh = MakeRandomMesh(rng, 10000, 1_r, 3);
