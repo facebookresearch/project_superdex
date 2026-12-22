@@ -638,5 +638,43 @@ TEST_F(PhysicsRecorderTest, ContactRecordingRejectsActorsOfOtherTypes) {
       << error.ToString();
 }
 
+TEST_F(PhysicsRecorderTest, ExcludedActorsAreOmittedFromRecording) {
+  ShapeHandle const shape = context->CreateTriMeshShape(kCoordinates, kConnectivity, error);
+  Actor* const active = CreateRigidActor("active_obj", shape);
+  Actor* const parked = CreateRigidActor("parked_obj", shape);
+  ASSERT_NE(active, nullptr);
+  ASSERT_NE(parked, nullptr);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ASSERT_NE(episode, nullptr);
+
+  PhysicsRecorderConfig config;
+  config.spawnNames = {{active->GetHandle(), "item"}};
+  config.excludedActors = {parked->GetHandle()};
+  PhysicsRecorder physics{*episode, *scene, config, error};
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  physics.Record({.frame = 0, .simulationTimeSec = 0.0}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ASSERT_EQ(physics.GetBodies().size(), 1u);
+  EXPECT_EQ(physics.GetBodies()[0].actor.value, active->GetHandle().value);
+  episode->CommitSync(error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  auto recording = EpisodeReader::Open(episode->GetOutputPath(), error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  ScalarRows const activeRows = recording->ReadScalars(
+      "data/physics/actors/item", "superdex.physics.root_translation_xyz", error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(activeRows.GetNumRows(), 1u);
+  mochi::Error missingErr;
+  ScalarRows const parkedRows = recording->ReadScalars(
+      "data/physics/actors/parked_obj", "superdex.physics.root_translation_xyz", missingErr);
+  EXPECT_EQ(parkedRows.GetNumRows(), 0u);
+}
+
 } // namespace
 } // namespace superdex::recorder

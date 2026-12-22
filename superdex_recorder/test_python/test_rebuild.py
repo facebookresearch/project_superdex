@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import copy
 import dataclasses
 import gc
 import json
@@ -872,3 +873,26 @@ class RebuildSceneTest(unittest.TestCase):
                 self.context,
                 bot_task_path=native_lab,
             )
+
+        # Chosen PrefabSelection prefab recorded in scene.prefab.<spawn> overrides the
+        # nominal prefabName stored in scene.task.episode_spec.
+        nominal_mismatch = copy.deepcopy(task_doc["resetState"])
+        nominal_mismatch[0]["prefabName"] = "nonexistent_nominal_prefab"
+        chosen_spec = json.dumps({"objects": nominal_mismatch, "criteria": {}})
+        chosen_path, _ = self.record(
+            live_scene,
+            spawned,
+            1,
+            recorder.EpisodeMetadata(
+                {
+                    "scene.task.episode_spec": chosen_spec,
+                    f"scene.prefab.{SPAWN_NAME}": SPAWN_NAME,
+                }
+            ),
+        )
+        rebuilt_chosen = recorder.rebuild_scene(
+            EpisodeReader(chosen_path),
+            BOT_SCENE_PATH,
+            self.context,
+        )
+        self.assertCountEqual(rebuilt_chosen.spawned_actors, [SPAWN_NAME])

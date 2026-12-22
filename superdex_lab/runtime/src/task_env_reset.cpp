@@ -847,6 +847,9 @@ bool TaskEnv::Impl::SameStartup(DREpisode const& values) const {
   for (DREpisodeEntry const& entry : randomizer->Startup().values) {
     ours[entry.key.c_str()].assign(entry.value.begin(), entry.value.end());
   }
+  for (DREpisodeEntry const& entry : startupPrefabEntries) {
+    ours[entry.key.c_str()].assign(entry.value.begin(), entry.value.end());
+  }
   return theirs == ours;
 }
 
@@ -895,10 +898,30 @@ DREpisode TaskEnv::Impl::EpisodeValues(int64_t episode, Error& error, int draw, 
     return {};
   }
   DynamicArray<DREpisodeEntry> values = randomizer->Startup().values;
+  for (DREpisodeEntry const& entry : startupPrefabEntries) {
+    values.push_back(entry);
+  }
   for (DynamicArray<DREpisodeEntry> const* more : {&drawn.values, &offsets}) {
     for (DREpisodeEntry const& entry : *more) {
       values.push_back(entry);
     }
+  }
+  for (PrefabDraw const& pd : prefabDraws) {
+    if (pd.mode != robotics::PrefabSelectionMode::PerEpisode) {
+      continue;
+    }
+    DynamicString const key = robotics::SpawnPrefabDRKey(pd.object);
+    uint64_t state = Derive(seed, View(key));
+    std::size_t const idx = pd.prefabs.size() <= 1
+        ? 0
+        : std::min(
+              static_cast<std::size_t>(Uniform(state, 0.0, static_cast<double>(pd.prefabs.size()))),
+              pd.prefabs.size() - 1);
+    DREpisodeEntry entry;
+    entry.key = key;
+    entry.scalar = true;
+    entry.value.push_back(static_cast<real>(idx));
+    values.push_back(std::move(entry));
   }
   drawn.values = std::move(values);
   if (!config.drValues) {
@@ -1675,6 +1698,22 @@ void TaskEnv::Impl::ResetDraw(
   for (ResolvedSpawn const& spawn : resolved) {
     for (TaskObject& object : objects) {
       if (object.name != spawn.name.c_str()) {
+        continue;
+      }
+      if (!object.pool.empty()) {
+        std::size_t activeIdx = 0;
+        bool found = false;
+        for (std::size_t k = 0; k < object.pool.size(); ++k) {
+          if (object.pool[k].prefabName == spawn.prefabName.c_str()) {
+            activeIdx = k;
+            found = true;
+            break;
+          }
+        }
+        MOCHI_ERROR_IF(!found, error, "TaskEnv: pooled prefab draw matched no candidate");
+        MOCHI_ERROR_RETURN(error);
+        ActivatePooledCandidate(object, activeIdx, spawn.worldFromSpawn, error);
+        MOCHI_ERROR_RETURN(error);
         continue;
       }
       object.resetWorld = ObjectAt(object, spawn.worldFromSpawn);

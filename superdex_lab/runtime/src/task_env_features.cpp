@@ -180,18 +180,18 @@ FeatureScene TaskEnv::Impl::Features() {
   }
   for (TaskObject const& object : objects) {
     featureScene.poses[object.name] = [this, &object] { return ObjectFromBase(object); };
-    if (std::vector<Actor const*> bodies = ObjectBodies(object); !bodies.empty()) {
-      featureScene.kineticEnergies[object.name] = [bodies = std::move(bodies)] {
+    if (!ObjectBodies(object).empty()) {
+      featureScene.kineticEnergies[object.name] = [this, &object] {
+        std::vector<Actor const*> const bodies = ObjectBodies(object);
         return ReadKineticEnergy({bodies.data(), bodies.size()});
       };
     }
     Actor const* const first = object.actors.front();
-    Actor const* const actor = FrameActor(object);
     if ((first->GetType() == ActorType::Rigid || !object.links.empty()) && !first->IsStatic()) {
-      featureScene.velocities[object.name] =
-          [this, actor, point = object.actorFromObject.GetTranslation()] {
-            return TaskFrameUnit()->TwistFromBase(actor, point);
-          };
+      featureScene.velocities[object.name] = [this, &object] {
+        return TaskFrameUnit()->TwistFromBase(
+            FrameActor(object), object.actorFromObject.GetTranslation());
+      };
     }
   }
   // The task root is the world.
@@ -200,14 +200,29 @@ FeatureScene TaskEnv::Impl::Features() {
   for (RobotUnit const* unit : units) {
     AddLinkFeatures(*unit, featureScene);
   }
-  // A task object's contact features are its first actor's (e.g. cube.contact_force.<actor>),
-  // an articulated object's its links'.
+  // A task object's contact features are its first actor's, an articulated object's its links',
+  // and a pooled object's the union across all K candidates (inactive candidates have contacts
+  // disabled, so only the active candidate reports live contacts).
   for (TaskObject const& object : objects) {
-    if (object.actors.front()->GetType() == ActorType::Rigid || !object.links.empty()) {
-      featureScene.objects.emplace_back(object.name, object.actors.front());
+    Actor* const keyActor =
+        !object.pool.empty() ? object.pool.front().actors.front() : object.actors.front();
+    if (keyActor->GetType() == ActorType::Rigid || !object.links.empty() || !object.pool.empty()) {
+      featureScene.objects.emplace_back(object.name, keyActor);
     }
-    if (!object.links.empty()) {
-      featureScene.objectLinks.emplace(object.actors.front(), object.links);
+    if (!object.pool.empty()) {
+      std::vector<Actor*> poolContactActors;
+      for (TaskObject::PooledCandidate const& cand : object.pool) {
+        if (!cand.links.empty()) {
+          poolContactActors.insert(poolContactActors.end(), cand.links.begin(), cand.links.end());
+        } else if (!cand.actors.empty() && cand.actors.front()->GetType() == ActorType::Rigid) {
+          poolContactActors.push_back(cand.actors.front());
+        }
+      }
+      if (!poolContactActors.empty()) {
+        featureScene.objectLinks.emplace(keyActor, std::move(poolContactActors));
+      }
+    } else if (!object.links.empty()) {
+      featureScene.objectLinks.emplace(keyActor, object.links);
     }
   }
   for (HeldBot const& bot : held) {
@@ -223,11 +238,11 @@ FeatureScene TaskEnv::Impl::Features() {
           scene->GetActor(heldLinks[l]));
     }
   }
-  // A contact feature's actor: an articulated task object by its name, else a scene actor.
+  // A contact feature's actor: an articulated or pooled task object by name, else a scene actor.
   featureScene.actor = [this](std::string_view name) -> Actor* {
     for (TaskObject const& object : objects) {
-      if (!object.links.empty() && object.name == name) {
-        return object.actors.front();
+      if (object.name == name && (!object.links.empty() || !object.pool.empty())) {
+        return !object.pool.empty() ? object.pool.front().actors.front() : object.actors.front();
       }
     }
     std::string unused;

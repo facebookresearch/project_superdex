@@ -50,7 +50,30 @@ struct PoseRandomization {
 };
 
 /*
- * @brief Spawn one of several prefabs for an entry, chosen per episode.
+ * @brief When a @ref PrefabSelection draws its candidate prefab.
+ *
+ * - @ref PrefabSelectionMode::PerEnv draws once at env creation (zero extra actors, zero reset
+ *   cost).
+ * - @ref PrefabSelectionMode::PerEpisode pools all candidates at creation and swaps the active
+ *   candidate on every episode reset, parking inactive candidates out of bounds with collision,
+ *   rendering, and recording disabled.
+ */
+enum class PrefabSelectionMode {
+  PerEnv,
+  PerEpisode,
+};
+
+} // namespace superdex::robotics
+
+MOCHI_ENUM_BEGIN(superdex::robotics::PrefabSelectionMode)
+MOCHI_ENUM_ITEM(PerEnv)
+MOCHI_ENUM_ITEM(PerEpisode)
+MOCHI_ENUM_END()
+
+namespace superdex::robotics {
+
+/*
+ * @brief Spawn one of several prefabs for an entry, chosen per env or per episode.
  *
  * The entry keeps its name, which is the object's identity in recordings and criteria; only the
  * prefab varies. The DR system draws the choice under @ref SpawnPrefabDRKey. With no draw the entry
@@ -58,9 +81,11 @@ struct PoseRandomization {
  */
 struct PrefabSelection {
   DynamicArray<DynamicString> prefabNames;
+  PrefabSelectionMode mode = PrefabSelectionMode::PerEnv;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::PrefabSelection)
   MOCHI_FIELD(prefabNames)
+  MOCHI_FIELD(mode) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -744,6 +769,10 @@ MOCHI_API DynamicString GetPoseRandomizationClass(SpawnEntry const& entry);
 /* @brief The candidates of @p entry's @ref PrefabSelection, or empty if it has none. For callers
  * that cannot see the variant, such as the Python binding. */
 MOCHI_API DynamicArray<DynamicString> GetPrefabSelection(SpawnEntry const& entry);
+
+/* @brief The draw mode of @p entry's @ref PrefabSelection, or @ref PrefabSelectionMode::PerEnv if
+ * it has none. */
+MOCHI_API PrefabSelectionMode GetPrefabSelectionMode(SpawnEntry const& entry);
 
 /* @brief A seed for an episode of @p task: a hash of its reset state (each entry's name, prefab,
  * parent, pose and randomization), so it repeats exactly for the same task file and differs between

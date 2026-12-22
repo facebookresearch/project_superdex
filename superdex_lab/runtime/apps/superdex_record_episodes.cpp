@@ -1475,6 +1475,7 @@ class Recording {
     MOCHI_ERROR_RETURN(error);
     rec::PhysicsRecorderConfig config;
     config.spawnNames = env.TaskObjectActors();
+    config.excludedActors = env.InactiveTaskObjectActors();
     _physics = std::make_unique<rec::PhysicsRecorder>(*_episode, env.PhysicsScene(), config, error);
     _robotics = std::make_unique<rec::RoboticsRecorder>(*_episode, env.Robot(), error);
     MOCHI_ERROR_RETURN(error);
@@ -1781,6 +1782,9 @@ std::map<std::string, std::string> Properties(
     auto const chosen = config.slots.find(name);
     properties.emplace(
         std::string{kSlotProperty} + name, chosen == config.slots.end() ? "" : chosen->second.bot);
+  }
+  for (auto const& [spawnName, prefabName] : env.ActiveObjectPrefabs()) {
+    properties.emplace("scene.prefab." + spawnName, prefabName);
   }
   return properties;
 }

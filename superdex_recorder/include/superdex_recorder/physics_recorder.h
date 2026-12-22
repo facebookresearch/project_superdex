@@ -81,6 +81,9 @@ struct PhysicsRecorderConfig {
    * ID; a multi-body spawn adds a dot and the runtime actor name. Slashes become dots in IDs, while
    * the stored spawn and runtime names retain their original spelling. */
   std::vector<std::pair<mochi::ActorHandle, std::string>> spawnNames;
+  /** @brief Scene actor handles to omit completely from the recording (e.g. parked pooled
+   * candidates). Excluded actors emit no entities, transforms, geometry, or contact bodies. */
+  std::vector<mochi::ActorHandle> excludedActors;
 };
 
 /** @brief A recorded actor or articulated link. */

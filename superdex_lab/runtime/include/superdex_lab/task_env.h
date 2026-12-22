@@ -197,8 +197,11 @@ struct DepenetrationContactView {
 /// (SlotBot::driver); an entry that targets a joint none of the controllers drives is refused. With
 /// LabConfig::drValues the env takes each episode's values from there instead of drawing them.
 ///
-/// Tasks whose reset state chooses among prefabs, or randomizes objects with static actors, are not
-/// supported yet.
+/// Tasks whose reset state uses `PrefabSelection` are supported in both `PerEnv` mode (drawn once
+/// at env build from the startup episode seed, zero extra actors) and `PerEpisode` mode (all
+/// candidates pooled at startup, swapped per reset with inactive candidates parked out of bounds
+/// and hidden from rendering, criteria, and recording). Objects with static actors cannot be
+/// pose-randomized or pooled.
 ///
 /// Not thread-safe: an env is created, stepped and destroyed on one thread.
 class TaskEnv final : public Env {
@@ -512,6 +515,13 @@ class TaskEnv final : public Env {
   /// The articulation of held bot `bot` (LabConfig::heldBots), or null.
   [[nodiscard]] mochi::Actor* HeldRobot(std::string_view bot) const;
   [[nodiscard]] std::vector<std::pair<mochi::ActorHandle, std::string>> TaskObjectActors() const;
+  /// Handles of all currently inactive (parked) pooled task-object actors (empty when no task
+  /// object uses PerEpisode PrefabSelection). Pass to PhysicsRecorderConfig::excludedActors so
+  /// parked candidates are invisible to recordings.
+  [[nodiscard]] std::vector<mochi::ActorHandle> InactiveTaskObjectActors() const;
+  /// Active prefab name for each task object, keyed by SpawnEntry::name. Used by recorders to emit
+  /// `scene.prefab.<spawn>` episode properties for rebuild.
+  [[nodiscard]] std::map<std::string, std::string> ActiveObjectPrefabs() const;
   /// For recorders, so that a recording rebuilds the scene it ran in: the fields the env's build
   /// changed in each bot's and task object's prefab (gravity off, startup DR), as JSON by bot or
   /// object name (see robotics::DiffPrefab); prefabs it left alone are not listed.

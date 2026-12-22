@@ -160,6 +160,20 @@ names `embodimentBase` or `controlBase`) or when any slot sets `controllerModelS
   (`.mochi_scene`, `.mochi_prefab`, `.superdex_task`, `.superdex_robots`) loudly instead of copying
   unbundled raw bytes.
 
+### Generic object spawning (`PrefabSelection`)
+
+Entries in `objects` support `PrefabSelection` randomization (`prefabNames`, optional `mode`:
+`PerEnv` or `PerEpisode`) drawn deterministically from the episode seed under
+`dr/spawn/<name>/prefab` (and replayable via `drValues`):
+- `PerEnv` (default) draws once at `TaskEnv::Create` from `EpisodeSeed(seed, startupEpisode)` with
+  zero extra actors and zero reset overhead (`Spec().carriesEpisodeState = true` when `> 1`
+  candidates).
+- `PerEpisode` pools all `K` candidates at startup, registers `contactPairs` and startup DR edits
+  per candidate, activates the drawn candidate on every `Reset`, and parks the `K - 1` inactive
+  candidates out of bounds (`z = -100 - 2 * i`) with zero velocity, pinned boundary conditions,
+  disabled contacts, and hidden from `BotScene` rendering/criteria and `PhysicsRecorder`
+  (`InactiveTaskObjectActors()`, `ActiveObjectPrefabs()`, `scene.prefab.<name>`).
+
 ### Flat reference and example
 
 JSON whose keys are `LabConfig`'s reflected fields (`mochi::simple_reflection`): the loader refuses

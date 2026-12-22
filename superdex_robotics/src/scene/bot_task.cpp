@@ -624,6 +624,15 @@ DynamicArray<DynamicString> GetPrefabSelection(SpawnEntry const& entry) {
   return {};
 }
 
+PrefabSelectionMode GetPrefabSelectionMode(SpawnEntry const& entry) {
+  for (auto const& randomization : entry.randomization) {
+    if (auto const* selection = std::get_if<PrefabSelection>(&randomization)) {
+      return selection->mode;
+    }
+  }
+  return PrefabSelectionMode::PerEnv;
+}
+
 uint64_t ComputeTaskEpisodeSeed(BotTaskPrefab const& task) {
   std::string key;
   auto addText = [&key](std::string_view text) {
@@ -650,6 +659,9 @@ uint64_t ComputeTaskEpisodeSeed(BotTaskPrefab const& task) {
     addText(GetPoseRandomizationClass(entry));
     for (auto const& prefab : GetPrefabSelection(entry)) {
       addText(prefab);
+    }
+    if (GetPrefabSelectionMode(entry) == PrefabSelectionMode::PerEpisode) {
+      addText("PerEpisode");
     }
     key.push_back('\x1e');
   }

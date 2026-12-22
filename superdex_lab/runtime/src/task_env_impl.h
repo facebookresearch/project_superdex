@@ -755,7 +755,30 @@ using task_env_internal::SliceFrom;
 
 struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   struct TaskObject {
+    struct PooledCandidate {
+      std::string prefabName;
+      std::string instanceName;
+      std::vector<Actor*> actors;
+      std::vector<Actor*> links;
+      std::vector<TransformRT> spawnFromActor;
+      /// Initial articulated joint poses saved at spawn for clean episode reactivation.
+      std::vector<std::vector<real>> initialArticulatedPoses;
+      /// Original contact layers saved at spawn: actors in order, followed by links in order.
+      std::vector<std::string> contactLayers;
+      /// Other scene actors that had contact enabled with actors[a] at startup (for exact
+      /// disable/restore across parking, including actors with an empty default contact layer).
+      std::vector<std::vector<std::pair<ActorHandle, std::pair<bool, bool>>>> startupContacts;
+      /// Per-candidate startup DR prefab diff (empty when startup DR did not edit this object).
+      std::string editJson;
+      /// Constraints between two of this candidate's actors or links and their built stiffness,
+      /// cached on first ScaleConstraints while active.
+      std::optional<std::vector<std::pair<Constraint*, real>>> constraints;
+    };
+
     std::string name;
+    std::string activePrefab;
+    std::size_t activeIndex = 0;
+    robotics::PrefabSelectionMode selectionMode = robotics::PrefabSelectionMode::PerEnv;
     std::vector<Actor*> actors;
     /// An articulated object's link actors (its first actor's), the root link first; empty for a
     /// rigid object.
@@ -771,6 +794,14 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
     /// The constraints between two of its actors or links and their stiffness, both read at the
     /// first ScaleConstraints (the scene owns the constraints for the env's life).
     std::optional<std::vector<std::pair<Constraint*, real>>> constraints;
+    /// Non-empty only for PerEpisode PrefabSelection: every candidate spawned at startup.
+    std::vector<PooledCandidate> pool;
+  };
+
+  struct PrefabDraw {
+    std::string object;
+    std::vector<std::string> prefabs;
+    robotics::PrefabSelectionMode mode = robotics::PrefabSelectionMode::PerEnv;
   };
 
   LabConfig config;
@@ -800,6 +831,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::array<float, 6> basePoseOffset{};
   std::vector<TaskObject> objects;
   std::vector<PoseDraw> draws;
+  std::vector<PrefabDraw> prefabDraws;
+  /// PerEnv PrefabSelection draws resolved at startup (SpawnPrefabDRKey -> scalar index entry).
+  DynamicArray<robotics::DREpisodeEntry> startupPrefabEntries;
+  /// True when any PerEnv PrefabSelection has > 1 candidates (env carries startup choice state).
+  bool hasRandomStartupPrefab = false;
   /// Every robot the env drives: this unit first, then the further slots' robots (owned by
   /// `slotUnits`), in the bot scene's slot order.
   std::vector<RobotUnit*> units;
@@ -1126,7 +1162,20 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
 
   /* Spawns every reset-state object at its declared pose, from its prefab as startup DR edits it.
    */
-  [[nodiscard]] bool SpawnTaskObjects(DREpisode const& startup, std::string& error);
+  [[nodiscard]] bool
+  SpawnTaskObjects(DREpisode const& startup, int64_t startupEpisode, std::string& error);
+
+  /* Parks an inactive pooled candidate out of bounds (z = -100 - 2 * parkSlot) with collision
+     disabled, zero velocity, pinned boundary conditions, and hidden from BotScene. */
+  void ParkPooledCandidate(TaskObject::PooledCandidate& candidate, int parkSlot, Error& error);
+
+  /* Activates candidate `activeIdx` of pooled `object` at `worldFromSpawn`, parking all other
+     candidates in its pool and updating BotScene aliases + active handles + ObjectEdits. */
+  void ActivatePooledCandidate(
+      TaskObject& object,
+      std::size_t activeIdx,
+      TransformRT const& worldFromSpawn,
+      Error& error);
 
   /* Binds the station randomization's features (LabConfig::station), or returns false with `error`
      set. */

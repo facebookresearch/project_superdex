@@ -198,6 +198,7 @@ if (MOCHI_BUILD_TESTS)
         test/params_test.cpp
         test/pose_test.cpp
         test/prefab_dr_test.cpp
+        test/prefab_selection_test.cpp
         test/register_standard_kinds_test.cpp
         test/release_labs_test.cpp
         test/reset_sampler_test.cpp

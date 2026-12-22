@@ -1007,6 +1007,7 @@ FeatureReader ContactForceSumReader(
     return {};
   }
   std::vector<mochi::Actor const*> actors;
+  std::vector<mochi::Actor const*> sources;
   while (!others.empty()) {
     std::size_t const bar = others.find('|');
     std::string_view const other = others.substr(0, bar);
@@ -1016,6 +1017,9 @@ FeatureReader ContactForceSumReader(
       return {};
     }
     actors.push_back(actor);
+    for (mochi::Actor const* const source : ContactSources(actor, scene)) {
+      sources.push_back(source);
+    }
     others = bar == std::string_view::npos ? std::string_view{} : others.substr(bar + 1);
   }
   std::vector<mochi::Actor*> touching;
@@ -1055,12 +1059,12 @@ FeatureReader ContactForceSumReader(
     error = "'" + std::string{name} + "': no link of the set can touch, or no actor named";
     return {};
   }
-  return {1, [touching, actors, skinForces = std::move(skinForces)](mochi::Span<float> out) {
+  return {1, [touching, sources, skinForces = std::move(skinForces)](mochi::Span<float> out) {
             double sum = 0.0;
             for (mochi::Actor const* const link : touching) {
-              for (mochi::Actor const* const actor : actors) {
+              for (mochi::Actor const* const source : sources) {
                 mochi::Error unsolved;
-                mochi::Real3 const force = link->GetContactForceFromActorWorld(actor, unsolved);
+                mochi::Real3 const force = link->GetContactForceFromActorWorld(source, unsolved);
                 if (unsolved.IsOK()) {
                   sum += mochi::Norm(force);
                 }

@@ -712,8 +712,22 @@ class MOCHI_API BotScene {
   [[nodiscard]] Span<ActorHandle const> GetPrefabInstanceActors(
       std::string_view instanceName) const;
 
-  /* @brief Get the names of every live prefab instance, in creation order. */
+  /* @brief Get the names of every live prefab instance, in creation order. Hidden instances are
+   * omitted; an instance aliased by a logical name is reported under its logical name. */
   [[nodiscard]] DynamicArray<DynamicString> GetPrefabInstanceNames() const;
+
+  /* @brief Hide or unhide a live prefab instance from @ref GetPrefabInstanceNames (used for parked
+   * pooled candidates so renderers and recorders see only the active candidate). C++ only. */
+  void SetPrefabInstanceHidden(std::string_view instanceName, bool hidden);
+
+  /* @brief Alias logical spawn name @p logicalName to live instance @p targetInstanceName so
+   * @ref GetPrefabInstanceActors, @ref GetPrefabInstanceNames, and @ref ResolveTaskObjectPose
+   * resolve @p logicalName to the active pooled candidate. Clears cached termination actor
+   * resolutions so criteria follow the active candidate immediately. C++ only. */
+  void SetPrefabInstanceAlias(std::string_view logicalName, std::string_view targetInstanceName);
+
+  /* @brief Remove a logical alias registered by @ref SetPrefabInstanceAlias. C++ only. */
+  void ClearPrefabInstanceAlias(std::string_view logicalName);
 
   /* Retire a bot loaded from the .superdex_scene: destroy its controllers, actuators, sensors,
    * and articulated actor (actuators and sensors hold link-actor pointers, so they are destroyed

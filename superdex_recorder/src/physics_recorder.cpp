@@ -295,13 +295,28 @@ std::string WithoutSlashes(std::string name) {
   return name;
 }
 
+// Strips the internal `<spawn>__pool_<k>` pooling suffix when recording a pooled task object so
+// the recorded runtime name and actor ID match what rebuild_scene spawns under `<spawn>`.
+std::string NormalizedRuntimeName(std::string const* spawnName, char const* runtimeName) {
+  std::string out = runtimeName == nullptr ? "" : runtimeName;
+  if (spawnName != nullptr) {
+    std::string const poolPrefix = *spawnName + "__pool_";
+    if (out.starts_with(poolPrefix)) {
+      std::size_t const slash = out.find('/', poolPrefix.size());
+      out = slash == std::string::npos ? *spawnName : *spawnName + out.substr(slash);
+    }
+  }
+  return out;
+}
+
 std::string UniqueActorId(
     PhysicsRecorderConfig const& config,
     mochi::Actor const& actor,
     std::unordered_set<std::string>& ids) {
-  char const* const name = actor.GetName();
-  std::string base = name == nullptr || *name == '\0' ? "actor" : WithoutSlashes(name);
-  if (std::string const* const spawnName = FindSpawnName(config, actor)) {
+  std::string const* const spawnName = FindSpawnName(config, actor);
+  std::string const normalized = NormalizedRuntimeName(spawnName, actor.GetName());
+  std::string base = normalized.empty() ? "actor" : WithoutSlashes(normalized);
+  if (spawnName != nullptr) {
     auto const spawnBodies = std::count_if(
         config.spawnNames.begin(), config.spawnNames.end(), [&](auto const& candidate) {
           return candidate.second == *spawnName;
@@ -384,10 +399,18 @@ PhysicsRecorder::PhysicsRecorder(
   MOCHI_ERROR_RETURN(error);
 
   std::unordered_set<std::string> ids;
+  std::unordered_set<mochi::ActorHandle::ValueType> excludedHandles;
+  excludedHandles.reserve(_config.excludedActors.size());
+  for (mochi::ActorHandle const handle : _config.excludedActors) {
+    excludedHandles.insert(handle.value);
+  }
   std::vector<char const*> unrecordedActorNames;
   std::vector<char const*> contactlessActorNames;
   scene.ForEachActor([&](mochi::Actor* actor) {
     if (!error.IsOK() || actor == nullptr || actor->IsNestedLinkActor()) {
+      return;
+    }
+    if (excludedHandles.contains(actor->GetHandle().value)) {
       return;
     }
     if (actor->GetType() != mochi::ActorType::Rigid &&
@@ -691,15 +714,13 @@ void PhysicsRecorder::RegisterActor(std::string id, mochi::Actor& actor, mochi::
   }
   MOCHI_ERROR_RETURN(error);
 
-  char const* const runtimeName = actor.GetName();
+  std::string const* const spawnName = FindSpawnName(_config, actor);
+  std::string const recordedRuntimeName = NormalizedRuntimeName(spawnName, actor.GetName());
   _episode.WriteConstantText(
       dataPath, ActorField("superdex.physics.actor_id"), registered.id, error);
   _episode.WriteConstantText(
-      dataPath,
-      ActorField("superdex.physics.runtime_name"),
-      runtimeName == nullptr ? "" : runtimeName,
-      error);
-  if (std::string const* const spawnName = FindSpawnName(_config, actor)) {
+      dataPath, ActorField("superdex.physics.runtime_name"), recordedRuntimeName, error);
+  if (spawnName != nullptr) {
     _episode.WriteConstantText(
         dataPath, ActorField("superdex.physics.spawn_name"), *spawnName, error);
   }

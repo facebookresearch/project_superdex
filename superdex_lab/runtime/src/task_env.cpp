@@ -1114,13 +1114,20 @@ void TaskEnv::Impl::TrackActors() {
 }
 
 bool TaskEnv::Impl::SetContactPairs(std::string& error) {
-  for (ContactPairSpec const& pairs : config.contactPairs) {
+  auto const applyOne =
+      [&](ContactPairSpec const& pairs,
+          std::set<std::pair<ActorHandle::ValueType, ActorHandle::ValueType>>& applied) -> bool {
     std::string pair = pairs.pair;
     if (!WriteRoleTarget(pair, units, error)) {
       return Refuse(error, "contactPairs: " + pairs.pair + ": " + error);
     }
     superdex::Error status;
     for (auto const& [a, b] : dr::ResolvePairs(pair, *botScene, status)) {
+      auto const lo = std::min(a->GetHandle().value, b->GetHandle().value);
+      auto const hi = std::max(a->GetHandle().value, b->GetHandle().value);
+      if (!applied.emplace(lo, hi).second) {
+        continue;
+      }
       ContactPairParamsOverride params =
           scene->HasContactPairParamsOverride(a->GetHandle(), b->GetHandle(), status)
           ? scene->GetContactPairParamsOverride(a->GetHandle(), b->GetHandle(), status)
@@ -1131,6 +1138,58 @@ bool TaskEnv::Impl::SetContactPairs(std::string& error) {
     if (!status.IsOK()) {
       return Refuse(error, "contactPairs: " + pairs.pair + ": " + status.GetDescription());
     }
+    return true;
+  };
+  if (config.contactPairs.empty()) {
+    return true;
+  }
+  std::vector<TaskObject const*> pooled;
+  for (TaskObject const& o : objects) {
+    if (!o.pool.empty()) {
+      pooled.push_back(&o);
+    }
+  }
+  // Register contact pair overrides across every candidate combination of matched pooled objects.
+  for (ContactPairSpec const& pairs : config.contactPairs) {
+    std::set<std::pair<ActorHandle::ValueType, ActorHandle::ValueType>> applied;
+    bool const hasWildcard = pairs.pair.find_first_of("*?{") != std::string::npos;
+    std::vector<TaskObject const*> activePools;
+    for (TaskObject const* o : pooled) {
+      if (hasWildcard || pairs.pair.find(o->name) != std::string::npos) {
+        activePools.push_back(o);
+      }
+    }
+    if (activePools.empty()) {
+      if (!applyOne(pairs, applied)) {
+        return false;
+      }
+      continue;
+    }
+    auto const visit = [&](auto&& self, std::size_t idx) -> bool {
+      if (idx == activePools.size()) {
+        return applyOne(pairs, applied);
+      }
+      TaskObject const& o = *activePools[idx];
+      for (TaskObject::PooledCandidate const& cand : o.pool) {
+        botScene->SetPrefabInstanceHidden(cand.instanceName, false);
+        botScene->SetPrefabInstanceAlias(o.name, cand.instanceName);
+        bool const ok = self(self, idx + 1);
+        botScene->SetPrefabInstanceHidden(cand.instanceName, true);
+        if (!ok) {
+          return false;
+        }
+      }
+      return true;
+    };
+    if (!visit(visit, 0)) {
+      return false;
+    }
+  }
+  for (TaskObject const* o : pooled) {
+    for (std::size_t k = 0; k < o->pool.size(); ++k) {
+      botScene->SetPrefabInstanceHidden(o->pool[k].instanceName, k != o->activeIndex);
+    }
+    botScene->SetPrefabInstanceAlias(o->name, o->pool[o->activeIndex].instanceName);
   }
   return true;
 }
@@ -1169,26 +1228,369 @@ bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string&
   return problem.empty() || Refuse(error, "contact defaults: " + problem);
 }
 
-bool TaskEnv::Impl::SpawnTaskObjects(DREpisode const& startup, std::string& error) {
+constexpr std::string_view kParkedContactLayer = "__superdex_parked__";
+
+void TaskEnv::Impl::ParkPooledCandidate(
+    TaskObject::PooledCandidate& candidate,
+    int parkSlot,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  TransformRT const parkPose{
+      Quaternion::Identity(), Real3{0_r, 0_r, static_cast<real>(-100 - 2 * parkSlot)}};
+  std::size_t layerIdx = 0;
+  for (std::size_t a = 0; a < candidate.actors.size(); ++a) {
+    Actor* const actor = candidate.actors[a];
+    if (layerIdx < candidate.contactLayers.size() && !candidate.contactLayers[layerIdx].empty()) {
+      actor->SetContactLayer(kParkedContactLayer);
+    }
+    ++layerIdx;
+    if (a < candidate.startupContacts.size()) {
+      ActorHandle const self = actor->GetHandle();
+      for (auto const& [other, dirs] : candidate.startupContacts[a]) {
+        if (dirs.first) {
+          scene->EnableActorContactAsymmetric(self, other, false, IncludeNestedActors::Yes, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+        if (dirs.second) {
+          scene->EnableActorContactAsymmetric(other, self, false, IncludeNestedActors::Yes, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+      }
+    }
+    if (actor->IsStatic()) {
+      continue;
+    }
+    actor->ClearBoundaryConditions();
+    actor->SetRootTransform(parkPose * candidate.spawnFromActor[a], error);
+    MOCHI_ERROR_RETURN(error);
+    if (actor->GetType() == ActorType::Rigid) {
+      actor->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
+      MOCHI_ERROR_RETURN(error);
+      Real3 const comWorld = actor->GetCenterOfMassTransform(error).GetTranslation();
+      MOCHI_ERROR_RETURN(error);
+      std::array<int, 6> const dofs{0, 1, 2, 3, 4, 5};
+      std::array<real, 6> const vals{comWorld[0], comWorld[1], comWorld[2], 0_r, 0_r, 0_r};
+      actor->AddBoundaryConditionDofsWorld(dofs, vals, error);
+      MOCHI_ERROR_RETURN(error);
+    } else if (actor->GetType() == ActorType::Articulated) {
+      int const numDofs = actor->GetNumDofs();
+      if (numDofs > 0) {
+        std::vector<real> zeros(static_cast<std::size_t>(numDofs), 0_r);
+        actor->SetArticulatedJointVelocities({zeros.data(), zeros.size()}, error);
+        MOCHI_ERROR_RETURN(error);
+        std::vector<real> pose(static_cast<std::size_t>(numDofs), 0_r);
+        actor->GetArticulatedPose({pose.data(), pose.size()}, error);
+        MOCHI_ERROR_RETURN(error);
+        std::vector<int> dofs(static_cast<std::size_t>(numDofs));
+        for (int d = 0; d < numDofs; ++d) {
+          dofs[static_cast<std::size_t>(d)] = d;
+        }
+        actor->AddBoundaryConditionDofsWorld(
+            {dofs.data(), dofs.size()}, {pose.data(), pose.size()}, error);
+        MOCHI_ERROR_RETURN(error);
+      }
+    }
+  }
+  for (Actor* const link : candidate.links) {
+    if (layerIdx < candidate.contactLayers.size() && !candidate.contactLayers[layerIdx].empty()) {
+      link->SetContactLayer(kParkedContactLayer);
+    }
+    ++layerIdx;
+  }
+  botScene->SetPrefabInstanceHidden(candidate.instanceName, true);
+}
+
+void TaskEnv::Impl::ActivatePooledCandidate(
+    TaskObject& object,
+    std::size_t activeIdx,
+    TransformRT const& worldFromSpawn,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      activeIdx >= object.pool.size(), error, "TaskEnv: pooled candidate index out of range");
+  MOCHI_ERROR_RETURN(error);
+  // Restore the active candidate first, then park all inactive candidates so every inactive
+  // candidate's contacts with the active candidate (and the rest of the scene) stay disabled.
+  // Skip re-enabling contacts against any currently inactive candidate of another pooled object.
+  auto const isInactivePooled = [&](ActorHandle other) {
+    for (TaskObject const& obj : objects) {
+      for (std::size_t k = 0; k < obj.pool.size(); ++k) {
+        if (k == obj.activeIndex) {
+          continue;
+        }
+        for (Actor const* const parked : obj.pool[k].actors) {
+          if (parked->GetHandle().value == other.value) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+  object.activeIndex = activeIdx;
+  TaskObject::PooledCandidate& active = object.pool[activeIdx];
+  std::size_t layerIdx = 0;
+  for (std::size_t a = 0; a < active.actors.size(); ++a) {
+    Actor* const actor = active.actors[a];
+    if (layerIdx < active.contactLayers.size() && !active.contactLayers[layerIdx].empty()) {
+      actor->SetContactLayer(active.contactLayers[layerIdx]);
+    }
+    ++layerIdx;
+    if (a < active.startupContacts.size()) {
+      ActorHandle const self = actor->GetHandle();
+      for (auto const& [other, dirs] : active.startupContacts[a]) {
+        if (isInactivePooled(other)) {
+          continue;
+        }
+        if (dirs.first) {
+          scene->EnableActorContactAsymmetric(self, other, true, IncludeNestedActors::Yes, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+        if (dirs.second) {
+          scene->EnableActorContactAsymmetric(other, self, true, IncludeNestedActors::Yes, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+      }
+    }
+    if (!actor->IsStatic()) {
+      actor->ClearBoundaryConditions();
+      actor->SetRootTransform(worldFromSpawn * active.spawnFromActor[a], error);
+      MOCHI_ERROR_RETURN(error);
+      if (actor->GetType() == ActorType::Rigid) {
+        actor->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
+        MOCHI_ERROR_RETURN(error);
+      } else if (actor->GetType() == ActorType::Articulated) {
+        if (a < active.initialArticulatedPoses.size() &&
+            !active.initialArticulatedPoses[a].empty()) {
+          actor->SetArticulatedPoseFromJoints(
+              {active.initialArticulatedPoses[a].data(), active.initialArticulatedPoses[a].size()},
+              error);
+          MOCHI_ERROR_RETURN(error);
+        }
+        int const numDofs = actor->GetNumDofs();
+        if (numDofs > 0) {
+          std::vector<real> zeros(static_cast<std::size_t>(numDofs), 0_r);
+          actor->SetArticulatedJointVelocities({zeros.data(), zeros.size()}, error);
+          MOCHI_ERROR_RETURN(error);
+        }
+      }
+    }
+  }
+  for (Actor* const link : active.links) {
+    if (layerIdx < active.contactLayers.size() && !active.contactLayers[layerIdx].empty()) {
+      link->SetContactLayer(active.contactLayers[layerIdx]);
+    }
+    ++layerIdx;
+  }
+  int parkSlot = 0;
+  for (std::size_t k = 0; k < object.pool.size(); ++k) {
+    if (k == activeIdx) {
+      continue;
+    }
+    ParkPooledCandidate(object.pool[k], parkSlot++, error);
+    MOCHI_ERROR_RETURN(error);
+  }
+  botScene->SetPrefabInstanceHidden(active.instanceName, false);
+  botScene->SetPrefabInstanceAlias(object.name, active.instanceName);
+  object.activeIndex = activeIdx;
+  object.activePrefab = active.prefabName;
+  object.actors = active.actors;
+  object.links = active.links;
+  object.spawnFromActor = active.spawnFromActor;
+  object.resetWorld = ObjectAt(object, worldFromSpawn);
+  if (!active.editJson.empty()) {
+    objectEdits[object.name] = active.editJson;
+  } else {
+    objectEdits.erase(object.name);
+  }
+}
+
+bool TaskEnv::Impl::SpawnTaskObjects(
+    DREpisode const& startup,
+    int64_t startupEpisode,
+    std::string& error) {
+  std::set<std::string> knownPrefabs;
+  for (robotics::PrefabEntry const& entry : botScene->GetBotScenePrefab().scene.spawnablePrefabs) {
+    knownPrefabs.emplace(entry.name.c_str(), entry.name.size());
+  }
+  DREpisode const* const givenStartup =
+      config.drValues ? GivenValues(*config.drValues, startupEpisode) : nullptr;
+  uint64_t const startupSeed = EpisodeSeed(config.seed, startupEpisode);
+
+  startupPrefabEntries.clear();
+  prefabDraws.clear();
+  hasRandomStartupPrefab = false;
+
+  std::unordered_map<std::string, std::size_t> startupSelectedIndex;
   for (SpawnEntry const& entry : task.resetState) {
-    if (!GetPrefabSelection(entry).empty()) {
-      return Refuse(
-          error,
-          "task object " + std::string{entry.name.c_str()} +
-              " chooses among prefabs, which is not supported yet");
+    DynamicArray<DynamicString> const selection = GetPrefabSelection(entry);
+    if (!selection.empty()) {
+      PrefabDraw pd;
+      pd.object = entry.name.c_str();
+      pd.mode = robotics::GetPrefabSelectionMode(entry);
+      for (DynamicString const& p : selection) {
+        std::string pname{p.c_str(), p.size()};
+        if (!knownPrefabs.contains(pname)) {
+          return Refuse(
+              error,
+              "task object " + pd.object + " PrefabSelection names unknown spawnable prefab '" +
+                  pname + "'");
+        }
+        pd.prefabs.push_back(std::move(pname));
+      }
+      if (pd.mode == robotics::PrefabSelectionMode::PerEnv) {
+        DynamicString const key = robotics::SpawnPrefabDRKey(pd.object);
+        std::size_t idx = 0;
+        bool fromGiven = false;
+        if (givenStartup != nullptr) {
+          for (DREpisodeEntry const& g : givenStartup->values) {
+            if (View(g.key) == View(key)) {
+              if (g.value.size() != 1 || g.value[0] < 0.0_r ||
+                  std::floor(g.value[0]) != g.value[0] ||
+                  g.value[0] >= static_cast<real>(pd.prefabs.size())) {
+                return Refuse(
+                    error,
+                    "drValues entry '" + std::string{View(key)} +
+                        "' is not a valid index into PrefabSelection");
+              }
+              idx = static_cast<std::size_t>(g.value[0]);
+              fromGiven = true;
+              break;
+            }
+          }
+        }
+        if (pd.prefabs.size() > 1) {
+          hasRandomStartupPrefab = true;
+          if (!fromGiven) {
+            uint64_t rng = robotics::Derive(startupSeed, View(key));
+            idx = std::min(
+                static_cast<std::size_t>(
+                    robotics::Uniform(rng, 0.0, static_cast<double>(pd.prefabs.size()))),
+                pd.prefabs.size() - 1);
+          }
+        }
+        DREpisodeEntry drawEntry;
+        drawEntry.key = key;
+        drawEntry.scalar = true;
+        drawEntry.value.push_back(static_cast<real>(idx));
+        startupPrefabEntries.push_back(std::move(drawEntry));
+        startupSelectedIndex[pd.object] = idx;
+      }
+      prefabDraws.push_back(std::move(pd));
     }
     DynamicString const poseClass = GetPoseRandomizationClass(entry);
     if (!poseClass.empty()) {
       draws.push_back({entry.name.c_str(), poseClass.c_str()});
     }
   }
+
   superdex::Error status;
-  DynamicArray<ResolvedSpawn> const resolved = ResolveResetState(task, {}, worldFromTask, status);
+  DynamicArray<ResolvedSpawn> const resolved =
+      ResolveResetState(task, startupPrefabEntries, worldFromTask, status);
   if (!status.IsOK()) {
     return Refuse(error, status.GetDescription());
   }
+
+  auto const findPrefabDraw = [&](std::string_view name) -> PrefabDraw const* {
+    for (PrefabDraw const& pd : prefabDraws) {
+      if (pd.object == name) {
+        return &pd;
+      }
+    }
+    return nullptr;
+  };
+
+  bool anyPooled = false;
   for (ResolvedSpawn const& spawn : resolved) {
-    // Only an object startup DR edits takes an edit: a bot-file object takes none.
+    PrefabDraw const* const pd = findPrefabDraw(View(spawn.name));
+    if (pd != nullptr && pd->mode == robotics::PrefabSelectionMode::PerEpisode) {
+      anyPooled = true;
+      TaskObject object{
+          .name = spawn.name.c_str(),
+          .activePrefab = pd->prefabs.front(),
+          .activeIndex = 0,
+          .selectionMode = robotics::PrefabSelectionMode::PerEpisode,
+          .actors = {},
+          .links = {},
+          .spawnFromActor = {},
+          .actorFromObject = {},
+          .resetWorld = {}};
+      if (auto const frame = config.objectFrames.find(object.name);
+          frame != config.objectFrames.end()) {
+        std::array<double, 3> const& t = frame->second.translation;
+        object.actorFromObject.SetTranslation(
+            Real3{static_cast<real>(t[0]), static_cast<real>(t[1]), static_cast<real>(t[2])});
+      }
+      TransformRT const spawnFromWorld = Invert(spawn.worldFromSpawn);
+      for (std::size_t k = 0; k < pd->prefabs.size(); ++k) {
+        std::string const& candPrefab = pd->prefabs[k];
+        std::string const poolName = object.name + "__pool_" + std::to_string(k);
+        std::string candEditJson;
+        SpawnPrefabEdit edit;
+        if (randomizer->EditsObject(View(spawn.name))) {
+          edit = [&](mochi::prefab::ScenePrefab& prefab, superdex::Error& editError) {
+            mochi::prefab::ScenePrefab const original = prefab;
+            randomizer->EditObjectPrefab(startup, View(spawn.name), prefab, editError);
+            candEditJson = DiffPrefab(original, prefab);
+          };
+        }
+        Span<ActorHandle const> const handles = botScene->SpawnEditedPrefabInstance(
+            poolName, candPrefab, spawn.worldFromSpawn, edit, status);
+        if (!status.IsOK() || handles.empty()) {
+          return Refuse(
+              error,
+              "cannot spawn pooled candidate " + poolName + " from prefab " + candPrefab + ": " +
+                  status.GetDescription());
+        }
+        TaskObject::PooledCandidate cand;
+        cand.prefabName = candPrefab;
+        cand.instanceName = poolName;
+        cand.editJson = std::move(candEditJson);
+        for (ActorHandle const handle : handles) {
+          Actor* const actor = scene->GetActor(handle);
+          if (actor->IsStatic()) {
+            return Refuse(
+                error,
+                "task object " + object.name + " PerEpisode PrefabSelection candidate '" +
+                    candPrefab + "' has static actors, which cannot be pooled");
+          }
+          cand.actors.push_back(actor);
+          cand.spawnFromActor.push_back(spawnFromWorld * actor->GetRootTransform());
+          std::vector<real> initPose;
+          if (actor->GetType() == ActorType::Articulated) {
+            int const numDofs = actor->GetNumDofs();
+            if (numDofs > 0) {
+              initPose.resize(static_cast<std::size_t>(numDofs), 0_r);
+              actor->GetArticulatedPose({initPose.data(), initPose.size()}, status);
+              if (!status.IsOK()) {
+                return Refuse(error, status.GetDescription());
+              }
+            }
+          }
+          cand.initialArticulatedPoses.push_back(std::move(initPose));
+          cand.contactLayers.emplace_back(actor->GetContactLayer());
+        }
+        if (Actor const* const first = cand.actors.front();
+            first->GetType() == ActorType::Articulated) {
+          for (ActorHandle const linkHandle : first->GetNestedLinkActors(status)) {
+            Actor* const link = scene->GetActor(linkHandle);
+            cand.links.push_back(link);
+            cand.contactLayers.emplace_back(link->GetContactLayer());
+          }
+          if (!status.IsOK() || cand.links.empty()) {
+            return Refuse(
+                error,
+                "task object " + object.name + " pooled candidate '" + candPrefab +
+                    "' is an articulated actor without links: " + status.GetDescription());
+          }
+        }
+        object.pool.push_back(std::move(cand));
+      }
+      objects.push_back(std::move(object));
+      continue;
+    }
+
+    // Standard single-prefab or Mode A (PerEnv) spawn: zero extra actors, zero reset cost.
     SpawnPrefabEdit edit;
     if (randomizer->EditsObject(View(spawn.name))) {
       edit = [&](mochi::prefab::ScenePrefab& prefab, superdex::Error& editError) {
@@ -1207,6 +1609,11 @@ bool TaskEnv::Impl::SpawnTaskObjects(DREpisode const& startup, std::string& erro
     }
     TaskObject object{
         .name = spawn.name.c_str(),
+        .activePrefab = spawn.prefabName.c_str(),
+        .activeIndex = startupSelectedIndex.contains(spawn.name.c_str())
+            ? startupSelectedIndex.at(spawn.name.c_str())
+            : 0,
+        .selectionMode = robotics::PrefabSelectionMode::PerEnv,
         .actors = {},
         .spawnFromActor = {},
         .actorFromObject = {},
@@ -1238,6 +1645,65 @@ bool TaskEnv::Impl::SpawnTaskObjects(DREpisode const& startup, std::string& erro
     object.resetWorld = ObjectAt(object, spawn.worldFromSpawn);
     objects.push_back(std::move(object));
   }
+
+  if (anyPooled) {
+    // Snapshot startup actor-level contacts for every pooled actor before parking so parking
+    // disables contact symmetrically even for actors on Mochi's empty default contact layer, and
+    // activation restores only the contacts that were enabled at startup.
+    std::vector<ActorHandle> sceneActors;
+    scene->ForEachActor([&sceneActors](Actor* a) {
+      if (a != nullptr && !a->IsNestedLinkActor()) {
+        sceneActors.push_back(a->GetHandle());
+      }
+    });
+    for (TaskObject& object : objects) {
+      for (TaskObject::PooledCandidate& cand : object.pool) {
+        cand.startupContacts.resize(cand.actors.size());
+        for (std::size_t a = 0; a < cand.actors.size(); ++a) {
+          ActorHandle const self = cand.actors[a]->GetHandle();
+          for (ActorHandle const other : sceneActors) {
+            if (other.value == self.value) {
+              continue;
+            }
+            bool const fwd = scene->IsContactEnabled(self, other, status);
+            bool const rev = scene->IsContactEnabled(other, self, status);
+            if (!status.IsOK()) {
+              return Refuse(error, status.GetDescription());
+            }
+            if (fwd || rev) {
+              cand.startupContacts[a].emplace_back(other, std::pair{fwd, rev});
+            }
+          }
+        }
+      }
+    }
+    // Isolate the parked contact layer from every existing named contact layer and itself.
+    std::vector<std::string> layers;
+    scene->EnumerateContactLayerNames(
+        [&layers](std::string_view layer) { layers.emplace_back(layer); });
+    layers.emplace_back(kParkedContactLayer);
+    for (std::string const& layer : layers) {
+      if (layer.empty()) {
+        continue;
+      }
+      scene->EnableLayerContactSymmetric(kParkedContactLayer, layer, false, status);
+      if (!status.IsOK()) {
+        return Refuse(error, std::string{"parked contact layer: "} + status.GetDescription());
+      }
+    }
+    // Activate candidate 0 and park all remaining candidates before criteria/contact/settle setup.
+    for (ResolvedSpawn const& spawn : resolved) {
+      for (TaskObject& object : objects) {
+        if (object.name == spawn.name.c_str() && !object.pool.empty()) {
+          ActivatePooledCandidate(object, 0, spawn.worldFromSpawn, status);
+          if (!status.IsOK()) {
+            return Refuse(error, status.GetDescription());
+          }
+        }
+      }
+    }
+  }
+
   for (auto const& [name, frame] : config.objectFrames) {
     if (std::none_of(objects.begin(), objects.end(), [&name](TaskObject const& object) {
           return object.name == name;
@@ -1575,7 +2041,8 @@ std::unique_ptr<TaskEnv> TaskEnv::Create(
   s.spec.controlDt = s.ControlDt();
   s.spec.physicsHz = s.physicsHz;
   s.spec.maxSteps = s.maxSteps;
-  s.spec.carriesEpisodeState = config.randomInitialStep || s.randomizer->HasRandomStartup();
+  s.spec.carriesEpisodeState =
+      config.randomInitialStep || s.randomizer->HasRandomStartup() || s.hasRandomStartupPrefab;
   for (GlobalSpec const& global : config.globals) {
     s.spec.globalNames.push_back(global.name);
     s.spec.globalDefaults.push_back(global.defaultValue);
@@ -2558,8 +3025,8 @@ bool TaskEnv::Build(
   if (s.maxSteps <= 0) {
     return Refuse(error, "episodeS/maxSteps must yield at least one control step");
   }
-  if (!s.SpawnTaskObjects(startup, error) || !s.CheckCriteria(error) || !s.SetContactPairs(error) ||
-      !s.SetContactDefaults(physics.contactDamping, error)) {
+  if (!s.SpawnTaskObjects(startup, startupEpisode, error) || !s.CheckCriteria(error) ||
+      !s.SetContactPairs(error) || !s.SetContactDefaults(physics.contactDamping, error)) {
     return false;
   }
   for (dr::Entry const& entry : entries) {
@@ -2569,6 +3036,11 @@ bool TaskEnv::Build(
   }
   for (PoseDraw const& draw : s.draws) {
     s.episodeKeys.emplace(View(SpawnPoseDRKey(draw.object, draw.poseClass)));
+  }
+  for (Impl::PrefabDraw const& pd : s.prefabDraws) {
+    if (pd.mode == robotics::PrefabSelectionMode::PerEpisode) {
+      s.episodeKeys.emplace(View(robotics::SpawnPrefabDRKey(pd.object)));
+    }
   }
   if (!s.CheckResetDraws(error)) {
     return false;
@@ -3960,6 +4432,31 @@ std::vector<std::pair<ActorHandle, std::string>> TaskEnv::TaskObjectActors() con
     }
   }
   return actors;
+}
+
+std::vector<ActorHandle> TaskEnv::InactiveTaskObjectActors() const {
+  std::vector<ActorHandle> inactive;
+  for (Impl::TaskObject const& object : _impl->objects) {
+    for (std::size_t k = 0; k < object.pool.size(); ++k) {
+      if (k == object.activeIndex) {
+        continue;
+      }
+      for (Actor const* actor : object.pool[k].actors) {
+        inactive.push_back(actor->GetHandle());
+      }
+    }
+  }
+  return inactive;
+}
+
+std::map<std::string, std::string> TaskEnv::ActiveObjectPrefabs() const {
+  std::map<std::string, std::string> prefabs;
+  for (Impl::TaskObject const& object : _impl->objects) {
+    if (!object.activePrefab.empty()) {
+      prefabs.emplace(object.name, object.activePrefab);
+    }
+  }
+  return prefabs;
 }
 
 std::string BuiltControllerLine(TaskEnv::BuiltController const& controller) {

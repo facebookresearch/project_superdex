@@ -258,20 +258,21 @@ void TaskEnv::Impl::ScaleConstraints(int object, double scale, Error& error) {
       scale <= 0.0 || !std::isfinite(scale), error, "a constraint scale must be positive");
   MOCHI_ERROR_RETURN(error);
   TaskObject& o = objects[object];
-  if (!o.constraints) {
+  auto& constraints = o.pool.empty() ? o.constraints : o.pool[o.activeIndex].constraints;
+  if (!constraints) {
     auto const owns = [&o](Actor const* actor) {
       return std::ranges::find(o.actors, actor) != o.actors.end() ||
           std::ranges::find(o.links, actor) != o.links.end();
     };
-    o.constraints.emplace();
+    constraints.emplace();
     scene->ForEachConstraint([&](Constraint* c) {
       if (c->GetNumActors() == 2 && owns(c->GetActor(0)) && owns(c->GetActor(1))) {
-        o.constraints->emplace_back(c, c->GetStiffness());
+        constraints->emplace_back(c, c->GetStiffness());
       }
     });
   }
-  MOCHI_ERROR_IF(o.constraints->empty(), error, "the task object has no constraints to scale");
-  for (auto const& [c, built] : *o.constraints) {
+  MOCHI_ERROR_IF(constraints->empty(), error, "the task object has no constraints to scale");
+  for (auto const& [c, built] : *constraints) {
     c->SetStiffness(built * static_cast<real>(scale), error);
   }
 }

@@ -1326,15 +1326,26 @@ struct BotScene::Impl {
     /* Set when the spawnable is a bot file: the instance is this bot, and actors holds its
      * articulated actor. Owned by botsCtx; destroyed with the instance. */
     Bot* bot = nullptr;
+    /* When true, omitted from GetPrefabInstanceNames (parked pooled candidate). */
+    bool hidden = false;
   };
 
   /* Every live spawnable-prefab instance, in creation order so GetPrefabInstanceNames is
    * deterministic. Instance counts are small, so lookup is linear. */
   std::vector<PrefabInstance> prefabInstances;
 
+  /* Logical spawn name -> active target instance name (for pooled PerEpisode PrefabSelection). */
+  std::unordered_map<std::string, std::string> prefabInstanceAliases;
+
+  [[nodiscard]] std::string_view ResolveInstanceAlias(std::string_view name) const {
+    auto const it = prefabInstanceAliases.find(std::string(name));
+    return it != prefabInstanceAliases.end() ? std::string_view(it->second) : name;
+  }
+
   [[nodiscard]] PrefabInstance* FindInstance(std::string_view instanceName) {
+    std::string_view const resolved = ResolveInstanceAlias(instanceName);
     for (auto& instance : prefabInstances) {
-      if (instance.instanceName == instanceName) {
+      if (instance.instanceName == resolved) {
         return &instance;
       }
     }
@@ -1342,8 +1353,9 @@ struct BotScene::Impl {
   }
 
   [[nodiscard]] PrefabInstance const* FindInstance(std::string_view instanceName) const {
+    std::string_view const resolved = ResolveInstanceAlias(instanceName);
     for (auto const& instance : prefabInstances) {
-      if (instance.instanceName == instanceName) {
+      if (instance.instanceName == resolved) {
         return &instance;
       }
     }
@@ -1418,7 +1430,7 @@ struct BotScene::Impl {
       if (sub.empty()) {
         return scene->GetActor(instance->actors[0]);
       }
-      std::string const wanted = std::string(spawn) + "/" + std::string(sub);
+      std::string const wanted = instance->instanceName + "/" + std::string(sub);
       for (auto const& handle : instance->actors) {
         Actor const* const actor = scene->GetActor(handle);
         if (actor != nullptr && std::string_view(actor->GetName()) == wanted) {
@@ -1427,7 +1439,7 @@ struct BotScene::Impl {
       }
       // The links of an articulated actor are not instance actors themselves, but carry the
       // instance prefix; a free-root articulated object's moving body is only addressable this way.
-      return FindActorByName(*scene, spawn, sub);
+      return FindActorByName(*scene, instance->instanceName, sub);
     }
     return FindActorByName(*scene, spawn, sub);
   }
@@ -2345,6 +2357,7 @@ void BotScene::DestroyAllPrefabInstances() {
     impl_->DestroyInstanceActors(instance);
   }
   impl_->prefabInstances.clear();
+  impl_->prefabInstanceAliases.clear();
 }
 
 Span<ActorHandle const> BotScene::GetPrefabInstanceActors(std::string_view instanceName) const {
@@ -2412,11 +2425,53 @@ DynamicArray<DynamicString> BotScene::GetPrefabInstanceNames() const {
   if (!impl_) {
     return names;
   }
+  std::unordered_map<std::string_view, std::string_view> targetToLogical;
+  for (auto const& [logical, target] : impl_->prefabInstanceAliases) {
+    targetToLogical.emplace(target, logical);
+  }
   names.reserve(impl_->prefabInstances.size());
   for (auto const& instance : impl_->prefabInstances) {
-    names.push_back(DynamicString(instance.instanceName));
+    if (instance.hidden) {
+      continue;
+    }
+    auto const aliasIt = targetToLogical.find(instance.instanceName);
+    if (aliasIt != targetToLogical.end()) {
+      names.push_back(DynamicString(aliasIt->second));
+    } else {
+      names.push_back(DynamicString(instance.instanceName));
+    }
   }
   return names;
+}
+
+void BotScene::SetPrefabInstanceHidden(std::string_view instanceName, bool hidden) {
+  if (!impl_) {
+    return;
+  }
+  for (auto& instance : impl_->prefabInstances) {
+    if (instance.instanceName == instanceName) {
+      instance.hidden = hidden;
+      return;
+    }
+  }
+}
+
+void BotScene::SetPrefabInstanceAlias(
+    std::string_view logicalName,
+    std::string_view targetInstanceName) {
+  if (!impl_) {
+    return;
+  }
+  impl_->prefabInstanceAliases[std::string(logicalName)] = std::string(targetInstanceName);
+  impl_->termination.Mutate([](Impl::Termination& state) { state.resolved.clear(); });
+}
+
+void BotScene::ClearPrefabInstanceAlias(std::string_view logicalName) {
+  if (!impl_) {
+    return;
+  }
+  impl_->prefabInstanceAliases.erase(std::string(logicalName));
+  impl_->termination.Mutate([](Impl::Termination& state) { state.resolved.clear(); });
 }
 
 void BotScene::RemoveBot(std::string_view name, Error& error) {
