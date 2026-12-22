@@ -20,6 +20,7 @@
 #include <mochi_core/utils/defer.h>
 #include <mochi_physics/src/generated/mochi_physics_reflection_declarations.generated.h>
 #include <mochi_physics/src/mochi_reflection_adapters.h>
+#include <mochi_physics/utils/mochi_prefab.h>
 #include <simple_reflection/simple_reflection_console.h>
 
 #include <cstdint>
@@ -86,6 +87,62 @@ TEST_F(GeneratedReflection, DerivedFieldKeepsInheritedProperty) {
   EXPECT_EQ(9_r, result);
   field->GetValue(&data, &result);
   EXPECT_EQ(7_r, result);
+}
+
+namespace {
+
+template <class T>
+void ExpectIndexRef(char const* fieldName, char const* expectedArray) {
+  auto const& typeInfo = SReflect::GetTypeInfo<T>();
+  SCOPED_TRACE(std::string(typeInfo._name) + "." + fieldName);
+  auto const* field = typeInfo.FindField(fieldName);
+  ASSERT_NE(nullptr, field);
+  auto const* attr = field->template GetAttribute<attribute::IndexRef>();
+  ASSERT_NE(nullptr, attr);
+  EXPECT_EQ(expectedArray, attr->_array);
+}
+
+template <class T>
+void ExpectPlainFilePath(char const* fieldName) {
+  auto const& typeInfo = SReflect::GetTypeInfo<T>();
+  SCOPED_TRACE(std::string(typeInfo._name) + "." + fieldName);
+  auto const* field = typeInfo.FindField(fieldName);
+  ASSERT_NE(nullptr, field);
+  auto const* attr = field->template GetAttribute<attribute::FilePath>();
+  ASSERT_NE(nullptr, attr);
+  EXPECT_FALSE(attr->_allowsInlineJson);
+}
+
+} // namespace
+
+TEST_F(GeneratedReflection, IndexAndFilePathAttributes) {
+  using prefab::ArticulatedLinkPrefab;
+  using prefab::ArticulatedSkinPrefab;
+  using prefab::PrefabReference;
+  using prefab::RigidActorPrefab;
+  using prefab::RodActorPrefab;
+  using prefab::ShellActorPrefab;
+  using prefab::SoftActorPrefab;
+
+  ExpectIndexRef<ArticulatedLinkPrefab>("parentLink", "links");
+  ExpectIndexRef<ArticulatedCycleJointParams>("parentLink", "links");
+  ExpectIndexRef<ArticulatedCycleJointParams>("childLink", "links");
+  ExpectIndexRef<RoutingElement>("index", "links");
+
+  ExpectPlainFilePath<RigidActorPrefab>("shape");
+  ExpectPlainFilePath<RigidActorPrefab>("renderModel");
+  ExpectPlainFilePath<SoftActorPrefab>("shape");
+  ExpectPlainFilePath<SoftActorPrefab>("flow");
+  ExpectPlainFilePath<SoftActorPrefab>("renderModel");
+  ExpectPlainFilePath<RodActorPrefab>("shape");
+  ExpectPlainFilePath<RodActorPrefab>("renderModel");
+  ExpectPlainFilePath<ShellActorPrefab>("shape");
+  ExpectPlainFilePath<ShellActorPrefab>("renderModel");
+  ExpectPlainFilePath<ArticulatedLinkPrefab>("shape");
+  ExpectPlainFilePath<ArticulatedLinkPrefab>("renderModel");
+  ExpectPlainFilePath<ArticulatedSkinPrefab>("shape");
+  ExpectPlainFilePath<ArticulatedSkinPrefab>("renderModel");
+  ExpectPlainFilePath<PrefabReference>("path");
 }
 
 TEST_F(GeneratedReflection, LiveObjectReference) {

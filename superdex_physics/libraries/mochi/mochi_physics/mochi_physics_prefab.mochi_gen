@@ -59,7 +59,7 @@ struct prefab::RigidActorPrefab(RigidActorParams) [equality(default), remove_ref
   Optional<String> comment [reflection_name("_comment")];
 
   // @brief Path to a model file that will be loaded and referenced via @ref ShapeHandle.
-  String shapeFile [reflection_name("shape")];
+  String shapeFile [reflection_name("shape"), file_path];
 
   // @brief Scale [x, y, z] to bake into the shape file.
   //
@@ -98,7 +98,7 @@ struct prefab::RigidActorPrefab(RigidActorParams) [equality(default), remove_ref
   //
   // @note SuperDex Physics does not use this field for simulation. It provides additional
   // metadata for visualization in supported tools. Ignored if empty.
-  DynamicString renderModelFile [reflection_name("renderModel")];
+  DynamicString renderModelFile [reflection_name("renderModel"), file_path];
 
   // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
   // enclosing prefab's scale multiply it, as they scale the shape.
@@ -135,7 +135,7 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   Optional<String> comment [reflection_name("_comment")];
 
   // @brief Path to a model file that will be loaded and referenced via @ref ShapeHandle.
-  String shapeFile [reflection_name("shape")];
+  String shapeFile [reflection_name("shape"), file_path];
 
   // @brief [Experimental] Collision detection geometry.
   //
@@ -162,7 +162,7 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   //
   // @warning This is an experimental feature. It may be changed or removed in the future. Use at
   // your own risk.
-  String flowFile [reflection_name("flow")];
+  String flowFile [reflection_name("flow"), file_path];
 
   // @brief [Experimental] Optional deep flow shape handle loaded from @ref flowFile.
   //
@@ -220,7 +220,7 @@ struct prefab::SoftActorPrefab(SoftActorParams) [equality(default), remove_refle
   //
   // @note SuperDex Physics does not use this field for simulation. It provides additional
   // metadata for visualization in supported tools. Ignored if empty.
-  DynamicString renderModelFile [reflection_name("renderModel")];
+  DynamicString renderModelFile [reflection_name("renderModel"), file_path];
 
   // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
   // enclosing prefab's scale multiply it, as they scale the shape.
@@ -320,7 +320,7 @@ struct prefab::RodActorPrefab(RodActorParams) [equality(default), remove_reflect
   Optional<String> comment [reflection_name("_comment")];
 
   // @brief Path to a polyline model file that will be loaded and referenced via @ref ShapeHandle.
-  String shapeFile [reflection_name("shape")];
+  String shapeFile [reflection_name("shape"), file_path];
 
   // @brief Scale [x, y, z] to bake into the shape file.
   //
@@ -365,7 +365,7 @@ struct prefab::RodActorPrefab(RodActorParams) [equality(default), remove_reflect
   //
   // @note Reserved visualization metadata. SuperDex Physics does not use it for simulation.
   // Ignored if empty.
-  DynamicString renderModelFile [reflection_name("renderModel")];
+  DynamicString renderModelFile [reflection_name("renderModel"), file_path];
 
   // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
   // enclosing prefab's scale multiply it, as they scale the shape.
@@ -408,7 +408,7 @@ struct prefab::ShellActorPrefab(ShellActorParams) [equality(default), remove_ref
 
   // @brief Path to a triangle mesh model file that will be loaded and referenced via
   // @ref ShapeHandle.
-  String shapeFile [reflection_name("shape")];
+  String shapeFile [reflection_name("shape"), file_path];
 
   // @brief Scale [x, y, z] to bake into the shape file.
   //
@@ -452,7 +452,7 @@ struct prefab::ShellActorPrefab(ShellActorParams) [equality(default), remove_ref
   //
   // @note Reserved visualization metadata. SuperDex Physics does not use it for simulation.
   // Ignored if empty.
-  DynamicString renderModelFile [reflection_name("renderModel")];
+  DynamicString renderModelFile [reflection_name("renderModel"), file_path];
 
   // @brief Scale [x, y, z] to apply to the render model along its own axes. @ref scale and the
   // enclosing prefab's scale multiply it, as they scale the shape.
@@ -500,7 +500,7 @@ struct prefab::ArticulatedLinkPrefab(ArticulatedLinkParams) [equality(default)] 
   // @brief Path to a simulation model file defining the geometry of the rigid link actor.
   //
   // @note Leave empty for dummy links.
-  DynamicString shapeFile [reflection_name("shape")];
+  DynamicString shapeFile [reflection_name("shape"), file_path];
 
   // @brief Scale [x, y, z] to bake into the shape file.
   //
@@ -528,7 +528,7 @@ struct prefab::ArticulatedLinkPrefab(ArticulatedLinkParams) [equality(default)] 
   //
   // @note SuperDex Physics does not use this field for simulation. It provides additional
   // metadata for visualization in supported tools. Ignored if empty.
-  DynamicString renderModelFile [reflection_name("renderModel")];
+  DynamicString renderModelFile [reflection_name("renderModel"), file_path];
 
   // @brief Whether visualization tools draw the link's render model.
   //
@@ -559,13 +559,13 @@ struct prefab::ArticulatedLinkPrefab(ArticulatedLinkParams) [equality(default)] 
 // The shape is loaded at instantiation time).
 struct prefab::ArticulatedSkinPrefab(ArticulatedSkinParams) [equality(default)] {
   // @brief Path to the model file containing a skinned mesh.
-  DynamicString shapeFile [reflection_name("shape")];
+  DynamicString shapeFile [reflection_name("shape"), file_path];
 
   // @brief Optional path to a render model file (e.g. .glb) for visualization.
   //
   // @note SuperDex Physics does not use this field for simulation. It provides additional
   // metadata for visualization in supported tools. Ignored if empty.
-  DynamicString renderModelFile [reflection_name("renderModel")];
+  DynamicString renderModelFile [reflection_name("renderModel"), file_path];
 
   // @brief Scale [x, y, z] to apply to the render model.
   //
@@ -1052,7 +1052,7 @@ struct prefab::PrefabReference [equality(default)] {
   // @note A reference created with the Python constructor needs a non-empty path before loading
   // because the constructor cannot accept a loaded prefab. C++ callers may instead assign a loaded
   // prefab directly and leave this path empty.
-  String path;
+  String path [file_path];
 
   // @brief Uniform scale of the nested prefab, relative to the parent prefab.
   //

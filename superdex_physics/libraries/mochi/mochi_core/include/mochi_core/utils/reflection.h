@@ -312,6 +312,14 @@ using IgnoreExtraneousFields = SReflect::Attribute_IgnoreExtraneousFields;
 // deserialize and reports an issue. Example: MOCHI_ATTRIBUTE(JsonString)
 using JsonString = SReflect::Attribute_JsonString;
 
+// [Field Attribute] Marks an integer field holding an index into the array of that name on the
+// nearest enclosing struct that has one. Example: MOCHI_ATTRIBUTE(IndexRef("links"))
+using IndexRef = SReflect::Attribute_IndexRef;
+
+// [Field Attribute] Marks a string field holding a file path. Pass true when it may hold inline
+// JSON instead. Example: MOCHI_ATTRIBUTE(FilePath) or MOCHI_ATTRIBUTE(FilePath(true))
+using FilePath = SReflect::Attribute_FilePath;
+
 } // namespace mochi::attribute
 
 #else // if !MOCHI_USE_REFLECTION

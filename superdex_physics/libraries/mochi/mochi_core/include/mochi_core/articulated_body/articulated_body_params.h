@@ -265,6 +265,9 @@ struct RoutingElement {
   RoutingElementType type = RoutingElementType::Waypoint;
 
   /// Waypoint: the link index the waypoint is attached to. LinearJoint: the joint index.
+  /// Articulated bodies store link i and its parent joint i at the same slot index; the reflected
+  /// IndexRef("links") marks that shared slot for index-preserving diffs without prescribing
+  /// display names.
   int index = 0;
 
   /// Waypoint only: the waypoint position in the link's local frame (the same frame in which
@@ -279,12 +282,14 @@ struct RoutingElement {
   bool operator==(RoutingElement const&) const = default;
 #endif
 
+  // clang-format off
   MOCHI_STRUCT_BEGIN(mochi::RoutingElement)
   MOCHI_FIELD(type)
-  MOCHI_FIELD(index)
+  MOCHI_FIELD(index) MOCHI_ATTRIBUTE(IndexRef("links"))
   MOCHI_FIELD(localPosition)
   MOCHI_FIELD(coefficient)
   MOCHI_STRUCT_END()
+  // clang-format on
 };
 
 } // namespace mochi

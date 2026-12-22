@@ -1026,7 +1026,7 @@ struct ArticulatedLinkParams [equality(default)] {
   // @note Links must be listed in parent-first order: `parentLink < i` for the i-th
   // link.
   // @note The root link (index 0) must have `parentLink == -1`.
-  int parentLink = -1;
+  int parentLink [index_ref("links")] = -1;
 
   // @brief Rotation and translation of the link with respect to the parent joint.
   //
@@ -1199,10 +1199,10 @@ struct ArticulatedSkinParams [equality(default)] {
 // @see ArticulatedActorParams::cycles, ArticulatedCycleJoint
 struct ArticulatedCycleJointParams [equality(default)] {
   // @brief Parent link index.
-  int parentLink = -1;
+  int parentLink [index_ref("links")] = -1;
 
   // @brief Child link index.
-  int childLink = -1;
+  int childLink [index_ref("links")] = -1;
 
   // @brief Position and rotation of the cycle joint constraint in the child link's local frame.
   //
