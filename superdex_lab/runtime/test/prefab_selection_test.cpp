@@ -66,10 +66,16 @@ std::filesystem::path WriteAssetsRootAndCubeMesh(std::filesystem::path const& di
   "@prefabs": ")" << (assets / "prefabs").generic_string()
                                         << R"("
 })";
+  std::filesystem::path const cubeMeshDst = dir / "cube_mesh.mochi.json";
+  std::error_code removeEc;
+  std::filesystem::remove(cubeMeshDst, removeEc);
   std::filesystem::copy_file(
       assets / "prefabs/simple_shapes/cube/collision/cube_mesh.mochi.json",
-      dir / "cube_mesh.mochi.json",
+      cubeMeshDst,
       std::filesystem::copy_options::overwrite_existing);
+  std::error_code permEc;
+  std::filesystem::permissions(
+      cubeMeshDst, std::filesystem::perms::owner_write, std::filesystem::perm_options::add, permEc);
   return assets;
 }
 
