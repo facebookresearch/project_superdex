@@ -121,19 +121,34 @@ class _Recorded(_Named):
         self._t = 0
 
     def __enter__(self) -> "_Recorded":
-        gen, intern, begin, _ = _api
-        session = gen.value
-        known = _ids.get(self.name)
-        if known is None or known[0] != session:
-            known = _ids[self.name] = (session, intern(self.name.encode()))
-        self._id = known[1]
-        if self._id:
-            self._t = begin(self._id, 0, 0, 0)
+        self._id = 0
+        self._t = 0
+        try:
+            gen, intern, begin, _ = _api
+            session = gen.value
+            known = _ids.get(self.name)
+            if known is None or known[0] != session:
+                scope_id = intern(self.name.encode())
+                if scope_id:
+                    _ids[self.name] = (session, scope_id)
+            else:
+                scope_id = known[1]
+            self._id = scope_id
+            if scope_id:
+                self._t = begin(scope_id, 0, 0, 0)
+        except Exception:
+            self._id = 0
+            self._t = 0
         return self
 
     def __exit__(self, *exc: object) -> bool:
-        if self._t:
-            _api[3](self._id, self._t, 0)
+        t = self._t
+        self._t = 0
+        if t:
+            try:
+                _api[3](self._id, t, 0)
+            except Exception:
+                pass
         return False
 
 
