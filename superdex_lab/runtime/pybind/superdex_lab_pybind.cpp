@@ -245,6 +245,43 @@ bool SameScoring(LabConfig const& a, LabConfig const& b) {
              [&](TermSpec const& x, TermSpec const& y) { return scoring(x) == scoring(y); });
 }
 
+nb::tuple FloatTuple(std::vector<float> const& values) {
+  nb::list out;
+  for (float v : values) {
+    out.append(v);
+  }
+  return nb::tuple(out);
+}
+
+struct PyExplorationConfig {
+  bool sample = false;
+  std::vector<float> actionStd{};
+  std::vector<float> tanhScale{};
+};
+
+struct PyTeacherConfig {
+  std::optional<std::string> policyPath;
+  double expertFraction = 0.0;
+  double episodeFraction = 0.0;
+};
+
+struct PyCollectorPolicySpec {
+  std::optional<std::string> policyPath;
+  std::optional<PyMlpPolicy> mlp;
+#if MOCHI_INTERNAL
+  std::shared_ptr<BatchedPolicy> batched;
+#endif
+  PyExplorationConfig exploration{};
+  PyTeacherConfig teacher{};
+};
+
+struct PyCollectorPolicy {
+  PyCollectorPolicySpec spec{};
+#if MOCHI_INTERNAL
+  nb::object batchedObj = nb::none();
+#endif
+};
+
 class PyCollector {
  public:
   PyCollector(
@@ -316,6 +353,12 @@ class PyCollector {
   PyCollector(PyCollector&&) = delete;
   PyCollector& operator=(PyCollector&&) = delete;
 
+  void SetCollectorPolicy(PyCollectorPolicy const& policy, int64_t version) {
+    PyCollectorPolicySpec const spec = policy.spec;
+    nb::gil_scoped_release const release;
+    ApplyPolicy(spec, version);
+  }
+
   void SetPolicy(
       std::optional<std::string> const& policyPath,
       std::vector<float> actionStd,
@@ -325,28 +368,54 @@ class PyCollector {
       std::optional<std::string> const& teacherPolicy,
       PyMlpPolicy const* mlp,
 #if MOCHI_INTERNAL
-      PyBatchedPolicy const* batched,
+      nb::object batchedObj,
 #endif
       double teacherEpisodeFraction,
       std::vector<float> tanhScale) {
-    if (policyPath && mlp != nullptr) {
+    PyCollectorPolicySpec spec;
+    spec.policyPath = policyPath;
+    if (mlp != nullptr) {
+      spec.mlp = *mlp;
+    }
+#if MOCHI_INTERNAL
+    if (!batchedObj.is_none()) {
+      if (!nb::isinstance<PyBatchedPolicy>(batchedObj)) {
+        throw nb::type_error("batched must be a BatchedPolicy or None");
+      }
+      spec.batched = nb::cast<PyBatchedPolicy const&>(batchedObj).Policy();
+    }
+#endif
+    spec.exploration.sample = sample;
+    spec.exploration.actionStd = std::move(actionStd);
+    spec.exploration.tanhScale = std::move(tanhScale);
+    spec.teacher.policyPath = teacherPolicy;
+    spec.teacher.expertFraction = expertFraction;
+    spec.teacher.episodeFraction = teacherEpisodeFraction;
+    nb::gil_scoped_release const release;
+    ApplyPolicy(spec, version);
+  }
+
+  void ApplyPolicy(PyCollectorPolicySpec const& spec, int64_t version) {
+    bool const hasPolicyPath = spec.policyPath && !spec.policyPath->empty();
+    if (hasPolicyPath && spec.mlp.has_value()) {
       throw LabError("Give a policy path or an MLP policy, not both.");
     }
     _scripts.Mutate([&](Scripts& scripts) {
       CollectorPolicy policy;
-      if (mlp != nullptr) {
-        policy.mlp = mlp->Get();
+      if (spec.mlp.has_value()) {
+        policy.mlp = spec.mlp->Get();
       }
 #if MOCHI_INTERNAL
-      if (batched != nullptr) {
-        policy.batched = batched->Policy();
+      if (spec.batched) {
+        policy.batched = spec.batched;
       }
 #endif
-      if (policyPath) {
-        std::string bytes = ReadArtifact(*policyPath);
-        bool const scripted = std::filesystem::path{*policyPath}.extension() != ".superdex_policy";
+      if (hasPolicyPath) {
+        std::string const& path = *spec.policyPath;
+        std::string bytes = ReadArtifact(path);
+        bool const scripted = std::filesystem::path{path}.extension() != ".superdex_policy";
         if (scripted) {
-          policy.scripted = LoadScript(*policyPath, scripts.acting, std::move(bytes));
+          policy.scripted = LoadScript(path, scripts.acting, std::move(bytes));
         } else {
           std::string detail;
           auto parsed = MlpPolicy::Parse(bytes, detail);
@@ -356,9 +425,10 @@ class PyCollector {
           policy.mlp = std::move(parsed);
         }
       }
-      if (teacherPolicy) {
-        std::string bytes = ReadArtifact(*teacherPolicy);
-        if (std::filesystem::path{*teacherPolicy}.extension() == ".superdex_policy") {
+      if (spec.teacher.policyPath && !spec.teacher.policyPath->empty()) {
+        std::string const& teacherPath = *spec.teacher.policyPath;
+        std::string bytes = ReadArtifact(teacherPath);
+        if (std::filesystem::path{teacherPath}.extension() == ".superdex_policy") {
           std::string detail;
           std::shared_ptr<MlpPolicy const> teacherMlp = MlpPolicy::Parse(bytes, detail);
           if (!teacherMlp) {
@@ -366,15 +436,15 @@ class PyCollector {
           }
           policy.teacher = MlpScriptedPolicy(std::move(teacherMlp));
         } else {
-          policy.teacher = LoadScript(*teacherPolicy, scripts.teacher, std::move(bytes));
+          policy.teacher = LoadScript(teacherPath, scripts.teacher, std::move(bytes));
         }
       }
-      policy.actionStd = std::move(actionStd);
-      policy.expertFraction = expertFraction;
-      policy.teacherEpisodeFraction = teacherEpisodeFraction;
-      policy.tanhScale = std::move(tanhScale);
+      policy.sample = spec.exploration.sample;
+      policy.actionStd = spec.exploration.actionStd;
+      policy.tanhScale = spec.exploration.tanhScale;
+      policy.expertFraction = spec.teacher.expertFraction;
+      policy.teacherEpisodeFraction = spec.teacher.episodeFraction;
       policy.version = version;
-      policy.sample = sample;
       mochi::Error error;
       _collector->SetPolicy(std::move(policy), error);
       Check(error);
@@ -834,6 +904,138 @@ NB_MODULE(superdex_lab_py, m) {
           "signature (Collector.observation_signatures; none past the list's end), which the "
           "policy check matches as a file input's.");
 
+  nb::class_<PyExplorationConfig>(
+      m, "ExplorationConfig", "Action exploration and sampling settings for a Collector policy.")
+      .def(
+          "__init__",
+          [](PyExplorationConfig* self,
+             bool sample,
+             std::vector<float> actionStd,
+             std::vector<float> tanhScale) {
+            new (self) PyExplorationConfig{
+                .sample = sample,
+                .actionStd = std::move(actionStd),
+                .tanhScale = std::move(tanhScale),
+            };
+          },
+          nb::kw_only(),
+          nb::arg("sample") = false,
+          nb::arg("action_std") = std::vector<float>{},
+          nb::arg("tanh_scale") = std::vector<float>{})
+      .def_ro("sample", &PyExplorationConfig::sample)
+      .def_prop_ro(
+          "action_std", [](PyExplorationConfig const& self) { return FloatTuple(self.actionStd); })
+      .def_prop_ro(
+          "tanh_scale", [](PyExplorationConfig const& self) { return FloatTuple(self.tanhScale); });
+
+  nb::class_<PyTeacherConfig>(
+      m, "TeacherConfig", "Teacher labeling and mixing settings for a Collector policy.")
+      .def(
+          "__init__",
+          [](PyTeacherConfig* self,
+             std::optional<std::string> policyPath,
+             double expertFraction,
+             double episodeFraction) {
+            new (self) PyTeacherConfig{
+                .policyPath = std::move(policyPath),
+                .expertFraction = expertFraction,
+                .episodeFraction = episodeFraction,
+            };
+          },
+          nb::arg("policy_path") = nb::none(),
+          nb::kw_only(),
+          nb::arg("expert_fraction") = 0.0,
+          nb::arg("episode_fraction") = 0.0)
+      .def_ro("policy_path", &PyTeacherConfig::policyPath)
+      .def_ro("expert_fraction", &PyTeacherConfig::expertFraction)
+      .def_ro("episode_fraction", &PyTeacherConfig::episodeFraction);
+
+  nb::class_<PyCollectorPolicy>(
+      m,
+      "CollectorPolicy",
+      "Typed policy specification for `Collector.set_policy(policy, *, version=0)`.")
+      .def(
+          "__init__",
+          [](PyCollectorPolicy* self,
+             std::optional<std::string> policyPath,
+             std::optional<PyMlpPolicy> mlp,
+#if MOCHI_INTERNAL
+             nb::object batchedObj,
+#endif
+             std::optional<PyExplorationConfig> exploration,
+             std::optional<PyTeacherConfig> teacher) {
+            PyCollectorPolicy out;
+            out.spec.policyPath = std::move(policyPath);
+            out.spec.mlp = std::move(mlp);
+#if MOCHI_INTERNAL
+            if (!batchedObj.is_none()) {
+              if (!nb::isinstance<PyBatchedPolicy>(batchedObj)) {
+                throw nb::type_error("batched must be a BatchedPolicy or None");
+              }
+              out.spec.batched = nb::cast<PyBatchedPolicy const&>(batchedObj).Policy();
+              out.batchedObj = std::move(batchedObj);
+            }
+#endif
+            if (exploration) {
+              out.spec.exploration = std::move(*exploration);
+            }
+            if (teacher) {
+              out.spec.teacher = std::move(*teacher);
+            }
+            new (self) PyCollectorPolicy(std::move(out));
+          },
+          nb::arg("policy_path") = nb::none(),
+          nb::kw_only(),
+          nb::arg("mlp") = nb::none(),
+#if MOCHI_INTERNAL
+          nb::arg("batched").none() = nb::none(),
+#endif
+          nb::arg("exploration") = nb::none(),
+          nb::arg("teacher") = nb::none())
+      .def_prop_rw(
+          "policy_path",
+          [](PyCollectorPolicy const& self) { return self.spec.policyPath; },
+          [](PyCollectorPolicy& self, std::optional<std::string> path) {
+            self.spec.policyPath = std::move(path);
+          })
+      .def_prop_rw(
+          "mlp",
+          [](PyCollectorPolicy const& self) { return self.spec.mlp; },
+          [](PyCollectorPolicy& self, std::optional<PyMlpPolicy> mlp) {
+            self.spec.mlp = std::move(mlp);
+          })
+#if MOCHI_INTERNAL
+      .def_prop_rw(
+          "batched",
+          [](PyCollectorPolicy const& self) -> nb::object { return self.batchedObj; },
+          [](PyCollectorPolicy& self, std::optional<nb::object> obj) {
+            if (!obj || obj->is_none()) {
+              self.spec.batched.reset();
+              self.batchedObj = nb::none();
+              return;
+            }
+            if (!nb::isinstance<PyBatchedPolicy>(*obj)) {
+              throw nb::type_error("batched must be a BatchedPolicy or None");
+            }
+            self.spec.batched = nb::cast<PyBatchedPolicy const&>(*obj).Policy();
+            self.batchedObj = std::move(*obj);
+          })
+#endif
+      .def_prop_rw(
+          "exploration",
+          [](PyCollectorPolicy const& self) -> PyExplorationConfig {
+            return self.spec.exploration;
+          },
+          [](PyCollectorPolicy& self, PyExplorationConfig cfg) {
+            self.spec.exploration = std::move(cfg);
+          },
+          nb::rv_policy::copy)
+      .def_prop_rw(
+          "teacher",
+          [](PyCollectorPolicy const& self) -> PyTeacherConfig { return self.spec.teacher; },
+          [](PyCollectorPolicy& self, PyTeacherConfig cfg) { self.spec.teacher = std::move(cfg); },
+          nb::rv_policy::copy);
+
   nb::class_<PyCollector>(m, "Collector")
       .def(
           nb::init<
@@ -856,6 +1058,13 @@ NB_MODULE(superdex_lab_py, m) {
           "(a delay line setting when each image is captured; see `LabConfig::cameras`).")
       .def(
           "set_policy",
+          &PyCollector::SetCollectorPolicy,
+          nb::arg("policy"),
+          nb::kw_only(),
+          nb::arg("version") = 0,
+          "Set the policy the envs act with from a typed `CollectorPolicy` specification.")
+      .def(
+          "set_policy",
           &PyCollector::SetPolicy,
           nb::arg("policy_path") = nb::none(),
           nb::arg("action_std") = std::vector<float>{},
@@ -869,7 +1078,6 @@ NB_MODULE(superdex_lab_py, m) {
 #endif
           nb::arg("teacher_episode_fraction") = 0.0,
           nb::arg("tanh_scale") = std::vector<float>{},
-          nb::call_guard<nb::gil_scoped_release>(),
           "Set the policy the envs act with:\n"
           "- a policy file `policy_path` (`.superdex_policy` or scripted);\n"
           "- an in-memory MLP `mlp`;\n"

@@ -14,7 +14,7 @@
 
 from collections.abc import Sequence
 from types import TracebackType
-from typing import Literal, TypedDict
+from typing import Literal, overload, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -155,6 +155,57 @@ class MlpPolicy:
         obs_clip: float = 0.0,
     ) -> None: ...
 
+class ExplorationConfig:
+    """Action exploration and sampling settings for a Collector policy."""
+
+    @property
+    def sample(self) -> bool: ...
+    @property
+    def action_std(self) -> tuple[float, ...]: ...
+    @property
+    def tanh_scale(self) -> tuple[float, ...]: ...
+    def __init__(
+        self,
+        *,
+        sample: bool = False,
+        action_std: Sequence[float] = (),
+        tanh_scale: Sequence[float] = (),
+    ) -> None: ...
+
+class TeacherConfig:
+    """Teacher labeling and mixing settings for a Collector policy."""
+
+    @property
+    def policy_path(self) -> str | None: ...
+    @property
+    def expert_fraction(self) -> float: ...
+    @property
+    def episode_fraction(self) -> float: ...
+    def __init__(
+        self,
+        policy_path: str | None = None,
+        *,
+        expert_fraction: float = 0.0,
+        episode_fraction: float = 0.0,
+    ) -> None: ...
+
+class CollectorPolicy:
+    """Typed policy specification for `Collector.set_policy(policy, *, version=0)`."""
+
+    policy_path: str | None
+    mlp: MlpPolicy | None
+    exploration: ExplorationConfig
+    teacher: TeacherConfig
+
+    def __init__(
+        self,
+        policy_path: str | None = None,
+        *,
+        mlp: MlpPolicy | None = None,
+        exploration: ExplorationConfig | None = None,
+        teacher: TeacherConfig | None = None,
+    ) -> None: ...
+
 class Collector:
     """One live engine/context per process, with CPU control decisions on C++ worker threads.
 
@@ -174,6 +225,14 @@ class Collector:
         variant: str = "train",
         cameras: bool = False,
     ) -> None: ...
+    @overload
+    def set_policy(
+        self,
+        policy: CollectorPolicy,
+        *,
+        version: int = 0,
+    ) -> None: ...
+    @overload
     def set_policy(
         self,
         policy_path: str | None = None,
