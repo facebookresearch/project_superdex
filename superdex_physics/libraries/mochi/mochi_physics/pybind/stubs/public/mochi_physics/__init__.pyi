@@ -762,127 +762,6 @@ UNIT_INTERVAL: Real2
 MESH_DATA_SPACE_DIM: int
 """Spatial dimensionality of mesh data."""
 
-GRID_SDF_DEFAULT_BOUNDARY_PADDING: float
-"""Default boundary padding distance [m] for grid-based SDF construction."""
-
-DEFAULT_DENSITY: float
-"""Default material density [kg/m³]."""
-
-DEFAULT_REL_STEP_TOL: float
-"""Default tolerance for the L2 norm of the non-linear solver's raw linear-solve
-increment. Avoids attempting to solve beyond the floating-point noise floor.
-
-See Also:
-    :attr:`~superdex.physics.NonLinearSolverParams.rel_step_tol`
-"""
-
-AUTO_LINEAR_SOLVER_MAX_ITER: int
-"""Sentinel value to automatically select the maximum number of linear solver
-iterations.
-"""
-
-class ArticulatedJointType:
-    """Types of joints in an articulated body."""
-    FREE: ArticulatedJointType
-    """6-DoF joint with unconstrained relative motion between links."""
-    PRISMATIC: ArticulatedJointType
-    """1-DoF translational joint along a single axis."""
-    REVOLUTE: ArticulatedJointType
-    """1-DoF rotational joint around a single axis."""
-    SPHERICAL: ArticulatedJointType
-    """3-DoF rotational ball-and-socket joint."""
-    HARD: ArticulatedJointType
-    """0-DoF rigid weld joint with no relative motion between links."""
-    CYCLE: ArticulatedJointType
-    """Cycle-closing joint in a closed-loop articulated topology."""
-    COUNT: ArticulatedJointType
-    INVALID: ArticulatedJointType
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class ArticulatedCycleJoint:
-    """Defines a cycle-closing joint in an articulated body.
-
-    Cycle joints create closed loops in the kinematic chain, allowing topologies
-    beyond simple trees.
-    """
-    child: int
-    """Child link index."""
-    parent: int
-    """Parent link index."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, child: int = ..., parent: int = ...) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class RoutingElementType:
-    """Selects how a :class:`~superdex.physics.RoutingElement` is interpreted by a
-    spatial tendon.
-    """
-    WAYPOINT: RoutingElementType
-    """A point fixed in a link's local frame. Adjacent waypoints are joined by a
-    straight segment whose length contributes to the tendon length.
-    """
-    LINEAR_JOINT: RoutingElementType
-    """A constant moment arm contributing ``coefficient * jointCoordinate``. Carries no
-    geometry and breaks the polyline between waypoints.
-    """
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class RoutingElement:
-    """One ordered element in a spatial tendon's heterogeneous routing list.
-
-    A :class:`WAYPOINT <superdex.physics.RoutingElementType>` uses :attr:`index` (a
-    link index) and :attr:`local_position`; a :class:`LINEAR_JOINT
-    <superdex.physics.RoutingElementType>` uses :attr:`index` (a joint index) and
-    :attr:`coefficient`. Order matters: a segment forms only between adjacent
-    waypoints, so a linear-joint element between two waypoints leaves a gap.
-    """
-    type: RoutingElementType
-    """Selects the interpretation of the remaining fields."""
-    index: int
-    """Link index for a waypoint, or joint index for a linear-joint element."""
-    @property
-    def local_position(self) -> Real3:
-        """Waypoint position in the link's local frame, the same frame in which the
-        link's
-        mesh and geometry are authored (the link's root-transform frame) [m]. Only used
-        for waypoint elements.
-        """
-    @local_position.setter
-    def local_position(self, value: Real3Like) -> None: ...
-    coefficient: float
-    """Signed constant moment arm d(displacement)/d(joint DoF) [m / joint DoF]. Only
-    used for linear-joint elements. Its sign sets whether the tendon lengthens or
-    shortens with the joint DoF.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        type: RoutingElementType | int = ...,
-        index: int = ...,
-        local_position: Real3Like = ...,
-        coefficient: float = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
 class BlendingData:
     """Blending data for one source shape within a soft skinned mesh.
 
@@ -1158,618 +1037,8 @@ class MeshDataView:
             True if the mesh is empty.
         """
 
-class GridSdfData:
-    """Data for a precomputed signed-distance-field grid.
-
-    See Also:
-        :class:`~superdex.physics.GridSdfDataView`
-    """
-    @property
-    def dims(self) -> Int3:
-        """Dimensions of the SDF grid in X, Y, and Z."""
-    @dims.setter
-    def dims(self, value: Int3Like) -> None: ...
-    @property
-    def values(self) -> DynamicArrayReal:
-        """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
-    @values.setter
-    def values(self, value: ArrayLikeReal) -> None: ...
-    bounds: Aabb
-    """Spatial bounds of the SDF grid. Values are distributed uniformly within this
-    volume.
-    """
-    negative_value_bounds: Aabb
-    """Spatial bounds of the portion of the SDF grid with negative values.
-
-    Note:
-        This is generally the bounds of the mesh for which the SDF grid was
-        computed, while the overall grid bounds may be larger due to padding for
-        penalty fall-off distance.
-    """
-    @property
-    def scale(self) -> Optional[Real3]:
-        """Optional parent-from-grid per-axis scale to apply at runtime.
-
-        Note:
-            Applied order is scale, then rotation, then translation.
-
-        Note:
-            Typically set when a transform is baked into the containing model.
-        """
-    @scale.setter
-    def scale(self, value: Optional[Real3Like]) -> None: ...
-    @property
-    def rotation(self) -> Optional[Quaternion]:
-        """Optional parent-from-grid rotation to apply at runtime.
-
-        Note:
-            Applied order is scale, then rotation, then translation.
-
-        Note:
-            Typically set when a transform is baked into the containing model.
-        """
-    @rotation.setter
-    def rotation(self, value: Optional[QuaternionLike]) -> None: ...
-    @property
-    def translation(self) -> Optional[Real3]:
-        """Optional parent-from-grid translation [m] to apply at runtime.
-
-        Note:
-            Applied order is scale, then rotation, then translation.
-
-        Note:
-            Typically set when a transform is baked into the containing model.
-        """
-    @translation.setter
-    def translation(self, value: Optional[Real3Like]) -> None: ...
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        dims: Int3Like = ...,
-        values: ArrayLikeReal = ...,
-        bounds: Aabb = ...,
-        negative_value_bounds: Aabb = ...,
-        scale: Optional[Real3Like] = ...,
-        rotation: Optional[QuaternionLike] = ...,
-        translation: Optional[Real3Like] = ...,
-    ) -> None: ...
-    @overload
-    def __init__(self, src: GridSdfDataView) -> None:
-        """Copy from :class:`~superdex.physics.GridSdfDataView`.
-
-        Args:
-            src (GridSdfDataView): Source data.
-        """
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class GridSdfDataView:
-    """Non-owning view of data for a precomputed signed-distance-field grid.
-
-    See Also:
-        :class:`~superdex.physics.GridSdfData`
-    """
-    @property
-    def dims(self) -> Int3:
-        """Dimensions of the SDF grid in X, Y, and Z."""
-    @dims.setter
-    def dims(self, value: Int3Like) -> None: ...
-    @property
-    def values(self) -> SpanConstReal:
-        """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
-    bounds: Aabb
-    """Spatial bounds of the SDF grid. Values are distributed uniformly within this
-    volume.
-    """
-    negative_value_bounds: Aabb
-    """Spatial bounds of the portion of the SDF grid with negative values.
-
-    Note:
-        This is generally the bounds of the mesh for which the SDF grid was
-        computed, while the overall grid bounds may be larger due to padding for
-        penalty fall-off distance.
-    """
-    @property
-    def scale(self) -> Optional[Real3]:
-        """Optional parent-from-grid per-axis scale to apply at runtime.
-
-        Note:
-            Applied order is scale, then rotation, then translation.
-
-        Note:
-            Typically set when a transform is baked into the containing model.
-        """
-    @scale.setter
-    def scale(self, value: Optional[Real3Like]) -> None: ...
-    @property
-    def rotation(self) -> Optional[Quaternion]:
-        """Optional parent-from-grid rotation to apply at runtime.
-
-        Note:
-            Applied order is scale, then rotation, then translation.
-
-        Note:
-            Typically set when a transform is baked into the containing model.
-        """
-    @rotation.setter
-    def rotation(self, value: Optional[QuaternionLike]) -> None: ...
-    @property
-    def translation(self) -> Optional[Real3]:
-        """Optional parent-from-grid translation [m] to apply at runtime.
-
-        Note:
-            Applied order is scale, then rotation, then translation.
-
-        Note:
-            Typically set when a transform is baked into the containing model.
-        """
-    @translation.setter
-    def translation(self, value: Optional[Real3Like]) -> None: ...
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, src: GridSdfData) -> None:
-        """Implicit conversion from :class:`~superdex.physics.GridSdfData`.
-
-        Args:
-            src (GridSdfData): Source data.
-        """
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class Box:
-    """Oriented box represented by center, half extents, and rotation."""
-    @property
-    def center(self) -> Real3:
-        """Center position [m]."""
-    @center.setter
-    def center(self, value: Real3Like) -> None: ...
-    @property
-    def half_extents(self) -> Real3:
-        """Half-size along each local axis [m]."""
-    @half_extents.setter
-    def half_extents(self, value: Real3Like) -> None: ...
-    @property
-    def rotation(self) -> Quaternion:
-        """Orientation of the box local frame."""
-    @rotation.setter
-    def rotation(self, value: QuaternionLike) -> None: ...
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        center: Real3Like = ...,
-        half_extents: Real3Like = ...,
-        rotation: QuaternionLike = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class Plane:
-    """Plane represented by a unit normal and signed distance from the origin."""
-    @property
-    def normal(self) -> Real3:
-        """Unit normal vector."""
-    @normal.setter
-    def normal(self, value: Real3Like) -> None: ...
-    distance: float
-    """Signed distance from the origin [m]."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, normal: Real3Like = ..., distance: float = ...) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class Sphere:
-    """Sphere represented by center and radius."""
-    @property
-    def center(self) -> Real3:
-        """Center position [m]."""
-    @center.setter
-    def center(self, value: Real3Like) -> None: ...
-    radius: float
-    """Radius [m]."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, *, center: Real3Like = ..., radius: float = ...) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class ModelData:
-    """Contents of a SuperDex model file.
-
-    See Also:
-        :class:`~superdex.physics.ModelDataView`
-    """
-    mesh: Optional[MeshData]
-    visual_mesh: Optional[MeshData]
-    contact_skin_mesh: Optional[MeshData]
-    """Optional triangular mesh exposed through the contact-skin queries and, when
-    selected as a deformable actor's contact geometry, for contact quadrature.
-
-    Skinning data is required. For triangular and tetrahedral primary meshes, it is
-    a node-based linear embedding whose indices reference primary-mesh nodes. For
-    polylines, the indices reference primary-mesh elements and define the rod's
-    element-based embedding. Every contact-skin node must be referenced by at least
-    one triangle.
-    """
-    @property
-    def blending(self) -> Optional[DynamicArrayBlendingData]: ...
-    @blending.setter
-    def blending(self, value: Optional[ArrayLikeBlendingData]) -> None: ...
-    @property
-    def constrained_nodes(self) -> Optional[DynamicArrayInt]:
-        """Indices of mesh nodes that are constrained."""
-    @constrained_nodes.setter
-    def constrained_nodes(self, value: Optional[ArrayLikeInt]) -> None: ...
-    @property
-    def element_frame_axes(self) -> Optional[DynamicArrayReal]:
-        """Per-element reference frame axes for polyline meshes.
-
-        Flat array of unit vectors (3 reals per element), each orthogonal to its
-        element's tangent. Only valid when the mesh is a polyline with
-        :attr:`~superdex.physics.MeshData.nodes_per_element` equal to 2.
-        """
-    @element_frame_axes.setter
-    def element_frame_axes(self, value: Optional[ArrayLikeReal]) -> None: ...
-    box: Optional[Box]
-    plane: Optional[Plane]
-    sphere: Optional[Sphere]
-    sdf: Optional[GridSdfData]
-    material: Optional[PerElementSoftMaterialData]
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        mesh: Optional[MeshData] = ...,
-        visual_mesh: Optional[MeshData] = ...,
-        contact_skin_mesh: Optional[MeshData] = ...,
-        blending: Optional[ArrayLikeBlendingData] = ...,
-        constrained_nodes: Optional[ArrayLikeInt] = ...,
-        element_frame_axes: Optional[ArrayLikeReal] = ...,
-        box: Optional[Box] = ...,
-        plane: Optional[Plane] = ...,
-        sphere: Optional[Sphere] = ...,
-        sdf: Optional[GridSdfData] = ...,
-        material: Optional[PerElementSoftMaterialData] = ...,
-    ) -> None: ...
-    @overload
-    def __init__(self, src: ModelDataView) -> None:
-        """Copy from :class:`~superdex.physics.ModelDataView`.
-
-        Args:
-            src (ModelDataView): Source data.
-        """
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class ModelDataView:
-    """Non-owning view of the contents of a SuperDex model file.
-
-    See Also:
-        :class:`~superdex.physics.ModelData`
-    """
-    @property
-    def mesh(self) -> Optional[MeshDataView]: ...
-    @property
-    def visual_mesh(self) -> Optional[MeshDataView]: ...
-    @property
-    def contact_skin_mesh(self) -> Optional[MeshDataView]:
-        """Optional triangular mesh exposed through the contact-skin queries and, when
-        selected as a deformable actor's contact geometry, for contact quadrature.
-
-        Skinning data is required. For triangular and tetrahedral primary meshes, it is
-        a node-based linear embedding whose indices reference primary-mesh nodes. For
-        polylines, the indices reference primary-mesh elements and define the rod's
-        element-based embedding. Every contact-skin node must be referenced by at least
-        one triangle.
-        """
-    @property
-    def blending(self) -> Optional[DynamicArrayBlendingDataView]: ...
-    @property
-    def constrained_nodes(self) -> Optional[SpanConstInt]:
-        """Indices of mesh nodes that are constrained."""
-    @property
-    def element_frame_axes(self) -> Optional[SpanConstReal]:
-        """Per-element reference frame axes for polyline meshes.
-
-        Flat array of unit vectors (3 reals per element), each orthogonal to its
-        element's tangent. Only valid when the mesh is a polyline with
-        :attr:`~superdex.physics.MeshDataView.nodes_per_element` equal to 2.
-        """
-    box: Optional[Box]
-    plane: Optional[Plane]
-    sphere: Optional[Sphere]
-    @property
-    def sdf(self) -> Optional[GridSdfDataView]: ...
-    @property
-    def material(self) -> Optional[PerElementSoftMaterialDataView]: ...
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(self, src: ModelData) -> None:
-        """Implicit conversion from :class:`~superdex.physics.ModelData`.
-
-        Args:
-            src (ModelData): Source data.
-        """
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class VerbosityLevel:
-    """Verbosity levels for solvers and optimizers."""
-    SILENT: VerbosityLevel
-    """No output."""
-    ERROR: VerbosityLevel
-    """Only errors."""
-    WARNING: VerbosityLevel
-    """Errors and warnings."""
-    VERBOSE: VerbosityLevel
-    """Detailed output including iteration info."""
-    COUNT: VerbosityLevel
-    """Number of verbosity level enum values."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class ConvergenceStatus:
-    """Convergence status of the non-linear solver.
-
-    Note:
-        Values are ordered by severity: ``None < Converged < Stopped < Diverged``.
-    """
-    NONE: ConvergenceStatus
-    """Convergence status has not been set."""
-    CONVERGED: ConvergenceStatus
-    """Solver converged to the requested tolerance."""
-    STOPPED: ConvergenceStatus
-    """Solver met at least one stopping criterion without converging to the requested
-    tolerance.
-
-    Note:
-        This does not necessarily indicate a problem: the residual tolerances may be
-        stricter than required. If the maximum-iteration limit
-        (:attr:`~superdex.physics.NonLinearSolverParams.max_iter`) caused the
-        status, increase it only if additional iterations materially change the
-        results.
-    """
-    DIVERGED: ConvergenceStatus
-    """Solver diverged. Some form of solution reset may have been used."""
-    COUNT: ConvergenceStatus
-    """Number of convergence status enum values."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class SoftMaterialType:
-    """Material constitutive models for soft bodies.
-
-    Defines the constitutive response for deformable materials (strain energy and
-    stress-strain relationship). Each material has different mechanical properties,
-    computational cost, and stability characteristics.
-
-    See Also:
-        :class:`~superdex.physics.SoftMaterialParams`,
-        :class:`~superdex.physics.MaterialPsdStrategy`
-    """
-    NEO_HOOKEAN: SoftMaterialType
-    """Neo-Hookean hyperelastic material.
-
-    Non-linear hyperelastic material with log-barrier stabilization to handle
-    extreme deformations and element inversions robustly. Recommended for most soft
-    body simulations requiring large deformations.
-
-    Reference: [Stable Neo-Hookean Flesh Simulation (Smith et al.,
-    2018)](https://www.tkim.graphics/NEO/StableNeoHookean2018.pdf)
-
-    See Also:
-        :class:`~superdex.physics.NeoHookeanMaterialParams`
-    """
-    ST_VENANT_KIRCHHOFF: SoftMaterialType
-    """Saint Venant-Kirchhoff (StVK) hyperelastic material.
-
-    Classical non-linear hyperelastic material. Simpler than neo-Hookean but may
-    exhibit instabilities under large deformations, particularly under large
-    compression.
-
-    See Also:
-        :class:`~superdex.physics.StVenantKirchhoffMaterialParams`
-    """
-    LINEAR_ELASTIC: SoftMaterialType
-    """Linear elastic material (Hookean).
-
-    Simplest material model with linear stress-strain relationship. Computationally
-    fast but only accurate for small deformations.
-
-    Note:
-        Not suitable for large deformations.
-
-    Note:
-        No PSD enforcement is needed. The Hessian matrix is positive definite
-        regardless of the PSD strategy.
-
-    See Also:
-        :class:`~superdex.physics.LinearElasticMaterialParams`
-    """
-    ACTIVE_NEO_HOOKEAN: SoftMaterialType
-    """Composite material: passive isotropic elasticity + active anisotropic fiber
-    actuation.
-
-    Combines a passive isotropic hyperelastic component (Neo-Hookean) with an active
-    anisotropic fiber contraction component (Aniso ARAP). Used to model materials
-    with directional actuation like muscle tissue.
-
-    Reference: [Stable Neo-Hookean Flesh Simulation (Smith et al.,
-    2018)](https://www.tkim.graphics/NEO/StableNeoHookean2018.pdf) Reference:
-    [Anisotropic Elasticity for Inversion-Safety and Element Rehabilitation (Kim et
-    al., 2019)](http://tkim.graphics/ANISOTROPY/AnisotropyAndRehab.pdf)
-
-    See Also:
-        :class:`~superdex.physics.ActiveNeoHookeanMaterialParams`
-    """
-    ACTIVE_SHAPE_TARGETING_ARAP: SoftMaterialType
-    """Active As-Rigid-As-Possible (ARAP) material with Shape Targeting.
-
-    Active material model based on the concept of "shape targeting". Unlike passive
-    models that only react to external loads, it introduces an internal actuation
-    mechanism.
-
-    The actuation is defined by the shape target tensor, S_t, which specifies the
-    desired local shape of the object. The model then resists deformation from this
-    target shape while allowing rigid rotation.
-
-    This approach is effective for simulating biological phenomena like muscle
-    contraction.
-
-    Note:
-        The "activeness" is controlled externally by setting the shape target tensor
-        S_t. The model itself does not have an intrinsic, self-actuating mechanism
-        without this input.
-
-        Reference: [Shape Targeting: A Versatile Active Elasticity Constitutive
-        Model (Klár et al., 2020)](https://par.nsf.gov/servlets/purl/10230451)
-
-    See Also:
-        :class:`~superdex.physics.ActiveShapeTargetingArapMaterialParams`
-    """
-    ARAP: SoftMaterialType
-    """As-Rigid-As-Possible (ARAP) material.
-
-    ARAP's primary goal is to deform the object such that each local region
-    undergoes a transformation that is as close to a rigid rotation as possible.
-
-    Because it preserves local shape details well and produces intuitive,
-    natural-looking results, ARAP is widely used in computer graphics for
-    applications like interactive mesh editing and character posing.
-
-    Reference: [Dynamic Deformables (Kim and Eberle,
-    2022)](https://www.tkim.graphics/DYNAMIC_DEFORMABLES/DynamicDeformables.pdf)
-
-    See Also:
-        :class:`~superdex.physics.ArapMaterialParams`
-    """
-    COUNT: SoftMaterialType
-    """Number of unique material type enum values."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class MaterialPsdStrategy:
-    """Strategy for ensuring positive semi-definite (PSD) Hessian matrices in material
-    models.
-
-    The material Hessian (∂P/∂F, where P is the first Piola-Kirchhoff stress and F
-    is the deformation gradient) should be PSD for stable simulation. This enum
-    defines strategies to enforce this property, balancing computational cost
-    against stability and convergence quality.
-
-    Note:
-        Different materials support different strategies. Check material-specific
-        documentation.
-
-    See Also:
-        :class:`~superdex.physics.SoftMaterialType`
-    """
-    MATERIAL_DEFAULT: MaterialPsdStrategy
-    """Use the material's default PSD strategy.
-
-    Note:
-        Supported for all material models.
-
-    Note:
-        Each material model defines its own recommended default strategy.
-    """
-    NONE: MaterialPsdStrategy
-    """No PSD enforcement. Negative eigenvalues may arise.
-
-    Fastest strategy but may substantially degrade stability of most material
-    models.
-
-    Note:
-        Supported for all material models.
-    """
-    PROJECTION: MaterialPsdStrategy
-    """Eigenvalue clamping: U * Max(Λ, ε) * U^T.
-
-    Performs eigendecomposition ∂P/∂F = U * Λ * U^T and clamps negative eigenvalues
-    to a small positive constant ε. Slower than most other methods, but typically
-    ensures best convergence.
-
-    Note:
-        Supported for all material models.
-    """
-    FAST: MaterialPsdStrategy
-    """Fast PSD enforcement by dropping problematic terms.
-
-    Faster than :class:`PROJECTION <superdex.physics.MaterialPsdStrategy>` but may
-    degrade non-linear solver convergence.
-
-    Note:
-        Only supported for :class:`ST_VENANT_KIRCHHOFF
-        <superdex.physics.SoftMaterialType>` and :class:`NEO_HOOKEAN
-        <superdex.physics.SoftMaterialType>` materials.
-
-    Warning:
-        For :class:`ST_VENANT_KIRCHHOFF <superdex.physics.SoftMaterialType>`, does
-        not guarantee a PSD Hessian when the Poisson ratio is negative (auxetic
-        materials). Use :class:`PROJECTION <superdex.physics.MaterialPsdStrategy>`
-        or :class:`ABS_EIGEN_PROJECTION <superdex.physics.MaterialPsdStrategy>`
-        instead.
-    """
-    ABS_EIGEN_PROJECTION: MaterialPsdStrategy
-    """Absolute eigenvalue projection: U * Max(``|Λ|``, ε) * U^T.
-
-    Takes absolute value of eigenvalues instead of clamping. Similar cost to
-    :class:`PROJECTION <superdex.physics.MaterialPsdStrategy>` but may improve
-    stability, especially for highly deformed configurations.
-
-    Note:
-        Supported for all material models.
-
-        Reference: [Stabler Neo-Hookean Simulation: Absolute Eigenvalue Filtering
-        for Projected Newton (Chen et al.,
-        2024)](https://www.cs.columbia.edu/cg/abs-psd/paper.pdf)
-    """
-    PER_TERM_PROJECTION: MaterialPsdStrategy
-    """Per-term projection for composite Hessians.
-
-    Projects each summand of the Hessian separately. For example, if H = H1 + H2,
-    projects both H1 and H2 independently.
-
-    Note:
-        Only supported for :class:`ACTIVE_SHAPE_TARGETING_ARAP
-        <superdex.physics.SoftMaterialType>` material.
-    """
-    COUNT: MaterialPsdStrategy
-    """Number of unique enum values."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
+GRID_SDF_DEFAULT_BOUNDARY_PADDING: float
+"""Default boundary padding distance [m] for grid-based SDF construction."""
 
 class GridSdfResolutionMode:
     """The maximum voxel size for an SDF will be determined by one of these
@@ -1795,42 +1064,6 @@ class GridSdfResolutionMode:
     """
     COUNT: GridSdfResolutionMode
     """Total number of resolution modes."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class FileFormat:
-    """File format options used when saving model data."""
-    JSON: FileFormat
-    """JSON format (text)."""
-    H5: FileFormat
-    """HDF5 format (binary). Requires MOCHI_USE_HDF5."""
-    COUNT: FileFormat
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class MeshFileType:
-    """Mesh file format hint for shape and model loading."""
-    LEGACY: MeshFileType
-    """Auto-detect between HDF5 and JSON (default behavior)."""
-    PLY: MeshFileType
-    """PLY format (Stanford Polygon)."""
-    OFF: MeshFileType
-    """OFF format (Object File Format)."""
-    STL: MeshFileType
-    """STL format (Stereolithography)."""
-    OBJ: MeshFileType
-    """OBJ format (Wavefront)."""
-    COUNT: MeshFileType
     def __init__(self, value: int) -> None: ...
     @property
     def name(self) -> str: ...
@@ -1931,56 +1164,8 @@ class GridSdfParams:
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
-class LinearElasticMaterialParams:
-    """Parameters for a linear elastic material model."""
-    youngs_modulus: float
-    """Young's modulus [Pa]. Must be positive."""
-    poisson_ratio: float
-    """Poisson's ratio (dimensionless).
-
-    Note:
-        Must be in (-1, 0.5). Near 0.5 = nearly incompressible.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        youngs_modulus: float = ...,
-        poisson_ratio: float = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class StVenantKirchhoffMaterialParams:
-    """Parameters for the St. Venant-Kirchhoff material model."""
-    youngs_modulus: float
-    """Young's modulus [Pa]. Must be positive."""
-    poisson_ratio: float
-    """Poisson's ratio (dimensionless).
-
-    Note:
-        Must be in (-1, 0.5). Near 0.5 = nearly incompressible.
-    """
-    psd_strategy: MaterialPsdStrategy
-    """Strategy for ensuring positive semi-definite Hessian matrices.
-
-    See Also:
-        :class:`~superdex.physics.MaterialPsdStrategy`
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        youngs_modulus: float = ...,
-        poisson_ratio: float = ...,
-        psd_strategy: MaterialPsdStrategy | int = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
+DEFAULT_DENSITY: float
+"""Default material density [kg/m³]."""
 
 class NeoHookeanMaterialParams:
     """Parameters for the Smith stable Neo-Hookean material model."""
@@ -2008,175 +1193,6 @@ class NeoHookeanMaterialParams:
         poisson_ratio: float = ...,
         psd_strategy: MaterialPsdStrategy | int = ...,
     ) -> None: ...
-
-class ActiveAnisoArapMaterialParams:
-    """Parameters for the active anisotropic ARAP material component."""
-    alpha: float
-    """Anisotropic stiffness (α) along fiber direction [Pa].
-
-    Note:
-        Must not be negative.
-    """
-    length: float
-    """Anisotropic reference length (dimensionless).
-
-    Note:
-        Must not be negative.
-    """
-    @property
-    def aniso_dir(self) -> Real3:
-        """Fiber direction unit vector with components (cos(φ)cos(θ), sin(φ),
-        cos(φ)sin(θ)).
-
-        See Also:
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.compute_fiber_direction`,
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_theta`,
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_phi`
-        """
-    @aniso_dir.setter
-    def aniso_dir(self, value: Real3Like) -> None: ...
-    psd_strategy: MaterialPsdStrategy
-    """Strategy for ensuring positive semi-definite Hessian matrices.
-
-    See Also:
-        :class:`~superdex.physics.MaterialPsdStrategy`
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        alpha: float = ...,
-        length: float = ...,
-        aniso_dir: Real3Like = ...,
-        psd_strategy: MaterialPsdStrategy | int = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-    def get_theta(self) -> float:
-        """Returns the azimuthal angle (θ) [rad] from the stored fiber direction.
-
-        Returns:
-            The azimuthal angle.
-
-        See Also:
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.compute_fiber_direction`,
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_phi`
-        """
-    def get_phi(self) -> float:
-        """Returns the elevation angle (φ) [rad] from the stored fiber direction.
-
-        Returns:
-            The elevation angle.
-
-        See Also:
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.compute_fiber_direction`,
-            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_theta`
-        """
-    @staticmethod
-    def compute_fiber_direction(theta: float, phi: float) -> Real3:
-        """Computes the fiber direction unit vector from spherical angles.
-
-        Args:
-            theta (float): Azimuthal angle (θ) [rad].
-            phi (float): Elevation angle (φ) [rad].
-
-        Returns:
-            Unit vector: (cos(φ)cos(θ), sin(φ), cos(φ)sin(θ)).
-        """
-
-class ActiveNeoHookeanMaterialParams:
-    """Parameters for a material combining passive Neo-Hookean and active anisotropic
-    terms.
-    """
-    passive_isotropic: NeoHookeanMaterialParams
-    """Passive isotropic hyperelastic component parameters (Neo-Hookean).
-
-    See Also:
-        :class:`~superdex.physics.NeoHookeanMaterialParams`
-    """
-    active_anisotropic: ActiveAnisoArapMaterialParams
-    """Active anisotropic fiber contraction component parameters (Active Aniso ARAP).
-
-    See Also:
-        :class:`~superdex.physics.ActiveAnisoArapMaterialParams`
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        passive_isotropic: NeoHookeanMaterialParams = ...,
-        active_anisotropic: ActiveAnisoArapMaterialParams = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class ArapMaterialParams:
-    """Parameters for an as-rigid-as-possible material model."""
-    stiffness: float
-    """ARAP stiffness parameter (μ) [Pa].
-
-    Note:
-        Must be greater than zero.
-    """
-    psd_strategy: MaterialPsdStrategy
-    """Strategy for ensuring positive semi-definite Hessian matrices.
-
-    See Also:
-        :class:`~superdex.physics.MaterialPsdStrategy`
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        stiffness: float = ...,
-        psd_strategy: MaterialPsdStrategy | int = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class ActiveShapeTargetingArapMaterialParams:
-    """Parameters for an active ARAP material targeting a preferred shape tensor."""
-    stiffness: float
-    """ARAP stiffness parameter (μ) [Pa].
-
-    Note:
-        Must be greater than zero.
-    """
-    @property
-    def shape_target_tensor(self) -> Real6:
-        """Shape target tensor (6 values).
-
-        Defines the shape target tensor as a symmetric 3x3 matrix added to the identity:
-        S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4, s5]]. The shape target tensor
-        specifies the desired local shape of the object. The model then resists
-        deformation from this target shape while allowing rigid rotation.
-        """
-    @shape_target_tensor.setter
-    def shape_target_tensor(self, value: Real6Like) -> None: ...
-    psd_strategy: MaterialPsdStrategy
-    """Strategy for ensuring positive semi-definite Hessian matrices.
-
-    See Also:
-        :class:`~superdex.physics.MaterialPsdStrategy`
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        stiffness: float = ...,
-        shape_target_tensor: Real6Like = ...,
-        psd_strategy: MaterialPsdStrategy | int = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
 
 class SoftMaterialParams:
     """Parameters for a homogeneous soft material."""
@@ -2414,6 +1430,2092 @@ class PerElementSoftMaterialDataView:
         Args:
             src (PerElementSoftMaterialData): Source data.
         """
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+DEFAULT_REL_STEP_TOL: float
+"""Default tolerance for the L2 norm of the non-linear solver's raw linear-solve
+increment. Avoids attempting to solve beyond the floating-point noise floor.
+
+See Also:
+    :attr:`~superdex.physics.NonLinearSolverParams.rel_step_tol`
+"""
+
+class ConvergenceStatus:
+    """Convergence status of the non-linear solver.
+
+    Note:
+        Values are ordered by severity: ``None < Converged < Stopped < Diverged``.
+    """
+    NONE: ConvergenceStatus
+    """Convergence status has not been set."""
+    CONVERGED: ConvergenceStatus
+    """Solver converged to the requested tolerance."""
+    STOPPED: ConvergenceStatus
+    """Solver met at least one stopping criterion without converging to the requested
+    tolerance.
+
+    Note:
+        This does not necessarily indicate a problem: the residual tolerances may be
+        stricter than required. If the maximum-iteration limit
+        (:attr:`~superdex.physics.NonLinearSolverParams.max_iter`) caused the
+        status, increase it only if additional iterations materially change the
+        results.
+    """
+    DIVERGED: ConvergenceStatus
+    """Solver diverged. Some form of solution reset may have been used."""
+    COUNT: ConvergenceStatus
+    """Number of convergence status enum values."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class NonLinearSolverType:
+    """Non-linear solver algorithm."""
+    NEWTON: NonLinearSolverType
+    """Newton's method."""
+    BFGS: NonLinearSolverType
+    """Broyden-Fletcher-Goldfarb-Shanno (BFGS) method.
+
+    Note:
+        The initial approximation of the dresidual is the actual dresidual (i.e.,
+        the first iteration matches Newton's method).
+
+    Note:
+        The algorithm is restarted with the actual dresidual every
+        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
+        iterations, or immediately if the line search fails to improve the figure of
+        merit it monitors or the linear solver fails to converge.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
+    """
+    SR1: NonLinearSolverType
+    """Symmetric Rank-One (SR1) method.
+
+    Note:
+        The initial approximation of the dresidual is the actual dresidual (i.e.,
+        the first iteration matches Newton's method).
+
+    Note:
+        The algorithm is restarted with the actual dresidual every
+        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
+        iterations, or immediately if the line search fails to improve the figure of
+        merit it monitors or the linear solver fails to converge.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
+    """
+    COUNT: NonLinearSolverType
+    """Number of non-linear solver type enum values."""
+    DEFAULT: NonLinearSolverType
+    """Default non-linear solver type."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class NonLinearSolverConvergenceMode:
+    """Convergence monitoring mode for the non-linear solver residual.
+
+    Note:
+        Convergence is evaluated per simulation island, not scene-wide. Each island
+        is solved independently, and the selected mode determines how convergence is
+        assessed within that island.
+
+    Note:
+        The norm used to monitor divergence via
+        :attr:`~superdex.physics.NonLinearSolverParams.abs_div_tol` and
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_div_tol` is always the L2
+        norm, irrespective of this setting.
+
+    Note:
+        The norm used to monitor stagnation via
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_step_tol` is always the
+        L2 norm, irrespective of this setting.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.abs_tol`,
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol`
+    """
+    GLOBAL: NonLinearSolverConvergenceMode
+    """Use global, unweighted residual norm for convergence checks within each
+    simulation island.
+
+    Convergence is determined by the global residual norm within each simulation
+    island: ``|r|`` <= absTol or ``|r|`` <= relTol * ``|r0|``
+
+    Note:
+        The default :attr:`~superdex.physics.NonLinearSolverParams.abs_tol` and
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol` are not generally
+        appropriate for this mode: set them for the problem's residual scale.
+    """
+    PER_ACTOR_WEIGHTED: NonLinearSolverConvergenceMode
+    """Use per-actor weighted residual norms for convergence checks.
+
+    Each actor uses a per-actor weighted L2 norm ``|r_a|_W`` = sqrt(Σᵢ wᵢ·rᵢ²),
+    where weights normalize force/torque residuals by characteristic force/torque.
+    All actors must satisfy their individual criteria: ``|r_a|_W`` <= absTol or
+    ``|r_a|_W`` <= relTol * ``|r0_a|_W``
+
+    Note:
+        Weights are derived from inertia properties. Actors with zero inertia
+        receive uniform weights, which provide no physical normalization. For
+        quasi-static problems, :class:`GLOBAL
+        <superdex.physics.NonLinearSolverConvergenceMode>` mode is recommended.
+    """
+    COUNT: NonLinearSolverConvergenceMode
+    """Number of convergence monitoring mode enum values."""
+    DEFAULT: NonLinearSolverConvergenceMode
+    """Default convergence monitoring mode."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class PsdProjectionMode:
+    """Positive Semi-Definite (PSD) projection modes for the dresidual matrix."""
+    NEVER: PsdProjectionMode
+    """Never project to PSD."""
+    ALWAYS: PsdProjectionMode
+    """Always project to PSD."""
+    IF_FAIL_RETRY: PsdProjectionMode
+    """If one non-linear iteration fails, retry the iteration projecting to PSD."""
+    IF_FAIL_ALWAYS: PsdProjectionMode
+    """If one non-linear iteration fails, retry the iteration projecting to PSD and
+    continue projecting in all the remaining iterations of the solve.
+    """
+    COUNT: PsdProjectionMode
+    """Number of PSD projection mode enum values."""
+    DEFAULT: PsdProjectionMode
+    """Default PSD projection mode."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class LineSearchType:
+    """Line-search strategy used by the non-linear solver.
+
+    Note:
+        The line searches :class:`SIMPLE <superdex.physics.LineSearchType>`,
+        :class:`ARMIJO <superdex.physics.LineSearchType>`, :class:`WOLFE_WEAK
+        <superdex.physics.LineSearchType>` and :class:`WOLFE_STRONG
+        <superdex.physics.LineSearchType>` test a merit: the objective, except that
+        terms without a potential may count their work along the step instead of
+        their energy. A step that fails the test is tested on the slope of the merit
+        along the step instead if its merit change is within an estimate of the
+        merit's rounding error or the step is so short that rounding error can
+        dominate the change.
+    """
+    NONE: LineSearchType
+    """No line search. May substantially degrade stability."""
+    SIMPLE: LineSearchType
+    """Simple line search. Accepts a step if the merit does not increase by more than a
+    specified relative tolerance.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_max_rel_increase`
+    """
+    ARMIJO: LineSearchType
+    """Line search with Armijo condition.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`
+    """
+    WOLFE_WEAK: LineSearchType
+    """Line search with weak Wolfe conditions.
+
+    Steps are no longer than the full step. A trial that meets the 1st condition,
+    but along which the merit still decreases too steeply for the 2nd, is accepted
+    if it is the full step and otherwise leads to longer trials. If no trial meets
+    both conditions, the line search takes the longest such trial, if any, at the
+    cost of one more assembly unless it was the last.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`,
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe2`
+    """
+    WOLFE_STRONG: LineSearchType
+    """Line search with strong Wolfe conditions.
+
+    Like :class:`WOLFE_WEAK <superdex.physics.LineSearchType>`, but also rejects a
+    trial along which the merit increases too steeply for the strong 2nd condition.
+
+    See Also:
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`,
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe2`
+    """
+    RESIDUAL_NORM: LineSearchType
+    """Line search with residual norm condition. Accepts a step if the residual norm
+    does not increase.
+
+    Note:
+        Does not use the merit. When the residual norm cannot be reduced, e.g., in
+        highly non-convex regions, failed searches keep short steps, which can make
+        objects move slower than they should.
+    """
+    COUNT: LineSearchType
+    """Number of line search type enum values."""
+    DEFAULT: LineSearchType
+    """Default line search type."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class LinearToleranceStrategy:
+    """Strategy for adapting linear solver tolerance inside non-linear iterations."""
+    CONSTANT: LinearToleranceStrategy
+    """Constant relative tolerance."""
+    EISENSTAT_WALKER1: LinearToleranceStrategy
+    """Eisenstat-Walker strategy 1.
+
+    Note:
+        Should be used with :class:`RESIDUAL_L2
+        <superdex.physics.LinearSolverConvergenceNorm>` or
+        :class:`RESIDUAL_PER_ACTOR_WEIGHTED
+        <superdex.physics.LinearSolverConvergenceNorm>`. Other norms may yield
+        suboptimal forcing terms.
+
+    Note:
+        Not recommended for use with quasi-Newton methods (e.g., :class:`BFGS
+        <superdex.physics.NonLinearSolverType>`, :class:`SR1
+        <superdex.physics.NonLinearSolverType>`).
+
+        Reference: [Choosing the Forcing Terms in an Inexact Newton Method, Choice 1
+        (Eisenstat and Walker,
+        1994)](https://softlib.rice.edu/pub/CRPC-TRs/reports/CRPC-TR94463.pdf)
+    """
+    EISENSTAT_WALKER2: LinearToleranceStrategy
+    """Eisenstat-Walker strategy 2.
+
+    Note:
+        Not recommended for use with quasi-Newton methods (e.g., :class:`BFGS
+        <superdex.physics.NonLinearSolverType>`, :class:`SR1
+        <superdex.physics.NonLinearSolverType>`).
+
+        Reference: [Choosing the Forcing Terms in an Inexact Newton Method, Choice 2
+        (Eisenstat and Walker,
+        1994)](https://softlib.rice.edu/pub/CRPC-TRs/reports/CRPC-TR94463.pdf)
+    """
+    COUNT: LinearToleranceStrategy
+    """Number of linear tolerance strategy enum values."""
+    DEFAULT: LinearToleranceStrategy
+    """Default linear tolerance strategy."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class NonLinearSolverParams:
+    """Parameters for non-linear implicit solves."""
+    solver_type: NonLinearSolverType
+    """Non-linear solver type."""
+    d_residual_assembly_period: int
+    """Every how many non-linear iterations to assemble the dresidual matrix.
+
+    Note:
+        For Newton's method, set to >1 to reuse the dresidual across iterations.
+
+    Note:
+        For quasi-Newton methods (e.g., BFGS, SR1), it must be >1 and indicates
+        every how many iterations to restart the algorithm with the actual
+        dresidual.
+    """
+    max_iter: int
+    """Maximum number of non-linear iterations."""
+    max_elapsed_time_seconds: float
+    """Maximum elapsed time [s].
+
+    Note:
+        The solve terminates if the elapsed time exceeds this threshold.
+
+    Note:
+        0 means no time limit.
+    """
+    convergence_mode: NonLinearSolverConvergenceMode
+    """Convergence monitoring mode.
+
+    Note:
+        Applies to :attr:`~superdex.physics.NonLinearSolverParams.abs_tol` and
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol`.
+    """
+    abs_tol: float
+    """Absolute residual norm tolerance for convergence.
+
+    Note:
+        Also the residual below which :class:`RESIDUAL_PER_ACTOR_WEIGHTED
+        <superdex.physics.LinearSolverConvergenceNorm>` stops normalizing an actor
+        by its own residual.
+
+    Note:
+        With a negative :attr:`~superdex.physics.LinearSolverParams.abs_tol`, it
+        also determines the linear solver's absolute tolerance where supported (see
+        :attr:`~superdex.physics.LinearSolverParams.abs_tol`).
+    """
+    rel_tol: float
+    """Relative residual norm tolerance for convergence, relative to the initial
+    residual.
+
+    Note:
+        With a negative :attr:`~superdex.physics.LinearSolverParams.abs_tol`, it
+        also determines the linear solver's absolute tolerance where supported (see
+        :attr:`~superdex.physics.LinearSolverParams.abs_tol`).
+
+    Note:
+        0 disables this criterion.
+    """
+    rel_step_tol: float
+    """Relative tolerance on the L2 norm of the raw linear-solve increment before line
+    search scaling.
+
+    Note:
+        The solve terminates with :class:`STOPPED
+        <superdex.physics.ConvergenceStatus>` status if ``|dx|/|x|`` is below this
+        threshold (i.e., the step norm is below this fraction of the current
+        solution norm).
+
+    Note:
+        0 disables this criterion.
+
+    Note:
+        Default is :const:`~superdex.physics.DEFAULT_REL_STEP_TOL`.
+    """
+    stop_if_no_improvement: bool
+    """Stop the solve if the line search figure of merit does not improve from the
+    previous iteration.
+    """
+    psd_proj_mode: PsdProjectionMode
+    """Positive Semi-Definite (PSD) projection mode for the dresidual matrix."""
+    explosion_control: bool
+    """Enable heuristic explosion prevention."""
+    abs_div_tol: float
+    """Absolute divergence tolerance.
+
+    Note:
+        Triggers explosion control if residual norm exceeds this value.
+
+    Note:
+        Used only if
+        :attr:`~superdex.physics.NonLinearSolverParams.explosion_control` is true.
+    """
+    rel_div_tol: float
+    """Relative divergence tolerance, relative to the initial residual.
+
+    Note:
+        Triggers explosion control if relative residual norm exceeds this value.
+
+    Note:
+        Used only if
+        :attr:`~superdex.physics.NonLinearSolverParams.explosion_control` is true.
+    """
+    line_search_max_iter: int
+    """Maximum number of line search iterations.
+
+    Note:
+        Must be >= 1 unless
+        :attr:`~superdex.physics.NonLinearSolverParams.line_search_type` is
+        :class:`NONE <superdex.physics.LineSearchType>`.
+    """
+    line_search_alpha: float
+    """Step length reduction factor for line search.
+
+    Note:
+        Must be in (0, 1).
+    """
+    line_search_wolfe1: float
+    """Wolfe condition parameter c1 (sufficient decrease).
+
+    Note:
+        Must be in (0, 1).
+
+    Note:
+        Used only by :class:`ARMIJO <superdex.physics.LineSearchType>`,
+        :class:`WOLFE_WEAK <superdex.physics.LineSearchType>`, and
+        :class:`WOLFE_STRONG <superdex.physics.LineSearchType>` line search types.
+    """
+    line_search_wolfe2: float
+    """Wolfe condition parameter c2 (curvature).
+
+    Note:
+        Must be in
+        (:attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`, 1).
+
+    Note:
+        Used only by :class:`WOLFE_WEAK <superdex.physics.LineSearchType>` and
+        :class:`WOLFE_STRONG <superdex.physics.LineSearchType>` line search types.
+    """
+    line_search_max_rel_increase: float
+    """Maximum relative increase in the merit to accept the step.
+
+    Note:
+        Only applies to :class:`SIMPLE <superdex.physics.LineSearchType>`.
+
+    Note:
+        An increase beyond this maximum is tested on the slope of the merit along
+        the step instead if it is within an estimate of the merit's rounding error
+        or the step is so short that rounding error can dominate the increase (see
+        :class:`~superdex.physics.LineSearchType`).
+    """
+    line_search_type: LineSearchType
+    """Line search type."""
+    linear_tolerance_strategy: LinearToleranceStrategy
+    """Strategy for adaptive linear solver tolerance (forcing term)."""
+    verbosity: VerbosityLevel
+    """Verbosity level for logging output."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        solver_type: NonLinearSolverType | int = ...,
+        d_residual_assembly_period: int = ...,
+        max_iter: int = ...,
+        max_elapsed_time_seconds: float = ...,
+        convergence_mode: NonLinearSolverConvergenceMode | int = ...,
+        abs_tol: float = ...,
+        rel_tol: float = ...,
+        rel_step_tol: float = ...,
+        stop_if_no_improvement: bool = ...,
+        psd_proj_mode: PsdProjectionMode | int = ...,
+        explosion_control: bool = ...,
+        abs_div_tol: float = ...,
+        rel_div_tol: float = ...,
+        line_search_max_iter: int = ...,
+        line_search_alpha: float = ...,
+        line_search_wolfe1: float = ...,
+        line_search_wolfe2: float = ...,
+        line_search_max_rel_increase: float = ...,
+        line_search_type: LineSearchType | int = ...,
+        linear_tolerance_strategy: LinearToleranceStrategy | int = ...,
+        verbosity: VerbosityLevel | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+AUTO_LINEAR_SOLVER_MAX_ITER: int
+"""Sentinel value to automatically select the maximum number of linear solver
+iterations.
+"""
+
+class LinearSolverType:
+    """Linear solver algorithm."""
+    CG: LinearSolverType
+    """Conjugate Gradient (CG) solver.
+
+    Note:
+        Only valid for symmetric positive-definite systems.
+
+    Note:
+        Unlike :class:`PARALLEL_CG <superdex.physics.LinearSolverType>`, only
+        matrix-vector products are parallelized. CG orthogonalization and
+        preconditioner solves are not.
+    """
+    GMRES: LinearSolverType
+    """Generalized Minimal Residual (GMRES) solver."""
+    CUDA_CG: LinearSolverType
+    """CUDA CG solver.
+
+    Note:
+        Only valid for symmetric positive-definite systems.
+
+    Note:
+        Requires building with CUDA and a preconditioner with CUDA support.
+
+    See Also:
+        :class:`~superdex.physics.PreconditionerType`
+    """
+    CUDA_GMRES: LinearSolverType
+    """CUDA GMRES solver.
+
+    Note:
+        Requires building with CUDA and a preconditioner with CUDA support.
+
+    See Also:
+        :class:`~superdex.physics.PreconditionerType`
+    """
+    AUGMENTED_CG: LinearSolverType
+    """[Experimental] Augmented CG solver with Krylov subspace recycling.
+
+    Note:
+        Only valid for symmetric positive-definite systems.
+
+    Note:
+        Requires building with Eigen.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    LDLT: LinearSolverType
+    """Direct solver based on the LDLt factorization without pivoting.
+
+    Note:
+        Only valid for symmetric systems.
+
+    Note:
+        May be unstable for indefinite or ill-conditioned systems.
+
+    Note:
+        Uses a dense or a sparse factorization depending on the size and sparsity of
+        the system.
+    """
+    LU: LinearSolverType
+    """Direct solver based on the dense LU factorization without pivoting.
+
+    Note:
+        May be unstable for ill-conditioned systems.
+
+    Note:
+        The cost of the factorization is O(n^3). Will be slow for large systems.
+
+    Note:
+        Consider using :class:`LDLT <superdex.physics.LinearSolverType>` if the
+        system is symmetric.
+    """
+    ASYNC_CG: LinearSolverType
+    """[Experimental] Asynchronous CG solver.
+
+    Note:
+        Only valid for symmetric positive-definite systems.
+
+    Note:
+        Async CG is a reformulation of the classical CG algorithm to compute the
+        matrix-vector products in parallel to the orthogonalization and convergence
+        check.
+
+    Note:
+        Equivalent to the classical CG algorithm in exact-precision arithmetic, but
+        has inferior stability properties in finite-precision arithmetic.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    PARALLEL_CG: LinearSolverType
+    """[Experimental] Parallel CG solver.
+
+    Note:
+        Only valid for symmetric positive-definite systems.
+
+    Note:
+        Unlike :class:`CG <superdex.physics.LinearSolverType>`, all operations
+        (matrix-vector products, preconditioner solves, CG orthogonalization) are
+        parallelized.
+
+    Note:
+        Requires a preconditioner with a parallel solve.
+
+    Warning:
+        Not deterministic.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    MINRES: LinearSolverType
+    """Minimal Residual (MINRES) solver.
+
+    Note:
+        Only valid for symmetric systems.
+    """
+    EXPERIMENTAL_CUDA_SPARSE_CHOLESKY: LinearSolverType
+    """[Experimental] CUDA sparse Cholesky factorization.
+
+    Note:
+        Only valid for sparse or block-sparse symmetric positive-definite systems.
+
+    Note:
+        Requires building with CUDA.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    EXPERIMENTAL_CUDA_SPARSE_LDLT: LinearSolverType
+    """[Experimental] CUDA sparse LDLt factorization.
+
+    Note:
+        Only valid for sparse or block-sparse symmetric systems.
+
+    Note:
+        Requires building with CUDA and cuDSS.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    EXPERIMENTAL_CUDA_SPARSE_LU: LinearSolverType
+    """[Experimental] CUDA sparse LU factorization.
+
+    Note:
+        Only valid for sparse or block-sparse systems.
+
+    Note:
+        Requires building with CUDA.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    AUTO: LinearSolverType
+    """Let Mochi select the solver type based on the problem."""
+    COUNT: LinearSolverType
+    """Number of solver type enum values."""
+    DEFAULT: LinearSolverType
+    """Default solver type."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class PreconditionerType:
+    """Preconditioner types for the linear solver.
+
+    Note:
+        Only used for iterative solvers.
+
+    Note:
+        CUDA iterative solvers only support :class:`NONE
+        <superdex.physics.PreconditionerType>`, :class:`JACOBI
+        <superdex.physics.PreconditionerType>` and :class:`BLOCK_JACOBI
+        <superdex.physics.PreconditionerType>` preconditioners.
+    """
+    NONE: PreconditionerType
+    """No preconditioner."""
+    JACOBI: PreconditionerType
+    """Jacobi preconditioner.
+
+    Note:
+        Only valid for matrices with non-zero diagonal entries.
+    """
+    BLOCK_JACOBI: PreconditionerType
+    """Block Jacobi preconditioner with block size of 3.
+
+    Note:
+        Only valid for matrices whose size is a multiple of 3 and whose 3x3 diagonal
+        blocks are non-singular.
+    """
+    SSOR: PreconditionerType
+    """Symmetric successive over-relaxation (SSOR) preconditioner.
+
+    Note:
+        Only valid for symmetric positive-definite matrices.
+    """
+    BLOCK_SSOR: PreconditionerType
+    """Block symmetric successive over-relaxation (SSOR) preconditioner with block size
+    of 3.
+
+    Note:
+        Only valid for symmetric positive-definite matrices whose size is a multiple
+        of 3 and whose 3x3 diagonal blocks are non-singular.
+    """
+    LU: PreconditionerType
+    """Dense LU factorization without pivoting.
+
+    Note:
+        May be unstable for ill-conditioned matrices.
+
+    Note:
+        The iterative solver should converge in 1 iteration.
+    """
+    AMG: PreconditionerType
+    """Algebraic multigrid (AMG).
+
+    Note:
+        Only valid for 3x3 block sparse symmetric positive-definite matrices with
+        non-singular 3x3 diagonal blocks.
+    """
+    SYM_INVERSE: PreconditionerType
+    """Symmetric inverse preconditioner based on the dense LDLt factorization without
+    pivoting.
+
+    Note:
+        Only valid for symmetric matrices.
+
+    Note:
+        May be unstable for indefinite or ill-conditioned matrices.
+
+    Note:
+        The iterative solver should converge in 1 iteration.
+    """
+    LDLT: PreconditionerType
+    """Dense LDLt factorization without pivoting.
+
+    Note:
+        Only valid for symmetric matrices.
+
+    Note:
+        May be unstable for indefinite or ill-conditioned matrices.
+
+    Note:
+        The iterative solver should converge in 1 iteration.
+    """
+    ILU0: PreconditionerType
+    """Incomplete LU factorization with zero fill-in."""
+    IC0: PreconditionerType
+    """Incomplete Cholesky factorization with zero fill-in.
+
+    Note:
+        Only valid for symmetric positive-definite matrices.
+    """
+    PER_ACTOR: PreconditionerType
+    """Domain decomposition preconditioner, where each actor is a subdomain.
+
+    Note:
+        By default, an appropriate preconditioner type is selected for each actor.
+    """
+    COLORED_SSOR: PreconditionerType
+    """[Experimental] Colored symmetric successive over-relaxation (SSOR)
+    preconditioner.
+
+    Note:
+        Only valid for symmetric positive-definite matrices.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    ADAPTIVE_PER_ACTOR: PreconditionerType
+    """[Experimental] :class:`PER_ACTOR <superdex.physics.PreconditionerType>`
+    preconditioner that can switch the preconditioner type of each actor during the
+    simulation to speed up the linear solves.
+
+    Warning:
+        Some scenes can run slower than with :class:`PER_ACTOR
+        <superdex.physics.PreconditionerType>`, and some steps can take longer than
+        usual, causing latency spikes.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+    """
+    COUNT: PreconditionerType
+    """Number of preconditioner type enum values."""
+    DEFAULT: PreconditionerType
+    """Default preconditioner type."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class LinearSolverConvergenceNorm:
+    """Norm types for the stopping criteria of the linear solver.
+
+    Note:
+        :class:`CG <superdex.physics.LinearSolverType>`, :class:`PARALLEL_CG
+        <superdex.physics.LinearSolverType>` and :class:`ASYNC_CG
+        <superdex.physics.LinearSolverType>` support every norm. :class:`CUDA_CG
+        <superdex.physics.LinearSolverType>` supports every norm except
+        :class:`RESIDUAL_PER_ACTOR_WEIGHTED
+        <superdex.physics.LinearSolverConvergenceNorm>`, for which it uses
+        :class:`PRECONDITIONED_RESIDUAL_L2
+        <superdex.physics.LinearSolverConvergenceNorm>`. :class:`GMRES
+        <superdex.physics.LinearSolverType>`, :class:`CUDA_GMRES
+        <superdex.physics.LinearSolverType>`, and :class:`AUGMENTED_CG
+        <superdex.physics.LinearSolverType>` always use the L2-norm of the residual
+        regardless of this setting. :class:`MINRES
+        <superdex.physics.LinearSolverType>` always uses the preconditioner-induced
+        norm of the residual. Direct solvers do not have stop criteria.
+    """
+    RESIDUAL_L2: LinearSolverConvergenceNorm
+    """L2-norm of the residual: ``‖r‖₂``."""
+    PRECONDITIONED_RESIDUAL_L2: LinearSolverConvergenceNorm
+    """L2-norm of the preconditioned residual: ``‖z‖₂`` where ``z = M⁻¹r``."""
+    RESIDUAL_PRECONDITIONER_INDUCED: LinearSolverConvergenceNorm
+    """Preconditioner-induced norm of the residual: ``√⟨r, z⟩`` where ``z = M⁻¹r``."""
+    RESIDUAL_PER_ACTOR_WEIGHTED: LinearSolverConvergenceNorm
+    """Per-actor weighted L2-norm of the residual, each actor normalized by its own
+    non-linear residual, so actors have comparable influence regardless of the
+    magnitude of their residuals.
+
+    ``‖r‖ = √(Σ_a ‖r_a‖²_W / s_a²)``, where ``‖r_a‖_W = √(Σᵢ wᵢ·rᵢ²)`` uses actor
+    a's weights from :class:`PER_ACTOR_WEIGHTED
+    <superdex.physics.NonLinearSolverConvergenceMode>`, and s_a is the larger of
+    actor a's non-linear residual in that norm and
+    :attr:`~superdex.physics.NonLinearSolverParams.abs_tol`, or, if both are zero,
+    the largest actor's residual.
+
+    Note:
+        In :class:`GLOBAL <superdex.physics.NonLinearSolverConvergenceMode>` mode,
+        the solvers that support it use :class:`RESIDUAL_L2
+        <superdex.physics.LinearSolverConvergenceNorm>` instead.
+    """
+    COUNT: LinearSolverConvergenceNorm
+    """Number of linear solver convergence norm enum values."""
+    DEFAULT: LinearSolverConvergenceNorm
+    """Default linear solver convergence norm."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class LinearSolverParams:
+    """Parameters for linear solves."""
+    solver_type: LinearSolverType
+    """Linear solver type."""
+    preconditioner_type: PreconditionerType
+    """Preconditioner type.
+
+    Note:
+        Applies only to iterative solvers.
+    """
+    norm_type: LinearSolverConvergenceNorm
+    """Norm used for the stopping criteria.
+
+    Note:
+        Applies only to the solvers documented in
+        :class:`~superdex.physics.LinearSolverConvergenceNorm`.
+    """
+    abs_tol: float
+    """Absolute residual norm tolerance for convergence.
+
+    Note:
+        Applies only to iterative solvers.
+
+    Note:
+        When the solver stops on :class:`RESIDUAL_PER_ACTOR_WEIGHTED
+        <superdex.physics.LinearSolverConvergenceNorm>`, the absolute stop ends the
+        solve only once every actor's weighted residual ``‖r_a‖_W`` is at most
+        :attr:`~superdex.physics.LinearSolverParams.abs_tol`. Otherwise, it bounds
+        the solver's stopping norm.
+
+    Note:
+        0 leaves only the relative test.
+
+    Note:
+        A negative value lets Mochi select it. When the solver stops on
+        :class:`RESIDUAL_PER_ACTOR_WEIGHTED
+        <superdex.physics.LinearSolverConvergenceNorm>`, Mochi selects 1% of the
+        residual at which the non-linear solver accepts each actor:
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol` times the actor's
+        initial residual, or :attr:`~superdex.physics.NonLinearSolverParams.abs_tol`
+        if larger. When it stops on :class:`RESIDUAL_L2
+        <superdex.physics.LinearSolverConvergenceNorm>` in :class:`GLOBAL
+        <superdex.physics.NonLinearSolverConvergenceMode>` mode, Mochi selects 1% of
+        the residual at which the non-linear solver accepts the island. Otherwise,
+        it selects 1e-9. The selection is 0 when
+        :attr:`~superdex.physics.NonLinearSolverParams.abs_tol` is 0 and either
+        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol` or the initial
+        residual of an actor or the island is 0, which leaves only the relative
+        test.
+    """
+    rel_tol: float
+    """Relative residual norm tolerance for convergence, relative to the same norm of
+    the right-hand side.
+
+    Note:
+        Applies only to iterative solvers.
+
+    Note:
+        Ignored when using :class:`EISENSTAT_WALKER1
+        <superdex.physics.LinearToleranceStrategy>` or :class:`EISENSTAT_WALKER2
+        <superdex.physics.LinearToleranceStrategy>` in the non-linear solver.
+    """
+    rel_div_tol: float
+    """Relative residual norm tolerance for divergence, relative to the same norm of
+    the right-hand side.
+
+    Note:
+        Applies only to iterative solvers.
+    """
+    max_iter: int
+    """Maximum number of iterations for iterative solvers.
+
+    Note:
+        Applies only to iterative solvers.
+
+    Note:
+        Must be positive or :const:`~superdex.physics.AUTO_LINEAR_SOLVER_MAX_ITER`.
+
+    Note:
+        :const:`~superdex.physics.AUTO_LINEAR_SOLVER_MAX_ITER` lets Mochi select the
+        maximum number of iterations based on the problem.
+    """
+    restart_size: int
+    """Krylov subspace dimension before restarting.
+
+    Note:
+        Applies only to GMRES solvers (e.g., :class:`GMRES
+        <superdex.physics.LinearSolverType>`, :class:`CUDA_GMRES
+        <superdex.physics.LinearSolverType>`).
+    """
+    abort_if_not_spd: bool
+    """Abort solve if matrix is not SPD.
+
+    Note:
+        Applies only to iterative SPD solvers (e.g., :class:`CG
+        <superdex.physics.LinearSolverType>`, :class:`CUDA_CG
+        <superdex.physics.LinearSolverType>`, :class:`AUGMENTED_CG
+        <superdex.physics.LinearSolverType>`).
+    """
+    verbosity: VerbosityLevel
+    """Verbosity level for logging output."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        solver_type: LinearSolverType | int = ...,
+        preconditioner_type: PreconditionerType | int = ...,
+        norm_type: LinearSolverConvergenceNorm | int = ...,
+        abs_tol: float = ...,
+        rel_tol: float = ...,
+        rel_div_tol: float = ...,
+        max_iter: int = ...,
+        restart_size: int = ...,
+        abort_if_not_spd: bool = ...,
+        verbosity: VerbosityLevel | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ArticulatedJointType:
+    """Types of joints in an articulated body."""
+    FREE: ArticulatedJointType
+    """6-DoF joint with unconstrained relative motion between links."""
+    PRISMATIC: ArticulatedJointType
+    """1-DoF translational joint along a single axis."""
+    REVOLUTE: ArticulatedJointType
+    """1-DoF rotational joint around a single axis."""
+    SPHERICAL: ArticulatedJointType
+    """3-DoF rotational ball-and-socket joint."""
+    HARD: ArticulatedJointType
+    """0-DoF rigid weld joint with no relative motion between links."""
+    CYCLE: ArticulatedJointType
+    """Cycle-closing joint in a closed-loop articulated topology."""
+    COUNT: ArticulatedJointType
+    INVALID: ArticulatedJointType
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class ArticulatedCycleJoint:
+    """Defines a cycle-closing joint in an articulated body.
+
+    Cycle joints create closed loops in the kinematic chain, allowing topologies
+    beyond simple trees.
+    """
+    child: int
+    """Child link index."""
+    parent: int
+    """Parent link index."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, child: int = ..., parent: int = ...) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class RoutingElementType:
+    """Selects how a :class:`~superdex.physics.RoutingElement` is interpreted by a
+    spatial tendon.
+    """
+    WAYPOINT: RoutingElementType
+    """A point fixed in a link's local frame. Adjacent waypoints are joined by a
+    straight segment whose length contributes to the tendon length.
+    """
+    LINEAR_JOINT: RoutingElementType
+    """A constant moment arm contributing ``coefficient * jointCoordinate``. Carries no
+    geometry and breaks the polyline between waypoints.
+    """
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class RoutingElement:
+    """One ordered element in a spatial tendon's heterogeneous routing list.
+
+    A :class:`WAYPOINT <superdex.physics.RoutingElementType>` uses :attr:`index` (a
+    link index) and :attr:`local_position`; a :class:`LINEAR_JOINT
+    <superdex.physics.RoutingElementType>` uses :attr:`index` (a joint index) and
+    :attr:`coefficient`. Order matters: a segment forms only between adjacent
+    waypoints, so a linear-joint element between two waypoints leaves a gap.
+    """
+    type: RoutingElementType
+    """Selects the interpretation of the remaining fields."""
+    index: int
+    """Link index for a waypoint, or joint index for a linear-joint element."""
+    @property
+    def local_position(self) -> Real3:
+        """Waypoint position in the link's local frame, the same frame in which the
+        link's
+        mesh and geometry are authored (the link's root-transform frame) [m]. Only used
+        for waypoint elements.
+        """
+    @local_position.setter
+    def local_position(self, value: Real3Like) -> None: ...
+    coefficient: float
+    """Signed constant moment arm d(displacement)/d(joint DoF) [m / joint DoF]. Only
+    used for linear-joint elements. Its sign sets whether the tendon lengthens or
+    shortens with the joint DoF.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        type: RoutingElementType | int = ...,
+        index: int = ...,
+        local_position: Real3Like = ...,
+        coefficient: float = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ArticulatedJointFrictionParams:
+    """Per-joint friction parameters for articulated bodies.
+
+    Viscous and dry friction force/torque contributions are added together. -
+    Viscous friction force/torque is proportional to velocity with coefficient
+    :attr:`viscous`. - Dry friction is elasto-plastic. Each joint keeps a friction
+    anchor, and its dry friction force/torque grows with the (linear or angular)
+    displacement of the joint from the anchor, up to the static peak :attr:`coulomb`
+    + :attr:`stiction_extra` at :attr:`presliding_displacement`. A load below the
+    static peak is held at the displacement from the anchor that balances it. Beyond
+    the presliding displacement, the joint slides, and its anchor follows it. -
+    While the joint slides, dry friction force/torque (excluding additional viscous
+    friction) has magnitude :attr:`coulomb` + :attr:`stiction_extra` *
+    exp(-pow(``|v|`` / :attr:`stribeck_vel`, 2)) when :attr:`stribeck_vel` is
+    positive, with ``|v|`` the magnitude of the (linear or angular) sliding
+    velocity. If it is zero, the Stribeck term is omitted and the magnitude is
+    :attr:`coulomb`. This causes friction to decrease smoothly from the peak static
+    value to :attr:`coulomb` at high velocities.
+
+    Note:
+        The friction anchors are part of the actor history. Setting the joint
+        positions resets them; other setters keep them.
+
+    Note:
+        Units are [N] and [m] for translation DoFs (prismatic joints), and [N·m] and
+        [rad] for rotation DoFs (revolute and spherical joints).
+    """
+    viscous: float
+    """Viscous friction coefficient [N·s/m or N·m·s/rad].
+
+    Note:
+        Default is zero (no viscous friction).
+    """
+    coulomb: float
+    """Coulomb friction coefficient [N or N·m].
+
+    Note:
+        Default is zero (no Coulomb friction).
+    """
+    presliding_displacement: float
+    """Displacement of a joint from its friction anchor [m or rad] at which dry
+    friction reaches its static peak.
+
+    Below it, dry friction force/torque grows smoothly from zero with the
+    displacement, which is elastic: the joint returns towards its anchor when the
+    load drops. Beyond it, the joint slides.
+
+    Note:
+        Must be positive. Smaller values hold loads more stiffly, but may degrade
+        convergence.
+
+    Note:
+        Below it, dry friction adds no damping. A held joint is damped only by
+        :attr:`~superdex.physics.ArticulatedJointFrictionParams.viscous` (zero by
+        default) and by the time integration.
+    """
+    falloff_vel: Optional[float]
+    """[Deprecated] Ignored. Dry friction no longer uses a velocity threshold: it is
+    elasto-plastic, with
+    :attr:`~superdex.physics.ArticulatedJointFrictionParams.presliding_displacement`.
+
+    Warning:
+        Deprecated: will be removed in a future release. Setting it logs a warning.
+    """
+    stiction_extra: float
+    """[Experimental] Extra stiction force/torque [N or N·m] representing the
+    difference between static and dynamic friction.
+
+    Note:
+        Must not be negative. The
+        :attr:`~superdex.physics.ArticulatedJointFrictionParams.coulomb` represents
+        dynamic friction in the high-velocity limit, and peak static friction is
+        :attr:`~superdex.physics.ArticulatedJointFrictionParams.coulomb` +
+        :attr:`~superdex.physics.ArticulatedJointFrictionParams.stiction_extra`.
+
+    Note:
+        Defaults to zero (no difference between static and dynamic friction).
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+
+    Warning:
+        Nonzero values may harm convergence.
+
+    Warning:
+        Nonzero extra stiction with zero Stribeck velocity results in a nonsmooth
+        force.
+    """
+    stribeck_vel: float
+    """[Experimental] Stribeck velocity [m/s or rad/s] governing how sharply friction
+    transitions from static to dynamic coefficients as the sliding velocity
+    increases.
+
+    Note:
+        Must not be negative. A smaller value means a sharper transition.
+
+    Note:
+        Defaults to zero.
+
+    Note:
+        This has no effect if
+        :attr:`~superdex.physics.ArticulatedJointFrictionParams.stiction_extra` is
+        zero.
+
+    Note:
+        The sliding velocity is the slip since the start of the step divided by the
+        time since then, so higher-order integrators may be only first-order
+        accurate while the joint slides.
+
+    Warning:
+        This is an experimental feature. It may be changed or removed in the future.
+        Use at your own risk.
+
+    Warning:
+        Nonzero values may harm convergence.
+
+    Warning:
+        Nonzero extra stiction with zero Stribeck velocity results in a nonsmooth
+        force.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        viscous: float = ...,
+        coulomb: float = ...,
+        presliding_displacement: float = ...,
+        falloff_vel: Optional[float] = ...,
+        stiction_extra: float = ...,
+        stribeck_vel: float = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ArticulatedDofInfo:
+    """Degree-of-freedom layout information for one articulated joint."""
+    offset: int
+    """Offset of this joint's DoFs in the flattened DoF array."""
+    trans_size: int
+    """Number of translational DoFs for this joint."""
+    rot_size: int
+    """Number of rotational DoFs for this joint."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        offset: int = ...,
+        trans_size: int = ...,
+        rot_size: int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+    def get_trans_offset(self) -> int:
+        """Offset of this joint's translational DoFs in the flattened DoF array.
+
+        Returns:
+            The translational DoF offset (equal to
+            :attr:`~superdex.physics.ArticulatedDofInfo.offset`).
+        """
+    def get_rot_offset(self) -> int:
+        """Offset of this joint's rotational DoFs in the flattened DoF array.
+
+        Returns:
+            The rotational DoF offset
+            (:attr:`~superdex.physics.ArticulatedDofInfo.offset` +
+            :attr:`~superdex.physics.ArticulatedDofInfo.trans_size`).
+        """
+    def get_size(self) -> int:
+        """Total number of DoFs for this joint.
+
+        Returns:
+            The total DoF count (:attr:`~superdex.physics.ArticulatedDofInfo.trans_size`
+            + :attr:`~superdex.physics.ArticulatedDofInfo.rot_size`).
+        """
+
+class GridSdfData:
+    """Data for a precomputed signed-distance-field grid.
+
+    See Also:
+        :class:`~superdex.physics.GridSdfDataView`
+    """
+    @property
+    def dims(self) -> Int3:
+        """Dimensions of the SDF grid in X, Y, and Z."""
+    @dims.setter
+    def dims(self, value: Int3Like) -> None: ...
+    @property
+    def values(self) -> DynamicArrayReal:
+        """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
+    @values.setter
+    def values(self, value: ArrayLikeReal) -> None: ...
+    bounds: Aabb
+    """Spatial bounds of the SDF grid. Values are distributed uniformly within this
+    volume.
+    """
+    negative_value_bounds: Aabb
+    """Spatial bounds of the portion of the SDF grid with negative values.
+
+    Note:
+        This is generally the bounds of the mesh for which the SDF grid was
+        computed, while the overall grid bounds may be larger due to padding for
+        penalty fall-off distance.
+    """
+    @property
+    def scale(self) -> Optional[Real3]:
+        """Optional parent-from-grid per-axis scale to apply at runtime.
+
+        Note:
+            Applied order is scale, then rotation, then translation.
+
+        Note:
+            Typically set when a transform is baked into the containing model.
+        """
+    @scale.setter
+    def scale(self, value: Optional[Real3Like]) -> None: ...
+    @property
+    def rotation(self) -> Optional[Quaternion]:
+        """Optional parent-from-grid rotation to apply at runtime.
+
+        Note:
+            Applied order is scale, then rotation, then translation.
+
+        Note:
+            Typically set when a transform is baked into the containing model.
+        """
+    @rotation.setter
+    def rotation(self, value: Optional[QuaternionLike]) -> None: ...
+    @property
+    def translation(self) -> Optional[Real3]:
+        """Optional parent-from-grid translation [m] to apply at runtime.
+
+        Note:
+            Applied order is scale, then rotation, then translation.
+
+        Note:
+            Typically set when a transform is baked into the containing model.
+        """
+    @translation.setter
+    def translation(self, value: Optional[Real3Like]) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        dims: Int3Like = ...,
+        values: ArrayLikeReal = ...,
+        bounds: Aabb = ...,
+        negative_value_bounds: Aabb = ...,
+        scale: Optional[Real3Like] = ...,
+        rotation: Optional[QuaternionLike] = ...,
+        translation: Optional[Real3Like] = ...,
+    ) -> None: ...
+    @overload
+    def __init__(self, src: GridSdfDataView) -> None:
+        """Copy from :class:`~superdex.physics.GridSdfDataView`.
+
+        Args:
+            src (GridSdfDataView): Source data.
+        """
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class GridSdfDataView:
+    """Non-owning view of data for a precomputed signed-distance-field grid.
+
+    See Also:
+        :class:`~superdex.physics.GridSdfData`
+    """
+    @property
+    def dims(self) -> Int3:
+        """Dimensions of the SDF grid in X, Y, and Z."""
+    @dims.setter
+    def dims(self, value: Int3Like) -> None: ...
+    @property
+    def values(self) -> SpanConstReal:
+        """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
+    bounds: Aabb
+    """Spatial bounds of the SDF grid. Values are distributed uniformly within this
+    volume.
+    """
+    negative_value_bounds: Aabb
+    """Spatial bounds of the portion of the SDF grid with negative values.
+
+    Note:
+        This is generally the bounds of the mesh for which the SDF grid was
+        computed, while the overall grid bounds may be larger due to padding for
+        penalty fall-off distance.
+    """
+    @property
+    def scale(self) -> Optional[Real3]:
+        """Optional parent-from-grid per-axis scale to apply at runtime.
+
+        Note:
+            Applied order is scale, then rotation, then translation.
+
+        Note:
+            Typically set when a transform is baked into the containing model.
+        """
+    @scale.setter
+    def scale(self, value: Optional[Real3Like]) -> None: ...
+    @property
+    def rotation(self) -> Optional[Quaternion]:
+        """Optional parent-from-grid rotation to apply at runtime.
+
+        Note:
+            Applied order is scale, then rotation, then translation.
+
+        Note:
+            Typically set when a transform is baked into the containing model.
+        """
+    @rotation.setter
+    def rotation(self, value: Optional[QuaternionLike]) -> None: ...
+    @property
+    def translation(self) -> Optional[Real3]:
+        """Optional parent-from-grid translation [m] to apply at runtime.
+
+        Note:
+            Applied order is scale, then rotation, then translation.
+
+        Note:
+            Typically set when a transform is baked into the containing model.
+        """
+    @translation.setter
+    def translation(self, value: Optional[Real3Like]) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, src: GridSdfData) -> None:
+        """Implicit conversion from :class:`~superdex.physics.GridSdfData`.
+
+        Args:
+            src (GridSdfData): Source data.
+        """
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ModelData:
+    """Contents of a SuperDex model file.
+
+    See Also:
+        :class:`~superdex.physics.ModelDataView`
+    """
+    mesh: Optional[MeshData]
+    visual_mesh: Optional[MeshData]
+    contact_skin_mesh: Optional[MeshData]
+    """Optional triangular mesh exposed through the contact-skin queries and, when
+    selected as a deformable actor's contact geometry, for contact quadrature.
+
+    Skinning data is required. For triangular and tetrahedral primary meshes, it is
+    a node-based linear embedding whose indices reference primary-mesh nodes. For
+    polylines, the indices reference primary-mesh elements and define the rod's
+    element-based embedding. Every contact-skin node must be referenced by at least
+    one triangle.
+    """
+    @property
+    def blending(self) -> Optional[DynamicArrayBlendingData]: ...
+    @blending.setter
+    def blending(self, value: Optional[ArrayLikeBlendingData]) -> None: ...
+    @property
+    def constrained_nodes(self) -> Optional[DynamicArrayInt]:
+        """Indices of mesh nodes that are constrained."""
+    @constrained_nodes.setter
+    def constrained_nodes(self, value: Optional[ArrayLikeInt]) -> None: ...
+    @property
+    def element_frame_axes(self) -> Optional[DynamicArrayReal]:
+        """Per-element reference frame axes for polyline meshes.
+
+        Flat array of unit vectors (3 reals per element), each orthogonal to its
+        element's tangent. Only valid when the mesh is a polyline with
+        :attr:`~superdex.physics.MeshData.nodes_per_element` equal to 2.
+        """
+    @element_frame_axes.setter
+    def element_frame_axes(self, value: Optional[ArrayLikeReal]) -> None: ...
+    box: Optional[Box]
+    plane: Optional[Plane]
+    sphere: Optional[Sphere]
+    sdf: Optional[GridSdfData]
+    material: Optional[PerElementSoftMaterialData]
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        mesh: Optional[MeshData] = ...,
+        visual_mesh: Optional[MeshData] = ...,
+        contact_skin_mesh: Optional[MeshData] = ...,
+        blending: Optional[ArrayLikeBlendingData] = ...,
+        constrained_nodes: Optional[ArrayLikeInt] = ...,
+        element_frame_axes: Optional[ArrayLikeReal] = ...,
+        box: Optional[Box] = ...,
+        plane: Optional[Plane] = ...,
+        sphere: Optional[Sphere] = ...,
+        sdf: Optional[GridSdfData] = ...,
+        material: Optional[PerElementSoftMaterialData] = ...,
+    ) -> None: ...
+    @overload
+    def __init__(self, src: ModelDataView) -> None:
+        """Copy from :class:`~superdex.physics.ModelDataView`.
+
+        Args:
+            src (ModelDataView): Source data.
+        """
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ModelDataView:
+    """Non-owning view of the contents of a SuperDex model file.
+
+    See Also:
+        :class:`~superdex.physics.ModelData`
+    """
+    @property
+    def mesh(self) -> Optional[MeshDataView]: ...
+    @property
+    def visual_mesh(self) -> Optional[MeshDataView]: ...
+    @property
+    def contact_skin_mesh(self) -> Optional[MeshDataView]:
+        """Optional triangular mesh exposed through the contact-skin queries and, when
+        selected as a deformable actor's contact geometry, for contact quadrature.
+
+        Skinning data is required. For triangular and tetrahedral primary meshes, it is
+        a node-based linear embedding whose indices reference primary-mesh nodes. For
+        polylines, the indices reference primary-mesh elements and define the rod's
+        element-based embedding. Every contact-skin node must be referenced by at least
+        one triangle.
+        """
+    @property
+    def blending(self) -> Optional[DynamicArrayBlendingDataView]: ...
+    @property
+    def constrained_nodes(self) -> Optional[SpanConstInt]:
+        """Indices of mesh nodes that are constrained."""
+    @property
+    def element_frame_axes(self) -> Optional[SpanConstReal]:
+        """Per-element reference frame axes for polyline meshes.
+
+        Flat array of unit vectors (3 reals per element), each orthogonal to its
+        element's tangent. Only valid when the mesh is a polyline with
+        :attr:`~superdex.physics.MeshDataView.nodes_per_element` equal to 2.
+        """
+    box: Optional[Box]
+    plane: Optional[Plane]
+    sphere: Optional[Sphere]
+    @property
+    def sdf(self) -> Optional[GridSdfDataView]: ...
+    @property
+    def material(self) -> Optional[PerElementSoftMaterialDataView]: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, src: ModelData) -> None:
+        """Implicit conversion from :class:`~superdex.physics.ModelData`.
+
+        Args:
+            src (ModelData): Source data.
+        """
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class FileFormat:
+    """File format options used when saving model data."""
+    JSON: FileFormat
+    """JSON format (text)."""
+    H5: FileFormat
+    """HDF5 format (binary). Requires MOCHI_USE_HDF5."""
+    COUNT: FileFormat
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class MeshFileType:
+    """Mesh file format hint for shape and model loading."""
+    LEGACY: MeshFileType
+    """Auto-detect between HDF5 and JSON (default behavior)."""
+    PLY: MeshFileType
+    """PLY format (Stanford Polygon)."""
+    OFF: MeshFileType
+    """OFF format (Object File Format)."""
+    STL: MeshFileType
+    """STL format (Stereolithography)."""
+    OBJ: MeshFileType
+    """OBJ format (Wavefront)."""
+    COUNT: MeshFileType
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class Box:
+    """Oriented box represented by center, half extents, and rotation."""
+    @property
+    def center(self) -> Real3:
+        """Center position [m]."""
+    @center.setter
+    def center(self, value: Real3Like) -> None: ...
+    @property
+    def half_extents(self) -> Real3:
+        """Half-size along each local axis [m]."""
+    @half_extents.setter
+    def half_extents(self, value: Real3Like) -> None: ...
+    @property
+    def rotation(self) -> Quaternion:
+        """Orientation of the box local frame."""
+    @rotation.setter
+    def rotation(self, value: QuaternionLike) -> None: ...
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        center: Real3Like = ...,
+        half_extents: Real3Like = ...,
+        rotation: QuaternionLike = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class Plane:
+    """Plane represented by a unit normal and signed distance from the origin."""
+    @property
+    def normal(self) -> Real3:
+        """Unit normal vector."""
+    @normal.setter
+    def normal(self, value: Real3Like) -> None: ...
+    distance: float
+    """Signed distance from the origin [m]."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, normal: Real3Like = ..., distance: float = ...) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class Sphere:
+    """Sphere represented by center and radius."""
+    @property
+    def center(self) -> Real3:
+        """Center position [m]."""
+    @center.setter
+    def center(self, value: Real3Like) -> None: ...
+    radius: float
+    """Radius [m]."""
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(self, *, center: Real3Like = ..., radius: float = ...) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class VerbosityLevel:
+    """Verbosity levels for solvers and optimizers."""
+    SILENT: VerbosityLevel
+    """No output."""
+    ERROR: VerbosityLevel
+    """Only errors."""
+    WARNING: VerbosityLevel
+    """Errors and warnings."""
+    VERBOSE: VerbosityLevel
+    """Detailed output including iteration info."""
+    COUNT: VerbosityLevel
+    """Number of verbosity level enum values."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class SoftMaterialType:
+    """Material constitutive models for soft bodies.
+
+    Defines the constitutive response for deformable materials (strain energy and
+    stress-strain relationship). Each material has different mechanical properties,
+    computational cost, and stability characteristics.
+
+    See Also:
+        :class:`~superdex.physics.SoftMaterialParams`,
+        :class:`~superdex.physics.MaterialPsdStrategy`
+    """
+    NEO_HOOKEAN: SoftMaterialType
+    """Neo-Hookean hyperelastic material.
+
+    Non-linear hyperelastic material with log-barrier stabilization to handle
+    extreme deformations and element inversions robustly. Recommended for most soft
+    body simulations requiring large deformations.
+
+    Reference: [Stable Neo-Hookean Flesh Simulation (Smith et al.,
+    2018)](https://www.tkim.graphics/NEO/StableNeoHookean2018.pdf)
+
+    See Also:
+        :class:`~superdex.physics.NeoHookeanMaterialParams`
+    """
+    ST_VENANT_KIRCHHOFF: SoftMaterialType
+    """Saint Venant-Kirchhoff (StVK) hyperelastic material.
+
+    Classical non-linear hyperelastic material. Simpler than neo-Hookean but may
+    exhibit instabilities under large deformations, particularly under large
+    compression.
+
+    See Also:
+        :class:`~superdex.physics.StVenantKirchhoffMaterialParams`
+    """
+    LINEAR_ELASTIC: SoftMaterialType
+    """Linear elastic material (Hookean).
+
+    Simplest material model with linear stress-strain relationship. Computationally
+    fast but only accurate for small deformations.
+
+    Note:
+        Not suitable for large deformations.
+
+    Note:
+        No PSD enforcement is needed. The Hessian matrix is positive definite
+        regardless of the PSD strategy.
+
+    See Also:
+        :class:`~superdex.physics.LinearElasticMaterialParams`
+    """
+    ACTIVE_NEO_HOOKEAN: SoftMaterialType
+    """Composite material: passive isotropic elasticity + active anisotropic fiber
+    actuation.
+
+    Combines a passive isotropic hyperelastic component (Neo-Hookean) with an active
+    anisotropic fiber contraction component (Aniso ARAP). Used to model materials
+    with directional actuation like muscle tissue.
+
+    Reference: [Stable Neo-Hookean Flesh Simulation (Smith et al.,
+    2018)](https://www.tkim.graphics/NEO/StableNeoHookean2018.pdf) Reference:
+    [Anisotropic Elasticity for Inversion-Safety and Element Rehabilitation (Kim et
+    al., 2019)](http://tkim.graphics/ANISOTROPY/AnisotropyAndRehab.pdf)
+
+    See Also:
+        :class:`~superdex.physics.ActiveNeoHookeanMaterialParams`
+    """
+    ACTIVE_SHAPE_TARGETING_ARAP: SoftMaterialType
+    """Active As-Rigid-As-Possible (ARAP) material with Shape Targeting.
+
+    Active material model based on the concept of "shape targeting". Unlike passive
+    models that only react to external loads, it introduces an internal actuation
+    mechanism.
+
+    The actuation is defined by the shape target tensor, S_t, which specifies the
+    desired local shape of the object. The model then resists deformation from this
+    target shape while allowing rigid rotation.
+
+    This approach is effective for simulating biological phenomena like muscle
+    contraction.
+
+    Note:
+        The "activeness" is controlled externally by setting the shape target tensor
+        S_t. The model itself does not have an intrinsic, self-actuating mechanism
+        without this input.
+
+        Reference: [Shape Targeting: A Versatile Active Elasticity Constitutive
+        Model (Klár et al., 2020)](https://par.nsf.gov/servlets/purl/10230451)
+
+    See Also:
+        :class:`~superdex.physics.ActiveShapeTargetingArapMaterialParams`
+    """
+    ARAP: SoftMaterialType
+    """As-Rigid-As-Possible (ARAP) material.
+
+    ARAP's primary goal is to deform the object such that each local region
+    undergoes a transformation that is as close to a rigid rotation as possible.
+
+    Because it preserves local shape details well and produces intuitive,
+    natural-looking results, ARAP is widely used in computer graphics for
+    applications like interactive mesh editing and character posing.
+
+    Reference: [Dynamic Deformables (Kim and Eberle,
+    2022)](https://www.tkim.graphics/DYNAMIC_DEFORMABLES/DynamicDeformables.pdf)
+
+    See Also:
+        :class:`~superdex.physics.ArapMaterialParams`
+    """
+    COUNT: SoftMaterialType
+    """Number of unique material type enum values."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class MaterialPsdStrategy:
+    """Strategy for ensuring positive semi-definite (PSD) Hessian matrices in material
+    models.
+
+    The material Hessian (∂P/∂F, where P is the first Piola-Kirchhoff stress and F
+    is the deformation gradient) should be PSD for stable simulation. This enum
+    defines strategies to enforce this property, balancing computational cost
+    against stability and convergence quality.
+
+    Note:
+        Different materials support different strategies. Check material-specific
+        documentation.
+
+    See Also:
+        :class:`~superdex.physics.SoftMaterialType`
+    """
+    MATERIAL_DEFAULT: MaterialPsdStrategy
+    """Use the material's default PSD strategy.
+
+    Note:
+        Supported for all material models.
+
+    Note:
+        Each material model defines its own recommended default strategy.
+    """
+    NONE: MaterialPsdStrategy
+    """No PSD enforcement. Negative eigenvalues may arise.
+
+    Fastest strategy but may substantially degrade stability of most material
+    models.
+
+    Note:
+        Supported for all material models.
+    """
+    PROJECTION: MaterialPsdStrategy
+    """Eigenvalue clamping: U * Max(Λ, ε) * U^T.
+
+    Performs eigendecomposition ∂P/∂F = U * Λ * U^T and clamps negative eigenvalues
+    to a small positive constant ε. Slower than most other methods, but typically
+    ensures best convergence.
+
+    Note:
+        Supported for all material models.
+    """
+    FAST: MaterialPsdStrategy
+    """Fast PSD enforcement by dropping problematic terms.
+
+    Faster than :class:`PROJECTION <superdex.physics.MaterialPsdStrategy>` but may
+    degrade non-linear solver convergence.
+
+    Note:
+        Only supported for :class:`ST_VENANT_KIRCHHOFF
+        <superdex.physics.SoftMaterialType>` and :class:`NEO_HOOKEAN
+        <superdex.physics.SoftMaterialType>` materials.
+
+    Warning:
+        For :class:`ST_VENANT_KIRCHHOFF <superdex.physics.SoftMaterialType>`, does
+        not guarantee a PSD Hessian when the Poisson ratio is negative (auxetic
+        materials). Use :class:`PROJECTION <superdex.physics.MaterialPsdStrategy>`
+        or :class:`ABS_EIGEN_PROJECTION <superdex.physics.MaterialPsdStrategy>`
+        instead.
+    """
+    ABS_EIGEN_PROJECTION: MaterialPsdStrategy
+    """Absolute eigenvalue projection: U * Max(``|Λ|``, ε) * U^T.
+
+    Takes absolute value of eigenvalues instead of clamping. Similar cost to
+    :class:`PROJECTION <superdex.physics.MaterialPsdStrategy>` but may improve
+    stability, especially for highly deformed configurations.
+
+    Note:
+        Supported for all material models.
+
+        Reference: [Stabler Neo-Hookean Simulation: Absolute Eigenvalue Filtering
+        for Projected Newton (Chen et al.,
+        2024)](https://www.cs.columbia.edu/cg/abs-psd/paper.pdf)
+    """
+    PER_TERM_PROJECTION: MaterialPsdStrategy
+    """Per-term projection for composite Hessians.
+
+    Projects each summand of the Hessian separately. For example, if H = H1 + H2,
+    projects both H1 and H2 independently.
+
+    Note:
+        Only supported for :class:`ACTIVE_SHAPE_TARGETING_ARAP
+        <superdex.physics.SoftMaterialType>` material.
+    """
+    COUNT: MaterialPsdStrategy
+    """Number of unique enum values."""
+    def __init__(self, value: int) -> None: ...
+    @property
+    def name(self) -> str: ...
+    @property
+    def value(self) -> int: ...
+    def __int__(self) -> int: ...
+    def __index__(self) -> int: ...
+
+class LinearElasticMaterialParams:
+    """Parameters for a linear elastic material model."""
+    youngs_modulus: float
+    """Young's modulus [Pa]. Must be positive."""
+    poisson_ratio: float
+    """Poisson's ratio (dimensionless).
+
+    Note:
+        Must be in (-1, 0.5). Near 0.5 = nearly incompressible.
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        youngs_modulus: float = ...,
+        poisson_ratio: float = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class StVenantKirchhoffMaterialParams:
+    """Parameters for the St. Venant-Kirchhoff material model."""
+    youngs_modulus: float
+    """Young's modulus [Pa]. Must be positive."""
+    poisson_ratio: float
+    """Poisson's ratio (dimensionless).
+
+    Note:
+        Must be in (-1, 0.5). Near 0.5 = nearly incompressible.
+    """
+    psd_strategy: MaterialPsdStrategy
+    """Strategy for ensuring positive semi-definite Hessian matrices.
+
+    See Also:
+        :class:`~superdex.physics.MaterialPsdStrategy`
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        youngs_modulus: float = ...,
+        poisson_ratio: float = ...,
+        psd_strategy: MaterialPsdStrategy | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ActiveAnisoArapMaterialParams:
+    """Parameters for the active anisotropic ARAP material component."""
+    alpha: float
+    """Anisotropic stiffness (α) along fiber direction [Pa].
+
+    Note:
+        Must not be negative.
+    """
+    length: float
+    """Anisotropic reference length (dimensionless).
+
+    Note:
+        Must not be negative.
+    """
+    @property
+    def aniso_dir(self) -> Real3:
+        """Fiber direction unit vector with components (cos(φ)cos(θ), sin(φ),
+        cos(φ)sin(θ)).
+
+        See Also:
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.compute_fiber_direction`,
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_theta`,
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_phi`
+        """
+    @aniso_dir.setter
+    def aniso_dir(self, value: Real3Like) -> None: ...
+    psd_strategy: MaterialPsdStrategy
+    """Strategy for ensuring positive semi-definite Hessian matrices.
+
+    See Also:
+        :class:`~superdex.physics.MaterialPsdStrategy`
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        alpha: float = ...,
+        length: float = ...,
+        aniso_dir: Real3Like = ...,
+        psd_strategy: MaterialPsdStrategy | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+    def get_theta(self) -> float:
+        """Returns the azimuthal angle (θ) [rad] from the stored fiber direction.
+
+        Returns:
+            The azimuthal angle.
+
+        See Also:
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.compute_fiber_direction`,
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_phi`
+        """
+    def get_phi(self) -> float:
+        """Returns the elevation angle (φ) [rad] from the stored fiber direction.
+
+        Returns:
+            The elevation angle.
+
+        See Also:
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.compute_fiber_direction`,
+            :meth:`~superdex.physics.ActiveAnisoArapMaterialParams.get_theta`
+        """
+    @staticmethod
+    def compute_fiber_direction(theta: float, phi: float) -> Real3:
+        """Computes the fiber direction unit vector from spherical angles.
+
+        Args:
+            theta (float): Azimuthal angle (θ) [rad].
+            phi (float): Elevation angle (φ) [rad].
+
+        Returns:
+            Unit vector: (cos(φ)cos(θ), sin(φ), cos(φ)sin(θ)).
+        """
+
+class ActiveNeoHookeanMaterialParams:
+    """Parameters for a material combining passive Neo-Hookean and active anisotropic
+    terms.
+    """
+    passive_isotropic: NeoHookeanMaterialParams
+    """Passive isotropic hyperelastic component parameters (Neo-Hookean).
+
+    See Also:
+        :class:`~superdex.physics.NeoHookeanMaterialParams`
+    """
+    active_anisotropic: ActiveAnisoArapMaterialParams
+    """Active anisotropic fiber contraction component parameters (Active Aniso ARAP).
+
+    See Also:
+        :class:`~superdex.physics.ActiveAnisoArapMaterialParams`
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        passive_isotropic: NeoHookeanMaterialParams = ...,
+        active_anisotropic: ActiveAnisoArapMaterialParams = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ArapMaterialParams:
+    """Parameters for an as-rigid-as-possible material model."""
+    stiffness: float
+    """ARAP stiffness parameter (μ) [Pa].
+
+    Note:
+        Must be greater than zero.
+    """
+    psd_strategy: MaterialPsdStrategy
+    """Strategy for ensuring positive semi-definite Hessian matrices.
+
+    See Also:
+        :class:`~superdex.physics.MaterialPsdStrategy`
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        stiffness: float = ...,
+        psd_strategy: MaterialPsdStrategy | int = ...,
+    ) -> None: ...
+    def __eq__(self, other: object) -> bool: ...
+    def __ne__(self, other: object) -> bool: ...
+
+class ActiveShapeTargetingArapMaterialParams:
+    """Parameters for an active ARAP material targeting a preferred shape tensor."""
+    stiffness: float
+    """ARAP stiffness parameter (μ) [Pa].
+
+    Note:
+        Must be greater than zero.
+    """
+    @property
+    def shape_target_tensor(self) -> Real6:
+        """Shape target tensor (6 values).
+
+        Defines the shape target tensor as a symmetric 3x3 matrix added to the identity:
+        S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4, s5]]. The shape target tensor
+        specifies the desired local shape of the object. The model then resists
+        deformation from this target shape while allowing rigid rotation.
+        """
+    @shape_target_tensor.setter
+    def shape_target_tensor(self, value: Real6Like) -> None: ...
+    psd_strategy: MaterialPsdStrategy
+    """Strategy for ensuring positive semi-definite Hessian matrices.
+
+    See Also:
+        :class:`~superdex.physics.MaterialPsdStrategy`
+    """
+    @overload
+    def __init__(self) -> None: ...
+    @overload
+    def __init__(
+        self,
+        *,
+        stiffness: float = ...,
+        shape_target_tensor: Real6Like = ...,
+        psd_strategy: MaterialPsdStrategy | int = ...,
+    ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
 
@@ -3016,186 +4118,6 @@ class ContactParams:
             Total contact detection threshold [m].
         """
 
-class ArticulatedJointFrictionParams:
-    """Per-joint friction parameters for articulated bodies.
-
-    Viscous and dry friction force/torque contributions are added together. -
-    Viscous friction force/torque is proportional to velocity with coefficient
-    :attr:`viscous`. - Dry friction is elasto-plastic. Each joint keeps a friction
-    anchor, and its dry friction force/torque grows with the (linear or angular)
-    displacement of the joint from the anchor, up to the static peak :attr:`coulomb`
-    + :attr:`stiction_extra` at :attr:`presliding_displacement`. A load below the
-    static peak is held at the displacement from the anchor that balances it. Beyond
-    the presliding displacement, the joint slides, and its anchor follows it. -
-    While the joint slides, dry friction force/torque (excluding additional viscous
-    friction) has magnitude :attr:`coulomb` + :attr:`stiction_extra` *
-    exp(-pow(``|v|`` / :attr:`stribeck_vel`, 2)) when :attr:`stribeck_vel` is
-    positive, with ``|v|`` the magnitude of the (linear or angular) sliding
-    velocity. If it is zero, the Stribeck term is omitted and the magnitude is
-    :attr:`coulomb`. This causes friction to decrease smoothly from the peak static
-    value to :attr:`coulomb` at high velocities.
-
-    Note:
-        The friction anchors are part of the actor history. Setting the joint
-        positions resets them; other setters keep them.
-
-    Note:
-        Units are [N] and [m] for translation DoFs (prismatic joints), and [N·m] and
-        [rad] for rotation DoFs (revolute and spherical joints).
-    """
-    viscous: float
-    """Viscous friction coefficient [N·s/m or N·m·s/rad].
-
-    Note:
-        Default is zero (no viscous friction).
-    """
-    coulomb: float
-    """Coulomb friction coefficient [N or N·m].
-
-    Note:
-        Default is zero (no Coulomb friction).
-    """
-    presliding_displacement: float
-    """Displacement of a joint from its friction anchor [m or rad] at which dry
-    friction reaches its static peak.
-
-    Below it, dry friction force/torque grows smoothly from zero with the
-    displacement, which is elastic: the joint returns towards its anchor when the
-    load drops. Beyond it, the joint slides.
-
-    Note:
-        Must be positive. Smaller values hold loads more stiffly, but may degrade
-        convergence.
-
-    Note:
-        Below it, dry friction adds no damping. A held joint is damped only by
-        :attr:`~superdex.physics.ArticulatedJointFrictionParams.viscous` (zero by
-        default) and by the time integration.
-    """
-    falloff_vel: Optional[float]
-    """[Deprecated] Ignored. Dry friction no longer uses a velocity threshold: it is
-    elasto-plastic, with
-    :attr:`~superdex.physics.ArticulatedJointFrictionParams.presliding_displacement`.
-
-    Warning:
-        Deprecated: will be removed in a future release. Setting it logs a warning.
-    """
-    stiction_extra: float
-    """[Experimental] Extra stiction force/torque [N or N·m] representing the
-    difference between static and dynamic friction.
-
-    Note:
-        Must not be negative. The
-        :attr:`~superdex.physics.ArticulatedJointFrictionParams.coulomb` represents
-        dynamic friction in the high-velocity limit, and peak static friction is
-        :attr:`~superdex.physics.ArticulatedJointFrictionParams.coulomb` +
-        :attr:`~superdex.physics.ArticulatedJointFrictionParams.stiction_extra`.
-
-    Note:
-        Defaults to zero (no difference between static and dynamic friction).
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-
-    Warning:
-        Nonzero values may harm convergence.
-
-    Warning:
-        Nonzero extra stiction with zero Stribeck velocity results in a nonsmooth
-        force.
-    """
-    stribeck_vel: float
-    """[Experimental] Stribeck velocity [m/s or rad/s] governing how sharply friction
-    transitions from static to dynamic coefficients as the sliding velocity
-    increases.
-
-    Note:
-        Must not be negative. A smaller value means a sharper transition.
-
-    Note:
-        Defaults to zero.
-
-    Note:
-        This has no effect if
-        :attr:`~superdex.physics.ArticulatedJointFrictionParams.stiction_extra` is
-        zero.
-
-    Note:
-        The sliding velocity is the slip since the start of the step divided by the
-        time since then, so higher-order integrators may be only first-order
-        accurate while the joint slides.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-
-    Warning:
-        Nonzero values may harm convergence.
-
-    Warning:
-        Nonzero extra stiction with zero Stribeck velocity results in a nonsmooth
-        force.
-    """
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        viscous: float = ...,
-        coulomb: float = ...,
-        presliding_displacement: float = ...,
-        falloff_vel: Optional[float] = ...,
-        stiction_extra: float = ...,
-        stribeck_vel: float = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class ArticulatedDofInfo:
-    """Degree-of-freedom layout information for one articulated joint."""
-    offset: int
-    """Offset of this joint's DoFs in the flattened DoF array."""
-    trans_size: int
-    """Number of translational DoFs for this joint."""
-    rot_size: int
-    """Number of rotational DoFs for this joint."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        offset: int = ...,
-        trans_size: int = ...,
-        rot_size: int = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-    def get_trans_offset(self) -> int:
-        """Offset of this joint's translational DoFs in the flattened DoF array.
-
-        Returns:
-            The translational DoF offset (equal to
-            :attr:`~superdex.physics.ArticulatedDofInfo.offset`).
-        """
-    def get_rot_offset(self) -> int:
-        """Offset of this joint's rotational DoFs in the flattened DoF array.
-
-        Returns:
-            The rotational DoF offset
-            (:attr:`~superdex.physics.ArticulatedDofInfo.offset` +
-            :attr:`~superdex.physics.ArticulatedDofInfo.trans_size`).
-        """
-    def get_size(self) -> int:
-        """Total number of DoFs for this joint.
-
-        Returns:
-            The total DoF count (:attr:`~superdex.physics.ArticulatedDofInfo.trans_size`
-            + :attr:`~superdex.physics.ArticulatedDofInfo.rot_size`).
-        """
-
 class LogChannel:
     """Log message channel."""
     VERBOSE: LogChannel
@@ -3375,928 +4297,6 @@ class ExperimentalEvalParams:
         fitted_saturation_hessian: SaturationHessianParams = ...,
         consistency_res_norm: bool = ...,
         consistency_res_norm_step: float = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class NonLinearSolverType:
-    """Non-linear solver algorithm."""
-    NEWTON: NonLinearSolverType
-    """Newton's method."""
-    BFGS: NonLinearSolverType
-    """Broyden-Fletcher-Goldfarb-Shanno (BFGS) method.
-
-    Note:
-        The initial approximation of the dresidual is the actual dresidual (i.e.,
-        the first iteration matches Newton's method).
-
-    Note:
-        The algorithm is restarted with the actual dresidual every
-        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
-        iterations, or immediately if the line search fails to improve the figure of
-        merit it monitors or the linear solver fails to converge.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
-    """
-    SR1: NonLinearSolverType
-    """Symmetric Rank-One (SR1) method.
-
-    Note:
-        The initial approximation of the dresidual is the actual dresidual (i.e.,
-        the first iteration matches Newton's method).
-
-    Note:
-        The algorithm is restarted with the actual dresidual every
-        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
-        iterations, or immediately if the line search fails to improve the figure of
-        merit it monitors or the linear solver fails to converge.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.d_residual_assembly_period`
-    """
-    COUNT: NonLinearSolverType
-    """Number of non-linear solver type enum values."""
-    DEFAULT: NonLinearSolverType
-    """Default non-linear solver type."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class NonLinearSolverConvergenceMode:
-    """Convergence monitoring mode for the non-linear solver residual.
-
-    Note:
-        Convergence is evaluated per simulation island, not scene-wide. Each island
-        is solved independently, and the selected mode determines how convergence is
-        assessed within that island.
-
-    Note:
-        The norm used to monitor divergence via
-        :attr:`~superdex.physics.NonLinearSolverParams.abs_div_tol` and
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_div_tol` is always the L2
-        norm, irrespective of this setting.
-
-    Note:
-        The norm used to monitor stagnation via
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_step_tol` is always the
-        L2 norm, irrespective of this setting.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.abs_tol`,
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol`
-    """
-    GLOBAL: NonLinearSolverConvergenceMode
-    """Use global, unweighted residual norm for convergence checks within each
-    simulation island.
-
-    Convergence is determined by the global residual norm within each simulation
-    island: ``|r|`` <= absTol or ``|r|`` <= relTol * ``|r0|``
-
-    Note:
-        The default :attr:`~superdex.physics.NonLinearSolverParams.abs_tol` and
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol` are not generally
-        appropriate for this mode: set them for the problem's residual scale.
-    """
-    PER_ACTOR_WEIGHTED: NonLinearSolverConvergenceMode
-    """Use per-actor weighted residual norms for convergence checks.
-
-    Each actor uses a per-actor weighted L2 norm ``|r_a|_W`` = sqrt(Σᵢ wᵢ·rᵢ²),
-    where weights normalize force/torque residuals by characteristic force/torque.
-    All actors must satisfy their individual criteria: ``|r_a|_W`` <= absTol or
-    ``|r_a|_W`` <= relTol * ``|r0_a|_W``
-
-    Note:
-        Weights are derived from inertia properties. Actors with zero inertia
-        receive uniform weights, which provide no physical normalization. For
-        quasi-static problems, :class:`GLOBAL
-        <superdex.physics.NonLinearSolverConvergenceMode>` mode is recommended.
-    """
-    COUNT: NonLinearSolverConvergenceMode
-    """Number of convergence monitoring mode enum values."""
-    DEFAULT: NonLinearSolverConvergenceMode
-    """Default convergence monitoring mode."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class PsdProjectionMode:
-    """Positive Semi-Definite (PSD) projection modes for the dresidual matrix."""
-    NEVER: PsdProjectionMode
-    """Never project to PSD."""
-    ALWAYS: PsdProjectionMode
-    """Always project to PSD."""
-    IF_FAIL_RETRY: PsdProjectionMode
-    """If one non-linear iteration fails, retry the iteration projecting to PSD."""
-    IF_FAIL_ALWAYS: PsdProjectionMode
-    """If one non-linear iteration fails, retry the iteration projecting to PSD and
-    continue projecting in all the remaining iterations of the solve.
-    """
-    COUNT: PsdProjectionMode
-    """Number of PSD projection mode enum values."""
-    DEFAULT: PsdProjectionMode
-    """Default PSD projection mode."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class LineSearchType:
-    """Line-search strategy used by the non-linear solver.
-
-    Note:
-        The line searches :class:`SIMPLE <superdex.physics.LineSearchType>`,
-        :class:`ARMIJO <superdex.physics.LineSearchType>`, :class:`WOLFE_WEAK
-        <superdex.physics.LineSearchType>` and :class:`WOLFE_STRONG
-        <superdex.physics.LineSearchType>` test a merit: the objective, except that
-        terms without a potential may count their work along the step instead of
-        their energy. A step that fails the test is tested on the slope of the merit
-        along the step instead if its merit change is within an estimate of the
-        merit's rounding error or the step is so short that rounding error can
-        dominate the change.
-    """
-    NONE: LineSearchType
-    """No line search. May substantially degrade stability."""
-    SIMPLE: LineSearchType
-    """Simple line search. Accepts a step if the merit does not increase by more than a
-    specified relative tolerance.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_max_rel_increase`
-    """
-    ARMIJO: LineSearchType
-    """Line search with Armijo condition.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`
-    """
-    WOLFE_WEAK: LineSearchType
-    """Line search with weak Wolfe conditions.
-
-    Steps are no longer than the full step. A trial that meets the 1st condition,
-    but along which the merit still decreases too steeply for the 2nd, is accepted
-    if it is the full step and otherwise leads to longer trials. If no trial meets
-    both conditions, the line search takes the longest such trial, if any, at the
-    cost of one more assembly unless it was the last.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`,
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe2`
-    """
-    WOLFE_STRONG: LineSearchType
-    """Line search with strong Wolfe conditions.
-
-    Like :class:`WOLFE_WEAK <superdex.physics.LineSearchType>`, but also rejects a
-    trial along which the merit increases too steeply for the strong 2nd condition.
-
-    See Also:
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`,
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe2`
-    """
-    RESIDUAL_NORM: LineSearchType
-    """Line search with residual norm condition. Accepts a step if the residual norm
-    does not increase.
-
-    Note:
-        Does not use the merit. When the residual norm cannot be reduced, e.g., in
-        highly non-convex regions, failed searches keep short steps, which can make
-        objects move slower than they should.
-    """
-    COUNT: LineSearchType
-    """Number of line search type enum values."""
-    DEFAULT: LineSearchType
-    """Default line search type."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class LinearToleranceStrategy:
-    """Strategy for adapting linear solver tolerance inside non-linear iterations."""
-    CONSTANT: LinearToleranceStrategy
-    """Constant relative tolerance."""
-    EISENSTAT_WALKER1: LinearToleranceStrategy
-    """Eisenstat-Walker strategy 1.
-
-    Note:
-        Should be used with :class:`RESIDUAL_L2
-        <superdex.physics.LinearSolverConvergenceNorm>` or
-        :class:`RESIDUAL_PER_ACTOR_WEIGHTED
-        <superdex.physics.LinearSolverConvergenceNorm>`. Other norms may yield
-        suboptimal forcing terms.
-
-    Note:
-        Not recommended for use with quasi-Newton methods (e.g., :class:`BFGS
-        <superdex.physics.NonLinearSolverType>`, :class:`SR1
-        <superdex.physics.NonLinearSolverType>`).
-
-        Reference: [Choosing the Forcing Terms in an Inexact Newton Method, Choice 1
-        (Eisenstat and Walker,
-        1994)](https://softlib.rice.edu/pub/CRPC-TRs/reports/CRPC-TR94463.pdf)
-    """
-    EISENSTAT_WALKER2: LinearToleranceStrategy
-    """Eisenstat-Walker strategy 2.
-
-    Note:
-        Not recommended for use with quasi-Newton methods (e.g., :class:`BFGS
-        <superdex.physics.NonLinearSolverType>`, :class:`SR1
-        <superdex.physics.NonLinearSolverType>`).
-
-        Reference: [Choosing the Forcing Terms in an Inexact Newton Method, Choice 2
-        (Eisenstat and Walker,
-        1994)](https://softlib.rice.edu/pub/CRPC-TRs/reports/CRPC-TR94463.pdf)
-    """
-    COUNT: LinearToleranceStrategy
-    """Number of linear tolerance strategy enum values."""
-    DEFAULT: LinearToleranceStrategy
-    """Default linear tolerance strategy."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class NonLinearSolverParams:
-    """Parameters for non-linear implicit solves."""
-    solver_type: NonLinearSolverType
-    """Non-linear solver type."""
-    d_residual_assembly_period: int
-    """Every how many non-linear iterations to assemble the dresidual matrix.
-
-    Note:
-        For Newton's method, set to >1 to reuse the dresidual across iterations.
-
-    Note:
-        For quasi-Newton methods (e.g., BFGS, SR1), it must be >1 and indicates
-        every how many iterations to restart the algorithm with the actual
-        dresidual.
-    """
-    max_iter: int
-    """Maximum number of non-linear iterations."""
-    max_elapsed_time_seconds: float
-    """Maximum elapsed time [s].
-
-    Note:
-        The solve terminates if the elapsed time exceeds this threshold.
-
-    Note:
-        0 means no time limit.
-    """
-    convergence_mode: NonLinearSolverConvergenceMode
-    """Convergence monitoring mode.
-
-    Note:
-        Applies to :attr:`~superdex.physics.NonLinearSolverParams.abs_tol` and
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol`.
-    """
-    abs_tol: float
-    """Absolute residual norm tolerance for convergence.
-
-    Note:
-        Also the residual below which :class:`RESIDUAL_PER_ACTOR_WEIGHTED
-        <superdex.physics.LinearSolverConvergenceNorm>` stops normalizing an actor
-        by its own residual.
-
-    Note:
-        With a negative :attr:`~superdex.physics.LinearSolverParams.abs_tol`, it
-        also determines the linear solver's absolute tolerance where supported (see
-        :attr:`~superdex.physics.LinearSolverParams.abs_tol`).
-    """
-    rel_tol: float
-    """Relative residual norm tolerance for convergence, relative to the initial
-    residual.
-
-    Note:
-        With a negative :attr:`~superdex.physics.LinearSolverParams.abs_tol`, it
-        also determines the linear solver's absolute tolerance where supported (see
-        :attr:`~superdex.physics.LinearSolverParams.abs_tol`).
-
-    Note:
-        0 disables this criterion.
-    """
-    rel_step_tol: float
-    """Relative tolerance on the L2 norm of the raw linear-solve increment before line
-    search scaling.
-
-    Note:
-        The solve terminates with :class:`STOPPED
-        <superdex.physics.ConvergenceStatus>` status if ``|dx|/|x|`` is below this
-        threshold (i.e., the step norm is below this fraction of the current
-        solution norm).
-
-    Note:
-        0 disables this criterion.
-
-    Note:
-        Default is :const:`~superdex.physics.DEFAULT_REL_STEP_TOL`.
-    """
-    stop_if_no_improvement: bool
-    """Stop the solve if the line search figure of merit does not improve from the
-    previous iteration.
-    """
-    psd_proj_mode: PsdProjectionMode
-    """Positive Semi-Definite (PSD) projection mode for the dresidual matrix."""
-    explosion_control: bool
-    """Enable heuristic explosion prevention."""
-    abs_div_tol: float
-    """Absolute divergence tolerance.
-
-    Note:
-        Triggers explosion control if residual norm exceeds this value.
-
-    Note:
-        Used only if
-        :attr:`~superdex.physics.NonLinearSolverParams.explosion_control` is true.
-    """
-    rel_div_tol: float
-    """Relative divergence tolerance, relative to the initial residual.
-
-    Note:
-        Triggers explosion control if relative residual norm exceeds this value.
-
-    Note:
-        Used only if
-        :attr:`~superdex.physics.NonLinearSolverParams.explosion_control` is true.
-    """
-    line_search_max_iter: int
-    """Maximum number of line search iterations.
-
-    Note:
-        Must be >= 1 unless
-        :attr:`~superdex.physics.NonLinearSolverParams.line_search_type` is
-        :class:`NONE <superdex.physics.LineSearchType>`.
-    """
-    line_search_alpha: float
-    """Step length reduction factor for line search.
-
-    Note:
-        Must be in (0, 1).
-    """
-    line_search_wolfe1: float
-    """Wolfe condition parameter c1 (sufficient decrease).
-
-    Note:
-        Must be in (0, 1).
-
-    Note:
-        Used only by :class:`ARMIJO <superdex.physics.LineSearchType>`,
-        :class:`WOLFE_WEAK <superdex.physics.LineSearchType>`, and
-        :class:`WOLFE_STRONG <superdex.physics.LineSearchType>` line search types.
-    """
-    line_search_wolfe2: float
-    """Wolfe condition parameter c2 (curvature).
-
-    Note:
-        Must be in
-        (:attr:`~superdex.physics.NonLinearSolverParams.line_search_wolfe1`, 1).
-
-    Note:
-        Used only by :class:`WOLFE_WEAK <superdex.physics.LineSearchType>` and
-        :class:`WOLFE_STRONG <superdex.physics.LineSearchType>` line search types.
-    """
-    line_search_max_rel_increase: float
-    """Maximum relative increase in the merit to accept the step.
-
-    Note:
-        Only applies to :class:`SIMPLE <superdex.physics.LineSearchType>`.
-
-    Note:
-        An increase beyond this maximum is tested on the slope of the merit along
-        the step instead if it is within an estimate of the merit's rounding error
-        or the step is so short that rounding error can dominate the increase (see
-        :class:`~superdex.physics.LineSearchType`).
-    """
-    line_search_type: LineSearchType
-    """Line search type."""
-    linear_tolerance_strategy: LinearToleranceStrategy
-    """Strategy for adaptive linear solver tolerance (forcing term)."""
-    verbosity: VerbosityLevel
-    """Verbosity level for logging output."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        solver_type: NonLinearSolverType | int = ...,
-        d_residual_assembly_period: int = ...,
-        max_iter: int = ...,
-        max_elapsed_time_seconds: float = ...,
-        convergence_mode: NonLinearSolverConvergenceMode | int = ...,
-        abs_tol: float = ...,
-        rel_tol: float = ...,
-        rel_step_tol: float = ...,
-        stop_if_no_improvement: bool = ...,
-        psd_proj_mode: PsdProjectionMode | int = ...,
-        explosion_control: bool = ...,
-        abs_div_tol: float = ...,
-        rel_div_tol: float = ...,
-        line_search_max_iter: int = ...,
-        line_search_alpha: float = ...,
-        line_search_wolfe1: float = ...,
-        line_search_wolfe2: float = ...,
-        line_search_max_rel_increase: float = ...,
-        line_search_type: LineSearchType | int = ...,
-        linear_tolerance_strategy: LinearToleranceStrategy | int = ...,
-        verbosity: VerbosityLevel | int = ...,
-    ) -> None: ...
-    def __eq__(self, other: object) -> bool: ...
-    def __ne__(self, other: object) -> bool: ...
-
-class LinearSolverType:
-    """Linear solver algorithm."""
-    CG: LinearSolverType
-    """Conjugate Gradient (CG) solver.
-
-    Note:
-        Only valid for symmetric positive-definite systems.
-
-    Note:
-        Unlike :class:`PARALLEL_CG <superdex.physics.LinearSolverType>`, only
-        matrix-vector products are parallelized. CG orthogonalization and
-        preconditioner solves are not.
-    """
-    GMRES: LinearSolverType
-    """Generalized Minimal Residual (GMRES) solver."""
-    CUDA_CG: LinearSolverType
-    """CUDA CG solver.
-
-    Note:
-        Only valid for symmetric positive-definite systems.
-
-    Note:
-        Requires building with CUDA and a preconditioner with CUDA support.
-
-    See Also:
-        :class:`~superdex.physics.PreconditionerType`
-    """
-    CUDA_GMRES: LinearSolverType
-    """CUDA GMRES solver.
-
-    Note:
-        Requires building with CUDA and a preconditioner with CUDA support.
-
-    See Also:
-        :class:`~superdex.physics.PreconditionerType`
-    """
-    AUGMENTED_CG: LinearSolverType
-    """[Experimental] Augmented CG solver with Krylov subspace recycling.
-
-    Note:
-        Only valid for symmetric positive-definite systems.
-
-    Note:
-        Requires building with Eigen.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    LDLT: LinearSolverType
-    """Direct solver based on the LDLt factorization without pivoting.
-
-    Note:
-        Only valid for symmetric systems.
-
-    Note:
-        May be unstable for indefinite or ill-conditioned systems.
-
-    Note:
-        Uses a dense or a sparse factorization depending on the size and sparsity of
-        the system.
-    """
-    LU: LinearSolverType
-    """Direct solver based on the dense LU factorization without pivoting.
-
-    Note:
-        May be unstable for ill-conditioned systems.
-
-    Note:
-        The cost of the factorization is O(n^3). Will be slow for large systems.
-
-    Note:
-        Consider using :class:`LDLT <superdex.physics.LinearSolverType>` if the
-        system is symmetric.
-    """
-    ASYNC_CG: LinearSolverType
-    """[Experimental] Asynchronous CG solver.
-
-    Note:
-        Only valid for symmetric positive-definite systems.
-
-    Note:
-        Async CG is a reformulation of the classical CG algorithm to compute the
-        matrix-vector products in parallel to the orthogonalization and convergence
-        check.
-
-    Note:
-        Equivalent to the classical CG algorithm in exact-precision arithmetic, but
-        has inferior stability properties in finite-precision arithmetic.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    PARALLEL_CG: LinearSolverType
-    """[Experimental] Parallel CG solver.
-
-    Note:
-        Only valid for symmetric positive-definite systems.
-
-    Note:
-        Unlike :class:`CG <superdex.physics.LinearSolverType>`, all operations
-        (matrix-vector products, preconditioner solves, CG orthogonalization) are
-        parallelized.
-
-    Note:
-        Requires a preconditioner with a parallel solve.
-
-    Warning:
-        Not deterministic.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    MINRES: LinearSolverType
-    """Minimal Residual (MINRES) solver.
-
-    Note:
-        Only valid for symmetric systems.
-    """
-    EXPERIMENTAL_CUDA_SPARSE_CHOLESKY: LinearSolverType
-    """[Experimental] CUDA sparse Cholesky factorization.
-
-    Note:
-        Only valid for sparse or block-sparse symmetric positive-definite systems.
-
-    Note:
-        Requires building with CUDA.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    EXPERIMENTAL_CUDA_SPARSE_LDLT: LinearSolverType
-    """[Experimental] CUDA sparse LDLt factorization.
-
-    Note:
-        Only valid for sparse or block-sparse symmetric systems.
-
-    Note:
-        Requires building with CUDA and cuDSS.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    EXPERIMENTAL_CUDA_SPARSE_LU: LinearSolverType
-    """[Experimental] CUDA sparse LU factorization.
-
-    Note:
-        Only valid for sparse or block-sparse systems.
-
-    Note:
-        Requires building with CUDA.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    AUTO: LinearSolverType
-    """Let Mochi select the solver type based on the problem."""
-    COUNT: LinearSolverType
-    """Number of solver type enum values."""
-    DEFAULT: LinearSolverType
-    """Default solver type."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class PreconditionerType:
-    """Preconditioner types for the linear solver.
-
-    Note:
-        Only used for iterative solvers.
-
-    Note:
-        CUDA iterative solvers only support :class:`NONE
-        <superdex.physics.PreconditionerType>`, :class:`JACOBI
-        <superdex.physics.PreconditionerType>` and :class:`BLOCK_JACOBI
-        <superdex.physics.PreconditionerType>` preconditioners.
-    """
-    NONE: PreconditionerType
-    """No preconditioner."""
-    JACOBI: PreconditionerType
-    """Jacobi preconditioner.
-
-    Note:
-        Only valid for matrices with non-zero diagonal entries.
-    """
-    BLOCK_JACOBI: PreconditionerType
-    """Block Jacobi preconditioner with block size of 3.
-
-    Note:
-        Only valid for matrices whose size is a multiple of 3 and whose 3x3 diagonal
-        blocks are non-singular.
-    """
-    SSOR: PreconditionerType
-    """Symmetric successive over-relaxation (SSOR) preconditioner.
-
-    Note:
-        Only valid for symmetric positive-definite matrices.
-    """
-    BLOCK_SSOR: PreconditionerType
-    """Block symmetric successive over-relaxation (SSOR) preconditioner with block size
-    of 3.
-
-    Note:
-        Only valid for symmetric positive-definite matrices whose size is a multiple
-        of 3 and whose 3x3 diagonal blocks are non-singular.
-    """
-    LU: PreconditionerType
-    """Dense LU factorization without pivoting.
-
-    Note:
-        May be unstable for ill-conditioned matrices.
-
-    Note:
-        The iterative solver should converge in 1 iteration.
-    """
-    AMG: PreconditionerType
-    """Algebraic multigrid (AMG).
-
-    Note:
-        Only valid for 3x3 block sparse symmetric positive-definite matrices with
-        non-singular 3x3 diagonal blocks.
-    """
-    SYM_INVERSE: PreconditionerType
-    """Symmetric inverse preconditioner based on the dense LDLt factorization without
-    pivoting.
-
-    Note:
-        Only valid for symmetric matrices.
-
-    Note:
-        May be unstable for indefinite or ill-conditioned matrices.
-
-    Note:
-        The iterative solver should converge in 1 iteration.
-    """
-    LDLT: PreconditionerType
-    """Dense LDLt factorization without pivoting.
-
-    Note:
-        Only valid for symmetric matrices.
-
-    Note:
-        May be unstable for indefinite or ill-conditioned matrices.
-
-    Note:
-        The iterative solver should converge in 1 iteration.
-    """
-    ILU0: PreconditionerType
-    """Incomplete LU factorization with zero fill-in."""
-    IC0: PreconditionerType
-    """Incomplete Cholesky factorization with zero fill-in.
-
-    Note:
-        Only valid for symmetric positive-definite matrices.
-    """
-    PER_ACTOR: PreconditionerType
-    """Domain decomposition preconditioner, where each actor is a subdomain.
-
-    Note:
-        By default, an appropriate preconditioner type is selected for each actor.
-    """
-    COLORED_SSOR: PreconditionerType
-    """[Experimental] Colored symmetric successive over-relaxation (SSOR)
-    preconditioner.
-
-    Note:
-        Only valid for symmetric positive-definite matrices.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    ADAPTIVE_PER_ACTOR: PreconditionerType
-    """[Experimental] :class:`PER_ACTOR <superdex.physics.PreconditionerType>`
-    preconditioner that can switch the preconditioner type of each actor during the
-    simulation to speed up the linear solves.
-
-    Warning:
-        Some scenes can run slower than with :class:`PER_ACTOR
-        <superdex.physics.PreconditionerType>`, and some steps can take longer than
-        usual, causing latency spikes.
-
-    Warning:
-        This is an experimental feature. It may be changed or removed in the future.
-        Use at your own risk.
-    """
-    COUNT: PreconditionerType
-    """Number of preconditioner type enum values."""
-    DEFAULT: PreconditionerType
-    """Default preconditioner type."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class LinearSolverConvergenceNorm:
-    """Norm types for the stopping criteria of the linear solver.
-
-    Note:
-        :class:`CG <superdex.physics.LinearSolverType>`, :class:`PARALLEL_CG
-        <superdex.physics.LinearSolverType>` and :class:`ASYNC_CG
-        <superdex.physics.LinearSolverType>` support every norm. :class:`CUDA_CG
-        <superdex.physics.LinearSolverType>` supports every norm except
-        :class:`RESIDUAL_PER_ACTOR_WEIGHTED
-        <superdex.physics.LinearSolverConvergenceNorm>`, for which it uses
-        :class:`PRECONDITIONED_RESIDUAL_L2
-        <superdex.physics.LinearSolverConvergenceNorm>`. :class:`GMRES
-        <superdex.physics.LinearSolverType>`, :class:`CUDA_GMRES
-        <superdex.physics.LinearSolverType>`, and :class:`AUGMENTED_CG
-        <superdex.physics.LinearSolverType>` always use the L2-norm of the residual
-        regardless of this setting. :class:`MINRES
-        <superdex.physics.LinearSolverType>` always uses the preconditioner-induced
-        norm of the residual. Direct solvers do not have stop criteria.
-    """
-    RESIDUAL_L2: LinearSolverConvergenceNorm
-    """L2-norm of the residual: ``‖r‖₂``."""
-    PRECONDITIONED_RESIDUAL_L2: LinearSolverConvergenceNorm
-    """L2-norm of the preconditioned residual: ``‖z‖₂`` where ``z = M⁻¹r``."""
-    RESIDUAL_PRECONDITIONER_INDUCED: LinearSolverConvergenceNorm
-    """Preconditioner-induced norm of the residual: ``√⟨r, z⟩`` where ``z = M⁻¹r``."""
-    RESIDUAL_PER_ACTOR_WEIGHTED: LinearSolverConvergenceNorm
-    """Per-actor weighted L2-norm of the residual, each actor normalized by its own
-    non-linear residual, so actors have comparable influence regardless of the
-    magnitude of their residuals.
-
-    ``‖r‖ = √(Σ_a ‖r_a‖²_W / s_a²)``, where ``‖r_a‖_W = √(Σᵢ wᵢ·rᵢ²)`` uses actor
-    a's weights from :class:`PER_ACTOR_WEIGHTED
-    <superdex.physics.NonLinearSolverConvergenceMode>`, and s_a is the larger of
-    actor a's non-linear residual in that norm and
-    :attr:`~superdex.physics.NonLinearSolverParams.abs_tol`, or, if both are zero,
-    the largest actor's residual.
-
-    Note:
-        In :class:`GLOBAL <superdex.physics.NonLinearSolverConvergenceMode>` mode,
-        the solvers that support it use :class:`RESIDUAL_L2
-        <superdex.physics.LinearSolverConvergenceNorm>` instead.
-    """
-    COUNT: LinearSolverConvergenceNorm
-    """Number of linear solver convergence norm enum values."""
-    DEFAULT: LinearSolverConvergenceNorm
-    """Default linear solver convergence norm."""
-    def __init__(self, value: int) -> None: ...
-    @property
-    def name(self) -> str: ...
-    @property
-    def value(self) -> int: ...
-    def __int__(self) -> int: ...
-    def __index__(self) -> int: ...
-
-class LinearSolverParams:
-    """Parameters for linear solves."""
-    solver_type: LinearSolverType
-    """Linear solver type."""
-    preconditioner_type: PreconditionerType
-    """Preconditioner type.
-
-    Note:
-        Applies only to iterative solvers.
-    """
-    norm_type: LinearSolverConvergenceNorm
-    """Norm used for the stopping criteria.
-
-    Note:
-        Applies only to the solvers documented in
-        :class:`~superdex.physics.LinearSolverConvergenceNorm`.
-    """
-    abs_tol: float
-    """Absolute residual norm tolerance for convergence.
-
-    Note:
-        Applies only to iterative solvers.
-
-    Note:
-        When the solver stops on :class:`RESIDUAL_PER_ACTOR_WEIGHTED
-        <superdex.physics.LinearSolverConvergenceNorm>`, the absolute stop ends the
-        solve only once every actor's weighted residual ``‖r_a‖_W`` is at most
-        :attr:`~superdex.physics.LinearSolverParams.abs_tol`. Otherwise, it bounds
-        the solver's stopping norm.
-
-    Note:
-        0 leaves only the relative test.
-
-    Note:
-        A negative value lets Mochi select it. When the solver stops on
-        :class:`RESIDUAL_PER_ACTOR_WEIGHTED
-        <superdex.physics.LinearSolverConvergenceNorm>`, Mochi selects 1% of the
-        residual at which the non-linear solver accepts each actor:
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol` times the actor's
-        initial residual, or :attr:`~superdex.physics.NonLinearSolverParams.abs_tol`
-        if larger. When it stops on :class:`RESIDUAL_L2
-        <superdex.physics.LinearSolverConvergenceNorm>` in :class:`GLOBAL
-        <superdex.physics.NonLinearSolverConvergenceMode>` mode, Mochi selects 1% of
-        the residual at which the non-linear solver accepts the island. Otherwise,
-        it selects 1e-9. The selection is 0 when
-        :attr:`~superdex.physics.NonLinearSolverParams.abs_tol` is 0 and either
-        :attr:`~superdex.physics.NonLinearSolverParams.rel_tol` or the initial
-        residual of an actor or the island is 0, which leaves only the relative
-        test.
-    """
-    rel_tol: float
-    """Relative residual norm tolerance for convergence, relative to the same norm of
-    the right-hand side.
-
-    Note:
-        Applies only to iterative solvers.
-
-    Note:
-        Ignored when using :class:`EISENSTAT_WALKER1
-        <superdex.physics.LinearToleranceStrategy>` or :class:`EISENSTAT_WALKER2
-        <superdex.physics.LinearToleranceStrategy>` in the non-linear solver.
-    """
-    rel_div_tol: float
-    """Relative residual norm tolerance for divergence, relative to the same norm of
-    the right-hand side.
-
-    Note:
-        Applies only to iterative solvers.
-    """
-    max_iter: int
-    """Maximum number of iterations for iterative solvers.
-
-    Note:
-        Applies only to iterative solvers.
-
-    Note:
-        Must be positive or :const:`~superdex.physics.AUTO_LINEAR_SOLVER_MAX_ITER`.
-
-    Note:
-        :const:`~superdex.physics.AUTO_LINEAR_SOLVER_MAX_ITER` lets Mochi select the
-        maximum number of iterations based on the problem.
-    """
-    restart_size: int
-    """Krylov subspace dimension before restarting.
-
-    Note:
-        Applies only to GMRES solvers (e.g., :class:`GMRES
-        <superdex.physics.LinearSolverType>`, :class:`CUDA_GMRES
-        <superdex.physics.LinearSolverType>`).
-    """
-    abort_if_not_spd: bool
-    """Abort solve if matrix is not SPD.
-
-    Note:
-        Applies only to iterative SPD solvers (e.g., :class:`CG
-        <superdex.physics.LinearSolverType>`, :class:`CUDA_CG
-        <superdex.physics.LinearSolverType>`, :class:`AUGMENTED_CG
-        <superdex.physics.LinearSolverType>`).
-    """
-    verbosity: VerbosityLevel
-    """Verbosity level for logging output."""
-    @overload
-    def __init__(self) -> None: ...
-    @overload
-    def __init__(
-        self,
-        *,
-        solver_type: LinearSolverType | int = ...,
-        preconditioner_type: PreconditionerType | int = ...,
-        norm_type: LinearSolverConvergenceNorm | int = ...,
-        abs_tol: float = ...,
-        rel_tol: float = ...,
-        rel_div_tol: float = ...,
-        max_iter: int = ...,
-        restart_size: int = ...,
-        abort_if_not_spd: bool = ...,
-        verbosity: VerbosityLevel | int = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...

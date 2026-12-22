@@ -1,0 +1,58 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+// @brief Parameters for the active anisotropic ARAP material component.
+struct ActiveAnisoArapMaterialParams [equality(default)] {
+  // @brief Anisotropic stiffness (α) along fiber direction [Pa].
+  //
+  // @note Must not be negative.
+  real alpha [units("Pa")] = 1000;
+
+  // @brief Anisotropic reference length (dimensionless).
+  //
+  // @note Must not be negative.
+  real length = 1;
+
+  // @brief Fiber direction unit vector with components (cos(φ)cos(θ), sin(φ), cos(φ)sin(θ)).
+  //
+  // @see ComputeFiberDirection, GetTheta, GetPhi
+  Real3 anisoDir = kReal3XAxis;
+
+  // @brief Strategy for ensuring positive semi-definite Hessian matrices.
+  //
+  // @see MaterialPsdStrategy
+  MaterialPsdStrategy psdStrategy = MaterialPsdStrategy::Projection;
+
+  // @brief Returns the azimuthal angle (θ) [rad] from the stored fiber direction.
+  //
+  // @return The azimuthal angle.
+  //
+  // @see ComputeFiberDirection, GetPhi
+  fn GetTheta() -> real [const];
+
+  // @brief Returns the elevation angle (φ) [rad] from the stored fiber direction.
+  //
+  // @return The elevation angle.
+  //
+  // @see ComputeFiberDirection, GetTheta
+  fn GetPhi() -> real [const];
+
+  // @brief Computes the fiber direction unit vector from spherical angles.
+  //
+  // @param[in] theta Azimuthal angle (θ) [rad].
+  // @param[in] phi Elevation angle (φ) [rad].
+  //
+  // @return Unit vector: (cos(φ)cos(θ), sin(φ), cos(φ)sin(θ)).
+  fn ComputeFiberDirection(real theta, real phi) -> Real3 [static];
+};

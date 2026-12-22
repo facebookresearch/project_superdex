@@ -1,0 +1,197 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+// @brief Data for a precomputed signed-distance-field grid.
+//
+// @see GridSdfDataView
+struct GridSdfData [no_capi, equality(default)] {
+  // @brief Copy from @ref GridSdfDataView.
+  //
+  // @param[in] src Source data.
+  ctor GridSdfData(GridSdfDataView const& src) [overloaded];
+  // @brief Dimensions of the SDF grid in X, Y, and Z.
+  Int3 dims;
+  // @brief Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2].
+  DynamicArray<real> values [units("m")];
+  // @brief Spatial bounds of the SDF grid. Values are distributed uniformly within this volume.
+  Aabb bounds;
+  // @brief Spatial bounds of the portion of the SDF grid with negative values.
+  //
+  // @note This is generally the bounds of the mesh for which the SDF grid was computed, while the
+  // overall grid bounds may be larger due to padding for penalty fall-off distance.
+  Aabb negativeValueBounds;
+  // @brief Optional parent-from-grid per-axis scale to apply at runtime.
+  //
+  // @note Applied order is scale, then rotation, then translation.
+  // @note Typically set when a transform is baked into the containing model.
+  Optional<Real3> scale;
+  // @brief Optional parent-from-grid rotation to apply at runtime.
+  //
+  // @note Applied order is scale, then rotation, then translation.
+  // @note Typically set when a transform is baked into the containing model.
+  Optional<Quaternion> rotation;
+  // @brief Optional parent-from-grid translation [m] to apply at runtime.
+  //
+  // @note Applied order is scale, then rotation, then translation.
+  // @note Typically set when a transform is baked into the containing model.
+  Optional<Real3> translation;
+};
+
+// @brief Non-owning view of data for a precomputed signed-distance-field grid.
+//
+// @see GridSdfData
+struct GridSdfDataView [no_capi, equality(default), view_of(GridSdfData)] {
+  // @brief Implicit conversion from @ref GridSdfData.
+  //
+  // @param[in] src Source data.
+  ctor GridSdfDataView(GridSdfData const& src [keep_alive]) [implicit, overloaded];
+  // @brief Dimensions of the SDF grid in X, Y, and Z.
+  Int3 dims;
+  // @brief Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2].
+  Span<real const> values;
+  // @brief Spatial bounds of the SDF grid. Values are distributed uniformly within this volume.
+  Aabb bounds;
+  // @brief Spatial bounds of the portion of the SDF grid with negative values.
+  //
+  // @note This is generally the bounds of the mesh for which the SDF grid was computed, while the
+  // overall grid bounds may be larger due to padding for penalty fall-off distance.
+  Aabb negativeValueBounds;
+  // @brief Optional parent-from-grid per-axis scale to apply at runtime.
+  //
+  // @note Applied order is scale, then rotation, then translation.
+  // @note Typically set when a transform is baked into the containing model.
+  Optional<Real3> scale;
+  // @brief Optional parent-from-grid rotation to apply at runtime.
+  //
+  // @note Applied order is scale, then rotation, then translation.
+  // @note Typically set when a transform is baked into the containing model.
+  Optional<Quaternion> rotation;
+  // @brief Optional parent-from-grid translation [m] to apply at runtime.
+  //
+  // @note Applied order is scale, then rotation, then translation.
+  // @note Typically set when a transform is baked into the containing model.
+  Optional<Real3> translation;
+};
+
+// @brief Contents of a SuperDex model file.
+//
+// @see ModelDataView
+struct ModelData [no_capi, equality(default)] {
+  // @brief Copy from @ref ModelDataView.
+  //
+  // @param[in] src Source data.
+  ctor ModelData(ModelDataView const& src) [overloaded];
+  # Mesh
+  Optional<MeshData> mesh;
+  Optional<MeshData> visualMesh;
+  // @brief Optional triangular mesh exposed through the contact-skin queries and, when selected as
+  // a deformable actor's contact geometry, for contact quadrature.
+  //
+  // @details Skinning data is required. For triangular and tetrahedral primary meshes, it is a
+  // node-based linear embedding whose indices reference primary-mesh nodes. For polylines, the
+  // indices reference primary-mesh elements and define the rod's element-based embedding. Every
+  // contact-skin node must be referenced by at least one triangle.
+  Optional<MeshData> contactSkinMesh;
+  Optional<DynamicArray<BlendingData>> blending;
+  // @brief Indices of mesh nodes that are constrained.
+  Optional<DynamicArray<int>> constrainedNodes;
+  // @brief Per-element reference frame axes for polyline meshes.
+  //
+  // @details Flat array of unit vectors (3 reals per element), each orthogonal to its element's
+  // tangent. Only valid when the mesh is a polyline with @ref MeshData::nodesPerElement equal to
+  // 2.
+  Optional<DynamicArray<real>> elementFrameAxes;
+
+  # Implicit geometry
+  Optional<Box> box;
+  Optional<Plane> plane;
+  Optional<Sphere> sphere;
+
+  # SDF grid
+  Optional<GridSdfData> sdf;
+
+  # Per-element soft material data
+  Optional<PerElementSoftMaterialData> material;
+
+  // @brief True if a loaded model contained unsupported experimental data.
+  bool experimentalDataDetected [no_capi, no_python, no_serialize] = false;
+};
+
+// @brief Non-owning view of the contents of a SuperDex model file.
+//
+// @see ModelData
+struct ModelDataView [no_capi, equality(default), view_of(ModelData)] {
+  // @brief Implicit conversion from @ref ModelData.
+  //
+  // @param[in] src Source data.
+  ctor ModelDataView(ModelData const& src [keep_alive]) [implicit, overloaded];
+  # Mesh
+  Optional<MeshDataView> mesh;
+  Optional<MeshDataView> visualMesh;
+  // @brief Optional triangular mesh exposed through the contact-skin queries and, when selected as
+  // a deformable actor's contact geometry, for contact quadrature.
+  //
+  // @details Skinning data is required. For triangular and tetrahedral primary meshes, it is a
+  // node-based linear embedding whose indices reference primary-mesh nodes. For polylines, the
+  // indices reference primary-mesh elements and define the rod's element-based embedding. Every
+  // contact-skin node must be referenced by at least one triangle.
+  Optional<MeshDataView> contactSkinMesh;
+  Optional<DynamicArray<BlendingDataView>> blending;
+  // @brief Indices of mesh nodes that are constrained.
+  Optional<Span<int const>> constrainedNodes;
+  // @brief Per-element reference frame axes for polyline meshes.
+  //
+  // @details Flat array of unit vectors (3 reals per element), each orthogonal to its element's
+  // tangent. Only valid when the mesh is a polyline with @ref MeshDataView::nodesPerElement equal
+  // to 2.
+  Optional<Span<real const>> elementFrameAxes;
+
+  # Implicit geometry
+  Optional<Box> box;
+  Optional<Plane> plane;
+  Optional<Sphere> sphere;
+
+  # SDF grid
+  Optional<GridSdfDataView> sdf;
+
+  # Per-element soft material data
+  Optional<PerElementSoftMaterialDataView> material;
+
+  // @brief True if a loaded model contained unsupported experimental data.
+  bool experimentalDataDetected [no_capi, no_python] = false;
+};
+
+// @brief File format options used when saving model data.
+enum FileFormat [no_capi] {
+  // @brief JSON format (text).
+  JSON,
+  // @brief HDF5 format (binary). Requires MOCHI_USE_HDF5.
+  H5,
+  Count,
+};
+
+// @brief Mesh file format hint for shape and model loading.
+enum MeshFileType {
+  // @brief Auto-detect between HDF5 and JSON (default behavior).
+  Legacy,
+  // @brief PLY format (Stanford Polygon).
+  PLY,
+  // @brief OFF format (Object File Format).
+  OFF,
+  // @brief STL format (Stereolithography).
+  STL,
+  // @brief OBJ format (Wavefront).
+  OBJ,
+  Count,
+};

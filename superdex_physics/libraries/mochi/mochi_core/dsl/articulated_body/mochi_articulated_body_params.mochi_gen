@@ -1,0 +1,171 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+// @brief Types of joints in an articulated body.
+enum ArticulatedJointType {
+  // @brief 6-DoF joint with unconstrained relative motion between links.
+  Free,
+  // @brief 1-DoF translational joint along a single axis.
+  Prismatic,
+  // @brief 1-DoF rotational joint around a single axis.
+  Revolute,
+  // @brief 3-DoF rotational ball-and-socket joint.
+  Spherical,
+  // @brief 0-DoF rigid weld joint with no relative motion between links.
+  Hard,
+  // @brief Cycle-closing joint in a closed-loop articulated topology.
+  Cycle,
+  Count,
+  Invalid = Count,
+};
+
+// @brief Defines a cycle-closing joint in an articulated body.
+//
+// @details Cycle joints create closed loops in the kinematic chain, allowing topologies beyond
+// simple trees.
+struct ArticulatedCycleJoint [equality(default)] {
+  // @brief Child link index.
+  int child = 0;
+  // @brief Parent link index.
+  int parent = 0;
+};
+
+// @brief Selects how a @ref RoutingElement is interpreted by a spatial tendon.
+enum RoutingElementType {
+  // @brief A point fixed in a link's local frame. Adjacent waypoints are joined by a straight
+  // segment whose length contributes to the tendon length.
+  Waypoint,
+  // @brief A constant moment arm contributing `coefficient * jointCoordinate`. Carries no geometry
+  // and breaks the polyline between waypoints.
+  LinearJoint,
+};
+
+// @brief One ordered element in a spatial tendon's heterogeneous routing list.
+//
+// @details A @ref RoutingElementType::Waypoint uses @ref index (a link index) and @ref
+// localPosition; a @ref RoutingElementType::LinearJoint uses @ref index (a joint index) and @ref
+// coefficient. Order matters: a segment forms only between adjacent waypoints, so a linear-joint
+// element between two waypoints leaves a gap.
+struct RoutingElement [equality(default)] {
+  // @brief Selects the interpretation of the remaining fields.
+  RoutingElementType type = RoutingElementType::Waypoint;
+  // @brief Link index for a waypoint, or joint index for a linear-joint element.
+  int index = 0;
+  // @brief Waypoint position in the link's local frame, the same frame in which the link's mesh
+  // and geometry are authored (the link's root-transform frame) [m]. Only used for waypoint
+  // elements.
+  Real3 localPosition = {};
+  // @brief Signed constant moment arm d(displacement)/d(joint DoF) [m / joint DoF]. Only used for
+  // linear-joint elements. Its sign sets whether the tendon lengthens or shortens with the joint
+  // DoF.
+  real coefficient = 0;
+};
+
+// @brief Per-joint friction parameters for articulated bodies.
+//
+// @details Viscous and dry friction force/torque contributions are added together.
+// - Viscous friction force/torque is proportional to velocity with coefficient @ref viscous.
+// - Dry friction is elasto-plastic. Each joint keeps a friction anchor, and its dry friction
+//   force/torque grows with the (linear or angular) displacement of the joint from the anchor, up to
+//   the static peak @ref coulomb + @ref stictionExtra at @ref preslidingDisplacement. A load below
+//   the static peak is held at the displacement from the anchor that balances it. Beyond the
+//   presliding displacement, the joint slides, and its anchor follows it.
+// - While the joint slides, dry friction force/torque (excluding additional viscous friction) has
+//   magnitude @ref coulomb + @ref stictionExtra * exp(-pow(`|v|` / @ref stribeckVel,
+//   2)) when @ref stribeckVel is positive, with `|v|` the magnitude of the (linear or
+//   angular) sliding velocity. If it is zero, the Stribeck term is omitted and the magnitude is
+//   @ref coulomb. This causes friction to decrease smoothly from the peak static value to
+//   @ref coulomb at high velocities.
+//
+// @note The friction anchors are part of the actor history. Setting the joint positions resets
+// them; other setters keep them.
+// @note Units are [N] and [m] for translation DoFs (prismatic joints), and [N·m] and [rad] for
+// rotation DoFs (revolute and spherical joints).
+struct ArticulatedJointFrictionParams [equality(default)] {
+  // @brief Viscous friction coefficient [N·s/m or N·m·s/rad].
+  //
+  // @note Default is zero (no viscous friction).
+  real viscous = 0.0;
+  // @brief Coulomb friction coefficient [N or N·m].
+  //
+  // @note Default is zero (no Coulomb friction).
+  real coulomb = 0.0;
+  // @brief Displacement of a joint from its friction anchor [m or rad] at which dry friction
+  // reaches its static peak.
+  //
+  // @details Below it, dry friction force/torque grows smoothly from zero with the displacement,
+  // which is elastic: the joint returns towards its anchor when the load drops. Beyond it, the joint
+  // slides.
+  //
+  // @note Must be positive. Smaller values hold loads more stiffly, but may degrade convergence.
+  // @note Below it, dry friction adds no damping. A held joint is damped only by @ref viscous (zero
+  // by default) and by the time integration.
+  real preslidingDisplacement = 1e-4;
+  // @brief [Deprecated] Ignored. Dry friction no longer uses a velocity threshold: it is
+  // elasto-plastic, with @ref preslidingDisplacement.
+  //
+  // @warning Deprecated: will be removed in a future release. Setting it logs a warning.
+  Optional<real> falloffVel;
+  // @brief [Experimental] Extra stiction force/torque [N or N·m] representing the difference
+  // between static and dynamic friction.
+  //
+  // @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  // your own risk.
+  // @warning Nonzero values may harm convergence.
+  // @warning Nonzero extra stiction with zero Stribeck velocity results in a nonsmooth force.
+  //
+  // @note Must not be negative. The @ref coulomb represents dynamic friction in the high-velocity
+  // limit, and peak static friction is @ref coulomb + @ref stictionExtra.
+  // @note Defaults to zero (no difference between static and dynamic friction).
+  real stictionExtra = 0.0;
+  // @brief [Experimental] Stribeck velocity [m/s or rad/s] governing how sharply friction
+  // transitions from static to dynamic coefficients as the sliding velocity increases.
+  //
+  // @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  // your own risk.
+  // @warning Nonzero values may harm convergence.
+  // @warning Nonzero extra stiction with zero Stribeck velocity results in a nonsmooth force.
+  //
+  // @note Must not be negative. A smaller value means a sharper transition.
+  // @note Defaults to zero.
+  // @note This has no effect if @ref stictionExtra is zero.
+  // @note The sliding velocity is the slip since the start of the step divided by the time since
+  // then, so higher-order integrators may be only first-order accurate while the joint slides.
+  real stribeckVel = 0.0;
+};
+
+// @brief Degree-of-freedom layout information for one articulated joint.
+struct ArticulatedDofInfo [equality(default)] {
+  // @brief Offset of this joint's DoFs in the flattened DoF array.
+  int offset = -1;
+  // @brief Number of translational DoFs for this joint.
+  int transSize = 0;
+  // @brief Number of rotational DoFs for this joint.
+  int rotSize = 0;
+
+  // @brief Offset of this joint's translational DoFs in the flattened DoF array.
+  //
+  // @return The translational DoF offset (equal to @ref offset).
+  fn GetTransOffset() -> int [const];
+
+  // @brief Offset of this joint's rotational DoFs in the flattened DoF array.
+  //
+  // @return The rotational DoF offset (@ref offset + @ref transSize).
+  fn GetRotOffset() -> int [const];
+
+  // @brief Total number of DoFs for this joint.
+  //
+  // @return The total DoF count (@ref transSize + @ref rotSize).
+  fn GetSize() -> int [const];
+};

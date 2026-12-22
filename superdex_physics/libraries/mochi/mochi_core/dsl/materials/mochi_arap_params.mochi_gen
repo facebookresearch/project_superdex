@@ -12,21 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-// @brief Template for fixed-sized N-dimensional arrays like Int2, Real3,
-// Matrix3x3r, etc...
-//
-// @tparam T Element value type.
-// @tparam DIMS Size of each dimension.
-template <typename T, int... DIMS> class NdArray;
+// @brief Parameters for an as-rigid-as-possible material model.
+struct ArapMaterialParams [equality(default)] {
+  // @brief ARAP stiffness parameter (μ) [Pa].
+  //
+  // @note Must be greater than zero.
+  real stiffness [units("Pa")] = 1000;
 
-# Common 1D floating-point arrays types
-using Real1 = NdArray<real, 1>;
-using Real2 = NdArray<real, 2>;
-using Real3 = NdArray<real, 3>;
-using Real6 = NdArray<real, 6>;
-
-# Common 1D integral array types
-using Int3 = NdArray<int, 3>;
-
-# RGBA color representation using 4 bytes (0-255 per channel) in RGBA order.
-using Color = NdArray<uint8, 4>;
+  // @brief Strategy for ensuring positive semi-definite Hessian matrices.
+  //
+  // @see MaterialPsdStrategy
+  MaterialPsdStrategy psdStrategy = MaterialPsdStrategy::Projection;
+};

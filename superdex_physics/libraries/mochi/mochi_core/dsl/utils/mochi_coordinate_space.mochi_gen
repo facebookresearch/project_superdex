@@ -1,0 +1,175 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+// @brief Combination of axis directions for a coordinate space convention.
+//
+// @details Each three-letter name gives the semantic direction of positive X, positive Y, and
+// positive Z, respectively. For example, @ref CoordinateSpaceAxes::FLU means X-forward, Y-left,
+// Z-up.
+enum CoordinateSpaceAxes {
+  // @brief X-right, Y-up, Z-forward (Unity).
+  RUF [display_name("X-right, Y-up, Z-forward (Unity)")] = 272,
+  // @brief X-right, Y-up, Z-backward (OpenGL, Filament).
+  RUB [display_name("X-right, Y-up, Z-backward (OpenGL, Filament)")] = 336,
+  // @brief X-right, Y-down, Z-forward.
+  RDF [display_name("X-right, Y-down, Z-forward")] = 280,
+  // @brief X-right, Y-down, Z-backward.
+  RDB [display_name("X-right, Y-down, Z-backward")] = 344,
+  // @brief X-left, Y-up, Z-forward.
+  LUF [display_name("X-left, Y-up, Z-forward")] = 273,
+  // @brief X-left, Y-up, Z-backward.
+  LUB [display_name("X-left, Y-up, Z-backward")] = 337,
+  // @brief X-left, Y-down, Z-forward.
+  LDF [display_name("X-left, Y-down, Z-forward")] = 281,
+  // @brief X-left, Y-down, Z-backward.
+  LDB [display_name("X-left, Y-down, Z-backward")] = 345,
+  // @brief X-right, Y-forward, Z-up.
+  RFU [display_name("X-right, Y-forward, Z-up")] = 160,
+  // @brief X-right, Y-forward, Z-down.
+  RFD [display_name("X-right, Y-forward, Z-down")] = 224,
+  // @brief X-right, Y-backward, Z-up.
+  RBU [display_name("X-right, Y-backward, Z-up")] = 168,
+  // @brief X-right, Y-backward, Z-down.
+  RBD [display_name("X-right, Y-backward, Z-down")] = 232,
+  // @brief X-left, Y-forward, Z-up.
+  LFU [display_name("X-left, Y-forward, Z-up")] = 161,
+  // @brief X-left, Y-forward, Z-down.
+  LFD [display_name("X-left, Y-forward, Z-down")] = 225,
+  // @brief X-left, Y-backward, Z-up.
+  LBU [display_name("X-left, Y-backward, Z-up")] = 169,
+  // @brief X-left, Y-backward, Z-down.
+  LBD [display_name("X-left, Y-backward, Z-down")] = 233,
+  // @brief X-up, Y-right, Z-forward.
+  URF [display_name("X-up, Y-right, Z-forward")] = 258,
+  // @brief X-up, Y-right, Z-backward.
+  URB [display_name("X-up, Y-right, Z-backward")] = 322,
+  // @brief X-up, Y-left, Z-forward.
+  ULF [display_name("X-up, Y-left, Z-forward")] = 266,
+  // @brief X-up, Y-left, Z-backward.
+  ULB [display_name("X-up, Y-left, Z-backward")] = 330,
+  // @brief X-down, Y-right, Z-forward.
+  DRF [display_name("X-down, Y-right, Z-forward")] = 259,
+  // @brief X-down, Y-right, Z-backward.
+  DRB [display_name("X-down, Y-right, Z-backward")] = 323,
+  // @brief X-down, Y-left, Z-forward.
+  DLF [display_name("X-down, Y-left, Z-forward")] = 267,
+  // @brief X-down, Y-left, Z-backward.
+  DLB [display_name("X-down, Y-left, Z-backward")] = 331,
+  // @brief X-up, Y-forward, Z-right.
+  UFR [display_name("X-up, Y-forward, Z-right")] = 34,
+  // @brief X-up, Y-forward, Z-left.
+  UFL [display_name("X-up, Y-forward, Z-left")] = 98,
+  // @brief X-up, Y-backward, Z-right.
+  UBR [display_name("X-up, Y-backward, Z-right")] = 42,
+  // @brief X-up, Y-backward, Z-left.
+  UBL [display_name("X-up, Y-backward, Z-left")] = 106,
+  // @brief X-down, Y-forward, Z-right.
+  DFR [display_name("X-down, Y-forward, Z-right")] = 35,
+  // @brief X-down, Y-forward, Z-left.
+  DFL [display_name("X-down, Y-forward, Z-left")] = 99,
+  // @brief X-down, Y-backward, Z-right.
+  DBR [display_name("X-down, Y-backward, Z-right")] = 43,
+  // @brief X-down, Y-backward, Z-left.
+  DBL [display_name("X-down, Y-backward, Z-left")] = 107,
+  // @brief X-forward, Y-right, Z-up (Unreal).
+  FRU [display_name("X-forward, Y-right, Z-up (Unreal)")] = 132,
+  // @brief X-forward, Y-right, Z-down.
+  FRD [display_name("X-forward, Y-right, Z-down")] = 196,
+  // @brief X-forward, Y-left, Z-up (Default).
+  FLU [display_name("X-forward, Y-left, Z-up (Default)")] = 140,
+  // @brief X-forward, Y-left, Z-down.
+  FLD [display_name("X-forward, Y-left, Z-down")] = 204,
+  // @brief X-backward, Y-right, Z-up.
+  BRU [display_name("X-backward, Y-right, Z-up")] = 133,
+  // @brief X-backward, Y-right, Z-down.
+  BRD [display_name("X-backward, Y-right, Z-down")] = 197,
+  // @brief X-backward, Y-left, Z-up.
+  BLU [display_name("X-backward, Y-left, Z-up")] = 141,
+  // @brief X-backward, Y-left, Z-down.
+  BLD [display_name("X-backward, Y-left, Z-down")] = 205,
+  // @brief X-forward, Y-up, Z-right.
+  FUR [display_name("X-forward, Y-up, Z-right")] = 20,
+  // @brief X-forward, Y-up, Z-left.
+  FUL [display_name("X-forward, Y-up, Z-left")] = 84,
+  // @brief X-forward, Y-down, Z-right.
+  FDR [display_name("X-forward, Y-down, Z-right")] = 28,
+  // @brief X-forward, Y-down, Z-left.
+  FDL [display_name("X-forward, Y-down, Z-left")] = 92,
+  // @brief X-backward, Y-up, Z-right.
+  BUR [display_name("X-backward, Y-up, Z-right")] = 21,
+  // @brief X-backward, Y-up, Z-left.
+  BUL [display_name("X-backward, Y-up, Z-left")] = 85,
+  // @brief X-backward, Y-down, Z-right.
+  BDR [display_name("X-backward, Y-down, Z-right")] = 29,
+  // @brief X-backward, Y-down, Z-left.
+  BDL [display_name("X-backward, Y-down, Z-left")] = 93,
+  // @brief Default convention for SuperDex Physics.
+  Default = FLU,
+};
+
+// @brief Coordinate-axis convention and linear unit scale.
+struct CoordinateSpace [equality(default)] {
+  // @brief Semantic direction of the positive X, Y, and Z axes.
+  CoordinateSpaceAxes axes = CoordinateSpaceAxes::Default;
+
+  // @brief Length of one meter, expressed in this space's linear units.
+  //
+  // @note Must be positive and finite. For example, 100 for a space measured in centimeters.
+  double unitsPerMeter = 1;
+
+  // @brief Validate that @ref axes is a complete convention and @ref unitsPerMeter is finite and
+  // positive.
+  fn Validate() -> void [const, mochi_error];
+
+  // @brief Return SuperDex Physics' default coordinate space convention.
+  //
+  // @return X-forward, Y-left, Z-up, in meters.
+  fn Default() -> CoordinateSpace [static];
+
+  // @brief Return Unreal Engine's coordinate space convention.
+  //
+  // @return X-forward, Y-right, Z-up, in centimeters.
+  fn Unreal() -> CoordinateSpace [static];
+
+  // @brief Return Unity's coordinate space convention.
+  //
+  // @return X-right, Y-up, Z-forward, in meters.
+  fn Unity() -> CoordinateSpace [static];
+
+  // @brief Return OpenGL's coordinate space convention.
+  //
+  // @return X-right, Y-up, Z-backward, in meters.
+  fn OpenGL() -> CoordinateSpace [static];
+
+  // @brief Return Filament's coordinate space convention.
+  //
+  // @return X-right, Y-up, Z-backward, in meters.
+  fn Filament() -> CoordinateSpace [static];
+
+  // @brief Return the unit vector pointing right, in this space's own coordinates.
+  //
+  // @return The unit vector pointing right, in this space's own coordinates.
+  fn GetRight() -> Real3 [const];
+
+  // @brief Return the unit vector pointing up, in this space's own coordinates.
+  //
+  // @return The unit vector pointing up, in this space's own coordinates.
+  fn GetUp() -> Real3 [const];
+
+  // @brief Return the unit vector pointing forward, in this space's own coordinates.
+  //
+  // @return The unit vector pointing forward, in this space's own coordinates.
+  fn GetForward() -> Real3 [const];
+
+};

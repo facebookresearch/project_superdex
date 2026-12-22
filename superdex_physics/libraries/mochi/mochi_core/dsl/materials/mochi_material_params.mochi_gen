@@ -1,0 +1,196 @@
+# Copyright (c) Meta Platforms, Inc. and affiliates.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+// @brief Default material density [kg/m³].
+constant real kDefaultDensity = 1000.0;
+
+// @brief Parameters for the Smith stable Neo-Hookean material model.
+struct NeoHookeanMaterialParams {
+  // @brief Young's modulus [Pa]. Must be positive.
+  real youngsModulus [units("Pa")] = 1e5;
+
+  // @brief Poisson's ratio (dimensionless).
+  //
+  // @note Must be in (-1, 0.5). Near 0.5 = nearly incompressible.
+  real poissonRatio = 0.45;
+
+  // @brief Strategy for ensuring positive semi-definite Hessian matrices.
+  //
+  // @see MaterialPsdStrategy
+  MaterialPsdStrategy psdStrategy = MaterialPsdStrategy::Projection;
+};
+
+// @brief Parameters for a homogeneous soft material.
+struct SoftMaterialParams [equality(default)] {
+  // @brief Material constitutive model.
+  SoftMaterialType type = SoftMaterialType::NeoHookean;
+
+  // @brief Parameters for the Neo-Hookean material model.
+  NeoHookeanMaterialParams neoHookean [previously_known_as("stableNeoHookean")];
+
+  // @brief Parameters for the St. Venant-Kirchhoff material model.
+  StVenantKirchhoffMaterialParams stVenantKirchhoff;
+
+  // @brief Parameters for the Linear Elastic material model.
+  LinearElasticMaterialParams linearElastic;
+
+  // @brief Parameters for the Active Neo-Hookean material model.
+  ActiveNeoHookeanMaterialParams activeNeoHookean [previously_known_as("activeStableNeoHookean")];
+
+  // @brief Parameters for the Active Shape Targeting ARAP material model.
+  ActiveShapeTargetingArapMaterialParams activeShapeTargetingArap;
+
+  // @brief Parameters for the ARAP material model.
+  ArapMaterialParams arap;
+
+  // @brief Material density in the undeformed configuration [kg/m³]. Must be positive.
+  real density [units("kg/m^3")] = 1000;
+
+  // @brief Mass damping coefficient [1/s]. Applies a velocity-proportional force `α·M·v`.
+  //
+  // @details Must be non-negative. Active only when the actor has inertia. A nonzero value with no
+  // inertia is valid but inactive (logged as a warning at actor initialization).
+  real massDampingCoefficient [units("1/s")] = 0;
+
+  // @brief Stiffness damping coefficient `β` [s]. Adds a strain-rate-proportional viscous stress.
+  //
+  // @details Must be non-negative. Active only when the actor has stress. A nonzero value with no
+  // stress is valid but inactive (logged as a warning at actor initialization).
+  //
+  // @details This is a total-Lagrangian variant of Kelvin–Voigt damping: it adds a viscous second
+  // Piola–Kirchhoff stress
+  // ```
+  //   S_visc = β · C₀ : Ė
+  // ```
+  // where `Ė` is the material time derivative of the Green–Lagrange strain, and `C₀ = ∂²Ψ/∂E²` is
+  // the Lagrangian material stiffness evaluated at zero deformation.
+  //
+  // @note While the parameterization in terms of a timescale β is similar, this differs from
+  // standard Rayleigh damping using the global assembled stiffness matrix; it depends only on
+  // strain rate, therefore dissipating energy only during deformation.
+  real stiffnessDampingCoefficient [units("s")] = 0;
+
+  // @brief [Experimental] Include the geometric term in the stiffness-damping tangent. Defaults
+  // to `false`.
+  //
+  // @details Only affects the Jacobian for Newton iteration, not the energy, residual, or converged
+  // solution. When `false` (default), the viscous tangent uses a cheaper quasi-Newton
+  // approximation. When `true`, the Newton Jacobian includes a geometric term, which is
+  // proportional to the per-stage strain increment and may improve nonlinear solver convergence
+  // in certain scenarios.
+  //
+  // @warning This is an experimental feature. It may be changed or removed in the future. Use at
+  // your own risk.
+  bool stiffnessDampingIncludeGeometricTerm = false;
+};
+
+// @brief Per-element soft material data for heterogeneous materials.
+//
+// @see PerElementSoftMaterialDataView
+struct PerElementSoftMaterialData [equality(default), no_capi] {
+  // @brief Copy from @ref PerElementSoftMaterialDataView.
+  //
+  // @param[in] src Source data.
+  ctor PerElementSoftMaterialData(PerElementSoftMaterialDataView const& src) [overloaded];
+
+  // @brief Material constitutive model.
+  SoftMaterialType type = SoftMaterialType::NeoHookean;
+
+  // @brief Strategy for ensuring positive semi-definite Hessian matrices.
+  //
+  // @see MaterialPsdStrategy
+  MaterialPsdStrategy psdStrategy = MaterialPsdStrategy::MaterialDefault;
+
+  // @brief Young's modulus [Pa]. 1 per element.
+  DynamicArray<real> youngsModulus [units("Pa")];
+
+  // @brief Poisson's ratio (dimensionless). 1 per element.
+  DynamicArray<real> poissonRatio;
+
+  // @brief Anisotropic stiffness (α) [Pa]. 1 per element.
+  DynamicArray<real> anisoAlpha [units("Pa")];
+
+  // @brief Anisotropic reference length (dimensionless). 1 per element.
+  DynamicArray<real> anisoLength;
+
+  // @brief Fiber azimuthal angle (θ) [rad]. 1 per element.
+  DynamicArray<real> anisoTheta [units("rad")];
+
+  // @brief Fiber elevation angle (φ) [rad]. 1 per element.
+  DynamicArray<real> anisoPhi [units("rad")];
+
+  // @brief ARAP stiffness (μ) [Pa]. 1 per element.
+  DynamicArray<real> arapStiffness [units("Pa")];
+
+  // @brief Shape target tensor offset in flat symmetric upper-triangle layout.
+  //
+  // @details Six values per element. Defines S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4,
+  // s5]].
+  DynamicArray<real> shapeTargetTensor;
+
+  // @brief Number of elements described by this per-element material field.
+  //
+  // @details Derived from the per-element array appropriate to @ref type: @ref arapStiffness for
+  // the ARAP-family materials (@ref SoftMaterialType::Arap and @ref
+  // SoftMaterialType::ActiveShapeTargetingArap), and @ref poissonRatio for the Lame-based
+  // materials.
+  //
+  // @return Number of elements.
+  fn GetNumElements() -> int [const];
+};
+
+// @brief Non-owning view of per-element soft material data.
+//
+// @see PerElementSoftMaterialData
+struct PerElementSoftMaterialDataView [equality(default), no_capi, view_of(PerElementSoftMaterialData)] {
+  // @brief Implicit conversion from @ref PerElementSoftMaterialData.
+  //
+  // @param[in] src Source data.
+  ctor PerElementSoftMaterialDataView(PerElementSoftMaterialData const& src [keep_alive]) [overloaded, implicit];
+
+  // @brief Material constitutive model.
+  SoftMaterialType type = SoftMaterialType::NeoHookean;
+
+  // @brief Strategy for ensuring positive semi-definite Hessian matrices.
+  //
+  // @see MaterialPsdStrategy
+  MaterialPsdStrategy psdStrategy = MaterialPsdStrategy::MaterialDefault;
+
+  // @brief Young's modulus [Pa]. 1 per element.
+  Span<real const> youngsModulus;
+
+  // @brief Poisson's ratio (dimensionless). 1 per element.
+  Span<real const> poissonRatio;
+
+  // @brief Anisotropic stiffness (α) [Pa]. 1 per element.
+  Span<real const> anisoAlpha;
+
+  // @brief Anisotropic reference length (dimensionless). 1 per element.
+  Span<real const> anisoLength;
+
+  // @brief Fiber azimuthal angle (θ) [rad]. 1 per element.
+  Span<real const> anisoTheta;
+
+  // @brief Fiber elevation angle (φ) [rad]. 1 per element.
+  Span<real const> anisoPhi;
+
+  // @brief ARAP stiffness (μ) [Pa]. 1 per element.
+  Span<real const> arapStiffness;
+
+  // @brief Shape target tensor offset in flat symmetric upper-triangle layout.
+  //
+  // @details Six values per element. Defines S_t = I + [[s0, s1, s2], [s1, s3, s4], [s2, s4,
+  // s5]].
+  Span<real const> shapeTargetTensor;
+};

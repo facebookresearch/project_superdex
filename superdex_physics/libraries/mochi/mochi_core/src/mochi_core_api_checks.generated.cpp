@@ -40,30 +40,6 @@
 #define MOCHI_ASSERT_EQ(a, b, message) MOCHI_ASSERT((a) == (b), message)
 #endif
 
-// enum mochi::ArticulatedJointType
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Free) == 0, "\n  ERROR: enum value mochi::ArticulatedJointType::Free is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Prismatic) == 1, "\n  ERROR: enum value mochi::ArticulatedJointType::Prismatic is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Revolute) == 2, "\n  ERROR: enum value mochi::ArticulatedJointType::Revolute is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Spherical) == 3, "\n  ERROR: enum value mochi::ArticulatedJointType::Spherical is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Hard) == 4, "\n  ERROR: enum value mochi::ArticulatedJointType::Hard is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Cycle) == 5, "\n  ERROR: enum value mochi::ArticulatedJointType::Cycle is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ArticulatedJointType::Count) == 6, "\n  ERROR: enum value mochi::ArticulatedJointType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(mochi::ArticulatedJointType::Invalid == mochi::ArticulatedJointType::Count, "\n  ERROR: enum value mochi::ArticulatedJointType::Invalid is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ArticulatedCycleJoint
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedCycleJoint::child), int mochi::ArticulatedCycleJoint::*>, "\n  ERROR: Field mochi::ArticulatedCycleJoint::child is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedCycleJoint::parent), int mochi::ArticulatedCycleJoint::*>, "\n  ERROR: Field mochi::ArticulatedCycleJoint::parent is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::RoutingElementType
-static_assert(static_cast<int>(mochi::RoutingElementType::Waypoint) == 0, "\n  ERROR: enum value mochi::RoutingElementType::Waypoint is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::RoutingElementType::LinearJoint) == 1, "\n  ERROR: enum value mochi::RoutingElementType::LinearJoint is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::RoutingElement
-static_assert(std::is_same_v<decltype(&mochi::RoutingElement::type), mochi::RoutingElementType mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::type is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::RoutingElement::index), int mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::index is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::RoutingElement::localPosition), mochi::Real3 mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::localPosition is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::RoutingElement::coefficient), mochi::real mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::coefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
 // struct mochi::BlendingData
 static_assert(std::is_same_v<decltype(&mochi::BlendingData::sourceShape), mochi::DynamicString mochi::BlendingData::*>, "\n  ERROR: Field mochi::BlendingData::sourceShape is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::BlendingData::indices), mochi::DynamicArray<int> mochi::BlendingData::*>, "\n  ERROR: Field mochi::BlendingData::indices is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -108,101 +84,6 @@ static_assert(std::is_same_v<decltype(&mochi::MeshDataView::GetNumNodes), int (m
 static_assert(std::is_same_v<decltype(&mochi::MeshDataView::GetNumElements), int (mochi::MeshDataView::*)() const>, "\n  ERROR: Function mochi::MeshDataView::GetNumElements is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::MeshDataView::IsEmpty), bool (mochi::MeshDataView::*)() const>, "\n  ERROR: Function mochi::MeshDataView::IsEmpty is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
 
-// struct mochi::GridSdfData
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::dims), mochi::Int3 mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::dims is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::values), mochi::DynamicArray<mochi::real> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::values is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::bounds), mochi::Aabb mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::bounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::negativeValueBounds), mochi::Aabb mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::negativeValueBounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::scale), std::optional<mochi::Real3> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::scale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::rotation), std::optional<mochi::Quaternion> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::rotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfData::translation), std::optional<mochi::Real3> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::translation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_constructible_v<mochi::GridSdfData, mochi::GridSdfDataView const&>, "\n  ERROR: Constructor mochi::GridSdfData(mochi::GridSdfDataView const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::GridSdfDataView
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::dims), mochi::Int3 mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::dims is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::values), mochi::Span<mochi::real const> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::values is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::bounds), mochi::Aabb mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::bounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::negativeValueBounds), mochi::Aabb mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::negativeValueBounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::scale), std::optional<mochi::Real3> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::scale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::rotation), std::optional<mochi::Quaternion> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::rotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::translation), std::optional<mochi::Real3> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::translation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_constructible_v<mochi::GridSdfDataView, mochi::GridSdfData const&>, "\n  ERROR: Constructor mochi::GridSdfDataView(mochi::GridSdfData const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::Box
-static_assert(std::is_same_v<decltype(&mochi::Box::center), mochi::Real3 mochi::Box::*>, "\n  ERROR: Field mochi::Box::center is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::Box::halfExtents), mochi::Real3 mochi::Box::*>, "\n  ERROR: Field mochi::Box::halfExtents is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::Box::rotation), mochi::Quaternion mochi::Box::*>, "\n  ERROR: Field mochi::Box::rotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::Plane
-static_assert(std::is_same_v<decltype(&mochi::Plane::normal), mochi::Real3 mochi::Plane::*>, "\n  ERROR: Field mochi::Plane::normal is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::Plane::distance), mochi::real mochi::Plane::*>, "\n  ERROR: Field mochi::Plane::distance is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::Sphere
-static_assert(std::is_same_v<decltype(&mochi::Sphere::center), mochi::Real3 mochi::Sphere::*>, "\n  ERROR: Field mochi::Sphere::center is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::Sphere::radius), mochi::real mochi::Sphere::*>, "\n  ERROR: Field mochi::Sphere::radius is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ModelData
-static_assert(std::is_same_v<decltype(&mochi::ModelData::mesh), std::optional<mochi::MeshData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::mesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::visualMesh), std::optional<mochi::MeshData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::visualMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::contactSkinMesh), std::optional<mochi::MeshData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::contactSkinMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::blending), std::optional<mochi::DynamicArray<mochi::BlendingData>> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::blending is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::constrainedNodes), std::optional<mochi::DynamicArray<int>> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::constrainedNodes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::elementFrameAxes), std::optional<mochi::DynamicArray<mochi::real>> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::elementFrameAxes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::box), std::optional<mochi::Box> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::box is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::plane), std::optional<mochi::Plane> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::plane is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::sphere), std::optional<mochi::Sphere> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::sphere is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::sdf), std::optional<mochi::GridSdfData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::sdf is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::material), std::optional<mochi::PerElementSoftMaterialData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::material is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelData::experimentalDataDetected), bool mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::experimentalDataDetected is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_constructible_v<mochi::ModelData, mochi::ModelDataView const&>, "\n  ERROR: Constructor mochi::ModelData(mochi::ModelDataView const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ModelDataView
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::mesh), std::optional<mochi::MeshDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::mesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::visualMesh), std::optional<mochi::MeshDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::visualMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::contactSkinMesh), std::optional<mochi::MeshDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::contactSkinMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::blending), std::optional<mochi::DynamicArray<mochi::BlendingDataView>> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::blending is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::constrainedNodes), std::optional<mochi::Span<int const>> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::constrainedNodes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::elementFrameAxes), std::optional<mochi::Span<mochi::real const>> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::elementFrameAxes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::box), std::optional<mochi::Box> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::box is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::plane), std::optional<mochi::Plane> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::plane is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::sphere), std::optional<mochi::Sphere> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::sphere is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::sdf), std::optional<mochi::GridSdfDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::sdf is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::material), std::optional<mochi::PerElementSoftMaterialDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::material is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ModelDataView::experimentalDataDetected), bool mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::experimentalDataDetected is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_constructible_v<mochi::ModelDataView, mochi::ModelData const&>, "\n  ERROR: Constructor mochi::ModelDataView(mochi::ModelData const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::VerbosityLevel
-static_assert(static_cast<int>(mochi::VerbosityLevel::Silent) == 0, "\n  ERROR: enum value mochi::VerbosityLevel::Silent is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::VerbosityLevel::Error) == 1, "\n  ERROR: enum value mochi::VerbosityLevel::Error is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::VerbosityLevel::Warning) == 2, "\n  ERROR: enum value mochi::VerbosityLevel::Warning is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::VerbosityLevel::Verbose) == 3, "\n  ERROR: enum value mochi::VerbosityLevel::Verbose is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::VerbosityLevel::Count) == 4, "\n  ERROR: enum value mochi::VerbosityLevel::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::ConvergenceStatus
-static_assert(static_cast<int>(mochi::ConvergenceStatus::None) == 0, "\n  ERROR: enum value mochi::ConvergenceStatus::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ConvergenceStatus::Converged) == 1, "\n  ERROR: enum value mochi::ConvergenceStatus::Converged is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ConvergenceStatus::Stopped) == 2, "\n  ERROR: enum value mochi::ConvergenceStatus::Stopped is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ConvergenceStatus::Diverged) == 3, "\n  ERROR: enum value mochi::ConvergenceStatus::Diverged is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ConvergenceStatus::Count) == 4, "\n  ERROR: enum value mochi::ConvergenceStatus::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::SoftMaterialType
-static_assert(static_cast<int>(mochi::SoftMaterialType::NeoHookean) == 0, "\n  ERROR: enum value mochi::SoftMaterialType::NeoHookean is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::SoftMaterialType::StVenantKirchhoff) == 1, "\n  ERROR: enum value mochi::SoftMaterialType::StVenantKirchhoff is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::SoftMaterialType::LinearElastic) == 2, "\n  ERROR: enum value mochi::SoftMaterialType::LinearElastic is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::SoftMaterialType::ActiveNeoHookean) == 3, "\n  ERROR: enum value mochi::SoftMaterialType::ActiveNeoHookean is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::SoftMaterialType::ActiveShapeTargetingArap) == 4, "\n  ERROR: enum value mochi::SoftMaterialType::ActiveShapeTargetingArap is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::SoftMaterialType::Arap) == 5, "\n  ERROR: enum value mochi::SoftMaterialType::Arap is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::SoftMaterialType::Count) == 6, "\n  ERROR: enum value mochi::SoftMaterialType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::MaterialPsdStrategy
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::MaterialDefault) == 0, "\n  ERROR: enum value mochi::MaterialPsdStrategy::MaterialDefault is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::None) == 1, "\n  ERROR: enum value mochi::MaterialPsdStrategy::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::Projection) == 2, "\n  ERROR: enum value mochi::MaterialPsdStrategy::Projection is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::Fast) == 3, "\n  ERROR: enum value mochi::MaterialPsdStrategy::Fast is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::AbsEigenProjection) == 4, "\n  ERROR: enum value mochi::MaterialPsdStrategy::AbsEigenProjection is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::PerTermProjection) == 5, "\n  ERROR: enum value mochi::MaterialPsdStrategy::PerTermProjection is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MaterialPsdStrategy::Count) == 6, "\n  ERROR: enum value mochi::MaterialPsdStrategy::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
 // enum mochi::GridSdfResolutionMode
 static_assert(static_cast<int>(mochi::GridSdfResolutionMode::LargestAxis) == 0, "\n  ERROR: enum value mochi::GridSdfResolutionMode::LargestAxis is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(mochi::GridSdfResolutionMode::SmallestAxis) == 1, "\n  ERROR: enum value mochi::GridSdfResolutionMode::SmallestAxis is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
@@ -213,60 +94,16 @@ static_assert(static_cast<int>(mochi::GridSdfResolutionMode::MeanEdge) == 5, "\n
 static_assert(static_cast<int>(mochi::GridSdfResolutionMode::Explicit) == 6, "\n  ERROR: enum value mochi::GridSdfResolutionMode::Explicit is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(mochi::GridSdfResolutionMode::Count) == 7, "\n  ERROR: enum value mochi::GridSdfResolutionMode::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
-// enum mochi::FileFormat
-static_assert(static_cast<int>(mochi::FileFormat::JSON) == 0, "\n  ERROR: enum value mochi::FileFormat::JSON is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::FileFormat::H5) == 1, "\n  ERROR: enum value mochi::FileFormat::H5 is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::FileFormat::Count) == 2, "\n  ERROR: enum value mochi::FileFormat::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::MeshFileType
-static_assert(static_cast<int>(mochi::MeshFileType::Legacy) == 0, "\n  ERROR: enum value mochi::MeshFileType::Legacy is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MeshFileType::PLY) == 1, "\n  ERROR: enum value mochi::MeshFileType::PLY is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MeshFileType::OFF) == 2, "\n  ERROR: enum value mochi::MeshFileType::OFF is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MeshFileType::STL) == 3, "\n  ERROR: enum value mochi::MeshFileType::STL is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MeshFileType::OBJ) == 4, "\n  ERROR: enum value mochi::MeshFileType::OBJ is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::MeshFileType::Count) == 5, "\n  ERROR: enum value mochi::MeshFileType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
 // struct mochi::GridSdfParams
 static_assert(std::is_same_v<decltype(&mochi::GridSdfParams::resolutionMode), mochi::GridSdfResolutionMode mochi::GridSdfParams::*>, "\n  ERROR: Field mochi::GridSdfParams::resolutionMode is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::GridSdfParams::resolutionDelta), mochi::Real3 mochi::GridSdfParams::*>, "\n  ERROR: Field mochi::GridSdfParams::resolutionDelta is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::GridSdfParams::boundaryPaddingDist), mochi::real mochi::GridSdfParams::*>, "\n  ERROR: Field mochi::GridSdfParams::boundaryPaddingDist is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::GridSdfParams::minGridResolution), mochi::Int3 mochi::GridSdfParams::*>, "\n  ERROR: Field mochi::GridSdfParams::minGridResolution is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
-// struct mochi::LinearElasticMaterialParams
-static_assert(std::is_same_v<decltype(&mochi::LinearElasticMaterialParams::youngsModulus), mochi::real mochi::LinearElasticMaterialParams::*>, "\n  ERROR: Field mochi::LinearElasticMaterialParams::youngsModulus is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::LinearElasticMaterialParams::poissonRatio), mochi::real mochi::LinearElasticMaterialParams::*>, "\n  ERROR: Field mochi::LinearElasticMaterialParams::poissonRatio is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::StVenantKirchhoffMaterialParams
-static_assert(std::is_same_v<decltype(&mochi::StVenantKirchhoffMaterialParams::youngsModulus), mochi::real mochi::StVenantKirchhoffMaterialParams::*>, "\n  ERROR: Field mochi::StVenantKirchhoffMaterialParams::youngsModulus is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::StVenantKirchhoffMaterialParams::poissonRatio), mochi::real mochi::StVenantKirchhoffMaterialParams::*>, "\n  ERROR: Field mochi::StVenantKirchhoffMaterialParams::poissonRatio is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::StVenantKirchhoffMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::StVenantKirchhoffMaterialParams::*>, "\n  ERROR: Field mochi::StVenantKirchhoffMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
 // struct mochi::NeoHookeanMaterialParams
 static_assert(std::is_same_v<decltype(&mochi::NeoHookeanMaterialParams::youngsModulus), mochi::real mochi::NeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::NeoHookeanMaterialParams::youngsModulus is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::NeoHookeanMaterialParams::poissonRatio), mochi::real mochi::NeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::NeoHookeanMaterialParams::poissonRatio is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::NeoHookeanMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::NeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::NeoHookeanMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ActiveAnisoArapMaterialParams
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::alpha), mochi::real mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::alpha is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::length), mochi::real mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::length is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::anisoDir), mochi::Real3 mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::anisoDir is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::GetTheta), mochi::real (mochi::ActiveAnisoArapMaterialParams::*)() const>, "\n  ERROR: Function mochi::ActiveAnisoArapMaterialParams::GetTheta is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::GetPhi), mochi::real (mochi::ActiveAnisoArapMaterialParams::*)() const>, "\n  ERROR: Function mochi::ActiveAnisoArapMaterialParams::GetPhi is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::ComputeFiberDirection), mochi::Real3 (*)(mochi::real, mochi::real)>, "\n  ERROR: Function mochi::ActiveAnisoArapMaterialParams::ComputeFiberDirection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ActiveNeoHookeanMaterialParams
-static_assert(std::is_same_v<decltype(&mochi::ActiveNeoHookeanMaterialParams::passiveIsotropic), mochi::NeoHookeanMaterialParams mochi::ActiveNeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::ActiveNeoHookeanMaterialParams::passiveIsotropic is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveNeoHookeanMaterialParams::activeAnisotropic), mochi::ActiveAnisoArapMaterialParams mochi::ActiveNeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::ActiveNeoHookeanMaterialParams::activeAnisotropic is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ArapMaterialParams
-static_assert(std::is_same_v<decltype(&mochi::ArapMaterialParams::stiffness), mochi::real mochi::ArapMaterialParams::*>, "\n  ERROR: Field mochi::ArapMaterialParams::stiffness is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArapMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::ArapMaterialParams::*>, "\n  ERROR: Field mochi::ArapMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ActiveShapeTargetingArapMaterialParams
-static_assert(std::is_same_v<decltype(&mochi::ActiveShapeTargetingArapMaterialParams::stiffness), mochi::real mochi::ActiveShapeTargetingArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveShapeTargetingArapMaterialParams::stiffness is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveShapeTargetingArapMaterialParams::shapeTargetTensor), mochi::Real6 mochi::ActiveShapeTargetingArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveShapeTargetingArapMaterialParams::shapeTargetTensor is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ActiveShapeTargetingArapMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::ActiveShapeTargetingArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveShapeTargetingArapMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
 // struct mochi::SoftMaterialParams
 static_assert(std::is_same_v<decltype(&mochi::SoftMaterialParams::type), mochi::SoftMaterialType mochi::SoftMaterialParams::*>, "\n  ERROR: Field mochi::SoftMaterialParams::type is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
@@ -308,75 +145,12 @@ static_assert(std::is_same_v<decltype(&mochi::PerElementSoftMaterialDataView::ar
 static_assert(std::is_same_v<decltype(&mochi::PerElementSoftMaterialDataView::shapeTargetTensor), mochi::Span<mochi::real const> mochi::PerElementSoftMaterialDataView::*>, "\n  ERROR: Field mochi::PerElementSoftMaterialDataView::shapeTargetTensor is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_constructible_v<mochi::PerElementSoftMaterialDataView, mochi::PerElementSoftMaterialData const&>, "\n  ERROR: Constructor mochi::PerElementSoftMaterialDataView(mochi::PerElementSoftMaterialData const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
 
-// enum mochi::ColliderType
-static_assert(static_cast<int>(mochi::ColliderType::None) == 0, "\n  ERROR: enum value mochi::ColliderType::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Auto) == 1, "\n  ERROR: enum value mochi::ColliderType::Auto is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Sphere) == 2, "\n  ERROR: enum value mochi::ColliderType::Sphere is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Box) == 3, "\n  ERROR: enum value mochi::ColliderType::Box is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Mesh) == 4, "\n  ERROR: enum value mochi::ColliderType::Mesh is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Plane) == 5, "\n  ERROR: enum value mochi::ColliderType::Plane is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Sdf) == 6, "\n  ERROR: enum value mochi::ColliderType::Sdf is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::PointCloud) == 7, "\n  ERROR: enum value mochi::ColliderType::PointCloud is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::ColliderType::Count) == 8, "\n  ERROR: enum value mochi::ColliderType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ContactParams
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltyCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltyCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltySmoothingHalfDistance), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltySmoothingHalfDistance is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltyThresholdDefault), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltyThresholdDefault is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltyThresholdExtraPadding), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltyThresholdExtraPadding is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::collidingPenaltyThresholdPadding), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::collidingPenaltyThresholdPadding is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::frictionWithColliderNormal), bool mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::frictionWithColliderNormal is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::maxAlignmentNormals), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::maxAlignmentNormals is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::alignmentSmoothingFraction), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::alignmentSmoothingFraction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::viscousFrictionCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::viscousFrictionCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::coulombFrictionCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::coulombFrictionCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::preferElastoPlasticFriction), bool mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::preferElastoPlasticFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::frictionFalloffVel), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::frictionFalloffVel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::preslidingDisplacement), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::preslidingDisplacement is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::normalViscousDampingCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::normalViscousDampingCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::distanceErrorBound), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::distanceErrorBound is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::objScale), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::objScale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::collidingPenaltyLengthScale), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::collidingPenaltyLengthScale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_constructible_v<mochi::ContactParams, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real>, "\n  ERROR: Constructor mochi::ContactParams(mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ContactParams::GetPenaltyThresholdDist), mochi::real (mochi::ContactParams::*)(bool) const>, "\n  ERROR: Function mochi::ContactParams::GetPenaltyThresholdDist is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ArticulatedJointFrictionParams
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::viscous), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::viscous is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::coulomb), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::coulomb is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::preslidingDisplacement), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::preslidingDisplacement is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::falloffVel), std::optional<mochi::real> mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::falloffVel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::stictionExtra), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::stictionExtra is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::stribeckVel), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::stribeckVel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ArticulatedDofInfo
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::offset), int mochi::ArticulatedDofInfo::*>, "\n  ERROR: Field mochi::ArticulatedDofInfo::offset is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::transSize), int mochi::ArticulatedDofInfo::*>, "\n  ERROR: Field mochi::ArticulatedDofInfo::transSize is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::rotSize), int mochi::ArticulatedDofInfo::*>, "\n  ERROR: Field mochi::ArticulatedDofInfo::rotSize is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::GetTransOffset), int (mochi::ArticulatedDofInfo::*)() const>, "\n  ERROR: Function mochi::ArticulatedDofInfo::GetTransOffset is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::GetRotOffset), int (mochi::ArticulatedDofInfo::*)() const>, "\n  ERROR: Function mochi::ArticulatedDofInfo::GetRotOffset is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::GetSize), int (mochi::ArticulatedDofInfo::*)() const>, "\n  ERROR: Function mochi::ArticulatedDofInfo::GetSize is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// enum mochi::LogChannel
-static_assert(static_cast<int>(mochi::LogChannel::Verbose) == 0, "\n  ERROR: enum value mochi::LogChannel::Verbose is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::LogChannel::Info) == 1, "\n  ERROR: enum value mochi::LogChannel::Info is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::LogChannel::Warning) == 2, "\n  ERROR: enum value mochi::LogChannel::Warning is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::LogChannel::Error) == 3, "\n  ERROR: enum value mochi::LogChannel::Error is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-static_assert(static_cast<int>(mochi::LogChannel::Count) == 4, "\n  ERROR: enum value mochi::LogChannel::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::SaturationHessianParams
-static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::contactFriction), bool mochi::SaturationHessianParams::*>, "\n  ERROR: Field mochi::SaturationHessianParams::contactFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::jointFriction), bool mochi::SaturationHessianParams::*>, "\n  ERROR: Field mochi::SaturationHessianParams::jointFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::constraintSaturation), bool mochi::SaturationHessianParams::*>, "\n  ERROR: Field mochi::SaturationHessianParams::constraintSaturation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::All), mochi::SaturationHessianParams (*)(bool)>, "\n  ERROR: Function mochi::SaturationHessianParams::All is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::AllTrue), bool (mochi::SaturationHessianParams::*)() const>, "\n  ERROR: Function mochi::SaturationHessianParams::AllTrue is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
-
-// struct mochi::ExperimentalEvalParams
-static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::explicitNormals), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::explicitNormals is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::fadeFriction), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::fadeFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::implicitNormalForceForDissipation), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::implicitNormalForceForDissipation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::fittedSaturationHessian), mochi::SaturationHessianParams mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::fittedSaturationHessian is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::consistencyResNorm), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::consistencyResNorm is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
-static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::consistencyResNormStep), mochi::real mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::consistencyResNormStep is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+// enum mochi::ConvergenceStatus
+static_assert(static_cast<int>(mochi::ConvergenceStatus::None) == 0, "\n  ERROR: enum value mochi::ConvergenceStatus::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ConvergenceStatus::Converged) == 1, "\n  ERROR: enum value mochi::ConvergenceStatus::Converged is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ConvergenceStatus::Stopped) == 2, "\n  ERROR: enum value mochi::ConvergenceStatus::Stopped is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ConvergenceStatus::Diverged) == 3, "\n  ERROR: enum value mochi::ConvergenceStatus::Diverged is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ConvergenceStatus::Count) == 4, "\n  ERROR: enum value mochi::ConvergenceStatus::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 
 // enum mochi::NonLinearSolverType
 static_assert(static_cast<int>(mochi::NonLinearSolverType::Newton) == 0, "\n  ERROR: enum value mochi::NonLinearSolverType::Newton is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
@@ -495,6 +269,232 @@ static_assert(std::is_same_v<decltype(&mochi::LinearSolverParams::restartSize), 
 static_assert(std::is_same_v<decltype(&mochi::LinearSolverParams::abortIfNotSpd), bool mochi::LinearSolverParams::*>, "\n  ERROR: Field mochi::LinearSolverParams::abortIfNotSpd is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 static_assert(std::is_same_v<decltype(&mochi::LinearSolverParams::verbosity), mochi::VerbosityLevel mochi::LinearSolverParams::*>, "\n  ERROR: Field mochi::LinearSolverParams::verbosity is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
 
+// enum mochi::ArticulatedJointType
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Free) == 0, "\n  ERROR: enum value mochi::ArticulatedJointType::Free is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Prismatic) == 1, "\n  ERROR: enum value mochi::ArticulatedJointType::Prismatic is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Revolute) == 2, "\n  ERROR: enum value mochi::ArticulatedJointType::Revolute is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Spherical) == 3, "\n  ERROR: enum value mochi::ArticulatedJointType::Spherical is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Hard) == 4, "\n  ERROR: enum value mochi::ArticulatedJointType::Hard is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Cycle) == 5, "\n  ERROR: enum value mochi::ArticulatedJointType::Cycle is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ArticulatedJointType::Count) == 6, "\n  ERROR: enum value mochi::ArticulatedJointType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(mochi::ArticulatedJointType::Invalid == mochi::ArticulatedJointType::Count, "\n  ERROR: enum value mochi::ArticulatedJointType::Invalid is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ArticulatedCycleJoint
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedCycleJoint::child), int mochi::ArticulatedCycleJoint::*>, "\n  ERROR: Field mochi::ArticulatedCycleJoint::child is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedCycleJoint::parent), int mochi::ArticulatedCycleJoint::*>, "\n  ERROR: Field mochi::ArticulatedCycleJoint::parent is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::RoutingElementType
+static_assert(static_cast<int>(mochi::RoutingElementType::Waypoint) == 0, "\n  ERROR: enum value mochi::RoutingElementType::Waypoint is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::RoutingElementType::LinearJoint) == 1, "\n  ERROR: enum value mochi::RoutingElementType::LinearJoint is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::RoutingElement
+static_assert(std::is_same_v<decltype(&mochi::RoutingElement::type), mochi::RoutingElementType mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::type is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::RoutingElement::index), int mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::index is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::RoutingElement::localPosition), mochi::Real3 mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::localPosition is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::RoutingElement::coefficient), mochi::real mochi::RoutingElement::*>, "\n  ERROR: Field mochi::RoutingElement::coefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ArticulatedJointFrictionParams
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::viscous), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::viscous is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::coulomb), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::coulomb is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::preslidingDisplacement), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::preslidingDisplacement is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::falloffVel), std::optional<mochi::real> mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::falloffVel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::stictionExtra), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::stictionExtra is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedJointFrictionParams::stribeckVel), mochi::real mochi::ArticulatedJointFrictionParams::*>, "\n  ERROR: Field mochi::ArticulatedJointFrictionParams::stribeckVel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ArticulatedDofInfo
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::offset), int mochi::ArticulatedDofInfo::*>, "\n  ERROR: Field mochi::ArticulatedDofInfo::offset is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::transSize), int mochi::ArticulatedDofInfo::*>, "\n  ERROR: Field mochi::ArticulatedDofInfo::transSize is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::rotSize), int mochi::ArticulatedDofInfo::*>, "\n  ERROR: Field mochi::ArticulatedDofInfo::rotSize is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::GetTransOffset), int (mochi::ArticulatedDofInfo::*)() const>, "\n  ERROR: Function mochi::ArticulatedDofInfo::GetTransOffset is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::GetRotOffset), int (mochi::ArticulatedDofInfo::*)() const>, "\n  ERROR: Function mochi::ArticulatedDofInfo::GetRotOffset is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArticulatedDofInfo::GetSize), int (mochi::ArticulatedDofInfo::*)() const>, "\n  ERROR: Function mochi::ArticulatedDofInfo::GetSize is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::GridSdfData
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::dims), mochi::Int3 mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::dims is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::values), mochi::DynamicArray<mochi::real> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::values is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::bounds), mochi::Aabb mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::bounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::negativeValueBounds), mochi::Aabb mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::negativeValueBounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::scale), std::optional<mochi::Real3> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::scale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::rotation), std::optional<mochi::Quaternion> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::rotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfData::translation), std::optional<mochi::Real3> mochi::GridSdfData::*>, "\n  ERROR: Field mochi::GridSdfData::translation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_constructible_v<mochi::GridSdfData, mochi::GridSdfDataView const&>, "\n  ERROR: Constructor mochi::GridSdfData(mochi::GridSdfDataView const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::GridSdfDataView
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::dims), mochi::Int3 mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::dims is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::values), mochi::Span<mochi::real const> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::values is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::bounds), mochi::Aabb mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::bounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::negativeValueBounds), mochi::Aabb mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::negativeValueBounds is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::scale), std::optional<mochi::Real3> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::scale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::rotation), std::optional<mochi::Quaternion> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::rotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::GridSdfDataView::translation), std::optional<mochi::Real3> mochi::GridSdfDataView::*>, "\n  ERROR: Field mochi::GridSdfDataView::translation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_constructible_v<mochi::GridSdfDataView, mochi::GridSdfData const&>, "\n  ERROR: Constructor mochi::GridSdfDataView(mochi::GridSdfData const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ModelData
+static_assert(std::is_same_v<decltype(&mochi::ModelData::mesh), std::optional<mochi::MeshData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::mesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::visualMesh), std::optional<mochi::MeshData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::visualMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::contactSkinMesh), std::optional<mochi::MeshData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::contactSkinMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::blending), std::optional<mochi::DynamicArray<mochi::BlendingData>> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::blending is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::constrainedNodes), std::optional<mochi::DynamicArray<int>> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::constrainedNodes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::elementFrameAxes), std::optional<mochi::DynamicArray<mochi::real>> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::elementFrameAxes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::box), std::optional<mochi::Box> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::box is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::plane), std::optional<mochi::Plane> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::plane is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::sphere), std::optional<mochi::Sphere> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::sphere is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::sdf), std::optional<mochi::GridSdfData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::sdf is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::material), std::optional<mochi::PerElementSoftMaterialData> mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::material is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelData::experimentalDataDetected), bool mochi::ModelData::*>, "\n  ERROR: Field mochi::ModelData::experimentalDataDetected is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_constructible_v<mochi::ModelData, mochi::ModelDataView const&>, "\n  ERROR: Constructor mochi::ModelData(mochi::ModelDataView const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ModelDataView
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::mesh), std::optional<mochi::MeshDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::mesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::visualMesh), std::optional<mochi::MeshDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::visualMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::contactSkinMesh), std::optional<mochi::MeshDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::contactSkinMesh is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::blending), std::optional<mochi::DynamicArray<mochi::BlendingDataView>> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::blending is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::constrainedNodes), std::optional<mochi::Span<int const>> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::constrainedNodes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::elementFrameAxes), std::optional<mochi::Span<mochi::real const>> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::elementFrameAxes is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::box), std::optional<mochi::Box> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::box is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::plane), std::optional<mochi::Plane> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::plane is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::sphere), std::optional<mochi::Sphere> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::sphere is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::sdf), std::optional<mochi::GridSdfDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::sdf is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::material), std::optional<mochi::PerElementSoftMaterialDataView> mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::material is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ModelDataView::experimentalDataDetected), bool mochi::ModelDataView::*>, "\n  ERROR: Field mochi::ModelDataView::experimentalDataDetected is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_constructible_v<mochi::ModelDataView, mochi::ModelData const&>, "\n  ERROR: Constructor mochi::ModelDataView(mochi::ModelData const&) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::FileFormat
+static_assert(static_cast<int>(mochi::FileFormat::JSON) == 0, "\n  ERROR: enum value mochi::FileFormat::JSON is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::FileFormat::H5) == 1, "\n  ERROR: enum value mochi::FileFormat::H5 is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::FileFormat::Count) == 2, "\n  ERROR: enum value mochi::FileFormat::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::MeshFileType
+static_assert(static_cast<int>(mochi::MeshFileType::Legacy) == 0, "\n  ERROR: enum value mochi::MeshFileType::Legacy is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MeshFileType::PLY) == 1, "\n  ERROR: enum value mochi::MeshFileType::PLY is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MeshFileType::OFF) == 2, "\n  ERROR: enum value mochi::MeshFileType::OFF is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MeshFileType::STL) == 3, "\n  ERROR: enum value mochi::MeshFileType::STL is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MeshFileType::OBJ) == 4, "\n  ERROR: enum value mochi::MeshFileType::OBJ is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MeshFileType::Count) == 5, "\n  ERROR: enum value mochi::MeshFileType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::Box
+static_assert(std::is_same_v<decltype(&mochi::Box::center), mochi::Real3 mochi::Box::*>, "\n  ERROR: Field mochi::Box::center is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Box::halfExtents), mochi::Real3 mochi::Box::*>, "\n  ERROR: Field mochi::Box::halfExtents is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Box::rotation), mochi::Quaternion mochi::Box::*>, "\n  ERROR: Field mochi::Box::rotation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::Plane
+static_assert(std::is_same_v<decltype(&mochi::Plane::normal), mochi::Real3 mochi::Plane::*>, "\n  ERROR: Field mochi::Plane::normal is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Plane::distance), mochi::real mochi::Plane::*>, "\n  ERROR: Field mochi::Plane::distance is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::Sphere
+static_assert(std::is_same_v<decltype(&mochi::Sphere::center), mochi::Real3 mochi::Sphere::*>, "\n  ERROR: Field mochi::Sphere::center is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::Sphere::radius), mochi::real mochi::Sphere::*>, "\n  ERROR: Field mochi::Sphere::radius is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::VerbosityLevel
+static_assert(static_cast<int>(mochi::VerbosityLevel::Silent) == 0, "\n  ERROR: enum value mochi::VerbosityLevel::Silent is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::VerbosityLevel::Error) == 1, "\n  ERROR: enum value mochi::VerbosityLevel::Error is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::VerbosityLevel::Warning) == 2, "\n  ERROR: enum value mochi::VerbosityLevel::Warning is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::VerbosityLevel::Verbose) == 3, "\n  ERROR: enum value mochi::VerbosityLevel::Verbose is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::VerbosityLevel::Count) == 4, "\n  ERROR: enum value mochi::VerbosityLevel::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::SoftMaterialType
+static_assert(static_cast<int>(mochi::SoftMaterialType::NeoHookean) == 0, "\n  ERROR: enum value mochi::SoftMaterialType::NeoHookean is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::SoftMaterialType::StVenantKirchhoff) == 1, "\n  ERROR: enum value mochi::SoftMaterialType::StVenantKirchhoff is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::SoftMaterialType::LinearElastic) == 2, "\n  ERROR: enum value mochi::SoftMaterialType::LinearElastic is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::SoftMaterialType::ActiveNeoHookean) == 3, "\n  ERROR: enum value mochi::SoftMaterialType::ActiveNeoHookean is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::SoftMaterialType::ActiveShapeTargetingArap) == 4, "\n  ERROR: enum value mochi::SoftMaterialType::ActiveShapeTargetingArap is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::SoftMaterialType::Arap) == 5, "\n  ERROR: enum value mochi::SoftMaterialType::Arap is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::SoftMaterialType::Count) == 6, "\n  ERROR: enum value mochi::SoftMaterialType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::MaterialPsdStrategy
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::MaterialDefault) == 0, "\n  ERROR: enum value mochi::MaterialPsdStrategy::MaterialDefault is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::None) == 1, "\n  ERROR: enum value mochi::MaterialPsdStrategy::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::Projection) == 2, "\n  ERROR: enum value mochi::MaterialPsdStrategy::Projection is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::Fast) == 3, "\n  ERROR: enum value mochi::MaterialPsdStrategy::Fast is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::AbsEigenProjection) == 4, "\n  ERROR: enum value mochi::MaterialPsdStrategy::AbsEigenProjection is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::PerTermProjection) == 5, "\n  ERROR: enum value mochi::MaterialPsdStrategy::PerTermProjection is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::MaterialPsdStrategy::Count) == 6, "\n  ERROR: enum value mochi::MaterialPsdStrategy::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::LinearElasticMaterialParams
+static_assert(std::is_same_v<decltype(&mochi::LinearElasticMaterialParams::youngsModulus), mochi::real mochi::LinearElasticMaterialParams::*>, "\n  ERROR: Field mochi::LinearElasticMaterialParams::youngsModulus is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::LinearElasticMaterialParams::poissonRatio), mochi::real mochi::LinearElasticMaterialParams::*>, "\n  ERROR: Field mochi::LinearElasticMaterialParams::poissonRatio is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::StVenantKirchhoffMaterialParams
+static_assert(std::is_same_v<decltype(&mochi::StVenantKirchhoffMaterialParams::youngsModulus), mochi::real mochi::StVenantKirchhoffMaterialParams::*>, "\n  ERROR: Field mochi::StVenantKirchhoffMaterialParams::youngsModulus is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::StVenantKirchhoffMaterialParams::poissonRatio), mochi::real mochi::StVenantKirchhoffMaterialParams::*>, "\n  ERROR: Field mochi::StVenantKirchhoffMaterialParams::poissonRatio is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::StVenantKirchhoffMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::StVenantKirchhoffMaterialParams::*>, "\n  ERROR: Field mochi::StVenantKirchhoffMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ActiveAnisoArapMaterialParams
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::alpha), mochi::real mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::alpha is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::length), mochi::real mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::length is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::anisoDir), mochi::Real3 mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::anisoDir is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::ActiveAnisoArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveAnisoArapMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::GetTheta), mochi::real (mochi::ActiveAnisoArapMaterialParams::*)() const>, "\n  ERROR: Function mochi::ActiveAnisoArapMaterialParams::GetTheta is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::GetPhi), mochi::real (mochi::ActiveAnisoArapMaterialParams::*)() const>, "\n  ERROR: Function mochi::ActiveAnisoArapMaterialParams::GetPhi is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveAnisoArapMaterialParams::ComputeFiberDirection), mochi::Real3 (*)(mochi::real, mochi::real)>, "\n  ERROR: Function mochi::ActiveAnisoArapMaterialParams::ComputeFiberDirection is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ActiveNeoHookeanMaterialParams
+static_assert(std::is_same_v<decltype(&mochi::ActiveNeoHookeanMaterialParams::passiveIsotropic), mochi::NeoHookeanMaterialParams mochi::ActiveNeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::ActiveNeoHookeanMaterialParams::passiveIsotropic is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveNeoHookeanMaterialParams::activeAnisotropic), mochi::ActiveAnisoArapMaterialParams mochi::ActiveNeoHookeanMaterialParams::*>, "\n  ERROR: Field mochi::ActiveNeoHookeanMaterialParams::activeAnisotropic is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ArapMaterialParams
+static_assert(std::is_same_v<decltype(&mochi::ArapMaterialParams::stiffness), mochi::real mochi::ArapMaterialParams::*>, "\n  ERROR: Field mochi::ArapMaterialParams::stiffness is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ArapMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::ArapMaterialParams::*>, "\n  ERROR: Field mochi::ArapMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ActiveShapeTargetingArapMaterialParams
+static_assert(std::is_same_v<decltype(&mochi::ActiveShapeTargetingArapMaterialParams::stiffness), mochi::real mochi::ActiveShapeTargetingArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveShapeTargetingArapMaterialParams::stiffness is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveShapeTargetingArapMaterialParams::shapeTargetTensor), mochi::Real6 mochi::ActiveShapeTargetingArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveShapeTargetingArapMaterialParams::shapeTargetTensor is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ActiveShapeTargetingArapMaterialParams::psdStrategy), mochi::MaterialPsdStrategy mochi::ActiveShapeTargetingArapMaterialParams::*>, "\n  ERROR: Field mochi::ActiveShapeTargetingArapMaterialParams::psdStrategy is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::ColliderType
+static_assert(static_cast<int>(mochi::ColliderType::None) == 0, "\n  ERROR: enum value mochi::ColliderType::None is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Auto) == 1, "\n  ERROR: enum value mochi::ColliderType::Auto is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Sphere) == 2, "\n  ERROR: enum value mochi::ColliderType::Sphere is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Box) == 3, "\n  ERROR: enum value mochi::ColliderType::Box is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Mesh) == 4, "\n  ERROR: enum value mochi::ColliderType::Mesh is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Plane) == 5, "\n  ERROR: enum value mochi::ColliderType::Plane is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Sdf) == 6, "\n  ERROR: enum value mochi::ColliderType::Sdf is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::PointCloud) == 7, "\n  ERROR: enum value mochi::ColliderType::PointCloud is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::ColliderType::Count) == 8, "\n  ERROR: enum value mochi::ColliderType::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ContactParams
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltyCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltyCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltySmoothingHalfDistance), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltySmoothingHalfDistance is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltyThresholdDefault), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltyThresholdDefault is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::penaltyThresholdExtraPadding), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::penaltyThresholdExtraPadding is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::collidingPenaltyThresholdPadding), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::collidingPenaltyThresholdPadding is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::frictionWithColliderNormal), bool mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::frictionWithColliderNormal is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::maxAlignmentNormals), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::maxAlignmentNormals is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::alignmentSmoothingFraction), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::alignmentSmoothingFraction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::viscousFrictionCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::viscousFrictionCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::coulombFrictionCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::coulombFrictionCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::preferElastoPlasticFriction), bool mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::preferElastoPlasticFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::frictionFalloffVel), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::frictionFalloffVel is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::preslidingDisplacement), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::preslidingDisplacement is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::normalViscousDampingCoefficient), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::normalViscousDampingCoefficient is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::distanceErrorBound), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::distanceErrorBound is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::objScale), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::objScale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::collidingPenaltyLengthScale), mochi::real mochi::ContactParams::*>, "\n  ERROR: Field mochi::ContactParams::collidingPenaltyLengthScale is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_constructible_v<mochi::ContactParams, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real>, "\n  ERROR: Constructor mochi::ContactParams(mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, bool, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real, mochi::real) is out-of-sync with C++.\n  Please check the constructor signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ContactParams::GetPenaltyThresholdDist), mochi::real (mochi::ContactParams::*)(bool) const>, "\n  ERROR: Function mochi::ContactParams::GetPenaltyThresholdDist is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// enum mochi::LogChannel
+static_assert(static_cast<int>(mochi::LogChannel::Verbose) == 0, "\n  ERROR: enum value mochi::LogChannel::Verbose is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::LogChannel::Info) == 1, "\n  ERROR: enum value mochi::LogChannel::Info is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::LogChannel::Warning) == 2, "\n  ERROR: enum value mochi::LogChannel::Warning is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::LogChannel::Error) == 3, "\n  ERROR: enum value mochi::LogChannel::Error is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+static_assert(static_cast<int>(mochi::LogChannel::Count) == 4, "\n  ERROR: enum value mochi::LogChannel::Count is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::SaturationHessianParams
+static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::contactFriction), bool mochi::SaturationHessianParams::*>, "\n  ERROR: Field mochi::SaturationHessianParams::contactFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::jointFriction), bool mochi::SaturationHessianParams::*>, "\n  ERROR: Field mochi::SaturationHessianParams::jointFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::constraintSaturation), bool mochi::SaturationHessianParams::*>, "\n  ERROR: Field mochi::SaturationHessianParams::constraintSaturation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::All), mochi::SaturationHessianParams (*)(bool)>, "\n  ERROR: Function mochi::SaturationHessianParams::All is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::SaturationHessianParams::AllTrue), bool (mochi::SaturationHessianParams::*)() const>, "\n  ERROR: Function mochi::SaturationHessianParams::AllTrue is out-of-sync with C++.\n  Please check the function signature, then run mochi_gen_py to regenerate this file.\n");
+
+// struct mochi::ExperimentalEvalParams
+static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::explicitNormals), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::explicitNormals is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::fadeFriction), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::fadeFriction is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::implicitNormalForceForDissipation), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::implicitNormalForceForDissipation is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::fittedSaturationHessian), mochi::SaturationHessianParams mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::fittedSaturationHessian is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::consistencyResNorm), bool mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::consistencyResNorm is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+static_assert(std::is_same_v<decltype(&mochi::ExperimentalEvalParams::consistencyResNormStep), mochi::real mochi::ExperimentalEvalParams::*>, "\n  ERROR: Field mochi::ExperimentalEvalParams::consistencyResNormStep is out-of-sync with C++ definition.\n  Please check the field type, then run mochi_gen_py to regenerate this file.\n");
+
 // enum mochi::IntegrationMethod
 static_assert(static_cast<int>(mochi::IntegrationMethod::BackwardEuler) == 0, "\n  ERROR: enum value mochi::IntegrationMethod::BackwardEuler is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
 static_assert(static_cast<int>(mochi::IntegrationMethod::BDF2) == 1, "\n  ERROR: enum value mochi::IntegrationMethod::BDF2 is out-of-sync with C++.\n  Please check the enum definition, then run mochi_gen_py to regenerate this file.\n");
@@ -579,40 +579,12 @@ static_assert(std::is_same_v<decltype(&mochi::Error::GetLine), int (mochi::Error
 
 void mochi::CheckCoreDslDefaultValues() {
   {
-    mochi::ArticulatedCycleJoint params{};
-    MOCHI_ASSERT((params.child == int(0)), "DSL default value for ArticulatedCycleJoint::child doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.parent == int(0)), "DSL default value for ArticulatedCycleJoint::parent doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::RoutingElement params{};
-    MOCHI_ASSERT((params.type == mochi::RoutingElementType::Waypoint), "DSL default value for RoutingElement::type doesn't match C++ default. DSL says RoutingElementType::Waypoint, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.index == int(0)), "DSL default value for RoutingElement::index doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.localPosition == mochi::Real3{}), "DSL default value for RoutingElement::localPosition doesn't match C++ default. DSL says {}, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.coefficient, 0.0_r, "DSL default value for RoutingElement::coefficient doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
     mochi::MeshData params{};
     MOCHI_ASSERT((params.nodesPerElement == int(0)), "DSL default value for MeshData::nodesPerElement doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::MeshDataView params{};
     MOCHI_ASSERT((params.nodesPerElement == int(0)), "DSL default value for MeshDataView::nodesPerElement doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::Box params{};
-    MOCHI_ASSERT((params.halfExtents == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for Box::halfExtents doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::Plane params{};
-    MOCHI_ASSERT((params.normal == mochi::Real3{0.0_r, 1.0_r, 0.0_r}), "DSL default value for Plane::normal doesn't match C++ default. DSL says kReal3YAxis, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ModelData params{};
-    MOCHI_ASSERT((params.experimentalDataDetected == bool(false)), "DSL default value for ModelData::experimentalDataDetected doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ModelDataView params{};
-    MOCHI_ASSERT((params.experimentalDataDetected == bool(false)), "DSL default value for ModelDataView::experimentalDataDetected doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::GridSdfParams params{};
@@ -622,38 +594,10 @@ void mochi::CheckCoreDslDefaultValues() {
     MOCHI_ASSERT((params.minGridResolution == mochi::Int3{int(6), int(6), int(6)}), "DSL default value for GridSdfParams::minGridResolution doesn't match C++ default. DSL says {6, 6, 6}, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
-    mochi::LinearElasticMaterialParams params{};
-    MOCHI_ASSERT_EQ(params.youngsModulus, 100000.0_r, "DSL default value for LinearElasticMaterialParams::youngsModulus doesn't match C++ default. DSL says 100000.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.poissonRatio, 0.45_r, "DSL default value for LinearElasticMaterialParams::poissonRatio doesn't match C++ default. DSL says 0.45, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::StVenantKirchhoffMaterialParams params{};
-    MOCHI_ASSERT_EQ(params.youngsModulus, 100000.0_r, "DSL default value for StVenantKirchhoffMaterialParams::youngsModulus doesn't match C++ default. DSL says 100000.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.poissonRatio, 0.45_r, "DSL default value for StVenantKirchhoffMaterialParams::poissonRatio doesn't match C++ default. DSL says 0.45, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for StVenantKirchhoffMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
     mochi::NeoHookeanMaterialParams params{};
     MOCHI_ASSERT_EQ(params.youngsModulus, 100000.0_r, "DSL default value for NeoHookeanMaterialParams::youngsModulus doesn't match C++ default. DSL says 100000.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT_EQ(params.poissonRatio, 0.45_r, "DSL default value for NeoHookeanMaterialParams::poissonRatio doesn't match C++ default. DSL says 0.45, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for NeoHookeanMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ActiveAnisoArapMaterialParams params{};
-    MOCHI_ASSERT_EQ(params.alpha, 1000.0_r, "DSL default value for ActiveAnisoArapMaterialParams::alpha doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.length, 1.0_r, "DSL default value for ActiveAnisoArapMaterialParams::length doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.anisoDir == mochi::Real3{1.0_r, 0.0_r, 0.0_r}), "DSL default value for ActiveAnisoArapMaterialParams::anisoDir doesn't match C++ default. DSL says kReal3XAxis, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for ActiveAnisoArapMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ArapMaterialParams params{};
-    MOCHI_ASSERT_EQ(params.stiffness, 1000.0_r, "DSL default value for ArapMaterialParams::stiffness doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for ArapMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ActiveShapeTargetingArapMaterialParams params{};
-    MOCHI_ASSERT_EQ(params.stiffness, 1000.0_r, "DSL default value for ActiveShapeTargetingArapMaterialParams::stiffness doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for ActiveShapeTargetingArapMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::SoftMaterialParams params{};
@@ -672,54 +616,6 @@ void mochi::CheckCoreDslDefaultValues() {
     mochi::PerElementSoftMaterialDataView params{};
     MOCHI_ASSERT((params.type == mochi::SoftMaterialType::NeoHookean), "DSL default value for PerElementSoftMaterialDataView::type doesn't match C++ default. DSL says SoftMaterialType::NeoHookean, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::MaterialDefault), "DSL default value for PerElementSoftMaterialDataView::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::MaterialDefault, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ContactParams params{};
-    MOCHI_ASSERT_EQ(params.penaltyCoefficient, 1e9_r, "DSL default value for ContactParams::penaltyCoefficient doesn't match C++ default. DSL says 1e9, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.penaltySmoothingHalfDistance, 0.005_r, "DSL default value for ContactParams::penaltySmoothingHalfDistance doesn't match C++ default. DSL says 0.005, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.penaltyThresholdDefault, 0.001_r, "DSL default value for ContactParams::penaltyThresholdDefault doesn't match C++ default. DSL says 0.001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.penaltyThresholdExtraPadding, 0.0_r, "DSL default value for ContactParams::penaltyThresholdExtraPadding doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.collidingPenaltyThresholdPadding, 0.0_r, "DSL default value for ContactParams::collidingPenaltyThresholdPadding doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.frictionWithColliderNormal == bool(true)), "DSL default value for ContactParams::frictionWithColliderNormal doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.maxAlignmentNormals, 0.0_r, "DSL default value for ContactParams::maxAlignmentNormals doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.alignmentSmoothingFraction, 0.1_r, "DSL default value for ContactParams::alignmentSmoothingFraction doesn't match C++ default. DSL says 0.1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.viscousFrictionCoefficient, 0.0_r, "DSL default value for ContactParams::viscousFrictionCoefficient doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.coulombFrictionCoefficient, 0.5_r, "DSL default value for ContactParams::coulombFrictionCoefficient doesn't match C++ default. DSL says 0.5, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.preferElastoPlasticFriction == bool(true)), "DSL default value for ContactParams::preferElastoPlasticFriction doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.frictionFalloffVel, 0.01_r, "DSL default value for ContactParams::frictionFalloffVel doesn't match C++ default. DSL says 0.01, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.preslidingDisplacement, 0.0001_r, "DSL default value for ContactParams::preslidingDisplacement doesn't match C++ default. DSL says 0.0001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.normalViscousDampingCoefficient, 0.0_r, "DSL default value for ContactParams::normalViscousDampingCoefficient doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.distanceErrorBound, 0.0_r, "DSL default value for ContactParams::distanceErrorBound doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.objScale, 1.0_r, "DSL default value for ContactParams::objScale doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.collidingPenaltyLengthScale, 1.0_r, "DSL default value for ContactParams::collidingPenaltyLengthScale doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ArticulatedJointFrictionParams params{};
-    MOCHI_ASSERT_EQ(params.viscous, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::viscous doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.coulomb, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::coulomb doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.preslidingDisplacement, 0.0001_r, "DSL default value for ArticulatedJointFrictionParams::preslidingDisplacement doesn't match C++ default. DSL says 0.0001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.stictionExtra, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::stictionExtra doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.stribeckVel, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::stribeckVel doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ArticulatedDofInfo params{};
-    MOCHI_ASSERT((params.offset == int(-1)), "DSL default value for ArticulatedDofInfo::offset doesn't match C++ default. DSL says -1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.transSize == int(0)), "DSL default value for ArticulatedDofInfo::transSize doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.rotSize == int(0)), "DSL default value for ArticulatedDofInfo::rotSize doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::SaturationHessianParams params{};
-    MOCHI_ASSERT((params.contactFriction == bool(true)), "DSL default value for SaturationHessianParams::contactFriction doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.jointFriction == bool(false)), "DSL default value for SaturationHessianParams::jointFriction doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.constraintSaturation == bool(true)), "DSL default value for SaturationHessianParams::constraintSaturation doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-  }
-  {
-    mochi::ExperimentalEvalParams params{};
-    MOCHI_ASSERT((params.explicitNormals == bool(false)), "DSL default value for ExperimentalEvalParams::explicitNormals doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.fadeFriction == bool(true)), "DSL default value for ExperimentalEvalParams::fadeFriction doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.implicitNormalForceForDissipation == bool(false)), "DSL default value for ExperimentalEvalParams::implicitNormalForceForDissipation doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT((params.consistencyResNorm == bool(false)), "DSL default value for ExperimentalEvalParams::consistencyResNorm doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
-    MOCHI_ASSERT_EQ(params.consistencyResNormStep, 0.0001_r, "DSL default value for ExperimentalEvalParams::consistencyResNormStep doesn't match C++ default. DSL says 0.0001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::NonLinearSolverParams params{};
@@ -757,6 +653,110 @@ void mochi::CheckCoreDslDefaultValues() {
     MOCHI_ASSERT((params.restartSize == int(1000)), "DSL default value for LinearSolverParams::restartSize doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.abortIfNotSpd == bool(false)), "DSL default value for LinearSolverParams::abortIfNotSpd doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
     MOCHI_ASSERT((params.verbosity == mochi::VerbosityLevel::Warning), "DSL default value for LinearSolverParams::verbosity doesn't match C++ default. DSL says VerbosityLevel::Warning, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ArticulatedCycleJoint params{};
+    MOCHI_ASSERT((params.child == int(0)), "DSL default value for ArticulatedCycleJoint::child doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.parent == int(0)), "DSL default value for ArticulatedCycleJoint::parent doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::RoutingElement params{};
+    MOCHI_ASSERT((params.type == mochi::RoutingElementType::Waypoint), "DSL default value for RoutingElement::type doesn't match C++ default. DSL says RoutingElementType::Waypoint, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.index == int(0)), "DSL default value for RoutingElement::index doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.localPosition == mochi::Real3{}), "DSL default value for RoutingElement::localPosition doesn't match C++ default. DSL says {}, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.coefficient, 0.0_r, "DSL default value for RoutingElement::coefficient doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ArticulatedJointFrictionParams params{};
+    MOCHI_ASSERT_EQ(params.viscous, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::viscous doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.coulomb, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::coulomb doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.preslidingDisplacement, 0.0001_r, "DSL default value for ArticulatedJointFrictionParams::preslidingDisplacement doesn't match C++ default. DSL says 0.0001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.stictionExtra, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::stictionExtra doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.stribeckVel, 0.0_r, "DSL default value for ArticulatedJointFrictionParams::stribeckVel doesn't match C++ default. DSL says 0.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ArticulatedDofInfo params{};
+    MOCHI_ASSERT((params.offset == int(-1)), "DSL default value for ArticulatedDofInfo::offset doesn't match C++ default. DSL says -1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.transSize == int(0)), "DSL default value for ArticulatedDofInfo::transSize doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.rotSize == int(0)), "DSL default value for ArticulatedDofInfo::rotSize doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ModelData params{};
+    MOCHI_ASSERT((params.experimentalDataDetected == bool(false)), "DSL default value for ModelData::experimentalDataDetected doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ModelDataView params{};
+    MOCHI_ASSERT((params.experimentalDataDetected == bool(false)), "DSL default value for ModelDataView::experimentalDataDetected doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::Box params{};
+    MOCHI_ASSERT((params.halfExtents == mochi::Real3{1.0_r, 1.0_r, 1.0_r}), "DSL default value for Box::halfExtents doesn't match C++ default. DSL says kReal3Ones, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::Plane params{};
+    MOCHI_ASSERT((params.normal == mochi::Real3{0.0_r, 1.0_r, 0.0_r}), "DSL default value for Plane::normal doesn't match C++ default. DSL says kReal3YAxis, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::LinearElasticMaterialParams params{};
+    MOCHI_ASSERT_EQ(params.youngsModulus, 100000.0_r, "DSL default value for LinearElasticMaterialParams::youngsModulus doesn't match C++ default. DSL says 100000.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.poissonRatio, 0.45_r, "DSL default value for LinearElasticMaterialParams::poissonRatio doesn't match C++ default. DSL says 0.45, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::StVenantKirchhoffMaterialParams params{};
+    MOCHI_ASSERT_EQ(params.youngsModulus, 100000.0_r, "DSL default value for StVenantKirchhoffMaterialParams::youngsModulus doesn't match C++ default. DSL says 100000.0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.poissonRatio, 0.45_r, "DSL default value for StVenantKirchhoffMaterialParams::poissonRatio doesn't match C++ default. DSL says 0.45, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for StVenantKirchhoffMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ActiveAnisoArapMaterialParams params{};
+    MOCHI_ASSERT_EQ(params.alpha, 1000.0_r, "DSL default value for ActiveAnisoArapMaterialParams::alpha doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.length, 1.0_r, "DSL default value for ActiveAnisoArapMaterialParams::length doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.anisoDir == mochi::Real3{1.0_r, 0.0_r, 0.0_r}), "DSL default value for ActiveAnisoArapMaterialParams::anisoDir doesn't match C++ default. DSL says kReal3XAxis, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for ActiveAnisoArapMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ArapMaterialParams params{};
+    MOCHI_ASSERT_EQ(params.stiffness, 1000.0_r, "DSL default value for ArapMaterialParams::stiffness doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for ArapMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ActiveShapeTargetingArapMaterialParams params{};
+    MOCHI_ASSERT_EQ(params.stiffness, 1000.0_r, "DSL default value for ActiveShapeTargetingArapMaterialParams::stiffness doesn't match C++ default. DSL says 1000, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.psdStrategy == mochi::MaterialPsdStrategy::Projection), "DSL default value for ActiveShapeTargetingArapMaterialParams::psdStrategy doesn't match C++ default. DSL says MaterialPsdStrategy::Projection, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ContactParams params{};
+    MOCHI_ASSERT_EQ(params.penaltyCoefficient, 1e9_r, "DSL default value for ContactParams::penaltyCoefficient doesn't match C++ default. DSL says 1e9, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.penaltySmoothingHalfDistance, 0.005_r, "DSL default value for ContactParams::penaltySmoothingHalfDistance doesn't match C++ default. DSL says 0.005, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.penaltyThresholdDefault, 0.001_r, "DSL default value for ContactParams::penaltyThresholdDefault doesn't match C++ default. DSL says 0.001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.penaltyThresholdExtraPadding, 0.0_r, "DSL default value for ContactParams::penaltyThresholdExtraPadding doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.collidingPenaltyThresholdPadding, 0.0_r, "DSL default value for ContactParams::collidingPenaltyThresholdPadding doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.frictionWithColliderNormal == bool(true)), "DSL default value for ContactParams::frictionWithColliderNormal doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.maxAlignmentNormals, 0.0_r, "DSL default value for ContactParams::maxAlignmentNormals doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.alignmentSmoothingFraction, 0.1_r, "DSL default value for ContactParams::alignmentSmoothingFraction doesn't match C++ default. DSL says 0.1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.viscousFrictionCoefficient, 0.0_r, "DSL default value for ContactParams::viscousFrictionCoefficient doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.coulombFrictionCoefficient, 0.5_r, "DSL default value for ContactParams::coulombFrictionCoefficient doesn't match C++ default. DSL says 0.5, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.preferElastoPlasticFriction == bool(true)), "DSL default value for ContactParams::preferElastoPlasticFriction doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.frictionFalloffVel, 0.01_r, "DSL default value for ContactParams::frictionFalloffVel doesn't match C++ default. DSL says 0.01, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.preslidingDisplacement, 0.0001_r, "DSL default value for ContactParams::preslidingDisplacement doesn't match C++ default. DSL says 0.0001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.normalViscousDampingCoefficient, 0.0_r, "DSL default value for ContactParams::normalViscousDampingCoefficient doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.distanceErrorBound, 0.0_r, "DSL default value for ContactParams::distanceErrorBound doesn't match C++ default. DSL says 0, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.objScale, 1.0_r, "DSL default value for ContactParams::objScale doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.collidingPenaltyLengthScale, 1.0_r, "DSL default value for ContactParams::collidingPenaltyLengthScale doesn't match C++ default. DSL says 1, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::SaturationHessianParams params{};
+    MOCHI_ASSERT((params.contactFriction == bool(true)), "DSL default value for SaturationHessianParams::contactFriction doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.jointFriction == bool(false)), "DSL default value for SaturationHessianParams::jointFriction doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.constraintSaturation == bool(true)), "DSL default value for SaturationHessianParams::constraintSaturation doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+  }
+  {
+    mochi::ExperimentalEvalParams params{};
+    MOCHI_ASSERT((params.explicitNormals == bool(false)), "DSL default value for ExperimentalEvalParams::explicitNormals doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.fadeFriction == bool(true)), "DSL default value for ExperimentalEvalParams::fadeFriction doesn't match C++ default. DSL says true, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.implicitNormalForceForDissipation == bool(false)), "DSL default value for ExperimentalEvalParams::implicitNormalForceForDissipation doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT((params.consistencyResNorm == bool(false)), "DSL default value for ExperimentalEvalParams::consistencyResNorm doesn't match C++ default. DSL says false, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
+    MOCHI_ASSERT_EQ(params.consistencyResNormStep, 0.0001_r, "DSL default value for ExperimentalEvalParams::consistencyResNormStep doesn't match C++ default. DSL says 0.0001, C++ has a different value. Please check the default value, then run mochi_gen_py to regenerate this file.")
   }
   {
     mochi::CoordinateSpace params{};
