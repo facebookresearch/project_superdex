@@ -16,6 +16,10 @@
 
 #include "editors/asset_editor.h"
 
+#include <imgui.h>
+
+#include <algorithm>
+
 #include "app/app.h"
 #include "rendering/measure_tool.h"
 #include "rendering/section_tool.h"
@@ -149,6 +153,28 @@ bool AssetEditor::RewriteReferencedPath(
   }
   // Return true so the reference manager knows we're still tracking the asset.
   return true;
+}
+
+void AssetEditor::ShowAbstractViewportBanner(char const* title, std::string const& detail) {
+  ImVec2 const titleSize = ImGui::CalcTextSize(title);
+  ImVec2 const detailSize = detail.empty() ? ImVec2{0, 0} : ImGui::CalcTextSize(detail.c_str());
+  float const width = std::max(titleSize.x, detailSize.x);
+  ImVec2 const pad{12.0f, 8.0f};
+  ImVec2 const windowPos = ImGui::GetWindowPos();
+  float const x = windowPos.x + 0.5f * (ImGui::GetWindowWidth() - width);
+  float const y = windowPos.y + 64.0f;
+  float const h = titleSize.y + (detail.empty() ? 0.0f : (4.0f + detailSize.y));
+  ImDrawList* drawList = ImGui::GetWindowDrawList();
+  drawList->AddRectFilled(
+      ImVec2(x - pad.x, y - pad.y),
+      ImVec2(x + width + pad.x, y + h + pad.y),
+      IM_COL32(120, 72, 12, 220),
+      6.0f);
+  drawList->AddText(ImVec2(x, y), IM_COL32(255, 244, 214, 255), title);
+  if (!detail.empty()) {
+    drawList->AddText(
+        ImVec2(x, y + titleSize.y + 4.0f), IM_COL32(240, 224, 190, 255), detail.c_str());
+  }
 }
 
 } // namespace superdex::studio

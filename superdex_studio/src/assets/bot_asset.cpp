@@ -21,6 +21,7 @@
 
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/utils/archive_utils.h>
+#include <superdex_robotics/utils/bot_overrides.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
@@ -40,32 +41,60 @@ BotAsset::Create(std::string const& name, mochi::Path const& path, AssetManager*
     auto extractedDir = superdex::robotics::ExtractBotArchiveToCache(path.ToString(), error);
     auto targetPath = superdex::robotics::GetExtractedBotArchiveTarget(extractedDir, error);
     // first load the bot from the unzipped target path so that it is also a valid asset
-    manager->LoadBotAsset(targetPath);
-    // now continue to internalize the archived bot as a valid asset too
-    auto botPrefab = superdex::robotics::LoadBotPrefab(targetPath, loader, false, error);
-    if (!error.IsOK()) {
-      MOCHI_LOG_ERROR("Failed to load bot from: %s", path.ToString().c_str());
-      return nullptr;
+    if (manager != nullptr) {
+      manager->LoadBotAsset(targetPath);
     }
-    for (auto& link : botPrefab.links) {
-      if (!link.renderModelFile.empty()) {
-        if (auto* a = manager->LoadRenderModelAsset(link.renderModelFile)) {
-          a->SetReadOnly(true);
-        }
+    // now continue to internalize the archived bot as a valid asset too
+    superdex::robotics::ComposeBotResults composeResults;
+    mochi::Error composeErr;
+    auto botPrefab =
+        superdex::robotics::ComposeBot(targetPath, loader, false, &composeResults, composeErr);
+    if (!composeErr.IsOK()) {
+      // Match plain-prefab staging: if the archive's target is a readable plain BotPrefab whose
+      // ComposeBot checks failed (e.g., invalid abstract patterns or collision provenance), still
+      // open it read-only in Studio and record the compose Error so Play stays blocked.
+      mochi::Error loadErr;
+      botPrefab = loader.LoadBotPrefab(targetPath, loadErr);
+      if (!loadErr.IsOK()) {
+        MOCHI_LOG_ERROR("Failed to load bot from: %s", path.ToString().c_str());
+        return nullptr;
       }
-      if (!link.shapeFile.empty()) {
-        if (auto* a = manager->LoadMochiModelAsset(link.shapeFile)) {
-          a->SetReadOnly(true);
+      MOCHI_LOG_WARNING(
+          "BotAsset: ComposeBot failed for archived '%s': %s",
+          path.ToString().c_str(),
+          composeErr.GetDescription());
+      composeResults.unresolvedAbstractPaths = botPrefab.abstract;
+      composeResults.issues.push_back(
+          {.severity = superdex::robotics::BotComposeSeverity::Error,
+           .file = mochi::DynamicString(path.ToString()),
+           .message = mochi::DynamicString(composeErr.GetDescription())});
+    }
+    if (manager != nullptr) {
+      for (auto& link : botPrefab.links) {
+        if (!link.renderModelFile.empty()) {
+          if (auto* a = manager->LoadRenderModelAsset(link.renderModelFile)) {
+            a->SetReadOnly(true);
+          }
+        }
+        if (!link.shapeFile.empty()) {
+          if (auto* a = manager->LoadMochiModelAsset(link.shapeFile)) {
+            a->SetReadOnly(true);
+          }
         }
       }
     }
     auto asset = std::unique_ptr<BotAsset>(new BotAsset(name, path, AssetType::Bot, manager));
     asset->_botType = superdex::robotics::BotFileType::BotPrefab;
     asset->_botPrefab = std::move(botPrefab);
+    asset->_composeResults = std::move(composeResults);
+    asset->UpdateSpawnability();
     asset->_isArchive = true;
+    asset->_archiveTargetPath = std::string(targetPath);
     asset->SetReadOnly(true);
     asset->_lastSavedHash = superdex::robotics::HashBotFile(targetPath, mochi::ErrorLog{});
-    manager->RegisterReferencer(asset.get());
+    if (manager != nullptr) {
+      manager->RegisterReferencer(asset.get());
+    }
     return asset;
   }
 
@@ -77,46 +106,49 @@ BotAsset::Create(std::string const& name, mochi::Path const& path, AssetManager*
       MOCHI_LOG_ERROR("Failed to load bot from: %s", path.ToString().c_str());
       return nullptr;
     }
-    if (!modBotPrefab.base.empty()) {
-      manager->LoadBotAsset(modBotPrefab.base);
+    if (manager != nullptr) {
+      if (!modBotPrefab.base.empty()) {
+        manager->LoadBotAsset(modBotPrefab.base);
+      }
+      for (auto& mod : modBotPrefab.modifications) {
+        std::visit(
+            [manager](auto&& m) {
+              using T = std::decay_t<decltype(m)>;
+              if constexpr (
+                  std::is_same_v<T, superdex::robotics::AttachBot> ||
+                  std::is_same_v<T, superdex::robotics::ReplaceLinkWithBot>) {
+                manager->LoadBotAsset(m.path);
+              } else if constexpr (
+                  std::is_same_v<T, superdex::robotics::AttachLink> ||
+                  std::is_same_v<T, superdex::robotics::ReplaceLink>) {
+                if (!m.link.renderModelFile.empty()) {
+                  manager->LoadRenderModelAsset(m.link.renderModelFile);
+                }
+                if (!m.link.shapeFile.empty()) {
+                  manager->LoadMochiModelAsset(m.link.shapeFile);
+                }
+              } else if constexpr (std::is_same_v<T, superdex::robotics::AttachSkin>) {
+                if (!m.skin.renderModelFile.empty()) {
+                  manager->LoadRenderModelAsset(m.skin.renderModelFile);
+                }
+                if (!m.skin.shapeFile.empty()) {
+                  manager->LoadMochiModelAsset(m.skin.shapeFile);
+                }
+              } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
+                if (!m.nestedSoftActor.renderModelFile.empty()) {
+                  manager->LoadRenderModelAsset(m.nestedSoftActor.renderModelFile);
+                }
+                if (!m.nestedSoftActor.shapeFile.empty()) {
+                  manager->LoadMochiModelAsset(m.nestedSoftActor.shapeFile);
+                }
+              }
+            },
+            mod);
+      }
     }
-    for (auto& mod : modBotPrefab.modifications) {
-      std::visit(
-          [manager](auto&& m) {
-            using T = std::decay_t<decltype(m)>;
-            if constexpr (
-                std::is_same_v<T, superdex::robotics::AttachBot> ||
-                std::is_same_v<T, superdex::robotics::ReplaceLinkWithBot>) {
-              manager->LoadBotAsset(m.path);
-            } else if constexpr (
-                std::is_same_v<T, superdex::robotics::AttachLink> ||
-                std::is_same_v<T, superdex::robotics::ReplaceLink>) {
-              if (!m.link.renderModelFile.empty()) {
-                manager->LoadRenderModelAsset(m.link.renderModelFile);
-              }
-              if (!m.link.shapeFile.empty()) {
-                manager->LoadMochiModelAsset(m.link.shapeFile);
-              }
-            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachSkin>) {
-              if (!m.skin.renderModelFile.empty()) {
-                manager->LoadRenderModelAsset(m.skin.renderModelFile);
-              }
-              if (!m.skin.shapeFile.empty()) {
-                manager->LoadMochiModelAsset(m.skin.shapeFile);
-              }
-            } else if constexpr (std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>) {
-              if (!m.nestedSoftActor.renderModelFile.empty()) {
-                manager->LoadRenderModelAsset(m.nestedSoftActor.renderModelFile);
-              }
-              if (!m.nestedSoftActor.shapeFile.empty()) {
-                manager->LoadMochiModelAsset(m.nestedSoftActor.shapeFile);
-              }
-            }
-          },
-          mod);
-    }
+    superdex::robotics::ComposeBotResults composeResults;
     auto botPrefab = superdex::robotics::ComposeBot(
-        modBotPrefab, path.ToString(), loader, false, nullptr, error);
+        modBotPrefab, path.ToString(), loader, false, &composeResults, error);
     if (!error.IsOK()) {
       MOCHI_LOG_ERROR("Failed to build bot from: %s", path.ToString().c_str());
       return nullptr;
@@ -125,8 +157,12 @@ BotAsset::Create(std::string const& name, mochi::Path const& path, AssetManager*
     asset->_botType = superdex::robotics::BotFileType::ModBotPrefab;
     asset->_botPrefab = std::move(botPrefab);
     asset->_modBotPrefab = std::move(modBotPrefab);
+    asset->_composeResults = std::move(composeResults);
+    asset->UpdateSpawnability();
     asset->_lastSavedHash = superdex::robotics::HashBotFile(path.ToString(), mochi::ErrorLog{});
-    manager->RegisterReferencer(asset.get());
+    if (manager != nullptr) {
+      manager->RegisterReferencer(asset.get());
+    }
     return asset;
   }
 
@@ -136,19 +172,44 @@ BotAsset::Create(std::string const& name, mochi::Path const& path, AssetManager*
     MOCHI_LOG_ERROR("Failed to load bot from: %s", path.ToString().c_str());
     return nullptr;
   }
-  for (auto& link : botPrefab.links) {
-    if (!link.renderModelFile.empty()) {
-      manager->LoadRenderModelAsset(link.renderModelFile);
-    }
-    if (!link.shapeFile.empty()) {
-      manager->LoadMochiModelAsset(link.shapeFile);
+  if (manager != nullptr) {
+    for (auto& link : botPrefab.links) {
+      if (!link.renderModelFile.empty()) {
+        manager->LoadRenderModelAsset(link.renderModelFile);
+      }
+      if (!link.shapeFile.empty()) {
+        manager->LoadMochiModelAsset(link.shapeFile);
+      }
     }
   }
   auto asset = std::unique_ptr<BotAsset>(new BotAsset(name, path, AssetType::Bot, manager));
   asset->_botType = superdex::robotics::BotFileType::BotPrefab;
   asset->_botPrefab = std::move(botPrefab);
+  {
+    mochi::Error composeErr;
+    superdex::robotics::ComposeBotResults composeResults;
+    (void)superdex::robotics::ComposeBot(
+        path.ToString(), loader, false, &composeResults, composeErr);
+    if (composeErr.IsOK()) {
+      asset->_composeResults = std::move(composeResults);
+    } else {
+      MOCHI_LOG_WARNING(
+          "BotAsset: ComposeBot failed for '%s': %s",
+          path.ToString().c_str(),
+          composeErr.GetDescription());
+      asset->_composeResults = std::move(composeResults);
+      asset->_composeResults.unresolvedAbstractPaths = asset->_botPrefab.abstract;
+      asset->_composeResults.issues.push_back(
+          {.severity = superdex::robotics::BotComposeSeverity::Error,
+           .file = mochi::DynamicString(path.ToString()),
+           .message = mochi::DynamicString(composeErr.GetDescription())});
+    }
+  }
+  asset->UpdateSpawnability();
   asset->_lastSavedHash = superdex::robotics::HashBotFile(path.ToString(), mochi::ErrorLog{});
-  manager->RegisterReferencer(asset.get());
+  if (manager != nullptr) {
+    manager->RegisterReferencer(asset.get());
+  }
   return asset;
 }
 
@@ -210,16 +271,106 @@ void BotAsset::Rebuild(
     bool* buildOk,
     bool* validateOk) {
   mochi::ErrorLog e;
-  if (_botType == superdex::robotics::BotFileType::ModBotPrefab) {
-    // Build into a local so a failing build does not clobber the last good
-    // prefab. Only commit on success; keep the retained prefab otherwise.
-    superdex::robotics::BotPrefab built = superdex::robotics::ComposeBot(
-        _modBotPrefab, GetPath().ToString(), loader, false, nullptr, e);
+  auto ensureComposeError = [&](superdex::robotics::ComposeBotResults& res,
+                                std::string const& filePath,
+                                std::string const& fallbackMsg) {
+    for (auto const& issue : res.issues) {
+      if (issue.severity == superdex::robotics::BotComposeSeverity::Error) {
+        return;
+      }
+    }
+    res.issues.push_back(
+        {.severity = superdex::robotics::BotComposeSeverity::Error,
+         .file = mochi::DynamicString(filePath),
+         .message = mochi::DynamicString(fallbackMsg)});
+  };
+
+  auto const commitCompose = [&](superdex::robotics::BotPrefab&& built,
+                                 superdex::robotics::ComposeBotResults&& composeResults) {
+    // Keep the retained viewport _botPrefab on failure so Studio stays rendered, while replacing
+    // _composeResults with the failed build's diagnostics so UpdateSpawnability blocks Play.
+    _composeResults = std::move(composeResults);
     if (e.IsOK()) {
       _botPrefab = std::move(built);
+    } else {
+      ensureComposeError(_composeResults, GetPath().ToString(), "ComposeBot failed");
     }
+  };
+
+  if (_isArchive && !_archiveTargetPath.empty()) {
+    // Re-compose from the extracted archive source (never from the flattened, abstract-cleared
+    // preview copy) so abstract status and diagnostics survive Rebuild().
+    superdex::robotics::ComposeBotResults composeResults;
+    superdex::robotics::BotPrefab built =
+        superdex::robotics::ComposeBot(_archiveTargetPath, loader, false, &composeResults, e);
+    commitCompose(std::move(built), std::move(composeResults));
+  } else if (_botType == superdex::robotics::BotFileType::ModBotPrefab) {
+    superdex::robotics::ComposeBotResults composeResults;
+    superdex::robotics::BotPrefab built = superdex::robotics::ComposeBot(
+        _modBotPrefab, GetPath().ToString(), loader, false, &composeResults, e);
+    commitCompose(std::move(built), std::move(composeResults));
   } else {
     superdex::robotics::RebuildBotData(_botPrefab, e);
+    _composeResults = {};
+    if (!e.IsOK()) {
+      ensureComposeError(_composeResults, GetPath().ToString(), "RebuildBotData failed");
+    } else {
+      // Run the exact same ComposeBot checks as Create() against the in-memory _botPrefab so
+      // Create-time compose errors (e.g. invalid abstract lint or collision provenance) stay
+      // enforced across edits/rebuilds until actually fixed.
+      struct InMemoryPlainBotLoader final : superdex::robotics::IBotLoader {
+        std::string targetPath;
+        superdex::robotics::BotPrefab const& prefab;
+        superdex::robotics::IBotLoader const& fallback;
+        InMemoryPlainBotLoader(
+            std::string path,
+            superdex::robotics::BotPrefab const& p,
+            superdex::robotics::IBotLoader const& fb)
+            : targetPath(std::move(path)), prefab(p), fallback(fb) {}
+        superdex::robotics::BotFileType GetBotFileType(std::string_view p, mochi::Error& err)
+            const override {
+          if (p == targetPath) {
+            return superdex::robotics::BotFileType::BotPrefab;
+          }
+          return fallback.GetBotFileType(p, err);
+        }
+        superdex::robotics::BotPrefab LoadBotPrefab(std::string_view p, mochi::Error& err)
+            const override {
+          if (p == targetPath) {
+            return prefab;
+          }
+          return fallback.LoadBotPrefab(p, err);
+        }
+        superdex::robotics::ModBotPrefab LoadModBotPrefab(std::string_view p, mochi::Error& err)
+            const override {
+          return fallback.LoadModBotPrefab(p, err);
+        }
+        superdex::robotics::BotFileContent
+        LoadBotFile(std::string_view p, mochi::Error& err, std::string* detail) const override {
+          if (p == targetPath) {
+            return prefab;
+          }
+          return fallback.LoadBotFile(p, err, detail);
+        }
+        mochi::ShapeHandle LoadShape(
+            std::string_view p,
+            mochi::Real3 const& bakeScale,
+            mochi::TransformRT const& bakeTransform,
+            mochi::Context* context,
+            superdex::Error& err) const override {
+          return fallback.LoadShape(p, bakeScale, bakeTransform, context, err);
+        }
+      };
+      std::string const selfPath = GetPath().ToString();
+      InMemoryPlainBotLoader const memLoader(selfPath, _botPrefab, loader);
+      mochi::Error composeErr;
+      superdex::robotics::ComposeBotResults composeResults;
+      (void)superdex::robotics::ComposeBot(selfPath, memLoader, false, &composeResults, composeErr);
+      _composeResults = std::move(composeResults);
+      if (!composeErr.IsOK()) {
+        ensureComposeError(_composeResults, selfPath, composeErr.GetDescription());
+      }
+    }
   }
   _lastBuildOk = e.IsOK();
   // Refresh validation of whatever prefab is currently retained. Use a fresh
@@ -230,6 +381,7 @@ void BotAsset::Rebuild(
   _lastValidateResults = {};
   _lastValidateResults.suppressWarnings = true;
   superdex::robotics::Validate(_botPrefab, &_lastValidateResults, validateError);
+  UpdateSpawnability();
   if (buildOk != nullptr) {
     *buildOk = _lastBuildOk;
   }
@@ -242,8 +394,54 @@ superdex::robotics::ValidateResults const& BotAsset::GetValidateResults() const 
   return _lastValidateResults;
 }
 
+superdex::robotics::ComposeBotResults const& BotAsset::GetComposeResults() const {
+  return _composeResults;
+}
+
+bool BotAsset::IsSpawnable() const {
+  return _spawnBlockReason.empty();
+}
+
+std::string const& BotAsset::GetSpawnBlockReason() const {
+  return _spawnBlockReason;
+}
+
+void BotAsset::UpdateSpawnability() {
+  mochi::Error spawnErr;
+  _spawnBlockReason.clear();
+  superdex::robotics::CheckSpawnable(_composeResults, _spawnBlockReason, spawnErr);
+  if (!spawnErr.IsOK() && _spawnBlockReason.empty()) {
+    _spawnBlockReason = spawnErr.GetDescription();
+  }
+  if (_spawnBlockReason.empty()) {
+    for (auto const& issue : _composeResults.issues) {
+      if (issue.severity == superdex::robotics::BotComposeSeverity::Error) {
+        _spawnBlockReason = issue.message.empty() ? std::string("Bot composition failed")
+                                                  : std::string(issue.message);
+        break;
+      }
+    }
+  }
+  if (_spawnBlockReason.empty() && !IsValidateOk()) {
+    _spawnBlockReason = "Bot validation failed";
+  }
+}
+
 bool BotAsset::IsValidateOk() const {
-  return _lastValidateResults.botIssues.empty();
+  if (!_lastValidateResults.botIssues.empty()) {
+    return false;
+  }
+  for (auto const& issues : _lastValidateResults.linkIssues) {
+    if (!issues.empty()) {
+      return false;
+    }
+  }
+  for (auto const& issues : _lastValidateResults.jointIssues) {
+    if (!issues.empty()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 bool BotAsset::IsBuildOk() const {

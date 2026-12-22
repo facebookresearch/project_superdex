@@ -204,6 +204,8 @@ class AssetEditor : public IAssetReferencer {
 
  protected:
   AssetEditor(SuperDexStudio* studio, Asset* asset);
+  // Draws a translucent amber banner over the active viewport child for abstract/incomplete assets.
+  static void ShowAbstractViewportBanner(char const* title, std::string const& detail);
 
  protected:
   SuperDexStudio* _studio = nullptr;

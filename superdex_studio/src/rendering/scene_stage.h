@@ -42,8 +42,14 @@
 #include <vector>
 
 namespace mochi {
+class Context;
 class Scene;
 } // namespace mochi
+
+namespace superdex::robotics {
+struct IBotLoader;
+class RoboticsContext;
+} // namespace superdex::robotics
 
 namespace mochi::prefab {
 struct ScenePrefab;
@@ -419,6 +425,13 @@ struct StageRequest {
 struct SceneStage {
   SceneStage() = default;
   SceneStage(SuperDexStudio* studio, char const* sceneName);
+  // Headless constructor (no Studio window/AssetManager) for verifying FK staging via StageBot
+  // without a display server.
+  SceneStage(
+      mochi::Context* mochiContext,
+      superdex::robotics::RoboticsContext* botsContext,
+      superdex::robotics::IBotLoader const* botLoader,
+      char const* sceneName);
   ~SceneStage();
   SceneStage(SceneStage const&) = delete;
   SceneStage& operator=(SceneStage const&) = delete;
@@ -647,6 +660,8 @@ struct SceneStage {
       filament::math::float3 color) const;
 
   SuperDexStudio* _studio = nullptr;
+  superdex::robotics::RoboticsContext* _botsContext = nullptr;
+  superdex::robotics::IBotLoader const* _botLoader = nullptr;
   mochi::Scene* _scene = nullptr;
   StagedActors _actors;
   std::unordered_map<std::string, int> _nameToIndex;

@@ -501,6 +501,10 @@ void BotEditor::ShowTabContents() {
   ImGui::BeginDisabled(!CanSimulate());
   _mochiScene.ShowPlayToolbarOverViewport();
   ImGui::EndDisabled();
+  if (_botAsset && !_botAsset->IsSpawnable()) {
+    ShowAbstractViewportBanner(
+        "Abstract / incomplete bot — Play disabled until fitted", _botAsset->GetSpawnBlockReason());
+  }
   ImGui::EndChild(); // Viewport_Child
   ShowBatchRenameLinksJointsModal();
   ShowExportSkeletalGlbModal();
@@ -1408,7 +1412,7 @@ void BotEditor::OnSceneSelectionChanged(std::vector<mochi_renderer::SceneObject*
 //--------------------------------------------------------------------------------------------------
 
 bool BotEditor::CanSimulate() const {
-  return !_stage.IsEmpty();
+  return !_stage.IsEmpty() && _botAsset && _botAsset->IsSpawnable();
 }
 
 void BotEditor::CreatePhysicsActors(mochi::Scene* scene) {

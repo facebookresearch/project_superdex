@@ -63,20 +63,28 @@ class BotAsset : public Asset, public IAssetReferencer {
       bool* buildOk = nullptr,
       bool* validateOk = nullptr);
   superdex::robotics::ValidateResults const& GetValidateResults() const;
+  superdex::robotics::ComposeBotResults const& GetComposeResults() const;
+  bool IsSpawnable() const;
+  std::string const& GetSpawnBlockReason() const;
   bool IsBuildOk() const;
   bool IsValidateOk() const;
 
- private:
-  friend class AssetManager;
-  using Asset::Asset;
   static std::unique_ptr<BotAsset>
   Create(std::string const& name, mochi::Path const& path, AssetManager* manager);
 
  private:
+  friend class AssetManager;
+  using Asset::Asset;
+  void UpdateSpawnability();
+
+ private:
   superdex::robotics::BotFileType _botType = superdex::robotics::BotFileType::BotPrefab;
   bool _isArchive = false;
+  std::string _archiveTargetPath;
   superdex::robotics::BotPrefab _botPrefab;
   superdex::robotics::ModBotPrefab _modBotPrefab;
+  superdex::robotics::ComposeBotResults _composeResults;
+  std::string _spawnBlockReason;
   superdex::robotics::ValidateResults _lastValidateResults;
   bool _lastBuildOk = true;
   mutable mochi::DynamicString _lastSavedHash;

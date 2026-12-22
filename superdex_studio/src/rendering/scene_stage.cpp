@@ -1236,7 +1236,9 @@ static void BuildBotRequests(
     superdex::robotics::BotPrefab const& prefab,
     StageType stageType,
     bool hideSkinCoveredLinks,
-    std::vector<StageRequest>& out) {
+    std::vector<StageRequest>& out,
+    superdex::robotics::RoboticsContext* botsCtxOverride = nullptr,
+    superdex::robotics::IBotLoader const* botLoaderOverride = nullptr) {
   using namespace mochi;
 
   // A bot with no links (e.g. a mod bot whose base is not set yet) has nothing to stage, and
@@ -1266,12 +1268,18 @@ static void BuildBotRequests(
   // resolve in CreateBot and log a spurious warning on every restage. Drop them.
   prefabCopy.contactOverrides.clear();
   ErrorLog e;
-  auto* botsCtx = studio->GetRoboticsContext();
+  auto* botsCtx = studio ? studio->GetRoboticsContext() : botsCtxOverride;
+  superdex::robotics::IBotLoader const* botLoader = studio
+      ? static_cast<superdex::robotics::IBotLoader const*>(&studio->GetBotLoader())
+      : botLoaderOverride;
+  if (!botsCtx || !botLoader) {
+    return;
+  }
   // Staging re-runs on every edit, so an invalid intermediate bot (e.g. a duplicate name partway
   // through a rename) is expected here. The editor surfaces validation issues in its own UI, and
   // simulation reports them through its own error channel, so this stays out of the log console.
   Error createError;
-  auto* bot = botsCtx->CreateBot(scene, prefabCopy, studio->GetBotLoader(), createError);
+  auto* bot = botsCtx->CreateBot(scene, prefabCopy, *botLoader, createError);
   if (!createError.IsOK() || !bot) {
     MOCHI_LOG_VERBOSE("StageBot: failed to create bot: %s", createError.GetDescription());
     return;
@@ -1395,7 +1403,7 @@ static void BuildBotRequests(
   // skin may have only a collision shape, only a render model, or both.
   if (prefab.skin.has_value()) {
     mochi::Path const skinShapePath(prefab.skin->shapeFile);
-    auto* asset = skinShapePath.IsEmpty()
+    auto* asset = (skinShapePath.IsEmpty() || !studio)
         ? nullptr
         : studio->GetAssetManager().LoadMochiModelAsset(skinShapePath);
     int const skinVertexCount =
@@ -1524,6 +1532,17 @@ SceneStage::SceneStage(SuperDexStudio* studio, char const* sceneName) : _studio(
   }
 }
 
+SceneStage::SceneStage(
+    mochi::Context* mochiContext,
+    superdex::robotics::RoboticsContext* botsContext,
+    superdex::robotics::IBotLoader const* botLoader,
+    char const* sceneName)
+    : _botsContext(botsContext), _botLoader(botLoader) {
+  if (mochiContext) {
+    _scene = mochiContext->CreateScene(Format("_%s", sceneName));
+  }
+}
+
 SceneStage::~SceneStage() {
   if (_scene) {
     _scene->GetContext()->DestroyScene(_scene);
@@ -1543,11 +1562,12 @@ bool SceneStage::StageBot(
     superdex::robotics::BotPrefab const& prefab,
     StageType stageType,
     bool hideSkinCoveredLinks) {
-  if (!_studio || !_scene || !_renderScene) {
+  if (!_scene || (_studio ? !_renderScene : (!_botsContext || !_botLoader))) {
     return false;
   }
   std::vector<StageRequest> requests;
-  BuildBotRequests(_scene, _studio, prefab, stageType, hideSkinCoveredLinks, requests);
+  BuildBotRequests(
+      _scene, _studio, prefab, stageType, hideSkinCoveredLinks, requests, _botsContext, _botLoader);
   return ApplyStageRequests(requests, stageType);
 }
 
@@ -1732,8 +1752,11 @@ bool SceneStage::StageSceneImpl(
 bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageType stageType) {
   using namespace mochi;
   _stageType = stageType;
-  auto& manager = _studio->GetAssetManager();
-  auto const& converter = _studio->GetEditorToRendererSpaceConverter();
+  AssetManager* manager = _studio ? &_studio->GetAssetManager() : nullptr;
+  static mochi::CoordinateSpaceConverter const s_defaultConverter(
+      mochi::CoordinateSpace::Default(), mochi_renderer::RenderSpace());
+  auto const& converter =
+      _studio ? _studio->GetEditorToRendererSpaceConverter() : s_defaultConverter;
 
   // Reuse the existing staged objects when the actor set (by name) and BOTH model files are
   // unchanged (the common pose/param-edit case, and -- because the reuse key is independent of
@@ -1842,12 +1865,12 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
     // geometry but not the vertex count (e.g. scaling a nested prefab) reuses the meshes. Re-bake
     // the reused solid + wireframe meshes via the asset so the idle pose stays correct (the rebuild
     // path below handles vertex-count changes).
-    if (reuse && req.isDeformable && HasDeformingMeshes(actor)) {
+    if (reuse && req.isDeformable && HasDeformingMeshes(actor) && manager) {
       // Re-fetch the asset from the AssetManager instead of trusting the cached raw pointer: the
       // manager owns assets as unique_ptr and may have evicted/reloaded this one since it was
       // staged, leaving actor.deformableAsset dangling. Refreshing here keeps it valid for this and
       // later dereferences (e.g. ResetWorldTransforms).
-      actor.deformableAsset = manager.LoadMochiModelAsset(req.shapeModelFile);
+      actor.deformableAsset = manager->LoadMochiModelAsset(req.shapeModelFile);
       if (actor.deformableAsset) {
         RestoreDeformableRestPose(actor);
       }
@@ -1868,7 +1891,9 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         // re-baking. An optional GPU-skinned render GLB (posed each frame via SetBoneMatrices)
         // occupies the render slot. The two are fully independent of each other.
         bool const hasCollisionSkin = !req.shapeModelFile.IsEmpty();
-        auto* asset = hasCollisionSkin ? manager.LoadMochiModelAsset(req.shapeModelFile) : nullptr;
+        auto* asset = (hasCollisionSkin && manager)
+            ? manager->LoadMochiModelAsset(req.shapeModelFile)
+            : nullptr;
         std::unique_ptr<mochi_renderer::WireframeMesh> wireframe;
         int const boneCount = isize(req.skinLinkWorldTransforms);
         if (asset) {
@@ -1918,16 +1943,16 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         // is GPU-skinned
         std::unique_ptr<DeformableModelInstance> instance =
             !req.renderModelFile.IsEmpty() && asset && asset->GetModelData().blending
-            ? StageSkinRenderModel(actor, *asset, manager)
+            ? StageSkinRenderModel(actor, *asset, *manager)
             : nullptr;
         if (instance) {
           instance->SetName(req.name);
           actor.skinRenderModel = instance.get();
           actor.render.sceneObject = _renderScene->AddSceneObjectToScene(std::move(instance));
-        } else if (!req.renderModelFile.IsEmpty()) {
+        } else if (!req.renderModelFile.IsEmpty() && manager && _renderScene) {
           // Optional GPU-skinned render GLB (independent of the collision skin above).
           auto renderInstance =
-              CreateRenderInstance(manager, req.renderModelFile, /*isRenderModel=*/true);
+              CreateRenderInstance(*manager, req.renderModelFile, /*isRenderModel=*/true);
           actor.skinnedRenderObject =
               renderInstance ? renderInstance->AsSkinnedModelInstance() : nullptr;
           if (renderInstance) {
@@ -1948,13 +1973,13 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         // it shows the visual mesh; recording that lets the highlight clone match its shading. The
         // asset is kept so idle refresh / simulation-stop can re-bake the rest pose.
         actor.render.flatShaded = req.deformableSurfaces.rendered != DeformableSurface::Visual;
-        auto* asset = manager.LoadMochiModelAsset(req.shapeModelFile);
+        auto* asset = manager ? manager->LoadMochiModelAsset(req.shapeModelFile) : nullptr;
         actor.deformableAsset = asset;
         // A render model linked to the visual mesh takes the solid's place, keeping its own
         // materials and deformed by the same visual-mesh updates the solid would get.
         std::unique_ptr<mochi_renderer::SceneObject> render;
-        if (asset && req.softRenderModelLinked) {
-          if (auto* renderAsset = manager.LoadRenderModelAsset(req.renderModelFile)) {
+        if (asset && req.softRenderModelLinked && manager) {
+          if (auto* renderAsset = manager->LoadRenderModelAsset(req.renderModelFile)) {
             mochi::Error error;
             std::unique_ptr<DeformableModelInstance> instance =
                 renderAsset->GetDeformableModelInstance(error);
@@ -2026,11 +2051,11 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
         if (asset && !actor.softBoneMatrices.empty()) {
           RestoreDeformableRestPose(actor);
         }
-      } else {
+      } else if (manager && _renderScene) {
         auto renderInstance =
-            CreateRenderInstance(manager, req.renderModelFile, /*isRenderModel=*/true);
+            CreateRenderInstance(*manager, req.renderModelFile, /*isRenderModel=*/true);
         auto shapeInstance =
-            CreateRenderInstance(manager, req.shapeModelFile, /*isRenderModel=*/false);
+            CreateRenderInstance(*manager, req.shapeModelFile, /*isRenderModel=*/false);
         if (renderInstance) {
           renderInstance->SetName(req.name);
         }
@@ -2073,7 +2098,9 @@ bool SceneStage::ApplyStageRequests(std::vector<StageRequest>& requests, StageTy
       _nameToIndex[_actors[i].name] = i;
     }
   }
-  BuildMissingSdfSurfaces();
+  if (_studio) {
+    BuildMissingSdfSurfaces();
+  }
   return !reuse;
 }
 
@@ -2097,9 +2124,10 @@ void SceneStage::ApplySdfVisibility(StagedActor& actor) {
       std::unique_ptr<Mesh> collider = CreatePointCloudColliderMesh(actor);
       actor.pointCloudColliderMesh = collider.get();
       instance = std::move(collider);
-    } else if (
-        auto* asset = _studio->GetAssetManager().LoadMochiModelAsset(actor.shape.modelFile)) {
-      instance = asset->GetSdfRenderModelInstance();
+    } else if (_studio && !actor.shape.modelFile.ToString().empty()) {
+      if (auto* asset = _studio->GetAssetManager().LoadMochiModelAsset(actor.shape.modelFile)) {
+        instance = asset->GetSdfRenderModelInstance();
+      }
     }
     if (instance) {
       instance->SetName(actor.name);
