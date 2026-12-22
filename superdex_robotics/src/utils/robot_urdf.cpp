@@ -22,7 +22,6 @@
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_utils.h>
-#include <utils/urdf_utils.h>
 
 #include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/file_utils.h>
