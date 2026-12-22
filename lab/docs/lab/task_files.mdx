@@ -73,6 +73,18 @@ sets `controllerModelSource` to `"golden_ir"` or `"golden_bundle"` on any slot:
 - **Offline bundles (`CompileLabBundle`):** Packages self-contained lab bundles and refuses
   unparseable JSON assets loudly instead of copying raw files with unbundled references.
 
+### Generic Objects (`PrefabSelection`)
+
+A spawned entry in `objects` can randomize which prefab from the scene's `spawnablePrefabs` is
+used via `PrefabSelection` in `randomization`, drawn deterministically under
+`dr/spawn/<name>/prefab`:
+
+- **`PerEnv`** (default): draws one candidate at env creation (zero extra actors, zero reset cost).
+- **`PerEpisode`**: pools all candidates at startup and activates one per episode reset; inactive
+  candidates are parked out of bounds (`z <= -100`) with collisions disabled and hidden from
+  rendering, criteria, and episode recordings (`scene.prefab.<name>` records the chosen prefab for
+  rebuild).
+
 ## Anatomy of a Lab File: Reach
 
 In `assets/tasks/reach/reach_fr3_2f85_industrial.superdex_lab`, a 7-DOF arm with
