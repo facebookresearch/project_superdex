@@ -659,6 +659,11 @@ class BotJointPrefab(mochi_physics.prefab.ArticulatedJointPrefab):
     metadata — it is not copied into the physics articulation, so the sim enforces
     nothing on its own; controllers may read it (e.g. to clamp their output).
     """
+    velocity_limit: Optional[float]
+    """Advisory joint velocity magnitude limit [rad/s for revolute, m/s for prismatic].
+    """
+    manufacturer_armature: Optional[float]
+    """Manufacturer-specified reflected rotor inertia upper bound [kg*m^2 or kg]."""
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -676,6 +681,8 @@ class BotJointPrefab(mochi_physics.prefab.ArticulatedJointPrefab):
         limit_stiffness: float = ...,
         limit_damping: float = ...,
         effort_limit: float = ...,
+        velocity_limit: Optional[float] = ...,
+        manufacturer_armature: Optional[float] = ...,
     ) -> None: ...
     def __eq__(self, other: object) -> bool: ...
     def __ne__(self, other: object) -> bool: ...
@@ -1053,6 +1060,16 @@ class BotPrefab:
     combo has one rule: its base's, else the one an attached bot names; a base and
     an attached bot that name different rules refuse the combo.
     """
+    @property
+    def abstract(self) -> mochi_physics.DynamicArrayString:
+        """Path patterns (in Override glob syntax) that must be overridden before
+        simulation/Lab spawn. Empty means concrete.
+        """
+    @abstract.setter
+    def abstract(self, value: mochi_physics.ArrayLikeString) -> None: ...
+    controller_collision: str
+    """Optional path to a controller collision geometry file (``golden_collision/1``).
+    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -1072,6 +1089,8 @@ class BotPrefab:
         skin: Optional[mochi_physics.prefab.ArticulatedSkinPrefab] = ...,
         nested_soft_actors: mochi_physics.prefab.ArrayLikeNestedSoftActorPrefab = ...,
         self_contact_filter: Optional[SelfContactFilter | int] = ...,
+        abstract: mochi_physics.ArrayLikeString = ...,
+        controller_collision: str = ...,
     ) -> None: ...
 
 def load_bot_prefab_from_file(path: str) -> BotPrefab:

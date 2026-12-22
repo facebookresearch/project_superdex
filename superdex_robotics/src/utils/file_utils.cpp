@@ -22,7 +22,9 @@
 #include <mochi_core/utils/file_utils.h>
 #include <mochi_core/utils/json_utils.h>
 #include <mochi_physics/utils/mochi_path_remap.h>
+#include <simple_reflection/simple_reflection_path.h>
 #include <superdex_robotics/utils/archive_utils.h>
+#include <superdex_robotics/utils/bot_overrides.h>
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
@@ -1177,6 +1179,522 @@ DynamicString superdex::robotics::HashGenericFile(std::string_view path, Error& 
   std::array<char, 17> hex{};
   std::snprintf(hex.data(), hex.size(), "%016" PRIx64, hash);
   return DynamicString{hex.data()};
+}
+
+namespace {
+
+// Recursively erases the JSON key addressed by `steps[depth..]` from `json`, pruning any sub-struct
+// object that becomes empty so default-omitted vs populated-then-stripped serialize identically.
+void StripOnePathFromJson(
+    SReflect::TypeInfo const& type,
+    picojson::value& json,
+    std::vector<SReflect::PathStep> const& steps,
+    size_t depth) {
+  using SReflect::CoreType;
+  if (depth >= steps.size()) {
+    return;
+  }
+  if (type._coreType == CoreType::CT_optional) {
+    if (json.is<picojson::null>()) {
+      return;
+    }
+    auto const& opt = static_cast<SReflect::OptionalTypeInfo const&>(type);
+    StripOnePathFromJson(*opt._innerTypeInfo, json, steps, depth);
+    return;
+  }
+  if (type._coreType == CoreType::CT_struct && json.is<picojson::object>()) {
+    auto& obj = json.get<picojson::object>();
+    auto const& st = static_cast<SReflect::StructTypeInfo const&>(type);
+    SReflect::FieldTypeInfo const* field = st.FindField(steps[depth].name);
+    if (field == nullptr) {
+      return;
+    }
+    auto it = obj.find(field->_name);
+    if (it == obj.end()) {
+      return;
+    }
+    if (depth + 1 == steps.size()) {
+      obj.erase(it);
+      return;
+    }
+    StripOnePathFromJson(*field->_innerTypeInfo, it->second, steps, depth + 1);
+    if (it->second.is<picojson::object>() && it->second.get<picojson::object>().empty()) {
+      obj.erase(it);
+    }
+    return;
+  }
+  if (type._coreType == CoreType::CT_array && json.is<picojson::array>()) {
+    auto& arrJson = json.get<picojson::array>();
+    auto const& arr = static_cast<SReflect::ArrayTypeInfo const&>(type);
+    auto const* keyAttr = SReflect::GetArrayKey(arr);
+    if (keyAttr == nullptr) {
+      return;
+    }
+    std::string const& targetKey = steps[depth].name;
+    for (auto it = arrJson.begin(); it != arrJson.end();) {
+      if (!it->is<picojson::object>()) {
+        ++it;
+        continue;
+      }
+      auto const& elemObj = it->get<picojson::object>();
+      bool matched = false;
+      if (!keyAttr->_pairedMember.empty()) {
+        auto ia = elemObj.find(keyAttr->_member);
+        auto ib = elemObj.find(keyAttr->_pairedMember);
+        if (ia != elemObj.end() && ib != elemObj.end() && ia->second.is<std::string>() &&
+            ib->second.is<std::string>()) {
+          std::string const& a = ia->second.get<std::string>();
+          std::string const& b = ib->second.get<std::string>();
+          matched = (a + "|" + b == targetKey) || (b + "|" + a == targetKey);
+        }
+      } else {
+        auto ik = elemObj.find(keyAttr->_member);
+        if (ik != elemObj.end() && ik->second.is<std::string>()) {
+          matched = (ik->second.get<std::string>() == targetKey);
+        }
+      }
+      if (!matched) {
+        ++it;
+        continue;
+      }
+      if (depth + 1 == steps.size()) {
+        it = arrJson.erase(it);
+      } else {
+        StripOnePathFromJson(*arr._innerTypeInfo, *it, steps, depth + 1);
+        ++it;
+      }
+    }
+  }
+}
+
+void StripAbstractPathsFromJson(
+    SReflect::TypeInfo const& rootType,
+    picojson::value& json,
+    Span<std::string const> abstractPaths,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  for (std::string const& path : abstractPaths) {
+    std::vector<SReflect::PathStep> steps;
+    if (!SReflect::ParsePath(path, steps) || steps.empty()) {
+      MOCHI_LOG_ERROR("ComputePhysicsBotHash: invalid abstract path '%s'", path.c_str());
+      MOCHI_ERROR_SET(error, "ComputePhysicsBotHash: invalid abstract path");
+      return;
+    }
+    StripOnePathFromJson(rootType, json, steps, 0);
+  }
+}
+
+// Canonicalizes every reflected `double` field in `value` through float32 before `ToJsonValue`
+// runs in double-precision builds (`mochi::real = double`). A `.superdex_bot` originally saved by
+// a single-precision build stores float32-quantized default literals (e.g. `0.10000000149011612`
+// for `0.1f`); snapping any double whose float32 value equals the default-constructed field's
+// float32 value back to the exact double default ensures `NoSerializeDefaults` omits the exact same
+// fields in single and double builds without coarsening any non-default value beyond float32.
+[[maybe_unused]] void CanonicalizeDoublesForFloat32Hash(
+    SReflect::TypeInfo const& type,
+    void* value,
+    void const* defaultValue) {
+  using SReflect::CoreType;
+  if (value == nullptr) {
+    return;
+  }
+  switch (type._coreType) {
+    case CoreType::CT_double: {
+      double& v = *static_cast<double*>(value);
+      float const vf = static_cast<float>(std::clamp(
+          v,
+          static_cast<double>(std::numeric_limits<float>::lowest()),
+          static_cast<double>(std::numeric_limits<float>::max())));
+      if (defaultValue != nullptr) {
+        double const d = *static_cast<double const*>(defaultValue);
+        float const df = static_cast<float>(std::clamp(
+            d,
+            static_cast<double>(std::numeric_limits<float>::lowest()),
+            static_cast<double>(std::numeric_limits<float>::max())));
+        if (vf == df) {
+          v = d;
+          return;
+        }
+      }
+      v = static_cast<double>(vf);
+      return;
+    }
+    case CoreType::CT_struct: {
+      auto const& st = static_cast<SReflect::StructTypeInfo const&>(type);
+      void* ownedDefault = nullptr;
+      if (defaultValue == nullptr) {
+        ownedDefault = st.New();
+        defaultValue = ownedDefault;
+      }
+      MOCHI_DEFER(if (ownedDefault != nullptr) { st.Delete(ownedDefault); });
+      for (SReflect::FieldTypeInfo const* field : st._fields) {
+        if (field->_innerTypeInfo == nullptr || field->IsReadOnly()) {
+          continue;
+        }
+        void* fieldPtr = field->GetFieldPtr(value);
+        if (fieldPtr == nullptr) {
+          continue;
+        }
+        void const* defFieldPtr =
+            defaultValue != nullptr ? field->GetFieldPtr(defaultValue) : nullptr;
+        CanonicalizeDoublesForFloat32Hash(*field->_innerTypeInfo, fieldPtr, defFieldPtr);
+      }
+      return;
+    }
+    case CoreType::CT_optional: {
+      auto const& opt = static_cast<SReflect::OptionalTypeInfo const&>(type);
+      void* innerPtr = opt.GetOptionalValue(value);
+      if (innerPtr == nullptr) {
+        return;
+      }
+      void const* defInnerPtr =
+          defaultValue != nullptr ? opt.GetOptionalValue(defaultValue) : nullptr;
+      CanonicalizeDoublesForFloat32Hash(*opt._innerTypeInfo, innerPtr, defInnerPtr);
+      return;
+    }
+    case CoreType::CT_array: {
+      auto const& arr = static_cast<SReflect::ArrayTypeInfo const&>(type);
+      size_t const n = arr.GetNumElements(value);
+      size_t const defN = defaultValue != nullptr ? arr.GetNumElements(defaultValue) : 0;
+      for (size_t i = 0; i < n; ++i) {
+        void* elemPtr = arr.GetElement(value, i);
+        void const* defElemPtr =
+            (defaultValue != nullptr && defN == n) ? arr.GetElement(defaultValue, i) : nullptr;
+        CanonicalizeDoublesForFloat32Hash(*arr._innerTypeInfo, elemPtr, defElemPtr);
+      }
+      return;
+    }
+    case CoreType::CT_matrix: {
+      auto const& mat = static_cast<SReflect::MatrixTypeInfo const&>(type);
+      auto const layout = mat.GetLayout(value);
+      bool const hasSameDef = defaultValue != nullptr &&
+          mat.GetLayout(defaultValue)._numRows == layout._numRows &&
+          mat.GetLayout(defaultValue)._numColumns == layout._numColumns;
+      for (size_t r = 0; r < layout._numRows; ++r) {
+        for (size_t c = 0; c < layout._numColumns; ++c) {
+          void* elemPtr = mat.GetElement(value, r, c);
+          void const* defElemPtr = hasSameDef ? mat.GetElement(defaultValue, r, c) : nullptr;
+          CanonicalizeDoublesForFloat32Hash(*mat._innerTypeInfo, elemPtr, defElemPtr);
+        }
+      }
+      return;
+    }
+    case CoreType::CT_variant: {
+      auto const& var = static_cast<SReflect::VariantTypeInfo const&>(type);
+      size_t const idx = var.GetInnerTypeIndex(value);
+      if (idx >= var._innerTypes.size()) {
+        return;
+      }
+      void* innerPtr = var.GetInnerObject(value);
+      void const* defInnerPtr =
+          (defaultValue != nullptr && var.GetInnerTypeIndex(defaultValue) == idx)
+          ? var.GetInnerObject(defaultValue)
+          : nullptr;
+      CanonicalizeDoublesForFloat32Hash(*var._innerTypes[idx], innerPtr, defInnerPtr);
+      return;
+    }
+    case CoreType::CT_map: {
+      auto const& mp = static_cast<SReflect::MapTypeInfo const&>(type);
+      mp.Enumerate(value, [&](void const*, void* valPtr) {
+        CanonicalizeDoublesForFloat32Hash(*mp._valueTypeInfo, valPtr, nullptr);
+        return true;
+      });
+      return;
+    }
+    case CoreType::X_Invalid:
+    case CoreType::CT_string:
+    case CoreType::CT_bool:
+    case CoreType::CT_uint8:
+    case CoreType::CT_int8:
+    case CoreType::CT_uint16:
+    case CoreType::CT_int16:
+    case CoreType::CT_uint32:
+    case CoreType::CT_int32:
+    case CoreType::CT_uint64:
+    case CoreType::CT_int64:
+    case CoreType::CT_float:
+    case CoreType::CT_enum:
+    case CoreType::CT_field:
+    case CoreType::CT_other:
+    case CoreType::X_Count:
+      return;
+  }
+}
+
+// Canonicalizes every JSON floating-point number through float32 so ComputePhysicsBotHash
+// produces identical baseHash digests in both single-precision (mochi::real = float) and
+// double-precision (mochi::real = double) builds.
+void CanonicalizeJsonNumbersToFloat32(picojson::value& json) {
+  if (json.is<picojson::object>()) {
+    for (auto& [key, val] : json.get<picojson::object>()) {
+      CanonicalizeJsonNumbersToFloat32(val);
+    }
+  } else if (json.is<picojson::array>()) {
+    for (picojson::value& elem : json.get<picojson::array>()) {
+      CanonicalizeJsonNumbersToFloat32(elem);
+    }
+  } else if (json.is<double>() && !json.is<int64_t>()) {
+    double const clamped = std::clamp(
+        json.get<double>(),
+        static_cast<double>(std::numeric_limits<float>::lowest()),
+        static_cast<double>(std::numeric_limits<float>::max()));
+    json = picojson::value(static_cast<double>(static_cast<float>(clamped)));
+  }
+}
+
+DynamicString FingerprintShapeFile(DynamicString const& shapeFile, Error& error) {
+  if (shapeFile.empty()) {
+    return {};
+  }
+  std::string const pathStr(shapeFile.c_str(), shapeFile.size());
+  if (!std::filesystem::is_regular_file(pathStr)) {
+    MOCHI_LOG_ERROR("ComputePhysicsBotHash: collision shapeFile not found: '%s'", pathStr.c_str());
+    MOCHI_ERROR_SET(error, "ComputePhysicsBotHash: collision shapeFile does not exist");
+    return {};
+  }
+  DynamicString const h = superdex::robotics::HashGenericFile(pathStr, error);
+  MOCHI_ERROR_RETURN(error, {});
+  return DynamicString{"xxh3_64:" + std::string(h.c_str(), h.size())};
+}
+
+} // namespace
+
+DynamicString superdex::robotics::ComputePhysicsBotHash(
+    BotPrefab const& botPrefab,
+    Span<std::string const> abstractPaths,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+
+  DynamicArray<std::string> resolvedOwnAbstract;
+  Span<std::string const> pathsToStrip = abstractPaths;
+  if (pathsToStrip.empty() && !botPrefab.abstract.empty()) {
+    std::string problem;
+    resolvedOwnAbstract = ResolveAbstractPatterns(
+        &botPrefab,
+        SReflect::GetTypeInfo<BotPrefab>(),
+        Span<DynamicString const>(botPrefab.abstract),
+        problem);
+    if (!problem.empty()) {
+      MOCHI_LOG_ERROR("ComputePhysicsBotHash: %s", problem.c_str());
+      MOCHI_ERROR_SET(error, "ComputePhysicsBotHash: failed to resolve abstract patterns");
+      return {};
+    }
+    pathsToStrip = Span<std::string const>(resolvedOwnAbstract);
+  }
+
+  BotPrefab normalized = botPrefab;
+
+  // Exclude non-physics / governance metadata, bot name, and controller collision (hashed via
+  // sourceMeshHash) so renaming a bot never invalidates sysID fits.
+  normalized.name.clear();
+  normalized.abstract.clear();
+  normalized.controllerCollision.clear();
+
+  // Exclude visual render meshes/transforms; concrete FilePath fields are fingerprinted after
+  // StripAbstractPathsFromJson so abstract FilePath placeholders are never read from disk.
+  for (BotLinkPrefab& link : normalized.links) {
+    link.renderModelFile.clear();
+    link.isRendered = true;
+    link.renderModelScale = kReal3Ones;
+    link.renderModelRotation = Quaternion{};
+    link.renderModelTranslation = Real3{};
+  }
+  if (normalized.skin.has_value()) {
+    normalized.skin->renderModelFile.clear();
+    normalized.skin->renderModelScale = kReal3Ones;
+    normalized.skin->renderModelRotation = Quaternion{};
+    normalized.skin->renderModelTranslation = Real3{};
+  }
+  for (auto& soft : normalized.nestedSoftActors) {
+    soft.comment.reset();
+    soft.renderModelFile.clear();
+    soft.renderModelScale = kReal3Ones;
+    soft.renderModelRotation = Quaternion{};
+    soft.renderModelTranslation = Real3{};
+  }
+  if (!normalized._skinBoneLinks.empty() &&
+      normalized._skinBoneLinks.size() == normalized.links.size()) {
+    bool isIdentity = true;
+    for (size_t i = 0; i < normalized.links.size(); ++i) {
+      if (normalized._skinBoneLinks[i] != normalized.links[i].name) {
+        isIdentity = false;
+        break;
+      }
+    }
+    if (isIdentity) {
+      normalized._skinBoneLinks.clear();
+    }
+  }
+
+  if constexpr (std::is_same_v<real, double>) {
+    BotPrefab const defaultBot{};
+    CanonicalizeDoublesForFloat32Hash(SReflect::GetTypeInfo<BotPrefab>(), &normalized, &defaultBot);
+  }
+
+  // Canonicalize derived defaultPose clamp values across float32 and double builds using the
+  // pre-clamp pose snapshot saved by RebuildBotData. Re-evaluating the clamp on canonical float32
+  // operands yields identical hashes across float32 and double builds even under near-zero dot
+  // cancellation while preserving distinctness of every non-clamped pose.
+  if (!normalized.defaultPose.empty() &&
+      normalized._dofIndices.size() == normalized.defaultPose.size()) {
+    bool const hasSnapshot =
+        botPrefab._preClampDefaultPose.size() == botPrefab.defaultPose.size() &&
+        botPrefab._postClampDefaultPose.size() == botPrefab.defaultPose.size();
+    auto canonicalDot = [](Real3 const& a, Real3 const& b) -> float {
+      double const d = static_cast<double>(static_cast<float>(a[0])) *
+              static_cast<double>(static_cast<float>(b[0])) +
+          static_cast<double>(static_cast<float>(a[1])) *
+              static_cast<double>(static_cast<float>(b[1])) +
+          static_cast<double>(static_cast<float>(a[2])) *
+              static_cast<double>(static_cast<float>(b[2]));
+      return static_cast<float>(d);
+    };
+    for (size_t i = 0; i < normalized._dofIndices.size(); ++i) {
+      int const dofIdx = normalized._dofIndices[i];
+      if (dofIdx < 0 || dofIdx >= isize(normalized.joints)) {
+        continue;
+      }
+      BotJointPrefab const& joint = normalized.joints[dofIdx];
+      if (joint.type != ArticulatedJointType::Prismatic &&
+          joint.type != ArticulatedJointType::Revolute) {
+        continue;
+      }
+      BotJointPrefab const& origJoint = botPrefab.joints[dofIdx];
+      auto const nativeClamp = [](BotJointPrefab const& j, real q) -> real {
+        if (j.minLimit.has_value() && IsFinite(*j.minLimit)) {
+          real const lo = Dot(*j.minLimit, j.axis);
+          if (q < lo) {
+            q = lo;
+          }
+        }
+        if (j.maxLimit.has_value() && IsFinite(*j.maxLimit)) {
+          real const hi = Dot(*j.maxLimit, j.axis);
+          if (q > hi) {
+            q = hi;
+          }
+        }
+        return q;
+      };
+      bool const snapshotStillValid = hasSnapshot &&
+          botPrefab.defaultPose[i] == botPrefab._postClampDefaultPose[i] &&
+          nativeClamp(origJoint, botPrefab._preClampDefaultPose[i]) == botPrefab.defaultPose[i];
+      float qf = static_cast<float>(
+          snapshotStillValid ? botPrefab._preClampDefaultPose[i] : normalized.defaultPose[i]);
+      if (joint.minLimit.has_value() && IsFinite(*joint.minLimit)) {
+        float const cMin = canonicalDot(*joint.minLimit, joint.axis);
+        if (qf < cMin) {
+          qf = cMin;
+        }
+      }
+      if (joint.maxLimit.has_value() && IsFinite(*joint.maxLimit)) {
+        float const cMax = canonicalDot(*joint.maxLimit, joint.axis);
+        if (qf > cMax) {
+          qf = cMax;
+        }
+      }
+      normalized.defaultPose[i] = static_cast<real>(qf);
+    }
+  }
+
+  // Strip the values at every resolved abstract path so sysID fits never alter the base hash.
+  picojson::value json;
+  SReflect::ToJsonValue(normalized, json);
+  StripAbstractPathsFromJson(SReflect::GetTypeInfo<BotPrefab>(), json, pathsToStrip, error);
+  MOCHI_ERROR_RETURN(error, {});
+
+  // Replace every remaining reflected FilePath field with its content digest so the hash is
+  // checkout- and host-independent without touching stripped abstract FilePath placeholders.
+  auto fingerprintJsonFilePaths =
+      [&](auto&& self, SReflect::TypeInfo const& type, picojson::value& val) -> void {
+    using SReflect::CoreType;
+    if (!error.IsOK()) {
+      return;
+    }
+    if (type._coreType == CoreType::CT_optional) {
+      if (!val.is<picojson::null>()) {
+        self(self, *static_cast<SReflect::OptionalTypeInfo const&>(type)._innerTypeInfo, val);
+      }
+      return;
+    }
+    if (type._coreType == CoreType::CT_array && val.is<picojson::array>()) {
+      auto const& arr = static_cast<SReflect::ArrayTypeInfo const&>(type);
+      for (picojson::value& elem : val.get<picojson::array>()) {
+        self(self, *arr._innerTypeInfo, elem);
+        if (!error.IsOK()) {
+          return;
+        }
+      }
+      return;
+    }
+    if (type._coreType == CoreType::CT_map && val.is<picojson::object>()) {
+      auto const& map = static_cast<SReflect::MapTypeInfo const&>(type);
+      for (auto& [_, elem] : val.get<picojson::object>()) {
+        self(self, *map._valueTypeInfo, elem);
+        if (!error.IsOK()) {
+          return;
+        }
+      }
+      return;
+    }
+    if (type._coreType == CoreType::CT_variant && val.is<picojson::object>()) {
+      auto const& var = static_cast<SReflect::VariantTypeInfo const&>(type);
+      auto& obj = val.get<picojson::object>();
+      if (obj.size() == 1) {
+        auto it = obj.begin();
+        for (SReflect::TypeInfo const* alt : var._innerTypes) {
+          if (alt != nullptr && alt->_name == it->first) {
+            self(self, *alt, it->second);
+            return;
+          }
+        }
+      }
+      return;
+    }
+    if (type._coreType != CoreType::CT_struct || !val.is<picojson::object>()) {
+      return;
+    }
+    auto const& st = static_cast<SReflect::StructTypeInfo const&>(type);
+    auto& obj = val.get<picojson::object>();
+    for (SReflect::FieldTypeInfo const* field : st._fields) {
+      auto it = obj.find(field->_name);
+      if (it == obj.end()) {
+        continue;
+      }
+      auto const* filePathAttr = field->_innerTypeInfo->_coreType == CoreType::CT_string
+          ? field->GetAttribute<mochi::attribute::FilePath>()
+          : nullptr;
+      if (filePathAttr != nullptr) {
+        if (it->second.is<std::string>()) {
+          std::string const& s = it->second.get<std::string>();
+          if (!s.empty() && !(filePathAttr->_allowsInlineJson && IsInlineJson(s))) {
+            DynamicString const digest = FingerprintShapeFile(DynamicString(s), error);
+            if (!error.IsOK()) {
+              return;
+            }
+            it->second = picojson::value(std::string(digest.c_str(), digest.size()));
+          }
+        }
+      } else {
+        self(self, *field->_innerTypeInfo, it->second);
+        if (!error.IsOK()) {
+          return;
+        }
+      }
+    }
+  };
+  fingerprintJsonFilePaths(fingerprintJsonFilePaths, SReflect::GetTypeInfo<BotPrefab>(), json);
+  MOCHI_ERROR_RETURN(error, {});
+  CanonicalizeJsonNumbersToFloat32(json);
+
+  std::string const canonicalJson = json.serialize(/*prettify=*/false);
+  XXH64_hash_t const hash = XXH3_64bits(canonicalJson.data(), canonicalJson.size());
+  std::array<char, 25> buf{};
+  std::snprintf(buf.data(), buf.size(), "xxh3_64:%016" PRIx64, hash);
+  return DynamicString{buf.data()};
+}
+
+DynamicString superdex::robotics::ComputePhysicsBotHash(BotPrefab const& botPrefab, Error& error) {
+  return ComputePhysicsBotHash(botPrefab, Span<std::string const>{}, error);
 }
 
 void superdex::robotics::SaveToUrdfFile(

@@ -245,6 +245,8 @@ void superdex::robotics::SetBotPoseByJoint(BotPrefab& botPrefab, BotPoseByJoint 
   MOCHI_ASSERT_VERBOSE(
       botPrefab._dofIndices.size() == botPrefab.defaultPose.size(),
       "SetBotPoseByJoint: _dofIndices/defaultPose size mismatch (call RebuildBotData first)");
+  bool const hasSnapshot = botPrefab._preClampDefaultPose.size() == botPrefab.defaultPose.size() &&
+      botPrefab._postClampDefaultPose.size() == botPrefab.defaultPose.size();
   std::map<std::string, size_t> written;
   for (size_t k = 0; k < botPrefab._dofIndices.size(); ++k) {
     int const jointIdx = botPrefab._dofIndices[k];
@@ -256,7 +258,17 @@ void superdex::robotics::SetBotPoseByJoint(BotPrefab& botPrefab, BotPoseByJoint 
     size_t const i = written[std::string(joint.name)]++;
     bool const fits = found != pose.end() &&
         isize(found->second) == GetBotJointNumDofs(joint.type) && i < found->second.size();
-    botPrefab.defaultPose[k] = fits ? found->second[i] : 0_r;
+    real const nextVal = fits ? found->second[i] : 0_r;
+    if (nextVal != botPrefab.defaultPose[k]) {
+      botPrefab.defaultPose[k] = nextVal;
+      if (hasSnapshot) {
+        botPrefab._preClampDefaultPose[k] = nextVal;
+        botPrefab._postClampDefaultPose[k] = std::numeric_limits<real>::quiet_NaN();
+      }
+    }
+  }
+  if (!hasSnapshot) {
+    botPrefab._postClampDefaultPose.clear();
   }
 }
 
@@ -2489,28 +2501,47 @@ void superdex::robotics::RebuildBotData(BotPrefab& botPrefab, Error& error) {
     }
   }
   botPrefab._numDofs = isize(botPrefab._dofIndices);
-  // Update default joint positions
-  botPrefab.defaultPose.resize(botPrefab._numDofs);
-  int i = 0;
-  for (auto& dofIdx : botPrefab._dofIndices) {
-    auto const& joint = botPrefab.joints[dofIdx];
+  auto const clampJointCoord = [](BotJointPrefab const& joint, real q) -> real {
     if (joint.type == ArticulatedJointType::Prismatic ||
         joint.type == ArticulatedJointType::Revolute) {
       if (joint.minLimit.has_value() && IsFinite(*joint.minLimit)) {
-        real minLimit = Dot(*joint.minLimit, joint.axis);
-        if (botPrefab.defaultPose[i] < minLimit) {
-          botPrefab.defaultPose[i] = minLimit;
+        real const lo = Dot(*joint.minLimit, joint.axis);
+        if (q < lo) {
+          q = lo;
         }
       }
       if (joint.maxLimit.has_value() && IsFinite(*joint.maxLimit)) {
-        real maxLimit = Dot(*joint.maxLimit, joint.axis);
-        if (botPrefab.defaultPose[i] > maxLimit) {
-          botPrefab.defaultPose[i] = maxLimit;
+        real const hi = Dot(*joint.maxLimit, joint.axis);
+        if (q > hi) {
+          q = hi;
         }
       }
     }
+    return q;
+  };
+  // Update default joint positions
+  botPrefab.defaultPose.resize(botPrefab._numDofs);
+  if (botPrefab._preClampDefaultPose.size() != botPrefab.defaultPose.size() ||
+      botPrefab._postClampDefaultPose.size() != botPrefab.defaultPose.size()) {
+    botPrefab._preClampDefaultPose = botPrefab.defaultPose;
+  } else {
+    for (size_t k = 0; k < botPrefab.defaultPose.size(); ++k) {
+      BotJointPrefab const& joint = botPrefab.joints[botPrefab._dofIndices[k]];
+      // Retain the saved pre-clamp pose only while replaying it against the current joint's limits
+      // still yields the observed post-clamp value; if limits changed (e.g. minLimit relaxed) or
+      // defaultPose was edited directly, refresh from the actual runtime slot.
+      if (botPrefab.defaultPose[k] != botPrefab._postClampDefaultPose[k] ||
+          clampJointCoord(joint, botPrefab._preClampDefaultPose[k]) != botPrefab.defaultPose[k]) {
+        botPrefab._preClampDefaultPose[k] = botPrefab.defaultPose[k];
+      }
+    }
+  }
+  int i = 0;
+  for (auto& dofIdx : botPrefab._dofIndices) {
+    botPrefab.defaultPose[i] = clampJointCoord(botPrefab.joints[dofIdx], botPrefab.defaultPose[i]);
     ++i;
   }
+  botPrefab._postClampDefaultPose = botPrefab.defaultPose;
   // Drop contact overrides that reference links no longer present in the prefab.
   // Link names are stable across SortBotPrefab, so a missing name indicates the
   // referenced link was removed (e.g. via RemoveLinkAndDescendants/ReplaceLink).
@@ -2645,10 +2676,19 @@ void superdex::robotics::SortBotPrefab(BotPrefab& botPrefab, Error& error) {
   // Remap transmission/tendon joint & link references through the same
   // permutation. oldToNew is a bijection here, so nothing is dropped.
   RemapTransmissionAndTendonIndices(botPrefab, oldToNew);
-  // Reorder defaultPose based on new DOF order. Each joint contributes 1
-  // (Revolute/Prismatic) or RigidSize::kDRot (Spherical) consecutive entries.
+  // Reorder defaultPose (and its pre/post clamp snapshot when aligned) based on new DOF order.
+  // Each joint contributes 1 (Revolute/Prismatic) or RigidSize::kDRot (Spherical) consecutive
+  // entries.
+  bool const hasSnapshot = botPrefab._preClampDefaultPose.size() == botPrefab.defaultPose.size() &&
+      botPrefab._postClampDefaultPose.size() == botPrefab.defaultPose.size();
   DynamicArray<real> newDefaultPose;
+  DynamicArray<real> newPreClamp;
+  DynamicArray<real> newPostClamp;
   newDefaultPose.reserve(botPrefab.defaultPose.size());
+  if (hasSnapshot) {
+    newPreClamp.reserve(botPrefab.defaultPose.size());
+    newPostClamp.reserve(botPrefab.defaultPose.size());
+  }
   for (int newIdx = 0; newIdx < numLinks; ++newIdx) {
     int const oldIdx = newOrder[newIdx];
     auto const& joint = botPrefab.joints[oldIdx];
@@ -2657,8 +2697,16 @@ void superdex::robotics::SortBotPrefab(BotPrefab& botPrefab, Error& error) {
     for (int k = 0; k < jointDofs; ++k) {
       if (oldDofStart != kIndexNone && oldDofStart + k < isize(botPrefab.defaultPose)) {
         newDefaultPose.push_back(botPrefab.defaultPose[oldDofStart + k]);
+        if (hasSnapshot) {
+          newPreClamp.push_back(botPrefab._preClampDefaultPose[oldDofStart + k]);
+          newPostClamp.push_back(botPrefab._postClampDefaultPose[oldDofStart + k]);
+        }
       } else {
         newDefaultPose.push_back(0_r);
+        if (hasSnapshot) {
+          newPreClamp.push_back(0_r);
+          newPostClamp.push_back(std::numeric_limits<real>::quiet_NaN());
+        }
       }
     }
   }
@@ -2666,6 +2714,12 @@ void superdex::robotics::SortBotPrefab(BotPrefab& botPrefab, Error& error) {
   botPrefab.links = std::move(newLinks);
   botPrefab.joints = std::move(newJoints);
   botPrefab.defaultPose = std::move(newDefaultPose);
+  if (hasSnapshot) {
+    botPrefab._preClampDefaultPose = std::move(newPreClamp);
+    botPrefab._postClampDefaultPose = std::move(newPostClamp);
+  } else {
+    botPrefab._postClampDefaultPose.clear();
+  }
 }
 
 /* Scales joint friction, joint inertia, joint limit stiffness/damping and cycle stiffness so the

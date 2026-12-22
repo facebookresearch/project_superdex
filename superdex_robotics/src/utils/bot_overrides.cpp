@@ -2044,3 +2044,316 @@ void superdex::robotics::RewriteOverrideFilePaths(
     entry.value.text = DynamicString(value.serialize());
   }
 }
+
+bool superdex::robotics::IsPathAtOrUnder(std::string_view candidate, std::string_view prefix) {
+  if (prefix.empty() || candidate.size() < prefix.size()) {
+    return false;
+  }
+  if (!candidate.starts_with(prefix)) {
+    return false;
+  }
+  return candidate.size() == prefix.size() || candidate[prefix.size()] == '/';
+}
+
+std::string superdex::robotics::ValidateAbstractPathNotStructural(
+    TypeInfo const& rootType,
+    std::string_view canonicalPath) {
+  std::vector<PathStep> steps;
+  if (!SReflect::ParsePath(canonicalPath, steps) || steps.empty()) {
+    return "abstract path must be a non-empty valid path";
+  }
+  // Compare TypeInfo by reflected name rather than pointer identity so this holds across
+  // shared-library / DLL boundaries (standalone CMake builds with -fvisibility=hidden).
+  if (rootType._name != nullptr &&
+      std::string_view(rootType._name) ==
+          std::string_view(SReflect::GetTypeInfo<BotPrefab>()._name)) {
+    std::string_view const top = steps[0].name;
+    if (top == "name" || top == "abstract" || top == "controllerCollision" ||
+        top == "skinBoneLinks" || top == "nestedSoftBoneLinks" || top == "selfContactFilter" ||
+        top == "cycles" || top == "worldFromRoot" || top == "scale") {
+      return Format(
+          "abstract path '%.*s' targets structural root field '%.*s'",
+          static_cast<int>(canonicalPath.size()),
+          canonicalPath.data(),
+          static_cast<int>(top.size()),
+          top.data());
+    }
+    if ((top == "joints" || top == "links") && steps.size() < 3) {
+      return Format(
+          "abstract path '%.*s' must target a parameter under '%.*s/<name>/...', not the "
+          "structural tree",
+          static_cast<int>(canonicalPath.size()),
+          canonicalPath.data(),
+          static_cast<int>(top.size()),
+          top.data());
+    }
+    if (top == "joints" && steps.size() >= 3) {
+      std::string_view const member = steps[2].name;
+      for (char const* blocked :
+           {"name",
+            "type",
+            "axis",
+            "parentLinkFromJoint",
+            "minLimit",
+            "maxLimit",
+            "effortLimit",
+            "velocityLimit",
+            "manufacturerArmature"}) {
+        if (member == blocked) {
+          return Format(
+              "abstract path '%.*s' targets structural joint field '%s' (limits, axes and joint "
+              "kinematics must stay concrete)",
+              static_cast<int>(canonicalPath.size()),
+              canonicalPath.data(),
+              blocked);
+        }
+      }
+    } else if (top == "links" && steps.size() >= 3) {
+      std::string_view const member = steps[2].name;
+      for (char const* blocked :
+           {"name",
+            "parentLink",
+            "parentJointFromLink",
+            "shape",
+            "shapeScale",
+            "shapeRotation",
+            "shapeTranslation",
+            "colliderType",
+            "renderModel",
+            "renderModelScale",
+            "renderModelRotation",
+            "renderModelTranslation"}) {
+        if (member == blocked) {
+          return Format(
+              "abstract path '%.*s' targets structural link field '%s' (link tree, shapes and "
+              "render models must stay concrete)",
+              static_cast<int>(canonicalPath.size()),
+              canonicalPath.data(),
+              blocked);
+        }
+      }
+    } else if (top == "skin") {
+      if (steps.size() < 2) {
+        return Format(
+            "abstract path '%.*s' must target a parameter under 'skin/...', not the structural "
+            "skin block",
+            static_cast<int>(canonicalPath.size()),
+            canonicalPath.data());
+      }
+      std::string_view const member = steps[1].name;
+      for (char const* blocked :
+           {"name",
+            "shape",
+            "shapeScale",
+            "shapeRotation",
+            "shapeTranslation",
+            "flow",
+            "renderModel",
+            "renderModelScale",
+            "renderModelRotation",
+            "renderModelTranslation",
+            "boneLinks"}) {
+        if (member == blocked) {
+          return Format(
+              "abstract path '%.*s' targets structural skin field '%s' (skin meshes, transforms "
+              "and bindings must stay concrete)",
+              static_cast<int>(canonicalPath.size()),
+              canonicalPath.data(),
+              blocked);
+        }
+      }
+    } else if (top == "nestedSoftActors") {
+      if (steps.size() < 3) {
+        return Format(
+            "abstract path '%.*s' must target a parameter under 'nestedSoftActors/<index>/...', "
+            "not the structural soft-actor tree",
+            static_cast<int>(canonicalPath.size()),
+            canonicalPath.data());
+      }
+      std::string_view const member = steps[2].name;
+      for (char const* blocked :
+           {"name",
+            "shape",
+            "shapeScale",
+            "shapeRotation",
+            "shapeTranslation",
+            "flow",
+            "renderModel",
+            "renderModelScale",
+            "renderModelRotation",
+            "renderModelTranslation",
+            "boneLinks"}) {
+        if (member == blocked) {
+          return Format(
+              "abstract path '%.*s' targets structural soft-actor field '%s'",
+              static_cast<int>(canonicalPath.size()),
+              canonicalPath.data(),
+              blocked);
+        }
+      }
+    }
+  }
+  return {};
+}
+
+DynamicArray<std::string> superdex::robotics::ResolveAbstractPatterns(
+    void const* root,
+    TypeInfo const& rootType,
+    Span<DynamicString const> patterns,
+    std::string& problem) {
+  problem.clear();
+  if (root == nullptr) {
+    problem = "root is null";
+    return {};
+  }
+  std::set<std::string> resolved;
+
+  auto walk = [&](auto& self,
+                  void const* value,
+                  TypeInfo const* type,
+                  FieldTypeInfo const* field,
+                  std::vector<PathStep> const& steps,
+                  size_t depth,
+                  Keys& keys,
+                  std::vector<std::string>& out) -> bool {
+    if (depth == steps.size()) {
+      out.push_back(FormatKeys(keys));
+      return true;
+    }
+    TypeInfo const* curType = type;
+    void const* held = value != nullptr ? Unwrap(curType, value) : nullptr;
+    if (value == nullptr) {
+      while (curType->_coreType == CoreType::CT_optional) {
+        curType = static_cast<OptionalTypeInfo const*>(curType)->_innerTypeInfo;
+      }
+    }
+    PathStep const& step = steps[depth];
+    if (ArrayTypeInfo const* array = AsKeyedArray(*curType)) {
+      if (held == nullptr) {
+        return true;
+      }
+      if (IsIndexStep(step)) {
+        problem = Format(
+            "abstract pattern step '%s' must name elements by key, not index", step.name.c_str());
+        return false;
+      }
+      DynamicArray<std::string> globPats;
+      bool const isGlob = IsGlob(step);
+      if (isGlob) {
+        globPats = ExpandGlob(step.name, problem);
+        if (!problem.empty()) {
+          return false;
+        }
+      }
+      auto const* arrayKey = SReflect::GetArrayKey(*array);
+      bool const paired = arrayKey != nullptr && !arrayKey->_pairedMember.empty();
+      auto const swapPair = [](std::string_view key) -> std::string {
+        size_t const bar = key.find('|');
+        if (bar == std::string_view::npos) {
+          return {};
+        }
+        return std::string(key.substr(bar + 1)) + "|" + std::string(key.substr(0, bar));
+      };
+      size_t const n = array->GetNumElements(held);
+      for (size_t i = 0; i < n; ++i) {
+        std::string const elemKey = SReflect::GetArrayElementKey(*array, held, i);
+        std::string const swapped = paired ? swapPair(elemKey) : std::string{};
+        bool matched = false;
+        if (isGlob) {
+          matched =
+              GlobMatch(globPats, elemKey) || (!swapped.empty() && GlobMatch(globPats, swapped));
+        } else {
+          matched = (elemKey == step.name) || (!swapped.empty() && swapped == step.name);
+        }
+        if (!matched) {
+          continue;
+        }
+        keys.push_back(elemKey);
+        bool const ok = self(
+            self,
+            array->GetElement(held, i),
+            array->_innerTypeInfo,
+            field,
+            steps,
+            depth + 1,
+            keys,
+            out);
+        keys.pop_back();
+        if (!ok) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (curType->_coreType == CoreType::CT_struct) {
+      if (IsGlob(step)) {
+        problem =
+            Format("abstract pattern glob '%s' is only valid on keyed arrays", step.name.c_str());
+        return false;
+      }
+      auto const& st = static_cast<StructTypeInfo const&>(*curType);
+      FieldTypeInfo const* member = FindMember(st, step.name);
+      if (member == nullptr) {
+        return true;
+      }
+      if (member->HasAttribute<attribute::NotOverridable>()) {
+        problem =
+            Format("abstract pattern cannot target non-overridable field '%s'", member->_name);
+        return false;
+      }
+      keys.push_back(member->_name);
+      bool const ok = self(
+          self,
+          held != nullptr ? member->GetFieldPtr(held) : nullptr,
+          member->_innerTypeInfo,
+          member,
+          steps,
+          depth + 1,
+          keys,
+          out);
+      keys.pop_back();
+      return ok;
+    }
+    return true;
+  };
+
+  for (DynamicString const& raw : patterns) {
+    std::string_view const pat(raw.c_str(), raw.size());
+    std::vector<PathStep> steps;
+    SReflect::PathError pe;
+    if (pat.empty() || !SReflect::ParsePath(pat, steps, &pe) || steps.empty()) {
+      problem = Format(
+          "invalid abstract pattern '%.*s': %s",
+          static_cast<int>(pat.size()),
+          pat.data(),
+          pe.message.empty() ? "path is empty" : pe.message.c_str());
+      return {};
+    }
+    if (static_cast<int>(steps.size()) > kMaxOverridePathSteps) {
+      problem = Format(
+          "abstract pattern '%.*s' exceeds max path steps",
+          static_cast<int>(pat.size()),
+          pat.data());
+      return {};
+    }
+    Keys keys;
+    std::vector<std::string> matches;
+    if (!walk(walk, root, &rootType, nullptr, steps, 0, keys, matches)) {
+      return {};
+    }
+    if (matches.empty()) {
+      problem = Format(
+          "abstract pattern '%.*s' matched no paths", static_cast<int>(pat.size()), pat.data());
+      return {};
+    }
+    for (std::string const& canonical : matches) {
+      if (std::string const structuralErr = ValidateAbstractPathNotStructural(rootType, canonical);
+          !structuralErr.empty()) {
+        problem = structuralErr;
+        return {};
+      }
+      resolved.insert(canonical);
+    }
+  }
+  return {resolved.begin(), resolved.end()};
+}

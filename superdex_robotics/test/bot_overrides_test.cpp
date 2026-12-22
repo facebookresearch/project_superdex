@@ -1936,4 +1936,40 @@ TEST(BotOverridesTest, ResolveBotOverrideTargetsRejectsUnrebuiltBot) {
   expectNotRebuilt(stale, "defaultPose/*");
 }
 
+TEST(BotOverridesTest, ResolveAbstractPatternsMatchesPairedKeysInEitherOrder) {
+  BotPrefab bot;
+  bot.name = "pair_bot";
+  auto& j0 = bot.joints.push_back();
+  j0.name = "world";
+  j0.type = ArticulatedJointType::Hard;
+  auto& j1 = bot.joints.push_back();
+  j1.name = "j1";
+  j1.type = ArticulatedJointType::Revolute;
+  auto& l0 = bot.links.push_back();
+  l0.name = "palm";
+  l0.parentLink = -1;
+  l0.mass = 1.0_r;
+  auto& l1 = bot.links.push_back();
+  l1.name = "thumb";
+  l1.parentLink = 0;
+  l1.mass = 0.2_r;
+  BotContactOverride co;
+  co.linkA = "palm";
+  co.linkB = "thumb";
+  bot.contactOverrides.push_back(co);
+
+  // Stored key is "palm|thumb"; both reversed literal "thumb|palm" and reversed glob "thumb|*"
+  // must resolve to the canonical "contactOverrides/palm|thumb/..." path.
+  std::vector<DynamicString> const patterns{
+      DynamicString{"contactOverrides/thumb|palm/enable"},
+      DynamicString{"contactOverrides/thumb|*/enable"},
+  };
+  std::string problem;
+  auto const resolved = ResolveAbstractPatterns(
+      &bot, SReflect::GetTypeInfo<BotPrefab>(), MakeConstSpan(patterns), problem);
+  ASSERT_TRUE(problem.empty()) << problem;
+  ASSERT_EQ(resolved.size(), 1u);
+  EXPECT_EQ(resolved[0], "contactOverrides/palm|thumb/enable");
+}
+
 } // namespace

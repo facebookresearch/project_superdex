@@ -305,7 +305,7 @@ MOCHI_NO_INLINE void Define_bots_ActuatorHandle(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_bots_BotJointPrefab(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotJointPrefab, mochi::prefab::ArticulatedJointPrefab>()
-    .def("__init__", [](superdex::robotics::BotJointPrefab* self, nb::object name, nb::object type, nb::object parent_link_from_joint, nb::object axis, nb::object friction, nb::object inertia, nb::object min_limit, nb::object max_limit, nb::object limit_stiffness, nb::object limit_damping, nb::object effort_limit) {
+    .def("__init__", [](superdex::robotics::BotJointPrefab* self, nb::object name, nb::object type, nb::object parent_link_from_joint, nb::object axis, nb::object friction, nb::object inertia, nb::object min_limit, nb::object max_limit, nb::object limit_stiffness, nb::object limit_damping, nb::object effort_limit, nb::object velocity_limit, nb::object manufacturer_armature) {
       superdex::robotics::BotJointPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.type = nb::cast<mochi::ArticulatedJointType>(type);
@@ -318,6 +318,8 @@ MOCHI_NO_INLINE void Define_bots_BotJointPrefab(PybindRegistry& registry) {
       result.limitStiffness = nb::cast<mochi::real>(limit_stiffness);
       result.limitDamping = nb::cast<mochi::real>(limit_damping);
       result.effortLimit = nb::cast<mochi::real>(effort_limit);
+      result.velocityLimit = nb::cast<std::optional<mochi::real>>(velocity_limit);
+      result.manufacturerArmature = nb::cast<std::optional<mochi::real>>(manufacturer_armature);
       new (self) superdex::robotics::BotJointPrefab(std::move(result));
     }
       , nb::kw_only()
@@ -332,6 +334,8 @@ MOCHI_NO_INLINE void Define_bots_BotJointPrefab(PybindRegistry& registry) {
       , nb::arg("limit_stiffness") = superdex::robotics::BotJointPrefab{}.limitStiffness
       , nb::arg("limit_damping") = superdex::robotics::BotJointPrefab{}.limitDamping
       , nb::arg("effort_limit") = superdex::robotics::BotJointPrefab{}.effortLimit
+      , nb::arg("velocity_limit").sig("...") = superdex::robotics::BotJointPrefab{}.velocityLimit
+      , nb::arg("manufacturer_armature").sig("...") = superdex::robotics::BotJointPrefab{}.manufacturerArmature
     )
     .def(nb::init<>())
     .def(nb::self == nb::self)
@@ -339,6 +343,8 @@ MOCHI_NO_INLINE void Define_bots_BotJointPrefab(PybindRegistry& registry) {
     .def("__copy__", [](superdex::robotics::BotJointPrefab const& self) { return superdex::robotics::BotJointPrefab(self); })
     .def("__deepcopy__", [](superdex::robotics::BotJointPrefab const& self, nb::dict) { return superdex::robotics::BotJointPrefab(self); })
     .def_rw("effort_limit", &superdex::robotics::BotJointPrefab::effortLimit, "Maximum effort magnitude that may be applied to actuate this joint [N·m for\nrevolute, N for prismatic]. Interpreted by regime: a negative value (default\n:const:`~superdex.robotics.EFFORT_UNBOUNDED`) is unbounded; 0 is non-actuated\n(no effort can be applied, though the joint still moves freely within its range\nunder external forces); a positive value is a finite limit. This is advisory\nmetadata — it is not copied into the physics articulation, so the sim enforces\nnothing on its own; controllers may read it (e.g. to clamp their output).")
+    .def_prop_rw("velocity_limit", [](superdex::robotics::BotJointPrefab& self) -> std::optional<mochi::real>& { return self.velocityLimit; }, [](superdex::robotics::BotJointPrefab& self, nb::handle val) { self.velocityLimit = val.is_none() ? std::optional<mochi::real>{} : nb::cast<std::optional<mochi::real>>(val); }, "Advisory joint velocity magnitude limit [rad/s for revolute, m/s for prismatic].", nb::for_setter(nb::arg("value").none()))
+    .def_prop_rw("manufacturer_armature", [](superdex::robotics::BotJointPrefab& self) -> std::optional<mochi::real>& { return self.manufacturerArmature; }, [](superdex::robotics::BotJointPrefab& self, nb::handle val) { self.manufacturerArmature = val.is_none() ? std::optional<mochi::real>{} : nb::cast<std::optional<mochi::real>>(val); }, "Manufacturer-specified reflected rotor inertia upper bound [kg*m^2 or kg].", nb::for_setter(nb::arg("value").none()))
   ;
 
 }
@@ -596,7 +602,7 @@ MOCHI_NO_INLINE void Define_bots_BotSpatialTendonPrefab(PybindRegistry& registry
 
 MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::BotPrefab>()
-    .def("__init__", [](superdex::robotics::BotPrefab* self, nb::object name, nb::object joints, nb::object links, nb::object world_from_root, nb::object scale, nb::object default_pose, nb::object linear_transmissions, nb::object spatial_tendons, nb::object contact_overrides, nb::object cycles, nb::object skin, nb::object nested_soft_actors, nb::object self_contact_filter) {
+    .def("__init__", [](superdex::robotics::BotPrefab* self, nb::object name, nb::object joints, nb::object links, nb::object world_from_root, nb::object scale, nb::object default_pose, nb::object linear_transmissions, nb::object spatial_tendons, nb::object contact_overrides, nb::object cycles, nb::object skin, nb::object nested_soft_actors, nb::object self_contact_filter, nb::object abstract, nb::object controller_collision) {
       superdex::robotics::BotPrefab result{};
       result.name = nb::cast<mochi::DynamicString>(name);
       result.joints = nb::cast<mochi::DynamicArray<superdex::robotics::BotJointPrefab>>(joints);
@@ -611,6 +617,8 @@ MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
       result.skin = nb::cast<std::optional<mochi::prefab::ArticulatedSkinPrefab>>(skin);
       result.nestedSoftActors = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(nested_soft_actors);
       result.selfContactFilter = nb::cast<std::optional<superdex::robotics::SelfContactFilter>>(self_contact_filter);
+      result.abstract = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(abstract);
+      result.controllerCollision = nb::cast<mochi::DynamicString>(controller_collision);
       new (self) superdex::robotics::BotPrefab(std::move(result));
     }
       , nb::kw_only()
@@ -627,6 +635,8 @@ MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
       , nb::arg("skin").sig("...") = superdex::robotics::BotPrefab{}.skin
       , nb::arg("nested_soft_actors").sig("...") = superdex::robotics::BotPrefab{}.nestedSoftActors
       , nb::arg("self_contact_filter").sig("...") = superdex::robotics::BotPrefab{}.selfContactFilter
+      , nb::arg("abstract").sig("...") = superdex::robotics::BotPrefab{}.abstract
+      , nb::arg("controller_collision") = superdex::robotics::BotPrefab{}.controllerCollision
     )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::BotPrefab const& self) { return superdex::robotics::BotPrefab(self); })
@@ -644,6 +654,8 @@ MOCHI_NO_INLINE void Define_bots_BotPrefab(PybindRegistry& registry) {
     .def_prop_rw("skin", [](superdex::robotics::BotPrefab& self) -> std::optional<mochi::prefab::ArticulatedSkinPrefab>& { return self.skin; }, [](superdex::robotics::BotPrefab& self, nb::handle val) { self.skin = val.is_none() ? std::optional<mochi::prefab::ArticulatedSkinPrefab>{} : nb::cast<std::optional<mochi::prefab::ArticulatedSkinPrefab>>(val); }, "Optional deformable skin skinned over the articulation's links, acting as a\ncontact collidee. When present, produces the mochi::ArticulatedActorParams::skin\nat instantiation time.", nb::for_setter(nb::arg("value").none()))
     .def_prop_rw("nested_soft_actors", [](superdex::robotics::BotPrefab& self) -> mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>& { return self.nestedSoftActors; }, [](superdex::robotics::BotPrefab& self, nb::object val) { self.nestedSoftActors = nb::cast<mochi::DynamicArray<mochi::prefab::NestedSoftActorPrefab>>(val); }, "Nested soft actors, each moving with its link or its shape's skinning, and\nnamed, with a uniform scale and neither nodeDisplacements nor flowFile. When\npresent, the bot is instantiated as a soft-skinned actor.")
     .def_prop_rw("self_contact_filter", [](superdex::robotics::BotPrefab& self) -> std::optional<superdex::robotics::SelfContactFilter>& { return self.selfContactFilter; }, [](superdex::robotics::BotPrefab& self, nb::handle val) { self.selfContactFilter = val.is_none() ? std::optional<superdex::robotics::SelfContactFilter>{} : nb::cast<std::optional<superdex::robotics::SelfContactFilter>>(val); }, "Which of the bot's own link pairs collide before\n:attr:`~superdex.robotics.BotPrefab.contact_overrides`: Mochi's rule or MuJoCo's\n(see :class:`~superdex.robotics.SelfContactFilter`); unset spawns Mochi's. A\ncombo has one rule: its base's, else the one an attached bot names; a base and\nan attached bot that name different rules refuse the combo.", nb::for_setter(nb::arg("value").none()))
+    .def_prop_rw("abstract", [](superdex::robotics::BotPrefab& self) -> mochi::DynamicArray<mochi::DynamicString>& { return self.abstract; }, [](superdex::robotics::BotPrefab& self, nb::object val) { self.abstract = nb::cast<mochi::DynamicArray<mochi::DynamicString>>(val); }, "Path patterns (in Override glob syntax) that must be overridden before\nsimulation/Lab spawn. Empty means concrete.")
+    .def_rw("controller_collision", &superdex::robotics::BotPrefab::controllerCollision, "Optional path to a controller collision geometry file (``golden_collision/1``).")
   ;
 
 }

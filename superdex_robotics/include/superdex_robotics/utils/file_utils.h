@@ -1100,6 +1100,27 @@ MOCHI_API void ApplyMjcfContactFilter(BotPrefab& botPrefab, MjcfImportInfo const
 [[nodiscard]] MOCHI_API DynamicString HashBotFile(std::string_view path, superdex::Error& error);
 
 /**
+ * @brief Compute a canonical physics-only fingerprint (`"xxh3_64:<16-hex>"`) of a composed
+ * @ref BotPrefab for fit `baseHash` staleness checks.
+ *
+ * Excludes `name`, visual render meshes/transforms (`renderModel*`), `controllerCollision`,
+ * `abstract` pattern metadata, and the values at @p abstractPaths (or the patterns resolved from
+ * `botPrefab.abstract` when @p abstractPaths is empty) so visual `.glb` updates and sysID re-fits
+ * never invalidate the golden physics hash, while non-abstract kinematics, inertias, limits,
+ * transmissions, tendons, and collision `shapeFile` bytes always affect it.
+ */
+[[nodiscard]] MOCHI_API DynamicString ComputePhysicsBotHash(
+    BotPrefab const& botPrefab,
+    Span<std::string const> abstractPaths,
+    superdex::Error& error);
+
+/**
+ * @brief Convenience overload resolving `botPrefab.abstract` patterns directly on @p botPrefab.
+ */
+[[nodiscard]] MOCHI_API DynamicString
+ComputePhysicsBotHash(BotPrefab const& botPrefab, superdex::Error& error);
+
+/**
  * @brief Compute an xxHash (XXH3, 64-bit) of a single file's raw contents.
  *
  * Reads the entire file into memory and hashes it as a single block. Do not

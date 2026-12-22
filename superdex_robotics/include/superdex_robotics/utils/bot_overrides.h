@@ -144,6 +144,30 @@ BotContactPairKey(BotPrefab const& bot, std::string_view a, std::string_view b);
     std::string_view declaringFile,
     DynamicArray<BotComposeIssue>* issues = nullptr);
 
+#if MOCHI_USE_REFLECTION
+/* @brief Expand a document's `abstract` path patterns (using Override glob syntax) against @p root
+ * (e.g. a @ref BotPrefab or @ref BotScenePrefab) into canonical target paths.
+ *
+ * A pattern that matches nothing or targets a structural field (limits, axes, link/joint tree,
+ * shapes, render models) fails with @p problem set. Returned paths are sorted and deduplicated. */
+[[nodiscard]] MOCHI_API DynamicArray<std::string> ResolveAbstractPatterns(
+    void const* root,
+    SReflect::TypeInfo const& rootType,
+    Span<DynamicString const> patterns,
+    std::string& problem);
+
+/* @brief Backstop lint: returns an error message if @p canonicalPath names a structural field
+ * (joint limits/axes/type/tree, link tree/shapes/colliders/render models, root structural fields)
+ * that should never be listed as abstract; empty string if permitted. */
+[[nodiscard]] MOCHI_API std::string ValidateAbstractPathNotStructural(
+    SReflect::TypeInfo const& rootType,
+    std::string_view canonicalPath);
+#endif // MOCHI_USE_REFLECTION
+
+/* @brief True when @p candidate equals @p prefix or lies strictly beneath @p prefix (separated by
+ * `/`). Used to check abstract-path satisfaction (ancestor or exact match) and fit-entry scope. */
+[[nodiscard]] MOCHI_API bool IsPathAtOrUnder(std::string_view candidate, std::string_view prefix);
+
 namespace details {
 
 /* @brief Append @p issue to @p issues, or log it at its severity when @p issues is nullptr. */

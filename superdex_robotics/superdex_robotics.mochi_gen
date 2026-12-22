@@ -84,6 +84,10 @@ struct bots::BotJointPrefab(prefab::ArticulatedJointPrefab) [equality(default), 
   // limit. This is advisory metadata — it is not copied into the physics articulation, so the sim
   // enforces nothing on its own; controllers may read it (e.g. to clamp their output).
   real effortLimit [no_serialize_defaults] = bots::kEffortUnbounded;
+  // @brief Advisory joint velocity magnitude limit [rad/s for revolute, m/s for prismatic].
+  Optional<real> velocityLimit [no_serialize_defaults];
+  // @brief Manufacturer-specified reflected rotor inertia upper bound [kg*m^2 or kg].
+  Optional<real> manufacturerArmature [no_serialize_defaults];
 };
 
 // @brief Parameters describing a single sensor in a bot.
@@ -272,6 +276,11 @@ struct bots::BotPrefab [no_reflection] {
   // base's, else the one an attached bot names; a base and an attached bot that name different
   // rules refuse the combo.
   Optional<bots::SelfContactFilter> selfContactFilter [no_serialize_defaults];
+  // @brief Path patterns (in Override glob syntax) that must be overridden before simulation/Lab
+  // spawn. Empty means concrete.
+  DynamicArray<String> abstract [no_serialize_defaults];
+  // @brief Optional path to a controller collision geometry file (`golden_collision/1`).
+  String controllerCollision [no_serialize_defaults];
 };
 
 // @brief Base fields shared by bot modification actions.

@@ -207,6 +207,13 @@ struct BotJointPrefab : mochi::prefab::ArticulatedJointPrefab {
    * enforces nothing on its own; controllers may read it (e.g. to clamp their output). */
   real effortLimit = kEffortUnbounded;
 
+  /* @brief Advisory joint velocity magnitude limit [rad/s for revolute, m/s for prismatic]. */
+  std::optional<real> velocityLimit;
+
+  /* @brief Manufacturer-specified reflected rotor inertia upper bound [kg*m^2 or kg] used to check
+   * 0 <= fitted inertia <= manufacturerArmature. */
+  std::optional<real> manufacturerArmature;
+
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(BotJointPrefab const& rhs) const = default;
 #endif
@@ -215,6 +222,8 @@ struct BotJointPrefab : mochi::prefab::ArticulatedJointPrefab {
   MOCHI_ATTRIBUTE(ArrayKey("name"));
   MOCHI_BASE_CLASS(mochi::prefab::ArticulatedJointPrefab)
   MOCHI_FIELD(effortLimit) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(velocityLimit) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(manufacturerArmature) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -486,6 +495,13 @@ struct BotPrefab {
   // [Internal] Joint indices that are DOFS; computed at runtime by RebuildBotData; DO NOT TOUCH!
   DynamicArray<int> _dofIndices;
 
+  // [Internal] Unclamped defaultPose snapshot saved by RebuildBotData (paired with
+  // _postClampDefaultPose so repeated RebuildBotData calls preserve the original pre-clamp value
+  // until defaultPose is explicitly mutated). Used by ComputePhysicsBotHash so derived limit-clamp
+  // values hash identically across float32 and double builds without collapsing distinct poses.
+  DynamicArray<real> _preClampDefaultPose;
+  DynamicArray<real> _postClampDefaultPose;
+
   // [Internal] For a bot with a skin, the composed link name each skin bone index binds to
   // (_skinBoneLinks[b] = link name for skin bone b). Empty means identity (bone b -> link b). Set
   // by ApplyMod when a skin (or skinned sub-bot) is attached so the skin's baked bone indices can
@@ -510,6 +526,14 @@ struct BotPrefab {
   /// refuse the combo.
   std::optional<SelfContactFilter> selfContactFilter;
 
+  /* Path patterns (in Override glob syntax) that must be overridden before simulation/Lab spawn.
+   * Empty means concrete. Studio opens, displays and edits any bot regardless of abstract paths;
+   * spawn refusal is enforced only at Lab/runtime entry points. */
+  DynamicArray<DynamicString> abstract;
+
+  /* Optional path to a controller collision geometry file (`golden_collision/1`, FilePath). */
+  DynamicString controllerCollision;
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotPrefab)
   MOCHI_FIELD(name) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD(joints) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideMembersOnly);
@@ -532,6 +556,8 @@ struct BotPrefab {
   MOCHI_FIELD_NAME(_nestedSoftBoneLinks, "nestedSoftBoneLinks")
   MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_FIELD(selfContactFilter) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(abstract) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
+  MOCHI_FIELD(controllerCollision) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_STRUCT_END()
 };
 
@@ -697,6 +723,32 @@ struct AttachNestedSoftActor : BotModBase {
   MOCHI_STRUCT_END()
 };
 
+/* @brief Provenance metadata attached to an @ref Override block produced by system identification.
+ * When present on an Override, every targeted field must lie at or under an unsatisfied abstract
+ * path declared by the base, and @ref baseHash (if non-empty) must match @ref ComputePhysicsBotHash
+ * of the composed base bot. */
+struct BotFitProvenance {
+  DynamicString baseHash;
+  DynamicString method;
+  DynamicString dataset;
+  DynamicString fitDate;
+  DynamicString fittedBy;
+  DynamicString simulatorVersion;
+
+#if MOCHI_LANGUAGE_CPP20
+  bool operator==(BotFitProvenance const& rhs) const = default;
+#endif
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::BotFitProvenance)
+  MOCHI_FIELD(baseHash) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(method) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(dataset) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(fitDate) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(fittedBy) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(simulatorVersion) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_STRUCT_END()
+};
+
 /* @brief One edit of an @ref Override: a property path and what to do there. */
 struct BotOverrideEntry {
   /* @brief Path of the property by JSON field names and element keys, e.g. `links/palm/mass`.
@@ -715,6 +767,9 @@ struct BotOverrideEntry {
   DynamicString replace;
   /* @brief The file loaded instead of @ref replace; a descendant of it through `base`. */
   DynamicString with;
+  /* @brief Optional attachment scope (matching AttachBot / ReplaceLinkWithBot `name` or `prefix`)
+   * restricting a `replace`/`with` entry to that specific attachment subtree. Empty = file-wide. */
+  DynamicString scope;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(BotOverrideEntry const& rhs) const = default;
@@ -729,6 +784,7 @@ struct BotOverrideEntry {
   MOCHI_FIELD(was)
   MOCHI_FIELD(replace) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_FIELD(with) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
+  MOCHI_FIELD(scope) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -737,6 +793,10 @@ struct BotOverrideEntry {
 struct Override : BotModBase {
   /* @brief The edits; their order does not matter. */
   DynamicArray<BotOverrideEntry> entries;
+  /* @brief Optional system-identification provenance; when set, every entry must target a path at
+   * or under an unsatisfied abstract path of the base, and @ref baseHash is checked against
+   * @ref ComputePhysicsBotHash. */
+  std::optional<BotFitProvenance> fit = std::nullopt;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(Override const& rhs) const = default;
@@ -745,6 +805,7 @@ struct Override : BotModBase {
   MOCHI_STRUCT_BEGIN(superdex::robotics::Override)
   MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
   MOCHI_FIELD(entries)
+  MOCHI_FIELD(fit) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -853,6 +914,12 @@ struct ModBotPrefab {
 
   /* Overrides of link flags applied on top of the composed bot, after all modifications. */
   DynamicArray<BotLinkOverride> linkOverrides;
+  /* Path patterns (in Override glob syntax) that must be overridden before simulation/Lab spawn.
+   * Empty means concrete. */
+  DynamicArray<DynamicString> abstract;
+
+  /* Optional path to a controller collision geometry file (`golden_collision/1`, FilePath). */
+  DynamicString controllerCollision;
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(ModBotPrefab const& rhs) const = default;
@@ -864,6 +931,8 @@ struct ModBotPrefab {
   MOCHI_FIELD(modifications) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(contactOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(linkOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(abstract) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(controllerCollision) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_STRUCT_END()
 };
 
