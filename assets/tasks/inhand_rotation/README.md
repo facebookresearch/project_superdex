@@ -16,7 +16,6 @@ it) and add their scene, task and hand. `inhand_rotation.ppo.superdex_learn` hol
 | File | What it is |
 | :---- | :---- |
 | `inhand_rotation_wuji_wuji22.superdex_scene`, `inhand_rotation_wuji_wuji22_skinned_rigidtips.superdex_scene` | The hand fixed palm up at the origin of a Y-up world in its start pose, with the joint PD from `assets/tasks/wuji_reorient/controllers/wuji_hand_jsc.superdex_controller`, and one spawnable cylinder |
-| `inhand_rotation_wuji.superdex_task` | The cylinder 8 cm above the goal point along the tilted gravity, with a uniformly random orientation; 200 Hz physics, 10 s |
 | `scene/inhand_rotation.mochi_scene` | Gravity (Y-up, no ground), and the layer filter that keeps each finger's link1 (layer `WujiLink1`) from touching the cylinder (layer `Object`) |
 | `scene/cylinder.superdex_prefab` | An 8 cm x 8 cm, 50 g cylinder (mjlab_hand's `cylinder_medium` size and mass) with a mesh collider: friction 0.7, contact stiffness 4e9, 1 mm smoothing |
 | `scene/cylinder.glb` | The cylinder's render model: Meta's simple-shapes cylinder with patterned sides and a half-blue top cap, so its rotation shows. Its collision mesh is the simple-shapes cylinder's (`assets/prefabs/simple_shapes/cylinder`), which the prefab scales |
@@ -92,7 +91,7 @@ recipe is not given here.
 
 ## Sharpa Wave lab
 
-`inhand_rotation_sharpa_wmap.superdex_lab` is mjlab_hand's `InHand-Rotation-Sharpa-Right` on the Sharpa Wave right hand (`bots/sharpa_wave_01_right_fixed.superdex_bot`, its joint PD in `controllers/sharpa_wave_01_right_jsc.superdex_controller`), with the scene `inhand_rotation_sharpa.superdex_scene`, the task `inhand_rotation_sharpa.superdex_task`, and the cylinder at 0.8 scale (`scene/cylinder_sharpa.superdex_prefab`, `scene/inhand_rotation_sharpa.mochi_scene`). Finger targets are absolute: the start pose + 0.5 rad per unit of action, with actions clipped to [-1, 1].
+`inhand_rotation_sharpa_wmap.superdex_lab` is mjlab_hand's `InHand-Rotation-Sharpa-Right` on the Sharpa Wave right hand (`bots/sharpa_wave_01_right_fixed.superdex_bot`, its joint PD in `controllers/sharpa_wave_01_right_jsc.superdex_controller`), with the scene `inhand_rotation_sharpa.superdex_scene`, native `.superdex_lab` `objects` (cylinder 8 cm above the goal point), and the cylinder at 0.8 scale (`scene/cylinder_sharpa.superdex_prefab`, `scene/inhand_rotation_sharpa.mochi_scene`). Finger targets are absolute: the start pose + 0.5 rad per unit of action, with actions clipped to [-1, 1].
 
 Release result, 200 evaluation episodes, seed 0: success in 97.0% of episodes, 3.5% drops. The Sharpa Wave hand model is in `assets/bots/hands/sharpa_wave_01`, with its LICENSE and NOTICE.
 

@@ -211,9 +211,15 @@ TEST_F(PositionCommandTest, SuccessLatchesUntilTheNextCommand) {
 TEST_F(PositionCommandTest, ReplacementPlacesTheSpawnFrameFromThePoseClass) {
   mochi::Error error;
   std::filesystem::path const dir = test::SuperdexAssets(error) / "tasks/yam_lift_cube";
+  LabConfig loaded;
+  std::string loadErr;
+  ASSERT_TRUE(LoadLabFile((dir / "yam_lift_cube.superdex_lab").string(), loaded, loadErr))
+      << loadErr;
   LabConfig yam;
   yam.botScene = (dir / "yam_lift_cube.superdex_scene").string();
-  yam.task = (dir / "yam_lift_cube.superdex_task").string();
+  yam.objects = loaded.objects;
+  yam.physicsHz = loaded.physicsHz;
+  yam.episodeS = loaded.episodeS;
   yam.slots["arm"] = {.bot = "yam", .gravityCompensated = false};
   yam.controlHz = 50;
   yam.settleSteps = 1;

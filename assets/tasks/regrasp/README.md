@@ -18,7 +18,6 @@ runner config), from mjlab_hand's PPO settings.
 | File | What it is |
 | :---- | :---- |
 | `regrasp.base.superdex_lab` | The shared task with no hand in it: rates, observations, the `goal` command, rewards, terminations, metrics, the tolerance curriculum, the cube's spawn pose class and the `play` variant |
-| `regrasp_wuji.superdex_task` | The cube dropped onto the table, 200 Hz physics, 30 s |
 | `regrasp_wuji_restpose_wuji22.superdex_scene`, `regrasp_wuji_restpose_wuji22_skinned_rigidtips.superdex_scene` | The floating hand, its two joint PD controllers and the start pose (the Wuji rest pose); one spawnable cube |
 | `scene/regrasp.mochi_scene` | Z-up, gravity -9.81 m/s², a ground plane at z = 0 (`assets/prefabs/simple_shapes/plane`), the static table (`assets/prefabs/simple_shapes/cube`'s fine unit cube mesh, scaled, drawn with `assets/prefabs/workbench`, its top on the table's top), and the filter that keeps each finger's proximal link (layer `WujiLink1`) from touching the object (layer `Object`) |
 | `scene/cube_50mm.superdex_prefab` | The cube: 5 cm, density 400 kg/m³ (50 g), a `Box` collider. It renders with the multi-colour cube (`scene/cube_faces.glb`, a copy of `../wuji_reorient/scene/render/wuji_cube_faces.glb`, one colour per face) at the collider's size, so its orientation shows; render only, the collider is unchanged |

@@ -17,6 +17,7 @@
 #include "superdex_assets.h"
 
 #include <superdex_lab/controllers/lab_joint_pd.h>
+#include <superdex_lab/task_env_config.h>
 
 #include <superdex_robotics/core/context.h>
 #include <superdex_robotics/scene/bot_scene.h>
@@ -42,6 +43,7 @@
 #include <vector>
 
 namespace robotics = superdex::robotics;
+using namespace superdex::lab;
 
 namespace {
 
@@ -49,7 +51,7 @@ namespace {
 struct TaskFiles {
   char const* name = nullptr;
   char const* scene = nullptr;
-  char const* task = nullptr;
+  char const* lab = nullptr;
   char const* bot = nullptr;
   int dofs = 0;
   int transmissions = 0;
@@ -152,8 +154,13 @@ TEST_P(TaskFilesTest, LoadsTheSceneAndSettlesTheCubeWithoutControllers) {
     EXPECT_FALSE(scene->IsLayerContactEnabled(files.noCubeContactLayer, "Object"));
   }
 
-  robotics::BotTaskPrefab const task =
-      robotics::LoadBotTaskPrefabFromFile(Path(files.task), mochi::ErrorAssert{});
+  LabConfig labConfig;
+  std::string labErr;
+  ASSERT_TRUE(LoadLabFile(Path(files.lab), labConfig, labErr)) << labErr;
+  robotics::BotTaskPrefab task;
+  int physicsHz = 0;
+  double episodeS = 0.0;
+  ASSERT_TRUE(ResolveLabTaskSpec(labConfig, task, physicsHz, episodeS, labErr)) << labErr;
   auto const resolved = robotics::ResolveResetState(task, {}, mochi::ErrorAssert{});
   ASSERT_EQ(resolved.size(), 1u);
   auto const cubes = bots->SpawnPrefabInstance(
@@ -212,7 +219,7 @@ INSTANTIATE_TEST_SUITE_P(
         TaskFiles{
             .name = "YamLiftCube",
             .scene = "yam_lift_cube/yam_lift_cube.superdex_scene",
-            .task = "yam_lift_cube/yam_lift_cube.superdex_task",
+            .lab = "yam_lift_cube/yam_lift_cube.superdex_lab",
             .bot = "yam",
             .dofs = 8,
             .transmissions = 1,
@@ -225,7 +232,7 @@ INSTANTIATE_TEST_SUITE_P(
         TaskFiles{
             .name = "WujiReorient",
             .scene = "wuji_reorient/wuji_reorient.superdex_scene",
-            .task = "wuji_reorient/wuji_reorient.superdex_task",
+            .lab = "wuji_reorient/wuji_reorient.superdex_lab",
             .bot = "wuji",
             .dofs = 20,
             .transmissions = 0,

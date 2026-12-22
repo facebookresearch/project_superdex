@@ -114,8 +114,16 @@ LabConfig WujiReorient(bool dr, std::string const& cubeName = "cube") {
   std::ofstream{path} << R"({
   "scene": ")" << (root / "wuji_reorient.superdex_scene").generic_string()
                       << R"(",
-  "task": ")" << (root / "wuji_reorient.superdex_task").generic_string()
-                      << R"(",
+  "physicsHz": 200,
+  "episodeS": 50.0,
+  "objects": [
+    {
+      "name": "cube",
+      "prefabName": "cube",
+      "parentFromSpawn": {"translation": [0.007202777, 0.061583755, -0.107999702]},
+      "randomization": [{"PoseRandomization": {"domainRandomizationClass": "cube_spawn"}}]
+    }
+  ],
   "slots": {"hand": {"bot": "wuji", "gravityCompensated": false, "baseLink": "link_01_wrist"}},
   "controlHz": 20,
   "maxSteps": 2,

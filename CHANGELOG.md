@@ -20,6 +20,20 @@ All notable changes to this repository will be documented here.
   converters to and from `DiffPrefab` edits (format unchanged) work in memory.
 - **Python.** Mod bot recipes, every modification, `compose_bot` with its
   diagnostics, and the in-memory override functions are now bound.
+- **Composed (multi-axis) labs and native episode specs.** `.superdex_lab`
+  files can declare `objects`, `criteria`, and `interimCriteria` directly (with
+  flattened depth-1 `.base.superdex_lab` bases — a base may not name a base)
+  and apply targeted leaf edits via fail-closed `labOverrides` (all override
+  issues, warnings included, fail loading). Composed labs (`embodimentBase`,
+  `controlBase`, `base`, `slotMap` with merged-slot prefix normalization, or
+  `golden_ir`/`golden_bundle` slots) merge multi-axis `variants` field by field
+  with key-merged `dr` and leaf collision resolution, refuse composed-only
+  fields (`sceneOverrides`, `taskSpawnablePrefabs`, `sensorConfig`,
+  `collisionPolicy`, `dynamicObstacles`, and slot
+  `botOverrides`/`controllerCalibration`/`controllerLimits`) on legacy labs,
+  sync shared-model armature and limits over registry patch values, and compile
+  self-contained offline bundles (`CompileLabBundle`) that refuse unparseable
+  JSON assets.
 
 ## [1.2.0]
 

@@ -55,7 +55,7 @@ LabKinds const& Kinds() {
 constexpr char const* kSelf = "links:*.contact_force_other_than.StaticPlane";
 // N: the zero-action fall's self contact peaks near mjlab's 10 N, so the test reads above 1 N.
 constexpr float kThreshold = 1.0f;
-constexpr double kPhysicsHz = 200.0; // g1_velocity.superdex_task
+constexpr double kPhysicsHz = 200.0; // g1_velocity.superdex_lab
 
 LabConfig G1Lab(char const* lab) {
   LabConfig config;

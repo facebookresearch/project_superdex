@@ -8,7 +8,7 @@ A fixed, palm-up Wuji Hand 2 (right) scrambles and solves a 51 mm 2x2 speed cube
 | File | What it is |
 | :---- | :---- |
 | `wuji_speed_cube_chain_all_be100.superdex_lab` | The release lab: all six arms, planner v2, backward Euler at 100 Hz with elasto-plastic friction, over `../wuji_reorient/wuji_reorient.base.superdex_lab` |
-| `wuji_speed_cube.superdex_scene`, `wuji_speed_cube.superdex_task` | The palm-up reorientation hand in its default grasp with the speed cube; the cube's spawn, 1.5 mm lower than the 54 mm reorientation cube's |
+| `wuji_speed_cube.superdex_scene` | The palm-up reorientation hand in its default grasp with the speed cube (cube spawn authored directly in the `.superdex_lab` `objects` block, 1.5 mm lower than the 54 mm reorientation cube's) |
 | `wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips.superdex_lab` | The release lab on the skinned Wuji Hand 2.2 with rigid tips: the same chain environment on the scene below, with the Wuji Hand 2.2's link groups and per-link DR, and the slot's `skinContactBones` |
 | `wuji_speed_cube_chain_all_be100_wuji22_skinned_rigidtips_train.superdex_lab` | Its training lab (scramble depth curriculum, plan progress and layer settle terms) |
 | `wuji_speed_cube_wuji22_skinned_rigidtips.superdex_scene` | The same scene with the skinned Wuji Hand 2.2, its five fingertip pads rigid (`../wuji22/bots/wuji_hand2_2_right_parity_skinned_rigid_tips.superdex_bot`) |

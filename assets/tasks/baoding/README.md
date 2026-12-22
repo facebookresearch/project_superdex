@@ -17,7 +17,6 @@ task, hand slot, action map and contact events. `baoding.ppo.superdex_learn` hol
 | :---- | :---- |
 | `baoding.base.superdex_lab` | The shared task with no hand in it: rates, observations, the `spin` command, rewards, terminations, metrics and the `eval` and `play` variants |
 | `baoding_wuji_wuji22_skinned_rigidtips.superdex_scene` | The hand fixed palm up in a Y-up world, its fingers in a cup pose, its joint PD from `assets/tasks/wuji_reorient/controllers/wuji_hand_jsc.superdex_controller`, and one spawnable ball |
-| `baoding_wuji_settled_wuji22_skinned.superdex_task` | Two balls at the rest they settle to in this hand at zero action, raised 1 mm so neither starts inside a collider; 200 Hz physics, 10 s |
 | `scene/ball.superdex_prefab` | A 40 mm, 40 g ball: an analytic sphere collider on the icosphere mesh, friction 1.0, contact stiffness 4e9, 1 mm smoothing |
 | `scene/ball_icosphere_4subdiv.mochi.json` | The ball's mesh: a level-4 subdivided unit icosphere |
 | `scene/baoding.mochi_scene` | Gravity (-9.81 m/s² along -Y), no ground, and a filter that keeps each finger's first link (layer `WujiLink1`) from touching the balls (layer `Object`) |
@@ -92,7 +91,7 @@ meet it.
 
 ## Sharpa Wave lab
 
-`baoding_sharpa_tilt_fixed_bbdamp.superdex_lab` is mjlab_hand's `Baoding-Sharpa-Tilt` on the Sharpa Wave left hand (`bots/sharpa_wave_01_left_fixed.superdex_bot`, its joint PD in `controllers/sharpa_wave_01_left_jsc.superdex_controller`), tilted by 0.3 rad as upstream, with the scene `baoding_sharpa_tilt.superdex_scene` and the task `baoding_sharpa_tilt.superdex_task`. Ball-ball contact is damped at 50 s/m.
+`baoding_sharpa_tilt_fixed_bbdamp.superdex_lab` is mjlab_hand's `Baoding-Sharpa-Tilt` on the Sharpa Wave left hand (`bots/sharpa_wave_01_left_fixed.superdex_bot`, its joint PD in `controllers/sharpa_wave_01_left_jsc.superdex_controller`), tilted by 0.3 rad as upstream, with the scene `baoding_sharpa_tilt.superdex_scene`. The native lab inherits `baoding.base.superdex_lab` and overrides the ball spawn translations via `labOverrides` (the standalone Robotics task `baoding_sharpa_tilt.superdex_task` remains alongside for non-Lab tooling). Ball-ball contact is damped at 50 s/m.
 
 Release result, 200 episodes with action noise 0.1: 2.5% drops; mean spin rate 4.33 rad/s counter-clockwise and 4.06 rad/s clockwise; the balls stacked 0.0% of the time. The Sharpa Wave hand model is in `assets/bots/hands/sharpa_wave_01`, with its LICENSE and NOTICE.
 

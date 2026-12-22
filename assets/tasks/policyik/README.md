@@ -11,14 +11,12 @@ under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.
 | File | What it is |
 | :---- | :---- |
 | `policyik.base.superdex_lab` | Everything the robots share: 12 s episodes of 600 decisions at 50 Hz (200 Hz BDF2 physics), the goal command, PolicyIK's observations and ten rewards. A robot lab gives the scene, the arm's gains and the pools |
-| `policyik.superdex_task` | Physics rate and episode length |
 | `policyik_fr3_2f85_gm_ft_above_table_v1_jqp_tablestop_cmdclip.superdex_lab` | FR3 v2 + Robotiq 2F-85 on `bots/lab_scenes/fr3_tabletop`: an `idc_jsc` arm at the real FR3's gains behind a `joint_qp` action filter (jerk-limited, 0.08 rad position margin, effort limits, every capsule of `jqp/fr3_2f85_table.collision_geometry.json` kept 5 mm off the table); goals above the table (`above_table_v1`), an arm or filter fault ends the episode |
 | `policyik.ppo.superdex_learn` | PPO settings |
 | `jqp/fr3_2f85_table.collision_geometry.json` | The FR3 + 2F-85's collision capsules and the table plane for the filter's collision rows |
 | `pools/reach_fr3_2f85.goal_banks.json` | The goal bank `above_table_v1`: its train goals, their joints row for row, the joint margin, and the held-out eval tasks, with their FNV-1a 64 hashes |
 | `pools/reach_fr3_2f85_above_table_v1_{starts,goals,goals_joints,eval_tasks}.pose_pool` | The train starts (joint-uniform, collision free), 50,000 train goals (TCP poses uniform over the table's footprint, from 5 cm above it, each reachable 0.08 rad inside every joint limit) with their joints, and 4,000 held-out eval tasks (see below) |
 | `policyik_fr3_2f85_obstacles_jqp.superdex_lab`, `policyik_fr3_2f85_obstacles_jqp_eval.superdex_lab` | Obstacle reach, train and eval: the FR3 + 2F-85 on `bots/lab_scenes/fr3_tabletop_obstacles` reaches a goal pose past up to four static spheres, behind a `joint_qp` filter in brake mode (see [Obstacle reach](#obstacle-reach)) |
-| `policyik_obstacle_spheres.superdex_task` | `policyik.superdex_task` with the four spheres, parked below the base until a reset places them |
 | `jqp/fr3_2f85_obstacles_self_b.collision_geometry.json` | `jqp/fr3_2f85_table.collision_geometry.json` plus the four spheres and self pairs, for the obstacle labs' filter |
 | `pools/reach_fr3_2f85_obstacles_o1_v1_{train,eval}.pose_pool`, `pools/reach_fr3_2f85_obstacles_o1_v1_train_paths.jsonl` | The obstacle labs' 2,000 train and 512 held-out eval tasks (start joints, goal pose, sphere placements) and a collision-free planner path per train task |
 

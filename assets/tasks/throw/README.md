@@ -18,7 +18,6 @@ runner config).
 | :---- | :---- |
 | `throw_post_audit.base.superdex_lab` | The shared task: observations, commands, rewards, terminations and metrics. It does not depend on the hand |
 | `throw_wuji_fixed_h2_wmap_wuji22.superdex_scene`, `throw_wuji_fixed_h2_wmap_wuji22_skinned_rigidtips.superdex_scene` | The floating hand at the Wuji rest pose, on the table scene, with the cube and the bucket as spawnable prefabs. The floor-bucket lab uses the rigid-tips scene |
-| `throw_wuji.superdex_task` | The cube above the table and the bucket. 200 Hz physics, 24 s |
 | `scene/bucket.superdex_prefab` | mjlab_hand's DexPBT bucket (`BucketSpec`) as static boxes: a floor whose top is at 1 cm, and 24 tilted 1.4 cm box walls. Inner radius 7.0 cm at the floor and 10.3 cm at the rim, 19.8 cm tall. Its origin is the bottom centre. It is drawn as the union of its 25 boxes, split per box: `scene/bucket_floor_render.glb` on the floor and `scene/bucket_wall_render.glb` on every wall (the ring is 24-fold symmetric, so one wall's part of the union fits them all) |
 | `throw.ppo.superdex_learn` | PPO settings (mjlab_hand's DexPBT preset): MLPs of 512, 256 and 128 units, 24 steps per env, 10,000 iterations |
 | `LICENSE`, `NOTICE` | Apache-2.0 for the files derived from mjlab_hand, and the other origins |
@@ -120,7 +119,6 @@ z = 0 of the task frame, and raising the scene keeps it there.
 | `bots/tianji_m6_wuji22_parity_dexpbt_shoulder_roomfloor_right_skinned_rigid_tips.superdex_bot` | The dexpbt shoulder bot with its `task_origin` 0.48 m lower relative to the arm, so that the task frame stays on the floor |
 | `throw_tianji_roomfloor_robots_rigidtips.superdex_robots` | A robots registry with one robot, which simulates that bot. Its arms and end effectors are those of `../wuji22/wuji22_tianji_robots_rigidtips.superdex_robots` |
 | `throw_tianji_fixed_h2_wmap_shoulder_w22rt_industrial_roomfloor.superdex_scene` | The industrial throw scene on that base scene, with the robot mounted 0.48 m higher |
-| `throw_wuji_roomfloor.superdex_task` | The throw task with the cube 0.48 m higher and the bucket on the floor |
 | `tuning/roomfloor_drop.superdex_tuner` | A cube-drop probe for the SuperDex Asset Tuner: the cube dropped into the can or onto the floor, with or without damping |
 
 The lab sets `tableTop` to 0.90 and raises the goal box by 0.48 m. It also damps the cube's contacts

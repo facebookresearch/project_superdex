@@ -32,6 +32,6 @@ Sharpa bot are read, never written. Run from this directory: `python3 generate.p
 | `sharpa_walk_{im,mr}_eval.superdex_lab` | The train lab plus the per-episode pass metrics (tracking kernel at 0.05 m/s, gait-clock match, touchdowns per leg) |
 | `sharpa_walk_{im,mr}_eval_abd02.superdex_lab` | The eval lab on the abd02 scene |
 | `sharpa_walk_{im,mr}_eval_full_range.superdex_lab` | The eval lab at the curriculum's last command range (-0.15 to 0.3 m/s), without curricula |
-| `sharpa_walk.superdex_task`, `sharpa_walk.ppo.superdex_learn`, `scene/` | Byte copies of the G1 task, learn file and plane scene (kept here so the folder is self-contained) |
+| `sharpa_walk.ppo.superdex_learn`, `scene/` | Byte copies of the G1 learn file and plane scene (kept here so the folder is self-contained; episode rates live directly in the `.superdex_lab` files) |
 
 The hand's model, LICENSE and NOTICE are in `../../bots/hands/sharpa_wave_01/`.

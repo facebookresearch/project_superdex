@@ -5,7 +5,6 @@ position above the table. One lab per robot; the labs differ only in the robot t
 
 | File | What it is |
 | :---- | :---- |
-| `reach.superdex_task` | Physics at 500 Hz, 1 s episodes |
 | `reach_fr3.superdex_lab` | Bare FR3 v2, its flange as the TCP, on `bots/lab_scenes/fr3_tabletop` |
 | `reach_fr3_2f85.superdex_lab` | FR3 v2 + Robotiq 2F-85 |
 | `reach_fr3_wuji.superdex_lab` | FR3 v2 + Wuji hand |

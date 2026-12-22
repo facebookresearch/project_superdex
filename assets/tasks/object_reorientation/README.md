@@ -23,7 +23,6 @@ the scene, the task and the hand slot. `object_reorientation.ppo.superdex_learn`
 | :---- | :---- |
 | `object_reorientation.base.superdex_lab` | The shared task: actions, observations, the `dexpbt_goal` command, rewards, terminations, metrics and the tolerance curriculum |
 | `object_reorientation_wuji_wuji22_skinned_rigidtips.superdex_scene` | The floating hand over the table and cube of `../regrasp/scene` (shared with the regrasp task), with its base and finger joint PD controllers |
-| `object_reorientation_wuji.superdex_task` | The cube's spawn: center within ±5 cm of the table center, uniform rotation, 0.4643 m up (no rotation starts inside the table), dropped onto the table |
 | `object_reorientation.ppo.superdex_learn` | mjlab_hand's PPO settings: MLP 512-256-128 (ELU) for actor and critic, learning rate 3e-4 with an adaptive KL schedule (0.01), 24 steps per environment, initial std 1.0, 10,000 iterations |
 | `LICENSE`, `NOTICE` | Apache-2.0 for the mjlab_hand-derived files, with mjlab_hand's notice and the DexPBT, cube-mesh and Wuji origins. No geometry lives in this directory |
 
