@@ -21,7 +21,7 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 | `lift_fr3_2f85.superdex_lab` | The lab, with each actor's default friction model (elasto-plastic friction on) |
 | `lift_fr3_2f85_industrial.superdex_lab` | The release lab: the lab above on the industrial lab table, at the same height |
 
-Both use `lift.superdex_task` and `lift.ppo.superdex_learn`. The files are in
+Both train with `lift.ppo.superdex_learn` (episode objects and rates live directly in the `.superdex_lab`). The files are in
 [`assets/tasks/lift/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/lift).
 
 :::note[Example task]

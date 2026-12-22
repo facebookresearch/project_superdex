@@ -52,11 +52,10 @@ Each train lab has these evaluation labs:
 | `wuji_walk_mr_wuji22_skinned_skinbones_rigidtips` | `wuji_walk_mr_wuji22_skinned_skinbones_eval_rigidtips`, `wuji_walk_mr_wuji22_skinned_skinbones_eval_abd02_rigidtips` |
 | `sharpa_walk_mr`, `sharpa_walk_im` | `_eval`, `_eval_abd02`, `_eval_full_range` |
 
-The Wuji labs share `wuji_walk.superdex_task` and train with `wuji_walk.ppo.superdex_learn`; the
-Sharpa labs use `sharpa_walk.superdex_task` and `sharpa_walk.ppo.superdex_learn`. The two folders'
-task files are the same file, and so are their learn files: byte copies of the upstream task's
-port, kept in each folder so that it is self-contained. The task file's name and description are
-the upstream task's. Each folder's `generate.py` writes its labs: the Wuji one writes the Wuji
+The Wuji labs train with `wuji_walk.ppo.superdex_learn`; the Sharpa labs train with
+`sharpa_walk.ppo.superdex_learn` (each lab declares its 200 Hz / 20 s episode rates inline). The two
+folders' learn files are byte copies of the upstream task's port, kept in each folder so that it is
+self-contained. Each folder's `generate.py` writes its labs: the Wuji one writes the Wuji
 Hand 2 (Beta 1) labs, and the Sharpa one also writes the walking bot,
 `assets/bots/hands/sharpa_wave_01/right/sharpa_wave_01_right_walk.superdex_bot`. The files are in
 [`assets/tasks/wuji_walk/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_walk)

@@ -13,8 +13,8 @@ checks keys, types, and ranges when it loads the file.
 
 | File | Shared with | Holds |
 | :---- | :---- | :---- |
-| `.superdex_scene`, `.superdex_bot`, `.superdex_controller`, `.superdex_task` | SuperDex Studio &amp; Robotics | Base physics scene, robot slots, links/joints/sensors, controllers, task objects, physics rate, and time limit |
-| `.superdex_lab` | Lab runtime &amp; tools | Embodiment `slots`, observations, critic, actions, rewards, terminations, metrics, curricula, DR, and `variants` |
+| `.superdex_scene`, `.superdex_bot`, `.superdex_controller` | SuperDex Studio &amp; Robotics | Base physics scene, robot slots, links/joints/sensors, and controllers (Studio &amp; Robotics also use `.superdex_task` for standalone scenes) |
+| `.superdex_lab` | Lab runtime &amp; tools | Spawned `objects`, `criteria`, `physicsHz`, `episodeS`, embodiment `slots`, observations, critic, actions, rewards, terminations, metrics, curricula, DR, `variants`, and leaf `labOverrides` |
 | `.superdex_learn` | `superdex-train` | Algorithm runner settings (networks, PPO / DAgger hyperparameters, eval and recording options) |
 
 A robots registry (`assets/tasks/robots/lab_robots.superdex_robots`) maps each
@@ -26,7 +26,7 @@ available controllers.
 ## Typed Authoring Sections and Inheritance
 
 `.superdex_lab` keys can sit flat at the root or grouped into five typed
-sections (`metadata`, `scene`, `task`, `directory`, `base`, and `variants` stay
+sections (`metadata`, `scene`, `directory`, `base`, and `variants` stay
 at the root):
 
 | Section | Common keys |
@@ -39,10 +39,39 @@ at the root):
 
 Set `"base": "family.base.superdex_lab"` to inherit a shared task and override
 only what differs (for example swapping `embodiment.slots` and `scene` for a new
-robot). Each file flattens before merging its `base`, so overriding
-`control.clipActions` keeps the base's `control.actions`, while setting a list
-or map key replaces it whole. In Python, `superdex.lab.lab_schema` provides
-`author_lab`, `flatten_lab`, and `read_lab_file`.
+robot; a `.base.superdex_lab` file may not itself name a `base`). Each file
+flattens before merging its `base`, so overriding `control.clipActions` keeps
+the base's `control.actions`, while setting a list or map key replaces it whole.
+Leaf labs can also make targeted edits to inherited fields (such as `objects` or
+`criteria`) with `labOverrides`; any override issue — warnings included (such as
+removing an absent key) — aborts loading so typos never pass silently. In
+Python, `superdex.lab.lab_schema` provides `author_lab`, `flatten_lab`, and
+`read_lab_file`.
+
+### Composed (Multi-Axis) Labs
+
+A lab is **composed** when it uses multi-axis inheritance (`embodimentBase` or `controlBase`) or
+sets `controllerModelSource` to `"golden_ir"` or `"golden_bundle"` on any slot:
+
+- **Three bases and `slotMap`:** Combine `embodimentBase` (scene and robot slots), `controlBase`
+  (control rate, actions, filters, and per-slot controllers), and `base` (task `objects`,
+  `criteria`, rewards, and terminations). Use `slotMap` to map logical slot names from
+  `controlBase`/`base` to physical slots; `<logical>.<part>` prefixes strip to bare `<part>` only
+  when the merged active slot count (`slotMap` targets plus leaf `slots`) is 1, and otherwise
+  rewrite to `<physical>.<part>`.
+- **Multi-axis variant merging:** Unlike single-base inheritance (where `variants` replace whole),
+  multi-axis `variants` merge field by field across parents, merging variant `dr` lists by
+  `(key, target)`. Any field set by two parents in the same variant must be resolved in the leaf
+  variant.
+- **Composed-only fields:** `sceneOverrides`, `taskSpawnablePrefabs`, `sensorConfig`,
+  `collisionPolicy`, `dynamicObstacles`, and slot `botOverrides`, `controllerCalibration`, and
+  `controllerLimits` are refused on legacy non-composed labs.
+- **Shared-model limits &amp; armature:** On composed slots, the shared `RobotModel` owns `armature`,
+  `effort_limits`, `velocity_limits`, and position limits — synced into controller specs over
+  registry defaults unless explicitly set by the base spec or user `specOverrides` (malformed JSON
+  is refused).
+- **Offline bundles (`CompileLabBundle`):** Packages self-contained lab bundles and refuses
+  unparseable JSON assets loudly instead of copying raw files with unbundled references.
 
 ## Anatomy of a Lab File: Reach
 
@@ -51,7 +80,7 @@ a parallel-jaw gripper brings its tool point to a goal above a table:
 
 | Key | In Reach |
 | :---- | :---- |
-| `scene`, `task`, `robots` | Industrial tabletop scene, `reach.superdex_task` (500 Hz physics, 1 s episodes), robots registry |
+| `scene`, `robots` | Industrial tabletop scene and robots registry (`physicsHz: 500`, `episodeS: 1.0` live directly in the lab) |
 | `slots` | `right` slot filled by `fr3_2f85` running `jsc_v3` on the arm |
 | `controlHz` | 50 Hz decisions (10 physics substeps per decision) |
 | `actions` | 7 arm joint deltas (`±0.05 rad` per unit from measured joints, clamped to joint limits) |

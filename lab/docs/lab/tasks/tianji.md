@@ -27,8 +27,8 @@ Sources and licences: [Acknowledgements](../acknowledgements.md).
 | :---- | :---- |
 | `reach_tianji_wuji_side_stationy_wuji22_skinned_rigidtips_industrial.superdex_lab` | Side mount, beside the industrial lab table. Goals, the goal box and the observations are in the frame an upright base would have. The goal box is y −0.25 to 0.18 m, where the side mount can reach |
 
-The hand holds its start pose under its own joint controller. The lab uses `reach.superdex_task`
-and `reach.ppo.superdex_learn`. The files are in
+The hand holds its start pose under its own joint controller. The lab trains with
+`reach.ppo.superdex_learn` (with 500 Hz / 1 s rates directly in `.superdex_lab`). The files are in
 [`assets/tasks/reach/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/reach).
 
 <FigureVideo
@@ -49,9 +49,7 @@ and `reach.ppo.superdex_learn`. The files are in
 The policy also moves the arm's flange: 1 cm and 0.05 rad per unit of action each decision, kept
 within a 10 cm box and a 0.6 rad tilt of its start. The arm's IK controller tracks it. There is no
 random palm tilt, because the arm tilts the hand. Every lab builds on `wuji_reorient.base.superdex_lab`
-and trains with `wuji_reorient.ppo.superdex_learn`. The side-mount lab uses
-`wuji_arm_reorient_tianji.superdex_task`; the palm-down lab uses
-`wuji_arm_reorient_palm_down.superdex_task`. The files are in
+(overriding the cube spawn pose via `labOverrides`) and trains with `wuji_reorient.ppo.superdex_learn`. The files are in
 [`assets/tasks/wuji_reorient/`](https://github.com/facebookresearch/project_superdex/tree/main/assets/tasks/wuji_reorient).
 
 <FigureRow cols={2}>

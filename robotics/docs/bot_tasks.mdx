@@ -275,7 +275,7 @@ Continuing with a loaded `bot_scene` whose spawnables include `block`:
 ```python
 import superdex.robotics as robotics
 
-task = robotics.load_bot_task_prefab_from_file("reach.superdex_task")
+task = robotics.load_bot_task_prefab_from_file("box_and_blocks.superdex_task")
 world_from_task = robotics.compute_world_from_task(
     bot_scene.get_bot_scene_prefab().scene, task
 )
