@@ -231,7 +231,35 @@ void DefineModBotBindings(nb::module_& m) {
       .def_ro("issues", &ComposeBotResults::issues)
       .def_ro("override_entries", &ComposeBotResults::overrideEntries)
       .def_ro("inherited_bot", &ComposeBotResults::inheritedBot)
-      .def_ro("replacements", &ComposeBotResults::replacements);
+      .def_ro("replacements", &ComposeBotResults::replacements)
+      .def_prop_ro(
+          "declared_abstract_paths",
+          [](ComposeBotResults const& r) {
+            std::vector<std::string> out;
+            out.reserve(r.declaredAbstractPaths.size());
+            for (DynamicString const& s : r.declaredAbstractPaths) {
+              out.emplace_back(s.c_str(), s.size());
+            }
+            return out;
+          })
+      .def_prop_ro(
+          "unresolved_abstract_paths",
+          [](ComposeBotResults const& r) {
+            std::vector<std::string> out;
+            out.reserve(r.unresolvedAbstractPaths.size());
+            for (DynamicString const& s : r.unresolvedAbstractPaths) {
+              out.emplace_back(s.c_str(), s.size());
+            }
+            return out;
+          })
+      .def_prop_ro("golden_deviations", [](ComposeBotResults const& r) {
+        std::vector<std::string> out;
+        out.reserve(r.goldenDeviations.size());
+        for (DynamicString const& s : r.goldenDeviations) {
+          out.emplace_back(s.c_str(), s.size());
+        }
+        return out;
+      });
 
   m.def(
       "compose_bot",

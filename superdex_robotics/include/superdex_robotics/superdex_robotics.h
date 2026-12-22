@@ -502,6 +502,11 @@ struct BotPrefab {
   DynamicArray<real> _preClampDefaultPose;
   DynamicArray<real> _postClampDefaultPose;
 
+  // [Internal] Non-reflected producer-side spawnability proof stamped by ComposeBot when
+  // unresolved abstract paths remain after composition (because ComposeBot clears `abstract` on
+  // the flattened output). Travels with the composed BotPrefab across in-memory lookups.
+  bool _hasUnresolvedAbstractPaths = false;
+
   // [Internal] For a bot with a skin, the composed link name each skin bone index binds to
   // (_skinBoneLinks[b] = link name for skin bone b). Empty means identity (bone b -> link b). Set
   // by ApplyMod when a skin (or skinned sub-bot) is attached so the skin's baked bone indices can
@@ -724,9 +729,9 @@ struct AttachNestedSoftActor : BotModBase {
 };
 
 /* @brief Provenance metadata attached to an @ref Override block produced by system identification.
- * When present on an Override, every targeted field must lie at or under an unsatisfied abstract
- * path declared by the base, and @ref baseHash (if non-empty) must match @ref ComputePhysicsBotHash
- * of the composed base bot. */
+ * When present on an Override, @ref method and @ref baseHash are required, @ref baseHash must match
+ * @ref ComputePhysicsBotHash of the composed base bot, and every targeted field must write at least
+ * one leaf at or under an unsatisfied abstract path declared by the base. */
 struct BotFitProvenance {
   DynamicString baseHash;
   DynamicString method;

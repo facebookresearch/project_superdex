@@ -1972,4 +1972,836 @@ TEST(BotOverridesTest, ResolveAbstractPatternsMatchesPairedKeysInEitherOrder) {
   EXPECT_EQ(resolved[0], "contactOverrides/palm|thumb/enable");
 }
 
+BotPrefab MakeRevoluteChain(
+    char const* name,
+    std::initializer_list<std::pair<char const*, char const*>> jointsAndLinks) {
+  BotPrefab bot;
+  bot.name = name;
+  auto& rootLink = bot.links.push_back();
+  rootLink.name = "base";
+  rootLink.parentLink = -1;
+  rootLink.mass = 2_r;
+  auto& rootJoint = bot.joints.push_back();
+  rootJoint.name = "world";
+  rootJoint.type = ArticulatedJointType::Hard;
+  int parent = 0;
+  for (auto const& [jName, lName] : jointsAndLinks) {
+    auto& l = bot.links.push_back();
+    l.name = lName;
+    l.parentLink = parent++;
+    l.mass = 1_r;
+    auto& j = bot.joints.push_back();
+    j.name = jName;
+    j.type = ArticulatedJointType::Revolute;
+    j.axis = Real3{0_r, 0_r, 1_r};
+  }
+  return bot;
+}
+
+void ExpectFitIssue(
+    BotPrefab bot,
+    DynamicArray<BotOverrideEntry> const& entries,
+    BotFitProvenance const& fit,
+    DynamicArray<DynamicString> const& abstractPaths,
+    std::string_view expectedSubstr) {
+  ComposeBotResults res;
+  ApplyBotOverrides(bot, entries, {}, &res, ExpectNotOK{}, {}, &fit, abstractPaths, abstractPaths);
+  ASSERT_FALSE(res.issues.empty());
+  EXPECT_NE(std::string(res.issues[0].message).find(expectedSubstr), std::string::npos)
+      << res.issues[0].message;
+}
+
+TEST(BotOverridesTest, FitOverrideEnforcesAbstractPathsAndRefusesNonAbstractOrStructural) {
+  BotPrefab base = MakeRevoluteChain("arm", {{"j1", "l1"}});
+  base.joints[1].manufacturerArmature = 0.5_r;
+  RebuildBotData(base, ExpectOK{});
+
+  DynamicArray<DynamicString> const abstractPaths = {
+      "joints/j1/friction/coulomb",
+      "joints/j1/friction/viscous",
+      "joints/j1/inertia",
+      "joints/j1/limitStiffness",
+      "joints/j1/limitDamping",
+      "links/l1/contact/coulombFrictionCoefficient",
+  };
+  DynamicArray<std::string> abstractPathStrs;
+  for (DynamicString const& p : abstractPaths) {
+    abstractPathStrs.emplace_back(p.c_str(), p.size());
+  }
+  DynamicString const hash = ComputePhysicsBotHash(base, abstractPathStrs, ExpectOK{});
+  BotFitProvenance fit{.baseHash = hash, .method = "sysid_v1"};
+
+  // 1) Paths under the base's unsatisfied abstract set succeed under a fit block and record
+  //    fittedPaths with zero goldenDeviations.
+  BotPrefab fitted = base;
+  DynamicArray<BotOverrideEntry> fitEntries = {
+      {.at = "joints/j1/friction/coulomb", .value = {"0.25"}},
+      {.at = "joints/j1/friction/viscous", .value = {"0.1"}},
+      {.at = "joints/j1/inertia", .value = {"0.3"}},
+      {.at = "joints/j1/limitStiffness", .value = {"250"}},
+      {.at = "joints/j1/limitDamping", .value = {"5"}},
+      {.at = "links/l1/contact/coulombFrictionCoefficient", .value = {"0.9"}},
+  };
+  ComposeBotResults fitResults;
+  ApplyBotOverrides(
+      fitted, fitEntries, {}, &fitResults, ExpectOK{}, {}, &fit, abstractPaths, abstractPaths);
+  EXPECT_NEAR(fitted.joints[1].friction.coulomb, 0.25_r, 1e-6_r);
+  ASSERT_TRUE(fitted.joints[1].inertia.has_value());
+  EXPECT_NEAR(*fitted.joints[1].inertia, 0.3_r, 1e-6_r);
+  EXPECT_NEAR(fitted.links[1].contact.coulombFrictionCoefficient, 0.9_r, 1e-6_r);
+  EXPECT_EQ(fitResults.fittedPaths.size(), 6u);
+  EXPECT_TRUE(fitResults.goldenDeviations.empty());
+
+  // 2) Non-abstract (Golden) field & 3) inertia above manufacturerArmature are hard-refused.
+  DynamicArray<BotOverrideEntry> const badEntries = {{.at = "links/l1/mass", .value = {"2.5"}}};
+  ExpectFitIssue(base, badEntries, fit, abstractPaths, "not an unsatisfied abstract path");
+  ExpectFitIssue(
+      base,
+      {{.at = "joints/j1/inertia", .value = {"0.8"}}},
+      fit,
+      abstractPaths,
+      "manufacturerArmature");
+
+  // 4) Plain (non-fit) override remains unrestricted and records goldenDeviations for paths
+  //    outside declaredAbstractPaths.
+  BotPrefab station = base;
+  ComposeBotResults stationResults;
+  ApplyBotOverrides(
+      station, badEntries, {}, &stationResults, ExpectOK{}, {}, nullptr, abstractPaths);
+  EXPECT_NEAR(*station.links[1].mass, 2.5_r, 1e-6_r);
+  ASSERT_EQ(stationResults.goldenDeviations.size(), 1u);
+  EXPECT_EQ(std::string(stationResults.goldenDeviations[0]), "links/l1/mass");
+
+  // 5) baseHash ignores visuals AND values at abstract paths, but rejects concrete physics drift.
+  BotPrefab visualBase = base;
+  visualBase.links[0].renderModelFile = "new_paint.glb";
+  visualBase.links[0].renderModelTranslation = Real3{1_r, 2_r, 3_r};
+  visualBase.joints[1].friction.coulomb = 9.99_r; // abstract path -> ignored by baseHash
+  ComposeBotResults visualResults;
+  ApplyBotOverrides(
+      visualBase,
+      fitEntries,
+      {},
+      &visualResults,
+      ExpectOK{},
+      {},
+      &fit,
+      abstractPaths,
+      abstractPaths);
+
+  BotPrefab driftedBase = base;
+  driftedBase.links[1].mass = 99_r;
+  ExpectFitIssue(driftedBase, fitEntries, fit, abstractPaths, "baseHash");
+}
+
+TEST(BotOverridesTest, AbstractPropagatesThroughCombosAndScopedReplaceWithBindsTwinFits) {
+  MemoryBotLoader loader;
+  // Abstract golden single-arm template: declares exact abstract path list (j2 omitted ->
+  // concrete).
+  loader.files["/bots/arm_golden.superdex_bot"] = Bot(
+      R"({
+        "name": "arm_golden",
+        "abstract": [
+          "joints/j1/friction/coulomb",
+          "links/l1/contact/coulombFrictionCoefficient"
+        ],
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j1", "type": "Revolute", "axis": [0, 0, 1], "friction": {"coulomb": 0.05}},
+          {"name": "j2", "type": "Revolute", "axis": [0, 1, 0]}
+        ],
+        "links": [
+          {"name": "base", "parentLink": -1, "mass": 1.0},
+          {"name": "l1", "parentLink": 0, "mass": 0.5},
+          {"name": "l2", "parentLink": 1, "mass": 0.2}
+        ]
+      })");
+
+  // 1) Abstract template composes cleanly (Studio opens it) and keeps incompleteness in
+  //    ComposeBotResults, never on the composed BotPrefab.
+  DynamicString armGoldenHash;
+  {
+    Composed const c = Compose("/bots/arm_golden.superdex_bot", loader);
+    EXPECT_FALSE(c.results.IsSpawnable());
+    EXPECT_TRUE(c.bot.abstract.empty());
+    EXPECT_EQ(
+        c.results.unresolvedAbstractPaths,
+        (DynamicArray<DynamicString>{
+            "joints/j1/friction/coulomb", "links/l1/contact/coulombFrictionCoefficient"}));
+    std::string detail;
+    CheckSpawnable(c.results, detail, ExpectNotOK{});
+    EXPECT_NE(detail.find("joints/j1/friction/coulomb"), std::string::npos) << detail;
+    EXPECT_NE(detail.find("links/l1/contact/coulombFrictionCoefficient"), std::string::npos)
+        << detail;
+    DynamicArray<std::string> absStrs;
+    for (DynamicString const& p : c.results.declaredAbstractPaths) {
+      absStrs.emplace_back(p.c_str(), p.size());
+    }
+    armGoldenHash = ComputePhysicsBotHash(c.bot, absStrs, ExpectOK{});
+  }
+  std::string const hArm(armGoldenHash.c_str(), armGoldenHash.size());
+
+  // 2) Partial concrete fit (joint only, missing contact link) composes cleanly but refuses spawn.
+  loader.files["/bots/arm_partial.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "arm_partial",
+        "base": "/bots/arm_golden.superdex_bot",
+        "modifications": [{"Override": {
+          "fit": {"method": "sysid", "baseHash": ")" +
+      hArm + R"("},
+          "entries": [{"at": "joints/j1/friction/coulomb", "value": 0.2}]
+        }}]
+      })");
+  {
+    Composed const c = Compose("/bots/arm_partial.superdex_bot", loader);
+    EXPECT_FALSE(c.results.IsSpawnable());
+    EXPECT_TRUE(c.bot.abstract.empty());
+    EXPECT_EQ(
+        c.results.unresolvedAbstractPaths,
+        DynamicArray<DynamicString>{"links/l1/contact/coulombFrictionCoefficient"});
+  }
+
+  // 2b) Fit envelope refusals: structural mod, linkOverrides, controllerCollision,
+  // missing baseHash/method, empty `{}` fit entry, and partial struct merge leaving sibling open.
+  auto expectComposeFails = [&](std::string const& name, std::string const& json) {
+    loader.files[name] = FromJson<ModBotPrefab>(json);
+    for (bool skipFit : {false, true}) {
+      ComposeBotResults badRes;
+      badRes.skipFitBlocks = skipFit;
+      Error badErr;
+      (void)ComposeBot(name, loader, /*validate=*/true, &badRes, badErr);
+      if (!skipFit || json.find("linkOverrides") != std::string::npos ||
+          json.find("controllerCollision") != std::string::npos ||
+          json.find("RemoveLink") != std::string::npos) {
+        EXPECT_FALSE(badErr.IsOK()) << name << " (skipFit=" << skipFit << ")";
+      }
+    }
+  };
+  expectComposeFails(
+      "/bots/arm_fit_with_structural.superdex_bot",
+      R"({"name": "bad_s", "base": "/bots/arm_golden.superdex_bot",
+          "modifications": [{"RemoveLink": {"link": "l2"}},
+            {"Override": {"fit": {"method": "sysid", "baseHash": ")" +
+          hArm + R"("}, "entries": [{"at": "joints/j1/friction/coulomb", "value": 0.2}]}}]})");
+  expectComposeFails(
+      "/bots/arm_fit_with_link_ov.superdex_bot",
+      R"({"name": "bad_lo", "base": "/bots/arm_golden.superdex_bot",
+          "linkOverrides": [{"link": "l1", "isColliding": false}],
+          "modifications": [{"Override": {"fit": {"method": "sysid", "baseHash": ")" +
+          hArm + R"("}, "entries": [{"at": "joints/j1/friction/coulomb", "value": 0.2}]}}]})");
+  expectComposeFails(
+      "/bots/arm_fit_with_col.superdex_bot",
+      R"({"name": "bad_col", "base": "/bots/arm_golden.superdex_bot",
+          "controllerCollision": "other.json",
+          "modifications": [{"Override": {"fit": {"method": "sysid", "baseHash": ")" +
+          hArm + R"("}, "entries": [{"at": "joints/j1/friction/coulomb", "value": 0.2}]}}]})");
+  expectComposeFails(
+      "/bots/arm_fit_no_hash.superdex_bot",
+      R"({"name": "bad_h", "base": "/bots/arm_golden.superdex_bot",
+          "modifications": [{"Override": {"fit": {},
+            "entries": [{"at": "joints/j1/friction/coulomb", "value": 0.2}]}}]})");
+  expectComposeFails(
+      "/bots/arm_fit_empty_obj.superdex_bot",
+      R"({"name": "bad_e", "base": "/bots/arm_golden.superdex_bot",
+          "modifications": [{"Override": {"fit": {"method": "sysid", "baseHash": ")" +
+          hArm + R"("}, "entries": [{"at": "joints/j1", "value": {}}]}}]})");
+
+  // 3) Two distinct concrete fits of the same golden arm (for left and right slots).
+  loader.files["/bots/arm_fit_L.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "arm_fit_L",
+        "base": "/bots/arm_golden.superdex_bot",
+        "modifications": [{"Override": {
+          "fit": {"method": "sysid_L", "baseHash": ")" +
+      hArm + R"("},
+          "entries": [
+            {"at": "joints/j1/friction/coulomb", "value": 0.11},
+            {"at": "links/l1/contact/coulombFrictionCoefficient", "value": 0.8}
+          ]
+        }}]
+      })");
+  loader.files["/bots/arm_fit_R.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "arm_fit_R",
+        "base": "/bots/arm_golden.superdex_bot",
+        "modifications": [{"Override": {
+          "fit": {"method": "sysid_R", "baseHash": ")" +
+      hArm + R"("},
+          "entries": [
+            {"at": "joints/j1/friction/coulomb", "value": 0.77},
+            {"at": "links/l1/contact/coulombFrictionCoefficient", "value": 1.2}
+          ]
+        }}]
+      })");
+
+  // 3b) skipFitBlocks=true keeps golden + plain overrides while excluding fitted values.
+  {
+    ComposeBotResults ctrlRes;
+    ctrlRes.skipFitBlocks = true;
+    BotPrefab const ctrlBot =
+        ComposeBot("/bots/arm_fit_L.superdex_bot", loader, /*validate=*/true, &ctrlRes, ExpectOK{});
+    EXPECT_NEAR(Joint(ctrlBot, "j1").friction.coulomb, 0.05_r, 1e-6_r); // golden value, NOT 0.11
+  }
+
+  // 4) Twin-arm combo attaching arm_golden.superdex_bot twice under left_arm / right_arm.
+  loader.files["/bots/torso.superdex_bot"] = Bot(
+      R"({
+        "name": "torso",
+        "joints": [{"name": "world", "type": "Hard"}],
+        "links": [{"name": "torso_base", "parentLink": -1, "mass": 5.0}]
+      })");
+  loader.files["/bots/bimanual_golden.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "bimanual_golden",
+        "base": "/bots/torso.superdex_bot",
+        "modifications": [
+          {"AttachBot": {
+            "name": "left_arm", "parentLinkName": "torso_base", "prefix": "L_",
+            "path": "/bots/arm_golden.superdex_bot",
+            "joint": {"name": "mount_L", "type": "Hard"}
+          }},
+          {"AttachBot": {
+            "name": "right_arm", "parentLinkName": "torso_base", "prefix": "R_",
+            "path": "/bots/arm_golden.superdex_bot",
+            "joint": {"name": "mount_R", "type": "Hard"}
+          }}
+        ]
+      })");
+  {
+    Composed const c = Compose("/bots/bimanual_golden.superdex_bot", loader);
+    EXPECT_FALSE(c.results.IsSpawnable());
+    EXPECT_TRUE(c.bot.abstract.empty());
+    EXPECT_EQ(
+        c.results.unresolvedAbstractPaths,
+        (DynamicArray<DynamicString>{
+            "joints/L_j1/friction/coulomb",
+            "joints/R_j1/friction/coulomb",
+            "links/L_l1/contact/coulombFrictionCoefficient",
+            "links/R_l1/contact/coulombFrictionCoefficient"}));
+  }
+
+  // 5) Concrete station combo binds distinct sysID fits to each twin arm via attachment scope.
+  loader.files["/bots/bimanual_station.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "bimanual_station",
+        "base": "/bots/bimanual_golden.superdex_bot",
+        "modifications": [{"Override": {
+          "entries": [
+            {"replace": "/bots/arm_golden.superdex_bot", "with": "/bots/arm_fit_L.superdex_bot", "scope": "left_arm"},
+            {"replace": "/bots/arm_golden.superdex_bot", "with": "/bots/arm_fit_R.superdex_bot", "scope": "right_arm"}
+          ]
+        }}]
+      })");
+  {
+    Composed const c = Compose("/bots/bimanual_station.superdex_bot", loader);
+    EXPECT_TRUE(c.results.IsSpawnable());
+    EXPECT_TRUE(c.bot.abstract.empty());
+    EXPECT_TRUE(c.results.unresolvedAbstractPaths.empty());
+    EXPECT_NEAR(Joint(c.bot, "L_j1").friction.coulomb, 0.11_r, 1e-6_r);
+    EXPECT_NEAR(Joint(c.bot, "R_j1").friction.coulomb, 0.77_r, 1e-6_r);
+    std::string detail;
+    CheckSpawnable(c.results, detail, ExpectOK{});
+    EXPECT_TRUE(detail.empty());
+  }
+}
+
+TEST(BotOverridesTest, ScopedReplacementForDescendantDoesNotPoisonComposeCache) {
+  MemoryBotLoader loader;
+  loader.files["/bots/gripper.superdex_bot"] = Bot(
+      R"({
+        "name": "gripper",
+        "abstract": ["joints/g_j1/friction/coulomb"],
+        "joints": [
+          {"name": "g_world", "type": "Hard"},
+          {"name": "g_j1", "type": "Revolute", "axis": [0, 0, 1], "friction": {"coulomb": 0.1}}
+        ],
+        "links": [
+          {"name": "g_base", "parentLink": -1, "mass": 0.5},
+          {"name": "g_finger", "parentLink": 0, "mass": 0.2}
+        ]
+      })");
+  std::string const gripperHash = std::string(ComputePhysicsBotHash(
+      std::get<BotPrefab>(loader.files["/bots/gripper.superdex_bot"]), ExpectOK{}));
+  loader.files["/bots/gripper_fit.superdex_bot"] = FromJson<ModBotPrefab>(std::string(R"({
+        "name": "gripper_fit",
+        "base": "/bots/gripper.superdex_bot",
+        "modifications": [{"Override": {
+          "fit": {"baseHash": ")") + gripperHash + R"(", "method": "test_fit"},
+          "entries": [{"at": "joints/g_j1/friction/coulomb", "value": 0.9}]
+        }}]
+      })");
+  loader.files["/bots/arm_base.superdex_bot"] = Bot(
+      R"({
+        "name": "arm_base",
+        "joints": [{"name": "a_world", "type": "Hard"}],
+        "links": [{"name": "a_base", "parentLink": -1, "mass": 2.0}]
+      })");
+  loader.files["/bots/arm.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "arm",
+        "base": "/bots/arm_base.superdex_bot",
+        "modifications": [
+          {"AttachBot": {
+            "name": "g1", "parentLinkName": "a_base", "prefix": "",
+            "path": "/bots/gripper.superdex_bot",
+            "joint": {"name": "a_to_g", "type": "Hard"}
+          }}
+        ]
+      })");
+  loader.files["/bots/arm_with_scoped_fit.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({
+        "name": "arm_with_scoped_fit",
+        "base": "/bots/arm.superdex_bot",
+        "modifications": [{"Override": {
+          "entries": [
+            {"replace": "/bots/gripper.superdex_bot", "with": "/bots/gripper_fit.superdex_bot", "scope": "g1"}
+          ]
+        }}]
+      })");
+  loader.files["/bots/root.superdex_bot"] = Bot(
+      R"({
+        "name": "root",
+        "joints": [{"name": "world", "type": "Hard"}],
+        "links": [{"name": "torso", "parentLink": -1, "mass": 5.0}]
+      })");
+
+  auto const makeTop = [](char const* name, bool fittedFirst) {
+    std::string const plain =
+        R"({"AttachBot":{"name":"plain_side","parentLinkName":"torso","prefix":"P_","path":"/bots/arm.superdex_bot","joint":{"name":"mount_P","type":"Hard"}}})";
+    std::string const fitted =
+        R"({"AttachBot":{"name":"fitted_side","parentLinkName":"torso","prefix":"F_","path":"/bots/arm_with_scoped_fit.superdex_bot","joint":{"name":"mount_F","type":"Hard"}}})";
+    return FromJson<ModBotPrefab>(
+        std::string(R"({"name":")") + name +
+        R"(","base":"/bots/root.superdex_bot","modifications":[)" +
+        (fittedFirst ? (fitted + "," + plain) : (plain + "," + fitted)) + "]}");
+  };
+
+  // Order 1: plain arm first (populates cache), then scoped-fit wrapper second.
+  loader.files["/bots/top_plain_first.superdex_bot"] = makeTop("top_plain_first", false);
+  {
+    Composed const c = Compose("/bots/top_plain_first.superdex_bot", loader);
+    EXPECT_NEAR(Joint(c.bot, "P_g_j1").friction.coulomb, 0.1_r, 1e-6_r);
+    EXPECT_NEAR(Joint(c.bot, "F_g_j1").friction.coulomb, 0.9_r, 1e-6_r);
+    // Child fittedPaths carry both the inner ("g_") and outer ("F_") attach prefixes.
+    bool hasPrefixed = false;
+    bool hasUnprefixed = false;
+    for (auto const& fp : c.results.fittedPaths) {
+      if (std::string_view(fp) == "joints/F_g_j1/friction/coulomb") {
+        hasPrefixed = true;
+      }
+      if (std::string_view(fp) == "joints/j1/friction/coulomb" ||
+          std::string_view(fp) == "joints/g_j1/friction/coulomb") {
+        hasUnprefixed = true;
+      }
+    }
+    EXPECT_TRUE(hasPrefixed);
+    EXPECT_FALSE(hasUnprefixed);
+  }
+
+  // Order 2: scoped-fit wrapper first, then plain arm second (must not leak fitted gripper).
+  loader.files["/bots/top_fitted_first.superdex_bot"] = makeTop("top_fitted_first", true);
+  {
+    Composed const c = Compose("/bots/top_fitted_first.superdex_bot", loader);
+    EXPECT_NEAR(Joint(c.bot, "F_g_j1").friction.coulomb, 0.9_r, 1e-6_r);
+    EXPECT_NEAR(Joint(c.bot, "P_g_j1").friction.coulomb, 0.1_r, 1e-6_r);
+  }
+}
+
+// Regression coverage for override satisfaction, deviation history, replacement ties, and resets:
+// - Partial struct merge (`friction: {"coulomb": 0.01}`) leaves sibling leaves unresolved.
+// - A wrapper re-declaring abstract on top of a golden ancestor CANNOT erase prior
+// goldenDeviations.
+// - Conflicting same-scope replacements fail regardless of entry order (`[A,B]` vs `[B,A]`).
+// - Direct ApplyBotOverrides refuses enabled replace/with entries.
+// - Reusing ComposeBotResults resets stale issues/deviations/replacements on flat compose.
+TEST(
+    BotOverridesTest,
+    AuditContractInvariantsNoOpFitDeviationHistoryReplacementTieAndResultsReset) {
+  MemoryBotLoader loader;
+  loader.files["/bots/golden_arm.superdex_bot"] = Bot(
+      R"({
+        "name": "golden_arm",
+        "abstract": [
+          "joints/j1/friction/coulomb",
+          "joints/j1/friction/viscous",
+          "joints/j1/inertia"
+        ],
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j1", "type": "Revolute", "axis": [0, 0, 1], "effortLimit": 50.0}
+        ],
+        "links": [
+          {"name": "base", "parentLink": -1, "mass": 1.0},
+          {"name": "arm", "parentLink": 0, "mass": 1.0}
+        ]
+      })");
+  Composed const g = Compose("/bots/golden_arm.superdex_bot", loader);
+  DynamicArray<std::string> absStrs;
+  for (DynamicString const& p : g.results.declaredAbstractPaths) {
+    absStrs.emplace_back(p.c_str(), p.size());
+  }
+  std::string const hG(ComputePhysicsBotHash(g.bot, absStrs, ExpectOK{}).c_str());
+
+  // Partial struct merge `joints/j1/friction = {"coulomb": 0.01}` leaves viscous & inertia
+  // open.
+  loader.files["/bots/partial_struct_fit.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "partial", "base": "/bots/golden_arm.superdex_bot",
+          "modifications": [{"Override": {
+            "fit": {"method": "sysid", "baseHash": ")" +
+      hG + R"("},
+            "entries": [{"at": "joints/j1/friction", "value": {"coulomb": 0.01}}]
+          }}]})");
+  {
+    Composed const c = Compose("/bots/partial_struct_fit.superdex_bot", loader);
+    EXPECT_FALSE(c.results.IsSpawnable());
+    EXPECT_EQ(c.results.fittedPaths, DynamicArray<DynamicString>{"joints/j1/friction/coulomb"});
+    EXPECT_EQ(
+        c.results.unresolvedAbstractPaths,
+        (DynamicArray<DynamicString>{"joints/j1/friction/viscous", "joints/j1/inertia"}));
+  }
+
+  // Plain mass edit -> wrapper re-declaring viscous -> fit all 3 leaves STILL reports mass
+  // dev!
+  loader.files["/bots/mass_dev.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "mass_dev", "base": "/bots/golden_arm.superdex_bot",
+          "modifications": [{"Override": {"entries": [{"at": "links/arm/mass", "value": 4.0}]}}]})");
+  loader.files["/bots/wrapper_redeclare.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "wrapper", "base": "/bots/mass_dev.superdex_bot",
+          "abstract": ["joints/j1/friction/viscous"]})");
+  Composed const w = Compose("/bots/wrapper_redeclare.superdex_bot", loader);
+  EXPECT_EQ(w.results.goldenDeviations, DynamicArray<DynamicString>{"links/arm/mass"});
+  std::string const hW(ComputePhysicsBotHash(w.bot, absStrs, ExpectOK{}).c_str());
+  loader.files["/bots/fit_after_wrapper.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "fit_after", "base": "/bots/wrapper_redeclare.superdex_bot",
+          "modifications": [{"Override": {
+            "fit": {"method": "sysid", "baseHash": ")" +
+      hW + R"("},
+            "entries": [
+              {"at": "joints/j1/friction/coulomb", "value": 0.1},
+              {"at": "joints/j1/friction/viscous", "value": 0.2},
+              {"at": "joints/j1/inertia", "value": 0.05}
+            ]
+          }}]})");
+  {
+    Composed const c = Compose("/bots/fit_after_wrapper.superdex_bot", loader);
+    EXPECT_TRUE(c.results.IsSpawnable());
+    EXPECT_EQ(c.results.goldenDeviations, DynamicArray<DynamicString>{"links/arm/mass"});
+  }
+
+  // Two same-scope conflicting replacements fail in both [A,B] and [B,A] orders.
+  loader.files["/bots/child_7.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "c7", "base": "/bots/golden_arm.superdex_bot",
+          "modifications": [{"Override": {"entries": [{"at": "links/arm/mass", "value": 7.0}]}}]})");
+  loader.files["/bots/child_9.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "c9", "base": "/bots/golden_arm.superdex_bot",
+          "modifications": [{"Override": {"entries": [{"at": "links/arm/mass", "value": 9.0}]}}]})");
+  for (auto const& [first, second] : std::vector<std::pair<std::string, std::string>>{
+           {"/bots/child_7.superdex_bot", "/bots/child_9.superdex_bot"},
+           {"/bots/child_9.superdex_bot", "/bots/child_7.superdex_bot"}}) {
+    loader.files["/bots/tie.superdex_bot"] = FromJson<ModBotPrefab>(
+        R"({"name": "tie", "base": "/bots/golden_arm.superdex_bot",
+            "modifications": [{"Override": {"entries": [
+              {"replace": "/bots/golden_arm.superdex_bot", "with": ")" +
+        first + R"("},
+              {"replace": "/bots/golden_arm.superdex_bot", "with": ")" +
+        second + R"("}
+            ]}}]})");
+    Error tieErr;
+    ComposeBotResults tieRes;
+    (void)ComposeBot("/bots/tie.superdex_bot", loader, /*validate=*/true, &tieRes, tieErr);
+    EXPECT_FALSE(tieErr.IsOK());
+  }
+
+  // Direct ApplyBotOverrides refuses enabled replace/with entries.
+  {
+    BotPrefab directBot = g.bot;
+    DynamicArray<BotOverrideEntry> repEntries{
+        {.replace = "/bots/golden_arm.superdex_bot", .with = "/bots/child_7.superdex_bot"}};
+    Error directErr;
+    ComposeBotResults directRes;
+    ApplyBotOverrides(directBot, repEntries, "", &directRes, directErr);
+    EXPECT_FALSE(directErr.IsOK());
+  }
+
+  // Reusing ComposeBotResults clears prior mod outputs when composing a flat bot.
+  loader.files["/bots/flat.superdex_bot"] = Bot(
+      R"({"name": "flat",
+          "joints": [{"name": "world", "type": "Hard"}],
+          "links": [{"name": "base", "parentLink": -1, "mass": 1.0}]})");
+  {
+    ComposeBotResults reused;
+    (void)ComposeBot("/bots/mass_dev.superdex_bot", loader, /*validate=*/true, &reused, ExpectOK{});
+    ASSERT_FALSE(reused.goldenDeviations.empty());
+    (void)ComposeBot("/bots/flat.superdex_bot", loader, /*validate=*/true, &reused, ExpectOK{});
+    EXPECT_TRUE(reused.goldenDeviations.empty());
+    EXPECT_TRUE(reused.declaredAbstractPaths.empty());
+    EXPECT_TRUE(reused.overrideEntries.empty());
+    EXPECT_TRUE(reused.issues.empty());
+  }
+
+  // Late scoped conflict retry in report mode keeps both conflict errors, deduplicates speculative
+  // base warnings, AND preserves outer applied replacement records across both attachment orders.
+  loader.files["/bots/retry_base.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "retry_base", "base": "/bots/flat.superdex_bot",
+          "modifications": [{"Override": {"entries": [{"at": "links/zz*/mass", "value": 2.0}]}}]})");
+  loader.files["/bots/sub_b.superdex_bot"] = FromJson<ModBotPrefab>(
+      R"({"name": "sub_b", "base": "/bots/flat.superdex_bot",
+          "modifications": [{"AttachBot": {
+            "name": "A_", "parentLinkName": "base", "prefix": "A_",
+            "path": "/bots/golden_arm.superdex_bot",
+            "joint": {"name": "j_sub", "type": "Hard"}
+          }}]})");
+  for (bool const bFirst : {false, true}) {
+    std::string const attC =
+        R"({"AttachBot":{"name":"C_","parentLinkName":"base","prefix":"C_","path":"/bots/golden_arm.superdex_bot","joint":{"name":"jC","type":"Hard"}}})";
+    std::string const attA =
+        R"({"AttachBot":{"name":"A_","parentLinkName":"base","prefix":"A_","path":"/bots/golden_arm.superdex_bot","joint":{"name":"jA","type":"Hard"}}})";
+    std::string const attB =
+        R"({"AttachBot":{"name":"B_","parentLinkName":"base","prefix":"B_","path":"/bots/sub_b.superdex_bot","joint":{"name":"jB","type":"Hard"}}})";
+    loader.files["/bots/retry_rig.superdex_bot"] = FromJson<ModBotPrefab>(
+        std::string(
+            R"({"name":"retry_rig","base":"/bots/retry_base.superdex_bot","modifications":[)") +
+        attC + "," + (bFirst ? (attB + "," + attA) : (attA + "," + attB)) +
+        R"(,{"Override":{"entries":[
+          {"replace":"/bots/golden_arm.superdex_bot","with":"/bots/child_7.superdex_bot","scope":"A_"},
+          {"replace":"/bots/golden_arm.superdex_bot","with":"/bots/child_9.superdex_bot","scope":"B_"}
+        ]}}]})");
+    loader.files["/bots/retry_wrap.superdex_bot"] = FromJson<ModBotPrefab>(
+        R"({"name": "retry_wrap", "base": "/bots/retry_rig.superdex_bot",
+            "modifications": [{"Override": {"entries": [
+              {"replace": "/bots/golden_arm.superdex_bot", "with": "/bots/child_7.superdex_bot", "scope": "C_"}
+            ]}}]})");
+    for (auto const& [target, expectReps, expectCMass] :
+         std::vector<std::tuple<char const*, size_t, real>>{
+             {"/bots/retry_rig.superdex_bot", 0u, 1.0_r},
+             {"/bots/retry_wrap.superdex_bot", 1u, 7.0_r}}) {
+      Composed const rep = Compose(target, loader, /*report=*/true);
+      int errCount = 0;
+      int warnCount = 0;
+      for (BotComposeIssue const& iss : rep.results.issues) {
+        if (iss.severity == BotComposeSeverity::Error) {
+          ++errCount;
+        } else if (iss.severity == BotComposeSeverity::Warning) {
+          ++warnCount;
+        }
+      }
+      EXPECT_EQ(errCount, 2) << target << " bFirst=" << bFirst;
+      EXPECT_EQ(warnCount, 1) << target << " bFirst=" << bFirst;
+      EXPECT_EQ(rep.results.replacements.size(), expectReps) << target << " bFirst=" << bFirst;
+      EXPECT_EQ(Link(rep.bot, "C_arm").mass, expectCMass) << target << " bFirst=" << bFirst;
+      EXPECT_EQ(Link(rep.bot, "A_arm").mass, 1.0_r) << target << " bFirst=" << bFirst;
+      EXPECT_EQ(Link(rep.bot, "B_A_arm").mass, 1.0_r) << target << " bFirst=" << bFirst;
+    }
+  }
+}
+
+TEST(BotOverridesTest, AbstractPruneRenameAndReplaceLinkCollisionSourceCleanup) {
+  auto const tempDir = CreateTempDirectory("abstract_prune_rename_replace", ExpectOK{});
+  auto const& dir = tempDir.Path();
+  WriteFile(dir / kRootMarkerFile, std::string_view{}, ExpectOK{});
+  WriteFile(dir / "mesh_a.obj", "v 0 0 0\n", ExpectOK{});
+  WriteFile(dir / "mesh_b.obj", "v 1 0 0\n", ExpectOK{});
+  WriteFile(
+      dir / "col.json",
+      R"({"schema":"golden_collision/1","bodies":[],"selfExclusions":[],"selfExcludedGroups":[],"provenance":{"sourceMeshHash":{}}})",
+      ExpectOK{});
+  WriteFile(
+      dir / "base.superdex_bot",
+      R"({
+        "name": "base",
+        "controllerCollision": "col.json",
+        "abstract": [
+          "joints/j_finger/inertia",
+          "contactOverrides/finger|palm/enable",
+          "linearTransmissions/palm/stiffness"
+        ],
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j_wrist", "type": "Revolute", "axis": [0, 0, 1]},
+          {"name": "j_finger", "type": "Revolute", "axis": [0, 0, 1]}
+        ],
+        "links": [
+          {"name": "root", "parentLink": -1, "mass": 1.0},
+          {"name": "palm", "parentLink": 0, "shape": "mesh_a.obj", "mass": 1.0},
+          {"name": "finger", "parentLink": 1, "shape": "mesh_a.obj", "mass": 0.5}
+        ],
+        "linearTransmissions": [
+          {"name": "palm", "jointIndices": [1], "jointCoefficients": [1.0], "jointAxisDisps": [0.0]}
+        ],
+        "contactOverrides": [
+          {"linkA": "palm", "linkB": "finger", "enable": true}
+        ]
+      })",
+      ExpectOK{});
+
+  // 1) RemoveLink(finger) prunes dead joints/j_finger/inertia and
+  // contactOverrides/finger|palm/enable.
+  WriteFile(
+      dir / "pruned.superdex_bot",
+      R"({
+        "base": "base.superdex_bot",
+        "modifications": [
+          {"RemoveLink": {"link": "finger"}},
+          {"Override": {"entries": [{"at": "linearTransmissions/palm/stiffness", "value": 2.0}]}}
+        ]
+      })",
+      ExpectOK{});
+  {
+    ComposeBotResults res;
+    (void)ComposeBot(
+        (dir / "pruned.superdex_bot").generic_string(), FileBotLoader{}, false, &res, ExpectOK{});
+    EXPECT_TRUE(res.IsSpawnable()) << "dead joint & contactOverrides abstract paths must prune";
+    EXPECT_TRUE(res.unresolvedAbstractPaths.empty());
+  }
+
+  // 2) RenameLinks(palm -> hand_palm) renames contactOverrides/finger|palm/enable to
+  //    contactOverrides/finger|hand_palm/enable while leaving linearTransmissions/palm unchanged
+  //    (RenameLinks does not rename transmissions).
+  WriteFile(
+      dir / "renamed.superdex_bot",
+      R"({
+        "base": "base.superdex_bot",
+        "modifications": [
+          {"RenameLinks": {"renames": [{"from": "palm", "to": "hand_palm"}]}},
+          {"Override": {"entries": [
+            {"at": "joints/j_finger/inertia", "value": 0.05},
+            {"at": "contactOverrides/finger|hand_palm/enable", "value": false},
+            {"at": "linearTransmissions/palm/stiffness", "value": 2.0}
+          ]}}
+        ]
+      })",
+      ExpectOK{});
+  {
+    ComposeBotResults res;
+    (void)ComposeBot(
+        (dir / "renamed.superdex_bot").generic_string(), FileBotLoader{}, false, &res, ExpectOK{});
+    EXPECT_TRUE(res.IsSpawnable())
+        << "renamed contactOverrides must match and linearTransmissions must stay unrenamed";
+    EXPECT_TRUE(res.unresolvedAbstractPaths.empty());
+  }
+
+  // 3) ReplaceLink keeping the same link name ("finger" -> "finger") must erase "finger" from
+  //    controllerCollisionSources[*].linkMap and record it as uncoveredMeshedLinks.
+  WriteFile(
+      dir / "replaced_same_name.superdex_bot",
+      R"({
+        "base": "base.superdex_bot",
+        "modifications": [
+          {"ReplaceLink": {
+            "linkToReplace": "finger",
+            "link": {"name": "finger", "parentLink": 1, "shape": "mesh_b.obj", "mass": 0.6}
+          }}
+        ]
+      })",
+      ExpectOK{});
+  {
+    ComposeBotResults res;
+    (void)ComposeBot(
+        (dir / "replaced_same_name.superdex_bot").generic_string(),
+        FileBotLoader{},
+        false,
+        &res,
+        ExpectOK{});
+    ASSERT_EQ(res.controllerCollisionSources.size(), 1u);
+    auto const& src = res.controllerCollisionSources[0];
+    EXPECT_TRUE(std::ranges::none_of(src.linkMap, [](BotRename const& r) {
+      return std::string_view(r.to) == "finger";
+    }));
+    EXPECT_TRUE(std::ranges::any_of(src.removedLeafLinks, [](DynamicString const& s) {
+      return std::string_view(s) == "finger";
+    }));
+    EXPECT_TRUE(std::ranges::any_of(res.uncoveredMeshedLinks, [](DynamicString const& s) {
+      return std::string_view(s) == "finger";
+    }));
+  }
+}
+
+TEST(BotOverridesTest, FitArmatureBoundChecksOnlyJointsWhoseInertiaTheFitBlockEdited) {
+  BotPrefab base = MakeRevoluteChain("arm", {{"j0", "l0"}, {"j1", "l1"}});
+  // Pre-existing j0 inertia exceeds manufacturerArmature, but the fit block does not touch j0.
+  base.joints[1].inertia = 0.02_r;
+  base.joints[1].manufacturerArmature = 0.01_r;
+  base.joints[2].manufacturerArmature = 0.5_r;
+  RebuildBotData(base, ExpectOK{});
+
+  DynamicArray<DynamicString> const abstractPaths = {"joints/j1/inertia"};
+  DynamicArray<std::string> const abstractPathStrs = {"joints/j1/inertia"};
+  DynamicString const hash = ComputePhysicsBotHash(base, abstractPathStrs, ExpectOK{});
+  BotFitProvenance fit{.baseHash = hash, .method = "sysid_v1"};
+
+  // 1) Fit sets only joints/j1/inertia within [0, 0.5]: must pass despite untouched j0.
+  {
+    BotPrefab okBot = base;
+    ComposeBotResults res;
+    Error err;
+    DynamicArray<BotOverrideEntry> const entries = {{.at = "joints/j1/inertia", .value = {"0.25"}}};
+    ApplyBotOverrides(okBot, entries, {}, &res, err, {}, &fit, abstractPaths, abstractPaths);
+    ASSERT_TRUE(err.IsOK()) << err.GetDescription();
+    EXPECT_NEAR(*okBot.joints[2].inertia, 0.25_r, 1e-6_r);
+  }
+
+  // 2) Fit sets joints/j1/inertia above j1's manufacturerArmature (0.5): must still be refused.
+  ExpectFitIssue(
+      base, {{.at = "joints/j1/inertia", .value = {"0.75"}}}, fit, abstractPaths, "fitted inertia");
+}
+
+TEST(BotOverridesTest, FitOverrideBlockRefusesReplaceWithNormallyAndWithSkipFitBlocks) {
+  auto const tempDir = CreateTempDirectory("fit_replace_with_refusal", ExpectOK{});
+  std::filesystem::path const& dir = tempDir.Path();
+  WriteFile(dir / kRootMarkerFile, std::string_view{}, ExpectOK{});
+
+  auto const writeSimpleBot = [&](std::filesystem::path const& p, char const* name, double mass) {
+    WriteFile(
+        p,
+        std::string(R"({"name":")") + name +
+            R"(","joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"minLimit":[-1,-1,-1],"maxLimit":[1,1,1],"effortLimit":10.0}],"links":[{"name":"base","parentLink":-1,"mass":1.0},{"name":"tip","parentLink":0,"mass":)" +
+            std::to_string(mass) + R"(}]})",
+        ExpectOK{});
+  };
+  writeSimpleBot(dir / "child_a.superdex_bot", "child_a", 1.0);
+  writeSimpleBot(dir / "child_b.superdex_bot", "child_b", 5.0);
+  WriteFile(
+      dir / "golden.superdex_bot",
+      R"({
+        "name": "golden",
+        "base": "./child_a.superdex_bot",
+        "abstract": ["joints/j1/friction/coulomb"],
+        "modifications": [{"Override": {"name": "abs", "entries": [{"at": "joints/j1/friction/coulomb", "value": 0.0}]}}]
+      })",
+      ExpectOK{});
+  BotPrefab const goldenBot = ComposeBot(
+      (dir / "golden.superdex_bot").generic_string(), FileBotLoader{}, true, nullptr, ExpectOK{});
+  DynamicArray<std::string> const absPaths = {"joints/j1/friction/coulomb"};
+  DynamicString const hash = ComputePhysicsBotHash(goldenBot, absPaths, ExpectOK{});
+
+  std::filesystem::path const fitPath = dir / "fitted.superdex_bot";
+  std::string const fitJson = std::string(R"({
+        "name": "fitted",
+        "base": "./golden.superdex_bot",
+        "modifications": [{
+          "Override": {
+            "name": "SysIdFit",
+            "fit": {"baseHash": ")") +
+      std::string(hash) + R"(", "method": "sysid_v1"},
+            "entries": [
+              {"replace": "./child_a.superdex_bot", "with": "./child_b.superdex_bot"},
+              {"at": "joints/j1/friction/coulomb", "value": 0.1}
+            ]
+          }
+        }]
+      })";
+  WriteFile(fitPath, fitJson, ExpectOK{});
+
+  auto const quiet = SuppressLogError();
+  for (bool const skipFit : {false, true}) {
+    ComposeBotResults res;
+    res.skipFitBlocks = skipFit;
+    Error err;
+    (void)ComposeBot(fitPath.generic_string(), FileBotLoader{}, /*validate=*/true, &res, err);
+    EXPECT_FALSE(err.IsOK()) << "skipFitBlocks=" << skipFit;
+    EXPECT_NE(std::string(err.GetDescription()).find("replace/with"), std::string::npos)
+        << err.GetDescription();
+  }
+}
+
 } // namespace

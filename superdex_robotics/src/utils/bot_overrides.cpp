@@ -450,14 +450,29 @@ class OverrideBlock {
       std::string_view file,
       Span<BotContactOverride const> legacyContactOverrides,
       ComposeBotResults& out,
-      bool replacementsHandled = false)
+      bool replacementsHandled = false,
+      BotFitProvenance const* fit = nullptr,
+      Span<DynamicString const> declaredAbstractPaths = {},
+      Span<DynamicString const> unsatisfiedAbstractPaths = {})
       : _bot(bot),
         _target(target),
         _entries(entries),
         _file(file),
         _legacy(legacyContactOverrides),
         _out(out),
+        _fit(fit),
+        _declaredAbstractPaths(declaredAbstractPaths),
+        _unsatisfiedAbstractPaths(unsatisfiedAbstractPaths),
         _replacementsHandled(replacementsHandled) {}
+
+  static bool IsPathUnderAbstractSet(std::string_view path, Span<DynamicString const> abstractSet) {
+    for (DynamicString const& absPath : abstractSet) {
+      if (IsPathAtOrUnder(path, std::string_view(absPath.c_str(), absPath.size()))) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   void Run() {
     _out.overrideEntries.clear();
@@ -473,9 +488,67 @@ class OverrideBlock {
     } else if (!IsRebuilt(_bot)) {
       return FailBlock("the bot is not rebuilt (see RebuildBotData)");
     }
+    if (_fit != nullptr) {
+      if (_fit->method.empty() || _fit->baseHash.empty()) {
+        return FailBlock("fit override requires non-empty fit.method and fit.baseHash");
+      }
+      Error hashErr;
+      DynamicArray<std::string> absStrs;
+      absStrs.reserve(_declaredAbstractPaths.size());
+      for (DynamicString const& p : _declaredAbstractPaths) {
+        absStrs.emplace_back(p.c_str(), p.size());
+      }
+      DynamicString const actualHash = ComputePhysicsBotHash(_bot, absStrs, hashErr);
+      if (!hashErr.IsOK()) {
+        return FailBlock(
+            std::string("failed to compute physics baseHash: ") + hashErr.GetDescription());
+      }
+      if (actualHash != _fit->baseHash) {
+        return FailBlock(
+            "fit baseHash mismatch: fit expects " + Quoted(std::string(_fit->baseHash)) +
+            ", base bot physics hash is " + Quoted(std::string(actualHash)));
+      }
+    }
     _pose = GetBotPoseByJoint(_bot);
     for (int i = 0; i < isize(_entries) && !Stopped(); ++i) {
       PlanEntry(i);
+    }
+    if (_fit != nullptr) {
+      std::vector<int> editCountByEntry(_entries.size(), 0);
+      for (Edit const& edit : _edits) {
+        if (EntryFailed(edit.entry)) {
+          continue;
+        }
+        ++editCountByEntry[static_cast<size_t>(edit.entry)];
+        std::string const path = FormatKeys(edit.keys);
+        if (edit.op != BotOverrideOp::Set || edit.pose.has_value() || !edit.pair.empty() ||
+            !IsPathUnderAbstractSet(path, _unsatisfiedAbstractPaths)) {
+          FailEntry(
+              edit.entry,
+              -1,
+              "fit override may only set unsatisfied abstract paths of its base: " + Quoted(path) +
+                  " is not an unsatisfied abstract path");
+        } else if (edit.value.is<picojson::null>()) {
+          FailEntry(
+              edit.entry,
+              -1,
+              "fit override entry cannot set abstract path " + Quoted(path) +
+                  " to null (must supply a concrete value)");
+        }
+      }
+      // Reject no-op fit entries (e.g. `{"at": "joints/j1", "value": {}}`) and empty fit blocks.
+      int activeFitEntries = 0;
+      for (int i = 0; i < isize(_entries); ++i) {
+        if (_entries[i].enabled && _entries[i].replace.empty() && !EntryFailed(i)) {
+          ++activeFitEntries;
+          if (editCountByEntry[static_cast<size_t>(i)] == 0) {
+            FailEntry(i, -1, "fit override entry sets no fields");
+          }
+        }
+      }
+      if (activeFitEntries == 0 && !Stopped()) {
+        return FailBlock("fit override block must contain at least one enabled entry");
+      }
     }
     CheckDangling();
     CheckLegacyPairs();
@@ -1075,7 +1148,9 @@ class OverrideBlock {
       ElementContext context,
       picojson::value const& value) {
     if (k == steps.size()) {
-      _out.overrideEntries[_entry].matches += steps.size() == _depth ? 1 : 0;
+      if (steps.size() == _depth) {
+        _out.overrideEntries[_entry].matches += 1;
+      }
       SetValue(node, keys, steps, value);
       return;
     }
@@ -1545,6 +1620,24 @@ class OverrideBlock {
         }
       }
     }
+    if (_fit != nullptr) {
+      std::string const jointsField = FieldName<BotPrefab, DynamicArray<BotJointPrefab>>();
+      for (BotJointPrefab const& joint : work.joints) {
+        bool const inertiaEdited = std::ranges::any_of(_edits, [&](Edit const& edit) {
+          return !edit.dropped && !EntryFailed(edit.entry) && edit.keys.size() >= 2 &&
+              edit.keys[0] == jointsField && edit.keys[1] == std::string_view(joint.name) &&
+              (edit.keys.size() == 2 || edit.keys[2] == "inertia");
+        });
+        if (inertiaEdited && joint.manufacturerArmature.has_value() && joint.inertia.has_value() &&
+            (*joint.inertia < 0_r || *joint.inertia > *joint.manufacturerArmature)) {
+          Blame(
+              {jointsField, std::string(joint.name), "inertia"},
+              "fitted inertia (" + std::to_string(static_cast<double>(*joint.inertia)) +
+                  ") must be within [0, manufacturerArmature=" +
+                  std::to_string(static_cast<double>(*joint.manufacturerArmature)) + "]");
+        }
+      }
+    }
   }
 
   // Warnings about the committed bot: globs that matched nothing and clamped poses.
@@ -1566,6 +1659,15 @@ class OverrideBlock {
             -1,
             FormatKeys(edit.keys) + " is clamped to the joint's limits");
       }
+      if (!edit.dropped && !EntryFailed(edit.entry)) {
+        std::string const path = FormatKeys(edit.keys);
+        _out.appliedPaths.push_back(DynamicString(path));
+        if (_fit != nullptr) {
+          _out.fittedPaths.push_back(DynamicString(path));
+        } else if (!IsPathUnderAbstractSet(path, _declaredAbstractPaths)) {
+          _out.goldenDeviations.push_back(DynamicString(path));
+        }
+      }
     }
   }
 
@@ -1575,6 +1677,9 @@ class OverrideBlock {
   std::string_view const _file;
   Span<BotContactOverride const> const _legacy;
   ComposeBotResults& _out;
+  BotFitProvenance const* const _fit = nullptr;
+  Span<DynamicString const> const _declaredAbstractPaths;
+  Span<DynamicString const> const _unsatisfiedAbstractPaths;
   DynamicArray<std::vector<PathStep>> _steps;
   DynamicArray<Edit> _edits; // In entry order.
   DynamicArray<size_t> _order; // Edits by path, then entry.
@@ -1648,12 +1753,24 @@ void ApplyBotOverridesImpl(
     ComposeBotResults* results,
     Error& error,
     Span<BotContactOverride const> legacyContactOverrides,
-    bool replacementsHandled) {
+    bool replacementsHandled,
+    BotFitProvenance const* fit,
+    Span<DynamicString const> declaredAbstractPaths,
+    Span<DynamicString const> unsatisfiedAbstractPaths) {
   MOCHI_ERROR_RETURN(error);
   ComposeBotResults local;
   ComposeBotResults& out = results != nullptr ? *results : local;
   OverrideBlock block(
-      botPrefab, &botPrefab, entries, file, legacyContactOverrides, out, replacementsHandled);
+      botPrefab,
+      &botPrefab,
+      entries,
+      file,
+      legacyContactOverrides,
+      out,
+      replacementsHandled,
+      fit,
+      declaredAbstractPaths,
+      unsatisfiedAbstractPaths);
   block.Run();
   if (results == nullptr) {
     for (BotComposeIssue const& issue : out.issues) {
@@ -1671,7 +1788,10 @@ void superdex::robotics::ApplyBotOverrides(
     std::string_view file,
     ComposeBotResults* results,
     Error& error,
-    Span<BotContactOverride const> legacyContactOverrides) {
+    Span<BotContactOverride const> legacyContactOverrides,
+    BotFitProvenance const* fit,
+    Span<DynamicString const> declaredAbstractPaths,
+    Span<DynamicString const> unsatisfiedAbstractPaths) {
   ApplyBotOverridesImpl(
       botPrefab,
       entries,
@@ -1679,7 +1799,10 @@ void superdex::robotics::ApplyBotOverrides(
       results,
       error,
       legacyContactOverrides,
-      /*replacementsHandled=*/false);
+      /*replacementsHandled=*/false,
+      fit,
+      declaredAbstractPaths,
+      unsatisfiedAbstractPaths);
 }
 
 void superdex::robotics::details::ApplyComposedBotOverrides(
@@ -1688,7 +1811,10 @@ void superdex::robotics::details::ApplyComposedBotOverrides(
     std::string_view file,
     ComposeBotResults* results,
     Error& error,
-    Span<BotContactOverride const> legacyContactOverrides) {
+    Span<BotContactOverride const> legacyContactOverrides,
+    BotFitProvenance const* fit,
+    Span<DynamicString const> declaredAbstractPaths,
+    Span<DynamicString const> unsatisfiedAbstractPaths) {
   ApplyBotOverridesImpl(
       botPrefab,
       entries,
@@ -1696,7 +1822,10 @@ void superdex::robotics::details::ApplyComposedBotOverrides(
       results,
       error,
       legacyContactOverrides,
-      /*replacementsHandled=*/true);
+      /*replacementsHandled=*/true,
+      fit,
+      declaredAbstractPaths,
+      unsatisfiedAbstractPaths);
 }
 
 bool superdex::robotics::IsBotOverrideGlob(std::string_view at) {
@@ -1944,6 +2073,9 @@ void superdex::robotics::details::ReportIssue(
 
 std::string superdex::robotics::details::CheckOverrideEntry(BotOverrideEntry const& entry) {
   if (entry.replace.empty() && entry.with.empty()) {
+    if (!entry.scope.empty()) {
+      return "\"scope\" is only valid on a replace/with entry";
+    }
     return entry.at.empty() ? R"(an entry needs "at" or "replace")" : "";
   } else if (entry.replace.empty() || entry.with.empty()) {
     return R"(a replace entry needs both "replace" and "with")";
@@ -2356,4 +2488,116 @@ DynamicArray<std::string> superdex::robotics::ResolveAbstractPatterns(
     }
   }
   return {resolved.begin(), resolved.end()};
+}
+
+namespace {
+
+void CollectReflectedStructLeaves(
+    void const* root,
+    SReflect::TypeInfo const& rootType,
+    std::string_view path,
+    std::set<std::string>& outLeaves) {
+  (void)SReflect::VisitPath(
+      root, rootType, path, [&](void const*, TypeInfo const& type, FieldTypeInfo const*) {
+        TypeInfo const* ti = &type;
+        while (ti != nullptr && ti->_coreType == CoreType::CT_optional) {
+          ti = static_cast<OptionalTypeInfo const*>(ti)->_innerTypeInfo;
+        }
+        if (ti == nullptr || ti->_coreType != CoreType::CT_struct) {
+          return;
+        }
+        auto const* st = static_cast<StructTypeInfo const*>(ti);
+        for (FieldTypeInfo const* field : st->_fields) {
+          if (field == nullptr || field->_name == nullptr || field->_name[0] == '\0' ||
+              field->_name[0] == '_') {
+            continue;
+          }
+          std::string child(path);
+          child.push_back('/');
+          child.append(field->_name);
+          TypeInfo const* childType = field->_innerTypeInfo;
+          while (childType != nullptr && childType->_coreType == CoreType::CT_optional) {
+            childType = static_cast<OptionalTypeInfo const*>(childType)->_innerTypeInfo;
+          }
+          if (childType != nullptr && childType->_coreType == CoreType::CT_struct) {
+            size_t const before = outLeaves.size();
+            CollectReflectedStructLeaves(root, rootType, child, outLeaves);
+            if (outLeaves.size() == before) {
+              outLeaves.insert(std::move(child));
+            }
+          } else {
+            outLeaves.insert(std::move(child));
+          }
+        }
+      });
+}
+
+} // namespace
+
+void superdex::robotics::details::UpdateAbstractCoverage(
+    void const* root,
+    SReflect::TypeInfo const& rootType,
+    Span<DynamicString const> appliedPaths,
+    std::set<std::string>& unresolvedPaths,
+    std::map<std::string, std::set<std::string>>& pendingAggregateLeaves) {
+  if (appliedPaths.empty() || unresolvedPaths.empty()) {
+    return;
+  }
+  for (auto it = unresolvedPaths.begin(); it != unresolvedPaths.end();) {
+    std::string const& pending = *it;
+    bool directSatisfied = false;
+    bool hasChildWrite = false;
+    for (DynamicString const& raw : appliedPaths) {
+      std::string_view const w(raw.c_str(), raw.size());
+      if (IsPathAtOrUnder(pending, w)) {
+        directSatisfied = true;
+        break;
+      }
+      if (w.size() > pending.size() && w.starts_with(pending) && w[pending.size()] == '/') {
+        hasChildWrite = true;
+      }
+    }
+    if (directSatisfied) {
+      pendingAggregateLeaves.erase(pending);
+      it = unresolvedPaths.erase(it);
+      continue;
+    }
+    if (hasChildWrite) {
+      auto leafIt = pendingAggregateLeaves.find(pending);
+      if (leafIt == pendingAggregateLeaves.end()) {
+        std::set<std::string> leaves;
+        CollectReflectedStructLeaves(root, rootType, pending, leaves);
+        if (!leaves.empty()) {
+          leafIt = pendingAggregateLeaves.emplace(pending, std::move(leaves)).first;
+        }
+      }
+      if (leafIt != pendingAggregateLeaves.end()) {
+        std::erase_if(leafIt->second, [&](std::string const& leaf) {
+          for (DynamicString const& raw : appliedPaths) {
+            if (IsPathAtOrUnder(leaf, std::string_view(raw.c_str(), raw.size()))) {
+              return true;
+            }
+          }
+          return false;
+        });
+        if (leafIt->second.empty()) {
+          pendingAggregateLeaves.erase(leafIt);
+          it = unresolvedPaths.erase(it);
+          continue;
+        }
+      }
+    }
+    ++it;
+  }
+}
+
+bool superdex::robotics::details::IsAbstractPathSatisfied(
+    void const* root,
+    SReflect::TypeInfo const& rootType,
+    std::string_view pending,
+    Span<DynamicString const> appliedPaths) {
+  std::set<std::string> unresolved{std::string(pending)};
+  std::map<std::string, std::set<std::string>> pendingLeaves;
+  UpdateAbstractCoverage(root, rootType, appliedPaths, unresolved, pendingLeaves);
+  return unresolved.empty();
 }

@@ -169,6 +169,9 @@ class ComposeBotResults:
     override_entries: DynamicArrayBotOverrideEntryResult
     inherited_bot: BotPrefab | None
     replacements: DynamicArrayBotReplacement
+    declared_abstract_paths: list[str]
+    unresolved_abstract_paths: list[str]
+    golden_deviations: list[str]
 
 @overload
 def compose_bot(

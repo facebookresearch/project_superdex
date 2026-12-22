@@ -17,6 +17,7 @@
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/file_utils.h>
+#include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/archive_utils.h>
 #include <superdex_robotics/utils/bot_overrides.h>
@@ -227,7 +228,10 @@ TEST(BotSchemaTest, AbstractPatternsResolveGlobsAndRejectStructuralFields) {
         ]
       })",
       ExpectOK{});
-  BotPrefab bot = LoadBotPrefabFromFile((dir / "arm.superdex_bot").generic_string(), ExpectOK{});
+  // Load raw BotPrefab (ComposeBot moves declared abstract paths into ComposeBotResults).
+  FileBotLoader loader;
+  BotPrefab bot = loader.LoadBotPrefab((dir / "arm.superdex_bot").generic_string(), ExpectOK{});
+  RebuildBotData(bot, ExpectOK{});
   std::string problem;
   auto const paths = ResolveAbstractPatterns(
       &bot, SReflect::GetTypeInfo<BotPrefab>(), Span<DynamicString const>(bot.abstract), problem);
@@ -292,11 +296,14 @@ TEST(BotSchemaTest, PhysicsBotHashIgnoresVisualsAndAbstractPathsButCatchesNonAbs
       })",
       ExpectOK{});
   std::string const botPath = (dir / "arm.superdex_bot").generic_string();
-  BotPrefab base = LoadBotPrefabFromFile(botPath, ExpectOK{});
+  FileBotLoader loader;
+  BotPrefab base = loader.LoadBotPrefab(botPath, ExpectOK{});
+  RebuildBotData(base, ExpectOK{});
   std::string problem;
   auto const abstractPaths = ResolveAbstractPatterns(
       &base, SReflect::GetTypeInfo<BotPrefab>(), Span<DynamicString const>(base.abstract), problem);
   ASSERT_TRUE(problem.empty()) << problem;
+  ASSERT_EQ(abstractPaths.size(), 6u);
 
   DynamicString const h0 = ComputePhysicsBotHash(base, ExpectOK{});
   EXPECT_TRUE(std::string_view(h0.c_str(), h0.size()).starts_with("xxh3_64:"));

@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -352,6 +353,28 @@ struct BotOverrideEntryResult {
   int matches = 0; ///< Values the path resolved to: one for a literal, each match for a glob.
 };
 
+/* @brief One component bot's controller collision source tracked through @ref ComposeBot.
+ *
+ * @details Preserves the mapping from each leaf component link name (the key stored in
+ * `*.golden_collision.json`) to its final link name in the composed @ref BotPrefab after all
+ * @ref AttachBot / @ref ReplaceLinkWithBot prefixes and @ref RenameLinks renames, omitting any
+ * link removed by @ref RemoveLink / @ref ReplaceLink. */
+struct BotCollisionSource {
+  DynamicString botPath;
+  DynamicString controllerCollision;
+  DynamicString linkPrefix;
+  DynamicArray<BotRename> linkMap;
+  DynamicArray<DynamicString> removedLeafLinks;
+};
+
+/* @brief One effective golden or fitted part encountered during @ref ComposeBot (in traversal
+ * order, preserved across cache hits and scoped replacements). */
+struct BotPartLineage {
+  DynamicString role; ///< "golden" or "fitted".
+  DynamicString file; ///< Source bot file path.
+  DynamicString hash; ///< Abstract-stripped physics hash (golden) or fit baseHash (fitted).
+};
+
 /* @brief Options and diagnostics of @ref ComposeBot. */
 struct ComposeBotResults {
   /* @brief [in] Compose every @ref Override in report mode (Studio): failures become issues
@@ -359,6 +382,13 @@ struct ComposeBotResults {
   bool reportOverrides = false;
   /* @brief [in] Keep the composed bot before the top file's @ref Override in @ref inheritedBot. */
   bool keepInheritedBot = false;
+  /* @brief [in] Skip Override blocks that carry a `fit` record so only golden values and plain
+   * overrides apply (used by controller lowering to keep fitted plant parameters out of the
+   * controller model). */
+  bool skipFitBlocks = false;
+  /* @brief [in] Populate @ref partLineage with golden physics hashes and fitted provenance (opt-in
+   * so Studio preview never hashes every golden bot unnecessarily). */
+  bool collectPartLineage = false;
 
   /* @brief Empty on success. Otherwise the file and step (base or modification index and name)
    * that failed, and the chain of files that led to it. */
@@ -380,7 +410,48 @@ struct ComposeBotResults {
    * the skinned bot holding it (an AttachBot or ReplaceLinkWithBot), or -1 for its base chain or no
    * skin. */
   int skinModification = -1;
+  /* @brief Canonical abstract paths declared anywhere in the composition chain, renamed to composed
+   * link/joint names. */
+  DynamicArray<DynamicString> declaredAbstractPaths;
+  /* @brief Canonical abstract paths that were not satisfied by any later override entry in the
+   * chain. Empty iff @ref IsSpawnable() is true. */
+  DynamicArray<DynamicString> unresolvedAbstractPaths;
+  /* @brief Remaining leaf paths for partially-satisfied aggregate abstract declarations (keyed by
+   * the declared aggregate parent path). Allows downstream consumers (Lab / chained fits) to
+   * continue aggregate satisfaction without duplicating or reopening already-fitted leaves. */
+  std::map<std::string, std::set<std::string>> pendingAbstractLeaves;
+  /* @brief Canonical paths written by applied override entries in this block/chain. */
+  DynamicArray<DynamicString> appliedPaths;
+  /* @brief Canonical paths written by applied `fit` Override blocks during composition. */
+  DynamicArray<DynamicString> fittedPaths;
+  /* @brief Canonical paths written by plain (non-fit) Override blocks outside
+   * @ref declaredAbstractPaths (golden deviations recorded for audit). */
+  DynamicArray<DynamicString> goldenDeviations;
+  /* @brief Component controller collision sources collected during composition, with each leaf link
+   * name mapped to its final composed link name (omitting removed links). */
+  DynamicArray<BotCollisionSource> controllerCollisionSources;
+  /* @brief Composed names of meshed inline links added by AttachLink/ReplaceLink that are not
+   * covered by a node-level controllerCollision file. */
+  DynamicArray<DynamicString> uncoveredMeshedLinks;
+  /* @brief Effective golden/fitted parts used during composition (including scoped replacements and
+   * cache hits), in traversal order. */
+  DynamicArray<BotPartLineage> partLineage;
+
+  /* @brief True iff every declared abstract path in the composition chain has been satisfied. */
+  [[nodiscard]] bool IsSpawnable() const {
+    return unresolvedAbstractPaths.empty();
+  }
 };
+
+/* @brief Fail @p error with a detailed message in @p detail if @p results represents an abstract or
+ * incompletely fitted bot. Studio opens, stages, and edits bots via @ref ComposeBot and
+ * @ref RoboticsContext::CreateBot without calling this (it uses @ref CheckSpawnable only to disable
+ * Play and show a banner); simulation, Lab, and teleop spawn call this at entry. */
+MOCHI_API void
+CheckSpawnable(ComposeBotResults const& results, std::string& detail, superdex::Error& error);
+
+/* @brief Convenience overload of @ref CheckSpawnable without a separate detail string. */
+MOCHI_API void CheckSpawnable(ComposeBotResults const& results, superdex::Error& error);
 
 /* @brief Compose the bot in a .superdex_bot file. A flat bot is loaded as is; a mod bot's base and
  * attached bots are composed recursively, then its modifications are applied in order, then its

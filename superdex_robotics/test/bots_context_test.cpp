@@ -682,4 +682,39 @@ TEST_F(RoboticsContextTest, BuildArticulatedActorParamsCopiesCycles) {
   EXPECT_NEAR(static_cast<double>(params.cycles[0].stiffness), 4242.0, 1e-2);
 }
 
+TEST_F(RoboticsContextTest, CreateBotAllowsAbstractPrefabForStudioWhileCheckSpawnableRefuses) {
+  BotPrefab bp;
+  bp.name = "abstract_arm";
+  bp.abstract = {"joints/j1/friction/coulomb"};
+  BotLinkPrefab root;
+  root.name = "base";
+  root.parentLink = -1;
+  root.mass = 1_r;
+  root.centerOfMass = Real3{0_r, 0_r, 0_r};
+  root.momentOfInertia = Real6{0.01_r, 0_r, 0_r, 0.01_r, 0_r, 0.01_r};
+  BotLinkPrefab l1;
+  l1.name = "l1";
+  l1.parentLink = 0;
+  l1.mass = 1_r;
+  l1.centerOfMass = Real3{0_r, 0_r, 0_r};
+  l1.momentOfInertia = Real6{0.01_r, 0_r, 0_r, 0.01_r, 0_r, 0.01_r};
+  bp.links = {root, l1};
+  BotJointPrefab j0;
+  j0.name = "world";
+  j0.type = ArticulatedJointType::Hard;
+  BotJointPrefab j1;
+  j1.name = "j1";
+  j1.type = ArticulatedJointType::Revolute;
+  j1.axis = {0_r, 0_r, 1_r};
+  bp.joints = {j0, j1};
+  RebuildBotData(bp, ExpectOK{});
+
+  // CreateBot itself does not refuse abstract prefabs so Studio's SceneStage::StageBot and
+  // exporters can instantiate FK-only or preview bots freely.
+  NoOpBotLoader loader;
+  Bot* staged = GetCtx().CreateBot(_scene, bp, loader, ExpectOK{});
+  ASSERT_NE(staged, nullptr);
+  GetCtx().DestroyBot(_scene, staged->GetHandle());
+}
+
 } // namespace

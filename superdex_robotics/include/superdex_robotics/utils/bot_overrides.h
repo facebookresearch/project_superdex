@@ -19,6 +19,8 @@
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/bot_utils.h>
 
+#include <map>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -69,7 +71,10 @@ MOCHI_API void ApplyBotOverrides(
     std::string_view file,
     ComposeBotResults* results,
     superdex::Error& error,
-    Span<BotContactOverride const> legacyContactOverrides = {});
+    Span<BotContactOverride const> legacyContactOverrides = {},
+    BotFitProvenance const* fit = nullptr,
+    Span<DynamicString const> declaredAbstractPaths = {},
+    Span<DynamicString const> unsatisfiedAbstractPaths = {});
 
 /* @brief The values an entry writes in @p botPrefab, as @ref ApplyBotOverrides plans them: each
  * leaf a struct value sets, every match of a glob (pairs in either order, `@skin`, the glob limits)
@@ -188,7 +193,42 @@ void ApplyComposedBotOverrides(
     std::string_view file,
     ComposeBotResults* results,
     superdex::Error& error,
-    Span<BotContactOverride const> legacyContactOverrides = {});
+    Span<BotContactOverride const> legacyContactOverrides = {},
+    BotFitProvenance const* fit = nullptr,
+    Span<DynamicString const> declaredAbstractPaths = {},
+    Span<DynamicString const> unsatisfiedAbstractPaths = {});
+
+#if MOCHI_USE_REFLECTION
+/* @brief True when a declared abstract path @p pending is completely satisfied by @p appliedPaths:
+ * either covered directly/by an ancestor in @p appliedPaths, or (when @p pending resolves to a
+ * reflected struct) every serialized non-internal field of that struct is recursively satisfied.
+ * Partial struct writes (e.g. writing only `friction/viscous` without `friction/coulomb`) return
+ * false while complete struct writes (e.g. writing both `translation` and `rotation` of a
+ * `TransformRT`) return true. */
+/* @brief Update per-declaration abstract coverage after a batch of committed non-dropped leaf
+ * override writes.
+ *
+ * A whole replacement (exact or ancestor path) satisfies a pending path immediately. A partial
+ * child write under a pending reflected struct lazily expands that struct into its serialized
+ * non-internal leaf paths in @p pendingAggregateLeaves and removes the written leaves across
+ * successive override blocks, clearing @p pending from @p unresolvedPaths once all required leaves
+ * have been written AFTER declaration. Never credits writes made before declaration, and never
+ * expands arrays or variants as structs. */
+MOCHI_API void UpdateAbstractCoverage(
+    void const* root,
+    SReflect::TypeInfo const& rootType,
+    Span<DynamicString const> appliedPaths,
+    std::set<std::string>& unresolvedPaths,
+    std::map<std::string, std::set<std::string>>& pendingAggregateLeaves);
+
+/* @brief Convenience single-block check (does not carry partial struct progress across blocks;
+ * prefer @ref UpdateAbstractCoverage for multi-block composition). */
+[[nodiscard]] MOCHI_API bool IsAbstractPathSatisfied(
+    void const* root,
+    SReflect::TypeInfo const& rootType,
+    std::string_view pending,
+    Span<DynamicString const> appliedPaths);
+#endif // MOCHI_USE_REFLECTION
 
 } // namespace details
 
