@@ -18,7 +18,9 @@
 
 #include <mochi_core/utils/error.h>
 
+#include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 
 namespace superdex::lab {
@@ -36,8 +38,9 @@ class Env;
 /// evaluations build one per episode, reopened streams one per stream); `env.Result().episode`
 /// changes whenever a slot's env starts an episode, rebuilt or not.
 ///
-/// Records do not depend on the policy's batching or timing: Action(slot) must be a function of
-/// what Capture copied alone (the policy's deterministic action, its mean).
+/// By default, batching and timing do not affect the mean. It depends only on what Capture copied.
+/// A policy that swaps weights within a window must also report which weights it used for each
+/// slot.
 class BatchedPolicy {
  public:
   /// Called by the policy, from its own thread, when slot's action is written.
@@ -62,6 +65,25 @@ class BatchedPolicy {
   /// slot's deterministic action (the policy mean, Spec().action.Dim() values), valid from
   /// ready(slot) until its next Submit. A span of another size fails the Collector's operation.
   [[nodiscard]] virtual std::span<float const> Action(int slot) const = 0;
+  /// These outputs share the lifetime of Action(slot). To sample, supply one finite, nonnegative
+  /// standard deviation per action. An empty span means the policy supplies none.
+  [[nodiscard]] virtual std::span<float const> ActionStd(int /*slot*/) const {
+    return {};
+  }
+  /// State just before the decision. Both state rows are empty for a stateless policy.
+  /// Keep their widths equal and fixed for the whole episode piece.
+  [[nodiscard]] virtual std::span<float const> MemoryPrev(int /*slot*/) const {
+    return {};
+  }
+  /// State just after the same decision.
+  [[nodiscard]] virtual std::span<float const> MemoryNext(int /*slot*/) const {
+    return {};
+  }
+  /// The weight generation used for this decision, not the one current when the slot is read.
+  /// Return std::nullopt when the policy keeps one weight set throughout a window.
+  [[nodiscard]] virtual std::optional<int64_t> ParameterGeneration(int /*slot*/) const {
+    return std::nullopt;
+  }
   /// Stops the policy's threads after every queued slot is answered or dropped: after it returns,
   /// ready is never called. The Collector calls it at Close, before destroying envs.
   virtual void Drain() = 0;

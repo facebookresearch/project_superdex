@@ -84,6 +84,13 @@ struct EpisodeRecord {
   std::vector<float> rewardTerms;
   std::vector<float> metrics;
   std::vector<float> curriculum;
+  /// Each buffer holds T rows of state, one before and one after each decision.
+  /// A width of zero means the policy has no state.
+  int memoryDim = 0;
+  std::vector<float> memoryPrev{};
+  std::vector<float> memoryNext{};
+  /// One weight generation per decision when a batched policy supplies it. Empty otherwise.
+  std::vector<int64_t> parameterGeneration{};
 };
 
 struct CollectorPolicy {
@@ -105,9 +112,9 @@ struct CollectorPolicy {
   /// reset: their decisions are Expert rows with the teacher's action and no action noise. A
   /// batched policy still sees, and records, every decision.
   double teacherEpisodeFraction = 0.0;
-  /// For Policy rows with means `tanhScale * tanh(u) + tanhOffset`, adds `actionStd` noise in
-  /// u's units: `tanhScale * tanh(atanh((mean - tanhOffset) / tanhScale) + std * noise) +
-  /// tanhOffset`. Empty: add noise in action units. Must be empty when `sample` is true.
+  /// For Policy rows with means `tanhScale * tanh(u) + tanhOffset`, adds `actionStd` (or a batched
+  /// policy's `ActionStd` when `sample` is true) in u's units. Empty: add noise in action units.
+  /// Must be empty when `sample` is true with `mlp`.
   std::vector<float> tanhScale{};
   int64_t version = 0;
   static constexpr int kMaxNoiseHold = 1 << 16;

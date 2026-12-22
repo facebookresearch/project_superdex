@@ -43,6 +43,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <limits>
 #include <map>
 #include <memory>
@@ -178,6 +179,29 @@ std::shared_ptr<MlpPolicy const> TinyPolicy() {
       MlpPolicy::Parse(picojson::value{file}.serialize(), detail);
   EXPECT_NE(policy, nullptr) << detail;
   return policy;
+}
+
+TEST(BatchedPolicyContract, MeanOnlyPolicyNeedsNoNewOverrides) {
+  mochi::Error error;
+  test::CountdownEnv env({});
+  env.Reset(0, error);
+  std::promise<int> ready;
+  FakeBatchedPolicy stage(TinyPolicy(), {});
+  BatchedPolicy& policy = stage;
+  policy.Bind(1, env, [&](int slot) { ready.set_value(slot); }, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  std::vector<float> const observation(6, 0.0f);
+  policy.Capture(0, env, observation, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  policy.Submit(0);
+  auto slot = ready.get_future();
+  ASSERT_EQ(slot.wait_for(std::chrono::seconds{10}), std::future_status::ready);
+  ASSERT_EQ(slot.get(), 0);
+  EXPECT_EQ(policy.Action(0).size(), 3u);
+  EXPECT_TRUE(policy.ActionStd(0).empty());
+  EXPECT_TRUE(policy.MemoryPrev(0).empty());
+  EXPECT_TRUE(policy.MemoryNext(0).empty());
+  EXPECT_FALSE(policy.ParameterGeneration(0).has_value());
 }
 
 std::unique_ptr<Collector>
