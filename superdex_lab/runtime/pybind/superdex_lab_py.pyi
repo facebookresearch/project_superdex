@@ -170,12 +170,15 @@ class ExplorationConfig:
     def noise_hold_max(self) -> int: ...
     @property
     def noise_hold_zeta(self) -> float: ...
+    @property
+    def tanh_offset(self) -> tuple[float, ...]: ...
     def __init__(
         self,
         *,
         sample: bool = False,
         action_std: Sequence[float] = (),
         tanh_scale: Sequence[float] = (),
+        tanh_offset: Sequence[float] = (),
         noise_hold_max: int = 1,
         noise_hold_zeta: float = 2.0,
     ) -> None: ...

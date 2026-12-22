@@ -1386,12 +1386,21 @@ struct Collector::Impl {
       scratch.action.assign(action.begin(), action.end());
       std::span<double const> const drawn = DrawNoise(stream, op, scratch, step);
       bool const beforeTanh = !driving.tanhScale.empty() && driver == Driver::Policy;
+      bool const hasTanhOffset = !driving.tanhOffset.empty();
       for (int i = 0; i < actionDim; ++i) {
         double const noise = driving.actionStd[i] * drawn[i];
         if (beforeTanh) {
           double const scale = driving.tanhScale[i];
-          double const unit = std::clamp(scratch.action[i] / scale, -kMaxTanh, kMaxTanh);
-          scratch.action[i] = static_cast<float>(scale * std::tanh(std::atanh(unit) + noise));
+          if (hasTanhOffset) {
+            double const offset = driving.tanhOffset[i];
+            double const unit =
+                std::clamp((scratch.action[i] - offset) / scale, -kMaxTanh, kMaxTanh);
+            scratch.action[i] =
+                static_cast<float>(scale * std::tanh(std::atanh(unit) + noise) + offset);
+          } else {
+            double const unit = std::clamp(scratch.action[i] / scale, -kMaxTanh, kMaxTanh);
+            scratch.action[i] = static_cast<float>(scale * std::tanh(std::atanh(unit) + noise));
+          }
         } else {
           scratch.action[i] += static_cast<float>(noise);
         }
@@ -1794,6 +1803,19 @@ void Collector::SetPolicy(CollectorPolicy policy, mochi::Error& error) {
                  [](float x) { return std::isfinite(x) && x > 0.0f; })),
         error,
         "Noise before the tanh needs a positive finite scale per action.");
+    MOCHI_ERROR_IF(
+        !policy.tanhOffset.empty() && policy.tanhScale.empty(),
+        error,
+        "Collector tanhOffset requires non-empty tanhScale.");
+    MOCHI_ERROR_IF(
+        !policy.tanhOffset.empty() &&
+            (policy.tanhOffset.size() != static_cast<std::size_t>(s.actionDim) ||
+             !std::all_of(
+                 policy.tanhOffset.begin(),
+                 policy.tanhOffset.end(),
+                 [](float x) { return std::isfinite(x); })),
+        error,
+        "Collector tanhOffset needs a finite offset per action.");
     MOCHI_ERROR_IF(
         (policy.scripted || policy.teacher) && !s.TaskEnvs(),
         error,

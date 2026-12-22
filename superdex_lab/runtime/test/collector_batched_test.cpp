@@ -502,6 +502,17 @@ TEST(CollectorBatched, SetPolicyRefusesWhatItCannotRun) {
   EXPECT_TRUE(refused({.batched = stage, .tanhScale = {1.0f, 1.0f}}));
   EXPECT_TRUE(refused({.batched = stage, .tanhScale = {1.0f, 0.0f, 1.0f}}));
   EXPECT_TRUE(refused({.batched = stage, .tanhScale = {1.0f, std::nanf(""), 1.0f}}));
+  EXPECT_TRUE(refused({.batched = stage, .tanhOffset = {0.1f, 0.2f, 0.3f}}));
+  EXPECT_TRUE(
+      refused({.batched = stage, .tanhScale = {1.0f, 1.0f, 1.0f}, .tanhOffset = {0.1f, 0.2f}}));
+  EXPECT_TRUE(refused(
+      {.batched = stage,
+       .tanhScale = {1.0f, 1.0f, 1.0f},
+       .tanhOffset = {0.1f, std::nanf(""), 0.3f}}));
+  EXPECT_TRUE(refused(
+      {.batched = stage,
+       .tanhScale = {1.0f, 1.0f, 1.0f},
+       .tanhOffset = {0.1f, std::numeric_limits<float>::infinity(), 0.3f}}));
   EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = 0}));
   EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = CollectorPolicy::kMaxNoiseHold + 1}));
   EXPECT_TRUE(refused({.batched = stage, .noiseHoldMax = std::numeric_limits<int>::max()}));
