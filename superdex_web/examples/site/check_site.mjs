@@ -419,6 +419,36 @@ await attempt('index', async () => {
     fallback.inert && fallback.restored && fallback.released && fallback.inertAgain && fallback.moved &&
       fallback.inertThird && fallback.removed && fallback.leaked === 0,
     JSON.stringify(fallback));
+  // Failed or cancelled showPopover() must roll back the popover attribute so the player stays visible.
+  const popoverRollback = await page.run(`
+    const root = document.querySelector('superdex-scene').shadowRoot;
+    const button = root.querySelector('.maximize');
+    const stage = root.querySelector('.stage');
+    const link = document.querySelector('main a');
+    const requestFullscreen = Element.prototype.requestFullscreen;
+    const showPopover = HTMLElement.prototype.showPopover;
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error('declined'));
+    try {
+      HTMLElement.prototype.showPopover = () => {
+        throw new DOMException('already fullscreen', 'InvalidStateError');
+      };
+      button.click();
+      await new Promise(r => setTimeout(r));
+      const afterThrow = !stage.hasAttribute('popover') && !stage.classList.contains('expanded') &&
+        stage.clientWidth > 0 && !link.closest('[inert]');
+      HTMLElement.prototype.showPopover = () => {};
+      button.click();
+      await new Promise(r => setTimeout(r));
+      const afterNoOpen = !stage.hasAttribute('popover') && !stage.classList.contains('expanded') &&
+        stage.clientWidth > 0 && !link.closest('[inert]');
+      return {afterThrow, afterNoOpen};
+    } finally {
+      Element.prototype.requestFullscreen = requestFullscreen;
+      HTMLElement.prototype.showPopover = showPopover;
+    }`);
+  check('index: failed or unopen showPopover rolls back popover attribute',
+    popoverRollback.afterThrow && popoverRollback.afterNoOpen,
+    JSON.stringify(popoverRollback));
   // The page's own thread, without a worker.
   const pageThread = await page.run(`const el = document.createElement('superdex-scene');
     el.setAttribute('src', 'prefabs/house_of_cards/tuning/pull.superdex_tuner'); el.setAttribute('worker', 'off');

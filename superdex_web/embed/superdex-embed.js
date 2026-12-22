@@ -2176,6 +2176,7 @@
             }
           }
           if (!stage.isConnected || !stage.showPopover) return;
+          if (this._root.fullscreenElement === stage) return;
           this._setExpanded(true);
         }
         button.focus({preventScroll: true});
@@ -2189,7 +2190,16 @@
       if (on === stage.classList.contains('expanded')) return;
       if (on) {
         stage.popover = 'manual';
-        stage.showPopover();
+        try {
+          stage.showPopover();
+        } catch {
+          stage.removeAttribute('popover');
+          return;
+        }
+        if (!stage.matches(':popover-open')) {
+          stage.removeAttribute('popover');
+          return;
+        }
         stage.classList.add('expanded');
         this._inert = [];
         // A page can remove or move the player without destroy(), which hides the popover silently.
