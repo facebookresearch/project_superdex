@@ -31,12 +31,13 @@ static int FindPointsInShape(
   MOCHI_ASSERT(inPoints.size() == outPointsInShape.size(), "Incorrect output size");
   MOCHI_ASSERT(inPoints.size() == outIndices.size(), "Incorrect output size");
   int const numPoints = isize(inPoints);
+  auto const shapeFromPointsT = ToVMatrix4x4Transpose(shapeFromPoints);
   int count = 0;
   for (int i = 0; i < numPoints; ++i) {
-    Real3 pointInShape = shapeFromPoints.TransformPoint(inPoints[i]);
+    Vec4r const pointInShape = DotVecMat4x4(ToSimd(inPoints[i], 1_r), shapeFromPointsT);
     if (ContainsPoint(shape, pointInShape)) {
       outIndices[count] = i;
-      outPointsInShape[count] = pointInShape;
+      outPointsInShape[count] = ToReal3(pointInShape);
       ++count;
     }
   }

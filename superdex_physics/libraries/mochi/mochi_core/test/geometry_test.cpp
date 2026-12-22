@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <mochi_core/geometry/any_shape.h>
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/geometry/grid_sdf.h>
 #include <mochi_core/geometry/sdf_bv.h>
@@ -41,6 +42,7 @@
 #include <numeric>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "data/obb_test_data.h"
@@ -2636,6 +2638,46 @@ TEST(AnyShape, GetVolume) {
   EXPECT_NEAR_EQ(
       (4_r / 3_r) * kPI * 1.23_r * 1.23_r * 1.23_r,
       GetVolume(AnyShape{Sphere{Real3{1_r, 2_r, 3_r}, 1.23_r}}));
+}
+
+TEST(AnyShape, FindPointsInAnyShape) {
+  int constexpr kNumPoints = 4;
+  Real3 constexpr kPointsInShape[kNumPoints] = {
+      {0.75_r, -0.75_r, 0.25_r},
+      {0.25_r, -0.25_r, -0.25_r},
+      {0.25_r, -1.5_r, 0.25_r},
+      {0.75_r, 0.25_r, 0.25_r}};
+  TransformRT const quarterTurnZ{Quaternion::RotationZ(0.5_r * kPI)};
+  std::pair<AnyShape, DynamicArray<int>> const shapesAndIndices[] = {
+      {Sphere{Real3{0.5_r, 0_r, 0_r}, 0.5_r}, {1, 3}},
+      {Aabb{Real3{-1_r, -1_r, -1_r}, Real3{1_r, 1_r, 1_r}}, {0, 1, 3}},
+      {Obb{quarterTurnZ, Real3{2_r, 0.5_r, 1_r}}, {1, 2}},
+      {Plane{Real3{0_r, 1_r, 0_r}, -0.5_r}, {0, 2}}};
+
+  auto const rotation = Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r});
+  for (real distance : {1_r, 100_r, 1000_r}) {
+    TransformRT const pointsFromShape{rotation, distance * Normalize(Real3{1_r, -2_r, 3_r})};
+    Real3 points[kNumPoints];
+    for (int i = 0; i < kNumPoints; ++i) {
+      points[i] = pointsFromShape.TransformPoint(kPointsInShape[i]);
+    }
+
+    for (auto const& [shape, expectedIndices] : shapesAndIndices) {
+      Real3 pointsInShape[kNumPoints];
+      int indices[kNumPoints];
+      int const count =
+          FindPointsInAnyShape(shape, points, Invert(pointsFromShape), pointsInShape, indices);
+      ASSERT_EQ(isize(expectedIndices), count);
+      for (int i = 0; i < count; ++i) {
+        EXPECT_EQ(expectedIndices[i], indices[i]);
+        // The transform cancels the translation, so it rounds at that scale.
+        EXPECT_NEAR_TOL(
+            kPointsInShape[expectedIndices[i]],
+            pointsInShape[i],
+            8_r * kEpsilon * (distance + 1_r));
+      }
+    }
+  }
 }
 
 /**********************************************************************************************
