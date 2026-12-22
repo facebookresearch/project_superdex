@@ -370,10 +370,12 @@ def diff_step_records(
 #######################################################################################
 
 
-class SnapshotConformanceMixin(_TestCaseBase):
+class BaseSnapshotConformanceMixin(_TestCaseBase):
     """
-    Standard test suite for the snapshot of a :class:`MochiEnv` subclass. Mix into a
-    ``unittest.TestCase`` and configure through the class attributes below.
+    Standard snapshot conformance tests applicable to both shared-scene and
+    unshared-scene :class:`MochiEnv` subclasses. For environments using scene
+    sharing, mix :class:`SnapshotConformanceMixin` to also verify shared-scene
+    isolation.
     """
 
     make_env: Callable[[], gym.Env]
@@ -476,45 +478,6 @@ class SnapshotConformanceMixin(_TestCaseBase):
                 probe.physics,
                 f"Restoring the step {step} snapshot changed the physics state.",
             )
-
-    def test_shared_scene_isolation(self) -> None:
-        """Restoring an environment does not disturb a sibling sharing its scene."""
-        env = self._make()
-        if _unwrap(env)._scene_manager is None:
-            self.skipTest("The environment does not use scene sharing.")
-        sibling = self._make()
-        reference = self._make()
-        rng = np.random.default_rng(self.seed + 1)
-        sibling_actions = [
-            self.action_policy(sibling, rng) for _ in range(self.replay_steps)
-        ]
-        env_action = self.action_policy(env, rng)
-
-        env.reset(seed=self.seed)
-        expected_physics = physics_state(env)
-        sibling.reset(seed=self.seed + 1)
-        # The sibling now owns the shared scene; the capture must still see env's state.
-        snapshot = _unwrap(env).capture_snapshot()
-        decoder = self._make()
-        decoder.reset(seed=self.seed)
-        _unwrap(decoder).restore_snapshot(snapshot)
-        np.testing.assert_array_equal(
-            physics_state(decoder),
-            expected_physics,
-            "Captured the sibling's state instead of the environment's.",
-        )
-        interleaved = []
-        for action in sibling_actions:
-            interleaved.append(step_and_record(sibling, action))
-            _unwrap(env).restore_snapshot(snapshot)
-            env.step(env_action)
-
-        reference.reset(seed=self.seed + 1)
-        for step, action in enumerate(sibling_actions):
-            messages = diff_step_records(
-                step_and_record(reference, action), interleaved[step], self.atol
-            )
-            self.assertFalse(messages, f"Sibling disturbed at step {step}: {messages}")
 
     def test_pickle_spawn_replay(self) -> None:
         """A pickled snapshot restored in a spawned worker replays the trajectory."""
@@ -753,6 +716,53 @@ class SnapshotConformanceMixin(_TestCaseBase):
             )
         env.close()
         return _Trajectory(actions=actions, records=records, probes=probes)
+
+
+class SnapshotConformanceMixin(BaseSnapshotConformanceMixin):
+    """
+    Standard test suite for the snapshot of a :class:`MochiEnv` subclass. Mix into a
+    ``unittest.TestCase`` and configure through the class attributes on
+    :class:`BaseSnapshotConformanceMixin`.
+    """
+
+    def test_shared_scene_isolation(self) -> None:
+        """Restoring an environment does not disturb a sibling sharing its scene."""
+        env = self._make()
+        if _unwrap(env)._scene_manager is None:
+            self.skipTest("The environment does not use scene sharing.")
+        sibling = self._make()
+        reference = self._make()
+        rng = np.random.default_rng(self.seed + 1)
+        sibling_actions = [
+            self.action_policy(sibling, rng) for _ in range(self.replay_steps)
+        ]
+        env_action = self.action_policy(env, rng)
+
+        env.reset(seed=self.seed)
+        expected_physics = physics_state(env)
+        sibling.reset(seed=self.seed + 1)
+        # The sibling now owns the shared scene; the capture must still see env's state.
+        snapshot = _unwrap(env).capture_snapshot()
+        decoder = self._make()
+        decoder.reset(seed=self.seed)
+        _unwrap(decoder).restore_snapshot(snapshot)
+        np.testing.assert_array_equal(
+            physics_state(decoder),
+            expected_physics,
+            "Captured the sibling's state instead of the environment's.",
+        )
+        interleaved = []
+        for action in sibling_actions:
+            interleaved.append(step_and_record(sibling, action))
+            _unwrap(env).restore_snapshot(snapshot)
+            env.step(env_action)
+
+        reference.reset(seed=self.seed + 1)
+        for step, action in enumerate(sibling_actions):
+            messages = diff_step_records(
+                step_and_record(reference, action), interleaved[step], self.atol
+            )
+            self.assertFalse(messages, f"Sibling disturbed at step {step}: {messages}")
 
 
 def _path_root(message: str) -> str:

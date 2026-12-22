@@ -30,6 +30,7 @@ from gymnasium.vector import AsyncVectorEnv
 from superdex.lab.gym.envs.benchmarks.cartpole_env import CartPoleEnv, CartPoleEnvCfg
 from superdex.lab.gym.registration import get_env_specs
 from superdex.lab.gym.utils.snapshot_testing import (
+    BaseSnapshotConformanceMixin,
     diff_step_records,
     make_registered_env,
     SnapshotConformanceMixin,
@@ -49,7 +50,7 @@ class CarDriveSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
     replay_steps = 12
 
 
-class CarDriveUnsharedSnapshotTest(SnapshotConformanceMixin, unittest.TestCase):
+class CarDriveUnsharedSnapshotTest(BaseSnapshotConformanceMixin, unittest.TestCase):
     make_env = staticmethod(
         partial(
             make_registered_env, "superdex_gym/CarDrive-v0", use_shared_scenes=False
