@@ -98,8 +98,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager, nullcontext
 from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import timedelta
-from types import FrameType
-from typing import Any
+from types import FrameType, UnionType
+from typing import Any, get_args, get_origin, get_type_hints, Union
 
 import numpy as np
 import superdex.lab as sdl
@@ -647,10 +647,19 @@ class Preemption:
         self._signalled = True
 
 
-def build(cls: Any, values: dict[str, Any], seed: int, device: str) -> Any:
+def build(
+    cls: Any,
+    values: dict[str, Any],
+    seed: int | None = None,
+    device: str | None = None,
+) -> Any:
     """`cls` from `values`, with `seed` and `device` in every config that has them."""
     known = {f.name: f for f in fields(cls)}
-    kwargs = {k: v for k, v in (("seed", seed), ("device", device)) if k in known}
+    kwargs = {
+        k: v
+        for k, v in (("seed", seed), ("device", device))
+        if k in known and v is not None
+    }
     nested: dict[str, dict[str, Any]] = {}
     for key, value in values.items():
         name, _, rest = key.partition(".")
@@ -663,20 +672,52 @@ def build(cls: Any, values: dict[str, Any], seed: int, device: str) -> Any:
         else:
             kwargs[name] = value
     for name, f in known.items():
-        if is_dataclass(f.default_factory) and name not in kwargs:
-            kwargs[name] = build(f.default_factory, nested.get(name, {}), seed, device)
+        factory = f.default_factory
+        if not (isinstance(factory, type) and is_dataclass(factory)):
+            continue
+        if name in kwargs:
+            if name in nested:
+                raise ValueError(
+                    f"{cls.__name__}.{name} is set directly and by dotted keys; keep one of them"
+                )
+            direct = kwargs[name]
+            if isinstance(direct, factory):
+                continue
+            if isinstance(direct, dict):
+                label = f"{cls.__name__}.{name}."
+                flat_direct = _flatten_prefixed(direct, label)
+                resolved = _build_optional_configs(
+                    flat_direct, factory, label_prefix=label
+                )
+                kwargs[name] = build(factory, resolved, seed, device)
+                continue
+            raise ValueError(f"{cls.__name__}.{name} must be an object, got {direct!r}")
+        kwargs[name] = build(factory, nested.get(name, {}), seed, device)
     return cls(**kwargs)
+
+
+def _flatten_prefixed(values: dict[str, Any], label_prefix: str) -> dict[str, Any]:
+    """Flatten `values` with full-path duplicate errors, returning keys relative to `values`."""
+    return {k[len(label_prefix) :]: v for k, v in flatten(values, label_prefix).items()}
 
 
 def flatten(values: dict[str, Any], prefix: str = "") -> dict[str, Any]:
     """`values` by dotted key: nested objects become their keys, e.g. {"core": {"lr": 1}} is
     {"core.lr": 1}; an empty object stays a value."""
-    out = {}
+    out: dict[str, Any] = {}
     for key, value in values.items():
         if isinstance(value, dict) and value:
-            out.update(flatten(value, f"{prefix}{key}."))
+            for nested_key, nested_value in flatten(value, f"{prefix}{key}.").items():
+                if nested_key in out:
+                    raise ValueError(
+                        f"duplicate setting {nested_key!r}; keep one of them"
+                    )
+                out[nested_key] = nested_value
         else:
-            out[f"{prefix}{key}"] = value
+            full = f"{prefix}{key}"
+            if full in out:
+                raise ValueError(f"duplicate setting {full!r}; keep one of them")
+            out[full] = value
     return out
 
 
@@ -710,15 +751,133 @@ def run_iterations(
     return int(values["max_iterations"]), "cli" if assigned else "learn_file"
 
 
+def _optional_configs(cls: type[Any]) -> dict[str, type[Any]]:
+    """`cls`'s init fields typed ``SomeConfig | None`` (a dataclass, else None), by name."""
+    init_fields = {
+        f.name
+        for f in fields(cls)
+        if f.init
+        and not (
+            isinstance(f.default_factory, type) and is_dataclass(f.default_factory)
+        )
+    }
+    out: dict[str, type[Any]] = {}
+    for name, hint in get_type_hints(cls).items():
+        if name not in init_fields:
+            continue
+        args = get_args(hint)
+        if get_origin(hint) not in (Union, UnionType) or type(None) not in args:
+            continue
+        rest = [a for a in args if a is not type(None)]
+        if (
+            len(rest) == 1
+            and get_origin(rest[0]) is None
+            and isinstance(rest[0], type)
+            and is_dataclass(rest[0])
+        ):
+            out[name] = rest[0]
+    return out
+
+
+def _build_optional_field(
+    key: str, cls: type[Any], out: dict[str, Any], *, label: str = ""
+) -> None:
+    """Resolve one optional dataclass sub-config `key` of type `cls` in `out`."""
+    name = label or key
+    parts = {
+        k[len(key) + 1 :]: out.pop(k) for k in list(out) if k.startswith(f"{key}.")
+    }
+    if key not in out and not parts:
+        return
+    whole = out.pop(key, {})
+    if whole is None or isinstance(whole, cls):
+        if parts:
+            raise ValueError(
+                f"{name} is set to {whole!r} and its keys are set too; keep one of them"
+            )
+        out[key] = whole
+        return
+    if not isinstance(whole, dict):
+        raise ValueError(f"{name} must be an object, got {whole!r}")
+    flat_whole = _flatten_prefixed(whole, f"{name}.")
+    overlap = sorted(set(flat_whole) & set(parts))
+    if overlap:
+        joined = ", ".join(f"{name}.{k}" for k in overlap)
+        raise ValueError(
+            f"{joined} set in both {name} and dotted keys; keep one of them"
+        )
+    merged = _build_optional_configs(
+        {**flat_whole, **parts}, cls, label_prefix=f"{name}."
+    )
+    out[key] = build(cls, merged)
+
+
+def _expand_section_mapping(
+    key: str, factory: type[Any], out: dict[str, Any], *, label: str
+) -> bool:
+    """Resolve a direct value at `key` for a `default_factory` section; returns True to recurse."""
+    if key not in out:
+        return True
+    whole = out[key]
+    if isinstance(whole, factory):
+        if any(k.startswith(f"{key}.") for k in out):
+            raise ValueError(
+                f"{label} is set to {whole!r} and its keys are set too; keep one of them"
+            )
+        return False
+    if not isinstance(whole, dict):
+        raise ValueError(f"{label} must be an object, got {whole!r}")
+    out.pop(key)
+    flat_whole = _flatten_prefixed(whole, f"{label}.")
+    overlap = sorted(k for k in flat_whole if f"{key}.{k}" in out)
+    if overlap:
+        joined = ", ".join(f"{label}.{k}" for k in overlap)
+        raise ValueError(
+            f"{joined} set in both {label} and dotted keys; keep one of them"
+        )
+    for sub_key, sub_value in flat_whole.items():
+        out[f"{key}.{sub_key}"] = sub_value
+    return True
+
+
+def _build_optional_configs(
+    run: dict[str, Any],
+    config: type[Any],
+    prefix: str = "",
+    *,
+    label_prefix: str = "",
+) -> dict[str, Any]:
+    """`run` with each optional dataclass sub-config of `config` built from its keys."""
+    out = dict(run)
+    for name, cls in _optional_configs(config).items():
+        _build_optional_field(
+            f"{prefix}{name}", cls, out, label=f"{label_prefix}{name}"
+        )
+    for section in fields(config):
+        factory = section.default_factory
+        if isinstance(factory, type) and is_dataclass(factory):
+            section_key = f"{prefix}{section.name}"
+            section_label = f"{label_prefix}{section.name}"
+            if _expand_section_mapping(section_key, factory, out, label=section_label):
+                out = _build_optional_configs(
+                    out,
+                    factory,
+                    f"{section_key}.",
+                    label_prefix=f"{section_label}.",
+                )
+    return out
+
+
 def run_options(
     values: dict[str, Any], config: type[RunConfig]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """`values` as the run options (`config`'s fields) and the rest."""
+    """`values` as the run options (`config`'s fields, with optional dataclass sub-configs
+    built) and the rest."""
     run_fields = {f.name for f in fields(config)}
     run, rest = {}, {}
     for key, value in values.items():
         (run if key.partition(".")[0] in run_fields else rest)[key] = value
-    return run, rest
+    return _build_optional_configs(run, config), rest
 
 
 def ppo_config(values: dict[str, Any]) -> dict[str, Any]:

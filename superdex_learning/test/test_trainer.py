@@ -21,9 +21,9 @@ import pickle
 import socket
 import tempfile
 import unittest
-from dataclasses import fields
+from dataclasses import dataclass, field, fields
 from types import SimpleNamespace
-from typing import Any, cast
+from typing import Any, cast, Optional
 from unittest import mock
 
 import numpy as np
@@ -147,6 +147,49 @@ class CountingTraining(trainer.Training):
     ppo: type[Ppo] = CountingPpo
 
 
+@dataclass
+class _OptLeaf:
+    x: int = 1
+    seed: int = 7
+
+    def __post_init__(self) -> None:
+        if self.x < 0:
+            raise ValueError("x must be non-negative")
+
+
+@dataclass(kw_only=True)
+class _OptKwOnly:
+    scale: float = 1.0
+
+
+@dataclass
+class _OptNested:
+    tag: str = "a"
+    leaf: _OptLeaf | None = None
+
+
+@dataclass
+class _OptSection:
+    opt: _OptNested | None = None
+    legacy: Optional[_OptLeaf] = None
+    kw_opt: _OptKwOnly | None = None
+    items: list[_OptLeaf] = field(default_factory=list)
+    opt_items: list[_OptLeaf] | None = None
+    opt_map: dict[str, _OptLeaf] | None = None
+    ambiguous: _OptLeaf | str | None = None
+    hidden: _OptLeaf | None = field(default=None, init=False)
+
+
+@dataclass
+class _OptRunConfig(RunConfig):
+    top: _OptLeaf | None = None
+    section: _OptSection = field(default_factory=_OptSection)
+
+
+class _OptTraining(trainer.Training):
+    config: type[RunConfig] = _OptRunConfig
+
+
 class TrainerArgsTest(unittest.TestCase):
     def test_ppo_or_dagger_ppo_and_a_lab_are_required(self) -> None:
         with self.assertRaises(SystemExit):
@@ -221,6 +264,188 @@ class TrainerArgsTest(unittest.TestCase):
                 Ppo(spec, cfg, np.ones(2), 4)
         ramp = trainer.settings(None, ["warm_start.lr_warmup_iterations=2"])
         Ppo(spec, trainer.ppo_config({**own_update, **ramp}), np.ones(2), 4)
+
+    def test_optional_configs_filter_to_single_dataclass_unions(self) -> None:
+        self.assertEqual(
+            trainer._optional_configs(_OptSection),
+            {"opt": _OptNested, "legacy": _OptLeaf, "kw_opt": _OptKwOnly},
+        )
+        self.assertEqual(trainer._optional_configs(_OptRunConfig), {"top": _OptLeaf})
+
+    def test_split_settings_builds_optional_dataclass_sub_configs(self) -> None:
+        training = _OptTraining()
+
+        untouched, cfg_default, _ = training.split_settings(
+            trainer.settings(None, ["eval_every=4"]), "ppo"
+        )
+        self.assertEqual(untouched, {"eval_every": 4})
+        self.assertEqual(cfg_default, default_config())
+        default_run = trainer.build(_OptRunConfig, untouched, 1, "cpu")
+        self.assertIsNone(default_run.top)
+        self.assertIsNone(default_run.section.opt)
+        self.assertIsNone(default_run.section.legacy)
+        self.assertIsNone(default_run.section.kw_opt)
+        self.assertEqual(default_run.eval_every, 4)
+
+        values = trainer.settings(
+            None,
+            [
+                "top.x=9",
+                "section.opt.tag=b",
+                "section.opt.leaf.x=4",
+                "section.legacy={}",
+                "section.kw_opt.scale=2.5",
+            ],
+        )
+        run, _, _ = training.split_settings(values, "ppo")
+        self.assertEqual(run["top"], _OptLeaf(x=9, seed=7))
+        self.assertEqual(
+            run["section.opt"], _OptNested(tag="b", leaf=_OptLeaf(x=4, seed=7))
+        )
+        self.assertEqual(run["section.legacy"], _OptLeaf(x=1, seed=7))
+        self.assertEqual(run["section.kw_opt"], _OptKwOnly(scale=2.5))
+        cfg = trainer.build(_OptRunConfig, run, 1, "cpu")
+        self.assertEqual(cfg.top, _OptLeaf(x=9, seed=7))
+        self.assertEqual(
+            cfg.section.opt, _OptNested(tag="b", leaf=_OptLeaf(x=4, seed=7))
+        )
+        self.assertEqual(cfg.section.legacy, _OptLeaf(x=1, seed=7))
+        self.assertEqual(cfg.section.kw_opt, _OptKwOnly(scale=2.5))
+
+        for assignments in (
+            ['section.opt={"tag": "b"}', "section.opt.leaf.x=5"],
+            ["section.opt.leaf.x=5", 'section.opt={"tag": "b"}'],
+        ):
+            with self.subTest(assignments=assignments):
+                merged, _, _ = training.split_settings(
+                    trainer.settings(None, assignments), "ppo"
+                )
+                self.assertEqual(
+                    trainer.build(_OptRunConfig, merged, 1, "cpu").section.opt,
+                    _OptNested(tag="b", leaf=_OptLeaf(x=5, seed=7)),
+                )
+
+    def test_optional_sub_config_conflicts_and_bad_types_fail_closed(self) -> None:
+        training = _OptTraining()
+        cleared, _, _ = training.split_settings(
+            trainer.settings(None, ["section.opt=null"]), "ppo"
+        )
+        self.assertIsNone(trainer.build(_OptRunConfig, cleared, 1, "cpu").section.opt)
+
+        for assignments in (
+            ["section.opt=null", "section.opt.tag=b"],
+            ["section.opt.tag=b", "section.opt=null"],
+        ):
+            with self.subTest(null_conflict=assignments):
+                with self.assertRaisesRegex(ValueError, "section.opt is set to None"):
+                    training.split_settings(trainer.settings(None, assignments), "ppo")
+
+        with self.assertRaisesRegex(ValueError, "section.opt.leaf is set to None"):
+            training.split_settings(
+                trainer.settings(
+                    None, ['section.opt={"leaf": null}', "section.opt.leaf.x=2"]
+                ),
+                "ppo",
+            )
+
+        for assignments in (
+            ['section.opt={"tag": "b"}', "section.opt.tag=c"],
+            ["section.opt.tag=c", 'section.opt={"tag": "b"}'],
+        ):
+            with self.subTest(overlap=assignments):
+                with self.assertRaisesRegex(ValueError, "section.opt.tag set in both"):
+                    training.split_settings(trainer.settings(None, assignments), "ppo")
+
+        for bad in ("section.opt=3", "section.opt=true", "section.opt=text"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(
+                    ValueError, "section.opt must be an object"
+                ):
+                    training.split_settings(trainer.settings(None, [bad]), "ppo")
+
+        with self.assertRaisesRegex(ValueError, "_OptLeaf has no field 'bogus'"):
+            training.split_settings(trainer.settings(None, ["top.bogus=1"]), "ppo")
+
+        with self.assertRaisesRegex(ValueError, "x must be non-negative"):
+            training.split_settings(trainer.settings(None, ["top.x=-1"]), "ppo")
+
+        built_only, _, _ = training.split_settings(
+            {"section.opt": _OptNested(tag="z")}, "ppo"
+        )
+        self.assertEqual(
+            trainer.build(_OptRunConfig, built_only, 1, "cpu").section.opt,
+            _OptNested(tag="z"),
+        )
+        with self.assertRaisesRegex(ValueError, "section.opt is set to"):
+            training.split_settings(
+                {"section.opt": _OptNested(tag="z"), "section.opt.tag": "b"}, "ppo"
+            )
+        with self.assertRaisesRegex(
+            ValueError, "_OptRunConfig.section is set directly and by dotted keys"
+        ):
+            trainer.build(
+                _OptRunConfig,
+                {"section": _OptSection(), "section.opt": _OptNested()},
+                1,
+                "cpu",
+            )
+
+    def test_section_mapping_and_duplicate_leaf_detection(self) -> None:
+        training = _OptTraining()
+
+        run, _, _ = training.split_settings(
+            trainer.settings(None, ['section={"opt": {"tag": "m", "leaf": {"x": 3}}}']),
+            "ppo",
+        )
+        built = trainer.build(_OptRunConfig, run, 1, "cpu")
+        self.assertEqual(
+            built.section.opt, _OptNested(tag="m", leaf=_OptLeaf(x=3, seed=7))
+        )
+
+        empty_run, _, _ = training.split_settings(
+            trainer.settings(None, ["section={}"]), "ppo"
+        )
+        self.assertEqual(
+            trainer.build(_OptRunConfig, empty_run, 1, "cpu").section, _OptSection()
+        )
+
+        direct_built = trainer.build(
+            _OptRunConfig,
+            {"section": {"opt": {"tag": "d", "leaf": {"x": 6}}}},
+            1,
+            "cpu",
+        )
+        self.assertEqual(
+            direct_built.section.opt, _OptNested(tag="d", leaf=_OptLeaf(x=6, seed=7))
+        )
+
+        prebuilt = _OptSection(opt=_OptNested(tag="kept"))
+        kept_run, _, _ = training.split_settings({"section": prebuilt}, "ppo")
+        self.assertIs(
+            trainer.build(_OptRunConfig, kept_run, 1, "cpu").section, prebuilt
+        )
+        with self.assertRaisesRegex(ValueError, "section is set to"):
+            training.split_settings(
+                {"section": prebuilt, "section.opt.tag": "x"}, "ppo"
+            )
+        for bad in ("section=3", "section=null"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "section must be an object"):
+                    training.split_settings(trainer.settings(None, [bad]), "ppo")
+        with self.assertRaisesRegex(
+            ValueError, "_OptRunConfig.section must be an object"
+        ):
+            trainer.build(_OptRunConfig, {"section": 3}, 1, "cpu")
+
+        for dup in (
+            {"section": {"opt": {"tag": "a"}}, "section.opt.tag": "b"},
+            {"section.opt.tag": "b", "section": {"opt": {"tag": "a"}}},
+        ):
+            with self.subTest(dup=dup):
+                with self.assertRaisesRegex(
+                    ValueError, "duplicate setting 'section.opt.tag'"
+                ):
+                    trainer.flatten(dup)
 
 
 class TrainerRunTest(unittest.TestCase):
