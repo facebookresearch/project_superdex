@@ -452,6 +452,15 @@ def parse_args(
         "turns off an --overlap_update before it, such as one a launcher passes.",
     )
     parser.add_argument(
+        "--background_logging",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Off by default; it changes no log value. Adds each window to the episode log and "
+        "writes the rank logs and rank 0's log rows on a thread of their own, off the "
+        "iteration's critical path, instead of on the main thread. It can help a run whose "
+        "collection sets the pace and cost one whose learner does (common/run.py).",
+    )
+    parser.add_argument(
         "--log_repeats",
         type=log_repeats,
         default=10,
@@ -910,6 +919,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
                 eval_envs=setup.eval_envs,
             )
             runner.lab_index = eval_lab_index
+            runner.background_logging = args.background_logging
             if args.dist_timeout_s:
                 runner.eval_setup_timeout_s = args.dist_timeout_s
             runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])

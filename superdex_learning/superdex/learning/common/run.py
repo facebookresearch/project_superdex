@@ -32,18 +32,26 @@ while the Collector collects the next window with the policy before that update:
 the run's first is learned by the policy one update newer than the one that collected it, and PPO
 re-scores the window's log-probs, distribution parameters and values with the current actor and
 critic (``ppo.fill_storage``). One thread at a time issues collectives, in the same order on every
-rank: the main thread pools a window (its decisions, the recipe's and the curricula's collectives)
-before it starts the next window and the update, and then only drains the Collector until the
-update's thread (normalizers, returns, gradients) has ended. The next window starts after the one
-before it is pooled, so curricula and the recipe's globals do not lag. A checkpoint is the state
-after its iteration's update, as without overlap: the window collected meanwhile is left out, and a
-run resumed from the checkpoint collects it again with the checkpoint's policy, opening its
-episodes past the IDs that window used.
+rank (the logging thread, which adds each window to the episode log and writes the rank logs and
+log rows, never does): the main thread pools a window (its decisions, the recipe's and the
+curricula's collectives) before it starts the next window and the update, and then only drains the
+Collector until the update's thread (normalizers, returns, gradients) has ended. The next window
+starts after the one before it is pooled, so curricula and the recipe's globals do not lag. A
+checkpoint is the state after its iteration's update, as without overlap: the window collected
+meanwhile is left out, and a run resumed from the checkpoint collects it again with the
+checkpoint's policy, opening its episodes past the IDs that window used.
+
+``background_logging`` adds each window to the episode log and writes the rank logs and rank 0's
+log rows on a thread of their own, off the iteration's critical path (`Runner._background`);
+without it the main thread does, where it always did. Either way each is a phase of the thread
+that runs it: ``episodes``, ``rank_log`` and ``log_row``.
 """
 
 from __future__ import annotations
 
 import contextlib
+import copy
+import functools
 import hashlib
 import json
 import logging
@@ -54,7 +62,8 @@ import statistics
 import sys
 import threading
 import time
-from collections.abc import Callable, Mapping, Sequence, Sized
+from collections.abc import Callable, Iterator, Mapping, Sequence, Sized
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, fields, MISSING
 from typing import Any, Protocol, runtime_checkable
 
@@ -455,6 +464,10 @@ class Collected:
     collect_s: float
 
 
+class _LoggingStopped(RuntimeError):
+    """A task the runner's logging thread did not run, because one before it failed."""
+
+
 class Update:
     """`learn(w)` on a thread of its own (phase ``learn``), on the CUDA device current where it
     starts."""
@@ -496,6 +509,14 @@ class Update:
 
 class Runner:
     event_timeout_s: float = EVENT_TIMEOUT_S
+    background_logging: bool = False
+    """Whether the episode log's windows, the rank logs and rank 0's log rows run on a thread of
+    their own (`_background`) instead of on the main thread (the trainer's
+    ``--background_logging``)."""
+    _background_pool: ThreadPoolExecutor | None = None
+    _logging_failure: BaseException | None = None
+    """The first failure of the logging thread's work in this `run()`, after which it runs no
+    more of it."""
     success_sources: list[str] | None = None
     """Each evaluation lab's `lab_files.success_source`, by lab index (the trainer sets them):
     evaluations count a "metric" lab's successes by its successMetric, as superdex_eval does, and
@@ -590,6 +611,42 @@ class Runner:
         """Whether any rank requested preemption during the most recent `run()`."""
         self.timings = shared()
         """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
+        self._logged: list[Future[None]] = []
+        """The logging thread's work not yet waited for, in the order it runs."""
+
+    @property
+    def _background(self) -> ThreadPoolExecutor:
+        """With `background_logging`, work no collective, window or update waits for, in order on
+        a thread of its own: the episode log's windows, the rank logs and rank 0's log rows, each
+        a phase of that thread (``episodes``, ``rank_log``, ``log_row``) and so on its own track
+        of the trace. It reads only what it is handed and nothing else changes: copies of the
+        window's pieces, term rewards, metrics and reward, a copy of the parameters, and rows
+        built for it."""
+        if self._background_pool is None:
+            self._background_pool = ThreadPoolExecutor(
+                1, thread_name_prefix="runner_logs"
+            )
+        return self._background_pool
+
+    def _log_task(self, work: Callable[..., None], *args: Any) -> None:
+        """Runs `work(*args)`: now, on this thread, without `background_logging`; with it, on the
+        logging thread after the work submitted before it, unless any of that failed. The logging
+        thread stops at its first failure, so it writes nothing after it, such as a log row after
+        its rank log; `_drain_logs` raises the failure, and so does the next window's `_prepare`
+        if it is known by then, before the next update starts."""
+        if not self.background_logging:
+            work(*args)
+            return
+        self._logged.append(self._background.submit(self._run_log_task, work, args))
+
+    def _run_log_task(self, work: Callable[..., None], args: tuple[Any, ...]) -> None:
+        if self._logging_failure is not None:
+            raise _LoggingStopped("an earlier task failed") from self._logging_failure
+        try:
+            work(*args)
+        except BaseException as error:  # noqa: B036 -- kept, then raised to the waiting thread
+            self._logging_failure = error
+            raise
 
     @property
     def decisions_all(self) -> int:
@@ -790,14 +847,36 @@ class Runner:
     @superdex_profiler_scope("prepare")
     def _prepare(self, w: Window) -> None:
         """Before the window's update: its rewards, zero for invalid decisions, into the episode
-        log."""
+        log (on the logging thread with `background_logging`; first, a failure of that thread's
+        work already known)."""
+        if self._logging_failure is not None:
+            self._drain_logs()
         grid = w.telemetry
         assert grid is not None
         reward = grid.reward.copy()
         reward[grid.invalid] = 0.0
         grid.reward = reward
-        self.episodes.add(grid, *self._window_terms(grid), reward)
+        window = grid
+        if self.background_logging:
+            # The update may change the window; the logging thread adds a copy of what it reads.
+            window = copy.copy(grid)
+            window.pieces = list(grid.pieces)
+            window.term_rewards = grid.term_rewards.copy()
+            window.metrics = grid.metrics.copy()
+            reward = reward.copy()
+        self._log_task(self._add_episodes, window, *self._window_terms(window), reward)
         self.last_grid = grid
+
+    def _add_episodes(
+        self,
+        grid: Grid,
+        terms: Mapping[str, np.ndarray],
+        metrics: Mapping[str, tuple[np.ndarray, str]],
+        reward: np.ndarray,
+    ) -> None:
+        """The episode log's addition of a window, as phase ``episodes``."""
+        with self.timings.phase("episodes"):
+            self.episodes.add(grid, terms, metrics, reward)
 
     @superdex_profiler_scope("pool")
     def _pool(self, w: Window) -> dict[str, float]:
@@ -825,6 +904,7 @@ class Runner:
         grid = w.telemetry
         assert grid is not None
         decisions = int(grid.lengths.sum())
+        self._drain_logs()
         return {
             **update,
             # Rows past a stream's end (a ragged window) are invalid too.
@@ -1273,6 +1353,8 @@ class Runner:
             )
         early = False
         self.preempted = False
+        self._logged = []
+        self._logging_failure = None
         with HangWatchdog(self.hang_dump_s, self.rank) as watchdog:
             try:
                 if self.cfg.initial_eval and iterations.start == 0:
@@ -1356,6 +1438,7 @@ class Runner:
                             )
                         )
                     row["rank_wait_s"] = [r[8] for r in ranks]
+                    self._drain_logs()
                     if self.world_size > 1:
                         self._rank_log(it, local, metrics)
                     total_steps = row["total_env_steps"]
@@ -1370,7 +1453,9 @@ class Runner:
                         with timings.phase("evaluate"):
                             row.update(self.evaluate())
                     if log is not None:
-                        log.write({**row, "task": self.task}, it)
+                        self._log_task(
+                            self._write_row, log, {**row, "task": self.task}, it
+                        )
                         logger.info(
                             "it %d collect %.2fs learn %.2fs %.0fx real time reward %.3f",
                             it,
@@ -1388,17 +1473,51 @@ class Runner:
                                 row["straggler_x"],
                             )
                     if it % save_interval == 0 or it == iterations[-1] or stopped:
+                        # Its log rows go first, as when they were written inline: a run killed
+                        # meanwhile never resumes past a row it did not write.
+                        self._drain_logs()
                         self._checkpoint(it, ranks, log, watchdog)
                     if stopped:
                         self.preempted = True
                         early = it != iterations[-1]
                         break
+                self._drain_logs()
+            except BaseException as raised:
+                self._end_logging(raised)
+                raise
+            else:
+                self._end_logging(None)
             finally:
                 if log is not None:
                     log.close()
                 self.timings.close_trace()
         self._leave_policy()
         return early
+
+    def _drain_logs(self) -> None:
+        """Waits for the logging thread's work submitted so far; raises its first failure."""
+        for done in self._logged:
+            done.result()
+        self._logged.clear()
+
+    def _end_logging(self, raised: BaseException | None) -> None:
+        """Ends the logging thread once its work has run. A run that is raising (`raised`)
+        keeps its error, and every failure of that work it does not raise is logged, with its
+        traceback, and noted on the error."""
+        pool, self._background_pool = self._background_pool, None
+        if pool is None:
+            return
+        pool.shutdown(wait=True)
+        for done in self._logged:
+            failure = done.exception()
+            if failure is None or failure is raised:
+                continue
+            if isinstance(failure, _LoggingStopped):
+                continue
+            logger.error("the logging thread failed too", exc_info=failure)
+            if raised is not None:
+                raised.add_note(f"The runner's logging thread failed too: {failure!r}")
+        self._logged.clear()
 
     def _rank_log(self, it: int, local: list[float], metrics: dict[str, float]) -> None:
         """This rank's own times and Perf/ metrics of the iteration, a JSON line in
@@ -1419,11 +1538,33 @@ class Runner:
             },
         }
         alg = getattr(self.algorithm, "alg", None)
+        digest: Callable[[], str] | None = None
         if alg is not None:
-            row["parameters_sha256"] = parameters_sha256((alg.actor, alg.critic))
+            row["parameters_sha256"] = ""
+            models = (alg.actor, alg.critic)
+            if self.background_logging:
+                # The next update changes the parameters in place: the logging thread hashes a
+                # copy.
+                digest = functools.partial(state_sha256, model_state(models))
+            else:
+                digest = functools.partial(parameters_sha256, models)
         if torch.cuda.is_available() and torch.cuda.is_initialized():
             row["gpu_max_allocated_gib"] = torch.cuda.max_memory_allocated() / 2**30
-        rank_log(self.out, self.rank, row)
+        self._log_task(self._write_rank_log, row, digest)
+
+    def _write_rank_log(
+        self, row: dict[str, Any], digest: Callable[[], str] | None
+    ) -> None:
+        """Phase ``rank_log``."""
+        with self.timings.phase("rank_log"):
+            if digest is not None:
+                row["parameters_sha256"] = digest()
+            rank_log(self.out, self.rank, row)
+
+    def _write_row(self, log: RunLog, row: dict[str, Any], it: int) -> None:
+        """Rank 0's log row, as phase ``log_row``."""
+        with self.timings.phase("log_row"):
+            log.write(row, it)
 
 
 def parameters_sha256(models: tuple[torch.nn.Module, ...]) -> str:
@@ -1435,12 +1576,33 @@ def parameters_sha256(models: tuple[torch.nn.Module, ...]) -> str:
     a cross-rank collective gather, so digests are per-rank local shard hashes and are expected to
     differ across ranks holding distinct shards."""
     digest = hashlib.sha256()
+    for array in _arrays(models):
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def model_state(models: tuple[torch.nn.Module, ...]) -> list[np.ndarray]:
+    """A copy of the arrays `parameters_sha256` hashes, made by numpy (a copy by torch would run
+    on its thread pool), for `state_sha256` to hash later."""
+    return [array.copy() for array in _arrays(models)]
+
+
+def state_sha256(state: Sequence[np.ndarray]) -> str:
+    """The SHA-256 of `model_state`'s arrays: its models' `parameters_sha256` when it was taken."""
+    digest = hashlib.sha256()
+    for array in state:
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def _arrays(models: tuple[torch.nn.Module, ...]) -> Iterator[np.ndarray]:
+    """The models' local parameters and buffers in ``state_dict()`` order, as CPU numpy arrays
+    (the tensors' own memory, for CPU tensors); of a ``DTensor``, its local shard."""
     for model in models:
         for tensor in model.state_dict().values():
             if _DTensor is not None and isinstance(tensor, _DTensor):
                 tensor = tensor.to_local()
-            digest.update(tensor.detach().cpu().contiguous().numpy().tobytes())
-    return digest.hexdigest()
+            yield tensor.detach().cpu().contiguous().numpy()
 
 
 def rank_log(out_dir: str, rank: int, row: Mapping[str, Any]) -> None:
