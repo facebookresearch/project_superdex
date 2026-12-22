@@ -795,10 +795,6 @@ TEST(SReflectConsole, CommandWithoutOutput) {
   EXPECT_EQ(m.coreStorage.mass, 10.0f);
   EXPECT_EQ(m.coreGetCount, 1);
   EXPECT_EQ(m.coreSetCount, 1);
-
-  EXPECT_TRUE(SReflect::ConsoleExecute(&m, "ratio 1e100", nullptr, &error)) << error;
-  EXPECT_EQ(error, "");
-  EXPECT_EQ(m.ratio, std::numeric_limits<float>::infinity());
 }
 
 TEST(SReflectConsole, Read) {
@@ -904,21 +900,27 @@ TEST(SReflectConsole, SetWithoutOutput) {
   EXPECT_EQ(m.coreStorage.mass, 10.0f);
   EXPECT_EQ(m.coreGetCount, 1);
   EXPECT_EQ(m.coreSetCount, 1);
+}
 
-  std::vector<std::string> const ratio{"1e100"};
-  EXPECT_TRUE(SReflect::detail::ConsoleExecute(&m, "ratio", ratio, nullptr, &error)) << error;
-  EXPECT_EQ(error, "");
-  EXPECT_EQ(m.ratio, std::numeric_limits<float>::infinity());
+TEST(SReflectConsole, SetRejectsFloatOutOfRange) {
+  Machine m;
+  EXPECT_EQ(
+      ExecuteError(m, "ratio", {"1e100"}),
+      "Invalid argument: Number 1e+100 is outside the range of float\n"
+      "  | ratio 1e100\n"
+      "  |       ^");
+  EXPECT_EQ(m.ratio, 0.5f);
 }
 
 TEST(SReflectConsole, SetReadbackFailure) {
   Machine m;
+  m.base.mass = std::numeric_limits<float>::quiet_NaN();
   EXPECT_EQ(
-      ExecuteError(m, "ratio", {"1e100"}),
+      ExecuteError(m, "base", {"{\"label\": \"x\"}"}),
       "Value contains NaN or infinity, which JSON cannot show\n"
-      "  | ratio 1e100\n"
+      "  | base {\"label\": \"x\"}\n"
       "  | ^");
-  EXPECT_EQ(m.ratio, std::numeric_limits<float>::infinity());
+  EXPECT_EQ(m.base.label, "x");
 }
 
 TEST(SReflectConsole, FailedSets) {

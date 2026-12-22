@@ -539,6 +539,9 @@ class/struct itself. See the individual attribute classes (below) for more detai
 #define SRA_OnDeserialize(cb)         { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_OnDeserialize{cb}); }
 #define SRA_IgnoreExtraneousFields()  { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_IgnoreExtraneousFields{}); }
 #define SRA_JsonString()              { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_JsonString{}); }
+#define SRA_ArrayKey(...)             { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_ArrayKey(__VA_ARGS__)); }
+#define SRA_IndexRef(...)             { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_IndexRef(__VA_ARGS__)); }
+#define SRA_FilePath(...)             { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_FilePath(__VA_ARGS__)); }
 
 /**
 Provide the reflection information for an enum class. Must go in the global namespace.
@@ -1304,6 +1307,11 @@ class FieldTypeInfo : public TypeInfo {
   // Attribute_OnChanged (SetValue does).
   virtual bool ModifyValue(void* obj, detail::FunctionRef<bool(void* value)> cb) const = 0;
 
+  // Serialize src, a value of type _innerTypeInfo, as the JSON value this member has in a file.
+  // Unlike SerializeInner, which adds the member to a JSON object, this writes the bare value, as
+  // DeserializeInner reads it.
+  void SerializeValue(void const* src, picojson::value& dst) const;
+
   // TypeInfo overrides. These take the address of a value of type _innerTypeInfo.
   [[nodiscard]] bool IsMemCopySafe() const override;
   void SetInner(void const* src, void* dst) const override;
@@ -1540,6 +1548,20 @@ class ArrayTypeInfo : public TypeInfo {
   virtual void* GetElement(void* obj, size_t i) const = 0; //<! Get the address of an element.
   virtual void const* GetElement(void const* obj, size_t i)
       const = 0; //<! Get the address of an element.
+
+  // Insert a copy of value before element i (i <= size). The default implementation works for any
+  // resizable array whose element type supports C++ copy construction (_constructInPlaceByCopy) and
+  // destruction (_destructInPlace): it copies value to temporary storage first (so value may alias
+  // an element inside obj across reallocation), grows via SetNumElements, and shifts elements using
+  // real C++ copy construction so unreflected members are preserved. Returns false, leaving obj
+  // unchanged, if !CanResize(), i > size, or the element type is not copy-constructible.
+  virtual bool InsertElement(void* obj, size_t i, void const* value) const;
+
+  // Erase element i (i < size), keeping the order of the others. The default implementation works
+  // for any resizable array whose element type supports C++ copy construction and destruction,
+  // preserving unreflected members. Returns false, leaving obj unchanged, if !CanResize(),
+  // i >= size, or the element type is not copy-constructible.
+  virtual bool EraseElement(void* obj, size_t i) const;
 
  protected:
   bool IsValidInner(void const* src, AttributeList const& attribs) const override;
@@ -2069,6 +2091,51 @@ struct Attribute_OnDeserialize : public Attribute {
   SR_EndStruct();
 };
 
+/**
+Applied to a struct. When it is the element type of an array, paths name each element by its key
+instead of its index (see VisitPath). The key is the named string member, or two string members
+that form an unordered pair, written "a|b".
+*/
+struct Attribute_ArrayKey : public Attribute {
+  std::string _member;
+  std::string _pairedMember; // Empty unless the key is a pair
+  explicit Attribute_ArrayKey(std::string_view member, std::string_view pairedMember = {})
+      : _member(member), _pairedMember(pairedMember) {}
+  SR_BeginStruct(SReflect::Attribute_ArrayKey);
+  SR_BaseClass(SReflect::Attribute);
+  SR_Field_Name(_member, "member");
+  SR_Field_Name(_pairedMember, "pairedMember");
+  SR_EndStruct()
+};
+
+/**
+Applied to an integer field holding an index into the array of that name on the nearest enclosing
+struct that has one. Used by Diff so keyed arrays referenced by index fall back to whole-array
+replacement when middle-inserted or reordered.
+*/
+struct Attribute_IndexRef : public Attribute {
+  std::string _array;
+  explicit Attribute_IndexRef(std::string_view array) : _array(array) {}
+  SR_BeginStruct(SReflect::Attribute_IndexRef);
+  SR_BaseClass(SReflect::Attribute);
+  SR_Field_Name(_array, "array");
+  SR_EndStruct()
+};
+
+/**
+Applied to a string field holding a file path. Pass true when the field may hold inline JSON
+instead of a path.
+*/
+struct Attribute_FilePath : public Attribute {
+  bool _allowsInlineJson = false;
+  explicit Attribute_FilePath(bool allowsInlineJson = false)
+      : _allowsInlineJson(allowsInlineJson) {}
+  SR_BeginStruct(SReflect::Attribute_FilePath);
+  SR_BaseClass(SReflect::Attribute);
+  SR_Field_Name(_allowsInlineJson, "allowsInlineJson");
+  SR_EndStruct()
+};
+
 } // namespace SReflect
 
 SR_BeginEnum(SReflect::CoreType);
@@ -2128,6 +2195,9 @@ SR_DeclareStructEx(SReflect::IssueReport);
 #define SRA_OnDeserialize(cb)
 #define SRA_IgnoreExtraneousFields()
 #define SRA_JsonString()
+#define SRA_ArrayKey(...)
+#define SRA_IndexRef(...)
+#define SRA_FilePath(...)
 #define SR_BeginEnum(enumType)
 #define SR_EnumItem(enumValue)
 #define SR_EndEnum()

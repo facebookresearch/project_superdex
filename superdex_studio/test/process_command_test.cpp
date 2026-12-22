@@ -201,8 +201,8 @@ constexpr char const* kTranslatedSrt =
     R"({"modifier": "Apply SRT Transformation", "method": "SRT Transform", "enabled": true,
         "collapsed": true, "properties": {"translation": [0.01, 0.02, 0.03]}})";
 
-// The translation overflows float, so the output coordinates are infinite.
-constexpr char const* kNonFiniteSrt =
+// The translation is outside the range of float, so loading the properties fails.
+constexpr char const* kOutOfRangeSrt =
     R"({"modifier": "Apply SRT Transformation", "method": "SRT Transform", "enabled": true,
         "collapsed": true, "properties": {"translation": [1e39, 0, 0]}})";
 
@@ -461,10 +461,10 @@ TEST_F(ProcessCommandTest, ZeroAxisSrtFailsOnlyForTetrahedralMeshes) {
   EXPECT_NE(tet.stages[2].error.find("finite, nonzero"), std::string::npos) << tet.stages[2].error;
 }
 
-TEST_F(ProcessCommandTest, NonFiniteTetSrtFailsItsStage) {
+TEST_F(ProcessCommandTest, OutOfRangeTetSrtFailsItsStage) {
   WriteCubeStl(_root / "cad" / "cube.stl");
   fs::path const pipeline = _root / "intermediates" / "cube.StudioProcessing.json";
-  WriteModifiers(pipeline, {kSourceFromModelViewer, kTetrahedralize, kNonFiniteSrt});
+  WriteModifiers(pipeline, {kSourceFromModelViewer, kTetrahedralize, kOutOfRangeSrt});
 
   mochi::Error error;
   ProcessReport const report = RunProcessingPipeline({.pipelinePath = pipeline.string()}, error);
@@ -474,7 +474,10 @@ TEST_F(ProcessCommandTest, NonFiniteTetSrtFailsItsStage) {
   ASSERT_EQ(report.stages.size(), 3u);
   EXPECT_TRUE(report.stages[1].succeeded);
   EXPECT_FALSE(report.stages[2].succeeded);
-  EXPECT_NE(report.stages[2].error.find("non-finite"), std::string::npos) << report.stages[2].error;
+  EXPECT_NE(
+      report.stages[2].error.find("translation/0: Number 1e+39 is outside the range of float"),
+      std::string::npos)
+      << report.stages[2].error;
 }
 
 TEST_F(ProcessCommandTest, MirroredTetSrtRestoresPositiveOrientation) {
@@ -1625,4 +1628,28 @@ TEST_F(ProcessCommandTest, LoopSubdivisionEmbedsOnlyInATriangleSurface) {
   ASSERT_EQ(rod.stages.size(), 2u);
   EXPECT_FALSE(rod.stages[1].succeeded);
   EXPECT_NE(rod.stages[1].error.find("triangle surface"), std::string::npos) << rod.stages[1].error;
+}
+
+TEST_F(ProcessCommandTest, UnknownPropertyFieldWarnsWithoutFailingStage) {
+  constexpr char const* kTubeWithRetiredField =
+      R"({"modifier": "Embed Contact Skin", "method": "Tube", "enabled": true, "collapsed": true,
+          "properties": {"radius": 0.01, "numCrossSectionSegments": 6, "retiredField": 42}})";
+  mochi::ModelData rod;
+  rod.mesh.emplace();
+  rod.mesh->nodesPerElement = 2;
+  rod.mesh->coordinates = {0, 0, 0, 0.1f, 0, 0, 0.1f, 0.1f, 0, 0, 0.1f, 0};
+  rod.mesh->connectivity = {0, 1, 1, 2, 2, 3, 3, 0};
+  rod.elementFrameAxes = mochi::DynamicArray<mochi::real>{0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1};
+  fs::path const modelPath = _root / "ring_unknown.mochi.h5";
+  mochi::model_utils::SaveToFile(
+      rod, modelPath.string(), mochi::FileFormat::H5, mochi::test::ExpectOK{});
+  fs::path const pipeline = _root / "intermediates" / "ring_unknown.StudioProcessing.json";
+  WriteModifiers(pipeline, {kMochiSourceFromModelViewer, kTubeWithRetiredField, kNoSdfExport});
+
+  mochi::Error error;
+  ProcessReport const report = RunProcessingPipeline(
+      {.pipelinePath = pipeline.string(), .slots = {.mochiPath = modelPath.string()}}, error);
+
+  ASSERT_TRUE(error.IsOK()) << error.GetDescription();
+  EXPECT_TRUE(report.succeeded);
 }

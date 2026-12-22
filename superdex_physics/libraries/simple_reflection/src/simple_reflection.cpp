@@ -30,11 +30,13 @@ SR_WARNING_POP()
 
 #include <algorithm>
 #include <cinttypes>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <exception>
 #include <fstream>
 #include <iterator>
+#include <new>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -123,29 +125,6 @@ TypeId ComputeTypeId(const char* nameWithNamespace) {
   return true;
 }
 
-template <class F>
-class Defer final {
- public:
-  Defer() = delete;
-  Defer(const Defer&) = delete;
-  Defer(Defer&&) = delete;
-  Defer& operator=(const Defer&) = delete;
-  Defer& operator=(Defer&&) = delete;
-
-  explicit Defer(F&& f) : _fun(std::move(f)) {};
-
-  ~Defer() {
-    _fun();
-  }
-
- private:
-  F _fun;
-};
-
-#define SR_PP_CAT_IMPL(a, b) a##b
-#define SR_PP_CAT(a, b) SR_PP_CAT_IMPL(a, b)
-#define SR_DEFER(code) Defer SR_PP_CAT(_defer, __LINE__)([&]() { code; })
-
 /////////////////////////////////////////////////////////////////////////////
 // Deserialization Issues
 /////////////////////////////////////////////////////////////////////////////
@@ -218,14 +197,76 @@ static char const* JsonTypeName(picojson::value const& value) {
   }
 }
 
-// Parse JSON text. Return picojson's error message, which is empty on success. picojson throws
-// instead for a number out of range, such as 1e999.
-static std::string ParseJsonText(picojson::value& out, std::istream& in) {
+static constexpr size_t kMaxJsonDepth = 256;
+
+namespace {
+
+// picojson's parse context, with a nesting limit.
+class DepthLimitedJsonParseContext : public picojson::default_parse_context {
+ public:
+  DepthLimitedJsonParseContext(picojson::value* out, size_t depth, bool& tooDeep)
+      : default_parse_context(out), _depth(depth), _tooDeep(tooDeep) {}
+
+  bool parse_array_start() {
+    return Nest() && default_parse_context::parse_array_start();
+  }
+  bool parse_object_start() {
+    return Nest() && default_parse_context::parse_object_start();
+  }
+  template <typename Iter>
+  bool parse_array_item(picojson::input<Iter>& in, size_t /*index*/) {
+    return ParseChild(out_->get<picojson::array>().emplace_back(), in);
+  }
+  template <typename Iter>
+  bool parse_object_item(picojson::input<Iter>& in, std::string const& key) {
+    return ParseChild(out_->get<picojson::object>()[key], in);
+  }
+
+ private:
+  bool Nest() {
+    if (_depth == kMaxJsonDepth) {
+      _tooDeep = true;
+      return false;
+    }
+    return true;
+  }
+
+  template <typename Iter>
+  bool ParseChild(picojson::value& child, picojson::input<Iter>& in) {
+    DepthLimitedJsonParseContext context{&child, _depth + 1, _tooDeep};
+    return picojson::_parse(context, in);
+  }
+
+  size_t _depth;
+  bool& _tooDeep;
+};
+
+// Parse JSON text. Return an error message, which is empty on success.
+
+} // namespace
+
+static std::string ParseJsonText(picojson::value& out, std::string const& text) {
+  bool tooDeep = false;
+  DepthLimitedJsonParseContext context{&out, 0, tooDeep};
+  std::string error;
   try {
-    return picojson::parse(out, in);
+    picojson::_parse(context, text.begin(), text.end(), &error);
   } catch (std::overflow_error const& e) {
+    // picojson throws for a number out of range, such as 1e999
     return e.what();
   }
+  return tooDeep ? Format("JSON is nested deeper than %zu levels", kMaxJsonDepth) : error;
+}
+
+// The integer src holds. "-0" is read as the number -0.0, so it is the integer 0 too, as is any
+// other negative zero, such as "-0.0" or "-1e-400", since the parsed value cannot tell them apart.
+static std::optional<int64_t> JsonInteger(picojson::value const& src) {
+  if (src.is<int64_t>()) {
+    return src.get<int64_t>();
+  } else if (src.is<double>() && src.get<double>() == 0.0 && std::signbit(src.get<double>())) {
+    return 0;
+  }
+  return std::nullopt;
 }
 
 // Report that src is not the expected type of JSON value. Return false.
@@ -245,10 +286,11 @@ static bool ReadJsonValue(picojson::value const& src, T& value, DeserializeConte
     value = src.get<bool>();
   } else if constexpr (std::is_integral_v<T>) {
     // Read any signed or unsigned integer as int64_t
-    if (!src.is<int64_t>()) {
+    std::optional<int64_t> const json = JsonInteger(src);
+    if (!json) {
       return ReportWrongJsonType(context, "integer", src);
     }
-    int64_t const integer = src.get<int64_t>();
+    int64_t const integer = *json;
     // UInt64 uses the signed JSON integer's bit pattern, including its high bit.
     if constexpr (std::is_signed_v<T> || sizeof(T) < sizeof(int64_t)) {
       if (!std::in_range<T>(integer)) {
@@ -263,7 +305,30 @@ static bool ReadJsonValue(picojson::value const& src, T& value, DeserializeConte
     if (!src.is<double>()) {
       return ReportWrongJsonType(context, "number", src);
     }
-    value = static_cast<T>(src.get<double>());
+    double const number = src.get<double>();
+    if constexpr (std::is_same_v<T, float>) {
+      // Half-ULP above FLT_MAX (2^128 - 2^103): anything strictly below rounds to a finite float
+      // (including 7-digit decimal prints of FLT_MAX like "3.4028235e38"), while checking in
+      // double avoids UB from casting out-of-range doubles to float.
+      constexpr double kFloatOverflow = 3.4028235677973366e+38;
+      if (!std::isfinite(number) || std::abs(number) >= kFloatOverflow) {
+        context.ReportIssue(
+            Format("Number %.9g is outside the range of %s", number, GetTypeInfo<T>()._name));
+        return false;
+      }
+      double const clamped = std::clamp(
+          number,
+          static_cast<double>(std::numeric_limits<float>::lowest()),
+          static_cast<double>(std::numeric_limits<float>::max()));
+      value = static_cast<float>(clamped);
+    } else {
+      if (!std::isfinite(number)) {
+        context.ReportIssue(
+            Format("Number %.9g is outside the range of %s", number, GetTypeInfo<T>()._name));
+        return false;
+      }
+      value = static_cast<T>(number);
+    }
   } else {
     static_assert(std::is_same_v<T, std::string>, "Unexpected type");
     if (!src.is<std::string>()) {
@@ -1170,7 +1235,7 @@ class EnumTypeInfoImpl final : public EnumTypeInfo {
   void DeserializeInner(picojson::value const& src, void* dst, DeserializeContext& context)
       const override {
     // A value that matches no enum item is serialized as a number
-    if (src.is<int64_t>()) {
+    if (JsonInteger(src)) {
       _innerTypeInfo->DeserializeInner(src, dst, context);
       return;
     }
@@ -1345,27 +1410,29 @@ void FieldTypeInfo::SetInner(void const* src, void* dst) const {
   _innerTypeInfo->Set(src, dst);
 }
 
-void FieldTypeInfo::SerializeInner(void const* src, picojson::value& dst) const {
-  // src is the address of a value of the inner type
-  // dst is a picojson object
+void FieldTypeInfo::SerializeValue(void const* src, picojson::value& dst) const {
   if (HasAttribute<Attribute_JsonString>() && _innerTypeInfo->_coreType == CoreType::CT_string) {
     // This string field carries a serialized JSON value; emit it as that value (e.g. a nested
     // object) rather than as a quoted string, so a deserialize/serialize round trip is identity.
     // See Attribute_JsonString.
     auto const* strInfo = static_cast<StringTypeInfo const*>(_innerTypeInfo);
-    std::string const text{strInfo->GetString(src)};
     picojson::value parsed;
-    std::istringstream textStream(text);
-    std::string const parseErr = picojson::parse(parsed, textStream);
+    std::string const parseErr = ParseJsonText(parsed, std::string{strInfo->GetString(src)});
     if (parseErr.empty() && (parsed.is<picojson::object>() || parsed.is<picojson::array>())) {
-      dst[_name] = parsed;
+      dst = parsed;
       return;
     }
     // Not a JSON object/array (e.g. an empty or non-JSON string): fall through to normal
     // emission.
   }
+  _innerTypeInfo->SerializeInner(src, dst);
+}
+
+void FieldTypeInfo::SerializeInner(void const* src, picojson::value& dst) const {
+  // src is the address of a value of the inner type
+  // dst is a picojson object
   picojson::value fieldValue = picojson::object();
-  _innerTypeInfo->SerializeInner(src, fieldValue);
+  SerializeValue(src, fieldValue);
   if (fieldValue.is<picojson::null>() && (_innerTypeInfo->_coreType == CoreType::CT_optional)) {
     // This is an optional field for which no value was specified. In this case we do not write
     // anything to JSON (neither the field name, nor the null value).
@@ -1796,6 +1863,110 @@ class StructTypeInfoImpl final : public StructTypeInfo {
 /////////////////////////////////////////////////////////////////////////////
 // ArrayTypeInfo
 /////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+struct AlignedElementTmp {
+  TypeInfo const* type = nullptr;
+  void* ptr = nullptr;
+  size_t alignVal = 0;
+  bool constructed = false;
+
+  AlignedElementTmp(TypeInfo const& t, void const* src)
+      : type(&t), alignVal(std::max(t._alignment, alignof(std::max_align_t))) {
+    size_t const size = std::max(t._sizeInBytes, size_t{1});
+    ptr = ::operator new(size, std::align_val_t{alignVal});
+    try {
+      t._constructInPlaceByCopy(ptr, src);
+      constructed = true;
+    } catch (...) {
+      ::operator delete(ptr, std::align_val_t{alignVal});
+      ptr = nullptr;
+      throw;
+    }
+  }
+
+  ~AlignedElementTmp() {
+    if (constructed) {
+      type->_destructInPlace(ptr);
+    }
+    if (ptr != nullptr) {
+      ::operator delete(ptr, std::align_val_t{alignVal});
+    }
+  }
+
+  AlignedElementTmp(AlignedElementTmp const&) = delete;
+  AlignedElementTmp& operator=(AlignedElementTmp const&) = delete;
+  AlignedElementTmp(AlignedElementTmp&&) = delete;
+  AlignedElementTmp& operator=(AlignedElementTmp&&) = delete;
+};
+
+// Replace live element at dst with a copy of src. Requires default construction to succeed
+// without throwing so a throwing copy leaves a live, destroyable slot (basic exception safety;
+// EraseElement's rollback on resize refusal is not strong if copy-construction throws).
+void CopyReplaceInPlace(TypeInfo const& type, void* dst, void const* src) {
+  type._destructInPlace(dst);
+  try {
+    type._constructInPlaceByCopy(dst, src);
+  } catch (...) {
+    type._constructInPlace(dst);
+    throw;
+  }
+}
+
+} // namespace
+
+bool ArrayTypeInfo::InsertElement(void* obj, size_t i, void const* value) const {
+  if (!CanResize() || value == nullptr || _innerTypeInfo == nullptr ||
+      _innerTypeInfo->_constructInPlace == nullptr ||
+      _innerTypeInfo->_constructInPlaceByCopy == nullptr ||
+      _innerTypeInfo->_destructInPlace == nullptr) {
+    return false;
+  }
+  size_t const n = GetNumElements(obj);
+  if (i > n) {
+    return false;
+  }
+  // Copy value into aligned temporary storage before SetNumElements: value may point into obj,
+  // and resizing may reallocate the backing buffer.
+  AlignedElementTmp const tmp{*_innerTypeInfo, value};
+
+  if (!SetNumElements(obj, n + 1)) {
+    return false;
+  }
+  // Re-fetch element pointers after resize because SetNumElements may have reallocated.
+  for (size_t k = n; k > i; --k) {
+    CopyReplaceInPlace(*_innerTypeInfo, GetElement(obj, k), GetElement(obj, k - 1));
+  }
+  CopyReplaceInPlace(*_innerTypeInfo, GetElement(obj, i), tmp.ptr);
+  return true;
+}
+
+bool ArrayTypeInfo::EraseElement(void* obj, size_t i) const {
+  if (!CanResize() || _innerTypeInfo == nullptr || _innerTypeInfo->_constructInPlace == nullptr ||
+      _innerTypeInfo->_constructInPlaceByCopy == nullptr ||
+      _innerTypeInfo->_destructInPlace == nullptr) {
+    return false;
+  }
+  size_t const n = GetNumElements(obj);
+  if (i >= n) {
+    return false;
+  }
+  // Save the erased element before shifting so if SetNumElements refuses to shrink we can roll
+  // back and keep EraseElement all-or-nothing.
+  AlignedElementTmp const saved{*_innerTypeInfo, GetElement(obj, i)};
+  for (size_t k = i; k + 1 < n; ++k) {
+    CopyReplaceInPlace(*_innerTypeInfo, GetElement(obj, k), GetElement(obj, k + 1));
+  }
+  if (!SetNumElements(obj, n - 1)) {
+    for (size_t k = n - 1; k > i; --k) {
+      CopyReplaceInPlace(*_innerTypeInfo, GetElement(obj, k), GetElement(obj, k - 1));
+    }
+    CopyReplaceInPlace(*_innerTypeInfo, GetElement(obj, i), saved.ptr);
+    return false;
+  }
+  return true;
+}
 
 bool ArrayTypeInfo::IsValidInner(void const* src, AttributeList const& attribs) const {
   const size_t numElements = GetNumElements(src);
@@ -2588,8 +2759,7 @@ void MapTypeInfo::DeserializeInner(
       keyJson = keyStr;
     } else {
       // The key is some other type. Attempt to parse it as a JSON string.
-      std::istringstream keyStream(keyStr);
-      std::string parseError = ParseJsonText(keyJson, keyStream);
+      std::string parseError = ParseJsonText(keyJson, keyStr);
       if (!parseError.empty()) {
         context.ReportIssue(keyStr, "Malformed JSON in map key: " + parseError);
         continue;
@@ -3552,9 +3722,8 @@ static void LoadFromJsonStringImpl(
     TypeInfo const& info,
     std::string const& jsonStr,
     DeserializeContext& context) {
-  std::istringstream jsonStream(jsonStr);
   picojson::value jsonValue;
-  std::string parseError = ParseJsonText(jsonValue, jsonStream);
+  std::string parseError = ParseJsonText(jsonValue, jsonStr);
   if (!parseError.empty()) {
     context.ReportIssue(Format("Malformed JSON: %s", parseError.c_str()));
     return;
@@ -3614,7 +3783,8 @@ static bool LoadFromJsonFileImpl(
 
   // Load data from file into memory
   picojson::value data;
-  std::string parseError = ParseJsonText(data, inFile);
+  std::string parseError =
+      ParseJsonText(data, std::string{std::istreambuf_iterator<char>{inFile}, {}});
   inFile.close();
 
   // Check for parse errors

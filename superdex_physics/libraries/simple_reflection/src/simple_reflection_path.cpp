@@ -20,6 +20,7 @@
 
 #include <simple_reflection/simple_reflection_console.h>
 #include "simple_reflection_path_walk.h"
+#include "simple_reflection_utils.h"
 
 SR_WARNING_PUSH()
 SR_WARNING_IGNORE_MSVC(4459) // declaration of 'last' hides global declaration
@@ -30,9 +31,11 @@ SR_WARNING_POP()
 #include <algorithm>
 #include <cassert>
 #include <charconv>
+#include <cmath>
 #include <map>
 #include <stdexcept>
 #include <type_traits>
+#include <unordered_set>
 #include <utility>
 
 namespace SReflect {
@@ -119,33 +122,51 @@ struct ArrayKeyConfigError final : std::logic_error {
 
 } // namespace
 
-std::string GetArrayElementKey(ArrayTypeInfo const& type, void const* array, size_t index) {
-  Attribute_ArrayKey const* const key = GetArrayKey(type);
-  assert(key != nullptr);
-  auto const& elementType = static_cast<StructTypeInfo const&>(*type._innerTypeInfo);
-  auto const read = [&](std::string const& member) {
-    FieldTypeInfo const* const field = elementType.FindField(member);
-    if (field == nullptr || field->_innerTypeInfo->_coreType != CoreType::CT_string) {
-      throw ArrayKeyConfigError(
-          "Array key " + Quoted(member) + " is not a string member of " +
-          std::string{elementType._name});
-    }
-    std::string value;
-    field->VisitValue(type.GetElement(array, index), [&](void const* text) {
-      value = static_cast<StringTypeInfo const&>(*field->_innerTypeInfo).GetString(text);
-    });
-    return value;
-  };
-  std::string first = read(key->_member);
-  if (key->_pairedMember.empty()) {
+// The value of key member of element, a struct of elementType
+static std::string
+ReadKeyMember(StructTypeInfo const& elementType, std::string const& member, void const* element) {
+  FieldTypeInfo const* const field = elementType.FindField(member);
+  if (field == nullptr || field->_innerTypeInfo->_coreType != CoreType::CT_string) {
+    throw ArrayKeyConfigError(
+        "Array key " + Quoted(member) + " is not a string member of " +
+        std::string{elementType._name});
+  }
+  std::string value;
+  field->VisitValue(element, [&](void const* text) {
+    value = static_cast<StringTypeInfo const&>(*field->_innerTypeInfo).GetString(text);
+  });
+  return value;
+}
+
+static std::string
+ElementKey(Attribute_ArrayKey const& key, StructTypeInfo const& elementType, void const* element) {
+  std::string first = ReadKeyMember(elementType, key._member, element);
+  if (key._pairedMember.empty()) {
     return first;
   }
-  std::string const second = read(key->_pairedMember);
+  std::string const second = ReadKeyMember(elementType, key._pairedMember, element);
   if (first.empty() || second.empty() || first.find('|') != std::string::npos ||
       second.find('|') != std::string::npos) {
     return {};
   }
   return PairKey(first, second);
+}
+
+std::string GetArrayElementKey(ArrayTypeInfo const& type, void const* array, size_t index) {
+  Attribute_ArrayKey const* const key = GetArrayKey(type);
+  assert(key != nullptr);
+  return ElementKey(
+      *key,
+      static_cast<StructTypeInfo const&>(*type._innerTypeInfo),
+      type.GetElement(array, index));
+}
+
+// The key a step names in a keyed array. A pair's names may be in either order.
+static std::string StepKey(Attribute_ArrayKey const& key, std::string_view name) {
+  size_t const bar = name.find('|');
+  return !key._pairedMember.empty() && bar != std::string_view::npos
+      ? PairKey(name.substr(0, bar), name.substr(bar + 1))
+      : std::string{name};
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -249,11 +270,7 @@ static bool FindKey(
     return false;
   }
   PathStep& step = walk.steps[i];
-  size_t const bar = step.name.find('|');
-  std::string const key = !GetArrayKey(type)->_pairedMember.empty() && bar != std::string::npos
-      ? PairKey(
-            std::string_view{step.name}.substr(0, bar), std::string_view{step.name}.substr(bar + 1))
-      : step.name;
+  std::string const key = StepKey(*GetArrayKey(type), step.name);
   if (key.empty()) {
     return true;
   }
@@ -408,21 +425,28 @@ bool detail::Walk(PathWalk& walk, WalkNode const& node, size_t i, size_t end, On
 // VisitPath and ModifyPath
 /////////////////////////////////////////////////////////////////////////////
 
-// Parse path, then walk it from root to its end.
+// Parse path, then walk it from root, leaving its last unwalked steps.
 static bool WalkPath(
     PathWalk& walk,
     WalkNode const& root,
     std::string_view path,
     PathError* outError,
-    OnWalkEnd onEnd) {
+    OnWalkEnd onEnd,
+    size_t unwalked = 0) {
   walk.rootType = root.type;
-  if (!ParsePath(path, walk.steps, &walk.error) || !Walk(walk, root, 0, walk.steps.size(), onEnd)) {
-    if (outError != nullptr) {
-      *outError = std::move(walk.error);
-    }
-    return false;
+  bool const ok = ParsePath(path, walk.steps, &walk.error) &&
+      (walk.steps.size() >= unwalked || walk.FailAt(0, 0, "Path names no element")) &&
+      Walk(walk, root, 0, walk.steps.size() - unwalked, onEnd);
+  if (!ok && outError != nullptr) {
+    *outError = std::move(walk.error);
   }
-  return true;
+  return ok;
+}
+
+static bool FailReadOnly(PathWalk& walk) {
+  return walk.FailAtStep(
+      walk.readOnlyStep,
+      "Cannot modify value because " + walk.StepName(walk.readOnlyStep) + " is read-only");
 }
 
 bool VisitPath(
@@ -457,13 +481,792 @@ bool ModifyPath(
       outError,
       [&](WalkNode const& node) {
         if (node.value == nullptr) {
-          return walk.FailAtStep(
-              walk.readOnlyStep,
-              "Cannot modify value because " + walk.StepName(walk.readOnlyStep) + " is read-only");
+          return FailReadOnly(walk);
         }
         walk.modified = callback(node.value, *node.type, node.field);
         return true;
       });
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Values at a path
+/////////////////////////////////////////////////////////////////////////////
+
+// Write each empty optional member of value as null into json, its serialization, which leaves
+// them out, so that reading json into a default value empties them.
+static void AddNulls(TypeInfo const& type, void const* value, picojson::value& json) {
+  if (type._coreType == CoreType::CT_struct && json.is<picojson::object>()) {
+    picojson::object& members = json.get<picojson::object>();
+    void* defaults = nullptr;
+    SR_DEFER(type.Delete(defaults));
+    for (FieldTypeInfo const* field : static_cast<StructTypeInfo const&>(type)._fields) {
+      if (field->HasAttribute<Attribute_DoNotSerialize>() || field->IsReadOnly()) {
+        continue;
+      }
+      // A missing member is empty, or equal to its default under Attribute_DoNotSerializeDefaults
+      field->VisitValue(value, [&](void const* member) {
+        auto const found = members.find(field->_name);
+        if (found != members.end()) {
+          AddNulls(*field->_innerTypeInfo, member, found->second);
+        } else if (
+            field->_innerTypeInfo->_coreType == CoreType::CT_optional &&
+            !static_cast<OptionalTypeInfo const&>(*field->_innerTypeInfo)
+                 .GetOptionalValue(member)) {
+          members.emplace(field->_name, picojson::value{});
+        } else if (defaults != nullptr || (defaults = type.New()) != nullptr) {
+          // Pruned as equal to its default by serialization, which can hide nested empty optionals
+          field->VisitValue(defaults, [&](void const* defaultMember) {
+            if (!Equal(*field->_innerTypeInfo, member, defaultMember)) {
+              picojson::value full;
+              field->SerializeValue(member, full);
+              AddNulls(*field->_innerTypeInfo, member, full);
+              members.emplace(field->_name, std::move(full));
+            }
+          });
+        }
+      });
+    }
+  } else if (type._coreType == CoreType::CT_optional) {
+    auto const& optional = static_cast<OptionalTypeInfo const&>(type);
+    if (void const* const inner = optional.GetOptionalValue(value)) {
+      AddNulls(*optional._innerTypeInfo, inner, json);
+    }
+  } else if (type._coreType == CoreType::CT_variant && json.is<picojson::object>()) {
+    auto const& variant = static_cast<VariantTypeInfo const&>(type);
+    size_t const index = variant.GetInnerTypeIndex(value);
+    if (index < variant._innerTypes.size()) {
+      AddNulls(
+          *variant._innerTypes[index],
+          variant.GetInnerObject(value),
+          json.get<picojson::object>().begin()->second);
+    }
+  } else if (type._coreType == CoreType::CT_array && json.is<picojson::array>()) {
+    auto const& array = static_cast<ArrayTypeInfo const&>(type);
+    picojson::array& elements = json.get<picojson::array>();
+    for (size_t i = 0; i < elements.size() && array._innerTypeInfo->_coreType != CoreType::CT_bool;
+         ++i) {
+      AddNulls(*array._innerTypeInfo, array.GetElement(value, i), elements[i]);
+    }
+  } else if (type._coreType == CoreType::CT_map && json.is<picojson::object>()) {
+    auto const& map = static_cast<MapTypeInfo const&>(type);
+    map.Enumerate(value, [&](void const* key, void const* entry) {
+      AddNulls(*map._valueTypeInfo, entry, json.get<picojson::object>()[MapKeyText(map, key)]);
+      return true;
+    });
+  }
+}
+
+// Write value, of type, as JSON, through field if it holds the value, with empty optionals as null.
+static void WriteJson(
+    TypeInfo const& type,
+    FieldTypeInfo const* field,
+    void const* value,
+    picojson::value& out) {
+  if (field != nullptr) {
+    field->SerializeValue(value, out);
+  } else {
+    type.SerializeInner(value, out);
+  }
+  AddNulls(type, value, out);
+}
+
+// Read json into value, a default value of type, through field if it holds the value. Add json's
+// issues to issues, with path prepended. Return false if it had any.
+static bool ReadJson(
+    TypeInfo const& type,
+    FieldTypeInfo const* field,
+    picojson::value const& json,
+    void* value,
+    std::string_view path,
+    std::vector<IssueReport>& issues) {
+  if (value == nullptr) {
+    issues.push_back({std::string{path}, Format("Cannot construct a %s", type._name)});
+    return false;
+  }
+  DeserializeContext context{DeserializeFlags::Default};
+  context.DeserializeValue(field != nullptr ? *field : type, json, value);
+  std::vector<IssueReport> found = context.TakeIssues();
+  for (IssueReport& issue : found) {
+    if (!path.empty()) {
+      issue._path = issue._path.empty() ? std::string{path} : std::string{path} + "/" + issue._path;
+    }
+    issues.push_back(std::move(issue));
+  }
+  return found.empty();
+}
+
+// Give issues to outIssues, or log them if it is null. Return whether there were none.
+static bool ReturnIssues(std::vector<IssueReport>& issues, std::vector<IssueReport>* outIssues) {
+  bool const none = issues.empty();
+  if (outIssues != nullptr) {
+    *outIssues = std::move(issues);
+  } else {
+    for (IssueReport const& issue : issues) {
+      SR_LOG("%s", issue.ToString().c_str());
+      (void)issue;
+    }
+  }
+  return none;
+}
+
+bool GetJsonAtPath(
+    void const* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    picojson::value& outJson,
+    PathError* outError) {
+  return VisitPath(
+      obj,
+      typeInfo,
+      path,
+      [&](void const* value, TypeInfo const& type, FieldTypeInfo const* field) {
+        WriteJson(type, field, value, outJson);
+      },
+      outError);
+}
+
+bool SetJsonAtPath(
+    void* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    picojson::value const& json,
+    PathError* outError,
+    std::vector<IssueReport>* outIssues) {
+  std::vector<IssueReport> issues;
+  bool const resolved = ModifyPath(
+      obj,
+      typeInfo,
+      path,
+      [&](void* value, TypeInfo const& type, FieldTypeInfo const* field) {
+        void* const read = type.New();
+        SR_DEFER(type.Delete(read));
+        if (!ReadJson(type, field, json, read, path, issues)) {
+          return false;
+        }
+        type.Set(read, value);
+        return true;
+      },
+      outError);
+  return ReturnIssues(issues, outIssues) && resolved;
+}
+
+using OnArray =
+    FunctionRef<bool(PathWalk& walk, ArrayTypeInfo const& type, void* array, size_t step)>;
+
+// Walk to the resizable keyed array that holds the element path's last step names, and call
+// onArray with it and the index of that step.
+static bool ModifyArrayAt(
+    void* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    PathError* outError,
+    OnArray onArray) {
+  PathWalk walk;
+  auto const onEnd = [&](WalkNode const& end) {
+    size_t const last = walk.steps.size() - 1;
+    size_t const arrayStep = last > 0 ? last - 1 : kNoStep;
+    WalkNode node = end;
+    if (!Unwrap(node)) {
+      return FailUnwrap(walk, arrayStep, node);
+    }
+    auto const* const type = node.type->_coreType == CoreType::CT_array
+        ? static_cast<ArrayTypeInfo const*>(node.type)
+        : nullptr;
+    if (type == nullptr || !type->CanResize() || GetArrayKey(*type) == nullptr) {
+      return walk.FailAtStep(
+          arrayStep, walk.StepName(arrayStep) + " is not a resizable keyed array");
+    } else if (node.value == nullptr) {
+      return FailReadOnly(walk);
+    }
+    walk.modified = onArray(walk, *type, node.value, last);
+    return walk.modified;
+  };
+  return WalkPath(
+      walk, {.value = obj, .constValue = obj, .type = &typeInfo}, path, outError, onEnd, 1);
+}
+
+static bool FailElementOps(PathWalk& walk, size_t step) {
+  size_t const arrayStep = step > 0 ? step - 1 : kNoStep;
+  return walk.FailAtStep(arrayStep, walk.StepName(arrayStep) + " cannot insert or erase elements");
+}
+
+bool InsertAtPath(
+    void* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    picojson::value const& json,
+    PathError* outError,
+    std::vector<IssueReport>* outIssues) {
+  std::vector<IssueReport> issues;
+  bool const ok = ModifyArrayAt(
+      obj,
+      typeInfo,
+      path,
+      outError,
+      [&](PathWalk& walk, ArrayTypeInfo const& type, void* array, size_t i) {
+        PathStep const& step = walk.steps[i];
+        Attribute_ArrayKey const& key = *GetArrayKey(type);
+        if (step.name.empty() || ExplicitIndex(step)) {
+          return walk.FailAtStep(i, "Expected the key of the new element");
+        }
+        std::string const expected = StepKey(key, step.name);
+        for (size_t j = 0; j < type.GetNumElements(array); ++j) {
+          if (GetArrayElementKey(type, array, j) == expected) {
+            return walk.FailAtStep(i, "Key " + Quoted(step.name) + " already exists");
+          }
+        }
+        picojson::value withKey = json;
+        if (withKey.is<picojson::object>()) {
+          auto& members = withKey.get<picojson::object>();
+          size_t const bar = key._pairedMember.empty() ? std::string::npos : step.name.find('|');
+          members.emplace(key._member, step.name.substr(0, bar));
+          if (bar != std::string::npos) {
+            members.emplace(key._pairedMember, step.name.substr(bar + 1));
+          }
+        }
+        auto const& elementType = static_cast<StructTypeInfo const&>(*type._innerTypeInfo);
+        void* const element = elementType.New();
+        SR_DEFER(elementType.Delete(element));
+        if (!ReadJson(elementType, nullptr, withKey, element, path, issues)) {
+          return false;
+        }
+        std::string const actual = ElementKey(key, elementType, element);
+        if (actual != expected) {
+          issues.push_back(
+              {std::string{path}, "Key " + Quoted(actual) + " does not match the path"});
+          return false;
+        }
+        return type.InsertElement(array, type.GetNumElements(array), element) ||
+            FailElementOps(walk, i);
+      });
+  return ReturnIssues(issues, outIssues) && ok;
+}
+
+bool RemoveAtPath(void* obj, TypeInfo const& typeInfo, std::string_view path, PathError* outError) {
+  return ModifyArrayAt(
+      obj,
+      typeInfo,
+      path,
+      outError,
+      [&](PathWalk& walk, ArrayTypeInfo const& type, void* array, size_t i) {
+        if (walk.steps[i].name.empty()) {
+          return walk.FailAtStep(i, "Expected an element key or index");
+        }
+        // FindMember rewrites a key to "#<index>"
+        PathMember member;
+        if (!FindMember(walk, {.value = array, .constValue = array, .type = &type}, i, member)) {
+          return false;
+        }
+        std::optional<size_t> const index = ExplicitIndex(walk.steps[i]);
+        if (!index) {
+          return walk.FailAtStep(i, "Expected an element key or index");
+        }
+        return type.EraseElement(array, *index) || FailElementOps(walk, i);
+      });
+}
+
+/////////////////////////////////////////////////////////////////////////////
+// Diff and Equal
+/////////////////////////////////////////////////////////////////////////////
+
+namespace {
+
+using OnEdit = FunctionRef<void(std::string const& path, EditOp op, picojson::value const& value)>;
+
+struct DiffStep {
+  std::string_view name;
+  bool isKey = false;
+};
+
+// The value at a path, as a set there writes it
+struct PathValue {
+  TypeInfo const* type;
+  FieldTypeInfo const* field; // Holds the value, if any
+  void const* value;
+};
+
+// Compares two values of a type. Without onEdit, it only finds whether they differ, and stops at
+// the first difference.
+class Differ {
+ public:
+  explicit Differ(OnEdit const* onEdit) : _onEdit(onEdit) {}
+
+  // at is b's value at the current path, which holds b in optionals and variants
+  void Compare(TypeInfo const& type, void const* a, void const* b, PathValue const& at);
+
+  [[nodiscard]] bool Differs() const {
+    return _differs;
+  }
+
+ private:
+  [[nodiscard]] bool Stopped() const {
+    return _differs && _onEdit == nullptr;
+  }
+
+  void CompareStruct(StructTypeInfo const& type, void const* a, void const* b);
+  bool
+  CompareKeyed(ArrayTypeInfo const& type, void const* a, void const* b, FieldTypeInfo const* field);
+  void Emit(EditOp op, PathValue const* at);
+
+  OnEdit const* _onEdit;
+  std::vector<DiffStep> _steps;
+  std::vector<StructTypeInfo const*> _enclosingStructs;
+  bool _differs = false;
+};
+
+} // namespace
+
+bool Equal(TypeInfo const& typeInfo, void const* a, void const* b) {
+  Differ differ{nullptr};
+  differ.Compare(typeInfo, a, b, {.type = &typeInfo, .field = nullptr, .value = b});
+  return !differ.Differs();
+}
+
+void Diff(TypeInfo const& typeInfo, void const* a, void const* b, OnEdit onEdit) {
+  Differ{&onEdit}.Compare(typeInfo, a, b, {.type = &typeInfo, .field = nullptr, .value = b});
+}
+
+template <typename T>
+static bool NumbersEqual(void const* a, void const* b) {
+  T const x = *static_cast<T const*>(a);
+  T const y = *static_cast<T const*>(b);
+  return x == y || (std::isnan(x) && std::isnan(y));
+}
+
+// Fallback equality for CT_bool vectors and opaque CT_other custom types (ordinary floats/doubles,
+// structs, arrays, optionals, variants, and maps are compared structurally via NumbersEqual where
+// NaN == NaN). Because picojson::value::serialize() throws on non-finite floats, catch and treat
+// non-serializable opaque values as unequal rather than crashing Equal().
+static bool JsonEqual(TypeInfo const& type, void const* a, void const* b) {
+  try {
+    picojson::value x;
+    picojson::value y;
+    type.SerializeInner(a, x);
+    type.SerializeInner(b, y);
+    return x.serialize() == y.serialize();
+  } catch (std::runtime_error const&) {
+    return false;
+  }
+}
+
+static std::string MapKeyForEqual(MapTypeInfo const& mapType, void const* key) {
+  if (mapType._keyTypeInfo->_coreType == CoreType::CT_float) {
+    float const v = *static_cast<float const*>(key);
+    if (std::isnan(v)) {
+      return "nan";
+    }
+    if (std::isinf(v)) {
+      return v < 0 ? "-inf" : "inf";
+    }
+  } else if (mapType._keyTypeInfo->_coreType == CoreType::CT_double) {
+    double const v = *static_cast<double const*>(key);
+    if (std::isnan(v)) {
+      return "nan";
+    }
+    if (std::isinf(v)) {
+      return v < 0 ? "-inf" : "inf";
+    }
+  }
+  return MapKeyText(mapType, key);
+}
+
+// Fields with Attribute_JsonString compare as the JSON they hold
+static bool JsonStringsEqual(FieldTypeInfo const& field, void const* a, void const* b) {
+  picojson::value x;
+  picojson::value y;
+  field.SerializeValue(a, x);
+  field.SerializeValue(b, y);
+  return x.serialize() == y.serialize();
+}
+
+static bool ArraysEqual(ArrayTypeInfo const& type, void const* a, void const* b) {
+  size_t const size = type.GetNumElements(a);
+  if (size != type.GetNumElements(b)) {
+    return false;
+  } else if (type._innerTypeInfo->_coreType == CoreType::CT_bool) {
+    return JsonEqual(type, a, b); // std::vector<bool> has no element addresses
+  }
+  for (size_t i = 0; i < size; ++i) {
+    if (!Equal(*type._innerTypeInfo, type.GetElement(a, i), type.GetElement(b, i))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool MatricesEqual(MatrixTypeInfo const& type, void const* a, void const* b) {
+  MatrixTypeInfo::Layout const layout = type.GetLayout(a);
+  MatrixTypeInfo::Layout const layoutB = type.GetLayout(b);
+  if (layout._numRows != layoutB._numRows || layout._numColumns != layoutB._numColumns) {
+    return false;
+  }
+  for (size_t row = 0; row < layout._numRows; ++row) {
+    for (size_t column = 0; column < layout._numColumns; ++column) {
+      if (!Equal(
+              *type._innerTypeInfo,
+              type.GetElement(a, row, column),
+              type.GetElement(b, row, column))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+static bool MapsEqual(MapTypeInfo const& type, void const* a, void const* b) {
+  if (type.GetNumKeys(a) != type.GetNumKeys(b)) {
+    return false;
+  }
+  std::map<std::string, void const*> valuesB;
+  type.Enumerate(b, [&](void const* key, void const* value) {
+    valuesB.emplace(MapKeyForEqual(type, key), value);
+    return true;
+  });
+  // Enumerate may ignore the callback's request to stop
+  bool equal = true;
+  type.Enumerate(a, [&](void const* key, void const* value) {
+    auto const found = equal ? valuesB.find(MapKeyForEqual(type, key)) : valuesB.end();
+    equal = found != valuesB.end() && Equal(*type._valueTypeInfo, value, found->second);
+    return equal;
+  });
+  return equal;
+}
+
+// Whether a and b, which Differ compares as whole values, are equal
+static bool LeafEqual(TypeInfo const& type, void const* a, void const* b) {
+  switch (type._coreType) {
+    case CoreType::CT_string: {
+      auto const& stringType = static_cast<StringTypeInfo const&>(type);
+      return stringType.GetString(a) == stringType.GetString(b);
+    }
+    case CoreType::CT_bool:
+    case CoreType::CT_uint8:
+    case CoreType::CT_int8:
+    case CoreType::CT_uint16:
+    case CoreType::CT_int16:
+    case CoreType::CT_uint32:
+    case CoreType::CT_int32:
+    case CoreType::CT_uint64:
+    case CoreType::CT_int64:
+      return type.ToUInt64(a) == type.ToUInt64(b);
+    case CoreType::CT_float:
+      return NumbersEqual<float>(a, b);
+    case CoreType::CT_double:
+      return NumbersEqual<double>(a, b);
+    case CoreType::CT_enum: {
+      auto const& enumType = static_cast<EnumTypeInfo const&>(type);
+      return enumType.GetValue(a) == enumType.GetValue(b);
+    }
+    case CoreType::CT_array:
+      return ArraysEqual(static_cast<ArrayTypeInfo const&>(type), a, b);
+    case CoreType::CT_matrix:
+      return MatricesEqual(static_cast<MatrixTypeInfo const&>(type), a, b);
+    case CoreType::CT_map:
+      return MapsEqual(static_cast<MapTypeInfo const&>(type), a, b);
+    case CoreType::CT_optional: {
+      // Differ compares the values of two optionals that have one
+      auto const& optional = static_cast<OptionalTypeInfo const&>(type);
+      return optional.GetOptionalValue(a) == nullptr && optional.GetOptionalValue(b) == nullptr;
+    }
+    case CoreType::CT_variant: {
+      // Differ compares the values of two variants that hold the same alternative
+      auto const& variant = static_cast<VariantTypeInfo const&>(type);
+      return variant.GetInnerTypeIndex(a) >= variant._innerTypes.size() &&
+          variant.GetInnerTypeIndex(b) >= variant._innerTypes.size();
+    }
+    case CoreType::CT_struct:
+    case CoreType::CT_field:
+    case CoreType::CT_other:
+    case CoreType::X_Invalid:
+    case CoreType::X_Count:
+      break;
+  }
+  return JsonEqual(type, a, b);
+}
+
+// The keys of the elements of a keyed array, or nullopt if one is empty or shared
+static std::optional<std::vector<std::string>> UniqueKeys(
+    ArrayTypeInfo const& type,
+    void const* array) {
+  std::vector<std::string> keys;
+  for (size_t i = 0; i < type.GetNumElements(array); ++i) {
+    if (keys.emplace_back(GetArrayElementKey(type, array, i)).empty()) {
+      return std::nullopt;
+    }
+  }
+  std::vector<std::string_view> sorted(keys.begin(), keys.end());
+  std::ranges::sort(sorted);
+  if (std::ranges::adjacent_find(sorted) != sorted.end()) {
+    return std::nullopt;
+  }
+  return keys;
+}
+
+// Whether any serializable field inside enclosing carries Attribute_IndexRef naming arrayName
+// (without crossing a nested struct that declares its own field of the same name).
+static bool TypeHasDirectArrayAlternative(TypeInfo const* type) {
+  if (type == nullptr) {
+    return false;
+  }
+  if (type->_coreType == CoreType::CT_array) {
+    return true;
+  }
+  if (type->_coreType == CoreType::CT_optional) {
+    return TypeHasDirectArrayAlternative(
+        static_cast<OptionalTypeInfo const*>(type)->_innerTypeInfo);
+  }
+  if (type->_coreType == CoreType::CT_variant) {
+    auto const& v = static_cast<VariantTypeInfo const&>(*type);
+    return std::ranges::any_of(
+        v._innerTypes, [](TypeInfo const* inner) { return TypeHasDirectArrayAlternative(inner); });
+  }
+  return false;
+}
+
+static bool TypeReferencesArrayByIndex(
+    TypeInfo const& type,
+    std::string_view arrayName,
+    bool isRoot,
+    std::unordered_set<TypeInfo const*>& visited) {
+  if (!visited.insert(&type).second) {
+    return false;
+  }
+  switch (type._coreType) {
+    case CoreType::CT_struct: {
+      auto const& s = static_cast<StructTypeInfo const&>(type);
+      if (!isRoot) {
+        if (FieldTypeInfo const* const shadow = s.FindField(arrayName);
+            shadow != nullptr && TypeHasDirectArrayAlternative(shadow->_innerTypeInfo)) {
+          return false;
+        }
+      }
+      for (FieldTypeInfo const* f : s._fields) {
+        if (f->HasAttribute<Attribute_DoNotSerialize>() || f->IsReadOnly()) {
+          continue;
+        }
+        if (auto const* const ref = f->GetAttribute<Attribute_IndexRef>();
+            ref != nullptr && ref->_array == arrayName) {
+          return true;
+        }
+        if (TypeReferencesArrayByIndex(*f->_innerTypeInfo, arrayName, false, visited)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    case CoreType::CT_array:
+      return TypeReferencesArrayByIndex(
+          *static_cast<ArrayTypeInfo const&>(type)._innerTypeInfo, arrayName, false, visited);
+    case CoreType::CT_optional:
+      return TypeReferencesArrayByIndex(
+          *static_cast<OptionalTypeInfo const&>(type)._innerTypeInfo, arrayName, false, visited);
+    case CoreType::CT_map:
+      return TypeReferencesArrayByIndex(
+          *static_cast<MapTypeInfo const&>(type)._valueTypeInfo, arrayName, false, visited);
+    case CoreType::CT_variant: {
+      auto const& v = static_cast<VariantTypeInfo const&>(type);
+      return std::ranges::any_of(v._innerTypes, [&](TypeInfo const* inner) {
+        return TypeReferencesArrayByIndex(*inner, arrayName, false, visited);
+      });
+    }
+    case CoreType::CT_matrix:
+      return TypeReferencesArrayByIndex(
+          *static_cast<MatrixTypeInfo const&>(type)._innerTypeInfo, arrayName, false, visited);
+    case CoreType::CT_bool:
+    case CoreType::CT_uint8:
+    case CoreType::CT_int8:
+    case CoreType::CT_uint16:
+    case CoreType::CT_int16:
+    case CoreType::CT_uint32:
+    case CoreType::CT_int32:
+    case CoreType::CT_uint64:
+    case CoreType::CT_int64:
+    case CoreType::CT_float:
+    case CoreType::CT_double:
+    case CoreType::CT_string:
+    case CoreType::CT_enum:
+    case CoreType::CT_field:
+    case CoreType::CT_other:
+    case CoreType::X_Invalid:
+    case CoreType::X_Count:
+      break;
+  }
+  return false;
+}
+
+static bool FieldOwnsArray(TypeInfo const* fieldType, TypeInfo const& arrayType) {
+  if (fieldType == nullptr) {
+    return false;
+  }
+  if (fieldType == &arrayType) {
+    return true;
+  }
+  if (fieldType->_coreType == CoreType::CT_optional) {
+    return FieldOwnsArray(
+        static_cast<OptionalTypeInfo const*>(fieldType)->_innerTypeInfo, arrayType);
+  }
+  if (fieldType->_coreType == CoreType::CT_variant) {
+    auto const& v = static_cast<VariantTypeInfo const&>(*fieldType);
+    return std::ranges::any_of(
+        v._innerTypes, [&](TypeInfo const* inner) { return FieldOwnsArray(inner, arrayType); });
+  }
+  return false;
+}
+
+static bool StructReferencesArrayByIndex(
+    StructTypeInfo const& enclosing,
+    std::string_view arrayName) {
+  std::unordered_set<TypeInfo const*> visited;
+  return TypeReferencesArrayByIndex(enclosing, arrayName, true, visited);
+}
+
+void Differ::Compare(TypeInfo const& type, void const* a, void const* b, PathValue const& at) {
+  if (type._coreType == CoreType::CT_struct) {
+    CompareStruct(static_cast<StructTypeInfo const&>(type), a, b);
+    return;
+  } else if (type._coreType == CoreType::CT_array) {
+    FieldTypeInfo const* const field = FieldOwnsArray(at.type, type) ? at.field : nullptr;
+    if (CompareKeyed(static_cast<ArrayTypeInfo const&>(type), a, b, field)) {
+      return;
+    }
+  } else if (type._coreType == CoreType::CT_optional) {
+    auto const& optional = static_cast<OptionalTypeInfo const&>(type);
+    void const* const valueA = optional.GetOptionalValue(a);
+    void const* const valueB = optional.GetOptionalValue(b);
+    if (valueA != nullptr && valueB != nullptr) {
+      Compare(*optional._innerTypeInfo, valueA, valueB, at);
+      return;
+    }
+  } else if (type._coreType == CoreType::CT_variant) {
+    auto const& variant = static_cast<VariantTypeInfo const&>(type);
+    size_t const index = variant.GetInnerTypeIndex(a);
+    if (index < variant._innerTypes.size() && index == variant.GetInnerTypeIndex(b)) {
+      Compare(
+          *variant._innerTypes[index], variant.GetInnerObject(a), variant.GetInnerObject(b), at);
+      return;
+    }
+  }
+  bool const isJsonString =
+      &type == at.type && at.field != nullptr && at.field->HasAttribute<Attribute_JsonString>();
+  if (!(isJsonString ? JsonStringsEqual(*at.field, a, b) : LeafEqual(type, a, b))) {
+    Emit(EditOp::Set, &at);
+  }
+}
+
+void Differ::CompareStruct(StructTypeInfo const& type, void const* a, void const* b) {
+  _enclosingStructs.push_back(&type);
+  SR_DEFER(_enclosingStructs.pop_back());
+  for (FieldTypeInfo const* field : type._fields) {
+    if (Stopped()) {
+      return;
+    } else if (field->HasAttribute<Attribute_DoNotSerialize>() || field->IsReadOnly()) {
+      continue;
+    }
+    _steps.push_back({.name = field->_name});
+    field->VisitValue(a, [&](void const* valueA) {
+      field->VisitValue(b, [&](void const* valueB) {
+        Compare(
+            *field->_innerTypeInfo,
+            valueA,
+            valueB,
+            {.type = field->_innerTypeInfo, .field = field, .value = valueB});
+      });
+    });
+    _steps.pop_back();
+  }
+}
+
+// Compare a resizable keyed array per key. Return false if its elements cannot all be named by key,
+// or if an Attribute_IndexRef on the enclosing struct depends on element positions that keyed
+// remove-and-append edits would not preserve.
+bool Differ::CompareKeyed(
+    ArrayTypeInfo const& type,
+    void const* a,
+    void const* b,
+    FieldTypeInfo const* field) {
+  Attribute_ArrayKey const* const key = GetArrayKey(type);
+  if (key == nullptr || !type.CanResize()) {
+    return false;
+  }
+  std::optional<std::vector<std::string>> const keysA = UniqueKeys(type, a);
+  std::optional<std::vector<std::string>> const keysB = UniqueKeys(type, b);
+  if (!keysA || !keysB) {
+    return false;
+  }
+  std::map<std::string_view, size_t> unmatchedB;
+  for (size_t j = 0; j < keysB->size(); ++j) {
+    unmatchedB.emplace((*keysB)[j], j);
+  }
+  if (field != nullptr && !_enclosingStructs.empty() &&
+      StructReferencesArrayByIndex(*_enclosingStructs.back(), field->_name)) {
+    std::unordered_set<std::string_view> const setA(keysA->begin(), keysA->end());
+    std::vector<std::string_view> postKeys;
+    postKeys.reserve(keysB->size());
+    for (std::string const& k : *keysA) {
+      if (unmatchedB.contains(k)) {
+        postKeys.push_back(k);
+      }
+    }
+    for (std::string const& k : *keysB) {
+      if (!setA.contains(k)) {
+        postKeys.push_back(k);
+      }
+    }
+    if (postKeys.size() != keysB->size() ||
+        !std::equal(postKeys.begin(), postKeys.end(), keysB->begin())) {
+      return false;
+    }
+  }
+  auto const& elementType = static_cast<StructTypeInfo const&>(*type._innerTypeInfo);
+  for (size_t i = 0; i < keysA->size() && !Stopped(); ++i) {
+    _steps.push_back({.name = (*keysA)[i], .isKey = true});
+    auto const found = unmatchedB.find((*keysA)[i]);
+    if (found == unmatchedB.end()) {
+      Emit(EditOp::Remove, nullptr);
+    } else {
+      void const* const elementA = type.GetElement(a, i);
+      void const* const elementB = type.GetElement(b, found->second);
+      unmatchedB.erase(found);
+      // Members of a pair may be swapped, and setting one would change the key mid-edit
+      bool const swapped = !key->_pairedMember.empty() &&
+          ReadKeyMember(elementType, key->_member, elementA) !=
+              ReadKeyMember(elementType, key->_member, elementB);
+      PathValue const at{.type = &elementType, .field = nullptr, .value = elementB};
+      if (swapped) {
+        Emit(EditOp::Set, &at);
+      } else {
+        Compare(elementType, elementA, elementB, at);
+      }
+    }
+    _steps.pop_back();
+  }
+  for (size_t j = 0; j < keysB->size() && !Stopped(); ++j) {
+    if (unmatchedB.contains((*keysB)[j])) {
+      _steps.push_back({.name = (*keysB)[j], .isKey = true});
+      PathValue const at{.type = &elementType, .field = nullptr, .value = type.GetElement(b, j)};
+      Emit(EditOp::Insert, &at);
+      _steps.pop_back();
+    }
+  }
+  return true;
+}
+
+void Differ::Emit(EditOp op, PathValue const* at) {
+  _differs = true;
+  if (_onEdit == nullptr) {
+    return;
+  }
+  std::vector<PathStep> steps;
+  steps.reserve(_steps.size());
+  for (DiffStep const& step : _steps) {
+    steps.push_back(
+        {.name = std::string{step.name}, .offset = 0, .length = 0, .isQuoted = step.isKey});
+  }
+  picojson::value json;
+  if (at != nullptr) {
+    WriteJson(*at->type, at->field, at->value, json);
+  }
+  (*_onEdit)(FormatPath(steps), op, json);
 }
 
 } // namespace SReflect

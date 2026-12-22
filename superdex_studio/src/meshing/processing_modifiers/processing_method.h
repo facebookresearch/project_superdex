@@ -245,10 +245,11 @@ class MeshProcessingMethod {
 
   // JSON (de)serialization of this method's parameters. ReflectedMethod implements these from a
   // reflected Props struct; the unknown-placeholder method implements them by hand to round-trip
-  // raw captured data. DeserializeProps returns how many fields and values of @p in it could not
-  // read (unknown fields and enum values, values of the wrong type), which keep their defaults.
+  // raw captured data. DeserializeProps returns the fields and values of @p in it could not read
+  // (unknown fields and enum values, values of the wrong type or out of range), which keep their
+  // defaults.
   virtual void SerializeProps(picojson::value& out) const = 0;
-  virtual int DeserializeProps(picojson::value const& in) = 0;
+  virtual SReflect::IssueList DeserializeProps(picojson::value const& in) = 0;
   // A compact string encoding every parameter that affects this method's output, used by the
   // editor's generation cascade to detect changes. @p ctx lets source methods fold in their
   // external inputs (slotted file path / CAD transform).
@@ -378,12 +379,12 @@ class ReflectedMethod : public MeshProcessingMethod {
   void SerializeProps(picojson::value& out) const override {
     SReflect::ToJsonValue(_props, out);
   }
-  int DeserializeProps(picojson::value const& in) override {
+  SReflect::IssueList DeserializeProps(picojson::value const& in) override {
     SReflect::IssueList issues;
     SReflect::FromJsonValue(_props, in, SReflect::DeserializeFlags::Default, &issues);
     mochi::LogDeserializationWarnings(
         "Issues detected while deserializing processing method properties:", issues);
-    return static_cast<int>(issues.size());
+    return issues;
   }
   [[nodiscard]] std::string PropsSignature(ModifierRunContext const& /*ctx*/) const override {
     return SReflect::ToJsonString(_props, /*pretty=*/false);

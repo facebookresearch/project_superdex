@@ -689,6 +689,34 @@ class VectorTypeInfo final : public ArrayTypeInfo {
     return &vec[i];
   }
 
+  bool InsertElement(void* obj, size_t i, void const* value) const override {
+    using ElementT = typename VectorT::value_type;
+    if constexpr (std::is_copy_assignable_v<ElementT>) {
+      auto& vec = *(reinterpret_cast<VectorT*>(obj));
+      if (value == nullptr || i > vec.size()) {
+        return false;
+      }
+      vec.insert(
+          vec.begin() + static_cast<std::ptrdiff_t>(i), *static_cast<ElementT const*>(value));
+      return true;
+    } else {
+      return false;
+    }
+  }
+
+  bool EraseElement(void* obj, size_t i) const override {
+    if constexpr (std::is_move_assignable_v<typename VectorT::value_type>) {
+      auto& vec = *(reinterpret_cast<VectorT*>(obj));
+      if (i >= vec.size()) {
+        return false;
+      }
+      vec.erase(vec.begin() + static_cast<std::ptrdiff_t>(i));
+      return true;
+    } else {
+      return false;
+    }
+  }
+
   bool IsMemCopySafe() const override {
     return false;
   }
@@ -707,6 +735,12 @@ class VectorTypeInfo<std::vector<bool>> final : public ArrayTypeInfo {
   }
   size_t GetNumElements(void const* obj) const override;
   bool SetNumElements(void* obj, size_t numElements) const override;
+  bool InsertElement(void* /*obj*/, size_t /*i*/, void const* /*value*/) const override {
+    return false;
+  }
+  bool EraseElement(void* /*obj*/, size_t /*i*/) const override {
+    return false;
+  }
   bool IsMemCopySafe() const override;
 
  private:

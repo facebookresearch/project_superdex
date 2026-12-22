@@ -98,9 +98,11 @@ struct LoadedPipeline {
   // Indices into modifiers of the passthrough placeholders for unrecognized entries.
   std::vector<std::size_t> unrecognized;
   // What the file holds that the loader could not use as written, one line each: unknown fields,
-  // enum values, modifiers and methods, and values of the wrong type. The pipeline loads anyway,
-  // with defaults for what it could not read and placeholders for unknown modifiers.
+  // enum values, modifiers and methods, and values of the wrong type or out of range. The pipeline
+  // loads anyway, with defaults for what it could not read and placeholders for unknown modifiers.
   std::vector<std::string> issues;
+  // Per modifier, the properties it could not read, as SimpleReflection reports them, or empty.
+  std::vector<std::string> propertyIssues;
 };
 
 // Serializes @p modifiers + @p editorState + @p referenceModels into the pipeline JSON document

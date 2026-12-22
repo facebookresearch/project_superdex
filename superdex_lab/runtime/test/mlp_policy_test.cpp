@@ -429,12 +429,12 @@ TEST(MlpPolicyTest, RefusesMalformedFiles) {
              layer(f)["weight"].get<picojson::array>()[1] = Floats({1.0f});
            },
        .error = "layers[0]"},
-      {.name = "not finite",
+      {.name = "out of float range",
        .edit =
            [&](picojson::object& f) {
              layer(f)["bias"].get<picojson::array>()[0] = picojson::value{1e39};
            },
-       .error = "layers[0]"},
+       .error = "values do not fit the policy's fields"},
       {.name = "activation",
        .edit = [&](picojson::object& f) { layer(f)["activation"] = picojson::value{"gelu"}; },
        .error = "activation 'gelu'"},

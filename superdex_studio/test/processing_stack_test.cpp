@@ -89,8 +89,8 @@ class TestMethod : public MeshProcessingMethod {
     return output;
   }
   void SerializeProps(picojson::value& /*out*/) const override {}
-  int DeserializeProps(picojson::value const& /*in*/) override {
-    return 0;
+  SReflect::IssueList DeserializeProps(picojson::value const& /*in*/) override {
+    return {};
   }
   [[nodiscard]] std::string PropsSignature(ModifierRunContext const& /*ctx*/) const override {
     return {};

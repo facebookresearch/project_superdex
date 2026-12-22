@@ -72,9 +72,9 @@ MakeModifier(std::string_view name, char const* method, picojson::object const& 
   std::unique_ptr<MeshProcessingModifier> modifier = MakeProcessingModifier(name);
   MOCHI_ASSERT(modifier != nullptr);
   [[maybe_unused]] bool const selected = modifier->SelectMethodByName(method);
-  [[maybe_unused]] int const issues =
+  [[maybe_unused]] SReflect::IssueList const issues =
       modifier->ActiveMethod().DeserializeProps(picojson::value(props));
-  MOCHI_ASSERT(selected && issues == 0);
+  MOCHI_ASSERT(selected && issues.empty());
   return modifier;
 }
 

@@ -53,7 +53,7 @@ class TetrahedralizeMethod : public ReflectedMethod<Props> {
   // A stage loaded with stored properties reorders only when they store reorderForLocality on, so
   // pipelines saved without it rebuild the same meshes, whose node indices prefab constraints can
   // refer to.
-  int DeserializeProps(picojson::value const& in) override {
+  SReflect::IssueList DeserializeProps(picojson::value const& in) override {
     this->_props.reorderForLocality = false;
     return ReflectedMethod<Props>::DeserializeProps(in);
   }

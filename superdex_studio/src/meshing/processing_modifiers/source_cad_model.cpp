@@ -555,7 +555,7 @@ class CadFromViewerMethod : public ReflectedMethod<CadStepToMeshProps> {
     }
     return sig;
   }
-  int DeserializeProps(picojson::value const& in) override {
+  SReflect::IssueList DeserializeProps(picojson::value const& in) override {
     picojson::value props = in;
     DropRetiredStepFields(props);
     return ReflectedMethod::DeserializeProps(props);
@@ -612,7 +612,7 @@ class CadFromFileMethod : public ReflectedMethod<CadFileSourceProps> {
   [[nodiscard]] std::vector<std::string_view> PathPropKeys() const override {
     return {"path"};
   }
-  int DeserializeProps(picojson::value const& in) override {
+  SReflect::IssueList DeserializeProps(picojson::value const& in) override {
     picojson::value props = in;
     if (props.is<picojson::object>()) {
       auto const step = props.get<picojson::object>().find("step");

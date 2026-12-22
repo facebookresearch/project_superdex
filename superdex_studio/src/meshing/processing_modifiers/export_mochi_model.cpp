@@ -164,8 +164,8 @@ class MochiModelExportMethod : public ReflectedMethod<MochiModelExportProps> {
     }
   }
 
-  int DeserializeProps(picojson::value const& in) override {
-    int const issues = ReflectedMethod::DeserializeProps(in);
+  SReflect::IssueList DeserializeProps(picojson::value const& in) override {
+    SReflect::IssueList issues = ReflectedMethod::DeserializeProps(in);
     // A stored path means the user chose it, even if it happens to equal the current suggestion.
     _autoExportPath = _props.exportPath.empty();
     return issues;

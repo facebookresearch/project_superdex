@@ -25,30 +25,7 @@
 #include <string_view>
 #include <vector>
 
-// Applied to a struct whose instances are elements of an array so path APIs name elements by key
-// instead of decimal index (see VisitPath).
-// clang-format off
-#define SRA_ArrayKey(...) { SReflect::detail::AddAttribute(*myInfo, new SReflect::Attribute_ArrayKey(__VA_ARGS__)); }
-// clang-format on
-
 namespace SReflect {
-
-/**
-Applied to a struct. When it is the element type of an array, paths name each element by its key
-instead of its index (see VisitPath). The key is the named string member, or two string members
-that form an unordered pair, written "a|b".
-*/
-struct Attribute_ArrayKey : public Attribute {
-  std::string _member;
-  std::string _pairedMember; // Empty unless the key is a pair
-  explicit Attribute_ArrayKey(std::string_view member, std::string_view pairedMember = {})
-      : _member(member), _pairedMember(pairedMember) {}
-  SR_BeginStruct(SReflect::Attribute_ArrayKey);
-  SR_BaseClass(SReflect::Attribute);
-  SR_Field_Name(_member, "member");
-  SR_Field_Name(_pairedMember, "pairedMember");
-  SR_EndStruct()
-};
 
 /**
 One step of a path (see ParsePath).
@@ -170,8 +147,95 @@ if Attribute_ArrayKey names a member that is not a string field or property.
 [[nodiscard]] std::string
 GetArrayElementKey(ArrayTypeInfo const& type, void const* array, size_t index);
 
+/**
+Write the value at path as it appears in a file, except that empty optionals, which a file leaves
+out, are null. A field with Attribute_JsonString is the JSON its string holds. Return false if the
+path does not resolve.
+*/
+bool GetJsonAtPath(
+    void const* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    picojson::value& outJson,
+    PathError* outError = nullptr);
+
+/**
+Replace the value at path with json: read json into a default value of its type, then assign it, so
+members and elements json omits get their defaults. At an optional, null clears it and any other
+value gives it one.
+
+json's issues (see FromJsonString), with path prepended to theirs, go to outIssues, or are logged if
+it is null. Return false, leaving obj unchanged, if the path does not resolve or json has issues.
+*/
+bool SetJsonAtPath(
+    void* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    picojson::value const& json,
+    PathError* outError = nullptr,
+    std::vector<IssueReport>* outIssues = nullptr);
+
+/**
+Append an element to the resizable keyed array that holds path's last step, a key no element has.
+The element is read from json as SetJsonAtPath reads it, with the key members json omits taken from
+the step. Fails if an element has the key, or if json's key differs from the step.
+*/
+bool InsertAtPath(
+    void* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    picojson::value const& json,
+    PathError* outError = nullptr,
+    std::vector<IssueReport>* outIssues = nullptr);
+
+/**
+Erase the element of a resizable keyed array that path's last step names, by key or "#<n>", keeping
+the order of the others.
+*/
+bool RemoveAtPath(
+    void* obj,
+    TypeInfo const& typeInfo,
+    std::string_view path,
+    PathError* outError = nullptr);
+
+enum class EditOp {
+  Set, // SetJsonAtPath
+  Insert, // InsertAtPath
+  Remove, // RemoveAtPath
+};
+
+/**
+Call onEdit with each edit that turns a into b, both of type typeInfo: its path, operation and
+value, which is null for Remove and writes empty optionals as null. Applying the removes, then the
+inserts, then the sets to a makes it equal to b, with inserted elements at the end of their arrays.
+
+  - A struct differs per field, skipping fields with Attribute_DoNotSerialize and read-only
+    properties.
+  - A resizable keyed array differs per key, in any order: elements whose key only a has are
+    removed, elements whose key only b has are inserted, and common keys differ per element. If an
+    element of a or b has an empty or shared key, the array is one value.
+  - An optional or variant whose presence or alternative differs is one value. Otherwise the value
+    it holds differs, with no step of its own.
+  - Anything else is one value: numbers, strings, enums, fixed-size and unkeyed arrays, matrices
+    and maps. Numbers are equal if their values are, so -0 equals 0, and NaN equals NaN.
+
+Inserts and removes apply only to arrays that support element insert and erase (see
+ArrayTypeInfo::InsertElement). Values write as JSON, so an engaged optional holding an empty
+optional writes as null, and types without their own TypeInfo kind, such as std::pair, write and
+compare by their JSON. Throws if a value to write holds NaN or infinity, which JSON cannot show.
+Equal does not.
+*/
+void Diff(
+    TypeInfo const& typeInfo,
+    void const* a,
+    void const* b,
+    detail::FunctionRef<void(std::string const& path, EditOp op, picojson::value const& value)>
+        onEdit);
+
+// Whether Diff finds no edits between a and b, both of type typeInfo. Stops at the first
+// difference.
+[[nodiscard]] bool Equal(TypeInfo const& typeInfo, void const* a, void const* b);
+
 } // namespace SReflect
 
-#else
-#define SRA_ArrayKey(...)
 #endif // SIMPLE_REFLECTION_ENABLE

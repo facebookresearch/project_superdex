@@ -87,9 +87,10 @@ struct ProcessReport {
 PipelineModelSlots FindPipelineModelSlots(std::filesystem::path const& pipelinePath);
 
 // Runs the pipeline at @p options.pipelinePath. Sets @p error, before any stage runs, when the
-// pipeline cannot be read or has nothing to build from; a failed stage is reported in its stage
-// entry instead, and the stages below it fail for lack of input. @p onStage, if set, is called as
-// each stage finishes.
+// pipeline cannot be read or has nothing to build from; a failed stage, including one with a
+// property the file holds but the loader could not read, is reported in its stage entry instead,
+// and the stages below it fail for lack of input. @p onStage, if set, is called as each stage
+// finishes.
 ProcessReport RunProcessingPipeline(
     ProcessOptions const& options,
     mochi::Error& error,

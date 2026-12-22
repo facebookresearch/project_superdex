@@ -29,6 +29,7 @@ SR_WARNING_POP()
 #include <array>
 #include <cctype>
 #include <cinttypes>
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <iostream>
@@ -554,6 +555,43 @@ TEST(SReflect, SignedJsonRejectsNarrowing) {
   ExpectIntegerJsonRangeError<int16_t>("32768");
   ExpectIntegerJsonRangeError<int32_t>("-2147483649");
   ExpectIntegerJsonRangeError<int32_t>("2147483648");
+}
+
+TEST(SReflect, NegativeZeroNormalizesLikeMaster) {
+  // Keep picojson's standard "-0" -> 0 parsing so existing JSON files with "-0" / "-0.0" inside
+  // JsonString payloads (e.g. LabDumpTest and Tianji M6 bots) remain byte-identical on round-trip.
+  float value = 7.0f;
+  ASSERT_TRUE(SReflect::FromJsonString(value, "-0"));
+  EXPECT_EQ(0.0f, value);
+  EXPECT_FALSE(std::signbit(value));
+
+  int32_t integer = 7;
+  ASSERT_TRUE(SReflect::FromJsonString(integer, "-0"));
+  EXPECT_EQ(0, integer);
+}
+
+TEST(SReflect, FloatJsonRejectsNarrowing) {
+  float value = 7.0f;
+  SReflect::IssueList issues;
+  EXPECT_FALSE(
+      SReflect::FromJsonString(value, "1e39", SReflect::DeserializeFlags::Default, &issues));
+  EXPECT_EQ(7.0f, value);
+  ASSERT_EQ(1, issues.size());
+  EXPECT_EQ("Number 1e+39 is outside the range of float", issues.front()._description);
+
+  // Rounds to FLT_MAX
+  ASSERT_TRUE(SReflect::FromJsonString(value, "3.4028235e38"));
+  EXPECT_EQ(FLT_MAX, value);
+}
+
+TEST(SReflect, DeeplyNestedJsonIsRejected) {
+  std::vector<int> value;
+  SReflect::IssueList issues;
+  EXPECT_FALSE(
+      SReflect::FromJsonString(
+          value, std::string(100000, '['), SReflect::DeserializeFlags::Default, &issues));
+  ASSERT_EQ(1, issues.size());
+  EXPECT_EQ("Malformed JSON: JSON is nested deeper than 256 levels", issues.front()._description);
 }
 
 TEST(SReflect, String) {

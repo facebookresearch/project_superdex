@@ -393,6 +393,7 @@ bool LoadProcessingPipeline(
       }
 
       std::unique_ptr<MeshProcessingModifier> modifier = MakeProcessingModifier(modName);
+      std::string propertyIssues;
       if (modifier && modifier->SelectMethodByName(methodName)) {
         if (hasProps) {
           // Resolve this method's file-path props to absolute before applying them, on a copy so
@@ -401,9 +402,18 @@ bool LoadProcessingPipeline(
           for (std::string_view const key : modifier->ActiveMethod().PathPropKeys()) {
             TransformJsonPathField(props, key, baseFile, AbsolutizePath);
           }
-          if (int const unreadable = modifier->ActiveMethod().DeserializeProps(props);
-              unreadable > 0) {
-            out.issues.push_back(Concat({where, Unreadable(unreadable, "property", "properties")}));
+          SReflect::IssueList const unreadable = modifier->ActiveMethod().DeserializeProps(props);
+          if (!unreadable.empty()) {
+            out.issues.push_back(Concat(
+                {where,
+                 Unreadable(static_cast<int>(unreadable.size()), "property", "properties")}));
+          }
+          for (SReflect::IssueReport const& issue : unreadable) {
+            // Unknown/retired fields still warn in out.issues, without aborting stage execution.
+            if (issue._description.starts_with("Unknown field ")) {
+              continue;
+            }
+            propertyIssues += Concat({propertyIssues.empty() ? "" : "; ", issue.ToString()});
           }
         }
       } else {
@@ -421,6 +431,7 @@ bool LoadProcessingPipeline(
       modifier->enabled = entry.enabled;
       modifier->collapsed = entry.collapsed;
       out.modifiers.push_back(std::move(modifier));
+      out.propertyIssues.push_back(std::move(propertyIssues));
     }
   }
   return true;

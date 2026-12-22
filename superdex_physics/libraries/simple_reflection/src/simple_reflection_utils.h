@@ -19,6 +19,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 // Internal to the simple_reflection library. Not installed with the public headers.
 namespace SReflect::detail {
@@ -33,7 +34,31 @@ std::string Format(char const* format, ...);
 // Keep scopes after template arguments, such as vector<int>::iterator.
 [[nodiscard]] std::string StripNamespaces(std::string_view typeName);
 
+template <class F>
+class Defer final {
+ public:
+  Defer() = delete;
+  Defer(const Defer&) = delete;
+  Defer(Defer&&) = delete;
+  Defer& operator=(const Defer&) = delete;
+  Defer& operator=(Defer&&) = delete;
+
+  explicit Defer(F&& f) : _fun(std::move(f)) {}
+
+  ~Defer() {
+    _fun();
+  }
+
+ private:
+  F _fun;
+};
+
 } // namespace SReflect::detail
+
+#define SR_PP_CAT_IMPL(a, b) a##b
+#define SR_PP_CAT(a, b) SR_PP_CAT_IMPL(a, b)
+// Run code when the enclosing scope exits
+#define SR_DEFER(code) ::SReflect::detail::Defer SR_PP_CAT(_defer, __LINE__)([&]() { code; })
 
 // Logging is enabled by default
 #ifndef SR_LOG_ENABLE

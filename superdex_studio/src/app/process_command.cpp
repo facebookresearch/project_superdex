@@ -254,8 +254,12 @@ ProcessReport RunPipeline(
     auto const start = std::chrono::steady_clock::now();
 
     mochi::Error stageError;
-    stage.succeeded = run.Generate(p, stageError);
-    if (!stage.succeeded) {
+    std::string const& propertyIssues = loaded.propertyIssues.at(chain[p]);
+    // A property the file holds but the loader could not read would run as its default.
+    stage.succeeded = propertyIssues.empty() && run.Generate(p, stageError);
+    if (!propertyIssues.empty()) {
+      stage.error = "its properties could not be read: " + propertyIssues;
+    } else if (!stage.succeeded) {
       stage.error = stageError.IsOK() ? "produced no mesh" : stageError.GetDescription();
     } else if (modifier.ProvidesFileExport() && modifier.ExportPath().empty()) {
       stage.succeeded = false;

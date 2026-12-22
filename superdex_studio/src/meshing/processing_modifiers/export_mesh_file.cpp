@@ -108,8 +108,8 @@ class MeshFileExportMethod : public ReflectedMethod<ExportMeshFileProps> {
     }
   }
 
-  int DeserializeProps(picojson::value const& in) override {
-    int const issues = ReflectedMethod::DeserializeProps(in);
+  SReflect::IssueList DeserializeProps(picojson::value const& in) override {
+    SReflect::IssueList issues = ReflectedMethod::DeserializeProps(in);
     _colorInitialized = true; // a loaded modifier's saved color is authoritative
     // A stored path means the user chose it, even if it happens to equal the current suggestion.
     _autoExportPath = _props.path.empty();
