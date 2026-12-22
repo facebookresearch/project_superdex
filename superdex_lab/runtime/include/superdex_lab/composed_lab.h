@@ -119,4 +119,18 @@ struct ComposedLabResolution {
 [[nodiscard]] bool
 ResolveComposedLab(LabConfig& config, ComposedLabResolution& out, std::string& error);
 
+/* @brief Compile a composed lab into a self-contained deterministic offline bundle directory:
+ *   - .superdex_root
+ *   - compiled.superdex_scene + bots/<bot>.superdex_bot + assets/<hash>_<name>
+ *   - controller_bundle/<slot>.json (+ controller_bundle/shared.json when multi-slot)
+ *   - compiled.resolved.superdex_lab (flat, zero base/embodimentBase/controlBase; slots use
+ *     controllerModelSource = "golden_bundle")
+ *   - run_config.json ("schema": "superdex_run/2", xxh3_64 hashes, goldenOverrides audit). */
+[[nodiscard]] bool CompileLabBundle(
+    std::string const& labPath,
+    std::string const& outputDir,
+    std::string& resolvedLabOut,
+    std::string& runConfigOut,
+    std::string& error);
+
 } // namespace superdex::lab

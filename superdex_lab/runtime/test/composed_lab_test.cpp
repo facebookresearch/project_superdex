@@ -1229,4 +1229,633 @@ TEST(ComposedLabTest, UnboundDeferredInverseDynamicsActuatorRefusedAtTaskEnvCrea
   EXPECT_NE(log.messages.find("remained unbound"), std::string::npos) << log.messages;
 }
 
+namespace {
+
+void ReadJsonObjectFile(std::filesystem::path const& path, picojson::value& out) {
+  std::string err;
+  std::string const raw = mochi::ReadFileString(path, ExpectOK{});
+  picojson::parse(out, raw.begin(), raw.end(), &err);
+  ASSERT_TRUE(err.empty() && out.is<picojson::object>()) << path << ": " << err;
+}
+
+} // namespace
+
+TEST(ComposedLabTest, CompileLabBundleIsDeterministicAndReloadsIdenticalModels) {
+  UnifiedFixture const fx;
+  WriteText(
+      fx.dir / "unit1_pd.superdex_scene",
+      R"({
+        "metadata": {"name": "unit1_pd"},
+        "base": "station_unit1.superdex_scene",
+        "overrides": [
+          {"at": "bots/arm_left/encoderZeroOffsets/j1/value", "value": 0.03},
+          {"at": "bots/arm_left/controllers", "value": [{
+            "type": "LAB_JOINT_PD",
+            "name": "arm",
+            "params": "{\"Kp\": [100.0], \"Kd\": [10.0], \"saturation\": [50.0], \"deadband\": [0.0]}"
+          }]}
+        ]
+      })");
+
+  std::filesystem::path const srcLab = fx.dir / "bundle_src.superdex_lab";
+  WriteText(
+      srcLab,
+      R"({
+        "scene": "unit1_pd.superdex_scene",
+        "task": "dummy.superdex_task",
+        "controlHz": 50,
+        "physicsHz": 200,
+        "episodeS": 0.2,
+        "collisionPolicy": {"include": ["self", "scene"]},
+        "slots": {
+          "left": {
+            "bot": "arm_left",
+            "gravityCompensated": false,
+            "endEffectorGravity": false,
+            "controllerModelSource": "golden_ir",
+            "controllerCalibration": {"mode": "vetted_calibration", "apparentArmature": {"j1": 0.12}},
+            "controllerLimits": {
+              "velocityLimits": {"j1": 3.0},
+              "effortLimits": {"j1": 40.0},
+              "velocityEnvelope": {
+                "positionLower": [-2.0],
+                "positionUpper": [2.0],
+                "gain": [4.0],
+                "offset": [0.1]
+              }
+            }
+          }
+        },
+        "actions": [{"controller": "arm", "scale": [0.1]}],
+        "observations": [{"name": "act", "feature": "action"}]
+      })");
+
+  // Compile twice into two separate directories and verify deterministic run_config.json output.
+  std::string resolvedA;
+  std::string runCfgA;
+  std::string resolvedB;
+  std::string runCfgB;
+  std::string err;
+  ASSERT_TRUE(CompileLabBundle(
+      srcLab.generic_string(), (fx.dir / "bundle_a").generic_string(), resolvedA, runCfgA, err))
+      << err;
+  ASSERT_TRUE(CompileLabBundle(
+      srcLab.generic_string(), (fx.dir / "bundle_b").generic_string(), resolvedB, runCfgB, err))
+      << err;
+  EXPECT_EQ(
+      mochi::ReadFileString(std::filesystem::path(runCfgA), ExpectOK{}),
+      mochi::ReadFileString(std::filesystem::path(runCfgB), ExpectOK{}));
+  EXPECT_EQ(
+      mochi::ReadFileString(std::filesystem::path(resolvedA), ExpectOK{}),
+      mochi::ReadFileString(std::filesystem::path(resolvedB), ExpectOK{}));
+
+  // Reload the compiled flat bundle lab ("golden_bundle") and compare M(q), g(q), armature,
+  // velocityEnvelope, collision pairs, and encoderZeroOffsets against direct resolution.
+  LabConfig directCfg;
+  ASSERT_TRUE(LoadLabFile(srcLab.generic_string(), directCfg, err)) << err;
+  ComposedLabResolution directRes;
+  ASSERT_TRUE(ResolveComposedLab(directCfg, directRes, err)) << err;
+
+  LabConfig bundleCfg;
+  ASSERT_TRUE(LoadLabFile(resolvedA, bundleCfg, err)) << err;
+  ASSERT_TRUE(bundleCfg.slots.contains("left"));
+  EXPECT_EQ(bundleCfg.slots.at("left").controllerModelSource, "golden_bundle");
+
+  ComposedLabResolution bundleRes;
+  ASSERT_TRUE(ResolveComposedLab(bundleCfg, bundleRes, err)) << err;
+  EXPECT_TRUE(bundleRes.isBundleReload);
+
+  // Bundle-reload guards: (1) mismatched slot JSON is refused; (2) >= 2 independently
+  // driven arm slots with cross_arm and no sharedIk.spec are refused on golden_bundle reload.
+  {
+    LabConfig badSwap = bundleCfg;
+    badSwap.slots["right"] = badSwap.slots.at("left");
+    ComposedLabResolution swapRes;
+    std::string swapErr;
+    EXPECT_FALSE(ResolveComposedLab(badSwap, swapRes, swapErr));
+    EXPECT_NE(swapErr.find("slot mismatch"), std::string::npos) << swapErr;
+
+    // Compile a valid 2-slot bundle (self-only) so both controller_bundle/{left,right}.json are
+    // properly manifest-covered, then assert cross_arm without sharedIk.spec is refused on reload.
+    std::filesystem::path const twoSlotSrc = fx.dir / "two_slot_bundle_src.superdex_lab";
+    {
+      picojson::value srcVal;
+      ASSERT_NO_FATAL_FAILURE(ReadJsonObjectFile(srcLab, srcVal));
+      auto& rootObj = srcVal.get<picojson::object>();
+      auto& slotsObj = rootObj.at("slots").get<picojson::object>();
+      slotsObj["right"] = slotsObj.at("left");
+      picojson::array acts;
+      for (char const* ctrl : {"left.arm", "right.arm"}) {
+        acts.emplace_back(
+            picojson::object{
+                {"controller", picojson::value(ctrl)},
+                {"scale", picojson::value(picojson::array{picojson::value(0.1)})}});
+      }
+      rootObj["actions"] = picojson::value(std::move(acts));
+      WriteText(twoSlotSrc, srcVal.serialize(true));
+    }
+    std::string twoLabOut;
+    std::string twoRunOut;
+    std::string twoErr;
+    ASSERT_TRUE(CompileLabBundle(
+        twoSlotSrc.generic_string(),
+        (fx.dir / "bundle_two").generic_string(),
+        twoLabOut,
+        twoRunOut,
+        twoErr))
+        << twoErr;
+    LabConfig badBundle;
+    ASSERT_TRUE(LoadLabFile(twoLabOut, badBundle, twoErr)) << twoErr;
+    badBundle.collisionPolicy = R"({"include": ["self", "cross_arm"]})";
+    badBundle.sharedIk.spec.clear();
+    ComposedLabResolution badRes;
+    std::string badErr;
+    EXPECT_FALSE(ResolveComposedLab(badBundle, badRes, badErr));
+    EXPECT_NE(badErr.find("cross_arm"), std::string::npos) << badErr;
+    EXPECT_NE(badErr.find("sharedIk.spec"), std::string::npos) << badErr;
+  }
+  ASSERT_TRUE(bundleRes.slotModels.contains("left"));
+  auto const& smDirect = directRes.slotModels.at("left");
+  auto const& smBundle = bundleRes.slotModels.at("left");
+  EXPECT_DOUBLE_EQ(
+      smDirect.model->PinocchioModel().armature[0], smBundle.model->PinocchioModel().armature[0]);
+  EXPECT_EQ(smDirect.collisionGeometry->pairs.size(), smBundle.collisionGeometry->pairs.size());
+  ASSERT_TRUE(bundleRes.botNominalEncoderOffsets.contains("arm_left"));
+  EXPECT_DOUBLE_EQ(bundleRes.botNominalEncoderOffsets.at("arm_left").at("j1"), 0.03);
+
+  superdex::control::ModelWorkspace wsDirect(smDirect.model);
+  superdex::control::ModelWorkspace wsBundle(smBundle.model);
+  superdex::control::RobotState state;
+  state.q = Eigen::VectorXd::Constant(1, 0.35);
+  state.dq = Eigen::VectorXd::Constant(1, -0.2);
+  EXPECT_EQ(wsDirect.Update(state), superdex::control::Status::Ok);
+  EXPECT_EQ(wsBundle.Update(state), superdex::control::Status::Ok);
+  EXPECT_LT((wsDirect.MassMatrix() - wsBundle.MassMatrix()).norm(), 1e-12);
+  EXPECT_LT((wsDirect.Gravity() - wsBundle.Gravity()).norm(), 1e-12);
+
+  // Spawn & step TaskEnv directly from the reloaded offline bundle.
+  Context* const ctx = CreateContext(0);
+  ASSERT_NE(ctx, nullptr);
+  std::unique_ptr<TaskEnv> env =
+      TaskEnv::Create(ctx, bundleCfg, superdex::lab::test::AllKinds(), ExpectOK{});
+  ASSERT_NE(env, nullptr);
+  env->Reset(7, ExpectOK{});
+  std::array<float, 1> const zeroAction{0.0f};
+  env->Step(MakeConstSpan(zeroAction), ExpectOK{});
+  env.reset();
+  DestroyContext(ctx);
+
+  // Verify an offline fleet DR fragment generated by generate_fleet_dr.py ("events" with
+  // randomize_field + "dr" with dr/robot/joint_encoder_offset) loads via LoadLabFile and applies
+  // cleanly through TaskEnv::Create + Reset + Step.
+  std::filesystem::path const fleetLab = fx.dir / "fleet_dr_applied.superdex_lab";
+  WriteText(
+      fleetLab,
+      R"({
+        "scene": "unit1_pd.superdex_scene",
+        "task": "dummy.superdex_task",
+        "controlHz": 50,
+        "physicsHz": 200,
+        "episodeS": 0.2,
+        "collisionPolicy": {"include": ["self", "scene"]},
+        "slots": {
+          "left": {
+            "bot": "arm_left",
+            "gravityCompensated": false,
+            "endEffectorGravity": false,
+            "controllerModelSource": "golden_ir",
+            "controllerCalibration": {"mode": "vetted_calibration", "apparentArmature": {"j1": 0.12}},
+            "controllerLimits": {"velocityLimits": {"j1": 3.0}, "effortLimits": {"j1": 40.0}}
+          }
+        },
+        "actions": [{"controller": "arm", "scale": [0.1]}],
+        "observations": [{"name": "act", "feature": "action"}],
+        "dr": [
+          {
+            "key": "dr/robot/joint_encoder_offset",
+            "temporal": "reset",
+            "target": "bot/arm_left/joints/j1",
+            "distribution": ["uniform", -0.01, 0.01]
+          }
+        ],
+        "events": [
+          {
+            "name": "dr/fleet/arm_left/root_position",
+            "kind": "randomize_field",
+            "params": {
+              "temporal": "reset",
+              "field": "bot.root_position",
+              "target": "bot/arm_left",
+              "operation": "add",
+              "distribution": ["uniform_box", [-0.01, 0.0, 0.0], [0.01, 0.0, 0.0]]
+            }
+          },
+          {
+            "name": "dr/fleet/arm_left/joint/j1/friction_viscous",
+            "kind": "randomize_field",
+            "params": {
+              "temporal": "startup",
+              "field": "joint_friction.viscous",
+              "target": "bot/arm_left/joints/j1",
+              "operation": "abs",
+              "distribution": ["uniform", 0.4, 0.8]
+            }
+          },
+          {
+            "name": "dr/fleet/arm_left/joint/j1/inertia",
+            "kind": "randomize_field",
+            "params": {
+              "temporal": "startup",
+              "field": "joint.armature",
+              "target": "bot/arm_left/joints/j1",
+              "operation": "abs",
+              "distribution": ["uniform", 0.11, 0.15]
+            }
+          }
+        ]
+      })");
+  LabConfig fleetCfg;
+  ASSERT_TRUE(LoadLabFile(fleetLab.generic_string(), fleetCfg, err)) << err;
+  Context* const ctx2 = CreateContext(0);
+  ASSERT_NE(ctx2, nullptr);
+  std::unique_ptr<TaskEnv> fleetEnv =
+      TaskEnv::Create(ctx2, fleetCfg, superdex::lab::test::AllKinds(), ExpectOK{});
+  ASSERT_NE(fleetEnv, nullptr);
+  fleetEnv->Reset(11, ExpectOK{});
+  fleetEnv->Step(MakeConstSpan(zeroAction), ExpectOK{});
+  fleetEnv.reset();
+  DestroyContext(ctx2);
+}
+
+TEST(ComposedLabTest, CompileLabBundleNestedPrefabSiblingRefsAndCycleDetection) {
+  auto outTmp = CreateTempDirectory("bundle_nested_prefab_out", ExpectOK{});
+  std::filesystem::path const& outDir = outTmp.Path();
+  std::string resolvedLabOut;
+  std::string runConfigOut;
+  std::string err;
+  auto const writeBundleLab = [](std::filesystem::path const& path, std::string const& scene) {
+    WriteText(path, std::string(R"({"scene": ")") + scene + R"(",
+          "task": "dummy.superdex_task",
+          "physicsHz": 200,
+          "controlHz": 50,
+          "episodeS": 0.2,
+          "collisionPolicy": {"include": ["self", "scene"]},
+          "actions": [],
+          "slots": {
+            "left": {
+              "bot": "arm_left",
+              "gravityCompensated": false,
+              "endEffectorGravity": false,
+              "controllerModelSource": "golden_ir",
+              "controllerCalibration": {"mode": "vetted_calibration", "apparentArmature": {"j1": 0.12}},
+              "controllerLimits": {"velocityLimits": {"j1": 3.0}, "effortLimits": {"j1": 40.0}}
+            }
+          }
+        })");
+  };
+
+  {
+    UnifiedFixture fx;
+    std::filesystem::create_directories(fx.dir / "sub");
+    // Root mesh holds valid OBJ geometry; decoy in sub/ has the same basename with invalid bytes.
+    // Bare "prop.obj" inside sub/nested_prop.mochi_prefab must resolve at the scene root (fx.dir),
+    // while "./local_prop.obj" resolves beside the nested prefab in sub/.
+    WriteText(fx.dir / "prop.obj", kBoxObj);
+    WriteText(fx.dir / "sub" / "prop.obj", "DECOY_NOT_OBJ\n");
+    WriteText(fx.dir / "sub" / "local_prop.obj", kBoxObj);
+    WriteText(
+        fx.dir / "sub" / "nested_prop.mochi_prefab",
+        R"({
+          "actors": {
+            "rigid": [
+              {
+                "name": "PropRoot",
+                "shape": "prop.obj",
+                "translation": [0.5, 0.0, 0.2],
+                "isStatic": true
+              },
+              {
+                "name": "PropLocal",
+                "shape": "./local_prop.obj",
+                "translation": [0.7, 0.0, 0.2],
+                "isStatic": true
+              }
+            ]
+          }
+        })");
+    WriteText(
+        fx.dir / "base_with_nested.mochi_scene",
+        R"({
+          "prefabs": [{
+            "name": "NestedGroup",
+            "path": "./sub/nested_prop.mochi_prefab"
+          }]
+        })");
+    WriteText(
+        fx.dir / "station_nested.superdex_scene",
+        R"({
+          "metadata": {"name": "station_nested"},
+          "base": "station_unit1.superdex_scene",
+          "overrides": [
+            {"at": "scene/baseScene", "value": "base_with_nested.mochi_scene"}
+          ]
+        })");
+    std::filesystem::path const labPath = fx.dir / "nested_bundle.superdex_lab";
+    writeBundleLab(labPath, "station_nested.superdex_scene");
+
+    ASSERT_TRUE(CompileLabBundle(
+        labPath.generic_string(), outDir.generic_string(), resolvedLabOut, runConfigOut, err))
+        << err;
+  }
+  // `fx` destroyed above — entire original source tree is gone!
+
+  // Verify bundled baseScene and nested prefab both use sibling "./<hash>_..." refs inside assets/
+  // and never produce "assets/assets/".
+  int checkedBundledPrefabs = 0;
+  for (auto const& entry : std::filesystem::directory_iterator(outDir / "assets")) {
+    std::string const ext = entry.path().extension().string();
+    if (ext == ".mochi_scene" || ext == ".mochi_prefab") {
+      auto const bytes = ReadFileBytes(entry.path(), ExpectOK{});
+      std::string const content(reinterpret_cast<char const*>(bytes.data()), bytes.size());
+      EXPECT_EQ(content.find("assets/"), std::string::npos) << entry.path() << ":\n" << content;
+      EXPECT_NE(content.find("\"./"), std::string::npos) << entry.path() << ":\n" << content;
+      ++checkedBundledPrefabs;
+    } else if (ext == ".obj") {
+      auto const bytes = ReadFileBytes(entry.path(), ExpectOK{});
+      std::string const content(reinterpret_cast<char const*>(bytes.data()), bytes.size());
+      EXPECT_EQ(content.find("DECOY_NOT_OBJ"), std::string::npos)
+          << "Bundler copied sub/ decoy instead of root prop.obj: " << entry.path();
+    }
+  }
+  EXPECT_EQ(checkedBundledPrefabs, 2);
+
+  // Reload strictly from the self-contained bundle via LoadBotScene and prove the nested prefab's
+  // rigid actor actually spawned from outDir/assets/ after the source tree was deleted.
+  LabConfig bundleCfg;
+  ASSERT_TRUE(LoadLabFile(resolvedLabOut, bundleCfg, err)) << err;
+  ComposedLabResolution reloaded;
+  ASSERT_TRUE(ResolveComposedLab(bundleCfg, reloaded, err)) << err;
+  ASSERT_TRUE(reloaded.isBundleReload);
+
+  Context* const ctx = CreateContext(0);
+  ASSERT_NE(ctx, nullptr);
+  MOCHI_DEFER(DestroyContext(ctx));
+  RoboticsContext* const rctx = CreateRoboticsContext();
+  ASSERT_NE(rctx, nullptr);
+  MOCHI_DEFER(DestroyRoboticsContext(rctx));
+  Scene* const scene = ctx->CreateScene("bundle_nested_reload");
+  ASSERT_NE(scene, nullptr);
+  BotScene bs = LoadBotScene(
+      scene,
+      reloaded.scenePrefab,
+      outDir.generic_string(),
+      ctx,
+      rctx,
+      ExpectOK{},
+      reloaded.BotLookup(),
+      nullptr);
+  EXPECT_GE(scene->GetNumActors(), 2);
+
+  // Cycle detection: cyclic A.mochi_prefab <-> B.mochi_prefab must fail with an explicit error
+  // rather than overflowing the stack.
+  UnifiedFixture cycFx;
+  WriteText(
+      cycFx.dir / "a.mochi_prefab", R"({"prefabs": [{"name": "b", "path": "./b.mochi_prefab"}]})");
+  WriteText(
+      cycFx.dir / "b.mochi_prefab", R"({"prefabs": [{"name": "a", "path": "./a.mochi_prefab"}]})");
+  WriteText(
+      cycFx.dir / "base_cyclic.mochi_scene",
+      R"({"prefabs": [{"name": "a", "path": "./a.mochi_prefab"}]})");
+  WriteText(
+      cycFx.dir / "station_cyclic.superdex_scene",
+      R"({
+        "metadata": {"name": "station_cyclic"},
+        "base": "station_unit1.superdex_scene",
+        "overrides": [
+          {"at": "scene/baseScene", "value": "base_cyclic.mochi_scene"}
+        ]
+      })");
+  std::filesystem::path const cycLab = cycFx.dir / "cyclic.superdex_lab";
+  writeBundleLab(cycLab, "station_cyclic.superdex_scene");
+  auto cycOut = CreateTempDirectory("bundle_cyclic_out", ExpectOK{});
+  std::string cycLabOut;
+  std::string cycRunOut;
+  std::string cycErr;
+  EXPECT_FALSE(CompileLabBundle(
+      cycLab.generic_string(), cycOut.Path().generic_string(), cycLabOut, cycRunOut, cycErr));
+  EXPECT_NE(cycErr.find("circular"), std::string::npos) << cycErr;
+
+  // Missing referenced mesh in nested prefab must fail bundling loudly instead of silently
+  // producing a broken offline bundle.
+  UnifiedFixture missFx;
+  WriteText(
+      missFx.dir / "missing_mesh.mochi_scene",
+      R"({"actors": {"rigid": [{"name": "Broken", "shape": "does_not_exist.obj", "isStatic": true}]}})");
+  WriteText(
+      missFx.dir / "station_missing.superdex_scene",
+      R"({"metadata": {"name": "station_missing"}, "base": "station_unit1.superdex_scene", "overrides": [{"at": "scene/baseScene", "value": "missing_mesh.mochi_scene"}]})");
+  std::filesystem::path const missLab = missFx.dir / "missing.superdex_lab";
+  writeBundleLab(missLab, "station_missing.superdex_scene");
+  auto missOut = CreateTempDirectory("bundle_missing_out", ExpectOK{});
+  std::string missLabOut;
+  std::string missRunOut;
+  std::string missErr;
+  EXPECT_FALSE(CompileLabBundle(
+      missLab.generic_string(), missOut.Path().generic_string(), missLabOut, missRunOut, missErr));
+  EXPECT_NE(missErr.find("does_not_exist.obj"), std::string::npos) << missErr;
+
+  // Content-addressed asset copy must verify pre-existing files and overwrite truncated/corrupt
+  // remnants rather than trusting filename existence alone.
+  {
+    UnifiedFixture corruptFx;
+    std::filesystem::path const srcLab = corruptFx.dir / "lab_corrupt_check.superdex_lab";
+    writeBundleLab(srcLab, "station_unit1.superdex_scene");
+    auto cOut = CreateTempDirectory("bundle_corrupt_out", ExpectOK{});
+    std::string cLabOut;
+    std::string cRunOut;
+    std::string cErr;
+    ASSERT_TRUE(CompileLabBundle(
+        srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr))
+        << cErr;
+    // Re-compiling into an unmodified verified bundle directory succeeds atomically.
+    ASSERT_TRUE(CompileLabBundle(
+        srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr))
+        << cErr;
+
+    // An unowned file in outputDir must cause CompileLabBundle to refuse without touching it.
+    std::filesystem::path const sentinel = cOut.Path() / "unrelated_sentinel.txt";
+    WriteText(sentinel, "KEEP_ME_UNTOUCHED");
+    EXPECT_FALSE(CompileLabBundle(
+        srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr));
+    EXPECT_NE(cErr.find("unowned"), std::string::npos) << cErr;
+    EXPECT_EQ(mochi::ReadFileString(sentinel, ExpectOK{}), "KEEP_ME_UNTOUCHED");
+    std::filesystem::remove(sentinel);
+
+    // Modifying a manifest-owned file fails BOTH overwrite (leaving edits intact) and reload;
+    // deleting run_config.json also fails reload (never bypassing digest verification).
+    std::filesystem::path bundledMesh;
+    for (auto const& entry : std::filesystem::directory_iterator(cOut.Path() / "assets")) {
+      if (entry.path().filename().generic_string().ends_with("_mesh.obj")) {
+        bundledMesh = entry.path();
+        break;
+      }
+    }
+    ASSERT_FALSE(bundledMesh.empty());
+    std::string const goodMeshBytes = mochi::ReadFileString(bundledMesh, ExpectOK{});
+    WriteText(bundledMesh, "TRUNCATED");
+    EXPECT_FALSE(CompileLabBundle(
+        srcLab.generic_string(), cOut.Path().generic_string(), cLabOut, cRunOut, cErr));
+    EXPECT_NE(cErr.find("digest mismatch"), std::string::npos) << cErr;
+    EXPECT_EQ(mochi::ReadFileString(bundledMesh, ExpectOK{}), "TRUNCATED");
+    {
+      LabConfig badCfg;
+      ASSERT_TRUE(LoadLabFile(cLabOut, badCfg, cErr)) << cErr;
+      ComposedLabResolution badRes;
+      EXPECT_FALSE(ResolveComposedLab(badCfg, badRes, cErr));
+      EXPECT_NE(cErr.find("digest mismatch"), std::string::npos) << cErr;
+      // Restore mesh bytes so the omitted-key checks below isolate unmanifested-file rejection.
+      WriteText(bundledMesh, goodMeshBytes);
+      // Omitting any mesh or flattened bot key from run_config.json artifacts must also fail
+      // reload (never allowing unmanifested files in bundleDir to bypass digest checks).
+      picojson::value origRunVal;
+      ASSERT_NO_FATAL_FAILURE(ReadJsonObjectFile(cRunOut, origRunVal));
+      for (std::string_view dropPrefix : {"assets/", "bots/"}) {
+        picojson::value runVal = origRunVal;
+        auto& arts = runVal.get<picojson::object>().at("artifacts").get<picojson::object>();
+        std::string droppedKey;
+        for (auto const& [k, _] : arts) {
+          if (k.starts_with(dropPrefix)) {
+            droppedKey = k;
+            break;
+          }
+        }
+        ASSERT_FALSE(droppedKey.empty()) << dropPrefix;
+        arts.erase(droppedKey);
+        WriteText(cRunOut, runVal.serialize(true));
+        EXPECT_FALSE(ResolveComposedLab(badCfg, badRes, cErr));
+        EXPECT_NE(cErr.find("unowned"), std::string::npos) << cErr;
+      }
+      std::filesystem::remove(cRunOut);
+      EXPECT_FALSE(ResolveComposedLab(badCfg, badRes, cErr));
+      EXPECT_NE(cErr.find("run_config.json"), std::string::npos) << cErr;
+    }
+    // Registry controller JSON specs with relative collision_geometry must bundle and rewrite their
+    // companion so the bundled spec resolves self-contained even after removing originals.
+    {
+      auto const regSrcDir = mochi::CreateTempDirectory("bundle_reg_companion_src", ExpectOK{});
+      auto const regOutDir = mochi::CreateTempDirectory("bundle_reg_companion_out", ExpectOK{});
+      WriteText(regSrcDir.Path() / "reg_geom.json", R"({"bodies":[],"pairs":[]})");
+      WriteText(
+          regSrcDir.Path() / "reg_spec.json",
+          R"({"kind":"ik_jsc","collision_geometry":"reg_geom.json"})");
+      WriteText(
+          regSrcDir.Path() / "reg.superdex_robots",
+          R"({"assetsRoot":".","arms":[{"name":"a","sides":{"right":{"bot":"b.superdex_bot","joints":["j1"],"baseLink":"base","toolLink":"arm"}},"controllers":{"ik_jsc":"reg_spec.json"}}],"robots":[{"name":"r","arm":"a","side":"right","bots":["b.superdex_bot"]}]})");
+      picojson::value labVal;
+      ASSERT_NO_FATAL_FAILURE(ReadJsonObjectFile(srcLab, labVal));
+      labVal.get<picojson::object>()["robots"] =
+          picojson::value((regSrcDir.Path() / "reg.superdex_robots").generic_string());
+      std::filesystem::path const regLabPath = srcLab.parent_path() / "reg_companion.superdex_lab";
+      WriteText(regLabPath, labVal.serialize(true));
+      std::string regLabOut;
+      std::string regRunOut;
+      ASSERT_TRUE(CompileLabBundle(
+          regLabPath.generic_string(),
+          regOutDir.Path().generic_string(),
+          regLabOut,
+          regRunOut,
+          cErr))
+          << cErr;
+      std::filesystem::path bundledSpec;
+      for (auto const& e : std::filesystem::directory_iterator(regOutDir.Path() / "assets")) {
+        if (e.path().filename().generic_string().ends_with("_reg_spec.json")) {
+          bundledSpec = e.path();
+          break;
+        }
+      }
+      ASSERT_FALSE(bundledSpec.empty());
+      picojson::value bSpec;
+      ASSERT_NO_FATAL_FAILURE(ReadJsonObjectFile(bundledSpec, bSpec));
+      std::string const cgRel =
+          bSpec.get<picojson::object>().at("collision_geometry").get<std::string>();
+      EXPECT_NE(cgRel, "reg_geom.json");
+      EXPECT_TRUE(std::filesystem::is_regular_file(bundledSpec.parent_path() / cgRel));
+    }
+  }
+
+  // Mixed labs (golden_bundle + non-bundle slot) must fail loudly instead of silently dropping the
+  // non-bundle slot during bundle reload.
+  LabConfig mixedCfg;
+  std::string mixedErr;
+  ASSERT_TRUE(LoadLabFile(resolvedLabOut, mixedCfg, mixedErr)) << mixedErr;
+  SlotBot extraSlot;
+  extraSlot.bot = "arm_left";
+  extraSlot.controllerModelSource = "golden_ir";
+  mixedCfg.slots["right"] = extraSlot;
+  ComposedLabResolution mixedRes;
+  mixedErr.clear();
+  EXPECT_FALSE(ResolveComposedLab(mixedCfg, mixedRes, mixedErr));
+  EXPECT_NE(mixedErr.find("cannot mix"), std::string::npos) << mixedErr;
+}
+
+TEST(ComposedLabTest, CompileLabBundleRefusesReservedAndPathTraversalSlotNames) {
+  auto tmp = CreateTempDirectory("bundle_bad_slot_names", ExpectOK{});
+  auto const& dir = tmp.Path();
+  WriteText(dir / ".superdex_root", "");
+  WriteText(
+      dir / "arm.superdex_bot",
+      R"({
+        "name": "arm",
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j1", "type": "Revolute", "axis": [0, 0, 1], "minLimit": [-1, -1, -1], "maxLimit": [1, 1, 1]}
+        ],
+        "links": [
+          {"name": "base", "parentLink": -1, "mass": 1.0, "centerOfMass": [0, 0, 0], "momentOfInertia": [0.01, 0, 0, 0.01, 0, 0.01]},
+          {"name": "l1", "parentLink": 0, "mass": 0.5, "centerOfMass": [0, 0, 0], "momentOfInertia": [0.005, 0, 0, 0.005, 0, 0.005]}
+        ]
+      })");
+  WriteText(dir / "t.superdex_task", R"({"resetState":[]})");
+
+  struct BadNameCase {
+    char const* slotName;
+    char const* botName;
+    char const* tag;
+    char const* expected;
+  };
+  BadNameCase const cases[] = {
+      {"shared", "arm", "shared", "reserved or contains a path separator"},
+      {"../x", "arm", "traversal", "reserved or contains a path separator"},
+      {"C:x", "arm", "drive", "reserved or contains a path separator"},
+      {"left", "../arm", "bot_traversal", "contains a path separator"},
+      {"left", R"(a\\b)", "bot_backslash", "contains a path separator"},
+      {"left", "C:arm", "bot_drive", "contains a path separator"},
+  };
+  for (BadNameCase const& c : cases) {
+    std::string const tag = c.tag;
+    WriteText(
+        dir / ("st_" + tag + ".superdex_scene"),
+        std::string(R"({"metadata":{"name":"st"},"bots":[{"name":")") + c.botName +
+            R"(","path":"arm.superdex_bot"}],"slots":[{"name":")" + c.slotName +
+            R"(","controlledBots":[")" + c.botName + R"("]}]})");
+    auto const labPath = dir / ("lab_" + tag + ".superdex_lab");
+    WriteText(
+        labPath,
+        std::string(R"({"scene":"st_)") + tag +
+            R"(.superdex_scene","task":"t.superdex_task","physicsHz":200,"episodeS":5.0,"controlHz":20,"maxSteps":10,"slots":{")" +
+            c.slotName + R"(":{"bot":")" + c.botName +
+            R"(","controllerModelSource":"golden_ir","gravityCompensated":false,"endEffectorGravity":false,"controllerCalibration":{"mode":"zero"},"controllerLimits":{"velocityLimits":{"j1":3.0},"effortLimits":{"j1":40.0}}}},"actions":[{"controller":")" +
+            c.slotName + R"(.arm","scale":[0.1]}]})");
+    std::string resolvedOut;
+    std::string runCfgOut;
+    std::string err;
+    auto const outDir = dir / ("out_" + tag);
+    EXPECT_FALSE(CompileLabBundle(
+        labPath.generic_string(), outDir.generic_string(), resolvedOut, runCfgOut, err))
+        << tag;
+    EXPECT_NE(err.find(c.expected), std::string::npos) << tag << ": " << err;
+    EXPECT_FALSE(std::filesystem::exists(outDir)) << tag;
+  }
+}
+
 } // namespace

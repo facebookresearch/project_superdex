@@ -26,16 +26,32 @@
 #include <superdex_robotics/utils/bot_utils.h>
 #include <superdex_robotics/utils/file_utils.h>
 
+#include <mochi_core/utils/defer.h>
 #include <mochi_core/utils/error.h>
+#include <mochi_core/utils/file_utils.h>
+#include <mochi_physics/utils/mochi_prefab.h>
 #include <simple_reflection/simple_reflection.h>
 
 #include <picojson/picojson.h>
 
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+
 #include <Eigen/Geometry>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#if defined(__linux__)
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include <filesystem>
+#include <fstream>
+#include <functional>
 #include <set>
 #include <string>
 #include <string_view>
@@ -959,6 +975,1040 @@ bool IsCoveredByAnyPath(std::string_view candidate, std::set<std::string> const&
   return false;
 }
 
+std::string Xxh3Hex(std::string_view data) {
+  XXH64_hash_t const h = XXH3_64bits(data.data(), data.size());
+  std::array<char, 17> buf{};
+  std::snprintf(buf.data(), buf.size(), "%016" PRIx64, h);
+  return {buf.data()};
+}
+
+bool WriteTextFile(fs::path const& path, std::string_view text, std::string& error) {
+  std::error_code ec;
+  if (path.has_parent_path()) {
+    fs::create_directories(path.parent_path(), ec);
+    if (ec) {
+      return Refuse(error, "failed to create directory '" + path.parent_path().string() + "'");
+    }
+  }
+  static std::atomic<uint64_t> s_tmpCounter{0};
+  uint64_t const seq = s_tmpCounter.fetch_add(1, std::memory_order_relaxed);
+  fs::path const tmpPath = path.string() + ".tmp." + std::to_string(seq) + "." + Xxh3Hex(text);
+  std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
+  if (!out) {
+    return Refuse(error, "failed to open '" + path.string() + "' for writing");
+  }
+  if (!text.empty()) {
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+  }
+  out.flush();
+  out.close();
+  if (!out) {
+    std::error_code rmEc;
+    fs::remove(tmpPath, rmEc);
+    return Refuse(error, "failed to write/flush '" + path.string() + "'");
+  }
+  fs::rename(tmpPath, path, ec);
+  if (ec) {
+    std::error_code rmEc;
+    fs::remove(tmpPath, rmEc);
+    return Refuse(error, "failed to commit '" + path.string() + "': " + ec.message());
+  }
+  return true;
+}
+
+bool ReadTextFile(fs::path const& path, std::string& out, std::string& error) {
+  Error err;
+  out = mochi::ReadFileString(path, err);
+  if (!err.IsOK()) {
+    return Refuse(error, "failed to read '" + path.string() + "': " + err.GetDescription());
+  }
+  return true;
+}
+
+picojson::value SerializeTransformRt(TransformRT const& xf) {
+  Real3 const t = xf.GetTranslation();
+  Real4 const q = xf.GetRotation().ToReal4();
+  picojson::array ta{
+      picojson::value{static_cast<double>(t[0])},
+      picojson::value{static_cast<double>(t[1])},
+      picojson::value{static_cast<double>(t[2])}};
+  picojson::array qa{
+      picojson::value{static_cast<double>(q[0])},
+      picojson::value{static_cast<double>(q[1])},
+      picojson::value{static_cast<double>(q[2])},
+      picojson::value{static_cast<double>(q[3])}};
+  return picojson::value{
+      picojson::object{{"translation", picojson::value{ta}}, {"rotation", picojson::value{qa}}}};
+}
+
+bool ParseTransformRt(picojson::value const& v, TransformRT& out, std::string& error) {
+  if (!v.is<picojson::object>()) {
+    return Refuse(error, "nominalWorldFromRoot must be an object");
+  }
+  auto const& o = v.get<picojson::object>();
+  auto const tIt = o.find("translation");
+  auto const rIt = o.find("rotation");
+  if (tIt == o.end() || !tIt->second.is<picojson::array>() ||
+      tIt->second.get<picojson::array>().size() != 3 || rIt == o.end() ||
+      !rIt->second.is<picojson::array>() || rIt->second.get<picojson::array>().size() != 4) {
+    return Refuse(error, "nominalWorldFromRoot requires translation[3] and rotation[4]");
+  }
+  auto const& ta = tIt->second.get<picojson::array>();
+  auto const& qa = rIt->second.get<picojson::array>();
+  for (int i = 0; i < 3; ++i) {
+    if (!IsFiniteNumber(ta[static_cast<std::size_t>(i)])) {
+      return Refuse(error, "nominalWorldFromRoot.translation contains non-finite value");
+    }
+  }
+  for (int i = 0; i < 4; ++i) {
+    if (!IsFiniteNumber(qa[static_cast<std::size_t>(i)])) {
+      return Refuse(error, "nominalWorldFromRoot.rotation contains non-finite value");
+    }
+  }
+  out = TransformRT(
+      Quaternion(
+          static_cast<real>(qa[0].get<double>()),
+          static_cast<real>(qa[1].get<double>()),
+          static_cast<real>(qa[2].get<double>()),
+          static_cast<real>(qa[3].get<double>())),
+      Real3{
+          static_cast<real>(ta[0].get<double>()),
+          static_cast<real>(ta[1].get<double>()),
+          static_cast<real>(ta[2].get<double>())});
+  return true;
+}
+
+picojson::value SerializeCalibrationJson(control::ControllerInertialCalibration const& cal) {
+  picojson::object o;
+  o["mode"] = picojson::value{cal.mode};
+  if (!cal.source.empty()) {
+    o["source"] = picojson::value{cal.source};
+  }
+  if (!cal.authorityArtifact.empty()) {
+    o["authorityArtifact"] = picojson::value{cal.authorityArtifact};
+  }
+  if (!cal.authorityHash.empty()) {
+    o["authorityHash"] = picojson::value{cal.authorityHash};
+  }
+  if (!cal.authorityVersion.empty()) {
+    o["authorityVersion"] = picojson::value{cal.authorityVersion};
+  }
+  if (!cal.apparentArmature.empty()) {
+    picojson::object arm;
+    for (auto const& [k, v] : cal.apparentArmature) {
+      arm[k] = picojson::value{v};
+    }
+    o["apparentArmature"] = picojson::value{arm};
+  }
+  return picojson::value{o};
+}
+
+picojson::value SerializeLimitsJson(control::ControllerLimits const& lim) {
+  picojson::object o;
+  if (!lim.positionBounds.empty()) {
+    picojson::object pb;
+    for (auto const& [k, b] : lim.positionBounds) {
+      pb[k] = picojson::value{picojson::array{picojson::value{b[0]}, picojson::value{b[1]}}};
+    }
+    o["positionBounds"] = picojson::value{pb};
+  }
+  if (!lim.velocityLimits.empty()) {
+    picojson::object vl;
+    for (auto const& [k, v] : lim.velocityLimits) {
+      vl[k] = picojson::value{v};
+    }
+    o["velocityLimits"] = picojson::value{vl};
+  }
+  if (!lim.effortLimits.empty()) {
+    picojson::object el;
+    for (auto const& [k, v] : lim.effortLimits) {
+      el[k] = picojson::value{v};
+    }
+    o["effortLimits"] = picojson::value{el};
+  }
+  if (!lim.velocityEnvelope.Empty()) {
+    auto const toArr = [](Eigen::VectorXd const& vec) {
+      picojson::array arr;
+      arr.reserve(static_cast<size_t>(vec.size()));
+      for (double const v : vec) {
+        arr.emplace_back(v);
+      }
+      return picojson::value{arr};
+    };
+    picojson::object ev;
+    ev["positionLower"] = toArr(lim.velocityEnvelope.positionLower);
+    ev["positionUpper"] = toArr(lim.velocityEnvelope.positionUpper);
+    ev["gain"] = toArr(lim.velocityEnvelope.gain);
+    ev["offset"] = toArr(lim.velocityEnvelope.offset);
+    o["velocityEnvelope"] = picojson::value{ev};
+  }
+  if (!lim.couplings.empty()) {
+    picojson::array cs;
+    for (control::DiffIkJointCoupling const& c : lim.couplings) {
+      cs.emplace_back(
+          picojson::object{
+              {"first", picojson::value{static_cast<double>(c.first)}},
+              {"second", picojson::value{static_cast<double>(c.second)}},
+              {"intercept", picojson::value{c.intercept}},
+              {"slope", picojson::value{c.slope}},
+              {"margin", picojson::value{c.margin}},
+              {"influence", picojson::value{c.influence}},
+              {"maxApproachSpeed", picojson::value{c.maxApproachSpeed}}});
+    }
+    o["couplings"] = picojson::value{cs};
+  }
+  return picojson::value{o};
+}
+
+bool IsSameOrAncestorPath(fs::path const& dir, fs::path const& target);
+
+bool CopyBundledFile(
+    fs::path const& srcPath,
+    fs::path const& bundleAssetsDir,
+    fs::path const& forbiddenOutDir,
+    std::string& outBundleRef,
+    std::string& error) {
+  std::error_code ec;
+  if (!fs::is_regular_file(srcPath, ec)) {
+    return Refuse(error, "CompileLabBundle: asset file not found: '" + srcPath.string() + "'");
+  }
+  if (IsSameOrAncestorPath(forbiddenOutDir, srcPath)) {
+    return Refuse(
+        error,
+        "CompileLabBundle: outputDir '" + forbiddenOutDir.string() +
+            "' must not alias or contain transitive input '" + srcPath.string() + "'");
+  }
+  Error readErr;
+  DynamicArray<char> const bytes = mochi::ReadFileBytes(srcPath, readErr);
+  if (!readErr.IsOK()) {
+    return Refuse(
+        error,
+        "CompileLabBundle: failed to read '" + srcPath.string() + "': " + readErr.GetDescription());
+  }
+  std::string const hash = Xxh3Hex(std::string_view(bytes.data(), bytes.size()));
+  std::string const bundledName = hash + "_" + srcPath.filename().generic_string();
+  fs::path const dstPath = bundleAssetsDir / bundledName;
+  bool alreadyIntact = false;
+  if (fs::is_regular_file(dstPath, ec) && !ec && fs::file_size(dstPath, ec) == bytes.size() &&
+      !ec) {
+    Error existingErr;
+    DynamicArray<char> const existing = mochi::ReadFileBytes(dstPath, existingErr);
+    if (existingErr.IsOK() && Xxh3Hex(std::string_view(existing.data(), existing.size())) == hash) {
+      alreadyIntact = true;
+    }
+  }
+  if (!alreadyIntact) {
+    if (!WriteTextFile(dstPath, std::string_view(bytes.data(), bytes.size()), error)) {
+      return false;
+    }
+  }
+  outBundleRef = "//assets/" + bundledName;
+  return true;
+}
+
+// Bundles a controller JSON spec (both registry controller specs and sharedIk.spec) along with any
+// relative companion files (e.g. collision_geometry); refuses unsupported relative companions
+// rather than byte-copying dangling references. Returns "//assets/<hash>_<filename>".
+bool BundleControllerSpecJson(
+    fs::path const& srcSpec,
+    fs::path const& assetsDir,
+    fs::path const& forbiddenOutDir,
+    std::string& outBundleRef,
+    std::string& error) {
+  if (IsSameOrAncestorPath(forbiddenOutDir, srcSpec)) {
+    return Refuse(
+        error,
+        "CompileLabBundle: outputDir '" + forbiddenOutDir.string() +
+            "' must not alias or contain controller spec '" + srcSpec.string() + "'");
+  }
+  std::string rawText;
+  if (!ReadTextFile(srcSpec, rawText, error)) {
+    return false;
+  }
+  picojson::value doc;
+  if (!ParseJsonText(rawText, doc, error) || !doc.is<picojson::object>()) {
+    return CopyBundledFile(srcSpec, assetsDir, forbiddenOutDir, outBundleRef, error);
+  }
+  auto& obj = doc.get<picojson::object>();
+  bool modified = false;
+  if (auto const cgIt = obj.find("collision_geometry"); cgIt != obj.end() &&
+      cgIt->second.is<std::string>() && !cgIt->second.get<std::string>().empty()) {
+    fs::path const cgRaw(cgIt->second.get<std::string>());
+    fs::path const cgAbs = cgRaw.is_absolute() ? cgRaw : (srcSpec.parent_path() / cgRaw);
+    std::string cgRef;
+    if (!CopyBundledFile(cgAbs, assetsDir, forbiddenOutDir, cgRef, error)) {
+      return false;
+    }
+    constexpr std::string_view kAssetsPrefix = "//assets/";
+    std::string const cgName =
+        cgRef.starts_with(kAssetsPrefix) ? cgRef.substr(kAssetsPrefix.size()) : cgRef;
+    cgIt->second = picojson::value{cgName};
+    modified = true;
+  }
+  for (char const* unsupportedKey : {"urdf_path", "mesh_dir"}) {
+    if (auto const uIt = obj.find(unsupportedKey); uIt != obj.end() &&
+        uIt->second.is<std::string>() && !uIt->second.get<std::string>().empty()) {
+      return Refuse(
+          error,
+          "CompileLabBundle: controller spec '" + srcSpec.string() +
+              "' references unsupported external companion '" + unsupportedKey + "'");
+    }
+  }
+  if (!modified) {
+    return CopyBundledFile(srcSpec, assetsDir, forbiddenOutDir, outBundleRef, error);
+  }
+  std::string const rewrittenText = doc.serialize(/*prettify=*/true);
+  std::string const digest = Xxh3Hex(rewrittenText);
+  std::string const fname = digest + "_" + srcSpec.filename().generic_string();
+  if (!WriteTextFile(assetsDir / fname, rewrittenText, error)) {
+    return false;
+  }
+  outBundleRef = "//assets/" + fname;
+  return true;
+}
+
+// Recursively bundles a .mochi_scene, .mochi_prefab, .superdex_task, or .superdex_robots JSON file
+// and every existing file referenced by its string fields into `bundleAssetsDir`. When
+// `explicitDstPath` is non-null (a bundle-root file like compiled.superdex_task), child refs use
+// "assets/<bundledName>"; otherwise the file itself is written into `bundleAssetsDir`, its child
+// refs use prefab-relative "./<bundledName>" (resolved uniformly by prefab::GetPrefabFullPath for
+// base scenes, spawnable prefabs, and arbitrarily nested prefabs), and `outBundleRef` returns
+// "//assets/<bundledName>".
+bool BundleMochiJsonAssetImpl(
+    fs::path const& srcPath,
+    fs::path const& bundleAssetsDir,
+    fs::path const& forbiddenOutDir,
+    std::string& outBundleRef,
+    std::string& error,
+    std::unordered_set<std::string>& activeStack,
+    fs::path const& prefabRoot,
+    fs::path const* explicitDstPath,
+    std::string* outSerialized) {
+  std::error_code ec;
+  if (!fs::is_regular_file(srcPath, ec)) {
+    return Refuse(
+        error, "CompileLabBundle: scene/prefab asset not found: '" + srcPath.string() + "'");
+  }
+  if (IsSameOrAncestorPath(forbiddenOutDir, srcPath)) {
+    return Refuse(
+        error,
+        "CompileLabBundle: outputDir '" + forbiddenOutDir.string() +
+            "' must not alias or contain transitive input '" + srcPath.string() + "'");
+  }
+  std::error_code canonEc;
+  fs::path const canonPath = fs::weakly_canonical(srcPath, canonEc);
+  std::string const canonKey = (canonEc ? srcPath.lexically_normal() : canonPath).generic_string();
+  if (!activeStack.insert(canonKey).second) {
+    return Refuse(error, "CompileLabBundle: circular asset reference: '" + canonKey + "'");
+  }
+  struct ActiveStackGuard {
+    std::unordered_set<std::string>& stack;
+    std::string const& key;
+    ActiveStackGuard(std::unordered_set<std::string>& s, std::string const& k) : stack(s), key(k) {}
+    ActiveStackGuard(ActiveStackGuard const&) = delete;
+    ActiveStackGuard& operator=(ActiveStackGuard const&) = delete;
+    ActiveStackGuard(ActiveStackGuard&&) = delete;
+    ActiveStackGuard& operator=(ActiveStackGuard&&) = delete;
+    ~ActiveStackGuard() {
+      stack.erase(key);
+    }
+  } activeGuard{activeStack, canonKey};
+
+  std::string const childRefPrefix = (explicitDstPath != nullptr) ? "assets/" : "./";
+  std::string raw;
+  if (!ReadTextFile(srcPath, raw, error)) {
+    return false;
+  }
+  picojson::value root;
+  std::string parseErr;
+  picojson::parse(root, raw.begin(), raw.end(), &parseErr);
+  if (!parseErr.empty()) {
+    return Refuse(
+        error, "CompileLabBundle: invalid JSON in '" + srcPath.string() + "': " + parseErr);
+  }
+  fs::path srcDir = srcPath.parent_path();
+  std::string const srcExt = srcPath.extension().string();
+  bool const isMochiPrefab =
+      (srcExt == ".mochi_scene" || srcExt == ".mochi_prefab" || srcExt == ".superdex_prefab");
+  bool const isRobotsRegistry = (srcExt == ".superdex_robots");
+  if (isRobotsRegistry && root.is<picojson::object>()) {
+    auto& ro = root.get<picojson::object>();
+    if (auto const ar = ro.find("assetsRoot");
+        ar != ro.end() && ar->second.is<std::string>() && !ar->second.get<std::string>().empty()) {
+      srcDir = (srcPath.parent_path() / fs::path{ar->second.get<std::string>()}).lexically_normal();
+      ar->second = picojson::value{"."};
+    }
+  }
+
+  auto const bundleSingleRef = [&](fs::path const& cand, picojson::value& val) -> bool {
+    std::string nestedRef;
+    std::string const ext = cand.extension().string();
+    bool ok = false;
+    if (ext == ".mochi_scene" || ext == ".mochi_prefab" || ext == ".superdex_prefab") {
+      ok = BundleMochiJsonAssetImpl(
+          cand,
+          bundleAssetsDir,
+          forbiddenOutDir,
+          nestedRef,
+          error,
+          activeStack,
+          prefabRoot,
+          /*explicitDstPath=*/nullptr,
+          /*outSerialized=*/nullptr);
+    } else if (isRobotsRegistry && ext == ".json") {
+      ok = BundleControllerSpecJson(cand, bundleAssetsDir, forbiddenOutDir, nestedRef, error);
+    } else {
+      ok = CopyBundledFile(cand, bundleAssetsDir, forbiddenOutDir, nestedRef, error);
+    }
+    if (!ok) {
+      return false;
+    }
+    std::string const kPrefix = "//assets/";
+    if (nestedRef.starts_with(kPrefix)) {
+      val = picojson::value{childRefPrefix + nestedRef.substr(kPrefix.size())};
+    } else {
+      val = picojson::value{nestedRef};
+    }
+    return true;
+  };
+
+  if (isMochiPrefab) {
+    // Walk only reflected FilePath fields of mochi::prefab::ScenePrefab and resolve every path
+    // with mochi::prefab::GetPrefabFullPath so `./` resolves beside the declaring prefab while
+    // bare relatives stay anchored at the scene root (`prefabRoot`). Missing files fail loudly.
+    auto rewritePrefabTyped =
+        [&](auto&& self, SReflect::TypeInfo const& type, picojson::value& val) -> bool {
+      using SReflect::CoreType;
+      if (type._coreType == CoreType::CT_optional) {
+        if (!val.is<picojson::null>()) {
+          return self(
+              self, *static_cast<SReflect::OptionalTypeInfo const&>(type)._innerTypeInfo, val);
+        }
+        return true;
+      }
+      if (type._coreType == CoreType::CT_array && val.is<picojson::array>()) {
+        auto const& arr = static_cast<SReflect::ArrayTypeInfo const&>(type);
+        for (picojson::value& elem : val.get<picojson::array>()) {
+          if (!self(self, *arr._innerTypeInfo, elem)) {
+            return false;
+          }
+        }
+        return true;
+      }
+      if (type._coreType == CoreType::CT_map && val.is<picojson::object>()) {
+        auto const& map = static_cast<SReflect::MapTypeInfo const&>(type);
+        for (auto& [_, elem] : val.get<picojson::object>()) {
+          if (!self(self, *map._valueTypeInfo, elem)) {
+            return false;
+          }
+        }
+        return true;
+      }
+      if (type._coreType != CoreType::CT_struct || !val.is<picojson::object>()) {
+        return true;
+      }
+      auto const& st = static_cast<SReflect::StructTypeInfo const&>(type);
+      auto& obj = val.get<picojson::object>();
+      for (SReflect::FieldTypeInfo const* field : st._fields) {
+        auto it = obj.find(field->_name);
+        if (it == obj.end()) {
+          continue;
+        }
+        auto const* filePathAttr = field->_innerTypeInfo->_coreType == CoreType::CT_string
+            ? field->GetAttribute<mochi::attribute::FilePath>()
+            : nullptr;
+        if (filePathAttr != nullptr) {
+          if (!it->second.is<std::string>()) {
+            continue;
+          }
+          std::string const& s = it->second.get<std::string>();
+          if (s.empty() || (filePathAttr->_allowsInlineJson && robotics::IsInlineJson(s))) {
+            continue;
+          }
+          fs::path cand;
+          if (s.starts_with("//") || s[0] == '@') {
+            Error resErr;
+            cand = robotics::ResolveBotPath(s, srcPath, robotics::kBotPathMaxParentDepth, resErr);
+            if (!resErr.IsOK()) {
+              return Refuse(
+                  error,
+                  "CompileLabBundle: cannot resolve asset path '" + s + "' in '" +
+                      srcPath.string() + "': " + resErr.GetDescription());
+            }
+          } else {
+            DynamicString const full = mochi::prefab::GetPrefabFullPath(
+                s, prefabRoot.generic_string(), srcPath.generic_string());
+            cand = fs::path{std::string(full.c_str(), full.size())}.lexically_normal();
+          }
+          std::error_code fEc;
+          if (cand.empty() || !fs::is_regular_file(cand, fEc)) {
+            return Refuse(
+                error,
+                "CompileLabBundle: referenced asset '" + s + "' (resolved to '" + cand.string() +
+                    "') not found for '" + srcPath.string() + "'");
+          }
+          if (!bundleSingleRef(cand, it->second)) {
+            return false;
+          }
+        } else if (!self(self, *field->_innerTypeInfo, it->second)) {
+          return false;
+        }
+      }
+      return true;
+    };
+    if (!rewritePrefabTyped(
+            rewritePrefabTyped, SReflect::GetTypeInfo<mochi::prefab::ScenePrefab>(), root)) {
+      return false;
+    }
+  } else {
+    std::function<bool(picojson::value&)> rewrite = [&](picojson::value& val) -> bool {
+      if (val.is<picojson::object>()) {
+        for (auto& [k, v] : val.get<picojson::object>()) {
+          if (isRobotsRegistry && k == "assetsRoot") {
+            continue;
+          }
+          if (!rewrite(v)) {
+            return false;
+          }
+        }
+      } else if (val.is<picojson::array>()) {
+        for (auto& el : val.get<picojson::array>()) {
+          if (!rewrite(el)) {
+            return false;
+          }
+        }
+      } else if (val.is<std::string>()) {
+        std::string const& s = val.get<std::string>();
+        if (s.empty() || s.find('\n') != std::string::npos || robotics::IsInlineJson(s)) {
+          return true;
+        }
+        if (isRobotsRegistry && fs::path{s}.extension() != ".json") {
+          // Only bundle controller JSON specs from the shared robot registry; bot files are already
+          // materialized under bots/<bot>.superdex_bot.
+          return true;
+        }
+        Error resErr;
+        fs::path cand = fs::path{s};
+        if (cand.is_relative() && !s.starts_with("//") && s[0] != '@') {
+          cand = (srcDir / cand).lexically_normal();
+        } else {
+          cand = robotics::ResolveBotPath(s, srcPath, robotics::kBotPathMaxParentDepth, resErr);
+        }
+        std::error_code fEc;
+        if (resErr.IsOK() && !cand.empty() && fs::is_regular_file(cand, fEc)) {
+          if (!bundleSingleRef(cand, val)) {
+            return false;
+          }
+        }
+      }
+      return true;
+    };
+    if (!rewrite(root)) {
+      return false;
+    }
+  }
+  std::string const serialized = root.serialize(true);
+  if (outSerialized != nullptr) {
+    *outSerialized = serialized;
+  }
+  if (explicitDstPath != nullptr) {
+    if (!WriteTextFile(*explicitDstPath, serialized, error)) {
+      return false;
+    }
+    outBundleRef = explicitDstPath->filename().generic_string();
+    return true;
+  }
+  std::string const hash = Xxh3Hex(serialized);
+  std::string const bundledName = hash + "_" + srcPath.filename().generic_string();
+  if (!WriteTextFile(bundleAssetsDir / bundledName, serialized, error)) {
+    return false;
+  }
+  outBundleRef = "//assets/" + bundledName;
+  return true;
+}
+
+bool BundleMochiJsonAsset(
+    fs::path const& srcPath,
+    fs::path const& bundleAssetsDir,
+    fs::path const& forbiddenOutDir,
+    std::string& outBundleRef,
+    std::string& error,
+    fs::path const* explicitDstPath = nullptr,
+    std::string* outSerialized = nullptr,
+    fs::path const* explicitPrefabRoot = nullptr) {
+  std::unordered_set<std::string> activeStack;
+  return BundleMochiJsonAssetImpl(
+      srcPath,
+      bundleAssetsDir,
+      forbiddenOutDir,
+      outBundleRef,
+      error,
+      activeStack,
+      (explicitPrefabRoot != nullptr && !explicitPrefabRoot->empty()) ? *explicitPrefabRoot
+                                                                      : srcPath.parent_path(),
+      explicitDstPath,
+      outSerialized);
+}
+
+// Portable component-based containment check (never uses rel.native().starts_with(".."), which
+// fails on Windows wide paths and misclassifies filenames like "..name").
+bool IsStrictlyContainedRelativePath(fs::path const& rel) {
+  if (rel.empty() || rel.is_absolute()) {
+    return false;
+  }
+  for (fs::path const& part : rel) {
+    if (part.empty() || part == fs::path(".") || part == fs::path("..")) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool IsSameOrAncestorPath(fs::path const& dir, fs::path const& target) {
+  if (dir.empty() || target.empty()) {
+    return false;
+  }
+  std::error_code ec;
+  fs::path const cDir = fs::weakly_canonical(dir, ec);
+  if (ec) {
+    return false;
+  }
+  fs::path const cTarget = fs::weakly_canonical(target, ec);
+  if (ec) {
+    return false;
+  }
+  if (cTarget == cDir) {
+    return true;
+  }
+  return IsStrictlyContainedRelativePath(cTarget.lexically_relative(cDir));
+}
+
+bool HashBinaryFile(fs::path const& path, std::string& digestOut, std::string& error) {
+  std::ifstream ifs(path, std::ios::binary);
+  if (!ifs.is_open()) {
+    return Refuse(error, "failed to open binary artifact '" + path.string() + "'");
+  }
+  std::ostringstream oss;
+  oss << ifs.rdbuf();
+  if (!ifs.good() && !ifs.eof()) {
+    return Refuse(error, "failed to read binary artifact '" + path.string() + "'");
+  }
+  std::string const bytes = oss.str();
+  digestOut = "xxh3_64:" + Xxh3Hex(bytes);
+  return true;
+}
+
+// Single mandatory complete-inventory bundle-manifest validator shared by reload verification and
+// existing-output ownership checks. Requires run_config.json with schema == "superdex_run/2" and an
+// object artifacts map whose normalized contained-path entries all exist as regular non-symlink
+// files, match their xxh3_64 binary digests, and account for every regular file in bundleDir.
+bool VerifyBundleManifest(fs::path const& bundleDir, std::string& error) {
+  std::error_code ec;
+  fs::path const runCfgPath = bundleDir / "run_config.json";
+  if (!fs::is_regular_file(runCfgPath, ec) || fs::is_symlink(runCfgPath, ec)) {
+    return Refuse(
+        error,
+        "bundle directory '" + bundleDir.string() +
+            "' is missing required run_config.json (superdex_run/2) manifest");
+  }
+  std::string runText;
+  picojson::value runDoc;
+  if (!ReadTextFile(runCfgPath, runText, error) || !ParseJsonText(runText, runDoc, error) ||
+      !runDoc.is<picojson::object>()) {
+    return Refuse(
+        error, "bundle directory '" + bundleDir.string() + "' has invalid run_config.json JSON");
+  }
+  auto const& runObj = runDoc.get<picojson::object>();
+  auto const schIt = runObj.find("schema");
+  auto const artIt = runObj.find("artifacts");
+  if (schIt == runObj.end() || !schIt->second.is<std::string>() ||
+      schIt->second.get<std::string>() != "superdex_run/2" || artIt == runObj.end() ||
+      !artIt->second.is<picojson::object>()) {
+    return Refuse(
+        error,
+        "bundle directory '" + bundleDir.string() +
+            "' run_config.json must declare schema 'superdex_run/2' and an 'artifacts' object");
+  }
+  auto const& artifacts = artIt->second.get<picojson::object>();
+  for (auto const& [relStr, hashVal] : artifacts) {
+    fs::path const relPath(relStr);
+    if (!IsStrictlyContainedRelativePath(relPath) || relPath.generic_string() != relStr) {
+      return Refuse(
+          error,
+          "bundle manifest contains invalid or non-contained artifact path '" + relStr + "'");
+    }
+    if (!hashVal.is<std::string>()) {
+      return Refuse(error, "bundle manifest has non-string artifact hash for '" + relStr + "'");
+    }
+    std::string const& expected = hashVal.get<std::string>();
+    if (expected.size() != 8 + 16 || !expected.starts_with("xxh3_64:")) {
+      return Refuse(error, "bundle manifest has malformed xxh3_64 digest for '" + relStr + "'");
+    }
+    fs::path const fullPath = bundleDir / relPath;
+    if (fs::is_symlink(fullPath, ec) || !fs::is_regular_file(fullPath, ec)) {
+      return Refuse(error, "bundle manifest artifact missing or non-regular: '" + relStr + "'");
+    }
+    std::string actual;
+    if (!HashBinaryFile(fullPath, actual, error)) {
+      return false;
+    }
+    if (actual != expected) {
+      return Refuse(
+          error,
+          "bundle artifact digest mismatch for '" + relStr + "' (expected " + expected +
+              ", actual " + actual + ")");
+    }
+  }
+  for (auto const& entry : fs::recursive_directory_iterator(bundleDir, ec)) {
+    if (ec) {
+      return Refuse(error, "failed inspecting bundle directory '" + bundleDir.string() + "'");
+    }
+    if (entry.is_symlink(ec)) {
+      return Refuse(
+          error, "refusing bundle directory containing symlink '" + entry.path().string() + "'");
+    }
+    if (!entry.is_regular_file(ec)) {
+      continue;
+    }
+    std::string const rel = fs::relative(entry.path(), bundleDir, ec).generic_string();
+    if (ec) {
+      return Refuse(error, "failed computing relative path in '" + bundleDir.string() + "'");
+    }
+    if (rel != ".superdex_root" && rel != "run_config.json" && !artifacts.contains(rel)) {
+      return Refuse(
+          error,
+          "refusing non-empty directory '" + bundleDir.string() + "': contains unowned file '" +
+              rel + "'");
+    }
+  }
+  return true;
+}
+
+bool ResolveBundleReload(LabConfig& config, ComposedLabResolution& out, std::string& error) {
+  out.isComposed = true;
+  out.isBundleReload = true;
+  if (config.botScene.empty()) {
+    return Refuse(error, "ResolveComposedLab(golden_bundle): scene path is required");
+  }
+  auto const resolveRel = [&](std::string& p) {
+    if (!p.empty() && !config.directory.empty() && fs::path(p).is_relative()) {
+      std::error_code existsEc;
+      fs::path const joined = (fs::path(config.directory) / p).lexically_normal();
+      if (fs::exists(joined, existsEc)) {
+        p = joined.generic_string();
+      } else if (!fs::exists(p, existsEc)) {
+        p = joined.generic_string();
+      }
+    }
+  };
+  resolveRel(config.botScene);
+  resolveRel(config.task);
+  resolveRel(config.robots);
+  resolveRel(config.sharedIk.spec);
+  for (ActionFilterSpec& filter : config.actionFilters) {
+    resolveRel(filter.collisionGeometry);
+  }
+  if (!config.sceneOverrides.empty()) {
+    return Refuse(
+        error, "ResolveComposedLab(golden_bundle): live sceneOverrides are unsupported on bundles");
+  }
+  if (!ParseAndAssignCollisionPolicy(config, out, error)) {
+    return false;
+  }
+  Error sceneErr;
+  robotics::BotSceneComposeResults sceneComposeRes;
+  out.scenePrefab = ComposeBotScenePrefab(config.botScene, &sceneComposeRes, sceneErr);
+  if (!sceneErr.IsOK()) {
+    return Refuse(
+        error,
+        "ResolveComposedLab(golden_bundle): failed to load scene '" + config.botScene +
+            "': " + sceneErr.GetDescription());
+  }
+  Error sceneSpawnErr;
+  std::string sceneSpawnDetail;
+  CheckSpawnable(sceneComposeRes, sceneSpawnDetail, sceneSpawnErr);
+  if (!sceneSpawnErr.IsOK()) {
+    return Refuse(
+        error,
+        "ResolveComposedLab(golden_bundle): scene '" + config.botScene + "' is not spawnable: " +
+            (sceneSpawnDetail.empty() ? std::string(sceneSpawnErr.GetDescription())
+                                      : sceneSpawnDetail));
+  }
+  fs::path const bundleDir = fs::path{config.botScene}.parent_path();
+  out.botsRoot = bundleDir.string();
+  // Require complete bundle inventory on disk (every regular file inside bundleDir must appear in
+  // run_config.json's artifacts map and match its binary xxh3_64 digest; no symlinks or unlisted
+  // files may bypass verification).
+  if (!VerifyBundleManifest(bundleDir, error)) {
+    return false;
+  }
+  out.inputFiles.push_back((bundleDir / "run_config.json").generic_string());
+
+  std::optional<RobotRegistry> registry;
+  if (!LoadOptionalRobotRegistry(config, registry, error)) {
+    return false;
+  }
+
+  for (auto const& [slotName, choice] : config.slots) {
+    if (choice.controllerModelSource != "golden_bundle") {
+      return Refuse(
+          error,
+          "slots." + slotName + ": cannot mix controllerModelSource '" +
+              choice.controllerModelSource + "' with golden_bundle slots in one lab");
+    }
+    if (choice.controllerBundle.empty()) {
+      return Refuse(
+          error, "slots." + slotName + ": controllerBundle is required for golden_bundle");
+    }
+    if (!choice.botOverrides.empty()) {
+      return Refuse(
+          error, "slots." + slotName + ": live botOverrides are unsupported in golden_bundle mode");
+    }
+    fs::path bundlePath(choice.controllerBundle);
+    if (bundlePath.is_relative()) {
+      bundlePath = (bundleDir / bundlePath).lexically_normal();
+    }
+    std::string text;
+    if (!ReadTextFile(bundlePath, text, error)) {
+      return false;
+    }
+    out.inputFiles.push_back(bundlePath.generic_string());
+    picojson::value root;
+    if (!ParseJsonText(text, root, error) || !root.is<picojson::object>()) {
+      return Refuse(error, "controllerBundle '" + bundlePath.string() + "' must be a JSON object");
+    }
+    auto const& obj = root.get<picojson::object>();
+    if (!obj.contains("schema") || !obj.at("schema").is<std::string>() ||
+        obj.at("schema").get<std::string>() != "superdex_controller_bundle/1") {
+      return Refuse(
+          error,
+          "controllerBundle '" + bundlePath.string() +
+              "' missing or unsupported schema (expected 'superdex_controller_bundle/1')");
+    }
+    if (!obj.contains("slot") || !obj.at("slot").is<std::string>() ||
+        obj.at("slot").get<std::string>() != slotName) {
+      return Refuse(
+          error,
+          "controllerBundle '" + bundlePath.string() + "' slot mismatch for slot '" + slotName +
+              "'");
+    }
+    if (!obj.contains("bot") || !obj.at("bot").is<std::string>() ||
+        obj.at("bot").get<std::string>() != choice.bot) {
+      return Refuse(
+          error,
+          "controllerBundle '" + bundlePath.string() + "' bot mismatch (expected '" + choice.bot +
+              "')");
+    }
+    if (!obj.contains("description") || !obj.at("description").is<picojson::object>()) {
+      return Refuse(error, "controllerBundle missing description object");
+    }
+    std::string descErr;
+    std::optional<control::RobotDescription> desc =
+        control::ParseRobotDescriptionJson(obj.at("description").serialize(), descErr);
+    if (!desc.has_value()) {
+      return Refuse(error, "controllerBundle invalid RobotDescription: " + descErr);
+    }
+
+    SlotBot effectiveChoice = choice;
+    if (!obj.contains("calibration") || !obj.at("calibration").is<picojson::object>()) {
+      return Refuse(
+          error,
+          "slots." + slotName + ": controllerBundle '" + bundlePath.string() +
+              "' is missing required calibration object");
+    }
+    effectiveChoice.controllerCalibration = obj.at("calibration").serialize();
+    if (!obj.contains("limits") || !obj.at("limits").is<picojson::object>()) {
+      return Refuse(
+          error,
+          "slots." + slotName + ": controllerBundle '" + bundlePath.string() +
+              "' is missing required limits object");
+    }
+    effectiveChoice.controllerLimits = obj.at("limits").serialize();
+
+    ComposedSlotModel slotModel;
+    if (!BuildSlotModel(
+            slotName,
+            effectiveChoice,
+            registry ? &*registry : nullptr,
+            std::move(*desc),
+            slotModel,
+            error,
+            bundlePath.string(),
+            bundleDir.string())) {
+      return false;
+    }
+    if (!slotModel.calibration.authorityArtifact.empty()) {
+      out.inputFiles.push_back(slotModel.calibration.authorityArtifact);
+    }
+    if (obj.contains("nominalWorldFromRoot")) {
+      TransformRT xf;
+      if (!ParseTransformRt(obj.at("nominalWorldFromRoot"), xf, error)) {
+        return false;
+      }
+      slotModel.nominalWorldFromRoot = xf;
+    }
+    if (obj.contains("collisionGeometry")) {
+      if (!obj.at("collisionGeometry").is<picojson::object>()) {
+        return Refuse(error, "controllerBundle collisionGeometry must be a JSON object");
+      }
+      std::string colErr;
+      std::optional<control::CollisionGeometry> col =
+          control::ParseCollisionGeometry(obj.at("collisionGeometry").serialize(), colErr);
+      if (!col.has_value()) {
+        return Refuse(error, "controllerBundle invalid collisionGeometry: " + colErr);
+      }
+      slotModel.collisionGeometry = std::move(*col);
+    } else if (
+        out.collisionPolicy.has_value() &&
+        (!out.collisionPolicy->include.empty() || !out.collisionPolicy->dynamicObstacles.empty()) &&
+        !HasCrossArmCollisionPolicy(out)) {
+      return Refuse(
+          error,
+          "slots." + slotName + ": controllerBundle '" + bundlePath.string() +
+              "' is missing required collisionGeometry for active collisionPolicy");
+    }
+    if (obj.contains("collisionRowPerLinkPair")) {
+      if (!obj.at("collisionRowPerLinkPair").is<bool>()) {
+        return Refuse(error, "controllerBundle collisionRowPerLinkPair must be a bool");
+      }
+      slotModel.collisionRowPerLinkPair = obj.at("collisionRowPerLinkPair").get<bool>();
+    }
+    if (obj.contains("collisionCullByLinkSpheres")) {
+      if (!obj.at("collisionCullByLinkSpheres").is<bool>()) {
+        return Refuse(error, "controllerBundle collisionCullByLinkSpheres must be a bool");
+      }
+      slotModel.collisionCullByLinkSpheres = obj.at("collisionCullByLinkSpheres").get<bool>();
+    }
+    if (!obj.contains("encoderZeroOffsets") ||
+        !obj.at("encoderZeroOffsets").is<picojson::array>()) {
+      return Refuse(
+          error,
+          "slots." + slotName + ": controllerBundle '" + bundlePath.string() +
+              "' is missing required encoderZeroOffsets array");
+    }
+    {
+      DynamicArray<EncoderZeroOffsetEntry> entries;
+      std::string const encJson = obj.at("encoderZeroOffsets").serialize();
+      if (!SReflect::FromJsonString(entries, encJson)) {
+        return Refuse(error, "controllerBundle invalid encoderZeroOffsets array");
+      }
+      std::map<std::string, double> offsets;
+      if (!CollectEncoderZeroOffsetEntries(MakeConstSpan(entries), choice.bot, offsets, error)) {
+        return false;
+      }
+      if (!offsets.empty()) {
+        out.botNominalEncoderOffsets[choice.bot] = std::move(offsets);
+      }
+    }
+    out.slotModels.emplace(slotName, std::move(slotModel));
+  }
+
+  if (!CheckCrossArmRequiresSharedIk(config, out.scenePrefab, out, error)) {
+    return false;
+  }
+
+  fs::path const sharedPath = bundleDir / "controller_bundle" / "shared.json";
+  std::error_code ec;
+  bool const needsShared =
+      !config.sharedIk.spec.empty() || (config.slots.size() > 1 && HasCrossArmCollisionPolicy(out));
+  if (fs::is_regular_file(sharedPath, ec)) {
+    std::string text;
+    if (!ReadTextFile(sharedPath, text, error)) {
+      return false;
+    }
+    out.inputFiles.push_back(sharedPath.generic_string());
+    picojson::value root;
+    if (!ParseJsonText(text, root, error) || !root.is<picojson::object>()) {
+      return Refuse(error, "controller_bundle/shared.json must be a JSON object");
+    }
+    auto const& obj = root.get<picojson::object>();
+    if (!obj.contains("schema") || !obj.at("schema").is<std::string>() ||
+        obj.at("schema").get<std::string>() != "superdex_controller_bundle_shared/1") {
+      return Refuse(
+          error,
+          "controller_bundle/shared.json missing or unsupported schema (expected "
+          "'superdex_controller_bundle_shared/1')");
+    }
+    if (!obj.contains("sharedDescription") || !obj.at("sharedDescription").is<picojson::object>()) {
+      return Refuse(error, "shared.json is missing required sharedDescription object");
+    }
+    {
+      std::string descErr;
+      std::optional<control::RobotDescription> sd =
+          control::ParseRobotDescriptionJson(obj.at("sharedDescription").serialize(), descErr);
+      if (!sd.has_value()) {
+        return Refuse(error, "shared.json invalid sharedDescription: " + descErr);
+      }
+      out.sharedDescription = std::move(*sd);
+    }
+    if (obj.contains("sharedCollisionGeometry")) {
+      if (!obj.at("sharedCollisionGeometry").is<picojson::object>()) {
+        return Refuse(error, "shared.json sharedCollisionGeometry must be a JSON object");
+      }
+      std::string colErr;
+      std::optional<control::CollisionGeometry> sc =
+          control::ParseCollisionGeometry(obj.at("sharedCollisionGeometry").serialize(), colErr);
+      if (!sc.has_value()) {
+        return Refuse(error, "shared.json invalid sharedCollisionGeometry: " + colErr);
+      }
+      out.sharedCollisionGeometry = std::move(*sc);
+    } else if (HasCrossArmCollisionPolicy(out)) {
+      return Refuse(
+          error,
+          "shared.json is missing required sharedCollisionGeometry for active cross_arm "
+          "collisionPolicy");
+    }
+    if (obj.contains("sharedCollisionRowPerLinkPair")) {
+      if (!obj.at("sharedCollisionRowPerLinkPair").is<bool>()) {
+        return Refuse(error, "shared.json sharedCollisionRowPerLinkPair must be a bool");
+      }
+      out.sharedCollisionRowPerLinkPair = obj.at("sharedCollisionRowPerLinkPair").get<bool>();
+    }
+    if (obj.contains("sharedCollisionCullByLinkSpheres")) {
+      if (!obj.at("sharedCollisionCullByLinkSpheres").is<bool>()) {
+        return Refuse(error, "shared.json sharedCollisionCullByLinkSpheres must be a bool");
+      }
+      out.sharedCollisionCullByLinkSpheres = obj.at("sharedCollisionCullByLinkSpheres").get<bool>();
+    }
+  } else if (needsShared) {
+    return Refuse(
+        error,
+        "ResolveComposedLab(golden_bundle): missing required controller_bundle/shared.json for "
+        "sharedIk or multi-slot cross_arm collision");
+  }
+  // Complete-inventory manifest verification already verified every regular file inside bundleDir;
+  // also verify that no consumed input escapes outside bundleDir.
+  auto const requireInsideBundle = [&](std::string const& pathStr) -> bool {
+    if (pathStr.empty()) {
+      return true;
+    }
+    if (!IsSameOrAncestorPath(bundleDir, fs::path(pathStr))) {
+      return Refuse(
+          error,
+          "ResolveComposedLab(golden_bundle): consumed file '" + pathStr +
+              "' escapes bundle directory '" + bundleDir.string() + "'");
+    }
+    return true;
+  };
+  for (std::string const& p :
+       {config.source, config.botScene, config.robots, config.task, config.sharedIk.spec}) {
+    if (!requireInsideBundle(p)) {
+      return false;
+    }
+  }
+  for (ActionFilterSpec const& filter : config.actionFilters) {
+    if (!requireInsideBundle(filter.collisionGeometry)) {
+      return false;
+    }
+  }
+  for (std::string const& inp : out.inputFiles) {
+    if (!requireInsideBundle(inp)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 bool LoadAndOverrideComposedScene(
     LabConfig const& config,
     bool reportSceneOverrides,
@@ -1621,6 +2671,15 @@ bool ResolveComposedLab(LabConfig& config, ComposedLabResolution& out, std::stri
   }
 
   out.isComposed = true;
+  // Case B: pre-compiled offline bundle reload ("golden_bundle").
+  bool const hasBundleSlot =
+      std::any_of(config.slots.begin(), config.slots.end(), [](auto const& kv) {
+        return kv.second.controllerModelSource == "golden_bundle";
+      });
+  if (hasBundleSlot) {
+    return ResolveBundleReload(config, out, error);
+  }
+
   if (config.botScene.empty()) {
     return Refuse(error, "ResolveComposedLab: scene (.superdex_scene) path is required");
   }
@@ -1659,6 +2718,590 @@ bool ResolveComposedLab(LabConfig& config, ComposedLabResolution& out, std::stri
 
   out.scenePrefab = std::move(scenePrefab);
   return ValidateHeldBotControllers(config, out, error);
+}
+
+namespace {
+
+bool IsSafeBundlePathComponent(std::string_view name) {
+  return !name.empty() && name != "." && name != ".." && name.find('/') == std::string_view::npos &&
+      name.find('\\') == std::string_view::npos && name.find(':') == std::string_view::npos;
+}
+
+bool BundleCompiledSceneAndBots(
+    LabConfig& config,
+    ComposedLabResolution const& resolved,
+    fs::path const& outDir,
+    fs::path const& assetsDir,
+    fs::path const& forbiddenOutDir,
+    picojson::object& artifactHashes,
+    std::string& error) {
+  BotScenePrefab flatScene = resolved.scenePrefab;
+  flatScene.base.clear();
+  flatScene.overrides.clear();
+  flatScene.abstract.clear();
+
+  for (BotEntry& entry : flatScene.bots) {
+    std::string const botName = ToStdString(entry.name);
+    BotPrefab const* composedPtr =
+        resolved.BotLookup()(std::string_view{entry.path.c_str(), entry.path.size()});
+    if (composedPtr == nullptr) {
+      return Refuse(error, "CompileLabBundle: missing composed BotPrefab for '" + botName + "'");
+    }
+    BotPrefab bundledBot = *composedPtr;
+    bundledBot.abstract.clear();
+    bundledBot.controllerCollision.clear();
+    bool copyOk = true;
+    robotics::ForEachFilePath(
+        bundledBot, [&](DynamicString& filePath, SReflect::FieldTypeInfo const&, void const*) {
+          if (!copyOk || filePath.empty()) {
+            return;
+          }
+          std::string ref;
+          if (!CopyBundledFile(
+                  fs::path{ToStdString(filePath)}, assetsDir, forbiddenOutDir, ref, error)) {
+            copyOk = false;
+            return;
+          }
+          filePath = ToDynamicString(ref);
+        });
+    if (!copyOk) {
+      return false;
+    }
+    std::string const botJson = SReflect::ToJsonString(bundledBot);
+    std::string const relBotPath = "bots/" + botName + ".superdex_bot";
+    if (!WriteTextFile(outDir / relBotPath, botJson, error)) {
+      return false;
+    }
+    artifactHashes[relBotPath] = picojson::value{"xxh3_64:" + Xxh3Hex(botJson)};
+    entry.path = ToDynamicString(relBotPath);
+    entry.overrides.clear();
+    // Bundle any file-backed controller params on this bot entry so bundles stay closed.
+    for (robotics::ControllerEntry& ctrl : entry.controllers) {
+      if (!ctrl.params.empty() &&
+          !robotics::IsInlineJson(std::string_view{ctrl.params.c_str(), ctrl.params.size()})) {
+        std::string ref;
+        if (!BundleMochiJsonAsset(
+                fs::path{ToStdString(ctrl.params)}, assetsDir, forbiddenOutDir, ref, error)) {
+          return false;
+        }
+        ctrl.params = ToDynamicString(ref);
+      }
+    }
+  }
+  // Bundle any file-backed scene sensor params so bundles stay closed after source deletion.
+  for (robotics::SceneSensorEntry& sensor : flatScene.sensors) {
+    if (!sensor.params.empty() &&
+        !robotics::IsInlineJson(std::string_view{sensor.params.c_str(), sensor.params.size()})) {
+      std::string ref;
+      if (!BundleMochiJsonAsset(
+              fs::path{ToStdString(sensor.params)}, assetsDir, forbiddenOutDir, ref, error)) {
+        return false;
+      }
+      sensor.params = ToDynamicString(ref);
+    }
+  }
+
+  if (!flatScene.scene.baseScene.empty()) {
+    std::string ref;
+    fs::path const baseRoot{
+        robotics::GetBotSceneBaseRoot(config.botScene, ToStdString(flatScene.scene.baseScene))};
+    if (!BundleMochiJsonAsset(
+            fs::path{ToStdString(flatScene.scene.baseScene)},
+            assetsDir,
+            forbiddenOutDir,
+            ref,
+            error,
+            nullptr,
+            nullptr,
+            &baseRoot)) {
+      return false;
+    }
+    flatScene.scene.baseScene = ToDynamicString(ref);
+  }
+  for (PrefabEntry& sp : flatScene.scene.spawnablePrefabs) {
+    if (!sp.path.empty()) {
+      std::string ref;
+      if (!BundleMochiJsonAsset(
+              fs::path{ToStdString(sp.path)}, assetsDir, forbiddenOutDir, ref, error)) {
+        return false;
+      }
+      sp.path = ToDynamicString(ref);
+    }
+  }
+
+  std::string const sceneJson = SReflect::ToJsonString(flatScene);
+  if (!WriteTextFile(outDir / "compiled.superdex_scene", sceneJson, error)) {
+    return false;
+  }
+  artifactHashes["compiled.superdex_scene"] = picojson::value{"xxh3_64:" + Xxh3Hex(sceneJson)};
+
+  if (!config.task.empty()) {
+    fs::path const dst = outDir / "compiled.superdex_task";
+    std::string ref;
+    std::string taskText;
+    if (!BundleMochiJsonAsset(
+            fs::path{config.task}, assetsDir, forbiddenOutDir, ref, error, &dst, &taskText)) {
+      return false;
+    }
+    artifactHashes["compiled.superdex_task"] = picojson::value{"xxh3_64:" + Xxh3Hex(taskText)};
+    config.task = "compiled.superdex_task";
+  }
+  if (!config.robots.empty()) {
+    fs::path const dst = outDir / "compiled.superdex_robots";
+    std::string ref;
+    std::string robotsText;
+    if (!BundleMochiJsonAsset(
+            fs::path{config.robots}, assetsDir, forbiddenOutDir, ref, error, &dst, &robotsText)) {
+      return false;
+    }
+    artifactHashes["compiled.superdex_robots"] = picojson::value{"xxh3_64:" + Xxh3Hex(robotsText)};
+    config.robots = "compiled.superdex_robots";
+  }
+  auto const stripAssetsRef = [](std::string const& ref) -> std::string {
+    constexpr std::string_view kPrefix = "//assets/";
+    return ref.starts_with(kPrefix) ? ("assets/" + ref.substr(kPrefix.size())) : ref;
+  };
+  if (!config.sharedIk.spec.empty()) {
+    std::string ref;
+    if (!BundleControllerSpecJson(
+            fs::path{config.sharedIk.spec}, assetsDir, forbiddenOutDir, ref, error)) {
+      return false;
+    }
+    config.sharedIk.spec = stripAssetsRef(ref);
+  }
+  for (ActionFilterSpec& filter : config.actionFilters) {
+    if (!filter.collisionGeometry.empty()) {
+      std::string ref;
+      if (!CopyBundledFile(
+              fs::path{filter.collisionGeometry}, assetsDir, forbiddenOutDir, ref, error)) {
+        return false;
+      }
+      filter.collisionGeometry = stripAssetsRef(ref);
+    }
+  }
+  return true;
+}
+
+bool BundleSlotControllersAndShared(
+    LabConfig& config,
+    ComposedLabResolution const& resolved,
+    fs::path const& ctrlDir,
+    picojson::object& artifactHashes,
+    std::string& error) {
+  for (auto const& [slotName, sm] : resolved.slotModels) {
+    picojson::object bo;
+    bo["schema"] = picojson::value{"superdex_controller_bundle/1"};
+    bo["slot"] = picojson::value{slotName};
+    bo["bot"] = picojson::value{sm.bot};
+    picojson::value descVal;
+    if (!ParseJsonText(control::SerializeRobotDescription(sm.description), descVal, error)) {
+      return false;
+    }
+    bo["description"] = descVal;
+    control::ControllerInertialCalibration bundledCal = sm.calibration;
+    if (!bundledCal.authorityArtifact.empty()) {
+      fs::path const srcAuth{bundledCal.authorityArtifact};
+      std::string authBytes;
+      if (!ReadTextFile(srcAuth, authBytes, error)) {
+        return false;
+      }
+      std::string const digest = Xxh3Hex(authBytes);
+      std::string const fname = digest + "_" + srcAuth.filename().string();
+      fs::path const dstAuth = ctrlDir / "calibrations" / fname;
+      if (!WriteTextFile(dstAuth, authBytes, error)) {
+        return false;
+      }
+      artifactHashes["controller_bundle/calibrations/" + fname] =
+          picojson::value{"xxh3_64:" + digest};
+      bundledCal.authorityArtifact = "calibrations/" + fname;
+    }
+    bo["calibration"] = SerializeCalibrationJson(bundledCal);
+    bo["limits"] = SerializeLimitsJson(sm.limits);
+    if (sm.nominalWorldFromRoot.has_value()) {
+      bo["nominalWorldFromRoot"] = SerializeTransformRt(*sm.nominalWorldFromRoot);
+    }
+    if (sm.collisionGeometry.has_value()) {
+      picojson::value colVal;
+      if (!ParseJsonText(
+              control::SerializeCollisionGeometry(*sm.collisionGeometry), colVal, error)) {
+        return false;
+      }
+      bo["collisionGeometry"] = colVal;
+    }
+    bo["collisionRowPerLinkPair"] = picojson::value{sm.collisionRowPerLinkPair};
+    bo["collisionCullByLinkSpheres"] = picojson::value{sm.collisionCullByLinkSpheres};
+    picojson::array oa;
+    if (auto const offIt = resolved.botNominalEncoderOffsets.find(sm.bot);
+        offIt != resolved.botNominalEncoderOffsets.end()) {
+      for (auto const& [jn, v] : offIt->second) {
+        oa.emplace_back(
+            picojson::object{{"joint", picojson::value{jn}}, {"value", picojson::value{v}}});
+      }
+    }
+    bo["encoderZeroOffsets"] = picojson::value{oa};
+
+    std::string const relBundle = "controller_bundle/" + slotName + ".json";
+    std::string const bundleText = picojson::value{bo}.serialize(/*prettify=*/true);
+    if (!WriteTextFile(ctrlDir / (slotName + ".json"), bundleText, error)) {
+      return false;
+    }
+    artifactHashes[relBundle] = picojson::value{"xxh3_64:" + Xxh3Hex(bundleText)};
+
+    SlotBot& slotCfg = config.slots.at(slotName);
+    slotCfg.controllerModelSource = "golden_bundle";
+    slotCfg.controllerBundle = relBundle;
+    slotCfg.botOverrides.clear();
+  }
+
+  if (resolved.sharedDescription.has_value()) {
+    picojson::object so;
+    so["schema"] = picojson::value{"superdex_controller_bundle_shared/1"};
+    picojson::value sdVal;
+    if (!ParseJsonText(
+            control::SerializeRobotDescription(*resolved.sharedDescription), sdVal, error)) {
+      return false;
+    }
+    so["sharedDescription"] = sdVal;
+    if (resolved.sharedCollisionGeometry.has_value()) {
+      picojson::value scVal;
+      if (!ParseJsonText(
+              control::SerializeCollisionGeometry(*resolved.sharedCollisionGeometry),
+              scVal,
+              error)) {
+        return false;
+      }
+      so["sharedCollisionGeometry"] = scVal;
+    }
+    so["sharedCollisionRowPerLinkPair"] = picojson::value{resolved.sharedCollisionRowPerLinkPair};
+    so["sharedCollisionCullByLinkSpheres"] =
+        picojson::value{resolved.sharedCollisionCullByLinkSpheres};
+    std::string const sharedText = picojson::value{so}.serialize(/*prettify=*/true);
+    if (!WriteTextFile(ctrlDir / "shared.json", sharedText, error)) {
+      return false;
+    }
+    artifactHashes["controller_bundle/shared.json"] =
+        picojson::value{"xxh3_64:" + Xxh3Hex(sharedText)};
+  } else {
+    // Recompiling a single-slot lab into a reused outputDir must not leave a stale shared.json
+    // that ResolveBundleReload would pick up.
+    std::error_code rmEc;
+    fs::remove(ctrlDir / "shared.json", rmEc);
+    if (rmEc) {
+      error = "CompileLabBundle: failed to remove stale '" + (ctrlDir / "shared.json").string() +
+          "': " + rmEc.message();
+      return false;
+    }
+  }
+  return true;
+}
+
+bool WriteCompiledLabAndRunConfig(
+    LabConfig& config,
+    ComposedLabResolution const& resolved,
+    fs::path const& outDir,
+    picojson::object& artifactHashes,
+    std::string& resolvedLabOut,
+    std::string& runConfigOut,
+    std::string& error) {
+  std::string const bundledSharedSpec = config.sharedIk.spec;
+  std::vector<std::string> bundledFilterGeoms;
+  bundledFilterGeoms.reserve(config.actionFilters.size());
+  for (ActionFilterSpec const& filter : config.actionFilters) {
+    bundledFilterGeoms.push_back(filter.collisionGeometry);
+  }
+  config.taskSpawnablePrefabs.clear();
+  config.botScene = (outDir / "compiled.superdex_scene").generic_string();
+  if (!config.task.empty()) {
+    config.task = (outDir / "compiled.superdex_task").generic_string();
+  }
+  if (!config.robots.empty()) {
+    config.robots = (outDir / "compiled.superdex_robots").generic_string();
+  }
+  config.sceneOverrides.clear();
+  config.source.clear();
+  config.directory = outDir.generic_string();
+  config.baseSource.clear();
+  config.embodimentBaseSource.clear();
+  config.controlBaseSource.clear();
+  config.multiAxis = false;
+
+  picojson::value labDoc;
+  if (!ParseJsonText(DumpLabConfig(config), labDoc, error) || !labDoc.is<picojson::object>()) {
+    return Refuse(error, "CompileLabBundle: internal error dumping LabConfig");
+  }
+  auto& labObj = labDoc.get<picojson::object>();
+  for (char const* k :
+       {"directory", "source", "base", "embodimentBase", "controlBase", "taskSpawnablePrefabs"}) {
+    labObj.erase(k);
+  }
+  labObj["scene"] = picojson::value{"compiled.superdex_scene"};
+  if (!config.task.empty()) {
+    labObj["task"] = picojson::value{"compiled.superdex_task"};
+  }
+  if (!config.robots.empty()) {
+    labObj["robots"] = picojson::value{"compiled.superdex_robots"};
+  }
+  // Keep bundled sharedIk.spec and actionFilters[].collisionGeometry relative to the bundle dir
+  // (DumpLabConfig may absolutize relative paths against CWD).
+  if (!bundledSharedSpec.empty()) {
+    if (auto it = labObj.find("sharedIk");
+        it != labObj.end() && it->second.is<picojson::object>()) {
+      it->second.get<picojson::object>()["spec"] = picojson::value{bundledSharedSpec};
+    }
+  }
+  if (auto it = labObj.find("actionFilters");
+      it != labObj.end() && it->second.is<picojson::array>()) {
+    auto& arr = it->second.get<picojson::array>();
+    for (std::size_t i = 0; i < arr.size() && i < bundledFilterGeoms.size(); ++i) {
+      if (!bundledFilterGeoms[i].empty() && arr[i].is<picojson::object>()) {
+        arr[i].get<picojson::object>()["collisionGeometry"] =
+            picojson::value{bundledFilterGeoms[i]};
+      }
+    }
+  }
+  std::string const resolvedLabText = labDoc.serialize(/*prettify=*/true);
+  fs::path const resolvedLabPath = outDir / "compiled.resolved.superdex_lab";
+  if (!WriteTextFile(resolvedLabPath, resolvedLabText, error)) {
+    return false;
+  }
+  artifactHashes["compiled.resolved.superdex_lab"] =
+      picojson::value{"xxh3_64:" + Xxh3Hex(resolvedLabText)};
+
+  // Record every staged file in run_config.json's artifacts manifest so reload verification and
+  // bundle-ownership checks cover 100% of copied assets/bots/controllers.
+  {
+    std::error_code walkEc;
+    for (auto const& entry : fs::recursive_directory_iterator(outDir, walkEc)) {
+      if (walkEc) {
+        return Refuse(error, "CompileLabBundle: failed scanning staged bundle directory");
+      }
+      if (!entry.is_regular_file(walkEc)) {
+        continue;
+      }
+      std::string const rel = fs::relative(entry.path(), outDir, walkEc).generic_string();
+      if (rel == ".superdex_root" || rel == "run_config.json" || artifactHashes.contains(rel)) {
+        continue;
+      }
+      std::string digest;
+      if (!HashBinaryFile(entry.path(), digest, error)) {
+        return false;
+      }
+      artifactHashes[rel] = picojson::value{digest};
+    }
+  }
+
+  picojson::array overridesArr;
+  for (GoldenOverrideRecord const& rec : resolved.goldenOverrides) {
+    overridesArr.emplace_back(
+        picojson::object{
+            {"scope", picojson::value{rec.scope}},
+            {"target", picojson::value{rec.target}},
+            {"patchJson", picojson::value{rec.patchJson}}});
+  }
+  picojson::object runCfg{
+      {"schema", picojson::value{"superdex_run/2"}},
+      {"artifacts", picojson::value{artifactHashes}},
+      {"goldenOverrides", picojson::value{overridesArr}}};
+  std::string const runCfgText = picojson::value{runCfg}.serialize(/*prettify=*/true);
+  fs::path const runCfgPath = outDir / "run_config.json";
+  if (!WriteTextFile(runCfgPath, runCfgText, error)) {
+    return false;
+  }
+
+  resolvedLabOut = resolvedLabPath.generic_string();
+  runConfigOut = runCfgPath.generic_string();
+  return true;
+}
+
+} // namespace
+
+bool CompileLabBundle(
+    std::string const& labPath,
+    std::string const& outputDir,
+    std::string& resolvedLabOut,
+    std::string& runConfigOut,
+    std::string& error) {
+  LabConfig config;
+  if (!LoadLabFile(labPath, config, error)) {
+    return false;
+  }
+  ComposedLabResolution resolved;
+  if (!ResolveComposedLab(config, resolved, error)) {
+    return false;
+  }
+  if (!resolved.isComposed) {
+    return Refuse(error, "CompileLabBundle: '" + labPath + "' is not a composed lab");
+  }
+
+  // Validate all slot and bot names before creating outputDir or writing any bundle file.
+  for (auto const& [slotName, sm] : resolved.slotModels) {
+    (void)sm;
+    if (slotName == "shared" || !IsSafeBundlePathComponent(slotName)) {
+      return Refuse(
+          error,
+          "CompileLabBundle: slot name '" + slotName +
+              "' is reserved or contains a path separator");
+    }
+  }
+  for (BotEntry const& entry : resolved.scenePrefab.bots) {
+    std::string const botName = ToStdString(entry.name);
+    if (!IsSafeBundlePathComponent(botName)) {
+      return Refuse(
+          error,
+          "CompileLabBundle: bot name '" + botName + "' is invalid or contains a path separator");
+    }
+  }
+
+  fs::path const outDir = fs::absolute(fs::path(outputDir)).lexically_normal();
+  fs::path const parentDir = outDir.parent_path();
+  std::error_code ec;
+
+  // Reject symlinks, regular files, and any destination aliasing or containing an input source.
+  fs::file_status const symStatus = fs::symlink_status(outDir, ec);
+  if (!ec && fs::is_symlink(symStatus)) {
+    return Refuse(
+        error, "CompileLabBundle: refusing symlink destination '" + outDir.string() + "'");
+  }
+  bool const hadExisting = fs::exists(outDir, ec);
+  if (hadExisting && !fs::is_directory(outDir, ec)) {
+    return Refuse(
+        error, "CompileLabBundle: refusing non-directory destination '" + outDir.string() + "'");
+  }
+  auto const checkNotInputAncestor = [&](std::string const& inputPathStr) -> bool {
+    if (!inputPathStr.empty() && IsSameOrAncestorPath(outDir, fs::path(inputPathStr))) {
+      return Refuse(
+          error,
+          "CompileLabBundle: outputDir '" + outDir.string() +
+              "' must not alias or contain input '" + inputPathStr + "'");
+    }
+    return true;
+  };
+  for (std::string const& topInp :
+       {labPath, config.botScene, config.robots, config.task, config.sharedIk.spec}) {
+    if (!checkNotInputAncestor(topInp)) {
+      return false;
+    }
+  }
+  for (ActionFilterSpec const& filter : config.actionFilters) {
+    if (!checkNotInputAncestor(filter.collisionGeometry)) {
+      return false;
+    }
+  }
+  for (std::string const& inp : resolved.inputFiles) {
+    if (!checkNotInputAncestor(inp)) {
+      return false;
+    }
+  }
+  // Never overwrite or recursively delete a non-empty directory unless every single file inside it
+  // is strictly accounted for AND digest-verified against a valid prior superdex_run/2 manifest.
+  bool const hadNonEmptyExisting = hadExisting && !fs::is_empty(outDir, ec);
+  if (hadNonEmptyExisting) {
+    if (!VerifyBundleManifest(outDir, error)) {
+      return false;
+    }
+#if !defined(__linux__) || !defined(SYS_renameat2) || !defined(RENAME_EXCHANGE)
+    return Refuse(
+        error,
+        "CompileLabBundle: refusing non-empty directory replacement on platform without atomic "
+        "directory exchange; compile into a new output directory");
+#endif
+  }
+
+  if (!parentDir.empty()) {
+    fs::create_directories(parentDir, ec);
+    if (ec) {
+      return Refuse(error, "CompileLabBundle: failed to create parent of '" + outputDir + "'");
+    }
+  }
+  // Exclusively reserve a sibling staging directory (create_directory fails if it already exists)
+  // so concurrent compilers cannot collide and mid-run failure leaves outDir untouched.
+  static std::atomic<uint64_t> sStageSeq{0};
+  fs::path stageDir;
+  std::string uniqueSuffix;
+  bool stageReserved = false;
+  for (int attempt = 0; attempt < 64; ++attempt) {
+    uniqueSuffix =
+        std::to_string(
+            static_cast<uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count())) +
+        "_" + std::to_string(++sStageSeq);
+    stageDir = parentDir / (".bundle_stage_" + outDir.filename().string() + "_" + uniqueSuffix);
+    ec.clear();
+    if (fs::create_directory(stageDir, ec) && !ec) {
+      stageReserved = true;
+      break;
+    }
+  }
+  if (!stageReserved) {
+    return Refuse(
+        error,
+        "CompileLabBundle: failed to exclusively reserve staging dir under '" + parentDir.string() +
+            "'");
+  }
+  auto cleanupStage = mochi::Defer([&]() {
+    std::error_code rmEc;
+    fs::remove_all(stageDir, rmEc);
+  });
+  if (!WriteTextFile(stageDir / ".superdex_root", "{}\n", error)) {
+    return false;
+  }
+
+  picojson::object artifactHashes;
+  if (!BundleCompiledSceneAndBots(
+          config, resolved, stageDir, stageDir / "assets", outDir, artifactHashes, error)) {
+    return false;
+  }
+  if (!BundleSlotControllersAndShared(
+          config, resolved, stageDir / "controller_bundle", artifactHashes, error)) {
+    return false;
+  }
+  std::string stagedLab;
+  std::string stagedRunCfg;
+  if (!WriteCompiledLabAndRunConfig(
+          config, resolved, stageDir, artifactHashes, stagedLab, stagedRunCfg, error)) {
+    return false;
+  }
+  // Publish staged generation into outDir atomically:
+  // - New destination: single atomic rename(stageDir -> outDir).
+  // - Existing verified destination on Linux: single atomic renameat2(RENAME_EXCHANGE) swapping
+  //   stageDir <-> outDir with zero missing-directory window (cleanupStage then removes the old
+  //   generation now residing at stageDir).
+  if (hadExisting) {
+#if defined(__linux__) && defined(SYS_renameat2) && defined(RENAME_EXCHANGE)
+    if (::syscall(
+            SYS_renameat2, AT_FDCWD, stageDir.c_str(), AT_FDCWD, outDir.c_str(), RENAME_EXCHANGE) !=
+        0) {
+      return Refuse(
+          error,
+          "CompileLabBundle: atomic exchange into '" + outDir.string() +
+              "' failed (errno=" + std::to_string(errno) + ")");
+    }
+#else
+    if (!fs::remove(outDir, ec) || ec) {
+      return Refuse(
+          error,
+          "CompileLabBundle: failed removing empty destination '" + outDir.string() +
+              "': " + ec.message());
+    }
+    fs::rename(stageDir, outDir, ec);
+    if (ec) {
+      return Refuse(
+          error,
+          "CompileLabBundle: failed to publish bundle into '" + outDir.string() +
+              "': " + ec.message());
+    }
+#endif
+  } else {
+    fs::rename(stageDir, outDir, ec);
+    if (ec) {
+      return Refuse(
+          error,
+          "CompileLabBundle: failed to publish bundle into '" + outDir.string() +
+              "': " + ec.message());
+    }
+  }
+  resolvedLabOut = (fs::path(outputDir) / "compiled.resolved.superdex_lab").generic_string();
+  runConfigOut = (fs::path(outputDir) / "run_config.json").generic_string();
+  return true;
 }
 
 } // namespace superdex::lab
