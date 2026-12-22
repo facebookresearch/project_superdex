@@ -38,6 +38,11 @@ namespace superdex::lab {
 /// robotics::InverseDynamicsJointActuator: it takes kp, kd, the feed-forward flags, explicitLaw,
 /// gravityCompensation and modelPath in place of stiffness, damping and gear. A "pd_gravity_comp"
 /// actuator is one with the GravityPd law: kp and kd are its joint stiffness and damping.
+/// Internal modelPath token passed by SetUpRegistryControllers when deferring shared-model
+/// injection to TaskEnv (not an authored file path; unbound deferred actuators are refused at
+/// TaskEnv::Create).
+inline constexpr std::string_view kDeferredSharedModelPath = "__superdex_deferred_shared_model__";
+
 struct LabActuatorSpec {
   /// Its name, which DR targets it by (`actuator/<bot>/<name>`).
   mochi::DynamicString name;

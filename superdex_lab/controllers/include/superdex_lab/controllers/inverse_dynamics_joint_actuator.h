@@ -91,6 +91,9 @@ struct InverseDynamicsJointActuatorParams {
   std::vector<int> passiveDofIndices;
   /* Scale factor in (0, 1] applied to sharedModel->Limits().effort when sharedModel is set. */
   real sharedEffortLimitScale = 1_r;
+  /* When true and sharedModel is null, skip reading modelPath during construction so composed labs
+   * can bind an in-memory shared RobotModel via SetSharedModel without ever writing a URDF. */
+  bool deferSharedModel = false;
 };
 
 /* @brief Inverse-dynamics joint-space control as an actuator on a group of joints (an arm), after
@@ -183,6 +186,7 @@ class InverseDynamicsJointActuator final : public ActuatorBase {
   void SetNominalWorldFromRoot(std::optional<mochi::TransformRT> nominalWorldFromRoot);
 
   [[nodiscard]] std::shared_ptr<superdex::control::RobotModel const> GetModel() const;
+  [[nodiscard]] bool IsModelBound() const;
   [[nodiscard]] Span<int const> GetPassiveDofs() const;
 
  private:

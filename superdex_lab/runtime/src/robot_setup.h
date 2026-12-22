@@ -20,9 +20,11 @@
 #include <superdex_lab/controllers/joint_actuator.h>
 #include <superdex_lab/robots.h>
 
+#include <superdex/control/collision_geometry.h>
 #include <superdex/control/controller_spec.h>
 #include <superdex/control/ik_reference.h>
 #include <superdex/control/joint_trajectory_filter.h>
+#include <superdex/control/robot_description.h>
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/superdex_robotics.h>
 
@@ -108,6 +110,10 @@ struct ArmJscV3Binding {
   std::string specPath;
   std::string specPatch;
   std::string gravity;
+  /// When SetUpRegistryControllers defers shared-model binding (composed labs, zero URDF export),
+  /// holds the serialized ControllerOscV3Params/ControllerJscV3Params with empty modelPath so
+  /// TaskEnv binds the controller directly via SetParamsWithModel without writing any URDF.
+  std::string deferredParamsJson;
 };
 
 /// The controllers a task env runs on a registry robot, by part ("arm", "end_effector"), written
@@ -206,7 +212,9 @@ bool SetUpRegistryControllers(
     robotics::BotEntry& entry,
     std::vector<ActuatorLimits>& limits,
     ArmJscV3Binding& armBinding,
-    std::string& error);
+    std::string& error,
+    bool skipSharedArmActuators = false,
+    bool deferSharedModel = false);
 
 /// Writes to `path` the URDF of a robot's nominal model, as a robot driver's gravity takes it (see
 /// SlotBot::driver): the registry robot's controller model when `robot` has one, else `prefab`,
@@ -356,6 +364,68 @@ struct ArmIk {
   control::FrameId tcpFrame = 0;
 };
 
+/// Armature, operational limits, and couplings extracted from one or more composed RobotModels for
+/// unified spec synchronization and staleness validation across V3, DiffIK, JointQP, and SharedIK.
+struct SharedModelSpecSync {
+  Eigen::VectorXd armature;
+  control::JointLimits limits;
+  std::vector<control::JointCoupling> couplings;
+};
+
+[[nodiscard]] SharedModelSpecSync MakeSharedModelSpecSync(control::RobotModel const& model);
+[[nodiscard]] SharedModelSpecSync MakeSharedModelSpecSync(
+    std::vector<control::RobotModel const*> const& models);
+
+/// Injects `armature`, `effort_limits`, `velocity_limits`, optionally `position_lower`/
+/// `position_upper`, `velocity_envelope`, and optionally DiffIK couplings from `sync` ONLY for
+/// keys authored in NEITHER `baseSpecJson` NOR `userPatchJson`. Fails cleanly on non-finite values
+/// instead of throwing from picojson.
+[[nodiscard]] bool SyncSpecPatchWithSharedModel(
+    std::string const& existingPatch,
+    std::string const& userPatchJson,
+    std::string const& baseSpecJson,
+    SharedModelSpecSync const& sync,
+    bool includePositionLimits,
+    bool includeCouplings,
+    std::string& out,
+    std::string& error);
+
+/// Resolves a `"solve_rate": "sim"` entry under `jsc.ik` in `specOverrides` to `physicsHz`.
+[[nodiscard]] bool ResolveSimSolveRate(
+    std::string const& specOverrides,
+    int physicsHz,
+    std::string& overridesOut,
+    std::string& error);
+
+/// Verifies that every model-owned field explicitly present in `spec` agrees with `sync`.
+[[nodiscard]] bool ValidateSpecMatchesSharedModel(
+    control::ControllerSpec const& spec,
+    SharedModelSpecSync const& sync,
+    std::string_view consumer,
+    std::string& error);
+
+/// One slot's inputs for multi-slot bimanual cross_arm DiffIK (`CreateMultiSlotArmIk`).
+struct MultiSlotArmIkSlot {
+  std::string prefix;
+  RobotRoles const* roles = nullptr;
+  RobotFrame tcp;
+  std::shared_ptr<control::RobotModel const> model;
+};
+
+/// Builds a world-rooted multi-slot `ArmIk` for bimanual `cross_arm` diff_ik from a merged
+/// `RobotDescription` and multi-slot composed `CollisionGeometry`.
+[[nodiscard]] bool CreateMultiSlotArmIk(
+    control::RobotDescription const& mergedDescription,
+    std::vector<MultiSlotArmIkSlot> const& slots,
+    std::size_t activeSlotIndex,
+    std::string const& specOverrides,
+    int physicsHz,
+    control::CollisionGeometry const& composedCollision,
+    bool collisionRowPerLinkPair,
+    bool collisionCullByLinkSpheres,
+    ArmIk& out,
+    std::string& error);
+
 /// The IK of the arm's "ik_jsc" spec (its jsc.ik section) with `specOverrides`, a JSON merge patch
 /// (empty for none), on the robot's controller model as SetUpRegistryControllers' JSC_V3 loads it
 /// (`prefab`'s URDF when the robot names none), the arm joints controlled. A jsc.ik.solve_rate of
@@ -367,7 +437,11 @@ bool CreateArmIk(
     std::string const& specOverrides,
     int physicsHz,
     ArmIk& out,
-    std::string& error);
+    std::string& error,
+    std::shared_ptr<control::RobotModel const> sharedModel = nullptr,
+    control::CollisionGeometry const* composedCollision = nullptr,
+    bool collisionRowPerLinkPair = true,
+    bool collisionCullByLinkSpheres = true);
 
 /// The arm's nominal model for a joint_qp filter (ActionFilterSpec "joint_qp").
 struct ArmJointQp {
@@ -391,7 +465,8 @@ bool CreateArmJointQp(
     std::string const& armSpecOverrides,
     ArmJscV3Binding const& binding,
     ArmJointQp& out,
-    std::string& error);
+    std::string& error,
+    std::shared_ptr<control::RobotModel const> sharedModel = nullptr);
 
 /// Pins `robot`'s arm to its armature set `name` (RobotRoles::armatures), for plant and controller
 /// models alike: `prefab`'s arm joints and the arm's registry actuators carry it (a lab's actuators

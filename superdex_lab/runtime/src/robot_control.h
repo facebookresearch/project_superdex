@@ -25,6 +25,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,6 +38,12 @@ class LabJointPd;
 class LabSharedIkArm;
 
 } // namespace superdex::lab
+
+namespace superdex::control {
+
+class RobotModel;
+
+} // namespace superdex::control
 
 namespace superdex::robotics {
 
@@ -179,6 +186,14 @@ class RobotControllers {
   /// The robot's actuators as the setup resolved them (see ActuatorLimits), which TrackLimits
   /// finds by name.
   void SetActuatorLimits(std::vector<ActuatorLimits> actuators);
+  /// Retains an immutable shared RobotModel injected into any JSC_V3/OSC_V3 controller on this
+  /// robot so Reset and RefreshGravity re-apply SetParamsWithModel instead of reloading a URDF.
+  void SetSharedModel(std::shared_ptr<superdex::control::RobotModel const> model);
+  /// Sets the nominal world-from-root placement (`parentFromBot`) for composed slots so V3
+  /// controllers, driver gravity, and the firmware-gravity compensation term rotate world gravity
+  /// using the nominal mount orientation rather than live mount DR (a real robot does not know its
+  /// mount error; plant gravity stays at the live mount).
+  void SetNominalWorldFromRoot(std::optional<mochi::TransformRT> nominalWorldFromRoot);
   /// The robot driver's gravity (SlotBot::driver) on the joints `joints` of the URDF `modelPath`:
   /// each physics step, after every controller and actuator, each joint's force u becomes g + u
   /// clamped to [-totalLimit - g, totalLimit - g], g the model's
@@ -191,13 +206,29 @@ class RobotControllers {
       std::vector<std::string> const& joints,
       std::vector<mochi::real> totalLimit,
       std::string& error);
+  /// Same as SetDriver(modelPath, ...), using a pre-built immutable shared RobotModel directly
+  /// (for composed slots; never reads a URDF).
+  bool SetDriver(
+      std::shared_ptr<superdex::control::RobotModel const> const& model,
+      std::vector<std::string> const& joints,
+      std::vector<mochi::real> totalLimit,
+      std::string& error);
   /// For a gravity-compensated robot, whose links carry no gravity as its firmware compensates it
-  /// (SlotBot::gravityCompensated): the firmware compensates at the encoders' reading. With
-  /// `modelPath`'s nominal model of `joints` (the arm's), each Step whose joints any read with a
-  /// nonzero measurement offset adds g(reading) - g(true) on them, the firmware's compensation
-  /// error; with every offset zero it adds nothing. False with `error` set on a bad model or joint.
+  /// (SlotBot::gravityCompensated): the firmware compensates at the encoders' reading under its
+  /// nominal mount, while the physical arm feels true gravity at its live mount. With `modelPath`'s
+  /// nominal model of `joints` (the arm's), each Step whose joints have any nonzero measurement
+  /// offset or live-vs-nominal mount rotation difference adds g_nom(reading) - g_live(true), the
+  /// firmware's compensation residual (using the controller's nominal inertials, not the plant's);
+  /// when all offsets are zero and nominal == live it adds nothing. False with `error` set on a bad
+  /// model or joint.
   bool SetFirmwareGravity(
       std::string const& modelPath,
+      std::vector<std::string> const& joints,
+      std::string& error);
+  /// Same as SetFirmwareGravity(modelPath, ...), using a pre-built immutable shared RobotModel
+  /// directly (for composed slots; never reads a URDF).
+  bool SetFirmwareGravity(
+      std::shared_ptr<superdex::control::RobotModel const> const& model,
       std::vector<std::string> const& joints,
       std::string& error);
   /// Under a driver, the gravity torque it added at the last physics step, per joint; else empty.
@@ -274,6 +305,14 @@ class RobotControllers {
   std::vector<LabJointActuators const*> _jointActuators;
   /// Each controller as a JSC_V3 or OSC_V3, or null, and whether it failed since the last Reset.
   std::vector<robotics::ControllerOscV3*> _v3s;
+  /// Optional immutable shared RobotModel per controller (set on composed slots).
+  std::vector<std::shared_ptr<superdex::control::RobotModel const>> _sharedModels;
+  /// Optional nominal world-from-root placement (composed slots) for nominal controller gravity.
+  std::optional<mochi::TransformRT> _nominalWorldFromRoot;
+  /// World-frame gravity vector passed to V3 controllers so R_live^T * v == R_nom^T * g_scene.
+  [[nodiscard]] mochi::Real3 EffectiveV3WorldGravity() const;
+  /// Scene gravity expressed in the controller root frame (nominal orientation when set).
+  [[nodiscard]] mochi::Real3 ControllerRootGravity() const;
   /// Each controller as a LAB_SHARED_IK_ARM, or null.
   std::vector<LabSharedIkArm const*> _sharedArms;
   std::vector<bool> _failed;
@@ -314,9 +353,16 @@ class RobotControllers {
       std::vector<std::string> const& joints,
       std::string const& who,
       std::string& error) const;
+  [[nodiscard]] std::shared_ptr<Driver> GravityModelFromShared(
+      std::shared_ptr<superdex::control::RobotModel const> const& model,
+      std::vector<std::string> const& joints,
+      std::string const& who,
+      std::string& error) const;
   /* Adds the driver's gravity to the step's forces (see SetDriver). */
   void ApplyDriver(mochi::Error& error);
-  /* Adds the firmware's gravity error under measurement offsets (see SetFirmwareGravity). */
+  /* Adds the firmware's gravity compensation residual g_nom(q_read) - g_live(q_true) under encoder
+     measurement offsets and/or live-vs-nominal mount orientation differences, evaluated with the
+     controller's nominal inertials rather than the plant's (see SetFirmwareGravity). */
   void ApplyFirmwareGravity(mochi::Error& error);
 };
 

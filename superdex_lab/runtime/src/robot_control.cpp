@@ -205,6 +205,7 @@ std::unique_ptr<RobotControllers> RobotControllers::Bind(
     c._jointPds.push_back(dynamic_cast<LabJointPd const*>(bound.controller));
     c._jointActuators.push_back(dynamic_cast<LabJointActuators const*>(bound.controller));
     c._v3s.push_back(dynamic_cast<ControllerOscV3*>(bound.controller));
+    c._sharedModels.push_back(nullptr);
     c._sharedArms.push_back(dynamic_cast<LabSharedIkArm const*>(bound.controller));
   }
   c.ReadEffortLimits(numDofs);
@@ -248,16 +249,56 @@ std::string RobotControllers::ParamsJsonOf(int c) const {
   return actuators != nullptr ? actuators->GetParamsJson() : std::string{};
 }
 
+void RobotControllers::SetSharedModel(std::shared_ptr<control::RobotModel const> model) {
+  for (std::size_t c = 0; c < _v3s.size(); ++c) {
+    if (_v3s[c] != nullptr) {
+      _sharedModels[c] = model;
+    }
+  }
+}
+
+void RobotControllers::SetNominalWorldFromRoot(std::optional<TransformRT> nominalWorldFromRoot) {
+  _nominalWorldFromRoot = nominalWorldFromRoot;
+}
+
+Real3 RobotControllers::ControllerRootGravity() const {
+  // A real robot does not know its mount DR error: on composed slots, rotate world gravity by the
+  // nominal parentFromBot orientation rather than live randomized actor root.
+  TransformRT const root = _nominalWorldFromRoot.value_or(_robot->GetRootTransform());
+  return root.TransformDirectionInverse(_robot->GetScene()->GetGravity());
+}
+
+Real3 RobotControllers::EffectiveV3WorldGravity() const {
+  Real3 const g = _robot->GetScene()->GetGravity();
+  if (!_nominalWorldFromRoot) {
+    return g;
+  }
+  // ControllerOscV3 sets model gravity to R_live^T * params.worldGravity and validates R_live
+  // against live baseLink at reset. Passing R_live * (R_nom^T * g) yields exact nominal gravity
+  // R_nom^T * g inside the V3 controller while keeping live root-to-base validation intact.
+  Real4 const nomQ = _nominalWorldFromRoot->GetRotation().ToReal4();
+  TransformRT const live = _robot->GetRootTransform();
+  Real4 const liveQ = live.GetRotation().ToReal4();
+  if (nomQ[0] == liveQ[0] && nomQ[1] == liveQ[1] && nomQ[2] == liveQ[2] && nomQ[3] == liveQ[3]) {
+    return g;
+  }
+  return live.TransformDirection(_nominalWorldFromRoot->TransformDirectionInverse(g));
+}
+
 void RobotControllers::Reset() {
-  Real3 const gravity = _robot->GetScene()->GetGravity();
+  Real3 const gravity = EffectiveV3WorldGravity();
   for (std::size_t c = 0; c < _controllers.size(); ++c) {
-    // A JSC_V3 or OSC_V3 commands its params' gravity, which reset events may have changed.
+    // A JSC_V3 or OSC_V3 commands its params' gravity, which reset events or mount DR may change.
     if (ControllerOscV3* const v3 = _v3s[c]) {
       ControllerOscV3::Params params = v3->GetParams();
       if (params.worldGravity[0] != gravity[0] || params.worldGravity[1] != gravity[1] ||
           params.worldGravity[2] != gravity[2]) {
         params.worldGravity = gravity;
-        v3->SetParams(params, ErrorAssert{});
+        if (_sharedModels[c] != nullptr) {
+          v3->SetParamsWithModel(params, _sharedModels[c], ErrorAssert{});
+        } else {
+          v3->SetParams(params, ErrorAssert{});
+        }
       }
     }
     _controllers[c].controller->Reset();
@@ -268,7 +309,7 @@ void RobotControllers::Reset() {
 }
 
 void RobotControllers::RefreshGravity() {
-  Real3 const gravity = _robot->GetScene()->GetGravity();
+  Real3 const gravity = EffectiveV3WorldGravity();
   for (std::size_t c = 0; c < _controllers.size(); ++c) {
     ControllerOscV3* const v3 = _v3s[c];
     if (v3 == nullptr) {
@@ -278,7 +319,11 @@ void RobotControllers::RefreshGravity() {
     if (params.worldGravity[0] != gravity[0] || params.worldGravity[1] != gravity[1] ||
         params.worldGravity[2] != gravity[2]) {
       params.worldGravity = gravity;
-      v3->SetParams(params, ErrorAssert{});
+      if (_sharedModels[c] != nullptr) {
+        v3->SetParamsWithModel(params, _sharedModels[c], ErrorAssert{});
+      } else {
+        v3->SetParams(params, ErrorAssert{});
+      }
       _failed[c] = false;
       _faultStatus[c] = {0, 0};
       if (_controllers[c].controller != nullptr) {
@@ -365,6 +410,7 @@ struct RobotControllers::Driver {
   std::unique_ptr<control::ModelWorkspace> workspace;
   control::RobotState state;
   std::vector<int> dofs;
+  std::vector<int> passiveDofs;
   std::vector<real> totalLimit;
   std::vector<float> gravity;
   /// Per joint the worst |g + u| / totalLimit, then the capacity fault flag.
@@ -373,6 +419,7 @@ struct RobotControllers::Driver {
   std::vector<real> velocities;
   /// The firmware's gravity only: each joint's measurement offset at the last step.
   std::vector<real> offsets;
+  std::vector<real> passiveOffsets;
 };
 
 std::shared_ptr<RobotControllers::Driver> RobotControllers::GravityModel(
@@ -394,8 +441,25 @@ std::shared_ptr<RobotControllers::Driver> RobotControllers::GravityModel(
     error = who + " cannot model " + modelPath + ": " + modelError;
     return nullptr;
   }
+  return GravityModelFromShared(model, joints, who, error);
+}
+
+std::shared_ptr<RobotControllers::Driver> RobotControllers::GravityModelFromShared(
+    std::shared_ptr<control::RobotModel const> const& model,
+    std::vector<std::string> const& joints,
+    std::string const& who,
+    std::string& error) const {
+  if (model == nullptr) {
+    error = who + ": shared RobotModel is null";
+    return nullptr;
+  }
+  std::vector<std::string> const& ctrlNames = model->ControlledJointNames();
+  if (ctrlNames.size() != joints.size()) {
+    error = who + ": shared RobotModel controlled joint count disagrees with arm joints";
+    return nullptr;
+  }
   auto f = std::make_shared<Driver>();
-  for (std::string const& joint : joints) {
+  for (std::string const& joint : ctrlNames) {
     auto const it = std::find(_jointOfDof.begin(), _jointOfDof.end(), joint);
     if (it == _jointOfDof.end()) {
       error = who + ": the robot has no joint " + joint;
@@ -403,12 +467,21 @@ std::shared_ptr<RobotControllers::Driver> RobotControllers::GravityModel(
     }
     f->dofs.push_back(static_cast<int>(it - _jointOfDof.begin()));
   }
+  for (std::string const& passive : model->PassiveJointNames()) {
+    auto const it = std::find(_jointOfDof.begin(), _jointOfDof.end(), passive);
+    if (it == _jointOfDof.end()) {
+      error = who + ": the robot has no passive joint " + passive;
+      return nullptr;
+    }
+    f->passiveDofs.push_back(static_cast<int>(it - _jointOfDof.begin()));
+  }
   f->workspace = std::make_unique<control::ModelWorkspace>(model);
-  auto const n = static_cast<Eigen::Index>(joints.size());
+  auto const n = static_cast<Eigen::Index>(ctrlNames.size());
+  auto const np = static_cast<Eigen::Index>(f->passiveDofs.size());
   f->state.q.setZero(n);
   f->state.dq.setZero(n);
-  f->state.qPassive.setZero(0);
-  f->state.dqPassive.setZero(0);
+  f->state.qPassive.setZero(np);
+  f->state.dqPassive.setZero(np);
   return f;
 }
 
@@ -420,31 +493,50 @@ bool RobotControllers::SetFirmwareGravity(
   return _firmware != nullptr;
 }
 
+bool RobotControllers::SetFirmwareGravity(
+    std::shared_ptr<control::RobotModel const> const& model,
+    std::vector<std::string> const& joints,
+    std::string& error) {
+  _firmware = GravityModelFromShared(model, joints, "the firmware's gravity", error);
+  return _firmware != nullptr;
+}
+
 void RobotControllers::ApplyFirmwareGravity(Error& error) {
   Driver& f = *_firmware;
   std::size_t const n = f.dofs.size();
   f.offsets.resize(n);
+  f.passiveOffsets.resize(f.passiveDofs.size());
   bool offset = false;
   for (std::size_t i = 0; i < n; ++i) {
     f.offsets[i] = MeasurementOffset(f.dofs[i]);
     offset = offset || f.offsets[i] != 0_r;
   }
-  if (!offset) {
+  for (std::size_t i = 0; i < f.passiveDofs.size(); ++i) {
+    f.passiveOffsets[i] = MeasurementOffset(f.passiveDofs[i]);
+    offset = offset || f.passiveOffsets[i] != 0_r;
+  }
+  Real3 const gLive =
+      _robot->GetRootTransform().TransformDirectionInverse(_robot->GetScene()->GetGravity());
+  Real3 const gNom = ControllerRootGravity();
+  bool const mountDiffers = gNom[0] != gLive[0] || gNom[1] != gLive[1] || gNom[2] != gLive[2];
+  if (!offset && !mountDiffers) {
     return;
   }
   f.pose.resize(_forces.size());
   _robot->GetArticulatedPose(Span<real>{f.pose.data(), f.pose.size()}, error);
   MOCHI_ERROR_RETURN(error);
-  Real3 const g = _robot->GetScene()->GetGravity();
-  Real4 const q = _robot->GetRootTransform().GetRotation().ToReal4();
-  Eigen::Quaterniond const worldFromRoot{q[3], q[0], q[1], q[2]};
-  f.workspace->SetGravity(worldFromRoot.conjugate() * Eigen::Vector3d{g[0], g[1], g[2]});
-  // Gravity at the true joints, then at the reading: the links carry none, so the firmware's
-  // compensation at the reading leaves the arm the difference.
+  // Plant links carry no gravity under gravityCompensated, so add the firmware's residual:
+  // g_nom(q_read) - g_live(q_true) (firmware model uses nominal mount; arm feels live gravity).
   for (int const read : {0, 1}) {
+    Real3 const& gRoot = read != 0 ? gNom : gLive;
+    f.workspace->SetGravity(Eigen::Vector3d{gRoot[0], gRoot[1], gRoot[2]});
     for (std::size_t i = 0; i < n; ++i) {
       f.state.q[static_cast<Eigen::Index>(i)] =
           f.pose[f.dofs[i]] + (read != 0 ? f.offsets[i] : 0_r);
+    }
+    for (std::size_t i = 0; i < f.passiveDofs.size(); ++i) {
+      real const pOff = read != 0 ? f.passiveOffsets[i] : 0_r;
+      f.state.qPassive[static_cast<Eigen::Index>(i)] = f.pose[f.passiveDofs[i]] + pOff;
     }
     MOCHI_ERROR_IF(
         f.workspace->Update(f.state) != control::Status::Ok,
@@ -479,6 +571,45 @@ bool RobotControllers::SetDriver(
     return false;
   }
   f->totalLimit = std::move(totalLimit);
+  f->gravity.assign(joints.size(), 0.0f);
+  f->load.assign(joints.size() + 1, 0.0f);
+  _driver = std::move(f);
+  return true;
+}
+
+bool RobotControllers::SetDriver(
+    std::shared_ptr<control::RobotModel const> const& model,
+    std::vector<std::string> const& joints,
+    std::vector<real> totalLimit,
+    std::string& error) {
+  bool const fits = totalLimit.empty() ||
+      (totalLimit.size() == joints.size() &&
+       std::all_of(totalLimit.begin(), totalLimit.end(), [](real v) {
+         return std::isfinite(v) && v > 0_r;
+       }));
+  if (joints.empty() || !fits) {
+    error = "the robot driver's limits need one finite, positive value per arm joint (" +
+        std::to_string(joints.size()) + ")";
+    return false;
+  }
+  std::shared_ptr<Driver> f = GravityModelFromShared(model, joints, "the robot driver", error);
+  if (f == nullptr) {
+    return false;
+  }
+  if (!totalLimit.empty()) {
+    // Reorder totalLimit to match model->ControlledJointNames() if joints order differs.
+    std::vector<real> orderedLimit;
+    orderedLimit.reserve(totalLimit.size());
+    for (std::string const& name : model->ControlledJointNames()) {
+      auto const it = std::find(joints.begin(), joints.end(), name);
+      if (it == joints.end()) {
+        error = "the robot driver: shared RobotModel joint '" + name + "' is not in arm joints";
+        return false;
+      }
+      orderedLimit.push_back(totalLimit[static_cast<std::size_t>(it - joints.begin())]);
+    }
+    f->totalLimit = std::move(orderedLimit);
+  }
   f->gravity.assign(joints.size(), 0.0f);
   f->load.assign(joints.size() + 1, 0.0f);
   _driver = std::move(f);
@@ -524,10 +655,15 @@ void RobotControllers::ApplyDriver(Error& error) {
         offset != 0_r ? f.pose[f.dofs[i]] + offset : f.pose[f.dofs[i]];
     f.state.dq[static_cast<Eigen::Index>(i)] = f.velocities[f.dofs[i]];
   }
-  Real3 const g = _robot->GetScene()->GetGravity();
-  Real4 const q = _robot->GetRootTransform().GetRotation().ToReal4();
-  Eigen::Quaterniond const worldFromRoot{q[3], q[0], q[1], q[2]};
-  f.workspace->SetGravity(worldFromRoot.conjugate() * Eigen::Vector3d{g[0], g[1], g[2]});
+  for (std::size_t i = 0; i < f.passiveDofs.size(); ++i) {
+    int const pd = f.passiveDofs[i];
+    real const offset = MeasurementOffset(pd);
+    f.state.qPassive[static_cast<Eigen::Index>(i)] =
+        offset != 0_r ? f.pose[pd] + offset : f.pose[pd];
+    f.state.dqPassive[static_cast<Eigen::Index>(i)] = f.velocities[pd];
+  }
+  Real3 const gRoot = ControllerRootGravity();
+  f.workspace->SetGravity(Eigen::Vector3d{gRoot[0], gRoot[1], gRoot[2]});
   MOCHI_ERROR_IF(
       f.workspace->Update(f.state) != control::Status::Ok,
       error,

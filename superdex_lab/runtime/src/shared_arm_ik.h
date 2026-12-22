@@ -26,12 +26,19 @@
 #include <mochi_core/utils/transform_rt.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace mochi {
 class Actor;
 } // namespace mochi
+
+namespace superdex::control {
+struct CollisionGeometry;
+struct RobotDescription;
+class RobotModel;
+} // namespace superdex::control
 
 namespace superdex::lab {
 
@@ -52,6 +59,9 @@ struct SharedArmIkArm {
   /// The robot's controllers, whose measurement offsets its joints are read with (see
   /// RobotControllers::MeasurementOffset); none reads the true positions.
   RobotControllers const* controllers = nullptr;
+  /// For composed slots, the scene's nominal world-from-root placement (`parentFromBot`); nullopt
+  /// on legacy concrete scenes (which use the live actor root transform).
+  std::optional<mochi::TransformRT> nominalWorldFromRoot;
 };
 
 /// The lab's shared IK (LabConfig::sharedIk): one superdex::robotics::JointSpaceIkController over a
@@ -65,11 +75,15 @@ class SharedArmIk final : public LabSharedIkArm::Host {
  public:
   /// Builds the controller from `params` (its model's root is the world; its controlled joints
   /// are the arms' controlledDofs in arm order, and its passive joints their passiveDofs) and binds
-  /// the arms. Null with `error` set when the controller rejects its params or an arm is unbound.
+  /// the arms. When `description` is non-null, builds directly from the structured RobotDescription
+  /// and optional composed `collisionGeometry` with zero URDF I/O. Null with `error` set when the
+  /// controller rejects its params or an arm is unbound.
   [[nodiscard]] static std::unique_ptr<SharedArmIk> Create(
       robotics::JointSpaceIkControllerParams const& params,
       std::vector<SharedArmIkArm> arms,
-      std::string& error);
+      std::string& error,
+      control::RobotDescription const* description = nullptr,
+      control::CollisionGeometry const* collisionGeometry = nullptr);
   ~SharedArmIk() override;
   SharedArmIk(SharedArmIk const&) = delete;
   SharedArmIk& operator=(SharedArmIk const&) = delete;
@@ -88,6 +102,7 @@ class SharedArmIk final : public LabSharedIkArm::Host {
 
   [[nodiscard]] int Arms() const;
   [[nodiscard]] robotics::JointSpaceIkController const& Controller() const;
+  [[nodiscard]] control::RobotModel const* Model() const;
 
  private:
   SharedArmIk();

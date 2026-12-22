@@ -360,7 +360,10 @@ void LabJointActuators::ConfigureFromSceneEntry(
                 .accelerationFeedForward = spec.accelerationFeedForward,
                 .explicitLaw = spec.explicitLaw,
                 .gravityCompensation = spec.gravityCompensation,
-                .modelPath = spec.modelPath},
+                .modelPath = std::string_view(spec.modelPath) == kDeferredSharedModelPath
+                    ? mochi::DynamicString{}
+                    : spec.modelPath,
+                .deferSharedModel = std::string_view(spec.modelPath) == kDeferredSharedModelPath},
             status));
     if (!status.IsOK()) {
       MOCHI_LOG_ERROR("%s: %s", spec.label.c_str(), status.GetDescription());

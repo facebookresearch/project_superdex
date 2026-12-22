@@ -69,7 +69,9 @@ SharedArmIk::SharedArmIk() = default;
 std::unique_ptr<SharedArmIk> SharedArmIk::Create(
     robotics::JointSpaceIkControllerParams const& params,
     std::vector<SharedArmIkArm> arms,
-    std::string& error) {
+    std::string& error,
+    control::RobotDescription const* description,
+    control::CollisionGeometry const* collisionGeometry) {
   std::size_t controlled = 0;
   std::size_t passive = 0;
   for (SharedArmIkArm const& arm : arms) {
@@ -93,15 +95,23 @@ std::unique_ptr<SharedArmIk> SharedArmIk::Create(
   }
   std::unique_ptr<SharedArmIk> shared{new SharedArmIk};
   superdex::Error status;
-  shared->_controller = robotics::CreateJointSpaceIkController(params, status);
+  shared->_controller = description != nullptr
+      ? robotics::CreateJointSpaceIkControllerWithModel(
+            params, *description, collisionGeometry, status)
+      : robotics::CreateJointSpaceIkController(params, status);
   if (!status.IsOK()) {
     error = std::string{"sharedIk: "} + status.GetDescription();
     return nullptr;
   }
   shared->_arms = std::move(arms);
-  std::ifstream file{std::string{std::string_view{params.modelPath}}};
   control::RobotModelConfig model;
-  model.urdf = std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+  if (description != nullptr) {
+    model.description = *description;
+  } else {
+    std::ifstream file{std::string{std::string_view{params.modelPath}}};
+    model.urdf =
+        std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+  }
   model.controlledJoints = Names(params.controlledJoints);
   model.passiveJoints = Names(params.passiveJoints);
   std::string modelError;
@@ -171,7 +181,10 @@ void SharedArmIk::Step(Span<Span<real const> const> poses, Error& error) {
       _obsv.passiveVelocities[p] = dq[dof];
       ++p;
     }
-    _targets[a] = arm.robot->GetRootTransform() * PoseFromInput(poses[a]) * Invert(arm.linkFromTcp);
+    // A real robot does not know its mount DR error: map each arm's root-frame pose input into the
+    // world-rooted shared model via the nominal parentFromBot placement on composed slots.
+    TransformRT const root = arm.nominalWorldFromRoot.value_or(arm.robot->GetRootTransform());
+    _targets[a] = root * PoseFromInput(poses[a]) * Invert(arm.linkFromTcp);
   }
   if (_resetRequested) {
     _controller.Reset();
@@ -200,6 +213,9 @@ void SharedArmIk::CurrentPose(int arm, Span<real> pose, Error& error) {
                         return a.controllers->MeasurementOffset(dof) != 0_r;
                       });
   if (!offset) {
+    // Under rigid mount DR both actor root and tcpLink shift by the same mount offset, so
+    // RelativePose(T_live, T_live * FK(q) * linkFromTcp) == FK(q) * linkFromTcp ==
+    // RelativePose(T_nom, T_nom * FK(q) * linkFromTcp), matching the offset branch at zero offset.
     WritePoseInput(
         RelativePose(a.robot->GetRootTransform(), a.tcpLink->GetRootTransform() * a.linkFromTcp),
         pose);
@@ -240,7 +256,8 @@ void SharedArmIk::CurrentPose(int arm, Span<real> pose, Error& error) {
           static_cast<real>(translation[0]),
           static_cast<real>(translation[1]),
           static_cast<real>(translation[2])}};
-  WritePoseInput(RelativePose(a.robot->GetRootTransform(), link * a.linkFromTcp), pose);
+  TransformRT const nominalRoot = a.nominalWorldFromRoot.value_or(a.robot->GetRootTransform());
+  WritePoseInput(RelativePose(nominalRoot, link * a.linkFromTcp), pose);
 }
 
 void SharedArmIk::RequestReset() {
@@ -253,6 +270,10 @@ int SharedArmIk::Arms() const {
 
 robotics::JointSpaceIkController const& SharedArmIk::Controller() const {
   return _controller;
+}
+
+control::RobotModel const* SharedArmIk::Model() const {
+  return _kinematics ? &_kinematics->workspace->Model() : nullptr;
 }
 
 } // namespace superdex::lab

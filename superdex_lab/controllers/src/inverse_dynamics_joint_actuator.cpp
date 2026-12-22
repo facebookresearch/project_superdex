@@ -225,6 +225,9 @@ struct InverseDynamicsJointActuator::Impl {
   }
 
   void ReadGravity() {
+    if (workspace == nullptr) {
+      return;
+    }
     // A real robot does not know its mount DR error: on composed slots, rotate world gravity into
     // the controller root frame using the nominal parentFromBot orientation rather than live DR.
     Real3 const g = actor->GetScene()->GetGravity();
@@ -312,6 +315,11 @@ InverseDynamicsJointActuator::InverseDynamicsJointActuator(
     // live actor joint inertia (zero plant DR leak), and bind any passive DOFs.
     s.BindSharedModel(
         params.sharedModel, params.passiveDofIndices, params.sharedEffortLimitScale, error);
+    MOCHI_ERROR_RETURN(error);
+  } else if (params.deferSharedModel) {
+    // Composed slot path: caller binds an immutable shared RobotModel via SetSharedModel before
+    // Compute; never touch modelPath or write a URDF to disk.
+    s.WriteJointGains(error);
     MOCHI_ERROR_RETURN(error);
   } else {
     // Legacy concrete-bot path: unchanged byte-for-byte.
@@ -442,6 +450,10 @@ std::shared_ptr<superdex::control::RobotModel const> InverseDynamicsJointActuato
   return _impl->model;
 }
 
+bool InverseDynamicsJointActuator::IsModelBound() const {
+  return _impl->workspace != nullptr;
+}
+
 Span<int const> InverseDynamicsJointActuator::GetPassiveDofs() const {
   return {_impl->passiveDofs.data(), _impl->passiveDofs.size()};
 }
@@ -455,6 +467,11 @@ void InverseDynamicsJointActuator::Compute(
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   Impl& s = *_impl;
+  MOCHI_ERROR_IF(
+      s.workspace == nullptr,
+      error,
+      "InverseDynamicsJointActuator: deferred sharedModel was not bound before Compute");
+  MOCHI_ERROR_RETURN(error);
   Span<int const> const dofs = s.joints->GetDofs();
   int const n = isize(dofs);
   for (int i = 0; i < n; ++i) {

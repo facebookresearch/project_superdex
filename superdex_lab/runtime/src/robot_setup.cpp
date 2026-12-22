@@ -16,6 +16,8 @@
 
 #include "robot_setup.h"
 
+#include <superdex_lab/controllers/lab_joint_actuators.h>
+
 #include <superdex_lab/controllers/lab_joint_pd.h>
 
 #include <superdex/control/controller_setup.h>
@@ -647,6 +649,28 @@ bool PerJointFits(
   if (!fits(actuators.effortScale[a])) {
     return Refuse(error, where + ": effortScale needs" + joints);
   }
+  if (!fits(actuators.params[a].effortLimit)) {
+    return Refuse(error, where + ": effortLimit needs" + joints);
+  }
+  if (!fits(actuators.params[a].stiffness)) {
+    return Refuse(error, where + ": stiffness needs" + joints);
+  }
+  if (!fits(actuators.params[a].damping)) {
+    return Refuse(error, where + ": damping needs" + joints);
+  }
+  if (!fits(actuators.params[a].armature)) {
+    return Refuse(error, where + ": armature needs" + joints);
+  }
+  if (!fits(actuators.params[a].frictionloss)) {
+    return Refuse(error, where + ": frictionloss needs" + joints);
+  }
+  if (!fits(actuators.params[a].viscousDamping)) {
+    return Refuse(error, where + ": viscousDamping needs" + joints);
+  }
+  if (actuators.inverseDynamics[a] &&
+      (!fits(actuators.inverseDynamics[a]->kp) || !fits(actuators.inverseDynamics[a]->kd))) {
+    return Refuse(error, where + ": inverse_dynamics kp/kd need" + joints);
+  }
   if (std::optional<RobotActuatorConstraints> const& limits = actuators.constraints[a]; limits &&
       (!fits(limits->positionMargin) || !fits(limits->velocityLimit) ||
        !fits(limits->velocityMargin))) {
@@ -798,9 +822,21 @@ picojson::value ArmValues(
         if (prefab.joints[matched[a][i]].name.c_str() != armJoint) {
           continue;
         }
-        double const value = field->second.is<double>()
-            ? field->second.get<double>()
-            : field->second.get<picojson::array>()[i].get<double>();
+        double value = 0.0;
+        if (field->second.is<double>()) {
+          value = field->second.get<double>();
+        } else if (field->second.is<picojson::array>()) {
+          auto const& arr = field->second.get<picojson::array>();
+          if (arr.size() == 1 && arr[0].is<double>()) {
+            value = arr[0].get<double>();
+          } else if (i < arr.size() && arr[i].is<double>()) {
+            value = arr[i].get<double>();
+          } else {
+            return {};
+          }
+        } else {
+          return {};
+        }
         if (keep(value)) {
           values.emplace_back(value);
           found = true;
@@ -849,6 +885,10 @@ std::optional<control::ControllerSpec> ArmJscSpec(
     ComposePatch(overrides, patch.get<picojson::object>());
   }
   std::ifstream file{path};
+  if (!file) {
+    Refuse(error, path + ": cannot open arm JSC spec");
+    return std::nullopt;
+  }
   std::stringstream text;
   text << file.rdbuf();
   std::optional<std::string> const json =
@@ -1139,6 +1179,81 @@ bool ExplicitArm(
   return true;
 }
 
+bool PopulateArmMotorOverrides(
+    RobotRoles const& robot,
+    Actuators const& motors,
+    BotPrefab const& prefab,
+    char const* controllerLabel,
+    picojson::object& overrides,
+    std::string& error) {
+  std::vector<DynamicArray<int>> matched;
+  if (!MatchedJoints(motors, prefab, matched, error)) {
+    return false;
+  }
+  picojson::value const armature =
+      ArmValues(robot, prefab, motors, matched, "armature", [](double) { return true; });
+  picojson::value const effortLimits = ArmValues(
+      robot, prefab, motors, matched, "effortLimit", [](double limit) { return limit >= 0.0; });
+  if (!armature.is<picojson::null>()) {
+    overrides["armature"] = armature;
+  }
+  if (!effortLimits.is<picojson::null>()) {
+    overrides["effort_limits"] = effortLimits;
+  }
+  // The motors' effort scale is the controller's, so that its torque stays inside their clip; from
+  // their JSON at full precision, as the effort limits ("spec" keeps the spec's own).
+  std::optional<double> scale;
+  for (picojson::object const& motor : motors.json) {
+    auto const field = motor.find("effortScale");
+    if (field == motor.end() || field->second.is<std::string>()) {
+      continue;
+    }
+    std::vector<double> values;
+    if (field->second.is<double>()) {
+      values = {field->second.get<double>()};
+    } else if (field->second.is<picojson::array>()) {
+      for (picojson::value const& value : field->second.get<picojson::array>()) {
+        if (!value.is<double>()) {
+          return Refuse(error, "arm motor effortScale array must contain numbers");
+        }
+        values.push_back(value.get<double>());
+      }
+    } else {
+      return Refuse(error, "arm motor effortScale must be a number, string, or number array");
+    }
+    for (double const s : values) {
+      if (scale && *scale != s) {
+        return Refuse(
+            error,
+            std::string{controllerLabel} + " arm's motors take one effortScale for every joint");
+      }
+      scale = s;
+    }
+  }
+  if (scale) {
+    overrides["effort_limit_scale"] = picojson::value{*scale};
+  }
+  return true;
+}
+
+bool ApplyArmSpecOverrides(
+    RobotRoles const& robot,
+    std::string const& armSpecOverrides,
+    picojson::object& overrides,
+    std::string& error) {
+  if (armSpecOverrides.empty()) {
+    return true;
+  }
+  picojson::value patch;
+  std::string parseError;
+  picojson::parse(patch, armSpecOverrides.begin(), armSpecOverrides.end(), &parseError);
+  if (!parseError.empty() || !patch.is<picojson::object>()) {
+    return Refuse(error, "robot " + robot.name + "'s armSpecOverrides is not an object");
+  }
+  ComposePatch(overrides, patch.get<picojson::object>());
+  return true;
+}
+
 /* The arm's JSC_V3: with the spec's filter, or with `armFilter` "none" in setpoint mode without
    one; with `motors`' armature, effort limits and effort scale (see SetUpRegistryControllers), then
    `law` (an explicit-mode arm's, see ExplicitArm); then `armSpecOverrides`, a merge patch on the
@@ -1158,7 +1273,8 @@ bool JscV3(
     std::string const& gravity,
     ControllerEntry& entry,
     ArmJscV3Binding& binding,
-    std::string& error) {
+    std::string& error,
+    bool deferSharedModel = false) {
   auto const spec = robot.armControllers.find("jsc_v3");
   auto const ik = robot.armControllers.find("ik_jsc");
   ControllerOscV3Params params;
@@ -1188,57 +1304,14 @@ bool JscV3(
     jsc["setpoint_mode"] = picojson::value{true};
     overrides["jsc"] = picojson::value{jsc};
   }
-  std::vector<DynamicArray<int>> matched;
-  if (!MatchedJoints(motors, prefab, matched, error)) {
+  if (!PopulateArmMotorOverrides(robot, motors, prefab, "a JSC_V3", overrides, error)) {
     return false;
   }
-  picojson::value const armature =
-      ArmValues(robot, prefab, motors, matched, "armature", [](double) { return true; });
-  picojson::value const effortLimits = ArmValues(
-      robot, prefab, motors, matched, "effortLimit", [](double limit) { return limit >= 0.0; });
-  if (!armature.is<picojson::null>()) {
-    overrides["armature"] = armature;
-  }
-  if (!effortLimits.is<picojson::null>()) {
-    overrides["effort_limits"] = effortLimits;
-  }
-  // The motors' effort scale is the controller's, so that its torque stays inside their clip; from
-  // their JSON at full precision, as the effort limits ("spec" keeps the spec's own).
-  std::optional<double> scale;
-  for (picojson::object const& motor : motors.json) {
-    auto const field = motor.find("effortScale");
-    if (field == motor.end() || field->second.is<std::string>()) {
-      continue;
-    }
-    std::vector<double> values;
-    if (field->second.is<double>()) {
-      values = {field->second.get<double>()};
-    } else {
-      for (picojson::value const& value : field->second.get<picojson::array>()) {
-        values.push_back(value.get<double>());
-      }
-    }
-    for (double const s : values) {
-      if (scale && *scale != s) {
-        return Refuse(error, "a JSC_V3 arm's motors take one effortScale for every joint");
-      }
-      scale = s;
-    }
-  }
-  if (scale) {
-    overrides["effort_limit_scale"] = picojson::value{*scale};
-  }
   ComposePatch(overrides, law);
-  if (!armSpecOverrides.empty()) {
-    picojson::value patch;
-    std::string parseError;
-    picojson::parse(patch, armSpecOverrides.begin(), armSpecOverrides.end(), &parseError);
-    if (!parseError.empty() || !patch.is<picojson::object>()) {
-      return Refuse(error, "robot " + robot.name + "'s armSpecOverrides is not an object");
-    }
-    ComposePatch(overrides, patch.get<picojson::object>());
+  if (!ApplyArmSpecOverrides(robot, armSpecOverrides, overrides, error)) {
+    return false;
   }
-  if (!ControllerModel(robot, prefab, binding.model, error)) {
+  if (!deferSharedModel && !ControllerModel(robot, prefab, binding.model, error)) {
     return false;
   }
   binding.specPath = params.specPath.c_str();
@@ -1256,7 +1329,63 @@ bool JscV3(
   }
   entry.type = DynamicString{ControllerJscV3::TypeName()};
   entry.name = DynamicString{"arm"};
-  entry.params = DynamicString{ToJson(params).c_str()};
+  if (deferSharedModel) {
+    binding.deferredParamsJson = ToJson(params);
+    entry.params = DynamicString{};
+  } else {
+    entry.params = DynamicString{ToJson(params).c_str()};
+  }
+  entry.initArgs = DynamicString{picojson::value{args}.serialize().c_str()};
+  return true;
+}
+
+/* The arm's OSC_V3, using the arm's "osc_v3" spec in .superdex_robots: with `motors`' armature,
+   effort limits and effort scale, then `armSpecOverrides` (a merge patch on the spec). Its task
+   frame follows the robot's registry TCP frame (`robot.tcp`, defaulting to `robot.toolLink`). */
+bool OscV3(
+    RobotRoles const& robot,
+    std::string const& armSpecOverrides,
+    Actuators const& motors,
+    BotPrefab const& prefab,
+    std::string const& gravity,
+    ControllerEntry& entry,
+    ArmJscV3Binding& binding,
+    std::string& error,
+    bool deferSharedModel = false) {
+  auto const spec = robot.armControllers.find("osc_v3");
+  if (spec == robot.armControllers.end()) {
+    return Refuse(error, "robot " + robot.name + "'s arm has no osc_v3 spec");
+  }
+  ControllerOscV3Params params;
+  params.specPath = DynamicString{spec->second.c_str()};
+  picojson::object overrides;
+  if (!PopulateArmMotorOverrides(robot, motors, prefab, "an OSC_V3", overrides, error) ||
+      !ApplyArmSpecOverrides(robot, armSpecOverrides, overrides, error)) {
+    return false;
+  }
+  if (!deferSharedModel && !ControllerModel(robot, prefab, binding.model, error)) {
+    return false;
+  }
+  binding.specPath = params.specPath.c_str();
+  binding.specPatch = picojson::value{overrides}.serialize();
+  binding.gravity = gravity;
+  params.modelPath = DynamicString{binding.model.c_str()};
+  params.specOverrides = DynamicString{binding.specPatch.c_str()};
+  params.gravityCompensation = DynamicString{gravity.c_str()};
+  params.faultPolicy = DynamicString{"hold_position"};
+  RobotFrame const tcp = robot.tcp.value_or(RobotFrame{.link = robot.toolLink});
+  params.EELinkFromEE = TransformRT{tcp.rotation, tcp.offset};
+  picojson::object args;
+  args["baseLinkName"] = picojson::value{robot.baseLink};
+  args["eeLinkName"] = picojson::value{tcp.link};
+  entry.type = DynamicString{ControllerOscV3::TypeName()};
+  entry.name = DynamicString{"arm"};
+  if (deferSharedModel) {
+    binding.deferredParamsJson = ToJson(params);
+    entry.params = DynamicString{};
+  } else {
+    entry.params = DynamicString{ToJson(params).c_str()};
+  }
   entry.initArgs = DynamicString{picojson::value{args}.serialize().c_str()};
   return true;
 }
@@ -1455,13 +1584,13 @@ bool ChooseTypes(
   if (!hasArm && !arm.empty()) {
     return Refuse(error, where + "the robot has no arm for an arm controller");
   }
-  if (hasArm && arm != "jsc_v3" && arm != "actuator" && arm != "idc_jsc" && arm != "shared_ik" &&
-      SceneArm(controllers).empty()) {
+  if (hasArm && arm != "jsc_v3" && arm != "osc_v3" && arm != "actuator" && arm != "idc_jsc" &&
+      arm != "shared_ik" && SceneArm(controllers).empty()) {
     return Refuse(
         error,
         where +
-            "the arm's controller must be jsc_v3 (C++ runs no other registry arm controller "
-            "yet), actuator, idc_jsc, shared_ik, \"scene\" or \"scene:<controller>\"");
+            "the arm's controller must be jsc_v3, osc_v3, actuator, idc_jsc, shared_ik, \"scene\" "
+            "or \"scene:<controller>\"");
   }
   if (robot.endEffector.empty()) {
     return true;
@@ -1544,19 +1673,23 @@ bool ChooseActuators(
     BotPrefab const& prefab,
     Actuators& actuators,
     std::vector<DynamicArray<int>>& matched,
-    std::string& error) {
+    std::string& error,
+    bool skipSharedArmActuators = false) {
   std::string const where = "robot " + robot.name + ": ";
   // An idc_jsc arm is an actuator part on idc_jsc actuators: the registry arm's motors, which
   // carry its effort limits and armature, with the rest from the arm's spec. A shared_ik arm's
-  // joints take the same actuators' joint parameters, which no actuator part then drives.
+  // joints take the same actuators' joint parameters, which no actuator part then drives (skipped
+  // on composed slots whose plant joint parameters come from the composed Fitted bot).
+  bool const skipArm = skipSharedArmActuators && ArmType(controllers) == "shared_ik";
   bool const inverseDynamics =
-      ArmType(controllers) == "idc_jsc" || ArmType(controllers) == "shared_ik";
+      ArmType(controllers) == "idc_jsc" || (!skipArm && ArmType(controllers) == "shared_ik");
   if (!labActuators.empty()) {
     if (!ReadActuators(labActuators, "actuators", std::nullopt, actuators, error)) {
       return false;
     }
   } else {
-    if (!ReadActuators(
+    if (!skipArm &&
+        !ReadActuators(
             robot.armActuators,
             "the arm's actuators",
             ArmType(controllers) == "actuator",
@@ -1810,7 +1943,9 @@ bool SetUpRegistryControllers(
     BotEntry& entry,
     std::vector<ActuatorLimits>& limits,
     ArmJscV3Binding& armBinding,
-    std::string& error) {
+    std::string& error,
+    bool skipSharedArmActuators,
+    bool deferSharedModel) {
   limits.clear();
   armBinding = {};
   bool scene = false;
@@ -1857,7 +1992,8 @@ bool SetUpRegistryControllers(
           prefab,
           chosen,
           matched,
-          error)) {
+          error,
+          skipSharedArmActuators)) {
     return false;
   }
   // An explicit-mode inverse_dynamics arm is the arm's JSC_V3 in setpoint mode, on motors.
@@ -1933,7 +2069,7 @@ bool SetUpRegistryControllers(
           ActuatorSpec(chosen.names[a], where, chosen.params[a], chosen.effortScale[a]);
       if (std::optional<RobotInverseDynamics> const& law = chosen.inverseDynamics[a]) {
         std::string model;
-        if (!ControllerModel(robot, prefab, model, error)) {
+        if (!deferSharedModel && !ControllerModel(robot, prefab, model, error)) {
           return false;
         }
         picojson::object& fields = spec.get<picojson::object>();
@@ -1949,7 +2085,8 @@ bool SetUpRegistryControllers(
             picojson::value{law->accelerationFeedForward.value_or(true)};
         fields["explicitLaw"] = picojson::value{law->explicitLaw};
         fields["gravityCompensation"] = picojson::value{driverModel.empty()};
-        fields["modelPath"] = picojson::value{model};
+        fields["modelPath"] =
+            picojson::value{deferSharedModel ? std::string(kDeferredSharedModelPath) : model};
       }
       partActuators[part].push_back(std::move(spec));
     }
@@ -1989,18 +2126,32 @@ bool SetUpRegistryControllers(
     entries.push_back(std::move(arm));
   } else if (!robot.arm.empty()) {
     ControllerEntry arm;
-    if (!JscV3(
-            robot,
-            explicitArm ? std::string{"none"} : armFilter,
-            armSpecOverrides,
-            motors,
-            referenceParts.contains("arm") && (explicitArm || armFilter == "none"),
-            prefab,
-            armLaw,
-            driverModel.empty() ? std::string{"full"} : std::string{"none"},
-            arm,
-            armBinding,
-            error)) {
+    if (armType == "osc_v3") {
+      if (!OscV3(
+              robot,
+              armSpecOverrides,
+              motors,
+              prefab,
+              driverModel.empty() ? std::string{"full"} : std::string{"none"},
+              arm,
+              armBinding,
+              error,
+              deferSharedModel)) {
+        return false;
+      }
+    } else if (!JscV3(
+                   robot,
+                   explicitArm ? std::string{"none"} : armFilter,
+                   armSpecOverrides,
+                   motors,
+                   referenceParts.contains("arm") && (explicitArm || armFilter == "none"),
+                   prefab,
+                   armLaw,
+                   driverModel.empty() ? std::string{"full"} : std::string{"none"},
+                   arm,
+                   armBinding,
+                   error,
+                   deferSharedModel)) {
       return false;
     }
     entries.push_back(std::move(arm));
@@ -2224,6 +2375,11 @@ bool EditScenePrefab(std::string const& actuators, BotPrefab& prefab, std::strin
       !MatchedJoints(chosen, prefab, matched, error)) {
     return false;
   }
+  for (std::size_t a = 0; a < chosen.params.size(); ++a) {
+    if (!PerJointFits(chosen, a, matched[a], "actuators", error)) {
+      return false;
+    }
+  }
   WriteJointParameters(chosen.params, matched, prefab);
   return true;
 }
@@ -2404,6 +2560,9 @@ bool ArmJointFilter(
     ComposePatch(overrides, patch.get<picojson::object>());
   }
   std::ifstream file{path};
+  if (!file) {
+    return Refuse(error, path + ": cannot open arm JSC spec");
+  }
   std::stringstream text;
   text << file.rdbuf();
   std::string specError;
@@ -2537,56 +2696,163 @@ bool PinFriction(
   return true;
 }
 
-bool CreateArmIk(
-    RobotRoles const& robot,
-    BotPrefab const& prefab,
+namespace {
+
+bool EigenToJsonArray(
+    Eigen::VectorXd const& v,
+    std::string_view fieldName,
+    picojson::value& out,
+    std::string& error) {
+  picojson::array arr;
+  arr.reserve(static_cast<std::size_t>(v.size()));
+  for (Eigen::Index i = 0; i < v.size(); ++i) {
+    if (!std::isfinite(v[i])) {
+      return Refuse(
+          error,
+          "non-finite value in '" + std::string{fieldName} + "' (joint " + std::to_string(i) +
+              ") cannot be serialized to controller spec JSON");
+    }
+    arr.emplace_back(v[i]);
+  }
+  out = picojson::value{arr};
+  return true;
+}
+
+bool CouplingsToJsonArray(
+    std::vector<control::JointCoupling> const& couplings,
+    picojson::value& out,
+    std::string& error) {
+  picojson::array arr;
+  arr.reserve(couplings.size());
+  for (std::size_t i = 0; i < couplings.size(); ++i) {
+    control::JointCoupling const& c = couplings[i];
+    if (!std::isfinite(c.intercept) || !std::isfinite(c.slope) || !std::isfinite(c.margin) ||
+        !std::isfinite(c.influence) || !std::isfinite(c.maxApproachSpeed)) {
+      return Refuse(
+          error,
+          "non-finite value in 'couplings[" + std::to_string(i) +
+              "]' cannot be serialized to controller spec JSON");
+    }
+    arr.emplace_back(
+        picojson::object{
+            {"first", picojson::value{static_cast<double>(c.first)}},
+            {"second", picojson::value{static_cast<double>(c.second)}},
+            {"intercept", picojson::value{c.intercept}},
+            {"slope", picojson::value{c.slope}},
+            {"margin", picojson::value{c.margin}},
+            {"influence", picojson::value{c.influence}},
+            {"max_approach_speed", picojson::value{c.maxApproachSpeed}}});
+  }
+  out = picojson::value{arr};
+  return true;
+}
+
+bool VectorsClose(Eigen::VectorXd const& a, Eigen::VectorXd const& b, double tol = 1e-6) {
+  if (a.size() != b.size()) {
+    return false;
+  }
+  for (Eigen::Index i = 0; i < a.size(); ++i) {
+    if (a[i] == b[i]) {
+      continue; // Exact match, including +inf == +inf and -inf == -inf (never NaN).
+    }
+    if (!std::isfinite(a[i]) || !std::isfinite(b[i]) || std::abs(a[i] - b[i]) > tol) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void AppendCouplings(
+    std::vector<control::JointCoupling> const& src,
+    int32_t jointOffset,
+    std::vector<control::DiffIkJointCoupling>& dst) {
+  for (control::JointCoupling const& c : src) {
+    dst.push_back(
+        control::DiffIkJointCoupling{
+            .first = c.first + jointOffset,
+            .second = c.second + jointOffset,
+            .intercept = c.intercept,
+            .slope = c.slope,
+            .margin = c.margin,
+            .influence = c.influence,
+            .maxApproachSpeed = c.maxApproachSpeed});
+  }
+}
+
+struct ArmIkBuildInput {
+  std::shared_ptr<control::RobotModel const> model;
+  std::string baseLinkName;
+  std::string tcpFrameName;
+  std::string modelLabel;
+  std::vector<control::JointCoupling> couplings;
+  control::CollisionGeometry const* composedCollision = nullptr;
+  bool collisionRowPerLinkPair = false;
+  bool collisionCullByLinkSpheres = false;
+  std::string modelError;
+};
+
+bool HasNestedCouplings(picojson::object const& obj) {
+  auto const jIt = obj.find("jsc");
+  if (jIt == obj.end() || !jIt->second.is<picojson::object>()) {
+    return false;
+  }
+  auto const& jObj = jIt->second.get<picojson::object>();
+  auto const iIt = jObj.find("ik");
+  if (iIt == jObj.end() || !iIt->second.is<picojson::object>()) {
+    return false;
+  }
+  auto const& iObj = iIt->second.get<picojson::object>();
+  auto const jlIt = iObj.find("joint_limits");
+  return jlIt != iObj.end() && jlIt->second.is<picojson::object>() &&
+      jlIt->second.get<picojson::object>().contains("couplings");
+}
+
+bool HasNestedCouplingsJson(std::string_view text) {
+  if (text.empty()) {
+    return false;
+  }
+  picojson::value doc;
+  std::string err;
+  picojson::parse(doc, text.begin(), text.end(), &err);
+  return err.empty() && doc.is<picojson::object>() &&
+      HasNestedCouplings(doc.get<picojson::object>());
+}
+
+bool BuildArmIk(
+    RobotRoles const& roles,
     std::string const& specOverrides,
     int physicsHz,
+    int jointCount,
+    SharedModelSpecSync const* sync,
+    std::function<bool(control::ControllerSpec const&, ArmIkBuildInput&, std::string&)> const&
+        makeModel,
     ArmIk& out,
     std::string& error) {
-  auto const path = robot.armControllers.find("ik_jsc");
-  if (path == robot.armControllers.end()) {
-    return Refuse(error, "robot " + robot.name + "'s arm has no ik_jsc spec, which diff_ik needs");
+  auto const path = roles.armControllers.find("ik_jsc");
+  if (path == roles.armControllers.end()) {
+    return Refuse(error, "robot " + roles.name + "'s arm has no ik_jsc spec, which diff_ik needs");
   }
-  std::string overrides = specOverrides;
-  picojson::value parsedOverrides;
-  std::string parseError;
-  if (!specOverrides.empty()) {
-    picojson::parse(parsedOverrides, specOverrides.begin(), specOverrides.end(), &parseError);
-  }
-  if (!specOverrides.empty() && parseError.empty() && parsedOverrides.is<picojson::object>()) {
-    picojson::object patch = parsedOverrides.get<picojson::object>();
-    picojson::value* rate = nullptr;
-    picojson::object* at = &patch;
-    for (char const* key : {"jsc", "ik", "solve_rate"}) {
-      auto const field = at->find(key);
-      if (field == at->end()) {
-        break;
-      }
-      if (field->second.is<picojson::object>()) {
-        at = &field->second.get<picojson::object>();
-      } else {
-        rate = &field->second;
-        break;
-      }
-    }
-    if (rate != nullptr && rate->is<std::string>() && rate->get<std::string>() == "sim") {
-      if (physicsHz <= 0) {
-        return Refuse(error, "diff_ik's solve_rate \"sim\" needs the lab's physicsHz");
-      }
-      *rate = picojson::value{static_cast<double>(physicsHz)};
-      overrides = picojson::value{patch}.serialize();
-    }
+  std::string overrides;
+  if (!ResolveSimSolveRate(specOverrides, physicsHz, overrides, error)) {
+    return false;
   }
   std::ifstream file{path->second};
+  if (!file) {
+    return Refuse(error, path->second + ": diff_ik cannot open the arm's spec");
+  }
   std::stringstream text;
   text << file.rdbuf();
+  std::string const baseSpecText = text.str();
+  if (sync != nullptr &&
+      !SyncSpecPatchWithSharedModel(
+          overrides, specOverrides, baseSpecText, *sync, true, true, overrides, error)) {
+    return false;
+  }
   std::string specError;
   std::optional<std::string> const json =
-      control::MergeControllerSpec(text.str(), overrides, specError);
-  std::optional<control::ControllerSpec> spec = json
-      ? control::ParseControllerSpec(*json, static_cast<int>(robot.armJoints.size()), specError)
-      : std::nullopt;
+      control::MergeControllerSpec(baseSpecText, overrides, specError);
+  std::optional<control::ControllerSpec> spec =
+      json ? control::ParseControllerSpec(*json, jointCount, specError) : std::nullopt;
   auto const* jsc =
       spec ? std::get_if<control::JointSpaceControllerConfig>(&spec->controller) : nullptr;
   if (jsc == nullptr || !jsc->ik) {
@@ -2595,67 +2861,514 @@ bool CreateArmIk(
         path->second + ": diff_ik needs a jsc spec with an ik section" +
             (specError.empty() ? "" : " (" + specError + ")"));
   }
-  std::string model;
-  if (!ControllerModel(robot, prefab, model, error)) {
+  if (sync != nullptr && !ValidateSpecMatchesSharedModel(*spec, *sync, "diff_ik", error)) {
     return false;
   }
-  std::ifstream urdf{model};
-  std::stringstream urdfText;
-  urdfText << urdf.rdbuf();
-  constexpr char kTcpFrame[] = "superdex_lab_tcp";
-  RobotFrame const tcp = robot.tcp.value_or(RobotFrame{.link = robot.toolLink});
-  control::ControllerSetup setup;
-  setup.binding.model.urdf = urdfText.str();
-  setup.binding.model.controlledJoints = robot.armJoints;
-  setup.binding.model.gravityCompensation = control::GravityCompensation::None;
-  setup.binding.model.frames = {
-      {kTcpFrame,
-       tcp.link,
-       pinocchio::SE3{
-           Eigen::Quaterniond{
-               tcp.rotation.data[3],
-               tcp.rotation.data[0],
-               tcp.rotation.data[1],
-               tcp.rotation.data[2]}
-               .normalized()
-               .toRotationMatrix(),
-           Eigen::Vector3d{tcp.offset[0], tcp.offset[1], tcp.offset[2]}}}};
-  setup.spec = *spec;
-  std::shared_ptr<control::RobotModel const> const robotModel =
-      control::CreateRobotModel(setup, specError);
+  ArmIkBuildInput in;
+  if (!makeModel(*spec, in, error)) {
+    return false;
+  }
   std::optional<control::FrameId> const base =
-      robotModel ? robotModel->FindFrame(robot.baseLink) : std::nullopt;
+      in.model ? in.model->FindFrame(in.baseLinkName) : std::nullopt;
   if (!base) {
     return Refuse(
         error,
-        model + ": diff_ik's model is rejected or lacks base link " + robot.baseLink + " (" +
-            specError + ")");
+        in.modelLabel + ": diff_ik's model is rejected or lacks base link " + in.baseLinkName +
+            " (" + in.modelError + ")");
   }
   control::JointSpaceIkConfig ik = *jsc->ik;
-  control::BindIkTasks(ik, {kTcpFrame});
-  if (ik.ik.collision.mode != control::DiffIkCollisionMode::Off) {
+  // When sync != nullptr, SyncSpecPatchWithSharedModel already applied user -> base -> model
+  // coupling precedence; only inject model couplings here for the non-synced path when neither
+  // user overrides nor the base spec authored jsc.ik.joint_limits.couplings.
+  if (sync == nullptr && ik.ik.jointLimits.couplings.empty() && !in.couplings.empty() &&
+      !HasNestedCouplingsJson(specOverrides) && !HasNestedCouplingsJson(baseSpecText)) {
+    AppendCouplings(in.couplings, /*jointOffset=*/0, ik.ik.jointLimits.couplings);
+  }
+  control::BindIkTasks(ik, {in.tcpFrameName});
+  std::string ikError;
+  if (in.composedCollision != nullptr) {
+    if (!spec->collisionGeometry.empty()) {
+      return Refuse(
+          error,
+          path->second +
+              ": diff_ik spec collision_geometry conflicts with composed collisionPolicy");
+    }
+    if (ik.ik.collision.mode == control::DiffIkCollisionMode::Off) {
+      return Refuse(
+          error,
+          path->second +
+              ": diff_ik composed collisionPolicy requires ik.collision.mode != \"off\" in spec");
+    }
+    ik.ik.collision.geometry = *in.composedCollision;
+    ik.ik.collision.rowPerFramePair = in.collisionRowPerLinkPair;
+    ik.ik.collision.cullByFrameSpheres = in.collisionCullByLinkSpheres;
+  } else if (ik.ik.collision.mode != control::DiffIkCollisionMode::Off) {
     std::optional<control::CollisionGeometry> geometry =
-        control::LoadSpecCollisionGeometry(*spec, path->second, specError);
+        control::LoadSpecCollisionGeometry(*spec, path->second, ikError);
     if (!geometry) {
-      return Refuse(error, path->second + ": " + specError);
+      return Refuse(error, path->second + ": " + ikError);
     }
     ik.ik.collision.geometry = *std::move(geometry);
   }
-  out.ik = control::IkReferenceGenerator::Create(robotModel, ik, specError);
+  out.ik = control::IkReferenceGenerator::Create(in.model, ik, ikError);
   if (!out.ik) {
-    return Refuse(error, path->second + ": diff_ik rejects the spec's IK: " + specError);
+    return Refuse(error, path->second + ": diff_ik rejects the spec's IK: " + ikError);
   }
-  control::ModelWorkspace workspace{robotModel};
+  control::ModelWorkspace workspace{in.model};
   control::RobotState neutral;
-  neutral.q = Eigen::VectorXd::Zero(robotModel->ControlledCount());
+  neutral.q = Eigen::VectorXd::Zero(in.model->ControlledCount());
   neutral.dq = neutral.q;
-  neutral.qPassive = Eigen::VectorXd::Zero(robotModel->PassiveCount());
+  neutral.qPassive = Eigen::VectorXd::Zero(in.model->PassiveCount());
   neutral.dqPassive = neutral.qPassive;
   (void)workspace.UpdateKinematics(neutral);
   out.rootFromBase = workspace.FramePose(*base);
-  out.model = robotModel;
-  out.tcpFrame = robotModel->FindFrame(kTcpFrame).value_or(*base);
+  out.model = std::move(in.model);
+  out.tcpFrame = out.model->FindFrame(in.tcpFrameName).value_or(*base);
   return true;
+}
+
+} // namespace
+
+bool ResolveSimSolveRate(
+    std::string const& specOverrides,
+    int physicsHz,
+    std::string& overridesOut,
+    std::string& error) {
+  overridesOut = specOverrides;
+  if (specOverrides.empty()) {
+    return true;
+  }
+  picojson::value parsedOverrides;
+  std::string parseError;
+  picojson::parse(parsedOverrides, specOverrides.begin(), specOverrides.end(), &parseError);
+  if (!parseError.empty() || !parsedOverrides.is<picojson::object>()) {
+    return true;
+  }
+  picojson::object patch = parsedOverrides.get<picojson::object>();
+  picojson::value* rate = nullptr;
+  picojson::object* at = &patch;
+  for (char const* key : {"jsc", "ik", "solve_rate"}) {
+    auto const field = at->find(key);
+    if (field == at->end()) {
+      break;
+    }
+    if (field->second.is<picojson::object>()) {
+      at = &field->second.get<picojson::object>();
+    } else {
+      rate = &field->second;
+      break;
+    }
+  }
+  if (rate != nullptr && rate->is<std::string>() && rate->get<std::string>() == "sim") {
+    if (physicsHz <= 0) {
+      return Refuse(error, "solve_rate \"sim\" needs the lab's physicsHz");
+    }
+    *rate = picojson::value{static_cast<double>(physicsHz)};
+    overridesOut = picojson::value{patch}.serialize();
+  }
+  return true;
+}
+
+SharedModelSpecSync MakeSharedModelSpecSync(control::RobotModel const& model) {
+  return SharedModelSpecSync{
+      .armature = model.ControlledArmature(),
+      .limits = model.Limits(),
+      .couplings = model.Couplings()};
+}
+
+SharedModelSpecSync MakeSharedModelSpecSync(std::vector<control::RobotModel const*> const& models) {
+  if (models.size() == 1) {
+    return MakeSharedModelSpecSync(*models.front());
+  }
+  Eigen::Index total = 0;
+  bool anyEffort = false;
+  bool anyVelocity = false;
+  bool anyPosLower = false;
+  bool anyPosUpper = false;
+  bool allEnvelope = !models.empty();
+  for (control::RobotModel const* m : models) {
+    total += m->ControlledCount();
+    control::JointLimits const& l = m->Limits();
+    anyEffort = anyEffort || l.effort.size() > 0;
+    anyVelocity = anyVelocity || l.velocity.size() > 0;
+    anyPosLower = anyPosLower || l.positionLower.size() > 0;
+    anyPosUpper = anyPosUpper || l.positionUpper.size() > 0;
+    allEnvelope = allEnvelope && !l.velocityEnvelope.Empty();
+  }
+  SharedModelSpecSync out;
+  out.armature.setZero(total);
+  if (anyEffort) {
+    out.limits.effort.setConstant(total, std::numeric_limits<double>::infinity());
+  }
+  if (anyVelocity) {
+    out.limits.velocity.setConstant(total, std::numeric_limits<double>::infinity());
+  }
+  if (anyPosLower) {
+    out.limits.positionLower.setConstant(total, -std::numeric_limits<double>::infinity());
+  }
+  if (anyPosUpper) {
+    out.limits.positionUpper.setConstant(total, std::numeric_limits<double>::infinity());
+  }
+  if (allEnvelope) {
+    out.limits.velocityEnvelope.positionLower.resize(total);
+    out.limits.velocityEnvelope.positionUpper.resize(total);
+    out.limits.velocityEnvelope.gain.resize(total);
+    out.limits.velocityEnvelope.offset.resize(total);
+  }
+  Eigen::Index off = 0;
+  for (control::RobotModel const* m : models) {
+    Eigen::Index const n = m->ControlledCount();
+    out.armature.segment(off, n) = m->ControlledArmature();
+    control::JointLimits const& l = m->Limits();
+    if (anyEffort && l.effort.size() == n) {
+      out.limits.effort.segment(off, n) = l.effort;
+    }
+    if (anyVelocity && l.velocity.size() == n) {
+      out.limits.velocity.segment(off, n) = l.velocity;
+    }
+    if (anyPosLower && l.positionLower.size() == n) {
+      out.limits.positionLower.segment(off, n) = l.positionLower;
+    }
+    if (anyPosUpper && l.positionUpper.size() == n) {
+      out.limits.positionUpper.segment(off, n) = l.positionUpper;
+    }
+    if (allEnvelope) {
+      out.limits.velocityEnvelope.positionLower.segment(off, n) = l.velocityEnvelope.positionLower;
+      out.limits.velocityEnvelope.positionUpper.segment(off, n) = l.velocityEnvelope.positionUpper;
+      out.limits.velocityEnvelope.gain.segment(off, n) = l.velocityEnvelope.gain;
+      out.limits.velocityEnvelope.offset.segment(off, n) = l.velocityEnvelope.offset;
+    }
+    for (control::JointCoupling c : m->Couplings()) {
+      c.first += static_cast<int32_t>(off);
+      c.second += static_cast<int32_t>(off);
+      out.couplings.push_back(c);
+    }
+    off += n;
+  }
+  return out;
+}
+
+bool SyncSpecPatchWithSharedModel(
+    std::string const& existingPatch,
+    std::string const& userPatchJson,
+    std::string const& baseSpecJson,
+    SharedModelSpecSync const& sync,
+    bool includePositionLimits,
+    bool includeCouplings,
+    std::string& out,
+    std::string& error) {
+  auto const parseObj = [&](std::string const& text, char const* label, picojson::object& obj) {
+    obj.clear();
+    if (text.empty()) {
+      return true;
+    }
+    picojson::value parsed;
+    std::string parseErr;
+    picojson::parse(parsed, text.begin(), text.end(), &parseErr);
+    if (!parseErr.empty()) {
+      return Refuse(error, std::string(label) + ": invalid JSON (" + parseErr + ")");
+    }
+    if (!parsed.is<picojson::object>()) {
+      return Refuse(error, std::string(label) + ": expected a JSON object");
+    }
+    obj = parsed.get<picojson::object>();
+    return true;
+  };
+  picojson::object patch;
+  picojson::object baseSpecKeys;
+  picojson::object userKeys;
+  if (!parseObj(existingPatch, "controller specPatch", patch) ||
+      !parseObj(baseSpecJson, "controller base spec", baseSpecKeys) ||
+      !parseObj(userPatchJson, "controller specOverrides", userKeys)) {
+    return false;
+  }
+
+  auto const shouldSync = [&](char const* key) -> bool {
+    if (userKeys.contains(key)) {
+      return false;
+    }
+    if (auto const bIt = baseSpecKeys.find(key);
+        bIt != baseSpecKeys.end() && !bIt->second.is<picojson::null>()) {
+      patch.erase(key);
+      return false;
+    }
+    return true;
+  };
+  auto const syncVec = [&](char const* key, Eigen::VectorXd const& vec, bool required) -> bool {
+    if (!shouldSync(key) || (!required && (vec.size() == 0 || !vec.array().isFinite().all()))) {
+      return true;
+    }
+    picojson::value val;
+    if (!EigenToJsonArray(vec, key, val, error)) {
+      return false;
+    }
+    patch[key] = val;
+    return true;
+  };
+
+  if (!syncVec("armature", sync.armature, /*required=*/true)) {
+    return false;
+  }
+  control::JointLimits const& lim = sync.limits;
+  if (!syncVec("effort_limits", lim.effort, /*required=*/false) ||
+      !syncVec("velocity_limits", lim.velocity, /*required=*/false)) {
+    return false;
+  }
+  if (includePositionLimits &&
+      (!syncVec("position_lower", lim.positionLower, /*required=*/false) ||
+       !syncVec("position_upper", lim.positionUpper, /*required=*/false))) {
+    return false;
+  }
+  if (shouldSync("velocity_envelope")) {
+    if (lim.velocityEnvelope.Empty()) {
+      patch["velocity_envelope"] = picojson::value{};
+    } else {
+      picojson::value lo;
+      picojson::value hi;
+      picojson::value gain;
+      picojson::value offset;
+      if (!EigenToJsonArray(
+              lim.velocityEnvelope.positionLower, "velocity_envelope.position_lower", lo, error) ||
+          !EigenToJsonArray(
+              lim.velocityEnvelope.positionUpper, "velocity_envelope.position_upper", hi, error) ||
+          !EigenToJsonArray(lim.velocityEnvelope.gain, "velocity_envelope.gain", gain, error) ||
+          !EigenToJsonArray(
+              lim.velocityEnvelope.offset, "velocity_envelope.offset", offset, error)) {
+        return false;
+      }
+      patch["velocity_envelope"] = picojson::value{picojson::object{
+          {"position_lower", std::move(lo)},
+          {"position_upper", std::move(hi)},
+          {"gain", std::move(gain)},
+          {"offset", std::move(offset)}}};
+    }
+  }
+  if (includeCouplings && !sync.couplings.empty() && !HasNestedCouplings(userKeys) &&
+      !HasNestedCouplings(baseSpecKeys)) {
+    picojson::value couplingsVal;
+    if (!CouplingsToJsonArray(sync.couplings, couplingsVal, error)) {
+      return false;
+    }
+    picojson::object jsc = patch.contains("jsc") && patch["jsc"].is<picojson::object>()
+        ? patch["jsc"].get<picojson::object>()
+        : picojson::object{};
+    picojson::object ik = jsc.contains("ik") && jsc["ik"].is<picojson::object>()
+        ? jsc["ik"].get<picojson::object>()
+        : picojson::object{};
+    picojson::object jl = ik.contains("joint_limits") && ik["joint_limits"].is<picojson::object>()
+        ? ik["joint_limits"].get<picojson::object>()
+        : picojson::object{};
+    jl["couplings"] = couplingsVal;
+    ik["joint_limits"] = picojson::value{jl};
+    jsc["ik"] = picojson::value{ik};
+    patch["jsc"] = picojson::value{jsc};
+  }
+  out = picojson::value{patch}.serialize();
+  return true;
+}
+
+bool ValidateSpecMatchesSharedModel(
+    control::ControllerSpec const& spec,
+    SharedModelSpecSync const& sync,
+    std::string_view consumer,
+    std::string& error) {
+  auto const checkVec = [&](Eigen::VectorXd const& a,
+                            Eigen::VectorXd const& b,
+                            char const* fieldName) {
+    if (a.size() > 0 && !VectorsClose(a, b)) {
+      return Refuse(
+          error, std::string{consumer} + ": spec '" + fieldName + "' disagrees with sharedModel");
+    }
+    return true;
+  };
+  control::JointLimits const& ml = sync.limits;
+  if (!checkVec(spec.armature, sync.armature, "armature") ||
+      !checkVec(spec.limits.effort, ml.effort, "effort_limits") ||
+      !checkVec(spec.limits.velocity, ml.velocity, "velocity_limits") ||
+      !checkVec(spec.limits.positionLower, ml.positionLower, "position_lower") ||
+      !checkVec(spec.limits.positionUpper, ml.positionUpper, "position_upper")) {
+    return false;
+  }
+  if (!spec.limits.velocityEnvelope.Empty()) {
+    control::VelocityEnvelope const& se = spec.limits.velocityEnvelope;
+    control::VelocityEnvelope const& me = ml.velocityEnvelope;
+    if (me.Empty() || !VectorsClose(se.positionLower, me.positionLower) ||
+        !VectorsClose(se.positionUpper, me.positionUpper) || !VectorsClose(se.gain, me.gain) ||
+        !VectorsClose(se.offset, me.offset)) {
+      return Refuse(
+          error, std::string{consumer} + ": spec 'velocity_envelope' disagrees with sharedModel");
+    }
+  }
+  return true;
+}
+
+bool CreateArmIk(
+    RobotRoles const& robot,
+    BotPrefab const& prefab,
+    std::string const& specOverrides,
+    int physicsHz,
+    ArmIk& out,
+    std::string& error,
+    std::shared_ptr<control::RobotModel const> sharedModel,
+    control::CollisionGeometry const* composedCollision,
+    bool collisionRowPerLinkPair,
+    bool collisionCullByLinkSpheres) {
+  std::optional<SharedModelSpecSync> sync = sharedModel != nullptr
+      ? std::optional<SharedModelSpecSync>{MakeSharedModelSpecSync(*sharedModel)}
+      : std::nullopt;
+  return BuildArmIk(
+      robot,
+      specOverrides,
+      physicsHz,
+      static_cast<int>(robot.armJoints.size()),
+      sync ? &*sync : nullptr,
+      [&](control::ControllerSpec const& spec, ArmIkBuildInput& in, std::string& err) {
+        in.baseLinkName = robot.baseLink;
+        in.composedCollision = composedCollision;
+        in.collisionRowPerLinkPair = collisionRowPerLinkPair;
+        in.collisionCullByLinkSpheres = collisionCullByLinkSpheres;
+        RobotFrame const tcp = robot.tcp.value_or(RobotFrame{.link = robot.toolLink});
+        if (sharedModel != nullptr) {
+          in.model = sharedModel;
+          in.modelLabel = "sharedModel";
+          in.couplings = sharedModel->Couplings();
+          if (sharedModel->FindFrame("osc_v3_task")) {
+            in.tcpFrameName = "osc_v3_task";
+          } else if (sharedModel->FindFrame("superdex_lab_tcp")) {
+            in.tcpFrameName = "superdex_lab_tcp";
+          } else {
+            bool const hasOffset = std::abs(tcp.offset[0]) > 1e-9 ||
+                std::abs(tcp.offset[1]) > 1e-9 || std::abs(tcp.offset[2]) > 1e-9;
+            Eigen::Quaterniond const q{
+                tcp.rotation.data[3],
+                tcp.rotation.data[0],
+                tcp.rotation.data[1],
+                tcp.rotation.data[2]};
+            bool const hasRot = q.squaredNorm() > 0.0 &&
+                Eigen::AngleAxisd{q.normalized().toRotationMatrix()}.angle() > 1e-6;
+            if (hasOffset || hasRot) {
+              return Refuse(
+                  err,
+                  "diff_ik: sharedModel lacks TCP frame 'osc_v3_task' or 'superdex_lab_tcp' for "
+                  "non-identity TCP offset/rotation on '" +
+                      tcp.link + "'");
+            }
+            if (sharedModel->FindFrame(tcp.link)) {
+              in.tcpFrameName = tcp.link;
+            } else {
+              return Refuse(
+                  err, "diff_ik: sharedModel lacks TCP frame 'osc_v3_task' or '" + tcp.link + "'");
+            }
+          }
+          return true;
+        }
+        std::string model;
+        if (!ControllerModel(robot, prefab, model, err)) {
+          return false;
+        }
+        in.modelLabel = model;
+        in.tcpFrameName = "superdex_lab_tcp";
+        std::ifstream urdf{model};
+        std::stringstream urdfText;
+        urdfText << urdf.rdbuf();
+        control::ControllerSetup setup;
+        setup.binding.model.urdf = urdfText.str();
+        setup.binding.model.controlledJoints = robot.armJoints;
+        setup.binding.model.gravityCompensation = control::GravityCompensation::None;
+        setup.binding.model.frames = {
+            {in.tcpFrameName,
+             tcp.link,
+             pinocchio::SE3{
+                 Eigen::Quaterniond{
+                     tcp.rotation.data[3],
+                     tcp.rotation.data[0],
+                     tcp.rotation.data[1],
+                     tcp.rotation.data[2]}
+                     .normalized()
+                     .toRotationMatrix(),
+                 Eigen::Vector3d{tcp.offset[0], tcp.offset[1], tcp.offset[2]}}}};
+        setup.spec = spec;
+        in.model = control::CreateRobotModel(setup, in.modelError);
+        return true;
+      },
+      out,
+      error);
+}
+
+bool CreateMultiSlotArmIk(
+    control::RobotDescription const& mergedDescription,
+    std::vector<MultiSlotArmIkSlot> const& slots,
+    std::size_t activeSlotIndex,
+    std::string const& specOverrides,
+    int physicsHz,
+    control::CollisionGeometry const& composedCollision,
+    bool collisionRowPerLinkPair,
+    bool collisionCullByLinkSpheres,
+    ArmIk& out,
+    std::string& error) {
+  if (slots.empty() || activeSlotIndex >= slots.size() || slots[activeSlotIndex].roles == nullptr ||
+      slots[activeSlotIndex].model == nullptr) {
+    return Refuse(error, "diff_ik: invalid multi-slot configuration");
+  }
+  MultiSlotArmIkSlot const& active = slots[activeSlotIndex];
+  SharedModelSpecSync const activeSync = MakeSharedModelSpecSync(*active.model);
+  return BuildArmIk(
+      *active.roles,
+      specOverrides,
+      physicsHz,
+      active.model->ControlledCount(),
+      &activeSync,
+      [&](control::ControllerSpec const&, ArmIkBuildInput& in, std::string& err) {
+        control::RobotModelConfig modelCfg;
+        modelCfg.description = mergedDescription;
+        modelCfg.gravityCompensation = control::GravityCompensation::None;
+        in.tcpFrameName = active.prefix + "osc_v3_task";
+        in.baseLinkName = active.prefix + active.roles->baseLink;
+        in.modelLabel = "mergedModel";
+        in.couplings = activeSync.couplings;
+        in.composedCollision = &composedCollision;
+        in.collisionRowPerLinkPair = collisionRowPerLinkPair;
+        in.collisionCullByLinkSpheres = collisionCullByLinkSpheres;
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+          MultiSlotArmIkSlot const& slot = slots[i];
+          if (slot.roles == nullptr || slot.model == nullptr) {
+            return Refuse(err, "diff_ik: multi-slot entry lacks roles or slot model");
+          }
+          auto& dst = i == activeSlotIndex ? modelCfg.controlledJoints : modelCfg.passiveJoints;
+          for (std::string const& jn : slot.model->ControlledJointNames()) {
+            dst.push_back(slot.prefix + jn);
+          }
+          for (std::string const& jn : slot.model->PassiveJointNames()) {
+            modelCfg.passiveJoints.push_back(slot.prefix + jn);
+          }
+          if (i == activeSlotIndex) {
+            modelCfg.frames.push_back(
+                control::FrameConfig{
+                    .name = in.tcpFrameName,
+                    .parentFrame = slot.prefix + slot.tcp.link,
+                    .placement = pinocchio::SE3{
+                        Eigen::Quaterniond{
+                            slot.tcp.rotation.data[3],
+                            slot.tcp.rotation.data[0],
+                            slot.tcp.rotation.data[1],
+                            slot.tcp.rotation.data[2]}
+                            .normalized()
+                            .toRotationMatrix(),
+                        Eigen::Vector3d{
+                            slot.tcp.offset[0], slot.tcp.offset[1], slot.tcp.offset[2]}}});
+          }
+        }
+        modelCfg.armature = activeSync.armature;
+        modelCfg.limitOverrides = activeSync.limits;
+        modelCfg.couplings = activeSync.couplings;
+        in.model = control::RobotModel::Create(modelCfg, in.modelError);
+        if (in.model == nullptr) {
+          return Refuse(err, "diff_ik: multi-slot RobotModel::Create failed: " + in.modelError);
+        }
+        return true;
+      },
+      out,
+      error);
 }
 
 bool CreateArmJointQp(
@@ -2664,11 +3377,15 @@ bool CreateArmJointQp(
     std::string const& armSpecOverrides,
     ArmJscV3Binding const& binding,
     ArmJointQp& out,
-    std::string& error) {
+    std::string& error,
+    std::shared_ptr<control::RobotModel const> sharedModel) {
   std::string path = binding.specPath;
   std::string model = binding.model;
   std::string specError;
   std::optional<control::ControllerSpec> spec;
+  std::optional<SharedModelSpecSync> sync = sharedModel != nullptr
+      ? std::optional<SharedModelSpecSync>{MakeSharedModelSpecSync(*sharedModel)}
+      : std::nullopt;
   control::GravityCompensation gravity = control::GravityCompensation::Full;
   if (!path.empty()) {
     if (binding.gravity == "exclude_actuator_model") {
@@ -2683,42 +3400,92 @@ bool CreateArmJointQp(
     }
     std::stringstream text;
     text << file.rdbuf();
+    std::string const baseSpecText = text.str();
+    std::string patch = binding.specPatch;
+    if (sync.has_value() &&
+        !SyncSpecPatchWithSharedModel(
+            patch,
+            armSpecOverrides,
+            baseSpecText,
+            *sync,
+            /*includePositionLimits=*/true,
+            /*includeCouplings=*/false,
+            patch,
+            error)) {
+      return false;
+    }
     std::optional<std::string> const json =
-        control::MergeControllerSpec(text.str(), binding.specPatch, specError);
+        control::MergeControllerSpec(baseSpecText, patch, specError);
     spec = json
         ? control::ParseControllerSpec(*json, static_cast<int>(robot.armJoints.size()), specError)
         : std::nullopt;
   } else {
-    spec = ArmJscSpec(robot, armSpecOverrides, path, specError, error);
+    std::string overrides = armSpecOverrides;
+    if (sync.has_value()) {
+      auto baseSpecIt = robot.armControllers.find("jsc_v3");
+      if (baseSpecIt == robot.armControllers.end()) {
+        baseSpecIt = robot.armControllers.find("ik_jsc");
+      }
+      if (baseSpecIt == robot.armControllers.end()) {
+        return Refuse(error, "robot " + robot.name + "'s arm has no jsc_v3 or ik_jsc spec");
+      }
+      std::ifstream baseFile{baseSpecIt->second};
+      if (!baseFile) {
+        return Refuse(error, baseSpecIt->second + ": joint_qp cannot open the arm's spec");
+      }
+      std::stringstream baseStream;
+      baseStream << baseFile.rdbuf();
+      if (!SyncSpecPatchWithSharedModel(
+              overrides,
+              armSpecOverrides,
+              baseStream.str(),
+              *sync,
+              /*includePositionLimits=*/true,
+              /*includeCouplings=*/false,
+              overrides,
+              error)) {
+        return false;
+      }
+    }
+    spec = ArmJscSpec(robot, overrides, path, specError, error);
     if (!spec && !error.empty()) {
       return false;
     }
-    if (!ControllerModel(robot, prefab, model, error)) {
+    if (sharedModel == nullptr && !ControllerModel(robot, prefab, model, error)) {
       return false;
     }
   }
   if (!spec) {
     return Refuse(error, path + ": joint_qp cannot read the arm's spec (" + specError + ")");
   }
-  std::ifstream urdf{model};
-  if (!urdf) {
-    return Refuse(error, model + ": joint_qp cannot open the arm's model");
+  std::shared_ptr<control::RobotModel const> robotModel;
+  std::string modelLabel = "sharedModel";
+  if (sharedModel != nullptr) {
+    if (!ValidateSpecMatchesSharedModel(*spec, *sync, "joint_qp", error)) {
+      return false;
+    }
+    robotModel = sharedModel;
+  } else {
+    modelLabel = model;
+    std::ifstream urdf{model};
+    if (!urdf) {
+      return Refuse(error, model + ": joint_qp cannot open the arm's model");
+    }
+    std::stringstream urdfText;
+    urdfText << urdf.rdbuf();
+    control::ControllerSetup setup;
+    setup.binding.model.urdf = urdfText.str();
+    setup.binding.model.controlledJoints = robot.armJoints;
+    setup.binding.model.gravityCompensation = gravity;
+    setup.spec = *spec;
+    robotModel = control::CreateRobotModel(setup, specError);
   }
-  std::stringstream urdfText;
-  urdfText << urdf.rdbuf();
-  control::ControllerSetup setup;
-  setup.binding.model.urdf = urdfText.str();
-  setup.binding.model.controlledJoints = robot.armJoints;
-  setup.binding.model.gravityCompensation = gravity;
-  setup.spec = *spec;
-  std::shared_ptr<control::RobotModel const> const robotModel =
-      control::CreateRobotModel(setup, specError);
   std::optional<control::FrameId> const base =
       robotModel ? robotModel->FindFrame(robot.baseLink) : std::nullopt;
   if (!base) {
     return Refuse(
         error,
-        model + ": joint_qp's model is rejected or lacks base link " + robot.baseLink + " (" +
+        modelLabel + ": joint_qp's model is rejected or lacks base link " + robot.baseLink + " (" +
             specError + ")");
   }
   control::ModelWorkspace workspace{robotModel};
