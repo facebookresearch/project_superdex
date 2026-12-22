@@ -225,6 +225,7 @@ if (MOCHI_BUILD_TESTS)
         ../tasks/pose/test/pose_trajectory_test.cpp
     )
     superdex_lab_set_options(superdex_lab_test)
+    mochi_set_long_path_aware(superdex_lab_test)
     target_include_directories(superdex_lab_test PRIVATE
         src test ../tasks/locomotion/src ../tasks/pose/src
     )
