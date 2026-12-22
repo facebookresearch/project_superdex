@@ -210,9 +210,9 @@ MOCHI_FORCE_INLINE void ScatterBatchElementResults(
   // BatchReal::operator[] access here because that optimization relies on
   // reinterpret_cast<real const*> and unsupported SIMD storage-layout/aliasing assumptions.
   //
-  // TODO: Consider reading the scattered values with loads that match Store's partial stores, so
-  // that they forward from an earlier element's store to a shared node, mostly with
-  // locality-friendly element orders. See D123691790.
+  // TODO: On x64, the 3-lane updates below stall when an earlier update has just written any of the
+  // 4 lanes that Load<3> spans, including the masked-out one. Avoid the stall without slowing down
+  // the updates that don't stall. See D134923675.
   for (int b = 0; b < actualBatchSize; ++b) {
     int const cur = b & 1;
     int const nxt = 1 - cur;
