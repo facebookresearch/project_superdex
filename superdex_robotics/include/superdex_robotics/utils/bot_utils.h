@@ -18,6 +18,7 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -173,6 +174,47 @@ MOCHI_API void ApplyMod(
     bool validate,
     superdex::Error& error);
 
+/* @brief Apply a @ref RemoveLink modification to a bot. What it drops is logged as warnings
+ * (@ref ComposeBot reports them as issues instead).
+ *
+ * @param[in,out] botPrefab A rebuilt bot (see @ref RebuildBotData).
+ * @param[in] mod The @ref RemoveLink modification to apply.
+ * @param[in] loader Unused.
+ * @param[in] validate Unused.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success; the problem is logged. */
+MOCHI_API void ApplyMod(
+    BotPrefab& botPrefab,
+    RemoveLink const& mod,
+    IBotLoader const& loader,
+    bool validate,
+    superdex::Error& error);
+
+/* @brief Apply a @ref RenameLinks modification to a bot.
+ *
+ * @param[in,out] botPrefab Bot parameters to modify.
+ * @param[in] mod The @ref RenameLinks modification to apply.
+ * @param[in] loader Unused.
+ * @param[in] validate Unused.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success; the problem is logged. */
+MOCHI_API void ApplyMod(
+    BotPrefab& botPrefab,
+    RenameLinks const& mod,
+    IBotLoader const& loader,
+    bool validate,
+    superdex::Error& error);
+
+/* @brief Rename @p value if @p names (old to new) maps it. */
+MOCHI_API void RenameIfMapped(
+    std::map<std::string, std::string> const& names,
+    DynamicString& value);
+
+/* @brief Rename links by @p names (old to new) and every reference to them by name: contact
+ * pairs, the skin's link lists and bone bindings, and sensor inputs (`../link/sensor`). Joints are
+ * not renamed. The new names must be free. */
+MOCHI_API void RenameBotLinks(
+    BotPrefab& botPrefab,
+    std::map<std::string, std::string> const& names);
+
 /**
  * @brief Build a @ref ModBotPrefab recipe into a flat @ref BotPrefab by resolving base and
  * child paths. Same as @ref ComposeBot for a recipe with no file path and without its results.
@@ -225,6 +267,29 @@ enum class BotOverrideStatus {
   Disabled, ///< Disabled, or in a disabled @ref Override.
 };
 
+/* @brief A `replace`/`with` entry that applied while composing a bot. */
+struct BotReplacement {
+  DynamicString replace; ///< The file the recipe referenced.
+  DynamicString with; ///< The file loaded instead.
+  DynamicString file; ///< The file whose @ref Override declares the entry.
+  int entry = -1; ///< Index of the entry in that block.
+  DynamicString chain; ///< Where it first applied: the files and step that referenced @ref replace.
+};
+
+/* @brief Where a link of a composed bot and its joint come from in the top file. The two indices
+ * mean different things: @ref modification is the modification that added the link, and
+ * @ref jointModification the one whose body holds the joint. */
+struct BotLinkSource {
+  DynamicString link;
+  /* @brief The top file's modification that added the link (an AttachBot for every link of the
+   * bot it attaches, though that bot's file holds them), or -1 for its base chain. */
+  int modification = -1;
+  /* @brief The top file's modification whose body holds the link's joint, or -1 if none does: the
+   * base chain, or an attached bot's own file for every joint of it but an AttachBot's mount joint.
+   * A ReplaceLink keeps the replaced link's joint, and its holder. */
+  int jointModification = -1;
+};
+
 /* @brief Status of one @ref BotOverrideEntry. */
 struct BotOverrideEntryResult {
   BotOverrideStatus status = BotOverrideStatus::Applied;
@@ -249,15 +314,27 @@ struct ComposeBotResults {
   DynamicArray<BotOverrideEntryResult> overrideEntries;
   /* @brief With @ref keepInheritedBot, the top file's bot before its @ref Override. */
   std::optional<BotPrefab> inheritedBot;
+  /* @brief The `replace`/`with` entries of every file that applied, once each. */
+  DynamicArray<BotReplacement> replacements;
+  /* @brief For each link of the composed bot, in order, the top file's modification that added it
+   * and the one whose body holds its joint (renames keep both; a replaced link is added again).
+   * Empty for a flat top file or on failure. */
+  DynamicArray<BotLinkSource> linkSources;
+  /* @brief The top file's modification whose body holds the skin (an AttachSkin) or that attaches
+   * the skinned bot holding it (an AttachBot or ReplaceLinkWithBot), or -1 for its base chain or no
+   * skin. */
+  int skinModification = -1;
 };
 
 /* @brief Compose the bot in a .superdex_bot file. A flat bot is loaded as is; a mod bot's base and
  * attached bots are composed recursively, then its modifications are applied in order, then its
  * legacy @ref ModBotPrefab::contactOverrides, then its @ref Override (see @ref ApplyBotOverrides).
  *
- * @details Each file is loaded once per call (@ref IBotLoader::LoadBotFile) and identified by its
- * canonical path. A file that references itself, or a chain deeper than @ref kMaxBotFileNesting,
- * is an error.
+ * @details Each file is identified by its canonical path and composed once per call, or once per
+ * set of `replace`/`with` entries in effect for it (@ref BotOverrideEntry::replace): while a file
+ * is composed, its entries load another file wherever its base chain and mods reference the
+ * replaced one, the outermost file's entry winning. A file that references itself, or a chain
+ * deeper than @ref kMaxBotFileNesting, is an error.
  *
  * @param[in] path Path to the .superdex_bot file.
  * @param[in] loader Loader used to read files.

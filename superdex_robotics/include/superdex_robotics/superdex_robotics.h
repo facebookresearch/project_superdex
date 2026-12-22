@@ -677,14 +677,22 @@ struct BotOverrideEntry {
   DynamicString note;
   /* @brief The inherited value when the entry was written. Kept, not acted on. */
   BotJsonValue was;
+  /* @brief A bot file that, while this file's bot is composed, loads @ref with instead wherever
+   * the recipe references it (a base, an AttachBot or ReplaceLinkWithBot path, at any depth). Such
+   * an entry has no @ref at, @ref value, @ref op or @ref was. */
+  DynamicString replace;
+  /* @brief The file loaded instead of @ref replace; a descendant of it through `base`. */
+  DynamicString with;
 
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotOverrideEntry)
-  MOCHI_FIELD(at)
+  MOCHI_FIELD(at) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(value)
   MOCHI_FIELD(op) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(enabled) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(note) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(was)
+  MOCHI_FIELD(replace) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
+  MOCHI_FIELD(with) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(FilePath);
   MOCHI_STRUCT_END()
 };
 
@@ -700,6 +708,44 @@ struct Override : BotModBase {
   MOCHI_STRUCT_END()
 };
 
+/* @brief Modification that removes a link, its descendants and their joints. Contact pairs and
+ * skin link lists that name them lose those entries; cycles, linear transmissions and spatial
+ * tendons that use them are dropped with a warning. */
+struct RemoveLink : BotModBase {
+  /* @brief The link to remove: not the root, and not a link the skin is bound to. */
+  DynamicString link;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::RemoveLink)
+  MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
+  MOCHI_FIELD(link)
+  MOCHI_STRUCT_END()
+};
+
+/* @brief One rename of a @ref RenameLinks. */
+struct BotRename {
+  /* @brief A link or joint name, or both when a link and a joint share it. */
+  DynamicString from;
+  /* @brief The new name: not empty, and no link's, joint's or the skin's name before the mod. */
+  DynamicString to;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::BotRename)
+  MOCHI_FIELD(from)
+  MOCHI_FIELD(to)
+  MOCHI_STRUCT_END()
+};
+
+/* @brief Modification that renames links and joints, and every reference to the links: contact
+ * pairs, skin link lists and bone bindings, and sensor inputs. */
+struct RenameLinks : BotModBase {
+  /* @brief The renames, applied together: no name is renamed twice or swapped. */
+  DynamicArray<BotRename> renames;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::RenameLinks)
+  MOCHI_BASE_CLASS(superdex::robotics::BotModBase)
+  MOCHI_FIELD(renames)
+  MOCHI_STRUCT_END()
+};
+
 /**
  * @brief A bot modification action.
  */
@@ -710,7 +756,9 @@ using BotMod = std::variant<
     ReplaceLinkWithBot,
     AttachSkin,
     AttachNestedSoftActor,
-    Override>;
+    Override,
+    RemoveLink,
+    RenameLinks>;
 
 /**
  * @brief An override of a link's flags on a composed bot, e.g. to let a skin mod collide and render

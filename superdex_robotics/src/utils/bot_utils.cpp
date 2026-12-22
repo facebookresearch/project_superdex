@@ -33,6 +33,7 @@
 #include <filesystem>
 #include <functional>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <set>
 #include <string>
@@ -777,6 +778,247 @@ void superdex::robotics::ApplyMod(
 
 namespace {
 
+template <typename T, typename F>
+void EraseIf(DynamicArray<T>& array, F const& f) {
+  array.erase(std::remove_if(array.begin(), array.end(), f), array.end());
+}
+
+constexpr std::string_view kOtherLinkInput = "../";
+
+// The link a sensor input reads from by name (`../link/sensor`), or empty.
+std::string_view InputLink(std::string_view input) {
+  size_t const slash = input.find('/', kOtherLinkInput.size());
+  return input.starts_with(kOtherLinkInput) && slash != std::string_view::npos
+      ? input.substr(kOtherLinkInput.size(), slash - kOtherLinkInput.size())
+      : std::string_view();
+}
+
+// For each link of a rebuilt bot, whether it is the link at linkIdx or one of its descendants.
+DynamicArray<bool> Subtree(BotPrefab const& botPrefab, int linkIdx) {
+  auto const& links = botPrefab.links;
+  DynamicArray<bool> inside(links.size(), false);
+  inside[linkIdx] = true;
+  for (int i = linkIdx + 1; i < isize(links); ++i) {
+    int const parent = links[i].parentLink;
+    inside[i] = parent >= 0 && parent < i && inside[parent];
+  }
+  return inside;
+}
+
+// Removes mod.link, its subtree and the references to them; appends a warning to dropped for each
+// cycle, transmission and tendon it drops. Returns the problem, if any.
+std::string ApplyStructuralMod(
+    BotPrefab& botPrefab,
+    RemoveLink const& mod,
+    IBotLoader const& loader,
+    DynamicArray<std::string>& dropped,
+    Error& error) {
+  auto const& links = botPrefab.links;
+  int const linkIdx = FindLinkIndexByName(botPrefab, mod.link);
+  if (linkIdx == kIndexNone) {
+    return Format("no link named '%s'", mod.link.c_str());
+  } else if (linkIdx == 0) {
+    return Format("'%s' is the root link", mod.link.c_str());
+  }
+  DynamicArray<bool> const removed = Subtree(botPrefab, linkIdx);
+  std::set<std::string> names;
+  for (int i = 0; i < isize(links); ++i) {
+    if (removed[i]) {
+      names.emplace(links[i].name);
+    }
+  }
+  auto const isRemoved = [&](std::string_view name) { return names.contains(std::string(name)); };
+  for (auto const& name : botPrefab._skinBoneLinks) {
+    if (isRemoved(name)) {
+      return Format("the skin is bound to link '%s'", name.c_str());
+    }
+  }
+  for (int i = 0; i < isize(links); ++i) {
+    for (auto const& sensor : links[i].sensors) {
+      for (auto const& input : sensor.inputs) {
+        if (!removed[i] && isRemoved(InputLink(input))) {
+          return Format(
+              "sensor '%s/%s' reads '%s' of a removed link",
+              links[i].name.c_str(),
+              sensor.name.c_str(),
+              input.c_str());
+        }
+      }
+    }
+  }
+  // As RemoveLinkAndDescendants drops them: joint i belongs to link i.
+  auto const uses = [&](int i) { return i >= 0 && i < isize(links) && removed[i]; };
+  auto const name = [&](int i) {
+    return i >= 0 && i < isize(links) ? std::string(links[i].name) : std::to_string(i);
+  };
+  for (auto const& cycle : botPrefab.cycles) {
+    if (uses(cycle.parentLink) || uses(cycle.childLink)) {
+      dropped.push_back(Format(
+          "dropped the cycle joint between '%s' and '%s'",
+          name(cycle.parentLink).c_str(),
+          name(cycle.childLink).c_str()));
+    }
+  }
+  for (auto const& transmission : botPrefab.linearTransmissions) {
+    if (std::ranges::any_of(transmission.jointIndices, uses)) {
+      dropped.push_back(Format("dropped the linear transmission '%s'", transmission.name.c_str()));
+    }
+  }
+  for (auto const& tendon : botPrefab.spatialTendons) {
+    if (std::ranges::any_of(
+            tendon.routingElements, [&](RoutingElement const& e) { return uses(e.index); })) {
+      dropped.push_back(Format("dropped the spatial tendon '%s'", tendon.name.c_str()));
+    }
+  }
+  EraseIf(botPrefab.contactOverrides, [&](BotContactOverride const& pair) {
+    return isRemoved(pair.linkA) || isRemoved(pair.linkB);
+  });
+  RemoveLinkAndDescendants(botPrefab, linkIdx, loader, error);
+  return {};
+}
+
+// Applies the renames. Returns the problem, if any.
+std::string ApplyStructuralMod(
+    BotPrefab& botPrefab,
+    RenameLinks const& mod,
+    IBotLoader const& /*loader*/,
+    DynamicArray<std::string>& /*dropped*/,
+    Error& /*error*/) {
+  auto const isLink = [&](std::string_view name) {
+    return FindLinkIndexByName(botPrefab, name) != kIndexNone;
+  };
+  auto const isJoint = [&](std::string_view name) {
+    return std::ranges::any_of(botPrefab.joints, [&](BotJointPrefab const& joint) {
+      return std::string_view(joint.name) == name;
+    });
+  };
+  std::map<std::string, std::string> links;
+  std::map<std::string, std::string> joints;
+  std::set<std::string> froms;
+  std::set<std::string> tos;
+  for (auto const& rename : mod.renames) {
+    std::string const from(rename.from);
+    std::string const to(rename.to);
+    bool const swaps = std::ranges::any_of(mod.renames, [&](BotRename const& other) {
+      return other.from == rename.to && other.to == rename.from;
+    });
+    if (!isLink(from) && !isJoint(from)) {
+      return Format("no link or joint named '%s'", from.c_str());
+    } else if (to.empty()) {
+      return Format("'%s' is renamed to an empty name", from.c_str());
+    } else if (!froms.insert(from).second) {
+      return Format("'%s' is renamed twice", from.c_str());
+    } else if (!tos.insert(to).second) {
+      return Format("two names are renamed to '%s'", to.c_str());
+    } else if (swaps) {
+      return Format("'%s' and '%s' swap names", from.c_str(), to.c_str());
+    } else if (
+        isLink(to) || isJoint(to) ||
+        std::ranges::any_of(
+            botPrefab.nestedSoftActors,
+            [&](auto const& soft) { return std::string_view(soft.name) == to; }) ||
+        (botPrefab.skin.has_value() && to == GetBotSkinName(botPrefab))) {
+      return Format("'%s' is already taken", to.c_str());
+    }
+    if (isLink(from)) {
+      links[from] = to;
+    }
+    if (isJoint(from)) {
+      joints[from] = to;
+    }
+  }
+  RenameBotLinks(botPrefab, links);
+  for (auto& joint : botPrefab.joints) {
+    RenameIfMapped(joints, joint.name);
+  }
+  return {};
+}
+
+template <typename Mod>
+void ApplyStructuralModAndLog(
+    BotPrefab& botPrefab,
+    Mod const& mod,
+    IBotLoader const& loader,
+    char const* type,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  DynamicArray<std::string> dropped;
+  std::string const problem = ApplyStructuralMod(botPrefab, mod, loader, dropped, error);
+  for (auto const& message : dropped) {
+    MOCHI_LOG_WARNING("%s \"%s\": %s", type, mod.name.c_str(), message.c_str());
+  }
+  if (!problem.empty()) {
+    MOCHI_LOG_ERROR("%s \"%s\": %s", type, mod.name.c_str(), problem.c_str());
+    MOCHI_ERROR_SET(error, "Cannot apply the modification");
+  }
+}
+
+} // namespace
+
+void superdex::robotics::ApplyMod(
+    BotPrefab& botPrefab,
+    RemoveLink const& mod,
+    IBotLoader const& loader,
+    bool /*validate*/,
+    Error& error) {
+  ApplyStructuralModAndLog(botPrefab, mod, loader, "RemoveLink", error);
+}
+
+void superdex::robotics::ApplyMod(
+    BotPrefab& botPrefab,
+    RenameLinks const& mod,
+    IBotLoader const& loader,
+    bool /*validate*/,
+    Error& error) {
+  ApplyStructuralModAndLog(botPrefab, mod, loader, "RenameLinks", error);
+}
+
+void superdex::robotics::RenameIfMapped(
+    std::map<std::string, std::string> const& names,
+    DynamicString& value) {
+  auto const it = names.find(std::string(value));
+  if (it != names.end()) {
+    value.assign(it->second.c_str(), it->second.size()); // Keeps the string's allocator.
+  }
+}
+
+void superdex::robotics::RenameBotLinks(
+    BotPrefab& botPrefab,
+    std::map<std::string, std::string> const& names) {
+  for (auto& link : botPrefab.links) {
+    RenameIfMapped(names, link.name);
+    for (auto& sensor : link.sensors) {
+      for (auto& input : sensor.inputs) {
+        std::string_view const text(input);
+        std::string_view const from = InputLink(text);
+        auto const it = names.find(std::string(from));
+        if (!from.empty() && it != names.end()) {
+          std::string const renamed = std::string(kOtherLinkInput) + it->second +
+              std::string(text.substr(kOtherLinkInput.size() + from.size()));
+          input.assign(renamed.c_str(), renamed.size());
+        }
+      }
+    }
+  }
+  for (auto& pair : botPrefab.contactOverrides) {
+    RenameIfMapped(names, pair.linkA);
+    RenameIfMapped(names, pair.linkB);
+  }
+  for (auto& name : botPrefab._skinBoneLinks) {
+    RenameIfMapped(names, name);
+  }
+  for (auto& soft : botPrefab.nestedSoftActors) {
+    RenameIfMapped(names, soft.link);
+  }
+  for (auto& boneLinks : botPrefab._nestedSoftBoneLinks) {
+    for (auto& name : boneLinks) {
+      RenameIfMapped(names, name);
+    }
+  }
+}
+
+namespace {
+
 char const* GetBotModTypeName(BotMod const& mod) {
   auto const& variant =
       static_cast<SReflect::VariantTypeInfo const&>(SReflect::GetTypeInfo<BotMod>());
@@ -788,7 +1030,82 @@ char const* GetBotModTypeName(BotMod const& mod) {
   return "BotMod";
 }
 
-// Canonical file identity for cycle detection (folds ".", "..", and symlinks).
+// The top file's modification that added each link, joint and the skin, by name; -1 for the base.
+struct PartSources {
+  explicit PartSources(BotPrefab const& bot) {
+    Follow(bot, nullptr, -1);
+  }
+
+  // Before mod: a replaced link and its subtree are forgotten, so what it brings back under the
+  // same names is new, except the replaced link's joint, which the replacement keeps.
+  void Forget(BotPrefab const& bot, BotMod const& mod) {
+    std::string_view replaced;
+    if (auto const* replaceLink = std::get_if<ReplaceLink>(&mod)) {
+      replaced = replaceLink->linkToReplace;
+    } else if (auto const* replaceWithBot = std::get_if<ReplaceLinkWithBot>(&mod)) {
+      replaced = replaceWithBot->linkToReplace;
+    }
+    int const replacedIdx =
+        IsEnabled(mod) && !replaced.empty() ? FindLinkIndexByName(bot, replaced) : -1;
+    if (replacedIdx <= 0) {
+      return;
+    }
+    DynamicArray<bool> const subtree = Subtree(bot, replacedIdx);
+    for (int i = 0; i < isize(bot.links); ++i) {
+      if (subtree[i]) {
+        links.erase(std::string(bot.links[i].name));
+        if (i != replacedIdx) {
+          joints.erase(std::string(bot.joints[i].name));
+        }
+      }
+    }
+  }
+
+  // After mod (or for the base when mod is null): renamed parts keep their source, removed ones
+  // are forgotten and new ones come from mod. A bot that mod attaches brings joints held by the
+  // bot's own file, except the mount joint an AttachBot's body holds.
+  void Follow(BotPrefab const& bot, BotMod const* mod, int index) {
+    auto const* attach = mod ? std::get_if<AttachBot>(mod) : nullptr;
+    bool const attachesBot = attach || (mod && std::holds_alternative<ReplaceLinkWithBot>(*mod));
+    auto const* rename = mod && IsEnabled(*mod) ? std::get_if<RenameLinks>(mod) : nullptr;
+    for (auto const& r :
+         rename ? Span<BotRename const>(rename->renames) : Span<BotRename const>{}) {
+      for (auto* names : {&links, &joints}) {
+        if (auto node = names->extract(std::string(r.from))) {
+          node.key() = std::string(r.to);
+          names->insert(std::move(node));
+        }
+      }
+    }
+    std::set<std::string> linkNames;
+    std::set<std::string> jointNames;
+    for (int i = 0; i < isize(bot.links); ++i) {
+      linkNames.emplace(bot.links[i].name);
+      jointNames.emplace(bot.joints[i].name);
+      links.emplace(bot.links[i].name, index);
+      bool const inBody = !attachesBot || (attach && bot.joints[i].name == attach->joint.name);
+      joints.emplace(bot.joints[i].name, inBody ? index : -1);
+    }
+    std::erase_if(links, [&](auto const& source) { return !linkNames.contains(source.first); });
+    std::erase_if(joints, [&](auto const& source) { return !jointNames.contains(source.first); });
+    if (!bot.skin.has_value()) {
+      skin.reset();
+    } else if (!skin) {
+      skin = index;
+    }
+  }
+
+  static bool IsEnabled(BotMod const& mod) {
+    return std::visit([](auto const& m) { return m.enabled; }, mod);
+  }
+
+  std::map<std::string, int> links;
+  std::map<std::string, int> joints;
+  std::optional<int> skin; // Empty: no skin.
+};
+
+// One key for every spelling of a file. Bot loaders resolve //, @tag and file-relative references
+// (and snapshot remaps) to absolute paths; this folds the rest (".", "..", symlinks).
 std::string GetBotFileKey(std::string_view path) {
   if (path.empty()) {
     return {};
@@ -824,9 +1141,24 @@ class BotComposer {
  private:
   struct File {
     std::string key; // Empty for a recipe that has no file.
+    std::string cycleKey; // See CycleKey; empty for a recipe that has no file.
     std::string name;
     std::string step; // The base, a modification, ...
     int height = 1; // Files in the longest chain from this one down, itself included.
+    DynamicArray<int> failedReplacements; // Replace entries of its Override report mode skipped.
+  };
+
+  // A replace/with entry, in effect while its file is composed.
+  struct Replacement {
+    std::string replaceKey;
+    std::string replace;
+    std::string withKey;
+    std::string with;
+    std::string file; // The declaring file, for results.
+    int scope = 0; // The composition of the declaring file.
+    int entry = 0;
+    bool used = false;
+    bool recorded = false;
   };
 
   struct ComposedFile {
@@ -834,7 +1166,34 @@ class BotComposer {
     int height = 1;
   };
 
+  // Compose path, whose canonical key is key, without replacing it.
+  BotPrefab ComposeResolved(std::string key, std::string_view path, Error& error);
+
+  // The outermost entry in effect for the file with this key, or -1.
+  int Winner(std::string const& key) const;
+
+  // The key of a file and what its composition depends on: for each replaced file, the winning
+  // with and whether it is off. A cycle repeats it.
+  std::string CycleKey(std::string key) const;
+
+  // The cache key of a file: the file and the replacements in effect, and which of them are off.
+  std::string CacheKey(std::string key) const;
+
   BotPrefab Build(ModBotPrefab const& buildParams, Error& error);
+
+  // Check the entries of the recipe's Override and put its replacements in effect.
+  void AddReplacements(Override const& block, int index, Error& error);
+
+  // Why with does not descend from replace through its base chain, or empty if it does.
+  std::string CheckDescends(std::string const& with, std::string const& replace) const;
+
+  // Whether path, its base chain, a bot it attaches or a with it replaces a bot with, at any depth,
+  // is the file with this key.
+  bool IsBuiltFrom(std::string const& path, std::string const& key) const;
+
+  void FailReplacement(int entry, std::string const& replace, std::string message, Error& error);
+
+  DynamicString IssueFile() const;
 
   void ApplyOverride(
       BotPrefab& botPrefab,
@@ -857,19 +1216,94 @@ class BotComposer {
   ComposeBotResults* const _results;
   DynamicArray<File> _files;
   std::unordered_map<std::string, ComposedFile> _cache;
+  DynamicArray<Replacement> _replacements; // In effect, outermost file first.
+  std::set<std::string> _suspended; // Replaced files whose with file is being composed.
+  int _scopes = 0;
   std::string _errorMessage;
   // Log the message for a caller that asked for no results only if it says more than the error.
   bool _logError = false;
 };
 
+// Rule A: for each original file, the outermost entry in effect wins. Inside the file its with
+// names, however that file is reached, the original means the original at every level.
 BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
-  std::string const cycleKey = GetBotFileKey(path);
-  std::string cacheKey = GetBotCacheKey(path);
+  std::string key = GetBotFileKey(path);
+  std::string resolved(path);
+  for (auto& replacement : _replacements) {
+    replacement.used |= !key.empty() && replacement.replaceKey == key;
+  }
+  int const winner = key.empty() || _suspended.contains(key) ? -1 : Winner(key);
+  if (winner >= 0) {
+    Replacement& replacement = _replacements[winner];
+    if (_results && !replacement.recorded) {
+      _results->replacements.push_back({
+          .replace = DynamicString(replacement.replace),
+          .with = DynamicString(replacement.with),
+          .file = DynamicString(replacement.file),
+          .entry = replacement.entry,
+          .chain = DynamicString(
+              Format("%s -> (%s) ", FormatChain().c_str(), _files.back().step.c_str()) +
+              std::string(path)),
+      });
+      replacement.recorded = true;
+    }
+    key = replacement.withKey;
+    resolved = replacement.with;
+  }
+  DynamicArray<std::string> suspended;
+  for (int i = 0; i < isize(_replacements); ++i) {
+    std::string const& original = _replacements[i].replaceKey;
+    if (_replacements[i].withKey == key && Winner(original) == i &&
+        _suspended.insert(original).second) {
+      suspended.push_back(original);
+    }
+  }
+  BotPrefab botPrefab = ComposeResolved(key, resolved, error);
+  for (auto const& original : suspended) {
+    _suspended.erase(original);
+  }
+  return botPrefab;
+}
+
+int BotComposer::Winner(std::string const& key) const {
+  auto const it = std::ranges::find(_replacements, key, &Replacement::replaceKey);
+  return it == _replacements.end() ? -1 : static_cast<int>(it - _replacements.begin());
+}
+
+std::string BotComposer::CycleKey(std::string key) const {
+  std::map<std::string, std::string> winners;
+  for (auto const& replacement : _replacements) {
+    winners.try_emplace(
+        replacement.replaceKey,
+        (_suspended.contains(replacement.replaceKey) ? "!" : "") + replacement.withKey);
+  }
+  for (auto const& [original, with] : winners) {
+    key += "\n" + original + ">" + with;
+  }
+  return key;
+}
+
+std::string BotComposer::CacheKey(std::string key) const {
+  for (auto const& replacement : _replacements) {
+    key += Format(
+        "\n%s%d:%d",
+        _suspended.contains(replacement.replaceKey) ? "!" : "",
+        replacement.scope,
+        replacement.entry);
+  }
+  return key;
+}
+
+// Rule B: a composition depends only on its file and replacement state, never on attachment order
+// or the cache, so a cycle is the same file reached again in the same state (see CycleKey).
+BotPrefab BotComposer::ComposeResolved(std::string key, std::string_view path, Error& error) {
+  std::string cacheKey = CacheKey(GetBotCacheKey(path));
+  std::string cycleKey = CycleKey(key);
   auto const cached = _cache.find(cacheKey);
   int height = cached != _cache.end() ? cached->second.height : 1;
   if (!cycleKey.empty() &&
-      std::ranges::any_of(_files, [&](File const& file) { return file.key == cycleKey; })) {
+      std::ranges::any_of(_files, [&](File const& file) { return file.cycleKey == cycleKey; })) {
     MOCHI_ERROR_SET(error, "Bot files reference each other in a cycle");
   } else if (isize(_files) + height > kMaxBotFileNesting) {
     MOCHI_ERROR_SET(error, "Bot files nest too deeply");
@@ -879,7 +1313,7 @@ BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
   if (error.IsOK() && cached != _cache.end()) {
     botPrefab = cached->second.botPrefab;
   } else {
-    _files.push_back({.key = cycleKey, .name = std::string(path)});
+    _files.push_back({.key = key, .cycleKey = std::move(cycleKey), .name = std::string(path)});
     if (!error.IsOK()) {
       _errorMessage = Format("%s: %s", error.GetDescription(), FormatChain().c_str());
       _logError = true;
@@ -912,8 +1346,11 @@ BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
 BotPrefab
 BotComposer::ComposeRecipe(ModBotPrefab const& modBotPrefab, std::string_view path, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
+  std::string key = GetBotFileKey(path);
+  std::string cycleKey = key.empty() ? key : CycleKey(key);
   _files.push_back(
-      {.key = GetBotFileKey(path),
+      {.key = std::move(key),
+       .cycleKey = std::move(cycleKey),
        .name = std::string(path.empty() ? std::string_view(modBotPrefab.name) : path)});
   BotPrefab botPrefab = Build(modBotPrefab, error);
   RecordError(error);
@@ -931,6 +1368,15 @@ void BotComposer::Report() const {
 
 BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
+  auto const& mods = buildParams.modifications;
+  int const numMods = isize(mods);
+  auto const* block = numMods > 0 ? std::get_if<Override>(&mods.back()) : nullptr;
+  int const outerReplacements = isize(_replacements);
+  MOCHI_DEFER(_replacements.erase(_replacements.begin() + outerReplacements, _replacements.end()));
+  if (block) {
+    AddReplacements(*block, numMods - 1, error);
+    MOCHI_ERROR_RETURN(error, {});
+  }
   // A mod bot without a base starts from an empty bot -- newly created mod bots have no base
   // assigned yet.
   BotPrefab botPrefab;
@@ -977,12 +1423,17 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
     }
   }
   botPrefab.name = buildParams.name;
-  auto const& mods = buildParams.modifications;
-  int const numMods = isize(mods);
-  auto const* block = numMods > 0 ? std::get_if<Override>(&mods.back()) : nullptr;
+  bool const isTop = _results && isize(_files) == 1;
+  std::optional<PartSources> sources;
+  if (isTop) {
+    sources.emplace(botPrefab);
+  }
   // Process each modification
   for (int iMod = 0; iMod < numMods - (block ? 1 : 0); ++iMod) {
     auto const& mod = mods[iMod];
+    if (sources) {
+      sources->Forget(botPrefab, mod);
+    }
     std::visit(
         [&](auto const& m) {
           _files.back().step =
@@ -1003,6 +1454,22 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
             attachBot(m);
           } else if constexpr (std::is_same_v<Mod, ReplaceLinkWithBot>) {
             attachBot(ReplaceLinkWithAttachBot(botPrefab, m, _loader, error));
+          } else if constexpr (
+              std::is_same_v<Mod, RemoveLink> || std::is_same_v<Mod, RenameLinks>) {
+            // Applied here rather than through ApplyMod, so what they drop becomes issues.
+            DynamicArray<std::string> dropped;
+            std::string const problem = ApplyStructuralMod(botPrefab, m, _loader, dropped, error);
+            for (auto const& message : dropped) {
+              AddIssue({
+                  .severity = BotComposeSeverity::Warning,
+                  .file = IssueFile(),
+                  .message = DynamicString(_files.back().step + ": " + message),
+              });
+            }
+            if (!problem.empty()) {
+              MOCHI_ERROR_SET(error, "Cannot apply the modification");
+              RecordError(error, problem);
+            }
           } else if constexpr (!std::is_same_v<Mod, Override>) {
             ApplyMod(botPrefab, m, _loader, _validate, error);
           }
@@ -1015,6 +1482,9 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
     // Rebuild after each mod to keep _dofIndices in sync for subsequent mods
     RebuildBotData(botPrefab, error);
     MOCHI_ERROR_RETURN(error, {});
+    if (sources) {
+      sources->Follow(botPrefab, &mod, iMod);
+    }
   }
   // Apply the recipe's own contact-filter overrides on top of the composed bot. These are matched
   // by party name (link names, or the skin party == the composed bot name), so RebuildBotData's
@@ -1033,8 +1503,7 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
             party != GetBotSkinName(botPrefab) && !isNestedSoft) {
           AddIssue({
               .severity = BotComposeSeverity::Warning,
-              .file =
-                  _files.back().key.empty() ? DynamicString() : DynamicString(_files.back().name),
+              .file = IssueFile(),
               .message = DynamicString(Format(
                   "contactOverrides: dropped %s|%s: no link named '%.*s'",
                   over.linkA.c_str(),
@@ -1085,6 +1554,14 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
     MOCHI_ERROR_RETURN(error, {});
     soft->isColliding = over.isColliding.value_or(soft->isColliding);
   }
+  for (int i = outerReplacements; i < isize(_replacements) && error.IsOK(); ++i) {
+    if (!_replacements[i].used) {
+      _files.back().step = Format("Override [%d] \"%s\"", numMods - 1, block->name.c_str());
+      FailReplacement(
+          _replacements[i].entry, _replacements[i].replace, "nothing in this bot uses it", error);
+    }
+  }
+  MOCHI_ERROR_RETURN(error, {});
   if (_results && _results->keepInheritedBot && isize(_files) == 1) {
     _results->inheritedBot = botPrefab;
   }
@@ -1094,6 +1571,21 @@ BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
       Validate(botPrefab, nullptr, error);
     }
     MOCHI_ERROR_RETURN(error, {});
+  }
+  if (sources) {
+    int const fallbackMod = block ? numMods - 1 : -1;
+    auto const lookupMod = [&](std::map<std::string, int> const& table, DynamicString const& name) {
+      auto const it = table.find(std::string(name));
+      return it != table.end() ? it->second : fallbackMod;
+    };
+    _results->linkSources.clear();
+    for (int i = 0; i < isize(botPrefab.links); ++i) {
+      _results->linkSources.push_back(
+          {.link = botPrefab.links[i].name,
+           .modification = lookupMod(sources->links, botPrefab.links[i].name),
+           .jointModification = lookupMod(sources->joints, botPrefab.joints[i].name)});
+    }
+    _results->skinModification = sources->skin.value_or(-1);
   }
   return botPrefab;
 }
@@ -1133,8 +1625,172 @@ void BotComposer::ApplyOverride(
   }
   if (isTop && _results) {
     _results->overrideEntries = std::move(results.overrideEntries);
+    for (int const entry : _files.back().failedReplacements) {
+      _results->overrideEntries[entry].status = BotOverrideStatus::Failed;
+    }
   }
   RecordError(error, detail);
+}
+
+void BotComposer::AddReplacements(Override const& block, int index, Error& error) {
+  _files.back().step = Format("Override [%d] \"%s\"", index, block.name.c_str());
+  int const scope = _scopes++;
+  std::map<std::string, int> sameScopeWinner;
+  std::set<std::string> conflictedKeys;
+  for (int i = 0; i < isize(block.entries) && error.IsOK(); ++i) {
+    BotOverrideEntry const& entry = block.entries[i];
+    std::string problem = superdex::robotics::details::CheckOverrideEntry(entry);
+    if (!problem.empty()) {
+      MOCHI_ERROR_SET(error, "Invalid bot modifications");
+      RecordError(error, Format("entry %d: %s", i, problem.c_str()));
+    } else if (block.enabled && entry.enabled && !entry.replace.empty()) {
+      std::string const replace(entry.replace);
+      std::string const with(entry.with);
+      problem = CheckDescends(with, replace);
+      if (problem.empty() && IsBuiltFrom(with, _files.back().key)) {
+        problem = "a bot cannot be replaced with this file or a bot built from it";
+      }
+      if (!problem.empty()) {
+        FailReplacement(i, replace, problem, error);
+      } else {
+        std::string const replaceKey = GetBotFileKey(replace);
+        if (conflictedKeys.contains(replaceKey)) {
+          FailReplacement(
+              i,
+              replace,
+              "conflicts with another replacement of the same bot in this block",
+              error);
+        } else if (auto const existing = sameScopeWinner.find(replaceKey);
+                   existing != sameScopeWinner.end()) {
+          int const firstIdx = existing->second;
+          int const firstEntry = _replacements[firstIdx].entry;
+          std::string const firstReplace = _replacements[firstIdx].replace;
+          _replacements.erase(_replacements.begin() + firstIdx);
+          sameScopeWinner.erase(existing);
+          for (auto& [k, idx] : sameScopeWinner) {
+            if (idx > firstIdx) {
+              --idx;
+            }
+          }
+          conflictedKeys.insert(replaceKey);
+          FailReplacement(
+              firstEntry,
+              firstReplace,
+              "conflicts with another replacement of the same bot in this block",
+              error);
+          if (error.IsOK()) {
+            FailReplacement(
+                i,
+                replace,
+                "conflicts with another replacement of the same bot in this block",
+                error);
+          }
+        } else {
+          sameScopeWinner.emplace(replaceKey, isize(_replacements));
+          _replacements.push_back(
+              {.replaceKey = replaceKey,
+               .replace = replace,
+               .withKey = GetBotFileKey(with),
+               .with = with,
+               .file = _files.back().name,
+               .scope = scope,
+               .entry = i});
+        }
+      }
+    }
+  }
+  _files.back().step.clear();
+}
+
+bool BotComposer::IsBuiltFrom(std::string const& path, std::string const& key) const {
+  std::set<std::string> seen;
+  DynamicArray<std::string> pending{path};
+  while (!key.empty() && !pending.empty()) {
+    std::string const file = std::move(pending.back());
+    pending.pop_back();
+    if (GetBotFileKey(file) == key) {
+      return true;
+    } else if (!seen.insert(GetBotFileKey(file)).second) {
+      continue;
+    }
+    Error error;
+    std::string detail;
+    BotFileContent const content = _loader.LoadBotFile(file, error, &detail);
+    auto const* recipe = std::get_if<ModBotPrefab>(&content);
+    if (!error.IsOK() || recipe == nullptr) {
+      continue;
+    } else if (!recipe->base.empty()) {
+      pending.emplace_back(recipe->base);
+    }
+    for (auto const& mod : recipe->modifications) {
+      auto const* attach = std::get_if<AttachBot>(&mod);
+      auto const* replaceLink = std::get_if<ReplaceLinkWithBot>(&mod);
+      auto const* block = std::get_if<Override>(&mod);
+      if (attach && attach->enabled) {
+        pending.emplace_back(attach->path);
+      } else if (replaceLink && replaceLink->enabled) {
+        pending.emplace_back(replaceLink->path);
+      }
+      for (auto const& entry :
+           block && block->enabled ? block->entries : Span<BotOverrideEntry const>{}) {
+        if (entry.enabled && !entry.with.empty()) {
+          pending.emplace_back(entry.with);
+        }
+      }
+    }
+  }
+  return false;
+}
+
+std::string BotComposer::CheckDescends(std::string const& with, std::string const& replace) const {
+  std::string const replaceKey = GetBotFileKey(replace);
+  std::string path = with;
+  for (int depth = 0; depth < kMaxBotFileNesting; ++depth) {
+    Error error;
+    std::string detail;
+    BotFileContent const content = _loader.LoadBotFile(path, error, &detail);
+    if (!error.IsOK()) {
+      return Format(
+          "\"%s\": %s",
+          path.c_str(),
+          detail.empty() ? std::string(error.GetDescription()).c_str() : detail.c_str());
+    }
+    auto const* recipe = std::get_if<ModBotPrefab>(&content);
+    if (recipe == nullptr || recipe->base.empty()) {
+      break;
+    } else if (GetBotFileKey(recipe->base) == replaceKey) {
+      return {};
+    }
+    path = recipe->base;
+  }
+  return Format("\"%s\" is not a child of it", with.c_str());
+}
+
+void BotComposer::FailReplacement(
+    int entry,
+    std::string const& replace,
+    std::string message,
+    Error& error) {
+  BotComposeIssue issue{
+      .file = IssueFile(),
+      .entry = entry,
+      .path = DynamicString(replace),
+      .message = DynamicString(message)};
+  if (_results && _results->reportOverrides) {
+    _files.back().failedReplacements.push_back(entry);
+  } else {
+    MOCHI_ERROR_SET(error, "Bot overrides failed");
+    BotComposeIssue inFile = issue;
+    inFile.file.clear();
+    RecordError(error, FormatBotComposeIssue(inFile));
+  }
+  if (_results) {
+    AddIssue(std::move(issue));
+  }
+}
+
+DynamicString BotComposer::IssueFile() const {
+  return _files.back().key.empty() ? DynamicString() : DynamicString(_files.back().name);
 }
 
 void BotComposer::AddIssue(BotComposeIssue issue) {
@@ -1172,6 +1828,19 @@ void BotComposer::RecordError(Error const& error, std::string const& detail) {
   }
 }
 
+void ResetComposeBotOutputs(ComposeBotResults* results) {
+  if (results == nullptr) {
+    return;
+  }
+  results->errorMessage.clear();
+  results->issues.clear();
+  results->overrideEntries.clear();
+  results->inheritedBot.reset();
+  results->replacements.clear();
+  results->linkSources.clear();
+  results->skinModification = -1;
+}
+
 } // namespace
 
 BotPrefab superdex::robotics::ComposeBot(
@@ -1181,6 +1850,7 @@ BotPrefab superdex::robotics::ComposeBot(
     ComposeBotResults* results,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
+  ResetComposeBotOutputs(results);
   BotComposer composer(loader, validate, results);
   BotPrefab botPrefab = composer.ComposeFile(path, error);
   composer.Report();
@@ -1195,6 +1865,7 @@ BotPrefab superdex::robotics::ComposeBot(
     ComposeBotResults* results,
     Error& error) {
   MOCHI_ERROR_RETURN(error, {});
+  ResetComposeBotOutputs(results);
   BotComposer composer(loader, validate, results);
   BotPrefab botPrefab = composer.ComposeRecipe(modBotPrefab, path, error);
   composer.Report();

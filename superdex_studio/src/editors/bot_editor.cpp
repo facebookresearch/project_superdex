@@ -799,42 +799,6 @@ void BotEditor::ShowBatchRenameTabContents(
   }
 }
 
-// Renames a name-valued field through `nameMap` (old -> new) if it holds a changed name. Uses
-// assign() to preserve the DynamicString's allocator.
-static void RemapName(
-    std::map<std::string, std::string> const& nameMap,
-    mochi::DynamicString& value) {
-  auto const it = nameMap.find(std::string(value));
-  if (it != nameMap.end()) {
-    value.assign(it->second.c_str(), it->second.size());
-  }
-}
-
-// Renames the links of a (non-mod) bot through `nameMap`, along with every reference to them by
-// name. Valid bots have unique names, so one pass is unambiguous.
-static void RemapBotLinkNames(
-    std::map<std::string, std::string> const& nameMap,
-    superdex::robotics::BotPrefab& botPrefab) {
-  for (auto& link : botPrefab.links) {
-    RemapName(nameMap, link.name);
-  }
-  for (auto& contactOverride : botPrefab.contactOverrides) {
-    RemapName(nameMap, contactOverride.linkA);
-    RemapName(nameMap, contactOverride.linkB);
-  }
-  for (auto& name : botPrefab._skinBoneLinks) {
-    RemapName(nameMap, name);
-  }
-  for (auto& soft : botPrefab.nestedSoftActors) {
-    RemapName(nameMap, soft.link);
-  }
-  for (auto& boneLinks : botPrefab._nestedSoftBoneLinks) {
-    for (auto& name : boneLinks) {
-      RemapName(nameMap, name);
-    }
-  }
-}
-
 // Whether a link cannot take `name`: another link or a nested soft actor has it, or the skin does
 // (contact overrides reference the skin by the bot's name).
 static bool IsLinkNameTaken(superdex::robotics::BotPrefab const& botPrefab, std::string_view name) {
@@ -871,7 +835,7 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
   }
 
   // Remap a name-valued field through the map if it matches a changed (old) name.
-  auto remap = [&nameMap](mochi::DynamicString& value) { RemapName(nameMap, value); };
+  auto remap = [&nameMap](mochi::DynamicString& value) { RenameIfMapped(nameMap, value); };
 
   // The rebuild below may re-sort links by their new names; the selection follows its link.
   std::string selectedName;
@@ -906,6 +870,12 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
                 remap(m.linkToReplace);
               } else if constexpr (std::is_same_v<T, AttachNestedSoftActor>) {
                 remap(m.nestedSoftActor.link);
+              } else if constexpr (std::is_same_v<T, RemoveLink>) {
+                remap(m.link);
+              } else if constexpr (std::is_same_v<T, RenameLinks>) {
+                for (auto& rename : m.renames) {
+                  remap(rename.to);
+                }
               }
             } else {
               if constexpr (std::is_same_v<T, AttachLink> || std::is_same_v<T, AttachBot>) {
@@ -923,7 +893,7 @@ void BotEditor::ApplyBatchRename(bool applyLinks) {
   } else {
     BotPrefab& botPrefab = _botAsset->GetBotPrefab();
     if (applyLinks) {
-      RemapBotLinkNames(nameMap, botPrefab);
+      RenameBotLinks(botPrefab, nameMap);
     } else {
       for (auto& joint : botPrefab.joints) {
         remap(joint.name);
@@ -1311,7 +1281,7 @@ void BotEditor::RenameBotLink(int linkIdx, std::string const& newName) {
     return;
   }
   std::string const oldName(botPrefab.links[linkIdx].name);
-  RemapBotLinkNames({{oldName, newName}}, botPrefab);
+  RenameBotLinks(botPrefab, {{oldName, newName}});
   // RebuildBotData sorts sibling links by name, so indices can change: track the selection by name.
   std::string selectedName;
   if (_selectedBotLinkIndex >= 0 && _selectedBotLinkIndex < numLinks) {
@@ -1327,7 +1297,7 @@ void BotEditor::RenameBotLink(int linkIdx, std::string const& newName) {
     RestageBot();
     GetUndoStack().PushNow();
   } else {
-    RemapBotLinkNames({{newName, oldName}}, botPrefab);
+    RenameBotLinks(botPrefab, {{newName, oldName}});
     _botAsset->Rebuild(_studio->GetBotLoader());
   }
 }
@@ -2061,8 +2031,8 @@ void BotEditor::ShowBotDetailsWindow(bool* open) {
         auto& overrides = isBuiltBot ? _botAsset->GetModBotPrefab().contactOverrides
                                      : _botAsset->GetBotPrefab().contactOverrides;
         for (auto& contactOverride : overrides) {
-          RemapName(nameMap, contactOverride.linkA);
-          RemapName(nameMap, contactOverride.linkB);
+          RenameIfMapped(nameMap, contactOverride.linkA);
+          RenameIfMapped(nameMap, contactOverride.linkB);
         }
       }
       paramsChanged = true;
@@ -2644,8 +2614,15 @@ static void PrepopulateModification(
           return "AttachSkin";
         } else if constexpr (std::is_same_v<T, AttachNestedSoftActor>) {
           return "AttachNestedSoftActor";
-        } else {
+        } else if constexpr (std::is_same_v<T, ReplaceLinkWithBot>) {
           return "ReplaceLinkWithBot";
+        } else if constexpr (std::is_same_v<T, Override>) {
+          return "Override";
+        } else if constexpr (std::is_same_v<T, RemoveLink>) {
+          return "RemoveLink";
+        } else {
+          static_assert(std::is_same_v<T, RenameLinks>);
+          return "RenameLinks";
         }
       },
       newMod);
@@ -2684,6 +2661,8 @@ static void PrepopulateModification(
           m.nestedSoftActor.link = firstLeafName;
         } else if constexpr (std::is_same_v<T, ReplaceLinkWithBot>) {
           m.linkToReplace = firstLeafName;
+        } else if constexpr (std::is_same_v<T, RemoveLink>) {
+          m.link = firstLeafName;
         }
       },
       newMod);
@@ -2704,8 +2683,10 @@ static std::string ModificationLabel(superdex::robotics::BotMod const& mod) {
             : std::is_same_v<T, superdex::robotics::AttachSkin>              ? "Attach Skin"
             : std::is_same_v<T, superdex::robotics::AttachNestedSoftActor>
             ? "Attach Nested Soft Actor"
-            : std::is_same_v<T, superdex::robotics::Override> ? "Override"
-                                                              : "Replace Link With Bot";
+            : std::is_same_v<T, superdex::robotics::Override>    ? "Override"
+            : std::is_same_v<T, superdex::robotics::RemoveLink>  ? "Remove Link"
+            : std::is_same_v<T, superdex::robotics::RenameLinks> ? "Rename Links"
+                                                                 : "Replace Link With Bot";
         if (!m.name.empty()) {
           label += " (";
           label += m.name;
@@ -2960,6 +2941,12 @@ bool BotEditor::ShowModificationEditor(
               assetManager,
               restage,
               modelChanged);
+        } else if constexpr (std::is_same_v<T, superdex::robotics::RemoveLink>) {
+          ImGui::Text("Link: %s", m.link.c_str());
+        } else if constexpr (std::is_same_v<T, superdex::robotics::RenameLinks>) {
+          for (auto const& rename : m.renames) {
+            ImGui::BulletText("%s -> %s", rename.from.c_str(), rename.to.c_str());
+          }
         }
         return modChanged;
       },

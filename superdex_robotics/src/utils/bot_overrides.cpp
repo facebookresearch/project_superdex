@@ -23,6 +23,7 @@
 #include <simple_reflection/simple_reflection_path.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <map>
 #include <numeric>
@@ -576,7 +577,7 @@ class OverrideBlock {
     SReflect::PathError error;
     picojson::value value;
     std::string problem;
-    if (!entry.enabled) {
+    if (!entry.enabled || !entry.replace.empty()) {
       return;
     } else if (entry.at.size() > kMaxOverridePathBytes) {
       FailEntry(i, -1, "a path is at most " + std::to_string(kMaxOverridePathBytes) + " bytes");
@@ -1398,6 +1399,21 @@ void superdex::robotics::ApplyBotOverrides(
   MOCHI_ERROR_IF(block.Failed() && !out.reportOverrides, error, "Bot overrides failed");
 }
 
+std::string superdex::robotics::details::CheckOverrideEntry(BotOverrideEntry const& entry) {
+  if (entry.replace.empty() && entry.with.empty()) {
+    return entry.at.empty() ? R"(an entry needs "at" or "replace")" : "";
+  } else if (entry.replace.empty() || entry.with.empty()) {
+    return R"(a replace entry needs both "replace" and "with")";
+  } else if (
+      !entry.at.empty() || !entry.value.text.empty() || !entry.was.text.empty() ||
+      entry.op != BotOverrideOp::Set) {
+    return R"(a replace entry takes no "at", "value", "op" or "was")";
+  } else if (IsGlob(PathStep{.name = std::string(entry.replace)})) {
+    return "\"replace\" names one file, not a glob";
+  }
+  return {};
+}
+
 std::string superdex::robotics::details::CheckModBotJson(picojson::value const& modBotJson) {
   picojson::value const& modsJson = Member(modBotJson, "modifications");
   if (modsJson.contains(SReflect::GetTypeInfo<Override>()._name)) {
@@ -1433,7 +1449,15 @@ std::string superdex::robotics::details::CheckModBotJson(picojson::value const& 
       if (!(*entries)[j].is<picojson::object>()) {
         return Format("Override entry %zu is not an object", j);
       }
-      for (auto const& [key, value] : (*entries)[j].get<picojson::object>()) {
+      auto const& keys = (*entries)[j].get<picojson::object>();
+      if ((keys.contains("replace") || keys.contains("with")) &&
+          std::ranges::any_of(std::array{"at", "value", "op", "was"}, [&](char const* key) {
+            return keys.contains(key);
+          })) {
+        return Format(
+            R"(Override entry %zu: a replace entry takes no "at", "value", "op" or "was")", j);
+      }
+      for (auto const& [key, value] : keys) {
         FieldTypeInfo const* field = entryType.FindField(key);
         if (field == nullptr) {
           return Format("Override entry %zu: unknown key '%s'", j, key.c_str());
@@ -1446,6 +1470,11 @@ std::string superdex::robotics::details::CheckModBotJson(picojson::value const& 
     }
     if (!issues.empty()) {
       return "Override: " + issues.front().ToString();
+    }
+    for (size_t j = 0; j < block.entries.size(); ++j) {
+      if (std::string const problem = CheckOverrideEntry(block.entries[j]); !problem.empty()) {
+        return Format("Override entry %zu: %s", j, problem.c_str());
+      }
     }
   }
   return {};

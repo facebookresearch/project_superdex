@@ -55,7 +55,8 @@ constexpr int kMaxOverrideGlobAlternatives = 64; ///< Patterns a glob's `{a,b}` 
  * pair creates it.
  *
  * @param[in,out] botPrefab A rebuilt bot (see @ref RebuildBotData).
- * @param[in] entries The entries; disabled ones are skipped.
+ * @param[in] entries The entries; disabled ones and `replace` entries (applied by @ref ComposeBot)
+ * are skipped.
  * @param[in] file The file that declares the entries, for file paths in values and messages.
  * @param[in,out] results Optional: reads @ref ComposeBotResults::reportOverrides, adds to its
  * issues and sets its overrideEntries. When nullptr, issues are logged.
@@ -69,6 +70,16 @@ MOCHI_API void ApplyBotOverrides(
     ComposeBotResults* results,
     superdex::Error& error,
     Span<BotContactOverride const> legacyContactOverrides = {});
+
+namespace details {
+
+/* @brief Check that an entry has one shape: `at` (with `value`, `op`, `was`) or `replace` and
+ * `with`, the latter naming one file each.
+ *
+ * @return Empty if fine, else the problem. */
+[[nodiscard]] std::string CheckOverrideEntry(BotOverrideEntry const& entry);
+
+} // namespace details
 
 #if MOCHI_USE_REFLECTION
 namespace details {

@@ -42,6 +42,7 @@ std::set<std::string> const kAtomicArrays = {
     "BotPrefab.nestedSoftActors",
     "BotSpatialTendonPrefab.routingElements",
     "Override.entries",
+    "RenameLinks.renames",
 };
 
 // Integer fields that hold a quantity, not an index.

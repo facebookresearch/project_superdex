@@ -99,7 +99,14 @@ void RefForEachPath(ModBotPrefab& modBotPrefab, F const& f) {
               f(m.nestedSoftActor.flowFile, false);
               f(m.nestedSoftActor.renderModelFile, false);
             },
-            [&](Override&) {},
+            [&](Override& m) {
+              for (auto& entry : m.entries) {
+                f(entry.replace, false);
+                f(entry.with, false);
+              }
+            },
+            [&](RemoveLink&) {},
+            [&](RenameLinks&) {},
         },
         mod);
   }
