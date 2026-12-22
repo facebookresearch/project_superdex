@@ -373,6 +373,9 @@ struct SharedModelSpecSync {
 };
 
 [[nodiscard]] SharedModelSpecSync MakeSharedModelSpecSync(control::RobotModel const& model);
+[[nodiscard]] bool ValidateSharedModelVelocityEnvelopes(
+    std::vector<control::RobotModel const*> const& models,
+    std::string& error);
 [[nodiscard]] SharedModelSpecSync MakeSharedModelSpecSync(
     std::vector<control::RobotModel const*> const& models);
 

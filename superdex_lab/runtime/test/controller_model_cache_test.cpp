@@ -528,5 +528,69 @@ TEST_F(ControllerModelCacheTest, SharedModelReplacesRegistrySpecPatchAndRefusesM
   EXPECT_NE(badErr.find("invalid JSON"), std::string::npos) << badErr;
 }
 
+TEST(SharedModelSpecSyncTest, MixedVelocityEnvelopesRefusedAndMatchedEnvelopesMerge) {
+  auto makeArm = [](bool withEnvelope, double lower, double upper, double gain, double offset) {
+    control::RobotDescription desc{.name = "arm1", .rootLink = "base"};
+    Eigen::Matrix3d const kI = Eigen::Matrix3d::Identity() * 0.01;
+    desc.links = {{"base", 1.0, {0, 0, 0}, kI}, {"l1", 1.0, {0, 0, 0.05}, kI}};
+    desc.joints = {control::JointDescription{
+        .name = "j1",
+        .parentLink = "base",
+        .childLink = "l1",
+        .kind = control::JointKind::Revolute,
+        .parentFromJoint = {Eigen::Matrix3d::Identity(), Eigen::Vector3d{0, 0, 0.25}},
+        .axis = Eigen::Vector3d::UnitZ(),
+        .posLower = -2.0,
+        .posUpper = 2.0,
+        .velocityLimit = 2.0,
+        .effortLimit = 10.0}};
+    control::RobotModelConfig cfg;
+    cfg.description = std::move(desc);
+    cfg.controlledJoints = {"j1"};
+    cfg.armature = Eigen::VectorXd::Constant(1, 0.1);
+    if (withEnvelope) {
+      auto& ve = cfg.limitOverrides.velocityEnvelope;
+      ve.positionLower = Eigen::VectorXd::Constant(1, lower);
+      ve.positionUpper = Eigen::VectorXd::Constant(1, upper);
+      ve.gain = Eigen::VectorXd::Constant(1, gain);
+      ve.offset = Eigen::VectorXd::Constant(1, offset);
+    }
+    std::string err;
+    auto model = control::RobotModel::Create(cfg, err);
+    EXPECT_NE(model, nullptr) << err;
+    return model;
+  };
+
+  auto const withEnvA = makeArm(true, -1.5, 1.5, 3.0, 0.1);
+  auto const withEnvB = makeArm(true, -1.8, 1.8, 4.0, 0.2);
+  auto const withoutEnv = makeArm(false, 0.0, 0.0, 0.0, 0.0);
+  ASSERT_NE(withEnvA, nullptr);
+  ASSERT_NE(withEnvB, nullptr);
+  ASSERT_NE(withoutEnv, nullptr);
+
+  // 1) Mixed pair (one arm has velocityEnvelope, one does not) must be refused loudly.
+  std::string err;
+  EXPECT_FALSE(ValidateSharedModelVelocityEnvelopes({withEnvA.get(), withoutEnv.get()}, err));
+  EXPECT_NE(err.find("every slot's arm needs a velocity envelope, or none does"), std::string::npos)
+      << err;
+
+  // 2) Two arms that both have velocityEnvelope pass validation and merge cleanly.
+  err.clear();
+  ASSERT_TRUE(ValidateSharedModelVelocityEnvelopes({withEnvA.get(), withEnvB.get()}, err)) << err;
+  SharedModelSpecSync const merged = MakeSharedModelSpecSync({withEnvA.get(), withEnvB.get()});
+  ASSERT_EQ(merged.limits.velocityEnvelope.positionLower.size(), 2);
+  EXPECT_DOUBLE_EQ(merged.limits.velocityEnvelope.positionLower[0], -1.5);
+  EXPECT_DOUBLE_EQ(merged.limits.velocityEnvelope.positionLower[1], -1.8);
+  EXPECT_DOUBLE_EQ(merged.limits.velocityEnvelope.gain[0], 3.0);
+  EXPECT_DOUBLE_EQ(merged.limits.velocityEnvelope.gain[1], 4.0);
+  EXPECT_DOUBLE_EQ(merged.limits.velocityEnvelope.offset[0], 0.1);
+  EXPECT_DOUBLE_EQ(merged.limits.velocityEnvelope.offset[1], 0.2);
+
+  // 3) Neither arm having a velocityEnvelope also passes validation cleanly.
+  err.clear();
+  EXPECT_TRUE(ValidateSharedModelVelocityEnvelopes({withoutEnv.get(), withoutEnv.get()}, err))
+      << err;
+}
+
 } // namespace
 } // namespace superdex::lab

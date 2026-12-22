@@ -38,7 +38,97 @@ pinocchio::SE3 PinocchioPose(TransformRT const& pose) {
       Eigen::Vector3d{p[0], p[1], p[2]}};
 }
 
+bool VerifyControlledDofOrder(
+    Actor const& robot,
+    std::vector<int> const& dofs,
+    std::vector<std::string> const& expectedNames,
+    std::size_t expectedOffset,
+    std::string_view prefix,
+    std::string& error,
+    bool requireExactCount = true) {
+  if ((requireExactCount && (expectedOffset != 0 || dofs.size() != expectedNames.size())) ||
+      expectedOffset + dofs.size() > expectedNames.size()) {
+    error = "controlled DOF count (" + std::to_string(dofs.size()) +
+        ") disagrees with controller RobotModel (" + std::to_string(expectedNames.size()) + ")";
+    return false;
+  }
+  Error status;
+  ArticulatedShapeInfo const shape = robot.GetArticulatedShapeInfo(status);
+  if (!status.IsOK()) {
+    error = std::string{"cannot read articulated shape info for controlled joints: "} +
+        status.GetDescription();
+    return false;
+  }
+  std::map<int, std::string> jointByDof;
+  for (std::size_t j = 0; j < shape.jointNames.size() && j < shape.dofInfo.size(); ++j) {
+    if (shape.dofInfo[j].GetSize() == 1) {
+      jointByDof.emplace(shape.dofInfo[j].offset, std::string{View(shape.jointNames[j])});
+    }
+  }
+  for (std::size_t i = 0; i < dofs.size(); ++i) {
+    auto const it = jointByDof.find(dofs[i]);
+    std::string const actual = it == jointByDof.end() ? ("<dof " + std::to_string(dofs[i]) + ">")
+                                                      : (std::string{prefix} + it->second);
+    std::string const& expected = expectedNames[expectedOffset + i];
+    if (actual != expected) {
+      error = "controlled DOF order mismatch at index " + std::to_string(i) + ": actor has '" +
+          actual + "', controller RobotModel expects '" + expected + "'";
+      return false;
+    }
+  }
+  return true;
+}
+
+bool CheckIkSolveRate(
+    double solveRate,
+    int physicsHz,
+    std::string_view consumer,
+    std::string& error) {
+  double const solves = static_cast<double>(physicsHz) / solveRate;
+  if (!(solves >= 1.0) || std::abs(solves - std::round(solves)) > 1e-9) {
+    error = std::string{consumer} + " solves at " + std::to_string(solveRate) +
+        " Hz, which the physics rate must be a multiple of";
+    return false;
+  }
+  return true;
+}
+
 } // namespace
+
+bool ResolvePassiveDofs(
+    Actor const& robot,
+    control::RobotModel const& model,
+    std::vector<int>& passiveDofs,
+    std::string& error) {
+  passiveDofs.clear();
+  if (model.PassiveCount() <= 0) {
+    return true;
+  }
+  Error status;
+  ArticulatedShapeInfo const shape = robot.GetArticulatedShapeInfo(status);
+  if (!status.IsOK()) {
+    error = std::string{"cannot read articulated shape info for passive joints: "} +
+        status.GetDescription();
+    return false;
+  }
+  passiveDofs.reserve(model.PassiveJointNames().size());
+  for (std::string const& passiveName : model.PassiveJointNames()) {
+    int foundDof = -1;
+    for (std::size_t j = 0; j < shape.jointNames.size() && j < shape.dofInfo.size(); ++j) {
+      if (std::string_view{shape.jointNames[j]} == passiveName && shape.dofInfo[j].GetSize() == 1) {
+        foundDof = shape.dofInfo[j].offset;
+        break;
+      }
+    }
+    if (foundDof < 0) {
+      error = "actor is missing passive joint '" + passiveName +
+          "' declared by the controller RobotModel";
+      return false;
+    }
+    passiveDofs.push_back(foundDof);
+  }
+  return true;
+}
 
 void TaskEnv::Impl::ResetControllers() {
   for (RobotUnit* unit : units) {
@@ -321,40 +411,46 @@ bool TaskEnv::Impl::AddFilter(
     ActionFilterSpec const& filterSpec,
     ObjectPoses const& objectPoses,
     std::string& error) {
-  int const c = controllers->Find(filterSpec.controller);
-  if (c < 0) {
+  std::string_view controllerName;
+  RobotUnit* const unit = UnitOf(filterSpec.controller, controllerName);
+  int const c = unit != nullptr ? unit->controllers->Find(controllerName) : -1;
+  if (unit == nullptr || c < 0) {
     error =
         "an action filter shapes controller '" + filterSpec.controller + "', which the robot lacks";
     return false;
   }
-  RobotControllers::Controller const& controller = controllers->Controllers()[c];
-  if (controller.type == kJscV3Type && !(armStreams && filterSpec.controller == kArmController)) {
+  RobotControllers::Controller const& controller = unit->controllers->Controllers()[c];
+  if (controller.type == kJscV3Type && !(unit->armStreams && controllerName == kArmController)) {
     error =
         "an action filter streams into a JSC_V3 only on a registry robot's arm (\"arm\": "
         "\"jsc_v3\"), which the env then runs in setpoint mode";
     return false;
   }
   std::unique_ptr<ActionFilter> filter = filterSpec.kind == "diff_ik"
-      ? DiffIkFilter(filterSpec, c, error)
+      ? DiffIkFilter(*unit, filterSpec, c, error)
       : filterSpec.kind == "joint_qp"
-      ? JointQpFilter(filterSpec, c, filterMargins[c], objectPoses, error)
+      ? JointQpFilter(filterSpec, c, unit->filterMargins[c], objectPoses, error)
       : RuckigFilter(filterSpec, c, error);
   if (!filter) {
     return false;
   }
   int const dofs = static_cast<int>(controller.dofs.size());
-  actionManager.AddFilter(
-      c, filterSpec.kind == "diff_ik" ? 7 : dofs, dofs, controller.width, std::move(filter));
-  std::vector<Real2> limits(robot->GetNumDofs());
-  robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
+  unit->actionManager.AddFilter(
+      c,
+      filterSpec.kind == "diff_ik" ? kPoseWidth : dofs,
+      dofs,
+      controller.width,
+      std::move(filter));
+  std::vector<Real2> limits(unit->robot->GetNumDofs());
+  unit->robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
   std::vector<std::array<double, 2>> positionLimits;
   for (int const dof : controller.dofs) {
     Real2 const& limit = limits[static_cast<std::size_t>(dof)];
     positionLimits.push_back({static_cast<double>(limit[0]), static_cast<double>(limit[1])});
   }
-  actionManager.SetPositionLimits(c, controller.dofs, std::move(positionLimits));
+  unit->actionManager.SetPositionLimits(c, controller.dofs, std::move(positionLimits));
   if (!filterSpec.seedCommand.empty()) {
-    filterSeeds.emplace_back(c, filterSpec.seedCommand + ".reset_seed");
+    unit->filterSeeds.emplace_back(c, filterSpec.seedCommand + ".reset_seed");
   }
   return true;
 }
@@ -475,21 +571,30 @@ std::unique_ptr<ActionFilter> TaskEnv::Impl::JointQpFilter(
   qpConfig.effortInfeasible = filterSpec.effortInfeasible == "fault"
       ? control::JointQpEffortInfeasible::Fault
       : control::JointQpEffortInfeasible::Drop;
-  if (!filterSpec.collisionGeometry.empty()) {
-    std::ifstream file{filterSpec.collisionGeometry};
-    if (!file) {
-      error = filterSpec.collisionGeometry + ": joint_qp cannot open its collision geometry";
-      return nullptr;
-    }
-    std::stringstream text;
-    text << file.rdbuf();
-    std::string geometryError;
-    std::optional<control::CollisionGeometry> geometry =
-        control::ParseCollisionGeometry(text.str(), geometryError);
-    if (!geometry) {
-      error = filterSpec.collisionGeometry + ": " + geometryError;
-      return nullptr;
-    }
+  if (!VerifyControlledDofOrder(
+          *robot,
+          controller.dofs,
+          arm.model->ControlledJointNames(),
+          /*expectedOffset=*/0,
+          "",
+          error)) {
+    error = "joint_qp on " + controller.name + ": " + error;
+    return nullptr;
+  }
+  control::CollisionGeometry const* composedCollision = nullptr;
+  bool composedRowPerLinkPair = true;
+  bool composedCullByLinkSpheres = true;
+  if (auto const smIt = composed.slotModels.find(slot);
+      smIt != composed.slotModels.end() && smIt->second.collisionGeometry.has_value()) {
+    composedCollision = &*smIt->second.collisionGeometry;
+    composedRowPerLinkPair = smIt->second.collisionRowPerLinkPair;
+    composedCullByLinkSpheres = smIt->second.collisionCullByLinkSpheres;
+  }
+  if (!filterSpec.collisionGeometry.empty() && composedCollision != nullptr) {
+    error = "joint_qp: filter collisionGeometry conflicts with composed collisionPolicy";
+    return nullptr;
+  }
+  if (!filterSpec.collisionGeometry.empty() || composedCollision != nullptr) {
     if (!arm.rootFromBase.isApprox(pinocchio::SE3::Identity(), 1e-9)) {
       error =
           "joint_qp's collision geometry puts \"world\" at the arm's base, which must be "
@@ -497,11 +602,36 @@ std::unique_ptr<ActionFilter> TaskEnv::Impl::JointQpFilter(
       return nullptr;
     }
     control::DiffIkCollisionConfig& collision = qpConfig.collision;
+    if (!filterSpec.collisionGeometry.empty()) {
+      std::ifstream file{filterSpec.collisionGeometry};
+      if (!file) {
+        error = filterSpec.collisionGeometry + ": joint_qp cannot open its collision geometry";
+        return nullptr;
+      }
+      std::stringstream text;
+      text << file.rdbuf();
+      std::string geometryError;
+      std::optional<control::CollisionGeometry> geometry =
+          control::ParseCollisionGeometry(text.str(), geometryError);
+      if (!geometry) {
+        error = filterSpec.collisionGeometry + ": " + geometryError;
+        return nullptr;
+      }
+      collision.maxActivePairs = static_cast<int>(geometry->pairs.size());
+      collision.geometry = *std::move(geometry);
+    } else {
+      collision.rowPerFramePair = composedRowPerLinkPair;
+      collision.cullByFrameSpheres = composedCullByLinkSpheres;
+      if (composedCollision == nullptr) {
+        Refuse(error, "joint_qp: missing pre-lowered composed collision geometry");
+        return nullptr;
+      }
+      collision.maxActivePairs = static_cast<int>(composedCollision->pairs.size());
+      collision.geometry = *composedCollision;
+    }
     collision.mode = control::DiffIkCollisionMode::Damper;
     collision.safetyDistance = kSafetyDistance;
     collision.influenceDistance = kSafetyDistance + 0.1;
-    collision.maxActivePairs = static_cast<int>(geometry->pairs.size());
-    collision.geometry = *std::move(geometry);
     qpConfig.collisionRelaxation = filterSpec.collisionRelaxation == "minimum_violation"
         ? control::JointQpCollisionRelaxation::MinimumViolation
         : control::JointQpCollisionRelaxation::BrakeEveryJoint;
@@ -553,86 +683,203 @@ std::unique_ptr<ActionFilter> TaskEnv::Impl::JointQpFilter(
                                        RelativePose(base->GetRootTransform(), world()));
                                  }});
   }
+  std::vector<int> resolvedPassive = passiveDofs;
+  if (resolvedPassive.size() != static_cast<std::size_t>(arm.model->PassiveCount()) &&
+      !ResolvePassiveDofs(*robot, *arm.model, resolvedPassive, error)) {
+    error = "joint_qp on " + controller.name + ": " + error;
+    return nullptr;
+  }
   margins.assign(
       qpConfig.positionMargin.data(),
       qpConfig.positionMargin.data() + qpConfig.positionMargin.size());
-  return MakeJointQpFilter(
-      std::move(qp), controller.dofs, std::move(bodies), filterSpec.faultOnPredictedOverlap);
+  std::unique_ptr<ActionFilter> filter = MakeJointQpFilter(
+      std::move(qp),
+      controller.dofs,
+      std::move(bodies),
+      filterSpec.faultOnPredictedOverlap,
+      std::move(resolvedPassive));
+  if (!filter) {
+    error =
+        "joint_qp on " + controller.name + ": controlled or passive DOF count disagrees with model";
+  }
+  return filter;
 }
 
-std::unique_ptr<ActionFilter>
-TaskEnv::Impl::DiffIkFilter(ActionFilterSpec const& filterSpec, int c, std::string& error) {
-  RobotControllers::Controller const& controller = controllers->Controllers()[c];
+std::unique_ptr<ActionFilter> TaskEnv::Impl::DiffIkFilter(
+    RobotUnit& unit,
+    ActionFilterSpec const& filterSpec,
+    int c,
+    std::string& error) {
+  RobotControllers::Controller const& controller = unit.controllers->Controllers()[c];
   std::string unused;
-  Actor const* const tcpLink = registryTcp ? FindRobotLink(registryTcp->link, unused) : nullptr;
+  Actor const* const tcpLink =
+      unit.registryTcp ? unit.FindRobotLink(unit.registryTcp->link, unused) : nullptr;
   bool const mjlab = filterSpec.solver == names::kDiffIkMjlabSolver;
   if ((controller.type != kActuatorPartType && controller.type != kJscV3Type) ||
-      (!mjlab && !armIk.ik) || tcpLink == nullptr) {
+      (!mjlab && !unit.armIk.ik) || tcpLink == nullptr) {
     error =
         "diff_ik drives a registry robot's arm, an actuator part or a JSC_V3 (\"arm\": "
         "\"actuator\" or \"jsc_v3\")";
     return nullptr;
   }
+  bool const multiSlotCrossArm = units.size() > 1 && composed.collisionPolicy.has_value() &&
+      std::ranges::find(composed.collisionPolicy->include, "cross_arm") !=
+          composed.collisionPolicy->include.end();
   if (mjlab) {
-    ikArm = c;
-    ikTcpLink = tcpLink;
-    inputKinds[c] = std::string{kPose};
-    inputs[c] = {0, 0, 0, 0, 0, 0, 1};
-    return MjlabDiffIk(filterSpec, controller.dofs);
+    if (multiSlotCrossArm) {
+      error = "diff_ik solver 'mjlab' does not support composed collisionPolicy 'cross_arm'";
+      return nullptr;
+    }
+    unit.ikArm = c;
+    unit.ikTcpLink = tcpLink;
+    unit.inputKinds[c] = std::string{kPose};
+    unit.inputs[c] = {0, 0, 0, 0, 0, 0, 1};
+    return MjlabDiffIk(unit, filterSpec, controller.dofs);
   }
-  double const solveRate = armIk.ik->Config().ik.solveRate;
-  double const solves = static_cast<double>(physicsHz) / solveRate;
-  if (!(solves >= 1.0) || std::abs(solves - std::round(solves)) > 1e-9) {
-    error = "diff_ik solves at " + std::to_string(solveRate) +
-        " Hz, which the physics rate must be a multiple of";
+  if (!CheckIkSolveRate(unit.armIk.ik->Config().ik.solveRate, physicsHz, "diff_ik", error)) {
     return nullptr;
   }
-  ikArm = c;
-  ikTcpLink = tcpLink;
-  inputKinds[c] = std::string{kPose};
-  inputs[c] = {0, 0, 0, 0, 0, 0, 1};
+  unit.ikArm = c;
+  unit.ikTcpLink = tcpLink;
+  unit.inputKinds[c] = std::string{kPose};
+  unit.inputs[c] = {0, 0, 0, 0, 0, 0, 1};
   // The input is in the articulation root frame, the IK's goal in its model's root frame.
   TransformRT const baseFromRoot =
-      RelativePose(baseLink->GetRootTransform(), robot->GetRootTransform());
-  Real3 const p = baseFromRoot.GetTranslation();
-  Real4 const q = baseFromRoot.GetRotation().ToReal4();
-  pinocchio::SE3 const baseFromRootSe3{
-      Eigen::Quaterniond{q[3], q[0], q[1], q[2]}.normalized().toRotationMatrix(),
-      Eigen::Vector3d{p[0], p[1], p[2]}};
-  diffIk = armIk.ik.get();
-  return MakeDiffIkFilter(
-      std::move(armIk.ik),
-      armIk.rootFromBase * baseFromRootSe3,
+      RelativePose(unit.baseLink->GetRootTransform(), unit.robot->GetRootTransform());
+  pinocchio::SE3 const modelFromInput = unit.armIk.rootFromBase * PinocchioPose(baseFromRoot);
+  unit.diffIk = unit.armIk.ik.get();
+
+  if (multiSlotCrossArm) {
+    std::vector<DiffIkActorSlice> slices;
+    std::size_t activeIdx = 0;
+    std::size_t passiveOffset = 0;
+    for (std::size_t i = 0; i < units.size(); ++i) {
+      RobotUnit* const u = units[i];
+      int const armIdx = u->controllers->Find(kArmController);
+      if (armIdx < 0) {
+        error = "diff_ik cross_arm: slot '" + u->slot + "' lacks an 'arm' controller";
+        return nullptr;
+      }
+      std::vector<int> const& uDofs =
+          u->controllers->Controllers()[static_cast<std::size_t>(armIdx)].dofs;
+      DiffIkActorSlice slice;
+      std::string const prefix = u->slot + "_real_";
+      if (u == &unit) {
+        activeIdx = i;
+        if (unit.armIk.model != nullptr &&
+            !VerifyControlledDofOrder(
+                *u->robot,
+                uDofs,
+                unit.armIk.model->ControlledJointNames(),
+                /*expectedOffset=*/0,
+                prefix,
+                error)) {
+          error = "diff_ik on " + u->slot + "." + controller.name + ": " + error;
+          return nullptr;
+        }
+        slice.dofs = uDofs;
+        slice.passiveDofs = u->passiveDofs;
+      } else {
+        slice.passiveDofs.reserve(uDofs.size() + u->passiveDofs.size());
+        slice.passiveDofs.insert(slice.passiveDofs.end(), uDofs.begin(), uDofs.end());
+        slice.passiveDofs.insert(
+            slice.passiveDofs.end(), u->passiveDofs.begin(), u->passiveDofs.end());
+        slice.readJoints = [u] { return u->ReadJointsUnconditional(); };
+      }
+      if (unit.armIk.model != nullptr &&
+          !VerifyControlledDofOrder(
+              *u->robot,
+              slice.passiveDofs,
+              unit.armIk.model->PassiveJointNames(),
+              passiveOffset,
+              prefix,
+              error,
+              /*requireExactCount=*/false)) {
+        error = "diff_ik on " + u->slot + "." + controller.name + ": " + error;
+        return nullptr;
+      }
+      passiveOffset += slice.passiveDofs.size();
+      slices.push_back(std::move(slice));
+    }
+    if (unit.armIk.model != nullptr &&
+        passiveOffset != unit.armIk.model->PassiveJointNames().size()) {
+      error = "diff_ik on " + controller.name + ": passive DOF count (" +
+          std::to_string(passiveOffset) + ") disagrees with controller RobotModel (" +
+          std::to_string(unit.armIk.model->PassiveJointNames().size()) + ")";
+      return nullptr;
+    }
+    std::unique_ptr<ActionFilter> filter = MakeDiffIkFilter(
+        std::move(unit.armIk.ik),
+        modelFromInput,
+        std::move(slices),
+        activeIdx,
+        unit.armIk.model,
+        unit.armIk.tcpFrame);
+    if (!filter) {
+      error = "diff_ik on " + controller.name + ": multi-slot DOF counts disagree with model";
+    }
+    return filter;
+  }
+
+  if (unit.armIk.model != nullptr &&
+      !VerifyControlledDofOrder(
+          *unit.robot,
+          controller.dofs,
+          unit.armIk.model->ControlledJointNames(),
+          /*expectedOffset=*/0,
+          "",
+          error)) {
+    error = "diff_ik on " + controller.name + ": " + error;
+    return nullptr;
+  }
+  std::vector<int> resolvedPassive = unit.passiveDofs;
+  if (unit.armIk.model != nullptr &&
+      resolvedPassive.size() != static_cast<std::size_t>(unit.armIk.model->PassiveCount()) &&
+      !ResolvePassiveDofs(*unit.robot, *unit.armIk.model, resolvedPassive, error)) {
+    error = "diff_ik on " + controller.name + ": " + error;
+    return nullptr;
+  }
+  std::unique_ptr<ActionFilter> filter = MakeDiffIkFilter(
+      std::move(unit.armIk.ik),
+      modelFromInput,
       controller.dofs,
-      armIk.model,
-      armIk.tcpFrame);
+      unit.armIk.model,
+      unit.armIk.tcpFrame,
+      std::move(resolvedPassive));
+  if (!filter) {
+    error =
+        "diff_ik on " + controller.name + ": controlled or passive DOF count disagrees with model";
+  }
+  return filter;
 }
 
 std::unique_ptr<ActionFilter> TaskEnv::Impl::MjlabDiffIk(
+    RobotUnit const& unit,
     ActionFilterSpec const& filterSpec,
     std::vector<int> dofs) {
-  std::vector<Real2> limits(robot->GetNumDofs());
-  robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
+  std::vector<Real2> limits(unit.robot->GetNumDofs());
+  unit.robot->GetArticulatedDofLimits(Span<Real2>{limits.data(), limits.size()}, ErrorAssert{});
   std::vector<double> lower;
   std::vector<double> upper;
-  double const factor = robotChoice.softLimitFactor;
+  double const factor = unit.robotChoice.softLimitFactor;
   for (int const dof : dofs) {
     double const middle = 0.5 * (limits[dof][0] + limits[dof][1]);
     double const half = 0.5 * factor * (limits[dof][1] - limits[dof][0]);
     lower.push_back(middle - half);
     upper.push_back(middle + half);
   }
-  TcpKinematics kinematics = [this, dofs](Eigen::Vector3d& tcp, Eigen::Matrix3Xd& jacobian) {
-    TransformRT const worldFromRoot = robot->GetRootTransform();
-    TransformRT const worldFromLink = ikTcpLink->GetRootTransform();
+  TcpKinematics kinematics = [unitPtr = &unit, dofs](
+                                 Eigen::Vector3d& tcp, Eigen::Matrix3Xd& jacobian) {
+    TransformRT const worldFromRoot = unitPtr->robot->GetRootTransform();
+    TransformRT const worldFromLink = unitPtr->ikTcpLink->GetRootTransform();
     TransformRT const worldFromTcp =
-        worldFromLink * TransformRT{registryTcp->rotation, registryTcp->offset};
+        worldFromLink * TransformRT{unitPtr->registryTcp->rotation, unitPtr->registryTcp->offset};
     Real3 const tcpWorld = worldFromTcp.GetTranslation();
     Real3 const linkWorld = worldFromLink.GetTranslation();
     Real3 const tcpRoot = RelativePose(worldFromRoot, worldFromTcp).GetTranslation();
     tcp = {tcpRoot[0], tcpRoot[1], tcpRoot[2]};
     // Rows: linear velocity of the link's center of mass, then angular velocity, in world axes.
-    Span<real const> const j = ikTcpLink->GetArticulatedJacobian(ErrorAssert{});
+    Span<real const> const j = unitPtr->ikTcpLink->GetArticulatedJacobian(ErrorAssert{});
     std::size_t const width = j.size() / 6;
     Real3 const lever{
         tcpWorld[0] - linkWorld[0], tcpWorld[1] - linkWorld[1], tcpWorld[2] - linkWorld[2]};
@@ -695,6 +942,207 @@ void TaskEnv::Impl::StepSharedIk(Error& error) {
 }
 
 bool TaskEnv::Impl::BindSharedIk(BotScenePrefab const& scenePrefab, std::string& error) {
+  std::string resolvedOverrides;
+  if (!ResolveSimSolveRate(config.sharedIk.specOverrides, physicsHz, resolvedOverrides, error)) {
+    return Refuse(error, "sharedIk: " + error);
+  }
+  robotics::JointSpaceIkControllerParams params;
+  params.specPath = DynamicString{config.sharedIk.spec.c_str()};
+  params.gravityCompensation = DynamicString{config.sharedIk.gravityCompensation.c_str()};
+  params.worldGravity = scene->GetGravity();
+  params.controlDt = static_cast<real>(physicsDt);
+  params.faultPolicy = DynamicString{"hold_position"};
+  std::vector<SharedArmIkArm> arms;
+  auto const findSharedArm = [&](RobotUnit* unit) -> LabSharedIkArm* {
+    int const c = unit->controllers->Find(kArmController);
+    auto* const arm = c < 0
+        ? nullptr
+        : dynamic_cast<LabSharedIkArm*>(unit->controllers->Controllers()[c].controller);
+    if (arm == nullptr) {
+      Refuse(error, "sharedIk: slot " + unit->slot + "'s arm is not shared_ik");
+    }
+    return arm;
+  };
+  if (!composed.slotModels.empty()) {
+    if (!composed.sharedDescription) {
+      return Refuse(error, "sharedIk: missing pre-merged composed sharedDescription");
+    }
+    std::vector<control::RobotModel const*> slotModels;
+    for (RobotUnit* unit : units) {
+      auto const smIt = composed.slotModels.find(unit->slot);
+      if (!unit->registryTcp || smIt == composed.slotModels.end() ||
+          smIt->second.model == nullptr) {
+        return Refuse(
+            error, "sharedIk: composed slot " + unit->slot + " needs a registry robot and model");
+      }
+      ComposedSlotModel const& sm = smIt->second;
+      if (!sm.nominalWorldFromRoot) {
+        return Refuse(
+            error, "sharedIk: composed slot " + unit->slot + " lacks nominalWorldFromRoot");
+      }
+      std::string const prefix = unit->slot + "_real_";
+      slotModels.push_back(sm.model.get());
+      LabSharedIkArm* const arm = findSharedArm(unit);
+      if (arm == nullptr) {
+        return false;
+      }
+      Span<int const> const armDofs = arm->GetControlledDofs();
+      std::vector<int> controlledDofs(armDofs.begin(), armDofs.end());
+      if (!VerifyControlledDofOrder(
+              *unit->robot, controlledDofs, sm.model->ControlledJointNames(), 0, "", error)) {
+        return Refuse(error, "sharedIk: slot " + unit->slot + ": " + error);
+      }
+      for (std::string const& jn : sm.model->ControlledJointNames()) {
+        params.controlledJoints.push_back(DynamicString{(prefix + jn).c_str()});
+      }
+      std::vector<int> passiveDofs = unit->passiveDofs;
+      if (passiveDofs.size() != static_cast<std::size_t>(sm.model->PassiveCount()) &&
+          !ResolvePassiveDofs(*unit->robot, *sm.model, passiveDofs, error)) {
+        return Refuse(error, "sharedIk: slot " + unit->slot + ": " + error);
+      }
+      for (std::string const& jn : sm.model->PassiveJointNames()) {
+        params.passiveJoints.push_back(DynamicString{(prefix + jn).c_str()});
+      }
+      params.taskFrames.push_back(DynamicString{(prefix + unit->registryTcp->link).c_str()});
+      std::string tcpErr;
+      Actor* const tcpLink = unit->FindRobotLink(unit->registryTcp->link, tcpErr);
+      if (tcpLink == nullptr) {
+        return Refuse(error, "sharedIk: slot " + unit->slot + ": " + tcpErr);
+      }
+      arms.push_back(
+          SharedArmIkArm{
+              .controller = arm,
+              .robot = unit->robot,
+              .tcpLink = tcpLink,
+              .linkFromTcp = TransformRT{unit->registryTcp->rotation, unit->registryTcp->offset},
+              .controlledDofs = std::move(controlledDofs),
+              .passiveDofs = std::move(passiveDofs),
+              .controllers = unit->controllers.get(),
+              .nominalWorldFromRoot = sm.nominalWorldFromRoot});
+    }
+    std::ifstream specFile{config.sharedIk.spec};
+    if (!specFile) {
+      return Refuse(error, config.sharedIk.spec + ": sharedIk cannot open spec file");
+    }
+    std::stringstream specStream;
+    specStream << specFile.rdbuf();
+    std::string const baseSpecText = specStream.str();
+    std::string const baseOverrides =
+        IkTargetFilterOverrides(resolvedOverrides, config.sharedIk.targetFilter);
+    if (!ValidateSharedModelVelocityEnvelopes(slotModels, error)) {
+      return Refuse(error, "sharedIk: " + error);
+    }
+    SharedModelSpecSync const sync = MakeSharedModelSpecSync(slotModels);
+    std::string syncedOverrides;
+    if (!SyncSpecPatchWithSharedModel(
+            baseOverrides,
+            config.sharedIk.specOverrides,
+            baseSpecText,
+            sync,
+            true,
+            true,
+            syncedOverrides,
+            error)) {
+      return Refuse(error, "sharedIk: " + error);
+    }
+    std::string specErr;
+    std::optional<std::string> const mergedSpecJson =
+        control::MergeControllerSpec(baseSpecText, syncedOverrides, specErr);
+    std::optional<control::ControllerSpec> const parsedSpec = mergedSpecJson
+        ? control::ParseControllerSpec(
+              *mergedSpecJson, static_cast<int>(params.controlledJoints.size()), specErr)
+        : std::nullopt;
+    auto const* jsc = parsedSpec
+        ? std::get_if<control::JointSpaceControllerConfig>(&parsedSpec->controller)
+        : nullptr;
+    if (jsc == nullptr || !jsc->ik) {
+      return Refuse(
+          error,
+          config.sharedIk.spec + ": sharedIk needs a jsc spec with an ik section" +
+              (specErr.empty() ? "" : " (" + specErr + ")"));
+    }
+    if (!CheckIkSolveRate(jsc->ik->ik.solveRate, physicsHz, "sharedIk", error)) {
+      return Refuse(error, error);
+    }
+    // float32(1/physicsHz) can round 1 ULP above 1/solveRate (e.g. 1/160); step down 1 ULP (< 1e-9
+    // s < kPeriodSlack) so solve_rate: "sim" passes controlDt * solveRate <= 1.
+    if (static_cast<double>(params.controlDt) * jsc->ik->ik.solveRate > 1.0 + 1e-9) {
+      params.controlDt = std::nextafter(params.controlDt, 0_r);
+    }
+    if (!ValidateSpecMatchesSharedModel(*parsedSpec, sync, "sharedIk", error)) {
+      return false;
+    }
+    auto const patchJscIkCollision = [&error](
+                                         std::string& overridesJson, auto const& patch) -> bool {
+      picojson::value ovVal{picojson::object{}};
+      std::string ovErr;
+      if (!overridesJson.empty()) {
+        picojson::parse(ovVal, overridesJson.begin(), overridesJson.end(), &ovErr);
+        if (!ovErr.empty() || !ovVal.is<picojson::object>()) {
+          return Refuse(
+              error,
+              "sharedIk: invalid specOverrides JSON" + (ovErr.empty() ? "" : (": " + ovErr)));
+        }
+      }
+      picojson::object* cur = &ovVal.get<picojson::object>();
+      for (char const* key : {"jsc", "ik", "collision"}) {
+        picojson::value& v = (*cur)[key];
+        if (!v.is<picojson::object>()) {
+          v = picojson::value{picojson::object{}};
+        }
+        cur = &v.get<picojson::object>();
+      }
+      patch(*cur);
+      overridesJson = ovVal.serialize();
+      return true;
+    };
+    control::CollisionGeometry const* composedCol = nullptr;
+    if (composed.collisionPolicy) {
+      if (!parsedSpec->collisionGeometry.empty()) {
+        return Refuse(
+            error,
+            config.sharedIk.spec +
+                ": sharedIk spec collision_geometry conflicts with composed collisionPolicy");
+      }
+      if (jsc->ik->ik.collision.mode == control::DiffIkCollisionMode::Off) {
+        return Refuse(
+            error,
+            config.sharedIk.spec +
+                ": sharedIk composed collisionPolicy requires jsc.ik.collision.mode != \"off\" in "
+                "spec");
+      }
+      if (!composed.sharedCollisionGeometry) {
+        return Refuse(
+            error, "sharedIk: missing pre-lowered sharedCollisionGeometry for collisionPolicy");
+      }
+      composedCol = &composed.sharedCollisionGeometry.value();
+      if (!patchJscIkCollision(syncedOverrides, [&](picojson::object& col) {
+            col.try_emplace(
+                "row_per_link_pair", picojson::value{composed.sharedCollisionRowPerLinkPair});
+            col.try_emplace(
+                "cull_by_link_spheres", picojson::value{composed.sharedCollisionCullByLinkSpheres});
+          })) {
+        return false;
+      }
+    } else if (composed.collisionPolicyDisabled) {
+      if (!patchJscIkCollision(syncedOverrides, [](picojson::object& col) {
+            col["mode"] = picojson::value{"off"};
+          })) {
+        return false;
+      }
+    }
+    params.specOverrides = DynamicString{syncedOverrides.c_str()};
+    // NOLINTBEGIN(facebook-hte-NullableDereference) -- composedCollision is optional
+    sharedIk = SharedArmIk::Create(
+        params, std::move(arms), error, &composed.sharedDescription.value(), composedCol);
+    // NOLINTEND(facebook-hte-NullableDereference)
+    return sharedIk != nullptr;
+  }
+  if (composed.isComposed) {
+    return Refuse(
+        error,
+        "sharedIk: composed lab is missing shared slotModels; refusing legacy URDF cache fallback");
+  }
   BotScenePrefab model = scenePrefab;
   model.scene = {};
   model.sensors.clear();
@@ -721,24 +1169,17 @@ bool TaskEnv::Impl::BindSharedIk(BotScenePrefab const& scenePrefab, std::string&
   }
   std::ifstream file{modelPath};
   std::string const urdf{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
-  robotics::JointSpaceIkControllerParams params;
   params.modelPath = DynamicString{modelPath.c_str()};
-  params.specPath = DynamicString{config.sharedIk.spec.c_str()};
+  if (static_cast<double>(params.controlDt) * static_cast<double>(physicsHz) > 1.0 + 1e-9) {
+    params.controlDt = std::nextafter(params.controlDt, 0_r);
+  }
   params.specOverrides = DynamicString{
-      IkTargetFilterOverrides(config.sharedIk.specOverrides, config.sharedIk.targetFilter).c_str()};
-  params.gravityCompensation = DynamicString{config.sharedIk.gravityCompensation.c_str()};
-  params.worldGravity = scene->GetGravity();
-  params.controlDt = static_cast<real>(physicsDt);
-  params.faultPolicy = DynamicString{"hold_position"};
-  std::vector<SharedArmIkArm> arms;
+      IkTargetFilterOverrides(resolvedOverrides, config.sharedIk.targetFilter).c_str()};
   for (RobotUnit* unit : units) {
     std::string const prefix = unit->slot + "_real_";
-    int const c = unit->controllers->Find(kArmController);
-    auto* const arm = c < 0
-        ? nullptr
-        : dynamic_cast<LabSharedIkArm*>(unit->controllers->Controllers()[c].controller);
+    LabSharedIkArm* const arm = findSharedArm(unit);
     if (arm == nullptr) {
-      return Refuse(error, "sharedIk: slot " + unit->slot + "'s arm is not shared_ik");
+      return false;
     }
     std::string unused;
     SharedArmIkArm bound{
@@ -778,7 +1219,20 @@ bool TaskEnv::Impl::BindSharedIk(BotScenePrefab const& scenePrefab, std::string&
     arms.push_back(std::move(bound));
   }
   sharedIk = SharedArmIk::Create(params, std::move(arms), error);
-  return sharedIk != nullptr;
+  if (!sharedIk) {
+    return false;
+  }
+  std::string setupErr;
+  if (auto const setup =
+          control::ParseControllerSetup(sharedIk->Controller().GetSetupJson().c_str(), setupErr)) {
+    if (auto const* jsc = std::get_if<control::JointSpaceControllerConfig>(&setup->spec.controller);
+        jsc != nullptr && jsc->ik &&
+        !CheckIkSolveRate(jsc->ik->ik.solveRate, physicsHz, "sharedIk", error)) {
+      sharedIk.reset();
+      return Refuse(error, error);
+    }
+  }
+  return true;
 }
 
 bool TaskEnv::Impl::BindDeskLoad(RobotRoles const& roles, std::string& error) {
@@ -895,7 +1349,7 @@ bool TaskEnv::Impl::SetUpUnits(BotScenePrefab const& scenePrefab, std::string& e
     unit->slot = choice->first;
     unit->prefix = several ? choice->first + "." : "";
     unit->robotChoice = choice->second;
-    if (several &&
+    if (several && !composed.isComposed &&
         (!unit->robotChoice.taskFrame.empty() ||
          unit->robotChoice.taskFrameRotation != Quaternion{})) {
       return Refuse(
@@ -909,10 +1363,15 @@ bool TaskEnv::Impl::SetUpUnits(BotScenePrefab const& scenePrefab, std::string& e
         std::any_of(config.events.begin(), config.events.end(), [](EventSpec const& e) {
           return e.kind == kRandomizeField;
         });
-    char const* const unsupported = !config.actionFilters.empty() ? "actionFilters"
-        : fieldEvents                                             ? "randomize_field events"
-        : !config.resetValidity.object.empty()                    ? "resetValidity"
-                                                                  : nullptr;
+    bool const allowedMultiSlotFilters = composed.isComposed &&
+        std::all_of(config.actionFilters.begin(),
+                    config.actionFilters.end(),
+                    [](ActionFilterSpec const& f) { return f.kind == "diff_ik"; });
+    char const* const unsupported = (!config.actionFilters.empty() && !allowedMultiSlotFilters)
+        ? "actionFilters"
+        : (!composed.isComposed && fieldEvents)                          ? "randomize_field events"
+        : (!composed.isComposed && !config.resetValidity.object.empty()) ? "resetValidity"
+                                                                         : nullptr;
     if (unsupported != nullptr) {
       return Refuse(error, std::string{"a lab of several slots takes no "} + unsupported + " yet");
     }
@@ -941,41 +1400,6 @@ void TaskEnv::Impl::ReapplyEachSubstep(int decision, int substep) {
     unit->ReapplyEachSubstep(
         unit->ActionOf({lastAction.data(), lastAction.size()}), decision, substep);
   }
-}
-
-bool ResolvePassiveDofs(
-    Actor const& robot,
-    control::RobotModel const& model,
-    std::vector<int>& passiveDofs,
-    std::string& error) {
-  passiveDofs.clear();
-  if (model.PassiveCount() <= 0) {
-    return true;
-  }
-  Error status;
-  ArticulatedShapeInfo const shape = robot.GetArticulatedShapeInfo(status);
-  if (!status.IsOK()) {
-    error = std::string{"cannot read articulated shape info for passive joints: "} +
-        status.GetDescription();
-    return false;
-  }
-  passiveDofs.reserve(model.PassiveJointNames().size());
-  for (std::string const& passiveName : model.PassiveJointNames()) {
-    int foundDof = -1;
-    for (std::size_t j = 0; j < shape.jointNames.size() && j < shape.dofInfo.size(); ++j) {
-      if (std::string_view{shape.jointNames[j]} == passiveName && shape.dofInfo[j].GetSize() == 1) {
-        foundDof = shape.dofInfo[j].offset;
-        break;
-      }
-    }
-    if (foundDof < 0) {
-      error = "actor is missing passive joint '" + passiveName +
-          "' declared by the controller RobotModel";
-      return false;
-    }
-    passiveDofs.push_back(foundDof);
-  }
-  return true;
 }
 
 } // namespace superdex::lab

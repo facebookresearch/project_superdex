@@ -2976,6 +2976,23 @@ SharedModelSpecSync MakeSharedModelSpecSync(control::RobotModel const& model) {
       .couplings = model.Couplings()};
 }
 
+bool ValidateSharedModelVelocityEnvelopes(
+    std::vector<control::RobotModel const*> const& models,
+    std::string& error) {
+  bool anyEnvelope = false;
+  bool allEnvelope = !models.empty();
+  for (control::RobotModel const* const m : models) {
+    bool const hasEnv = !m->Limits().velocityEnvelope.Empty();
+    anyEnvelope = anyEnvelope || hasEnv;
+    allEnvelope = allEnvelope && hasEnv;
+  }
+  if (anyEnvelope && !allEnvelope) {
+    error = "every slot's arm needs a velocity envelope, or none does";
+    return false;
+  }
+  return true;
+}
+
 SharedModelSpecSync MakeSharedModelSpecSync(std::vector<control::RobotModel const*> const& models) {
   if (models.size() == 1) {
     return MakeSharedModelSpecSync(*models.front());

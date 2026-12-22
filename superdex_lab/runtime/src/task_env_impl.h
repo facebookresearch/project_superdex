@@ -1278,14 +1278,13 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /* The diff_ik filter on `unit`'s arm `c`, whose input becomes the TCP pose, or null with `error`
      set. */
   std::unique_ptr<ActionFilter>
-  DiffIkFilter(ActionFilterSpec const& filterSpec, int c, std::string& error);
+  DiffIkFilter(RobotUnit& unit, ActionFilterSpec const& filterSpec, int c, std::string& error);
 
   /* The mjlab diff_ik filter on the joints `dofs`: the TCP's position and its position Jacobian
      in the articulation root frame (the pose input's) from the live robot, and the joints' soft
      limits. */
-  std::unique_ptr<ActionFilter> MjlabDiffIk(
-      ActionFilterSpec const& filterSpec,
-      std::vector<int> dofs);
+  std::unique_ptr<ActionFilter>
+  MjlabDiffIk(RobotUnit const& unit, ActionFilterSpec const& filterSpec, std::vector<int> dofs);
 
   /* Steps each robot's controllers toward their inputs, with the joints' velocity and effort
      targets, and applies their efforts for the next physics step. */
