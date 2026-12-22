@@ -71,9 +71,10 @@ several plans, one after another.
 ### Online and offline plans
 
 - **Online** plans are made while the robot moves. The stack plans again every few
-  steps, so it can fix mistakes as they happen. Each search runs in the background while
-  the robot plays the current plan for those steps; if the search is not done by then,
-  the robot waits for it. The very first search runs before the robot moves.
+  steps, so it can fix mistakes as they happen. By default, each search runs in the
+  background while the robot plays the current plan for those steps; if the search is
+  not done by then, the robot waits for it. The very first search runs before the robot
+  moves. With `schedule.asynchronous: false`, the robot instead waits for every search.
 - **Offline** plans are made once, before the robot moves. The stack then plays the plan
   back without changing it. This costs less while the robot moves, but the plan cannot
   react to surprises.
@@ -420,7 +421,8 @@ This section sets the search.
   from this seed, so every replan tries the same random draws. These common random
   numbers are a well-known technique to remove the randomness from policy search: plans
   are compared on the same draws, so their rewards differ only because of the plans. The
-  cost is that an MPPI search can only move along those draws.
+  cost is that an MPPI search can only move along those draws. Recipes need a number;
+  the Python API also accepts `None`, which draws from NumPy's global random stream.
 - `advance_seed`: if `true`, the k-th search uses `seed + k`, so that replans try new
   draws. The default is `false`.
 
@@ -430,7 +432,7 @@ PSO adds three fields:
 - `c1` sets how strongly a candidate moves toward its own best plan.
 - `c2` sets how strongly a candidate moves toward the best plan of the group.
 
-MPPI adds five fields:
+MPPI adds six fields:
 
 - `beta` sets how much the average favors high rewards. `"inf"` keeps only the best
   candidate. It multiplies the summed rewards, so the right value depends on the reward
@@ -451,6 +453,16 @@ MPPI adds five fields:
   copied from `curve`, and `horizon` always is. The noise curve must be a Bezier or
   piecewise curve, and so must the main curve. Its `use_input_clamping` must be
   `false`.
+- `ou_beta` links the noise of each curve point to the noise of the point before it,
+  from `0` (independent noise, the default) to `1` (the same noise at every point). The
+  points are `curve.horizon / (number_of_knots - 1)` seconds apart, so the same
+  `ou_beta` links the noise over a longer time with fewer knots. For Bezier curves the
+  points are control points, not samples of the plan. The noise of each point keeps
+  the size set by `sigma`, so every point needs the same `sigma`: its length must
+  divide the number of actions. It needs a Bezier or piecewise curve and no
+  `noise_curve`. With `clamp_parameters`, candidates are clipped to 0 and 1 instead of
+  drawn again, which would break the link; so even a tiny `ou_beta` piles candidates up
+  at 0 and 1, unlike `0`.
 
 ### `schedule`
 
@@ -471,15 +483,21 @@ This section sets when the stack plans.
 
 Only online recipes can set these fields:
 
-- `replan_every` is the number of control steps between searches. This time must be
-  shorter than `curve.horizon`.
+- `replan_every` is the number of control steps between searches. With asynchronous
+  planning, that interval must be shorter than `curve.horizon`. With synchronous
+  planning, the interval may use all the steps rolled out over the horizon.
+- `asynchronous`: if `true` (the default), each search runs while the robot keeps
+  moving, and its plan is used `replan_every` steps later. If `false`, the robot waits
+  for each search, which plans from where the robot is now. The run is then slower in
+  wall-clock time, and each plan is played from its beginning for `replan_every` steps.
 - `warm_start`: if `true`, each search starts from the current plan. Online MPPI needs
   `true`.
 - `in_opt` handles the steps that pass while a search runs. If `true`, the copies play
   those steps first, so the search plans from where the robot will be. If `false`, the
   search plans from where the robot is now. When the stack uses the new plan, it skips
-  the part for the steps that already passed. So with `false`, `2 * replan_every` steps
-  must fit in `curve.horizon`.
+  the part for the steps that already passed. The requirement that `2 * replan_every`
+  fit in the rolled-out steps applies only when `asynchronous: true` and `in_opt: false`.
+  `in_opt` cannot be enabled with synchronous planning.
 
 Only offline recipes can set this field:
 
@@ -493,6 +511,14 @@ This section sets the environment copies.
 - `num_envs` is the total number of copies.
 - `num_envs_per_worker` is the number of copies in each worker process.
 - `num_envs` must be a multiple of `num_envs_per_worker`.
+- `success_key` is `null` (the default), or the name of a step `info` flag that marks
+  success. A copy then stops at its first success, and its reward is summed up to that
+  step; MPPI prefers the plans that succeeded, so with positive rewards it prefers the
+  later successes. Only MPPI uses it, so PSO recipes reject it. The script stops with an
+  error if the first step's `info` has no such key. None of the built-in environments
+  reports a success flag.
+- `termination_penalty` is `null` (the default), or a reward added for each step left
+  when a copy's episode ends without success. Use a negative value.
 
 ### `run`
 
@@ -502,6 +528,16 @@ This section sets `steps`, the number of control steps to run.
 
 Use the string `"inf"` for an infinite value, such as `beta` or `clamp_alpha`. A recipe
 never sets the environment itself. To change the environment, pick another Gymnasium ID.
+
+## Python API
+
+`run_mpc` builds an `MPCController` (`apps/mpc/controller.py`) from a recipe. To drive
+MPC from your own code, build one directly; the docstrings describe what the recipes do
+not expose: `guess_fn` for custom initial guesses, `plan_callback` and `PlanResult` to
+inspect each plan and set how long a synchronous schedule commits it,
+`reset(rollout_seed=...)` to reseed the copies, the `MPPIOptimizer.params` setter to
+change MPPI settings between searches, and `Evaluation` for evaluators that report
+successes.
 
 ## Code Layout
 
