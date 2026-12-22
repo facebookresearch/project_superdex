@@ -173,8 +173,7 @@ MOCHI_API void ApplyMod(
 
 /**
  * @brief Build a @ref ModBotPrefab recipe into a flat @ref BotPrefab by resolving base and
- * child paths. Recursively calls @ref IBotLoader loading methods for each path reference,
- * supporting nested bots.
+ * child paths. Same as @ref ComposeBot for a recipe with no file path and without its results.
  *
  * @param buildParams The ModBotPrefab recipe to build the bot form.
  * @param loader The IBotLoader implementation used to load nested bots.
@@ -188,6 +187,48 @@ MOCHI_API void ApplyMod(
     ModBotPrefab const& buildParams,
     IBotLoader const& loader,
     bool validate,
+    superdex::Error& error);
+
+/* @brief The most bot files one composition nests: a file, its base or attached bot, and so on. */
+constexpr int kMaxBotFileNesting = 32;
+
+/* @brief Diagnostics from @ref ComposeBot. */
+struct ComposeBotResults {
+  /* @brief Empty on success. Otherwise the file and step (base or modification index and name)
+   * that failed, and the chain of files that led to it. */
+  DynamicString errorMessage;
+};
+
+/* @brief Compose the bot in a .superdex_bot file. A flat bot is loaded as is; a mod bot's base and
+ * attached bots are composed recursively, then its modifications are applied in order.
+ *
+ * @details Each file is loaded once per call (@ref IBotLoader::LoadBotFile) and identified by its
+ * canonical path. A file that references itself, or a chain deeper than @ref kMaxBotFileNesting,
+ * is an error.
+ *
+ * @param[in] path Path to the .superdex_bot file.
+ * @param[in] loader Loader used to read files.
+ * @param[in] validate Validate each loaded bot, each base and the bot after each modification.
+ * @param[out] results Optional diagnostics. When nullptr, failures inside a mod bot (those with a
+ * step or chain) are logged; other failures are reported only in @p error.
+ * @param[in,out] error Error status. Check @ref Error::IsOK for success.
+ * @return The composed bot, or default-constructed on failure (a flat bot that fails validation is
+ * still returned). */
+[[nodiscard]] MOCHI_API BotPrefab ComposeBot(
+    std::string_view path,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    superdex::Error& error);
+
+/* @brief @ref ComposeBot for a mod bot recipe already in memory. @p path is the file the recipe
+ * came from (empty if none); a reference back to it is a cycle. */
+[[nodiscard]] MOCHI_API BotPrefab ComposeBot(
+    ModBotPrefab const& modBotPrefab,
+    std::string_view path,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
     superdex::Error& error);
 
 /// Structured output from @ref Validate collecting per-element issues.

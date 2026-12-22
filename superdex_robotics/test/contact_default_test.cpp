@@ -28,6 +28,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using namespace mochi;
@@ -327,14 +328,16 @@ TEST(ContactDefaultTest, ACombosBotsShareOneFilter) {
   // Loads every bot file as written, but gives the named ones the rule given.
   struct RuleLoader : FileBotLoader {
     std::vector<std::pair<std::string, SelfContactFilter>> rules;
-    BotPrefab LoadBotPrefab(std::string_view path, superdex::Error& error) const override {
-      BotPrefab prefab = FileBotLoader::LoadBotPrefab(path, error);
-      for (auto const& [name, rule] : rules) {
-        if (path.ends_with(name)) {
-          prefab.selfContactFilter = rule;
+    BotFileContent LoadBotFile(std::string_view path, superdex::Error& error) const override {
+      BotFileContent content = FileBotLoader::LoadBotFile(path, error);
+      if (auto* prefab = std::get_if<BotPrefab>(&content)) {
+        for (auto const& [name, rule] : rules) {
+          if (path.ends_with(name)) {
+            prefab->selfContactFilter = rule;
+          }
         }
       }
-      return prefab;
+      return content;
     }
   };
   std::string const combo =

@@ -18,11 +18,16 @@
 #include <superdex_physics.h>
 #include <superdex_robotics/superdex_robotics.h>
 
+#include <variant>
+
 namespace mochi {
 struct ModelData;
 } // namespace mochi
 
 namespace superdex::robotics {
+
+/* @brief The content of one .superdex_bot file: a flat bot or a mod bot recipe. */
+using BotFileContent = std::variant<BotPrefab, ModBotPrefab>;
 
 /**
  * @brief Interface for loading bot data from an abstract source. Implementations provide the
@@ -64,6 +69,11 @@ struct MOCHI_API IBotLoader {
    */
   virtual ModBotPrefab LoadModBotPrefab(std::string_view path, superdex::Error& error) const = 0;
 
+  /* @brief Load a Mochi Bot source as whichever of @ref BotPrefab or @ref ModBotPrefab it holds; do
+   * not use the result if @p error is set. The default calls @ref GetBotFileType, then
+   * @ref LoadBotPrefab or @ref LoadModBotPrefab. */
+  virtual BotFileContent LoadBotFile(std::string_view path, superdex::Error& error) const;
+
   /**
    * @brief  Load a Mochi shape from a model resource.
    *
@@ -99,12 +109,17 @@ struct MOCHI_API IBotLoader {
  * @brief Default file-system implementation of @ref IBotLoader. Loads @ref  BotPrefab and @ref
  * ModBotPrefab from .superdex_bot files and shape assets from .mochi.h5 models directly from the
  * local filesystem.
+ *
+ * @note Composition reads files through @ref LoadBotFile, which parses each file once and does not
+ * call @ref LoadBotPrefab or @ref LoadModBotPrefab; a subclass that changes what a file loads
+ * overrides @ref LoadBotFile.
  */
 struct MOCHI_API FileBotLoader : IBotLoader {
   ~FileBotLoader() override = default;
   BotFileType GetBotFileType(std::string_view path, superdex::Error& error) const override;
   BotPrefab LoadBotPrefab(std::string_view path, superdex::Error& error) const override;
   ModBotPrefab LoadModBotPrefab(std::string_view path, superdex::Error& error) const override;
+  BotFileContent LoadBotFile(std::string_view path, superdex::Error& error) const override;
   ShapeHandle LoadShape(
       std::string_view path,
       Real3 const& bakeScale,
@@ -116,7 +131,8 @@ struct MOCHI_API FileBotLoader : IBotLoader {
 /**
  * @brief Load bot parameters from an abstract source using a custom loader (e.g. SuperDexStudio,
  * Unreal). If the path refers to a @ref ModBotPrefab, the mod bot recipe is evaluated to
- * produce the final @ref BotPrefab. Otherwise, the parameters are loaded directly.
+ * produce the final @ref BotPrefab. Otherwise, the parameters are loaded directly. Same as
+ * @ref ComposeBot without its results.
  *
  * @param[in] path File path to the .superdex_bot file.
  * @param[in] loader Loader used to read files and shapes.

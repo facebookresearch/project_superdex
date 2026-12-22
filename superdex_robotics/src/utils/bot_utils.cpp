@@ -26,12 +26,17 @@
 #include <mochi_physics/utils/mochi_prefab.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <filesystem>
 #include <functional>
 #include <limits>
 #include <numeric>
 #include <set>
+#include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 #include <unordered_map>
 #include <unordered_set>
 #include <variant>
@@ -442,18 +447,46 @@ void superdex::robotics::ApplyMod(
   botPrefab.links.push_back(newLink);
 }
 
-void superdex::robotics::ApplyMod(
+namespace {
+
+// Checked before the attached bot is loaded, so a bad link is reported first.
+void CheckParentLink(BotPrefab const& botPrefab, AttachBot const& mod, Error& error) {
+  MOCHI_ERROR_IF(
+      FindLinkIndexByName(botPrefab, mod.parentLinkName) == kIndexNone,
+      error,
+      "Parent link not found");
+}
+
+// Remove the link a ReplaceLinkWithBot replaces and return the AttachBot that puts its bot there.
+AttachBot ReplaceLinkWithAttachBot(
+    BotPrefab& botPrefab,
+    ReplaceLinkWithBot const& mod,
+    IBotLoader const& loader,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  int newParentIdx = 0;
+  BotJointPrefab connectingJoint;
+  auto linkIdx = FindLinkIndexByName(botPrefab, mod.linkToReplace);
+  MOCHI_ERROR_IF(linkIdx == kIndexNone, error, "Link to replace not found");
+  RemoveLinkAndDescendants(botPrefab, linkIdx, true, loader, newParentIdx, connectingJoint, error);
+  MOCHI_ERROR_RETURN(error, {});
+  AttachBot attachMod;
+  attachMod.path = mod.path;
+  attachMod.prefix = mod.prefix;
+  attachMod.parentLinkName = botPrefab.links[newParentIdx].name;
+  attachMod.joint = connectingJoint;
+  return attachMod;
+}
+
+void AttachComposedBot(
     BotPrefab& botPrefab,
     AttachBot const& mod,
+    BotPrefab const& child,
     IBotLoader const& loader,
-    bool validate,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   int const parentLinkIdx = FindLinkIndexByName(botPrefab, mod.parentLinkName);
   MOCHI_ERROR_IF(parentLinkIdx == kIndexNone, error, "Parent link not found");
-  MOCHI_ERROR_RETURN(error);
-  // Load child bot recursively (supports nested combos)
-  BotPrefab child = LoadBotPrefab(mod.path, loader, validate, error);
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(
       child.scale != 1_r, error, "BotPrefab::scale is not supported for bots attached by mods");
@@ -545,7 +578,6 @@ void superdex::robotics::ApplyMod(
   // Append child nested soft actors with prefixed names and links, their shapes and render models
   // re-posed from the child's root frame into the bot's (at the zero pose). One without a link
   // binds its bones to the prefixed child links.
-  child._nestedSoftBoneLinks.resize(child.nestedSoftActors.size());
   botPrefab._nestedSoftBoneLinks.resize(botPrefab.nestedSoftActors.size());
   for (int s = 0; s < isize(child.nestedSoftActors); ++s) {
     auto soft = child.nestedSoftActors[s];
@@ -562,7 +594,9 @@ void superdex::robotics::ApplyMod(
     if (!soft.link.empty()) {
       soft.link = mod.prefix + soft.link;
     } else {
-      boneLinks = child._nestedSoftBoneLinks[s];
+      if (s < isize(child._nestedSoftBoneLinks)) {
+        boneLinks = child._nestedSoftBoneLinks[s];
+      }
       if (boneLinks.empty()) {
         boneLinks = MakeNestedSoftBoneLinks(soft, child.links, loader, error);
         MOCHI_ERROR_RETURN(error);
@@ -643,6 +677,21 @@ void superdex::robotics::ApplyMod(
   }
 }
 
+} // namespace
+
+void superdex::robotics::ApplyMod(
+    BotPrefab& botPrefab,
+    AttachBot const& mod,
+    IBotLoader const& loader,
+    bool validate,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  CheckParentLink(botPrefab, mod, error);
+  // Load child bot recursively (supports nested combos)
+  BotPrefab const child = LoadBotPrefab(mod.path, loader, validate, error);
+  AttachComposedBot(botPrefab, mod, child, loader, error);
+}
+
 void superdex::robotics::ApplyMod(
     BotPrefab& botPrefab,
     ReplaceLink const& mod,
@@ -671,17 +720,7 @@ void superdex::robotics::ApplyMod(
     bool validate,
     Error& error) {
   MOCHI_ERROR_RETURN(error);
-  int newParentIdx = 0;
-  BotJointPrefab connectingJoint;
-  auto linkIdx = FindLinkIndexByName(botPrefab, mod.linkToReplace);
-  MOCHI_ERROR_IF(linkIdx == kIndexNone, error, "Link to replace not found");
-  RemoveLinkAndDescendants(botPrefab, linkIdx, true, loader, newParentIdx, connectingJoint, error);
-  MOCHI_ERROR_RETURN(error);
-  AttachBot attachMod;
-  attachMod.path = mod.path;
-  attachMod.prefix = mod.prefix;
-  attachMod.parentLinkName = botPrefab.links[newParentIdx].name;
-  attachMod.joint = connectingJoint;
+  AttachBot const attachMod = ReplaceLinkWithAttachBot(botPrefab, mod, loader, error);
   ApplyMod(botPrefab, attachMod, loader, validate, error);
 }
 
@@ -734,27 +773,163 @@ void superdex::robotics::ApplyMod(
   botPrefab._nestedSoftBoneLinks.push_back(std::move(boneLinks));
 }
 
-BotPrefab superdex::robotics::BuildBot(
-    ModBotPrefab const& buildParams,
-    IBotLoader const& loader,
-    bool validate,
-    Error& error) {
+namespace {
+
+char const* GetBotModTypeName(BotMod const& mod) {
+  auto const& variant =
+      static_cast<SReflect::VariantTypeInfo const&>(SReflect::GetTypeInfo<BotMod>());
+  if (mod.index() < variant._innerTypes.size()) {
+    std::string_view full = variant._innerTypes[mod.index()]->_name;
+    auto const pos = full.rfind("::");
+    return (pos == std::string_view::npos ? full : full.substr(pos + 2)).data();
+  }
+  return "BotMod";
+}
+
+// Canonical file identity for cycle detection (folds ".", "..", and symlinks).
+std::string GetBotFileKey(std::string_view path) {
+  if (path.empty()) {
+    return {};
+  }
+  std::filesystem::path const filePath(path);
+  std::error_code errorCode;
+  std::filesystem::path const canonical = std::filesystem::weakly_canonical(filePath, errorCode);
+  return (errorCode ? filePath.lexically_normal() : canonical).generic_string();
+}
+
+// Lexical cache identity: preserves symlink directory context so two symlinks A/part and B/part
+// pointing at one canonical file still resolve sibling relative assets against their own folder.
+std::string GetBotCacheKey(std::string_view path) {
+  if (path.empty()) {
+    return {};
+  }
+  return std::filesystem::path(path).lexically_normal().generic_string();
+}
+
+// Composes the bots of one top-level call: tracks the files being composed (to detect cycles and
+// name the chain in errors) and caches each composed file.
+class BotComposer {
+ public:
+  BotComposer(IBotLoader const& loader, bool validate) : _loader(loader), _validate(validate) {}
+
+  BotPrefab ComposeFile(std::string_view path, Error& error);
+
+  BotPrefab ComposeRecipe(ModBotPrefab const& modBotPrefab, std::string_view path, Error& error);
+
+  void Report(ComposeBotResults* results) const;
+
+ private:
+  struct File {
+    std::string key; // Empty for a recipe that has no file.
+    std::string name;
+    std::string step; // The base, a modification, ...
+    int height = 1; // Files in the longest chain from this one down, itself included.
+  };
+
+  struct ComposedFile {
+    BotPrefab botPrefab;
+    int height = 1;
+  };
+
+  BotPrefab Build(ModBotPrefab const& buildParams, Error& error);
+
+  std::string FormatChain() const;
+
+  // Describe the first error with the file and step that set it.
+  void RecordError(Error const& error);
+
+  IBotLoader const& _loader;
+  bool const _validate;
+  DynamicArray<File> _files;
+  std::unordered_map<std::string, ComposedFile> _cache;
+  std::string _errorMessage;
+  // Log the message for a caller that asked for no results only if it says more than the error.
+  bool _logError = false;
+};
+
+BotPrefab BotComposer::ComposeFile(std::string_view path, Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  std::string const cycleKey = GetBotFileKey(path);
+  std::string cacheKey = GetBotCacheKey(path);
+  auto const cached = _cache.find(cacheKey);
+  int height = cached != _cache.end() ? cached->second.height : 1;
+  if (!cycleKey.empty() &&
+      std::ranges::any_of(_files, [&](File const& file) { return file.key == cycleKey; })) {
+    MOCHI_ERROR_SET(error, "Bot files reference each other in a cycle");
+  } else if (isize(_files) + height > kMaxBotFileNesting) {
+    MOCHI_ERROR_SET(error, "Bot files nest too deeply");
+  }
+
+  BotPrefab botPrefab;
+  if (error.IsOK() && cached != _cache.end()) {
+    botPrefab = cached->second.botPrefab;
+  } else {
+    _files.push_back({.key = cycleKey, .name = std::string(path)});
+    if (!error.IsOK()) {
+      _errorMessage = Format("%s: %s", error.GetDescription(), FormatChain().c_str());
+      _logError = true;
+    } else {
+      BotFileContent content = _loader.LoadBotFile(path, error);
+      if (auto const* modBotPrefab = std::get_if<ModBotPrefab>(&content)) {
+        botPrefab = Build(*modBotPrefab, error);
+      } else {
+        botPrefab = std::move(std::get<BotPrefab>(content));
+        if (_validate) {
+          Validate(botPrefab, nullptr, error);
+        }
+      }
+      RecordError(error);
+    }
+    height = _files.back().height;
+    _files.pop_back();
+    if (error.IsOK()) {
+      _cache.emplace(std::move(cacheKey), ComposedFile{botPrefab, height});
+    }
+  }
+  if (!_files.empty()) {
+    _files.back().height = std::max(_files.back().height, height + 1);
+  }
+  return botPrefab;
+}
+
+BotPrefab
+BotComposer::ComposeRecipe(ModBotPrefab const& modBotPrefab, std::string_view path, Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  _files.push_back(
+      {.key = GetBotFileKey(path),
+       .name = std::string(path.empty() ? std::string_view(modBotPrefab.name) : path)});
+  BotPrefab botPrefab = Build(modBotPrefab, error);
+  RecordError(error);
+  _files.pop_back();
+  return botPrefab;
+}
+
+void BotComposer::Report(ComposeBotResults* results) const {
+  if (results) {
+    results->errorMessage = _errorMessage;
+  } else if (_logError) {
+    MOCHI_LOG_ERROR("%s", _errorMessage.c_str());
+  }
+}
+
+BotPrefab BotComposer::Build(ModBotPrefab const& buildParams, Error& error) {
   MOCHI_ERROR_RETURN(error, {});
   // A mod bot without a base starts from an empty bot -- newly created mod bots have no base
   // assigned yet.
   BotPrefab botPrefab;
   if (!buildParams.base.empty()) {
-    botPrefab = LoadBotPrefab(buildParams.base, loader, validate, error);
+    _files.back().step = "base";
+    botPrefab = ComposeFile(buildParams.base, error);
     MOCHI_ERROR_IF(
         botPrefab.scale != 1_r,
         error,
         "BotPrefab::scale is not supported for bots composed with mods");
-    MOCHI_ERROR_RETURN(error, {});
-    if (validate) {
+    if (_validate) {
       Validate(botPrefab, nullptr, error);
-      MOCHI_ERROR_RETURN(error, {});
     }
+    MOCHI_ERROR_RETURN(error, {});
   }
+  _files.back().step.clear();
   // Rebuild to populate _dofIndices before any mods
   RebuildBotData(botPrefab, error);
   MOCHI_ERROR_RETURN(error, {});
@@ -769,8 +944,8 @@ BotPrefab superdex::robotics::BuildBot(
       botPrefab._skinBoneLinks.push_back(link.name);
     }
   }
-  // Likewise for the base's nested soft actors without a link
-  RecordNestedSoftBoneLinks(botPrefab, loader, error);
+  // Likewise for the base's nested soft actors without a link.
+  RecordNestedSoftBoneLinks(botPrefab, _loader, error);
   MOCHI_ERROR_RETURN(error, {});
   // Set the combo name. A skinned base refers to its skin by its own name (see GetBotSkinName), so
   // re-point those overrides to the combo name, which RebuildBotData would otherwise prune.
@@ -786,35 +961,43 @@ BotPrefab superdex::robotics::BuildBot(
   }
   botPrefab.name = buildParams.name;
   // Process each modification
-  for (int iMod = 0; iMod < buildParams.modifications.size(); ++iMod) {
+  for (int iMod = 0; iMod < isize(buildParams.modifications); ++iMod) {
     auto const& mod = buildParams.modifications[iMod];
     std::visit(
         [&](auto const& m) {
-          if (m.enabled) {
-            ApplyMod(botPrefab, m, loader, validate, error);
+          _files.back().step =
+              Format("%s [%d] \"%s\"", GetBotModTypeName(mod), iMod, m.name.c_str());
+          if (!m.enabled) {
+            return;
+          }
+          using Mod = std::decay_t<decltype(m)>;
+          auto const attachBot = [&](AttachBot const& attachMod) {
+            CheckParentLink(botPrefab, attachMod, error);
+            AttachComposedBot(
+                botPrefab, attachMod, ComposeFile(attachMod.path, error), _loader, error);
+          };
+          if constexpr (std::is_same_v<Mod, AttachBot>) {
+            attachBot(m);
+          } else if constexpr (std::is_same_v<Mod, ReplaceLinkWithBot>) {
+            attachBot(ReplaceLinkWithAttachBot(botPrefab, m, _loader, error));
+          } else {
+            ApplyMod(botPrefab, m, _loader, _validate, error);
           }
         },
         mod);
-    if (!error.IsOK()) {
-      MOCHI_LOG_ERROR("Failed to apply modification [%d]", iMod);
-    }
-    MOCHI_ERROR_RETURN(error, {});
     // Validate after each mod
-    if (validate) {
+    if (_validate) {
       Validate(botPrefab, nullptr, error);
-      MOCHI_ERROR_RETURN(error, {});
     }
     // Rebuild after each mod to keep _dofIndices in sync for subsequent mods
     RebuildBotData(botPrefab, error);
-    if (!error.IsOK()) {
-      MOCHI_LOG_ERROR("Failed to build bot after modification [%d]", iMod);
-    }
     MOCHI_ERROR_RETURN(error, {});
   }
   // Apply the recipe's own contact-filter overrides on top of the composed bot. These are matched
   // by party name (link names, or the skin party == the composed bot name), so RebuildBotData's
   // name-keyed prune keeps the ones whose parties exist and drops any dangling references.
   if (!buildParams.contactOverrides.empty()) {
+    _files.back().step = "contactOverrides";
     auto& composed = botPrefab.contactOverrides;
     for (auto const& over : buildParams.contactOverrides) {
       // AttachBot may already have contributed a prefixed child override for this same pair. Drop
@@ -858,6 +1041,67 @@ BotPrefab superdex::robotics::BuildBot(
     soft->isColliding = over.isColliding.value_or(soft->isColliding);
   }
   return botPrefab;
+}
+
+std::string BotComposer::FormatChain() const {
+  std::string chain = _files.front().name;
+  for (int i = 1; i < isize(_files); ++i) {
+    chain += Format(" -> (%s) %s", _files[i - 1].step.c_str(), _files[i].name.c_str());
+  }
+  return chain;
+}
+
+void BotComposer::RecordError(Error const& error) {
+  if (error.IsOK() || !_errorMessage.empty()) {
+    return;
+  }
+  File const& file = _files.back();
+  _errorMessage = file.name + ": ";
+  if (!file.step.empty()) {
+    _errorMessage += file.step + ": ";
+  }
+  _errorMessage += error.GetDescription();
+  _logError = isize(_files) > 1 || !file.step.empty();
+  if (isize(_files) > 1) {
+    _errorMessage += "\n  chain: " + FormatChain();
+  }
+}
+
+} // namespace
+
+BotPrefab superdex::robotics::ComposeBot(
+    std::string_view path,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  BotComposer composer(loader, validate);
+  BotPrefab botPrefab = composer.ComposeFile(path, error);
+  composer.Report(results);
+  return botPrefab;
+}
+
+BotPrefab superdex::robotics::ComposeBot(
+    ModBotPrefab const& modBotPrefab,
+    std::string_view path,
+    IBotLoader const& loader,
+    bool validate,
+    ComposeBotResults* results,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, {});
+  BotComposer composer(loader, validate);
+  BotPrefab botPrefab = composer.ComposeRecipe(modBotPrefab, path, error);
+  composer.Report(results);
+  return botPrefab;
+}
+
+BotPrefab superdex::robotics::BuildBot(
+    ModBotPrefab const& buildParams,
+    IBotLoader const& loader,
+    bool validate,
+    Error& error) {
+  return ComposeBot(buildParams, {}, loader, validate, nullptr, error);
 }
 
 // clang-format off
