@@ -21,6 +21,7 @@
 
 #include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/sensors/image_transform.h>
+#include <superdex_robotics/utils/bot_utils.h>
 
 #include <mochi_core/solvers/nonlinear_solver_params.h>
 #include <mochi_core/utils/reflection.h>
@@ -35,6 +36,10 @@
 #include <string_view>
 #include <unordered_map>
 #include <vector>
+
+namespace superdex::control {
+struct CollisionPolicy;
+} // namespace superdex::control
 
 namespace superdex::lab::dr {
 struct Entry;
@@ -75,6 +80,35 @@ MOCHI_ENUM_ITEM(Min)
 MOCHI_ENUM_END()
 
 namespace superdex::lab {
+
+/// Per-field ownership axis for multi-axis (.superdex_lab) composition.
+enum class LabFieldOwner : uint8_t {
+  EmbodimentBase,
+  ControlBase,
+  TaskBase,
+  LeafOnly,
+  Merged,
+};
+
+#if MOCHI_USE_REFLECTION
+/// Reflection attribute declaring which axis owns a LabConfig or SlotBot field in multi-axis
+/// composition. Read dynamically by LabConfigFieldOwner() and SlotBotFieldOwner().
+struct Attribute_LabFieldOwner final : public SReflect::Attribute {
+  LabFieldOwner owner;
+  explicit Attribute_LabFieldOwner(LabFieldOwner owner) : owner(owner) {}
+};
+template <typename InfoT>
+inline void AddLabFieldOwnerAttribute(InfoT& info, LabFieldOwner axis) {
+  // NOLINTNEXTLINE(facebook-hte-DetailCall) -- SimpleReflection custom attribute registration API
+  SReflect::detail::AddAttribute(info, new Attribute_LabFieldOwner(axis));
+}
+#define SUPERDEX_LAB_OWNER(axis)                                                               \
+  {                                                                                            \
+    ::superdex::lab::AddLabFieldOwnerAttribute(*myInfo, ::superdex::lab::LabFieldOwner::axis); \
+  }
+#else
+#define SUPERDEX_LAB_OWNER(axis)
+#endif
 
 /// The Newton relative step tolerance (see LabConfig::newtonRelStepTol) at which backward Euler
 /// lets a joint inside its dry friction's band break free; Mochi's default stops the solve first.
@@ -265,37 +299,64 @@ struct SlotBot {
   /// its group "tipLink") and clears it; groups in linkGroups add to the end effector's and may not
   /// redefine one. An object in a lab file, JSON text here.
   std::string linkGroupsFrom;
+  /// Pre-composition reflection overrides on a composed slot's bot; empty for none.
+  mochi::DynamicArray<superdex::robotics::BotOverrideEntry> botOverrides;
+  /// Frozen controller inertial calibration (ControllerInertialCalibration JSON object:
+  /// mode "vetted_calibration" or "zero"); empty for none.
+  std::string controllerCalibration;
+  /// Explicit controller operational limits (ControllerLimits JSON object); empty for none.
+  std::string controllerLimits;
+  /// Controller model source: empty/"legacy", "golden_ir", or "golden_bundle".
+  std::string controllerModelSource;
+  /// Archive-compiled controller bundle reference ("<archive>#controller_bundle/<slot>.json").
+  std::string controllerBundle;
+  /// True when loaded from JSON that explicitly authored `gravityCompensated` /
+  /// `endEffectorGravity` (or when constructed in C++). Not serialized.
+  bool hasExplicitGravityCompensated = true;
+  bool hasExplicitEndEffectorGravity = true;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::SlotBot)
-  MOCHI_FIELD(bot)
-  MOCHI_FIELD(gravityCompensated)
-  MOCHI_FIELD(endEffectorGravity);
-  MOCHI_FIELD(pinnedRoot);
-  MOCHI_FIELD(skinContactBones) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(baseLink);
-  MOCHI_FIELD(taskFrame);
-  MOCHI_FIELD(taskFrameRotation);
-  MOCHI_FIELD(tcpFrame);
-  MOCHI_FIELD(softLimitFactor);
-  MOCHI_FIELD(robot);
-  MOCHI_FIELD(controllers);
-  MOCHI_FIELD(armFilter);
-  MOCHI_FIELD(armFeedForward) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(armSpecOverrides) MOCHI_ATTRIBUTE(JsonString);
-  MOCHI_FIELD(armEffortLimitFactor);
-  MOCHI_FIELD(armEffortLimitScale);
-  MOCHI_FIELD(jointInputsAtReset);
-  MOCHI_FIELD(driver);
-  MOCHI_FIELD(armature);
-  MOCHI_FIELD(friction);
-  MOCHI_FIELD(controllerModel);
-  MOCHI_FIELD(actuators) MOCHI_ATTRIBUTE(JsonString);
-  MOCHI_FIELD(explicitActuators);
-  MOCHI_FIELD(actuatorMode);
-  MOCHI_FIELD(endEffectorJoints);
-  MOCHI_FIELD_NAME(required, "requires");
-  MOCHI_FIELD(linkGroups) MOCHI_ATTRIBUTE(JsonString);
-  MOCHI_FIELD(linkGroupsFrom) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(bot) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(gravityCompensated) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(endEffectorGravity) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(pinnedRoot) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(skinContactBones)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(baseLink) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(taskFrame) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(taskFrameRotation) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(tcpFrame) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(softLimitFactor) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(robot) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(controllers) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(armFilter) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(armFeedForward) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(armSpecOverrides) MOCHI_ATTRIBUTE(JsonString) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(armEffortLimitFactor) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(armEffortLimitScale) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(jointInputsAtReset) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(driver) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(armature) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(friction) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(controllerModel) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(actuators) MOCHI_ATTRIBUTE(JsonString) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(explicitActuators) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(actuatorMode) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(endEffectorJoints) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD_NAME(required, "requires") SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(linkGroups) MOCHI_ATTRIBUTE(JsonString) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(linkGroupsFrom)
+  MOCHI_ATTRIBUTE(JsonString)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(botOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(controllerCalibration)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(controllerLimits)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(controllerModelSource)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(controllerBundle)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
   MOCHI_STRUCT_END()
 };
 
@@ -1375,6 +1436,28 @@ struct LabConfig {
   /// Whether TaskEnv drops the DR entries drawn at startup, as a variant's
   /// LabVariant::dropStartupDr makes it. In a file, as a resolved config's dump writes it.
   bool dropStartupDr = false;
+  /// Task spawnable prefabs declared by a composed/multi-axis lab: JSON object `{name: path}` or
+  /// array `[{"name": ..., "path": ...}]`; empty for none.
+  std::string taskSpawnablePrefabs;
+  /// Required action interface per slot: {<slot>: {"arm": "pose"|"joint_positions"|"none",
+  /// "end_effector": "joint_positions"|"closure"|"none"}}; JSON object text, empty for none.
+  std::string actionInterface;
+  /// Pre-composition reflection overrides on a composed scene; empty for none.
+  mochi::DynamicArray<superdex::robotics::BotOverrideEntry> sceneOverrides;
+  /// Composed-lab sensor configuration ("from_station" or empty; "none" is refused).
+  std::string sensorConfig;
+  /// Declarative golden controller collision policy JSON object (`golden_collision/1`); omitted
+  /// when empty.
+  std::string collisionPolicy;
+  /// Pre-declared dynamic obstacle collider slots JSON array; omitted when empty.
+  std::string dynamicObstacles;
+  /// Resolved embodimentBase and controlBase paths when loaded via 3-axis composition. Not in the
+  /// file.
+  std::string embodimentBaseSource;
+  std::string controlBaseSource;
+  /// True when loaded via multi-axis composition (embodimentBase and/or controlBase). Not in the
+  /// file.
+  bool multiAxis = false;
   /// Whether TaskEnv runs its bot scene's cameras that have a capture clock: a camera sensor wired
   /// to inputs, such as a robotics::SensorSceneState through a delay line (see TaskEnv::Camera).
   /// Not in the file.
@@ -1387,68 +1470,83 @@ struct LabConfig {
   std::shared_ptr<robotics::DREpisodeList const> drValues;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::LabConfig)
-  MOCHI_FIELD(metadata);
-  MOCHI_FIELD_NAME(botScene, "scene")
-  MOCHI_FIELD(task)
-  MOCHI_FIELD(directory);
-  MOCHI_FIELD(slots)
-  MOCHI_FIELD(robots);
-  MOCHI_FIELD(heldBots) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(controlHz) MOCHI_ATTRIBUTE(Units("1/s"));
-  MOCHI_FIELD(physicsHz) MOCHI_ATTRIBUTE(Units("1/s"));
-  MOCHI_FIELD(episodeS) MOCHI_ATTRIBUTE(Units("s"));
-  MOCHI_FIELD(integrationMethod);
-  MOCHI_FIELD(newtonRelStepTol);
-  MOCHI_FIELD(newtonMaxIter);
-  MOCHI_FIELD(lineSearchType);
-  MOCHI_FIELD(lineSearchMaxIter);
-  MOCHI_FIELD(contactPairs) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(elastoPlasticFriction) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(physicsProfile) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(implicitNormalForceForDissipation) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(fittedContactFrictionHessian) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(contactDamping) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(maxSteps);
-  MOCHI_FIELD(randomInitialStep);
-  MOCHI_FIELD(settleSteps)
-  MOCHI_FIELD(resetSettleSteps);
-  MOCHI_FIELD_NAME(observation, "observations")
-  MOCHI_FIELD(actions)
-  MOCHI_FIELD(clipActions);
-  MOCHI_FIELD(actionHoldProbability);
-  MOCHI_FIELD(legacyParity);
-  MOCHI_FIELD(deskLoad);
-  MOCHI_FIELD(stateBounds) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(actionFilters);
-  MOCHI_FIELD(sharedIk);
-  MOCHI_FIELD(critic);
-  MOCHI_FIELD(measurements);
-  MOCHI_FIELD(jointGroups);
-  MOCHI_FIELD(images) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD_NAME(record, "records");
-  MOCHI_FIELD(events);
-  MOCHI_FIELD(commands);
-  MOCHI_FIELD(terminations);
-  MOCHI_FIELD(taskCriteriaAt);
-  MOCHI_FIELD(faultPolicy);
-  MOCHI_FIELD(appliedDefaults) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(senseTiming) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(globals);
-  MOCHI_FIELD(rewards);
-  MOCHI_FIELD(metrics);
-  MOCHI_FIELD(curricula);
-  MOCHI_FIELD(successMetric) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(dr) MOCHI_ATTRIBUTE(JsonString);
-  MOCHI_FIELD(resetValidity);
-  MOCHI_FIELD(resetDepenetration);
-  MOCHI_FIELD(station) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(basePose) MOCHI_ATTRIBUTE(NoSerializeDefaults);
-  MOCHI_FIELD(poseClasses);
-  MOCHI_FIELD(objectFrames);
-  MOCHI_FIELD(entities);
-  MOCHI_FIELD(seed);
-  MOCHI_FIELD(variants);
-  MOCHI_FIELD(dropStartupDr);
+  MOCHI_FIELD(metadata) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD_NAME(botScene, "scene") SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(task) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(directory) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(slots) SUPERDEX_LAB_OWNER(Merged);
+  MOCHI_FIELD(robots) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(heldBots) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(controlHz) MOCHI_ATTRIBUTE(Units("1/s")) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(physicsHz) MOCHI_ATTRIBUTE(Units("1/s")) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(episodeS) MOCHI_ATTRIBUTE(Units("s")) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(integrationMethod) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(newtonRelStepTol) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(newtonMaxIter) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(lineSearchType) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(lineSearchMaxIter) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(contactPairs) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(elastoPlasticFriction)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(physicsProfile)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(implicitNormalForceForDissipation)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(fittedContactFrictionHessian)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(contactDamping)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(maxSteps) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(randomInitialStep) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(settleSteps) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(resetSettleSteps) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD_NAME(observation, "observations") SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(actions) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(clipActions) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(actionHoldProbability) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(legacyParity) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(deskLoad) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(stateBounds) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(actionFilters) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(sharedIk) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(critic) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(measurements) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(jointGroups) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(images) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD_NAME(record, "records") SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(events) SUPERDEX_LAB_OWNER(Merged);
+  MOCHI_FIELD(commands) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(terminations) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(taskCriteriaAt) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(faultPolicy) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(appliedDefaults) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(senseTiming) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(globals) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(rewards) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(metrics) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(curricula) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(successMetric) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(dr) MOCHI_ATTRIBUTE(JsonString) SUPERDEX_LAB_OWNER(Merged);
+  MOCHI_FIELD(resetValidity) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(resetDepenetration) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(station) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(basePose) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(poseClasses) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(objectFrames) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(entities) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(seed) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(variants) SUPERDEX_LAB_OWNER(Merged);
+  MOCHI_FIELD(dropStartupDr) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(taskSpawnablePrefabs)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(actionInterface)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(sceneOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(LeafOnly);
+  MOCHI_FIELD(sensorConfig) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(collisionPolicy)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD(dynamicObstacles)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_STRUCT_END()
 };
 
@@ -1580,5 +1678,23 @@ struct PhysicsProfileSettings {
 /// LoadLabFile's checks, for a config from anywhere; TaskEnv makes them when it is built. Defaults
 /// feature names to their features. Returns the first problem, or empty.
 std::string CheckLabConfig(LabConfig& config);
+
+/// True when `config` is a composed lab (multi-axis composition or any slot using `golden_ir` /
+/// `golden_bundle`).
+[[nodiscard]] bool IsComposedLab(LabConfig const& config);
+
+/// Strictly parses a lab's `collisionPolicy` JSON object and top-level `dynamicObstacles` JSON
+/// array into a `superdex::control::CollisionPolicy`.
+[[nodiscard]] bool ParseLabCollisionPolicy(
+    std::string const& collisionPolicyJson,
+    std::string const& dynamicObstaclesJson,
+    superdex::control::CollisionPolicy& out,
+    std::string& error);
+
+/// Ownership axis of reflected LabConfig field `field` (by its JSON name), or nullopt if unlisted.
+[[nodiscard]] std::optional<LabFieldOwner> LabConfigFieldOwner(std::string_view field);
+
+/// Ownership axis of reflected SlotBot field `field` (by its JSON name), or nullopt if unlisted.
+[[nodiscard]] std::optional<LabFieldOwner> SlotBotFieldOwner(std::string_view field);
 
 } // namespace superdex::lab

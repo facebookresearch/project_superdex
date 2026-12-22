@@ -34,7 +34,7 @@ def _unique_lab_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 LAB_SECTIONS: dict[str, tuple[str, ...]] = {
-    "embodiment": ("slots", "robots", "heldBots"),
+    "embodiment": ("slots", "robots", "heldBots", "sensorConfig", "sceneOverrides"),
     "control": (
         "controlHz",
         "actions",
@@ -44,6 +44,7 @@ LAB_SECTIONS: dict[str, tuple[str, ...]] = {
         "actionFilters",
         "sharedIk",
         "faultPolicy",
+        "actionInterface",
     ),
     "integration": (
         "physicsHz",
@@ -74,6 +75,7 @@ LAB_SECTIONS: dict[str, tuple[str, ...]] = {
         "basePose",
         "poseClasses",
         "seed",
+        "taskSpawnablePrefabs",
     ),
     "outputs": (
         "observations",
@@ -100,7 +102,20 @@ LAB_SECTIONS: dict[str, tuple[str, ...]] = {
 }
 """Authoring ownership, matching the typed sections in ``superdex_lab/lab_authoring.h``."""
 
-LAB_ROOT_KEYS = ("metadata", "scene", "task", "directory", "base", "variants")
+LAB_ROOT_KEYS = (
+    "metadata",
+    "scene",
+    "task",
+    "directory",
+    "base",
+    "embodimentBase",
+    "controlBase",
+    "slotMap",
+    "dropDr",
+    "collisionPolicy",
+    "dynamicObstacles",
+    "variants",
+)
 VARIANT_KEYS = (
     "randomInitialStep",
     "episodeS",

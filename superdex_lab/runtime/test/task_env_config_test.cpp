@@ -544,30 +544,30 @@ TEST(LabFileTest, ABasesLinkGroupsFromIsRelativeToTheBase) {
   std::string const baseName = "link_groups_bases/hand.superdex_lab";
   std::filesystem::path const bases =
       std::filesystem::absolute(WriteLabFile(baseName, "{}").parent_path());
-  std::filesystem::path const localRegistry = std::filesystem::absolute(
-      StageWritableCopy(registryPath, "link_groups_bases/robots.superdex_robots"));
-  std::string const relative = localRegistry.lexically_relative(bases).generic_string();
-  ASSERT_FALSE(relative.empty());
-  WriteLabFile(
-      baseName,
-      "{" + kFiles + R"(, "slots": {"hand": {"bot": "wuji",
-      "linkGroupsFrom": {"robots": ")" +
-          relative + R"(", "endEffector": "wuji_hand2_beta1"}}}})");
-  // Deeper than the base, so that the base's path read from the lab's folder misses the registry.
-  std::filesystem::path const lab = WriteLabFile(
-      "link_groups_labs/deep/on_base.superdex_lab", R"({"base": "../../)" + baseName + R"("})");
   std::filesystem::path const own = LinkGroupsLab(
       "own_link_groups_from",
       R"("linkGroupsFrom": {"robots": ")" + registryPath.generic_string() +
           R"(", "endEffector": "wuji_hand2_beta1"})");
-  LabConfig onBase;
   LabConfig direct;
   std::string error;
-
-  ASSERT_TRUE(LoadLabFile(lab.string(), onBase, error)) << error;
   ASSERT_TRUE(LoadLabFile(own.string(), direct, error)) << error;
-
-  EXPECT_EQ(onBase.slots.at("hand").linkGroups, direct.slots.at("hand").linkGroups);
+  // Deeper than the base, so that the base's path read from the lab's folder misses the registry.
+  std::filesystem::path const lab = WriteLabFile(
+      "link_groups_labs/deep/on_base.superdex_lab", R"({"base": "../../)" + baseName + R"("})");
+  for (char const* stagedName : {"robots.superdex_robots", "@registry.superdex_robots"}) {
+    std::filesystem::path const localRegistry = std::filesystem::absolute(
+        StageWritableCopy(registryPath, std::string{"link_groups_bases/"} + stagedName));
+    std::string const relative = localRegistry.lexically_relative(bases).generic_string();
+    ASSERT_FALSE(relative.empty());
+    WriteLabFile(
+        baseName,
+        "{" + kFiles + R"(, "slots": {"hand": {"bot": "wuji",
+        "linkGroupsFrom": {"robots": ")" +
+            relative + R"(", "endEffector": "wuji_hand2_beta1"}}}})");
+    LabConfig onBase;
+    ASSERT_TRUE(LoadLabFile(lab.string(), onBase, error)) << stagedName << ": " << error;
+    EXPECT_EQ(onBase.slots.at("hand").linkGroups, direct.slots.at("hand").linkGroups) << stagedName;
+  }
 }
 
 TEST(LabFileTest, RefusesBadLinkGroupsFrom) {
@@ -2202,7 +2202,14 @@ TEST(LabAuthoringTest, SectionsCoverEveryResolvedFieldOnceWithTheSameType) {
   for (auto const* field : config._fields) {
     expected.insert(field->_name);
   }
-  for (std::string const name : {"metadata", "scene", "task", "directory", "variants"}) {
+  for (std::string const name :
+       {"metadata",
+        "scene",
+        "task",
+        "directory",
+        "collisionPolicy",
+        "dynamicObstacles",
+        "variants"}) {
     EXPECT_EQ(expected.erase(name), 1u);
   }
   std::set<std::string> owned;
@@ -2392,4 +2399,277 @@ TEST(LabAuthoringTest, RejectsInvalidBaseSectionsEvenWhenTheChildOverridesThem) 
   EXPECT_FALSE(LoadLabFile(child.string(), config, error));
   EXPECT_NE(error.find("bad_section_base.superdex_lab"), std::string::npos) << error;
   EXPECT_NE(error.find("both flat"), std::string::npos) << error;
+}
+
+TEST(LabAuthoringTest, EveryReflectedLabConfigAndSlotBotFieldHasLabFieldOwnerAttribute) {
+  auto const checkStruct = [](SReflect::TypeInfo const& type, auto lookupFn, char const* name) {
+    auto const& s = static_cast<SReflect::StructTypeInfo const&>(type);
+    for (SReflect::FieldTypeInfo const* field : s._fields) {
+      auto const* attr = field->GetAttribute<Attribute_LabFieldOwner>();
+      ASSERT_NE(attr, nullptr) << name << "." << field->_name
+                               << " is missing SUPERDEX_LAB_OWNER(...) reflection attribute";
+      auto const looked = lookupFn(std::string_view{field->_name});
+      ASSERT_TRUE(looked.has_value()) << name << "." << field->_name;
+      EXPECT_EQ(*looked, attr->owner) << name << "." << field->_name;
+    }
+  };
+  checkStruct(SReflect::GetTypeInfo<LabConfig>(), LabConfigFieldOwner, "LabConfig");
+  checkStruct(SReflect::GetTypeInfo<SlotBot>(), SlotBotFieldOwner, "SlotBot");
+  EXPECT_EQ(LabConfigFieldOwner("dropDr"), LabFieldOwner::LeafOnly);
+  EXPECT_FALSE(LabConfigFieldOwner("population").has_value());
+}
+
+namespace {
+
+void ExpectLoadLabFailsWith(std::filesystem::path const& path, char const* needle) {
+  LabConfig cfg;
+  std::string err;
+  EXPECT_FALSE(LoadLabFile(path.generic_string(), cfg, err)) << path.filename();
+  EXPECT_NE(err.find(needle), std::string::npos) << path.filename() << ": " << err;
+}
+
+} // namespace
+
+TEST(LabAuthoringTest, ThreeAxisMergeSlotMapOwnershipConflictAndTypedOverrides) {
+  WriteLabFile("ma_t.superdex_task", R"({"physicsHz": 200, "episodeS": 5.0})");
+  WriteLabFile(
+      "ma_embodiment.superdex_lab",
+      R"({
+        "scene": "station_unit1.superdex_scene",
+        "physicsHz": 200,
+        "slots": {"left": {"bot": "arm_left", "gravityCompensated": false, "endEffectorGravity": false}},
+        "dr": [{"key": "dr/fleet/arm/joint/j1/friction", "distribution": ["uniform", 0.1, 0.2]}]
+      })");
+  WriteLabFile(
+      "ma_control.superdex_lab",
+      R"({
+        "controlHz": 50,
+        "actions": [],
+        "collisionPolicy": {"include": ["self", "scene"]},
+        "slots": {
+          "arm": {
+            "controllerModelSource": "golden_ir",
+            "controllerCalibration": {"mode": "vetted_calibration", "apparentArmature": {"j1": 0.12}},
+            "controllerLimits": {
+              "velocityLimits": {"j1": 3.0},
+              "effortLimits": {"j1": 40.0},
+              "velocityEnvelope": {"positionLower": [-2.0], "positionUpper": [2.0], "gain": [4.0], "offset": [0.1]}
+            }
+          }
+        }
+      })");
+  WriteLabFile(
+      "ma_task_base.superdex_lab",
+      R"({
+        "task": "ma_t.superdex_task",
+        "episodeS": 1.0,
+        "dr": [{"key": "link.mass.scale", "temporal": "startup", "target": "bot/arm_left/links/arm", "distribution": ["uniform", 0.9, 1.1]}]
+      })");
+  WriteLabFile(
+      "ma_task_base_nodr.superdex_lab", R"({"task": "ma_t.superdex_task", "episodeS": 1.0})");
+
+  // 1) Clean 3-axis composition with slotMap, typed scene/bot overrides, and fleet dropDr
+  //    (both with a surviving ordinary DR entry and when dropping the sole fleet key).
+  auto const leafPath = WriteLabFile(
+      "ma_leaf.superdex_lab",
+      R"({
+        "base": "ma_task_base.superdex_lab",
+        "embodimentBase": "ma_embodiment.superdex_lab",
+        "controlBase": "ma_control.superdex_lab",
+        "slotMap": {"arm": "left"},
+        "dropDr": [{"key": "dr/fleet/arm/joint/j1/friction"}],
+        "sceneOverrides": [{"at": "bots/arm_left/parentFromBot", "value": {"translation": [0.1, 0.0, 0.5]}}],
+        "slots": {"left": {"botOverrides": [{"at": "links/arm/mass", "value": 2.5}]}}
+      })");
+  {
+    LabConfig cfg;
+    std::string err;
+    ASSERT_TRUE(LoadLabFile(leafPath.generic_string(), cfg, err)) << err;
+    EXPECT_TRUE(cfg.multiAxis);
+    EXPECT_EQ(cfg.controlHz, 50);
+    EXPECT_EQ(cfg.physicsHz, 200);
+    ASSERT_TRUE(cfg.slots.contains("left"));
+    EXPECT_EQ(cfg.slots.at("left").controllerModelSource, "golden_ir");
+    ASSERT_EQ(cfg.sceneOverrides.size(), 1u);
+    EXPECT_EQ(std::string(cfg.sceneOverrides[0].at), "bots/arm_left/parentFromBot");
+    ASSERT_EQ(cfg.slots.at("left").botOverrides.size(), 1u);
+    EXPECT_EQ(std::string(cfg.slots.at("left").botOverrides[0].at), "links/arm/mass");
+    EXPECT_EQ(cfg.dr.find("dr/fleet/"), std::string::npos) << cfg.dr;
+    EXPECT_NE(cfg.dr.find("link.mass.scale"), std::string::npos) << cfg.dr;
+  }
+  {
+    auto const soleDropLeaf = WriteLabFile(
+        "ma_leaf_drop_all.superdex_lab",
+        R"({
+          "base": "ma_task_base_nodr.superdex_lab",
+          "embodimentBase": "ma_embodiment.superdex_lab",
+          "controlBase": "ma_control.superdex_lab",
+          "slotMap": {"arm": "left"},
+          "dropDr": [{"key": "dr/fleet/arm/joint/j1/friction"}]
+        })");
+    LabConfig cfg;
+    std::string err;
+    ASSERT_TRUE(LoadLabFile(soleDropLeaf.generic_string(), cfg, err)) << err;
+    EXPECT_TRUE(cfg.dr.empty()) << cfg.dr;
+  }
+
+  // 2) Cross-axis ownership conflict, duplicate leaf event, and non-empty fleet dropDr target.
+  WriteLabFile(
+      "ma_bad_control.superdex_lab",
+      R"({"controlHz": 50, "scene": "station_unit1.superdex_scene"})");
+  ExpectLoadLabFailsWith(
+      WriteLabFile(
+          "ma_bad_leaf.superdex_lab",
+          R"({"base": "ma_task_base.superdex_lab", "embodimentBase": "ma_embodiment.superdex_lab", "controlBase": "ma_bad_control.superdex_lab"})"),
+      "embodimentBase");
+  ExpectLoadLabFailsWith(
+      WriteLabFile(
+          "dup_leaf.superdex_lab",
+          R"({
+            "embodimentBase": "ma_embodiment.superdex_lab",
+            "base": "ma_task_base.superdex_lab",
+            "controlHz": 20,
+            "events": [
+              {"name": "dup_ev", "kind": "randomize_field", "params": {"temporal": "reset", "target": "scene/*", "field": "contact.coulombFrictionCoefficient", "distribution": ["constant", 0.5]}},
+              {"name": "dup_ev", "kind": "randomize_field", "params": {"temporal": "reset", "target": "scene/*", "field": "contact.coulombFrictionCoefficient", "distribution": ["constant", 0.9]}}
+            ]
+          })"),
+      "duplicate event 'dup_ev'");
+  ExpectLoadLabFailsWith(
+      WriteLabFile(
+          "df_leaf_bad.superdex_lab",
+          R"({
+            "embodimentBase": "ma_embodiment.superdex_lab",
+            "controlBase": "ma_control.superdex_lab",
+            "base": "ma_task_base.superdex_lab",
+            "slotMap": {"arm": "left"},
+            "dropDr": [{"key": "dr/fleet/arm/joint/j1/friction", "target": "bot/arm/joints/j1"}]
+          })"),
+      "dr/fleet/");
+}
+
+TEST(LabAuthoringTest, SingleEntrySlotMapRewritesQualifiedActionsAndRebasesSpawnablePrefabs) {
+  WriteLabFile(
+      "sm1_emb.superdex_lab",
+      R"({"scene": "sm1.superdex_scene", "physicsHz": 200, "slots": {"right": {"bot": "arm_r", "gravityCompensated": false, "endEffectorGravity": false}}, "variants": {"eval": {"episodeS": 5.0}}})");
+  WriteLabFile(
+      "sm1_emb_dual.superdex_lab",
+      R"({"scene": "sm1.superdex_scene", "physicsHz": 200, "slots": {"left": {"bot": "arm_l", "gravityCompensated": false, "endEffectorGravity": false}, "right": {"bot": "arm_r", "gravityCompensated": false, "endEffectorGravity": false}}})");
+  WriteLabFile(
+      "sm1_ctrl.superdex_lab",
+      R"({"controlHz": 50, "slots": {"tool": {"controllerModelSource": "golden_ir", "controllerCalibration": {"mode": "zero"}, "controllerLimits": {}}}, "actions": [{"controller": "tool.arm", "scale": [0.1]}], "actionFilters": [{"controller": "tool.arm", "kind": "diff_ik"}]})");
+  WriteLabFile(
+      "sub_sm1/sm1_task_obj.superdex_lab",
+      R"({"task": "sm1.superdex_task", "episodeS": 5.0, "taskSpawnablePrefabs": {"cube": "prefabs/cube.mochi_prefab"}, "variants": {"eval": {"randomInitialStep": true}}})");
+  WriteLabFile(
+      "sub_sm1/sm1_task_arr.superdex_lab",
+      R"({"task": "sm1.superdex_task", "episodeS": 5.0, "taskSpawnablePrefabs": [{"name": "cube", "path": "prefabs/cube.mochi_prefab"}]})");
+  WriteLabFile(
+      "sub_sm1/sm1_task_collide.superdex_lab",
+      R"({"task": "sm1.superdex_task", "episodeS": 10.0, "variants": {"eval": {"episodeS": 8.0}}})");
+
+  // 1) Slot count x prefab form matrix: 1-slot & 2-slot embodiments with 1-entry slotMap normalize
+  //    `tool.arm` -> bare `arm` (rebasing both prefab forms); adding a 2nd leaf slot keeps
+  //    `left.arm`.
+  struct SlotMapCase {
+    char const* leafName;
+    char const* embBase;
+    char const* taskBase;
+    char const* slotMapJson;
+    char const* extraSlotsJson;
+    size_t expectedSlots;
+    char const* expectedCtrl;
+  };
+  SlotMapCase const cases[] = {
+      {"sm1_leaf_obj.superdex_lab",
+       "sm1_emb.superdex_lab",
+       "sub_sm1/sm1_task_obj.superdex_lab",
+       R"({"tool": "right"})",
+       "",
+       1u,
+       "arm"},
+      {"sm1_leaf_arr.superdex_lab",
+       "sm1_emb.superdex_lab",
+       "sub_sm1/sm1_task_arr.superdex_lab",
+       R"({"tool": "right"})",
+       "",
+       1u,
+       "arm"},
+      {"sm1_leaf_dual.superdex_lab",
+       "sm1_emb_dual.superdex_lab",
+       "sub_sm1/sm1_task_obj.superdex_lab",
+       R"({"tool": "right"})",
+       "",
+       1u,
+       "arm"},
+      {"sm1_leaf_dual_extra.superdex_lab",
+       "sm1_emb_dual.superdex_lab",
+       "sub_sm1/sm1_task_obj.superdex_lab",
+       R"({"tool": "left"})",
+       R"(, "slots": {"right": {"controllerModelSource": "golden_ir", "controllers": {"arm": "jsc_v3"}, "controllerCalibration": {"mode": "zero"}, "controllerLimits": {"arm": {"maxApproachSpeed": 1.0}}}})",
+       2u,
+       "left.arm"},
+  };
+  for (SlotMapCase const& c : cases) {
+    auto const leaf = WriteLabFile(
+        c.leafName,
+        std::string(R"({"embodimentBase": ")") + c.embBase +
+            R"(", "controlBase": "sm1_ctrl.superdex_lab", "base": ")" + c.taskBase +
+            R"(", "slotMap": )" + c.slotMapJson + c.extraSlotsJson +
+            R"(, "variants": {"eval": {"dropStartupDr": true}}})");
+    LabConfig cfg;
+    std::string err;
+    ASSERT_TRUE(LoadLabFile(leaf.generic_string(), cfg, err)) << c.leafName << ": " << err;
+    ASSERT_EQ(cfg.slots.size(), c.expectedSlots) << c.leafName;
+    EXPECT_TRUE(cfg.slots.contains("right")) << c.leafName;
+    ASSERT_EQ(cfg.actions.size(), 1u) << c.leafName;
+    EXPECT_EQ(cfg.actions[0].controller, c.expectedCtrl) << c.leafName;
+    ASSERT_EQ(cfg.actionFilters.size(), 1u) << c.leafName;
+    EXPECT_EQ(cfg.actionFilters[0].controller, c.expectedCtrl) << c.leafName;
+    EXPECT_NE(cfg.taskSpawnablePrefabs.find("sub_sm1/prefabs/cube.mochi_prefab"), std::string::npos)
+        << c.leafName << ": " << cfg.taskSpawnablePrefabs;
+    if (std::string_view{c.leafName} == "sm1_leaf_obj.superdex_lab") {
+      ASSERT_TRUE(cfg.variants.contains("eval"));
+      EXPECT_EQ(cfg.variants.at("eval").episodeS, std::optional<double>{5.0});
+      EXPECT_EQ(cfg.variants.at("eval").randomInitialStep, std::optional<bool>{true});
+      EXPECT_TRUE(cfg.variants.at("eval").dropStartupDr);
+    }
+  }
+
+  // 2) Multi-axis variant field collision refused when leaf omits colliding key.
+  ExpectLoadLabFailsWith(
+      WriteLabFile(
+          "sm1_leaf_var_collide.superdex_lab",
+          R"({"embodimentBase": "sm1_emb.superdex_lab", "controlBase": "sm1_ctrl.superdex_lab", "base": "sub_sm1/sm1_task_collide.superdex_lab", "slotMap": {"tool": "right"}, "variants": {"eval": {"dropStartupDr": true}}})"),
+      "variants.eval.episodeS");
+
+  // 3) Legacy non-composed lab refuses sensorConfig and composed-only slot fields.
+  struct LegacyRejectCase {
+    char const* filename;
+    char const* extraJson;
+    char const* expected;
+  };
+  LegacyRejectCase const legacyCases[] = {
+      {"sm1_legacy_sensor.superdex_lab",
+       R"(, "sensorConfig": "from_station")",
+       "sensorConfig is only supported on composed labs"},
+      {"sm1_legacy_bot_ov.superdex_lab",
+       R"(, "slots": {"arm": {"bot": "arm_r", "botOverrides": [{"at": "joints/j1/damping", "value": 0.1}]}})",
+       "slots.arm.botOverrides is only supported on composed labs"},
+      {"sm1_legacy_cal.superdex_lab",
+       R"(, "slots": {"arm": {"bot": "arm_r", "controllerCalibration": {"mode": "zero"}}})",
+       "slots.arm.controllerCalibration is only supported on composed labs"},
+      {"sm1_legacy_lim.superdex_lab",
+       R"(, "slots": {"arm": {"bot": "arm_r", "controllerLimits": {"maxApproachSpeed": 1.0}}})",
+       "slots.arm.controllerLimits is only supported on composed labs"},
+  };
+  for (LegacyRejectCase const& lc : legacyCases) {
+    ExpectLoadLabFailsWith(
+        WriteLabFile(
+            lc.filename,
+            std::string(
+                R"({"scene": "sm1.superdex_scene", "task": "sub_sm1/sm1.superdex_task", "controlHz": 20)") +
+                lc.extraJson + "}"),
+        lc.expected);
+  }
 }

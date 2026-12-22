@@ -20,6 +20,8 @@
 #include "dr/apply.h"
 #include "robot_setup.h"
 
+#include <superdex/control/golden_collision.h>
+
 #include <superdex_lab/names.h>
 #include <superdex_lab/params.h>
 #include <superdex_lab/robots.h>
@@ -36,6 +38,7 @@
 #include <exception>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <optional>
 #include <set>
@@ -395,7 +398,7 @@ std::string CheckSharedIk(LabConfig const& config) {
     return "sharedIk's targetFilter none removes the spec's target_filter: set it there or drop it";
   }
   if (std::any_of(config.actionFilters.begin(), config.actionFilters.end(), [](auto const& f) {
-        return f.controller == "arm";
+        return f.controller == "arm" || f.controller.ends_with(".arm");
       })) {
     return "a shared_ik arm takes no action filter: its controller shapes its own targets";
   }
@@ -427,13 +430,19 @@ std::string CheckActionFilters(LabConfig const& config) {
       return at +
           R"(joint_qp drives controller arm; its collisionRelaxation is "brake_every_joint" (old spelling "brake" accepted) or "minimum_violation" and its positionMargin finite and not negative)";
     }
-    if (!f.collisionObjects.empty() && (!jointQp || f.collisionGeometry.empty())) {
+    if (jointQp && !f.collisionGeometry.empty() && IsComposedLab(config) &&
+        !config.collisionPolicy.empty()) {
+      return at + "joint_qp collisionGeometry conflicts with composed collisionPolicy";
+    }
+    bool const hasCollision =
+        !f.collisionGeometry.empty() || (IsComposedLab(config) && !config.collisionPolicy.empty());
+    if (!f.collisionObjects.empty() && (!jointQp || !hasCollision)) {
       return at + "collisionObjects is joint_qp's, with a collisionGeometry";
     }
-    if (f.faultOnPredictedOverlap && (!jointQp || f.collisionGeometry.empty())) {
+    if (f.faultOnPredictedOverlap && (!jointQp || !hasCollision)) {
       return at + "faultOnPredictedOverlap is joint_qp's, with a collisionGeometry";
     }
-    if (!f.obstacleInfeasible.empty() && (!jointQp || f.collisionGeometry.empty())) {
+    if (!f.obstacleInfeasible.empty() && (!jointQp || !hasCollision)) {
       return at + "obstacleInfeasible is joint_qp's, with a collisionGeometry";
     }
     if (!f.obstacleInfeasible.empty() && f.obstacleInfeasible != "relax" &&
@@ -470,7 +479,7 @@ std::string CheckActionFilters(LabConfig const& config) {
         f.effortInfeasible != "fault") {
       return at + R"(effortInfeasible is "drop" or "fault")";
     }
-    if (!f.startInsideSafety.empty() && (!jointQp || f.collisionGeometry.empty())) {
+    if (!f.startInsideSafety.empty() && (!jointQp || !hasCollision)) {
       return at + "startInsideSafety is joint_qp's, with a collisionGeometry";
     }
     if (!f.startInsideSafety.empty() && f.startInsideSafety != "hold_gap" &&
@@ -490,8 +499,11 @@ std::string CheckActionFilters(LabConfig const& config) {
           "'s velocity targets";
     }
     if (f.kind == "diff_ik") {
+      bool const validArmController = f.controller == "arm" ||
+          (config.slots.size() > 1 && f.controller.ends_with(".arm") &&
+           config.slots.contains(f.controller.substr(0, f.controller.size() - 4)));
       if (!f.maxVelocity.empty() || !f.maxAcceleration.empty() || !f.maxJerk.empty() ||
-          f.controller != "arm" || !IsObject(f.specOverrides)) {
+          !validArmController || !IsObject(f.specOverrides)) {
         return at +
             "diff_ik drives controller arm, takes no limits, and its specOverrides is an object";
       }
@@ -573,6 +585,57 @@ std::string CheckTerms(
   return {};
 }
 
+/* Whether `field` is a `controller.spec.*` path targeting model-owned armature or joint limits
+   forbidden on composed slots. */
+bool IsForbiddenComposedControllerSpecField(std::string_view field) {
+  constexpr std::string_view kPrefix = "controller.spec.";
+  if (!field.starts_with(kPrefix)) {
+    return false;
+  }
+  std::string_view const rest = field.substr(kPrefix.size());
+  std::size_t const dot = rest.find('.');
+  std::string_view const topKey = dot == std::string_view::npos ? rest : rest.substr(0, dot);
+  return topKey == "armature" || topKey == "effort_limits" || topKey == "velocity_limits" ||
+      topKey == "position_lower" || topKey == "position_upper" || topKey == "velocity_envelope";
+}
+
+std::string CheckCollisionPolicyAndObstacles(LabConfig const& config) {
+  if (config.collisionPolicy.empty() && config.dynamicObstacles.empty()) {
+    return {};
+  }
+  control::CollisionPolicy pol;
+  std::string colErr;
+  if (!ParseLabCollisionPolicy(config.collisionPolicy, config.dynamicObstacles, pol, colErr)) {
+    return colErr;
+  }
+  if (!pol.dynamicObstacles.empty()) {
+    if (!config.sharedIk.spec.empty()) {
+      return "dynamicObstacles is not supported with sharedIk";
+    }
+    if (std::any_of(
+            config.actionFilters.begin(),
+            config.actionFilters.end(),
+            [](ActionFilterSpec const& f) { return f.kind == "diff_ik"; })) {
+      return "dynamicObstacles is not supported with diff_ik";
+    }
+    std::set<std::string> boundBodies;
+    for (ActionFilterSpec const& f : config.actionFilters) {
+      if (f.kind == "joint_qp") {
+        for (auto const& [bodyName, _] : f.collisionObjects) {
+          boundBodies.insert(bodyName);
+        }
+      }
+    }
+    for (control::DynamicObstacleSlot const& obs : pol.dynamicObstacles) {
+      if (!boundBodies.contains(obs.name)) {
+        return "dynamicObstacles: slot '" + obs.name +
+            "' is not bound by any joint_qp collisionObjects entry";
+      }
+    }
+  }
+  return {};
+}
+
 /* A problem with the events, commands, terminations, globals or pose classes, or empty. */
 std::string CheckParts(LabConfig const& config) {
   std::set<std::string, std::less<>> names;
@@ -601,9 +664,15 @@ std::string CheckParts(LabConfig const& config) {
     }
     if (e.kind == kRandomizeField) {
       std::string problem;
-      (void)RandomizeFieldEntry(e, problem);
+      dr::Entry const entry = RandomizeFieldEntry(e, problem);
       if (!problem.empty()) {
         return at + " (" + e.name + "): " + problem;
+      }
+      if (IsComposedLab(config) &&
+          IsForbiddenComposedControllerSpecField(
+              std::string_view{entry.field.c_str(), entry.field.size()})) {
+        return at + " (" + e.name + "): '" + std::string{entry.field.c_str()} +
+            "' cannot randomize model-owned armature/limits on a composed slot";
       }
     }
   }
@@ -657,9 +726,211 @@ std::string CheckParts(LabConfig const& config) {
 }
 
 /* A problem with the scalar settings, the slots or the DR entries, or empty. */
+bool IsFilesystemRelativePath(std::string_view p) {
+  if (p.empty() || p.starts_with("//") || p.starts_with("@")) {
+    return false;
+  }
+  return std::filesystem::path{p}.is_relative();
+}
+
+void RebasePathString(
+    std::filesystem::path const& parentDir,
+    std::filesystem::path const& leafDir,
+    std::string& value) {
+  if (!IsFilesystemRelativePath(value)) {
+    return;
+  }
+  std::filesystem::path const resolved = (parentDir / value).lexically_normal();
+  std::filesystem::path const fromLab = resolved.lexically_relative(leafDir.lexically_normal());
+  value = (fromLab.empty() ? resolved : fromLab).generic_string();
+}
+
+void ResolvePathString(std::filesystem::path const& directory, std::string& value) {
+  if (!IsFilesystemRelativePath(value)) {
+    return;
+  }
+  value = std::filesystem::absolute(directory / value).lexically_normal().generic_string();
+}
+
+void TransformSpawnablePrefabsPaths(
+    picojson::value& value,
+    std::function<void(std::string&)> const& fn) {
+  auto const transformElem = [&fn](picojson::value& elem) {
+    if (elem.is<std::string>()) {
+      std::string s = elem.get<std::string>();
+      fn(s);
+      elem = picojson::value{s};
+    } else if (elem.is<picojson::object>()) {
+      picojson::object& obj = elem.get<picojson::object>();
+      if (auto const it = obj.find("path"); it != obj.end() && it->second.is<std::string>()) {
+        std::string s = it->second.get<std::string>();
+        fn(s);
+        it->second = picojson::value{s};
+      }
+    }
+  };
+  if (value.is<picojson::array>()) {
+    for (picojson::value& elem : value.get<picojson::array>()) {
+      transformElem(elem);
+    }
+  } else if (value.is<picojson::object>()) {
+    for (auto& [_, elem] : value.get<picojson::object>()) {
+      transformElem(elem);
+    }
+  }
+}
+
+std::string CheckActionInterface(LabConfig const& config) {
+  if (config.actionInterface.empty()) {
+    return {};
+  }
+  picojson::value parsed;
+  std::string parseError;
+  picojson::parse(
+      parsed, config.actionInterface.begin(), config.actionInterface.end(), &parseError);
+  if (!parseError.empty() || !parsed.is<picojson::object>()) {
+    return "actionInterface must be a JSON object";
+  }
+  for (auto const& [slot, specVal] : parsed.get<picojson::object>()) {
+    auto const slotIt = config.slots.find(slot);
+    if (slotIt == config.slots.end()) {
+      return "actionInterface names unknown slot '" + slot + "'";
+    }
+    if (!specVal.is<picojson::object>()) {
+      return "actionInterface." + slot + " must be an object";
+    }
+    picojson::object const& spec = specVal.get<picojson::object>();
+    for (auto const& [k, _] : spec) {
+      if (k != "arm" && k != "end_effector") {
+        return "actionInterface." + slot + " has unknown key '" + k + "'";
+      }
+    }
+    SlotBot const& choice = slotIt->second;
+    if (auto const armReqIt = spec.find("arm"); armReqIt != spec.end()) {
+      if (!armReqIt->second.is<std::string>()) {
+        return "actionInterface." + slot + ".arm must be a string";
+      }
+      std::string const& req = armReqIt->second.get<std::string>();
+      if (req != "pose" && req != "joint_positions" && req != "none") {
+        return "actionInterface." + slot + R"(.arm must be "pose", "joint_positions" or "none")";
+      }
+      std::string armCtrl;
+      if (auto const cIt = choice.controllers.find("arm"); cIt != choice.controllers.end()) {
+        armCtrl = cIt->second;
+      }
+      std::vector<std::string> armFilters;
+      for (ActionFilterSpec const& f : config.actionFilters) {
+        if (f.controller == slot + ".arm" || (config.slots.size() == 1 && f.controller == "arm")) {
+          armFilters.push_back(f.kind);
+        }
+      }
+      std::string const filterKind = armFilters.empty() ? std::string{} : armFilters.front();
+      if (armFilters.size() > 1) {
+        return "actionInterface." + slot + ".arm: multiple actionFilters on arm";
+      }
+      if (req == "none") {
+        if (!armCtrl.empty() || !filterKind.empty()) {
+          return "actionInterface." + slot +
+              ".arm is \"none\", which forbids an arm controller or arm actionFilter";
+        }
+      } else if (req == "pose") {
+        bool const ok =
+            ((armCtrl == "jsc_v3" || armCtrl == "idc_jsc") && filterKind == "diff_ik") ||
+            ((armCtrl == "osc_v3" || armCtrl == "shared_ik") && filterKind.empty());
+        if (!ok) {
+          return "actionInterface." + slot +
+              ".arm requires \"pose\", incompatible with "
+              "controllers.arm='" +
+              armCtrl + "' and actionFilter='" + filterKind + "'";
+        }
+      } else if (req == "joint_positions") {
+        bool const ok =
+            ((armCtrl == "jsc_v3" || armCtrl == "idc_jsc") &&
+             (filterKind.empty() || filterKind == "ruckig" || filterKind == "joint_qp")) ||
+            (armCtrl == "actuator" && (filterKind.empty() || filterKind == "ruckig"));
+        if (!ok) {
+          return "actionInterface." + slot +
+              ".arm requires \"joint_positions\", incompatible with "
+              "controllers.arm='" +
+              armCtrl + "' and actionFilter='" + filterKind + "'";
+        }
+      }
+    }
+    if (auto const eeReqIt = spec.find("end_effector"); eeReqIt != spec.end()) {
+      if (!eeReqIt->second.is<std::string>()) {
+        return "actionInterface." + slot + ".end_effector must be a string";
+      }
+      std::string const& req = eeReqIt->second.get<std::string>();
+      if (req != "joint_positions" && req != "closure" && req != "none") {
+        return "actionInterface." + slot +
+            R"(.end_effector must be "joint_positions", "closure" or "none")";
+      }
+      std::string eeCtrl;
+      if (auto const cIt = choice.controllers.find("end_effector");
+          cIt != choice.controllers.end()) {
+        eeCtrl = cIt->second;
+      }
+      bool const isWidth = eeCtrl == "width" || eeCtrl.starts_with("width:");
+      if (req == "none" && !eeCtrl.empty()) {
+        return "actionInterface." + slot +
+            ".end_effector is \"none\", which forbids an end_effector controller";
+      }
+      if (req == "closure" && (eeCtrl.empty() || !isWidth)) {
+        return "actionInterface." + slot +
+            ".end_effector requires \"closure\", incompatible with controllers.end_effector='" +
+            eeCtrl + "'";
+      }
+      if (req == "joint_positions" && (eeCtrl.empty() || isWidth)) {
+        return "actionInterface." + slot +
+            ".end_effector requires \"joint_positions\", incompatible with "
+            "controllers.end_effector='" +
+            eeCtrl + "'";
+      }
+    }
+  }
+  return {};
+}
+
 std::string CheckSettings(LabConfig const& config) {
   if (config.botScene.empty() || config.task.empty()) {
     return "scene and task are required";
+  }
+  bool const composedLab = IsComposedLab(config);
+  if (!composedLab) {
+    if (!config.sceneOverrides.empty()) {
+      return "sceneOverrides is only supported on composed labs";
+    }
+    if (!config.taskSpawnablePrefabs.empty()) {
+      return "taskSpawnablePrefabs is only supported on composed labs";
+    }
+    if (!config.sensorConfig.empty()) {
+      return "sensorConfig is only supported on composed labs";
+    }
+    if (!config.collisionPolicy.empty()) {
+      return "collisionPolicy is only supported on composed labs";
+    }
+    if (!config.dynamicObstacles.empty()) {
+      return "dynamicObstacles is only supported on composed labs";
+    }
+    for (auto const& [slot, choice] : config.slots) {
+      if (!choice.botOverrides.empty()) {
+        return "slots." + slot + ".botOverrides is only supported on composed labs";
+      }
+      if (!choice.controllerCalibration.empty()) {
+        return "slots." + slot + ".controllerCalibration is only supported on composed labs";
+      }
+      if (!choice.controllerLimits.empty()) {
+        return "slots." + slot + ".controllerLimits is only supported on composed labs";
+      }
+    }
+  }
+  if (config.multiAxis) {
+    if (config.physicsHz <= 0) {
+      return "multi-axis lab requires positive physicsHz";
+    }
+    if (!(config.episodeS > 0.0)) {
+      return "multi-axis lab requires positive episodeS";
+    }
   }
   if (config.controlHz < 1 || config.physicsHz < 0 || !(config.episodeS >= 0.0) ||
       config.maxSteps < 0 || config.settleSteps < 0 || config.resetSettleSteps < 0) {
@@ -764,7 +1035,77 @@ std::string CheckSettings(LabConfig const& config) {
           ": robot, requires, armFilter, armSpecOverrides, armEffortLimitScale, tcpFrame, "
           "armature, friction and controllerModel need a robots registry";
     }
-    if (choice.endEffectorGravity && (!choice.gravityCompensated || config.robots.empty())) {
+    bool const composedModelSource = choice.controllerModelSource == "golden_ir" ||
+        choice.controllerModelSource == "golden_bundle";
+    if (!choice.controllerModelSource.empty() && choice.controllerModelSource != "legacy" &&
+        !composedModelSource) {
+      return "slots." + slot +
+          R"(.controllerModelSource: empty, "legacy", "golden_ir" or "golden_bundle")";
+    }
+    bool const composedSlot = composedLab;
+    if (composedSlot) {
+      if (!composedModelSource) {
+        return "slots." + slot +
+            R"(.controllerModelSource is required on composed labs ("golden_ir" or "golden_bundle"))";
+      }
+      if (!choice.hasExplicitGravityCompensated) {
+        return "slots." + slot + ".gravityCompensated must be explicitly set on composed labs";
+      }
+      if (!choice.hasExplicitEndEffectorGravity) {
+        return "slots." + slot + ".endEffectorGravity must be explicitly set on composed labs";
+      }
+      if (choice.controllerModelSource == "golden_bundle") {
+        if (choice.controllerBundle.empty()) {
+          return "slots." + slot +
+              R"(.controllerBundle is required when controllerModelSource is "golden_bundle")";
+        }
+      } else {
+        if (choice.controllerCalibration.empty()) {
+          return "slots." + slot + ".controllerCalibration is required on composed labs";
+        }
+        {
+          picojson::value calVal;
+          std::string calErr;
+          picojson::parse(
+              calVal,
+              choice.controllerCalibration.begin(),
+              choice.controllerCalibration.end(),
+              &calErr);
+          if (!calErr.empty() || !calVal.is<picojson::object>()) {
+            return "slots." + slot + ".controllerCalibration must be an object";
+          }
+          picojson::object const& calObj = calVal.get<picojson::object>();
+          auto const modeIt = calObj.find("mode");
+          if (modeIt == calObj.end() || !modeIt->second.is<std::string>() ||
+              modeIt->second.get<std::string>().empty()) {
+            return "slots." + slot + ".controllerCalibration requires a non-empty \"mode\"";
+          }
+          std::string const& mode = modeIt->second.get<std::string>();
+          if (mode != "zero" && mode != "vetted_calibration") {
+            return "slots." + slot + ".controllerCalibration.mode '" + mode +
+                R"(' must be "zero" or "vetted_calibration")";
+          }
+        }
+        if (choice.controllerLimits.empty()) {
+          return "slots." + slot + ".controllerLimits is required on composed labs";
+        }
+      }
+    } else {
+      if (!choice.botOverrides.empty()) {
+        return "slots." + slot + ".botOverrides is only supported on composed labs";
+      }
+      if (!choice.controllerCalibration.empty()) {
+        return "slots." + slot + ".controllerCalibration is only supported on composed labs";
+      }
+      if (!choice.controllerLimits.empty()) {
+        return "slots." + slot + ".controllerLimits is only supported on composed labs";
+      }
+      if (!choice.controllerBundle.empty()) {
+        return "slots." + slot + ".controllerBundle is only supported on composed labs";
+      }
+    }
+    if (!composedSlot && choice.endEffectorGravity &&
+        (!choice.gravityCompensated || config.robots.empty())) {
       return "slots." + slot +
           ".endEffectorGravity: for a gravityCompensated robot of a robots registry, whose arm's "
           "links stay weightless";
@@ -801,8 +1142,34 @@ std::string CheckSettings(LabConfig const& config) {
           1e-6)) {
       return "slots." + slot + ".taskFrameRotation: not a rotation";
     }
+    if (!IsObject(choice.controllerCalibration)) {
+      return "slots." + slot + ".controllerCalibration must be an object";
+    }
+    if (!IsObject(choice.controllerLimits)) {
+      return "slots." + slot + ".controllerLimits must be an object";
+    }
+    if (composedSlot) {
+      if (!choice.controllerModel.empty()) {
+        return "slots." + slot + ".controllerModel is forbidden when controllerModelSource is " +
+            choice.controllerModelSource;
+      }
+      if (choice.pinnedRoot) {
+        return "slots." + slot + ".pinnedRoot is forbidden on composed slots";
+      }
+      if (choice.armEffortLimitFactor.has_value()) {
+        return "slots." + slot + ".armEffortLimitFactor is forbidden on composed slots";
+      }
+      if (!choice.armature.empty() || !choice.friction.empty()) {
+        return "slots." + slot + ".armature and .friction are forbidden on composed slots";
+      }
+      if (config.robots.empty() && choice.gravityCompensated && choice.endEffectorGravity) {
+        return "slots." + slot +
+            ": gravityCompensated=true with endEffectorGravity=true requires a robots registry to "
+            "resolve the end-effector tool link";
+      }
+    }
     for (auto const& [part, type] : choice.controllers) {
-      if (config.robots.empty() && type != "actuator" &&
+      if (!composedSlot && config.robots.empty() && type != "actuator" &&
           !(type.starts_with("actuator:") && type.size() > 9)) {
         return "slots." + slot + ".controllers." + part +
             ": without a robots registry, a scene controller can only become an actuator part "
@@ -833,12 +1200,26 @@ std::string CheckSettings(LabConfig const& config) {
             "the effort limit scale";
       }
     }
+    if (auto const arm = choice.controllers.find("arm"); arm != choice.controllers.end() &&
+        arm->second == "osc_v3" && !choice.controllerLimits.empty()) {
+      picojson::value limVal;
+      std::string limErr;
+      picojson::parse(
+          limVal, choice.controllerLimits.begin(), choice.controllerLimits.end(), &limErr);
+      if (limErr.empty() && limVal.is<picojson::object>()) {
+        picojson::object const& limObj = limVal.get<picojson::object>();
+        if (auto const cIt = limObj.find("couplings"); cIt != limObj.end() &&
+            cIt->second.is<picojson::array>() && !cIt->second.get<picojson::array>().empty()) {
+          return "slots." + slot + ": joint coupling not supported by osc_v3";
+        }
+      }
+    }
     if (auto const arm = choice.controllers.find("arm"); !choice.armSpecOverrides.empty() &&
-        (arm == choice.controllers.end() || arm->second != "jsc_v3") &&
+        (arm == choice.controllers.end() || (arm->second != "jsc_v3" && arm->second != "osc_v3")) &&
         !ExplicitJscV3Arm(choice.controllers, choice.actuatorMode, choice.actuators)) {
       return "slots." + slot +
-          ".armSpecOverrides needs the arm's controller to be jsc_v3, or an idc_jsc arm under "
-          "actuatorMode explicit";
+          ".armSpecOverrides needs the arm's controller to be jsc_v3 or osc_v3, or an idc_jsc arm "
+          "under actuatorMode explicit";
     }
     if (choice.armFilter != "spec" && choice.armFilter != "none") {
       return "slots." + slot + ".armFilter must be spec or none";
@@ -876,9 +1257,21 @@ std::string CheckSettings(LabConfig const& config) {
   if (!config.dr.empty()) {
     superdex::Error status;
     std::string detail;
-    (void)dr::ParseEntries(config.dr, status, &detail);
+    mochi::DynamicArray<dr::Entry> const parsedDr = dr::ParseEntries(config.dr, status, &detail);
     if (!status.IsOK()) {
       return "dr: " + (detail.empty() ? std::string{status.GetDescription()} : detail);
+    }
+    for (dr::Entry const& entry : parsedDr) {
+      std::string_view const fieldView{entry.field.c_str(), entry.field.size()};
+      if (composedLab && IsForbiddenComposedControllerSpecField(fieldView)) {
+        return "dr: '" + std::string{fieldView} +
+            "' cannot randomize model-owned armature/limits on a composed slot";
+      }
+      if (!fieldView.empty()) {
+        if (std::string const fieldErr = dr::CheckField(entry, LabFields()); !fieldErr.empty()) {
+          return "dr: '" + std::string{entry.key.c_str()} + "': " + fieldErr;
+        }
+      }
     }
   }
   StationSpec const& station = config.station;
@@ -912,6 +1305,16 @@ std::string CheckSettings(LabConfig const& config) {
     if (!status.IsOK()) {
       return "images: " + image.camera + ": " + status.GetDescription();
     }
+  }
+  if (!config.sensorConfig.empty() && config.sensorConfig != "from_station") {
+    return R"(sensorConfig must be "from_station" (or omitted); "none" is not supported)";
+  }
+  if (std::string const colProblem = CheckCollisionPolicyAndObstacles(config);
+      !colProblem.empty()) {
+    return colProblem;
+  }
+  if (std::string const ifaceProblem = CheckActionInterface(config); !ifaceProblem.empty()) {
+    return ifaceProblem;
   }
   return {};
 }
@@ -1270,7 +1673,9 @@ std::string NormalizeLabObject(picojson::value& root) {
     return problem;
   }
   picojson::object checked = root.get<picojson::object>();
-  checked.erase("base");
+  for (char const* raw : {"base", "embodimentBase", "controlBase", "slotMap", "dropDr"}) {
+    checked.erase(raw);
+  }
   return UnknownName(SReflect::GetTypeInfo<LabConfig>(), picojson::value{checked}.serialize());
 }
 
@@ -1352,6 +1757,7 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
   auto const rebase = [&](picojson::object& object, char const* key) {
     auto const relative = object.find(key);
     if (relative != object.end() && relative->second.is<std::string>() &&
+        !relative->second.get<std::string>().empty() &&
         std::filesystem::path{relative->second.get<std::string>()}.is_relative()) {
       // Relative to the lab's directory, as the lab's own paths, which LoadLabFile resolves; as
       // is when no relative path leads there (another drive, or a relative lab path naming an
@@ -1382,6 +1788,1123 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
       merged[key] = value;
     }
   }
+  root = picojson::value{merged};
+  return {};
+}
+
+struct MultiAxisMergeInfo {
+  std::string baseFile;
+  std::string embodimentBaseFile;
+  std::string controlBaseFile;
+  bool multiAxis = false;
+};
+
+char const* OwnerAxisName(LabFieldOwner owner) {
+  switch (owner) {
+    case LabFieldOwner::EmbodimentBase:
+      return "embodimentBase";
+    case LabFieldOwner::ControlBase:
+      return "controlBase";
+    case LabFieldOwner::TaskBase:
+      return "base";
+    case LabFieldOwner::LeafOnly:
+      return "leaf-only";
+    case LabFieldOwner::Merged:
+      return "merged";
+  }
+  return "unknown";
+}
+
+void RebaseParentPaths(
+    std::filesystem::path const& parentDir,
+    std::filesystem::path const& leafDir,
+    picojson::object& obj) {
+  auto const rebaseKey = [&](picojson::object& target, char const* key) {
+    auto const it = target.find(key);
+    if (it != target.end() && it->second.is<std::string>()) {
+      std::string s = it->second.get<std::string>();
+      RebasePathString(parentDir, leafDir, s);
+      it->second = picojson::value{s};
+    }
+  };
+  for (char const* key : {"scene", "task", "robots"}) {
+    rebaseKey(obj, key);
+  }
+  if (auto const sik = obj.find("sharedIk");
+      sik != obj.end() && sik->second.is<picojson::object>()) {
+    rebaseKey(sik->second.get<picojson::object>(), "spec");
+  }
+  if (auto const af = obj.find("actionFilters");
+      af != obj.end() && af->second.is<picojson::array>()) {
+    for (picojson::value& item : af->second.get<picojson::array>()) {
+      if (item.is<picojson::object>()) {
+        rebaseKey(item.get<picojson::object>(), "collisionGeometry");
+      }
+    }
+  }
+  if (auto const tsp = obj.find("taskSpawnablePrefabs"); tsp != obj.end()) {
+    TransformSpawnablePrefabsPaths(
+        tsp->second, [&](std::string& s) { RebasePathString(parentDir, leafDir, s); });
+  }
+  if (auto const slots = obj.find(std::string{kSlotsKey});
+      slots != obj.end() && slots->second.is<picojson::object>()) {
+    for (auto& [_, slotVal] : slots->second.get<picojson::object>()) {
+      if (!slotVal.is<picojson::object>()) {
+        continue;
+      }
+      picojson::object& slotObj = slotVal.get<picojson::object>();
+      rebaseKey(slotObj, "controllerModel");
+      if (auto const lgf = slotObj.find("linkGroupsFrom");
+          lgf != slotObj.end() && lgf->second.is<picojson::object>()) {
+        rebaseKey(lgf->second.get<picojson::object>(), "robots");
+      }
+    }
+  }
+}
+
+std::string ValidateParentOwnership(
+    char const* axisName,
+    LabFieldOwner axisOwner,
+    std::string const& parentPath,
+    picojson::object const& parentObj) {
+  for (char const* parentRef : {"base", "embodimentBase", "controlBase"}) {
+    if (parentObj.contains(parentRef)) {
+      return std::string{axisName} + " " + parentPath + " names '" + parentRef +
+          "' (depth 1 hard cap: parents may not inherit from another lab)";
+    }
+  }
+  for (char const* leafRaw : {"directory", "slotMap", "dropDr"}) {
+    if (parentObj.contains(leafRaw)) {
+      return std::string{axisName} + " " + parentPath + " sets leaf-only key '" + leafRaw + "'";
+    }
+  }
+  for (auto const& [key, val] : parentObj) {
+    if (key == "collisionPolicy") {
+      if (!val.is<picojson::object>()) {
+        return std::string{axisName} + " " + parentPath + ": collisionPolicy must be a JSON object";
+      }
+      if (axisOwner == LabFieldOwner::ControlBase) {
+        continue;
+      }
+      if (axisOwner == LabFieldOwner::TaskBase) {
+        for (auto const& [ck, cv] : val.get<picojson::object>()) {
+          if (ck != "excludeGroupPairs") {
+            return std::string{axisName} + " " + parentPath +
+                " may only author additive collisionPolicy.excludeGroupPairs (collisionPolicy." +
+                ck + " belongs in controlBase)";
+          }
+          if (!cv.is<picojson::array>()) {
+            return std::string{axisName} + " " + parentPath +
+                ": collisionPolicy.excludeGroupPairs must be a JSON array";
+          }
+        }
+        continue;
+      }
+      return std::string{axisName} + " " + parentPath +
+          " sets 'collisionPolicy', which is owned by controlBase";
+    }
+    if (key == "dynamicObstacles") {
+      if (!val.is<picojson::array>()) {
+        return std::string{axisName} + " " + parentPath + ": dynamicObstacles must be a JSON array";
+      }
+    }
+    std::optional<LabFieldOwner> const ownerOpt = LabConfigFieldOwner(key);
+    LabFieldOwner const owner = ownerOpt.value_or(LabFieldOwner::LeafOnly);
+    if (owner == LabFieldOwner::LeafOnly) {
+      return std::string{axisName} + " " + parentPath + " sets leaf-only key '" + key + "'";
+    }
+    if (key == "events") {
+      if (!val.is<picojson::array>()) {
+        return std::string{axisName} + " " + parentPath + ": events must be an array";
+      }
+      if (axisOwner != LabFieldOwner::TaskBase) {
+        for (picojson::value const& ev : val.get<picojson::array>()) {
+          if (!ev.is<picojson::object>() || !ev.get<picojson::object>().contains("kind") ||
+              !ev.get<picojson::object>().at("kind").is<std::string>() ||
+              ev.get<picojson::object>().at("kind").get<std::string>() != kRandomizeField) {
+            return std::string{axisName} + " " + parentPath +
+                " may only author randomize_field events (other events belong in base)";
+          }
+        }
+      }
+      continue;
+    }
+    if (key == kSlotsKey) {
+      if (!val.is<picojson::object>()) {
+        return std::string{axisName} + " " + parentPath + ": slots must be an object";
+      }
+      for (auto const& [slotName, slotVal] : val.get<picojson::object>()) {
+        if (!slotVal.is<picojson::object>()) {
+          return std::string{axisName} + " " + parentPath + ": slots." + slotName +
+              " must be an object";
+        }
+        for (auto const& [slotField, _] : slotVal.get<picojson::object>()) {
+          std::optional<LabFieldOwner> const sOwnerOpt = SlotBotFieldOwner(slotField);
+          LabFieldOwner const sOwner = sOwnerOpt.value_or(LabFieldOwner::LeafOnly);
+          if (sOwner == LabFieldOwner::LeafOnly) {
+            return std::string{axisName} + " " + parentPath + " sets leaf-only slot field 'slots." +
+                slotName + "." + slotField + "'";
+          }
+          if (sOwner != axisOwner) {
+            return std::string{axisName} + " " + parentPath + " sets 'slots." + slotName + "." +
+                slotField + "', which is owned by " + OwnerAxisName(sOwner);
+          }
+        }
+      }
+      continue;
+    }
+    if (owner != LabFieldOwner::Merged && owner != axisOwner) {
+      return std::string{axisName} + " " + parentPath + " sets '" + key + "', which is owned by " +
+          OwnerAxisName(owner);
+    }
+  }
+  return {};
+}
+
+std::string RenameSlotKeysInParent(
+    char const* axisName,
+    std::map<std::string, std::string> const& slotMap,
+    bool stripSingleSlotPrefix,
+    picojson::object& parentObj) {
+  auto const renameMap = [&](char const* key) -> std::string {
+    auto const it = parentObj.find(key);
+    if (it == parentObj.end() || !it->second.is<picojson::object>()) {
+      return {};
+    }
+    picojson::object renamed;
+    for (auto const& [k, v] : it->second.get<picojson::object>()) {
+      auto const mIt = slotMap.find(k);
+      std::string const dst = mIt == slotMap.end() ? k : mIt->second;
+      if (renamed.contains(dst)) {
+        return std::string{axisName} + ": slotMap rename collides on " + key + "." + dst;
+      }
+      renamed.emplace(dst, v);
+    }
+    it->second = picojson::value{renamed};
+    return {};
+  };
+  if (std::string err = renameMap("slots"); !err.empty()) {
+    return err;
+  }
+  if (std::string err = renameMap("actionInterface"); !err.empty()) {
+    return err;
+  }
+  if (!slotMap.empty()) {
+    // Rewrite `<logical>.<part>` prefixes for both single-entry and multi-entry slotMaps. When the
+    // merged embodiment has only a single physical slot, normalize `<logical>.<part>` to bare
+    // `<part>` to match single-slot TaskEnv controller naming (bare names without a dot stay
+    // untouched).
+    auto const renameControllerPrefix = [&slotMap, stripSingleSlotPrefix](picojson::array& arr) {
+      for (picojson::value& elem : arr) {
+        if (!elem.is<picojson::object>()) {
+          continue;
+        }
+        picojson::object& o = elem.get<picojson::object>();
+        auto const cIt = o.find("controller");
+        if (cIt == o.end() || !cIt->second.is<std::string>()) {
+          continue;
+        }
+        std::string const& ctrl = cIt->second.get<std::string>();
+        std::size_t const dot = ctrl.find('.');
+        if (dot == std::string::npos) {
+          continue;
+        }
+        auto const mIt = slotMap.find(ctrl.substr(0, dot));
+        if (mIt != slotMap.end()) {
+          cIt->second = picojson::value{
+              stripSingleSlotPrefix ? ctrl.substr(dot + 1) : (mIt->second + ctrl.substr(dot))};
+        }
+      }
+    };
+    if (auto const aIt = parentObj.find("actions");
+        aIt != parentObj.end() && aIt->second.is<picojson::array>()) {
+      renameControllerPrefix(aIt->second.get<picojson::array>());
+    }
+    if (auto const fIt = parentObj.find("actionFilters");
+        fIt != parentObj.end() && fIt->second.is<picojson::array>()) {
+      renameControllerPrefix(fIt->second.get<picojson::array>());
+    }
+  }
+  // Rewrite `<logicalSlot>/<role>` and `filter/<logicalSlot>.<ctrl>` DR and event targets.
+  auto const renameRoleTarget = [&slotMap,
+                                 stripSingleSlotPrefix](std::string const& target) -> std::string {
+    if (target.starts_with("filter/")) {
+      std::string const ctrl = target.substr(7);
+      std::size_t const dot = ctrl.find('.');
+      if (dot != std::string::npos) {
+        auto const mIt = slotMap.find(ctrl.substr(0, dot));
+        if (mIt != slotMap.end()) {
+          return "filter/" +
+              (stripSingleSlotPrefix ? ctrl.substr(dot + 1) : (mIt->second + ctrl.substr(dot)));
+        }
+      }
+      return target;
+    }
+    auto const renameOne = [&slotMap](std::string const& t) -> std::string {
+      std::size_t const slash = t.find('/');
+      if (slash == std::string::npos) {
+        return t;
+      }
+      std::string_view const rest = std::string_view{t}.substr(slash + 1);
+      bool const isRole = rest.starts_with("groups/") || rest.starts_with("fingers/") ||
+          rest.starts_with("links/") || rest.starts_with("joints/") ||
+          rest == "end_effector/joints";
+      if (!isRole) {
+        return t;
+      }
+      auto const mIt = slotMap.find(t.substr(0, slash));
+      return mIt != slotMap.end() ? (mIt->second + t.substr(slash)) : t;
+    };
+    if (target.starts_with("pair/")) {
+      std::size_t const bar = target.find('|', 5);
+      if (bar != std::string::npos) {
+        return "pair/" + renameOne(target.substr(5, bar - 5)) + "|" +
+            renameOne(target.substr(bar + 1));
+      }
+    }
+    return renameOne(target);
+  };
+  auto const renameDrArray = [&renameRoleTarget](picojson::array& arr) {
+    for (picojson::value& elem : arr) {
+      if (elem.is<picojson::object>()) {
+        auto& o = elem.get<picojson::object>();
+        if (auto tIt = o.find("target"); tIt != o.end() && tIt->second.is<std::string>()) {
+          tIt->second = picojson::value{renameRoleTarget(tIt->second.get<std::string>())};
+        }
+      }
+    }
+  };
+  if (auto const dIt = parentObj.find("dr");
+      dIt != parentObj.end() && dIt->second.is<picojson::array>()) {
+    renameDrArray(dIt->second.get<picojson::array>());
+  }
+  if (auto const vIt = parentObj.find(std::string{kVariantsKey});
+      vIt != parentObj.end() && vIt->second.is<picojson::object>()) {
+    for (auto& [_, vVal] : vIt->second.get<picojson::object>()) {
+      if (vVal.is<picojson::object>()) {
+        auto& vo = vVal.get<picojson::object>();
+        if (auto vdIt = vo.find("dr"); vdIt != vo.end() && vdIt->second.is<picojson::array>()) {
+          renameDrArray(vdIt->second.get<picojson::array>());
+        }
+      }
+    }
+  }
+  if (auto const eIt = parentObj.find("events");
+      eIt != parentObj.end() && eIt->second.is<picojson::array>()) {
+    for (picojson::value& elem : eIt->second.get<picojson::array>()) {
+      if (elem.is<picojson::object>()) {
+        auto& o = elem.get<picojson::object>();
+        if (auto pIt = o.find("params"); pIt != o.end() && pIt->second.is<picojson::object>()) {
+          auto& po = pIt->second.get<picojson::object>();
+          if (auto tIt = po.find("target"); tIt != po.end() && tIt->second.is<std::string>()) {
+            tIt->second = picojson::value{renameRoleTarget(tIt->second.get<std::string>())};
+          }
+        }
+      }
+    }
+  }
+  return {};
+}
+
+struct DrIdentity {
+  std::string key;
+  std::string target;
+  auto operator<=>(DrIdentity const&) const = default;
+};
+
+std::optional<DrIdentity> IdentityOfDrEntry(picojson::value const& item, std::string& error) {
+  if (!item.is<picojson::object>()) {
+    error = "dr entry must be a JSON object";
+    return std::nullopt;
+  }
+  picojson::object const& obj = item.get<picojson::object>();
+  auto const kIt = obj.find("key");
+  if (kIt == obj.end() || !kIt->second.is<std::string>() ||
+      kIt->second.get<std::string>().empty()) {
+    error = "dr entry requires non-empty string \"key\"";
+    return std::nullopt;
+  }
+  std::string const& key = kIt->second.get<std::string>();
+  if (key.starts_with("dr/fleet/")) {
+    return DrIdentity{.key = key, .target = ""};
+  }
+  auto const tIt = obj.find("target");
+  if (tIt == obj.end() || !tIt->second.is<std::string>() ||
+      tIt->second.get<std::string>().empty()) {
+    error = "dr entry '" + key + "' requires non-empty string \"target\"";
+    return std::nullopt;
+  }
+  return DrIdentity{.key = key, .target = tIt->second.get<std::string>()};
+}
+
+std::string FormatDrId(DrIdentity const& id) {
+  return "(" + id.key + (id.target.empty() ? "" : ", " + id.target) + ")";
+}
+
+template <typename Key>
+struct KeyedMergeTable {
+  struct Slot {
+    Key id;
+    picojson::value entry;
+    std::string source;
+    bool collided = false;
+    std::string secondSource;
+  };
+  std::vector<Slot> slots;
+  std::map<Key, std::size_t> indexById;
+
+  void AddParent(Key const& id, picojson::value const& entry, std::string const& source) {
+    if (auto const existing = indexById.find(id); existing != indexById.end()) {
+      slots[existing->second].collided = true;
+      slots[existing->second].secondSource = source;
+    } else {
+      indexById.emplace(id, slots.size());
+      slots.push_back({.id = id, .entry = entry, .source = source});
+    }
+  }
+
+  void ApplyLeaf(Key const& id, picojson::value const& entry) {
+    if (auto const existing = indexById.find(id); existing != indexById.end()) {
+      slots[existing->second].entry = entry;
+      slots[existing->second].collided = false;
+      slots[existing->second].source = "leaf";
+    } else {
+      indexById.emplace(id, slots.size());
+      slots.push_back({.id = id, .entry = entry, .source = "leaf"});
+    }
+  }
+
+  template <typename FormatCollision>
+  std::string Emit(picojson::array& out, FormatCollision&& formatCollision) const {
+    out.clear();
+    for (Slot const& slot : slots) {
+      if (slot.collided) {
+        return formatCollision(slot);
+      }
+      out.push_back(slot.entry);
+    }
+    return {};
+  }
+};
+
+std::string MergeDrArraysKeyed(
+    std::vector<std::pair<std::string, picojson::array const*>> const& parentArrays,
+    picojson::array const* leafArray,
+    std::set<DrIdentity> const& droppedKeys,
+    picojson::array& mergedOut) {
+  KeyedMergeTable<DrIdentity> table;
+
+  for (auto const& [axisName, arr] : parentArrays) {
+    if (arr == nullptr) {
+      continue;
+    }
+    std::set<DrIdentity> seenInParent;
+    for (picojson::value const& item : *arr) {
+      std::string err;
+      std::optional<DrIdentity> const id = IdentityOfDrEntry(item, err);
+      if (!id.has_value()) {
+        return axisName + ": " + err;
+      }
+      if (!seenInParent.insert(*id).second) {
+        return axisName + ": duplicate dr entry for " + FormatDrId(*id);
+      }
+      if (!droppedKeys.contains(*id)) {
+        table.AddParent(*id, item, axisName);
+      }
+    }
+  }
+
+  if (leafArray != nullptr) {
+    std::set<DrIdentity> seenInLeaf;
+    for (picojson::value const& item : *leafArray) {
+      std::string err;
+      std::optional<DrIdentity> const id = IdentityOfDrEntry(item, err);
+      if (!id.has_value()) {
+        return "leaf dr: " + err;
+      }
+      if (!seenInLeaf.insert(*id).second) {
+        return "leaf dr: duplicate dr entry for " + FormatDrId(*id);
+      }
+      table.ApplyLeaf(*id, item);
+    }
+  }
+
+  return table.Emit(mergedOut, [](auto const& slot) {
+    return "dr collision on " + FormatDrId(slot.id) + " between " + slot.source + " and " +
+        slot.secondSource + " (override in leaf or drop via dropDr)";
+  });
+}
+
+struct ParentAxis {
+  char const* key;
+  LabFieldOwner owner;
+  std::string* sourceOut;
+  bool present = false;
+  std::filesystem::path path{};
+  picojson::object obj{};
+};
+
+std::string LoadMultiAxisParents(
+    std::filesystem::path const& directory,
+    picojson::object const& leaf,
+    std::array<ParentAxis, 3>& parents) {
+  for (ParentAxis& parent : parents) {
+    auto const it = leaf.find(parent.key);
+    if (it == leaf.end()) {
+      continue;
+    }
+    if (!it->second.is<std::string>() || it->second.get<std::string>().empty()) {
+      return std::string{parent.key} + " must be a non-empty lab file path";
+    }
+    parent.path = std::filesystem::path{it->second.get<std::string>()};
+    if (parent.path.is_relative()) {
+      parent.path = (directory / parent.path).lexically_normal();
+    }
+    picojson::value loadedParent;
+    std::string err;
+    if (!ReadJsonObject(parent.path.string(), loadedParent, err)) {
+      return std::string{parent.key} + ": " + err;
+    }
+    parent.present = true;
+    parent.obj = loadedParent.get<picojson::object>();
+    *parent.sourceOut = parent.path.string();
+    if (std::string ownErr =
+            ValidateParentOwnership(parent.key, parent.owner, parent.path.string(), parent.obj);
+        !ownErr.empty()) {
+      return ownErr;
+    }
+    RebaseParentPaths(parent.path.parent_path(), directory, parent.obj);
+  }
+  return {};
+}
+
+std::string ApplyMultiAxisSlotMap(
+    picojson::object const& leaf,
+    std::array<ParentAxis, 3>& parents,
+    bool& hasSlotMap,
+    std::set<std::string>& mappedPhysicalSlots) {
+  auto const smIt = leaf.find("slotMap");
+  if (smIt == leaf.end()) {
+    return {};
+  }
+  if (!smIt->second.is<picojson::object>() || smIt->second.get<picojson::object>().empty()) {
+    return "slotMap must be a non-empty JSON object mapping logical to physical slot names";
+  }
+  hasSlotMap = true;
+  std::map<std::string, std::string> slotMap;
+  for (auto const& [logical, physVal] : smIt->second.get<picojson::object>()) {
+    if (logical.empty() || !physVal.is<std::string>() || physVal.get<std::string>().empty()) {
+      return "slotMap entries must map non-empty logical slot name to non-empty physical slot";
+    }
+    std::string const& phys = physVal.get<std::string>();
+    if (!mappedPhysicalSlots.insert(phys).second) {
+      return "slotMap maps two logical slots to the same physical slot '" + phys + "'";
+    }
+    slotMap.emplace(logical, phys);
+  }
+  ParentAxis& emb = parents[0];
+  ParentAxis& ctrl = parents[1];
+  ParentAxis& base = parents[2];
+  picojson::object const* embSlots =
+      (emb.present && emb.obj.contains("slots") && emb.obj.at("slots").is<picojson::object>())
+      ? &emb.obj.at("slots").get<picojson::object>()
+      : nullptr;
+  picojson::object const* leafSlots =
+      (leaf.contains("slots") && leaf.at("slots").is<picojson::object>())
+      ? &leaf.at("slots").get<picojson::object>()
+      : nullptr;
+  std::set<std::string> mergedSlotNames = mappedPhysicalSlots;
+  if (leafSlots != nullptr) {
+    for (auto const& [s, _] : *leafSlots) {
+      mergedSlotNames.insert(s);
+    }
+  }
+  bool const stripSingleSlotPrefix = mergedSlotNames.size() == 1;
+  if (ctrl.present) {
+    if (std::string err =
+            RenameSlotKeysInParent("controlBase", slotMap, stripSingleSlotPrefix, ctrl.obj);
+        !err.empty()) {
+      return err;
+    }
+  }
+  if (base.present) {
+    if (std::string err = RenameSlotKeysInParent("base", slotMap, stripSingleSlotPrefix, base.obj);
+        !err.empty()) {
+      return err;
+    }
+  }
+  for (std::string const& phys : mappedPhysicalSlots) {
+    bool const inEmb = embSlots != nullptr && embSlots->contains(phys);
+    bool const inLeaf = leafSlots != nullptr && leafSlots->contains(phys);
+    if (!inEmb && !inLeaf) {
+      return "slotMap target physical slot '" + phys +
+          "' does not exist in embodimentBase.slots or leaf slots";
+    }
+  }
+  return {};
+}
+
+std::string MergeMultiAxisCollisionPolicyAndObstacles(
+    ParentAxis const& ctrl,
+    ParentAxis const& base,
+    picojson::object const& leaf,
+    picojson::object& merged) {
+  auto const appendUniquePairs = [](picojson::array& dst, picojson::array const& src) {
+    std::set<std::string> seen;
+    for (picojson::value const& elem : dst) {
+      seen.insert(elem.serialize());
+    }
+    for (picojson::value const& elem : src) {
+      if (seen.insert(elem.serialize()).second) {
+        dst.push_back(elem);
+      }
+    }
+  };
+  auto const mergeObstaclesByName =
+      [](picojson::array& dst, picojson::array const& src, char const* label) -> std::string {
+    std::map<std::string, std::size_t> indexByName;
+    for (std::size_t i = 0; i < dst.size(); ++i) {
+      if (dst[i].is<picojson::object>() && dst[i].get<picojson::object>().contains("name") &&
+          dst[i].get<picojson::object>().at("name").is<std::string>()) {
+        indexByName[dst[i].get<picojson::object>().at("name").get<std::string>()] = i;
+      }
+    }
+    for (picojson::value const& item : src) {
+      if (!item.is<picojson::object>()) {
+        return std::string{label} + " entries must be JSON objects";
+      }
+      auto const& o = item.get<picojson::object>();
+      auto const nIt = o.find("name");
+      if (nIt != o.end() && nIt->second.is<std::string>() &&
+          !nIt->second.get<std::string>().empty()) {
+        std::string const& name = nIt->second.get<std::string>();
+        if (auto const existing = indexByName.find(name); existing != indexByName.end()) {
+          dst[existing->second] = item;
+        } else {
+          indexByName.emplace(name, dst.size());
+          dst.push_back(item);
+        }
+      } else {
+        dst.push_back(item);
+      }
+    }
+    return {};
+  };
+
+  bool hasPolicy = false;
+  picojson::object mergedPolicy;
+  if (ctrl.present && ctrl.obj.contains("collisionPolicy")) {
+    if (!ctrl.obj.at("collisionPolicy").is<picojson::object>()) {
+      return "controlBase: collisionPolicy must be a JSON object";
+    }
+    mergedPolicy = ctrl.obj.at("collisionPolicy").get<picojson::object>();
+    hasPolicy = true;
+  }
+  if (base.present && base.obj.contains("collisionPolicy")) {
+    picojson::object const& basePol = base.obj.at("collisionPolicy").get<picojson::object>();
+    if (auto const exIt = basePol.find("excludeGroupPairs");
+        exIt != basePol.end() && exIt->second.is<picojson::array>()) {
+      picojson::array dstPairs;
+      if (auto const prev = mergedPolicy.find("excludeGroupPairs");
+          prev != mergedPolicy.end() && prev->second.is<picojson::array>()) {
+        dstPairs = prev->second.get<picojson::array>();
+      }
+      appendUniquePairs(dstPairs, exIt->second.get<picojson::array>());
+      mergedPolicy["excludeGroupPairs"] = picojson::value{dstPairs};
+      hasPolicy = true;
+    }
+  }
+  if (leaf.contains("collisionPolicy")) {
+    if (!leaf.at("collisionPolicy").is<picojson::object>()) {
+      return "collisionPolicy must be a JSON object";
+    }
+    hasPolicy = true;
+    for (auto const& [ck, cv] : leaf.at("collisionPolicy").get<picojson::object>()) {
+      if (ck == "excludeGroupPairs" && cv.is<picojson::array>()) {
+        picojson::array const& leafPairs = cv.get<picojson::array>();
+        if (leafPairs.empty()) {
+          mergedPolicy["excludeGroupPairs"] = picojson::value{picojson::array{}};
+        } else {
+          picojson::array dstPairs;
+          if (auto const prev = mergedPolicy.find("excludeGroupPairs");
+              prev != mergedPolicy.end() && prev->second.is<picojson::array>()) {
+            dstPairs = prev->second.get<picojson::array>();
+          }
+          appendUniquePairs(dstPairs, leafPairs);
+          mergedPolicy["excludeGroupPairs"] = picojson::value{dstPairs};
+        }
+      } else {
+        mergedPolicy[ck] = cv;
+      }
+    }
+  }
+
+  bool hasDynObs = false;
+  picojson::array mergedDynObs;
+  if (base.present && base.obj.contains("dynamicObstacles")) {
+    if (!base.obj.at("dynamicObstacles").is<picojson::array>()) {
+      return "base: dynamicObstacles must be a JSON array";
+    }
+    mergedDynObs = base.obj.at("dynamicObstacles").get<picojson::array>();
+    hasDynObs = true;
+  }
+  if (leaf.contains("dynamicObstacles")) {
+    if (!leaf.at("dynamicObstacles").is<picojson::array>()) {
+      return "dynamicObstacles must be a JSON array";
+    }
+    picojson::array const& leafObs = leaf.at("dynamicObstacles").get<picojson::array>();
+    hasDynObs = true;
+    if (leafObs.empty()) {
+      mergedDynObs.clear();
+    } else if (std::string err = mergeObstaclesByName(mergedDynObs, leafObs, "dynamicObstacles");
+               !err.empty()) {
+      return err;
+    }
+  }
+  if (hasPolicy) {
+    merged["collisionPolicy"] = picojson::value{mergedPolicy};
+  }
+  if (hasDynObs) {
+    merged["dynamicObstacles"] = picojson::value{mergedDynObs};
+  }
+  return {};
+}
+
+std::string MergeMultiAxisSlots(
+    std::array<ParentAxis, 3> const& parents,
+    picojson::object const& leaf,
+    bool hasSlotMap,
+    std::set<std::string> const& mappedPhysicalSlots,
+    picojson::object& merged) {
+  std::set<std::string> activeSlots;
+  if (hasSlotMap) {
+    activeSlots = mappedPhysicalSlots;
+  } else {
+    for (ParentAxis const& parent : parents) {
+      if (parent.present && parent.obj.contains("slots") &&
+          parent.obj.at("slots").is<picojson::object>()) {
+        for (auto const& [s, _] : parent.obj.at("slots").get<picojson::object>()) {
+          activeSlots.insert(s);
+        }
+      }
+    }
+  }
+  if (leaf.contains("slots")) {
+    if (!leaf.at("slots").is<picojson::object>()) {
+      return "slots must be an object";
+    }
+    for (auto const& [s, _] : leaf.at("slots").get<picojson::object>()) {
+      activeSlots.insert(s);
+    }
+  }
+  if (activeSlots.empty()) {
+    return {};
+  }
+  picojson::object mergedSlots;
+  for (std::string const& slotName : activeSlots) {
+    picojson::object slotObj;
+    std::map<std::string, std::string> fieldSource;
+    picojson::object const* leafSlot = nullptr;
+    if (leaf.contains("slots")) {
+      picojson::object const& ls = leaf.at("slots").get<picojson::object>();
+      if (auto const it = ls.find(slotName); it != ls.end()) {
+        if (!it->second.is<picojson::object>()) {
+          return "slots." + slotName + " must be an object";
+        }
+        leafSlot = &it->second.get<picojson::object>();
+      }
+    }
+    for (ParentAxis const& parent : parents) {
+      if (!parent.present || !parent.obj.contains("slots") ||
+          !parent.obj.at("slots").is<picojson::object>()) {
+        continue;
+      }
+      picojson::object const& ps = parent.obj.at("slots").get<picojson::object>();
+      auto const it = ps.find(slotName);
+      if (it == ps.end()) {
+        continue;
+      }
+      for (auto const& [sf, sv] : it->second.get<picojson::object>()) {
+        if (auto const prev = fieldSource.find(sf); prev != fieldSource.end()) {
+          if (leafSlot == nullptr || !leafSlot->contains(sf)) {
+            return "slots." + slotName + "." + sf + " is set by both " + prev->second + " and " +
+                parent.key;
+          }
+        } else {
+          fieldSource.emplace(sf, parent.key);
+          slotObj[sf] = sv;
+        }
+      }
+    }
+    if (leafSlot != nullptr) {
+      for (auto const& [sf, sv] : *leafSlot) {
+        slotObj[sf] = sv;
+      }
+    }
+    mergedSlots[slotName] = picojson::value{slotObj};
+  }
+  merged["slots"] = picojson::value{mergedSlots};
+  return {};
+}
+
+std::string ParseLeafDropDr(
+    picojson::object const& leaf,
+    std::set<DrIdentity>& droppedDr,
+    std::set<std::string>& droppedEvents) {
+  auto const ddIt = leaf.find("dropDr");
+  if (ddIt == leaf.end()) {
+    return {};
+  }
+  if (!ddIt->second.is<picojson::array>()) {
+    return "dropDr must be a JSON array";
+  }
+  for (picojson::value const& item : ddIt->second.get<picojson::array>()) {
+    if (!item.is<picojson::object>()) {
+      return "dropDr items must be JSON objects";
+    }
+    picojson::object const& o = item.get<picojson::object>();
+    if (o.contains("event")) {
+      if (o.size() != 1 || !o.at("event").is<std::string>() ||
+          o.at("event").get<std::string>().empty()) {
+        return R"(dropDr event entry must be {"event": "<non-empty name>"})";
+      }
+      droppedEvents.insert(o.at("event").get<std::string>());
+    } else if (o.contains("key")) {
+      if (!o.at("key").is<std::string>() || o.at("key").get<std::string>().empty()) {
+        return R"(dropDr entry must be {"key": "...", "target": "..."})";
+      }
+      std::string const& key = o.at("key").get<std::string>();
+      if (key.starts_with("dr/fleet/")) {
+        if (o.size() == 1 ||
+            (o.size() == 2 && o.contains("target") && o.at("target").is<std::string>() &&
+             o.at("target").get<std::string>().empty())) {
+          droppedDr.insert({.key = key, .target = ""});
+        } else {
+          return R"(dropDr entry for 'dr/fleet/...' must omit 'target' (fleet DR is keyed by key alone))";
+        }
+      } else if (
+          o.size() != 2 || !o.contains("target") || !o.at("target").is<std::string>() ||
+          o.at("target").get<std::string>().empty()) {
+        return R"(dropDr entry must be {"key": "...", "target": "..."})";
+      } else {
+        droppedDr.insert({.key = key, .target = o.at("target").get<std::string>()});
+      }
+    } else {
+      return R"(dropDr entry must specify {"key", "target"} or {"event": "..."})";
+    }
+  }
+  return {};
+}
+
+std::string MergeMultiAxisDrAndEvents(
+    std::array<ParentAxis, 3> const& parents,
+    picojson::object const& leaf,
+    picojson::object& merged) {
+  std::set<DrIdentity> droppedDr;
+  std::set<std::string> droppedEvents;
+  if (std::string err = ParseLeafDropDr(leaf, droppedDr, droppedEvents); !err.empty()) {
+    return err;
+  }
+
+  std::set<DrIdentity> parentDrIds;
+  std::vector<std::pair<std::string, picojson::array const*>> parentDrArrays;
+  for (ParentAxis const& parent : parents) {
+    if (!parent.present || !parent.obj.contains("dr")) {
+      continue;
+    }
+    if (!parent.obj.at("dr").is<picojson::array>()) {
+      return std::string{parent.key} + ": dr must be a JSON array";
+    }
+    picojson::array const& arr = parent.obj.at("dr").get<picojson::array>();
+    parentDrArrays.emplace_back(parent.key, &arr);
+    for (picojson::value const& item : arr) {
+      std::string err;
+      std::optional<DrIdentity> const id = IdentityOfDrEntry(item, err);
+      if (!id.has_value()) {
+        return std::string{parent.key} + ": " + err;
+      }
+      parentDrIds.insert(*id);
+    }
+  }
+  for (DrIdentity const& d : droppedDr) {
+    if (!parentDrIds.contains(d)) {
+      return "dropDr names " + FormatDrId(d) + " which no parent defines";
+    }
+  }
+
+  picojson::array const* leafDrArr = nullptr;
+  if (leaf.contains("dr")) {
+    if (!leaf.at("dr").is<picojson::array>()) {
+      return "dr must be a JSON array";
+    }
+    leafDrArr = &leaf.at("dr").get<picojson::array>();
+  }
+  picojson::array mergedDr;
+  picojson::array const kEmptyLeafDr;
+  if (std::string err = MergeDrArraysKeyed(
+          parentDrArrays, leafDrArr != nullptr ? leafDrArr : &kEmptyLeafDr, droppedDr, mergedDr);
+      !err.empty()) {
+    return err;
+  }
+
+  KeyedMergeTable<std::string> eventTable;
+  std::set<std::string> parentRandFieldNames;
+  auto const readEventName = [](picojson::value const& ev) -> std::optional<std::string_view> {
+    if (!ev.is<picojson::object>()) {
+      return std::nullopt;
+    }
+    auto const& o = ev.get<picojson::object>();
+    auto const it = o.find("name");
+    if (it == o.end() || !it->second.is<std::string>()) {
+      return std::nullopt;
+    }
+    return std::string_view{it->second.get<std::string>()};
+  };
+
+  for (ParentAxis const& parent : parents) {
+    if (!parent.present || !parent.obj.contains("events")) {
+      continue;
+    }
+    for (picojson::value const& ev : parent.obj.at("events").get<picojson::array>()) {
+      auto const nameOpt = readEventName(ev);
+      if (!nameOpt.has_value()) {
+        return std::string{parent.key} + ": event requires string \"name\"";
+      }
+      picojson::object const& evObj = ev.get<picojson::object>();
+      std::string const name(*nameOpt);
+      bool const isRf = evObj.contains("kind") && evObj.at("kind").is<std::string>() &&
+          evObj.at("kind").get<std::string>() == kRandomizeField;
+      if (isRf) {
+        parentRandFieldNames.insert(name);
+        if (droppedEvents.contains(name)) {
+          continue;
+        }
+      }
+      eventTable.AddParent(name, ev, parent.key);
+    }
+  }
+  for (std::string const& evName : droppedEvents) {
+    if (!parentRandFieldNames.contains(evName)) {
+      return "dropDr names event '" + evName + "' which no parent defines as randomize_field";
+    }
+  }
+  if (leaf.contains("events")) {
+    if (!leaf.at("events").is<picojson::array>()) {
+      return "events must be a JSON array";
+    }
+    std::set<std::string> leafEventNames;
+    for (picojson::value const& ev : leaf.at("events").get<picojson::array>()) {
+      auto const nameOpt = readEventName(ev);
+      if (!nameOpt.has_value()) {
+        return "leaf events: event requires string \"name\"";
+      }
+      std::string const name(*nameOpt);
+      if (!leafEventNames.insert(name).second) {
+        return "duplicate event '" + name + "' in leaf events";
+      }
+      eventTable.ApplyLeaf(name, ev);
+    }
+  }
+  picojson::array mergedEvents;
+  if (std::string err = eventTable.Emit(
+          mergedEvents,
+          [](auto const& slot) {
+            return "randomize_field event collision on '" + slot.id + "' between " + slot.source +
+                " and " + slot.secondSource + " (override in leaf or drop via dropDr)";
+          });
+      !err.empty()) {
+    return err;
+  }
+  if (!mergedDr.empty()) {
+    merged["dr"] = picojson::value{mergedDr};
+  }
+  if (!mergedEvents.empty()) {
+    merged["events"] = picojson::value{mergedEvents};
+  }
+  return {};
+}
+
+std::string MergeMultiAxisVariants(
+    std::array<ParentAxis, 3> const& parents,
+    picojson::object const& leaf,
+    picojson::object& merged) {
+  struct VariantMerge {
+    picojson::object fields;
+    std::map<std::string, std::string> fieldSource;
+    std::map<std::string, std::pair<std::string, std::string>> collidedFields;
+    std::vector<std::pair<std::string, picojson::array const*>> parentDrArrays;
+  };
+  std::map<std::string, VariantMerge> variantsByName;
+  for (ParentAxis const& parent : parents) {
+    if (!parent.present || !parent.obj.contains("variants")) {
+      continue;
+    }
+    if (!parent.obj.at("variants").is<picojson::object>()) {
+      return std::string{parent.key} + ": variants must be an object";
+    }
+    for (auto const& [vName, vVal] : parent.obj.at("variants").get<picojson::object>()) {
+      if (!vVal.is<picojson::object>()) {
+        return std::string{parent.key} + ": variants." + vName + " must be an object";
+      }
+      VariantMerge& vm = variantsByName[vName];
+      for (auto const& [vk, vv] : vVal.get<picojson::object>()) {
+        if (vk == "dr") {
+          if (!vv.is<picojson::array>()) {
+            return std::string{parent.key} + ": variants." + vName + ".dr must be a JSON array";
+          }
+          vm.parentDrArrays.emplace_back(
+              std::string{parent.key} + " variants." + vName, &vv.get<picojson::array>());
+          continue;
+        }
+        if (auto const prev = vm.fieldSource.find(vk); prev != vm.fieldSource.end()) {
+          vm.collidedFields.emplace(vk, std::make_pair(prev->second, std::string{parent.key}));
+        } else {
+          vm.fieldSource.emplace(vk, parent.key);
+          vm.fields[vk] = vv;
+        }
+      }
+    }
+  }
+
+  std::map<std::string, picojson::object const*> leafVariants;
+  if (leaf.contains("variants")) {
+    if (!leaf.at("variants").is<picojson::object>()) {
+      return "variants must be an object";
+    }
+    for (auto const& [vName, vVal] : leaf.at("variants").get<picojson::object>()) {
+      if (!vVal.is<picojson::object>()) {
+        return "variants." + vName + " must be an object";
+      }
+      leafVariants.emplace(vName, &vVal.get<picojson::object>());
+      variantsByName[vName]; // ensure entry exists
+    }
+  }
+
+  picojson::object mergedVariants;
+  for (auto& [vName, vm] : variantsByName) {
+    picojson::object const* leafObj = nullptr;
+    picojson::array const* leafDr = nullptr;
+    if (auto const lIt = leafVariants.find(vName); lIt != leafVariants.end()) {
+      leafObj = lIt->second;
+      for (auto const& [vk, vv] : *leafObj) {
+        if (vk == "dr") {
+          if (!vv.is<picojson::array>()) {
+            return "variants." + vName + ".dr must be a JSON array";
+          }
+          leafDr = &vv.get<picojson::array>();
+        } else {
+          vm.collidedFields.erase(vk);
+          vm.fields[vk] = vv;
+        }
+      }
+    }
+    if (!vm.collidedFields.empty()) {
+      auto const& [fk, pair] = *vm.collidedFields.begin();
+      return "variants." + vName + "." + fk + " is defined by both " + pair.first + " and " +
+          pair.second + " (resolve in leaf variants)";
+    }
+    if (!vm.parentDrArrays.empty() || leafDr != nullptr) {
+      picojson::array mergedVarDr;
+      picojson::array const kEmptyVarDr;
+      if (std::string err = MergeDrArraysKeyed(
+              vm.parentDrArrays, leafDr != nullptr ? leafDr : &kEmptyVarDr, {}, mergedVarDr);
+          !err.empty()) {
+        return "variants." + vName + ".dr: " + err;
+      }
+      if (!mergedVarDr.empty() || leafDr != nullptr) {
+        vm.fields["dr"] = picojson::value{mergedVarDr};
+      }
+    }
+    mergedVariants[vName] = picojson::value{vm.fields};
+  }
+  if (!mergedVariants.empty()) {
+    merged["variants"] = picojson::value{mergedVariants};
+  }
+  return {};
+}
+
+std::string MergeMultiAxis(
+    std::filesystem::path const& directory,
+    picojson::value& root,
+    MultiAxisMergeInfo& info) {
+  picojson::object& leaf = root.get<picojson::object>();
+  info.multiAxis = true;
+
+  std::array<ParentAxis, 3> parents{{
+      {.key = "embodimentBase",
+       .owner = LabFieldOwner::EmbodimentBase,
+       .sourceOut = &info.embodimentBaseFile},
+      {.key = "controlBase",
+       .owner = LabFieldOwner::ControlBase,
+       .sourceOut = &info.controlBaseFile},
+      {.key = "base", .owner = LabFieldOwner::TaskBase, .sourceOut = &info.baseFile},
+  }};
+  if (std::string err = LoadMultiAxisParents(directory, leaf, parents); !err.empty()) {
+    return err;
+  }
+
+  bool hasSlotMap = false;
+  std::set<std::string> mappedPhysicalSlots;
+  if (std::string err = ApplyMultiAxisSlotMap(leaf, parents, hasSlotMap, mappedPhysicalSlots);
+      !err.empty()) {
+    return err;
+  }
+
+  static std::set<std::string_view> const kSpecialKeys{
+      "base",
+      "embodimentBase",
+      "controlBase",
+      "slotMap",
+      "dropDr",
+      "collisionPolicy",
+      "dynamicObstacles",
+      "slots",
+      "dr",
+      "events",
+      "variants"};
+  picojson::object merged;
+  std::map<std::string, std::string> keySource;
+  for (ParentAxis const& parent : parents) {
+    if (!parent.present) {
+      continue;
+    }
+    for (auto const& [key, val] : parent.obj) {
+      if (kSpecialKeys.contains(key)) {
+        continue;
+      }
+      if (auto const prev = keySource.find(key); prev != keySource.end()) {
+        if (!leaf.contains(key)) {
+          return "key '" + key + "' is set by both " + prev->second + " and " + parent.key +
+              " (resolve by setting it in the leaf lab)";
+        }
+      } else {
+        keySource.emplace(key, parent.key);
+        merged[key] = val;
+      }
+    }
+  }
+  for (auto const& [key, val] : leaf) {
+    if (!kSpecialKeys.contains(key)) {
+      merged[key] = val;
+    }
+  }
+
+  if (std::string err =
+          MergeMultiAxisCollisionPolicyAndObstacles(parents[1], parents[2], leaf, merged);
+      !err.empty()) {
+    return err;
+  }
+  if (std::string err = MergeMultiAxisSlots(parents, leaf, hasSlotMap, mappedPhysicalSlots, merged);
+      !err.empty()) {
+    return err;
+  }
+  if (std::string err = MergeMultiAxisDrAndEvents(parents, leaf, merged); !err.empty()) {
+    return err;
+  }
+  if (std::string err = MergeMultiAxisVariants(parents, leaf, merged); !err.empty()) {
+    return err;
+  }
+
   root = picojson::value{merged};
   return {};
 }
@@ -1575,11 +3098,100 @@ bool LoadLabFile(std::string const& path, LabConfig& config, std::string& error)
   return LoadLabFile(path, kTrainVariant, config, error);
 }
 
+bool ParseLabCollisionPolicy(
+    std::string const& collisionPolicyJson,
+    std::string const& dynamicObstaclesJson,
+    superdex::control::CollisionPolicy& out,
+    std::string& error) {
+  out = {};
+  if (collisionPolicyJson.empty() && dynamicObstaclesJson.empty()) {
+    return true;
+  }
+  picojson::object wrapper;
+  if (!collisionPolicyJson.empty()) {
+    picojson::value polVal;
+    std::string parseErr;
+    picojson::parse(polVal, collisionPolicyJson.begin(), collisionPolicyJson.end(), &parseErr);
+    if (!parseErr.empty() || !polVal.is<picojson::object>()) {
+      error = "collisionPolicy must be a JSON object";
+      return false;
+    }
+    if (polVal.get<picojson::object>().contains("dynamicObstacles")) {
+      error =
+          "dynamicObstacles must be authored at the top level of the lab, not nested inside "
+          "collisionPolicy";
+      return false;
+    }
+    wrapper["collisionPolicy"] = polVal;
+  }
+  if (!dynamicObstaclesJson.empty()) {
+    picojson::value obsVal;
+    std::string parseErr;
+    picojson::parse(obsVal, dynamicObstaclesJson.begin(), dynamicObstaclesJson.end(), &parseErr);
+    if (!parseErr.empty() || !obsVal.is<picojson::array>()) {
+      error = "dynamicObstacles must be a JSON array";
+      return false;
+    }
+    wrapper["dynamicObstacles"] = obsVal;
+  }
+  std::string parseErr;
+  std::optional<superdex::control::CollisionPolicy> parsed =
+      superdex::control::ParseCollisionPolicyJson(picojson::value{wrapper}.serialize(), parseErr);
+  if (!parsed.has_value()) {
+    error = "collisionPolicy: " + parseErr;
+    return false;
+  }
+  out = std::move(*parsed);
+  return true;
+}
+
+bool IsComposedLab(LabConfig const& config) {
+  if (config.multiAxis) {
+    return true;
+  }
+  for (auto const& [_, choice] : config.slots) {
+    if (choice.controllerModelSource == "golden_ir" ||
+        choice.controllerModelSource == "golden_bundle") {
+      return true;
+    }
+  }
+  return false;
+}
+
+template <typename Struct>
+std::optional<LabFieldOwner> ReflectedFieldOwner(std::string_view fieldName) {
+#if MOCHI_USE_REFLECTION
+  auto const& structInfo =
+      static_cast<SReflect::StructTypeInfo const&>(SReflect::GetTypeInfo<Struct>());
+  for (SReflect::FieldTypeInfo const* field : structInfo._fields) {
+    if (std::string_view{field->_name} == fieldName) {
+      if (auto const* attr = field->GetAttribute<Attribute_LabFieldOwner>()) {
+        return attr->owner;
+      }
+      return std::nullopt;
+    }
+  }
+#endif
+  return std::nullopt;
+}
+
+std::optional<LabFieldOwner> LabConfigFieldOwner(std::string_view field) {
+  // Merge-only leaf directives that are consumed during MergeMultiAxis before LabConfig reflection.
+  if (field == "dropDr") {
+    return LabFieldOwner::LeafOnly;
+  }
+  return ReflectedFieldOwner<LabConfig>(field);
+}
+
+std::optional<LabFieldOwner> SlotBotFieldOwner(std::string_view field) {
+  return ReflectedFieldOwner<SlotBot>(field);
+}
+
 std::string DumpLabConfig(LabConfig const& config) {
   LabConfig resolved = config;
   resolved.variants.clear();
   auto const absolute = [](std::string& path) {
-    if (!path.empty()) {
+    if (!path.empty() && !path.starts_with("//") && !path.starts_with("@")) {
       path = std::filesystem::absolute(path).lexically_normal().string();
     }
   };
@@ -1646,10 +3258,29 @@ bool LoadLabFile(
     }
     directory = (directory / named->second.get<std::string>()).lexically_normal();
   }
-  std::string baseFile;
-  if (std::string problem = MergeBase(directory, root, baseFile); !problem.empty()) {
-    error = path + ": " + problem;
-    return false;
+  MultiAxisMergeInfo mergeInfo;
+  {
+    picojson::object& fields = root.get<picojson::object>();
+    bool const isMultiAxis = fields.contains("embodimentBase") || fields.contains("controlBase");
+    if (isMultiAxis) {
+      if (std::string problem = MergeMultiAxis(directory, root, mergeInfo); !problem.empty()) {
+        error = path + ": " + problem;
+        return false;
+      }
+    } else {
+      if (fields.contains("slotMap")) {
+        error = path + ": slotMap requires multi-axis composition (embodimentBase or controlBase)";
+        return false;
+      }
+      if (std::string problem = MergeBase(directory, root, mergeInfo.baseFile); !problem.empty()) {
+        error = path + ": " + problem;
+        return false;
+      }
+      if (root.get<picojson::object>().contains("dropDr")) {
+        error = path + ": dropDr requires multi-axis composition (embodimentBase or controlBase)";
+        return false;
+      }
+    }
   }
   // Simple Reflection parses the text itself: its picojson takes integers as int64. It counts an
   // unknown key, an unknown enum value or a value of the wrong type as an issue.
@@ -1673,16 +3304,48 @@ bool LoadLabFile(
     error = path + ": " + (unknown.empty() ? "values do not fit the lab's fields" : unknown);
     return false;
   }
+  if (auto const slotsIt = root.get<picojson::object>().find(std::string{kSlotsKey});
+      slotsIt != root.get<picojson::object>().end() && slotsIt->second.is<picojson::object>()) {
+    picojson::object const& slotsObj = slotsIt->second.get<picojson::object>();
+    for (auto& [slotName, slotCfg] : loaded.slots) {
+      auto const sIt = slotsObj.find(slotName);
+      if (sIt != slotsObj.end() && sIt->second.is<picojson::object>()) {
+        picojson::object const& sObj = sIt->second.get<picojson::object>();
+        slotCfg.hasExplicitGravityCompensated = sObj.contains("gravityCompensated");
+        slotCfg.hasExplicitEndEffectorGravity = sObj.contains("endEffectorGravity");
+      } else {
+        slotCfg.hasExplicitGravityCompensated = false;
+        slotCfg.hasExplicitEndEffectorGravity = false;
+      }
+    }
+  }
   loaded.directory = directory.string();
+  loaded.multiAxis = mergeInfo.multiAxis;
+  loaded.embodimentBaseSource = std::move(mergeInfo.embodimentBaseFile);
+  loaded.controlBaseSource = std::move(mergeInfo.controlBaseFile);
   for (std::string* p : {&loaded.botScene, &loaded.task, &loaded.robots}) {
-    if (!p->empty() && std::filesystem::path{*p}.is_relative()) {
+    if (!p->empty() && std::filesystem::path{*p}.is_relative() && !p->starts_with("//") &&
+        !p->starts_with("@")) {
       *p = (directory / *p).lexically_normal().string();
     }
   }
   for (auto& entry : loaded.slots) {
-    std::string& p = entry.second.controllerModel;
-    if (!p.empty() && std::filesystem::path{p}.is_relative()) {
-      p = (directory / p).lexically_normal().string();
+    ResolvePathString(directory, entry.second.controllerModel);
+  }
+  if (!loaded.taskSpawnablePrefabs.empty()) {
+    picojson::value parsed;
+    std::string parseError;
+    picojson::parse(
+        parsed,
+        loaded.taskSpawnablePrefabs.begin(),
+        loaded.taskSpawnablePrefabs.end(),
+        &parseError);
+    if (parseError.empty() && (parsed.is<picojson::array>() || parsed.is<picojson::object>())) {
+      TransformSpawnablePrefabsPaths(
+          parsed, [&directory](std::string& s) { ResolvePathString(directory, s); });
+      loaded.taskSpawnablePrefabs = parsed.serialize();
+    } else {
+      ResolvePathString(directory, loaded.taskSpawnablePrefabs);
     }
   }
   if (std::string& p = loaded.sharedIk.spec; !p.empty() && std::filesystem::path{p}.is_relative()) {
@@ -1701,12 +3364,15 @@ bool LoadLabFile(
   if (problem.empty()) {
     problem = ApplyVariant(variant, loaded);
   }
+  if (problem.empty() && variant != kTrainVariant) {
+    problem = CheckLabConfig(loaded);
+  }
   if (!problem.empty()) {
     error = path + ": " + problem;
     return false;
   }
   loaded.source = path;
-  loaded.baseSource = baseFile;
+  loaded.baseSource = std::move(mergeInfo.baseFile);
   config = std::move(loaded);
   return true;
 }

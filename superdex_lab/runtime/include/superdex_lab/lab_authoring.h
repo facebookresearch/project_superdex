@@ -27,11 +27,15 @@ struct LabEmbodimentSection {
   decltype(LabConfig::slots) slots{};
   decltype(LabConfig::robots) robots{};
   decltype(LabConfig::heldBots) heldBots{};
+  decltype(LabConfig::sensorConfig) sensorConfig{};
+  decltype(LabConfig::sceneOverrides) sceneOverrides{};
 
   MOCHI_STRUCT_BEGIN(superdex::lab::LabEmbodimentSection)
   MOCHI_FIELD(slots)
   MOCHI_FIELD(robots);
   MOCHI_FIELD(heldBots) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(sensorConfig) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(sceneOverrides) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -44,6 +48,7 @@ struct LabControlSection {
   decltype(LabConfig::actionFilters) actionFilters{};
   decltype(LabConfig::sharedIk) sharedIk{};
   decltype(LabConfig::faultPolicy) faultPolicy{};
+  decltype(LabConfig::actionInterface) actionInterface{};
 
   MOCHI_STRUCT_BEGIN(superdex::lab::LabControlSection)
   MOCHI_FIELD(controlHz) MOCHI_ATTRIBUTE(Units("1/s"));
@@ -54,6 +59,7 @@ struct LabControlSection {
   MOCHI_FIELD(actionFilters);
   MOCHI_FIELD(sharedIk);
   MOCHI_FIELD(faultPolicy);
+  MOCHI_FIELD(actionInterface) MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
@@ -103,6 +109,7 @@ struct LabResetSection {
   decltype(LabConfig::basePose) basePose{};
   decltype(LabConfig::poseClasses) poseClasses{};
   decltype(LabConfig::seed) seed{};
+  decltype(LabConfig::taskSpawnablePrefabs) taskSpawnablePrefabs{};
 
   MOCHI_STRUCT_BEGIN(superdex::lab::LabResetSection)
   MOCHI_FIELD(episodeS) MOCHI_ATTRIBUTE(Units("s"));
@@ -118,6 +125,8 @@ struct LabResetSection {
   MOCHI_FIELD(basePose) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(poseClasses);
   MOCHI_FIELD(seed);
+  MOCHI_FIELD(taskSpawnablePrefabs)
+  MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_STRUCT_END()
 };
 
