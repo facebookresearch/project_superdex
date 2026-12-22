@@ -33,6 +33,7 @@ superdex_lab_add_library(superdex_lab_runtime
     src/collector.cpp
     src/component.cpp
     src/component_runner.cpp
+    src/composed_lab.cpp
     src/dr/apply.cpp
     src/dr/fields.cpp
     src/dr/inertia.cpp
