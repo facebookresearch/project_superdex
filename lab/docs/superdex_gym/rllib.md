@@ -154,14 +154,26 @@ build the trainable set is:
 
 | Gymnasium ID | Output slug | Recipe |
 | --- | --- | --- |
+| `superdex_gym/AllegroCubeRotateLongEpisode-v0` | `allegro_cube_rotate_long_episode` | `superdex/lab/rllib/recipes/allegro_cube_rotate_long_episode/train.json` |
 | `superdex_gym/AntNoContact-v0` | `ant_no_contact` | `superdex/lab/rllib/recipes/ant_no_contact/train.json` |
 | `superdex_gym/CartPole-v0` | `cart_pole` | `superdex/lab/rllib/recipes/cart_pole/train.json` |
 | `superdex_gym/HalfCheetah-v0` | `half_cheetah` | `superdex/lab/rllib/recipes/half_cheetah/train.json` |
 
-The registered base `superdex_gym/Ant-v0` is not trainable because the manifest has no
-entry for that exact ID. The slug affects only the Tune trial directory name.
+The registered bases `superdex_gym/Ant-v0` and `superdex_gym/AllegroCubeRotate-v0` are
+not trainable because the manifest has no entry for those exact IDs. The slug affects
+only the Tune trial directory name.
 
-All three recipes use assets included in the checkout.
+The Ant, CartPole and HalfCheetah recipes use assets included in the checkout. The
+Allegro recipe also needs the [bot assets](./setup.md#bot-assets), which resolve
+through the same asset discovery as the physics assets.
+
+The Allegro recipe sets `gamma=1` (its reward terms are telescoping, which is exact
+only at `gamma=1`), `vf_clip_param=200` (sized to episode returns of ~6-11; the
+default 10 stalls value learning) and `entropy_coeff=1e-3` (keeps the policy standard
+deviation from collapsing). Its reward stop is deliberately above the expected ~6.3
+plateau, so the env-step cap (`num_env_steps_sampled_lifetime`) is what ends a run. The
+cap counts env steps, so the number of iterations it allows changes with
+`--num_env_runners`: 8192000 steps is 500 iterations at the default 32 runners.
 
 **Features:**
 

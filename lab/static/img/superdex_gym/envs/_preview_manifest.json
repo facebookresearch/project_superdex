@@ -1,4 +1,11 @@
 {
+  "allegro_cube_rotate": {
+    "env_id": "superdex_gym/AllegroCubeRotate-v0",
+    "import_path": "superdex.lab.gym.envs.robots.allegro_cube_rotate_env.AllegroCubeRotateEnv",
+    "num_frames": 150,
+    "render_version": 2,
+    "sha256": "57f45fb841cb31a56cbf7299aaaad630860fda1f23163ea2c3ecba4d795e5895"
+  },
   "ant": {
     "env_id": "superdex_gym/Ant-v0",
     "import_path": "superdex.lab.gym.envs.benchmarks.ant_env.AntEnv",

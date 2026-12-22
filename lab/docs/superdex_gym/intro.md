@@ -39,8 +39,9 @@ A core source sync does not provide all dependencies for the source-only app scr
 Install `tqdm` for the app scripts, plus the training stack for RLlib work. See
 [dependencies for `apps/`](./setup.md#dependencies-for-apps).
 
-SuperDex Gym includes classic-control and locomotion benchmark environments. All of
-them use the SuperDex Physics engine for high-fidelity simulation.
+SuperDex Gym includes classic-control and locomotion benchmark environments and a
+dexterous-manipulation environment. All of them use the SuperDex Physics engine for
+high-fidelity simulation.
 
 ## Key Features
 
@@ -50,7 +51,8 @@ them use the SuperDex Physics engine for high-fidelity simulation.
   integration with existing workflows
 - **Ray/RLlib Integration**: Distributed training with Proximal Policy Optimization
   (PPO) and Soft Actor-Critic (SAC)
-- **Environment Suite**: Classic-control and locomotion benchmark environments
+- **Environment Suite**: Classic-control and locomotion benchmark environments, plus
+  Allegro-hand in-hand cube rotation
 - **Flexible Configuration**: Extensive configuration options for environments and
   training
 - **Visualization**: Built-in Filament-based rendering and video generation
@@ -64,6 +66,7 @@ tools; there are no short names.
 
 | Environment | Gymnasium ID | Description |
 | --- | --- | --- |
+| **AllegroCubeRotate** | `superdex_gym/AllegroCubeRotate-v0` | Allegro hand rotating a cube in-hand, one quarter turn about +Y |
 | **Ant** | `superdex_gym/Ant-v0` | Quadrupedal locomotion task benchmark |
 | **CartPole** | `superdex_gym/CartPole-v0` | Classic pole balancing task benchmark |
 | **HalfCheetah** | `superdex_gym/HalfCheetah-v0` | Planar running task benchmark |
@@ -88,6 +91,7 @@ Each variant has its own Gymnasium ID.
 
 | Variant Gymnasium ID |
 | --- |
+| `superdex_gym/AllegroCubeRotateLongEpisode-v0` |
 | `superdex_gym/AntFullObservation-v0` |
 | `superdex_gym/AntNoContact-v0` |
 | `superdex_gym/AntRotationVector-v0` |
@@ -101,6 +105,9 @@ for how variants are declared.
 :::note Environment prerequisites
 The included CartPole, Ant and HalfCheetah environments load their scenes and
 meshes from `assets/benchmarks/` from the Project SuperDex source code on GitHub.
+AllegroCubeRotate additionally loads the Allegro hand from the SuperDex bot asset
+tree (`assets/bots/`), which resolves through the same asset discovery as the
+physics assets. See [Bot assets](./setup.md#bot-assets).
 
 All environments require `superdex-robotics`, which should be installed as a dependency of `superdex-lab`. See [Verifying the Install](./setup.md#verifying-the-install).
 :::

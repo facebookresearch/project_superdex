@@ -1,4 +1,5 @@
 [
+  "superdex_gym/envs/allegro_cube_rotate",
   "superdex_gym/envs/ant",
   "superdex_gym/envs/cart_pole",
   "superdex_gym/envs/half_cheetah"

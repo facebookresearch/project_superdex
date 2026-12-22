@@ -343,8 +343,7 @@ be destroyed before their scene.
 Environments are registered **explicitly** -- SuperDex does not scan the filesystem for
 `*_env.py` modules. The shipped public environments are declared as a list of `EnvSpec`s
 in `superdex.lab.gym.registration` and registered by `register_envs()`; importing
-`superdex.lab.gym` calls that for you. (Internal environments are declared in
-`superdex.lab.gym.internal.registration` and registered by `register_internal_envs()`.)
+`superdex.lab.gym` calls that for you.
 
 ### Registering an Environment
 
@@ -521,7 +520,7 @@ self._agent.set_external_forces_on_dofs(dof_indices, control * force_scale)
 ### Building a Scene from a Prefab {#building-a-scene-from-a-prefab}
 
 `init_prefab_scene(prefab, params) -> (scene, agent)` is the preferred helper, and
-all shipped environments use it. It creates a scene from a `ScenePrefab` or prefab
+the shipped benchmark environments use it. It creates a scene from a `ScenePrefab` or prefab
 file path, optionally adds a ground plane, and selects the agent actor. The complete
 workflow above shows the pattern, including a builder closure that reads `cfg` and a
 shared-scene key that includes every field affecting scene construction.
@@ -556,3 +555,20 @@ explicitly when the scene contains zero or multiple articulated actors.
 
 `get_articulated_dof_limits` is what the default `_reset_scene()` uses to clip the
 pose noise, and it is the right source for validating your own joint targets.
+
+### Loading a bot {#loading-a-bot}
+
+Robot hands and arms ship as `.superdex_bot` assets under the bot asset tree (see
+[Bot assets](./setup.md#bot-assets)). `AllegroCubeRotateEnv` is the reference user.
+
+| Function | Purpose |
+| --- | --- |
+| `resolve_bot_asset(relative_path)` | Locates a `.superdex_bot` under the bot assets root, e.g. `"bots/hands/allegro_v5/right/allegro_v5_rigid_tips_right.superdex_bot"`. Raises `FileNotFoundError` if no candidate root contains it. |
+| `create_bot(scene, bot_prefab, bots_context=None)` | Creates a bot and registers each link's visual render model, so the viewer draws GLB visuals rather than collision hulls. |
+| `destroy_bot(scene, bot)` | Unregisters the visual models, then destroys the bot. |
+
+Pass the path from `resolve_bot_asset` to `superdex.robotics.load_bot_prefab_from_file`
+to get the `bot_prefab`. The bot owns its articulated actor, so destroy the bot
+**before** the scene it lives in: have the scene builder return
+`(scene, agent, [lambda: destroy_bot(scene, bot)])` (see the "Scene teardown
+callbacks" note above).

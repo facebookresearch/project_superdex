@@ -83,12 +83,16 @@ uv run python run_sample.py superdex_gym/HalfCheetahFullObservation-v0 --action_
 # Run headless (no display backend required)
 uv run python run_sample.py superdex_gym/HalfCheetah-v0 --render-mode none
 
+# Run the Allegro in-hand cube rotation (needs the bot assets; see setup)
+uv run python run_sample.py superdex_gym/AllegroCubeRotate-v0 --action_sampler random --num_episodes 1
 ```
 
 ### Available Sample Environments
 
 `uv run python run_sample.py --help` lists the canonical Gymnasium IDs registered in your current install. The repository currently provides these public IDs:
 
+- `superdex_gym/AllegroCubeRotate-v0`
+- `superdex_gym/AllegroCubeRotateLongEpisode-v0`
 - `superdex_gym/Ant-v0`
 - `superdex_gym/AntFullObservation-v0`
 - `superdex_gym/AntNoContact-v0`
@@ -175,7 +179,7 @@ This is the default configuration:
 - 3 environments per worker (3 async workers total)
 - 200 control steps
 
-Modify the `__main__` block to change:
+Modify the arguments in `main()` to change:
 
 - Canonical environment ID (`env_id`)
 - Environment configuration (`cfg`)
@@ -202,8 +206,8 @@ The core setup installs `imageio[ffmpeg]`. If the FFmpeg plugin is missing, `run
 The CLI controls action sampling, episode count, rendering and recording options,
 paused startup, and `cProfile`. Other environment settings, such as worker threads,
 simulation and control frequencies, and episode length, come from the environment's
-config class or variant JSON. To change them, pick a variant, edit the call site, or
-construct the environment yourself:
+config class or the registered variant `cfg` override. To change them, pick a variant,
+edit the call site, or construct the environment yourself:
 
 ```python
 from superdex.lab.gym.envs.benchmarks.cartpole_env import CartPoleEnv, CartPoleEnvCfg

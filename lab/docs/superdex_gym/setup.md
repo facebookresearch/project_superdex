@@ -105,6 +105,37 @@ Environments resolve their scenes and meshes through
    `SUPERDEX_ASSETS_PATH=<path-to-project_superdex>/assets` for the Lab command
    only.
 
+## Bot Assets {#bot-assets}
+
+`superdex_gym/AllegroCubeRotate-v0` (and its variants) load the Allegro hand from a
+`.superdex_bot` asset, `bots/hands/allegro_v5/right/allegro_v5_rigid_tips_right.superdex_bot`,
+which lives in the Project SuperDex bot asset tree rather than the physics assets
+directory. Bot assets are resolved separately, trying these roots in order:
+
+1. The `SUPERDEX_BOTS_ASSETS_PATH` environment variable.
+2. Every `assets/` directory above the installed `superdex.lab` package, nearest first.
+3. The physics assets root from `get_assets_root()` (see
+   [asset discovery](#understand-asset-discovery)), which in the standard layout also
+   contains `bots/`.
+
+`SUPERDEX_BOTS_ASSETS_PATH` sets the **root**: the relative `bots/...` path is appended
+to it. An editable source install resolves the bundled bots automatically. With a
+wheel, the `SUPERDEX_ASSETS_PATH` setting from
+[asset discovery](#understand-asset-discovery) also covers the bots. Set
+`SUPERDEX_BOTS_ASSETS_PATH` only if your bot tree lives elsewhere:
+
+```bash
+export SUPERDEX_BOTS_ASSETS_PATH=<path-to-project_superdex>/assets    # Linux/Mac
+$env:SUPERDEX_BOTS_ASSETS_PATH="<path-to-project_superdex>\assets"  # Windows PowerShell
+```
+
+If no root contains the bot, the resolver raises `FileNotFoundError` naming the bot and
+every root it tried. Verify with a headless smoke test:
+
+```bash
+uv run python -c "import gymnasium as gym, superdex.lab.gym; env = gym.make('superdex_gym/AllegroCubeRotate-v0', render_mode=None); env.reset(); env.step(env.action_space.sample()); env.close(); print('ok')"
+```
+
 ## Dependencies for apps/
 
 Complete `uv sync --extra core` first. It installs `superdex-lab` and the rest of the
@@ -184,9 +215,9 @@ $env:SUPERDEX_LAB_SOURCE = (Get-Location).Path
 uv run python -I -c "import pytest, superdex.lab; raise SystemExit(pytest.main(['-o', 'pythonpath=.', 'test']))"
 ```
 
-For Ant, CartPole, and HalfCheetah, the batched-stepping tests check that
-environments sharing a scene produce the same observations as an environment
-running on its own.
+The batched-stepping tests check that environments sharing a scene produce the
+same observations as an environment running on its own. The Allegro tests need
+the [bot assets](#bot-assets) to resolve.
 
 ## Next Steps
 
