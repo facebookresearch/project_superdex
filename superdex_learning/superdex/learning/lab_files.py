@@ -129,12 +129,19 @@ def read_lab(lab: str) -> dict[str, Any]:
     directory. Component paths keep using that directory when the lab is copied elsewhere.
     """
     own = read_lab_file(lab)
+    return _read_single_base_lab(lab, own, _lab_directory(lab, own))
+
+
+def _lab_directory(lab: str, own: Mapping[str, Any]) -> str:
     named = own.get("directory", ".")
     if not isinstance(named, str) or not named:
         raise ValueError(f"{lab}: directory must be a directory's path")
-    directory = os.path.normpath(
-        os.path.join(os.path.dirname(os.path.abspath(lab)), named)
-    )
+    return os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(lab)), named))
+
+
+def _read_single_base_lab(
+    lab: str, own: dict[str, Any], directory: str
+) -> dict[str, Any]:
     values = _resolve_declared_paths(own, directory)
     base = values.pop("base", None)
     if base is not None:
@@ -328,10 +335,15 @@ def write_lab_file(data: dict[str, Any], directory: str, name: str) -> str:
 
 
 def copy_lab(lab: str, directory: str) -> str:
-    """Copies the lab file `lab` into `directory` as `read_lab` reads it (its base merged in, its
-    paths absolute or relative to its "directory"), so that the copy runs from there on its own;
-    returns the copy's path."""
-    return write_lab_file(read_lab(lab), directory, os.path.basename(lab))
+    """Copy a lab for a run, keeping multi-axis composition for the native loader."""
+    own = read_lab_file(lab)
+    source_dir = _lab_directory(lab, own)
+    if "embodimentBase" in own or "controlBase" in own:
+        own["directory"] = source_dir
+        values = own
+    else:
+        values = _read_single_base_lab(lab, own, source_dir)
+    return write_lab_file(values, directory, os.path.basename(lab))
 
 
 def read_learn(path: str) -> dict[str, Any]:

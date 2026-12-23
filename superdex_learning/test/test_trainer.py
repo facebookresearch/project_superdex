@@ -49,7 +49,13 @@ from superdex.learning.common.run import (
     write_zero_policy,
 )
 from superdex.learning.dagger.dagger_ppo import DaggerPpo, DaggerPpoConfig
-from superdex.learning.lab_files import copy_lab, find_up, read_lab, write_run_lab
+from superdex.learning.lab_files import (
+    copy_lab,
+    find_up,
+    read_lab,
+    write_lab_file,
+    write_run_lab,
+)
 from superdex.learning.ppo.ppo import default_config, Ppo
 from torch.distributed.tensor import DTensor, init_device_mesh, Replicate, Shard
 
@@ -583,6 +589,46 @@ class TrainerRunTest(unittest.TestCase):
             )
         self.assertEqual([read_lab(path)["seed"] for path in staged], [11, 29])
         self.assertEqual(trainer._lab_labels(staged), ["reach@0", "reach@1"])
+
+    def test_a_copied_multi_file_lab_loads_as_the_original(self) -> None:
+        task = read_lab(asset(LAB))
+        slot = task.pop("slots")["hand"]
+        control = {key: task.pop(key) for key in ("controlHz", "actions")}
+        control["slots"] = {
+            "hand": {
+                "controllers": slot.pop("controllers"),
+                "actuators": slot.pop("actuators"),
+                "controllerModelSource": "golden_ir",
+                "controllerCalibration": {"mode": "zero"},
+                "controllerLimits": {},
+            }
+        }
+        embodiment = {
+            key: task.pop(key) for key in ("scene", "physicsHz", "integrationMethod")
+        }
+        embodiment["slots"] = {"hand": {**slot, "endEffectorGravity": False}}
+        for key in ("directory", "metadata"):
+            del task[key]
+        spawn = [0.0, 0.06, -0.1]
+        leaf: dict[str, Any] = {
+            "directory": "parents",
+            "labOverrides": [
+                {"at": "objects/cube/parentFromSpawn/translation", "value": spawn}
+            ],
+        }
+        parents = {"base": task, "controlBase": control, "embodimentBase": embodiment}
+        for key, values in parents.items():
+            leaf[key] = f"{key}.superdex_lab"
+            write_lab_file(values, os.path.join(self.dir, "parents"), leaf[key])
+        source = write_lab_file(leaf, self.dir, "multi.superdex_lab")
+        copied = copy_lab(source, os.path.join(self.dir, "run", "params"))
+        labs = []
+        for path in (source, copied):
+            with sdl.Collector(path, 1) as collector:
+                labs.append(json.loads(collector.resolved_lab))
+        self.assertEqual(labs[1], labs[0])
+        placed = labs[1]["objects"][0]["parentFromSpawn"]["translation"]
+        np.testing.assert_allclose(placed, spawn, atol=1e-6)
 
     def test_checkpoint_eval_does_not_require_training_stream_layout(self) -> None:
         log_dir = os.path.join(self.dir, "logical_eval")
