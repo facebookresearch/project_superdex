@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import torch
@@ -296,26 +297,188 @@ def keep_rows(storage: RolloutStorage, keep: torch.Tensor) -> None:
     storage.num_transitions_per_env, storage.num_envs = int(flat.sum()), 1
 
 
-def global_moments(
-    x: torch.Tensor, distributed: bool
+def _validate_group(group: dist.ProcessGroup | int) -> dist.ProcessGroup:
+    """Verify calling-rank membership in ``group`` and return it."""
+    if not dist.is_available() or not dist.is_initialized():
+        raise RuntimeError("torch.distributed process group is not initialized")
+    if group is None:
+        raise ValueError("collective_device requires an explicit ProcessGroup")
+    non_member = getattr(dist, "GroupMember", None)
+    bad = "calling rank is not a member of the specified process group"
+    if isinstance(group, int) or (
+        non_member is not None and group == non_member.NON_GROUP_MEMBER
+    ):
+        raise ValueError(bad)
+    try:
+        rank = dist.get_rank(group)
+    except (RuntimeError, ValueError, TypeError) as exc:
+        raise ValueError(bad) from exc
+    if rank < 0:
+        raise ValueError(bad)
+    return group
+
+
+def collective_device(
+    group: dist.ProcessGroup | int, device: torch.device | str | None = None
+) -> torch.device:
+    """Return the tensor device required for collectives on explicit ``group``."""
+    valid_group = _validate_group(group)
+    try:
+        backend = str(dist.get_backend(valid_group)).lower()
+    except (RuntimeError, ValueError, TypeError) as exc:
+        raise ValueError("unable to determine distributed backend for group") from exc
+    backends = {
+        part.split(":")[-1].strip() for part in backend.split(",") if part.strip()
+    }
+    if "gloo" in backends:
+        return torch.device("cpu")
+    if "nccl" in backends:
+        if device is None:
+            if torch.cuda.is_available():
+                return torch.device("cuda", torch.cuda.current_device())
+            raise ValueError("NCCL process group requires an active CUDA device")
+        target = torch.device(device)
+        if target.type == "cuda":
+            if target.index is None and torch.cuda.is_available():
+                return torch.device("cuda", torch.cuda.current_device())
+            return target
+        raise ValueError(
+            f"NCCL process group requires a CUDA rank device, got {target!s}"
+        )
+    return torch.device("cpu") if device is None else torch.device(device)
+
+
+def chan_merge_moments(
+    mean_a: torch.Tensor,
+    var_a: torch.Tensor,
+    count_a: torch.Tensor | float | int,
+    mean_b: torch.Tensor,
+    var_b: torch.Tensor,
+    count_b: torch.Tensor | float | int,
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Merge two populations' ``(mean, population_var, count)`` via Chan's formula in float64."""
+    ma = mean_a.to(dtype=torch.float64)
+    va = var_a.to(device=ma.device, dtype=torch.float64)
+    na = torch.as_tensor(count_a, device=ma.device, dtype=torch.float64)
+    mb = mean_b.to(device=ma.device, dtype=torch.float64)
+    vb = var_b.to(device=ma.device, dtype=torch.float64)
+    nb = torch.as_tensor(count_b, device=ma.device, dtype=torch.float64)
+    total = na + nb
+    safe_total = torch.where(total > 0.0, total, torch.ones_like(total))
+    delta = mb - ma
+    merged_mean = ma + delta * (nb / safe_total)
+    m2 = va * na + vb * nb + delta.square() * (na * nb / safe_total)
+    merged_var = (m2 / safe_total).clamp_min(0.0)
+    has_data = total > 0.0
+    return (
+        torch.where(has_data, merged_mean, ma),
+        torch.where(has_data, merged_var, va),
+        total,
+    )
+
+
+def _resolve_moments_group(
+    group: dist.ProcessGroup | int | None,
+) -> dist.ProcessGroup:
+    if group is not None:
+        return _validate_group(group)
+    if not dist.is_available() or not dist.is_initialized():
+        raise RuntimeError("torch.distributed process group is not initialized")
+    world = dist.group.WORLD
+    if world is None:
+        raise RuntimeError("default WORLD process group is unavailable")
+    return world
+
+
+_MOMENT_CHUNK_ROWS: int = 4096
+
+
+def reduce_moments(
+    batches: Sequence[torch.Tensor],
+    dim: int,
+    *,
+    distributed: bool,
+    group: dist.ProcessGroup | int | None = None,
+    device: torch.device | str | None = None,
+    check_finite: bool = False,
 ) -> tuple[int, torch.Tensor, torch.Tensor]:
-    """Row count, mean and biased variance of the rows of `x` on every rank, in float64 on the CPU,
-    from one all-reduce of their sums and sums of squares (in float64, their difference keeps
-    ~8 significant digits for features whose mean is up to 1e4 standard deviations)."""
-    x = x.double()
-    sums = torch.cat([x.sum(0), x.square().sum(0), x.new_tensor([len(x)])]).cpu()
+    """Reduce ``batches`` into global ``(count, mean, population_var)`` in float64 on CPU."""
+    if isinstance(dim, bool) or not isinstance(dim, int) or dim <= 0:
+        raise ValueError(f"dim must be a positive int, got {dim!r}")
+    active_group: dist.ProcessGroup | None = None
+    if distributed:
+        active_group = _resolve_moments_group(group)
+        rank_dev = (
+            device
+            if device is not None
+            else next((b.device for b in batches if b.device.type == "cuda"), None)
+        )
+        comm_device = collective_device(active_group, rank_dev)
+    else:
+        comm_device = torch.device("cpu")
+    sums = torch.zeros(2 * dim + 1, dtype=torch.float64, device=comm_device)
+    for batch in batches:
+        if batch.ndim < 1 or int(batch.shape[-1]) != dim:
+            raise ValueError(
+                f"batch trailing dim must be {dim}, got {tuple(batch.shape)}"
+            )
+        rows = batch.reshape(-1, dim)
+        n_rows = int(rows.shape[0])
+        if n_rows == 0:
+            continue
+        b_sum = torch.zeros(dim, dtype=torch.float64, device=rows.device)
+        b_sq = torch.zeros(dim, dtype=torch.float64, device=rows.device)
+        for start in range(0, n_rows, _MOMENT_CHUNK_ROWS):
+            chunk = rows[start : start + _MOMENT_CHUNK_ROWS].to(dtype=torch.float64)
+            b_sum.add_(chunk.sum(0))
+            b_sq.add_(chunk.square().sum(0))
+        sums[: 2 * dim].add_(torch.cat([b_sum, b_sq]).to(device=comm_device))
+        sums[2 * dim].add_(float(n_rows))
     if distributed:
         with shared().phase("global_moments"):
-            dist.all_reduce(sums)
-    dim = x.shape[-1]
-    count = sums[-1]
-    mean = sums[:dim] / count
-    var = (sums[dim : 2 * dim] / count - mean.square()).clamp(min=0.0)
-    return int(count.item()), mean, var
+            dist.all_reduce(sums, op=dist.ReduceOp.SUM, group=active_group)
+    sums_cpu = sums.cpu()
+    if check_finite and not bool(torch.isfinite(sums_cpu).all().item()):
+        raise ValueError("moment reduction input contains non-finite values")
+    count = int(sums_cpu[2 * dim].item())
+    if count <= 0:
+        z = torch.zeros(dim, dtype=torch.float64)
+        return 0, z, z.clone()
+    mean = sums_cpu[:dim] / count
+    return count, mean, (sums_cpu[dim : 2 * dim] / count - mean.square()).clamp_min(0.0)
+
+
+def global_moments(
+    x: torch.Tensor,
+    distributed: bool,
+    *,
+    group: dist.ProcessGroup | int | None = None,
+    device: torch.device | str | None = None,
+    check_finite: bool = False,
+    dim: int | None = None,
+) -> tuple[int, torch.Tensor, torch.Tensor]:
+    """Row count, mean and biased variance of the rows of ``x`` on every rank, in float64 on CPU."""
+    if x.ndim == 0:
+        raise ValueError("global_moments requires at least a 1-D tensor")
+    shaped = x.unsqueeze(-1) if x.ndim == 1 else x
+    d = int(shaped.shape[-1]) if dim is None else dim
+    return reduce_moments(
+        (shaped,),
+        d,
+        distributed=distributed,
+        group=group,
+        device=device,
+        check_finite=check_finite,
+    )
 
 
 def update_normalization(
-    model: MLPModel, obs: TensorDict, distributed: bool, outlier_sigma: float = 0.0
+    model: MLPModel,
+    obs: TensorDict,
+    distributed: bool,
+    outlier_sigma: float = 0.0,
+    *,
+    group: dist.ProcessGroup | int | None = None,
 ) -> int:
     """``model.update_normalization`` from the rows of `obs` on every rank, identical on every
     rank and a no-op without rows. With `outlier_sigma` (0: off), once the normalizer has
@@ -328,18 +491,31 @@ def update_normalization(
         return 0
     norm = model.obs_normalizer
     assert isinstance(norm, EmpiricalNormalization)
-    x = torch.cat([obs[group] for group in model.obs_groups], dim=-1)
+    dim = int(norm._mean.shape[-1])
+    x = torch.cat([obs[obs_group] for obs_group in model.obs_groups], dim=-1)
     far = outlier_rows(norm, x, outlier_sigma)
-    counts = torch.tensor([float(far.sum()), float(len(x))], dtype=torch.float64)
-    if distributed:
+    active_group = _resolve_moments_group(group) if distributed else None
+    rank_dev = x.device if x.device.type == "cuda" else None
+    dev = (
+        collective_device(active_group, rank_dev)
+        if active_group is not None
+        else torch.device("cpu")
+    )
+    counts = torch.tensor(
+        [float(far.sum()), float(len(x))], dtype=torch.float64, device=dev
+    )
+    if active_group is not None:
         with shared().phase("outlier_counts"):
-            dist.all_reduce(counts)
+            dist.all_reduce(counts, group=active_group)
+    counts = counts.cpu()
     outliers = int(counts[0].item())
     if outliers > OUTLIER_MAX_FRACTION * counts[1].item():
         outliers = 0
     if outliers:
         x = x[~far]
-    count, mean, var = global_moments(x, distributed)
+    count, mean, var = global_moments(
+        x, distributed, group=active_group, device=rank_dev, dim=dim
+    )
     apply_batch_statistics(norm, count, mean, var)
     return outliers
 
@@ -368,13 +544,12 @@ def apply_batch_statistics(
         return
     if norm.until is not None and norm.count >= norm.until:
         return
-    mean = mean.to(norm._mean).unsqueeze(0)
-    var = var.to(norm._var).unsqueeze(0)
+    merged_mean, merged_var, _ = chan_merge_moments(
+        norm._mean.squeeze(0), norm._var.squeeze(0), norm.count, mean, var, count
+    )
     norm.count += count
-    rate = count / norm.count
-    delta = mean - norm._mean
-    norm._mean += rate * delta
-    norm._var += rate * (var - norm._var + delta * (mean - norm._mean))
+    norm._mean.copy_(merged_mean.to(norm._mean).unsqueeze(0))
+    norm._var.copy_(merged_var.to(norm._var).unsqueeze(0))
     # In place, so a buffer updated under inference mode still loads a state dict later.
     norm._std.copy_(torch.sqrt(norm._var))
 
