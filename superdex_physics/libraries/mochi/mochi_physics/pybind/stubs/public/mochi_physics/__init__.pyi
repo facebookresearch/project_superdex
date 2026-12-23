@@ -5735,7 +5735,7 @@ class ArticulatedShapeInfo:
         """
     @property
     def dof_info(self) -> SpanConstArticulatedDofInfo:
-        """DoF information of each joint (offset within the full pose, number of
+        """DoF information of each joint (offset in the flattened DoF array, number of
         translation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.
         """
     @property
@@ -8838,8 +8838,13 @@ class PoseControllerParams:
     ) -> None: ...
     @overload
     def __init__(self, num_links: int) -> None:
-        """Construct with all tracking arrays pre-sized to numLinks default-constructed
-        PoseTrackingParams (zero gains).
+        """Construct with all tracking arrays pre-sized to ``num_links``
+        default-constructed :class:`~superdex.physics.PoseTrackingParams` (zero gains).
+
+        Convenient for
+        :meth:`~superdex.physics.Actor.get_articulated_pose_controller_params` and
+        :meth:`~superdex.physics.Actor.set_articulated_pose_controller_params`, which
+        operate on link-indexed arrays of size ``num_links``.
 
         Args:
             num_links (int): Number of links the controller will track.

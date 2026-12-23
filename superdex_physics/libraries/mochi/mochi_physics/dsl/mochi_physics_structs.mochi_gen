@@ -271,8 +271,8 @@ struct ArticulatedShapeInfo [no_capi] {
   // @brief Axis of each joint in the joint's local frame. Size must be numLinks + numCycles.
   Span<Real3 const> jointAxes;
 
-  // @brief DoF information of each joint (offset within the full pose, number of translation
-  // DoFs, number of rotation DoFs). Size must be numLinks + numCycles.
+  // @brief DoF information of each joint (offset in the flattened DoF array, number of
+  // translation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.
   Span<ArticulatedDofInfo const> dofInfo;
 
   // @brief Transform from each joint's child link to the joint frame (rotation + translation).
@@ -706,14 +706,14 @@ struct PointCloudColliderParams [equality(default)] {
   // weighted by assembled nodal measure — cheapest option). When set, uses quadrature-based
   // collider placement with the specified element type (denser and more accurate, but more
   // expensive). Only used for surface collider geometries (e.g., shells).
-  Optional<ActorBoundaryElementType> colliderTriangleElementType;
+  Optional<ActorBoundaryElementType> colliderTriangleElementType = {};
 
   // @brief Segment element type for collider discretization on a curve.
   //
   // @details When unset, uses nodal collider placement. When set, uses quadrature-based
   // placement with the specified segment element type. Only used for curve collider geometries
   // (e.g., rods).
-  Optional<ActorSegmentElementType> colliderSegmentElementType;
+  Optional<ActorSegmentElementType> colliderSegmentElementType = {};
 };
 
 // @brief Parameters to create a rod actor.
@@ -730,7 +730,7 @@ struct RodActorParams [equality(default)] {
   String layer;
 
   // @brief World-from-local transform applied to the shape.
-  TransformRT worldFromLocal;
+  TransformRT worldFromLocal = {};
 
   // @brief Shape handle defining the rod geometry. Must be a polyline shape.
   //
@@ -753,7 +753,7 @@ struct RodActorParams [equality(default)] {
   ActorSegmentElementType contactElementType = ActorSegmentElementType::Default;
 
   // @brief Rod material properties.
-  RodMaterialParams material;
+  RodMaterialParams material = {};
 
   // @brief Collider type. Set to @ref ColliderType::PointCloud or @ref ColliderType::Auto to enable
   // point-cloud contact.
@@ -766,7 +766,7 @@ struct RodActorParams [equality(default)] {
   //
   // @warning This is an experimental feature. It may be changed or removed in the future. Use at
   // your own risk.
-  PointCloudColliderParams pointCloudCollider;
+  PointCloudColliderParams pointCloudCollider = {};
 
   // @brief Enables gravity.
   bool hasGravity = true;
@@ -869,7 +869,7 @@ struct ShellActorParams [equality(default)] {
   String layer;
 
   // @brief World-from-local transform applied to the shape.
-  TransformRT worldFromLocal;
+  TransformRT worldFromLocal = {};
 
   // @brief Shape handle defining the shell geometry.
   //
@@ -881,7 +881,7 @@ struct ShellActorParams [equality(default)] {
   ShapeHandle shape;
 
   // @brief Shell material properties.
-  ShellMaterialParams material;
+  ShellMaterialParams material = {};
 
   // @brief Collider type used to represent the shell for contact.
   //
@@ -896,7 +896,7 @@ struct ShellActorParams [equality(default)] {
   //
   // @warning This is an experimental feature. It may be changed or removed in the future. Use at
   // your own risk.
-  PointCloudColliderParams pointCloudCollider;
+  PointCloudColliderParams pointCloudCollider = {};
 
   // @brief Enables gravity.
   bool hasGravity = true;
@@ -2102,11 +2102,15 @@ struct PoseTrackingParams [equality(default)] {
 // @see Actor::AddArticulatedPoseController, PoseTrackingParams
 struct PoseControllerParams {
 
-  // @brief Construct with all tracking arrays pre-sized to numLinks default-constructed
-  // PoseTrackingParams (zero gains).
+  // @brief Construct with all tracking arrays pre-sized to @ref numLinks default-constructed
+  // @ref PoseTrackingParams (zero gains).
+  //
+  // @details Convenient for @ref Actor::GetArticulatedPoseControllerParams and
+  // @ref Actor::SetArticulatedPoseControllerParams, which operate on link-indexed arrays of size
+  // @ref numLinks.
   //
   // @param[in] numLinks Number of links the controller will track.
-  ctor PoseControllerParams(int numLinks);
+  ctor PoseControllerParams(int numLinks) [export];
 
   // @brief Tracking parameters for link position constraints.
   DynamicArray<PoseTrackingParams> linkPosTracking;

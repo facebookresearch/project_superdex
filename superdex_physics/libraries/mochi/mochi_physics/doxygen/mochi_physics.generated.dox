@@ -900,7 +900,7 @@
 
 /// @var mochi::ArticulatedShapeInfo::dofInfo
 ///
-/// @brief DoF information of each joint (offset within the full pose, number of translation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.
+/// @brief DoF information of each joint (offset in the flattened DoF array, number of translation DoFs, number of rotation DoFs). Size must be numLinks + numCycles.
 ///
 
 /// @var mochi::ArticulatedShapeInfo::jointFromChildLink
@@ -2883,7 +2883,9 @@
 
 /// @fn mochi::PoseControllerParams::PoseControllerParams(int numLinks)
 ///
-/// @brief Construct with all tracking arrays pre-sized to numLinks default-constructed PoseTrackingParams (zero gains).
+/// @brief Construct with all tracking arrays pre-sized to @p numLinks default-constructed @ref mochi::PoseTrackingParams "PoseTrackingParams" (zero gains).
+///
+/// @details Convenient for @ref mochi::Actor::GetArticulatedPoseControllerParams "Actor::GetArticulatedPoseControllerParams" and @ref mochi::Actor::SetArticulatedPoseControllerParams "Actor::SetArticulatedPoseControllerParams", which operate on link-indexed arrays of size @p numLinks.
 ///
 /// @param[in] numLinks Number of links the controller will track.
 ///

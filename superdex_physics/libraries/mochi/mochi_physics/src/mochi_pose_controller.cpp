@@ -19,6 +19,9 @@
 
 using namespace mochi;
 
+PoseControllerParams::PoseControllerParams(int numLinks)
+    : linkPosTracking(numLinks), linkRotTracking(numLinks), jointTracking(numLinks) {}
+
 Constraint* LinkPosConstraint::Create(
     Scene* scene,
     ActorHandle /* articulated */,
