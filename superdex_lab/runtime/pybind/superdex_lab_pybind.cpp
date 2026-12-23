@@ -761,6 +761,7 @@ class PyCollector {
     solver["capped_residual_non_finite"] = r->solver.cappedResidualNonFinite;
     d["solver"] = solver;
     d["window"] = r->window;
+    d["slot"] = r->slot;
     d["t0"] = r->t0;
     d["steps"] = r->steps;
     d["observation"] = rows(r->observation, steps + 1, _observationDim);
@@ -858,6 +859,7 @@ NB_MODULE(superdex_lab_py, m) {
   }
   m.attr("DRIVER_EXPERT") = static_cast<int>(Driver::Expert);
   m.attr("DRIVER_SCRIPTED") = static_cast<int>(Driver::Scripted);
+  m.attr("DRIVER_REPLAY") = static_cast<int>(Driver::Replay);
 #if MOCHI_INTERNAL
   BindInternal(m);
 #endif // MOCHI_INTERNAL

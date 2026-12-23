@@ -264,6 +264,10 @@ class DaggerPpo:
     def alg(self) -> Any:
         return self.ppo.alg
 
+    @property
+    def needs_grid_driver(self) -> bool:
+        return bool(getattr(self.ppo, "needs_grid_driver", False))
+
     def phase(self, iteration: int | None = None) -> str:
         i = self.iteration if iteration is None else iteration
         if i < self.cfg.dagger_iterations:

@@ -38,6 +38,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <thread>
@@ -1011,6 +1012,71 @@ class NonFiniteMemoryBatchedPolicy final : public BatchedPolicy {
   std::vector<float> _goodMem{1.0f, 0.0f};
 };
 
+class ReplayingCountdownEnv final : public Env {
+ public:
+  ReplayingCountdownEnv(
+      int maxSteps,
+      std::vector<std::vector<float>> replayRows,
+      bool markReplayed = true)
+      : _inner({.maxSteps = maxSteps}),
+        _replayRows(std::move(replayRows)),
+        _markReplayed(markReplayed) {}
+
+  void Reset(int64_t episode, mochi::Error& error) override {
+    _inner.Reset(episode, error);
+    _replayNext = 0;
+    _lastOverridden = false;
+    _lastApplied.clear();
+  }
+
+  void Step(mochi::Span<float const> action, mochi::Error& error) override {
+    _lastOverridden = false;
+    _lastApplied.clear();
+    if (_replayNext < _replayRows.size()) {
+      _lastApplied = _replayRows[_replayNext++];
+      _lastOverridden = true;
+      std::vector<float> const valid(3, 0.0f);
+      mochi::Span<float const> const toStep = _lastApplied.size() == 3
+          ? mochi::Span<float const>{_lastApplied.data(), 3}
+          : mochi::Span<float const>{valid.data(), 3};
+      _inner.Step(toStep, error);
+      return;
+    }
+    _inner.Step(action, error);
+  }
+
+  [[nodiscard]] StepAppliedAction LastAppliedAction() const override {
+    if (!_lastOverridden) {
+      return {};
+    }
+    return {.action = {_lastApplied.data(), _lastApplied.size()}, .replayed = _markReplayed};
+  }
+
+  void WriteObservation(mochi::Span<float> out, mochi::Error& error) const override {
+    _inner.WriteObservation(out, error);
+  }
+  void WriteRecord(mochi::Span<float> out, mochi::Error& error) const override {
+    _inner.WriteRecord(out, error);
+  }
+  [[nodiscard]] bool Done() const override {
+    return _inner.Done();
+  }
+  [[nodiscard]] TaskEpisodeResult const& Result() const override {
+    return _inner.Result();
+  }
+  [[nodiscard]] EnvSpec const& Spec() const override {
+    return _inner.Spec();
+  }
+
+ private:
+  CountdownEnv _inner;
+  std::vector<std::vector<float>> _replayRows;
+  bool _markReplayed = true;
+  std::size_t _replayNext = 0;
+  bool _lastOverridden = false;
+  std::vector<float> _lastApplied;
+};
+
 } // namespace
 
 TEST(CollectorEnv, NonFiniteMemoryFromBatchedPolicyFailsClosed) {
@@ -1024,4 +1090,98 @@ TEST(CollectorEnv, NonFiniteMemoryFromBatchedPolicyFailsClosed) {
   ASSERT_TRUE(error.IsOK()) << error.ToString();
   EXPECT_EQ(collector->StartWindow(2, error), 1);
   EXPECT_EQ(Drain(*collector).complete.status, CollectorStatus::Failed);
+}
+
+TEST(CollectorEnv, AppliedActionReplayProvenanceAndSlotAreRecorded) {
+  std::vector<std::vector<float>> const tape{{0.7f, -0.8f, 0.9f}, {-0.2f, 0.3f, -0.4f}};
+  EnvFactory const factory = [tape](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    return std::make_unique<ReplayingCountdownEnv>(4, tape);
+  };
+  mochi::Error error;
+  std::unique_ptr<Collector> collector = Collector::Create(factory, LabKinds{}, 2, 19, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  collector->OpenStream(0, 2, error);
+  collector->SetPolicy({.mlp = TinyPolicy(), .version = 5}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+
+  EXPECT_EQ(collector->StartWindow(4, error), 1);
+  Drained const drained = Drain(*collector);
+  ASSERT_EQ(drained.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(drained.pieces.size(), 2u);
+  std::set<int> slots;
+  for (auto const& piece : drained.pieces) {
+    slots.insert(piece->slot);
+    EXPECT_EQ(piece->policyVersion, 5);
+    ASSERT_EQ(piece->steps, 4);
+    EXPECT_EQ(
+        piece->driver,
+        (std::vector<Driver>{Driver::Replay, Driver::Replay, Driver::Policy, Driver::Policy}));
+    // Replayed rows record the tape actions rather than the policy means.
+    for (int t = 0; t < 2; ++t) {
+      for (int i = 0; i < 3; ++i) {
+        EXPECT_FLOAT_EQ(piece->action[static_cast<std::size_t>(t) * 3 + i], tape[t][i]);
+      }
+    }
+    for (int t = 2; t < 4; ++t) {
+      for (int i = 0; i < 3; ++i) {
+        EXPECT_FLOAT_EQ(
+            piece->action[static_cast<std::size_t>(t) * 3 + i],
+            piece->policyMean[static_cast<std::size_t>(t) * 3 + i]);
+      }
+    }
+  }
+  EXPECT_EQ(slots, (std::set<int>{0, 1}));
+  collector->Close();
+  collector.reset();
+
+  // Wrong-sized replayed action fails closed.
+  EnvFactory const badFactory = [](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    return std::make_unique<ReplayingCountdownEnv>(4, std::vector<std::vector<float>>{{1.0f}});
+  };
+  std::unique_ptr<Collector> badCollector = Collector::Create(badFactory, LabKinds{}, 1, 23, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  badCollector->OpenStream(0, 1, error);
+  badCollector->SetPolicy({.mlp = TinyPolicy()}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(badCollector->StartWindow(2, error), 1);
+  EXPECT_EQ(Drain(*badCollector).complete.status, CollectorStatus::Failed);
+  badCollector->Close();
+  badCollector.reset();
+
+  // Replayed flag with empty action span fails closed.
+  EnvFactory const emptyReplayFactory = [](mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    return std::make_unique<ReplayingCountdownEnv>(4, std::vector<std::vector<float>>{{}});
+  };
+  std::unique_ptr<Collector> emptyReplayCollector =
+      Collector::Create(emptyReplayFactory, LabKinds{}, 1, 25, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  emptyReplayCollector->OpenStream(0, 1, error);
+  emptyReplayCollector->SetPolicy({.mlp = TinyPolicy()}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(emptyReplayCollector->StartWindow(2, error), 1);
+  EXPECT_EQ(Drain(*emptyReplayCollector).complete.status, CollectorStatus::Failed);
+  emptyReplayCollector->Close();
+  emptyReplayCollector.reset();
+
+  // Non-replay action override logs override action while keeping Driver::Policy.
+  std::vector<std::vector<float>> const overrideRows{{0.4f, -0.5f, 0.6f}};
+  EnvFactory const overrideFactory = [overrideRows](
+                                         mochi::Context*, mochi::Error&) -> std::unique_ptr<Env> {
+    return std::make_unique<ReplayingCountdownEnv>(4, overrideRows, /*markReplayed=*/false);
+  };
+  std::unique_ptr<Collector> overrideCollector =
+      Collector::Create(overrideFactory, LabKinds{}, 1, 27, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  overrideCollector->OpenStream(0, 1, error);
+  overrideCollector->SetPolicy({.mlp = TinyPolicy()}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_EQ(overrideCollector->StartWindow(2, error), 1);
+  Drained const over = Drain(*overrideCollector);
+  ASSERT_EQ(over.complete.status, CollectorStatus::Complete);
+  ASSERT_EQ(over.pieces.size(), 1u);
+  EXPECT_EQ(over.pieces[0]->driver, (std::vector<Driver>{Driver::Policy, Driver::Policy}));
+  for (int i = 0; i < 3; ++i) {
+    EXPECT_FLOAT_EQ(over.pieces[0]->action[i], overrideRows[0][i]);
+    EXPECT_FLOAT_EQ(over.pieces[0]->action[3 + i], over.pieces[0]->policyMean[3 + i]);
+  }
 }

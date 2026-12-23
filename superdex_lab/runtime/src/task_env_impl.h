@@ -881,6 +881,7 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// (StepContext::ReplayActions), whole rows of the action's width, and the next row's index.
   std::vector<float> replayActions;
   std::size_t replayNext = 0;
+  bool lastStepReplayed = false;
   /// A feature as written: `history` frames one control step apart, each value multiplied by its
   /// scale.
   struct Feature {

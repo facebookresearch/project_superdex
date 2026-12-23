@@ -37,6 +37,7 @@ FAILURE: int
 DRIVER_POLICY: int
 DRIVER_EXPERT: int
 DRIVER_SCRIPTED: int
+DRIVER_REPLAY: int
 CAPPED_RESIDUAL_EDGES: tuple[float, ...]
 
 class Error(RuntimeError): ...
@@ -83,6 +84,7 @@ class RecordEvent(TypedDict):
     """The physics solver over the episode: its steps, the steps that hit an iteration cap, the
     largest capped residual and its Newton and line-search iterations."""
     window: int
+    slot: NotRequired[int]
     t0: int
     steps: int
     observation: NDArray[np.float32]

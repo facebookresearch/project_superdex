@@ -2226,6 +2226,7 @@ void TaskEnv::Impl::BeginEpisode(
   std::fill(previousAction.begin(), previousAction.end(), 0.0f);
   replayActions.clear();
   replayNext = 0;
+  lastStepReplayed = false;
   step = 0;
   if (gravityChanged) {
     scene->SetGravity(gravity);

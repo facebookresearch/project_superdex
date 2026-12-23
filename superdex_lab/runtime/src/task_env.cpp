@@ -2049,11 +2049,13 @@ void TaskEnv::Impl::ClearSubsteps() {
 
 void TaskEnv::Impl::Decide(Span<float const> action, Error& error) {
   MOCHI_ERROR_RETURN(error);
+  lastStepReplayed = false;
   // A reset event's replayed actions (StepContext::ReplayActions) replace the policy's first.
   if (std::size_t const width = lastAction.size();
       width > 0 && (replayNext + 1) * width <= replayActions.size()) {
     action = Span<float const>{replayActions.data() + replayNext * width, width};
     ++replayNext;
+    lastStepReplayed = true;
   }
   std::swap(previousAction, lastAction);
   std::copy(action.begin(), action.end(), lastAction.begin());
@@ -4027,7 +4029,16 @@ void TaskEnv::Step(Span<float const> action, Error& error) {
 }
 
 StepAppliedAction TaskEnv::LastAppliedAction() const {
-  return {};
+  // Return the raw pre-clip tape row on replay steps (matching policy steps, which log raw
+  // proposals before config.clipActions).
+  if (!_impl->lastStepReplayed) {
+    return {};
+  }
+  std::size_t const width = _impl->lastAction.size();
+  return {
+      .action = {_impl->replayActions.data() + (_impl->replayNext - 1) * width, width},
+      .replayed = true,
+  };
 }
 
 std::vector<real> const& TaskEnv::InitialInput(std::string_view controller, Error& error) const {

@@ -1393,6 +1393,42 @@ TEST_F(ComponentTest, ReplayedActionsReplaceThePolicysFirstActionsAfterEachReset
   }
 }
 
+TEST_F(ComponentTest, ReplayLastAppliedActionReportsPreClipTapeMatchingPolicyContract) {
+  int width = 0;
+  {
+    ComponentTestBed probe{config, kTestKinds};
+    ASSERT_TRUE(probe.Built()) << probe.BuildError();
+    width = probe.Env().Spec().action.Dim();
+  }
+  ASSERT_GT(width, 0);
+  config.clipActions = 0.2;
+  config.observation.emplace_back("action");
+  config.events = {Spec("replay", "replayer", "{\"width\": " + std::to_string(width) + "}")};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  std::vector<float> const policy(width, 0.75f);
+  auto const all = [width](float v) { return std::vector<float>(width, v); };
+
+  bed.Reset(0);
+  bed.Step(policy);
+  StepAppliedAction const s0 = bed.Env().LastAppliedAction();
+  EXPECT_TRUE(s0.replayed);
+  EXPECT_EQ(std::vector<float>(s0.action.begin(), s0.action.end()), all(0.25f));
+  EXPECT_EQ(bed.Observation("action"), all(0.2f));
+
+  bed.Step(policy);
+  StepAppliedAction const s1 = bed.Env().LastAppliedAction();
+  EXPECT_TRUE(s1.replayed);
+  EXPECT_EQ(std::vector<float>(s1.action.begin(), s1.action.end()), all(0.5f));
+  EXPECT_EQ(bed.Observation("action"), all(0.2f));
+
+  bed.Step(policy);
+  StepAppliedAction const s2 = bed.Env().LastAppliedAction();
+  EXPECT_FALSE(s2.replayed);
+  EXPECT_TRUE(s2.action.empty());
+  EXPECT_EQ(bed.Observation("action"), all(0.2f));
+}
+
 // Without a replaying event the policy's actions apply from the first decision.
 TEST_F(ComponentTest, WithoutReplayedActionsThePolicysFirstActionApplies) {
   config.observation.push_back(FeatureSpec{"action"});

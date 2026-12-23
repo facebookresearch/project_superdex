@@ -58,7 +58,7 @@ import numpy as np
 import torch
 from rsl_rl.storage import RolloutStorage
 from rsl_rl.utils import resolve_callable
-from superdex.lab import DRIVER_POLICY, MlpPolicy, TIME_LIMIT
+from superdex.lab import DRIVER_POLICY, DRIVER_REPLAY, MlpPolicy, TIME_LIMIT
 from superdex.lab.rollout.grid import Grid
 from superdex.learning.common.allreduce import RadixAllReduce
 from superdex.learning.common.distributed import RowWeightedPPO, update_normalization
@@ -174,6 +174,7 @@ def check_obs_normalization(
 class Ppo:
     rollout_view: str = "grid"
     needs_grid_policy_mean: bool = False
+    needs_grid_driver: bool = True
 
     def __init__(
         self,
@@ -341,12 +342,10 @@ class Ppo:
         """One PPO update from a window, after the normalizers learn its next observations; with
         `warm` and a warm start (see warm_start.py), its steps at this process's first such update
         and the updates after it."""
-        if not (w["driver"] == DRIVER_POLICY).all():
-            raise ValueError("PPO refuses expert or scripted decisions")
         alg, grid = self.alg, w.grid
         assert grid is not None
         T, N = grid.steps, grid.envs
-        invalid = grid.invalid
+        invalid = grid.invalid | _grid_replay_mask(w, grid)
         obs = self.groups(grid.obs, grid.critic)
         actions = np.nan_to_num(
             grid.action / self.scale, nan=0.0, posinf=0.0, neginf=0.0
@@ -361,9 +360,13 @@ class Ppo:
             if isinstance(raw_taken, np.ndarray)
             else np.arange(T)[:, None] < grid.lengths
         )
+        keep = taken & ~invalid
+        alg.set_rows(int(keep.sum()))
+        if alg.global_rows == 0:
+            return {}
         started: dict[str, float] = {}
         if warm and self.warm_start is not None and self.start_iteration is None:
-            rows = self._tensor(np.flatnonzero((taken & ~invalid).reshape(-1)))
+            rows = self._tensor(np.flatnonzero(keep.reshape(-1)))
             self.anchor, started = start(self.warm_start, alg, obs.reshape(T * N)[rows])
             self.start_iteration = self.iteration
             self.lr_target = alg.learning_rate
@@ -439,8 +442,6 @@ class Ppo:
                 for name, model in (("actor", alg.actor), ("critic", alg.critic))
             }
         with torch.inference_mode(), timings.phase("returns"):
-            keep = taken & ~invalid
-            alg.set_rows(int(keep.sum()))
             alg.compute_returns(final, None if keep.all() else self._tensor(keep))
         skipped, reduce_s, reduces = alg.skipped_steps, alg.reduce_s, alg.reduces
         update_started = time.perf_counter()
@@ -634,6 +635,18 @@ def critic_normalizer_obs(
         batch_size=[seen.batch_size[0] + extra.batch_size[0]],
         device=device,
     )
+
+
+def _grid_replay_mask(w: Window, grid: Grid) -> np.ndarray:
+    """Validate PPO drivers and return a ``[T, N]`` mask of ``DRIVER_REPLAY`` rows."""
+    driver = w["driver"]
+    if ((driver != DRIVER_POLICY) & (driver != DRIVER_REPLAY)).any():
+        raise ValueError("PPO refuses expert or scripted decisions")
+    if not (driver == DRIVER_REPLAY).any():
+        return np.zeros((grid.steps, grid.envs), dtype=bool)
+    if grid.driver is None:
+        raise ValueError("PPO replay exclusion requires Grid.driver provenance")
+    return grid.driver == DRIVER_REPLAY
 
 
 def cut_invalid_predecessors(

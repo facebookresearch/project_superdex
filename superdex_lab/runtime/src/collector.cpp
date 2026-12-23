@@ -1104,6 +1104,7 @@ struct Collector::Impl {
     piece->operation = op.counts.operation;
     piece->window = op.counts.window;
     piece->policyVersion = op.policy.version;
+    piece->slot = stream.slot;
     piece->t0 = stream.env->Result().steps;
     int64_t const decisions = std::min<int64_t>(stream.remaining, maxSteps - piece->t0);
     auto const rows = static_cast<std::size_t>(decisions + 1);
@@ -1463,14 +1464,29 @@ struct Collector::Impl {
       }
       action = scratch.action;
     }
-    r.action.insert(r.action.end(), action.begin(), action.end());
-    r.driver.push_back(driver);
-    bool const actionValid = Finite(action);
-    r.actionValid.push_back(actionValid ? 1 : 0);
     double const before = env.Result().advancedSeconds;
     mochi::Error error;
     env.Step({action.data(), action.size()}, error);
     Require(error);
+    StepAppliedAction const applied = env.LastAppliedAction();
+    std::span<float const> appliedAction = action;
+    Driver actualDriver = driver;
+    if (applied.replayed && applied.action.empty()) {
+      throw std::runtime_error("The env reported a replayed step without an applied action.");
+    }
+    if (!applied.action.empty()) {
+      if (applied.action.size() != static_cast<std::size_t>(actionDim)) {
+        throw std::runtime_error("The env reported an applied action of another size.");
+      }
+      appliedAction = {applied.action.data(), applied.action.size()};
+    }
+    if (applied.replayed) {
+      actualDriver = Driver::Replay;
+    }
+    bool const actionValid = Finite(appliedAction);
+    r.action.insert(r.action.end(), appliedAction.begin(), appliedAction.end());
+    r.driver.push_back(actualDriver);
+    r.actionValid.push_back(actionValid ? 1 : 0);
     CaptureTerms(r, env);
     double const after = env.Result().advancedSeconds;
     double const advanced = after - before;

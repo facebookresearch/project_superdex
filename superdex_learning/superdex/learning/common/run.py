@@ -783,6 +783,7 @@ class Runner:
             store_policy_mean=bool(
                 getattr(self.algorithm, "needs_grid_policy_mean", False)
             ),
+            store_driver=bool(getattr(self.algorithm, "needs_grid_driver", False)),
             episode_stride=self.episode_stride,
         )
 
