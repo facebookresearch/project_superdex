@@ -219,15 +219,16 @@ class Simd<float, 4> {
     // Partial stores write the lanes straight from the register. With AVX2, masked stores are
     // several times slower on AMD and block store-to-load forwarding on Intel. With AVX-512, they
     // block forwarding on both. Measured on Zen 4 and Sapphire Rapids. A memcpy of the vector can
-    // go through the stack.
+    // go through the stack. The lower lanes go first: outside L1, Intel CPUs are slower at stores
+    // in decreasing address order.
     if constexpr (N == 0) {
     } else if constexpr (N == 1) {
       _mm_store_ss(ptr, v.raw); // SSE
     } else if constexpr (N == 2) {
       _mm_storel_epi64(reinterpret_cast<__m128i*>(ptr), _mm_castps_si128(v.raw)); // SSE2
     } else if constexpr (N == 3) {
-      _mm_store_ss(ptr + 2, _mm_movehl_ps(v.raw, v.raw)); // SSE
       _mm_storel_epi64(reinterpret_cast<__m128i*>(ptr), _mm_castps_si128(v.raw)); // SSE2
+      _mm_store_ss(ptr + 2, _mm_movehl_ps(v.raw, v.raw)); // SSE
     } else {
       _mm_storeu_ps(ptr, v.raw); // SSE
     }
