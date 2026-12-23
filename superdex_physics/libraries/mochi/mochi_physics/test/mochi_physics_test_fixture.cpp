@@ -41,7 +41,7 @@
 
 namespace mochi::test {
 
-void PreferVelocityRegularizedFriction(Scene* scene) {
+static void SetPreferElastoPlasticFriction(Scene* scene, bool prefer) {
   DynamicArray<Actor*> actors(scene->GetNumActors());
   scene->GetActors(MakeSpan(actors), ExpectOK{});
   for (Actor* actor : actors) {
@@ -50,9 +50,17 @@ void PreferVelocityRegularizedFriction(Scene* scene) {
     if (!error.IsOK()) {
       continue; // No contact parameters.
     }
-    params.preferElastoPlasticFriction = false;
+    params.preferElastoPlasticFriction = prefer;
     actor->SetContactParams(params, ExpectOK{});
   }
+}
+
+void PreferElastoPlasticFriction(Scene* scene) {
+  SetPreferElastoPlasticFriction(scene, true);
+}
+
+void PreferVelocityRegularizedFriction(Scene* scene) {
+  SetPreferElastoPlasticFriction(scene, false);
 }
 
 MochiContextTestBase::~MochiContextTestBase() {

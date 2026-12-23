@@ -1084,7 +1084,12 @@ INSTANTIATE_TEST_SUITE_P(
 
 class FarGroundRestingTest : public FarColliderContactTest {
  protected:
+  void SetUp() override;
+
   void ExpectCubesDoNotSlide(bool elastoPlasticFriction);
+
+  DynamicArray<Actor*> _cubes;
+  DynamicArray<Real3> _starts;
 };
 
 // Cubes resting on stationary ground must not slide, with elasto-plastic or with
@@ -1098,8 +1103,10 @@ TEST_P(FarGroundRestingTest, CubesDoNotSlideWithVelocityRegularizedFriction) {
   ExpectCubesDoNotSlide(/*elastoPlasticFriction*/ false);
 }
 
-void FarGroundRestingTest::ExpectCubesDoNotSlide(bool elastoPlasticFriction) {
+void FarGroundRestingTest::SetUp() {
+  FarColliderContactTest::SetUp();
   ASSERT_NE(CreateFarCollider(), nullptr);
+
   // Separated cubes on the top face, with orientations that slide when positions differ.
   struct Placement {
     real yaw;
@@ -1111,14 +1118,15 @@ void FarGroundRestingTest::ExpectCubesDoNotSlide(bool elastoPlasticFriction) {
       {1.13_r, 0.5_r, 31.5_r},
       {2.29_r, -0.5_r, 32.5_r},
       {-0.71_r, 0.5_r, 32.5_r}};
-  DynamicArray<Actor*> cubes;
-  DynamicArray<Real3> starts;
   for (auto const& [yaw, x, z] : placements) {
-    Actor* cube = CreateCube(TransformRT{Quaternion::RotationY(yaw), Real3{x, 0.25_r, z}});
+    Actor* const cube = CreateCube(TransformRT{Quaternion::RotationY(yaw), Real3{x, 0.25_r, z}});
     ASSERT_NE(cube, nullptr);
-    cubes.push_back(cube);
-    starts.push_back(cube->GetRootTransform().GetTranslation());
+    _cubes.push_back(cube);
+    _starts.push_back(cube->GetRootTransform().GetTranslation());
   }
+}
+
+void FarGroundRestingTest::ExpectCubesDoNotSlide(bool elastoPlasticFriction) {
   if (!elastoPlasticFriction) {
     test::PreferVelocityRegularizedFriction(_scene);
   }
@@ -1132,8 +1140,8 @@ void FarGroundRestingTest::ExpectCubesDoNotSlide(bool elastoPlasticFriction) {
   // current and stage-start positions make cubes creep by millimeters.
   real const tolerance =
       elastoPlasticFriction ? 5_r * ContactParams{}.preslidingDisplacement : 1e-4_r;
-  for (int i = 0; i < isize(cubes); ++i) {
-    Real3 const displacement = cubes[i]->GetRootTransform().GetTranslation() - starts[i];
+  for (int i = 0; i < isize(_cubes); ++i) {
+    Real3 const displacement = _cubes[i]->GetRootTransform().GetTranslation() - _starts[i];
     EXPECT_LT(Norm(Real3{displacement[0], 0_r, displacement[2]}), tolerance) << "cube " << i;
     // They stay on the face: falling cubes don't slide either.
     EXPECT_NEAR(displacement[1], 0_r, 0.01_r);
@@ -1148,6 +1156,131 @@ INSTANTIATE_TEST_SUITE_P(
         FarCollider::Box,
         FarCollider::Mesh,
         FarCollider::GridSdf),
+    FarColliderName);
+
+class FarGroundSlopeTest : public FarGroundRestingTest {
+ protected:
+  static constexpr real kTimeStep = 0.01_r;
+
+  void SetUpSlope(real loadRatio);
+  int StepAndCountConverged(int numSteps);
+};
+
+// Elasto-plastic friction holds the cubes on a slope at half the Coulomb limit, and every solve
+// after gravity tilts converges. If contact positions rounded at their distance from the collider's
+// origin, about 32 m, where adjacent single-precision values are up to 3.8 µm apart, friction would
+// read that rounding as slip, and most solves would stop at the iteration limit.
+TEST_P(FarGroundSlopeTest, HeldCubesConverge) {
+  // Slip is measured at the centers of the cubes' bottom faces: the cubes rock on their contacts,
+  // which moves their centers of mass.
+  auto const bottomCenter = [](Actor const* cube) {
+    return cube->GetRootTransform().TransformPoint(Real3{0_r, -0.25_r, 0_r});
+  };
+  DynamicArray<Real3> bottomStarts;
+  for (Actor const* cube : _cubes) {
+    bottomStarts.push_back(bottomCenter(cube));
+  }
+  SetUpSlope(/*loadRatio*/ 0.5_r);
+
+  // Friction must hold them, since sliding or falling cubes converge too: at every step, the
+  // centers of their bottom faces stay within the presliding displacement of their starts along the
+  // ground. Along its normal (y), the cubes sink as their contacts compress.
+  int constexpr kNumSteps = 50;
+  int numConverged = 0;
+  for (int step = 0; step < kNumSteps; ++step) {
+    numConverged += StepAndCountConverged(1);
+    for (int i = 0; i < isize(_cubes); ++i) {
+      Real3 const displacement = bottomCenter(_cubes[i]) - bottomStarts[i];
+      EXPECT_LT(
+          Norm(Real3{displacement[0], 0_r, displacement[2]}),
+          ContactParams{}.preslidingDisplacement);
+    }
+  }
+
+  EXPECT_EQ(numConverged, kNumSteps * isize(_cubes));
+}
+
+// Above the Coulomb limit, the cubes slide with the acceleration that Coulomb friction predicts,
+// within the tolerance of FrictionAnchorsIntegrator.SlidesAboveCoulombLimit near the origin, and
+// every solve converges. The acceleration is measured from the velocity change between 0.15 s and
+// 0.35 s after gravity tilts: the window averages out the cubes' rocking as the load arrives, and
+// ends before any cube reaches the edge of the box or mesh.
+TEST_P(FarGroundSlopeTest, CubesSlideAboveCoulombLimit) {
+  real constexpr kLoadRatio = 1.5_r;
+  SetUpSlope(kLoadRatio);
+  real const acceleration =
+      (kLoadRatio - 1_r) * ContactParams{}.coulombFrictionCoefficient * -_scene->GetGravity()[1];
+
+  int numConverged = 0;
+  auto const stepAndGetVelocities = [&](int numSteps) {
+    numConverged += StepAndCountConverged(numSteps);
+    DynamicArray<real> velocities;
+    for (Actor const* cube : _cubes) {
+      velocities.push_back(cube->GetLinearVelocity(ExpectOK{})[0]);
+    }
+    return velocities;
+  };
+
+  int constexpr kWindowStartSteps = 15;
+  int constexpr kWindowSteps = 20;
+  DynamicArray<real> const v0 = stepAndGetVelocities(kWindowStartSteps);
+  DynamicArray<real> const v1 = stepAndGetVelocities(kWindowSteps);
+  for (int i = 0; i < isize(_cubes); ++i) {
+    EXPECT_NEAR(acceleration, (v1[i] - v0[i]) / (kWindowSteps * kTimeStep), 0.05_r * acceleration);
+  }
+  EXPECT_EQ(numConverged, (kWindowStartSteps + kWindowSteps) * isize(_cubes));
+}
+
+int FarGroundSlopeTest::StepAndCountConverged(int numSteps) {
+  int numConverged = 0;
+  for (int step = 0; step < numSteps; ++step) {
+    _scene->Step(kTimeStep);
+    for (Actor const* cube : _cubes) {
+      numConverged += cube->GetConvergenceStatus() == ConvergenceStatus::Converged;
+    }
+  }
+  return numConverged;
+}
+
+// Lets the cubes' contacts load under vertical gravity, then tilts gravity along x, so that the
+// cubes carry a tangential load of loadRatio times the Coulomb limit. The tests rely on these
+// settings:
+// - Elasto-plastic friction, which reads rounding of contact positions as slip. With
+//   velocity-regularized friction, solves converge either way.
+// - Backward Euler, since elasto-plastic friction depends on the integrator.
+// - A per-actor weighted residual within tolerance as the only stopping rule, since small steps can
+//   otherwise stop the solver first, and an iteration limit well above what holding or sliding
+//   takes.
+// - No sleep, so that every cube is solved at every step.
+void FarGroundSlopeTest::SetUpSlope(real loadRatio) {
+  test::PreferElastoPlasticFriction(_scene);
+
+  SolverParams solverParams = _scene->GetSolverParams();
+  solverParams.integrationMethod = IntegrationMethod::BackwardEuler;
+  NonLinearSolverParams& nonLinear = solverParams.nonLinearSolver;
+  nonLinear.convergenceMode = NonLinearSolverConvergenceMode::PerActorWeighted;
+  nonLinear.absTol = 1e-3_r;
+  nonLinear.relTol = 0_r;
+  nonLinear.relStepTol = 0_r;
+  nonLinear.maxIter = 50;
+  _scene->SetSolverParams(solverParams, ExpectOK{});
+  _scene->SetSleepParams({.canSleep = false}, ExpectOK{});
+
+  // Until the contacts load, their normal force is too small to hold a tangential load: the cubes
+  // would slip while they settle.
+  for (int step = 0; step < 15; ++step) {
+    _scene->Step(kTimeStep);
+  }
+  real const friction = ContactParams{}.coulombFrictionCoefficient;
+  _scene->SetGravity(Norm(kDefaultGravity) * Normalize(Real3{loadRatio * friction, -1_r, 0_r}));
+}
+
+// Grid SDFs are left out: their contact positions still round at their 32 m distance from the
+// grid's origin, and elasto-plastic friction reads that rounding as slip.
+INSTANTIATE_TEST_SUITE_P(
+    FlatColliders,
+    FarGroundSlopeTest,
+    ::testing::Values(FarCollider::Plane, FarCollider::Box, FarCollider::Mesh),
     FarColliderName);
 
 class MidPhaseCullingTest : public test::MochiSceneTestBase {};
