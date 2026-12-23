@@ -429,12 +429,6 @@ struct CDeformedContactSkinNodes : public NoCopy {
 template <TimeStep kStep>
 struct CContactSamples : public ContactSamples {};
 
-// Transposed matrix of the transform between two poses, in double. Equal poses give bit-identical
-// matrices.
-[[nodiscard]] VMatrix4x4d ComputeColliderFromCollidingMatT(
-    PreciseTransformRT const& worldFromColliding,
-    PreciseTransformRT const& worldFromCollider);
-
 // Displacement of a colliding actor's samples since stage start, in the space of a rigid collider:
 // A p - A0 p0 = (A - A0) p0 + R (p - p0), with A = [R t]. A - A0 is formed in double, so the
 // displacement is exactly zero for a stationary pair.
@@ -454,7 +448,9 @@ class StageDisplacement {
     auto const matT = ComputeColliderFromCollidingMatT(worldFromColliding, worldFromCollider);
     auto const matStageStartT =
         ComputeColliderFromCollidingMatT(worldFromCollidingStageStart, worldFromColliderStageStart);
-    _colliderFromCollidingMatT = StaticCast<VMatrix4x4r>(matT);
+    _colliderFromCollidingRotT[0] = StaticCast<Vec4r>(matT[0]);
+    _colliderFromCollidingRotT[1] = StaticCast<Vec4r>(matT[1]);
+    _colliderFromCollidingRotT[2] = StaticCast<Vec4r>(matT[2]);
     _deltaMatT = StaticCast<VMatrix4x4r>(matT - matStageStartT);
   }
 
@@ -463,16 +459,22 @@ class StageDisplacement {
     Vec4r displacement = DotVecMat4x4(ToSimd(sampleStageStart, 1_r), _deltaMatT);
     if (_samplesMove) {
       displacement +=
-          DotVecMat3x3(ToSimd(_samples[sampleIdx] - sampleStageStart), _colliderFromCollidingMatT);
+          DotVecMat3x3(ToSimd(_samples[sampleIdx] - sampleStageStart), _colliderFromCollidingRotT);
     }
     return ToReal3(displacement);
   }
 
  private:
+  // Transposed matrix of the transform between two poses, in double. Equal poses give bit-identical
+  // matrices.
+  [[nodiscard]] static VMatrix4x4d ComputeColliderFromCollidingMatT(
+      PreciseTransformRT const& worldFromColliding,
+      PreciseTransformRT const& worldFromCollider);
+
   Span<Real3 const> _samples;
   Span<Real3 const> _samplesStageStart;
   bool _samplesMove; // Rigid colliding actors share one sample array between time slices.
-  VMatrix4x4r _colliderFromCollidingMatT;
+  VMatrix3x3r _colliderFromCollidingRotT;
   VMatrix4x4r _deltaMatT;
 };
 

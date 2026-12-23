@@ -50,6 +50,7 @@ TEST(PreciseTransformRT, FarFromOrigin) {
   // in real would double the error at the point.
   PreciseTransformRT const aInvB = InvertAndCompose(a, b);
   EXPECT_LT(Norm(a.TransformPoint(aInvB.translation) - b.translation), 1e-9);
+  EXPECT_LT(Norm(a.TransformPointInverse(b.translation) - aInvB.translation), 1e-9);
   EXPECT_NEAR_TOL(1_r, Norm(aInvB.rotation), 4_r * std::numeric_limits<real>::epsilon());
   Double3 const p{0.3, -0.5, 0.4};
   EXPECT_LT(

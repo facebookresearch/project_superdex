@@ -43,6 +43,7 @@ struct PreciseTransformRT {
   Double3 translation{};
 
   [[nodiscard]] MOCHI_FORCE_INLINE Double3 TransformPoint(Double3 const& p) const;
+  [[nodiscard]] MOCHI_FORCE_INLINE Double3 TransformPointInverse(Double3 const& p) const;
 
   MOCHI_STRUCT_BEGIN(mochi::PreciseTransformRT)
   MOCHI_FIELD(rotation)
@@ -82,6 +83,10 @@ RotateNormalized(Quaternion const& rotation, Double3 const& v) {
 
 MOCHI_FORCE_INLINE Double3 PreciseTransformRT::TransformPoint(Double3 const& p) const {
   return translation + RotateNormalized(rotation, p);
+}
+
+MOCHI_FORCE_INLINE Double3 PreciseTransformRT::TransformPointInverse(Double3 const& p) const {
+  return RotateNormalized(rotation.GetConjugate(), p - translation);
 }
 
 // Returns `a⁻¹·b`, composed in double. Only the rotation rounds, once.

@@ -681,7 +681,7 @@ static auto GetQueryFuncForPointsAndSdf(entt::registry const& reg, entt::entity 
 }
 
 // Not inlined, so equal poses give bit-identical matrices at every call site.
-MOCHI_NO_INLINE VMatrix4x4d mochi::ComputeColliderFromCollidingMatT(
+MOCHI_NO_INLINE VMatrix4x4d mochi::StageDisplacement::ComputeColliderFromCollidingMatT(
     PreciseTransformRT const& worldFromColliding,
     PreciseTransformRT const& worldFromCollider) {
   Quaternion const colliderFromWorld = worldFromCollider.rotation.GetConjugate();
@@ -1496,9 +1496,8 @@ static void DetectCollisionsWithPotentialColliders(
       worldFromColliderStageStart = kTimeStep == TimeStep::StageStart
           ? worldFromCollider
           : GetContactRootTransform<TimeStep::StageStart>(intState, reg, collider, root);
-      resultPerCollider[c]->positionsOrigin = RotateNormalized(
-          worldFromColliderStageStart.rotation.GetConjugate(),
-          positionsOriginWorld - worldFromColliderStageStart.translation);
+      resultPerCollider[c]->positionsOrigin =
+          worldFromColliderStageStart.TransformPointInverse(positionsOriginWorld);
     }
 
     DetectCollisionsWithSingleCollider<kTimeStep>(

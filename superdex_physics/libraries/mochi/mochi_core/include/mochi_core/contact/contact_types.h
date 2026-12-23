@@ -129,10 +129,10 @@ struct ContactDetectionParams {
 };
 
 /*
-  Placement of the points of a contact query in the collider's space. Translations are in double, so
-  that results don't round at the distance between both frames, and the rotation in real. Results
-  round at the distance of the points and of mesh and grid SDF data from their own frames, and at
-  the size of the collider's shape.
+  Placement of the points of a contact query in the collider's space, with translations in double
+  and the rotation in real. Distances and gradients don't round at the distance between both frames,
+  only at that of the points and of mesh and grid SDF data from their own frames, and at the size of
+  the collider's shape. Output positions also round at their distance from positionsOrigin.
 */
 struct ContactQueryFrame {
   PreciseTransformRT colliderFromPoints{};

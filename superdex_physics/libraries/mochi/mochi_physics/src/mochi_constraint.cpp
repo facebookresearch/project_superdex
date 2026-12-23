@@ -442,9 +442,6 @@ void mochi::InitConstraint_DeformableNodeToRigid(
   MOCHI_VALIDATE_NOT_NESTED_SOFT_ACTOR(reg, objDeformable, error);
   MOCHI_ERROR_RETURN(error);
 
-  auto const worldFromCom = rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, objRigid);
-  auto const rbLocalCom = ecs::Get<CRigidBodyInertia const>(reg, objRigid).GetCenterOfMassLocal();
-
   // If requested, define constraint based on the closest node to the rigid actor's point
   DeformableNodeToRigidConstraintParams paramsIn = params;
   if (params.findClosest) {
@@ -487,6 +484,7 @@ void mochi::InitConstraint_DeformableNodeToRigid(
         GetDeformableDisplacement<TimeStep::Current>(reg, objDeformable, MakeConstSpan(dofs));
     auto const worldFromDeformable =
         ecs::Get<CRootTransform const>(reg, objDeformable).GetPreciseWorldFromLocal();
+    auto const worldFromCom = rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, objRigid);
     // Subtract the frame translations in double before adding the rotated node offsets so that
     // the attachment starts at zero deviation far from the origin too.
     TransformRT const comFromDeformable =
@@ -495,7 +493,8 @@ void mochi::InitConstraint_DeformableNodeToRigid(
         comFromDeformable.TransformDirection(dispDeformable);
     data.posLocalRigid = worldFromCom.rotation.GetConjugate() * offsetWorld;
   } else {
-    data.posLocalRigid = params.rigidLocalPos - ToReal3(rbLocalCom);
+    data.posLocalRigid = params.rigidLocalPos -
+        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, objRigid).GetCenterOfMassLocal());
   }
 }
 

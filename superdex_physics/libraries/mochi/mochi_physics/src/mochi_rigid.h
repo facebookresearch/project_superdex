@@ -177,8 +177,7 @@ template <TimeStep kTimeStep>
 
   PreciseTransformRT const worldFromCollider = GetStaticColliderTransform<kTimeStep>(
       intState, reg, collider, reg.get<CRootTransform const>(collider));
-  Double3 const comInCollider = RotateNormalized(
-      worldFromCollider.rotation.GetConjugate(), comWorld - worldFromCollider.translation);
+  Double3 const comInCollider = worldFromCollider.TransformPointInverse(comWorld);
   auto const com = StaticCast<Real3>(comInCollider - collision.collisionResult.positionsOrigin);
   return {worldFromCollider.rotation, ToSimd(com)};
 }
