@@ -17,12 +17,14 @@
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_physics/mochi_physics.h>
+#include <superdex_robotics/sensors/sensor_camera.h>
 #include <superdex_robotics/sensors/sensor_delay_line.h>
 #include <superdex_robotics/sensors/sensor_graph.h>
 #include <superdex_robotics/sensors/sensor_scene_state.h>
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -419,5 +421,70 @@ TEST_F(
 
   EXPECT_EQ(delay.Latest().captureStep, 2);
   EXPECT_EQ(delay.Latest().publishedStep, 2);
+}
+
+TEST_F(SensorSceneStateTest, ACameraBoundAfterCaptureStartsCanSeeItsLoadedLink) {
+  SensorSceneState state({}, ExpectOK{});
+  std::optional<SensorCamera> camera;
+  SensorGraph graph;
+  graph.Add("state", &state, ExpectOK{});
+  DynamicArray<DynamicString> const input = {"state"};
+  graph.AddNode("bot_b/camera", input, ExpectOK{});
+  graph.SetOutputEnabled("state", true, ExpectOK{});
+  graph.Build({.scene = _scene}, ExpectOK{});
+  graph.Reset(ExpectOK{});
+  graph.Step({.t = 0.0, .dt = 0.0, .step = 0}, ExpectOK{});
+  ASSERT_EQ(graph.Find("bot_b/camera"), nullptr);
+  ASSERT_EQ(state.Latest().captureStep, 0);
+
+  ArticulatedActorParams bot;
+  bot.name = "bot_b";
+  bot.joints.resize(1);
+  bot.links.resize(1);
+  bot.joints[0].name = "joint";
+  bot.joints[0].type = ArticulatedJointType::Revolute;
+  bot.joints[0].axis = Real3{0_r, 0_r, 1_r};
+  bot.links[0].name = "link";
+  bot.links[0].parentLink = -1;
+  bot.links[0].shape = _cube;
+  bot.links[0].density = 1000_r;
+  Actor* const loaded = _scene->CreateArticulatedActor(bot, ExpectOK{});
+  ActorHandle const linkHandle = loaded->GetNestedLinkActors(ExpectOK{})[0];
+  Actor* const link = _scene->GetActor(linkHandle);
+  ASSERT_NE(link, nullptr);
+  camera.emplace(link, SensorCameraParams{}, ExpectOK{});
+  graph.BindNode({.name = "bot_b/camera", .sensor = &*camera, .inputs = {"state"}}, ExpectOK{});
+  ASSERT_EQ(graph.Find("bot_b/camera"), &*camera);
+  ASSERT_EQ(graph.LastStep()->step, 0);
+
+  graph.SetOutputEnabled("bot_b/camera", true, ExpectOK{});
+  superdex::Error error;
+  auto const quiet = SuppressLogError();
+  graph.Build({.scene = _scene}, error);
+  ASSERT_TRUE(error.IsOK()) << "The newly bound camera must find its loaded link in the capture";
+  graph.Step({.t = 0.01, .dt = 0.01, .step = 1}, ExpectOK{});
+  EXPECT_EQ(camera->Latest().captureStep, 1);
+}
+
+TEST_F(SensorSceneStateTest, RebuildingAfterActorRemovalCapturesOnlySurvivingActors) {
+  SensorSceneState state({}, ExpectOK{});
+  SensorGraph graph;
+  Build(graph, state);
+  graph.Step({.t = 0.0, .dt = 0.0, .step = 0}, ExpectOK{});
+  ASSERT_EQ(state.GetFormat().shape[0], 3);
+
+  _scene->DestroyActor(_robot);
+  _robot = nullptr;
+  graph.Build({.scene = _scene}, ExpectOK{});
+  ASSERT_EQ(graph.LastStep()->step, 0);
+
+  superdex::Error error;
+  auto const quiet = SuppressLogError();
+  graph.Step({.t = 0.01, .dt = 0.01, .step = 1}, error);
+  ASSERT_TRUE(error.IsOK())
+      << "A rebuilt all-actor capture must discard the destroyed actor's links";
+  EXPECT_EQ(state.GetFormat().shape[0], 1);
+  EXPECT_EQ(RowNames(state), (std::vector<std::string>{"box"}));
+  EXPECT_EQ(state.Latest().captureStep, 1);
 }
 } // namespace
