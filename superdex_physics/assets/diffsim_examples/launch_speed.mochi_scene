@@ -1,0 +1,68 @@
+{
+  "scene": {
+    "description": "A 1 kg box on a ramp with markers 100 mm uphill. The example tilts all four actors together.",
+    "gravity": [0, -9.8, 0],
+    "solver": {
+      "nonLinearSolver": {
+        "absTol": 1e-8
+      }
+    }
+  },
+  "actors": {
+    "rigid": [
+      {
+        "name": "Ramp",
+        "layer": "Track",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.6, 0.04, 0.24],
+        "translation": [-0.3, -0.04, -0.12],
+        "colliderType": "Box",
+        "isStatic": true,
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "preferElastoPlasticFriction": true,
+          "preslidingDisplacement": 1e-5
+        }
+      },
+      {
+        "name": "Box",
+        "layer": "Track",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.1, 0.02, 0.1],
+        "translation": [-0.05, 0.0, -0.05],
+        "density": 5000,
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "preferElastoPlasticFriction": true,
+          "preslidingDisplacement": 1e-5
+        }
+      },
+      {
+        "name": "TargetLeft",
+        "layer": "Markers",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.005, 0.004, 0.05],
+        "translation": [0.0975, 0.0, -0.11],
+        "colliderType": "None",
+        "isStatic": true
+      },
+      {
+        "name": "TargetRight",
+        "layer": "Markers",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.005, 0.004, 0.05],
+        "translation": [0.0975, 0.0, 0.06],
+        "colliderType": "None",
+        "isStatic": true
+      }
+    ]
+  },
+  "contactFilter": {
+    "layerContactSymmetric": [
+      {
+        "enable": false,
+        "layers": ["Markers", "Track"]
+      }
+    ]
+  }
+}
