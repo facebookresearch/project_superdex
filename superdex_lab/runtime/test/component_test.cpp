@@ -1291,6 +1291,8 @@ TEST_F(ComponentTest, AnObjectPlacedWithAVelocityStartsAtIt) {
   config.record = {"cube.linear_velocity_from_base", "cube.angular_velocity_from_base"};
   ComponentTestBed bed{config, kinds};
   ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  // The drawn mass changes the cube's body, not its prefab. A recorder reads each edit as JSON.
+  EXPECT_FALSE(bed.Env().ObjectEdits().contains("cube"));
 
   bed.Reset();
 

@@ -1777,7 +1777,9 @@ bool TaskEnv::Impl::SpawnTaskObjects(
       edit = [&](mochi::prefab::ScenePrefab& prefab, superdex::Error& editError) {
         mochi::prefab::ScenePrefab const original = prefab;
         randomizer->EditObjectPrefab(startup, View(spawn.name), prefab, editError);
-        objectEdits[spawn.name.c_str()] = DiffPrefab(original, prefab);
+        if (DynamicString const changed = DiffPrefab(original, prefab); !changed.empty()) {
+          objectEdits[spawn.name.c_str()] = changed;
+        }
       };
     }
     Span<ActorHandle const> const handles = botScene->SpawnEditedPrefabInstance(
