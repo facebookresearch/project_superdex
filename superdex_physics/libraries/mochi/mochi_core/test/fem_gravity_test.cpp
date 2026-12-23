@@ -15,12 +15,14 @@
  */
 
 #include <mochi_core/element_operations/fem_gravity.h>
+#include <mochi_core/element_operations/fem_shell.h>
 #include <mochi_core/elements/tetrahedral/finite_element.h>
 #include <mochi_core/elements/triangular/finite_element.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/test/batched_work_test_utils.h>
 #include <mochi_core/test/mochi_test_helpers.h>
+#include <mochi_core/utils/array_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
 
 #include <gtest/gtest.h>
@@ -38,9 +40,14 @@ using namespace mochi::fem;
 // Each batch lane gets a distinct displacement and stage-start displacement; element indices and
 // extra weights cycle by lane and trial, covering mixed and duplicate lanes. "Test passes" implies
 // the kernel is correct, including the zero-gravity and per-output-flag edge cases.
+// Triangles fill the leading 3 nodes of the 6-node shell stencil, whose other entries must be
+// ignored in the displacements and stay untouched in the residual.
 
 using TetGravityElement = tetrahedral::Pk3DElement<1, 1>;
 using TriGravityElement = triangular::Pk2DElement<1, 1>;
+
+// Residuals start here, so the kernel must accumulate.
+static constexpr real kInitialValue = -100_r;
 
 namespace {
 
@@ -67,11 +74,11 @@ void ExpectNearRel(real expected, real actual, real relTol = kRelTol) {
   EXPECT_LE(Abs(expected - actual), relTol * scale);
 }
 
-template <class ElementT>
+template <class ElementT, size_t kStencilDim>
 double ExpectedGravityEnergy(
     ElementT const& element,
-    NdArray<real, ElementT::kSpaceDim * ElementT::kNumDofs> const& disp,
-    NdArray<real, ElementT::kSpaceDim * ElementT::kNumDofs> const& stageStartDisp,
+    NdArray<real, kStencilDim> const& disp,
+    NdArray<real, kStencilDim> const& stageStartDisp,
     Real3 const& gravity,
     real density,
     real extraWeight) {
@@ -93,11 +100,12 @@ double ExpectedGravityEnergy(
   return energy;
 }
 
-template <class ElementT, template <class> class MeshDataT, int kBS>
+template <class ElementT, class StencilT, template <class> class MeshDataT, int kBS>
 void VerifyGravityAnalytic() {
   constexpr int kNumNodes = ElementT::kNumDofs;
   constexpr int kSpaceDim = ElementT::kSpaceDim;
   constexpr int kDim = kSpaceDim * kNumNodes;
+  constexpr int kStencilDim = kSpaceDim * StencilT::kNumDofs;
   static_assert(kSpaceDim == 3);
 
   auto const data = MeshDataT<ElementT>::CreateMinimalCube();
@@ -119,31 +127,33 @@ void VerifyGravityAnalytic() {
     for (int b = 0; b < kBS; ++b) {
       idx[b] = (trial * kBS + b) % numElements;
     }
-    NdArray<NdArray<real, kDim>, kBS> disp;
-    NdArray<NdArray<real, kDim>, kBS> stageStartDisp;
+    NdArray<NdArray<real, kStencilDim>, kBS> disp;
+    NdArray<NdArray<real, kStencilDim>, kBS> stageStartDisp;
     for (int b = 0; b < kBS; ++b) {
-      disp[b] = MakeRandomArray<kDim>(static_cast<unsigned int>(trial * kBS + b));
+      disp[b] = MakeRandomArray<kStencilDim>(static_cast<unsigned int>(trial * kBS + b));
       // Offset so that the displacement since the stage start, and hence the energy, stays away
       // from zero, where the relative energy comparisons below would be ill-conditioned.
-      stageStartDisp[b] = MakeRandomArray<kDim>(
+      stageStartDisp[b] = MakeRandomArray<kStencilDim>(
           static_cast<unsigned int>((kNumTrials + trial) * kBS + b), -1.3_r, -0.7_r);
     }
-    auto const batchDisp = PackDisp<ElementT, kBS>(disp);
-    auto const batchStageStartDisp = PackDisp<ElementT, kBS>(stageStartDisp);
+    auto const batchDisp = PackDisp<StencilT, kBS>(disp);
+    auto const batchStageStartDisp = PackDisp<StencilT, kBS>(stageStartDisp);
 
     auto const elemSpan = MakeConstSpan(data.elements);
     auto const weightSpan = MakeConstSpan(extraWeights);
 
     // Run at the random displacement (energy + residual).
     BatchDouble<kBS> energy{0.0};
-    fem::BatchElementVector<kBS, ElementT> res{};
+    fem::BatchElementVector<kBS, StencilT> res;
+    Fill(MakeSpan(res), BatchReal<kBS>{kInitialValue});
     bool const wrote = GravityWork<kBS, ElementT>(
         idx, elemSpan, batchDisp, batchStageStartDisp, &energy, &res, gravity, density, weightSpan);
     EXPECT_TRUE(wrote);
 
     // Run at the stage start (residual must be identical; energy must vanish).
     BatchDouble<kBS> energy0{0.0};
-    fem::BatchElementVector<kBS, ElementT> res0{};
+    fem::BatchElementVector<kBS, StencilT> res0;
+    Fill(MakeSpan(res0), BatchReal<kBS>{kInitialValue});
     GravityWork<kBS, ElementT>(
         idx,
         elemSpan,
@@ -167,8 +177,11 @@ void VerifyGravityAnalytic() {
       for (int f = 0; f < kNumNodes; ++f) {
         for (int d = 0; d < kSpaceDim; ++d) {
           real const expected = -density * w * (volume / static_cast<real>(kNumNodes)) * gravity[d];
-          ExpectNearRel(expected, res[f * kSpaceDim + d][b]);
+          ExpectNearRel(kInitialValue + expected, res[f * kSpaceDim + d][b]);
         }
+      }
+      for (int k = kDim; k < kStencilDim; ++k) {
+        EXPECT_EQ(kInitialValue, res[k][b]);
       }
 
       ExpectNearEnergy(
@@ -184,8 +197,8 @@ void VerifyGravityAnalytic() {
       // Energy-gradient identity: E(u) == <r, u - u₀>.
       double dotRU = 0.0;
       for (int k = 0; k < kDim; ++k) {
-        dotRU +=
-            static_cast<double>(res[k][b]) * static_cast<double>(disp[b][k] - stageStartDisp[b][k]);
+        dotRU += static_cast<double>(res[k][b] - kInitialValue) *
+            static_cast<double>(disp[b][k] - stageStartDisp[b][k]);
       }
       ExpectNearEnergy(dotRU, energy[b]);
     }
@@ -319,8 +332,8 @@ void VerifyGravityNoOutputs() {
 
 TEST(Gravity, Analytic) {
   RunAllBatchSizes([&]<int kBS>() {
-    VerifyGravityAnalytic<TetGravityElement, TestTetMeshData, kBS>();
-    VerifyGravityAnalytic<TriGravityElement, TestTriMeshData, kBS>();
+    VerifyGravityAnalytic<TetGravityElement, TetGravityElement, TestTetMeshData, kBS>();
+    VerifyGravityAnalytic<TriGravityElement, ShellStencilElement, TestTriMeshData, kBS>();
   });
 }
 

@@ -24,6 +24,7 @@
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/span.h>
 
+#include <type_traits>
 #include <utility>
 
 namespace mochi::fem {
@@ -87,12 +88,12 @@ template <int kBatchSize, class SimplexT>
 ///
 /// @param[in] elementIndices  Indices into @p elements for each batch lane.
 /// @param[in] elements  Linear simplices, e.g. tetrahedra or triangles.
-/// @param[in] disp  Batched displacements. Only the first ElementT::kNumDofs * ElementT::kSpaceDim
-/// entries are read, so it may be a prefix span into a larger element vector.
+/// @param[in] disp  Batched displacements of the element, or of a larger stencil that starts with
+/// the element's nodes. Only the first ElementT::kNumDofs * ElementT::kSpaceDim entries are read.
 /// @param[in] stageStartDispl  Batched stage-start displacements (x̃ = xₚ + α·h·vₚ). Only the first
 /// ElementT::kNumDofs * ElementT::kSpaceDim entries are read.
 /// @param[in,out] outEnergy  If non-null, accumulates per-element energy.
-/// @param[in,out] outRes  If non-empty, accumulates per-element residual into the first
+/// @param[in,out] outRes  If non-null, accumulates per-element residual into the first
 /// ElementT::kNumDofs * ElementT::kSpaceDim entries.
 /// @param[in] density  Density: [kg/m³] for tetrahedra, [kg/m²] for triangles.
 /// @param[in] dtfi2  Inverse squared time step factor: 1 / (Δt·α)².
@@ -102,14 +103,14 @@ template <int kBatchSize, class SimplexT>
 /// @note The dresidual is added by @ref AddMassToDRes.
 /// @note This is a spatial-only operation. It uses kNumFields == kSpaceDim implicitly. For element
 /// types with extra DoFs per node (e.g., rod twist), use dedicated inertia functions.
-template <int kBatchSize, class ElementT>
+template <int kBatchSize, class ElementT, size_t kStencilDofs>
 bool InertiaWork(
     NdArray<int, kBatchSize> const& elementIndices,
     Span<ElementT const> elements,
-    Span<BatchReal<kBatchSize> const> disp,
-    Span<BatchReal<kBatchSize> const> stageStartDispl,
+    NdArray<BatchReal<kBatchSize>, kStencilDofs> const& disp,
+    NdArray<BatchReal<kBatchSize>, kStencilDofs> const& stageStartDispl,
     BatchDouble<kBatchSize>* outEnergy,
-    Span<BatchReal<kBatchSize>> outRes,
+    std::type_identity_t<NdArray<BatchReal<kBatchSize>, kStencilDofs>>* outRes,
     real density,
     real dtfi2,
     Span<real const> perElementExtraWeight = {}) {
@@ -120,12 +121,10 @@ bool InertiaWork(
   constexpr auto kNumNodes = ElementT::kNumDofs;
   constexpr auto kNumDofs = kNumNodes * kSpaceDim;
   static_assert(kSpaceDim == 3, "Only 3D elements are supported");
-  MOCHI_ASSERT_VERBOSE(disp.size() >= kNumDofs, "Displacement span is too small.");
-  MOCHI_ASSERT_VERBOSE(stageStartDispl.size() >= kNumDofs, "Stage-start span is too small.");
-  MOCHI_ASSERT_VERBOSE(outRes.empty() || outRes.size() >= kNumDofs, "Residual span is too small.");
+  static_assert(kStencilDofs >= kNumDofs, "The stencil must hold the element.");
 
   bool const evalObj = (outEnergy != nullptr);
-  bool const evalRes = !outRes.empty();
+  bool const evalRes = (outRes != nullptr);
   if (!evalObj && !evalRes) {
     return false;
   }
@@ -154,36 +153,13 @@ bool InertiaWork(
 
   if (evalRes) {
     for (int f = 0; f < kNumNodes; ++f) {
-      outRes[kSpaceDim * f + 0] += c * (delta(kSpaceDim * f + 0) + sum[0]);
-      outRes[kSpaceDim * f + 1] += c * (delta(kSpaceDim * f + 1) + sum[1]);
-      outRes[kSpaceDim * f + 2] += c * (delta(kSpaceDim * f + 2) + sum[2]);
+      (*outRes)[kSpaceDim * f + 0] += c * (delta(kSpaceDim * f + 0) + sum[0]);
+      (*outRes)[kSpaceDim * f + 1] += c * (delta(kSpaceDim * f + 1) + sum[1]);
+      (*outRes)[kSpaceDim * f + 2] += c * (delta(kSpaceDim * f + 2) + sum[2]);
     }
   }
 
   return true;
-}
-
-template <int kBatchSize, class ElementT>
-MOCHI_FORCE_INLINE bool InertiaWork(
-    NdArray<int, kBatchSize> const& elementIndices,
-    Span<ElementT const> elements,
-    BatchElementVector<kBatchSize, ElementT> const& disp,
-    BatchElementVector<kBatchSize, ElementT> const& stageStartDispl,
-    BatchDouble<kBatchSize>* outEnergy,
-    BatchElementVector<kBatchSize, ElementT>* outRes,
-    real density,
-    real dtfi2,
-    Span<real const> perElementExtraWeight = {}) {
-  return InertiaWork<kBatchSize, ElementT>(
-      elementIndices,
-      elements,
-      MakeConstSpan(disp),
-      MakeConstSpan(stageStartDispl),
-      outEnergy,
-      outRes ? MakeSpan(*outRes) : Span<BatchReal<kBatchSize>>{},
-      density,
-      dtfi2,
-      perElementExtraWeight);
 }
 
 /// @brief Add the scaled consistent mass matrices of linear simplices to batched element

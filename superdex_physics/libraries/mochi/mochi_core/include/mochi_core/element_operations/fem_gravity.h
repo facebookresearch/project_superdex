@@ -22,19 +22,21 @@
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/span.h>
 
+#include <type_traits>
+
 namespace mochi::fem {
 
 /// @brief Compute gravity work for a batch of elements.
 ///
 /// @param[in] elementIndices  Indices into @p elements for each batch lane.
 /// @param[in] elements  Element data array.
-/// @param[in] disp  Batched displacements. Only the first ElementT::kNumDofs * ElementT::kSpaceDim
-/// entries are read, so it may be a prefix span into a larger element vector.
+/// @param[in] disp  Batched displacements of the element, or of a larger stencil that starts with
+/// the element's nodes. Only the first ElementT::kNumDofs * ElementT::kSpaceDim entries are read.
 /// @param[in] stageStartDisp  Batched stage-start displacements, laid out like @p disp. Only read
 /// if @p outEnergy is non-null.
 /// @param[in,out] outEnergy  If non-null, accumulates the per-element energy -∫ρg·(u - u₀),
 /// relative to the stage-start displacement u₀.
-/// @param[in,out] outRes  If non-empty, accumulates per-element residual into the first
+/// @param[in,out] outRes  If non-null, accumulates per-element residual into the first
 /// ElementT::kNumDofs * ElementT::kSpaceDim entries.
 /// @param[in] gravity  Gravity acceleration vector [m/s²].
 /// @param[in] density  Material density [kg/m³].
@@ -43,14 +45,14 @@ namespace mochi::fem {
 ///
 /// @note This is a spatial-only operation. It uses kNumFields == kSpaceDim implicitly. For element
 /// types with extra DoFs per node (e.g., rod twist), use dedicated gravity functions.
-template <int kBatchSize, class ElementT>
+template <int kBatchSize, class ElementT, size_t kStencilDofs>
 bool GravityWork(
     NdArray<int, kBatchSize> const& elementIndices,
     Span<ElementT const> elements,
-    Span<BatchReal<kBatchSize> const> disp,
-    Span<BatchReal<kBatchSize> const> stageStartDisp,
+    NdArray<BatchReal<kBatchSize>, kStencilDofs> const& disp,
+    NdArray<BatchReal<kBatchSize>, kStencilDofs> const& stageStartDisp,
     BatchDouble<kBatchSize>* outEnergy,
-    Span<BatchReal<kBatchSize>> outRes,
+    std::type_identity_t<NdArray<BatchReal<kBatchSize>, kStencilDofs>>* outRes,
     Real3 gravity,
     real density,
     Span<real const> perElementExtraWeight = {}) {
@@ -70,15 +72,10 @@ bool GravityWork(
   constexpr auto kNumQuads = ElementT::kNumQuadPoints;
   static_assert(kSpaceDim == 3, "Only 3D elements are supported");
   static_assert(kNumNodes == 3 || kNumNodes == 4);
-  MOCHI_ASSERT_VERBOSE(disp.size() >= kNumNodes * kSpaceDim, "Displacement span is too small.");
-  MOCHI_ASSERT_VERBOSE(
-      !outEnergy || stageStartDisp.size() >= kNumNodes * kSpaceDim,
-      "Stage-start displacement span is too small.");
-  MOCHI_ASSERT_VERBOSE(
-      outRes.empty() || outRes.size() >= kNumNodes * kSpaceDim, "Residual span is too small.");
+  static_assert(kStencilDofs >= kNumNodes * kSpaceDim, "The stencil must hold the element.");
 
   bool const evalObj = (outEnergy != nullptr);
-  bool const evalRes = !outRes.empty();
+  bool const evalRes = (outRes != nullptr);
   if (!evalObj && !evalRes) {
     return false;
   }
@@ -116,37 +113,14 @@ bool GravityWork(
       // res[f] -= gravity*density * N_f(q) * w_q
       for (int f = 0; f < kNumNodes; ++f) {
         V const basisScaled = basis[f] * quadWeight;
-        outRes[f * kSpaceDim + 0] -= gd[0] * basisScaled;
-        outRes[f * kSpaceDim + 1] -= gd[1] * basisScaled;
-        outRes[f * kSpaceDim + 2] -= gd[2] * basisScaled;
+        (*outRes)[f * kSpaceDim + 0] -= gd[0] * basisScaled;
+        (*outRes)[f * kSpaceDim + 1] -= gd[1] * basisScaled;
+        (*outRes)[f * kSpaceDim + 2] -= gd[2] * basisScaled;
       }
     }
   }
 
   return true;
-}
-
-template <int kBatchSize, class ElementT>
-MOCHI_FORCE_INLINE bool GravityWork(
-    NdArray<int, kBatchSize> const& elementIndices,
-    Span<ElementT const> elements,
-    BatchElementVector<kBatchSize, ElementT> const& disp,
-    BatchElementVector<kBatchSize, ElementT> const& stageStartDisp,
-    BatchDouble<kBatchSize>* outEnergy,
-    BatchElementVector<kBatchSize, ElementT>* outRes,
-    Real3 gravity,
-    real density,
-    Span<real const> perElementExtraWeight = {}) {
-  return GravityWork<kBatchSize, ElementT>(
-      elementIndices,
-      elements,
-      MakeConstSpan(disp),
-      MakeConstSpan(stageStartDisp),
-      outEnergy,
-      outRes ? MakeSpan(*outRes) : Span<BatchReal<kBatchSize>>{},
-      gravity,
-      density,
-      perElementExtraWeight);
 }
 
 } // namespace mochi::fem

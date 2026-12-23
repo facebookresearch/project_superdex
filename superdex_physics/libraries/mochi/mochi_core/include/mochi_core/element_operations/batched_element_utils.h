@@ -111,27 +111,33 @@ MOCHI_FORCE_INLINE BatchReal<kBatchSize> PackQuadWeight(
  *                     larger value when gathering a sub-stencil from a padded L2G with wider stride
  *                     (e.g., 3-node triangle inertia from a 6-node shell bending stencil with
  *                     stride 18).
+ * @tparam kOutDofs    Size of @p outBatchElemVec: from one element's DoFs up to @p kStride
  * @param[in]  indicesFlat       Flat local-to-global DoF indices
  * @param[in]  globalElemIndices Per-batch-lane element indices (padded to kBatchSize)
  * @param[in]  globalVec         Global vector
- * @param[out] outBatchElemVec   Batch element vector
+ * @param[out] outBatchElemVec   Batch element vector. It may belong to a larger stencil that starts
+ *                               with the element's nodes; its other entries are left unchanged.
  */
 template <
     int kBatchSize,
     class ElementT,
     int kNumFields = ElementT::kSpaceDim,
-    int kStride = ElementT::kNumDofs * kNumFields>
+    int kStride = ElementT::kNumDofs * kNumFields,
+    size_t kOutDofs>
 MOCHI_FORCE_INLINE void GatherBatchElementVector(
     Span<int const> indicesFlat,
     NdArray<int, kBatchSize> const& globalElemIndices,
     Span<real const> globalVec,
-    BatchElementVector<kBatchSize, ElementT, kNumFields>& outBatchElemVec) {
+    NdArray<BatchReal<kBatchSize>, kOutDofs>& outBatchElemVec) {
   using V = BatchReal<kBatchSize>;
   static_assert(ElementT::kSpaceDim == 3, "GatherBatchElementVector requires kSpaceDim == 3");
   static_assert(kNumFields <= 4, "GatherBatchElementVector requires kNumFields <= 4");
   constexpr int kNumNodes = ElementT::kNumDofs;
   constexpr int kNumEleDofs = kNumNodes * kNumFields;
   static_assert(kStride >= kNumEleDofs, "Stride must be >= element DoF count.");
+  static_assert(
+      kOutDofs >= kNumEleDofs && kOutDofs <= kStride,
+      "The batch element vector must hold the element and fit in the stride.");
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
   for (int b = 0; b < kBatchSize; ++b) {

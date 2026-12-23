@@ -115,8 +115,6 @@ template <typename TriElementT>
              bool projectPsd) -> bool {
     bool out = false;
 
-    constexpr int kTriangleDofs = ShellTriangleElement::kNumDofs * ShellTriangleElement::kSpaceDim;
-
     // --- Gather the stencil global nodes and the stage-start displacements once ---
     //
     // Stress uses the global nodes of the full 6-node bending stencil. Stiffness damping reads the
@@ -133,42 +131,35 @@ template <typename TriElementT>
       }
     }
     fem::BatchElementVector<kBatchSize, ShellStencilElement> stageStartDispBatch MOCHI_NO_INIT;
-    fem::BatchElementVector<kBatchSize, ShellTriangleElement> triStageStartDispBatch MOCHI_NO_INIT;
-    Span<BatchReal<kBatchSize> const> triStageStartDisp;
     if (hasStiffnessDamping) {
       fem::GatherBatchElementVector<kBatchSize, ShellStencilElement>(
           indicesFlat, elemIndices, stageStartDispl, stageStartDispBatch);
-      triStageStartDisp = MakeConstSpan(stageStartDispBatch).subspan(0, kTriangleDofs);
     } else if ((hasGravity && outEnergy) || (hasMassDamping && (outEnergy || outRes))) {
       fem::
           GatherBatchElementVector<kBatchSize, ShellTriangleElement, fem::kSpaceDim3, kStencilDofs>(
-              indicesFlat, elemIndices, stageStartDispl, triStageStartDispBatch);
-      triStageStartDisp = MakeConstSpan(triStageStartDispBatch);
+              indicesFlat, elemIndices, stageStartDispl, stageStartDispBatch);
     }
 
     // --- Gravity, inertia and mass damping on the 3-node triangle sub-stencil (DoFs 0-8) ---
     if (outEnergy || outRes) {
       // Nodes 0-2 (DoFs 0-8) of the bending stencil are the triangle vertices.
-      auto const triDisp = MakeConstSpan(displ).subspan(0, kTriangleDofs);
-      Span<BatchReal<kBatchSize>> triRes =
-          outRes ? MakeSpan(*outRes).subspan(0, kTriangleDofs) : Span<BatchReal<kBatchSize>>{};
-
       if (hasGravity) {
         out |= fem::GravityWork<kBatchSize>(
             elemIndices,
             triElements,
-            triDisp,
-            triStageStartDisp,
+            displ,
+            stageStartDispBatch,
             outEnergy,
-            triRes,
+            outRes,
             gravity,
             arealDensity);
       }
 
       if (hasInertia) {
         // Gather the predicted target with the stride-18 padded L2G. GatherBatchElementVector reads
-        // only the first 3 nodes at the stride-18 offsets.
-        fem::BatchElementVector<kBatchSize, ShellTriangleElement> predTargetBatch MOCHI_NO_INIT;
+        // only the first 3 nodes at the stride-18 offsets. The vector is stencil-sized to match
+        // `displ`; InertiaWork uses only its first 9 entries.
+        fem::BatchElementVector<kBatchSize, ShellStencilElement> predTargetBatch MOCHI_NO_INIT;
         fem::GatherBatchElementVector<
             kBatchSize,
             ShellTriangleElement,
@@ -177,10 +168,10 @@ template <typename TriElementT>
         out |= fem::InertiaWork<kBatchSize>(
             elemIndices,
             triElements,
-            triDisp,
-            MakeConstSpan(predTargetBatch),
+            displ,
+            predTargetBatch,
             outEnergy,
-            triRes,
+            outRes,
             arealDensity,
             dtfi2);
       }
@@ -191,10 +182,10 @@ template <typename TriElementT>
         out |= fem::InertiaWork<kBatchSize>(
             elemIndices,
             triElements,
-            triDisp,
-            triStageStartDisp,
+            displ,
+            stageStartDispBatch,
             outEnergy,
-            triRes,
+            outRes,
             arealDensity,
             massDampingScale);
       }

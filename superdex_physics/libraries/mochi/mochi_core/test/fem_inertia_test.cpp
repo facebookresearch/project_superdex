@@ -155,7 +155,8 @@ static void VerifyBatchedInertia(OutputConfig cfg) {
     }
 
     auto const dispBatch = PackBatch<kBS>(disp);
-    fem::BatchElementVector<kBS, Simplex> targetBatch;
+    fem::BatchElementVector<kBS, Stencil> targetBatch;
+    Fill(MakeSpan(targetBatch), BatchReal<kBS>{kInitialValue});
     GatherBatchElementVector<kBS, Simplex, Simplex::kSpaceDim, kStencilDim>(
         MakeConstSpan(indicesFlat), idx, MakeConstSpan(target), targetBatch);
     auto const elemSpan = MakeConstSpan(data.elements);
@@ -168,19 +169,18 @@ static void VerifyBatchedInertia(OutputConfig cfg) {
     fem::BatchElementMatrix<kBS, Stencil> dres;
     Fill(MakeSpan(res), BatchReal<kBS>{kInitialValue});
     Fill(MakeSpan(dres), BatchReal<kBS>{kInitialValue});
-    if (cfg.energy || cfg.residual) {
-      EXPECT_TRUE(
-          InertiaWork<kBS>(
-              idx,
-              elemSpan,
-              MakeConstSpan(dispBatch),
-              MakeConstSpan(targetBatch),
-              cfg.energy ? &energy : nullptr,
-              cfg.residual ? MakeSpan(res) : Span<BatchReal<kBS>>{},
-              density,
-              dtfi2,
-              weights));
-    }
+    EXPECT_EQ(
+        cfg.energy || cfg.residual,
+        InertiaWork<kBS>(
+            idx,
+            elemSpan,
+            dispBatch,
+            targetBatch,
+            cfg.energy ? &energy : nullptr,
+            cfg.residual ? &res : nullptr,
+            density,
+            dtfi2,
+            weights));
     if (cfg.dresidual) {
       EXPECT_TRUE((AddMassToDRes<kBS, Stencil>(idx, elemSpan, density * dresScale, dres, weights)));
     }
@@ -191,6 +191,9 @@ static void VerifyBatchedInertia(OutputConfig cfg) {
       std::array<real, kDim> a{};
       for (int k = 0; k < kDim; ++k) {
         a[k] = disp[b][k] - target[indicesFlat[idx[b] * kStencilDim + k]];
+      }
+      for (int k = kDim; k < kStencilDim; ++k) {
+        EXPECT_EQ(kInitialValue, targetBatch[k][b]);
       }
 
       if (cfg.residual) {
