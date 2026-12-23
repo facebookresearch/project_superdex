@@ -234,22 +234,29 @@ FeatureReader PoseReader(
               }};
     }
   }
-  if (StartsWith(rest, kRotationErrorToPrefix) && rest.ends_with(kRot6dMjlabSuffix) &&
-      scene.worldFromBase) {
-    auto const goal = scene.poses.find(rest.substr(
+  if (StartsWith(rest, kRotationErrorToPrefix) && rest.ends_with(kRot6dMjlabSuffix)) {
+    constexpr std::string_view kInBaseSuffix = ".in_base";
+    std::string_view const name = rest.substr(
         kRotationErrorToPrefix.size(),
-        rest.size() - kRotationErrorToPrefix.size() - kRot6dMjlabSuffix.size()));
-    if (goal != scene.poses.end()) {
-      return {6, [pose, g = goal->second, base = scene.worldFromBase](mochi::Span<float> out) {
-                mochi::Quaternion const world = base().GetRotation();
-                mochi::Matrix3x3r const m = mochi::ToMatrix3x3(
-                    world * pose().GetRotation() * (world * g().GetRotation()).GetConjugate());
-                for (int r = 1; r < 3; ++r) {
-                  for (int c = 0; c < 3; ++c) {
-                    out[3 * (r - 1) + c] = static_cast<float>(m[r][c]);
-                  }
-                }
-              }};
+        rest.size() - kRotationErrorToPrefix.size() - kRot6dMjlabSuffix.size());
+    auto goal = scene.poses.find(name);
+    // A pose's own name may end in the suffix too, so it comes first.
+    bool const inBase = goal == scene.poses.end() && name.ends_with(kInBaseSuffix);
+    if (inBase) {
+      goal = scene.poses.find(name.substr(0, name.size() - kInBaseSuffix.size()));
+    }
+    if (goal != scene.poses.end() && (inBase || scene.worldFromBase)) {
+      return {
+          6, [pose, g = goal->second, base = scene.worldFromBase, inBase](mochi::Span<float> out) {
+            mochi::Quaternion const basis = inBase ? mochi::Quaternion{} : base().GetRotation();
+            mochi::Matrix3x3r const m = mochi::ToMatrix3x3(
+                basis * pose().GetRotation() * (basis * g().GetRotation()).GetConjugate());
+            for (int r = 1; r < 3; ++r) {
+              for (int c = 0; c < 3; ++c) {
+                out[3 * (r - 1) + c] = static_cast<float>(m[r][c]);
+              }
+            }
+          }};
     }
   }
   if (StartsWith(rest, kYawFromPrefix)) {

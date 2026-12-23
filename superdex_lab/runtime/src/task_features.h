@@ -163,7 +163,9 @@ namespace superdex::lab {
 ///   split as KineticEnergy splits it, spin about its first body's local z axis (a tool's shaft).
 /// - `<object>.rotation_error_to_<pose>.rot6d_mjlab`: rows 2 and 3 of R(q g⁻¹), q and g the
 ///   object's and the pose's rotations in world axes, row-major: mjlab reorient's
-///   `rotation_error_6d`.
+///   `rotation_error_6d`. `<object>.rotation_error_to_<pose>.in_base.rot6d_mjlab`: the same in base
+///   axes, so it does not depend on how the base is turned in the world, unless a pose is named
+///   `<pose>.in_base`: that one is read, in world axes.
 /// - `<object>.distance_from_<frame>`: the distance (m) between the object's and the frame's
 ///   origins. `<object>.horizontal_distance_from_<frame>`: the same over the two world axes most
 ///   perpendicular to gravity (the manipulation tasks' `horizontal_axes`), and

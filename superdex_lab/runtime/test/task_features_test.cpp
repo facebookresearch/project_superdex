@@ -230,6 +230,38 @@ TEST(TaskFeaturesTest, RotationErrorInMjlabsLayout) {
   }
 }
 
+TEST(TaskFeaturesTest, RotationErrorInBaseAxesPreservesFixedReference) {
+  FeatureScene scene;
+  mochi::real const half = std::sqrt(mochi::real{0.5});
+  scene.poses["cube"] = [half] { return mochi::TransformRT{mochi::Quaternion{half, 0, 0, half}}; };
+  scene.poses["goal"] = [half] { return mochi::TransformRT{mochi::Quaternion{0, 0, half, half}}; };
+  scene.worldFromBase = [half] { return mochi::TransformRT{mochi::Quaternion{0, half, 0, half}}; };
+
+  // Last two rows of Rx(90) * Rz(-90), and of that rotation conjugated by Ry(90).
+  std::vector<float> const local{0, 0, -1, -1, 0, 0};
+  std::vector<float> const world{-1, 0, 0, 0, -1, 0};
+  auto const expect = [&](std::string_view feature, std::vector<float> const& want) {
+    auto const values = Sample(feature, scene);
+    ASSERT_EQ(values.size(), want.size());
+    for (std::size_t i = 0; i < want.size(); ++i) {
+      EXPECT_NEAR(values[i], want[i], 1e-6f) << feature << " at " << i;
+    }
+  };
+  expect("cube.rotation_error_to_goal.in_base.rot6d_mjlab", local);
+  expect("cube.rotation_error_to_goal.rot6d_mjlab", world);
+  scene.worldFromBase = [] { return mochi::TransformRT::Identity(); };
+  expect("cube.rotation_error_to_goal.in_base.rot6d_mjlab", local);
+  expect("cube.rotation_error_to_goal.rot6d_mjlab", local);
+
+  std::string error;
+  EXPECT_FALSE(
+      MakeFeatureReader("cube.rotation_error_to_goal.in_world.rot6d_mjlab", scene, {}, error));
+
+  // A pose that is itself named `goal.in_base` is still the one read, beside `goal`.
+  scene.poses["goal.in_base"] = scene.poses["cube"];
+  expect("cube.rotation_error_to_goal.in_base.rot6d_mjlab", {0, 1, 0, 0, 0, 1});
+}
+
 // `dr` reads the mean of each key's values this episode, 0 for the constant, 1 for declared keys
 // not drawn and a key's i-th value alone as `key[i]`; `episode.progress` reads the env's progress.
 TEST(TaskFeaturesTest, DrMeansAndEpisodeProgress) {
