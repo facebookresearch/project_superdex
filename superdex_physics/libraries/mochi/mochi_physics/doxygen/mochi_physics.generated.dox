@@ -3858,6 +3858,7 @@
 /// @note Every body in the simulation is an actor.
 /// @note Actors always belong to exactly one scene.
 /// @note Actors can be static or dynamic.
+/// @note Destroy actors with @ref mochi::Scene::DestroyActor "Scene::DestroyActor", never directly.
 ///
 /// @warning Concurrent access to the actor or its scene is illegal.
 ///

@@ -10447,6 +10447,10 @@ class Actor:
     Note:
         Actors can be static or dynamic.
 
+    Note:
+        Destroy actors with :meth:`~superdex.physics.Scene.destroy_actor`, never
+        directly.
+
     Warning:
         Concurrent access to the actor or its scene is illegal.
     """

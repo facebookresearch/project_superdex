@@ -30,6 +30,7 @@
 // @note Every body in the simulation is an actor.
 // @note Actors always belong to exactly one scene.
 // @note Actors can be static or dynamic.
+// @note Destroy actors with @ref Scene::DestroyActor, never directly.
 class Actor [no_init, no_destruct, use_scene] {
 
   // @brief Get the actor's handle.
