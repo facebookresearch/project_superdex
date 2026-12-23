@@ -739,6 +739,64 @@ TEST(ComposedLabTest, MultiSlotLabRefusesBareRobotRoleInsidePairTarget) {
   }
 }
 
+// A bot may have another slot's name: a target that names the bot still reads as that bot, and only
+// one that says `slot/` reads as the slot's. One key takes each target once, so the lab also would
+// not load if both meant the same robot.
+TEST(ComposedLabTest, DrTellsASlotFromABotOfTheSameName) {
+  auto tmp = CreateTempDirectory("slot_named_like_a_bot", ExpectOK{});
+  auto const& dir = tmp.Path();
+  WriteText(dir / ".superdex_root", "");
+  WriteText(dir / "arm.superdex_bot", kSimpleOneJointArmJson);
+  auto const bot = [](std::string const& name) {
+    return R"({"name": ")" + name +
+        R"(", "path": "arm.superdex_bot", "controllers": [{)"
+        R"("type": "LAB_JOINT_PD", "name": "arm", "params": "{\"Kp\": [100.0], \"Kd\": [10.0], )"
+        R"(\"saturation\": [50.0], \"deadband\": [0.0]}"}]})";
+  };
+  WriteText(
+      dir / "st.superdex_scene",
+      R"({"metadata": {"name": "st"}, "bots": [)" + bot("right") + ", " + bot("other") +
+          R"(], "slots": [{"name": "left", "controlledBots": ["right"]},)"
+          R"( {"name": "right", "controlledBots": ["other"]}]})");
+  WriteText(dir / "t.superdex_task", R"({"physicsHz": 200, "timeLimitS": 5.0})");
+  auto const slot = [](std::string const& name) {
+    return R"({"bot": ")" + name +
+        R"(", "controllerModelSource": "golden_ir", )"
+        R"("gravityCompensated": false, "endEffectorGravity": false, )"
+        R"("controllerCalibration": {"mode": "zero"}, "controllerLimits": {}})";
+  };
+  auto const draw = [](std::string const& target) {
+    return R"({"key": "dr/robot/stiffness_scale", "temporal": "startup", "target": ")" + target +
+        R"(", "distribution": ["constant", 2.0]})";
+  };
+  WriteText(
+      dir / "lab.superdex_lab",
+      R"({"scene": "st.superdex_scene", "task": "t.superdex_task", "physicsHz": 200, )"
+      R"("episodeS": 5.0, "controlHz": 20, "maxSteps": 10, "slots": {"left": )" +
+          slot("right") + R"(, "right": )" + slot("other") +
+          R"(}, "actions": [{"controller": "left.arm", "scale": [0.1]},)"
+          R"( {"controller": "right.arm", "scale": [0.1]}],)"
+          R"( "observations": [{"name": "act", "feature": "action"}], "dr": [)" +
+          draw("controller/right/arm") + ", " + draw("slot/controller/right/arm") + "]}");
+
+  mochi::Context* ctx = mochi::CreateContext();
+  MOCHI_DEFER(mochi::DestroyContext(ctx));
+  LabConfig cfg;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile((dir / "lab.superdex_lab").generic_string(), cfg, err)) << err;
+  auto const env = TaskEnv::Create(ctx, cfg, superdex::lab::test::AllKinds(), ExpectOK{});
+  ASSERT_NE(env, nullptr);
+  env->Reset(0, ExpectOK{});
+  std::set<std::string> drawn;
+  for (auto const& value : env->DrValues().values) {
+    drawn.emplace(value.key.c_str());
+  }
+  std::set<std::string> const expected{
+      "dr/robot/stiffness_scale@controller/other/arm",
+      "dr/robot/stiffness_scale@controller/right/arm"};
+  EXPECT_EQ(drawn, expected);
+}
+
 TEST(ComposedLabTest, RefusesUnknownControllerLimitJointAndSharedBotOverridesConflict) {
   auto tmp = CreateTempDirectory("composed_limit_and_shared_bot", ExpectOK{});
   auto const& dir = tmp.Path();

@@ -1983,10 +1983,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
 
 /* DR target `target` written out if it is a role target:
    `<slot>/groups/<group>`, `<slot>/fingers/<finger>/groups/<group>`, `<slot>/links/...`,
-   `<slot>/joints/...`, `<slot>/end_effector/joints` for any slot in `units` (single- or
-   multi-slot); and in single-slot labs also `robot/...`, `actuator/robot/<part>`,
-   `controller/robot/<name>`. Also rewrites both sides of `pair/<left>|<right>`. False with `error`
-   set for a missing link set or an ambiguous single-robot role in a multi-slot lab. */
+   `<slot>/joints/...`, `<slot>/end_effector/joints`, `slot/actuator/<slot>/<part>`,
+   `slot/controller/<slot>/<name>` for any slot in `units` (single- or multi-slot); and in
+   single-slot labs also `robot/...`, `actuator/robot/<part>`, `controller/robot/<name>`. Also
+   rewrites both sides of `pair/<left>|<right>`. False with `error` set for a missing link set or an
+   ambiguous single-robot role in a multi-slot lab. */
 bool WriteRoleTarget(std::string& target, std::vector<RobotUnit*> const& units, std::string& error);
 
 } // namespace superdex::lab

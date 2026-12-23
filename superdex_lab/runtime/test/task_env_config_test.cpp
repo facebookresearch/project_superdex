@@ -2467,7 +2467,11 @@ TEST(LabAuthoringTest, ThreeAxisMergeSlotMapOwnershipConflictAndTypedOverrides) 
       R"({
         "task": "ma_t.superdex_task",
         "episodeS": 1.0,
-        "dr": [{"key": "link.mass.scale", "temporal": "startup", "target": "bot/arm_left/links/arm", "distribution": ["uniform", 0.9, 1.1]}]
+        "dr": [
+          {"key": "link.mass.scale", "temporal": "startup", "target": "bot/arm_left/links/arm", "distribution": ["uniform", 0.9, 1.1]},
+          {"key": "dr/robot/actuator_damping_scale", "temporal": "startup", "target": "slot/actuator/arm/hand", "distribution": ["uniform", 0.9, 1.1]},
+          {"key": "dr/robot/actuator_damping_scale", "temporal": "startup", "target": "actuator/arm/hand", "distribution": ["uniform", 0.9, 1.1]}
+        ]
       })");
   WriteLabFile(
       "ma_task_base_nodr.superdex_lab", R"({"task": "ma_t.superdex_task", "episodeS": 1.0})");
@@ -2500,6 +2504,9 @@ TEST(LabAuthoringTest, ThreeAxisMergeSlotMapOwnershipConflictAndTypedOverrides) 
     EXPECT_EQ(std::string(cfg.slots.at("left").botOverrides[0].at), "links/arm/mass");
     EXPECT_EQ(cfg.dr.find("dr/fleet/"), std::string::npos) << cfg.dr;
     EXPECT_NE(cfg.dr.find("link.mass.scale"), std::string::npos) << cfg.dr;
+    // The slot is renamed; a bot that has the logical slot's name is not.
+    EXPECT_NE(cfg.dr.find("slot/actuator/left/hand"), std::string::npos) << cfg.dr;
+    EXPECT_NE(cfg.dr.find("\"actuator/arm/hand"), std::string::npos) << cfg.dr;
   }
   {
     auto const soleDropLeaf = WriteLabFile(

@@ -2086,7 +2086,8 @@ std::string RenameSlotKeysInParent(
       renameControllerPrefix(fIt->second.get<picojson::array>());
     }
   }
-  // Rewrite `<logicalSlot>/<role>` and `filter/<logicalSlot>.<ctrl>` DR and event targets.
+  // Rewrite `<logicalSlot>/<role>`, `slot/actuator/<logicalSlot>/<part>`,
+  // `slot/controller/<logicalSlot>/<name>` and `filter/<logicalSlot>.<ctrl>` DR and event targets.
   auto const renameRoleTarget = [&slotMap,
                                  stripSingleSlotPrefix](std::string const& target) -> std::string {
     if (target.starts_with("filter/")) {
@@ -2100,6 +2101,13 @@ std::string RenameSlotKeysInParent(
         }
       }
       return target;
+    }
+    for (std::string_view const kind : {"slot/actuator/", "slot/controller/"}) {
+      std::size_t const end = target.find('/', kind.size());
+      if (target.starts_with(kind) && end != std::string::npos) {
+        auto const mIt = slotMap.find(target.substr(kind.size(), end - kind.size()));
+        return mIt == slotMap.end() ? target : std::string{kind} + mIt->second + target.substr(end);
+      }
     }
     auto const renameOne = [&slotMap](std::string const& t) -> std::string {
       std::size_t const slash = t.find('/');

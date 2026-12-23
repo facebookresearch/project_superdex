@@ -111,6 +111,13 @@ bool WriteRoleTarget(
     if (u == nullptr || u->slot.empty()) {
       continue;
     }
+    for (std::string const kind : {"actuator/", "controller/"}) {
+      std::string const role = "slot/" + kind + u->slot + "/";
+      if (target.starts_with(role)) {
+        target = kind + u->robotChoice.bot + "/" + target.substr(role.size());
+        return true;
+      }
+    }
     if (target.size() > u->slot.size() && target.starts_with(u->slot) &&
         target[u->slot.size()] == '/') {
       if (std::optional<bool> const res = rewriteUnitRole(
@@ -615,7 +622,8 @@ bool WriteRoleTargets(std::string& dr, std::vector<RobotUnit*> const& units, std
     if (several && !IsExplicitMultiSlotTarget(written, /*allowFilter=*/false)) {
       error =
           "dr: a lab of several slots names bots (bot/<bot>/..., <slot>/groups/..., "
-          "actuator/<bot>/..., controller/<bot>/...), sensors (sensor/...), task objects "
+          "actuator/<bot>/..., controller/<bot>/..., slot/actuator/<slot>/..., "
+          "slot/controller/<slot>/...), sensors (sensor/...), task objects "
           "(spawn/...) or the scene, not " +
           written;
       return false;
