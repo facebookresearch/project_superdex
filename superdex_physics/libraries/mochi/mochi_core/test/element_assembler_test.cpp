@@ -550,8 +550,8 @@ TEST(ElementAssembler, SyntheticPaddedStencil) {
   RunPaddedStencilAssemblerTests();
 }
 
-TEST(ElementAssembler, SyntheticDeterminism) {
-  TetrahedralMesh mesh = test::CreateMinimalTetMeshUnitGrid({2.0_r, 2.0_r, 2.0_r}, {2, 2, 2});
+TEST_IF(MOCHI_HAS_THREADS, ElementAssembler, SyntheticDeterminism) {
+  TetrahedralMesh mesh = test::CreateMinimalTetMeshUnitGrid({2.0_r, 2.0_r, 2.0_r}, {8, 8, 8});
   Local2GlobalMap l2g;
   l2g.InitializeFromMesh(&mesh, kShapeFields);
   NodalBasedStructure nbs(mesh.GetElementConnectivity());
@@ -561,8 +561,9 @@ TEST(ElementAssembler, SyntheticDeterminism) {
 
   AssemblyParams params{.assemObj = false, .assemRes = false, .assemDRes = true, .psdDRes = false};
 
-  // Multi-threaded to stress the parallel reduction's determinism.
-  TaskScheduler scheduler(Min(8, TaskScheduler::GetNumSupportedLogicalProcessors() - 1));
+  // Multi-threaded to stress the parallel reduction's determinism. The mesh is large enough for the
+  // assembler to use several threads.
+  TaskScheduler scheduler(Clamp(TaskScheduler::GetNumSupportedLogicalProcessors() - 1, 1, 8));
 
   auto assembleDRes = [&]() {
     auto dres = BlockSparseMatrix<real, kShapeFields>(numGlobalDofs / kShapeFields, nbs.GetNToN());
