@@ -2185,6 +2185,7 @@ Bot* BotScene::GetOrLoadSpawnableBot(std::string_view name, Error& error) {
   MOCHI_ERROR_RETURN(error, nullptr);
   RecordBotRenderModels(*bot, impl_->renderModels, impl_->skinRenderModels);
 
+  impl_->sensorGraph.MarkSceneActorsChanged();
   impl_->spawnableBots[nameStr] = bot;
   return bot;
 }
@@ -2330,6 +2331,7 @@ Span<ActorHandle const> BotScene::SpawnEditedPrefabInstance(
     instance.instanceName = std::string(instanceName);
     instance.bot = bot;
     instance.actors.push_back(bot->GetArticulatedActor()->GetHandle());
+    impl_->sensorGraph.MarkSceneActorsChanged();
     return MakeConstSpan(instance.actors);
   }
 
@@ -2364,6 +2366,7 @@ Span<ActorHandle const> BotScene::SpawnEditedPrefabInstance(
   }
   PrefabRenderModelRecorder(rootPath, result, impl_->renderModels, instance.renderModelActors)
       .Record(loaded);
+  impl_->sensorGraph.MarkSceneActorsChanged();
   return MakeConstSpan(instance.actors);
 }
 
@@ -2384,10 +2387,11 @@ void BotScene::DestroyPrefabInstance(std::string_view instanceName, Error& error
 
   impl_->DestroyInstanceActors(*it);
   impl_->prefabInstances.erase(it);
+  impl_->sensorGraph.MarkSceneActorsChanged();
 }
 
 void BotScene::DestroyAllPrefabInstances() {
-  if (!impl_) {
+  if (!impl_ || impl_->prefabInstances.empty()) {
     return;
   }
   for (auto const& instance : impl_->prefabInstances) {
@@ -2395,6 +2399,7 @@ void BotScene::DestroyAllPrefabInstances() {
   }
   impl_->prefabInstances.clear();
   impl_->prefabInstanceAliases.clear();
+  impl_->sensorGraph.MarkSceneActorsChanged();
 }
 
 Span<ActorHandle const> BotScene::GetPrefabInstanceActors(std::string_view instanceName) const {
@@ -2554,6 +2559,7 @@ void BotScene::RemoveBot(std::string_view name, Error& error) {
   EraseBotRenderModels(*it->second, impl_->renderModels, impl_->skinRenderModels);
   DestroyBot(scene, it->second);
   impl_->bots.erase(it);
+  impl_->sensorGraph.MarkSceneActorsChanged();
 }
 
 /* Scene-wide Find forwarders: delegate to the context-wide RoboticsContext finders (scope =
@@ -2767,6 +2773,7 @@ Bot* BotScene::InitializeBot(std::string_view name, Error& error) {
     }
     return nullptr;
   }
+  impl_->sensorGraph.MarkSceneActorsChanged();
   return bot;
 }
 

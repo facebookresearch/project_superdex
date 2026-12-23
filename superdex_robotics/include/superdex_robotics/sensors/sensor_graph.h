@@ -96,8 +96,13 @@ class MOCHI_API SensorGraph {
    * are preserved. */
   void AddOutputs(Span<DynamicString const> names, superdex::Error& error);
   void Clear();
-  /* @brief Resolve topology and initialize newly active nodes. Existing state and clock survive;
-   * changing the scope requires Clear(). */
+  /* @brief Tell the graph that scene actors changed. Next Build, Reset, or advancing Step
+   * refreshes scene outputs and keeps the clock. */
+  void MarkSceneActorsChanged() {
+    _sceneActorsChanged = true;
+  }
+  /* @brief Build graph order, refresh scene outputs, and init active nodes. The clock and other
+   * sensor history stay; a new scope needs Clear(). */
   void Build(SensorScope const& scope, superdex::Error& error);
   /* @brief Request an output by handle. The new dependency closure applies on the next reset. */
   void SetOutputEnabled(SensorHandle const& handle, bool enabled, superdex::Error& error);
@@ -146,6 +151,7 @@ class MOCHI_API SensorGraph {
     bool requestedOutput = false;
     bool activeOutput = false;
     bool active = false;
+    bool inputLayoutChanged = false;
     bool initialized = false;
   };
 
@@ -157,6 +163,7 @@ class MOCHI_API SensorGraph {
   /* Recompute readiness from live bindings and upstream readiness; preserves sensor history. */
   void ComputeReadiness();
   void RebuildEnabledNodes();
+  void RefreshSceneActors(superdex::Error& error);
   void InitializeActiveSensors(superdex::Error& error, bool resetNewSensors);
 
   std::vector<Node> _nodes;
@@ -173,6 +180,7 @@ class MOCHI_API SensorGraph {
   bool _built = false;
   bool _hasLastStep = false;
   bool _activeOrderNeedsRebuild = false;
+  bool _sceneActorsChanged = false;
 };
 
 } // namespace superdex::robotics

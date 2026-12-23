@@ -76,6 +76,7 @@ void SensorBase::PrepareOutput(SensorFormat format, Error& error) {
   }
 
   _format = std::move(format);
+  ++_formatRevision;
   _output.resize(elementCount);
   std::ranges::fill(_output, 0.0F);
   _latest = {

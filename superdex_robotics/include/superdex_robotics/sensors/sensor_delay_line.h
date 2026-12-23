@@ -53,8 +53,8 @@ struct SensorDelayLineParams {
 
 /* @brief Time-domain delay over one fixed CPU sensor output, with optional seeded jitter that
  * keeps the samples in order. The first input sample after a reset publishes at once and holds
- * until delayed samples follow. Storage is sized once at Init from bufferMs and kept across
- * resets. */
+ * until delayed samples follow. A layout change during an episode discards queued samples, and
+ * the first sample in the new layout observes the configured delay. */
 class MOCHI_API SensorDelayLine final : public SensorBase {
  public:
   using Params = SensorDelayLineParams;
@@ -91,6 +91,7 @@ class MOCHI_API SensorDelayLine final : public SensorBase {
 
   [[nodiscard]] SensorFormat InitSensor(SensorScope const& scope, superdex::Error& error) override;
   void ResetSensor() override;
+  void OnInputLayoutChanged() override;
   void Initialize(Params const& params, superdex::Error& error);
   void Enqueue(SensorSample const& source, superdex::Error& error);
   [[nodiscard]] bool PublishDue(StepTime const& now, superdex::Error& error);
@@ -103,6 +104,7 @@ class MOCHI_API SensorDelayLine final : public SensorBase {
   std::size_t _head = 0;
   std::size_t _size = 0;
   int64_t _lastInputPublishedStep = -1;
+  bool _publishFirstImmediately = true;
 };
 
 } // namespace superdex::robotics

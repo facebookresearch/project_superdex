@@ -71,6 +71,23 @@ NamedActors(Scene const& scene, Span<DynamicString const> names, Error& error) {
   return actors;
 }
 
+/* Build the row labels in the same order as the captured actor handles. */
+SensorFormat MakePoseFormat(Span<Actor const* const> actors) {
+  SensorAxis rows{.name = "actor"};
+  for (Actor const* actor : actors) {
+    rows.labels.emplace_back(actor->GetName());
+  }
+  return {
+      .kind = DynamicString(kSensorFormatKindPoseList),
+      .shape = {static_cast<SensorDimension>(actors.size()), kPoseListRowFloats},
+      .axes =
+          {std::move(rows),
+           {.name = "pose_component",
+            .labels = {"x", "y", "z", "qx", "qy", "qz", "qw"},
+            .units = {"m", "m", "m", "1", "1", "1", "1"}}},
+  };
+}
+
 /* Trigger slack [s] for graph time summed from dt: 1 ns plus 1e-7 of the time (a float dt drifts up
  * to 6e-8 of it). Tighter than kSensorTimeToleranceSec, so a trigger just after a step lands on the
  * next step, as the reference capture clock does. */
@@ -119,26 +136,40 @@ SensorFormat SensorSceneState::InitSensor(SensorScope const& scope, Error& error
   DynamicArray<Actor const*> const actors = _params.actors.empty()
       ? AllActors(*scope.scene)
       : NamedActors(*scope.scene, MakeConstSpan(_params.actors), error);
-  MOCHI_ERROR_IF(actors.empty(), error, "SensorSceneState captures no actors");
   MOCHI_ERROR_RETURN(error, {});
   _scene = scope.scene;
+  SetActors(MakeConstSpan(actors));
+  ResetSensor();
+  return MakePoseFormat(MakeConstSpan(actors));
+}
+
+bool SensorSceneState::RefreshSceneActors(Error& error) {
+  if (!_params.actors.empty()) {
+    return false;
+  }
+  auto const actors = AllActors(*_scene);
+  auto const& labels = GetFormat().axes[0].labels;
+  bool sameLayout = actors.size() == _actors.size();
+  for (std::size_t row = 0; sameLayout && row < actors.size(); ++row) {
+    Actor const& actor = *actors[row];
+    sameLayout = actor.GetHandle() == _actors[row] && labels[row] == actor.GetName();
+  }
+  if (sameLayout) {
+    return false;
+  }
+  PrepareOutput(MakePoseFormat(MakeConstSpan(actors)), error);
+  MOCHI_ERROR_RETURN(error, false);
+  SetActors(MakeConstSpan(actors));
+  return true;
+}
+
+void SensorSceneState::SetActors(Span<Actor const* const> actors) {
   _actors.clear();
-  SensorAxis rows{.name = "actor"};
+  _actors.reserve(actors.size());
   for (Actor const* actor : actors) {
     _actors.push_back(actor->GetHandle());
-    rows.labels.emplace_back(actor->GetName());
   }
-  _values.resize(_actors.size() * kPoseListRowFloats);
-  ResetSensor();
-  return {
-      .kind = DynamicString(kSensorFormatKindPoseList),
-      .shape = {static_cast<SensorDimension>(_actors.size()), kPoseListRowFloats},
-      .axes =
-          {std::move(rows),
-           {.name = "pose_component",
-            .labels = {"x", "y", "z", "qx", "qy", "qz", "qw"},
-            .units = {"m", "m", "m", "1", "1", "1", "1"}}},
-  };
+  _values.resize(actors.size() * kPoseListRowFloats);
 }
 
 void SensorSceneState::ResetSensor() {

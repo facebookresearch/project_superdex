@@ -40,8 +40,8 @@ struct StepTime {
 };
 
 /* @brief Borrowed view of the latest completed sensor output.
- * The payload remains valid until this sensor publishes again, resets, is initialized again, or is
- * destroyed. SensorGraph execution and borrowed reads are externally serialized. */
+ * The data stays valid until this sensor publishes, resets, changes layout, inits again, or ends.
+ * The caller must run SensorGraph and borrowed reads in order. */
 struct SensorSample {
   int64_t captureStep = -1;
   double captureTime = 0.0;
@@ -70,7 +70,7 @@ struct SensorScope {
 // NOLINTNEXTLINE(cppcoreguidelines-virtual-class-destructor)
 class MOCHI_API SensorBase : public ComponentBase {
  public:
-  /* @brief Bind fixed graph inputs and prepare immutable output storage. */
+  /* @brief Bind graph inputs and prepare the initial output storage. */
   void Init(Span<SensorBase const* const> inputs, SensorScope const& scope, superdex::Error& error);
 
   /* @brief Clear the published sample, then reset sensor-specific episode state. */
@@ -82,6 +82,11 @@ class MOCHI_API SensorBase : public ComponentBase {
 
   [[nodiscard]] SensorFormat const& GetFormat() const {
     return _format;
+  }
+
+  /* @brief Revision count for caches of this output layout. */
+  [[nodiscard]] uint64_t GetFormatRevision() const {
+    return _formatRevision;
   }
 
   /* @brief Initialization-time publication-rate estimate [Hz]; zero means unknown.
@@ -137,10 +142,21 @@ class MOCHI_API SensorBase : public ComponentBase {
   /* @brief Construct an unattached node such as a fusion sensor. */
   explicit SensorBase(superdex::Error& error);
 
-  /* @brief Resolve sensor-specific resources and return the fixed output format. */
+  /* @brief Set up sensor resources and return the first output format. */
   [[nodiscard]] virtual SensorFormat InitSensor(
       SensorScope const& scope,
       superdex::Error& error) = 0;
+
+  /* @brief Refresh an initialized scene-dependent output. Return true to reinitialize its
+   * consumers, even if the new output has the same shape. */
+  virtual bool RefreshSceneActors(superdex::Error& /*error*/) {
+    return false;
+  }
+
+  /* @brief Runs after this sensor inits again for a mid-run input layout change. */
+  virtual void OnInputLayoutChanged() {}
+
+  void PrepareOutput(SensorFormat format, superdex::Error& error);
 
   /* @brief Reset sensor-specific state. Stateless sensors implement an explicit no-op. */
   virtual void ResetSensor() = 0;
@@ -175,13 +191,13 @@ class MOCHI_API SensorBase : public ComponentBase {
   friend class SensorGraph;
   friend class RoboticsContext;
 
-  void PrepareOutput(SensorFormat format, superdex::Error& error);
   void ClearOutput();
 
   int32_t _graphBorrowCount = 0;
   DynamicString _graphName;
   std::optional<uint64_t> _episodeSeed;
   SensorFormat _format;
+  uint64_t _formatRevision = 0;
   DynamicArray<SensorBase const*> _inputs;
   DynamicArray<float> _output;
   SensorSample _latest;

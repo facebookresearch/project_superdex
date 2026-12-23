@@ -26,8 +26,7 @@ namespace superdex::robotics {
 
 struct SensorSceneStateParams {
   /* Actors to capture, by name: rigid actors and articulation links; an articulated actor stands
-   * for its links. Empty captures every rigid actor and articulation link of the scene when the
-   * graph initializes. */
+   * for its links. Empty captures every live rigid actor and articulation link in the scene. */
   DynamicArray<DynamicString> actors;
 
   /* Time between triggers [ms]; zero captures at every graph step. */
@@ -61,8 +60,9 @@ struct SensorSceneStateParams {
  * period shorter than the graph step publishes the latest trigger of each step.
  *
  * The output is a PoseList `[actors, 7]`: each actor's GetRootTransform(), position then
- * quaternion (x, y, z, w). The actors resolve when the graph initializes: rebuild the graph after
- * spawning or destroying actors. Publishing an actor destroyed since sets an error. */
+ * quaternion (x, y, z, w). An all-actor capture refreshes on Build() or after
+ * MarkSceneActorsChanged(). Old samples drop and new rows keep the trigger plan. Named actors
+ * resolve at init and must stay live. */
 class MOCHI_API SensorSceneState final : public SensorBase {
  public:
   using Params = SensorSceneStateParams;
@@ -94,6 +94,8 @@ class MOCHI_API SensorSceneState final : public SensorBase {
 
  private:
   [[nodiscard]] SensorFormat InitSensor(SensorScope const& scope, superdex::Error& error) override;
+  bool RefreshSceneActors(superdex::Error& error) override;
+  void SetActors(Span<Actor const* const> actors);
   void ResetSensor() override;
   bool Publish(StepTime const& now, double triggerTime, superdex::Error& error);
 

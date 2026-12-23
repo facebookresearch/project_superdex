@@ -42,12 +42,15 @@ std::size_t superdex::robotics::GetSensorFormatElementCount(
   bool hasUnits = false;
   for (std::size_t i = 0; i < format.shape.size(); ++i) {
     SensorDimension const dimension = format.shape[i];
-    if (dimension <= 0) {
+    bool const emptyPoseRows = dimension == 0 && i == 0 &&
+        format.kind == kSensorFormatKindPoseList && format.shape.size() == 2 &&
+        format.shape[1] == kPoseListRowFloats;
+    if (dimension <= 0 && !emptyPoseRows) {
       MOCHI_ERROR_SET(error, "Sensor output dimensions must be positive");
       return 0;
     }
     auto const size = static_cast<std::size_t>(dimension);
-    if (elementCount > std::numeric_limits<std::size_t>::max() / size) {
+    if (size != 0 && elementCount > std::numeric_limits<std::size_t>::max() / size) {
       MOCHI_ERROR_SET(error, "Sensor output element count overflows size_t");
       return 0;
     }

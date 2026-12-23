@@ -1,7 +1,8 @@
 # Sensor graphs
 
 SensorGraph provides synchronous numeric CPU observations with separate capture and
-publication timestamps. Each sensor publishes one fixed-shape Float32 tensor.
+publication timestamps. Each sensor publishes one Float32 tensor; scene pose lists can change
+shape when actor membership changes.
 C++ callers can construct and step a graph directly; BotScene assembles declared sensors and
 steps them after physics.
 
@@ -113,7 +114,7 @@ weights to obtain the learned response; an output sample alone does not confirm 
 
 ## Samples, formats and capture identity
 
-[`SensorFormat`](./sensor_format.h) is the immutable description of one sensor output:
+[`SensorFormat`](./sensor_format.h) describes one sensor's current output layout:
 
 ```cpp
 struct SensorAxis {
@@ -185,9 +186,10 @@ steps, graph steps and source acquisition rates are distinct.
 ### Ownership and metadata
 
 `SensorSample` borrows producer-owned storage. Its view remains valid until that sensor publishes
-again, resets, is initialized again or is destroyed. Graph mutation, stepping and borrowed reads
-must be serialized by the caller. Copy `Floats()` into owning storage, or use `CopyLatestValues()`,
-when the values must outlive that view.
+again, resets, changes output layout, is initialized again or is destroyed. Graph mutation, stepping
+and borrowed reads must be serialized by the caller. Read `Latest()` again after advancing the
+graph. Copy `Floats()` into owning storage, or use `CopyLatestValues()`, when the values must outlive
+that view. Use `GetFormatRevision()` to invalidate C++ caches derived from the current layout.
 
 Some formats need immutable information beyond shape and axis labels, such as vertex positions
 or joint-row identities. Use the typed helper to retrieve it:
@@ -472,7 +474,9 @@ actor or inputs.
 ```
 
 - `actors` names rigid actors and articulation links; an articulated actor stands for its links.
-  Empty captures every rigid actor and articulation link of the scene.
+  Empty captures every rigid actor and articulation link of the scene. Loading or unloading actors
+  invalidates the previous layout and its samples, not the graph clock or capture schedule. A delay
+  line drops queued samples from the previous layout and delays the next scheduled capture normally.
 - Triggers fall at `phaseMs + k periodMs` of graph time, which starts at zero at the graph's
   reset. The first graph step at or after a trigger (within the rounding tolerance above) samples
   the scene. The sample's `captureTime` keeps the nominal trigger time, capped at the step's time

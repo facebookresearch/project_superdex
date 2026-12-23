@@ -17,6 +17,7 @@
 #include <mochi_core/test/log_suppression.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_physics/mochi_physics.h>
+#include <superdex_robotics/sensors/sensor_delay_line.h>
 #include <superdex_robotics/sensors/sensor_graph.h>
 #include <superdex_robotics/sensors/sensor_scene_state.h>
 
@@ -361,4 +362,62 @@ TEST_F(SensorSceneStateTest, DrawsItsPhaseFromTheEpisodeSeed) {
   EXPECT_NE(phase(7, "wrist"), first);
 }
 
+TEST_F(SensorSceneStateTest, RecycledActorHandleRefreshesItsPoseRowLabel) {
+  SensorSceneState state({.periodMs = 40.0}, ExpectOK{});
+  SensorGraph graph;
+  Build(graph, state);
+  graph.Step({.t = 0.0, .dt = 0.0, .step = 0}, ExpectOK{});
+  uint64_t const originalRevision = state.GetFormatRevision();
+  ActorHandle const originalHandle = _box->GetHandle();
+
+  // Reuse the same slot until its entity generation wraps, without stepping the graph.
+  RigidActorParams replacement;
+  replacement.shape = _cube;
+  replacement.name = "replacement";
+  replacement.density = 1000_r;
+  for (int i = 0; i < 4096; ++i) {
+    _scene->DestroyActor(_box);
+    _box = _scene->CreateRigidActor(replacement, ExpectOK{});
+    ASSERT_NE(_box, nullptr);
+    if (_box->GetHandle() == originalHandle) {
+      break;
+    }
+  }
+  ASSERT_EQ(_box->GetHandle(), originalHandle);
+
+  graph.MarkSceneActorsChanged();
+  graph.Step({.t = 0.01, .dt = 0.01, .step = 1}, ExpectOK{});
+  auto const names = RowNames(state);
+  auto const links = LinkNames();
+  std::set<std::string> expected(links.begin(), links.end());
+  expected.insert("replacement");
+  EXPECT_EQ(std::set<std::string>(names.begin(), names.end()), expected);
+  EXPECT_NE(state.GetFormatRevision(), originalRevision);
+  EXPECT_EQ(state.Latest().captureStep, -1);
+}
+
+TEST_F(
+    SensorSceneStateTest,
+    DelayLineActivatedAfterLayoutChangePublishesItsFirstSampleImmediately) {
+  SensorSceneState state({}, ExpectOK{});
+  SensorDelayLine delay({.delayMs = 30.0, .bufferMs = 100.0}, ExpectOK{});
+  SensorGraph graph;
+  DynamicArray<DynamicString> const inputs = {"state"};
+  graph.Add("state", &state, ExpectOK{});
+  graph.Add("delay", &delay, inputs, ExpectOK{});
+  graph.SetOutputEnabled("state", true, ExpectOK{});
+  graph.Build({.scene = _scene}, ExpectOK{});
+  graph.Reset(ExpectOK{});
+  graph.Step({.t = 0.0, .dt = 0.0, .step = 0}, ExpectOK{});
+
+  _scene->DestroyActor(_robot);
+  graph.MarkSceneActorsChanged();
+  graph.Step({.t = 0.01, .dt = 0.01, .step = 1}, ExpectOK{});
+  EXPECT_EQ(RowNames(state), (std::vector<std::string>{"box"}));
+  graph.AddOutputs(DynamicArray<DynamicString>{"delay"}, ExpectOK{});
+  graph.Step({.t = 0.02, .dt = 0.01, .step = 2}, ExpectOK{});
+
+  EXPECT_EQ(delay.Latest().captureStep, 2);
+  EXPECT_EQ(delay.Latest().publishedStep, 2);
+}
 } // namespace

@@ -36,7 +36,7 @@ inline constexpr std::string_view kSensorFormatKindWrench6D = "Wrench6D";
 
 /* @brief Format kind of a list of world poses, one row per actor:
  * `[N, 7]` = position x, y, z [m], then rotation quaternion x, y, z, w. The actor axis labels the
- * rows with the actors' names. */
+ * rows with the actors' names; N can be zero. */
 inline constexpr std::string_view kSensorFormatKindPoseList = "PoseList";
 
 /* Floats per row of a PoseList sample. */
@@ -69,7 +69,7 @@ inline SensorAxis MakeWrenchComponentAxis() {
   };
 }
 
-/* @brief Immutable shape and meaning of one sensor's numeric output. */
+/* @brief Shape and meaning of one sensor's numeric output until the graph refreshes it. */
 struct SensorFormat {
   DynamicString kind;
   DynamicArray<SensorDimension> shape;

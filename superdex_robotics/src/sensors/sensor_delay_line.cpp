@@ -183,13 +183,14 @@ SensorStepResult SensorDelayLine::Step(StepTime const& now, Error& error) {
   MOCHI_ERROR_RETURN(error, SensorStepResult::NoUpdate);
   SensorSample const source = inputs[0]->Latest();
   if (source.publishedStep >= 0 && source.publishedStep != _lastInputPublishedStep) {
-    if (_lastInputPublishedStep < 0) {
-      // The first sample since the reset publishes at once.
+    if (_publishFirstImmediately) {
+      // The first sample after an episode reset publishes at once; a new layout waits its delay.
       published = PublishSample(now, source.Floats(), error, &source) || published;
     } else {
       Enqueue(source, error);
     }
     MOCHI_ERROR_RETURN(error, SensorStepResult::NoUpdate);
+    _publishFirstImmediately = false;
     _lastInputPublishedStep = source.publishedStep;
   }
   while (PublishDue(now, error)) {
@@ -203,4 +204,9 @@ void SensorDelayLine::ResetSensor() {
   _head = 0;
   _size = 0;
   _lastInputPublishedStep = -1;
+  _publishFirstImmediately = true;
+}
+
+void SensorDelayLine::OnInputLayoutChanged() {
+  _publishFirstImmediately = false;
 }

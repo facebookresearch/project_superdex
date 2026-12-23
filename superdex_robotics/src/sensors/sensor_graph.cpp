@@ -170,6 +170,7 @@ DynamicArray<SensorGraphNodeIdentity> SensorGraph::UnbindNode(
     _byHandle.erase(node.handle);
     node.sensor = nullptr;
     node.handle = {};
+    node.inputLayoutChanged = false;
     node.initialized = false;
     node.requestedOutput = false;
     node.activeOutput = false;
@@ -274,6 +275,7 @@ void SensorGraph::Clear() {
   _built = false;
   _hasLastStep = false;
   _activeOrderNeedsRebuild = false;
+  _sceneActorsChanged = false;
 }
 
 void SensorGraph::Build(SensorScope const& scope, Error& error) {
@@ -309,8 +311,10 @@ void SensorGraph::Build(SensorScope const& scope, Error& error) {
   }
   // Activate the selected outputs and their upstream dependencies.
   RebuildActiveOrder();
+  RefreshSceneActors(error);
   InitializeActiveSensors(error, _hasLastStep);
   MOCHI_ERROR_RETURN(error);
+  _sceneActorsChanged = false;
   _built = true;
 }
 
@@ -500,6 +504,24 @@ void SensorGraph::RefreshActiveOrder() {
   RebuildEnabledNodes();
 }
 
+void SensorGraph::RefreshSceneActors(Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  std::vector<bool> changed(_nodes.size(), false);
+  for (std::size_t const index : _topologicalOrder) {
+    Node& node = _nodes[index];
+    if (std::ranges::any_of(node.inputIndices, [&](std::size_t input) { return changed[input]; })) {
+      changed[index] = true;
+      if (node.initialized) {
+        node.inputLayoutChanged = _hasLastStep;
+        node.sensor->ClearOutput();
+        node.initialized = false;
+      }
+    } else if (node.initialized && error.IsOK()) {
+      changed[index] = node.sensor->RefreshSceneActors(error);
+    }
+  }
+}
+
 void SensorGraph::InitializeActiveSensors(Error& error, bool resetNewSensors) {
   MOCHI_ERROR_RETURN(error);
   // Initialize active sensors in dependency order.
@@ -524,6 +546,10 @@ void SensorGraph::InitializeActiveSensors(Error& error, bool resetNewSensors) {
       /* A new node joins the current clock with fresh local history; no catch-up steps. */
       sensor->Reset();
     }
+    if (node.inputLayoutChanged) {
+      sensor->OnInputLayoutChanged();
+      node.inputLayoutChanged = false;
+    }
     node.initialized = true;
   }
 }
@@ -534,10 +560,16 @@ void SensorGraph::Reset(Error& error) {
     MOCHI_ERROR_SET(error, "SensorGraph must be built before reset");
     return;
   }
-  if (_activeOrderNeedsRebuild) {
-    RebuildActiveOrder();
+  if (_activeOrderNeedsRebuild || _sceneActorsChanged) {
+    if (_activeOrderNeedsRebuild) {
+      RebuildActiveOrder();
+    }
+    if (_sceneActorsChanged) {
+      RefreshSceneActors(error);
+    }
     InitializeActiveSensors(error, /*resetNewSensors=*/false);
     MOCHI_ERROR_RETURN(error);
+    _sceneActorsChanged = false;
   }
   for (Node& node : _nodes) {
     if (node.initialized) {
@@ -548,6 +580,7 @@ void SensorGraph::Reset(Error& error) {
       }
       sensor->Reset();
     }
+    node.inputLayoutChanged = false;
   }
   _hasLastStep = false;
 }
@@ -583,6 +616,12 @@ bool SensorGraph::Step(StepTime const& now, Error& error) {
       MOCHI_ERROR_SET(error, "SensorGraph step time regressed");
       return false;
     }
+  }
+  if (_sceneActorsChanged) {
+    RefreshSceneActors(error);
+    InitializeActiveSensors(error, /*resetNewSensors=*/true);
+    MOCHI_ERROR_RETURN(error, false);
+    _sceneActorsChanged = false;
   }
   for (std::size_t const index : _activeOrder) {
     [[maybe_unused]] SensorStepResult const result = _nodes[index].sensor->Step(now, error);
