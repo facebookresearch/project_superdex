@@ -1,0 +1,67 @@
+{
+  "scene": {
+    "description": "A 1 kg box rests on a 1 kg ramp hinged at the center of its top face. A motor tilts the ramp about the z axis.",
+    "_comment": "Resolving the small anchor displacements near sliding needs tight solves.",
+    "gravity": [0, -9.8, 0],
+    "solver": {
+      "nonLinearSolver": {
+        "absTol": 1e-8,
+        "relTol": 1e-8
+      }
+    }
+  },
+  "actors": {
+    "articulated": [
+      {
+        "name": "Ramp",
+        "joints": [
+          {
+            "type": "Revolute",
+            "axis": [0, 0, 1]
+          }
+        ],
+        "links": [
+          {
+            "name": "Deck",
+            "shape": "cube/cube_mesh.mochi.json",
+            "shapeScale": [0.6, 0.04, 0.24],
+            "parentJointFromLink": {"translation": [-0.3, -0.04, -0.12]},
+            "colliderType": "Box",
+            "density": 173.61111111111111,
+            "contact": {
+              "coulombFrictionCoefficient": 0.5,
+              "preferElastoPlasticFriction": true,
+              "preslidingDisplacement": 1e-5
+            }
+          }
+        ]
+      }
+    ],
+    "rigid": [
+      {
+        "name": "Box",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.1, 0.02, 0.1],
+        "translation": [-0.05, 0.0, -0.05],
+        "colliderType": "None",
+        "density": 5000,
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "preferElastoPlasticFriction": true,
+          "preslidingDisplacement": 1e-5
+        }
+      }
+    ]
+  },
+  "controllers": [
+    {
+      "articulatedActor": "Ramp",
+      "jointTracking": [
+        {
+          "stiffness": 10000,
+          "damping": 25
+        }
+      ]
+    }
+  ]
+}
