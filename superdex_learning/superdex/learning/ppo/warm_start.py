@@ -56,11 +56,13 @@ and its checkpoints are unchanged.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
 import torch
 from rsl_rl.modules import HeteroscedasticGaussianDistribution
+from superdex.learning.common.distributed import collective_device
 from torch import nn
 
 
@@ -127,32 +129,24 @@ class StartLoss:
         if self.kl_limit > 0:
             with torch.no_grad():
                 if self.alg.is_multi_gpu:
+                    sharding = getattr(self.alg, "sharding", None)
+                    group = None if sharding is None else sharding.collective_group
+                    dev = collective_device(group, mean.device) if group is not None else mean.device  # fmt: skip
                     global_rows = getattr(self.alg, "global_rows", 0)
                     if global_rows > 0:
                         local_rows = getattr(self.alg, "local_rows", 0)
                         if local_rows == 0 or n == 0:
-                            weighted = torch.zeros(
-                                (), dtype=torch.float64, device=mean.device
-                            )
+                            weighted = torch.zeros((), dtype=torch.float64, device=dev)
                         else:
-                            kl_local = torch.mean(
-                                actor.get_kl_divergence(
-                                    batch.old_distribution_params, (mean, std)
-                                )
-                            )
-                            weighted = kl_local.detach().double() * (
-                                local_rows / global_rows
-                            )
-                        torch.distributed.all_reduce(weighted)
-                        kl = weighted.to(mean.dtype)
+                            kl_local = torch.mean(actor.get_kl_divergence(batch.old_distribution_params, (mean, std)))  # fmt: skip
+                            weighted = (kl_local.detach().double() * (local_rows / global_rows)).to(dev)  # fmt: skip
+                        torch.distributed.all_reduce(weighted, group=group)
+                        kl = weighted.to(device=mean.device, dtype=mean.dtype)
                     else:
-                        kl = torch.mean(
-                            actor.get_kl_divergence(
-                                batch.old_distribution_params, (mean, std)
-                            )
-                        )
-                        torch.distributed.all_reduce(kl)
-                        kl /= self.alg.gpu_world_size
+                        kl = torch.mean(actor.get_kl_divergence(batch.old_distribution_params, (mean, std))).to(dev)  # fmt: skip
+                        torch.distributed.all_reduce(kl, group=group)
+                        ws = torch.distributed.get_world_size(group) if group is not None else self.alg.gpu_world_size  # fmt: skip
+                        kl = (kl / ws).to(mean.device)
                 else:
                     kl = (
                         torch.zeros((), dtype=mean.dtype, device=mean.device)
@@ -267,6 +261,49 @@ def set_learning_rate(alg: Any, rate: float) -> None:
         group["lr"] = rate
 
 
+def lr_warmup_hook(
+    warm: WarmStart, alg: Any, k: int, lr_target: float
+) -> Callable[[], None] | None:
+    """Return a per-step LR warmup callback for update `k`, or None once warmup ends."""
+    warmup = warm.lr_warmup_iterations
+    if warmup <= 0:
+        return None
+    if k == warmup:
+        set_learning_rate(alg, lr_target)
+        return None
+    if k > warmup:
+        return None
+    steps = max(1, int(alg.num_learning_epochs) * int(alg.num_mini_batches))
+    s, taken = warm.lr_warmup_start, 0
+
+    def _ramp_step() -> None:
+        nonlocal taken
+        progress = (k + taken / steps) / warmup
+        set_learning_rate(alg, lr_target * (s + (1.0 - s) * progress))
+        taken += 1
+
+    return _ramp_step
+
+
+def _run_hooked_update(
+    alg: Any, hook: Any, ramp_step: Any, warm_step: Any, orig_step: Any
+) -> dict[str, float]:
+    symmetry = alg.symmetry
+    if hook is not None:
+        alg.symmetry = hook
+    if getattr(alg, "sharding", None) is not None:
+        try:
+            with alg.sharded_pre_step(ramp_step):
+                return alg.update()
+        finally:
+            alg.symmetry = symmetry
+    alg.optimizer.step = warm_step
+    try:
+        return alg.update()
+    finally:
+        alg.symmetry, alg.optimizer.step = symmetry, orig_step
+
+
 def hooked_update(
     warm: WarmStart, alg: Any, anchor: nn.Module | None, k: int, lr_target: float
 ) -> tuple[dict[str, float], dict[str, float]]:
@@ -277,26 +314,17 @@ def hooked_update(
     if anchor is not None and k < warm.bc_iterations:
         coef = warm.bc_coef * (1.0 - k / warm.bc_iterations)
     kl_limit = warm.kl_limit if k < warm.kl_iterations else 0.0
-    warmup = warm.lr_warmup_iterations
-    ramp = k < warmup
-    if warmup > 0 and k == warmup:
-        set_learning_rate(alg, lr_target)
-    if coef <= 0 and kl_limit <= 0 and not ramp:
+    ramp_step = lr_warmup_hook(warm, alg, k, lr_target)
+    if coef <= 0 and kl_limit <= 0 and ramp_step is None:
         return alg.update(), {}
     hook = None
     if coef > 0 or kl_limit > 0:
         hook = StartLoss(anchor if coef > 0 else None, coef, kl_limit, alg)
-    steps = alg.num_learning_epochs * alg.num_mini_batches
     step = alg.optimizer.step
-    taken = 0
 
     def warm_step(*a: Any, **kw: Any) -> Any:
-        nonlocal taken
-        if ramp:
-            s = warm.lr_warmup_start
-            progress = (k + taken / steps) / warmup
-            set_learning_rate(alg, lr_target * (s + (1.0 - s) * progress))
-            taken += 1
+        if ramp_step is not None:
+            ramp_step()
         if hook is not None and hook.skip:
             hook.skipped += 1
             alg.optimizer.zero_grad()
@@ -305,14 +333,7 @@ def hooked_update(
 
     # The BC anchor and the KL limit take RSL-RL's symmetry hooks (check() refuses a configured
     # symmetry with them); a learning-rate ramp alone keeps the run's own symmetry.
-    symmetry = alg.symmetry
-    if hook is not None:
-        alg.symmetry = hook
-    alg.optimizer.step = warm_step
-    try:
-        losses = alg.update()
-    finally:
-        alg.symmetry, alg.optimizer.step = symmetry, step
+    losses = _run_hooked_update(alg, hook, ramp_step, warm_step, step)
     if hook is not None:
         losses.pop("symmetry", None)
     metrics = {"WarmStart/lr": float(alg.learning_rate)}

@@ -341,6 +341,9 @@ class Ppo:
                 "PPO does not support Collector pre-tanh noise (tanh_scale/tanh_offset)"
             )
 
+    def _after_fill_storage(self) -> None:
+        """Optional hook run after ``fill_storage`` and before normalizer collectives."""
+
     def learn(self, w: Window, warm: bool = True) -> dict[str, float]:
         """One PPO update from a window, after the normalizers learn its next observations; with
         `warm` and a warm start (see warm_start.py), its steps at this process's first such update
@@ -410,6 +413,7 @@ class Ppo:
                 if next_obs is None
                 else self._tensor(time_limit_mask),
             )
+            self._after_fill_storage()
             # Each decision's next observation as RSL-RL's env.step returns it: the next row (the
             # next episode's first after a done), the final successor after a stream's last.
             nxt = torch.cat([obs[1:], final.unsqueeze(0)])
@@ -435,12 +439,14 @@ class Ppo:
             )
         with torch.inference_mode(), timings.phase("normalizers"):
             distributed = self.world_size > 1
+            dp_group = alg.sharding.collective_group if alg.sharding else None
             outliers = {
                 name: update_normalization(
                     model,
                     critic_seen if name == "critic" else seen,
                     distributed,
                     self.outlier_sigma[name],
+                    group=dp_group,
                 )
                 for name, model in (("actor", alg.actor), ("critic", alg.critic))
             }
@@ -515,6 +521,11 @@ class Ppo:
     def _tensor(self, x: np.ndarray) -> torch.Tensor:
         return torch.as_tensor(x, device=self.device)
 
+    def uses_collective_checkpoint(self) -> bool:
+        """Whether ``state_dict()`` runs collectives across all ranks."""
+        sharding = self.alg.sharding
+        return sharding is not None and bool(sharding.uses_collective_checkpoint())
+
     def state_dict(self) -> dict[str, Any]:
         """RSL-RL's checkpoint layout, as ``OnPolicyRunner.save`` writes it; after a warm start, with
         its record (see warm_start.py)."""
@@ -532,12 +543,21 @@ class Ppo:
         record = state.pop("warm_start", None)
         check_obs_normalization(state, self.normalized, "the resumed checkpoint")
         self.alg.load(state, None, strict=True)
+        sharding = self.alg.sharding
+        refresh = getattr(sharding, "refresh_replicas", None)
+        if callable(refresh):
+            refresh(force=True)
         if record is None or self.warm_start is None or self.warm_start.every_resume:
             return
         self.start_iteration = int(record["started_at"])
         self.lr_target = float(record.get("lr_target", self.alg.learning_rate))
         if record["anchor"] is not None and self.warm_start.bc_iterations > 0:
-            self.anchor = copy.deepcopy(self.alg.actor).eval()
+            view_fn = getattr(sharding, "unsharded_actor_view", None)
+            if callable(view_fn):
+                with view_fn(self.alg.actor):
+                    self.anchor = copy.deepcopy(self.alg.actor).eval()
+            else:
+                self.anchor = copy.deepcopy(self.alg.actor).eval()
             self.anchor.load_state_dict(record["anchor"])
             for p in self.anchor.parameters():
                 p.requires_grad_(False)
@@ -547,6 +567,9 @@ class Ppo:
         a fresh run from trained networks (the trainer's --init_weights)."""
         check_obs_normalization(state, self.normalized, "the --init_weights checkpoint")
         self.alg.load(dict(state), {"actor": True, "critic": True}, strict=True)
+        refresh = getattr(self.alg.sharding, "refresh_replicas", None)
+        if callable(refresh):
+            refresh(force=True)
 
 
 def collector_policy(

@@ -37,10 +37,12 @@ a CPU norm's last bits depend on the rank's torch threads.
 
 from __future__ import annotations
 
+import logging
 import math
 import time
-from collections.abc import Sequence
-from typing import Any
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from typing import Any, cast, Protocol, runtime_checkable
 
 import torch
 import torch.distributed as dist
@@ -52,6 +54,67 @@ from superdex.learning.common.allreduce import RadixAllReduce
 from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.timings import shared
 from tensordict import TensorDict
+
+logger: logging.Logger = logging.getLogger(__name__)
+
+
+@runtime_checkable
+class ShardingStrategy(Protocol):
+    """Collaborator owning sharded grad reduction, clipping, stepping, and checkpoints."""
+
+    @property
+    def collective_group(self) -> dist.ProcessGroup | None: ...
+    def reduce_and_clip(self, alg: Any) -> torch.Tensor: ...
+    def step_optimizer(self, alg: Any) -> torch.Tensor | None: ...
+    def flush_skipped_steps(self, alg: Any) -> int: ...
+    def on_failed_step(self, alg: Any) -> None: ...
+    def full_state(self, alg: Any) -> dict[str, Any]: ...
+    def load_state(
+        self,
+        alg: Any,
+        state: dict[str, Any],
+        load_cfg: dict[str, Any] | None = None,
+        strict: bool = True,
+    ) -> bool: ...
+    def uses_collective_checkpoint(self) -> bool: ...
+
+
+def _adjust_adaptive_lr(alg: Any, kl_mean: float, desired_kl: float) -> None:
+    lr = float(alg.learning_rate)
+    if kl_mean > desired_kl * 2.0:
+        alg.learning_rate = max(1e-5, lr / 1.5)
+    elif 0.0 < kl_mean < desired_kl / 2.0:
+        alg.learning_rate = min(1e-2, lr * 1.5)
+
+
+def sync_row_weighted_adaptive_kl(alg: Any, kl_sum: float, row_count: int, *, group: dist.ProcessGroup | None = None) -> float | None:  # fmt: skip
+    desired_kl = getattr(alg, "desired_kl", None)
+    if desired_kl is None or getattr(alg, "schedule", None) != "adaptive":
+        return None
+    if row_count < 0:
+        raise ValueError(f"row_count must be >= 0, got {row_count}")
+    distributed = bool(getattr(alg, "is_multi_gpu", False)) and dist.is_initialized()
+    sharding = getattr(alg, "sharding", None)
+    sg = group if group is not None else getattr(sharding, "collective_group", None)
+    active_group = _resolve_moments_group(sg) if distributed else None
+    dev = collective_device(active_group, alg.device) if active_group is not None else torch.device(alg.device)  # fmt: skip
+    f64 = torch.float64
+    with torch.inference_mode():
+        stats = torch.tensor([float(kl_sum), float(row_count)], dtype=f64, device=dev)
+        if active_group is not None:
+            dist.all_reduce(stats, op=dist.ReduceOp.SUM, group=active_group)
+        kl_mean = float((stats[0] / stats[1].clamp(min=1.0)).item())
+        root = int(dist.get_process_group_ranks(active_group)[0]) if active_group is not None else 0  # fmt: skip
+        if (dist.get_rank() if active_group is not None else 0) == root:
+            _adjust_adaptive_lr(alg, kl_mean, float(desired_kl))
+        if active_group is not None:
+            lr_t = torch.tensor(float(alg.learning_rate), dtype=f64, device=dev)
+            dist.broadcast(lr_t, src=root, group=active_group)
+            alg.learning_rate = float(lr_t.item())
+        for pg in alg.optimizer.param_groups:
+            pg["lr"] = float(alg.learning_rate) * float(pg.get("lr_ratio", 1.0))
+        return kl_mean
+
 
 OUTLIER_MAX_FRACTION: float = 1e-3
 """The largest share of a window's rows the normalizers' outlier guard leaves out (see
@@ -100,6 +163,8 @@ class RowWeightedPPO(PPO):
     reduces: int = 0
     """The gradient all-reduces so far (see `reduce_s`)."""
     _reduce_total_s: float = 0.0
+    sharding: ShardingStrategy | None = None
+    _pre_step: Callable[[], None] | None = None
 
     def __init__(self, *args: Any, use_fused_adam: bool = True, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -113,7 +178,9 @@ class RowWeightedPPO(PPO):
             if use_fused_adam:
                 self.optimizer = fused_adam(self.optimizer)
             keep_kernel(self.optimizer)
-        optimizer = self.optimizer
+        self._wrap_optimizer_step(self.optimizer)
+
+    def _wrap_optimizer_step(self, optimizer: torch.optim.Optimizer) -> None:
         step = optimizer.step
 
         @superdex_profiler_scope("optimizer_step")
@@ -132,14 +199,20 @@ class RowWeightedPPO(PPO):
 
         optimizer.step = finite_step
 
-    def set_rows(self, local_rows: int) -> None:
-        """This window's decisions on this rank; call on every rank before the update."""
+    def _dp_group(self) -> dist.ProcessGroup | None:
+        return self.sharding.collective_group if self.sharding is not None else None
+
+    def set_rows(
+        self, local_rows: int, *, group: dist.ProcessGroup | None = None
+    ) -> None:
         self.local_rows = self.global_rows = local_rows
         if self.is_multi_gpu:
-            rows = torch.tensor([local_rows], dtype=torch.float64)
+            g = _resolve_moments_group(self._dp_group() if group is None else group)
+            dev = collective_device(g, self.device)
+            rows = torch.tensor([local_rows], dtype=torch.float64, device=dev)
             with shared().phase("set_rows"):
-                dist.all_reduce(rows)
-            self.global_rows = int(rows.item())
+                dist.all_reduce(rows, group=g)
+            self.global_rows = int(rows.cpu().item())
 
     def compute_returns(
         self, obs: TensorDict, keep: torch.Tensor | None = None
@@ -155,7 +228,9 @@ class RowWeightedPPO(PPO):
         ):
             return
         advantages = st.returns - st.values
-        count, mean, var = global_moments(advantages.reshape(-1, 1), self.is_multi_gpu)
+        count, mean, var = global_moments(
+            advantages.reshape(-1, 1), self.is_multi_gpu, group=self._dp_group()
+        )
         std = float(var * count / max(count - 1, 1)) ** 0.5
         st.advantages = (advantages - float(mean)) / (std + 1e-8)
 
@@ -169,11 +244,46 @@ class RowWeightedPPO(PPO):
         self._reduce_events.clear()
         return self._reduce_total_s
 
+    def record_reduce_timing(self, *, elapsed_s: float | None = None, events: tuple[torch.cuda.Event, torch.cuda.Event] | None = None) -> None:  # fmt: skip
+        if events is not None:
+            self._reduce_events.append(events)
+        elif elapsed_s is not None:
+            self._reduce_total_s += float(elapsed_s)
+        self.reduces += 1
+
+    def save_unsharded(self) -> dict[str, Any]:
+        return super().save()
+
+    def load_unsharded(self, loaded_dict: dict[str, Any], load_cfg: dict[str, Any] | None = None, strict: bool = True) -> bool:  # fmt: skip
+        return super().load(loaded_dict, load_cfg, strict)
+
+    def save(self) -> dict[str, Any]:
+        return self.sharding.full_state(self) if self.sharding is not None else self.save_unsharded()  # fmt: skip
+
+    def load(self, loaded_dict: dict[str, Any], load_cfg: dict[str, Any] | None = None, strict: bool = True) -> bool:  # fmt: skip
+        return self.sharding.load_state(self, loaded_dict, load_cfg, strict) if self.sharding is not None else self.load_unsharded(loaded_dict, load_cfg, strict)  # fmt: skip
+
+    def timed_all_reduce(self, flat: torch.Tensor, *, group: dist.ProcessGroup | None = None) -> None:  # fmt: skip
+        events = (torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)) if flat.device.type == "cuda" else None  # fmt: skip
+        if events is not None:
+            events[0].record()
+        t0 = time.perf_counter()
+        with shared().phase("all_reduce"):
+            self.radix_all_reduce(flat) if (group is None and self.radix_all_reduce is not None) else dist.all_reduce(flat, group=group)  # fmt: skip
+        if events is not None:
+            events[1].record()
+            self.record_reduce_timing(events=events)
+        else:
+            self.record_reduce_timing(elapsed_s=time.perf_counter() - t0)
+
     def reduce_parameters(self) -> None:
         """RSL-RL's mean of every rank's gradients, the actor's and critic's first scaled by this
         rank's row weight, with RSL-RL's arithmetic but a few kernels: one concatenation scaled
         at once, the all-reduce (`radix_all_reduce`'s when set), and one copy back to the
         gradients; then the actor's and critic's clip by rank 0's norms. Phase ``grad_sync``."""
+        if self.sharding is not None:
+            self.sharding.reduce_and_clip(self)
+            return
         assert self.global_rows > 0, "call set_rows before update"
         with shared().phase("grad_sync"):
             self._reduce_parameters()
@@ -193,26 +303,7 @@ class RowWeightedPPO(PPO):
         ]
         flat = torch.cat([g.view(-1) for g in grads])
         flat[: sum(g.numel() for g in weighted)].mul_(weight)
-        # On CUDA, CUDA events time the all-reduce, so the host does not wait for the device here.
-        cuda = torch.device(self.device).type == "cuda"
-        if cuda:
-            events = (
-                torch.cuda.Event(enable_timing=True),
-                torch.cuda.Event(enable_timing=True),
-            )
-            events[0].record()
-        start = time.perf_counter()
-        with shared().phase("all_reduce"):
-            if self.radix_all_reduce is None:
-                dist.all_reduce(flat)
-            else:
-                self.radix_all_reduce(flat)
-        if cuda:
-            events[1].record()
-            self._reduce_events.append(events)
-        else:
-            self._reduce_total_s += time.perf_counter() - start
-        self.reduces += 1
+        self.timed_all_reduce(flat)
         flat /= self.gpu_world_size
         parts = flat.split([g.numel() for g in grads])
         torch._foreach_copy_(grads, [part.view_as(g) for part, g in zip(parts, grads)])
@@ -232,21 +323,67 @@ class RowWeightedPPO(PPO):
                 model.parameters(), self.clip_norm, norm
             )
 
-    def update(self) -> dict[str, float]:
-        """RSL-RL's update, synchronizing per-minibatch advantage normalization across ranks when
-        `normalize_advantage_per_mini_batch` and `is_multi_gpu` are both enabled."""
+    def _cleanup_failed_sharded_step(self) -> None:
+        if self.sharding is not None:
+            try:
+                self.sharding.on_failed_step(self)
+            except Exception:
+                logger.exception("Sharding failed-step cleanup raised; keeping error")
+
+    @contextmanager
+    def sharded_pre_step(self, hook: Callable[[], None] | None) -> Iterator[None]:
+        prev, self._pre_step = self._pre_step, hook
+        try:
+            yield
+        finally:
+            self._pre_step = prev
+
+    def _apply_sharded_step(self, loss: torch.Tensor) -> None:
+        assert self.sharding is not None
+        self.optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        if self._pre_step is not None:
+            self._pre_step()
+        if self.symmetry is not None and getattr(self.symmetry, "skip", False):
+            cast(Any, self.symmetry).skipped += 1
+            self.optimizer.zero_grad(set_to_none=True)
+            return
+        self.sharding.reduce_and_clip(self)
+        self.sharding.step_optimizer(self)
+
+    def ppo_losses(self, batch: Any, ratio: torch.Tensor, *, values: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor]:  # fmt: skip
+        """A minibatch's clipped surrogate and value losses, shared by RowWeightedPPO and KLPenaltyPPO."""
+        values = self.critic(batch.observations, masks=batch.masks, hidden_state=batch.hidden_states[1]) if values is None else values  # fmt: skip
+        advantages = torch.squeeze(batch.advantages)
+        surrogate = torch.max(
+            -advantages * ratio,
+            -advantages
+            * torch.clamp(ratio, 1.0 - self.clip_param, 1.0 + self.clip_param),
+        ).mean()
+        if not self.use_clipped_value_loss:
+            return surrogate, (batch.returns - values).pow(2).mean()
+        clipped = batch.values + (values - batch.values).clamp(
+            -self.clip_param, self.clip_param
+        )
+        value_loss = torch.max(
+            (values - batch.returns).pow(2), (clipped - batch.returns).pow(2)
+        ).mean()
+        return surrogate, value_loss
+
+    def _run_rsl_update(self) -> dict[str, float]:
         if not (self.normalize_advantage_per_mini_batch and self.is_multi_gpu):
             return super().update()
         st = self.storage
-        orig_gen = st.mini_batch_generator
-        orig_rec = st.recurrent_mini_batch_generator
+        orig_gen, orig_rec = st.mini_batch_generator, st.recurrent_mini_batch_generator
 
-        def _wrap(fn: Any) -> Any:
-            def _wrapped(*a: Any, **k: Any) -> Any:
+        def wrap(fn: Any) -> Any:
+            def wrapped(*a: Any, **k: Any) -> Any:
                 for batch in fn(*a, **k):
                     with torch.no_grad():
                         count, mean, var = global_moments(
-                            batch.advantages.reshape(-1, 1), True
+                            batch.advantages.reshape(-1, 1),
+                            True,
+                            group=self._dp_group(),
                         )
                         std = float(var * count / max(count - 1, 1)) ** 0.5
                         batch.advantages = (batch.advantages - float(mean)) / (
@@ -254,17 +391,78 @@ class RowWeightedPPO(PPO):
                         )
                     yield batch
 
-            return _wrapped
+            return wrapped
 
         self.normalize_advantage_per_mini_batch = False
-        st.mini_batch_generator = _wrap(orig_gen)
-        st.recurrent_mini_batch_generator = _wrap(orig_rec)
+        st.mini_batch_generator = wrap(orig_gen)
+        st.recurrent_mini_batch_generator = wrap(orig_rec)
         try:
             return super().update()
         finally:
             self.normalize_advantage_per_mini_batch = True
             st.mini_batch_generator = orig_gen
             st.recurrent_mini_batch_generator = orig_rec
+
+    def _sharded_update(self) -> dict[str, float]:
+        """Native sharded minibatch loop using shared `ppo_losses` and `sharding` with zero monkeypatches."""
+        assert self.sharding is not None
+        if self.rnd:
+            raise ValueError("sharded RowWeightedPPO.update() does not support RND")
+        totals = {"value": 0.0, "surrogate": 0.0, "entropy": 0.0, **({"symmetry": 0.0} if self.symmetry else {})}  # fmt: skip
+        group, st, updates = self._dp_group(), self.storage, 0
+        make_gen = st.recurrent_mini_batch_generator if (self.actor.is_recurrent or self.critic.is_recurrent) else st.mini_batch_generator  # fmt: skip
+        for batch in make_gen(self.num_mini_batches, self.num_learning_epochs):
+            assert batch.advantages is not None and batch.actions is not None and batch.old_actions_log_prob is not None  # fmt: skip
+            orig_bs = batch.observations.batch_size[0]
+            if self.normalize_advantage_per_mini_batch:
+                with torch.no_grad():
+                    count, mean, var = global_moments(batch.advantages.reshape(-1, 1), self.is_multi_gpu, group=group)  # fmt: skip
+                    std = float(var * count / max(count - 1, 1)) ** 0.5
+                    batch.advantages = (batch.advantages - float(mean)) / (std + 1e-8)
+            if self.symmetry:
+                self.symmetry.augment_batch(batch, orig_bs)
+            self.actor(batch.observations, masks=batch.masks, hidden_state=batch.hidden_states[0], stochastic_output=True)  # fmt: skip
+            actions_log_prob = self.actor.get_output_log_prob(batch.actions)
+            dist_params = tuple(p[:orig_bs] for p in self.actor.output_distribution_params)  # fmt: skip
+            entropy = self.actor.output_entropy[:orig_bs].mean()
+            if self.desired_kl is not None and self.schedule == "adaptive":
+                with torch.inference_mode():
+                    assert batch.old_distribution_params is not None
+                    kl = self.actor.get_kl_divergence(batch.old_distribution_params, dist_params)  # fmt: skip
+                    kl_sum, kl_rows = float(kl.sum().item()), int(kl.numel())
+                sync_row_weighted_adaptive_kl(self, kl_sum, kl_rows, group=group)
+            ratio = torch.exp(actions_log_prob - torch.squeeze(batch.old_actions_log_prob))  # fmt: skip
+            surrogate, value_loss = self.ppo_losses(batch, ratio)
+            loss = surrogate + self.value_loss_coef * value_loss - self.entropy_coef * entropy  # fmt: skip
+            if self.symmetry:
+                sym_loss = self.symmetry.compute_loss(self.actor, batch, orig_bs)
+                if self.symmetry.use_mirror_loss:
+                    loss = loss + self.symmetry.mirror_loss_coeff * sym_loss
+                totals["symmetry"] += float(sym_loss.item())
+            self._apply_sharded_step(loss)
+            totals["value"] += float(value_loss.item())
+            totals["surrogate"] += float(surrogate.item())
+            totals["entropy"] += float(entropy.item())
+            updates += 1
+        st.clear()
+        return {k: v / max(updates, 1) for k, v in totals.items()}
+
+    def update(self) -> dict[str, float]:
+        """RSL-RL's update, delegating grad sync, clipping, stepping, cleanup, and
+        skipped-step flush natively to `sharding` when set (no monkeypatches)."""
+        if self.sharding is None:
+            return self._run_rsl_update()
+        if self.global_rows == 0:
+            self.storage.clear()
+            return {"value": 0.0, "surrogate": 0.0, "entropy": 0.0, **{k: 0.0 for k, on in (("rnd", self.rnd), ("symmetry", self.symmetry)) if on}}  # fmt: skip
+        sharding = self.sharding
+        try:
+            return self._sharded_update()
+        except BaseException:
+            self._cleanup_failed_sharded_step()
+            raise
+        finally:
+            sharding.flush_skipped_steps(self)
 
 
 def all_finite(tensors: list[torch.Tensor]) -> bool:

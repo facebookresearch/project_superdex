@@ -1285,10 +1285,11 @@ class Runner:
         return success_rate(pieces)
 
     def _uses_collective_checkpoint(self) -> bool:
+        alg = getattr(self, "algorithm", None)
         return (
             self.world_size > 1
-            and isinstance(self.algorithm, CollectiveCheckpointing)
-            and self.algorithm.uses_collective_checkpoint()
+            and isinstance(alg, CollectiveCheckpointing)
+            and alg.uses_collective_checkpoint()
         )
 
     def _checkpoint(
