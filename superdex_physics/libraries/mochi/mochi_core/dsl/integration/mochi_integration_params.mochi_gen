@@ -29,7 +29,7 @@ enum IntegrationMethod {
   //
   // @note Its step does not end at its last stage, so its steps use velocity-regularized friction
   // for all contacts (see @ref ContactParams::preferElastoPlasticFriction). Queries refreshed
-  // without a step approximate it with one BackwardEuler stage, which may use elasto-plastic
+  // without a step approximate it with one @ref BackwardEuler stage, which may use elasto-plastic
   // friction.
   DIRK23,
   // @brief DIRK(3,3): 1 step, 3 stages, 3rd order, L-stable.
@@ -42,7 +42,7 @@ enum IntegrationMethod {
   //
   // @note Its step does not end at its last stage, so its steps use velocity-regularized friction
   // for all contacts (see @ref ContactParams::preferElastoPlasticFriction). Queries refreshed
-  // without a step approximate it with one BackwardEuler stage, which may use elasto-plastic
+  // without a step approximate it with one @ref BackwardEuler stage, which may use elasto-plastic
   // friction.
   SymplecticDIRK12,
   // @brief [Experimental] Symplectic DIRK(2,2): 1 step, 2 stages, 2nd order, A-stable.
@@ -52,7 +52,7 @@ enum IntegrationMethod {
   //
   // @note Its step does not end at its last stage, so its steps use velocity-regularized friction
   // for all contacts (see @ref ContactParams::preferElastoPlasticFriction). Queries refreshed
-  // without a step approximate it with one BackwardEuler stage, which may use elasto-plastic
+  // without a step approximate it with one @ref BackwardEuler stage, which may use elasto-plastic
   // friction.
   SymplecticDIRK22,
   // @brief Number of time integration method enum values.

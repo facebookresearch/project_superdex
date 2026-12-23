@@ -1455,7 +1455,7 @@ class Actor [no_init, no_destruct, use_scene] {
   //
   // @param[in] pose Base pose as joint DoFs. Must be of size @ref GetNumDofs.
   // @param[in] deltaDofs Pose delta to add. Must be of size @ref GetNumDofs.
-  // @param[out] outPose Output pose after adding deltaDofs. Must be of size @ref GetNumDofs.
+  // @param[out] outPose Output pose after adding @ref deltaDofs. Must be of size @ref GetNumDofs.
   //
   // @note Only applicable to articulated actors.
   // @note Deltas cannot be simply added to poses. This function uses joint information to correctly
@@ -1631,7 +1631,7 @@ class Actor [no_init, no_destruct, use_scene] {
   //
   // @param[in] params Tracking parameters grouped by constraint type. Each array must be empty,
   // size 1 (broadcast to all links), or size numLinks (per-link). An empty array will broadcast using a
-  // default-constructed PoseTrackingParams (zero gains) to all links.
+  // default-constructed @ref PoseTrackingParams (zero gains) to all links.
   //
   // @note Only applicable to articulated actors with a pose controller.
   // @note Setting zero stiffness and damping disables the constraint but does not destroy it.

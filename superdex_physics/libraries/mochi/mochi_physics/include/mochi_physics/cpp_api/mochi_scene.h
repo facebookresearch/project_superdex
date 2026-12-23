@@ -391,8 +391,8 @@ class Scene {
   /// @brief Return true if both StateHandles are valid and refer to identical state information
   ///   (full precision).
   ///
-  /// @param[in] stateA First StateHandle to compare
-  /// @param[in] stateB Second StateHandle to compare
+  /// @param[in] stateA First @ref mochi::StateHandle "StateHandle" to compare
+  /// @param[in] stateB Second @ref mochi::StateHandle "StateHandle" to compare
   /// @return True if both states are valid and identical.
   [[nodiscard]] virtual bool IsEqualState(StateHandle stateA, StateHandle stateB) const = 0;
 
@@ -967,8 +967,8 @@ class Scene {
   virtual void UpdateDebugger() = 0;
 
   /// @brief Enable or disable collision detection for an ordered pair of contact layer names. Order
-  ///   matters: controls only the specified direction (actors in layerA checking against actors in
-  ///   layerB).
+  ///   matters: controls only the specified direction (actors in @p layerA checking against actors
+  ///   in @p layerB).
   ///
   /// @param[in] layerA Name of the layer of the "colliding" actor (the one checking for contact).
   ///   Must be non-empty.
@@ -1016,8 +1016,8 @@ class Scene {
       Error& error) = 0;
 
   /// @brief Check if collision detection is enabled for an ordered pair of contact layer names.
-  ///   Order matters: refers only to the specified direction (actors in layerA checking against
-  ///   actors in layerB).
+  ///   Order matters: refers only to the specified direction (actors in @p layerA checking against
+  ///   actors in @p layerB).
   ///
   /// @param[in] layerA Name of the layer of the "colliding" actor (the one checking for contact).
   /// @param[in] layerB Name of the layer of the "collider" actor (the one with a

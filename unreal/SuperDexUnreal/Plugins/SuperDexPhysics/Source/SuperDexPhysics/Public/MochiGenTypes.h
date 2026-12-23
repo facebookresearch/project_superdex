@@ -875,7 +875,8 @@ enum class EMochiIntegrationMethod : uint8 {
    *
    * @note Its step does not end at its last stage, so its steps use velocity-regularized friction
    *   for all contacts (see ContactParams::preferElastoPlasticFriction). Queries refreshed without
-   *   a step approximate it with one BackwardEuler stage, which may use elasto-plastic friction.
+   *   a step approximate it with one EMochiIntegrationMethod::BackwardEuler stage, which may use
+   *   elasto-plastic friction.
    *
    * @warning This is an experimental feature. It may be changed or removed in the future. Use at
    *   your own risk.
@@ -889,7 +890,8 @@ enum class EMochiIntegrationMethod : uint8 {
    *
    * @note Its step does not end at its last stage, so its steps use velocity-regularized friction
    *   for all contacts (see ContactParams::preferElastoPlasticFriction). Queries refreshed without
-   *   a step approximate it with one BackwardEuler stage, which may use elasto-plastic friction.
+   *   a step approximate it with one EMochiIntegrationMethod::BackwardEuler stage, which may use
+   *   elasto-plastic friction.
    *
    * @warning This is an experimental feature. It may be changed or removed in the future. Use at
    *   your own risk.
@@ -900,7 +902,8 @@ enum class EMochiIntegrationMethod : uint8 {
    *
    * @note Its step does not end at its last stage, so its steps use velocity-regularized friction
    *   for all contacts (see ContactParams::preferElastoPlasticFriction). Queries refreshed without
-   *   a step approximate it with one BackwardEuler stage, which may use elasto-plastic friction.
+   *   a step approximate it with one EMochiIntegrationMethod::BackwardEuler stage, which may use
+   *   elasto-plastic friction.
    *
    * @warning This is an experimental feature. It may be changed or removed in the future. Use at
    *   your own risk.
@@ -2188,7 +2191,8 @@ struct SUPERDEXPHYSICS_API FMochiExperimentalEvalParams {
    *   plane.
    *
    * @note The SDF gradient for the normal collision force is always implicit.
-   * @note explicitNormals = true and implicitNormalForceForDissipation = false produces contact
+   * @note explicitNormals = true and
+   *   FMochiExperimentalEvalParams::bImplicitNormalForceForDissipation = false produces contact
    *   residuals that are the exact gradients of the contact merit. This improves convergence
    *   guarantees of the Newton solve, but may be less stable due to the explicit treatment.
    * @note A differentiable scene requires explicitNormals = true.

@@ -81,8 +81,8 @@ struct ExperimentalEvalParams {
    * friction plane.
    *
    * @note The SDF gradient for the normal collision force is always implicit.
-   * @note explicitNormals = true and implicitNormalForceForDissipation = false produces contact
-   * residuals that are the exact gradients of the contact merit. This improves convergence
+   * @note explicitNormals = true and @ref implicitNormalForceForDissipation = false produces
+   * contact residuals that are the exact gradients of the contact merit. This improves convergence
    * guarantees of the Newton solve, but may be less stable due to the explicit treatment.
    * @note A differentiable scene requires explicitNormals = true.
    */

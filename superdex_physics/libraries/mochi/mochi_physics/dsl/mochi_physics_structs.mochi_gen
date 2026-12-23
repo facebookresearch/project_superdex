@@ -422,7 +422,7 @@ struct RigidActorParams [equality(default)] {
   // @brief Position [m] of the center of mass in the actor's local frame.
   //
   // @note If not set, computed automatically from geometry.
-  // @note Usually combined with explicit momentOfInertia.
+  // @note Usually combined with explicit @ref momentOfInertia.
   //
   // @see momentOfInertia
   Optional<Real3> centerOfMass [units("m")];
@@ -443,7 +443,7 @@ struct RigidActorParams [equality(default)] {
   // @note Must be finite. A finite but physically invalid tensor (negative principal moments
   // or one violating the triangle inequality) is accepted with a warning, not rejected.
   // @note If not set, computed automatically from geometry and density.
-  // @note Usually combined with explicit centerOfMass.
+  // @note Usually combined with explicit @ref centerOfMass.
   //
   // @see centerOfMass
   Optional<Real6> momentOfInertia [units("kg*m^2")];
@@ -543,7 +543,7 @@ struct SoftActorParams [equality(default)] {
   // @ref MaterialPsdStrategy::MaterialDefault), that value takes precedence. If the @ref material's
   // PSD strategy is also specified, the two must be equal.
   // @note Non-uniform material properties can also be applied after the actor is created. See
-  // experimental::SetSoftMaterialParamsField.
+  // @ref experimental::SetSoftMaterialParamsField.
   //
   // @see Actor::SetSoftMaterialParams, experimental::SetSoftMaterialParamsField
   SoftMaterialParams material = {};
@@ -1097,7 +1097,7 @@ struct ArticulatedLinkParams [equality(default)] {
   // @brief Position [m] of the center of mass in the link actor's local frame.
   //
   // @note If not set, computed automatically from geometry.
-  // @note Usually combined with explicit momentOfInertia.
+  // @note Usually combined with explicit @ref momentOfInertia.
   //
   // @see momentOfInertia
   Optional<Real3> centerOfMass [units("m")];
@@ -1118,7 +1118,7 @@ struct ArticulatedLinkParams [equality(default)] {
   // @note Must be finite. A finite but physically invalid tensor (negative principal moments
   // or one violating the triangle inequality) is accepted with a warning, not rejected.
   // @note If not set, computed automatically from geometry and density.
-  // @note Usually combined with explicit centerOfMass.
+  // @note Usually combined with explicit @ref centerOfMass.
   //
   // @see centerOfMass
   Optional<Real6> momentOfInertia [units("kg*m^2")];
@@ -1842,7 +1842,7 @@ struct ContactPoint {
 
   // @brief Approximate contact position [m] on @ref actorB in world frame.
   //
-  // @note Equivalent to (posA - normal * distance).
+  // @note Equivalent to `posA - normal * distance`.
   Real3 posB [units("m")] = {};
 
   // @brief Contact normal in world frame pointing away from @ref actorB. Unit length.

@@ -526,7 +526,8 @@ struct RigidActorParams {
   /// @brief Position [m] of the center of mass in the actor's local frame.
   ///
   /// @note If not set, computed automatically from geometry.
-  /// @note Usually combined with explicit momentOfInertia.
+  /// @note Usually combined with explicit
+  ///   @ref mochi::RigidActorParams::momentOfInertia "momentOfInertia".
   ///
   /// @see @ref mochi::RigidActorParams::momentOfInertia "momentOfInertia"
   std::optional<Real3> centerOfMass;
@@ -547,7 +548,8 @@ struct RigidActorParams {
   /// @note Must be finite. A finite but physically invalid tensor (negative principal moments or
   ///   one violating the triangle inequality) is accepted with a warning, not rejected.
   /// @note If not set, computed automatically from geometry and density.
-  /// @note Usually combined with explicit centerOfMass.
+  /// @note Usually combined with explicit
+  ///   @ref mochi::RigidActorParams::centerOfMass "centerOfMass".
   ///
   /// @see @ref mochi::RigidActorParams::centerOfMass "centerOfMass"
   std::optional<Real6> momentOfInertia;
@@ -667,7 +669,7 @@ struct SoftActorParams {
   ///   that value takes precedence. If the @ref mochi::SoftActorParams::material "material"'s PSD
   ///   strategy is also specified, the two must be equal.
   /// @note Non-uniform material properties can also be applied after the actor is created. See
-  ///   experimental::SetSoftMaterialParamsField.
+  ///   `experimental::SetSoftMaterialParamsField`.
   ///
   /// @see @ref mochi::Actor::SetSoftMaterialParams "Actor::SetSoftMaterialParams",
   ///   `experimental::SetSoftMaterialParamsField`
@@ -1302,7 +1304,8 @@ struct ArticulatedLinkParams {
   /// @brief Position [m] of the center of mass in the link actor's local frame.
   ///
   /// @note If not set, computed automatically from geometry.
-  /// @note Usually combined with explicit momentOfInertia.
+  /// @note Usually combined with explicit
+  ///   @ref mochi::ArticulatedLinkParams::momentOfInertia "momentOfInertia".
   ///
   /// @see @ref mochi::ArticulatedLinkParams::momentOfInertia "momentOfInertia"
   std::optional<Real3> centerOfMass;
@@ -1323,7 +1326,8 @@ struct ArticulatedLinkParams {
   /// @note Must be finite. A finite but physically invalid tensor (negative principal moments or
   ///   one violating the triangle inequality) is accepted with a warning, not rejected.
   /// @note If not set, computed automatically from geometry and density.
-  /// @note Usually combined with explicit centerOfMass.
+  /// @note Usually combined with explicit
+  ///   @ref mochi::ArticulatedLinkParams::centerOfMass "centerOfMass".
   ///
   /// @see @ref mochi::ArticulatedLinkParams::centerOfMass "centerOfMass"
   std::optional<Real6> momentOfInertia;
@@ -2229,7 +2233,7 @@ struct ContactPoint {
   /// @brief Approximate contact position [m] on @ref mochi::ContactPoint::actorB "actorB" in world
   ///   frame.
   ///
-  /// @note Equivalent to (posA - normal * distance).
+  /// @note Equivalent to `posA - normal * distance`.
   Real3 posB = {};
 
   /// @brief Contact normal in world frame pointing away from

@@ -22,7 +22,7 @@ struct GridSdfData [no_capi, equality(default)] {
   ctor GridSdfData(GridSdfDataView const& src) [overloaded];
   // @brief Dimensions of the SDF grid in X, Y, and Z.
   Int3 dims;
-  // @brief Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2].
+  // @brief Signed distance values [m]. Size must be `dims[0] * dims[1] * dims[2]`.
   DynamicArray<real> values [units("m")];
   // @brief Spatial bounds of the SDF grid. Values are distributed uniformly within this volume.
   Aabb bounds;
@@ -58,7 +58,7 @@ struct GridSdfDataView [no_capi, equality(default), view_of(GridSdfData)] {
   ctor GridSdfDataView(GridSdfData const& src [keep_alive]) [implicit, overloaded];
   // @brief Dimensions of the SDF grid in X, Y, and Z.
   Int3 dims;
-  // @brief Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2].
+  // @brief Signed distance values [m]. Size must be `dims[0] * dims[1] * dims[2]`.
   Span<real const> values;
   // @brief Spatial bounds of the SDF grid. Values are distributed uniformly within this volume.
   Aabb bounds;

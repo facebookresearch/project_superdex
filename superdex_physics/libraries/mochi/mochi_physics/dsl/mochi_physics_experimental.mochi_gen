@@ -118,7 +118,7 @@ enum experimental::ControlType {
 // control type (1 for single-DoF modes, 3 for 3D modes).
 // @param[in] controlTypes A span indicating the control type for each control channel.
 // @param[in] dofOrLinkIndices A span indicating the DoF index (for single-DoF modes) or link index
-// (for 3D modes) for each control channel. Must be same size as controlTypes.
+// (for 3D modes) for each control channel. Must be same size as @ref controlTypes.
 //
 // @note Only applicable to articulated actors.
 // @note Supports 4 control types: @ref experimental::ControlType::SingleDof, @ref
@@ -156,7 +156,7 @@ fn experimental::SetArticulatedForceAndTargetPose(Actor* actor, Span<real const>
 // actors (see @ref Actor::GetNestedLinkActors). Other root joint types return an error.
 // @note The root joint's DoFs are measured from the actor's root transform (@ref
 // Actor::GetRootTransform) through the root joint's frames, not from the world. Setting the
-// returned DoFs places the root link at worldFromRootLink.
+// returned DoFs places the root link at @ref worldFromRootLink.
 // @note Does not change the actor.
 //
 // @see Actor::SetArticulatedPoseFromJoints, Actor::SetArticulatedTargetPose,

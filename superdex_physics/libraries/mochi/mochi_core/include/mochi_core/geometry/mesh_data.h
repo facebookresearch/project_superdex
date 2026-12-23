@@ -125,8 +125,8 @@ struct SkinningData {
   explicit SkinningData(SkinningDataView const& src);
 
   int weightsPerNode = 0; ///< Number of weights and indices per node being skinned.
-  DynamicArray<int> indices; ///< Indices for each node. Size = numNodes * weightsPerNode.
-  DynamicArray<real> weights; ///< Weights for each node. Size = numNodes * weightsPerNode.
+  DynamicArray<int> indices; ///< Indices for each node. Size = `numNodes * weightsPerNode`.
+  DynamicArray<real> weights; ///< Weights for each node. Size = `numNodes * weightsPerNode`.
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(SkinningData const& other) const = default;
@@ -156,8 +156,8 @@ struct SkinningDataView {
   SkinningDataView(SkinningData const& src);
 
   int weightsPerNode = 0; ///< Number of weights and indices per node being skinned.
-  Span<int const> indices; ///< Indices for each node. Size = numNodes * weightsPerNode.
-  Span<real const> weights; ///< Weights for each node. Size = numNodes * weightsPerNode.
+  Span<int const> indices; ///< Indices for each node. Size = `numNodes * weightsPerNode`.
+  Span<real const> weights; ///< Weights for each node. Size = `numNodes * weightsPerNode`.
 
 #if MOCHI_LANGUAGE_CPP20
   bool operator==(SkinningDataView const& other) const = default;

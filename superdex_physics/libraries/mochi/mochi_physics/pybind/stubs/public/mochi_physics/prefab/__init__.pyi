@@ -4206,8 +4206,9 @@ def get_prefab_full_path(
             prefixed with "./" to indicate it is relative to the prefab file).
         root_for_relative_path (str): Root directory used to resolve paths that are
             not prefixed with "./".
-        prefab_file_path (str): Path to the prefab file that references inputPath,
-            used to resolve "./"-prefixed paths relative to its location.
+        prefab_file_path (str): Path to the prefab file that references
+            ``input_path``, used to resolve "./"-prefixed paths relative to its
+            location.
 
     Returns:
         The resolved full path.

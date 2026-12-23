@@ -847,12 +847,12 @@ class SkinningData:
     """Number of weights and indices per skinned node."""
     @property
     def indices(self) -> DynamicArrayInt:
-        """Indices for each node. Size is numNodes * weightsPerNode."""
+        """Indices for each node. Size is ``numNodes * weightsPerNode``."""
     @indices.setter
     def indices(self, value: ArrayLikeInt) -> None: ...
     @property
     def weights(self) -> DynamicArrayReal:
-        """Weights for each node. Size is numNodes * weightsPerNode."""
+        """Weights for each node. Size is ``numNodes * weightsPerNode``."""
     @weights.setter
     def weights(self, value: ArrayLikeReal) -> None: ...
     @overload
@@ -885,10 +885,10 @@ class SkinningDataView:
     """Number of weights and indices per skinned node."""
     @property
     def indices(self) -> SpanConstInt:
-        """Indices for each node. Size is numNodes * weightsPerNode."""
+        """Indices for each node. Size is ``numNodes * weightsPerNode``."""
     @property
     def weights(self) -> SpanConstReal:
-        """Weights for each node. Size is numNodes * weightsPerNode."""
+        """Weights for each node. Size is ``numNodes * weightsPerNode``."""
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -2698,7 +2698,7 @@ class GridSdfData:
     def dims(self, value: Int3Like) -> None: ...
     @property
     def values(self) -> DynamicArrayReal:
-        """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
+        """Signed distance values [m]. Size must be ``dims[0] * dims[1] * dims[2]``."""
     @values.setter
     def values(self, value: ArrayLikeReal) -> None: ...
     bounds: Aabb
@@ -2786,7 +2786,7 @@ class GridSdfDataView:
     def dims(self, value: Int3Like) -> None: ...
     @property
     def values(self) -> SpanConstReal:
-        """Signed distance values [m]. Size must be dims[0] * dims[1] * dims[2]."""
+        """Signed distance values [m]. Size must be ``dims[0] * dims[1] * dims[2]``."""
     bounds: Aabb
     """Spatial bounds of the SDF grid. Values are distributed uniformly within this
     volume.
@@ -4213,10 +4213,11 @@ class ExperimentalEvalParams:
         The SDF gradient for the normal collision force is always implicit.
 
     Note:
-        explicitNormals = true and implicitNormalForceForDissipation = false
-        produces contact residuals that are the exact gradients of the contact
-        merit. This improves convergence guarantees of the Newton solve, but may be
-        less stable due to the explicit treatment.
+        explicitNormals = true and
+        :attr:`~superdex.physics.ExperimentalEvalParams.implicit_normal_force_for_dissipation`
+        = false produces contact residuals that are the exact gradients of the
+        contact merit. This improves convergence guarantees of the Newton solve, but
+        may be less stable due to the explicit treatment.
 
     Note:
         A differentiable scene requires explicitNormals = true.
@@ -4322,8 +4323,9 @@ class IntegrationMethod:
         Its step does not end at its last stage, so its steps use
         velocity-regularized friction for all contacts (see
         :attr:`~superdex.physics.ContactParams.prefer_elasto_plastic_friction`).
-        Queries refreshed without a step approximate it with one BackwardEuler
-        stage, which may use elasto-plastic friction.
+        Queries refreshed without a step approximate it with one
+        :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>` stage, which
+        may use elasto-plastic friction.
 
     Warning:
         This is an experimental feature. It may be changed or removed in the future.
@@ -4339,8 +4341,9 @@ class IntegrationMethod:
         Its step does not end at its last stage, so its steps use
         velocity-regularized friction for all contacts (see
         :attr:`~superdex.physics.ContactParams.prefer_elasto_plastic_friction`).
-        Queries refreshed without a step approximate it with one BackwardEuler
-        stage, which may use elasto-plastic friction.
+        Queries refreshed without a step approximate it with one
+        :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>` stage, which
+        may use elasto-plastic friction.
 
     Warning:
         This is an experimental feature. It may be changed or removed in the future.
@@ -4353,8 +4356,9 @@ class IntegrationMethod:
         Its step does not end at its last stage, so its steps use
         velocity-regularized friction for all contacts (see
         :attr:`~superdex.physics.ContactParams.prefer_elasto_plastic_friction`).
-        Queries refreshed without a step approximate it with one BackwardEuler
-        stage, which may use elasto-plastic friction.
+        Queries refreshed without a step approximate it with one
+        :class:`BACKWARD_EULER <superdex.physics.IntegrationMethod>` stage, which
+        may use elasto-plastic friction.
 
     Warning:
         This is an experimental feature. It may be changed or removed in the future.
@@ -5960,7 +5964,8 @@ class RigidActorParams:
             If not set, computed automatically from geometry.
 
         Note:
-            Usually combined with explicit momentOfInertia.
+            Usually combined with explicit
+            :attr:`~superdex.physics.RigidActorParams.moment_of_inertia`.
 
         See Also:
             :attr:`~superdex.physics.RigidActorParams.moment_of_inertia`
@@ -5997,7 +6002,8 @@ class RigidActorParams:
             If not set, computed automatically from geometry and density.
 
         Note:
-            Usually combined with explicit centerOfMass.
+            Usually combined with explicit
+            :attr:`~superdex.physics.RigidActorParams.center_of_mass`.
 
         See Also:
             :attr:`~superdex.physics.RigidActorParams.center_of_mass`
@@ -6178,7 +6184,8 @@ class SoftActorParams:
 
     Note:
         Non-uniform material properties can also be applied after the actor is
-        created. See experimental::SetSoftMaterialParamsField.
+        created. See
+        :func:`~superdex.physics.experimental.set_soft_material_params_field`.
 
     See Also:
         :meth:`~superdex.physics.Actor.set_soft_material_params`,
@@ -7051,7 +7058,8 @@ class ArticulatedLinkParams:
             If not set, computed automatically from geometry.
 
         Note:
-            Usually combined with explicit momentOfInertia.
+            Usually combined with explicit
+            :attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia`.
 
         See Also:
             :attr:`~superdex.physics.ArticulatedLinkParams.moment_of_inertia`
@@ -7088,7 +7096,8 @@ class ArticulatedLinkParams:
             If not set, computed automatically from geometry and density.
 
         Note:
-            Usually combined with explicit centerOfMass.
+            Usually combined with explicit
+            :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`.
 
         See Also:
             :attr:`~superdex.physics.ArticulatedLinkParams.center_of_mass`
@@ -8447,7 +8456,7 @@ class ContactPoint:
         :attr:`~superdex.physics.ContactPoint.actor_b` in world frame.
 
         Note:
-            Equivalent to (posA - normal * distance).
+            Equivalent to ``posA - normal * distance``.
         """
     @pos_b.setter
     def pos_b(self, value: Real3Like) -> None: ...
@@ -9946,7 +9955,7 @@ def create_plane_shape(normal: Real3Like, distance: float) -> ShapeHandle:
             Need not be unit length; it is normalized internally.
         distance (float): Signed offset [m] from the origin to the plane, measured
             along the (normalized) ``normal``. The plane equation is
-            dot(normalize(normal), x) = distance.
+            ``dot(normalize(normal), x) = distance``.
 
     Returns:
         A :class:`~superdex.physics.ShapeHandle` that can be used to create rigid
@@ -13115,8 +13124,8 @@ class Actor:
                 :meth:`~superdex.physics.Actor.get_num_dofs`.
             delta_dofs (ArrayLikeReal): Pose delta to add. Must be of size
                 :meth:`~superdex.physics.Actor.get_num_dofs`.
-            out_pose (ArrayLikeReal): Output pose after adding deltaDofs. Must be of
-                size :meth:`~superdex.physics.Actor.get_num_dofs`.
+            out_pose (ArrayLikeReal): Output pose after adding ``delta_dofs``. Must be
+                of size :meth:`~superdex.physics.Actor.get_num_dofs`.
 
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.
@@ -13480,7 +13489,8 @@ class Actor:
             params (PoseControllerParams): Tracking parameters grouped by constraint
                 type. Each array must be empty, size 1 (broadcast to all links), or size
                 numLinks (per-link). An empty array will broadcast using a
-                default-constructed PoseTrackingParams (zero gains) to all links.
+                default-constructed :class:`~superdex.physics.PoseTrackingParams` (zero
+                gains) to all links.
 
         Raises:
             :class:`~superdex.physics.Error`: If an error occurs.
@@ -14840,8 +14850,10 @@ class Scene:
         information (full precision).
 
         Args:
-            state_a (StateHandle): First StateHandle to compare
-            state_b (StateHandle): Second StateHandle to compare
+            state_a (StateHandle): First :class:`~superdex.physics.StateHandle` to
+                compare
+            state_b (StateHandle): Second :class:`~superdex.physics.StateHandle` to
+                compare
 
         Returns:
             True if both states are valid and identical.
@@ -15916,8 +15928,8 @@ class Scene:
         enable: bool,
     ) -> None:
         """Enable or disable collision detection for an ordered pair of contact layer
-        names. Order matters: controls only the specified direction (actors in layerA
-        checking against actors in layerB).
+        names. Order matters: controls only the specified direction (actors in
+        ``layer_a`` checking against actors in ``layer_b``).
 
         Args:
             layer_a (str): Name of the layer of the "colliding" actor (the one checking
@@ -15979,8 +15991,8 @@ class Scene:
         """
     def is_layer_contact_enabled(self, layer_a: str, layer_b: str) -> bool:
         """Check if collision detection is enabled for an ordered pair of contact layer
-        names. Order matters: refers only to the specified direction (actors in layerA
-        checking against actors in layerB).
+        names. Order matters: refers only to the specified direction (actors in
+        ``layer_a`` checking against actors in ``layer_b``).
 
         Args:
             layer_a (str): Name of the layer of the "colliding" actor (the one checking

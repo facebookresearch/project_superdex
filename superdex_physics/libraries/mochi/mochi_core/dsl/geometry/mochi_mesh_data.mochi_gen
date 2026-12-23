@@ -63,9 +63,9 @@ struct SkinningData [no_capi, equality(default)] {
   ctor SkinningData(SkinningDataView const& src) [overloaded];
   // @brief Number of weights and indices per skinned node.
   int weightsPerNode;
-  // @brief Indices for each node. Size is numNodes * weightsPerNode.
+  // @brief Indices for each node. Size is `numNodes * weightsPerNode`.
   DynamicArray<int> indices;
-  // @brief Weights for each node. Size is numNodes * weightsPerNode.
+  // @brief Weights for each node. Size is `numNodes * weightsPerNode`.
   DynamicArray<real> weights;
 };
 
@@ -79,9 +79,9 @@ struct SkinningDataView [no_capi, equality(default), view_of(SkinningData)] {
   ctor SkinningDataView(SkinningData const& src [keep_alive]) [implicit, overloaded];
   // @brief Number of weights and indices per skinned node.
   int weightsPerNode;
-  // @brief Indices for each node. Size is numNodes * weightsPerNode.
+  // @brief Indices for each node. Size is `numNodes * weightsPerNode`.
   Span<int const> indices;
-  // @brief Weights for each node. Size is numNodes * weightsPerNode.
+  // @brief Weights for each node. Size is `numNodes * weightsPerNode`.
   Span<real const> weights;
 };
 

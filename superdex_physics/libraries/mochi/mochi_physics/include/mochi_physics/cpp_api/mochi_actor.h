@@ -1868,7 +1868,7 @@ class Actor {
   ///   @ref mochi::Actor::GetNumDofs "GetNumDofs".
   /// @param[in] deltaDofs Pose delta to add. Must be of size
   ///   @ref mochi::Actor::GetNumDofs "GetNumDofs".
-  /// @param[out] outPose Output pose after adding deltaDofs. Must be of size
+  /// @param[out] outPose Output pose after adding @p deltaDofs. Must be of size
   ///   @ref mochi::Actor::GetNumDofs "GetNumDofs".
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   ///
@@ -2118,7 +2118,8 @@ class Actor {
   ///
   /// @param[in] params Tracking parameters grouped by constraint type. Each array must be empty,
   ///   size 1 (broadcast to all links), or size numLinks (per-link). An empty array will broadcast
-  ///   using a default-constructed PoseTrackingParams (zero gains) to all links.
+  ///   using a default-constructed @ref mochi::PoseTrackingParams "PoseTrackingParams" (zero gains)
+  ///   to all links.
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   ///
   /// @note Only applicable to articulated actors with a pose controller.

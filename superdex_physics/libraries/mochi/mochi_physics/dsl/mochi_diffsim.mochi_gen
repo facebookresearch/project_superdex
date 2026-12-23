@@ -418,7 +418,7 @@ fn diffsim::SetArticulatedJointVelocitiesBackward(Actor const* actor, Span<real>
 //
 // @param[in] actor The articulated or standalone rigid actor.
 // @param[in] dofIndices DOF indices matching the forward call. Must be unique and match the size of
-// outGradForceValues.
+// @ref outGradForceValues.
 // @param[out] outGradForceValues Gradient wrt force values. The caller is responsible for
 // accumulation.
 fn diffsim::SetExternalForcesOnDofsBackward(Actor const* actor, Span<int const> dofIndices, Span<real> outGradForceValues) -> void [mochi_error];

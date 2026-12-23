@@ -112,8 +112,8 @@ MOCHI_NO_INLINE void Define_SkinningData(PybindRegistry& registry) {
     .def("__copy__", [](mochi::SkinningData const& self) { return mochi::SkinningData(self); })
     .def("__deepcopy__", [](mochi::SkinningData const& self, nb::dict) { return mochi::SkinningData(self); })
     .def_rw("weights_per_node", &mochi::SkinningData::weightsPerNode, "Number of weights and indices per skinned node.")
-    .def_prop_rw("indices", [](mochi::SkinningData& self) -> mochi::DynamicArray<int>& { return self.indices; }, [](mochi::SkinningData& self, nb::object val) { self.indices = nb::cast<mochi::DynamicArray<int>>(val); }, "Indices for each node. Size is numNodes * weightsPerNode.")
-    .def_prop_rw("weights", [](mochi::SkinningData& self) -> mochi::DynamicArray<mochi::real>& { return self.weights; }, [](mochi::SkinningData& self, nb::object val) { self.weights = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Weights for each node. Size is numNodes * weightsPerNode.")
+    .def_prop_rw("indices", [](mochi::SkinningData& self) -> mochi::DynamicArray<int>& { return self.indices; }, [](mochi::SkinningData& self, nb::object val) { self.indices = nb::cast<mochi::DynamicArray<int>>(val); }, "Indices for each node. Size is ``numNodes * weightsPerNode``.")
+    .def_prop_rw("weights", [](mochi::SkinningData& self) -> mochi::DynamicArray<mochi::real>& { return self.weights; }, [](mochi::SkinningData& self, nb::object val) { self.weights = nb::cast<mochi::DynamicArray<mochi::real>>(val); }, "Weights for each node. Size is ``numNodes * weightsPerNode``.")
     .def(nb::init<mochi::SkinningDataView const&>()
       , nb::arg("src")
       , "Copy from :class:`~superdex.physics.SkinningDataView`.\n\nArgs:\n    src (SkinningDataView): Source data."
@@ -130,8 +130,8 @@ MOCHI_NO_INLINE void Define_SkinningDataView(PybindRegistry& registry) {
     .def("__copy__", [](mochi::SkinningDataView const&) { throw nb::type_error("SkinningDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer)."); })
     .def("__deepcopy__", [](mochi::SkinningDataView const&, nb::dict) { throw nb::type_error("SkinningDataView cannot be copied because it contains non-owning members (Span, StringView, or pointer). Shallow copy is not currently allowed either, to prevent mistakes."); })
     .def_rw("weights_per_node", &mochi::SkinningDataView::weightsPerNode, "Number of weights and indices per skinned node.")
-    .def_ro("indices", &mochi::SkinningDataView::indices, "Indices for each node. Size is numNodes * weightsPerNode.")
-    .def_ro("weights", &mochi::SkinningDataView::weights, "Weights for each node. Size is numNodes * weightsPerNode.")
+    .def_ro("indices", &mochi::SkinningDataView::indices, "Indices for each node. Size is ``numNodes * weightsPerNode``.")
+    .def_ro("weights", &mochi::SkinningDataView::weights, "Weights for each node. Size is ``numNodes * weightsPerNode``.")
     .def(nb::init<mochi::SkinningData const&>()
       , nb::arg("src"), nb::keep_alive<1, 2>()
       , "Implicit conversion from :class:`~superdex.physics.SkinningData`.\n\nArgs:\n    src (SkinningData): Source data."

@@ -313,8 +313,8 @@ class Scene [no_init, no_destruct] {
   // @brief Return true if both StateHandles are valid and refer to identical state information
   // (full precision).
   //
-  // @param[in] stateA First StateHandle to compare
-  // @param[in] stateB Second StateHandle to compare
+  // @param[in] stateA First @ref StateHandle to compare
+  // @param[in] stateB Second @ref StateHandle to compare
   //
   // @return True if both states are valid and identical.
   fn IsEqualState(StateHandle stateA, StateHandle stateB) -> bool [pure, virtual, const, nodiscard];
@@ -773,8 +773,8 @@ class Scene [no_init, no_destruct] {
 
   # Contact Filtering
   // @brief Enable or disable collision detection for an ordered pair of contact layer names. Order
-  // matters: controls only the specified direction (actors in layerA checking against actors in
-  // layerB).
+  // matters: controls only the specified direction (actors in @ref layerA checking against actors
+  // in @ref layerB).
   //
   // @param[in] layerA Name of the layer of the "colliding" actor (the one checking for contact).
   // Must be non-empty.
@@ -805,8 +805,8 @@ class Scene [no_init, no_destruct] {
   fn EnableLayerContactSymmetric(StringView layerA, StringView layerB, bool enable) -> void [pure, virtual, mochi_error];
 
   // @brief Check if collision detection is enabled for an ordered pair of contact layer names.
-  // Order matters: refers only to the specified direction (actors in layerA checking against
-  // actors in layerB).
+  // Order matters: refers only to the specified direction (actors in @ref layerA checking against
+  // actors in @ref layerB).
   //
   // @param[in] layerA Name of the layer of the "colliding" actor (the one checking for contact).
   // @param[in] layerB Name of the layer of the "collider" actor (the one with a @ref ColliderType

@@ -1603,7 +1603,7 @@ fn prefab::AddToScene(StringView prefabPath, StringView rootPath, Scene* scene) 
 // @param[in] rootForRelativePath Root directory used to resolve paths that are
 // not prefixed with "./".
 // @param[in] prefabFilePath Path to the prefab file that references
-// inputPath, used to resolve "./"-prefixed paths relative to its location.
+// @ref inputPath, used to resolve "./"-prefixed paths relative to its location.
 // @return The resolved full path.
 //
 // @note Absolute paths are returned unchanged. Paths starting with "./" are resolved relative to

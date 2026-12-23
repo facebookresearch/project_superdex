@@ -1065,7 +1065,7 @@
 /// @brief Position [m] of the center of mass in the actor's local frame.
 ///
 /// @note If not set, computed automatically from geometry.
-/// @note Usually combined with explicit momentOfInertia.
+/// @note Usually combined with explicit @ref mochi::RigidActorParams::momentOfInertia "momentOfInertia".
 ///
 /// @see @ref mochi::RigidActorParams::momentOfInertia "momentOfInertia"
 ///
@@ -1086,7 +1086,7 @@
 /// @note Many CAD tools (e.g., Solidworks) use positive tensor notation requiring negation of off-diagonal terms. See https://www.mathworks.com/help/sm/ug/specify-custom-inertia.html.
 /// @note Must be finite. A finite but physically invalid tensor (negative principal moments or one violating the triangle inequality) is accepted with a warning, not rejected.
 /// @note If not set, computed automatically from geometry and density.
-/// @note Usually combined with explicit centerOfMass.
+/// @note Usually combined with explicit @ref mochi::RigidActorParams::centerOfMass "centerOfMass".
 ///
 /// @see @ref mochi::RigidActorParams::centerOfMass "centerOfMass"
 ///
@@ -1183,7 +1183,7 @@
 ///
 /// @note If the shape contains per-element material data of the same @ref mochi::SoftMaterialType "SoftMaterialType", the per-element values from the shape take precedence over and replace these uniform values. If the shape's per-element material type differs, these uniform values are used instead.
 /// @note The actor uses a single PSD strategy for all elements. By default it is the @ref mochi::SoftActorParams::material "material"'s PSD strategy. If the shape supplies per-element material data of a matching @ref mochi::SoftMaterialType "SoftMaterialType" whose @ref mochi::PerElementSoftMaterialData::psdStrategy "PerElementSoftMaterialData::psdStrategy" is specified (i.e. not @ref mochi::MaterialPsdStrategy::MaterialDefault "MaterialPsdStrategy::MaterialDefault"), that value takes precedence. If the @ref mochi::SoftActorParams::material "material"'s PSD strategy is also specified, the two must be equal.
-/// @note Non-uniform material properties can also be applied after the actor is created. See experimental::SetSoftMaterialParamsField.
+/// @note Non-uniform material properties can also be applied after the actor is created. See `experimental::SetSoftMaterialParamsField`.
 ///
 /// @see @ref mochi::Actor::SetSoftMaterialParams "Actor::SetSoftMaterialParams", `experimental::SetSoftMaterialParamsField`
 ///
@@ -1774,7 +1774,7 @@
 /// @brief Position [m] of the center of mass in the link actor's local frame.
 ///
 /// @note If not set, computed automatically from geometry.
-/// @note Usually combined with explicit momentOfInertia.
+/// @note Usually combined with explicit @ref mochi::ArticulatedLinkParams::momentOfInertia "momentOfInertia".
 ///
 /// @see @ref mochi::ArticulatedLinkParams::momentOfInertia "momentOfInertia"
 ///
@@ -1795,7 +1795,7 @@
 /// @note Many CAD tools (e.g., Solidworks) use positive tensor notation requiring negation of off-diagonal terms. See https://www.mathworks.com/help/sm/ug/specify-custom-inertia.html.
 /// @note Must be finite. A finite but physically invalid tensor (negative principal moments or one violating the triangle inequality) is accepted with a warning, not rejected.
 /// @note If not set, computed automatically from geometry and density.
-/// @note Usually combined with explicit centerOfMass.
+/// @note Usually combined with explicit @ref mochi::ArticulatedLinkParams::centerOfMass "centerOfMass".
 ///
 /// @see @ref mochi::ArticulatedLinkParams::centerOfMass "centerOfMass"
 ///
@@ -2596,7 +2596,7 @@
 ///
 /// @brief Approximate contact position [m] on @ref mochi::ContactPoint::actorB "actorB" in world frame.
 ///
-/// @note Equivalent to (posA - normal * distance).
+/// @note Equivalent to `posA - normal * distance`.
 ///
 
 /// @var mochi::ContactPoint::normal
@@ -3478,7 +3478,7 @@
 /// @brief Create an implicit plane with infinite extents.
 ///
 /// @param[in] normal Normal vector of the plane, in the shape's local frame. Need not be unit length; it is normalized internally.
-/// @param[in] distance Signed offset [m] from the origin to the plane, measured along the (normalized) @p normal. The plane equation is dot(normalize(normal), x) = distance.
+/// @param[in] distance Signed offset [m] from the origin to the plane, measured along the (normalized) @p normal. The plane equation is `dot(normalize(normal), x) = distance`.
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 /// @return A @ref mochi::ShapeHandle "ShapeHandle" that can be used to create rigid actors.
 ///
@@ -5209,7 +5209,7 @@
 ///
 /// @param[in] pose Base pose as joint DoFs. Must be of size @ref mochi::Actor::GetNumDofs "GetNumDofs".
 /// @param[in] deltaDofs Pose delta to add. Must be of size @ref mochi::Actor::GetNumDofs "GetNumDofs".
-/// @param[out] outPose Output pose after adding deltaDofs. Must be of size @ref mochi::Actor::GetNumDofs "GetNumDofs".
+/// @param[out] outPose Output pose after adding @p deltaDofs. Must be of size @ref mochi::Actor::GetNumDofs "GetNumDofs".
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 ///
 /// @note Only applicable to articulated actors.
@@ -5392,7 +5392,7 @@
 ///
 /// @brief Set the pose controller's tracking parameters.
 ///
-/// @param[in] params Tracking parameters grouped by constraint type. Each array must be empty, size 1 (broadcast to all links), or size numLinks (per-link). An empty array will broadcast using a default-constructed PoseTrackingParams (zero gains) to all links.
+/// @param[in] params Tracking parameters grouped by constraint type. Each array must be empty, size 1 (broadcast to all links), or size numLinks (per-link). An empty array will broadcast using a default-constructed @ref mochi::PoseTrackingParams "PoseTrackingParams" (zero gains) to all links.
 /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
 ///
 /// @note Only applicable to articulated actors with a pose controller.
@@ -6176,8 +6176,8 @@
 ///
 /// @brief Return true if both StateHandles are valid and refer to identical state information (full precision).
 ///
-/// @param[in] stateA First StateHandle to compare
-/// @param[in] stateB Second StateHandle to compare
+/// @param[in] stateA First @ref mochi::StateHandle "StateHandle" to compare
+/// @param[in] stateB Second @ref mochi::StateHandle "StateHandle" to compare
 /// @return True if both states are valid and identical.
 ///
 
@@ -6665,7 +6665,7 @@
 
 /// @fn void mochi::Scene::EnableLayerContactAsymmetric(std::string_view layerA, std::string_view layerB, bool enable, Error& error)
 ///
-/// @brief Enable or disable collision detection for an ordered pair of contact layer names. Order matters: controls only the specified direction (actors in layerA checking against actors in layerB).
+/// @brief Enable or disable collision detection for an ordered pair of contact layer names. Order matters: controls only the specified direction (actors in @p layerA checking against actors in @p layerB).
 ///
 /// @param[in] layerA Name of the layer of the "colliding" actor (the one checking for contact). Must be non-empty.
 /// @param[in] layerB Name of the layer of the "collider" actor (the one with a @ref mochi::ColliderType "ColliderType" being tested). Must be non-empty.
@@ -6694,7 +6694,7 @@
 
 /// @fn bool mochi::Scene::IsLayerContactEnabled(std::string_view layerA, std::string_view layerB) const
 ///
-/// @brief Check if collision detection is enabled for an ordered pair of contact layer names. Order matters: refers only to the specified direction (actors in layerA checking against actors in layerB).
+/// @brief Check if collision detection is enabled for an ordered pair of contact layer names. Order matters: refers only to the specified direction (actors in @p layerA checking against actors in @p layerB).
 ///
 /// @param[in] layerA Name of the layer of the "colliding" actor (the one checking for contact).
 /// @param[in] layerB Name of the layer of the "collider" actor (the one with a @ref mochi::ColliderType "ColliderType" being tested).
@@ -8897,7 +8897,7 @@
 ///
 /// @param[in] inputPath The path to resolve, as stored in the prefab (may be prefixed with "./" to indicate it is relative to the prefab file).
 /// @param[in] rootForRelativePath Root directory used to resolve paths that are not prefixed with "./".
-/// @param[in] prefabFilePath Path to the prefab file that references inputPath, used to resolve "./"-prefixed paths relative to its location.
+/// @param[in] prefabFilePath Path to the prefab file that references @p inputPath, used to resolve "./"-prefixed paths relative to its location.
 /// @return The resolved full path.
 ///
 /// @note Absolute paths are returned unchanged. Paths starting with "./" are resolved relative to the directory containing @p prefabFilePath when provided. Other relative paths are resolved against @p rootForRelativePath.

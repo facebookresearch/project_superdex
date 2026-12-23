@@ -742,7 +742,7 @@ def set_external_forces_on_dofs_backward(
     Args:
         actor (Actor): The articulated or standalone rigid actor.
         dof_indices (ArrayLikeInt): DOF indices matching the forward call. Must be
-            unique and match the size of outGradForceValues.
+            unique and match the size of ``out_grad_force_values``.
         out_grad_force_values (ArrayLikeReal): Gradient wrt force values. The caller
             is responsible for accumulation.
 

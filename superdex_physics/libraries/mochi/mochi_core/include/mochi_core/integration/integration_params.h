@@ -45,8 +45,8 @@ enum struct IntegrationMethod {
    *
    * @note Its step does not end at its last stage, so its steps use velocity-regularized friction
    * for all contacts (see @ref ContactParams::preferElastoPlasticFriction). Queries refreshed
-   * without a step approximate it with one BackwardEuler stage, which may use elasto-plastic
-   * friction.
+   * without a step approximate it with one @ref IntegrationMethod::BackwardEuler stage, which may
+   * use elasto-plastic friction.
    */
   DIRK23,
 
@@ -62,8 +62,8 @@ enum struct IntegrationMethod {
    *
    * @note Its step does not end at its last stage, so its steps use velocity-regularized friction
    * for all contacts (see @ref ContactParams::preferElastoPlasticFriction). Queries refreshed
-   * without a step approximate it with one BackwardEuler stage, which may use elasto-plastic
-   * friction.
+   * without a step approximate it with one @ref IntegrationMethod::BackwardEuler stage, which may
+   * use elasto-plastic friction.
    */
   SymplecticDIRK12,
 
@@ -75,8 +75,8 @@ enum struct IntegrationMethod {
    *
    * @note Its step does not end at its last stage, so its steps use velocity-regularized friction
    * for all contacts (see @ref ContactParams::preferElastoPlasticFriction). Queries refreshed
-   * without a step approximate it with one BackwardEuler stage, which may use elasto-plastic
-   * friction.
+   * without a step approximate it with one @ref IntegrationMethod::BackwardEuler stage, which may
+   * use elasto-plastic friction.
    */
   SymplecticDIRK22,
 

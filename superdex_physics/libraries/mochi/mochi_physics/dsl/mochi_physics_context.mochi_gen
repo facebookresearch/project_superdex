@@ -643,7 +643,7 @@ class Context [no_init, no_destruct, singleton] {
   // @param[in] normal Normal vector of the plane, in the shape's local frame. Need not be unit
   // length; it is normalized internally.
   // @param[in] distance Signed offset [m] from the origin to the plane, measured along the
-  // (normalized) @ref normal. The plane equation is dot(normalize(normal), x) = distance.
+  // (normalized) @ref normal. The plane equation is `dot(normalize(normal), x) = distance`.
   //
   // @return A @ref ShapeHandle that can be used to create rigid actors.
   //
