@@ -38,12 +38,22 @@ differently, both defensibly:
 from __future__ import annotations
 
 import copy
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
-from superdex.lab import DRIVER_POLICY, FAILURE, NONFINITE, RUNNING, SUCCESS, TIME_LIMIT
+from superdex.lab import (
+    DRIVER_EXPERT,
+    DRIVER_POLICY,
+    DRIVER_SCRIPTED,
+    FAILURE,
+    NONFINITE,
+    RUNNING,
+    SUCCESS,
+    TIME_LIMIT,
+)
 
 EVAL_FIRST: int = 1 << 60
 """The first evaluation episode ID, past every rank's training IDs."""
@@ -55,6 +65,39 @@ OUTCOME_NAMES: dict[int, str] = {
     NONFINITE: "nonfinite",
     FAILURE: "failure",
 }
+
+_VALID_OUTCOMES: tuple[int, ...] = tuple(OUTCOME_NAMES)
+_VALID_DRIVERS: tuple[int, ...] = (DRIVER_POLICY, DRIVER_EXPERT, DRIVER_SCRIPTED)
+_INT64_MIN: int = -(1 << 63)
+_INT64_MAX: int = (1 << 63) - 1
+
+
+def _check_int(name: str, val: Any, minimum: int | None = None) -> int:
+    if isinstance(val, bool) or not isinstance(val, (int, np.integer)):
+        raise TypeError(f"{name} must be int, got {type(val).__name__}")
+    out = int(val)
+    if out < _INT64_MIN or out > _INT64_MAX:
+        raise ValueError(f"{name} value {out} overflows signed int64")
+    if minimum is not None and out < minimum:
+        raise ValueError(f"{name} must be >= {minimum}, got {out}")
+    return out
+
+
+def _check_finite(name: str, arr: np.ndarray, mask: np.ndarray) -> None:
+    if np.issubdtype(arr.dtype, np.floating) and bool(mask.any()):
+        if not bool(np.isfinite(arr[mask]).all()):
+            raise ValueError(f"{name} contains non-finite value on valid transition")
+
+
+def _check_arr(
+    name: str, val: Any, dtype: Any, spec: tuple[int, ...] | int
+) -> np.ndarray:
+    if not isinstance(val, np.ndarray) or val.dtype != np.dtype(dtype):
+        raise ValueError(f"{name} must be {np.dtype(dtype)} ndarray")
+    bad = val.ndim != spec if isinstance(spec, int) else val.shape != spec
+    if bad:
+        raise ValueError(f"{name} shape {val.shape} invalid")
+    return val
 
 
 _CORE_PER_DECISION: tuple[str, ...] = (
@@ -77,6 +120,49 @@ _OPTIONAL_PER_DECISION: tuple[str, ...] = (
     "policy_mean",
     "driver",
 )
+
+
+@dataclass(frozen=True)
+class _ChannelSlot:
+    """Declarative mapping from a built-in channel key to its ``Grid`` attribute contract."""
+
+    dtype: Any
+    ndim: int
+    sequence: bool = False
+    dim_attr: str = ""
+    flags: tuple[str, ...] = ()
+    group: tuple[str, ...] = ()
+    match_shape_attr: str = ""
+    valid_values: tuple[int, ...] = ()
+    finite_mask: str = "valid"
+
+
+_BUILTIN_CHANNELS: dict[str, _ChannelSlot] = {
+    "critic": _ChannelSlot(np.float32, 3, sequence=True, dim_attr="critic_dim"),
+    "policy_mean": _ChannelSlot(
+        np.float32,
+        3,
+        flags=("_store_policy_mean", "has_policy_mean"),
+        match_shape_attr="action",
+    ),
+    "driver": _ChannelSlot(
+        np.uint8,
+        2,
+        flags=("_store_driver", "has_driver"),
+        valid_values=_VALID_DRIVERS,
+        finite_mask="",
+    ),
+    **{
+        k: _ChannelSlot(
+            np.float32,
+            3,
+            flags=("_store_terms",),
+            group=_TERM_PER_DECISION,
+            finite_mask="",
+        )
+        for k in _TERM_PER_DECISION
+    },
+}
 
 
 @dataclass(frozen=True)
@@ -177,6 +263,8 @@ class Grid:
         self._store_terminal = store_terminal
         self.terminal_obs: dict[tuple[int, int], np.ndarray] = {}
         self.terminal_critic: dict[tuple[int, int], np.ndarray] = {}
+        self.channels: dict[str, np.ndarray] = {}
+        self.finals: dict[str, np.ndarray] = {}
 
         self.outcome = np.full(shape, RUNNING, np.int64)
         self.episode_step = np.zeros(shape, np.int64)
@@ -355,33 +443,332 @@ class Grid:
                     names.append(name)
             for name in names:
                 setattr(self, name, getattr(self, name)[:rounds].copy())
+            if self.channels:
+                self.channels = {k: v[:rounds].copy() for k, v in self.channels.items()}
         self.steps = rounds
         self._taken = np.arange(rounds)[:, None] < self._cursor
 
     def cut_last(self, streams: np.ndarray) -> Grid:
         """A copy whose `streams` (a mask over the streams) each end a decision earlier: that last
-        decision becomes the stream's final successor (its observation and critic row) and is
-        left invalid, so an update bootstraps from it and does not learn it."""
+        decision becomes the stream's final successor (or, when cutting across an episode reset,
+        the retained terminal's pre-reset successor) and is left invalid."""
+        mask = np.asarray(streams)
+        if mask.dtype != np.bool_ or mask.shape != (self.envs,):
+            raise ValueError(f"streams mask must be bool ({self.envs},)")
+        cols = np.flatnonzero(mask)
+        if cols.size > 0 and bool((self._cursor[cols] <= 0).any()):
+            empty = cols[self._cursor[cols] <= 0].tolist()
+            raise ValueError(f"cannot cut_last on zero-length stream(s): {empty}")
         cut = copy.copy(self)
         lengths = self._cursor.copy()
-        rows, cols = lengths[streams] - 1, np.flatnonzero(streams)
+        rows = lengths[cols] - 1
         cut.valid = self.valid.copy()
         cut.valid[rows, cols] = False
+        cut.outcome = self.outcome.copy()
+        cut.outcome[rows, cols] = RUNNING
+        cut.episode_step = self.episode_step.copy()
+        cut.episode_step[rows, cols] = 0
         cut.final_obs = self.final_obs.copy()
         cut.final_obs[cols] = self.obs[rows, cols]
         cut.final_critic = self.final_critic.copy()
         cut.final_critic[cols] = self.critic[rows, cols]
+        cut._last_episode = self._last_episode.copy()
+        cut._last_outcome = self._last_outcome.copy()
+        if self.finals:
+            cut.finals = {k: v.copy() for k, v in self.finals.items()}
+            for name in cut.finals:
+                if name in self.channels:
+                    cut.finals[name][cols] = self.channels[name][rows, cols]
+        if cols.size > 0:
+            cut._slice_pieces(self, cols, rows)
+        else:
+            cut.pieces = list(self.pieces)
         if self._store_terminal:
             cut.terminal_obs = dict(self.terminal_obs)
             cut.terminal_critic = dict(self.terminal_critic)
-            for r, c in zip(rows, cols):
-                cut.terminal_obs.pop((int(r), int(c)), None)
-                cut.terminal_critic.pop((int(r), int(c)), None)
+            for r, c in zip(rows.tolist(), cols.tolist()):
+                cut.terminal_obs.pop((r, c), None)
+                cut.terminal_critic.pop((r, c), None)
         lengths[cols] -= 1
         cut._cursor = lengths
+        if cut.envs > 0 and not bool((lengths == cut.steps).all()):
+            cut.ragged = True
         if self._taken is not None:
             cut._taken = np.arange(cut.steps)[:, None] < lengths
         return cut
+
+    @classmethod
+    def from_arrays(
+        cls,
+        obs: np.ndarray,
+        next_obs: np.ndarray,
+        action: np.ndarray,
+        reward: np.ndarray,
+        outcome: np.ndarray,
+        episode_step: np.ndarray,
+        valid: np.ndarray,
+        lengths: np.ndarray,
+        pieces: Sequence[Piece],
+        *,
+        channels: Mapping[str, np.ndarray] | None = None,
+        finals: Mapping[str, np.ndarray] | None = None,
+        terminals: Mapping[tuple[int, int], Mapping[str, np.ndarray]] | None = None,
+        first_episode: int = 0,
+        episode_stride: int = 1,
+        max_steps: int = 0,
+        sim_s: float = 0.0,
+        policy_version: int = -1,
+        ragged: bool | None = None,
+        store_terminal: bool = False,
+        bootstrap_done_at_max_steps: bool = True,
+        check_stream_routing: bool = True,
+    ) -> Grid:
+        """Build a validated ``Grid`` from core ``[T, N, ...]`` arrays and a generic ``channels`` map."""
+        first_ep = _check_int("first_episode", first_episode, 0)
+        stride = _check_int("episode_stride", episode_stride, 1)
+        max_st = _check_int("max_steps", max_steps, 0)
+        ver = _check_int("policy_version", policy_version)
+        if isinstance(sim_s, bool) or not isinstance(sim_s, (int, float)):
+            raise TypeError("sim_s must be a finite number")
+        sim_val = float(sim_s)
+        if not math.isfinite(sim_val) or sim_val < 0.0:
+            raise ValueError(f"invalid sim_s {sim_s!r}")
+        flags = (
+            store_terminal,
+            bootstrap_done_at_max_steps,
+            check_stream_routing,
+            *(() if ragged is None else (ragged,)),
+        )
+        if any(not isinstance(f, bool) for f in flags):
+            raise TypeError("Grid.from_arrays flags must be bool")
+        obs = _check_arr("obs", obs, np.float32, 3)
+        steps, envs, obs_dim = obs.shape
+        next_obs = _check_arr("next_obs", next_obs, np.float32, obs.shape)
+        act = _check_arr("action", action, np.float32, 3)
+        if act.shape[:2] != (steps, envs):
+            raise ValueError(f"action shape {act.shape} != ({steps}, {envs}, A)")
+        rew = _check_arr("reward", reward, np.float32, (steps, envs))
+        out = _check_arr("outcome", outcome, np.int64, (steps, envs))
+        ep_step = _check_arr("episode_step", episode_step, np.int64, (steps, envs))
+        valid = _check_arr("valid", valid, np.bool_, (steps, envs))
+        lengths = _check_arr("lengths", lengths, np.int64, (envs,))
+        if bool((lengths < 0).any() or (lengths > steps).any()):
+            raise ValueError(f"lengths {lengths.tolist()} out of [0, {steps}]")
+        uniform = bool(envs == 0 or (steps > 0 and (lengths == steps).all()))
+        if ragged is False and not uniform:
+            raise ValueError("ragged=False requires steps > 0 and full streams")
+        taken = np.arange(steps, dtype=np.int64)[:, None] < lengths[None, :]
+        if bool(valid[~taken].any()) or bool((out[~taken] != RUNNING).any()):
+            raise ValueError("untaken rows must have valid=False and outcome=RUNNING")
+        if not bool(np.isin(out, _VALID_OUTCOMES).all()):
+            raise ValueError("outcome contains unknown outcome code")
+        if bool(((out == NONFINITE) & valid).any()):
+            raise ValueError("NONFINITE transition cannot have valid=True")
+        for name, arr in (("action", act), ("reward", rew)):
+            _check_finite(name, arr, valid)
+        g = cls(0, first_ep, [("obs", obs_dim)], 0, act.shape[2], episode_stride=stride)
+        g.steps, g.envs, g.max_steps = steps, envs, max_st
+        g.sim_s, g.policy_version = sim_val, ver
+        g._bootstrap_done_at_max_steps = bootstrap_done_at_max_steps
+        g.ragged = (not uniform) if ragged is None else ragged
+        g.action, g.reward = act.copy(), rew.copy()
+        g.outcome, g.episode_step, g.valid = out.copy(), ep_step.copy(), valid.copy()
+        g._taken, g._cursor = taken, lengths.copy()
+        g._load_pieces(pieces, check_stream_routing)
+        fn = dict(finals) if finals is not None else {}
+        g.obs, g.next_obs, g.final_obs = g._load_sequence_channel(
+            "obs", obs, next_obs, fn.pop("obs", None)
+        )
+        g._load_channels(channels, fn, taken)
+        g._load_terminals(terminals, store_terminal)
+        return g
+
+    def _restore_cut_final(self, src: Grid, c: int, r: int, prev: Piece | None) -> None:
+        if prev is None:
+            self._last_episode[c], self._last_outcome[c] = -1, RUNNING
+            self.final_obs[c], self.final_critic[c] = 0.0, 0.0
+            for name in src.finals:
+                self.finals[name][c] = 0
+            return
+        self._last_episode[c], self._last_outcome[c] = prev.episode, prev.outcome
+        if src.wide:
+            k = (r - 1, c)
+            self.final_obs[c] = src.terminal_obs.get(k, src.next_obs[k])
+            self.final_critic[c] = src.terminal_critic.get(k, src.next_critic[k])
+        for name in src.finals:
+            nxt = src.channels.get(f"next_{name}")
+            if nxt is not None:
+                self.finals[name][c] = nxt[r - 1, c]
+
+    def _slice_pieces(self, src: Grid, cols: np.ndarray, rows: np.ndarray) -> None:
+        """Update pieces and reset-boundary/zero-length finals in one O(P + |cols|) pass."""
+        last_idx, prev_idx = {}, {}
+        for i, p in enumerate(src.pieces):
+            if p.stream in last_idx:
+                prev_idx[p.stream] = last_idx[p.stream]
+            last_idx[p.stream] = i
+        repl: dict[int, Piece | None] = {}
+        for c, r in zip(cols.tolist(), rows.tolist()):
+            idx = last_idx.get(c)
+            p = src.pieces[idx] if idx is not None else None
+            if p is not None and p.start + p.steps != r + 1:
+                idx, p = None, None
+            if p is None or idx is None:
+                if r == 0:
+                    self._restore_cut_final(src, c, r, None)
+                continue
+            if p.steps > 1:
+                repl[idx] = Piece(p.stream, p.start, p.steps - 1, RUNNING, "", p.episode, p.t0)  # fmt: skip
+                self._last_episode[c], self._last_outcome[c] = p.episode, RUNNING
+            else:
+                repl[idx] = None
+                self._restore_cut_final(src, c, r, None if r == 0 else src.pieces[prev_idx[c]])  # fmt: skip
+        self.pieces = [rep for i, p in enumerate(src.pieces) if (rep := repl.get(i, p)) is not None] if repl else list(src.pieces)  # fmt: skip
+
+    def _load_pieces(self, raw_pieces: Sequence[Piece], route: bool) -> None:
+        cur = np.zeros(self.envs, np.int64)
+        last_ep, last_out = np.full(self.envs, -1, np.int64), np.full(self.envs, RUNNING, np.int64)  # fmt: skip
+        seen: set[int] = set()
+        pieces: list[Piece] = []
+        for p in raw_pieces:
+            if not isinstance(p, Piece):
+                raise TypeError(f"piece must be Piece, got {type(p).__name__}")
+            s, start, k = _check_int("piece.stream", p.stream, 0), _check_int("piece.start", p.start, 0), _check_int("piece.steps", p.steps, 1)  # fmt: skip
+            out, ep, t0 = _check_int("piece.outcome", p.outcome), _check_int("piece.episode", p.episode, self.first_episode), _check_int("piece.t0", p.t0, 0)  # fmt: skip
+            idx, rem = divmod(ep - self.first_episode, self.episode_stride)
+            if s >= self.envs or out not in OUTCOME_NAMES or rem != 0 or (route and idx % self.envs != s):  # fmt: skip
+                raise ValueError(f"invalid piece stream={s} episode={ep} outcome={out}")
+            if ep in seen or (int(cur[s]) > 0 and (int(last_out[s]) == RUNNING or ep <= int(last_ep[s]))):  # fmt: skip
+                raise ValueError(f"stream {s} invalid piece order or episode {ep}")
+            seen.add(ep)
+            if start != int(cur[s]) or start + k > int(self._cursor[s]):
+                raise ValueError(f"piece ({start}, +{k}) does not tile stream {s}")
+            mid_bad = k > 1 and bool((self.outcome[start : start + k - 1, s] != RUNNING).any())  # fmt: skip
+            if mid_bad or int(self.outcome[start + k - 1, s]) != out:
+                raise ValueError(f"piece outcome disagrees with grid on stream {s}")
+            if not np.array_equal(self.episode_step[start : start + k, s], np.arange(t0, t0 + k)):  # fmt: skip
+                raise ValueError(f"episode_step disagrees with piece t0={t0} on stream {s}")  # fmt: skip
+            cur[s], last_ep[s], last_out[s] = start + k, ep, out
+            pieces.append(p)
+        if not np.array_equal(cur, self._cursor):
+            raise ValueError(f"pieces covered {cur.tolist()} != {self._cursor.tolist()}")  # fmt: skip
+        self.pieces, self._last_episode, self._last_outcome = pieces, last_ep, last_out
+
+    def _load_sequence_channel(self, name: str, cur: np.ndarray, nxt: np.ndarray, fin: np.ndarray | None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:  # fmt: skip
+        eq_nan = bool(np.issubdtype(nxt.dtype, np.floating))
+        for p in self.pieces:
+            if p.steps > 1 and not np.array_equal(nxt[p.start : p.start + p.steps - 1, p.stream], cur[p.start + 1 : p.start + p.steps, p.stream], equal_nan=eq_nan):  # fmt: skip
+                raise ValueError(f"{name} mid-piece discontinuity on stream {p.stream}")
+        active, fshape = np.flatnonzero(self._cursor > 0), (self.envs, *nxt.shape[2:])
+        if fin is None:
+            out = np.zeros(fshape, dtype=nxt.dtype)
+            if active.size > 0:
+                out[active] = nxt[self._cursor[active] - 1, active]
+            seq = (cur.copy(), nxt.copy(), out)
+        else:
+            checked = _check_arr(f"final_{name}", fin, nxt.dtype, fshape)
+            for s in active:
+                if not np.array_equal(checked[s], nxt[int(self._cursor[s]) - 1, s], equal_nan=eq_nan):  # fmt: skip
+                    raise ValueError(f"final_{name}[{int(s)}] disagrees with last successor")  # fmt: skip
+            seq = (cur.copy(), nxt.copy(), checked.copy())
+        _check_finite(name, seq[0], self.valid)
+        _check_finite(f"next_{name}", seq[1], self.valid)
+        return seq
+
+    def _load_channels(
+        self,
+        channels: Mapping[str, np.ndarray] | None,
+        finals: dict[str, np.ndarray],
+        taken: np.ndarray,
+    ) -> None:
+        ch: dict[str, np.ndarray] = {}
+        for k, v in (channels or {}).items():
+            if not (isinstance(k, str) and k and isinstance(v, np.ndarray)):
+                raise ValueError(f"invalid channel {k!r}")
+            if v.ndim < 2 or v.shape[:2] != (self.steps, self.envs):
+                raise ValueError(f"channel {k!r} shape {v.shape} != ({self.steps}, {self.envs}, ...)")  # fmt: skip
+            ch[k] = v
+        self.critic = np.zeros((self.steps, self.envs, 0), np.float32)
+        self.next_critic, self.final_critic = self.critic.copy(), np.zeros((self.envs, 0), np.float32)  # fmt: skip
+        self._load_sequence_channels(ch, finals)
+        if finals:
+            raise ValueError(f"unknown finals keys: {sorted(finals)}")
+        for k, arr in ch.items():
+            slot = _BUILTIN_CHANNELS.get(k)
+            if slot is None:
+                _check_finite(k, arr, self.valid)
+                self.channels[k] = arr.copy()
+                continue
+            if slot.group and not all(m in ch for m in slot.group):
+                raise ValueError(f"channel group {slot.group} must all be set")
+            spec = getattr(self, slot.match_shape_attr).shape if slot.match_shape_attr else slot.ndim  # fmt: skip
+            checked = _check_arr(k, arr, slot.dtype, spec)
+            if slot.valid_values and not bool(np.isin(checked[taken], slot.valid_values).all()):  # fmt: skip
+                raise ValueError(f"{k} contains unknown value")
+            if slot.finite_mask:
+                _check_finite(k, checked, getattr(self, slot.finite_mask))
+            setattr(self, k, checked.copy())
+            for flag in slot.flags:
+                setattr(self, flag, True)
+
+    def _load_sequence_channels(
+        self, ch: dict[str, np.ndarray], finals: dict[str, np.ndarray]
+    ) -> None:
+        for k in ch:
+            if k.startswith("next_") and k[5:] not in ch:
+                raise ValueError(f"channel {k!r} requires matching {k[5:]!r}")
+            slot = _BUILTIN_CHANNELS.get(k)
+            if slot is not None and slot.sequence and f"next_{k}" not in ch:
+                raise ValueError(f"channel {k!r} requires matching 'next_{k}'")
+        for name in sorted(k for k in ch if f"next_{k}" in ch):
+            slot = _BUILTIN_CHANNELS.get(name)
+            if slot is not None and not slot.sequence:
+                raise ValueError(
+                    f"{name!r} is a built-in per-decision channel and cannot be paired with 'next_{name}'"
+                )
+            raw, nxt_raw = ch.pop(name), ch.pop(f"next_{name}")
+            if slot is not None:
+                raw = _check_arr(name, raw, slot.dtype, slot.ndim)
+            nxt = _check_arr(f"next_{name}", nxt_raw, raw.dtype, raw.shape)
+            cur_c, nxt_c, fin_c = self._load_sequence_channel(name, raw, nxt, finals.pop(name, None))  # fmt: skip
+            if slot is not None:
+                setattr(self, name, cur_c)
+                setattr(self, f"next_{name}", nxt_c)
+                setattr(self, f"final_{name}", fin_c)
+                if slot.dim_attr:
+                    setattr(self, slot.dim_attr, cur_c.shape[2])
+            else:
+                self.channels[name], self.channels[f"next_{name}"], self.finals[name] = cur_c, nxt_c, fin_c  # fmt: skip
+
+    def _load_terminals(
+        self,
+        terminals: Mapping[tuple[int, int], Mapping[str, np.ndarray]] | None,
+        store_terminal: bool,
+    ) -> None:
+        if not (store_terminal or terminals is not None):
+            return
+        self._store_terminal = True
+        keys = {(p.start + p.steps - 1, p.stream) for p in self.pieces if p.outcome != RUNNING}  # fmt: skip
+        if terminals is None:
+            self.terminal_obs = {k: self.next_obs[k[0], k[1]].copy() for k in keys}
+            if self.critic_dim:
+                self.terminal_critic = {k: self.next_critic[k[0], k[1]].copy() for k in keys}  # fmt: skip
+            return
+        if set(terminals) != keys:
+            raise ValueError(f"terminals keys {sorted(terminals)} != {sorted(keys)}")
+        allowed = {"obs", "critic"} if self.critic_dim else {"obs"}
+        for k, entry in terminals.items():
+            if not isinstance(entry, Mapping) or set(entry) != allowed:
+                raise ValueError(f"terminals[{k}] keys must be {sorted(allowed)}")
+            to = _check_arr("terminal_obs", entry["obs"], np.float32, (self.observation_dim,)).copy()  # fmt: skip
+            if not np.array_equal(to, self.next_obs[k[0], k[1]], equal_nan=True):
+                raise ValueError("terminal_obs disagrees with pre-reset successor")
+            self.terminal_obs[k] = to
+            if self.critic_dim:
+                tc = _check_arr("terminal_critic", entry["critic"], np.float32, (self.critic_dim,)).copy()  # fmt: skip
+                if not np.array_equal(tc, self.next_critic[k[0], k[1]], equal_nan=True):
+                    raise ValueError("terminal_critic disagrees with pre-reset successor")  # fmt: skip
+                self.terminal_critic[k] = tc
 
     @property
     def lengths(self) -> np.ndarray:
