@@ -51,7 +51,6 @@ using namespace mochi;
     "  * clang-cl: Add '/arch:AVX2 -mfma' compiler flags.\n" \
     "  * GCC/Clang: Add '-mavx2 -mfma' compiler flags.\n" \
     "- For x86-64 with AVX-512:\n" \
-    "  * MSVC: Add '/arch:AVX512' compiler flag (implies FMA).\n" \
     "  * clang-cl: Add '/arch:AVX512 -mfma' compiler flags.\n" \
     "  * GCC/Clang: Add '-mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl -mfma' compiler flags.\n" \
     "- For ARM64 platforms:\n" \
@@ -61,6 +60,11 @@ using namespace mochi;
     "- For CUDA GPU:\n" \
     "  * NVCC: No flag required. SIMD instructions are not available on CUDA.\n" \
     "Other architectures and compilers are not supported."
+#endif
+
+#if MOCHI_COMPILER_MSVC && MOCHI_ARCH_X64_AVX512
+#error \
+    "MSVC generates incorrect code for Mochi with AVX-512. Please use clang-cl for AVX-512 builds."
 #endif
 
 // Global Initialization State
