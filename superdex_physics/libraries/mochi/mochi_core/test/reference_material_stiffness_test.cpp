@@ -251,21 +251,21 @@ void VerifyRestStressStripped() {
 } // namespace
 
 TEST(ReferenceMaterialStiffness, HomogeneousBuildGather) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() { VerifyHomogeneousBuildGather<kBS>(); });
+  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyHomogeneousBuildGather<kBS>(); });
 }
 
 TEST(ReferenceMaterialStiffness, HeterogeneousBuildGather) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() { VerifyHeterogeneousBuildGather<kBS>(); });
+  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyHeterogeneousBuildGather<kBS>(); });
 }
 
 TEST(ReferenceMaterialStiffness, RestStressStripped) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() { VerifyRestStressStripped<kBS>(); });
+  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyRestStressStripped<kBS>(); });
 }
 
 // Each opted-in passive material has a genuinely isotropic reference C₀ᵥ, across representative
 // stiffness / Poisson spreads (λ ≫ μ near-incompressible, λ ≈ μ, and λ = 0 at ν = 0).
 TEST(ReferenceMaterialStiffness, OptInMaterialsAreIsotropic) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     for (real const poisson : {0_r, 1_r / 6_r, 0.49_r}) { // λ=0, λ≈μ, λ≫μ
       for (real const youngs : {1e2_r, 1e6_r}) { // soft and stiff
         ExpectC0vIsotropic<kBS>(

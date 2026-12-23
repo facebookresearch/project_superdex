@@ -25,6 +25,8 @@
 #pragma once
 
 #include <mochi_core/mochi_platform.h>
+#include <mochi_core/utils/basic_utils.h>
+#include <mochi_core/utils/batch_config.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array.h>
@@ -76,6 +78,14 @@ template <int kBatchSize, typename Fn>
 
 } // namespace mochi::materials::details
 
+namespace mochi::materials {
+
+// Largest batch size of the batched materials. To limit compile time, they are only instantiated
+// for batches of 1, 4 and this many elements. It is at least 8 to keep the three sizes distinct.
+inline constexpr int kMaxBatchSize = Max(8, kDefaultFemBatchSize);
+
+} // namespace mochi::materials
+
 // Explicit template instantiation macro for batched constitutive response functions.
 // Output pointers are optional: pass nullptr to skip strain energy Ψ(F), first Piola-Kirchhoff
 // stress ∂Ψ/∂F, or material tangent ∂²Ψ/∂F². The projectPsd flag requests material-specific PSD
@@ -93,7 +103,8 @@ template <int kBatchSize, typename Fn>
 #define MOCHI_INSTANTIATE_BATCHED_MATERIAL(FuncName, ParamsType, ...)                            \
   MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, 1 __VA_OPT__(, ) __VA_ARGS__); \
   MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, 4 __VA_OPT__(, ) __VA_ARGS__); \
-  MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, 8 __VA_OPT__(, ) __VA_ARGS__)
+  MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(                                                     \
+      FuncName, ParamsType, ::mochi::materials::kMaxBatchSize __VA_OPT__(, ) __VA_ARGS__)
 #else
 #define MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, BatchSize, ...) \
   template void FuncName<BatchSize>(                                                    \
@@ -108,5 +119,6 @@ template <int kBatchSize, typename Fn>
 #define MOCHI_INSTANTIATE_BATCHED_MATERIAL(FuncName, ParamsType, ...)                \
   MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, 1, ##__VA_ARGS__); \
   MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, 4, ##__VA_ARGS__); \
-  MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(FuncName, ParamsType, 8, ##__VA_ARGS__)
+  MOCHI_INSTANTIATE_BATCHED_MATERIAL_HELPER(                                         \
+      FuncName, ParamsType, ::mochi::materials::kMaxBatchSize, ##__VA_ARGS__)
 #endif // MOCHI_HAS_VA_OPT

@@ -19,6 +19,7 @@
 #include <mochi_core/element_operations/batched_element_utils.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/materials/batched_materials.h>
 #include <mochi_core/mochi_config.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/basic_utils.h>
@@ -67,6 +68,12 @@ void RunBatchSizes(TestFn const& fn) {
 template <class TestFn>
 void RunSupportedFemShellRodBatchSizes(TestFn const& fn) {
   RunBatchSizes<1, kDefaultFemBatchSize>(fn);
+}
+
+// Invokes `fn` for every batch size that the batched materials are explicitly instantiated for.
+template <class TestFn>
+void RunSupportedMaterialBatchSizes(TestFn const& fn) {
+  RunBatchSizes<1, 4, materials::kMaxBatchSize>(fn);
 }
 
 // Invokes `fn` for the canonical set of batch sizes covering scalar (1), unaligned (2,3,5,6,7,9),

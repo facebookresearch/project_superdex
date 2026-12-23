@@ -19,6 +19,7 @@
 #include "data/material_test_data.h"
 
 #include <mochi_core/materials/batched_materials.h>
+#include <mochi_core/test/batched_work_test_utils.h>
 #include <mochi_core/test/mochi_test_helpers.h>
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
@@ -86,9 +87,7 @@ static void RunCommonForBatchSize() {
 
 template <typename Spec>
 static void RunCommonMaterialTests() {
-  RunCommonForBatchSize<Spec, 1>();
-  RunCommonForBatchSize<Spec, 4>();
-  RunCommonForBatchSize<Spec, 8>();
+  fem::RunSupportedMaterialBatchSizes([]<int kBS>() { RunCommonForBatchSize<Spec, kBS>(); });
 }
 
 template <typename Spec, int kBS>
@@ -123,9 +122,7 @@ static void RunInvariantsForBatchSize() {
 
 template <typename Spec>
 static void RunInvariantMaterialTests() {
-  RunInvariantsForBatchSize<Spec, 1>();
-  RunInvariantsForBatchSize<Spec, 4>();
-  RunInvariantsForBatchSize<Spec, 8>();
+  fem::RunSupportedMaterialBatchSizes([]<int kBS>() { RunInvariantsForBatchSize<Spec, kBS>(); });
 }
 
 template <typename Spec>
@@ -665,9 +662,8 @@ TEST(BatchedMaterials, SmithNeoHookean) {
     RunSmithNeoHookeanOracleMaterialTests(static_cast<MaterialPsdOracle>(i));
   }
 #if MOCHI_USE_EIGEN
-  VerifySmithNeoHookeanTwistAndFlipProjection<1>();
-  VerifySmithNeoHookeanTwistAndFlipProjection<4>();
-  VerifySmithNeoHookeanTwistAndFlipProjection<8>();
+  fem::RunSupportedMaterialBatchSizes(
+      []<int kBS>() { VerifySmithNeoHookeanTwistAndFlipProjection<kBS>(); });
 #endif
 }
 
@@ -678,14 +674,13 @@ TEST(BatchedMaterials, SmithNeoHookean) {
 TEST(BatchedMaterials, SmithNeoHookeanCorrectOracleDecisions) {
   for (real const youngsModulus : {Sqrt(std::numeric_limits<real>::min()), 1e11_r}) {
     for (real const poissonRatio : {-0.95_r, -0.5_r, 0_r, 0.3_r, 0.45_r, 0.49_r, 0.499_r}) {
-      VerifySmithNeoHookeanCorrectOracleNearPsdBoundary<1>(youngsModulus, poissonRatio);
-      VerifySmithNeoHookeanCorrectOracleNearPsdBoundary<4>(youngsModulus, poissonRatio);
-      VerifySmithNeoHookeanCorrectOracleNearPsdBoundary<8>(youngsModulus, poissonRatio);
+      fem::RunSupportedMaterialBatchSizes([&]<int kBS>() {
+        VerifySmithNeoHookeanCorrectOracleNearPsdBoundary<kBS>(youngsModulus, poissonRatio);
+      });
     }
   }
-  VerifySmithNeoHookeanCorrectOracleNearIncompressible<1>();
-  VerifySmithNeoHookeanCorrectOracleNearIncompressible<4>();
-  VerifySmithNeoHookeanCorrectOracleNearIncompressible<8>();
+  fem::RunSupportedMaterialBatchSizes(
+      []<int kBS>() { VerifySmithNeoHookeanCorrectOracleNearIncompressible<kBS>(); });
 }
 
 // Runs generic batched checks for Kim neo-Hookean, including rest, rigid-motion, and linear-limit
@@ -718,27 +713,22 @@ TEST(BatchedMaterials, ActiveNeoHookean) {
 
 // Compares St. Venant-Kirchhoff batched outputs against golden data.
 TEST(BatchedMaterials, StVenantKirchhoffGoldenData) {
-  VerifyStVenantKirchhoffGoldenData<1>();
-  VerifyStVenantKirchhoffGoldenData<4>();
-  VerifyStVenantKirchhoffGoldenData<8>();
+  fem::RunSupportedMaterialBatchSizes([]<int kBS>() { VerifyStVenantKirchhoffGoldenData<kBS>(); });
 }
 
 // Compares Smith neo-Hookean batched outputs against golden data for every oracle.
 TEST(BatchedMaterials, SmithNeoHookeanGoldenData) {
   for (int i = 0; i < static_cast<int>(MaterialPsdOracle::Count); ++i) {
     auto const oracle = static_cast<MaterialPsdOracle>(i);
-    VerifySmithNeoHookeanGoldenData<1>(oracle);
-    VerifySmithNeoHookeanGoldenData<4>(oracle);
-    VerifySmithNeoHookeanGoldenData<8>(oracle);
+    fem::RunSupportedMaterialBatchSizes(
+        [&]<int kBS>() { VerifySmithNeoHookeanGoldenData<kBS>(oracle); });
   }
 }
 
 // Verifies active neo-Hookean equals the sum of its Smith and active anisotropic ARAP parts.
 TEST(BatchedMaterials, ActiveNeoHookeanComposite) {
   VerifyActiveNeoHookeanDefaultParamsComposite();
-  VerifyActiveNeoHookeanComposite<1>();
-  VerifyActiveNeoHookeanComposite<4>();
-  VerifyActiveNeoHookeanComposite<8>();
+  fem::RunSupportedMaterialBatchSizes([]<int kBS>() { VerifyActiveNeoHookeanComposite<kBS>(); });
 }
 
 [[nodiscard]] static real TangentTrace(Tensor3x3x3x3r const& tangent) {

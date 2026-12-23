@@ -433,7 +433,7 @@ static void RunOneConfig(
   ManualGlobalAssembly const g = ManualAssemble(l2g, numGlobalDofs, sol, activeElements, params);
   VerifyOneBatchSize<1>(l2g, nbs, sol, numGlobalDofs, subset, params, g);
   VerifyOneBatchSize<4>(l2g, nbs, sol, numGlobalDofs, subset, params, g);
-  VerifyOneBatchSize<8>(l2g, nbs, sol, numGlobalDofs, subset, params, g);
+  VerifyOneBatchSize<kDefaultFemBatchSize>(l2g, nbs, sol, numGlobalDofs, subset, params, g);
 }
 
 // Sweep every assembly mode and thread count over the all-elements case and the mixed-lane
@@ -746,7 +746,8 @@ static void RunProjectedConfig(
   ManualGlobalAssembly g = ManualAssemble(l2g, numGlobalDofs, sol, activeElements, params);
   VerifyProjectedOneBatchSize<1>(l2g, sol, numGlobalDofs, J, reducedDim, subset, params, g);
   VerifyProjectedOneBatchSize<4>(l2g, sol, numGlobalDofs, J, reducedDim, subset, params, g);
-  VerifyProjectedOneBatchSize<8>(l2g, sol, numGlobalDofs, J, reducedDim, subset, params, g);
+  VerifyProjectedOneBatchSize<kDefaultFemBatchSize>(
+      l2g, sol, numGlobalDofs, J, reducedDim, subset, params, g);
 }
 
 static void RunProjectedAssemblerTests(TetrahedralMesh& mesh) {

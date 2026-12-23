@@ -509,7 +509,7 @@ static void VerifyPsdStrategy(C const& constitutive) {
 }
 
 TEST(StressWork, TetFd) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     VerifyStressFd<kBS>(KimResponse<kBS>());
     VerifyStressFd<kBS>(StVenantResponse<kBS>());
     VerifyStressFd<kBS>(LinearResponse<kBS>());
@@ -517,17 +517,17 @@ TEST(StressWork, TetFd) {
 }
 
 TEST(StressWork, EnergyMagnitude) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() { VerifyEnergyMagnitudeTet<kBS>(); });
+  RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyEnergyMagnitudeTet<kBS>(); });
 }
 
 TEST(StressWork, OutputModesAndWeights) {
   for (auto cfg : kAllOutputConfigs) {
-    RunBatchSizes<1, 4, 8>([&]<int kBS>() { VerifyOutputModesAndWeights<kBS>(cfg); });
+    RunSupportedMaterialBatchSizes([&]<int kBS>() { VerifyOutputModesAndWeights<kBS>(cfg); });
   }
 }
 
 TEST(StressWork, PsdStrategies) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     for (auto psd :
          {MaterialPsdStrategy::Projection,
           MaterialPsdStrategy::Fast,

@@ -1069,11 +1069,11 @@ static void VerifyAssemblySubsetConsistency() {
 }
 
 TEST(StressDampingWork, StaticState) {
-  RunBatchSizes<1, 4, 8>(
+  RunSupportedMaterialBatchSizes(
       [&]<int kBS>() { RunElementTypes([&]<class Elem>() { VerifyStaticState<kBS, Elem>(); }); });
 }
 TEST(StressDampingWork, EnergyResidualOraclePassive) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() {
       VerifyEnergyResidualOracle<kBS, Elem>(IsoModulus{.lambda = 9_r, .mu = 6_r, .s0 = {}});
     });
@@ -1083,7 +1083,7 @@ TEST(StressDampingWork, EnergyResidualOraclePassive) {
 TEST(StressDampingWork, EnergyResidualOracleRestStress) {
   // Nonzero, general symmetric rest stress: validates the rest-stress correction.
   Matrix3x3r const s0 = {Real3{2_r, -1_r, 0.5_r}, Real3{-1_r, 3_r, -2_r}, Real3{0.5_r, -2_r, 1_r}};
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() {
       VerifyEnergyResidualOracle<kBS, Elem>(IsoModulus{.lambda = 9_r, .mu = 6_r, .s0 = s0});
     });
@@ -1092,7 +1092,7 @@ TEST(StressDampingWork, EnergyResidualOracleRestStress) {
 
 TEST(StressDampingWork, TangentFdSynthetic) {
   Matrix3x3r const s0 = {Real3{2_r, -1_r, 0.5_r}, Real3{-1_r, 3_r, -2_r}, Real3{0.5_r, -2_r, 1_r}};
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() {
       VerifyFd<kBS, Elem>(SyntheticResponse<kBS>(IsoModulus{.lambda = 9_r, .mu = 6_r, .s0 = {}}));
       VerifyFd<kBS, Elem>(SyntheticResponse<kBS>(IsoModulus{.lambda = 9_r, .mu = 6_r, .s0 = s0}));
@@ -1101,7 +1101,7 @@ TEST(StressDampingWork, TangentFdSynthetic) {
 }
 
 TEST(StressDampingWork, TangentFdRealMaterials) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() {
       VerifyFd<kBS, Elem>(StVenantResponse<kBS>());
       VerifyFd<kBS, Elem>(SmithNeoHookeanResponse<kBS>());
@@ -1111,7 +1111,7 @@ TEST(StressDampingWork, TangentFdRealMaterials) {
 }
 
 TEST(StressDampingWork, PsdProjection) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() {
       VerifyPsd<kBS, Elem>(SyntheticResponse<kBS>(IsoModulus{.lambda = 9_r, .mu = 6_r, .s0 = {}}));
       VerifyPsd<kBS, Elem>(StVenantResponse<kBS>(MaterialPsdStrategy::Projection));
@@ -1121,25 +1121,25 @@ TEST(StressDampingWork, PsdProjection) {
 }
 
 TEST(StressDampingWork, DResSymmetryWithRestStress) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() { VerifyDResSymmetryWithRestStress<kBS, Elem>(); });
   });
 }
 
 TEST(StressDampingWork, StVenantKirchhoffEquivalence) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() { VerifyStVenantEquivalence<kBS, Elem>(); });
   });
 }
 
 TEST(StressDampingWork, GeometricTermGating) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() { VerifyGeometricTermGating<kBS, Elem>(); });
   });
 }
 
 TEST(StressDampingWork, IsotropicDenseEquivalence) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() {
       // Synthetic isotropic C₀ (no rest stress) and the three passive isotropic materials.
       VerifyIsotropicDenseEquivalence<kBS, Elem>(
@@ -1155,7 +1155,7 @@ TEST(StressDampingWork, IsotropicDenseEquivalence) {
 }
 
 TEST(StressDampingWork, AssemblySubsetConsistency) {
-  RunBatchSizes<1, 4, 8>([&]<int kBS>() {
+  RunSupportedMaterialBatchSizes([&]<int kBS>() {
     RunElementTypes([&]<class Elem>() { VerifyAssemblySubsetConsistency<kBS, Elem>(); });
   });
 }

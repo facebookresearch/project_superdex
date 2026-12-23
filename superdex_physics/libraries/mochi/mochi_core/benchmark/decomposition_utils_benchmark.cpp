@@ -17,6 +17,7 @@
 #include "config.h"
 
 #include <mochi_core/test/batch_helpers.h>
+#include <mochi_core/utils/batch_config.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/decomposition_utils.h>
 #include <mochi_core/utils/matrix_utils.h>
@@ -27,7 +28,7 @@ using namespace mochi;
 
 namespace mochi_benchmark {
 
-static constexpr int kBS = Min(2 * Simd<real>::kSize, 8);
+static constexpr int kBS = kDefaultFemBatchSize;
 using V3 = BatchReal3<kBS>;
 using V3x3 = BatchReal3x3<kBS>;
 

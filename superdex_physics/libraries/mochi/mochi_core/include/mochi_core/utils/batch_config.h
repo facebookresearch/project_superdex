@@ -16,21 +16,27 @@
 
 #pragma once
 
+#include <mochi_core/mochi_config.h>
+#include <mochi_core/mochi_platform.h>
 #include <mochi_core/utils/basic_utils.h>
 #include <mochi_core/utils/simd.h>
 
 namespace mochi {
 
 /**
- * @brief Default batch size for batched FEM operations.
+ * @brief Default batch size for batched FEM operations: one SIMD register, or two on ARM.
+ * @details A second register hides latency, at the cost of more code and register spills. On
+ * average, that pays off on ARM but not on x64, where instruction caches are usually smaller.
  * @note This is an overridable default. Tune the batch size per kernel, e.g., based on register
  * pressure.
  */
-// TODO(T264957520):
-// - Tune the heuristic, e.g., the current cap underutilizes AVX-512.
-// - Consider sub-batching to a narrower width for high-register-pressure codepaths (e.g.,
-//   constitutive response with 81-entry tangent, stress dresidual contraction with 144-entry
-//   element matrix).
-inline constexpr int kDefaultFemBatchSize = Min(2 * Simd<real>::kSize, 8);
+// TODO(T264957520): One size for all kernels is a compromise. Consider:
+// - 8 elements for soft bodies with AVX2 FP64, which large meshes favor on some CPUs.
+// - Narrower on ARM for high-register-pressure codepaths (e.g., constitutive response with 81-entry
+//   tangent, stress dresidual contraction with 144-entry element matrix).
+// - Wider on x64 for latency-bound codepaths (e.g., SVD).
+inline constexpr int kDefaultFemBatchSize =
+    Max(4, // Simd<int, N> needs at least 4 lanes.
+        MOCHI_ARCH_ARM_NEON ? (2 * Simd<real>::kSize) : Simd<real>::kSize);
 
 } // namespace mochi

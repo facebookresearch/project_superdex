@@ -18,6 +18,7 @@
 
 #include <mochi_core/element_operations/fem_shell.h>
 #include <mochi_core/geometry/triangular_mesh.h>
+#include <mochi_core/utils/batch_config.h>
 #include <mochi_core/utils/batch_types.h>
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/rand_utils.h>
@@ -34,7 +35,7 @@ namespace mochi_benchmark {
 // Constants
 // -------------------------------------------------------------------------------------
 
-static constexpr int kBatchSize = Min(2 * Simd<real>::kSize, 8);
+static constexpr int kBatchSize = kDefaultFemBatchSize;
 
 enum class BenchmarkMode { Objective, Residual, DresidualWithoutPsd, DresidualWithPsd, All };
 
