@@ -96,8 +96,9 @@ Please refer to the [documentation](http://facebookresearch.github.io/project_su
 
 ### Both platforms
 
-- Supports both **Siemens NX** (Parts & Assemblies) and **SolidWorks** (Assemblies)
-- Exports robot to **.superdex\_bot, .urdf**, and **mjcf .xml**
+- Supports both **Siemens NX** and **SolidWorks**
+- Supports both Parts and Assemblies
+- Exports robot to **.superdex\_bot .superdex\_prefab, .urdf**, and **mjcf .xml**
 - **Robotics ribbon tab** for ease of accessing features
 - **Multiple robot configurations** per assembly, stored as features
 - Duplicate, import, and back-up robot configurations across assemblies and CAD software
