@@ -254,10 +254,72 @@ def eval_scores(collector: EvalSummaryCollector) -> dict[str, float]:
     return out
 
 
+@dataclass(frozen=True)
+class ExplorationSpec:
+    """Inspectable action-exploration parameters lowered to ``sdl.ExplorationConfig``."""
+
+    sample: bool = False
+    action_std: tuple[float, ...] = ()
+    tanh_scale: tuple[float, ...] = ()
+    tanh_offset: tuple[float, ...] = ()
+    noise_hold_max: int = 1
+    noise_hold_zeta: float = 2.0
+
+
+@dataclass(frozen=True)
+class TeacherSpec:
+    """Inspectable teacher labeling and mixing parameters lowered to ``sdl.TeacherConfig``."""
+
+    policy_path: str = ""
+    expert_fraction: float = 0.0
+    episode_fraction: float = 0.0
+
+
+@dataclass(frozen=True)
+class PolicySpec:
+    """Inspectable policy specification lowered through one native path to ``sdl.CollectorPolicy``."""
+
+    path: str = ""
+    mlp: sdl.MlpPolicy | None = None
+    batched: Any = None
+    exploration: ExplorationSpec = field(default_factory=ExplorationSpec)
+    teacher: TeacherSpec = field(default_factory=TeacherSpec)
+
+
+def lower_policy_spec(spec: PolicySpec) -> sdl.CollectorPolicy:
+    """Lower an inspectable ``PolicySpec`` to a native ``sdl.CollectorPolicy``."""
+    teacher_path = (
+        find_up(spec.teacher.policy_path) if spec.teacher.policy_path else None
+    )
+    exploration = sdl.ExplorationConfig(
+        sample=spec.exploration.sample,
+        action_std=spec.exploration.action_std,
+        tanh_scale=spec.exploration.tanh_scale,
+        tanh_offset=spec.exploration.tanh_offset,
+        noise_hold_max=spec.exploration.noise_hold_max,
+        noise_hold_zeta=spec.exploration.noise_hold_zeta,
+    )
+    teacher = sdl.TeacherConfig(
+        teacher_path,
+        expert_fraction=spec.teacher.expert_fraction,
+        episode_fraction=spec.teacher.episode_fraction,
+    )
+    batched: dict[str, Any] = (
+        {"batched": spec.batched} if spec.batched is not None else {}
+    )
+    return sdl.CollectorPolicy(
+        spec.path or None,
+        mlp=spec.mlp,
+        exploration=exploration,
+        teacher=teacher,
+        **batched,
+    )
+
+
 @dataclass
 class Policy:
     """The policy the Collector acts with: a policy file (`path`), an in-memory `mlp`, an
-    optional `batched` policy, or a custom `bind` hook.
+    optional `batched` policy, an inspectable `spec`, or a custom `bind` hook.
 
     `prepare`, if set, is called once the policy is bound, before each window or evaluation, with
     the number of training streams whose frames to keep (0 for an evaluation)."""
@@ -278,21 +340,22 @@ class Policy:
     bind: Callable[[sdl.Collector, int], None] | None = None
     """Low-level binding hook ``(collector, version) -> None`` (``version == -1`` for evaluation).
 
-    Cannot be mixed with legacy flat fields. Callbacks must resolve relative policy or teacher
-    paths themselves (e.g. via ``find_up``). Because ``bind`` is opaque to ``Runner`` and policy
-    wrappers, ``Runner._start_window()`` reserves training streams before invoking it, and
+    Cannot be mixed with legacy flat fields or ``spec``. Callbacks must resolve relative policy or
+    teacher paths themselves (e.g. via ``find_up``). Because ``bind`` is opaque to ``Runner`` and
+    policy wrappers, ``Runner._start_window()`` reserves training streams before invoking it, and
     inspecting or wrapping callers such as ``Ppo.validate_training_policy()`` and
     ``DaggerPpo.policy()`` reject it."""
+    spec: PolicySpec | None = None
+    """Inspectable typed specification lowered via ``lower_policy_spec()``; cannot be mixed with
+    legacy flat fields or ``bind``."""
 
     def __post_init__(self) -> None:
         self._validate_bind()
 
-    def _validate_bind(self) -> None:
-        if self.bind is None:
-            return
+    def _non_default_flat_fields(self) -> list[str]:
         conflicts: list[str] = []
         for f in fields(self):
-            if f.name in ("bind", "prepare"):
+            if f.name in ("bind", "spec", "prepare"):
                 continue
             value = getattr(self, f.name)
             if f.default is not MISSING:
@@ -313,11 +376,48 @@ class Policy:
                 is_set = value != default
             if is_set:
                 conflicts.append(f.name)
-        if conflicts:
-            raise ValueError(
-                "Policy.bind cannot be combined with legacy flat fields: "
-                + ", ".join(conflicts)
-            )
+        return conflicts
+
+    def _validate_bind(self) -> None:
+        if self.bind is not None and self.spec is not None:
+            raise ValueError("Policy.bind cannot be combined with Policy.spec")
+        if self.bind is not None:
+            conflicts = self._non_default_flat_fields()
+            if conflicts:
+                raise ValueError(
+                    "Policy.bind cannot be combined with legacy flat fields: "
+                    + ", ".join(conflicts)
+                )
+        if self.spec is not None:
+            conflicts = self._non_default_flat_fields()
+            if conflicts:
+                raise ValueError(
+                    "Policy.spec cannot be combined with legacy flat fields: "
+                    + ", ".join(conflicts)
+                )
+
+    def to_spec(self) -> PolicySpec:
+        """Return an inspectable ``PolicySpec`` for this policy, rejecting opaque ``bind``."""
+        self._validate_bind()
+        if self.bind is not None:
+            raise ValueError("Opaque Policy.bind hook has no inspectable PolicySpec")
+        if self.spec is not None:
+            return self.spec
+        return PolicySpec(
+            path=self.path,
+            mlp=self.mlp,
+            batched=self.batched,
+            exploration=ExplorationSpec(
+                sample=self.sample,
+                action_std=tuple(self.action_std),
+                tanh_scale=tuple(self.tanh_scale),
+            ),
+            teacher=TeacherSpec(
+                policy_path=self.teacher_policy,
+                expert_fraction=self.expert_fraction,
+                episode_fraction=self.teacher_episode_fraction,
+            ),
+        )
 
 
 class Algorithm(Protocol):
@@ -685,24 +785,13 @@ class Runner:
     @superdex_profiler_scope("policy_handoff")
     def _set_policy(self, policy: Policy, version: int) -> None:
         """Hands `policy` to the Collector."""
+        policy._validate_bind()
         if policy.bind is not None:
-            policy._validate_bind()
             policy.bind(self.collector, version)
             return
-        teacher = find_up(policy.teacher_policy) if policy.teacher_policy else None
-        # Pass batched only when set; some collectors do not take it.
-        batched = {"batched": policy.batched} if policy.batched is not None else {}
         self.collector.set_policy(
-            policy.path or None,
-            action_std=policy.action_std,
-            sample=policy.sample,
+            lower_policy_spec(policy.to_spec()),
             version=version,
-            teacher_policy=teacher,
-            expert_fraction=policy.expert_fraction,
-            mlp=policy.mlp,
-            teacher_episode_fraction=policy.teacher_episode_fraction,
-            tanh_scale=policy.tanh_scale,
-            **batched,
         )
 
     def _leave_policy(self) -> None:
@@ -756,10 +845,14 @@ class Runner:
             validate = getattr(self.algorithm, "validate_training_policy", None)
             if validate is not None:
                 validate(policy)
-            if policy.bind is not None:
-                policy._validate_bind()
+            policy._validate_bind()
             # Reserve training slots before binding a batched or custom policy.
-            if policy.batched is not None or policy.bind is not None:
+            needs_stream = (
+                policy.batched is not None
+                or policy.bind is not None
+                or (policy.spec is not None and policy.spec.batched is not None)
+            )
+            if needs_stream:
                 self._open_stream()
             self._set_policy(policy, version)
         values = self.recipe.globals() if self.recipe is not None else {}

@@ -331,11 +331,14 @@ class Ppo:
                 "PPO cannot validate an opaque Policy.bind hook; override "
                 "validate_training_policy when using Policy.bind"
             )
-        if policy.teacher_episode_fraction != 0.0:
+        spec = policy.to_spec()
+        if spec.teacher.episode_fraction != 0.0:
             raise ValueError("PPO does not support nonzero teacher_episode_fraction")
-        if policy.tanh_scale:
+        if spec.teacher.expert_fraction != 0.0:
+            raise ValueError("PPO does not support nonzero expert_fraction")
+        if spec.exploration.tanh_scale or spec.exploration.tanh_offset:
             raise ValueError(
-                "PPO does not support Collector pre-tanh noise (tanh_scale)"
+                "PPO does not support Collector pre-tanh noise (tanh_scale/tanh_offset)"
             )
 
     def learn(self, w: Window, warm: bool = True) -> dict[str, float]:

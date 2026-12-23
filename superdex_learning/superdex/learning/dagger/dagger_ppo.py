@@ -44,17 +44,17 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Sequence
 
 import numpy as np
 import torch
 from rsl_rl.storage import RolloutStorage
-from superdex.lab import DRIVER_POLICY, NONFINITE, TIME_LIMIT
+from superdex.lab import DRIVER_EXPERT, NONFINITE, TIME_LIMIT
 from superdex.lab.artifacts.export_mlp import validate_obs_clip
 from superdex.learning.common.distributed import update_normalization
 from superdex.learning.common.records import Window
-from superdex.learning.common.run import EnvSpec, Policy
+from superdex.learning.common.run import EnvSpec, Policy, TeacherSpec
 from superdex.learning.lab_files import find_up
 from superdex.learning.ppo.ppo import (
     bootstrap_time_outs,
@@ -280,6 +280,38 @@ class DaggerPpo:
         self.iteration = iteration
         self.ppo.begin_iteration(iteration)
 
+    def _validate_student(self, policy: Policy) -> None:
+        validate = getattr(self.ppo, "validate_training_policy", None)
+        if validate is not None:
+            validate(policy)
+        else:
+            Ppo.validate_training_policy(policy)
+
+    def validate_training_policy(self, policy: Policy) -> None:
+        """Delegate policy validation to the wrapped PPO, allowing DAgger teacher mixing."""
+        if self.phase() != "dagger":
+            self._validate_student(policy)
+            return
+        if policy.bind is not None:
+            raise ValueError(
+                "DaggerPpo cannot validate a Policy that uses a custom bind hook"
+            )
+        spec = policy.to_spec()
+        if spec.teacher.episode_fraction != 0.0:
+            raise ValueError(
+                "DaggerPpo does not support nonzero teacher episode_fraction"
+            )
+        if (
+            spec.teacher.policy_path != self.teacher
+            or spec.teacher.expert_fraction != self.cfg.beta
+        ):
+            raise ValueError(
+                "DaggerPpo teacher settings conflict with configured DAgger mixing"
+            )
+        self._validate_student(
+            Policy(spec=replace(spec, teacher=TeacherSpec()), prepare=policy.prepare)
+        )
+
     def policy(self, path: str, explore: bool) -> Policy:
         student = self.ppo.policy(path, explore)
         if not explore or self.phase() != "dagger":
@@ -288,12 +320,24 @@ class DaggerPpo:
             raise ValueError(
                 "DaggerPpo cannot wrap a student Policy that uses a custom bind hook"
             )
+        student_spec = student.to_spec()
+        if (
+            student_spec.teacher.policy_path
+            or student_spec.teacher.expert_fraction != 0.0
+            or student_spec.teacher.episode_fraction != 0.0
+        ):
+            raise ValueError(
+                "DaggerPpo cannot wrap a student Policy that already sets teacher mixing"
+            )
         return Policy(
-            student.path,
-            action_std=student.action_std,
-            sample=student.sample,
-            teacher_policy=self.teacher,
-            expert_fraction=self.cfg.beta,
+            spec=replace(
+                student_spec,
+                teacher=TeacherSpec(
+                    policy_path=self.teacher,
+                    expert_fraction=self.cfg.beta,
+                ),
+            ),
+            prepare=student.prepare,
         )
 
     def learn(self, w: Window) -> dict[str, float]:
@@ -348,6 +392,10 @@ class DaggerPpo:
                 labels[row, stream] = expert[i]
                 labeled[row, stream] = True
         return labels, labeled & ~grid.invalid & (np.arange(T)[:, None] < grid.lengths)
+
+    @staticmethod
+    def _teacher_share(w: Window) -> float:
+        return float((w["driver"] == DRIVER_EXPERT).mean())
 
     def _learn_dagger(self, w: Window) -> dict[str, float]:
         """The actor learns the teacher's mean (and the experts' larger std), the critic the
@@ -475,12 +523,11 @@ class DaggerPpo:
                 alg.optimizer.step()
                 steps += 1
         alg.storage.clear()
-        drivers = w["driver"]
         return {
             "Loss/bc_mean": totals["mean"] / max(steps, 1),
             "Loss/bc_std": totals["std"] / max(steps, 1),
             "Loss/value": totals["value"] / max(steps, 1),
-            "DaggerPpo/teacher_share": float((drivers != DRIVER_POLICY).mean()),
+            "DaggerPpo/teacher_share": self._teacher_share(w),
             "DaggerPpo/labeled": float(labeled.sum()),
         }
 

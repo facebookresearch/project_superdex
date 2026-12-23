@@ -38,10 +38,14 @@ from superdex.learning.common.run import (
     _episode_offset_words,
     CollectiveCheckpointing,
     EnvSpec,
+    ExplorationSpec,
+    lower_policy_spec,
     parameters_sha256,
     Policy,
+    PolicySpec,
     RunConfig,
     Runner,
+    TeacherSpec,
     write_zero_policy,
 )
 from superdex.learning.dagger.dagger_ppo import DaggerPpo, DaggerPpoConfig
@@ -660,48 +664,47 @@ class TrainerRunTest(unittest.TestCase):
 
 
 class BasicCollector:
-    """A `Collector.set_policy` without a `batched` argument."""
+    """A `Collector.set_policy` stub receiving lowered `CollectorPolicy` values."""
 
     def __init__(self) -> None:
         self.paths: list[str | None] = []
+        self.versions: list[int] = []
 
     def set_policy(
         self,
-        policy_path: str | None = None,
+        policy: sdl.CollectorPolicy,
         *,
-        action_std: Any = (),
-        sample: bool = False,
         version: int = 0,
-        teacher_policy: str | None = None,
-        expert_fraction: float = 0.0,
-        mlp: Any = None,
-        teacher_episode_fraction: float = 0.0,
-        tanh_scale: Any = (),
     ) -> None:
-        self.paths.append(policy_path)
-
-
-class BatchedCollector(BasicCollector):
-    """A `Collector.set_policy` that also takes a `batched` policy."""
-
-    batched: Any = None
-
-    def set_policy(self, *args: Any, batched: Any = None, **kwargs: Any) -> None:
-        super().set_policy(*args, **kwargs)
-        self.batched = batched
+        self.paths.append(policy.policy_path)
+        self.versions.append(version)
 
 
 class SetPolicyTest(unittest.TestCase):
     def test_a_collector_without_batched_argument_takes_a_policy(self) -> None:
         basic = SimpleNamespace(collector=BasicCollector())
-        Runner._set_policy(cast(Runner, basic), Policy("a.superdex_policy"), 0)
+        Runner._set_policy(cast(Runner, basic), Policy("a.superdex_policy"), -1)
         self.assertEqual(basic.collector.paths, ["a.superdex_policy"])
+        self.assertEqual(basic.collector.versions, [-1])
 
     def test_a_batched_policy_reaches_a_collector_that_takes_it(self) -> None:
-        batched_runner = SimpleNamespace(collector=BatchedCollector())
+        seen: list[tuple[Any, int]] = []
+
+        class _BatchedCollector:
+            def set_policy(self, policy: Any, *, version: int = 0) -> None:
+                seen.append((policy, version))
+
+        batched_runner = SimpleNamespace(collector=_BatchedCollector())
         batched = object()
-        Runner._set_policy(cast(Runner, batched_runner), Policy("", batched=batched), 0)
-        self.assertIs(batched_runner.collector.batched, batched)
+        with mock.patch.object(
+            sdl, "CollectorPolicy", side_effect=lambda *a, **kw: (a, kw)
+        ):
+            Runner._set_policy(
+                cast(Runner, batched_runner), Policy("", batched=batched), 3
+            )
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][1], 3)
+        self.assertIs(seen[0][0][1]["batched"], batched)
 
 
 class RecordingCollector:
@@ -792,6 +795,7 @@ class PolicyBindTest(unittest.TestCase):
             ("batched", object()),
             ("teacher_episode_fraction", 0.5),
             ("tanh_scale", [1.0]),
+            ("spec", PolicySpec(path="b.superdex_policy")),
         ]
         self.assertEqual(
             {name for name, _ in legacy_cases},
@@ -943,26 +947,440 @@ class PolicyBindTest(unittest.TestCase):
             tanh_scale=[1.5],
         )
         self.assertIsNone(policy.bind)
-        Runner._set_policy(cast(Runner, fake_runner), policy, 5)
-        self.assertEqual(
-            collector.calls,
-            [
-                (
-                    "a.superdex_policy",
-                    {
-                        "action_std": [0.2],
-                        "sample": True,
-                        "version": 5,
-                        "teacher_policy": None,
-                        "expert_fraction": 0.3,
-                        "mlp": mlp,
-                        "teacher_episode_fraction": 0.4,
-                        "tanh_scale": [1.5],
-                        "batched": batched,
-                    },
+        with mock.patch.object(
+            sdl, "CollectorPolicy", side_effect=lambda *a, **kw: (a, kw)
+        ):
+            Runner._set_policy(cast(Runner, fake_runner), policy, 5)
+        self.assertEqual(len(collector.calls), 1)
+        lowered, call_kwargs = collector.calls[0]
+        self.assertEqual(call_kwargs, {"version": 5})
+        args, kw = cast(tuple[tuple[Any, ...], dict[str, Any]], lowered)
+        self.assertEqual(args, ("a.superdex_policy",))
+        self.assertIs(kw["mlp"], mlp)
+        self.assertIs(kw["batched"], batched)
+        self.assertTrue(kw["exploration"].sample)
+        self.assertEqual(kw["exploration"].action_std, (0.20000000298023224,))
+        self.assertEqual(kw["exploration"].tanh_scale, (1.5,))
+        self.assertIsNone(kw["teacher"].policy_path)
+        self.assertAlmostEqual(kw["teacher"].expert_fraction, 0.3)
+        self.assertAlmostEqual(kw["teacher"].episode_fraction, 0.4)
+
+    def test_policy_spec_validation_and_lowering_through_runner(self) -> None:
+        with self.assertRaisesRegex(ValueError, r"Policy\.spec"):
+            Policy("a.superdex_policy", spec=PolicySpec(path="b.superdex_policy"))
+        with self.assertRaisesRegex(ValueError, r"Policy\.bind"):
+            Policy(
+                bind=lambda c, v: None,
+                spec=PolicySpec(path="b.superdex_policy"),
+            )
+        with self.assertRaisesRegex(ValueError, r"Policy\.bind"):
+            Policy(bind=lambda c, v: None).to_spec()
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            zero_policy = write_zero_policy(
+                os.path.join(d, "zero.superdex_policy"), spec
+            )
+
+            class SpecAlgorithm(StubAlgorithm):
+                def policy(self, path: str, explore: bool) -> Policy:
+                    exploration = (
+                        ExplorationSpec(
+                            action_std=tuple([0.05] * spec.action_dim),
+                            noise_hold_max=4,
+                            noise_hold_zeta=2.0,
+                        )
+                        if explore
+                        else ExplorationSpec()
+                    )
+                    return Policy(
+                        spec=PolicySpec(path=zero_policy, exploration=exploration)
+                    )
+
+            runner = Runner(
+                "wuji_reorient",
+                RunConfig(eval_episodes=1),
+                collector,
+                SpecAlgorithm(spec),
+                num_envs=2,
+                steps_per_env=3,
+                out_dir=d,
+            )
+            # Eval uses version -1 and leaves training streams closed.
+            runner.evaluate()
+            self.assertFalse(runner.stream_open)
+            # Train runs with the iteration version and noise hold.
+            w = runner.collect(7)
+            self.assertTrue(runner.stream_open)
+            self.assertEqual(int(w["episode.policy_version"][0]), 7)
+            # Direct lowering matches the spec fields.
+            cp = lower_policy_spec(
+                PolicySpec(
+                    path=zero_policy,
+                    exploration=ExplorationSpec(
+                        action_std=tuple([0.05] * spec.action_dim),
+                        noise_hold_max=4,
+                        noise_hold_zeta=1.5,
+                    ),
                 )
-            ],
+            )
+            self.assertEqual(cp.exploration.noise_hold_max, 4)
+            self.assertAlmostEqual(cp.exploration.noise_hold_zeta, 1.5, places=6)
+
+    def test_ppo_and_dagger_compose_with_inspectable_policy_spec(self) -> None:
+        valid_spec = Policy(
+            spec=PolicySpec(
+                path="student.superdex_policy",
+                exploration=ExplorationSpec(
+                    action_std=(0.1,),
+                    noise_hold_max=6,
+                    noise_hold_zeta=2.0,
+                ),
+            )
         )
+        # PPO accepts a valid spec and still checks its fields.
+        Ppo.validate_training_policy(valid_spec)
+
+        with self.assertRaisesRegex(ValueError, "teacher_episode_fraction"):
+            Ppo.validate_training_policy(
+                Policy(
+                    spec=PolicySpec(
+                        path="student.superdex_policy",
+                        teacher=TeacherSpec(
+                            policy_path="teacher.json", episode_fraction=0.25
+                        ),
+                    )
+                )
+            )
+        with self.assertRaisesRegex(ValueError, "tanh_scale"):
+            Ppo.validate_training_policy(
+                Policy(
+                    spec=PolicySpec(
+                        path="student.superdex_policy",
+                        exploration=ExplorationSpec(tanh_scale=(0.5,)),
+                    )
+                )
+            )
+        with self.assertRaisesRegex(ValueError, "expert_fraction"):
+            Ppo.validate_training_policy(
+                Policy(
+                    spec=PolicySpec(
+                        path="student.superdex_policy",
+                        teacher=TeacherSpec(
+                            policy_path="teacher.json", expert_fraction=0.25
+                        ),
+                    )
+                )
+            )
+        with self.assertRaisesRegex(ValueError, "tanh_offset"):
+            Ppo.validate_training_policy(
+                Policy(
+                    spec=PolicySpec(
+                        path="student.superdex_policy",
+                        exploration=ExplorationSpec(tanh_offset=(0.1,)),
+                    )
+                )
+            )
+
+        # Dagger adds the teacher and keeps noise hold and prepare.
+        prep_calls: list[int] = []
+        student_with_prepare = Policy(
+            spec=valid_spec.to_spec(),
+            prepare=prep_calls.append,
+        )
+        alg = object.__new__(DaggerPpo)
+        alg.cfg = DaggerPpoConfig(
+            teacher_policy="teacher.json",
+            dagger_iterations=1,
+            critic_warmup=1,
+            beta=0.4,
+        )
+        alg.teacher = "teacher.json"
+        alg.iteration = 0
+        alg.ppo = cast(
+            Ppo,
+            SimpleNamespace(
+                policy=lambda path, explore: student_with_prepare,
+                validate_training_policy=Ppo.validate_training_policy,
+            ),
+        )
+
+        composed = alg.policy("student.superdex_policy", True)
+        self.assertIsNotNone(composed.spec)
+        composed_spec = composed.to_spec()
+        self.assertEqual(composed_spec.path, "student.superdex_policy")
+        self.assertEqual(composed_spec.exploration.noise_hold_max, 6)
+        self.assertEqual(composed_spec.teacher.policy_path, "teacher.json")
+        self.assertAlmostEqual(composed_spec.teacher.expert_fraction, 0.4)
+        self.assertIs(composed.prepare, student_with_prepare.prepare)
+        alg.validate_training_policy(composed)
+        with self.assertRaisesRegex(ValueError, "expert_fraction"):
+            Ppo.validate_training_policy(composed)
+
+        # Conflicting teacher episode_fraction fails closed in DAgger phase.
+        conflicting = Policy(
+            spec=PolicySpec(
+                path="student.superdex_policy",
+                teacher=TeacherSpec(policy_path="other.json", episode_fraction=0.2),
+            )
+        )
+        alg.ppo = cast(
+            Ppo,
+            SimpleNamespace(
+                policy=lambda path, explore: conflicting,
+                validate_training_policy=Ppo.validate_training_policy,
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "already sets teacher mixing"):
+            alg.policy("student.superdex_policy", True)
+
+    def test_dagger_preserves_in_memory_mlp_and_batched_students_at_beta_zero(
+        self,
+    ) -> None:
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            zero_policy = write_zero_policy(
+                os.path.join(d, "zero.superdex_policy"), spec
+            )
+            mlp = sdl.MlpPolicy(
+                list(zip(collector.observation_names, collector.observation_widths)),
+                list(zip(collector.action_names, collector.action_widths)),
+                [
+                    (
+                        np.zeros((spec.action_dim, spec.observation_dim), np.float32),
+                        [0.0] * spec.action_dim,
+                        "identity",
+                    )
+                ],
+            )
+            std = np.full(spec.action_dim, 0.05, np.float32)
+
+            # In-memory flat mlp student stays attached at beta=0 through real Runner.
+            validate_calls: list[Policy] = []
+
+            def counting_validate(p: Policy) -> None:
+                validate_calls.append(p)
+                Ppo.validate_training_policy(p)
+
+            mlp_student = Policy(mlp=mlp, action_std=std, sample=False)
+            alg = object.__new__(DaggerPpo)
+            alg.cfg = DaggerPpoConfig(
+                teacher_policy=zero_policy,
+                dagger_iterations=2,
+                critic_warmup=0,
+                beta=0.0,
+            )
+            alg.teacher = zero_policy
+            alg.iteration = 0
+            alg.ppo = cast(
+                Ppo,
+                SimpleNamespace(
+                    begin_iteration=lambda it: None,
+                    policy=lambda path, explore: (
+                        mlp_student if explore else Policy(mlp=mlp)
+                    ),
+                    validate_training_policy=counting_validate,
+                ),
+            )
+            composed_mlp = alg.policy("ignored.superdex_policy", True)
+            self.assertIs(composed_mlp.to_spec().mlp, mlp)
+            self.assertEqual(composed_mlp.to_spec().teacher.expert_fraction, 0.0)
+
+            runner = Runner(
+                "wuji_reorient",
+                RunConfig(),
+                collector,
+                alg,
+                num_envs=1,
+                steps_per_env=2,
+                out_dir=d,
+            )
+            w = runner.collect(0)
+            self.assertGreater(w.num_steps, 0)
+            self.assertEqual(len(validate_calls), 1)
+            self.assertTrue((w["driver"] == sdl.DRIVER_POLICY).all())
+
+            # Flat batched student stays attached at beta=0 through Runner._start_window.
+            fake_batched = object()
+            prep_calls: list[int] = []
+            batched_student = Policy(
+                batched=cast(Any, fake_batched),
+                action_std=std,
+                sample=False,
+                prepare=prep_calls.append,
+            )
+            alg.ppo = cast(
+                Ppo,
+                SimpleNamespace(
+                    begin_iteration=lambda it: None,
+                    policy=lambda path, explore: batched_student,
+                    validate_training_policy=counting_validate,
+                ),
+            )
+            events: list[tuple[Any, ...]] = []
+
+            class BatchedRecordingCollector(RecordingCollector):
+                def __getattr__(self, name: str) -> Any:
+                    return getattr(collector, name)
+
+                def open_stream(self, first: int, count: int) -> None:
+                    events.append(("open_stream", first, count))
+
+                def set_policy(self, policy_path: Any = None, **kwargs: Any) -> None:
+                    super().set_policy(policy_path, **kwargs)
+                    events.append(("set_policy", policy_path, kwargs))
+
+                def start_window(self, steps: int, *, balance_from: int = 0) -> int:
+                    events.append(("start_window", steps, balance_from))
+                    return 1
+
+            rec = BatchedRecordingCollector()
+            batched_runner = Runner(
+                "wuji_reorient",
+                RunConfig(),
+                cast(sdl.Collector, rec),
+                alg,
+                num_envs=1,
+                steps_per_env=2,
+                out_dir=d,
+            )
+            with mock.patch.object(
+                sdl,
+                "CollectorPolicy",
+                side_effect=lambda *args, **kwargs: SimpleNamespace(
+                    args=args, kwargs=kwargs
+                ),
+            ):
+                batched_runner._start_window(0)
+            self.assertEqual(len(validate_calls), 2)
+            self.assertEqual(prep_calls, [1])
+            self.assertEqual(
+                [e[0] for e in events], ["open_stream", "set_policy", "start_window"]
+            )
+            lowered = cast(Any, rec.calls[0][0])
+            self.assertIs(lowered.kwargs["batched"], fake_batched)
+            self.assertEqual(lowered.kwargs["teacher"].policy_path, zero_policy)
+            self.assertEqual(lowered.kwargs["teacher"].expert_fraction, 0.0)
+            self.assertEqual(rec.calls[0][1]["version"], 0)
+
+            # Without a custom validate_training_policy attribute, fallback still enforces PPO rules.
+            alg.ppo = cast(
+                Ppo, SimpleNamespace(policy=lambda path, explore: mlp_student)
+            )
+            with self.assertRaisesRegex(ValueError, "tanh_offset"):
+                alg.validate_training_policy(
+                    Policy(
+                        spec=PolicySpec(
+                            path=zero_policy,
+                            exploration=ExplorationSpec(tanh_offset=(0.1,)),
+                            teacher=TeacherSpec(
+                                policy_path=zero_policy, expert_fraction=0.0
+                            ),
+                        )
+                    )
+                )
+
+    def test_dagger_teacher_share_counts_only_driver_expert(self) -> None:
+        w = Window(
+            {
+                "driver": np.array(
+                    [
+                        sdl.DRIVER_EXPERT,
+                        sdl.DRIVER_REPLAY,
+                        sdl.DRIVER_POLICY,
+                        sdl.DRIVER_POLICY,
+                    ],
+                    dtype=np.uint8,
+                ),
+                "episode.steps": np.array([4], dtype=np.int64),
+                "episode.t0": np.array([0], dtype=np.int64),
+                "episode.outcome": np.array([0], dtype=np.int64),
+                "valid.transition": np.ones(4, dtype=bool),
+                "reward": np.zeros(4, dtype=np.float32),
+            }
+        )
+        self.assertAlmostEqual(DaggerPpo._teacher_share(w), 0.25)
+
+    def test_runner_dagger_phase_transitions_enforce_ppo_policy_validation(
+        self,
+    ) -> None:
+        with (
+            tempfile.TemporaryDirectory() as d,
+            sdl.Collector(asset(LAB), 1, seed=0) as collector,
+        ):
+            spec = EnvSpec.of(collector)
+            zero_policy = write_zero_policy(
+                os.path.join(d, "zero.superdex_policy"), spec
+            )
+            bad_policy: list[Policy] = [
+                Policy(
+                    spec=PolicySpec(
+                        path=zero_policy,
+                        exploration=ExplorationSpec(
+                            action_std=tuple([0.05] * spec.action_dim),
+                            tanh_scale=tuple([0.5] * spec.action_dim),
+                            tanh_offset=tuple([0.1] * spec.action_dim),
+                        ),
+                    )
+                )
+            ]
+
+            alg = object.__new__(DaggerPpo)
+            alg.cfg = DaggerPpoConfig(
+                teacher_policy=zero_policy,
+                dagger_iterations=1,
+                critic_warmup=1,
+                beta=0.5,
+            )
+            alg.teacher = zero_policy
+            alg.iteration = 0
+            alg.ppo = cast(
+                Ppo,
+                SimpleNamespace(
+                    begin_iteration=lambda it: None,
+                    policy=lambda path, explore: (
+                        bad_policy[0] if explore else Policy(zero_policy)
+                    ),
+                    validate_training_policy=Ppo.validate_training_policy,
+                ),
+            )
+
+            runner = Runner(
+                "wuji_reorient",
+                RunConfig(eval_episodes=1),
+                collector,
+                alg,
+                num_envs=1,
+                steps_per_env=2,
+                out_dir=d,
+            )
+            # Eval stays valid even when the training policy is invalid.
+            runner.evaluate()
+            # Reject affine exploration in dagger, critic_warmup, and ppo phases.
+            for it in (0, 1, 2):
+                with self.assertRaisesRegex(ValueError, "tanh_offset"):
+                    runner.collect(it)
+            # Reject opaque bind in critic_warmup and ppo phases.
+            bad_policy[0] = Policy(bind=lambda c, v: None)
+            for it in (1, 2):
+                with self.assertRaisesRegex(ValueError, "bind"):
+                    runner.collect(it)
+            # Reject expert_fraction in critic_warmup and ppo phases.
+            bad_policy[0] = Policy(
+                spec=PolicySpec(
+                    path=zero_policy,
+                    teacher=TeacherSpec(policy_path=zero_policy, expert_fraction=0.5),
+                )
+            )
+            for it in (1, 2):
+                with self.assertRaisesRegex(ValueError, "expert_fraction"):
+                    runner.collect(it)
 
 
 class StubAlgorithm:
