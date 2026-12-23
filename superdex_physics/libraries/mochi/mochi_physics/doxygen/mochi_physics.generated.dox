@@ -1164,7 +1164,7 @@
 ///
 /// @brief Initial rotation and translation of the actor's local frame with respect to world frame.
 ///
-/// @note When this struct is used as an entry of @ref mochi::SoftSkinnedActorParams::softParams "SoftSkinnedActorParams::softParams", this transform must be identity. The soft actor's shape must be defined directly in the reference frame of the articulated actor (see @ref mochi::SoftSkinnedActorParams::skeletonParams "SoftSkinnedActorParams::skeletonParams"). The soft-skinned actor's placement in the scene world is provided by @ref mochi::ArticulatedActorParams::worldFromRoot "ArticulatedActorParams::worldFromRoot" in @ref mochi::SoftSkinnedActorParams::skeletonParams "SoftSkinnedActorParams::skeletonParams".
+/// @note When this struct is used as an entry of @ref mochi::SoftSkinnedActorParams::softParams "SoftSkinnedActorParams::softParams", this transform must be identity. The soft actor's shape must be defined directly in the reference frame of the articulated actor (see @ref mochi::SoftSkinnedActorParams::skeletonParams "SoftSkinnedActorParams::skeletonParams"). The soft-skinned actor's placement in the scene world is provided by @ref mochi::ArticulatedActorParams::worldFromRoot "ArticulatedActorParams::worldFromRoot" in @ref mochi::SoftSkinnedActorParams::skeletonParams "SoftSkinnedActorParams::skeletonParams". The nested soft actor's root transform (@ref mochi::Actor::GetRootTransform "Actor::GetRootTransform") then has identity rotation and the translation of the articulated actor's root transform.
 ///
 
 /// @var mochi::SoftActorParams::shape
@@ -3986,6 +3986,7 @@
 ///
 /// @note Returns an identity transform when @ref mochi::Actor::HasRootTransform "HasRootTransform" returns false.
 /// @note For a top-level articulated actor, the local frame is the articulation root frame, not the root link's frame. For a nested link actor, the local frame is that link's frame.
+/// @note For a nested soft actor (@ref mochi::Actor::GetNestedSoftActors "GetNestedSoftActors"), the rotation is identity and the translation is that of its articulated actor's root transform.
 ///
 
 /// @fn void mochi::Actor::SetRootTransform(TransformRT const& worldFromLocal, Error& error)

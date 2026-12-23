@@ -686,11 +686,15 @@ class ConstraintDeformableNodePositionNestedScene : public test::MochiSceneTestB
       _scene->Step(0.01_r);
     }
 
-    Real3 const node = soft->GetRootTransform().TransformPoint(
-        Unflatten<Real3 const>(soft->GetNodePositionsLocal(ExpectOK{}))[kNode]);
+    // Compares offsets from the target, because world positions round to 6e-5 m here in FP32. The
+    // root of the nested soft actor has no rotation.
+    Real3 const node = Unflatten<Real3 const>(soft->GetNodePositionsLocal(ExpectOK{}))[kNode];
+    Real3 const expected = Rebase(
+        node,
+        StaticCast<Double3>(soft->GetRootTransform().GetTranslation()),
+        StaticCast<Double3>(params.position));
     DynamicArray<real> const deviation = constraint->GetDeviation();
-    Real3 const measured = params.position + Real3{deviation[0], deviation[1], deviation[2]};
-    EXPECT_NEAR_TOL(node, measured, 1e-4_r);
+    EXPECT_NEAR_TOL(expected, (Real3{deviation[0], deviation[1], deviation[2]}), 1e-6_r);
   }
 };
 

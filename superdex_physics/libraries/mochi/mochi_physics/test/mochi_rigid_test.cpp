@@ -154,6 +154,13 @@ class StaticActor : public test::MochiSceneTestBase {
     return _scene->CreateRigidActor(params, test::ExpectOK{});
   }
 
+  template <TimeStep kTimeStep>
+  [[nodiscard]] TransformRT GetStagePose(TimeIntegratorState const& state, Actor* actor) {
+    return ToTransformRT(
+        GetStaticColliderTransform<kTimeStep>(
+            state, GetRegistry(), GetEntity(actor), GetRoot(actor)));
+  }
+
   CRootTransform const& GetRoot(Actor* actor) {
     return GetRegistry().get<CRootTransform const>(GetEntity(actor));
   }
@@ -398,8 +405,6 @@ TEST_F(StaticActor, SetVelocity) {
 
 TEST_F(StaticActor, StageSamplingPreservesPivotMotionAndEndpoints) {
   Actor* cube = CreateCube();
-  auto const& reg = GetRegistry();
-  entt::entity const e = GetEntity(cube);
   Real3 const pivot = ToReal3(GetPivotLocal(cube));
   Real3 const delta{0.03_r, -0.02_r, 0.01_r};
   real constexpr angle = 0.4_r;
@@ -415,8 +420,8 @@ TEST_F(StaticActor, StageSamplingPreservesPivotMotionAndEndpoints) {
     for (int stage = 0; stage < params.numStages; ++stage) {
       TimeIntegratorState state;
       state.Set(params, stage, kDt);
-      auto const a = GetStaticColliderTransform<TimeStep::StageStart>(state, reg, e, root);
-      auto const b = GetStaticColliderTransform<TimeStep::Current>(state, reg, e, root);
+      auto const a = GetStagePose<TimeStep::StageStart>(state, cube);
+      auto const b = GetStagePose<TimeStep::Current>(state, cube);
       EXPECT_NEAR_TOL(
           delta / kDt, (b.TransformPoint(pivot) - a.TransformPoint(pivot)) / state.dtStage, 2e-4_r);
       EXPECT_NEAR_TOL(
@@ -429,14 +434,14 @@ TEST_F(StaticActor, StageSamplingPreservesPivotMotionAndEndpoints) {
   }
   TimeIntegratorState midpoint;
   midpoint.Set(CreateTimeIntegratorParams(IntegrationMethod::SymplecticDIRK12), 0, kDt);
-  auto const middle = GetStaticColliderTransform<TimeStep::Current>(midpoint, reg, e, root);
+  auto const middle = GetStagePose<TimeStep::Current>(midpoint, cube);
   EXPECT_NEAR_TOL(pivot + 0.5_r * delta, middle.TransformPoint(pivot), 1e-6_r);
   EXPECT_NEAR_TOL(
       Quaternion::FromAxisAngle(Real3{0_r, 0_r, 1_r}, 0.5_r * angle), middle.GetRotation(), 1e-6_r);
   TimeIntegratorState quasistatic;
   quasistatic.Set(CreateTimeIntegratorParams(IntegrationMethod::BackwardEuler), 0, kInf);
-  EXPECT_EQ(start, GetStaticColliderTransform<TimeStep::StageStart>(quasistatic, reg, e, root));
-  EXPECT_EQ(end, GetStaticColliderTransform<TimeStep::Current>(quasistatic, reg, e, root));
+  EXPECT_EQ(start, GetStagePose<TimeStep::StageStart>(quasistatic, cube));
+  EXPECT_EQ(end, GetStagePose<TimeStep::Current>(quasistatic, cube));
 }
 
 // A bar turning a quarter turn reaches the cube only at the stage midpoint, so the broad phase
@@ -612,8 +617,8 @@ TEST_F(StaticActor, SweptBoundsCoverRotationAndStageExtrapolation) {
       TimeIntegratorState state;
       state.Set(params, stage, kDt);
       for (auto const& pose :
-           {GetStaticColliderTransform<TimeStep::StageStart>(state, reg, e, root),
-            GetStaticColliderTransform<TimeStep::Current>(state, reg, e, root)}) {
+           {GetStagePose<TimeStep::StageStart>(state, cube),
+            GetStagePose<TimeStep::Current>(state, cube)}) {
         Aabb const sample = GetAabb(TransformShape(pose, bounds.localShape));
         for (int axis = 0; axis < 3; ++axis) {
           EXPECT_LE(swept.GetMin()[axis], sample.GetMin()[axis]);
@@ -991,10 +996,10 @@ TEST_F(RigidScene, CubeStackIsOffsetInvariant) {
 }
 
 // A rigid joint between a link and a standalone actor acts the same in either actor order. The
-// actor's center of mass is at x = 80.5 + 2^-19 m, 2^-19 m from a float, which rounding it to world
-// coordinates, where the link's state is, would lose: a spherical joint at their shared point would
-// pull the bodies together with 2 N, and a prismatic joint along x, limited to 2^-19 m either way,
-// would not engage when the actor's center of mass moves to 80.5 - 2^-19 m.
+// actor's center of mass is at x = 80.5 + 2^-19 m. A float world position would lose the 2^-19 m: a
+// spherical joint at their shared point would pull the bodies together with 2 N, and a prismatic
+// joint along x, limited to 2^-19 m either way, would not engage when the actor's center of mass
+// moves to 80.5 - 2^-19 m.
 TEST_F(RigidScene, LinkJointActsTheSameInEitherOrder) {
   real constexpr kDelta = 1_r / 524288;
   ShapeHandle const linkCube = test::CreateUnitCubeTetMeshShape(_mochiContext);
@@ -1061,8 +1066,8 @@ TEST_F(RigidScene, LinkJointActsTheSameInEitherOrder) {
 
 // A frictionless box that lands on a sliding link, or on a static box, and slides across it ends
 // with the same angular velocity when translated far from the origin: sync and async contact take
-// the box's torque about its unrounded center of mass, which the link's world-coordinate state, or
-// the box's world position, would round at the world scale.
+// the box's torque about its unrounded center of mass, which the box's world position would round
+// at the world scale.
 TEST_F(RigidScene, SlidingBoxIsOffsetInvariant) {
   // Returns the box's final angular velocity.
   auto run = [&](Real3 const& offset, bool staticGround) {

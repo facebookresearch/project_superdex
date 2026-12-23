@@ -96,8 +96,8 @@ struct CArticulatedSkinningData : public NoCopy {
  * call. Like the displacements, it isn't captured.
  */
 struct CArticulatedSkinnedTransforms : public NoCopy {
-  TransformRT worldFromRoot;
-  DynamicArray<TransformRT> worldFromLinks; // Empty if the displacements hold no skinning.
+  TransformRT stateFromRoot;
+  DynamicArray<TransformRT> stateFromLinks; // Empty if the displacements hold no skinning.
   bool allNodes = false;
 
   // Set at creation if something modifies the displacements after skinning, as blending does.
@@ -169,17 +169,24 @@ struct CArticulatedReducedPose : public ArticulatedPose, NoCopy {
   MOCHI_BASE_CLASS(ArticulatedPose);
   MOCHI_TEMPLATE_END();
 };
+
+// The link poses of CArticulatedLinkTransforms, flattened.
 struct CArticulatedFullPose : public ArticulatedPose, NoCopy {
   using ArticulatedPose::ArticulatedPose; // Inherit base class' constructors
 };
+
 template <TimeStep kRelTime>
 struct CArticulatedJointTransforms : public std::vector<TransformRT>, NoCopy {
   using std::vector<TransformRT>::vector; // Inherit base class' constructors
 };
+
+// Link center-of-mass poses in world axes, relative to the articulated actor's unrounded root
+// translation, which is the links' state origin.
 template <TimeStep kRelTime>
 struct CArticulatedLinkTransforms : public std::vector<TransformRT>, NoCopy {
   using std::vector<TransformRT>::vector; // Inherit base class' constructors
 };
+
 // Per-joint velocities. The meaning of each RigidBodyVel depends on the joint type:
 // - Free: finite-step rigid velocity (vcom, omega and vsym).
 // - Spherical: finite-step rotation velocity (omega and vsym); vcom is zero.
@@ -421,12 +428,13 @@ void InitDifferentiableActor(entt::registry& reg, entt::entity e, Error& error);
 // constraints. Necessary on creation and after a change of constraints.
 void UpdateFullDofInfo(entt::registry& reg, entt::entity e);
 
-/*
- * Pipeline to set values of internal full-space and reduced pose from the state of the bones, and
- * trigger other derived updates. Snaps the links onto the joint manifold so they stay consistent
- * with the projected reduced pose.
- */
-void SetArticulatedPoseFromLinks(entt::registry& reg, entt::entity e);
+// Set the articulated body's pose by projecting world-from-local link transforms onto it, and
+// recompute derived state. Snaps the links onto the joint manifold so they stay consistent with the
+// projected reduced pose.
+void SetArticulatedPoseFromLinks(
+    entt::registry& reg,
+    entt::entity e,
+    Span<TransformRT const> worldFromLinks);
 
 // Set the articulated body's dofs
 void SetArticulatedBodyPose(
@@ -522,21 +530,23 @@ bool SetTargetLinkTransforms(
 // changed.
 bool SetTargetPose(entt::registry& reg, entt::entity e, Span<real const> pose, Error& error);
 
-// Combine joint-level and link-level control targets into a single set of target link transforms.
-// linkTransforms must contain root-frame transforms with 3D controls already applied.
+// Set the target pose and link transforms for the pose controller from joint-level and link-level
+// control targets. Returns whether the stored target changed. Fails, keeping the stored targets, if
+// the merged targets aren't finite.
 // pose must contain the modified joint DOFs (with single-DOF controls already applied).
-// Per-link bool spans indicate which links have position/rotation/joint controls.
+// Per-link bool spans indicate which links have position/rotation controls. linkTransforms holds
+// their world-from-local targets, only read where controlled, and is overwritten.
 // Position and rotation are merged independently per link: each is taken from the link target when
 // controlled, and from forward kinematics otherwise. Descendants compose from the merged parent
 // transform, so a partially controlled parent influences its whole subtree.
-// On return, linkTransforms contains the combined root-frame target link transforms.
-void CombinePoseAndLinkTargets(
+[[nodiscard]] bool SetTargetPoseAndLinkTransforms(
     entt::registry& reg,
     entt::entity e,
     Span<real const> pose,
     Span<bool const> isLinkPosControlled,
     Span<bool const> isLinkRotControlled,
-    Span<TransformRT> outLinkTransforms);
+    Span<TransformRT> linkTransforms,
+    Error& error);
 
 // Reset the target world-from-local link transforms for the pose controller
 void ResetTargetLinkTransforms(
@@ -625,7 +635,7 @@ void UpdateJacobianState(
   outJacobian.value.Update(
       bodyShape.shape->GetJointsData()->jointAxes,
       restTransforms,
-      rootTransform.GetWorldFromLocal(),
+      rootTransform.GetWorldAxesFromLocal(),
       jointTransforms,
       linkTransforms);
 }
@@ -679,17 +689,6 @@ void AssembleTransmissionForces(
     CTimeIntegratorState const& intState,
     CTransmissions const& transmissions,
     CActorSnle& outCompoundSnle);
-
-/**
- * Compute the per-link world-from-CoM transforms for the given reduced pose by running forward
- * kinematics. Reads the entity's joint info / parents / rest transforms / root transform from the
- * registry. `outLinkTransformsCom.size()` must equal the number of links.
- */
-void GetLinkTransformsComFromPose(
-    entt::registry const& reg,
-    entt::entity e,
-    Span<real const> pose,
-    Span<TransformRT> outLinkTransformsCom);
 
 /**
  * Collect the pairs of actors of an articulated actor whose contact is disabled at creation, each

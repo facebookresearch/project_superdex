@@ -376,8 +376,9 @@ static void UpdatePotentialColliders(
     auto const& contactParams = reg.storage<CContactParams>();
     for (entt::entity const collider : conservativeColliders) {
       AnyShape const worldBoundsCollider = ComputeColliderWorldBounds(
-          GetStaticColliderTransform<kTimeStep>(
-              intState, reg, collider, rootTransforms.get(collider)),
+          ToTransformRT(
+              GetStaticColliderTransform<kTimeStep>(
+                  intState, reg, collider, rootTransforms.get(collider))),
           boundingVolumes.get(collider),
           contactParams.get(collider));
       if (HasOverlap(worldBoundsColliding, worldBoundsCollider)) {

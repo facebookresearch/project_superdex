@@ -345,6 +345,9 @@ class McKibbenActuator : public TransmissionActuator {
 // an energy-conjugate generalized force on that coordinate. The classic example is a tendon
 // (joint DoFs ↔ tendon length change), but the same abstraction applies to gearboxes, levers, and
 // other coupled DoFs.
+//
+// Link transforms are the CoM poses of the links in world axes, relative to any origin they share:
+// transmissions use only relative positions.
 class Transmission {
  public:
   virtual ~Transmission() = default;
@@ -376,7 +379,7 @@ class Transmission {
   // rest pose (the rest pose is the all-zero pose for revolute / prismatic DoFs). For a
   // LinearTransmission with tendon-like radii, this equals the tendon length minus its rest length.
   //
-  // `linkTransforms` are per-link world-from-CoM transforms evaluated at the given pose. Subclasses
+  // `linkTransforms` are the links' CoM poses (see Transmission) at the given pose. Subclasses
   // whose displacement is a closed-form function of the reduced pose (e.g. LinearTransmission)
   // ignore them; pose-dependent transmissions (e.g. SpatialTendon) use them directly instead of
   // running forward kinematics.
@@ -391,9 +394,9 @@ class Transmission {
       ArticulatedJacobian const& bodyJacobian,
       Span<real> outJacobian) const = 0;
 
-  // `currentLinkTransforms` / `stageStartLinkTransforms` are per-link world-from-CoM transforms at
-  // the corresponding poses. The body Jacobian is at the grad target's pose, and is only used for
-  // the dresidual. LinearTransmission ignores the link transforms and bodyJacobian.
+  // `currentLinkTransforms` / `stageStartLinkTransforms` are the links' CoM poses at the
+  // corresponding poses (see Transmission). The body Jacobian is at the grad target's pose, and is
+  // only used for the dresidual. LinearTransmission ignores the link transforms and bodyJacobian.
   //
   // Residual terms on joint coordinates are added to `outResidual`, the reduced residual. Residual
   // terms that depend on link poses are added to `outLinkResidual` as link-space residuals: 6
@@ -534,8 +537,8 @@ class SpatialTendon : public Transmission {
   // Non-owning view of the ordered routing elements, valid for this tendon's lifetime.
   //
   // Waypoint `localPosition` values are returned in each link's CoM frame (the internal
-  // representation), suitable for use with CoM-frame `linkTransforms` from
-  // `GetLinkTransformsComFromPose` / `ComputeTransformsFromReducedPose`.
+  // representation), suitable for use with the CoM-frame link transforms of
+  // `ComputeTransformsFromReducedPose`.
   Span<RoutingElement const> GetRoutingElements() const;
 
   // Precomputed per-linear-joint-element offsets into the reduced pose and reduced DoFs (in the

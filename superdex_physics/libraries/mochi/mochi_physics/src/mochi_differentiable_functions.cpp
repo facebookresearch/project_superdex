@@ -496,7 +496,7 @@ void diffsim::SetArticulatedPoseFromJointsBackward(
         joints->jointAxes,
         ecs::Get<CArticulatedParents const>(reg, e),
         ecs::Get<CArticulatedRestTransforms const>(reg, e),
-        ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal(),
+        ecs::Get<CRootTransform const>(reg, e).GetWorldAxesFromLocal(),
         ecs::Get<CArticulatedJointTransforms<TimeStep::Current> const>(reg, e),
         ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e),
         linkVelocityGrad,

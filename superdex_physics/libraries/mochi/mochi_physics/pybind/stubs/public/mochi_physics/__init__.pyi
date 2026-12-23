@@ -6137,7 +6137,10 @@ class SoftActorParams:
         :attr:`~superdex.physics.SoftSkinnedActorParams.skeleton_params`). The
         soft-skinned actor's placement in the scene world is provided by
         :attr:`~superdex.physics.ArticulatedActorParams.world_from_root` in
-        :attr:`~superdex.physics.SoftSkinnedActorParams.skeleton_params`.
+        :attr:`~superdex.physics.SoftSkinnedActorParams.skeleton_params`. The nested
+        soft actor's root transform
+        (:meth:`~superdex.physics.Actor.get_root_transform`) then has identity
+        rotation and the translation of the articulated actor's root transform.
     """
     shape: ShapeHandle
     """Shape handle defining the actor's geometry and other metadata.
@@ -10591,6 +10594,12 @@ class Actor:
             For a top-level articulated actor, the local frame is the articulation root
             frame, not the root link's frame. For a nested link actor, the local frame
             is that link's frame.
+
+        Note:
+            For a nested soft actor
+            (:meth:`~superdex.physics.Actor.get_nested_soft_actors`), the rotation is
+            identity and the translation is that of its articulated actor's root
+            transform.
         """
     def set_root_transform(self, world_from_local: TransformRTLike) -> None:
         """Set the actor's world-from-local transform (root transform).

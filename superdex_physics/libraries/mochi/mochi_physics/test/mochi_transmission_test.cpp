@@ -22,7 +22,9 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <initializer_list>
 #include <limits>
+#include <utility>
 
 using namespace mochi;
 
@@ -33,6 +35,7 @@ using namespace mochi;
 
 class TransmissionTest : public test::MochiSceneTestBase {
  protected:
+  static constexpr Real3 kRootJointOrigin{1_r, 1_r, 1_r};
   ShapeHandle _cubeShape;
 
   void SetUp() override {
@@ -47,7 +50,7 @@ class TransmissionTest : public test::MochiSceneTestBase {
   // identity.
   Actor* CreateArticulatedActorChain(Span<ArticulatedJointType const> joints) {
     auto const numBones = isize(joints);
-    TransformRT const offset{Real3{1_r, 1_r, 1_r}};
+    TransformRT const offset{kRootJointOrigin};
 
     ArticulatedActorParams params;
     params.joints.resize(numBones);
@@ -489,7 +492,7 @@ DynamicArray<RoutingElement> SampleSpatialTendonRoutingElements() {
 }
 } // namespace
 
-TEST_F(TransmissionTest, AddSpatialTendon_DisplacementZeroAtRest) {
+TEST_F(TransmissionTest, AddSpatialTendon_ZeroAtRestAndFollowsRoot) {
   DynamicArray<ArticulatedJointType> const joints(3, ArticulatedJointType::Revolute);
   Actor* actor = CreateArticulatedActorChain(joints);
 
@@ -499,9 +502,36 @@ TEST_F(TransmissionTest, AddSpatialTendon_DisplacementZeroAtRest) {
   EXPECT_EQ(transmissionIndex, 0);
 
   // The displacement is the routed-length change relative to the rest pose, so it is zero at rest.
-  real const displacement =
-      experimental::GetTransmissionDisplacement(actor, transmissionIndex, test::ExpectOK{});
-  EXPECT_NEAR(displacement, 0_r, kTolerance);
+  auto const expectZeroDisplacement = [&] {
+    real const displacement =
+        experimental::GetTransmissionDisplacement(actor, transmissionIndex, test::ExpectOK{});
+    EXPECT_NEAR(displacement, 0_r, kTolerance);
+  };
+
+  expectZeroDisplacement();
+
+  // Also far from the origin, where world link positions would round the routed length.
+  TransformRT const worldFromRoot{
+      Quaternion::FromRotationVector(Real3{0.4_r, -0.7_r, 0.2_r}),
+      Real3{1000.3_r, 2000.6_r, -1000.1_r}};
+  actor->SetRootTransform(worldFromRoot, test::ExpectOK{});
+  expectZeroDisplacement();
+
+  // Debug drawing is in world coordinates. The tendon path starts at the first waypoint, and the
+  // joint gizmo at the joint origin.
+  experimental::AddLinearTransmission(
+      actor, {.jointIndices = {0}, .jointCoefficients = {1_r}}, test::ExpectOK{});
+  auto& draw = _scene->GetDebugDraw();
+  draw.Enable(true);
+  for (auto const& [feature, local] :
+       {std::pair{"Spatial Tendon", kRootJointOrigin + params.routingElements[0].localPosition},
+        std::pair{"Linear Transmission Terms", kRootJointOrigin}}) {
+    draw.EnableFeature(draw.FindFeature(feature), true);
+    auto const data = draw.GatherData();
+    ASSERT_FALSE(data.spheres.positions.empty());
+    EXPECT_NEAR_TOL(worldFromRoot.TransformPoint(local), data.spheres.positions[0], 2e-4_r);
+    draw.EnableFeature(draw.FindFeature(feature), false);
+  }
 }
 
 TEST_F(TransmissionTest, AddSpatialTendon_DisplacementChangesWithPose) {

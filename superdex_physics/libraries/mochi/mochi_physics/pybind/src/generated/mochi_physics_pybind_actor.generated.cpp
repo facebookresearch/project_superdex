@@ -87,7 +87,7 @@ MOCHI_NO_INLINE void Define_Actor(PybindRegistry& registry) {
       , "Check if the actor has a root transform.\n\nReturns:\n    True if the actor has a root transform. False otherwise.\n\nNote:\n    Non-rendered actors may not have a root transform."
     )
     .def("get_root_transform", &mochi::Actor::GetRootTransform
-      , "Get the actor's world-from-local transform (root transform).\n\nReturns:\n    The actor's world-from-local transform.\n\nNote:\n    Returns an identity transform when\n    :meth:`~superdex.physics.Actor.has_root_transform` returns false.\n\nNote:\n    For a top-level articulated actor, the local frame is the articulation root\n    frame, not the root link's frame. For a nested link actor, the local frame\n    is that link's frame."
+      , "Get the actor's world-from-local transform (root transform).\n\nReturns:\n    The actor's world-from-local transform.\n\nNote:\n    Returns an identity transform when\n    :meth:`~superdex.physics.Actor.has_root_transform` returns false.\n\nNote:\n    For a top-level articulated actor, the local frame is the articulation root\n    frame, not the root link's frame. For a nested link actor, the local frame\n    is that link's frame.\n\nNote:\n    For a nested soft actor\n    (:meth:`~superdex.physics.Actor.get_nested_soft_actors`), the rotation is\n    identity and the translation is that of its articulated actor's root\n    transform."
     )
     .def("set_root_transform", [](mochi::Actor& self, mochi::TransformRT const& world_from_local) {
       mochi::Error error;

@@ -1288,64 +1288,12 @@ static entt::entity GetBoneLink(DeformableConstraintReg reg, entt::entity soft, 
   return reg.get<CGroupMembers const>(articulated).actors[bone];
 }
 
-// The transforms of the links that skin a nested soft actor, its skinning bones
+// The transforms of the links that skin a nested soft actor, its skinning bones, relative to the
+// translation of its root
 template <TimeStep kTimeStep>
 static Span<TransformRT const> GetBoneTransforms(DeformableConstraintReg reg, entt::entity soft) {
   return reg.get<CArticulatedLinkTransforms<kTimeStep> const>(
       reg.get<CSkinnedComposition const>(soft).articulated);
-}
-
-// A node of a nested soft actor, posed by skinning (see DSkinningTransform): y = sum_k w_k T_k P_k
-// x, with x = rest + displacement. The world transform of its reference bone, its heaviest, and
-// the node's rest and displacement terms in that bone's frame. They are kept apart so that the
-// node keeps its precision far from the origin.
-namespace {
-struct SkinnedNodePos {
-  TransformRT worldFromRef;
-  Real3 restInRef;
-  Real3 dispInRef;
-};
-} // namespace
-
-template <TimeStep kTimeStep>
-static SkinnedNodePos EvalSkinnedNodePos(
-    DeformableConstraintReg reg,
-    CConstraintInfo const& info,
-    CConstraintData<ConstraintType::DeformableNodePosition> const& data) {
-  entt::entity const soft = info.actors[0];
-  DSkinningTransform const& skinning =
-      reg.get<CArticulatedSkinningData const>(soft).skinningTransform;
-  Span<TransformRT const> const boneTransforms = GetBoneTransforms<kTimeStep>(reg, soft);
-  auto const bones = skinning.perVertexBones[GetConstrainedNode(info)];
-  MOCHI_ASSERT_VERBOSE(!bones.empty(), "Expected a skinned node.");
-  int const refBone =
-      std::ranges::max_element(bones, {}, [](auto const& bone) { return bone.second; })->first;
-  Real3 const disp =
-      GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
-
-  SkinnedNodePos pos{.worldFromRef = boneTransforms[refBone], .restInRef = {}, .dispInRef = {}};
-  for (auto const& [bone, weight] : bones) {
-    TransformRT const& worldFromBone = boneTransforms[bone];
-    // Not Invert(worldFromRef) * worldFromBone, which rotates each world translation before they
-    // cancel. TransformPointInverse subtracts them first.
-    TransformRT const refFromRest =
-        TransformRT{
-            pos.worldFromRef.GetRotation().GetConjugate() * worldFromBone.GetRotation(),
-            pos.worldFromRef.TransformPointInverse(worldFromBone.GetTranslation())} *
-        skinning.GetBonePreTransform(bone);
-    pos.restInRef += weight * refFromRest.TransformPoint(data.rest);
-    pos.dispInRef += weight * refFromRest.TransformDirection(disp);
-  }
-  return pos;
-}
-
-// The Jacobian of a node of a nested soft actor wrt its displacement, sum_k w_k R(T_k) R(P_k).
-// With several bones, it is not a rotation.
-template <TimeStep kTimeStep>
-static VMatrix3x3r EvalSkinnedNodeJac(DeformableConstraintReg reg, CConstraintInfo const& info) {
-  entt::entity const soft = info.actors[0];
-  return reg.get<CArticulatedSkinningData const>(soft).skinningTransform.VertexDTransform(
-      GetBoneTransforms<kTimeStep>(reg, soft), GetConstrainedNode(info));
 }
 
 template <TimeStep kTimeStep>
@@ -1369,14 +1317,41 @@ static void EvalConstraintImpl(
     return;
   }
 
-  // A node of a nested soft actor moves with the links that skin it.
-  if (outC || outJacTarget) {
-    SkinnedNodePos const pos = EvalSkinnedNodePos<kTimeStep>(reg, info, data);
-    EvalDeformableNodeFixedConstraint(
-        pos.worldFromRef, pos.restInRef, pos.dispInRef, target, outC, nullptr, outJacTarget);
+  // A node of a nested soft actor is posed by skinning (see DSkinningTransform):
+  // y = sum_k w_k T_k P_k x, with x = rest + displacement and T_k relative to the root translation.
+  DSkinningTransform const& skinning =
+      reg.get<CArticulatedSkinningData const>(soft).skinningTransform;
+  Span<TransformRT const> const boneTransforms = GetBoneTransforms<kTimeStep>(reg, soft);
+  int const node = GetConstrainedNode(info);
+
+  if (outC || outJac) {
+    // sum_k w_k R(T_k) R(P_k), which is not a rotation with several bones
+    VMatrix3x3r const jac = skinning.VertexDTransform(boneTransforms, node);
+
+    if (outC) {
+      // Sum the rest terms in double, so that the root, bone and target translations cancel before
+      // rounding, and add the displacement after.
+      Double3 restDiff =
+          reg.get<CRootTransform const>(soft).GetPreciseWorldFromLocal().translation -
+          StaticCast<Double3>(target);
+      for (auto const& [bone, weight] : skinning.perVertexBones[node]) {
+        Real3 const unposed = skinning.GetBonePreTransform(bone).TransformPoint(data.rest);
+        restDiff += static_cast<double>(weight) *
+            ToPreciseTransformRT(boneTransforms[bone]).TransformPoint(StaticCast<Double3>(unposed));
+      }
+      Real3 const disp =
+          GetDeformableDisplacement<kTimeStep>(reg, soft, MakeConstSpan(info.actorDofs[0]));
+      Store<3>(outC->data(), ToSimd(StaticCast<Real3>(restDiff)) + DotMatVec3x3(jac, ToSimd(disp)));
+    }
+
+    if (outJac) {
+      *outJac = AsMatrixView(jac);
+    }
   }
-  if (outJac) {
-    *outJac = AsMatrixView(EvalSkinnedNodeJac<kTimeStep>(reg, info));
+
+  if (outJacTarget) {
+    outJacTarget->SetIdentity();
+    *outJacTarget = -(*outJacTarget);
   }
 }
 

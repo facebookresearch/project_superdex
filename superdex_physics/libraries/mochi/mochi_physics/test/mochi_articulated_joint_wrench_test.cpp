@@ -453,20 +453,21 @@ ArticulatedJointParams Joint(ArticulatedJointType type, Real3 const& offset = {}
       .axis = Normalize(Real3{1_r, 0.5_r, 0.2_r})};
 }
 
-// Sets the current pose of a dynamic link, i.e., the world transform of its center of mass frame,
-// without changing the joint DoFs. Updates the components that depend on the pose of the link: the
-// link transform and full pose of the articulated actor, and the rigid state and root transform of
-// the link.
-void SetCurrentLinkPose(entt::registry& reg, entt::entity link, TransformRT const& worldFromLink) {
+// Sets the current pose of a dynamic link, i.e., the transform of its center of mass frame in world
+// axes, with its translation relative to the root translation of its articulated actor, without
+// changing the joint DoFs. Updates the components that depend on the pose of the link: the link
+// transform and full pose of the articulated actor, and the rigid state and root transform of the
+// link.
+void SetCurrentLinkPose(entt::registry& reg, entt::entity link, TransformRT const& stateFromLink) {
   entt::entity const articulated = reg.get<CArticulatedEntity const>(link).entity;
   int const poseOffset = reg.get<CDofOffset const>(link).poseOffset;
   TransformToRawPose(
-      worldFromLink,
+      stateFromLink,
       reg.get<CArticulatedFullPose>(articulated)
           .value.Slice<RigidSize::kAll>(poseOffset, RigidSize::kAll));
   // The full pose holds the poses of the links in order.
   reg.get<CArticulatedLinkTransforms<TimeStep::Current>>(
-      articulated)[poseOffset / RigidSize::kAll] = worldFromLink;
+      articulated)[poseOffset / RigidSize::kAll] = stateFromLink;
   ecs::InvokeOnEntity(&articulated::rigid::EntityPostNewSolution, reg, link);
 }
 

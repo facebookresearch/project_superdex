@@ -477,14 +477,14 @@ TEST_F(ConservativeStepBoundsVelocityTest, ArticulatedSkinMaxGeometrySpeedBounds
 
     // The skin follows its only bone, whose rotation R, linear velocity v and rotation velocity
     // gradient G move its bone-frame positions p at v + G R p.
-    TransformRT const& worldFromBone =
+    TransformRT const& stateFromBone =
         reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(entity)[0];
     RigidBodyVel const& boneVelocity = reg.get<CArticulatedLinkVels const>(entity)[0];
     VMatrix3x3r const gradientT = boneVelocity.GetFiniteRotationVelocityGradientT();
     real maxSkinSpeed = 0_r;
     for (Real3 const& rest : Unflatten<Real3 const>(MakeConstSpan(skinning.restCoords))) {
       Vec4r const offset =
-          worldFromBone.TransformDirection(ToSimd(preTransform.TransformPoint(rest)));
+          stateFromBone.TransformDirection(ToSimd(preTransform.TransformPoint(rest)));
       maxSkinSpeed =
           Max(maxSkinSpeed, Norm<3>(boneVelocity.GetVCom() + DotVecMat3x3(offset, gradientT)));
     }

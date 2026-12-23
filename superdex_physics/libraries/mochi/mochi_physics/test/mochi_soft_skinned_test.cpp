@@ -33,6 +33,7 @@
 #include <array>
 #include <cstddef>
 #include <initializer_list>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -440,13 +441,14 @@ TEST_F(CreateSoftSkinnedActorNameTest, DeformableNodeConstraintsRejectNestedSoft
   });
 }
 
-// An articulated actor whose root link frame differs from its root frame. Skins are defined in the
-// root frame.
+// An articulated actor far from the origin, whose root link frame differs from its local frame.
+// Skins are defined in the local frame. The root link is offset by less than half a float spacing
+// of the root position, which a float world pose of the link would lose.
 class SkinReferenceFrameTest : public test::MochiSceneTestBase {
  protected:
   static inline TransformRT const kWorldFromRoot{
       Quaternion::FromRotationVector(Real3{0.2_r, -0.4_r, 0.3_r}),
-      Real3{1_r, 2_r, -3_r}};
+      Real3{5000.3_r, -6000.7_r, 4500.1_r}};
 
   static constexpr int kAttachedNode = 1;
 
@@ -472,7 +474,8 @@ class SkinReferenceFrameTest : public test::MochiSceneTestBase {
         {.name = "root",
          .type = ArticulatedJointType::Free,
          .parentLinkFromJoint = TransformRT{
-             Quaternion::FromRotationVector(Real3{0_r, 0_r, 0.5_r}), Real3{0.3_r, -0.2_r, 0.1_r}}}};
+             Quaternion::FromRotationVector(Real3{0_r, 0_r, 0.5_r}),
+             Real3{1e-4_r, -1.5e-4_r, 0.5e-4_r}}}};
     params.links = {
         {.name = "root",
          .parentLink = -1,
@@ -489,12 +492,12 @@ class SkinReferenceFrameTest : public test::MochiSceneTestBase {
     auto const displacements = Unflatten<Real3 const>(MakeConstSpan(
         reg.get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(e)
             .value));
-    TransformRT const& worldFromLocal = reg.get<CRootTransform const>(e).GetWorldFromLocal();
+    TransformRT const rootFromLocal = ToTransformRT(InvertAndCompose(
+        ToPreciseTransformRT(kWorldFromRoot),
+        reg.get<CRootTransform const>(e).GetPreciseWorldFromLocal()));
     for (int node = 0; node < isize(rest); ++node) {
       EXPECT_NEAR_TOL(
-          worldFromLocal.TransformPoint(rest[node] + displacements[node]),
-          kWorldFromRoot.TransformPoint(rest[node]),
-          1e-5_r);
+          rootFromLocal.TransformPoint(rest[node] + displacements[node]), rest[node], 1e-5_r);
     }
   }
 };
@@ -549,7 +552,9 @@ TEST_F(SkinReferenceFrameTest, NestedAttachmentsStayInTheMovingFrameAcrossRestor
   auto const positions = Unflatten<Real3 const>(soft->GetNodePositionsLocal(test::ExpectOK{}));
   ASSERT_GT(isize(positions), kAttachedNode);
   Real3 const expected = soft->GetRootTransform().TransformPoint(positions[kAttachedNode]);
-  EXPECT_NEAR_TOL(expected, CalcAabb(data.lineVertices.positions).GetCenter(), 1e-5_r);
+  // The actor is about 1e4 m from the origin, which sets the rounding of world positions.
+  real constexpr kTol = 1e4_r * std::numeric_limits<real>::epsilon();
+  EXPECT_NEAR_TOL(expected, CalcAabb(data.lineVertices.positions).GetCenter(), kTol);
 }
 
 TEST_F(SkinReferenceFrameTest, NestedSoftSkinIsDefinedInRootFrame) {
@@ -558,6 +563,21 @@ TEST_F(SkinReferenceFrameTest, NestedSoftSkinIsDefinedInRootFrame) {
   NestedSoftActorParams soft;
   soft.shape = CreateSkinShape();
   params.softParams.push_back(soft);
+  auto& draw = _scene->GetDebugDraw();
+  draw.Enable(true);
+  draw.EnableFeature(draw.FindFeature("Actor Mesh (freeze root)"), true);
   Actor* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
-  ExpectSkinAtRestInRootFrame(GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0]));
+  auto const e = GetEntity(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+  ExpectSkinAtRestInRootFrame(e);
+
+  // The root is in place when the actor is created, where debug drawing freezes it.
+  _scene->UpdateQueries(test::ExpectOK{});
+  auto const data = draw.GatherData();
+  ASSERT_FALSE(data.lineVertices.positions.empty());
+  auto const rest = Unflatten<Real3 const>(
+      MakeConstSpan(ecs::Get<CArticulatedSkinningData const>(GetRegistry(), e).restCoords));
+  EXPECT_NEAR_TOL(
+      kWorldFromRoot.TransformPoint(CalcAabb(rest).GetCenter()),
+      CalcAabb(data.lineVertices.positions).GetCenter(),
+      2e-3_r);
 }

@@ -177,11 +177,34 @@ static void InitBlendedMesh(
   InitCollidingSkinMesh(reg, e, e, *shape, strategies, params.contact);
 }
 
+// Blends the displacements and pre-skinned positions of a nested soft actor's nodes into the
+// skin's. Not inlined, so that the current and stage-start skins run the same code: the skin of a
+// resting actor must not slip.
+MOCHI_NO_INLINE static void BlendNodes(
+    BlendingDataSourceMesh const& blending,
+    Span<int const> nodes,
+    Quaternion const& rootFromSoft,
+    Span<Real3 const> softRest3,
+    Span<Real3 const> softDisp3,
+    Span<Real3 const> softPos3,
+    Span<Real3 const> rest3,
+    Span<Real3> inOutDisp3,
+    Span<Real3> inOutPos3) {
+  for (int src : nodes) {
+    int const dst = blending.mappingSourceToTarget[src];
+    Real3 const softLocalDisp = rootFromSoft * (softRest3[src] + softDisp3[src]) - rest3[dst];
+    real const weight = blending.weightsSource[src];
+    inOutDisp3[dst] += weight * (softLocalDisp - inOutDisp3[dst]);
+    inOutPos3[dst] += weight * (softPos3[src] - inOutPos3[dst]);
+  }
+}
+
 /*
  * System to update the blended displacements after skinning. Given rest position x0, elastic
- * displacement u, skinning transform T, and blending weight w, world position is:
+ * displacement u, skinning transform T, and blending weight w, the position relative to the
+ * skeleton's root translation, in world axes, is:
  * x = w * T(x0 + u) + (1 - w) * T(x0)
- * The blending code below uses this expression, as articulated skinning and soft skinning are
+ * The blending code uses this expression, as articulated skinning and soft skinning are
  * already applied. Contact Jacobians, on the other hand, build on the equivalent expression:
  * x = T(x0 + w * u)
  */
@@ -206,11 +229,12 @@ static void ResolveBlending(
   bool const useActiveNodes = activeNodes && !kForceUseAllNodes;
 
   // Note that displacements are already initialized with the articulated displacements.
-  // Articulation displacements are in local frame; soft displacements are in world frame.
-  // Positions are pre-skinned, and must be initialized.
+  // Articulation displacements are in local frame; soft displacements are in the nested soft
+  // actor's local frame, which differs from it by the root rotation. Positions are pre-skinned, and
+  // must be initialized.
   auto disp3 = Unflatten<Real3>(MakeSpan(outDisplacements.value));
   auto const rest3 = Unflatten<Real3 const>(MakeConstSpan(skinningData.restCoords));
-  auto const rootFromWorld = Invert(rootTransform.GetWorldFromLocal());
+  Quaternion const rootFromSoft = rootTransform.GetWorldFromLocal().GetRotation().GetConjugate();
   auto pos3 = Unflatten<Real3>(MakeSpan(outPositions.value));
 
   // Initialize pre-skinned positions, needed for contact Jacobians
@@ -237,15 +261,7 @@ static void ResolveBlending(
     // Define the nodes to blend
     auto const nodes = useActiveNodes ? MakeConstSpan((*activeNodesBlended)[s])
                                       : MakeConstSpan(blending.nodesSource);
-    for (int src : nodes) {
-      // Convert soft position to local displacement. Blend displacement and pre-skinned position.
-      int const dst = blending.mappingSourceToTarget[src];
-      Real3 const softLocalDisp =
-          rootFromWorld.TransformPoint(softRest3[src] + softDisp3[src]) - rest3[dst];
-      real const weight = blending.weightsSource[src];
-      disp3[dst] += weight * (softLocalDisp - disp3[dst]);
-      pos3[dst] += weight * (softPos3[src] - pos3[dst]);
-    }
+    BlendNodes(blending, nodes, rootFromSoft, softRest3, softDisp3, softPos3, rest3, disp3, pos3);
   }
 }
 

@@ -123,32 +123,19 @@ namespace details {
 
 // Static contact uses the consuming island's stage references, without modifying shared poses.
 template <TimeStep kTimeStep>
-[[nodiscard]] MOCHI_FORCE_INLINE TransformRT GetStaticColliderTransform(
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetStaticColliderTransform(
     TimeIntegratorState const& intState,
     ecs::PartialRegistry<CStaticPrescribedMotion const> reg,
     entt::entity collider,
     CRootTransform const& root) {
   real const fraction = GetStageFraction<kTimeStep>(intState);
-  if (fraction == 0_r) {
-    return root.worldFromLocalPrev;
-  }
-  if (fraction == 1_r || root.worldFromLocalPrev == root.GetWorldFromLocal()) {
-    return root.GetWorldFromLocal();
-  }
   // Only standalone static actors move during a step. Others, e.g., static articulated links, start
-  // every step at its end pose.
-  return details::InterpolateStaticColliderTransform(
-      root, reg.get<CStaticPrescribedMotion const>(collider), fraction);
-}
-
-// GetContactRootTransform for a static collider.
-template <TimeStep kTimeStep>
-[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetStaticContactRootTransform(
-    TimeIntegratorState const& intState,
-    ecs::PartialRegistry<CStaticPrescribedMotion const> reg,
-    entt::entity collider,
-    CRootTransform const& root) {
-  return ToPreciseTransformRT(GetStaticColliderTransform<kTimeStep>(intState, reg, collider, root));
+  // every step at its end pose, whose translation can be unrounded.
+  if (fraction == 1_r || root.worldFromLocalPrev == root.GetWorldFromLocal()) {
+    return root.GetPreciseWorldFromLocal();
+  }
+  return ToPreciseTransformRT(SampleStaticColliderTransform(
+      root, reg.get<CStaticPrescribedMotion const>(collider), fraction));
 }
 
 // Precise root transform while solving the stage described by intState, except for static actors,
@@ -166,7 +153,7 @@ template <TimeStep kTimeStep>
 
   // Note: Order matters. Static links have both TagStaticActor and TagRigidActor.
   if (reg.all_of<TagStaticActor>(e)) {
-    return GetStaticContactRootTransform<kTimeStep>(intState, reg, e, root);
+    return GetStaticColliderTransform<kTimeStep>(intState, reg, e, root);
   }
 
   if constexpr (kTimeStep == TimeStep::StageStart) {
@@ -188,7 +175,7 @@ template <TimeStep kTimeStep>
   entt::entity const collider = collision.colliderEntity;
   MOCHI_ASSERT_VERBOSE(reg.all_of<TagStaticActor>(collider), "Async colliders are static.");
 
-  PreciseTransformRT const worldFromCollider = GetStaticContactRootTransform<kTimeStep>(
+  PreciseTransformRT const worldFromCollider = GetStaticColliderTransform<kTimeStep>(
       intState, reg, collider, reg.get<CRootTransform const>(collider));
   Double3 const comInCollider = RotateNormalized(
       worldFromCollider.rotation.GetConjugate(), comWorld - worldFromCollider.translation);
@@ -237,30 +224,40 @@ namespace rigid {
 
 // The only writer of CRootTransform's state origin, as its friend.
 struct StateOrigin {
-  // Moves a standalone dynamic rigid actor's state origin to `newOrigin` and re-expresses its
-  // current and previous poses and its pose history relative to it, keeping their world positions
-  // up to rounding. It leaves the root transform to the caller, which sets it or rebuilds it from
-  // the current pose. Steps derive the stage poses and translational Dirichlet values from these
-  // poses and from world-space targets, so it can run between steps or in the pre-step, as
-  // RecenterState does.
+  // Moves the state origin to `newOrigin` and re-expresses the current and previous poses and the
+  // pose history relative to it, keeping their world positions up to rounding. It leaves the root
+  // transform to the caller, which sets it or rebuilds it from the current pose. Steps derive the
+  // stage poses and translational Dirichlet values from these poses and from world-space targets,
+  // so it can run between steps or in the pre-step, as RecenterState does.
   static void Move(
       Double3 const& newOrigin,
+      ecs::Excluded<TagArticulatedLinkActor>,
       CRigidState<TimeStep::Current>& currPose,
       CRigidState<TimeStep::Previous>& prevPose,
       CIntegrationRigidStates& intPoses,
       CRootTransform& rootTransform);
+
+  // Moves an articulated link's state origin to `newOrigin`, its articulated actor's root
+  // translation, and re-expresses its previous pose relative to it. The caller derives its current
+  // pose after. Links keep no pose history, and every stage computes their stage-start poses before
+  // reading them.
+  static void MoveLink(
+      Double3 const& newOrigin,
+      ecs::RequiredTag<TagArticulatedLinkActor>,
+      CRigidState<TimeStep::Previous>& prevPose,
+      CRootTransform& rootTransform);
 };
 
-// Sets the pose of a dynamic rigid actor. A standalone actor's state origin moves to its center of
-// mass, and its previous pose and pose history are re-expressed relative to it.
+// Sets the pose of a dynamic rigid actor. Its state origin moves to its center of mass, and its
+// previous pose and pose history are re-expressed relative to it.
 void SetRootTransform(
     PreciseTransformRT const& worldFromLocal,
-    ecs::OptionalTag<TagArticulatedLinkActor> isLink,
+    ecs::Excluded<TagArticulatedLinkActor>,
     CRigidBodyInertia const& rbInertia,
     CRootTransform& rootTransform,
     CRigidState<TimeStep::Current>& outCurrState,
     CRigidState<TimeStep::Previous>& prevPose,
-    CIntegrationRigidStates* intPoses);
+    CIntegrationRigidStates& intPoses);
 
 // Set the velocity of the center of mass and the angular velocity of a standalone dynamic rigid
 // actor.

@@ -101,7 +101,6 @@ void UpdateLinkStates(entt::registry& reg, entt::entity e) {
   auto const& pose = reg.get<CArticulatedReducedPose<kTimeStep> const>(e).value;
   auto const& parents = reg.get<CArticulatedParents const>(e);
   auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(e);
-  auto const& worldFromRoot = reg.get<CRootTransform const>(e).GetWorldFromLocal();
   auto& jointTransforms = reg.get<CArticulatedJointTransforms<kTimeStep>>(e);
   auto& linkTransforms = reg.get<CArticulatedLinkTransforms<kTimeStep>>(e);
   articulated::ComputeTransformsFromReducedPose(
@@ -110,7 +109,7 @@ void UpdateLinkStates(entt::registry& reg, entt::entity e) {
       poseInfo,
       parents,
       restTransforms,
-      worldFromRoot,
+      reg.get<CRootTransform const>(e).GetWorldAxesFromLocal(),
       pose,
       jointTransforms,
       linkTransforms);

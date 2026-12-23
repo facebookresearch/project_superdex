@@ -1412,14 +1412,8 @@ class ActorInterfaceImpl : public ActorInterface {
     MOCHI_ERROR_RETURN(error);
     MOCHI_DEFER(WakeUp());
 
-    // Set the root transform of each rigid body within the articulation.
-    for (int i = 0; i < isize(worldFromLinks); ++i) {
-      PreciseTransformRT const worldFromLink = ToPreciseTransformRT(worldFromLinks[i]);
-      ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, links[i], std::cref(worldFromLink));
-    }
-
     // Project the link transforms onto the DOFs of the articulation.
-    articulated::compound::SetArticulatedPoseFromLinks(reg, e);
+    articulated::compound::SetArticulatedPoseFromLinks(reg, e, worldFromLinks);
 
     // If there is a controller, reset the target pose.
     if (ecs::Has<CControllerConstraints>(reg, e)) {
@@ -1763,9 +1757,7 @@ class ActorInterfaceImpl : public ActorInterface {
         // Process 3D link controls (only if present)
         if (hasLinkTarget) {
           MOCHI_FILO_STACK_ALLOCATOR(linkAlloc, sizeof(TransformRT) * 128);
-          DynamicArray<TransformRT> linkTransforms(&linkAlloc);
-          linkTransforms.resize_noinit(numLinks);
-          GetArticulatedLinkTransforms(linkTransforms, ErrorAssert{});
+          DynamicArray<TransformRT> linkTransforms(numLinks, &linkAlloc);
 
           targetIdx = 0;
           for (int i = 0; i < isize(controlTypes); ++i) {
@@ -1792,10 +1784,10 @@ class ActorInterfaceImpl : public ActorInterface {
             }
             targetIdx += valueCount;
           }
-          articulated::compound::CombinePoseAndLinkTargets(
-              reg, e, pose, seenLinkPos, seenLinkRot, linkTransforms);
-          SetArticulatedTargetLinkTransforms(linkTransforms, error);
+          bool const changed = articulated::compound::SetTargetPoseAndLinkTransforms(
+              reg, e, pose, seenLinkPos, seenLinkRot, linkTransforms, error);
           MOCHI_ERROR_RETURN(error);
+          OnTargetLinkTransformsSet(changed);
         } else if (hasPoseTarget) {
           SetArticulatedTargetPose(pose, error);
           MOCHI_ERROR_RETURN(error);
@@ -1869,6 +1861,11 @@ class ActorInterfaceImpl : public ActorInterface {
     bool const changed =
         articulated::compound::SetTargetLinkTransforms(reg, e, worldFromTargets, error);
     MOCHI_ERROR_RETURN(error);
+    OnTargetLinkTransformsSet(changed);
+  }
+
+  // Wakes the actor if its targets changed, and records that they come from link transforms.
+  void OnTargetLinkTransformsSet(bool changed) {
     if (changed) {
       WakeUp();
     }

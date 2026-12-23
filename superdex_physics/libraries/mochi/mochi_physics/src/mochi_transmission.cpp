@@ -20,7 +20,6 @@
 #include "mochi_group.h"
 
 #include <mochi_core/articulated_body/transmission.h>
-#include <mochi_core/memory/filo_allocator.h>
 #include <mochi_core/utils/dynamic_array.h>
 
 #include <memory>
@@ -321,15 +320,10 @@ real GetTransmissionDisplacement(
     Error& error) {
   Transmission const* transmission = GetTransmission(reg, e, transmissionIndex, error);
   MOCHI_ERROR_RETURN(error, 0_r);
-  auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
   auto const& pose = ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e).value;
-
-  // Reserve stack memory for the transforms (up to 256 links).
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 256);
-  DynamicArray<TransformRT> linkTransforms(&allocator);
-  linkTransforms.resize_noinit(props.numLinks);
-  articulated::compound::GetLinkTransformsComFromPose(reg, e, pose, linkTransforms);
-  return transmission->Displacement(linkTransforms, pose);
+  auto const& linkTransforms =
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+  return transmission->Displacement(MakeConstSpan(linkTransforms), pose);
 }
 
 void GetTransmissionDisplacementJacobian(

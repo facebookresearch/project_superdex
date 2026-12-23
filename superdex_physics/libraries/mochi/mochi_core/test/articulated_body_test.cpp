@@ -927,39 +927,6 @@ TEST(ArticulatedBody, ComputeFullDofsFromTransform) {
 }
 
 /*************************************************************************************************/
-TEST(ArticulatedBody, ComputeWorldFromBoneTransformFromFullDofs) {
-  // Create collection of full dofs
-  std::vector<Real3> kvs = {kvx, Normalize(kvx + kvy), Normalize(kvx + kvy + kvz)};
-  std::vector<real> kAngles = {k0, k20, k120, -k120};
-
-  size_t numKvs = int(kvs.size());
-  size_t numAngles = int(kAngles.size());
-  std::vector<TransformRT> expectedTxs;
-  expectedTxs.reserve(numKvs * numKvs * numAngles);
-  std::vector<ColumnVector<real, RigidSize::kAll>> fullDofs;
-  fullDofs.reserve(numKvs * numKvs * numAngles);
-  for (auto kv : kvs) {
-    for (auto qv : kvs) {
-      for (auto angle : kAngles) {
-        TransformRT tx(Quaternion::FromAxisAngle(qv, angle), kv);
-        ColumnVector<real, RigidSize::kAll> dofs;
-        TransformToRawPose(tx, dofs);
-        fullDofs.emplace_back(dofs);
-        expectedTxs.emplace_back(tx);
-      }
-    }
-  }
-
-  // For each full dofs
-  for (auto i = 0; i < fullDofs.size(); ++i) {
-    // Compute full dofs
-    std::vector<TransformRT> worldFromBoneTransform(1);
-    ComputeWorldFromBone(fullDofs[i], worldFromBoneTransform);
-    EXPECT_NEAR_EQ(worldFromBoneTransform[0], expectedTxs[i]);
-  }
-}
-
-/*************************************************************************************************/
 namespace {
 void AssembleFullDofs(Span<TransformRT const> transforms, ColumnVectorView<real> fullDofs) {
   int offset = 0;
@@ -1024,36 +991,6 @@ TEST(ArticulatedBody, ComputeFullDofsFromWorldFromBone) {
 }
 
 /*************************************************************************************************/
-TEST(ArticulatedBody, ComputeWorldFromBoneFromFullDofs) {
-  // Create transforms
-  Quaternion kqI = Quaternion::Identity();
-  std::vector<TransformRT> transforms = {
-      TransformRT(kqI, kv0),
-      TransformRT(kqI, kvy),
-      TransformRT(Quaternion::FromAxisAngle(kvx, k20), Real3{}),
-      TransformRT(Quaternion::FromAxisAngle(kvx, k20), kvy)};
-  std::sort(transforms.begin(), transforms.end(), cmp_TransformRT);
-
-  // Compute number of full dofs
-  int numFullDofs = int(transforms.size()) * RigidSize::kAll;
-
-  // For each possible permutation of test configs
-  ColumnVector<real> fullDofs(numFullDofs);
-
-  // Traverse permutations and compare expected and obtained
-  do {
-    // Compute full dofs
-    AssembleFullDofs(transforms, fullDofs);
-    std::vector<TransformRT> worldFromBoneTransforms(transforms.size());
-    ComputeWorldFromBone(fullDofs, worldFromBoneTransforms);
-
-    for (auto i = 0; i < transforms.size(); ++i) {
-      EXPECT_NEAR_EQ(transforms[i], worldFromBoneTransforms[i]);
-    }
-  } while (std::next_permutation(transforms.begin(), transforms.end(), cmp_TransformRT));
-}
-
-/*************************************************************************************************/
 TEST(ArticulatedBody, ComputeFullDofsFromReducedDofs) {
   // Create test configs
   std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
@@ -1076,35 +1013,6 @@ TEST(ArticulatedBody, ComputeFullDofsFromReducedDofs) {
         fullDofs);
     for (auto i = 0; i < fullDofs.Rows(); ++i) {
       EXPECT_NEAR_RTOL(fullDofs[i], tc.fullDofs[i], 1.0e-5);
-    }
-  }
-}
-
-/*************************************************************************************************/
-TEST(ArticulatedBody, ComputeReducedDofsFromFullDofs) {
-  real rtol = 1.0e-3_r;
-
-  // Create test configs
-  std::vector<ArticulatedBodyTestConfig> testConfigs = CreateArticulatedBodyTestConfigs();
-
-  // For each test config
-  for (auto tc : testConfigs) {
-    ColumnVector<real> reducedPose(tc.reducedPose.Rows());
-    std::vector<TransformRT> jointTransforms(tc.parents.size());
-    std::vector<TransformRT> linkTransforms(tc.parents.size());
-    ComputeReducedPose(
-        tc.layout.types,
-        tc.layout.axes,
-        tc.layout.pose,
-        tc.parents,
-        tc.restTransforms,
-        TransformRT{},
-        tc.fullDofs,
-        jointTransforms,
-        linkTransforms,
-        reducedPose);
-    for (auto i = 0; i < reducedPose.Rows(); ++i) {
-      EXPECT_NEAR_RTOL(reducedPose[i], tc.reducedPose[i], rtol);
     }
   }
 }

@@ -177,8 +177,9 @@ ExpectLoggingInScope::~ExpectLoggingInScope() {
 //   (dresidual·1)_i = (1/dt² + α/dt)·m_i,
 //   objective = E₀ + Σᵢ m_i·((u − u₀ − dt·v₀)_c²/(2·dt²) + α·(u − u₀)_c²/(2·dt) − g_c·(u − u₀)_c).
 // Without inertia, the terms in dt and α drop out; without gravity, those in g. A nested soft
-// actor's posed body is assembled on the skinned displacement layer, in the world frame. Every
-// output combination is assembled, into outputs that hold stale values.
+// actor's posed body is assembled on the skinned displacement layer, in world axes from its
+// articulated actor's root translation. Every output combination is assembled, into outputs that
+// hold stale values.
 static void ExpectBodyUniformTranslationAssembly(
     Scene* scene,
     Actor* actor,

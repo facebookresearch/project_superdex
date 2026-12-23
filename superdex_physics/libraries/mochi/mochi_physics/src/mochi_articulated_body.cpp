@@ -89,16 +89,16 @@ bool CArticulatedSkinnedTransforms::Matches(
     TransformRT const& root,
     Span<TransformRT const> links,
     bool onAllNodes) const {
-  return !modifiesDisplacementsAfterSkinning && !worldFromLinks.empty() &&
-      (allNodes || !onAllNodes) && BitwiseIdenticalTransforms(worldFromRoot, root) &&
-      std::ranges::equal(worldFromLinks, links, BitwiseIdenticalTransforms);
+  return !modifiesDisplacementsAfterSkinning && !stateFromLinks.empty() &&
+      (allNodes || !onAllNodes) && BitwiseIdenticalTransforms(stateFromRoot, root) &&
+      std::ranges::equal(stateFromLinks, links, BitwiseIdenticalTransforms);
 }
 
 // Resolve skinned displacements in the root frame, on all nodes if activeNodes is null. Not
 // inlined, so that every caller runs the same code: reused displacements must equal resolved ones
 // bit for bit for capture and restore to replay exactly (see CArticulatedSkinnedTransforms).
 MOCHI_NO_INLINE static void ResolveSkinning(
-    TransformRT const& worldFromRoot,
+    TransformRT const& stateFromRoot,
     Span<TransformRT const> linkTransforms,
     CArticulatedSkinningData const& skinningData,
     CActiveUniqueNodes const* activeNodes,
@@ -112,15 +112,15 @@ MOCHI_NO_INLINE static void ResolveSkinning(
     }
   }
 
-  // Compute local-frame link transforms if rootFromWorld is not identity.
+  // Compute local-frame link transforms if the root rotation is not identity.
   Span<TransformRT const> linkTransformsSpan = linkTransforms;
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 256 * sizeof(TransformRT));
   DynamicArray<TransformRT> rootFromLinkTransforms(&allocator);
-  if (worldFromRoot != TransformRT{}) {
+  if (stateFromRoot != TransformRT{}) {
     rootFromLinkTransforms.reserve(linkTransforms.size());
-    auto const rootFromWorld = Invert(worldFromRoot);
-    for (auto const& worldFromBone : linkTransforms) {
-      rootFromLinkTransforms.emplace_back(rootFromWorld * worldFromBone);
+    auto const rootFromState = Invert(stateFromRoot);
+    for (auto const& stateFromBone : linkTransforms) {
+      rootFromLinkTransforms.emplace_back(rootFromState * stateFromBone);
     }
     linkTransformsSpan = rootFromLinkTransforms;
   }
@@ -142,14 +142,14 @@ MOCHI_NO_INLINE static void ResolveSkinning(
 #if MOCHI_ASSERT_VERBOSE_ENABLED
 // Returns true if the displacements are the skinning that ResolveSkinning writes for these inputs,
 // by resolving it into a copy of them and comparing. Entries it doesn't write keep their values.
-static bool IsSkinningOf(
+[[nodiscard]] static bool IsSkinningOf(
     ColumnVectorView<real const> displacements,
-    TransformRT const& worldFromRoot,
+    TransformRT const& stateFromRoot,
     Span<TransformRT const> linkTransforms,
     CArticulatedSkinningData const& skinningData,
     CActiveUniqueNodes const* activeNodes) {
   ColumnVector<real> skinning(displacements);
-  ResolveSkinning(worldFromRoot, linkTransforms, skinningData, activeNodes, skinning);
+  ResolveSkinning(stateFromRoot, linkTransforms, skinningData, activeNodes, skinning);
   return BitwiseIdentical(displacements.GetConstSpan(), skinning.GetConstSpan());
 }
 #endif // MOCHI_ASSERT_VERBOSE_ENABLED
@@ -164,22 +164,22 @@ static void ResolveCurrentSkinning(
     CActiveUniqueNodes const* activeNodes,
     CArticulatedSkinnedTransforms* inOutSkinned,
     CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned>& outDisplacements) {
-  TransformRT const& worldFromRoot = rootTransform.GetWorldFromLocal();
+  TransformRT const stateFromRoot = rootTransform.GetWorldAxesFromLocal();
   CActiveUniqueNodes const* const skinnedNodes = kForceUseAllNodes ? nullptr : activeNodes;
   bool const allNodes = !skinnedNodes;
-  if (inOutSkinned && inOutSkinned->Matches(worldFromRoot, linkTransforms, allNodes)) {
+  if (inOutSkinned && inOutSkinned->Matches(stateFromRoot, linkTransforms, allNodes)) {
     MOCHI_ASSERT_VERBOSE(
         IsSkinningOf(
-            outDisplacements.value, worldFromRoot, linkTransforms, skinningData, skinnedNodes),
+            outDisplacements.value, stateFromRoot, linkTransforms, skinningData, skinnedNodes),
         "Skinned displacements must hold the skinning of their recorded transforms.");
     return;
   }
 
   ResolveSkinning(
-      worldFromRoot, linkTransforms, skinningData, skinnedNodes, outDisplacements.value);
+      stateFromRoot, linkTransforms, skinningData, skinnedNodes, outDisplacements.value);
   if (inOutSkinned) {
-    inOutSkinned->worldFromRoot = worldFromRoot;
-    inOutSkinned->worldFromLinks = linkTransforms;
+    inOutSkinned->stateFromRoot = stateFromRoot;
+    inOutSkinned->stateFromLinks = linkTransforms;
     inOutSkinned->allNodes = allNodes;
   }
 }
@@ -197,12 +197,12 @@ static void ResolveStageStartSkinning(
     CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const&
         currDisplacements,
     CDisplacementSlice<real, TimeStep::StageStart, DisplacementLayer::Skinned>& outDisplacements) {
-  TransformRT const& worldFromRoot = rootTransform.GetWorldFromLocal();
+  TransformRT const stateFromRoot = rootTransform.GetWorldAxesFromLocal();
   if (currSkinned &&
-      currSkinned->Matches(worldFromRoot, linkTransforms, /*onAllNodes*/ !activeNodes)) {
+      currSkinned->Matches(stateFromRoot, linkTransforms, /*onAllNodes*/ !activeNodes)) {
     MOCHI_ASSERT_VERBOSE(
         IsSkinningOf(
-            currDisplacements.value, worldFromRoot, linkTransforms, skinningData, activeNodes),
+            currDisplacements.value, stateFromRoot, linkTransforms, skinningData, activeNodes),
         "Skinned displacements must hold the skinning of their recorded transforms.");
 
     if (activeNodes) {
@@ -218,7 +218,7 @@ static void ResolveStageStartSkinning(
     return;
   }
 
-  ResolveSkinning(worldFromRoot, linkTransforms, skinningData, activeNodes, outDisplacements.value);
+  ResolveSkinning(stateFromRoot, linkTransforms, skinningData, activeNodes, outDisplacements.value);
 }
 
 void articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
@@ -226,48 +226,6 @@ void articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
     Span<entt::entity const> entities) {
   MOCHI_PROFILE_SCOPE();
   ecs::InvokeForEach(&ResolveCurrentSkinning</* kForceUseAllNodes */ true>, reg, entities);
-}
-
-// Set full pose from internal rigid actors' state
-static void SetFullPoseFromBones(
-    ecs::PartialRegistry<CRigidState<TimeStep::Current> const> reg,
-    CGroupMembers const& groupMembers,
-    CArticulatedFullPose& fullPose) {
-  MOCHI_PROFILE_SCOPE();
-  int offset = 0;
-  for (auto actor : groupMembers.actors) {
-    auto const& rbState = reg.get<CRigidState<TimeStep::Current> const>(actor).value;
-    TransformToRawPose(rbState, fullPose.value.Slice<RigidSize::kAll>(offset, RigidSize::kAll));
-    offset += RigidSize::kAll;
-  }
-}
-
-// Set reduced pose from full pose
-static void SetReducedPoseFromFullPose(
-    CArticulatedBodyShape const& bodyShape,
-    CArticulatedJointPoseInfo const& poseInfo,
-    CArticulatedRestTransforms const& restTransforms,
-    CRootTransform const& rootTransform,
-    CArticulatedParents const& parents,
-    CArticulatedFullPose const& fullPose,
-    CArticulatedJointTransforms<TimeStep::Current>& outJointTransforms,
-    CArticulatedLinkTransforms<TimeStep::Current>& outLinkTransforms,
-    CArticulatedReducedPose<TimeStep::Current>& outCurrReducedPose,
-    CArticulatedReducedPose<TimeStep::Previous>& outPrevReducedPose) {
-  MOCHI_PROFILE_SCOPE();
-  auto const* joints = bodyShape.shape->GetJointsData();
-  ComputeReducedPose(
-      joints->jointTypes,
-      joints->jointAxes,
-      poseInfo,
-      parents,
-      restTransforms,
-      rootTransform.GetWorldFromLocal(),
-      fullPose.value,
-      outJointTransforms,
-      outLinkTransforms,
-      outCurrReducedPose.value);
-  outPrevReducedPose.value = outCurrReducedPose.value; // Deep copy
 }
 
 static void SetFullPoseFromReducedPose(
@@ -287,11 +245,28 @@ static void SetFullPoseFromReducedPose(
       poseInfo,
       parents,
       restTransforms,
-      rootTransform.GetWorldFromLocal(),
+      rootTransform.GetWorldAxesFromLocal(),
       reducedPose.value,
       outJointTransforms,
       outLinkTransforms,
       outFullPose.value);
+}
+
+// Moves the state origins of an articulated actor's links, and the roots of its nested soft actors,
+// to its root translation. The current link states are derived after.
+static void SyncOrigin(
+    entt::registry& reg,
+    entt::entity e,
+    CGroupMembers const& members,
+    CBlendedComposition const* composition) {
+  Double3 const origin =
+      ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal().translation;
+  ecs::InvokeForEach(&mochi::rigid::StateOrigin::MoveLink, reg, members.actors, std::cref(origin));
+  if (composition) {
+    for (entt::entity const soft : composition->soft) {
+      ecs::Get<CRootTransform>(reg, soft).SetPreciseWorldFromLocal({.translation = origin});
+    }
+  }
 }
 
 // Recompute state derived from the reduced-pose: full/joint/link transforms, the internal rigid
@@ -304,6 +279,7 @@ static void UpdateDerivedStateFromPose(
     ecs::RequiredTag<TagArticulatedActor>,
     CGroupMembers const& members,
     CBlendedComposition const* composition) {
+  SyncOrigin(reg, e, members, composition);
   ecs::InvokeOnEntity(&SetFullPoseFromReducedPose, reg, e);
   ecs::InvokeForEach(&articulated::rigid::EntitySetSolution, reg, members.actors);
   ecs::InvokeForEach(&mochi::rigid::ComputeRootTransformCurrent, reg, members.actors);
@@ -418,19 +394,6 @@ static void SynchronizeAfterExternalPoseChange(entt::registry& reg, entt::entity
       InvalidateArticulatedActorStepHistory, reg, e);
 }
 
-void articulated::compound::SetArticulatedPoseFromLinks(entt::registry& reg, entt::entity e) {
-  MOCHI_PROFILE_SCOPE();
-  // Project the internal rigid links' state onto the reduced pose. This may be lossy if the links
-  // are not exactly representable by the joint model.
-  ecs::InvokeOnEntity(&SetFullPoseFromBones, reg, e);
-  ecs::InvokeOnEntity(&SetReducedPoseFromFullPose, reg, e);
-
-  // Recompute derived state and velocity from the projected reduced pose, snapping the links onto
-  // the joint manifold so they stay consistent with it.
-  SynchronizeAfterExternalPoseChange(reg, e);
-  ecs::InvokeOnEntity(&ClearJointFrictionAnchors, reg, e);
-}
-
 void articulated::compound::SetArticulatedBodyPose(
     entt::registry& reg,
     entt::entity e,
@@ -523,17 +486,21 @@ void articulated::compound::SetArticulatedJointVelocities(
       InvalidateArticulatedActorStepHistory, reg, e);
 }
 
+// The outputs are relative to the articulated actor's root translation.
 static void RootLinkTransformsToCoMLinkTransforms(
     entt::registry& reg,
     entt::entity e,
     Span<TransformRT const> transformsRoot,
     Span<TransformRT> outTransformsCom) {
+  Double3 const origin =
+      ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal().translation;
   auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   for (auto i = 0; i < links.size(); ++i) {
     outTransformsCom[i] = ToTransformRT(
         mochi::rigid::RootToCenterOfMass(
             ToPreciseTransformRT(transformsRoot[i]),
-            ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal()));
+            ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal()),
+        origin);
   }
 }
 
@@ -551,6 +518,19 @@ static void ComLinkTransformsToRootLinkTransforms(
   }
 }
 
+// Rebases transforms relative to `origin` to the world, possibly in place.
+static void RebaseToWorld(
+    Span<TransformRT const> transforms,
+    Double3 const& origin,
+    Span<TransformRT> outTransforms) {
+  for (int i = 0; i < isize(transforms); ++i) {
+    outTransforms[i] = Rebase(transforms[i], origin, /*to=*/{});
+  }
+}
+
+// Projects the links, given by their center-of-mass transforms relative to the articulated actor's
+// root translation, onto the reduced pose. This may be lossy if they are not exactly representable
+// by the joint model.
 static void GetPoseFromLinkTransformsCom(
     entt::registry& reg,
     entt::entity e,
@@ -560,10 +540,9 @@ static void GetPoseFromLinkTransformsCom(
   auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
   auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
   auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
-  auto const& worldFromRoot = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
+  auto const& root = ecs::Get<CRootTransform const>(reg, e);
   auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
-  auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
-  MOCHI_ASSERT(linkTransformsCom.size() == links.size(), "Invalid number of link transforms");
+  MOCHI_ASSERT(linkTransformsCom.size() == props.numLinks, "Invalid number of link transforms");
   MOCHI_ASSERT(outPose.size() == props.reducedPoseDim, "Invalid pose size");
 
   // Compute reduced pose (joints) from full pose (links).
@@ -576,13 +555,36 @@ static void GetPoseFromLinkTransformsCom(
       poseInfo,
       parents,
       restTransforms,
-      worldFromRoot,
+      root.GetWorldAxesFromLocal(),
       linkTransformsCom,
       jointTransforms,
       AsView(outPose));
 }
 
-void articulated::compound::GetLinkTransformsComFromPose(
+void articulated::compound::SetArticulatedPoseFromLinks(
+    entt::registry& reg,
+    entt::entity e,
+    Span<TransformRT const> worldFromLinks) {
+  MOCHI_PROFILE_SCOPE();
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 128); // Allocate 128 transforms
+  DynamicArray<TransformRT> linkTransformsCom(&allocator);
+  linkTransformsCom.resize_noinit(worldFromLinks.size());
+  RootLinkTransformsToCoMLinkTransforms(reg, e, worldFromLinks, linkTransformsCom);
+  GetPoseFromLinkTransformsCom(
+      reg,
+      e,
+      linkTransformsCom,
+      ecs::Get<CArticulatedReducedPose<TimeStep::Current>>(reg, e).value);
+
+  // Recompute derived state and velocity from the projected reduced pose, snapping the links onto
+  // the joint manifold so they stay consistent with it.
+  SynchronizeAfterExternalPoseChange(reg, e);
+  ecs::InvokeOnEntity(&ClearJointFrictionAnchors, reg, e);
+}
+
+// Compute the world-from-CoM transforms of the links at the given reduced pose by running forward
+// kinematics.
+static void GetLinkTransformsComFromPose(
     entt::registry const& reg,
     entt::entity e,
     Span<real const> pose,
@@ -592,24 +594,24 @@ void articulated::compound::GetLinkTransformsComFromPose(
   auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
   auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
   auto const& props = ecs::Get<CArticulatedProps const>(reg, e);
-  auto const& worldFromRoot = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
+  auto const& root = ecs::Get<CRootTransform const>(reg, e);
   MOCHI_ASSERT(isize(pose) == props.reducedPoseDim, "Invalid pose size");
   MOCHI_ASSERT(outLinkTransformsCom.size() == parents.size(), "Invalid number of transforms");
 
-  // Compute internal link transforms (with CoM translation) from reduced pose.
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 128); // Allocate 128 transforms
-  DynamicArray<TransformRT> jointTransforms(&allocator);
-  jointTransforms.resize_noinit(props.numLinks);
+  // Compute internal link transforms (with CoM translation) from reduced pose, relative to the root
+  // translation, and rebase them to the world.
   ComputeTransformsFromReducedPose(
       joints->jointTypes,
       joints->jointAxes,
       poseInfo,
       parents,
       restTransforms,
-      worldFromRoot,
+      root.GetWorldAxesFromLocal(),
       AsConstView(pose),
-      jointTransforms,
+      /*outJointTransforms=*/outLinkTransformsCom,
       outLinkTransformsCom);
+  RebaseToWorld(
+      outLinkTransformsCom, root.GetPreciseWorldFromLocal().translation, outLinkTransformsCom);
 }
 
 DynamicArray<std::pair<entt::entity, entt::entity>>
@@ -863,9 +865,14 @@ void articulated::compound::AddPoseController(
   std::vector<ActorHandle> links(actors.size());
   std::ranges::transform(
       actors, links.begin(), [&](auto e) { return GetActorHandle(e, sceneHandle); });
-  auto const& linkTransformsCom =
-      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
   auto const& pose = ecs::Get<CArticulatedReducedPose<TimeStep::Current> const>(reg, e).value;
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 128); // Allocate 128 transforms
+  DynamicArray<TransformRT> linkTransformsCom(&allocator);
+  linkTransformsCom.resize_noinit(numLinks);
+  RebaseToWorld(
+      ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e),
+      ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal().translation,
+      linkTransformsCom);
 
   // Container to gather all constraints
   std::vector<PoseConstraintInfo> info;
@@ -1066,6 +1073,25 @@ void articulated::compound::GetTargetLinkTransforms(
   ComLinkTransformsToRootLinkTransforms(reg, e, linksCom, outWorldFromTarget);
 }
 
+// Sets the link targets, given as center-of-mass transforms relative to the articulated actor's
+// root translation, and the target pose that they project onto. Rebases the transforms to the world
+// in place. Returns whether the stored target changed.
+[[nodiscard]] static bool SetTargetLinkTransformsCom(
+    entt::registry& reg,
+    entt::entity e,
+    Span<TransformRT> linkTransformsCom) {
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(real) * 4 * 256); // 4 values x 256 joints
+  DynamicArray<real> pose(&allocator);
+  pose.resize_noinit(ecs::Get<CArticulatedProps const>(reg, e).reducedPoseDim);
+  GetPoseFromLinkTransformsCom(reg, e, linkTransformsCom, pose);
+
+  RebaseToWorld(
+      linkTransformsCom,
+      ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal().translation,
+      linkTransformsCom);
+  return SetTargetPoseImpl(reg, e, pose, linkTransformsCom);
+}
+
 bool articulated::compound::SetTargetLinkTransforms(
     entt::registry& reg,
     entt::entity e,
@@ -1075,34 +1101,32 @@ bool articulated::compound::SetTargetLinkTransforms(
   MOCHI_ERROR_IF(worldFromTarget.size() != props.numLinks, error, "Invalid number of transforms");
   MOCHI_ERROR_RETURN(error, false);
 
-  // Reserve stack memory for 128 transforms and pose (up to 256 joints with 4 values per joint).
-  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 128 + sizeof(real) * 4 * 256);
+  MOCHI_FILO_STACK_ALLOCATOR(allocator, sizeof(TransformRT) * 128); // Allocate 128 transforms
 
   // Convert external link transforms (with root translation) to internal link transforms (with CoM
   // translation).
   DynamicArray<TransformRT> linkTransformsCom(&allocator);
   linkTransformsCom.resize_noinit(worldFromTarget.size());
   RootLinkTransformsToCoMLinkTransforms(reg, e, worldFromTarget, linkTransformsCom);
-
-  // Obtain the pose from the link transforms
-  DynamicArray<real> pose(&allocator);
-  pose.resize_noinit(props.reducedPoseDim);
-  GetPoseFromLinkTransformsCom(reg, e, linkTransformsCom, pose);
-
-  return SetTargetPoseImpl(reg, e, pose, linkTransformsCom);
+  return SetTargetLinkTransformsCom(reg, e, linkTransformsCom);
 }
 
-void articulated::compound::CombinePoseAndLinkTargets(
+bool articulated::compound::SetTargetPoseAndLinkTransforms(
     entt::registry& reg,
     entt::entity e,
     Span<real const> pose,
     Span<bool const> isLinkPosControlled,
     Span<bool const> isLinkRotControlled,
-    Span<TransformRT> outLinkTransforms) {
-  int const numLinks = isize(outLinkTransforms);
+    Span<TransformRT> linkTransforms,
+    Error& error) {
+  MOCHI_ERROR_RETURN(error, false);
+
+  int const numLinks = isize(linkTransforms);
   auto const& parents = ecs::Get<CArticulatedParents const>(reg, e);
   auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, e);
-  auto const& worldFromRoot = ecs::Get<CRootTransform const>(reg, e).GetWorldFromLocal();
+  auto const& root = ecs::Get<CRootTransform const>(reg, e);
+  TransformRT const stateFromRoot = root.GetWorldAxesFromLocal();
+  Double3 const origin = root.GetPreciseWorldFromLocal().translation;
   auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
   auto const& poseInfo = ecs::Get<CArticulatedJointPoseInfo const>(reg, e);
@@ -1120,9 +1144,10 @@ void articulated::compound::CombinePoseAndLinkTargets(
   }
 
   // Replace each processed entry with its final CoM-frame transform so descendants compose against
-  // any merged parent link target. During the loop outLinkTransforms is mixed-frame: entries before
-  // i hold final CoM-frame transforms, entries from i onward still hold the caller's root-frame
-  // targets. Reading the parent below therefore requires links to be ordered parent-before-child.
+  // any merged parent link target. During the loop linkTransforms is mixed-frame: entries before
+  // i hold final CoM-frame transforms relative to the root translation, entries from i onward still
+  // hold the caller's root-frame world targets. Reading the parent below therefore requires links
+  // to be ordered parent-before-child.
   for (int i = 0; i < numLinks; ++i) {
     TransformRT const jointTransform = articulated::ComputeJointTransform(
         AsConstView(poseSpan), joints->jointTypes[i], joints->jointAxes[i], poseInfo[i]);
@@ -1131,16 +1156,16 @@ void articulated::compound::CombinePoseAndLinkTargets(
 
     int const parentIdx = parents[i];
     MOCHI_ASSERT_VERBOSE(parentIdx < i, "Links must be ordered parent-before-child.");
-    TransformRT const& worldFromParent =
-        parentIdx == -1 ? worldFromRoot : outLinkTransforms[parentIdx];
-    TransformRT const fkTransformCom = NormalizeRotation(worldFromParent * parentFromBone);
+    TransformRT const& stateFromParent =
+        parentIdx == -1 ? stateFromRoot : linkTransforms[parentIdx];
+    TransformRT const fkTransformCom = NormalizeRotation(stateFromParent * parentFromBone);
 
     if (!isLinkPosControlled[i] && !isLinkRotControlled[i]) {
-      outLinkTransforms[i] = fkTransformCom;
+      linkTransforms[i] = fkTransformCom;
       continue;
     }
 
-    TransformRT const targetTransformRoot = outLinkTransforms[i];
+    TransformRT const targetTransformRoot = linkTransforms[i];
     Vec4r const comLocal = ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal();
 
     // Merge partial link controls in root frame. In CoM frame, a nonzero CoM offset would couple a
@@ -1149,14 +1174,15 @@ void articulated::compound::CombinePoseAndLinkTargets(
         .rotation = isLinkRotControlled[i] ? Normalize(targetTransformRoot.GetRotation())
                                            : fkTransformCom.GetRotation(),
         .translation = isLinkPosControlled[i]
-            ? StaticCast<Double3>(targetTransformRoot.GetTranslation())
+            ? StaticCast<Double3>(targetTransformRoot.GetTranslation()) - origin
             : mochi::rigid::CenterOfMassToRoot(ToPreciseTransformRT(fkTransformCom), comLocal)
                   .translation};
-    outLinkTransforms[i] = ToTransformRT(mochi::rigid::RootToCenterOfMass(merged, comLocal));
+    linkTransforms[i] = ToTransformRT(mochi::rigid::RootToCenterOfMass(merged, comLocal));
   }
 
-  // Convert back to root frame
-  ComLinkTransformsToRootLinkTransforms(reg, e, outLinkTransforms, outLinkTransforms);
+  MOCHI_ERROR_IF_NOT(IsFinite(linkTransforms), error, "Target link transforms must be finite.");
+  MOCHI_ERROR_RETURN(error, false);
+  return SetTargetLinkTransformsCom(reg, e, linkTransforms);
 }
 
 bool articulated::compound::SetTargetPose(
@@ -1252,8 +1278,8 @@ static void MoveTargetsBackByVelocity(
       target.JointPose(),
       deltaJointsLie,
       jointPoseOld);
-  articulated::compound::GetLinkTransformsComFromPose(reg, e, target.JointPose(), linkTransforms);
-  articulated::compound::GetLinkTransformsComFromPose(reg, e, jointPoseOld, linkTransformsOld);
+  GetLinkTransformsComFromPose(reg, e, target.JointPose(), linkTransforms);
+  GetLinkTransformsComFromPose(reg, e, jointPoseOld, linkTransformsOld);
   for (int i = 0; i < linkTransforms.size(); ++i) {
     linkTransformsOld[i] =
         linkTransformsOld[i] * Invert(linkTransforms[i]) * target.LinkTransformsCom()[i];
@@ -1443,19 +1469,17 @@ static void EmplaceArticulatedSkinningData(
     SkinningData const& skinningData) {
   MOCHI_PROFILE_SCOPE();
 
-  // Fetch root-from-bone-CoM transforms while the rigid actors are in their reference pose. These
-  // encode each bone's reference orientation and center-of-mass offset in the local frame of the
-  // articulated actor, where the skin is defined.
-  auto const& groupMembers = ecs::Get<CGroupMembers const>(reg, articulated);
-  int const numActors = isize(groupMembers.actors);
-  DynamicArray<TransformRT> preTransforms;
-  preTransforms.reserve(numActors);
-  TransformRT const rootFromWorld =
-      Invert(ecs::Get<CRootTransform const>(reg, articulated).GetWorldFromLocal());
-  for (entt::entity const actor : groupMembers.actors) {
-    TransformRT const& worldFromBoneCenterOfMass =
-        ecs::Get<CRigidState<TimeStep::Current> const>(reg, actor).value;
-    preTransforms.emplace_back(Invert(rootFromWorld * worldFromBoneCenterOfMass));
+  // Bind to the root-from-bone-CoM transforms of the rest pose, whose joint transforms are the
+  // identity. These encode each bone's reference orientation and center-of-mass offset in the local
+  // frame of the articulated actor, where the skin is defined.
+  auto const& restTransforms = ecs::Get<CArticulatedRestTransforms const>(reg, articulated);
+  auto const& parents = ecs::Get<CArticulatedParents const>(reg, articulated);
+  DynamicArray<TransformRT> preTransforms(parents.size()); // Identity joint transforms
+  articulated::internal::ComputeParentFromBone(restTransforms, preTransforms, preTransforms);
+  articulated::internal::ComputeWorldFromBone(
+      parents, preTransforms, /*worldFromRoot=*/{}, preTransforms);
+  for (TransformRT& transform : preTransforms) {
+    transform = Invert(transform);
   }
 
   // Emplace skinning data component
@@ -2186,7 +2210,7 @@ static void UpdateJacobianInput(
       poseInfo,
       parents,
       restTransforms,
-      rootTransform.GetWorldFromLocal(),
+      rootTransform.GetWorldAxesFromLocal(),
       controllerTarget.JointPose(),
       jointTransforms,
       linkTransforms);
@@ -2195,7 +2219,7 @@ static void UpdateJacobianInput(
   outJacobian.value.Update(
       joints->jointAxes,
       restTransforms,
-      rootTransform.GetWorldFromLocal(),
+      rootTransform.GetWorldAxesFromLocal(),
       jointTransforms,
       linkTransforms);
 }
@@ -2723,7 +2747,7 @@ void articulated::compound::EntitySetSolution(
       poseInfo,
       parents,
       restTransforms,
-      rootTransform.GetWorldFromLocal(),
+      rootTransform.GetWorldAxesFromLocal(),
       outReducedPose.value,
       outJointTransforms,
       outLinkTransforms,
@@ -3352,7 +3376,7 @@ static void ComputeStateAndVelocity(
       poseInfo,
       parents,
       restTransforms,
-      rootTransform.GetWorldFromLocal(),
+      rootTransform.GetWorldAxesFromLocal(),
       outPose.value,
       outJointTransforms,
       outLinkTransforms,
@@ -3435,7 +3459,7 @@ static void HandleSolverDivergence(
         poseInfo,
         parents,
         restTransforms,
-        rootTransform.GetWorldFromLocal(),
+        rootTransform.GetWorldAxesFromLocal(),
         outCurrReducedPose.value,
         outJointTransforms,
         outLinkTransforms,

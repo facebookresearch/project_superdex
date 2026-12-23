@@ -1615,7 +1615,7 @@ struct FixedJointFrame {
 // `restTransforms[child].boneFromInner.GetTranslation()` is `t_joint - t_com` (the joint origin in
 // the child link's local frame minus the child's CoM in local frame), which is already the joint
 // origin expressed in the child's CoM frame (see `CreateRestTransforms()` in articulated_body.cpp).
-// It therefore pairs directly with `linkTransforms[child]` (world-from-CoM). The axis is already
+// It therefore pairs directly with `linkTransforms[child]` (state-from-CoM). The axis is already
 // normalized at joint construction; CoM and local frames share the same rotation, so
 // `TransformDirection` is correct without re-normalization.
 //
@@ -1623,10 +1623,11 @@ struct FixedJointFrame {
 // reduced-DoF offset `dofInfo[...].offset`) because the reduced pose and reduced DoF vectors
 // diverge in offsets whenever the chain contains a free, spherical, or hard joint (their per-joint
 // pose and DoF sizes differ). This matches `SpatialTendon`'s own length computation.
-static FixedJointFrame ComputeFixedJointFrame(
+[[nodiscard]] static FixedJointFrame ComputeFixedJointFrame(
     int jointIndex,
     JointsData const& joints,
     CArticulatedLinkTransforms<TimeStep::Current> const& linkTransforms,
+    Double3 const& stateOrigin,
     CArticulatedRestTransforms const& restTransforms,
     CArticulatedJointPoseInfo const& jointPoseInfo,
     CArticulatedReducedPose<TimeStep::Current> const& reducedPose) {
@@ -1640,7 +1641,8 @@ static FixedJointFrame ComputeFixedJointFrame(
   int const child = jointIndex;
   Real3 const originCom = restTransforms[child].boneFromInner.GetTranslation();
   return FixedJointFrame{
-      .originWorld = linkTransforms[child].TransformPoint(originCom),
+      .originWorld =
+          Rebase(linkTransforms[child].TransformPoint(originCom), stateOrigin, /*to=*/{}),
       .axisWorld = linkTransforms[child].TransformDirection(joints.jointAxes[jointIndex]),
       .type = type,
       .dofValue = reducedPose.value[jointPoseInfo[jointIndex].offset]};
@@ -1675,13 +1677,14 @@ static void RegisterDebugDrawSystem_SpatialTendon(DebugDrawInternal& debugDraw) 
       "arm) centered at the joint origin and orthogonal to the joint axis.";
   system.sortingDepth -= 1_r; // Draw slightly on top of normal visualization
 
-  // The link transforms are already world-space, so emit world-space data directly.
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
     auto const& transmissions = ecs::Get<CTransmissions const>(reg, e).transmissions;
     auto const& linkTransforms =
         ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+    Double3 const stateOrigin =
+        ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal().translation;
     auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
     MOCHI_ASSERT_VERBOSE(
         joints != nullptr, "An articulated actor with transmissions must have joint data.");
@@ -1737,14 +1740,23 @@ static void RegisterDebugDrawSystem_SpatialTendon(DebugDrawInternal& debugDraw) 
 
       for (auto const& element : tendon->GetRoutingElements()) {
         if (element.type == RoutingElementType::Waypoint) {
-          Real3 const world = linkTransforms[element.index].TransformPoint(element.localPosition);
+          Real3 const world = Rebase(
+              linkTransforms[element.index].TransformPoint(element.localPosition),
+              stateOrigin,
+              /*to=*/{});
           emitVertex(world, /*isLinearJoint=*/false);
           continue;
         }
 
         // LinearJoint: emit the joint-origin marker (+ polyline segment) then the symbolic gizmo.
         FixedJointFrame const frame = ComputeFixedJointFrame(
-            element.index, *joints, linkTransforms, restTransforms, jointPoseInfo, reducedPose);
+            element.index,
+            *joints,
+            linkTransforms,
+            stateOrigin,
+            restTransforms,
+            jointPoseInfo,
+            reducedPose);
         emitVertex(frame.originWorld, /*isLinearJoint=*/true);
         DrawFixedJointGizmo(out, frame, element.coefficient, kLinearJointGizmoColor);
       }
@@ -1754,6 +1766,7 @@ static void RegisterDebugDrawSystem_SpatialTendon(DebugDrawInternal& debugDraw) 
   debugDraw.RegisterSystem<
       CTransmissions,
       CArticulatedLinkTransforms<TimeStep::Current>,
+      CRootTransform,
       CArticulatedBodyShape,
       CArticulatedJointPoseInfo,
       CArticulatedRestTransforms,
@@ -1772,13 +1785,14 @@ static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugD
       "joint axis. Consecutive term origins are joined by a connecting polyline.";
   system.sortingDepth -= 1_r; // Draw slightly on top of normal visualization
 
-  // The link transforms are already world-space, so emit world-space data directly.
   system.onDrawEntityWorldSpace = [](entt::registry const& reg,
                                      entt::entity e,
                                      DebugDrawCollector& out) {
     auto const& transmissions = ecs::Get<CTransmissions const>(reg, e).transmissions;
     auto const& linkTransforms =
         ecs::Get<CArticulatedLinkTransforms<TimeStep::Current> const>(reg, e);
+    Double3 const stateOrigin =
+        ecs::Get<CRootTransform const>(reg, e).GetPreciseWorldFromLocal().translation;
     auto const* joints = ecs::Get<CArticulatedBodyShape const>(reg, e).shape->GetJointsData();
     MOCHI_ASSERT_VERBOSE(
         joints != nullptr, "An articulated actor with transmissions must have joint data.");
@@ -1806,7 +1820,13 @@ static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugD
       Real3 prevWorld{};
       for (auto const& term : linear->GetTerms()) {
         FixedJointFrame const frame = ComputeFixedJointFrame(
-            term.jointIndex, *joints, linkTransforms, restTransforms, jointPoseInfo, reducedPose);
+            term.jointIndex,
+            *joints,
+            linkTransforms,
+            stateOrigin,
+            restTransforms,
+            jointPoseInfo,
+            reducedPose);
         out.AddSphere(
             {.position = frame.originWorld, .radius = kMarkerRadius, .color = kMarkerColor});
         if (hasPrev) {
@@ -1824,6 +1844,7 @@ static void RegisterDebugDrawSystem_LinearTransmission(DebugDrawInternal& debugD
   debugDraw.RegisterSystem<
       CTransmissions,
       CArticulatedLinkTransforms<TimeStep::Current>,
+      CRootTransform,
       CArticulatedBodyShape,
       CArticulatedJointPoseInfo,
       CArticulatedRestTransforms,

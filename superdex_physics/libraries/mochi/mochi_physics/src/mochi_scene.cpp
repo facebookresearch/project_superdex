@@ -2184,7 +2184,7 @@ static void ValidateAndAutoCorrect(SoftSkinnedActorParams& params, Error& error)
   // Nested soft actor shapes must be defined directly in the articulated actor's reference frame,
   // so their worldFromLocal must be identity: a non-identity transform would introduce a spurious
   // offset that breaks attachment. Reject meaningfully non-identity transforms, then snap the rest
-  // to exact identity so downstream skinning can rely on exact equality.
+  // to exact identity so that nothing downstream sees the tolerated offset.
   for (auto& softParams : params.softParams) {
     MOCHI_ERROR_IF(
         !NearEqual(softParams.worldFromLocal, TransformRT::Identity()),
@@ -3032,6 +3032,8 @@ Actor* SceneImpl::CreateSoftSkinnedActorImpl(
     // The soft actor evaluates the unposed terms; the posed ones are added by
     // skinned::InitSkinnedActor.
     SoftActorParams unposedParams = resolvedParams[i];
+    // Its skinned positions are relative to the skeleton's root translation, in world axes.
+    unposedParams.worldFromLocal = TransformRT{skeletonParams.worldFromRoot.GetTranslation()};
     unposedParams.hasGravity = false;
     unposedParams.hasInertia &= resolvedParams[i].inertiaMode == EnergyPoseMode::Unposed;
     unposedParams.hasStress &= resolvedParams[i].stressMode == EnergyPoseMode::Unposed;

@@ -159,21 +159,20 @@ struct StateOrigin;
 // The root transform maps an actor's local coordinates to world coordinates. How it relates to the
 // actor's state depends on the kind of actor:
 // - The state of a standalone dynamic rigid actor or an articulated link is its center-of-mass
-//   pose, with its translation relative to the state origin (the world origin for links). Its root
-//   has the same rotation, with the translation shifted from the center of mass to the local
-//   origin.
-// - An articulated actor's root is set directly. With the joint coordinates, it determines the
-//   links' states.
+//   pose, with its translation relative to the state origin (for links, their articulated actor's
+//   root translation). Its root has the same rotation, with the translation shifted from the center
+//   of mass to the local origin.
+// - An articulated actor's root is set directly. Its rotation, with the joint coordinates,
+//   determines the links' states.
 // - Standalone soft, shell and rod actors express their state, including a ROM's rigid pose, in the
 //   root's frame.
-// - Soft actors nested in a soft-skinned actor keep an identity root. Their state is in their
-//   skeleton's reference frame, and skinning places their nodes in world space.
+// - Soft actors nested in a soft-skinned actor have an unrotated root at their articulated actor's
+//   root translation. Their state is in their skeleton's reference frame, and skinning places their
+//   nodes in their root's frame.
 // - Standalone static actors have no state. Their root is set directly.
 //
-// So only dynamic rigid actors and links use the state origin: other actors' states are relative to
-// their root or skeleton, or they have none. In FP32 builds, only the root translations of dynamic
-// rigid actors and links are rounded from double. A root's translation is already in world space:
-// never add the state origin to it.
+// In FP32 builds, only the root translations of dynamic rigid actors and links are rounded from
+// double. A root's translation is already in world space: never add the state origin to it.
 struct CRootTransform : public NoCopy {
   CRootTransform() = default;
   explicit CRootTransform(TransformRT const& x)
@@ -201,14 +200,15 @@ struct CRootTransform : public NoCopy {
   // Used by standalone dynamic rigid actors and all articulated links: the world position that
   // their state translations are relative to (see CRigidState). Standalone actors move it to their
   // center of mass (`rigid::SetRootTransform` and, in FP32, `rigid::RecenterState`). Links keep it
-  // at the world origin. Zero for all other actors. Use rigid::GetWorldFromCenterOfMass for world
-  // poses.
+  // at their articulated actor's unrounded root translation. Zero for all other actors. Use
+  // rigid::GetWorldFromCenterOfMass for world poses.
   //
   // TODO: Remaining FP32 precision limits as world positions or local offsets grow, with related
   // diffs:
-  // - World-space link states lose the finite-difference motion of the reduced pose, even at
-  //   moderate distances (D132432852).
-  // - Large free-joint displacements lose precision as a floating base travels.
+  // - Large free-joint displacements, and the states of the links that they carry, as a floating
+  //   base travels from its articulated actor's root.
+  // - Link translations and link-pose projection round at their distance from the shared origin,
+  //   including fixed offsets and long chains.
   // - The state of a standalone actor that moved far within a step (e.g., to a boundary condition
   //   target), and what is computed from it, until an advancing step recenters it.
   // - Contact gaps of geometry far from its body's root, and its slip with explicit normals, round
@@ -220,15 +220,14 @@ struct CRootTransform : public NoCopy {
   //   duration, even at moderate distances.
   // - Soft actors' reported rigid velocity comes from finite differences of float world
   //   transforms.
-  // - Nested prefab translations, and the placement of rigid, static and articulated roots
-  //   (D132432854).
+  // - Nested prefab translations, and the placement of rigid, static and articulated roots, also
+  //   through the float public setters (abandoned prototype: D132432854).
   // - The placement of standalone soft, rod and shell actors.
   // - Previous and intermediate poses of moving static colliders.
   // - Pose-controller targets, public world-space poses and point queries, and the world-space
   //   targets of boundary conditions and constraints, all in real.
   // - Dynamic BSH distances, from rounded world face vertices, barycenters and root.
   // - Contact Jacobians of a mapped ROM's rigid layer that travels far from its own root.
-  // - Async contact poses and adjoints of static links, composed from their float root transforms.
   // - Culling pads by the rounding of root translations, so geometry far from its own root can be
   //   culled within a spacing of contact.
   // - Dynamic step bounds cover the rounding of their placement only with a fixed margin
@@ -262,6 +261,11 @@ struct CRootTransform : public NoCopy {
 
   [[nodiscard]] MOCHI_FORCE_INLINE Double3 const& GetStateOrigin() const {
     return _stateOrigin;
+  }
+
+  // The current root transform without its translation.
+  [[nodiscard]] MOCHI_FORCE_INLINE TransformRT GetWorldAxesFromLocal() const {
+    return TransformRT{_worldFromLocal.GetRotation()};
   }
 
   MOCHI_STRUCT_BEGIN(mochi::CRootTransform);

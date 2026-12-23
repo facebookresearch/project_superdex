@@ -79,7 +79,6 @@ void UpdateArticulatedFullPose(entt::registry& reg, entt::entity entity) {
   auto const& parents = reg.get<CArticulatedParents const>(entity);
   auto const& restTransforms = reg.get<CArticulatedRestTransforms const>(entity);
   auto const& reducedPose = reg.get<CArticulatedReducedPose<TimeStep::Current>>(entity).value;
-  auto const& worldFromRoot = reg.get<CRootTransform const>(entity).GetWorldFromLocal();
   auto& jointTransforms = reg.get<CArticulatedJointTransforms<TimeStep::Current>>(entity);
   auto& linkTransforms = reg.get<CArticulatedLinkTransforms<TimeStep::Current>>(entity);
   auto& fullDofs = reg.get<CArticulatedFullPose>(entity).value;
@@ -89,7 +88,7 @@ void UpdateArticulatedFullPose(entt::registry& reg, entt::entity entity) {
       poseInfo,
       parents,
       restTransforms,
-      worldFromRoot,
+      reg.get<CRootTransform const>(entity).GetWorldAxesFromLocal(),
       reducedPose,
       jointTransforms,
       linkTransforms,
@@ -3464,9 +3463,8 @@ class MochiSoftSkinnedStaticContact : public MochiContactTestBase {
 
   void InitializeScene(real coulombCoefficient, real viscousCoefficient, real dampingCoefficient)
       override {
-    TransformRT const worldFromRoot = UsesBlendedSurface()
-        ? TransformRT{Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.1_r}), Real3{0.4_r, -0.2_r, 0.3_r}}
-        : TransformRT::Identity();
+    TransformRT const worldFromRoot{
+        Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.1_r}), Real3{0.4_r, -0.2_r, 0.3_r}};
     Actor* const articulatedActor = CreateThreeBoneSoftSkinnedActor(
         _mochiContext,
         _scene,
@@ -4925,7 +4923,7 @@ class MochiArticulatedArticulatedContact : public MochiContactTestBase {
         reg.get<CArticulatedJointPoseInfo const>(art),
         reg.get<CArticulatedParents const>(art),
         reg.get<CArticulatedRestTransforms const>(art),
-        reg.get<CRootTransform const>(art).GetWorldFromLocal(),
+        reg.get<CRootTransform const>(art).GetWorldAxesFromLocal(),
         reg.get<CArticulatedReducedPose<TimeStep::StageStart> const>(art).value,
         reg.get<CArticulatedJointTransforms<TimeStep::StageStart>>(art),
         reg.get<CArticulatedLinkTransforms<TimeStep::StageStart>>(art),

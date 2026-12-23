@@ -54,6 +54,8 @@
 //   T_pb = T_po * T_oi * T_ib.
 //
 // These transforms are concatenated to find the state of any internal rigid body in world space.
+// The caller chooses the world frame, and must use it consistently for the root transform, the link
+// transforms and the full pose.
 //
 // Terminology:
 //  - Reduced pose/dofs: joint-space representation of the position (i.e. pose) and its dofs.
@@ -435,7 +437,8 @@ void ComputeLieDeltaFullPose(
     ColumnVectorView<real const> end,
     ColumnVectorView<real> outDelta);
 
-// Compute joint and link transforms from reduced dofs.
+// Compute joint and link transforms from reduced pose. If the joint transforms aren't needed, both
+// outputs can be the same.
 void ComputeTransformsFromReducedPose(
     Span<ArticulatedJointType const> jointTypes,
     Span<Real3 const> jointAxes,
@@ -460,19 +463,6 @@ void ComputeFullPose(
     Span<TransformRT> outJointTransforms,
     Span<TransformRT> outLinkTransforms,
     ColumnVectorView<real> outFullPose);
-
-// Compute reduced pose from full pose
-void ComputeReducedPose(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<Real3 const> jointAxes,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    Span<int const> parents,
-    Span<ArticulatedRestTransform const> restTransforms,
-    TransformRT const& worldFromRoot,
-    ColumnVectorView<real const> fullPose,
-    Span<TransformRT> outJointTransforms,
-    Span<TransformRT> outLinkTransforms,
-    ColumnVectorView<real> outReducedPose);
 
 // Compute joint transforms from link transforms
 void ComputeJointTransformsFromLinkTransforms(
@@ -592,11 +582,6 @@ void ComputeParentFromBone(
 void ComputeFullPose(
     Span<TransformRT const> worldFromBoneTransforms,
     ColumnVectorView<real> outFullPose);
-
-// Compute array of world from bone transforms based on full pose
-void ComputeWorldFromBone(
-    ColumnVectorView<real const> fullPose,
-    Span<TransformRT> outWorldFromBoneTransforms);
 
 } // namespace internal
 } // namespace mochi::articulated

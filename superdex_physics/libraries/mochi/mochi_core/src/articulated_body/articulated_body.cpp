@@ -825,30 +825,6 @@ void ComputeReducedPoseFromTransforms(
   internal::ComputeReducedPose(jointTypes, jointAxes, poseInfo, outJointTransforms, outReducedPose);
 }
 
-void ComputeReducedPose(
-    Span<ArticulatedJointType const> jointTypes,
-    Span<Real3 const> jointAxes,
-    Span<ArticulatedPoseInfo const> poseInfo,
-    Span<int const> parents,
-    Span<ArticulatedRestTransform const> restTransforms,
-    TransformRT const& worldFromRoot,
-    ColumnVectorView<real const> fullPose,
-    Span<TransformRT> outJointTransforms,
-    Span<TransformRT> outLinkTransforms,
-    ColumnVectorView<real> outReducedPose) {
-  internal::ComputeWorldFromBone(fullPose, outLinkTransforms);
-  ComputeReducedPoseFromTransforms(
-      jointTypes,
-      jointAxes,
-      poseInfo,
-      parents,
-      restTransforms,
-      worldFromRoot,
-      outLinkTransforms,
-      outJointTransforms,
-      outReducedPose);
-}
-
 RestTransformArray CreateRestTransforms(
     Span<Real3 const> comLocals,
     Span<int const> jointsChildLinks,
@@ -1179,19 +1155,6 @@ void ComputeFullPose(
   int offset = 0;
   for (auto const& tx : worldFromBoneTransforms) {
     TransformToRawPose(tx, outFullPose.Slice<RigidSize::kAll>(offset, RigidSize::kAll));
-    offset += RigidSize::kAll;
-  }
-}
-
-void ComputeWorldFromBone(
-    ColumnVectorView<real const> fullPose,
-    Span<TransformRT> outWorldFromBoneTransforms) {
-  MOCHI_ASSERT_VERBOSE(
-      RigidSize::kAll * isize(outWorldFromBoneTransforms) == fullPose.Rows(),
-      "Invalid size of full pose")
-  int offset = 0;
-  for (auto& tx : outWorldFromBoneTransforms) {
-    tx = TransformFromRawPose(fullPose.Slice<RigidSize::kAll>(offset, RigidSize::kAll));
     offset += RigidSize::kAll;
   }
 }

@@ -87,6 +87,11 @@ static auto RandomVector(RandomEngine& generator, int size) {
   return res;
 }
 
+template <TimeStep kStep>
+[[nodiscard]] static Double3 GetWorldCom(entt::registry const& reg, entt::entity link) {
+  return mochi::rigid::GetWorldFromCenterOfMass<kStep>(reg, link).translation;
+}
+
 /**************************************************************************************
   ArticulatedRigidTest - Test fixture used to test functionality of the articulated body
 **************************************************************************************/
@@ -359,7 +364,7 @@ TEST_F(ArticulatedRigidTest, Rigid_EntityPostNewSolution) {
   auto& dofOffsetB = reg.get<CDofOffset>(eB);
   dofOffsetB.poseOffset = RigidSize::kAll;
   std::vector<entt::entity> rEs = {eA, eB};
-  // The solutions are world poses, like the links'.
+  // The solutions are world poses.
   Double3 const worldOrigin{};
   ecs::InvokeForEach(mochi::rigid::StateOrigin::Move, reg, rEs, std::cref(worldOrigin));
   ecs::InvokeForEach(
@@ -716,6 +721,8 @@ TEST_F(ArticulatedBodyTest, Articulated_LinkTransformsInSync) {
     auto const& skeletonPoseCurr =
         reg.get<CArticulatedLinkTransforms<TimeStep::Current> const>(_eAC);
     auto const& groupMembers = reg.get<CGroupMembers const>(_eAC);
+    Double3 const rootTranslation =
+        reg.get<CRootTransform const>(_eAC).GetPreciseWorldFromLocal().translation;
     for (int i = 0; i < isize(groupMembers.actors); ++i) {
       entt::entity aE = groupMembers.actors[i];
       auto const& rbState = reg.get<CRigidState<TimeStep::Current> const>(aE).value;
@@ -725,7 +732,9 @@ TEST_F(ArticulatedBodyTest, Articulated_LinkTransformsInSync) {
       std::array<real, RigidSize::kDAll> dofs{};
       _scene->GetActor(GetActorHandle(aE, _scene->GetHandle()))
           ->GetDofValues({}, dofs, test::ExpectOK{});
-      EXPECT_NEAR_EQ(rbState.GetTranslation(), (Real3{dofs[0], dofs[1], dofs[2]}));
+      EXPECT_NEAR_EQ(
+          Rebase(skeletonPoseCurr[i].GetTranslation(), rootTranslation, /*to=*/{}),
+          (Real3{dofs[0], dofs[1], dofs[2]}));
       EXPECT_NEAR_EQ(rbState.GetRotation().ToRotationVector(), (Real3{dofs[3], dofs[4], dofs[5]}));
     }
   };
@@ -745,12 +754,34 @@ TEST_F(ArticulatedBodyTest, Articulated_LinkTransformsInSync) {
   EXPECT_GT(descendants.rigidActors.size(), links.size());
   EXPECT_EQ(links, descendants.articulatedLinkActors);
 
-  // Compare after moving and rotating the root, so that world and root-relative values differ.
+  // Compare after moving and rotating the root, so that world and root-relative values differ. The
+  // links' state origin is the new root translation, and their previous states keep their world
+  // centers of mass.
+  entt::entity const link = links.back();
+  Double3 const prevCom = GetWorldCom<TimeStep::Previous>(reg, link);
   TransformRT const worldFromRoot{
       Quaternion::FromRotationVector(Real3{0.1_r, 0.2_r, 0.3_r}), Real3{1_r, 2_r, 3_r}};
-  _scene->GetActor(GetActorHandle(_eAC, _scene->GetHandle()))
-      ->SetRootTransform(worldFromRoot, test::ExpectOK{});
+  auto* actor = _scene->GetActor(GetActorHandle(_eAC, _scene->GetHandle()));
+  actor->SetRootTransform(worldFromRoot, test::ExpectOK{});
   runChecks();
+  EXPECT_EQ(
+      StaticCast<Double3>(worldFromRoot.GetTranslation()),
+      reg.get<CRootTransform const>(link).GetStateOrigin());
+  EXPECT_NEAR_TOL(prevCom, GetWorldCom<TimeStep::Previous>(reg, link), 1e-6);
+
+  // Cycles of getting and setting the links far from the origin keep the joints.
+  actor->SetRootTransform(
+      TransformRT{worldFromRoot.GetRotation(), Real3{120.7_r, 2_r, 3_r}}, test::ExpectOK{});
+  DynamicArray<real> pose(actor->GetNumDofs());
+  actor->GetArticulatedPose(pose, test::ExpectOK{});
+  DynamicArray<TransformRT> worldFromLinks(links.size());
+  for (int i = 0; i < 100; ++i) {
+    actor->GetArticulatedLinkTransforms(worldFromLinks, test::ExpectOK{});
+    actor->SetArticulatedPoseFromLinks(worldFromLinks, test::ExpectOK{});
+  }
+  DynamicArray<real> cycledPose(pose.size());
+  actor->GetArticulatedPose(cycledPose, test::ExpectOK{});
+  EXPECT_TRUE(test::NearEqualSpan(pose, cycledPose, 1e-5_r));
 }
 
 // Guards link-authored pose projection from republishing off-manifold transforms.
@@ -1395,6 +1426,63 @@ TEST_F(ArticulatedBodyDynamicsTest, PoseControllerResetStartsAtRest) {
 
     _scene->DestroyActor(actor->GetHandle());
   }
+
+  // For this chain far from the origin, the initial link targets match the world transforms
+  // returned by GetArticulatedLinkTransforms. For joint targets, the root translation is added
+  // after forward kinematics.
+  ArticulatedJointParams const weld{
+      .type = ArticulatedJointType::Hard,
+      .parentLinkFromJoint = TransformRT{Real3{0.1_r, 0_r, 0_r}}};
+  Actor* chain = test::CreateCubeTree(
+      _scene,
+      {{.type = ArticulatedJointType::Prismatic, .axis = kReal3XAxis},
+       weld,
+       weld,
+       weld,
+       {.type = ArticulatedJointType::Prismatic,
+        .parentLinkFromJoint = weld.parentLinkFromJoint,
+        .axis = kReal3XAxis}},
+      {.worldFromRoot = TransformRT{Real3{150_r, 0_r, 0_r}}});
+  chain->AddArticulatedPoseController({}, test::ExpectOK{});
+  std::array<TransformRT, 5> links;
+  chain->GetArticulatedLinkTransforms(links, test::ExpectOK{});
+  std::array<TransformRT, 5> targets;
+  chain->GetArticulatedTargetLinkTransforms(targets, test::ExpectOK{});
+  EXPECT_EQ(links, targets);
+
+  auto const expectTipTarget = [&](real expected) {
+    chain->GetArticulatedTargetLinkTransforms(targets, test::ExpectOK{});
+    EXPECT_NEAR(expected, targets.back().GetTranslation()[0], 2e-5_r);
+  };
+
+  chain->SetArticulatedTargetPose(std::array{0.5_r, 0.5_r}, test::ExpectOK{});
+  expectTipTarget(151.4_r);
+  SetArticulatedForceAndTargetPose(
+      chain, Real3{}, std::array{ControlType::LinkRot}, std::array{0}, test::ExpectOK{});
+  expectTipTarget(150.4_r);
+
+  // A link target keeps joint targets that place links between float world positions.
+  SetArticulatedForceAndTargetPose(
+      chain,
+      std::array{0.4_r, 0_r, 0_r, 0_r},
+      std::array{ControlType::SingleDof, ControlType::LinkRot},
+      std::array{0, 1},
+      test::ExpectOK{});
+  std::array<real, 2> targetPose{};
+  chain->GetArticulatedTargetPose(targetPose, test::ExpectOK{});
+  EXPECT_NEAR(0.4_r, targetPose[0], 1e-6_r);
+
+  // Finite targets that overflow together fail, and keep the previous ones.
+  real constexpr kMax = std::numeric_limits<real>::max();
+  SetArticulatedForceAndTargetPose(
+      chain,
+      std::array{kMax, kMax, 0_r, 0_r, 0_r},
+      std::array{ControlType::SingleDof, ControlType::SingleDof, ControlType::LinkRot},
+      std::array{0, 1, 1},
+      test::ExpectNotOK{});
+  std::array<real, 2> keptPose{};
+  chain->GetArticulatedTargetPose(keptPose, test::ExpectOK{});
+  EXPECT_EQ(targetPose, keptPose);
 }
 
 // A pinned link drive with damping only pulls with damping times the target speed under every
@@ -1816,6 +1904,67 @@ TEST_F(ArticulatedBodyDynamicsTest, LinkAndConstraintDResidual) {
   Compare(reducedDRes, Matrix<real>(reducedDRes.Transpose()), 0_r);
 }
 
+// Fixed-base link motion keeps its precision when the scene is translated.
+TEST_F(ArticulatedBodyDynamicsTest, FixedBaseLinksAreOffsetInvariant) {
+  auto run = [&](real offset) {
+    _mochiContext->DestroyScene(_scene);
+    _scene = _mochiContext->CreateScene("OffsetInvariance");
+
+    // Link 1 rests on a static link of another actor. Both joints are 0.05 mm above their actors'
+    // roots, so that at 1024 m, the links' world translations round: contact must use their
+    // unrounded poses.
+    Real3 const root = Real3{offset, offset, offset} + Real3{0.125_r, 0.25_r, 0.375_r};
+    real constexpr kJointHeight = 5e-5_r;
+    test::CreateCubeTree(
+        _scene,
+        {{.type = ArticulatedJointType::Hard,
+          .parentLinkFromJoint = TransformRT{Real3{0_r, kJointHeight, 0_r}}}},
+        {.worldFromRoot = TransformRT{root + Real3{1.5_r, -1_r, 0_r}},
+         .colliderType = ColliderType::Box});
+    Actor* actor = test::CreateCubeTree(
+        _scene,
+        {{.type = ArticulatedJointType::Hard},
+         {.type = ArticulatedJointType::Prismatic,
+          .parentLinkFromJoint = TransformRT{Real3{1.5_r, kJointHeight, 0_r}},
+          .axis = kReal3YAxis},
+         test::MakeRevoluteJoint(Real3{1.5_r, 0_r, 0_r})},
+        {.worldFromRoot = TransformRT{root}, .colliderType = ColliderType::Box});
+    auto const links = actor->GetNestedLinkActors(test::ExpectOK{});
+
+    RigidPivotPositionConstraintParams pivot;
+    pivot.stiffness = 1e3_r;
+    pivot.actor = links[2];
+    pivot.localPosition = Real3{1_r, 1_r, 0.5_r};
+    pivot.targetPosition = root + Real3{4.5_r, 1_r, 0.5_r};
+    _scene->CreateRigidPivotPositionConstraint(pivot, test::ExpectOK{});
+
+    for (int step = 0; step < 10; ++step) {
+      _scene->Step(1e-2_r);
+    }
+
+    std::array<real, 2> pose{};
+    actor->GetArticulatedPose(pose, test::ExpectOK{});
+    EXPECT_GT(Abs(pose[1]), 0.02_r); // The scene moves.
+
+    DynamicArray<Double3> coms;
+    for (ActorHandle const link : links) {
+      coms.push_back(
+          GetWorldCom<TimeStep::Current>(GetRegistry(), GetEntity(link)) -
+          StaticCast<Double3>(root));
+    }
+    return coms;
+  };
+
+  auto const expectedComs = run(0_r);
+  // The static link carries link 1, which would otherwise fall 5 cm.
+  EXPECT_NEAR(0.5, expectedComs[1][1], 1e-2);
+  auto const coms = run(1024_r);
+  // The runs round differently, by a few float ulps of the 3 m chain (2.4e-7 m).
+  for (int i = 0; i < isize(coms); ++i) {
+    EXPECT_NEAR_TOL(expectedComs[i], coms[i], 1e-6);
+  }
+}
+
 /**************************************************************************************
   ArticulatedActorApiTest - Test fixture for API queries on articulated actors
 **************************************************************************************/
@@ -1827,10 +1976,12 @@ class ArticulatedActorApiTest : public test::MochiSceneTestBase {
   void SetUp() override {
     test::MochiSceneTestBase::SetUp(); // call down
 
-    // Create a scene
+    // Create a scene off the origin, where the world link targets differ from the
+    // CArticulatedLinkTransforms. Horizontally, to keep the ground contacts.
     auto rootPath = test::GetAssetPath("");
     auto prefabPath = test::GetAssetPath("benchmarks/half_cheetah/half_cheetah.mochi_scene");
-    prefab::AddToScene(prefabPath, rootPath, _scene, {}, test::ExpectOK{});
+    prefab::AddToScene(
+        prefabPath, rootPath, _scene, {.translation = Real3{3_r, 0_r, -2_r}}, test::ExpectOK{});
 
     // Get the articulated actor
     std::vector<Actor*> actors(_scene->GetNumActors());
@@ -3041,13 +3192,13 @@ class CreateSkinnedArticulatedActorTest : public test::MochiSceneTestBase {
       CActiveUniqueNodes const* nodes = nullptr) {
     auto const& reg = GetRegistry();
     auto const& skinningData = ecs::Get<CArticulatedSkinningData const>(reg, entity);
-    TransformRT const rootFromWorld =
-        Invert(ecs::Get<CRootTransform const>(reg, entity).GetWorldFromLocal());
+    TransformRT const rootFromState =
+        Invert(ecs::Get<CRootTransform const>(reg, entity).GetWorldAxesFromLocal());
 
     DynamicArray<TransformRT> rootFromLinks;
-    for (TransformRT const& worldFromLink :
+    for (TransformRT const& stateFromLink :
          ecs::Get<CArticulatedLinkTransforms<kStep> const>(reg, entity)) {
-      rootFromLinks.push_back(rootFromWorld * worldFromLink);
+      rootFromLinks.push_back(rootFromState * stateFromLink);
     }
 
     ColumnVector<real> skinning(skinningData.restCoords.Rows());
@@ -3214,41 +3365,43 @@ TEST_F(CreateSkinnedArticulatedActorTest, ReuseRequiresIdenticalTransforms) {
 
   auto& reg = GetRegistry();
   entt::entity const entity = GetEntity(actor);
-  TransformRT& worldFromLink =
+  TransformRT& stateFromLink =
       ecs::Get<CArticulatedLinkTransforms<TimeStep::Current>>(reg, entity)[0];
-  TransformRT const finiteWorldFromLink = worldFromLink;
+  TransformRT const finiteStateFromLink = stateFromLink;
   auto const& displacements =
       ecs::Get<CDisplacementSlice<real, TimeStep::Current, DisplacementLayer::Skinned> const>(
           reg, entity)
           .value;
 
   auto const& skinned = ecs::Get<CArticulatedSkinnedTransforms const>(reg, entity);
-  TransformRT const& worldFromRoot =
-      ecs::Get<CRootTransform const>(reg, entity).GetWorldFromLocal();
+  TransformRT const stateFromRoot =
+      ecs::Get<CRootTransform const>(reg, entity).GetWorldAxesFromLocal();
+  EXPECT_TRUE(skinned.Matches(stateFromRoot, MakeSingletonConstSpan(stateFromLink), true));
 
-  worldFromLink.SetTranslation(Real3{std::numeric_limits<real>::quiet_NaN(), 0_r, 0_r});
+  stateFromLink.SetTranslation(Real3{std::numeric_limits<real>::quiet_NaN(), 0_r, 0_r});
   articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
       reg, MakeSingletonConstSpan(entity));
   EXPECT_FALSE(IsFinite(displacements.GetConstSpan()));
-  EXPECT_TRUE(skinned.Matches(worldFromRoot, MakeSingletonConstSpan(worldFromLink), true));
+  EXPECT_TRUE(skinned.Matches(stateFromRoot, MakeSingletonConstSpan(stateFromLink), true));
 
-  worldFromLink = finiteWorldFromLink;
+  stateFromLink = finiteStateFromLink;
   articulated::compound::ResolveAllNodeSkinningDisplacementsPipeline(
       reg, MakeSingletonConstSpan(entity));
   EXPECT_TRUE(IsSkinningOfLinkTransforms<TimeStep::Current>(entity));
 
   CArticulatedSkinnedTransforms record;
-  record.worldFromLinks.push_back(TransformRT{});
+  record.stateFromLinks.push_back(TransformRT{});
   record.allNodes = true;
   TransformRT const negativeZero{Real3{std::copysign(0_r, -1_r), 0_r, 0_r}};
-  EXPECT_TRUE(record.Matches(TransformRT{}, record.worldFromLinks, true));
-  EXPECT_FALSE(record.Matches(negativeZero, record.worldFromLinks, true));
+  EXPECT_TRUE(record.Matches(TransformRT{}, record.stateFromLinks, true));
+  EXPECT_FALSE(record.Matches(negativeZero, record.stateFromLinks, true));
   EXPECT_FALSE(record.Matches(TransformRT{}, MakeSingletonConstSpan(negativeZero), true));
 }
 
 // Under every integrator, with and without subsampling, a step leaves the skinning of the pose it
 // ends at and of its last stage start, also when it diverges or starts with boundary conditions
-// that move the pose, and restoring a state brings back its skinned displacements bit for bit.
+// that move the pose, and restoring a state brings back its skinned displacements bit for bit, and
+// its link's world transform up to rounding, also after the root moves.
 // With a force query, UpdateQueries describes all nodes at the pose that pending boundary
 // conditions move to.
 TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
@@ -3268,6 +3421,7 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       auto params = MakeMinimalSkinnedParams(CreateUnitCubeTetMeshShapeWithSkinning(_mochiContext));
       params.skin->boundarySubsampling =
           subsampled ? std::optional{MakeSubsampling(0.1_r)} : std::nullopt;
+      params.worldFromRoot = TransformRT{Real3{100.3_r, -50.1_r, 20.7_r}};
       Actor* actor = _scene->CreateArticulatedActor(params, test::ExpectOK{});
       ASSERT_NE(nullptr, actor);
       actor->RegisterQuery(QueryType::SurfaceNodePositions, test::ExpectOK{});
@@ -3319,7 +3473,10 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
       };
 
       DynamicArray<real> const capturedDisplacements(getDisplacements());
+      TransformRT capturedLink;
+      actor->GetArticulatedLinkTransforms(MakeSingletonSpan(capturedLink), test::ExpectOK{});
       StateHandle const state = _scene->CaptureState(test::ExpectOK{});
+      actor->SetRootTransform(TransformRT{Real3{-7.9_r, 3.3_r, 0.6_r}}, test::ExpectOK{});
       stepAndExpectSkinningOfPose();
       for (bool const releaseImmediately : {false, true}) {
         _scene->RestoreState(state, releaseImmediately, test::ExpectOK{});
@@ -3331,6 +3488,10 @@ TEST_F(CreateSkinnedArticulatedActorTest, StepLeavesSkinningOfFinalPose) {
                 capturedDisplacements.data(),
                 restoredDisplacements.data(),
                 capturedDisplacements.size() * sizeof(real)));
+        TransformRT restoredLink;
+        actor->GetArticulatedLinkTransforms(MakeSingletonSpan(restoredLink), test::ExpectOK{});
+        // World positions round to 8e-6 m here in FP32.
+        EXPECT_TRUE(NearEqual(capturedLink, restoredLink, 3e-5_r));
       }
 
       _scene->SetSolverParams(divergingParams, test::ExpectOK{});
@@ -3717,10 +3878,14 @@ class ExternalPoseResetTest : public CreateBlendedActorTest,
     EXPECT_TRUE(NearEqual(translationBefore + kTranslation, translationAfter, kTolerance));
     auto const nestedAfter = CopyDisplacements(*nested);
     auto const parentAfter = CopyDisplacements(*parent);
-    EXPECT_TRUE(DisplacementsMatchTranslation(nestedBefore, nestedAfter, kTranslation, kTolerance));
     if (route == Route::Root) {
+      // The skin and the nested soft actor move with the root.
       EXPECT_TRUE(test::NearEqualSpan(parentBefore, parentAfter, kTolerance));
+      EXPECT_TRUE(test::NearEqualSpan(nestedBefore, nestedAfter, kTolerance));
+      EXPECT_EQ(translationAfter, nested->GetRootTransform().GetTranslation());
     } else {
+      EXPECT_TRUE(
+          DisplacementsMatchTranslation(nestedBefore, nestedAfter, kTranslation, kTolerance));
       EXPECT_TRUE(test::NearEqualSpan(parentAfter, nestedAfter, kTolerance));
     }
 
@@ -3951,17 +4116,35 @@ TEST_F(CreateBlendedActorTest, TriMesh) {
 }
 
 TEST_F(CreateBlendedActorTest, NonIdentityRootKeepsRestDisplacementsLocal) {
+  _scene->SetGravity({});
   auto params = MakeMinimalBlendedParams(
       CreateUnitCubeTetBlendedSkinShape(_mochiContext, DynamicString{"soft"}));
+  // Far from the origin, where float world positions round by more than the tolerance.
   params.skeletonParams.worldFromRoot = TransformRT{
-      Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r}), Real3{1_r, 2_r, 3_r}};
+      Quaternion::FromRotationVector(Real3{0.2_r, -0.3_r, 0.4_r}),
+      Real3{5000.3_r, -6000.7_r, 4500.1_r}};
 
   auto* actor = _scene->CreateSoftSkinnedActor(params, test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
+  Actor* nested = _scene->GetActor(actor->GetNestedSoftActors(test::ExpectOK{})[0]);
+  EXPECT_EQ(TransformRT{actor->GetRootTransform().GetTranslation()}, nested->GetRootTransform());
+  DynamicArray<real> const nestedRest(nested->GetDisplacements(test::ExpectOK{}));
 
   auto const displacements = actor->GetDisplacements(test::ExpectOK{});
   DynamicArray<real> const expected(displacements.size(), 0_r);
   EXPECT_TRUE(test::NearEqualSpan(expected, displacements, kTolerance));
+
+  // The actor stays at rest over a step.
+  _scene->Step(1e-2_r);
+  EXPECT_TRUE(test::NearEqualSpan(expected, actor->GetDisplacements(test::ExpectOK{}), kTolerance));
+  EXPECT_TRUE(
+      test::NearEqualSpan(nestedRest, nested->GetDisplacements(test::ExpectOK{}), kTolerance));
+
+  // The skin follows the soft actor, and both follow the link.
+  DynamicArray<real> elastic(expected);
+  elastic[3] = 0.25_r;
+  nested->SetDisplacements(elastic, test::ExpectOK{});
+  EXPECT_TRUE(test::NearEqualSpan(elastic, actor->GetDisplacements(test::ExpectOK{}), kTolerance));
 
   DynamicArray<real> pose(actor->GetNumDofs());
   actor->GetArticulatedPose(pose, test::ExpectOK{});
@@ -3972,7 +4155,7 @@ TEST_F(CreateBlendedActorTest, NonIdentityRootKeepsRestDisplacementsLocal) {
   actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
 
   EXPECT_TRUE(DisplacementsMatchTranslation(
-      expected, actor->GetDisplacements(test::ExpectOK{}), kTranslation, kTolerance));
+      elastic, actor->GetDisplacements(test::ExpectOK{}), kTranslation, kTolerance));
 }
 
 TEST_F(CreateBlendedActorTest, EmptyActiveNodesLeaveDerivedStateUnchanged) {

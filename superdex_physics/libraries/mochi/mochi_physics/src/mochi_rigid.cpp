@@ -75,6 +75,7 @@ RebaseState(TransformRT const& state, Double3 const& oldOrigin, Double3 const& n
 
 void rigid::StateOrigin::Move(
     Double3 const& newOrigin,
+    ecs::Excluded<TagArticulatedLinkActor>,
     CRigidState<TimeStep::Current>& currPose,
     CRigidState<TimeStep::Previous>& prevPose,
     CIntegrationRigidStates& intPoses,
@@ -88,26 +89,30 @@ void rigid::StateOrigin::Move(
   rootTransform._stateOrigin = newOrigin;
 }
 
+void rigid::StateOrigin::MoveLink(
+    Double3 const& newOrigin,
+    ecs::RequiredTag<TagArticulatedLinkActor>,
+    CRigidState<TimeStep::Previous>& prevPose,
+    CRootTransform& rootTransform) {
+  prevPose.value = Rebase(prevPose.value, rootTransform._stateOrigin, newOrigin);
+  rootTransform._stateOrigin = newOrigin;
+}
+
 void rigid::SetRootTransform(
     PreciseTransformRT const& worldFromLocal,
-    ecs::OptionalTag<TagArticulatedLinkActor> isLink,
+    ecs::Excluded<TagArticulatedLinkActor> notLink,
     CRigidBodyInertia const& rbInertia,
     CRootTransform& rootTransform,
     CRigidState<TimeStep::Current>& outCurrState,
     CRigidState<TimeStep::Previous>& prevPose,
-    CIntegrationRigidStates* intPoses) {
+    CIntegrationRigidStates& intPoses) {
   rootTransform.SetPreciseWorldFromLocal(worldFromLocal);
 
   // Sum in double: rounding the COM at the world scale would misplace the body far from the origin.
   Double3 const com =
       RootToCenterOfMass(worldFromLocal, rbInertia.GetCenterOfMassLocal()).translation;
-  if (!isLink) {
-    MOCHI_ASSERT_VERBOSE(intPoses, "Standalone actors have a pose history.");
-    StateOrigin::Move(com, outCurrState, prevPose, *intPoses, rootTransform);
-  }
-
-  outCurrState.value.SetTranslation(StaticCast<Real3>(com - rootTransform.GetStateOrigin()));
-  outCurrState.value.SetRotation(worldFromLocal.rotation);
+  StateOrigin::Move(com, notLink, outCurrState, prevPose, intPoses, rootTransform);
+  outCurrState.value = TransformRT{worldFromLocal.rotation};
 }
 
 void rigid::SetVelocity(
@@ -424,14 +429,14 @@ void mochi::rigid::EntityReconstructPreviousStep(
 void mochi::rigid::RecenterState(
     ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagRigidActor>,
-    ecs::Excluded<TagArticulatedLinkActor>,
+    ecs::Excluded<TagArticulatedLinkActor> notLink,
     CRigidBodyInertia const& rigidInertia,
     CRigidState<TimeStep::Current>& currPose,
     CRigidState<TimeStep::Previous>& prevPose,
     CIntegrationRigidStates& intPoses,
     CRootTransform& rootTransform) {
   Double3 const com = currPose.GetCenterOfMassWorld(rootTransform);
-  StateOrigin::Move(com, currPose, prevPose, intPoses, rootTransform);
+  StateOrigin::Move(com, notLink, currPose, prevPose, intPoses, rootTransform);
 
   // Keep the root transform derived from the shifted state.
   ComputeRootTransformCurrent(rigidInertia, currPose, rootTransform);
@@ -909,7 +914,6 @@ static void InitRigidActor_Dynamic(
     entt::registry& reg,
     entt::entity e,
     RigidActorParams const& params,
-    bool isArticulatedLink,
     bool useContact,
     Shape const* shapePtr,
     Error& error) {
@@ -1081,21 +1085,14 @@ static void InitRigidActor_Dynamic(
   // Scaled time step
   reg.emplace<CTimeIntegratorState>(e);
 
-  // Initialize from the root transform. SetRootTransform requires the previous pose, and a
-  // standalone actor's pose history, so emplace them first. Links aren't tagged yet
-  // (articulated::compound::InitArticulatedBodyActor tags them), so pass the tag: their state
-  // origin stays at the world origin.
+  // Initialize from the root transform. SetRootTransform requires the previous pose and the pose
+  // history, so emplace them first.
   auto const& rootTransform = ecs::Get<CRootTransform const>(reg, e);
   auto const& currState = reg.emplace<CRigidState<TimeStep::Current>>(e).value;
   auto& prevState = reg.emplace<CRigidState<TimeStep::Previous>>(e).value;
   reg.emplace<CIntegrationRigidStates>(e);
-  PreciseTransformRT const worldFromLocal = ToPreciseTransformRT(rootTransform.GetWorldFromLocal());
-  ecs::InvokeOnEntity(
-      &rigid::SetRootTransform,
-      reg,
-      e,
-      std::cref(worldFromLocal),
-      ecs::OptionalTag<TagArticulatedLinkActor>{isArticulatedLink});
+  PreciseTransformRT const worldFromLocal = rootTransform.GetPreciseWorldFromLocal();
+  ecs::InvokeOnEntity(&rigid::SetRootTransform, reg, e, std::cref(worldFromLocal));
   prevState = currState;
   reg.emplace<CRigidState<TimeStep::StageStart>>(e, currState);
 
@@ -1418,7 +1415,7 @@ void mochi::InitRigidActor(
       reg.emplace<CDofPositionsBC>(e);
       reg.emplace<CDirichletBC<real>>(e);
     }
-    InitRigidActor_Dynamic(reg, e, params, isArticulatedLink, useContact, shapePtr.get(), error);
+    InitRigidActor_Dynamic(reg, e, params, useContact, shapePtr.get(), error);
   }
 
   // Rigid actors can be colliders with friction anchors (see HasFrictionAnchors), with or without
