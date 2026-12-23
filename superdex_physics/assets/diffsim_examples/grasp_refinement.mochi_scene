@@ -1,0 +1,21 @@
+{
+  "actors": {
+    "rigid": [
+      {
+        "name": "Gamepad",
+        "shape": "diffsim_examples/grasp_refinement_gamepad.mochi.h5",
+        "translation": [0.138, 0, 0],
+        "mass": 0.14,
+        "colliderType": "Sdf",
+        "contact": {
+          "coulombFrictionCoefficient": 0.65,
+          "penaltyCoefficient": 1e10,
+          "penaltySmoothingHalfDistance": 0.001
+        }
+      }
+    ]
+  },
+  "scene": {
+    "description": "Gamepad for grasp refinement, positioned relative to the Allegro palm."
+  }
+}
