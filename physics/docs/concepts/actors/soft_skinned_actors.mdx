@@ -60,14 +60,16 @@ Simulating a soft-skinned actor combines **skinning** — the geometric transfor
 Using the [soft actor](./soft/overview.mdx) notation, let $\mathbf{X}$ be a node's rest (unposed) position and $\mathbf{u}$ its elastic displacement, so $\mathbf{x} = \mathbf{X} + \mathbf{u}$ is the deformed position in the rest frame. The skeleton contributes a **skinning map** $\mathbf{T}_q$ for its current configuration $q\in\mathcal Q$ — linear blend skinning over the [links](./articulated_actors.mdx) that drive the node:
 
 $$
-\mathbf{T}_q(\mathbf{y}) = \sum_{\ell} w_{\ell}\,\mathbf{T}_{\ell}(q)\,\mathbf{y}~,
+\mathbf{T}_q(\mathbf{y}) = \sum_{\ell} w_{\ell}\,\mathbf{T}_{\ell}(q)\,\mathbf{B}_{\ell}^{-1}\,\mathbf{y}~,
 $$
 
-where $\mathbf{T}_{\ell}(q)$ is link $\ell$'s world transform and $w_{\ell}$ its skinning weight. The two compose into the posed configuration:
+where $\mathbf{T}_{\ell}(q)$ maps link $\ell$'s frame to the world-aligned frame at the skeleton root's position $\mathbf{t}$, $\mathbf{B}_{\ell}$ maps it to the rest frame with all joints at rest (the bind pose), and $w_{\ell}$ is its skinning weight. A skinned point is thus at $\mathbf{t} + \mathbf{T}_q(\mathbf{y})$ in the world. The skinning map and the elastic displacement compose into the posed configuration:
 
 - **Pure skinning** $\mathbf{T}_q(\mathbf{X})$ — the volume simply follows the skeleton.
 - **Skinned deformation** $\mathbf{T}_q(\mathbf{X} + \mathbf{u})$ — deform in the rest frame, then skin.
 - **Blended skin** $b\,\mathbf{T}_q(\mathbf{X} + \mathbf{u}) + (1 - b)\,\mathbf{T}_q(\mathbf{X})$ — a per-node weight $b \in [0, 1]$ mixes the deformed and purely-skinned positions ($b = 1$ fully soft, $b = 0$ rigidly following the skeleton). See [Blended Skin](#blended-skin).
+
+On a nested soft actor, `SetDisplacements` takes $\mathbf{u}$, in the rest frame, while `GetDisplacements` returns the displacement after skinning, $\mathbf{T}_q(\mathbf{X} + \mathbf{u}) - \mathbf{X}$, in the frame of the actor's root transform: the world-aligned frame at $\mathbf{t}$.
 
 ### Constrained Nodes
 
@@ -174,7 +176,7 @@ The top-level parameters use `SoftSkinnedActorParams` ([C++](pathname:///generat
 [`skeletonParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftSkinnedActorParams.html) is a full `ArticulatedActorParams` ([C++](pathname:///generated/api/latest/cpp/structsuperdex_1_1ArticulatedActorParams.html), [Python](pathname:///generated/api/latest/python/api/physics.html#superdex.physics.ArticulatedActorParams)); see the [parameter reference](./articulated_actors.mdx#articulatedactorparams-reference). Joints, links, cycles, initial velocities, and root placement all behave exactly as for a standalone [articulated actor](./articulated_actors.mdx). Only two aspects are specific to soft-skinned actors:
 
 - **`skin`** ([`ArticulatedSkinParams`](pathname:///generated/api/latest/cpp/structsuperdex_1_1ArticulatedSkinParams.html)) is the one field with soft-skinned-specific meaning: it enables the **blended skin** coupling mode. See [Blended Skin](#blended-skin).
-- **`worldFromRoot`** places the whole actor. Because each nested soft actor's [`worldFromLocal`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftActorParams.html) is forced to identity, the skeleton root transform is the single source of global placement — author the soft rest mesh directly in the skeleton's rest frame.
+- **`worldFromRoot`** places the whole actor. Because each nested soft actor's [`worldFromLocal`](pathname:///generated/api/latest/cpp/structsuperdex_1_1SoftActorParams.html) must be identity, the skeleton root transform is the single source of global placement — author the soft rest mesh directly in the skeleton's rest frame.
 
 To keep the rigid links from colliding with each other or the environment (leaving the soft skin as the contact surface), disable their contact layer. In this scene the links share the `Pendulum` layer:
 
@@ -208,7 +210,7 @@ Each entry in [`softParams`](pathname:///generated/api/latest/cpp/structsuperdex
 | `hasStress` / `hasInertia` / `hasGravity` | Turn the term on; its `stressMode` / `inertiaMode` / `gravityMode` selects posed or unposed (see [Energy Formulations](#energy-formulations)). |
 | `stressMode` / `inertiaMode` / `gravityMode` | `EnergyPoseMode` (Python `stress_mode` / `inertia_mode` / `gravity_mode`): `Default`, `Posed` or `Unposed`. Default: `Default`, which resolves as in [Posed vs. Unposed Energies](#posed-vs-unposed-energies). A term that is off ignores its mode, and gravity cannot be `Unposed`. |
 | `shape` | Tetrahedral mesh with **constrained nodes** baked in — the nodes pinned to the skeleton (always required; see [Architecture](#attaching-soft-volumes-to-the-skeleton)). |
-| `worldFromLocal` | Forced to identity on creation; author the mesh in the skeleton rest frame. |
+| `worldFromLocal` | Must be identity; author the mesh in the skeleton rest frame. The nested soft actor's root transform then has identity rotation and follows the skeleton root's translation. |
 | `name` | For a [blended skin](#blended-skin), must match the nested soft actor's blending data in the skin mesh. |
 | `material` | Each region may use its own model (e.g. Neo-Hookean) and parameters (density, Young's modulus). |
 
