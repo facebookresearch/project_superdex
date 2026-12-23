@@ -16,8 +16,6 @@
  * limitations under the License.
  */
 
-// clang-format off
-
 #pragma once
 
 #include "mochi_enums.h"
@@ -111,7 +109,10 @@ class AsyncScene {
   ///
   /// @see @ref mochi::AsyncScene::CancelCallback "CancelCallback",
   ///   @ref mochi::AsyncScene::RegisterPostStepCallback "RegisterPostStepCallback"
-  [[nodiscard]] virtual CallbackHandle RegisterPreStepCallback(std::string_view debugName, std::function<void(StepInfo const&)> callback, int priority = Scene::kDefaultCallbackPriority) = 0;
+  [[nodiscard]] virtual CallbackHandle RegisterPreStepCallback(
+      std::string_view debugName,
+      std::function<void(StepInfo const&)> callback,
+      int priority = Scene::kDefaultCallbackPriority) = 0;
 
   /// @brief Register a callback to execute after each simulation step.
   ///
@@ -126,7 +127,10 @@ class AsyncScene {
   ///
   /// @see @ref mochi::AsyncScene::CancelCallback "CancelCallback",
   ///   @ref mochi::AsyncScene::RegisterPreStepCallback "RegisterPreStepCallback"
-  [[nodiscard]] virtual CallbackHandle RegisterPostStepCallback(std::string_view debugName, std::function<void(StepInfo const&)> callback, int priority = Scene::kDefaultCallbackPriority) = 0;
+  [[nodiscard]] virtual CallbackHandle RegisterPostStepCallback(
+      std::string_view debugName,
+      std::function<void(StepInfo const&)> callback,
+      int priority = Scene::kDefaultCallbackPriority) = 0;
 
   /// @brief Cancel a previously registered callback.
   ///
@@ -158,7 +162,8 @@ class AsyncScene {
   /// @see @ref mochi::AsyncScene::CancelActorQuery "CancelActorQuery",
   ///   @ref mochi::Actor::RegisterQuery "Actor::RegisterQuery",
   ///   @ref mochi::Actor::RegisterQueryAndCompute "Actor::RegisterQueryAndCompute"
-  virtual QueryHandle RegisterActorQuery(ActorHandle actor, QueryType type, bool forceCompute = false) = 0;
+  virtual QueryHandle
+  RegisterActorQuery(ActorHandle actor, QueryType type, bool forceCompute = false) = 0;
 
   /// @brief Cancel a query previously registered with an actor.
   ///
@@ -230,4 +235,3 @@ class AsyncScene {
 };
 
 } // namespace mochi
-// clang-format on

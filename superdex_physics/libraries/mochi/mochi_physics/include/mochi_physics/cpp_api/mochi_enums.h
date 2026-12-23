@@ -16,8 +16,6 @@
  * limitations under the License.
  */
 
-// clang-format off
-
 #pragma once
 
 namespace mochi {
@@ -50,7 +48,8 @@ enum class BoundarySubsamplingStrategy {
   ///   samples.
   /// @note Active boundary faces are selected deterministically: one at random from each block of
   ///   about 1 /
-  ///   @ref mochi::BoundarySubsamplingParams::subsamplingDensity "BoundarySubsamplingParams::subsamplingDensity"
+  ///   @ref mochi::BoundarySubsamplingParams::subsamplingDensity
+  ///   "BoundarySubsamplingParams::subsamplingDensity"
   ///   consecutive faces.
   UniformProbability,
   /// @brief Select boundary faces with probability proportional to their area.
@@ -123,60 +122,74 @@ enum class ConstraintType {
   /// @brief Range constraint on a single articulated DoF. Limits the DoF value to [min, max].
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateArticulatedSingleDofRangeConstraint "Scene::CreateArticulatedSingleDofRangeConstraint",
-  ///   @ref mochi::ArticulatedSingleDofRangeConstraintParams "ArticulatedSingleDofRangeConstraintParams"
+  ///   @ref mochi::Scene::CreateArticulatedSingleDofRangeConstraint
+  ///   "Scene::CreateArticulatedSingleDofRangeConstraint",
+  ///   @ref mochi::ArticulatedSingleDofRangeConstraintParams
+  ///   "ArticulatedSingleDofRangeConstraintParams"
   ArticulatedSingleDofRange,
   /// @brief Range constraint on the DoFs of an articulated 3D rotation. Limits DoF values to [min,
   ///   max].
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateArticulated3dRotationRangeConstraint "Scene::CreateArticulated3dRotationRangeConstraint",
-  ///   @ref mochi::Articulated3dRotationRangeConstraintParams "Articulated3dRotationRangeConstraintParams"
+  ///   @ref mochi::Scene::CreateArticulated3dRotationRangeConstraint
+  ///   "Scene::CreateArticulated3dRotationRangeConstraint",
+  ///   @ref mochi::Articulated3dRotationRangeConstraintParams
+  ///   "Articulated3dRotationRangeConstraintParams"
   Articulated3dRotationRange,
   /// @brief Target constraint on a single articulated DoF. Drives the DoF toward a target value.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateArticulatedSingleDofTargetConstraint "Scene::CreateArticulatedSingleDofTargetConstraint",
-  ///   @ref mochi::ArticulatedSingleDofTargetConstraintParams "ArticulatedSingleDofTargetConstraintParams"
+  ///   @ref mochi::Scene::CreateArticulatedSingleDofTargetConstraint
+  ///   "Scene::CreateArticulatedSingleDofTargetConstraint",
+  ///   @ref mochi::ArticulatedSingleDofTargetConstraintParams
+  ///   "ArticulatedSingleDofTargetConstraintParams"
   ArticulatedSingleDofTarget,
   /// @brief Target constraint on the DoFs of an articulated 3D rotation. Drives rotation DoFs
   ///   toward target values.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateArticulated3dRotationTargetConstraint "Scene::CreateArticulated3dRotationTargetConstraint",
-  ///   @ref mochi::Articulated3dRotationTargetConstraintParams "Articulated3dRotationTargetConstraintParams"
+  ///   @ref mochi::Scene::CreateArticulated3dRotationTargetConstraint
+  ///   "Scene::CreateArticulated3dRotationTargetConstraint",
+  ///   @ref mochi::Articulated3dRotationTargetConstraintParams
+  ///   "Articulated3dRotationTargetConstraintParams"
   Articulated3dRotationTarget,
   /// @brief Range constraint on joint rotation. Limits joint angles to specified bounds.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateJointRotationRangeConstraint "Scene::CreateJointRotationRangeConstraint",
+  ///   @ref mochi::Scene::CreateJointRotationRangeConstraint
+  ///   "Scene::CreateJointRotationRangeConstraint",
   ///   @ref mochi::JointRotationRangeConstraintParams "JointRotationRangeConstraintParams"
   JointRotationRange,
   /// @brief Tracking constraint on joint rotation. Drives joint toward target orientation.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateJointRotationTrackingConstraint "Scene::CreateJointRotationTrackingConstraint",
+  ///   @ref mochi::Scene::CreateJointRotationTrackingConstraint
+  ///   "Scene::CreateJointRotationTrackingConstraint",
   ///   @ref mochi::JointRotationTrackingConstraintParams "JointRotationTrackingConstraintParams"
   JointRotationTracking,
   /// @brief Position constraint on a rigid actor's pivot point. Fixes or tracks a world-space
   ///   position.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRigidPivotPositionConstraint "Scene::CreateRigidPivotPositionConstraint",
+  ///   @ref mochi::Scene::CreateRigidPivotPositionConstraint
+  ///   "Scene::CreateRigidPivotPositionConstraint",
   ///   @ref mochi::RigidPivotPositionConstraintParams "RigidPivotPositionConstraintParams"
   RigidPivotPosition,
   /// @brief Position constraint that drives a rigid actor's pivot point toward where that same
   ///   local point would be if the actor's center-of-mass frame matched a target transform.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRigidPivotToRigidTargetConstraint "Scene::CreateRigidPivotToRigidTargetConstraint",
-  ///   @ref mochi::RigidPivotToRigidTargetConstraintParams "RigidPivotToRigidTargetConstraintParams"
+  ///   @ref mochi::Scene::CreateRigidPivotToRigidTargetConstraint
+  ///   "Scene::CreateRigidPivotToRigidTargetConstraint",
+  ///   @ref mochi::RigidPivotToRigidTargetConstraintParams
+  ///   "RigidPivotToRigidTargetConstraintParams"
   RigidPivotToRigidTarget,
   /// @brief Rotation constraint on a rigid actor's pivot frame. Fixes or tracks a world-space
   ///   orientation.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRigidPivotRotationConstraint "Scene::CreateRigidPivotRotationConstraint",
+  ///   @ref mochi::Scene::CreateRigidPivotRotationConstraint
+  ///   "Scene::CreateRigidPivotRotationConstraint",
   ///   @ref mochi::RigidPivotRotationConstraintParams "RigidPivotRotationConstraintParams"
   RigidPivotRotation,
   /// @brief Translational prismatic joint constraint between two rigid actors. Constrains
@@ -185,46 +198,55 @@ enum class ConstraintType {
   ///   for a full prismatic joint.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRigidPrismaticJointConstraint "Scene::CreateRigidPrismaticJointConstraint",
+  ///   @ref mochi::Scene::CreateRigidPrismaticJointConstraint
+  ///   "Scene::CreateRigidPrismaticJointConstraint",
   ///   @ref mochi::RigidPrismaticJointConstraintParams "RigidPrismaticJointConstraintParams"
   RigidPrismaticJoint,
   /// @brief Spherical joint constraint between two rigid actors. Allows rotation but no
   ///   translation.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRigidSphericalJointConstraint "Scene::CreateRigidSphericalJointConstraint",
+  ///   @ref mochi::Scene::CreateRigidSphericalJointConstraint
+  ///   "Scene::CreateRigidSphericalJointConstraint",
   ///   @ref mochi::RigidSphericalJointConstraintParams "RigidSphericalJointConstraintParams"
   RigidSphericalJoint,
   /// @brief Position constraint on a deformable actor node. Fixes or tracks node position in world
   ///   space.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateDeformableNodePositionConstraint "Scene::CreateDeformableNodePositionConstraint",
+  ///   @ref mochi::Scene::CreateDeformableNodePositionConstraint
+  ///   "Scene::CreateDeformableNodePositionConstraint",
   ///   @ref mochi::DeformableNodePositionConstraintParams "DeformableNodePositionConstraintParams"
   DeformableNodePosition,
   /// @brief Constraint connecting a deformable node to a rigid actor. Attaches deformable body to
   ///   rigid body.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateDeformableNodeToRigidConstraint "Scene::CreateDeformableNodeToRigidConstraint",
+  ///   @ref mochi::Scene::CreateDeformableNodeToRigidConstraint
+  ///   "Scene::CreateDeformableNodeToRigidConstraint",
   ///   @ref mochi::DeformableNodeToRigidConstraintParams "DeformableNodeToRigidConstraintParams"
   DeformableNodeToRigid,
   /// @brief Constraint connecting two deformable actor nodes.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateDeformableNodeToDeformableNodeConstraint "Scene::CreateDeformableNodeToDeformableNodeConstraint",
-  ///   @ref mochi::DeformableNodeToDeformableNodeConstraintParams "DeformableNodeToDeformableNodeConstraintParams"
+  ///   @ref mochi::Scene::CreateDeformableNodeToDeformableNodeConstraint
+  ///   "Scene::CreateDeformableNodeToDeformableNodeConstraint",
+  ///   @ref mochi::DeformableNodeToDeformableNodeConstraintParams
+  ///   "DeformableNodeToDeformableNodeConstraintParams"
   DeformableNodeToDeformableNode,
   /// @brief Rotation constraint between a rigid actor and a rod element. Tracks relative rotation.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRodElementRotationToRigidConstraint "Scene::CreateRodElementRotationToRigidConstraint",
-  ///   @ref mochi::RodElementRotationToRigidConstraintParams "RodElementRotationToRigidConstraintParams"
+  ///   @ref mochi::Scene::CreateRodElementRotationToRigidConstraint
+  ///   "Scene::CreateRodElementRotationToRigidConstraint",
+  ///   @ref mochi::RodElementRotationToRigidConstraintParams
+  ///   "RodElementRotationToRigidConstraintParams"
   RodElementRotationToRigid,
   /// @brief Rotation constraint on a rod element. Tracks a world-space orientation.
   ///
   /// @see
-  ///   @ref mochi::Scene::CreateRodElementRotationConstraint "Scene::CreateRodElementRotationConstraint",
+  ///   @ref mochi::Scene::CreateRodElementRotationConstraint
+  ///   "Scene::CreateRodElementRotationConstraint",
   ///   @ref mochi::RodElementRotationConstraintParams "RodElementRotationConstraintParams"
   RodElementRotation,
   /// @brief Number of constraint type enum values.
@@ -279,7 +301,8 @@ enum class QueryType {
   /// @note Only supported for standalone and nested soft actors (except ROMs).
   ElementsDeformationGradient,
   /// @brief Positions of surface mesh nodes. Available via
-  ///   @ref mochi::Actor::GetSurfaceMeshNodePositionsLocal "Actor::GetSurfaceMeshNodePositionsLocal".
+  ///   @ref mochi::Actor::GetSurfaceMeshNodePositionsLocal
+  ///   "Actor::GetSurfaceMeshNodePositionsLocal".
   ///
   /// @note Not supported for actors without a surface mesh, such as rod actors or rigid actors
   ///   without a mesh (e.g. with an implicit shape).
@@ -303,13 +326,15 @@ enum class QueryType {
   ///   mesh embedding.
   VisualNodeNormals,
   /// @brief Positions of contact skin mesh nodes. Available via
-  ///   @ref mochi::Actor::GetContactSkinMeshNodePositionsLocal "Actor::GetContactSkinMeshNodePositionsLocal".
+  ///   @ref mochi::Actor::GetContactSkinMeshNodePositionsLocal
+  ///   "Actor::GetContactSkinMeshNodePositionsLocal".
   ///
   /// @note Only supported for deformable actors whose shapes have contact skins, even if the actor
   ///   does not use it for contact.
   ContactSkinNodePositions,
   /// @brief Normals of contact skin mesh nodes. Available via
-  ///   @ref mochi::Actor::GetContactSkinMeshNodeNormalsLocal "Actor::GetContactSkinMeshNodeNormalsLocal".
+  ///   @ref mochi::Actor::GetContactSkinMeshNodeNormalsLocal
+  ///   "Actor::GetContactSkinMeshNodeNormalsLocal".
   ///
   /// @note Only supported for deformable actors whose shapes have contact skins, even if the actor
   ///   does not use it for contact.
@@ -430,4 +455,3 @@ enum class EnergyPoseMode {
 };
 
 } // namespace mochi
-// clang-format on

@@ -16,8 +16,6 @@
  * limitations under the License.
  */
 
-// clang-format off
-
 #pragma once
 
 #include "mochi_enums.h"
@@ -230,10 +228,11 @@ class Constraint {
   ///   @ref mochi::ConstraintType::RigidPivotPosition "ConstraintType::RigidPivotPosition",
   ///   @ref mochi::ConstraintType::DeformableNodePosition "ConstraintType::DeformableNodePosition",
   ///   and
-  ///   @ref mochi::ConstraintType::RigidPivotToRigidTarget "ConstraintType::RigidPivotToRigidTarget".
-  ///   For
-  ///   @ref mochi::ConstraintType::RigidPivotToRigidTarget "ConstraintType::RigidPivotToRigidTarget",
-  ///   this updates only the translation of the target center-of-mass transform.
+  ///   @ref mochi::ConstraintType::RigidPivotToRigidTarget
+  ///   "ConstraintType::RigidPivotToRigidTarget". For
+  ///   @ref mochi::ConstraintType::RigidPivotToRigidTarget
+  ///   "ConstraintType::RigidPivotToRigidTarget", this updates only the translation of the target
+  ///   center-of-mass transform.
   /// @note Also affects target velocity, which depends on the difference between current and old
   ///   target position (see @ref mochi::Constraint "Constraint").
   ///
@@ -246,18 +245,20 @@ class Constraint {
   /// @details The target is interpreted according to the constraint type. For
   ///   @ref mochi::ConstraintType::RigidPivotRotation "ConstraintType::RigidPivotRotation", it is
   ///   the target pivot-frame rotation in world coordinates. For
-  ///   @ref mochi::ConstraintType::RigidPivotToRigidTarget "ConstraintType::RigidPivotToRigidTarget",
-  ///   it is the rotation of the target center-of-mass transform in world coordinates. For
-  ///   @ref mochi::ConstraintType::Articulated3dRotationTarget "ConstraintType::Articulated3dRotationTarget",
-  ///   it is the target joint-local rotation. For
+  ///   @ref mochi::ConstraintType::RigidPivotToRigidTarget
+  ///   "ConstraintType::RigidPivotToRigidTarget", it is the rotation of the target center-of-mass
+  ///   transform in world coordinates. For
+  ///   @ref mochi::ConstraintType::Articulated3dRotationTarget
+  ///   "ConstraintType::Articulated3dRotationTarget", it is the target joint-local rotation. For
   ///   @ref mochi::ConstraintType::JointRotationTracking "ConstraintType::JointRotationTracking",
   ///   it is the target rotation of
-  ///   @ref mochi::JointRotationTrackingConstraintParams::actorB "JointRotationTrackingConstraintParams::actorB"
-  ///   relative to
-  ///   @ref mochi::JointRotationTrackingConstraintParams::actorA "JointRotationTrackingConstraintParams::actorA".
-  ///   For
-  ///   @ref mochi::ConstraintType::RodElementRotationToRigid "ConstraintType::RodElementRotationToRigid",
-  ///   it is the target rotation of the constrained rod element relative to the rigid actor. For
+  ///   @ref mochi::JointRotationTrackingConstraintParams::actorB
+  ///   "JointRotationTrackingConstraintParams::actorB" relative to
+  ///   @ref mochi::JointRotationTrackingConstraintParams::actorA
+  ///   "JointRotationTrackingConstraintParams::actorA". For
+  ///   @ref mochi::ConstraintType::RodElementRotationToRigid
+  ///   "ConstraintType::RodElementRotationToRigid", it is the target rotation of the constrained
+  ///   rod element relative to the rigid actor. For
   ///   @ref mochi::ConstraintType::RodElementRotation "ConstraintType::RodElementRotation", it is
   ///   the target rotation of the constrained rod element in world coordinates.
   ///
@@ -279,7 +280,8 @@ class Constraint {
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   ///
   /// @note Only applicable to
-  ///   @ref mochi::ConstraintType::ArticulatedSingleDofTarget "ConstraintType::ArticulatedSingleDofTarget".
+  ///   @ref mochi::ConstraintType::ArticulatedSingleDofTarget
+  ///   "ConstraintType::ArticulatedSingleDofTarget".
   /// @note Also affects target velocity, which depends on the difference between current and old
   ///   target DoF (see @ref mochi::Constraint "Constraint").
   ///
@@ -302,31 +304,37 @@ class Constraint {
   /// @details Sets the target to inverse(@p rotationA) * @p rotationB.
   ///
   /// @param[in] rotationA First rotation. Represents
-  ///   @ref mochi::JointRotationTrackingConstraintParams::actorA "JointRotationTrackingConstraintParams::actorA"
-  ///   for
+  ///   @ref mochi::JointRotationTrackingConstraintParams::actorA
+  ///   "JointRotationTrackingConstraintParams::actorA" for
   ///   @ref mochi::ConstraintType::JointRotationTracking "ConstraintType::JointRotationTracking"
   ///   and the rigid actor for
-  ///   @ref mochi::ConstraintType::RodElementRotationToRigid "ConstraintType::RodElementRotationToRigid".
-  ///   Must be finite and non-zero. Normalized before use.
+  ///   @ref mochi::ConstraintType::RodElementRotationToRigid
+  ///   "ConstraintType::RodElementRotationToRigid". Must be finite and non-zero. Normalized before
+  ///   use.
   /// @param[in] rotationB Second rotation. Represents
-  ///   @ref mochi::JointRotationTrackingConstraintParams::actorB "JointRotationTrackingConstraintParams::actorB"
-  ///   for
+  ///   @ref mochi::JointRotationTrackingConstraintParams::actorB
+  ///   "JointRotationTrackingConstraintParams::actorB" for
   ///   @ref mochi::ConstraintType::JointRotationTracking "ConstraintType::JointRotationTracking"
   ///   and the selected rod element for
-  ///   @ref mochi::ConstraintType::RodElementRotationToRigid "ConstraintType::RodElementRotationToRigid".
-  ///   Must be finite and non-zero. Normalized before use.
+  ///   @ref mochi::ConstraintType::RodElementRotationToRigid
+  ///   "ConstraintType::RodElementRotationToRigid". Must be finite and non-zero. Normalized before
+  ///   use.
   /// @param[in,out] error Error status. Check @ref mochi::Error::IsOK "Error::IsOK" for success.
   ///
   /// @note Only applicable to
   ///   @ref mochi::ConstraintType::JointRotationTracking "ConstraintType::JointRotationTracking"
   ///   and
-  ///   @ref mochi::ConstraintType::RodElementRotationToRigid "ConstraintType::RodElementRotationToRigid".
+  ///   @ref mochi::ConstraintType::RodElementRotationToRigid
+  ///   "ConstraintType::RodElementRotationToRigid".
   /// @note Also affects target velocity, which depends on the difference between current and old
   ///   target relative rotation (see @ref mochi::Constraint "Constraint").
   ///
   /// @see @ref mochi::Constraint::SetTargetRotation "SetTargetRotation",
   ///   @ref mochi::Constraint::UpdateOldTarget "UpdateOldTarget"
-  virtual void SetRefRelativeRotation(Quaternion const& rotationA, Quaternion const& rotationB, Error& error) = 0;
+  virtual void SetRefRelativeRotation(
+      Quaternion const& rotationA,
+      Quaternion const& rotationB,
+      Error& error) = 0;
 
   /// @brief Get the constraint's minimum limit values.
   ///
@@ -335,8 +343,10 @@ class Constraint {
   ///   [rad] for rotation DoFs.
   ///
   /// @note Only applicable to range-based constraints
-  ///   (@ref mochi::ConstraintType::ArticulatedSingleDofRange "ConstraintType::ArticulatedSingleDofRange",
-  ///   @ref mochi::ConstraintType::Articulated3dRotationRange "ConstraintType::Articulated3dRotationRange",
+  ///   (@ref mochi::ConstraintType::ArticulatedSingleDofRange
+  ///   "ConstraintType::ArticulatedSingleDofRange",
+  ///   @ref mochi::ConstraintType::Articulated3dRotationRange
+  ///   "ConstraintType::Articulated3dRotationRange",
   ///   @ref mochi::ConstraintType::JointRotationRange "ConstraintType::JointRotationRange").
   ///
   /// @see @ref mochi::Constraint::GetLimitMaxValues "GetLimitMaxValues"
@@ -349,8 +359,10 @@ class Constraint {
   ///   [rad] for rotation DoFs.
   ///
   /// @note Only applicable to range-based constraints
-  ///   (@ref mochi::ConstraintType::ArticulatedSingleDofRange "ConstraintType::ArticulatedSingleDofRange",
-  ///   @ref mochi::ConstraintType::Articulated3dRotationRange "ConstraintType::Articulated3dRotationRange",
+  ///   (@ref mochi::ConstraintType::ArticulatedSingleDofRange
+  ///   "ConstraintType::ArticulatedSingleDofRange",
+  ///   @ref mochi::ConstraintType::Articulated3dRotationRange
+  ///   "ConstraintType::Articulated3dRotationRange",
   ///   @ref mochi::ConstraintType::JointRotationRange "ConstraintType::JointRotationRange").
   ///
   /// @see @ref mochi::Constraint::GetLimitMinValues "GetLimitMinValues"
@@ -406,4 +418,3 @@ class Constraint {
 };
 
 } // namespace mochi
-// clang-format on

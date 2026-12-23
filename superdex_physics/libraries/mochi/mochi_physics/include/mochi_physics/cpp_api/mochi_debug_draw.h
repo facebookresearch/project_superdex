@@ -16,8 +16,6 @@
  * limitations under the License.
  */
 
-// clang-format off
-
 #pragma once
 
 #include "mochi_handle.h"
@@ -161,4 +159,3 @@ class DebugDraw {
 };
 
 } // namespace mochi
-// clang-format on
