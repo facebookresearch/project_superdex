@@ -1,0 +1,107 @@
+{
+  "scene": {
+    "description": "Two disk pads pinch a 20 g stick 25 mm below its top. The wrist turns about z and the fingers slide along z. The pads sample the stick's box collider.",
+    "gravity": [0, -9.81, 0],
+    "solver": {
+      "nonLinearSolver": {
+        "absTol": 1e-10
+      }
+    }
+  },
+  "actors": {
+    "rigid": [
+      {
+        "name": "Stick",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.016, 0.15, 0.004],
+        "translation": [-0.008, -0.125, -0.002],
+        "density": 2083.3333333333335,
+        "colliderType": "Box",
+        "contact": {
+          "coulombFrictionCoefficient": 0.5,
+          "preferElastoPlasticFriction": true,
+          "preslidingDisplacement": 4e-5,
+          "penaltyThresholdDefault": 0.00012,
+          "penaltySmoothingHalfDistance": 0.0001
+        }
+      }
+    ],
+    "articulated": [
+      {
+        "name": "Gripper",
+        "joints": [
+          {
+            "name": "Wrist",
+            "type": "Revolute",
+            "axis": [0, 0, 1]
+          },
+          {
+            "name": "Front",
+            "type": "Prismatic",
+            "axis": [0, 0, 1]
+          },
+          {
+            "name": "Back",
+            "type": "Prismatic",
+            "axis": [0, 0, 1]
+          }
+        ],
+        "links": [
+          {
+            "name": "Wrist",
+            "shape": "diffsim_examples/gravity_pivot_yoke.mochi.json",
+            "colliderType": "None",
+            "isColliding": false,
+            "mass": 0.1,
+            "centerOfMass": [0, 0, 0],
+            "momentOfInertia": [1e-6, 0, 0, 1e-6, 0, 1e-6]
+          },
+          {
+            "name": "Front",
+            "parentLink": 0,
+            "shape": "diffsim_examples/gravity_pivot_pad.mochi.json",
+            "mass": 0.02,
+            "colliderType": "None",
+            "boundaryElementType": "P1Q1",
+            "contact": {
+              "coulombFrictionCoefficient": 0.5,
+              "preferElastoPlasticFriction": true,
+              "preslidingDisplacement": 4e-5,
+              "penaltyThresholdDefault": 0.00012,
+              "penaltySmoothingHalfDistance": 0.0001
+            }
+          },
+          {
+            "name": "Back",
+            "parentLink": 0,
+            "shape": "diffsim_examples/gravity_pivot_pad.mochi.json",
+            "shapeScale": [1, -1, -1],
+            "mass": 0.02,
+            "colliderType": "None",
+            "boundaryElementType": "P1Q1",
+            "contact": {
+              "coulombFrictionCoefficient": 0.5,
+              "preferElastoPlasticFriction": true,
+              "preslidingDisplacement": 4e-5,
+              "penaltyThresholdDefault": 0.00012,
+              "penaltySmoothingHalfDistance": 0.0001
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "controllers": [
+    {
+      "articulatedActor": "Gripper",
+      "jointTracking": [
+        {
+          "stiffness": 0.3,
+          "damping": 0.001
+        },
+        {},
+        {}
+      ]
+    }
+  ]
+}
