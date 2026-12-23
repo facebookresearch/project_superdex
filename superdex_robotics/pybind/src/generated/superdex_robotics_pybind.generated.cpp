@@ -248,6 +248,7 @@ MOCHI_NO_INLINE void Define_bots_BotHandle(PybindRegistry& registry) {
       , nb::arg("value") = superdex::robotics::BotHandle{}.value
     )
     .def(nb::init<>())
+    .def("__hash__", [](superdex::robotics::BotHandle const& self) { return static_cast<Py_ssize_t>(std::hash<superdex::robotics::BotHandle>{}(self)); })
     .def("__copy__", [](superdex::robotics::BotHandle const& self) { return superdex::robotics::BotHandle(self); })
     .def("__deepcopy__", [](superdex::robotics::BotHandle const& self, nb::dict) { return superdex::robotics::BotHandle(self); })
   ;
@@ -265,6 +266,7 @@ MOCHI_NO_INLINE void Define_bots_ControllerHandle(PybindRegistry& registry) {
       , nb::arg("value") = superdex::robotics::ControllerHandle{}.value
     )
     .def(nb::init<>())
+    .def("__hash__", [](superdex::robotics::ControllerHandle const& self) { return static_cast<Py_ssize_t>(std::hash<superdex::robotics::ControllerHandle>{}(self)); })
     .def("__copy__", [](superdex::robotics::ControllerHandle const& self) { return superdex::robotics::ControllerHandle(self); })
     .def("__deepcopy__", [](superdex::robotics::ControllerHandle const& self, nb::dict) { return superdex::robotics::ControllerHandle(self); })
   ;
@@ -282,6 +284,7 @@ MOCHI_NO_INLINE void Define_bots_SensorHandle(PybindRegistry& registry) {
       , nb::arg("value") = superdex::robotics::SensorHandle{}.value
     )
     .def(nb::init<>())
+    .def("__hash__", [](superdex::robotics::SensorHandle const& self) { return static_cast<Py_ssize_t>(std::hash<superdex::robotics::SensorHandle>{}(self)); })
     .def("__copy__", [](superdex::robotics::SensorHandle const& self) { return superdex::robotics::SensorHandle(self); })
     .def("__deepcopy__", [](superdex::robotics::SensorHandle const& self, nb::dict) { return superdex::robotics::SensorHandle(self); })
   ;
@@ -299,6 +302,7 @@ MOCHI_NO_INLINE void Define_bots_ActuatorHandle(PybindRegistry& registry) {
       , nb::arg("value") = superdex::robotics::ActuatorHandle{}.value
     )
     .def(nb::init<>())
+    .def("__hash__", [](superdex::robotics::ActuatorHandle const& self) { return static_cast<Py_ssize_t>(std::hash<superdex::robotics::ActuatorHandle>{}(self)); })
     .def("__copy__", [](superdex::robotics::ActuatorHandle const& self) { return superdex::robotics::ActuatorHandle(self); })
     .def("__deepcopy__", [](superdex::robotics::ActuatorHandle const& self, nb::dict) { return superdex::robotics::ActuatorHandle(self); })
   ;
@@ -2079,6 +2083,8 @@ MOCHI_NO_INLINE void Define_bots_SensorAxis(PybindRegistry& registry) {
       , nb::arg("units").sig("...") = superdex::robotics::SensorAxis{}.units
     )
     .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
     .def("__copy__", [](superdex::robotics::SensorAxis const& self) { return superdex::robotics::SensorAxis(self); })
     .def("__deepcopy__", [](superdex::robotics::SensorAxis const& self, nb::dict) { return superdex::robotics::SensorAxis(self); })
     .def_rw("name", &superdex::robotics::SensorAxis::name)
@@ -2105,6 +2111,8 @@ MOCHI_NO_INLINE void Define_bots_SensorFormat(PybindRegistry& registry) {
       , nb::arg("axes").sig("...") = superdex::robotics::SensorFormat{}.axes
     )
     .def(nb::init<>())
+    .def(nb::self == nb::self)
+    .def(nb::self != nb::self)
     .def("__copy__", [](superdex::robotics::SensorFormat const& self) { return superdex::robotics::SensorFormat(self); })
     .def("__deepcopy__", [](superdex::robotics::SensorFormat const& self, nb::dict) { return superdex::robotics::SensorFormat(self); })
     .def_rw("kind", &superdex::robotics::SensorFormat::kind)

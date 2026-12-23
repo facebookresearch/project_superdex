@@ -14,27 +14,27 @@ namespace bots;
 // @param[in] index Optional index; None and 0 are distinct.
 //
 // @return Deterministic 64-bit sub-seed in [0, 2^64).
-fn bots::Derive(uint64 seed, StringView key, Optional<uint64> index = {}) -> uint64 [export];
+fn bots::Derive(uint64 seed, StringView key, Optional<uint64> index = {}) -> uint64 [export, nodiscard];
 
 // @brief Shared base handle for bots, controllers, sensors, and actuators. The distinct derived
 // handle types below encode the component kind in the C++ type (compile-time safety); all share this
 // base's raw value and validity check.
 struct bots::RoboticsHandle [equality, sortable, hashable] {
   uint64 value;
-  fn IsValid() -> bool [const, no_reflection];
+  fn IsValid() -> bool [const, no_reflection, nodiscard];
 };
 
 // @brief Distinct handle identifying a bot in its owning @ref RoboticsContext.
-struct bots::BotHandle(bots::RoboticsHandle) {};
+struct bots::BotHandle(bots::RoboticsHandle) [hashable] {};
 
 // @brief Distinct handle identifying a controller in its owning @ref RoboticsContext.
-struct bots::ControllerHandle(bots::RoboticsHandle) {};
+struct bots::ControllerHandle(bots::RoboticsHandle) [hashable] {};
 
 // @brief Distinct handle identifying a sensor in its owning @ref RoboticsContext.
-struct bots::SensorHandle(bots::RoboticsHandle) {};
+struct bots::SensorHandle(bots::RoboticsHandle) [hashable] {};
 
 // @brief Distinct handle identifying an actuator in its owning @ref RoboticsContext.
-struct bots::ActuatorHandle(bots::RoboticsHandle) {};
+struct bots::ActuatorHandle(bots::RoboticsHandle) [hashable] {};
 
 // @brief Type of content stored in a .superdex_bot file.
 enum bots::BotFileType {
@@ -284,13 +284,13 @@ struct bots::BotPrefab [no_reflection] {
 };
 
 // @brief Base fields shared by bot modification actions.
-struct bots::BotModBase [no_python, no_reflection] {
+struct bots::BotModBase [equality(default), no_python, no_reflection] {
   String name;
   bool enabled = true;
 };
 
 // @brief Attach an external bot file to a parent link.
-struct bots::AttachBot(bots::BotModBase) [no_python, no_reflection] {
+struct bots::AttachBot(bots::BotModBase) [equality(default), no_python, no_reflection] {
   String parentLinkName;
   bots::BotJointPrefab joint [no_serialize_defaults];
   String prefix [no_serialize_defaults];
@@ -299,32 +299,32 @@ struct bots::AttachBot(bots::BotModBase) [no_python, no_reflection] {
 };
 
 // @brief Attach a single link to a parent link.
-struct bots::AttachLink(bots::BotModBase) [no_python, no_reflection] {
+struct bots::AttachLink(bots::BotModBase) [equality(default), no_python, no_reflection] {
   String parentLinkName;
   bots::BotJointPrefab joint [no_serialize_defaults];
   bots::BotLinkPrefab link [no_serialize_defaults];
 };
 
 // @brief Replace a link and its descendants with a new link, preserving the joint.
-struct bots::ReplaceLink(bots::BotModBase) [no_python, no_reflection] {
+struct bots::ReplaceLink(bots::BotModBase) [equality(default), no_python, no_reflection] {
   String linkToReplace;
   bots::BotLinkPrefab link [no_serialize_defaults];
 };
 
 // @brief Replace a link and its descendants with an external bot, preserving the joint.
-struct bots::ReplaceLinkWithBot(bots::BotModBase) [no_python, no_reflection] {
+struct bots::ReplaceLinkWithBot(bots::BotModBase) [equality(default), no_python, no_reflection] {
   String linkToReplace;
   String prefix [no_serialize_defaults];
   String path;
 };
 
 // @brief Attach a deformable skin to a bot.
-struct bots::AttachSkin(bots::BotModBase) [no_python, no_reflection] {
+struct bots::AttachSkin(bots::BotModBase) [equality(default), no_python, no_reflection] {
   prefab::ArticulatedSkinPrefab skin;
 };
 
 // @brief Add a nested soft actor, attached to existing links.
-struct bots::AttachNestedSoftActor(bots::BotModBase) [no_python, no_reflection] {
+struct bots::AttachNestedSoftActor(bots::BotModBase) [equality(default), no_python, no_reflection] {
   prefab::NestedSoftActorPrefab nestedSoftActor;
 };
 
@@ -367,7 +367,7 @@ fn bots::LoadBotPrefabFromFile(StringView path) -> bots::BotPrefab [export, moch
 // @param[in] path Path to the .urdf file.
 //
 // @return The loaded or built @ref BotPrefab.
-fn bots::LoadBotPrefabFromUrdfFile(StringView path) -> bots::BotPrefab [export, overloaded, mochi_error];
+fn bots::LoadBotPrefabFromUrdfFile(StringView path) -> bots::BotPrefab [export, overloaded, mochi_error, nodiscard];
 
 // @brief Load bot parameters from an MJCF (MuJoCo XML) file.
 //
@@ -380,7 +380,7 @@ fn bots::LoadBotPrefabFromUrdfFile(StringView path) -> bots::BotPrefab [export, 
 // @param[in] path Path to the MJCF file.
 //
 // @return The loaded @ref BotPrefab.
-fn bots::LoadBotPrefabFromMjcfFile(StringView path) -> bots::BotPrefab [export, overloaded, mochi_error];
+fn bots::LoadBotPrefabFromMjcfFile(StringView path) -> bots::BotPrefab [export, overloaded, mochi_error, nodiscard];
 
 // @brief Resource owner for bots, controllers, sensors, and actuators.
 //
@@ -512,7 +512,7 @@ class bots::RoboticsContext [no_init, no_destruct] {
   //
   // @param[in] actor Actor to locate; may be None.
   // @return Context-owned bot containing the actor, or None if none.
-  fn GetBotContainingActor(Actor const* actor [nullable]) -> bots::Bot* [const, nullable];
+  fn GetBotContainingActor(Actor const* actor [nullable]) -> bots::Bot* [const, nullable, nodiscard];
 
   // @brief Check whether a controller type name is registered (creatable via CreateController).
   // Lets the scene loader skip unknown types gracefully (e.g. internal-only types in a public
@@ -520,20 +520,20 @@ class bots::RoboticsContext [no_init, no_destruct] {
   //
   // @param[in] typeName Registered type name to check.
   // @return True if a controller factory is registered for the type name.
-  fn IsControllerTypeRegistered(StringView typeName) -> bool [const];
+  fn IsControllerTypeRegistered(StringView typeName) -> bool [const, nodiscard];
 
   // @brief Check whether a sensor type name is registered (creatable via CreateSensor). Mirrors
   // @ref IsControllerTypeRegistered / @ref IsActuatorTypeRegistered.
   //
   // @param[in] typeName Registered type name to check.
   // @return True if a sensor factory is registered for the type name.
-  fn IsSensorTypeRegistered(StringView typeName) -> bool [const];
+  fn IsSensorTypeRegistered(StringView typeName) -> bool [const, nodiscard];
 
   // @brief Check whether an actuator type name is registered (creatable via CreateActuator).
   //
   // @param[in] typeName Registered type name to check.
   // @return True if an actuator factory is registered for the type name.
-  fn IsActuatorTypeRegistered(StringView typeName) -> bool [const];
+  fn IsActuatorTypeRegistered(StringView typeName) -> bool [const, nodiscard];
 
   // @brief Find all controllers whose instance name equals name, across every controller in this
   // context. Instance names are not unique, so any number of handles may be returned (empty if
@@ -541,40 +541,40 @@ class bots::RoboticsContext [no_init, no_destruct] {
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindControllersByName(StringView name) -> DynamicArray<bots::ControllerHandle> [const, overloaded];
+  fn FindControllersByName(StringView name) -> DynamicArray<bots::ControllerHandle> [const, overloaded, nodiscard];
 
   // @brief Find all controllers of the given registered typeName. Returns every match; empty if
   // none.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindControllersByType(StringView typeName) -> DynamicArray<bots::ControllerHandle> [const, overloaded];
+  fn FindControllersByType(StringView typeName) -> DynamicArray<bots::ControllerHandle> [const, overloaded, nodiscard];
 
   // @brief Find all sensors whose instance name equals name, across every sensor in this context
   // (including scene-level sensors that have no owning bot). Returns every match; empty if none.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindSensorsByName(StringView name) -> DynamicArray<bots::SensorHandle> [const, overloaded];
+  fn FindSensorsByName(StringView name) -> DynamicArray<bots::SensorHandle> [const, overloaded, nodiscard];
 
   // @brief Find all sensors of the given registered typeName. Returns every match; empty if none.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindSensorsByType(StringView typeName) -> DynamicArray<bots::SensorHandle> [const, overloaded];
+  fn FindSensorsByType(StringView typeName) -> DynamicArray<bots::SensorHandle> [const, overloaded, nodiscard];
 
   // @brief Find all actuators whose instance name equals name, across every actuator in this
   // context. Returns every match; empty if none.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindActuatorsByName(StringView name) -> DynamicArray<bots::ActuatorHandle> [const, overloaded];
+  fn FindActuatorsByName(StringView name) -> DynamicArray<bots::ActuatorHandle> [const, overloaded, nodiscard];
 
   // @brief Find all actuators of the given registered typeName. Returns every match; empty if none.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindActuatorsByType(StringView typeName) -> DynamicArray<bots::ActuatorHandle> [const, overloaded];
+  fn FindActuatorsByType(StringView typeName) -> DynamicArray<bots::ActuatorHandle> [const, overloaded, nodiscard];
 
   // @brief Find all bots whose name (from @ref BotPrefab::name) equals name. Bot names are not
   // unique (multiple bots may share a prefab name), so any number of handles may be returned (empty
@@ -582,7 +582,7 @@ class bots::RoboticsContext [no_init, no_destruct] {
   //
   // @param[in] name Exact bot name to match.
   // @return Handles of every matching live bot; empty if none.
-  fn FindBotsByName(StringView name) -> DynamicArray<bots::BotHandle> [const];
+  fn FindBotsByName(StringView name) -> DynamicArray<bots::BotHandle> [const, nodiscard];
 };
 
 // @brief Create a new @ref RoboticsContext.
@@ -617,7 +617,7 @@ class bots::ComponentBase [no_init, no_destruct] {
   // @brief Whether this component remains usable. Returns false after its owning
   // @ref RoboticsContext destroys it.
   // @return True while the component is live.
-  fn IsValid() -> bool [const];
+  fn IsValid() -> bool [const, nodiscard];
 
   // @brief Resolve the live @ref Actor* this component is bound to, or nullptr if it was
   // constructed without an actor or its owning scene/actor has since been destroyed. Resolved on
@@ -625,7 +625,7 @@ class bots::ComponentBase [no_init, no_destruct] {
   // never returns a dangling pointer — dereference only after a null check.
   //
   // @return Live associated actor, or None if none is available.
-  fn GetActor() -> Actor* [const, nullable];
+  fn GetActor() -> Actor* [const, nullable, nodiscard];
 
   // @brief The bot this component was created on, or nullptr if it was created directly on an actor
   // (not via a bot) — e.g. a scene-level sensor or a controller built on a raw articulation. Used
@@ -635,20 +635,20 @@ class bots::ComponentBase [no_init, no_destruct] {
   // bot is not scene-owned, so the stale-safety the actor handles provide is unnecessary here.
   //
   // @return Owning bot, or None if this component has no owning bot.
-  fn GetOwningBot() -> bots::Bot* [const, nullable];
+  fn GetOwningBot() -> bots::Bot* [const, nullable, nodiscard];
 
   // @brief This component's instance name, or empty if it was created without one. Names are NOT
   // required to be unique, so name-based lookups (FindByName) may return multiple matches.
   //
   // @return Instance name; empty if unnamed.
-  fn GetName() -> StringView [const];
+  fn GetName() -> StringView [const, nodiscard];
 
   // @brief This component's registered type name (e.g. "BASIC_OSC_PD", "SENSOR_CAMERA"), reported
   // polymorphically. Declared here so controllers, sensors, and actuators can be searched by type
   // uniformly (FindByType); each component kind implements it.
   //
   // @return Registered component type name.
-  fn GetTypeName() -> StringView [pure, virtual, const];
+  fn GetTypeName() -> StringView [pure, virtual, const, nodiscard];
 
   // @brief Reset internal state without destroying the component.
   // Parameters are preserved. Use between episodes to clear stale state
@@ -814,7 +814,7 @@ class bots::ControllerBasicOscPd(bots::ControllerBase) [no_init, no_destruct] {
 
   // @brief Get controller parameters.
   // @return The params.
-  fn GetParams() -> bots::ControllerBasicOscPdParams const& [const];
+  fn GetParams() -> bots::ControllerBasicOscPdParams const& [const, nodiscard];
 
   // @brief Set controller parameters.
   // @param[in] params Params.
@@ -830,7 +830,7 @@ class bots::ControllerBasicOscPd(bots::ControllerBase) [no_init, no_destruct] {
 
   // @brief Get the end-effector link index.
   // @return The eelink index.
-  fn GetEELinkIndex() -> int [const];
+  fn GetEELinkIndex() -> int [const, nodiscard];
 
   // @brief Read current robot state from the Mochi actor.
   // @return Observation struct populated from the actor's current state.
@@ -893,7 +893,7 @@ class bots::ControllerMochiArticulatedPose(bots::ControllerBase) [no_init, no_de
 
   // @brief Get controller parameters.
   // @return The params.
-  fn GetParams() -> bots::ControllerMochiArticulatedPoseParams const& [const];
+  fn GetParams() -> bots::ControllerMochiArticulatedPoseParams const& [const, nodiscard];
 
   // @brief Set controller parameters.
   // @param[in] params Params.
@@ -924,37 +924,37 @@ class bots::Bot [no_init, no_destruct] {
   // @brief Handle identifying this bot in its owning @ref RoboticsContext.
   //
   // @return Handle identifying this bot.
-  fn GetHandle() -> bots::BotHandle [pure, virtual, const];
+  fn GetHandle() -> bots::BotHandle [pure, virtual, const, nodiscard];
 
   // @brief The Mochi @ref Context that owns this bot's scene.
   //
   // @return Mochi context that owns this bot's scene.
-  fn GetMochiContext() -> Context* [pure, virtual, overloaded, no_python];
+  fn GetMochiContext() -> Context* [pure, virtual, overloaded, no_python, nodiscard];
 
   // @brief The @ref RoboticsContext that owns this bot.
   //
   // @return Robotics context that owns this bot.
-  fn GetBotContext() -> bots::RoboticsContext* [pure, virtual, overloaded, no_python];
+  fn GetBotContext() -> bots::RoboticsContext* [pure, virtual, overloaded, no_python, nodiscard];
 
   // @brief The @ref Scene in which this bot was created.
   //
   // @return Owning scene, or None if it no longer exists.
-  fn GetScene() -> Scene* [pure, virtual, overloaded, nullable];
+  fn GetScene() -> Scene* [pure, virtual, overloaded, nullable, nodiscard];
 
   // @brief Bot name (forwarded from @ref BotPrefab::name).
   //
   // @return Null-terminated bot name.
-  fn GetName() -> char const* [pure, virtual, const];
+  fn GetName() -> char const* [pure, virtual, const, nodiscard];
 
   // @brief The @ref BotPrefab from which this bot was created.
   //
   // @return Prefab used to create this bot.
-  fn GetBotPrefab() -> bots::BotPrefab const& [pure, virtual, const];
+  fn GetBotPrefab() -> bots::BotPrefab const& [pure, virtual, const, nodiscard];
 
   // @brief The underlying articulated @ref Actor that backs this bot in the scene.
   //
   // @return Underlying articulated actor, or None if it no longer exists.
-  fn GetArticulatedActor() -> Actor* [pure, virtual, const, nullable];
+  fn GetArticulatedActor() -> Actor* [pure, virtual, const, nullable, nodiscard];
 
   // @brief Create a controller of the given type and attach it to this bot.
   //
@@ -963,7 +963,7 @@ class bots::Bot [no_init, no_destruct] {
   // need not be unique.
   //
   // @return Pointer to the new controller, or None on error.
-  fn CreateController(StringView typeName, StringView name = "") -> bots::ControllerBase* [pure, virtual, mochi_error, nullable];
+  fn CreateController(StringView typeName, StringView name = "") -> bots::ControllerBase* [pure, virtual, mochi_error, nullable, nodiscard];
 
   // @brief Get the handles of every controller this bot owns.
   //
@@ -975,7 +975,7 @@ class bots::Bot [no_init, no_destruct] {
   // with @ref RoboticsContext::GetController.
   //
   // @return A snapshot of the bot's controller handles, in creation order.
-  fn GetControllerHandles() -> DynamicArray<bots::ControllerHandle> [pure, virtual, const];
+  fn GetControllerHandles() -> DynamicArray<bots::ControllerHandle> [pure, virtual, const, nodiscard];
 
   // @brief Resolve a controller handle to its underlying @ref ControllerBase.
   //
@@ -986,7 +986,7 @@ class bots::Bot [no_init, no_destruct] {
   // @param[in] controllerHandle Handle returned by @ref GetControllerHandles.
   //
   // @return Pointer to the controller, or nullptr on error.
-  fn GetController(bots::ControllerHandle controllerHandle) -> bots::ControllerBase* [pure, virtual, const, mochi_error, nullable];
+  fn GetController(bots::ControllerHandle controllerHandle) -> bots::ControllerBase* [pure, virtual, const, mochi_error, nullable, nodiscard];
 
   // @brief Create a sensor of the given type on one of this bot's links.
   //
@@ -1000,7 +1000,7 @@ class bots::Bot [no_init, no_destruct] {
   // @param[in] paramArgs Optional params file path or inline JSON; empty uses defaults.
   //
   // @return Pointer to the new sensor, or nullptr on error.
-  fn CreateSensor(StringView typeName, StringView linkName, StringView name = "", StringView paramArgs = "") -> bots::SensorBase* [pure, virtual, mochi_error, nullable];
+  fn CreateSensor(StringView typeName, StringView linkName, StringView name = "", StringView paramArgs = "") -> bots::SensorBase* [pure, virtual, mochi_error, nullable, nodiscard];
 
   // @brief Get the handles of every sensor this bot owns.
   //
@@ -1015,17 +1015,17 @@ class bots::Bot [no_init, no_destruct] {
   //
   // @return A snapshot of the bot's sensor handles in creation order: the @ref BotPrefab::links
   // entries first (by link, then by per-link sensor index), followed by any later additions.
-  fn GetSensorHandles() -> DynamicArray<bots::SensorHandle> [pure, virtual, const];
+  fn GetSensorHandles() -> DynamicArray<bots::SensorHandle> [pure, virtual, const, nodiscard];
 
   // @brief Resolve a sensor handle to its underlying @ref SensorBase.
   // @param[in] sensorHandle Handle returned by @ref GetSensorHandles.
   // @return Pointer to the sensor, or nullptr on error.
-  fn GetSensor(bots::SensorHandle sensorHandle) -> bots::SensorBase* [pure, virtual, const, mochi_error, nullable];
+  fn GetSensor(bots::SensorHandle sensorHandle) -> bots::SensorBase* [pure, virtual, const, mochi_error, nullable, nodiscard];
 
   // @brief Get the name of the link to which the sensor is attached.
   // @param[in] sensorHandle Handle returned by @ref GetSensorHandles.
   // @return Link name, or nullptr on error.
-  fn GetSensorLinkName(bots::SensorHandle sensorHandle) -> char const* [pure, virtual, const, mochi_error, nullable];
+  fn GetSensorLinkName(bots::SensorHandle sensorHandle) -> char const* [pure, virtual, const, mochi_error, nullable, nodiscard];
 
   // @brief Create an actuator of the given type on one of this bot's links. The actuator
   // counterpart to @ref CreateSensor, for actuators only known at runtime rather than declared as a
@@ -1037,7 +1037,7 @@ class bots::Bot [no_init, no_destruct] {
   // @param[in] paramArgs Optional params file path or inline JSON; empty uses defaults.
   //
   // @return Pointer to the new actuator, or nullptr on error.
-  fn CreateActuator(StringView typeName, StringView linkName, StringView name = "", StringView paramArgs = "") -> bots::ActuatorBase* [pure, virtual, mochi_error, nullable];
+  fn CreateActuator(StringView typeName, StringView linkName, StringView name = "", StringView paramArgs = "") -> bots::ActuatorBase* [pure, virtual, mochi_error, nullable, nodiscard];
 
   // @brief Get the handles of every actuator this bot owns — its @ref BotPrefab link
   // @ref BotActuatorPrefab entries, any added afterwards via @ref CreateActuator, and any created
@@ -1045,56 +1045,56 @@ class bots::Bot [no_init, no_destruct] {
   // bot. Mirrors @ref GetSensorHandles exactly, ordering included.
   //
   // @return A snapshot of the bot's actuator handles in creation order.
-  fn GetActuatorHandles() -> DynamicArray<bots::ActuatorHandle> [pure, virtual, const];
+  fn GetActuatorHandles() -> DynamicArray<bots::ActuatorHandle> [pure, virtual, const, nodiscard];
 
   // @brief Resolve an actuator handle to its underlying @ref ActuatorBase.
   // @param[in] actuatorHandle Handle returned by @ref GetActuatorHandles.
   // @return Pointer to the actuator, or nullptr on error.
-  fn GetActuator(bots::ActuatorHandle actuatorHandle) -> bots::ActuatorBase* [pure, virtual, const, mochi_error, nullable];
+  fn GetActuator(bots::ActuatorHandle actuatorHandle) -> bots::ActuatorBase* [pure, virtual, const, mochi_error, nullable, nodiscard];
 
   // @brief Get the name of the link to which the actuator is attached.
   // @param[in] actuatorHandle Handle returned by @ref GetActuatorHandles.
   // @return Link name, or nullptr on error.
-  fn GetActuatorLinkName(bots::ActuatorHandle actuatorHandle) -> char const* [pure, virtual, const, mochi_error, nullable];
+  fn GetActuatorLinkName(bots::ActuatorHandle actuatorHandle) -> char const* [pure, virtual, const, mochi_error, nullable, nodiscard];
 
   // @brief Find controllers owned by this bot whose instance name equals name. Instance names are
   // not unique.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindControllersByName(StringView name) -> DynamicArray<bots::ControllerHandle> [pure, virtual, const];
+  fn FindControllersByName(StringView name) -> DynamicArray<bots::ControllerHandle> [pure, virtual, const, nodiscard];
 
   // @brief Find controllers owned by this bot whose registered type name equals typeName.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindControllersByType(StringView typeName) -> DynamicArray<bots::ControllerHandle> [pure, virtual, const];
+  fn FindControllersByType(StringView typeName) -> DynamicArray<bots::ControllerHandle> [pure, virtual, const, nodiscard];
 
   // @brief Find sensors owned by this bot whose instance name equals name. Instance names are not
   // unique.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindSensorsByName(StringView name) -> DynamicArray<bots::SensorHandle> [pure, virtual, const];
+  fn FindSensorsByName(StringView name) -> DynamicArray<bots::SensorHandle> [pure, virtual, const, nodiscard];
 
   // @brief Find sensors owned by this bot whose registered type name equals typeName.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindSensorsByType(StringView typeName) -> DynamicArray<bots::SensorHandle> [pure, virtual, const];
+  fn FindSensorsByType(StringView typeName) -> DynamicArray<bots::SensorHandle> [pure, virtual, const, nodiscard];
 
   // @brief Find actuators owned by this bot whose instance name equals name. Instance names are not
   // unique.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindActuatorsByName(StringView name) -> DynamicArray<bots::ActuatorHandle> [pure, virtual, const];
+  fn FindActuatorsByName(StringView name) -> DynamicArray<bots::ActuatorHandle> [pure, virtual, const, nodiscard];
 
   // @brief Find actuators owned by this bot whose registered type name equals typeName.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none.
-  fn FindActuatorsByType(StringView typeName) -> DynamicArray<bots::ActuatorHandle> [pure, virtual, const];
+  fn FindActuatorsByType(StringView typeName) -> DynamicArray<bots::ActuatorHandle> [pure, virtual, const, nodiscard];
 };
 
 // @brief Convert a bot-space pose to an articulated-actor pose.
@@ -1110,7 +1110,7 @@ class bots::Bot [no_init, no_destruct] {
 // @param[in] numActorDofs The actor's DOF count (@ref Actor::GetNumDofs).
 //
 // @return Pose in actor-DOF layout, sized to numActorDofs.
-fn bots::BuildArticulatedPoseFromBotPose(bots::BotPrefab const& botPrefab, Span<real const> srcPose, int numActorDofs) -> DynamicArray<real> [export, mochi_error];
+fn bots::BuildArticulatedPoseFromBotPose(bots::BotPrefab const& botPrefab, Span<real const> srcPose, int numActorDofs) -> DynamicArray<real> [export, mochi_error, nodiscard];
 
 // @brief Joint-space PD controller parameters.
 struct bots::ControllerBasicJscPdParams [no_reflection] {
@@ -1554,7 +1554,7 @@ class bots::ControllerBasicJscPd(bots::ControllerBase) [no_init, no_destruct] {
 
   // @brief Get controller parameters.
   // @return Reference to parameters.
-  fn GetParams() -> bots::ControllerBasicJscPdParams const& [const];
+  fn GetParams() -> bots::ControllerBasicJscPdParams const& [const, nodiscard];
 
   // @brief Set controller parameters.
   // @param[in] params New parameters.
@@ -1580,14 +1580,14 @@ enum bots::SensorDType {
 // @brief Meaning of one tensor dimension.
 // Labels are empty or contain one entry per element. Units are empty, contain one broadcast unit,
 // or contain one unit per element. At most one axis in a format declares units.
-struct bots::SensorAxis [no_reflection] {
+struct bots::SensorAxis [equality(default), no_reflection] {
   String name;
   DynamicArray<String> labels;
   DynamicArray<String> units;
 };
 
 // @brief Immutable shape and meaning of one sensor's numeric output.
-struct bots::SensorFormat [no_reflection] {
+struct bots::SensorFormat [equality(default), no_reflection] {
   String kind;
   DynamicArray<int> shape;
   bots::SensorDType dtype = bots::SensorDType::Float32;
@@ -1610,22 +1610,22 @@ struct bots::SensorSample [no_reflection] {
 class bots::SensorBase(bots::ComponentBase) [no_init, no_destruct] {
   // @brief Return the immutable tensor contract prepared when this sensor was initialized.
   // @return Shape, element type, semantic kind, labels and units for the sensor output.
-  fn GetFormat() -> bots::SensorFormat const& [const];
+  fn GetFormat() -> bots::SensorFormat const& [const, nodiscard];
 
   // @brief Return the latest completed publication without triggering acquisition.
   // @return A borrowed sample header and tensor view.
-  fn Latest() -> bots::SensorSample [const];
+  fn Latest() -> bots::SensorSample [const, nodiscard];
 
   // @brief Copy the latest flat payload for owning API and language-binding boundaries.
   // @return An owning copy of the latest values in the configured Mochi precision.
-  fn CopyLatestValues() -> DynamicArray<real> [const];
+  fn CopyLatestValues() -> DynamicArray<real> [const, nodiscard];
 
   // @brief The sensor's pose relative to its parent frame: the associated link's actor for
   // bot-owned sensors, or the scene root for scene-level / actor-less sensors. aFromB convention
   // (maps sensor-frame coordinates into the parent frame).
   //
   // @return Sensor pose relative to its parent frame.
-  fn GetParentFromSensor() -> TransformRT const& [const];
+  fn GetParentFromSensor() -> TransformRT const& [const, nodiscard];
 
   // @brief Set the sensor's pose relative to its parent frame.
   // @param[in] parentFromSensor The new parent-from-sensor transform (aFromB convention).
@@ -1640,7 +1640,7 @@ class bots::SensorBase(bots::ComponentBase) [no_init, no_destruct] {
   // for a real scene-root actor) until scene spawn transforms are supported.
   //
   // @return Sensor pose in world space.
-  fn GetWorldTransform() -> TransformRT [const];
+  fn GetWorldTransform() -> TransformRT [const, nodiscard];
 };
 
 // @brief Actor-wide source of every measurable articulated-joint wrench.
@@ -1666,7 +1666,7 @@ class bots::SensorLinkVertexForce(bots::SensorBase) [no_init, no_destruct, no_re
   fn TypeName() -> StringView [static];
   // @brief Get acquisition parameters.
   // @return Current acquisition parameters.
-  fn GetParams() -> bots::SensorLinkVertexForceParams const& [const];
+  fn GetParams() -> bots::SensorLinkVertexForceParams const& [const, nodiscard];
 };
 // @brief This sensor has no configurable parameters; this struct shows where developers can add
 // them.
@@ -1681,7 +1681,7 @@ class bots::SensorAggregateForce(bots::SensorBase) [no_init, no_destruct, no_ref
 
   // @brief Get aggregation parameters.
   // @return Current parameters.
-  fn GetParams() -> bots::SensorAggregateForceParams const& [const];
+  fn GetParams() -> bots::SensorAggregateForceParams const& [const, nodiscard];
 };
 
 // @brief Leading-axis description for stacked sensor inputs.
@@ -1699,10 +1699,10 @@ class bots::SensorConcat(bots::SensorBase) [no_init, no_destruct, no_reflection]
   fn TypeName() -> StringView [static];
   // @brief Get stacking parameters.
   // @return Current parameters.
-  fn GetParams() -> bots::SensorConcatParams const& [const];
+  fn GetParams() -> bots::SensorConcatParams const& [const, nodiscard];
   // @brief Capture steps of the input rows in the latest output.
   // @return Borrowed capture steps, in input order.
-  fn GetInputCaptureSteps() -> Span<int64 const> [const];
+  fn GetInputCaptureSteps() -> Span<int64 const> [const, nodiscard];
 };
 
 // @brief Base class for robot actuators.
@@ -1742,7 +1742,7 @@ class bots::SensorCamera(bots::SensorBase) [no_init, no_destruct] {
 
   // @brief Get the camera's params.
   // @return The params.
-  fn GetParams() -> bots::SensorCameraParams const& [const];
+  fn GetParams() -> bots::SensorCameraParams const& [const, nodiscard];
 
   // @brief Set the camera's params; invalid params raise and keep the current ones.
   // @param[in] params Params.
@@ -1750,19 +1750,19 @@ class bots::SensorCamera(bots::SensorBase) [no_init, no_destruct] {
 
   // @brief Whether the camera has params (it is not the default, unconfigured camera).
   // @return True when the params are set.
-  fn IsConfigured() -> bool [const];
+  fn IsConfigured() -> bool [const, nodiscard];
 
   // @brief A world point's pixel coordinates and depth (u, v, z): u and v [px] as
   // SensorCameraParams defines them, z [m] along the optical axis. Meaningful for z > 0.
   // @param[in] worldPoint Point in the world [m].
   // @return (u, v, z).
-  fn ProjectWorldPoint(Real3 const& worldPoint) -> Real3 [const];
+  fn ProjectWorldPoint(Real3 const& worldPoint) -> Real3 [const, nodiscard];
 };
 
 // @brief Image-like force map derived from one vertex-force point-cloud sensor.
 class bots::SensorSeedRectMap(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorSeedRectMapParams const& [const];
+  fn GetParams() -> bots::SensorSeedRectMapParams const& [const, nodiscard];
 };
 
 // @brief SEED tactile sensor using Mochi-native MLP inference.
@@ -1770,14 +1770,14 @@ class bots::SensorSeedV1MLP(bots::SensorBase) [no_init, no_destruct, no_reflecti
   fn TypeName() -> StringView [static];
   fn ComputeSignal() -> bots::SensorSeedV1MLPResult [mochi_error, overloaded];
   fn ComputeSignal(Span<ContactPoint const> contacts) -> bots::SensorSeedV1MLPResult [mochi_error, overloaded];
-  fn GetParams() -> bots::SensorSeedV1MLPParams const& [const];
+  fn GetParams() -> bots::SensorSeedV1MLPParams const& [const, nodiscard];
   fn SetParams(bots::SensorSeedV1MLPParams const& params) -> void [mochi_error];
 };
 
 // @brief Fixed oldest-first rolling window over one native-rate CPU float sensor.
 class bots::SensorTemporalWindow(bots::SensorBase) [no_init, no_destruct] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorTemporalWindowParams const& [const];
+  fn GetParams() -> bots::SensorTemporalWindowParams const& [const, nodiscard];
 };
 
 // @brief Time-domain delay over one fixed CPU sensor output, with optional seeded jitter that keeps
@@ -1785,7 +1785,7 @@ class bots::SensorTemporalWindow(bots::SensorBase) [no_init, no_destruct] {
 // delayed samples follow. Storage is sized once at Init from bufferMs.
 class bots::SensorDelayLine(bots::SensorBase) [no_init, no_destruct] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorDelayLineParams [const];
+  fn GetParams() -> bots::SensorDelayLineParams [const, nodiscard];
   // @brief Install typed episode parameters before resetting the graph.
   fn SetParams(bots::SensorDelayLineParams const& params) -> void [mochi_error];
 };
@@ -1793,21 +1793,21 @@ class bots::SensorDelayLine(bots::SensorBase) [no_init, no_destruct] {
 // @brief Independent additive noise on new input publications.
 class bots::SensorGaussianNoise(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorGaussianNoiseParams [const];
+  fn GetParams() -> bots::SensorGaussianNoiseParams [const, nodiscard];
   fn SetParams(bots::SensorGaussianNoiseParams const& params) -> void [mochi_error];
 };
 
 // @brief Independent additive uniform noise on new input publications.
 class bots::SensorUniformNoise(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorUniformNoiseParams [const];
+  fn GetParams() -> bots::SensorUniformNoiseParams [const, nodiscard];
   fn SetParams(bots::SensorUniformNoiseParams const& params) -> void [mochi_error];
 };
 
 // @brief Replaces whole input samples by outliers with a fixed probability.
 class bots::SensorOutlierInjection(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorOutlierInjectionParams [const];
+  fn GetParams() -> bots::SensorOutlierInjectionParams [const, nodiscard];
   fn SetParams(bots::SensorOutlierInjectionParams const& params) -> void [mochi_error];
 };
 
@@ -1816,7 +1816,7 @@ class bots::SensorOutlierInjection(bots::SensorBase) [no_init, no_destruct, no_r
 // velocities, columns the joints. Declared on any link of the bot.
 class bots::SensorJointEncoder(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorJointEncoderParams const& [const];
+  fn GetParams() -> bots::SensorJointEncoderParams const& [const, nodiscard];
   // @brief Install new offsets, for example randomized ones. The joints cannot change once the
   // graph has initialized the sensor.
   fn SetParams(bots::SensorJointEncoderParams const& params) -> void [mochi_error];
@@ -1832,7 +1832,7 @@ class bots::SensorFunction(bots::SensorBase) [no_init, no_destruct, no_reflectio
 // of positions and quaternions (x, y, z, w), stamped with the trigger's time.
 class bots::SensorSceneState(bots::SensorBase) [no_init, no_destruct, no_reflection] {
   fn TypeName() -> StringView [static];
-  fn GetParams() -> bots::SensorSceneStateParams const& [const];
+  fn GetParams() -> bots::SensorSceneStateParams const& [const, nodiscard];
   // @brief Set the params before the graph resets; the actors take effect at initialization.
   // @param[in] params Params.
   fn SetParams(bots::SensorSceneStateParams const& params) -> void [mochi_error];
@@ -2040,7 +2040,7 @@ class bots::ControllerOscV3(bots::ControllerBase) [no_init, no_destruct] {
 
   // @brief Get controller parameters.
   // @return A copy of the parameters.
-  fn GetParams() -> bots::ControllerOscV3Params [const];
+  fn GetParams() -> bots::ControllerOscV3Params [const, nodiscard];
 
   // @brief Build the robot model and controller from params.
   // @param[in] params New parameters.
@@ -2056,7 +2056,7 @@ class bots::ControllerOscV3(bots::ControllerBase) [no_init, no_destruct] {
 
   // @brief Get the end-effector link index.
   // @return EE link index.
-  fn GetEELinkIndex() -> int [const];
+  fn GetEELinkIndex() -> int [const, nodiscard];
 
   // @brief Read the current robot state from the Mochi actor.
   // @return Observation populated from the actor.
@@ -2074,7 +2074,7 @@ class bots::ControllerOscV3(bots::ControllerBase) [no_init, no_destruct] {
   fn ComputeOutput(bots::ControllerOscV3Obsv const& obsv, bots::ControllerOscV3Target const& target) -> Span<real const> [mochi_error, overloaded];
 
   // @brief Restart from the next observed state (references hold it, fault latch clears).
-  fn Reset() -> void [virtual];
+  fn Reset() -> void;
 
   // @brief Set the control step: how far each @ref ComputeOutput advances the controller clock and
   // the step of the QP's one-step bounds. Simulators call it when they step the controller at
@@ -2084,67 +2084,67 @@ class bots::ControllerOscV3(bots::ControllerBase) [no_init, no_destruct] {
 
   // @brief Status of the last update as a superdex::control::Status integer; 0 is Ok.
   // @return Last status.
-  fn GetLastStatus() -> int [const];
+  fn GetLastStatus() -> int [const, nodiscard];
 
   // @brief Whether the last update failed.
   // @return True when the last update did not return Ok.
-  fn DidLastUpdateFail() -> bool [const];
+  fn DidLastUpdateFail() -> bool [const, nodiscard];
 
   // @brief OSQP iterations of the last solve.
   // @return Iteration count.
-  fn GetLastQpIterations() -> int [const];
+  fn GetLastQpIterations() -> int [const, nodiscard];
 
   // @brief OSQP primal residual of the last solve.
   // @return Primal residual.
-  fn GetLastQpPrimalResidual() -> real [const];
+  fn GetLastQpPrimalResidual() -> real [const, nodiscard];
 
   // @brief OSQP dual residual of the last solve.
   // @return Dual residual.
-  fn GetLastQpDualResidual() -> real [const];
+  fn GetLastQpDualResidual() -> real [const, nodiscard];
 
   // @brief Largest hard-constraint violation of the last solve.
   // @return Maximum violation.
-  fn GetLastMaxConstraintViolation() -> real [const];
+  fn GetLastMaxConstraintViolation() -> real [const, nodiscard];
 
   // @brief Whether an effort limit was active in the last solve.
   // @return True when active.
-  fn GetLastEffortLimitActive() -> bool [const];
+  fn GetLastEffortLimitActive() -> bool [const, nodiscard];
 
   // @brief Whether a velocity limit was active in the last solve.
   // @return True when active.
-  fn GetLastVelocityLimitActive() -> bool [const];
+  fn GetLastVelocityLimitActive() -> bool [const, nodiscard];
 
   // @brief Whether a position limit was active in the last solve.
   // @return True when active.
-  fn GetLastPositionLimitActive() -> bool [const];
+  fn GetLastPositionLimitActive() -> bool [const, nodiscard];
 
   // @brief Wall-clock cost of the last update [s].
   // @return Compute time [s].
-  fn GetLastComputeSeconds() -> double [const];
+  fn GetLastComputeSeconds() -> double [const, nodiscard];
 
   // @brief Filtered task reference used by the last update, in the articulation-root frame.
   // @return Reference pose.
-  fn GetLastReferencePose() -> TransformRT [const];
+  fn GetLastReferencePose() -> TransformRT [const, nodiscard];
 
   // @brief The pose trajectory filter's state at the last update.
   // @return Filter reference; not valid before an update or without a pose filter.
-  fn GetLastFilterReference() -> bots::ControllerOscV3FilterReference [const];
+  fn GetLastFilterReference() -> bots::ControllerOscV3FilterReference [const, nodiscard];
 
   // @brief The plan the pose trajectory filter follows (the OSC task's, or the IK target
   // filter's), in the articulation-root frame, as superdex::control::SerializePosePlanRecord
   // JSON: the record the robot host publishes on ~/plans, numbers round-trip exact.
   // @return Plan JSON; empty before an update or without a pose filter.
-  fn GetActivePlanJson() -> String [const];
+  fn GetActivePlanJson() -> String [const, nodiscard];
 
   // @brief UUID of the trajectory that produced the last command.
   // @return Trajectory ID in canonical 8-4-4-4-12 form.
-  fn GetActiveTrajectoryId() -> String [const];
+  fn GetActiveTrajectoryId() -> String [const, nodiscard];
 
   // @brief The setup the controller was built from, as self-contained JSON: the spec after
   // @ref ControllerOscV3Params::specOverrides, the binding, and the URDFs, with the current
   // control step. superdex::control::CreateController rebuilds the same controller from it.
   // @return Setup JSON, or empty before @ref SetParams succeeds.
-  fn GetSetupJson() -> String [const];
+  fn GetSetupJson() -> String [const, nodiscard];
 };
 
 // @brief Parameters for @ref JointSpaceIkController.
@@ -2238,16 +2238,16 @@ class bots::ControllerJscV3(bots::ControllerOscV3) [no_init, no_destruct] {
 
   // @brief Joint reference of the last update, in @ref ControllerOscV3::GetControlledDofs order.
   // @return Reference positions; empty before the first update.
-  fn GetLastReferencePositions() -> Span<real const>;
+  fn GetLastReferencePositions() -> Span<real const> [nodiscard];
 
   // @brief Status of the last IK update as a superdex::control::Status integer; 0 is Ok (also
   // without ik). An IK failure holds the reference and is not a controller failure.
   // @return Last IK status.
-  fn GetLastIkStatus() -> int [const];
+  fn GetLastIkStatus() -> int [const, nodiscard];
 
   // @brief Diagnostics of the last IK solve; default without ik.
   // @return Diagnostics.
-  fn GetIkDiagnostics() -> bots::JointSpaceIkDiagnostics [const];
+  fn GetIkDiagnostics() -> bots::JointSpaceIkDiagnostics [const, nodiscard];
 };
 
 // @brief Measured state consumed by @ref JointSpaceIkController, in the order of its parameters'
@@ -2275,7 +2275,7 @@ struct bots::JointSpaceIkControllerObsv {
 class bots::JointSpaceIkController [no_init] {
   // @brief Get the parameters it was created from.
   // @return A copy of the parameters.
-  fn GetParams() -> bots::JointSpaceIkControllerParams [const];
+  fn GetParams() -> bots::JointSpaceIkControllerParams [const, nodiscard];
 
   // @brief Compute efforts for the controlled joints and advance the controller clock by
   // controlDt.
@@ -2301,47 +2301,47 @@ class bots::JointSpaceIkController [no_init] {
   // @brief Status of the last joint-space controller update as a superdex::control::Status
   // integer; 0 is Ok.
   // @return Last status.
-  fn GetLastStatus() -> int [const];
+  fn GetLastStatus() -> int [const, nodiscard];
 
   // @brief Status of the last IK update as a superdex::control::Status integer; 0 is Ok.
   // @return Last IK status.
-  fn GetLastIkStatus() -> int [const];
+  fn GetLastIkStatus() -> int [const, nodiscard];
 
   // @brief Whether the last update failed (controller or IK).
   // @return True when either status is not Ok.
-  fn DidLastUpdateFail() -> bool [const];
+  fn DidLastUpdateFail() -> bool [const, nodiscard];
 
   // @brief Joint reference of the last update, in controlled-joint order [rad].
   // @return Reference positions.
-  fn GetLastReferencePositions() -> Span<real const> [const];
+  fn GetLastReferencePositions() -> Span<real const> [const, nodiscard];
 
   // @brief Task frame pose at the IK's commanded configuration, in the model root frame.
   // @param[in] task Task index.
   // @return Task pose.
-  fn GetIkTaskPose(int task) -> TransformRT [const];
+  fn GetIkTaskPose(int task) -> TransformRT [const, nodiscard];
 
   // @brief Diagnostics of the last IK solve.
   // @return Diagnostics.
-  fn GetIkDiagnostics() -> bots::JointSpaceIkDiagnostics [const];
+  fn GetIkDiagnostics() -> bots::JointSpaceIkDiagnostics [const, nodiscard];
 
   // @brief The collision rows of the last IK solve, 10 values each: pair index (in the geometry's
   // pair order), gap [m], witness points on the first and second body (model root frame) [m], the
   // bound on a'v [m/s], and the slack a'v - bound [m/s] of the solve's velocity (zero when the row
   // binds).
   // @return Row values.
-  fn GetIkCollisionRows() -> Span<real const> [const];
+  fn GetIkCollisionRows() -> Span<real const> [const, nodiscard];
 
   // @brief Updates whose command the effort limits clamped.
   // @return Clamped ticks.
-  fn GetEffortClampedTicks() -> uint64 [const];
+  fn GetEffortClampedTicks() -> uint64 [const, nodiscard];
 
   // @brief Wall-clock cost of the last update [s].
   // @return Compute time [s].
-  fn GetLastComputeSeconds() -> double [const];
+  fn GetLastComputeSeconds() -> double [const, nodiscard];
 
   // @brief The joint-space controller's setup as self-contained JSON.
   // @return Setup JSON.
-  fn GetSetupJson() -> String [const];
+  fn GetSetupJson() -> String [const, nodiscard];
 };
 
 // @brief Build the robot model, the joint-space controller, and the differential IK.
@@ -2578,7 +2578,7 @@ struct bots::SceneUrdfOptions [no_reflection] {
 // @param[in] options Export options.
 //
 // @return The URDF XML.
-fn bots::SaveBotSceneToUrdfString(bots::BotScenePrefab const& scene, StringView rootPath, bots::SceneUrdfOptions const& options) -> String [export, overloaded, mochi_error];
+fn bots::SaveBotSceneToUrdfString(bots::BotScenePrefab const& scene, StringView rootPath, bots::SceneUrdfOptions const& options) -> String [export, overloaded, mochi_error, nodiscard];
 
 // @brief Runtime representation of a loaded .superdex_scene.
 //
@@ -2589,17 +2589,17 @@ class bots::BotScene [no_init, no_reflection] {
   // @brief Get the physics scene.
   //
   // @return Physics scene, or None if it is unavailable.
-  fn GetScene() -> Scene* [const, nullable];
+  fn GetScene() -> Scene* [const, nullable, nodiscard];
 
   // @brief Get the Mochi context.
   //
   // @return Mochi context, or None if this BotScene is moved from.
-  fn GetMochiContext() -> Context* [const, nullable, no_python];
+  fn GetMochiContext() -> Context* [const, nullable, no_python, nodiscard];
 
   // @brief Get the robotics context (bot/controller/sensor/actuator resource owner).
   //
   // @return Robotics context, or None if unavailable.
-  fn GetRoboticsContext() -> bots::RoboticsContext* [const, nullable];
+  fn GetRoboticsContext() -> bots::RoboticsContext* [const, nullable, nodiscard];
 
   // @brief Reset acquisition; samples await the next positive physics step.
   fn ResetSensors() -> void [mochi_error];
@@ -2618,7 +2618,7 @@ class bots::BotScene [no_init, no_reflection] {
   //
   // @param[in] name Exact declared bot name.
   // @return Loaded bot, or None if the name is not found or this BotScene is moved from.
-  fn GetBot(StringView name) -> bots::Bot* [const, nullable];
+  fn GetBot(StringView name) -> bots::Bot* [const, nullable, nodiscard];
 
   // @brief Get (loading on first use) a bot for a spawnable prefab whose path is a
   // .superdex_bot_archive / .superdex_bot, by the name declared in the
@@ -2675,12 +2675,12 @@ class bots::BotScene [no_init, no_reflection] {
   //
   // @param[in] instanceName Name of a prefab instance.
   // @return Actor handles in prefab AddToScene order, or empty if no such instance is live.
-  fn GetPrefabInstanceActors(StringView instanceName) -> Span<ActorHandle const> [const];
+  fn GetPrefabInstanceActors(StringView instanceName) -> Span<ActorHandle const> [const, nodiscard];
 
   // @brief Get the names of every live prefab instance.
   //
   // @return Instance names in creation order.
-  fn GetPrefabInstanceNames() -> DynamicArray<String> [const];
+  fn GetPrefabInstanceNames() -> DynamicArray<String> [const, nodiscard];
 
   // @brief Retire a bot loaded from the .superdex_scene: destroy its controllers, actuators,
   // sensors, and articulated actor (actuators and sensors hold link-actor pointers, so they are
@@ -2710,12 +2710,12 @@ class bots::BotScene [no_init, no_reflection] {
 
   // @brief Enumerate the graph's current selected outputs in dependency order.
   // Borrowed view invalidated by graph mutation or destruction; empty while unbuilt.
-  fn GetSensorOutputs() -> Span<bots::SensorGraphNodeView const> [const];
+  fn GetSensorOutputs() -> Span<bots::SensorGraphNodeView const> [const, nodiscard];
 
   // @brief Get the original parameters this BotScene was loaded from.
   //
   // @return Original scene parameters, or an empty prefab if this BotScene is moved from.
-  fn GetBotScenePrefab() -> bots::BotScenePrefab const& [const];
+  fn GetBotScenePrefab() -> bots::BotScenePrefab const& [const, nodiscard];
 
   // @brief Get a controller handle by key (borrowed reference).
   // The BotScene retains ownership — the handle remains valid as long as
@@ -2723,49 +2723,49 @@ class bots::BotScene [no_init, no_reflection] {
   // GetRoboticsContext()->GetController(handle) and downcast.
   // @param[in] key Controller key in "botName/controllerName" format.
   // @return The controller handle, or an invalid handle if not found.
-  fn GetControllerHandle(StringView key) -> bots::ControllerHandle [const];
+  fn GetControllerHandle(StringView key) -> bots::ControllerHandle [const, nodiscard];
 
   // @brief Find controllers in the associated @ref RoboticsContext whose instance name equals
   // name. This includes components from any other BotScene sharing the context.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none or the context is unavailable.
-  fn FindControllersByName(StringView name) -> DynamicArray<bots::ControllerHandle> [const];
+  fn FindControllersByName(StringView name) -> DynamicArray<bots::ControllerHandle> [const, nodiscard];
 
   // @brief Find controllers in the associated @ref RoboticsContext whose registered type name
   // equals typeName. This includes components from any other BotScene sharing the context.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none or the context is unavailable.
-  fn FindControllersByType(StringView typeName) -> DynamicArray<bots::ControllerHandle> [const];
+  fn FindControllersByType(StringView typeName) -> DynamicArray<bots::ControllerHandle> [const, nodiscard];
 
   // @brief Find sensors in the associated @ref RoboticsContext whose instance name equals name.
   // This includes components from any other BotScene sharing the context.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none or the context is unavailable.
-  fn FindSensorsByName(StringView name) -> DynamicArray<bots::SensorHandle> [const];
+  fn FindSensorsByName(StringView name) -> DynamicArray<bots::SensorHandle> [const, nodiscard];
 
   // @brief Find sensors in the associated @ref RoboticsContext whose registered type name equals
   // typeName. This includes components from any other BotScene sharing the context.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none or the context is unavailable.
-  fn FindSensorsByType(StringView typeName) -> DynamicArray<bots::SensorHandle> [const];
+  fn FindSensorsByType(StringView typeName) -> DynamicArray<bots::SensorHandle> [const, nodiscard];
 
   // @brief Find actuators in the associated @ref RoboticsContext whose instance name equals name.
   // This includes components from any other BotScene sharing the context.
   //
   // @param[in] name Exact instance name to match.
   // @return Handles of every match in creation order; empty if none or the context is unavailable.
-  fn FindActuatorsByName(StringView name) -> DynamicArray<bots::ActuatorHandle> [const];
+  fn FindActuatorsByName(StringView name) -> DynamicArray<bots::ActuatorHandle> [const, nodiscard];
 
   // @brief Find actuators in the associated @ref RoboticsContext whose registered type name equals
   // typeName. This includes components from any other BotScene sharing the context.
   //
   // @param[in] typeName Exact registered type name to match.
   // @return Handles of every match in creation order; empty if none or the context is unavailable.
-  fn FindActuatorsByType(StringView typeName) -> DynamicArray<bots::ActuatorHandle> [const];
+  fn FindActuatorsByType(StringView typeName) -> DynamicArray<bots::ActuatorHandle> [const, nodiscard];
 
   // @brief Begin deciding a task's termination criteria from episode time zero, replacing any
   // already in progress. They are evaluated after every physics step of this scene, against
@@ -2786,7 +2786,7 @@ class bots::BotScene [no_init, no_reflection] {
   // or stop.
   //
   // @return Both outcomes and every authored interim criteria group's status.
-  fn GetTerminationOutcome() -> bots::TerminationOutcome [const];
+  fn GetTerminationOutcome() -> bots::TerminationOutcome [const, nodiscard];
 };
 
 // @brief Load a .superdex_scene file and instantiate all scene objects.
@@ -3020,7 +3020,7 @@ fn bots::SaveDREpisodeListToFile(bots::DREpisodeList const& list, StringView pat
 // @brief Parse a decimal uint64 seed string.
 // @param[in] seed Decimal string; leading zeros are accepted here but rejected by list validation.
 // @return Parsed unsigned seed.
-fn bots::ParseSeed(StringView seed) -> uint64 [export, mochi_error];
+fn bots::ParseSeed(StringView seed) -> uint64 [export, mochi_error, nodiscard];
 
 // @brief Check supported schema, unique episode indices, nonempty keys/values,
 // scalar length and finite values. Schema 2 requires a nonempty spec and canonical
@@ -3172,5 +3172,5 @@ class bots::SensorLinkContactForce(bots::SensorBase) [no_init, no_destruct, no_r
 
   // @brief Get sensor parameters.
   // @return Current parameters.
-  fn GetParams() -> bots::SensorLinkContactForceParams const& [const];
+  fn GetParams() -> bots::SensorLinkContactForceParams const& [const, nodiscard];
 };
