@@ -12,10 +12,11 @@ the 1/9.81 scale, so the policy sees ±0.0051 on the unit gravity, where upstrea
 contact is critically damped.** The bots' and the ground plane's `contact` blocks set only friction (and the plane's
 smoothing), and no lab sets `contactDamping`, so every contact keeps Mochi's default normal damping of 0.
 
-**Solver (FID-4 census, descriptive): G1 runs the engine's Newton defaults. On the training lab 5.2% of its physics
-steps end at the 4-iteration cap with a large residual; on the full-range eval lab, 16.0%.** Backward Euler,
+**Solver (FID-4 census, descriptive): the census ran G1 at `relStepTol` 1e-12, the lab default at the time; labs now
+keep Mochi's default. On the training lab 5.2% of its physics steps ended at the 4-iteration cap with a large residual;
+on the full-range eval lab, 16.0%.** The census used backward Euler,
 `newtonMaxIter` 4, an absolute residual tolerance of 1e-3 and a relative step tolerance of 1e-12 (in effect no step
-stop, so a step ends on the absolute tolerance or the cap), with 4 physics steps (200 Hz) per 50 Hz decision. A large
+stop, so a step ended on the absolute tolerance or the cap), with 4 physics steps (200 Hz) per 50 Hz decision. A large
 residual is a residual norm of 10 or more, in the solver's units (Mochi's `residualNorm`). In the FID-4 census (64
 episodes of the release policy on `g1_velocity_flat_mjlab_full_collision`, train variant, seed 1; build family: arvr
 platform010 opt, G1's registered instrument; an arvr-opt build gives the same share), 94.4% of physics steps stopped at

@@ -111,10 +111,6 @@ inline void AddLabFieldOwnerAttribute(InfoT& info, LabFieldOwner axis) {
 #define SUPERDEX_LAB_OWNER(axis)
 #endif
 
-/// The Newton relative step tolerance (see LabConfig::newtonRelStepTol) at which backward Euler
-/// lets a joint inside its dry friction's band break free; Mochi's default stops the solve first.
-inline constexpr mochi::real kBackwardEulerRelStepTol{1e-12};
-
 /// What the robot's driver (its firmware) adds between the arm's command and its motors, whichever
 /// controller or actuator drives the arm (see RobotControllers::SetDriver). With `gravity`, each
 /// physics step every arm joint's torque is g + clamp(u, -totalLimit - g, totalLimit - g), u the
@@ -1242,9 +1238,8 @@ struct LabConfig {
   std::string integrationMethod;
   /// The relative step tolerance of the scene's Newton solve (Mochi's
   /// NonLinearSolverParams::relStepTol): each step's solve stops once its update is at most this
-  /// fraction of the solution; 0 never stops on it. Unset is kBackwardEulerRelStepTol under
-  /// backward Euler, and the scene's (Mochi's kDefaultRelStepTol unless its base scene sets
-  /// another) under BDF2.
+  /// fraction of the solution; 0 disables this criterion. Unset keeps the scene's tolerance
+  /// (Mochi's kDefaultRelStepTol unless the base scene sets another).
   std::optional<mochi::real> newtonRelStepTol;
   /// The most Newton iterations of each step's solve (Mochi's NonLinearSolverParams::maxIter), at
   /// least 1; unset keeps the scene's, Mochi's default 4 unless its base scene sets another.

@@ -48,7 +48,6 @@ using namespace mochi;
 
 constexpr char const* kFromLab = "lab";
 constexpr char const* kFromLabDefault = "lab default";
-constexpr char const* kFromSuperDex = "SuperDex default";
 constexpr char const* kFromAsset = "asset";
 constexpr char const* kFromMochi = "Mochi default";
 constexpr char const* kElastoPlasticField = "preferElastoPlasticFriction";
@@ -221,7 +220,7 @@ std::vector<EngineSetting> EngineSettings(TaskEnv& env, LabConfig const& config)
         if (field == "relStepTol" && physics.newtonRelStepTol) {
           return std::string{fromProfile};
         }
-        return field == "relStepTol" && backwardEuler ? kFromSuperDex : "";
+        return {};
       },
       [&](std::string const& field) -> std::string {
         auto const found = newtonFields.find(field);

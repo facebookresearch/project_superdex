@@ -172,8 +172,8 @@ TEST_F(EngineSettingsTest, TheTaskCriteriaTimingIsTheLabDefaultUntilTheLabSetsIt
   EXPECT_EQ(set.source, "lab");
 }
 
-// Under backward Euler, an unset relative step tolerance is the env's own setting.
-TEST_F(EngineSettingsTest, AnUnsetBackwardEulerStepToleranceIsSuperDexs) {
+// An unset integration method comes from Lab; an unset tolerance comes from the scene.
+TEST_F(EngineSettingsTest, DefaultIntegratorAndToleranceHaveDifferentSources) {
   LabConfig config = _config;
   config.integrationMethod.clear();
   config.newtonRelStepTol.reset();
@@ -181,7 +181,7 @@ TEST_F(EngineSettingsTest, AnUnsetBackwardEulerStepToleranceIsSuperDexs) {
   std::vector<EngineSetting> const settings = Settings(config);
 
   EXPECT_EQ(
-      Find(settings, "mochi.scene.solver.nonLinearSolver.relStepTol")->source, "SuperDex default");
+      Find(settings, "mochi.scene.solver.nonLinearSolver.relStepTol")->source, "Mochi default");
   EXPECT_EQ(Find(settings, "mochi.scene.solver.integrationMethod")->source, "lab default");
 }
 
@@ -234,9 +234,8 @@ TEST_F(EngineSettingsTest, TheFrictionModeIsMochisUntilTheLabSetsIt) {
   }
 }
 
-// The settings always list the effective Newton relative step tolerance with its source: SuperDex's
-// 1e-12 under backward Euler, the scene's (Mochi's default here) under BDF2, the profile's, or the
-// lab's own.
+// The settings report the scene's tolerance (Mochi's default here) for either integrator,
+// the profile's, or the lab's own.
 TEST_F(EngineSettingsTest, TheStepToleranceRowNamesItsSourceInEveryMode) {
   std::string const key = "mochi.scene.solver.nonLinearSolver.relStepTol";
   LabConfig backwardEuler = _config;
@@ -250,7 +249,7 @@ TEST_F(EngineSettingsTest, TheStepToleranceRowNamesItsSourceInEveryMode) {
   own.newtonRelStepTol = 1e-9;
 
   for (auto const& [config, source] : std::vector<std::pair<LabConfig, std::string>>{
-           {backwardEuler, "SuperDex default"},
+           {backwardEuler, "Mochi default"},
            {bdf2, "Mochi default"},
            {profiled, "physicsProfile mochi_recommended_2026_11"},
            {own, "lab"}}) {

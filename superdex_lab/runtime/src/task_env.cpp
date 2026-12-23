@@ -3202,8 +3202,6 @@ bool TaskEnv::Build(
     }
     if (physics.newtonRelStepTol) {
       solver.nonLinearSolver.relStepTol = *physics.newtonRelStepTol;
-    } else if (backwardEuler) {
-      solver.nonLinearSolver.relStepTol = kBackwardEulerRelStepTol;
     }
     s.scene->SetSolverParams(solver, status);
     if (!status.IsOK()) {

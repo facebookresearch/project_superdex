@@ -53,7 +53,7 @@ links at 1e-4. A learned grasp could load the tips more than the scripted one.
 ## Physics solver
 
 The lab steps contact with backward Euler and at most 4 Newton iterations per physics step (`newtonMaxIter` 4, an
-absolute residual tolerance of 1e-3 and a relative step tolerance of 1e-12), with two 100 Hz physics steps per 50 Hz
+absolute residual tolerance of 1e-3 and Mochi's default relative step tolerance), with two 100 Hz physics steps per 50 Hz
 decision. To distinguish steps that just miss tolerance from larger solver residuals, look at the share of steps with a
 residual of 10 or more and at the largest residual.
 

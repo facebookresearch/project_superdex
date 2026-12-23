@@ -27,9 +27,9 @@ struct LabConfig;
 /// An engine value in effect in an env (see EngineSettings): its dotted key, its value as JSON
 /// text, where it comes from, and the lab field or `randomize_field` family that sets it (empty
 /// when none does). Sources: "lab" (the lab sets it), "lab default" (a lab field left at its
-/// default), "SuperDex default" (the env's own setting for an unset lab field), "asset" (the bot
-/// scene, task or a prefab sets it) and "Mochi default" (Mochi's default; an asset that sets a
-/// value equal to it reads as this); an arm's effort scale has TaskEnv::ArmEffortScale's.
+/// default), "asset" (the bot scene, task or a prefab sets it) and "Mochi default" (Mochi's
+/// default; an asset that sets a value equal to it reads as this); an arm's effort scale has
+/// TaskEnv::ArmEffortScale's.
 struct EngineSetting {
   std::string key;
   std::string value;
