@@ -1,0 +1,41 @@
+{
+  "scene": {
+    "description": "A tracked right hand picks up a 100 g box. The recorded poses track a corner of the box.",
+    "gravity": [0, -9.8, 0]
+  },
+  "prefabs": [
+    {
+      "path": "hand_prefabs/articulated_hands/right_hand_articulated.mochi_prefab",
+      "scale": 0.8,
+      "rotation": [0.11260395749907921, -0.48502395417011246, -0.8542054518181312, 0.1496835285558055],
+      "translation": [0.0693303644657135, 0.1417403668165207, 0.22204329073429108]
+    }
+  ],
+  "actors": {
+    "rigid": [
+      {
+        "name": "Cube",
+        "layer": "Object",
+        "shape": "cube/cube_mesh.mochi.json",
+        "scale": [0.037, 0.038, 0.037],
+        "colliderType": "Box",
+        "density": 1922.26171875,
+        "rotation": [0.5138775651149379, 0.5312289516933909, -0.4721454917075356, -0.4804209441880455],
+        "translation": [0.25875859065623585, 0.0010073250518746468, 0.04478387080818033],
+        "contact": {"penaltyThresholdDefault": 0.001}
+      },
+      {
+        "name": "Ground",
+        "layer": "Ground",
+        "shape": "implicit/plane.mochi.json",
+        "isStatic": true,
+        "contact": {"coulombFrictionCoefficient": 2}
+      }
+    ]
+  },
+  "contactFilter": {
+    "layerContactAsymmetric": [
+      {"enable": false, "layers": ["Object", "RightHand"]}
+    ]
+  }
+}
