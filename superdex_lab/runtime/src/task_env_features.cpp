@@ -301,6 +301,7 @@ FeatureScene TaskEnv::Impl::Features() {
     std::string unused;
     return FindActor(name, unused);
   };
+  featureScene.solved = &solved;
   featureScene.action = &lastAction;
   featureScene.previousAction = &previousAction;
   featureScene.worldFromBase = [this] { return TaskFrameUnit()->WorldFromFrame(); };
@@ -863,8 +864,8 @@ FeatureReader TaskEnv::Impl::JointWrenchReader(
         return {};
       }
       int const joint = static_cast<int>(l);
-      return {6, [robot, joint](Span<float> out) {
-                Error unsolved;
+      return {6, [this, robot, joint](Span<float> out) {
+                Error unsolved = SolveError(&solved);
                 Real3 const force = robot->GetArticulatedJointForce(joint, unsolved);
                 Real3 const torque = robot->GetArticulatedJointTorque(joint, unsolved);
                 for (int i = 0; i < 3; ++i) {
@@ -943,7 +944,7 @@ FeatureReader TaskEnv::Impl::CrossContactReader(
     RobotUnit const& other,
     std::string_view name,
     FeatureOptions const& options,
-    std::string& error) {
+    std::string& error) const {
   if (!options.record) {
     error = "'" + std::string{name} + "' is a record feature";
     return {};
@@ -970,11 +971,11 @@ FeatureReader TaskEnv::Impl::CrossContactReader(
     return {};
   }
   // Zero until a step since the scene's state was captured or restored has solved.
-  return {static_cast<int>(links.size()), [links, touching](Span<float> out) {
+  return {static_cast<int>(links.size()), [this, links, touching](Span<float> out) {
             for (std::size_t i = 0; i < links.size(); ++i) {
               float sum = 0.0f;
               for (Actor const* actor : touching) {
-                Error unsolved;
+                Error unsolved = SolveError(&solved);
                 Real3 const force = links[i]->GetContactForceFromActorWorld(actor, unsolved);
                 sum += unsolved.IsOK() ? static_cast<float>(Norm(force)) : 0.0f;
               }

@@ -740,12 +740,14 @@ struct SkinContacts {
   std::size_t leaves = 0;
   /// Per bone, whether its points count for the links read.
   std::vector<bool> owned;
+  /// See FeatureScene::solved.
+  bool const* solved = nullptr;
 
   [[nodiscard]] bool Touches() const {
     if (owned.empty()) {
       return false;
     }
-    mochi::Error unsolved;
+    mochi::Error unsolved = SolveError(solved);
     mochi::Span<mochi::ContactPoint const> const points = pointsOf->GetContactPointsWorld(unsolved);
     if (!unsolved.IsOK() || points.empty()) {
       return false;
@@ -783,7 +785,8 @@ SkinContacts SkinContactsOf(
       .skin = scene.skin->GetHandle(),
       .bones = scene.skinBones,
       .leaves = scene.skinBoneLeaves,
-      .owned = OwnedBones(links, scene)};
+      .owned = OwnedBones(links, scene),
+      .solved = scene.solved};
   bool const any = std::find(skin.owned.begin(), skin.owned.end(), true) != skin.owned.end();
   if ((!isObject && scene.skinBoneLinks.empty()) || !any) {
     return {};
@@ -864,11 +867,15 @@ FeatureReader ContactReader(
   // No contact until a step since the scene's state was captured or restored has solved.
   return {
       1,
-      [links, sources = ContactSources(actor, scene), any, other, skin = std::move(skin)](
-          mochi::Span<float> out) {
+      [links,
+       sources = ContactSources(actor, scene),
+       any,
+       other,
+       skin = std::move(skin),
+       solved = scene.solved](mochi::Span<float> out) {
         int touching = 0;
         for (mochi::Actor const* const link : links) {
-          mochi::Error unsolved;
+          mochi::Error unsolved = SolveError(solved);
           mochi::Real3 const from = ContactForceFrom(link, sources, unsolved);
           mochi::Real3 const total = link->GetContactForceWorld(unsolved);
           if (unsolved.IsOK() &&
@@ -918,12 +925,14 @@ struct SkinForces {
   /// Per bone, its weld group's index, of `groups`.
   std::vector<std::size_t> group;
   std::size_t groups = 0;
+  /// See FeatureScene::solved.
+  bool const* solved = nullptr;
 
   [[nodiscard]] double Sum() const {
     if (owned.empty()) {
       return 0.0;
     }
-    mochi::Error unsolved;
+    mochi::Error unsolved = SolveError(solved);
     mochi::Span<mochi::ContactPoint const> const points =
         skinActor->GetContactPointsWorld(unsolved);
     if (!unsolved.IsOK() || points.empty()) {
@@ -967,7 +976,8 @@ SkinForces SkinForcesOf(
       .skin = scene.skin->GetHandle(),
       .bones = scene.skinBones,
       .leaves = scene.skinBoneLeaves,
-      .owned = OwnedBones(links, scene)};
+      .owned = OwnedBones(links, scene),
+      .solved = scene.solved};
   if (std::find(skin.owned.begin(), skin.owned.end(), true) == skin.owned.end()) {
     return {};
   }
@@ -1059,19 +1069,22 @@ FeatureReader ContactForceSumReader(
     error = "'" + std::string{name} + "': no link of the set can touch, or no actor named";
     return {};
   }
-  return {1, [touching, sources, skinForces = std::move(skinForces)](mochi::Span<float> out) {
-            double sum = 0.0;
-            for (mochi::Actor const* const link : touching) {
-              for (mochi::Actor const* const source : sources) {
-                mochi::Error unsolved;
-                mochi::Real3 const force = link->GetContactForceFromActorWorld(source, unsolved);
-                if (unsolved.IsOK()) {
-                  sum += mochi::Norm(force);
-                }
-              }
+  return {
+      1,
+      [touching, sources, skinForces = std::move(skinForces), solved = scene.solved](
+          mochi::Span<float> out) {
+        double sum = 0.0;
+        for (mochi::Actor const* const link : touching) {
+          for (mochi::Actor const* const source : sources) {
+            mochi::Error unsolved = SolveError(solved);
+            mochi::Real3 const force = link->GetContactForceFromActorWorld(source, unsolved);
+            if (unsolved.IsOK()) {
+              sum += mochi::Norm(force);
             }
-            out[0] = static_cast<float>(sum + skinForces.Sum());
-          }};
+          }
+        }
+        out[0] = static_cast<float>(sum + skinForces.Sum());
+      }};
 }
 
 /* The reader for `links:<glob>.contact_force_other_than.<others>`, or an empty one with `error`
@@ -1132,14 +1145,16 @@ FeatureReader ContactForceOtherThanReader(
     error = "'" + std::string{name} + "': no link of the set can touch, or no actor named";
     return {};
   }
-  return {static_cast<int>(touching.size()), [touching, sources](mochi::Span<float> out) {
-            for (std::size_t i = 0; i < touching.size(); ++i) {
-              mochi::Error unsolved;
-              mochi::Real3 const from = ContactForceFrom(touching[i], sources, unsolved);
-              mochi::Real3 const total = touching[i]->GetContactForceWorld(unsolved);
-              out[i] = unsolved.IsOK() ? static_cast<float>(mochi::Norm(total - from)) : 0.0f;
-            }
-          }};
+  return {
+      static_cast<int>(touching.size()),
+      [touching, sources, solved = scene.solved](mochi::Span<float> out) {
+        for (std::size_t i = 0; i < touching.size(); ++i) {
+          mochi::Error unsolved = SolveError(solved);
+          mochi::Real3 const from = ContactForceFrom(touching[i], sources, unsolved);
+          mochi::Real3 const total = touching[i]->GetContactForceWorld(unsolved);
+          out[i] = unsolved.IsOK() ? static_cast<float>(mochi::Norm(total - from)) : 0.0f;
+        }
+      }};
 }
 
 /* The reader for `links:<glob>.center_of_mass.<rest>` (`rest` without that prefix), or an empty one
@@ -1503,15 +1518,16 @@ FeatureReader ContactForceReader(
   auto const sum = [queried = std::move(queried),
                     unqueried = std::move(unqueried),
                     sources = std::move(sources),
-                    reverseSources = std::move(reverseSources)](mochi::Real3& force) {
+                    reverseSources = std::move(reverseSources),
+                    stepped = scene.solved](mochi::Real3& force) {
     bool solved = true;
     for (mochi::Actor const* const link : queried) {
-      mochi::Error unsolved;
+      mochi::Error unsolved = SolveError(stepped);
       force += ContactForceFrom(link, sources, unsolved);
       solved = solved && unsolved.IsOK();
     }
     for (mochi::Actor const* const source : reverseSources) {
-      mochi::Error unsolved;
+      mochi::Error unsolved = SolveError(stepped);
       force -= ContactForceFrom(source, unqueried, unsolved);
       solved = solved && unsolved.IsOK();
     }
@@ -1560,6 +1576,12 @@ std::vector<DrKey> DrKeys(std::vector<std::string> const& keys) {
 }
 
 } // namespace
+
+mochi::Error SolveError(bool const* solved) {
+  mochi::Error error;
+  MOCHI_ERROR_IF(solved != nullptr && !*solved, error, "no step has solved since the reset");
+  return error;
+}
 
 mochi::Span<mochi::DynamicString const> MeasuredJoints(robotics::SensorFormat const& format) {
   return format.axes.empty() ? mochi::Span<mochi::DynamicString const>{}

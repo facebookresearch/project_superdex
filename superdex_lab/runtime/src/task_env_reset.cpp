@@ -1738,6 +1738,7 @@ void TaskEnv::Impl::ResetDraw(
   MOCHI_ERROR_RETURN(error);
   scene->RestoreState(*baseline, /*releaseImmediately*/ false, error);
   MOCHI_ERROR_RETURN(error);
+  solved = false;
   ResetControllers();
   for (ResolvedSpawn const& spawn : resolved) {
     for (TaskObject& object : objects) {

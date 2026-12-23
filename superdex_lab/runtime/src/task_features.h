@@ -52,6 +52,10 @@ namespace superdex::lab {
     mochi::Span<float const> values,
     std::size_t joints);
 
+/// The error a contact read starts from, so that it finds none until a step since the last reset
+/// has `solved`: a restored scene still holds its last solve's contacts.
+[[nodiscard]] mochi::Error SolveError(bool const* solved);
+
 /// What an env's feature names refer to.
 ///
 /// Observation features, where `<object>` and `<frame>` name poses, `<group>` a joint group,
@@ -265,6 +269,9 @@ struct FeatureScene {
   /// link. Without bones (a robot whose fingers' tip links are unknown), links read only their own
   /// contacts.
   mochi::Actor* skin = nullptr;
+  /// Whether a physics step has solved since the last reset, for contact features (see
+  /// SolveError); null for always.
+  bool const* solved = nullptr;
   std::vector<std::pair<mochi::Actor const*, mochi::Actor const*>> skinBones;
   /// With skinContactBones on a robot without fingers' tip links, the bones run along every link
   /// to each child, and the last skinBoneLeaves of them, each a (parent, leaf) pair, stand for the

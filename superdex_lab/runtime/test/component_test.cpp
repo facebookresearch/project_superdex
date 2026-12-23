@@ -1178,6 +1178,29 @@ TEST_F(ComponentTest, AComponentSensesAContactForceVectorInBaseAxes) {
   }
 }
 
+// A reset starts a new episode, so its record shows no contact until a step has solved one: not
+// the last episode's.
+TEST_F(ComponentTest, AResetForgetsTheLastEpisodesContacts) {
+  config.record = {
+      "cube.contact_force.scene/table/table",
+      "cube.contact_force_from_base.scene/table/table",
+      "cube.contact.any.scene/table/table"};
+  ComponentTestBed bed{config, kTestKinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+  for (int i = 0; i < 5; ++i) {
+    bed.Step();
+  }
+  ASSERT_EQ(bed.Record("cube.contact.any.scene/table/table")[0], 1.0f);
+
+  bed.Reset(1);
+
+  EXPECT_EQ(bed.Record("cube.contact.any.scene/table/table")[0], 0.0f);
+  EXPECT_EQ(bed.Record("cube.contact_force.scene/table/table")[0], 0.0f);
+  EXPECT_EQ(
+      bed.Record("cube.contact_force_from_base.scene/table/table"), std::vector<float>(3, 0.0f));
+}
+
 /* JSON file `path`'s value. */
 picojson::value ReadJson(std::filesystem::path const& path) {
   std::ifstream file{path};

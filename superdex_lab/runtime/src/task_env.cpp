@@ -2007,6 +2007,7 @@ int TaskEnv::Impl::RunControlStep(bool sample, std::optional<int> reapply, Error
     }
     MOCHI_ERROR_RETURN(error, i);
     scene->Step(physicsDt);
+    solved = true;
     ++step;
     CountSolverStep();
     if (sample) {

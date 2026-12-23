@@ -974,6 +974,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   bool gravityChanged = false;
 
   int64_t step = 0;
+  /// Whether a physics step has solved since the last reset (see FeatureScene::solved).
+  bool solved = false;
   /// Whether an episode has begun, so that only the first may start at a random step.
   bool started = false;
   /// The scene's Newton cap (nonLinearSolver.maxIter), read at each reset, and whether the reset's
@@ -1553,12 +1555,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /* The reader of "<slot>.collision_links.contact_force.<other slot>.collision_links": for each of
      `unit`'s collision links, the summed norms of the contact forces on it from `other`'s (N), as
      the last physics solve found them; record phase only. Empty with `error` set otherwise. */
-  static FeatureReader CrossContactReader(
+  FeatureReader CrossContactReader(
       RobotUnit const& unit,
       RobotUnit const& other,
       std::string_view name,
       FeatureOptions const& options,
-      std::string& error);
+      std::string& error) const;
 
   /* Adds an observation or critic feature's chain of sensors to observationGraph, named
      `<chain>/<name>` and then that with a suffix, and points `feature` at it: a source reading
