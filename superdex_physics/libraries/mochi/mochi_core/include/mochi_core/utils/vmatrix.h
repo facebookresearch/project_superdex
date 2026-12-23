@@ -63,6 +63,7 @@ using VMatrix4x3f = NdArray<Simd<float, 4>, 4>;
 using VMatrix4x4f = NdArray<Simd<float, 4>, 4>;
 
 using VMatrix3x3d = NdArray<Simd<double, 4>, 3>;
+using VMatrix4x4d = NdArray<Simd<double, 4>, 4>;
 
 /**
  SIMD representation of tensors.

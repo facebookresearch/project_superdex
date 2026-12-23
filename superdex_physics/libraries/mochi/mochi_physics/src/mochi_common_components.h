@@ -172,14 +172,15 @@ struct StateOrigin;
 //
 // So only dynamic rigid actors and links use the state origin: other actors' states are relative to
 // their root or skeleton, or they have none. In FP32 builds, only the root translations of dynamic
-// rigid actors and links are rounded from double, so only they need the translation rounding. A
-// root's translation is already in world space: never add the state origin to it.
+// rigid actors and links are rounded from double. A root's translation is already in world space:
+// never add the state origin to it.
 struct CRootTransform : public NoCopy {
   CRootTransform() = default;
   explicit CRootTransform(TransformRT const& x)
       : _worldFromLocal(x),
         worldFromLocalPrev(x),
-        worldFromLocalStageStart(ToPreciseTransformRT(x)) {}
+        worldFromLocalStageStart(ToPreciseTransformRT(x)),
+        _preciseTranslation(StaticCast<Double3>(x.GetTranslation())) {}
 
  private:
   // For all actors, it stores the current root transform.
@@ -210,9 +211,11 @@ struct CRootTransform : public NoCopy {
   // - Large free-joint displacements lose precision as a floating base travels.
   // - The state of a standalone actor that moved far within a step (e.g., to a boundary condition
   //   target), and what is computed from it, until an advancing step recenters it.
-  // - Large offsets from the frames of colliding actors and non-plane colliders (for static ones,
-  //   abandoned prototype: D139809341), and along a plane's normal, or large tangential travel
-  //   relative to a plane within one stage.
+  // - Contact gaps of geometry far from its body's root, and its slip with explicit normals, round
+  //   at that distance, which can delay or prevent the sleep of such bodies. Gaps, and grid SDF
+  //   contact positions, also round at the distance of mesh and grid SDF data from the collider's
+  //   frame.
+  // - Sync contact measures positions from the collider's root, so they round at that distance.
   // - A stationary collider's reported point velocity can be off by a local spacing per stage
   //   duration, even at moderate distances.
   // - Soft actors' reported rigid velocity comes from finite differences of float world
@@ -226,24 +229,21 @@ struct CRootTransform : public NoCopy {
   // - Dynamic BSH distances, from rounded world face vertices, barycenters and root.
   // - Contact Jacobians of a mapped ROM's rigid layer that travels far from its own root.
   // - Async contact poses and adjoints of static links, composed from their float root transforms.
-  // - Large local centers of mass, rotated in real between rigid states and root transforms.
   // - Culling pads by the rounding of root translations, so geometry far from its own root can be
   //   culled within a spacing of contact.
   // - Dynamic step bounds cover the rounding of their placement only with a fixed margin
   //   (PadStepBoundsForContact), so far from the origin they can cull pairs in contact.
   // - Plane step bounds ignore normal tilts within eight epsilons (GetAabb(Plane)), so far along a
   //   plane from its origin they can cull pairs in contact.
-  // - Culling, step bounds, distance queries and dynamic BSH sampling use a static plane's float
-  //   quaternion, but contact detection places its contact origin via the normalized rotation: far
-  //   along a plane, and sooner for quaternions off unit length, they can disagree.
+  // - Culling, step bounds and public distance queries use a static plane's float quaternion, but
+  //   contact detection uses the normalized rotation: far along a plane, and sooner for quaternions
+  //   off unit length, they can disagree.
   // - Rest allowances scale with world coordinates (SleepParamsInternal::roundingNoiseSteps), so
   //   far actors fall asleep sooner (D138163532).
   Double3 _stateOrigin{};
 
-  // What rounding the translation of _worldFromLocal lost: adding it back gives the unrounded pose.
-  // Nonzero only for dynamic rigid actors and links, whose root transforms are rounded from poses
-  // computed in double.
-  Double3 _translationRounding{};
+  // For all actors, the translation that _worldFromLocal rounds.
+  Double3 _preciseTranslation{};
 
  public:
   [[nodiscard]] MOCHI_FORCE_INLINE TransformRT const& GetWorldFromLocal() const {
@@ -251,13 +251,13 @@ struct CRootTransform : public NoCopy {
   }
 
   [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetPreciseWorldFromLocal() const {
-    return ToPreciseTransformRT(_worldFromLocal, _translationRounding);
+    return {.rotation = _worldFromLocal.GetRotation(), .translation = _preciseTranslation};
   }
 
-  // Rounds the root transform and keeps what the rounding lost.
+  // Sets the root transform, and its rounding.
   MOCHI_FORCE_INLINE void SetPreciseWorldFromLocal(PreciseTransformRT const& precise) {
     _worldFromLocal = ToTransformRT(precise);
-    _translationRounding = precise.TranslationRounding();
+    _preciseTranslation = precise.translation;
   }
 
   [[nodiscard]] MOCHI_FORCE_INLINE Double3 const& GetStateOrigin() const {
@@ -270,7 +270,7 @@ struct CRootTransform : public NoCopy {
   MOCHI_FIELD(worldFromLocalPrev);
   MOCHI_FIELD(worldFromLocalStageStart);
   MOCHI_FIELD_NAME(_stateOrigin, "stateOrigin");
-  MOCHI_FIELD_NAME(_translationRounding, "translationRounding");
+  MOCHI_FIELD_NAME(_preciseTranslation, "preciseTranslation");
   MOCHI_STRUCT_END();
 };
 

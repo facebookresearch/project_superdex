@@ -789,7 +789,7 @@ TEST_IF_P(MOCHI_USE_HDF5, MochiContextTest, LoadShapeFromFile_Sdf) {
       detectionParams.tolerance = 0.001_r;
       refGridSdf->FindPointContacts(
           kRefSurfacePoints,
-          TransformRT{} /*pointsFromSdf*/,
+          ContactQueryFrame{},
           detectionParams,
           contactResult.sampleIndices,
           contactResult.posColliding,
@@ -838,7 +838,7 @@ TEST_IF_P(MOCHI_USE_HDF5, MochiContextTest, LoadShapeFromFile_Sdf) {
         contactResult.Clear();
         newGridSdf->FindPointContacts(
             surfacePoints,
-            TransformRT{} /*pointsFromSdf*/,
+            ContactQueryFrame{},
             detectionParams,
             contactResult.sampleIndices,
             contactResult.posColliding,

@@ -211,9 +211,8 @@ void mochi::InitConstraint_RigidPrismaticJoint(
   }
   data.localFrame = Quaternion::FromRotationVector(axis) * flip;
   // Compute reference translation
-  Real3 const trel =
-      InvertAndCompose(a, rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, objB))
-          .GetTranslation();
+  auto const b = rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, objB);
+  Real3 const trel = a.rotation.GetConjugate() * StaticCast<Real3>(b.translation - a.translation);
   data.tRef = data.localFrame * trel;
   // Add limits (optional)
   data.min = params.min;
@@ -452,9 +451,9 @@ void mochi::InitConstraint_DeformableNodeToRigid(
     paramsIn.deformableNodeIndex = FindClosestBoundaryNode(
         reg,
         objDeformable,
-        worldFromCom.translation +
-            StaticCast<Double3>(
-                worldFromCom.rotation * (params.rigidLocalPos - ToReal3(rbLocalCom))),
+        ecs::Get<CRootTransform const>(reg, objRigid)
+            .GetPreciseWorldFromLocal()
+            .TransformPoint(StaticCast<Double3>(params.rigidLocalPos)),
         error);
     MOCHI_ERROR_RETURN(error);
   }

@@ -757,14 +757,19 @@ TEST_F(ArticulatedBodyTest, Articulated_LinkTransformsInSync) {
 TEST_F(ArticulatedBodyTest, SetPoseFromLinksPublishesCanonicalPose) {
   auto* actor = _scene->GetActor(GetActorHandle(_eAC, _scene->GetHandle()));
   ASSERT_NE(nullptr, actor);
+  actor->AddArticulatedPoseController({}, test::ExpectOK{});
 
-  DynamicArray<TransformRT> baseline(4);
-  actor->GetArticulatedLinkTransforms(baseline, test::ExpectOK{});
+  DynamicArray<TransformRT> requested(4);
+  actor->GetArticulatedLinkTransforms(requested, test::ExpectOK{});
 
   int constexpr kRevoluteLink = 2;
   int constexpr kParentLink = 1;
-  DynamicArray<TransformRT> requested = baseline;
-  Real3 const worldAxis = baseline[kParentLink].GetRotation() * _jointAxes[kRevoluteLink];
+  // Turn the whole body, so that the links' centers of mass turn about their roots.
+  TransformRT const turn{Quaternion::FromRotationVector(Real3{0.3_r, -0.2_r, 0.5_r})};
+  for (TransformRT& link : requested) {
+    link = turn * link;
+  }
+  Real3 const worldAxis = requested[kParentLink].GetRotation() * _jointAxes[kRevoluteLink];
   requested[kRevoluteLink].SetRotation(
       Quaternion::FromRotationVector(0.25_r * worldAxis) * requested[kRevoluteLink].GetRotation());
   requested[kRevoluteLink].SetTranslation(
@@ -772,16 +777,25 @@ TEST_F(ArticulatedBodyTest, SetPoseFromLinksPublishesCanonicalPose) {
 
   actor->SetArticulatedPoseFromLinks(requested, test::ExpectOK{});
 
-  DynamicArray<TransformRT> canonical(baseline.size());
+  DynamicArray<TransformRT> canonical(requested.size());
   actor->GetArticulatedLinkTransforms(canonical, test::ExpectOK{});
   EXPECT_FALSE(NearEqual(canonical[kRevoluteLink], requested[kRevoluteLink], kTolerance));
-  EXPECT_FALSE(NearEqual(canonical[kRevoluteLink], baseline[kRevoluteLink], kTolerance));
+  EXPECT_TRUE(EquivalentRotation(
+      requested[kRevoluteLink].GetRotation(), canonical[kRevoluteLink].GetRotation(), kTolerance));
 
+  // The pose controller targets the same joint positions, so it doesn't load the joints.
   DynamicArray<real> pose(actor->GetNumDofs());
   actor->GetArticulatedPose(pose, test::ExpectOK{});
+  DynamicArray<real> targetPose(pose.size());
+  actor->GetArticulatedTargetPose(targetPose, test::ExpectOK{});
+  EXPECT_TRUE(
+      test::NearEqualSpan(
+          MakeConstSpan(pose),
+          MakeConstSpan(targetPose),
+          16_r * std::numeric_limits<real>::epsilon()));
   actor->SetArticulatedPoseFromJoints(pose, test::ExpectOK{});
 
-  DynamicArray<TransformRT> replayed(baseline.size());
+  DynamicArray<TransformRT> replayed(requested.size());
   actor->GetArticulatedLinkTransforms(replayed, test::ExpectOK{});
   for (int i = 0; i < isize(canonical); ++i) {
     EXPECT_TRUE(NearEqual(canonical[i], replayed[i], kTolerance));

@@ -49,11 +49,16 @@ inline entt::registry const& GetRegistry(Scene const* scene) {
   return assert_cast<SceneImpl const*>(scene)->GetRegistry();
 }
 
-// Create a unit-cube tetrahedral mesh shape, scaled by `scale`, on the given context (no skinning).
-inline ShapeHandle CreateUnitCubeTetMeshShape(
+// Create a unit-cube tetrahedral mesh shape, scaled by `scale` and translated by `offset`, on the
+// given context (no skinning).
+[[nodiscard]] inline ShapeHandle CreateUnitCubeTetMeshShape(
     Context* context,
-    Real3 const& scale = Real3{1_r, 1_r, 1_r}) {
+    Real3 const& scale = Real3{1_r, 1_r, 1_r},
+    Real3 const& offset = {}) {
   auto cube = CreateMinimalTetMeshUnitCube(scale);
+  for (auto& coordinate : cube.first) {
+    coordinate += offset;
+  }
   return context->CreateTetMeshShape(
       Flatten(MakeSpan(cube.first)), Flatten(MakeSpan(cube.second)), ExpectOK{});
 }

@@ -18,6 +18,7 @@
 
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array.h>
+#include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/vmatrix.h>
 
@@ -125,6 +126,24 @@ struct ContactDetectionParams {
   real tolerance = 1e-3_r;
   // If true, acceleration structures will be used for detection.
   bool useAccelerationStructures = true;
+};
+
+/*
+  Placement of the points of a contact query in the collider's space. Translations are in double, so
+  that results don't round at the distance between both frames, and the rotation in real. Results
+  round at the distance of the points and of mesh and grid SDF data from their own frames, and at
+  the size of the collider's shape.
+*/
+struct ContactQueryFrame {
+  PreciseTransformRT colliderFromPoints{};
+  // Point of the collider's space that the output positions are measured from. It moves only them,
+  // not distances or gradients.
+  Double3 positionsOrigin{};
+
+  // The output position of a point `p` is `colliderFromPoints.rotation * p` plus this translation.
+  [[nodiscard]] MOCHI_FORCE_INLINE Vec4r GetPositionsFromPointsTrans() const {
+    return ToSimd(StaticCast<Real3>(colliderFromPoints.translation - positionsOrigin));
+  }
 };
 
 } // namespace mochi

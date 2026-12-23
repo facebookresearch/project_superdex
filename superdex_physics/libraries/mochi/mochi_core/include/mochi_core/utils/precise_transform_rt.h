@@ -42,9 +42,7 @@ struct PreciseTransformRT {
   Quaternion rotation{};
   Double3 translation{};
 
-  [[nodiscard]] MOCHI_FORCE_INLINE Double3 TranslationRounding() const {
-    return translation - StaticCast<Double3>(StaticCast<Real3>(translation));
-  }
+  [[nodiscard]] MOCHI_FORCE_INLINE Double3 TransformPoint(Double3 const& p) const;
 
   MOCHI_STRUCT_BEGIN(mochi::PreciseTransformRT)
   MOCHI_FIELD(rotation)
@@ -57,14 +55,6 @@ struct PreciseTransformRT {
       .rotation = pose.GetRotation(), .translation = StaticCast<Double3>(pose.GetTranslation())};
 }
 
-// Inverse of ToTransformRT, given the TranslationRounding that it lost.
-[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT
-ToPreciseTransformRT(TransformRT const& rounded, Double3 const& translationRounding) {
-  return {
-      .rotation = rounded.GetRotation(),
-      .translation = StaticCast<Double3>(rounded.GetTranslation()) + translationRounding};
-}
-
 [[nodiscard]] MOCHI_FORCE_INLINE TransformRT ToTransformRT(PreciseTransformRT const& pose) {
   return TransformRT{pose.rotation, StaticCast<Real3>(pose.translation)};
 }
@@ -75,30 +65,34 @@ ToTransformRT(PreciseTransformRT const& pose, Double3 const& origin) {
   return TransformRT{pose.rotation, StaticCast<Real3>(pose.translation - origin)};
 }
 
+// Rotates a double vector by an XYZW quaternion, folding its normalization into the rotation.
+[[nodiscard]] MOCHI_FORCE_INLINE Double3 RotateNormalized(Vec4d rotation, Double3 const& v) {
+  // Quaternion::operator*(Vec4r)'s formula, with the normalization folded into its factor 2.
+  Double3 const q{rotation[0], rotation[1], rotation[2]};
+  double const w = rotation[3];
+  return v + (2.0 / (Dot(q, q) + w * w)) * Cross(q, Cross(q, v) + w * v);
+}
+
 // Rotates a double vector by a unit quaternion, normalized in double first: a float unit quaternion
 // is unit only to float precision, which would otherwise distort a far vector by as much.
 [[nodiscard]] MOCHI_FORCE_INLINE Double3
 RotateNormalized(Quaternion const& rotation, Double3 const& v) {
-  // Quaternion::operator*(Vec4r)'s formula, with the normalization folded into its factor 2.
-  Double3 const q{rotation.data[0], rotation.data[1], rotation.data[2]};
-  auto const w = static_cast<double>(rotation.data[3]);
-  return v + (2.0 / (Dot(q, q) + w * w)) * Cross(q, Cross(q, v) + w * v);
+  return RotateNormalized(StaticCast<Vec4d>(rotation.data), v);
 }
 
+MOCHI_FORCE_INLINE Double3 PreciseTransformRT::TransformPoint(Double3 const& p) const {
+  return translation + RotateNormalized(rotation, p);
+}
+
+// Returns `a⁻¹·b`, composed in double. Only the rotation rounds, once.
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT
-operator*(PreciseTransformRT const& a, TransformRT const& b) {
-  return {
-      .rotation = a.rotation * b.GetRotation(),
-      .translation =
-          a.translation + RotateNormalized(a.rotation, StaticCast<Double3>(b.GetTranslation()))};
-}
-
-// Returns `a⁻¹·b`. Only the difference of the translations needs double: rotating it after
-// rounding adds an error relative to its size, like rounding the result.
-[[nodiscard]] MOCHI_FORCE_INLINE TransformRT
 InvertAndCompose(PreciseTransformRT const& a, PreciseTransformRT const& b) {
   Quaternion const aInv = a.rotation.GetConjugate();
-  return TransformRT{aInv * b.rotation, aInv * StaticCast<Real3>(b.translation - a.translation)};
+  Vec4d const rotation = mochi::details::MultiplyQuaternions(
+      StaticCast<Vec4d>(aInv.data), StaticCast<Vec4d>(b.rotation.data));
+  return {
+      .rotation = Quaternion{StaticCast<Vec4r>(Normalize<4>(rotation))},
+      .translation = RotateNormalized(aInv, b.translation - a.translation)};
 }
 
 } // namespace mochi

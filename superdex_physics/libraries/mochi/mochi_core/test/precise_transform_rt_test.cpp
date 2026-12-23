@@ -46,25 +46,13 @@ TEST(PreciseTransformRT, FarFromOrigin) {
   Double3 const offset = b.translation - a.translation;
   EXPECT_EQ((TransformRT{b.rotation, StaticCast<Real3>(offset)}), ToTransformRT(b, a.translation));
 
-  TransformRT const aInvB = InvertAndCompose(a, b);
-  // Within a few spacings of real: rounding the offset to real, rotating it, and the norm of the
-  // quaternion, which the reference normalizes.
+  // The relative translation doesn't round, and the rotation is unit and rounds once. Composing it
+  // in real would double the error at the point.
+  PreciseTransformRT const aInvB = InvertAndCompose(a, b);
+  EXPECT_LT(Norm(a.TransformPoint(aInvB.translation) - b.translation), 1e-9);
+  EXPECT_NEAR_TOL(1_r, Norm(aInvB.rotation), 4_r * std::numeric_limits<real>::epsilon());
+  Double3 const p{0.3, -0.5, 0.4};
   EXPECT_LT(
-      Norm(
-          StaticCast<Double3>(aInvB.GetTranslation()) -
-          RotateNormalized(a.rotation.GetConjugate(), offset)),
-      8 * std::numeric_limits<real>::epsilon() * Norm(offset));
-  EXPECT_NEAR_EQ(b.rotation, a.rotation * aInvB.GetRotation());
-
-  // A point far along a plane rotated by a quarter turn stays on it, and the rotations compose.
-  PreciseTransformRT const worldFromPlane{.rotation = quarterX, .translation = a.translation};
-  PreciseTransformRT const farOnPlane =
-      worldFromPlane * TransformRT{b.rotation, Real3{0_r, 65536_r, 0_r}};
-  EXPECT_LT(Norm(farOnPlane.translation - (a.translation + Double3{0.0, 0.0, 65536.0})), 1e-9);
-  EXPECT_NEAR_EQ(worldFromPlane.rotation * b.rotation, farOnPlane.rotation);
-
-  // Adding back its translation rounding restores a pose rounded to real exactly.
-  auto const roundTrip = ToPreciseTransformRT(ToTransformRT(a), a.TranslationRounding());
-  EXPECT_EQ(a.rotation, roundTrip.rotation);
-  EXPECT_EQ(a.translation, roundTrip.translation);
+      Norm(a.TransformPoint(aInvB.TransformPoint(p)) - b.TransformPoint(p)),
+      0.13 * std::numeric_limits<real>::epsilon() + 1e-12);
 }

@@ -110,6 +110,8 @@ static void BenchmarkFindPointContact(
   DynamicArray<Real3> positionsTransformed;
   positionsTransformed.resize_noinit(positions.size());
   ArrayTransformPoints(MakeSpan(positionsTransformed), positions, pointsFromCollider);
+  ContactQueryFrame const frame{
+      .colliderFromPoints = ToPreciseTransformRT(Invert(pointsFromCollider))};
 
   ContactDetectionParams cdParams;
 
@@ -132,7 +134,7 @@ static void BenchmarkFindPointContact(
           positionsTransformed,
           collider,
           cdParams,
-          pointsFromCollider,
+          frame,
           resultIndices,
           resultContacts,
           resultSdf,
@@ -732,6 +734,8 @@ static void BenchmarkFindPointContact_SdfWithBsh(
   positionsTransformed.resize_noinit(adjustedPoints.size());
   ArrayTransformPoints(
       MakeSpan(positionsTransformed), MakeConstSpan(adjustedPoints), pointsFromCollider);
+  ContactQueryFrame const frame{
+      .colliderFromPoints = ToPreciseTransformRT(Invert(pointsFromCollider))};
 
   DynamicArray<int> culledIndices;
   DynamicArray<Real3> culledPositions;
@@ -753,7 +757,7 @@ static void BenchmarkFindPointContact_SdfWithBsh(
       positionsTransformed,
       sdf,
       cdParams,
-      pointsFromCollider,
+      frame,
       expectedResultIndices,
       expectedContacts,
       expectedSdf,
@@ -777,7 +781,7 @@ static void BenchmarkFindPointContact_SdfWithBsh(
         culledPositions,
         sdf,
         cdParams,
-        pointsFromCollider,
+        frame,
         resultIndices,
         resultContacts,
         resultSdf,

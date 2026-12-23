@@ -28,6 +28,7 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <numeric>
 #include <utility>
 
@@ -84,7 +85,7 @@ TEST(TetrahedralMap, TetrahedralMap) {
       points,
       &collider,
       params,
-      TransformRT{},
+      ContactQueryFrame{},
       collResult.sampleIndices,
       collResult.posColliding,
       collResult.sdfInfo,
@@ -107,7 +108,7 @@ TEST(TetrahedralMap, TetrahedralMap) {
       pointsMapped,
       &collider,
       params,
-      TransformRT{},
+      ContactQueryFrame{},
       mappedResult.sampleIndices,
       mappedResult.posColliding,
       mappedResult.sdfInfo,
@@ -155,7 +156,7 @@ TEST(TetrahedralMap, TetrahedralMap) {
       points,
       &collider2,
       params,
-      TransformRT{},
+      ContactQueryFrame{},
       collResult.sampleIndices,
       collResult.posColliding,
       collResult.sdfInfo,
@@ -176,7 +177,7 @@ TEST(TetrahedralMap, TetrahedralMap) {
       pointsMapped,
       &collider,
       params,
-      TransformRT{},
+      ContactQueryFrame{},
       mappedResult.sampleIndices,
       mappedResult.posColliding,
       mappedResult.sdfInfo,
@@ -225,4 +226,50 @@ TEST(TetrahedralMap, MapPointsDeduplicatesSharedFaceHits) {
   EXPECT_SPAN_EQ(inds, mappedInds);
   ASSERT_EQ(1, mappedPoints.size());
   EXPECT_NEAR_EQ(points[0], mappedPoints[0]);
+}
+
+// Contacts are exactly at the mapped points, although the grid evaluates them through its own
+// transform: friction takes any difference between both for slip. The map doubles the tetrahedron,
+// so mapped points differ from the queried ones. Only the third point touches: the first misses the
+// map, and the others miss the SDF.
+TEST(TetrahedralMap, MappedContactsAreAtMappedPoints) {
+  auto&& [coords, tetConnectivity] = test::CreateMinimalTetMeshSingleTet();
+  TetrahedralMap tetMap(std::make_shared<TetrahedralMesh>(coords, tetConnectivity));
+  tetMap.UpdateMap(Flatten(MakeConstSpan(coords)));
+
+  Real3 const hit{1_r, 0.2_r, 0.5_r};
+  DynamicArray<Real3> mappedPoints;
+  DynamicArray<int> mappedInds;
+  tetMap.MapPoints(
+      MakeSingletonConstSpan(hit),
+      std::array{0},
+      mappedPoints,
+      mappedInds,
+      /*outMapJac=*/nullptr,
+      /*outDofsJac=*/nullptr);
+
+  Aabb const bounds{Real3{-2_r, -2_r, -2_r}, Real3{2_r, 2_r, 2_r}};
+  auto grid = std::make_shared<DenseGrid3D<real>>(Int3{2, 2, 2}, bounds, bounds);
+  for (int i = 0; i < 8; ++i) {
+    (*grid)(i / 4, (i / 2) % 2, i % 2) = i < 4 ? 1_r : -1_r;
+  }
+  GridSdf const gridSdf{grid, ToVMatrix4x4(TransformRT{Real3{0.25_r, -1_r, 0_r}})};
+  MappedSdfCollider const collider{.shape = &gridSdf, .mapping = &tetMap};
+  ContactDetectionResult contacts;
+  Real3 const miss{0.1_r, 0.1_r, 0.1_r};
+  FindPointContactsMapped(
+      std::array{Real3{-1_r, 0_r, 0_r}, miss, hit, miss},
+      &collider,
+      ContactDetectionParams{.tolerance = 0_r},
+      PreciseTransformRT{},
+      AnyShape{Sphere{Real3{}, kInf}},
+      contacts.sampleIndices,
+      contacts.posColliding,
+      &contacts.sdfInfo,
+      contacts.isSdfGradUnitary,
+      /*outNDofs=*/nullptr,
+      /*outMapJac=*/nullptr,
+      /*outDofsJac=*/nullptr);
+  EXPECT_SPAN_EQ(std::array{2}, contacts.sampleIndices);
+  EXPECT_SPAN_EQ(mappedPoints, contacts.posColliding);
 }

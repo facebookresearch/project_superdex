@@ -28,7 +28,6 @@
 #include <array>
 #include <cmath>
 #include <cstdlib>
-#include <cstring>
 #include <functional>
 #include <iterator>
 #include <limits>
@@ -57,7 +56,9 @@ static void ExpectEqualResults(
   EXPECT_EQ(a.isSdfGradUnitary, b.isSdfGradUnitary);
   for (size_t i = 0; i < a.sampleIndices.size(); ++i) {
     EXPECT_EQ(a.sampleIndices[i], b.sampleIndices[i]);
-    EXPECT_NEAR_EQ(a.sdfInfo.val[i], b.sdfInfo.val[i]);
+    // The points round in each transform, a few meters from the origin.
+    EXPECT_NEAR_TOL(
+        a.sdfInfo.val[i], b.sdfInfo.val[i], 64_r * std::numeric_limits<real>::epsilon());
     if (a.isSdfGradUnitary) {
       EXPECT_NEAR_EQ(1_r, Norm(a.sdfInfo.grad[i]));
     }
@@ -1597,6 +1598,25 @@ static void ExpectNearEqNormals(Real3 const& a, Real3 const& b, real angleTol) {
   EXPECT_LE(std::cos(angleTol), dot);
 }
 
+// Runs FindPointContactsT with the fields of `outResult` as outputs.
+template <typename ShapeT>
+static void QueryPointContacts(
+    Span<Real3 const> points,
+    ShapeT const& shape,
+    ContactDetectionParams const& params,
+    ContactQueryFrame const& frame,
+    ContactDetectionResult& outResult) {
+  FindPointContactsT(
+      points,
+      &shape,
+      params,
+      frame,
+      outResult.sampleIndices,
+      outResult.posColliding,
+      outResult.sdfInfo,
+      outResult.isSdfGradUnitary);
+}
+
 // Wraps each call FindPointContactsT to perform some common checks
 template <typename ShapeT>
 static void TestPointContactsImpl(
@@ -1605,15 +1625,12 @@ static void TestPointContactsImpl(
     ContactDetectionParams const& params,
     TransformRT const& pointsFromCollider,
     ContactDetectionResult& outResult) {
-  FindPointContactsT(
+  QueryPointContacts(
       samplePoints,
-      &shape,
+      shape,
       params,
-      pointsFromCollider,
-      outResult.sampleIndices,
-      outResult.posColliding,
-      outResult.sdfInfo,
-      outResult.isSdfGradUnitary);
+      {.colliderFromPoints = ToPreciseTransformRT(Invert(pointsFromCollider))},
+      outResult);
   if (outResult.sampleIndices.empty()) {
     EXPECT_EQ(0, outResult.sampleIndices.size());
     EXPECT_EQ(0, outResult.posColliding.size());
@@ -2257,7 +2274,7 @@ TEST_IF(MOCHI_INTERNAL, MochiContact, FindPointContacts_DuckMesh) {
       points,
       &triMeshCollider,
       cdParams,
-      TransformRT{},
+      ContactQueryFrame{},
       result.sampleIndices,
       result.posColliding,
       result.sdfInfo,
@@ -2274,7 +2291,7 @@ TEST_IF(MOCHI_INTERNAL, MochiContact, FindPointContacts_DuckMesh) {
       points,
       &triMeshCollider,
       cdParams,
-      TransformRT{},
+      ContactQueryFrame{},
       result2.sampleIndices,
       result2.posColliding,
       result2.sdfInfo,
@@ -2329,104 +2346,147 @@ TEST(MochiContact, FindPointContacts_GridSdf) {
       kExpectUnitNormal);
 }
 
-// A point's contact position must not depend on whether it lands in a full batch, the tail, or a
-// buffer flushed early or at the end, because friction compares it bit for bit with the position
-// from the stage-start pass, which repeats the query on a subset of the points. Distances and
-// gradients only need to agree within rounding.
-template <typename ShapeT>
-static void TestPointContactsIndependentOfBatchPosition(
+// Positions and distances must match the exact ones within rounding at the points' spread, however
+// far the collider's frame is and wherever a point lands: in a full batch, the tail, or a buffer
+// flushed early or at the end. Positions must not depend on where it lands even by rounding: with
+// explicit normals, friction compares them with those of the stage-start pass, which repeats the
+// query on a subset of the points.
+template <typename ShapeT, typename ExactGap>
+static void TestPointContactAccuracy(
     ShapeT const& shape,
     Real3 const& sampleCenterInCollider,
-    Real3 const& sampleHalfExtents) {
-  // Far from the origin, where rounding differences are large.
-  TransformRT const pointsFromCollider{
-      Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}), Real3{0.1_r, 0.2_r, -32.1_r}};
-  ContactDetectionParams params;
-  params.tolerance = kInf;
+    Real3 const& sampleHalfExtents,
+    ExactGap const& exactGap) {
+  // The translation has detail below the float spacing, as relative poses composed in double do.
+  Double3 const centerToPointsFrame{0.1, 0.2, -0.1};
+  PreciseTransformRT const colliderFromPoints{
+      .rotation = Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
+      .translation = StaticCast<Double3>(sampleCenterInCollider) + centerToPointsFrame};
+  ContactQueryFrame const frame{
+      .colliderFromPoints = colliderFromPoints,
+      .positionsOrigin = colliderFromPoints.translation + Double3{0.01, -0.02, 0.03}};
+  // Finite, so that the grid culls in the points' space, and within its padding, so that it doesn't
+  // extrapolate. Large enough to keep every point.
+  ContactDetectionParams const params{.tolerance = 0.19_r};
 
   // Enough points for several buffer and queue flushes, plus a tail. An odd count makes the tail a
-  // partial batch for every batch size. All points are in contact, so the final buffer flush holds
-  // 1109 % 64 = 21 points, more than the widest batch: its partial batch overlaps the previous one.
+  // partial batch for every batch size.
   constexpr int kNumPoints = 1109;
   std::mt19937 rng(7);
   std::uniform_real_distribution<real> unit(-1_r, 1_r);
   DynamicArray<Real3> points(kNumPoints);
   for (auto& point : points) {
     Real3 const offset{unit(rng), unit(rng), unit(rng)};
-    point = pointsFromCollider.TransformPoint(sampleCenterInCollider + offset * sampleHalfExtents);
+    point = StaticCast<Real3>(RotateNormalized(
+        colliderFromPoints.rotation.GetConjugate(),
+        StaticCast<Double3>(offset * sampleHalfExtents) - centerToPointsFrame));
   }
-
-  auto query = [&](Span<Real3 const> queryPoints, ContactDetectionResult& outResult) {
-    FindPointContactsT(
-        queryPoints,
-        &shape,
-        params,
-        pointsFromCollider,
-        outResult.sampleIndices,
-        outResult.posColliding,
-        outResult.sdfInfo,
-        outResult.isSdfGradUnitary);
-  };
 
   ContactDetectionResult all;
-  query(points, all);
+  QueryPointContacts(MakeConstSpan(points), shape, params, frame, all);
   ASSERT_EQ(all.sampleIndices.size(), points.size());
 
-  // A few ulp at the sample points' distance from the origin.
-  constexpr real kTolerance = 16_r * 32_r * std::numeric_limits<real>::epsilon();
-  int numMismatches = 0;
+  // The stage-start pass has no tolerance.
+  ContactDetectionResult unbounded;
+  QueryPointContacts(MakeConstSpan(points), shape, {.tolerance = kInf}, frame, unbounded);
+  EXPECT_EQ(all.posColliding, unbounded.posColliding);
+
+  // The positions' origin only moves the positions.
+  ContactDetectionResult fromCollider;
+  QueryPointContacts(
+      MakeConstSpan(points),
+      shape,
+      params,
+      {.colliderFromPoints = colliderFromPoints},
+      fromCollider);
+  EXPECT_EQ(all.sampleIndices, fromCollider.sampleIndices);
+  EXPECT_EQ(all.sdfInfo.val, fromCollider.sdfInfo.val);
+  EXPECT_EQ(all.sdfInfo.grad, fromCollider.sdfInfo.grad);
+
+  // A few ulp at the points' spread, about 1 m, and in double at the collider's distance.
+  constexpr real kTolerance = 16_r * std::numeric_limits<real>::epsilon() +
+      static_cast<real>(16 * 128 * std::numeric_limits<double>::epsilon());
   for (int i = 0; i < kNumPoints; ++i) {
     ContactDetectionResult single;
-    query(Span<Real3 const>{&points[i], 1}, single);
+    QueryPointContacts(MakeSingletonConstSpan(points[i]), shape, params, frame, single);
     ASSERT_EQ(single.sampleIndices.size(), size_t{1});
-    numMismatches +=
-        std::memcmp(&all.posColliding[i], &single.posColliding[0], sizeof(Real3)) != 0 ? 1 : 0;
-    EXPECT_NEAR_TOL(all.sdfInfo.val[i], single.sdfInfo.val[0], kTolerance) << "point " << i;
-    EXPECT_NEAR_TOL(all.sdfInfo.grad[i], single.sdfInfo.grad[0], kTolerance) << "point " << i;
+    EXPECT_EQ(all.posColliding[i], single.posColliding[0]);
+    EXPECT_NEAR_TOL(all.sdfInfo.val[i], single.sdfInfo.val[0], kTolerance);
+    EXPECT_NEAR_TOL(all.sdfInfo.grad[i], single.sdfInfo.grad[0], kTolerance);
+    Double3 const x = colliderFromPoints.TransformPoint(StaticCast<Double3>(points[i]));
+    EXPECT_NEAR_TOL(StaticCast<Real3>(x - frame.positionsOrigin), all.posColliding[i], kTolerance);
+    EXPECT_NEAR_TOL(static_cast<real>(exactGap(x)), all.sdfInfo.val[i], kTolerance);
   }
-  EXPECT_EQ(numMismatches, 0) << numMismatches << " of " << kNumPoints << " positions differ";
 }
 
-// The flat colliders' top face is at y = 0, near z = 32 m.
-static constexpr Real3 kFarTopFaceCenter{0_r, 0_r, 32_r};
-static constexpr Real3 kFarTopFaceSampleHalfExtents{0.9_r, 0.1_r, 0.9_r};
+// The colliders' top face is at y = 128 m, about 160 m from their origin, except the mesh's at
+// y = 0: meshes round at their data's distance from their origin.
+static constexpr Real3 kFarTopFaceCenter{60_r, 128_r, -80_r};
+static constexpr Real3 kTopFaceSampleHalfExtents{0.9_r, 0.1_r, 0.9_r};
 
-static std::shared_ptr<TriangularMesh const> CreateFarGroundMesh() {
-  return CreateTriangularMeshBox(Quaternion{}, Real3{0_r, -0.5_r, 32_r}, Real3{1_r, 0.5_r, 1_r});
+[[nodiscard]] static std::shared_ptr<TriangularMesh const> CreateGroundMesh() {
+  return CreateTriangularMeshBox(Quaternion{}, Real3{0_r, -0.5_r, 0_r}, Real3{1_r, 0.5_r, 1_r});
 }
 
-TEST(MochiContact, FindPointContacts_PlaneIndependentOfBatchPosition) {
-  TestPointContactsIndependentOfBatchPosition(
-      Plane{Real3{0_r, 1_r, 0_r}, 0_r}, kFarTopFaceCenter, kFarTopFaceSampleHalfExtents);
+// The gap of points that are nearer to a flat collider's top face than to its sides.
+[[nodiscard]] static double GetHeightAboveFarTopFace(Double3 const& x) {
+  return x[1] - kFarTopFaceCenter[1];
 }
 
-TEST(MochiContact, FindPointContacts_SphereIndependentOfBatchPosition) {
-  TestPointContactsIndependentOfBatchPosition(
-      Sphere{Real3{0_r, -1_r, 32_r}, 1_r}, kFarTopFaceCenter, Real3{0.3_r, 0.1_r, 0.3_r});
+TEST(MochiContact, FindPointContacts_PlaneFarFromColliderFrame) {
+  TestPointContactAccuracy(
+      Plane{Real3{0_r, 1_r, 0_r}, kFarTopFaceCenter[1]},
+      kFarTopFaceCenter,
+      kTopFaceSampleHalfExtents,
+      GetHeightAboveFarTopFace);
 }
 
-TEST(MochiContact, FindPointContacts_ObbIndependentOfBatchPosition) {
-  TestPointContactsIndependentOfBatchPosition(
-      Obb{TransformRT{Quaternion::RotationY(0.37_r), Real3{0_r, -0.5_r, 32_r}},
+TEST(MochiContact, FindPointContacts_SphereFarFromColliderFrame) {
+  Real3 const center = kFarTopFaceCenter - Real3{0_r, 1_r, 0_r};
+  TestPointContactAccuracy(
+      Sphere{center, 1_r}, kFarTopFaceCenter, Real3{0.3_r, 0.1_r, 0.3_r}, [&](Double3 const& x) {
+        return Norm(x - StaticCast<Double3>(center)) - 1.0;
+      });
+}
+
+TEST(MochiContact, FindPointContacts_ObbFarFromColliderFrame) {
+  // The points stay at least 0.2 m from the sides.
+  TestPointContactAccuracy(
+      Obb{TransformRT{Quaternion::RotationY(0.37_r), kFarTopFaceCenter - Real3{0_r, 0.5_r, 0_r}},
           Real3{1_r, 0.5_r, 1_r}},
       kFarTopFaceCenter,
-      kFarTopFaceSampleHalfExtents);
+      Real3{0.6_r, 0.1_r, 0.6_r},
+      GetHeightAboveFarTopFace);
+
+  // Positions don't round at the distance from the box's center, although gaps do.
+  Obb const tallBox{TransformRT{Real3{0_r, -4_r, 0_r}}, Real3{1_r, 4_r, 1_r}};
+  Real3 const point{0_r, -1e-6_r, 0_r};
+  ContactDetectionResult result;
+  QueryPointContacts(MakeSingletonConstSpan(point), tallBox, ContactDetectionParams{}, {}, result);
+  ASSERT_EQ(size_t{1}, result.posColliding.size());
+  EXPECT_EQ(point, result.posColliding[0]);
 }
 
-TEST(MochiContact, FindPointContacts_MeshIndependentOfBatchPosition) {
-  MeshCollider collider{CreateFarGroundMesh()};
+TEST(MochiContact, FindPointContacts_MeshNearColliderFrame) {
+  MeshCollider collider{CreateGroundMesh()};
   collider.Initialize();
-  TestPointContactsIndependentOfBatchPosition(
-      collider, kFarTopFaceCenter, kFarTopFaceSampleHalfExtents);
+  TestPointContactAccuracy(
+      collider, Real3{}, kTopFaceSampleHalfExtents, [](Double3 const& x) { return x[1]; });
 }
 
-TEST(MochiContact, FindPointContacts_GridSdfIndependentOfBatchPosition) {
+TEST(MochiContact, FindPointContacts_GridSdfFarFromColliderFrame) {
   GridSdfParams params;
   params.resolutionMode = GridSdfResolutionMode::Explicit;
   params.resolutionDelta = {0.05_r, 0.05_r, 0.05_r};
-  GridSdf const collider(CreateFarGroundMesh(), params, test::ExpectOK{});
-  TestPointContactsIndependentOfBatchPosition(
-      collider, kFarTopFaceCenter, kFarTopFaceSampleHalfExtents);
+  params.boundaryPaddingDist = 0.2_r; // Covers the points above the top face
+  GridSdf const ground(CreateGroundMesh(), params, test::ExpectOK{});
+  // The grid's data stays near its own frame, which the collider places at the far top face.
+  GridSdf const collider(
+      std::make_shared<DenseGrid3D<real> const>(ground.GetDistanceGrid()),
+      ToVMatrix4x4(TransformRT{Quaternion::RotationY(0.37_r), kFarTopFaceCenter}));
+  // Away from the edges, where the distance is linear, the grid interpolates it exactly.
+  TestPointContactAccuracy(
+      collider, kFarTopFaceCenter, Real3{0.5_r, 0.1_r, 0.5_r}, GetHeightAboveFarTopFace);
 }
 
 TEST(MochiContact, FindPointContacts_Sphere) {
@@ -2537,20 +2597,17 @@ TEST(MochiContact, FindPointContactsParallel) {
   }
 
   // Include all points to keep this simple
-  ContactDetectionParams params;
-  params.tolerance = std::numeric_limits<real>::infinity();
+  ContactDetectionParams const params{.tolerance = kInf};
+
+  // Every task must apply the whole frame.
+  ContactQueryFrame const frame{
+      .colliderFromPoints =
+          {.rotation = Quaternion::RotationY(0.3_r), .translation = {0.1, -0.2, 0.3}},
+      .positionsOrigin = {0.4, 0.5, 0.6}};
 
   // Run the single threaded algorithm once for reference
   ContactDetectionResult result1;
-  FindPointContactsT(
-      points,
-      &collider,
-      params,
-      TransformRT{},
-      result1.sampleIndices,
-      result1.posColliding,
-      result1.sdfInfo,
-      result1.isSdfGradUnitary);
+  QueryPointContacts(MakeConstSpan(points), collider, params, frame, result1);
 
   // Test the parallel algorithm for various thread counts
   for (int minPointsPerTask : {1, 10, 100, 1000, 10000}) {
@@ -2559,7 +2616,7 @@ TEST(MochiContact, FindPointContactsParallel) {
         points,
         &collider,
         params,
-        TransformRT{},
+        frame,
         result2.sampleIndices,
         result2.posColliding,
         result2.sdfInfo,

@@ -359,7 +359,14 @@ bool GridSdf::InitializeBruteForce(
   params.tolerance = std::numeric_limits<real>::infinity(); // Include all points
   params.useAccelerationStructures = true;
   mochi::FindPointContactsParallel(
-      samples, &meshCollider, params, TransformRT{}, indices, contacts, sdf, isSdfGradUnitary);
+      samples,
+      &meshCollider,
+      params,
+      ContactQueryFrame{},
+      indices,
+      contacts,
+      sdf,
+      isSdfGradUnitary);
   MOCHI_ASSERT(contacts.size() == samples.size());
 
   // Fill in the grid
@@ -377,10 +384,24 @@ bool GridSdf::InitializeBruteForce(
   return meshCollider.IsMeshClosed();
 }
 
+// Transposed matrix from point-space to grid-space (see FindPointContactsImpl), with its
+// translation composed in double. Not inlined, so queries with any extrapolation get identical
+// matrices, and a resting pair doesn't creep.
+[[nodiscard]] MOCHI_NO_INLINE static VMatrix4x4r ComputeGridFromPointsMatT(
+    PreciseTransformRT const& actorFromPoints,
+    VMatrix4x4r const& gridFromActorMatT,
+    Double3 const& gridOrigin) {
+  auto const linearT = Dot3x3(ToVMatrix3x3Transpose(actorFromPoints.rotation), gridFromActorMatT);
+  auto const translation = StaticCast<Vec4r>(DotVecMat3x3(
+      ToSimd(actorFromPoints.translation - gridOrigin),
+      StaticCast<VMatrix4x4d>(gridFromActorMatT)));
+  return {linearT[0], linearT[1], linearT[2], ToSimdPoint(translation)};
+}
+
 template <GridExtrapolation kExtrapolationType>
 void GridSdf::FindPointContactsImpl(
     Span<Real3 const> points,
-    TransformRT const& pointsFromActor,
+    ContactQueryFrame const& frame,
     ContactDetectionParams const& params,
     Aabb const& boundsInGridSpace,
     DynamicArray<int>& outIndices,
@@ -388,7 +409,7 @@ void GridSdf::FindPointContactsImpl(
     SdfInfo& outSdf) const {
   // Coordinate spaces:
   // - Point-space is the coordinate space of the input points.
-  // - Actor-space is the collider's local space. pointsFromActor maps actor-space to point-space.
+  // - Actor-space is the collider's local space. The frame maps point-space to it.
   // - Grid-space is the local space in which the DenseGrid3D was computed. This may be different
   //   from actor-space if the SDF was computed offline and a transform was applied on load. In
   //   that case, the GridSdf will store transformation matrices to convert between actor-space and
@@ -419,8 +440,11 @@ void GridSdf::FindPointContactsImpl(
 
   // 4x4 matrices used to transform points between point-space and grid-space.
   // They are transposed because DotVecMat(vec, matT) is faster than DotMatVec(mat, vec).
-  auto const actorFromPointsMatT = ToVMatrix4x4Transpose(Invert(pointsFromActor));
-  auto const gridFromPointsMatT = Dot4x4(actorFromPointsMatT, _gridFromActorMatT);
+  // Their translations are composed in double.
+  auto const gridOrigin = StaticCast<Double3>(ToReal3(_actorFromGridMatT[3]));
+  VMatrix4x4r const gridFromPointsMatT =
+      ComputeGridFromPointsMatT(frame.colliderFromPoints, _gridFromActorMatT, gridOrigin);
+  auto const positionsFromGridTrans = ToSimd(StaticCast<Real3>(gridOrigin - frame.positionsOrigin));
   auto const& actorFromGridRotT = _gridFromActorRotation;
 
   // Transform the grid-space AABB into point-space. This gives us a quick way to reject whole
@@ -494,7 +518,7 @@ void GridSdf::FindPointContactsImpl(
     std::copy_n(&outputQueue.pointIndices[0], flushSize, &outIndices[outputOffset]);
 
     auto const actorFromGridLinearBatchT = Broadcast3x3<OutputV>(_actorFromGridMatT);
-    auto const actorFromGridTranslationBatch = Broadcast3<OutputV>(_actorFromGridMatT[3]);
+    auto const positionsFromGridTransBatch = Broadcast3<OutputV>(positionsFromGridTrans);
     auto const actorFromGridRotBatchT = Broadcast3x3<OutputV>(actorFromGridRotT);
 
     int i = 0;
@@ -509,9 +533,9 @@ void GridSdf::FindPointContactsImpl(
           Load<OutputV>(&outputQueue.gradientsInGridSpace[1][i]),
           Load<OutputV>(&outputQueue.gradientsInGridSpace[2][i])};
 
-      // The caller expects results in actor-space.
-      auto const pointsInActorSpace = TransformPointsBatch(
-          pointsInGridSpace, actorFromGridLinearBatchT, actorFromGridTranslationBatch);
+      // The caller expects actor-space results, with positions measured from frame.positionsOrigin.
+      auto const contactPositions = TransformPointsBatch(
+          pointsInGridSpace, actorFromGridLinearBatchT, positionsFromGridTransBatch);
 
       // Rotate gradients using the transpose of the rotation matrix on the right (the transpose is
       // the inverse in this case).
@@ -520,7 +544,7 @@ void GridSdf::FindPointContactsImpl(
       OutputV const distances =
           Load<OutputV>(&outputQueue.distancesInGridSpace[i]) * _actorFromGridScale;
 
-      StoreTransposed(&outContacts[outputOffset + i][0], pointsInActorSpace);
+      StoreTransposed(&outContacts[outputOffset + i][0], contactPositions);
       Store(&outSdf.val[outputOffset + i], distances);
       StoreTransposed(&outSdf.grad[outputOffset + i][0], gradientsInActorSpace);
     }
@@ -538,14 +562,14 @@ void GridSdf::FindPointContactsImpl(
           Load<OutputV>(&outputQueue.gradientsInGridSpace[1][i], tailSize),
           Load<OutputV>(&outputQueue.gradientsInGridSpace[2][i], tailSize)};
 
-      auto const pointsInActorSpace = TransformPointsBatch(
-          pointsInGridSpace, actorFromGridLinearBatchT, actorFromGridTranslationBatch);
+      auto const contactPositions = TransformPointsBatch(
+          pointsInGridSpace, actorFromGridLinearBatchT, positionsFromGridTransBatch);
       auto const gradientsInActorSpace =
           RotateVectorsBatch(gradientsInGridSpace, actorFromGridRotBatchT);
       OutputV const distances =
           Load<OutputV>(&outputQueue.distancesInGridSpace[i], tailSize) * _actorFromGridScale;
 
-      StoreTransposed(&outContacts[outputOffset + i][0], pointsInActorSpace);
+      StoreTransposed(&outContacts[outputOffset + i][0], contactPositions);
       Store(&outSdf.val[outputOffset + i], distances);
       StoreTransposed(&outSdf.grad[outputOffset + i][0], gradientsInActorSpace);
       outContacts.resize_noinit(newOutputSize);
@@ -727,7 +751,7 @@ void GridSdf::FindPointContactsImpl(
 
 void GridSdf::FindPointContacts(
     Span<Real3 const> points,
-    TransformRT const& pointsFromActor,
+    ContactQueryFrame const& frame,
     ContactDetectionParams const& params,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
@@ -760,10 +784,10 @@ void GridSdf::FindPointContacts(
 
   if (useInteriorSampling) {
     FindPointContactsImpl<GridExtrapolation::Unsupported>(
-        points, pointsFromActor, params, boundsInGridSpace, outIndices, outContacts, outSdf);
+        points, frame, params, boundsInGridSpace, outIndices, outContacts, outSdf);
   } else {
     FindPointContactsImpl<GridExtrapolation::UpperBound>(
-        points, pointsFromActor, params, boundsInGridSpace, outIndices, outContacts, outSdf);
+        points, frame, params, boundsInGridSpace, outIndices, outContacts, outSdf);
   }
 }
 

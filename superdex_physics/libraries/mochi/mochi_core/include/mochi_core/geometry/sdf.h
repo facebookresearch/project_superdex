@@ -22,7 +22,6 @@
 #include <mochi_core/utils/dynamic_array.h>
 #include <mochi_core/utils/nd_array.h>
 #include <mochi_core/utils/span.h>
-#include <mochi_core/utils/transform_rt.h>
 
 namespace mochi {
 
@@ -35,7 +34,7 @@ class Sdf {
   // Find contacts between a span of points and the 0-level set of the SDF (i.e., the collider).
   virtual void FindPointContacts(
       Span<Real3 const> points,
-      TransformRT const& pointsFromActor,
+      ContactQueryFrame const& frame,
       ContactDetectionParams const& params,
       DynamicArray<int>& outIndices,
       DynamicArray<Real3>& outContacts,

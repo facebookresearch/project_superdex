@@ -530,11 +530,10 @@ static void RootLinkTransformsToCoMLinkTransforms(
     Span<TransformRT> outTransformsCom) {
   auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   for (auto i = 0; i < links.size(); ++i) {
-    auto comLocal =
-        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal());
-    outTransformsCom[i] = TransformRT{
-        transformsRoot[i].GetRotation(),
-        transformsRoot[i].GetTranslation() + transformsRoot[i].GetRotation() * comLocal};
+    outTransformsCom[i] = ToTransformRT(
+        mochi::rigid::RootToCenterOfMass(
+            ToPreciseTransformRT(transformsRoot[i]),
+            ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal()));
   }
 }
 
@@ -545,11 +544,10 @@ static void ComLinkTransformsToRootLinkTransforms(
     Span<TransformRT> outTransformsRoot) {
   auto const& links = ecs::Get<CGroupMembers const>(reg, e).actors;
   for (auto i = 0; i < links.size(); ++i) {
-    auto comLocal =
-        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal());
-    outTransformsRoot[i] = TransformRT{
-        transformsCom[i].GetRotation(),
-        transformsCom[i].GetTranslation() - transformsCom[i].GetRotation() * comLocal};
+    outTransformsRoot[i] = ToTransformRT(
+        mochi::rigid::CenterOfMassToRoot(
+            ToPreciseTransformRT(transformsCom[i]),
+            ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal()));
   }
 }
 
@@ -1143,19 +1141,18 @@ void articulated::compound::CombinePoseAndLinkTargets(
     }
 
     TransformRT const targetTransformRoot = outLinkTransforms[i];
-    Real3 const comLocal =
-        ToReal3(ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal());
-    Real3 const fkTranslationRoot =
-        fkTransformCom.GetTranslation() - fkTransformCom.GetRotation() * comLocal;
+    Vec4r const comLocal = ecs::Get<CRigidBodyInertia const>(reg, links[i]).GetCenterOfMassLocal();
 
     // Merge partial link controls in root frame. In CoM frame, a nonzero CoM offset would couple a
     // position target to the selected rotation.
-    Quaternion const mergedRotation = Normalize(
-        isLinkRotControlled[i] ? targetTransformRoot.GetRotation() : fkTransformCom.GetRotation());
-    Real3 const mergedTranslationRoot =
-        isLinkPosControlled[i] ? targetTransformRoot.GetTranslation() : fkTranslationRoot;
-    outLinkTransforms[i] =
-        TransformRT{mergedRotation, mergedTranslationRoot + mergedRotation * comLocal};
+    PreciseTransformRT const merged{
+        .rotation = isLinkRotControlled[i] ? Normalize(targetTransformRoot.GetRotation())
+                                           : fkTransformCom.GetRotation(),
+        .translation = isLinkPosControlled[i]
+            ? StaticCast<Double3>(targetTransformRoot.GetTranslation())
+            : mochi::rigid::CenterOfMassToRoot(ToPreciseTransformRT(fkTransformCom), comLocal)
+                  .translation};
+    outLinkTransforms[i] = ToTransformRT(mochi::rigid::RootToCenterOfMass(merged, comLocal));
   }
 
   // Convert back to root frame

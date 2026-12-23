@@ -429,6 +429,53 @@ struct CDeformedContactSkinNodes : public NoCopy {
 template <TimeStep kStep>
 struct CContactSamples : public ContactSamples {};
 
+// Transposed matrix of the transform between two poses, in double. Equal poses give bit-identical
+// matrices.
+[[nodiscard]] VMatrix4x4d ComputeColliderFromCollidingMatT(
+    PreciseTransformRT const& worldFromColliding,
+    PreciseTransformRT const& worldFromCollider);
+
+// Displacement of a colliding actor's samples since stage start, in the space of a rigid collider:
+// A p - A0 p0 = (A - A0) p0 + R (p - p0), with A = [R t]. A - A0 is formed in double, so the
+// displacement is exactly zero for a stationary pair.
+class StageDisplacement {
+ public:
+  // Inline, so that loops over contacts keep the matrices in registers.
+  MOCHI_FORCE_INLINE StageDisplacement(
+      PreciseTransformRT const& worldFromColliding,
+      PreciseTransformRT const& worldFromCollidingStageStart,
+      PreciseTransformRT const& worldFromCollider,
+      PreciseTransformRT const& worldFromColliderStageStart,
+      Span<Real3 const> samples,
+      Span<Real3 const> samplesStageStart)
+      : _samples(samples),
+        _samplesStageStart(samplesStageStart),
+        _samplesMove(samples.data() != samplesStageStart.data()) {
+    auto const matT = ComputeColliderFromCollidingMatT(worldFromColliding, worldFromCollider);
+    auto const matStageStartT =
+        ComputeColliderFromCollidingMatT(worldFromCollidingStageStart, worldFromColliderStageStart);
+    _colliderFromCollidingMatT = StaticCast<VMatrix4x4r>(matT);
+    _deltaMatT = StaticCast<VMatrix4x4r>(matT - matStageStartT);
+  }
+
+  [[nodiscard]] MOCHI_FORCE_INLINE Real3 operator()(int sampleIdx) const {
+    Real3 const& sampleStageStart = _samplesStageStart[sampleIdx];
+    Vec4r displacement = DotVecMat4x4(ToSimd(sampleStageStart, 1_r), _deltaMatT);
+    if (_samplesMove) {
+      displacement +=
+          DotVecMat3x3(ToSimd(_samples[sampleIdx] - sampleStageStart), _colliderFromCollidingMatT);
+    }
+    return ToReal3(displacement);
+  }
+
+ private:
+  Span<Real3 const> _samples;
+  Span<Real3 const> _samplesStageStart;
+  bool _samplesMove; // Rigid colliding actors share one sample array between time slices.
+  VMatrix4x4r _colliderFromCollidingMatT;
+  VMatrix4x4r _deltaMatT;
+};
+
 /** @brief All partitions of the contact points of an actor. */
 struct CContactPartitions : public NoCopy {
   CContactPartitions(std::vector<ContactPartition>&& partitions)
@@ -1112,6 +1159,7 @@ void AddStageStartCollisionDetection(
     entt::registry const& reg,
     entt::entity e,
     CContactSamples<TimeStep::Current> const& samples,
+    CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
     CTimeIntegratorState const& intState,
     CActiveCollisions<kIsSync, TimeStep::StageStart> const& stageStartCollisions,
@@ -1285,18 +1333,18 @@ inline real GetColliderPadding(ContactParams const& contactParams) {
       GetCollidingPadding(reg, colliding, collider);
 }
 
-// Padding [m] that covers the rounding of bounds placed in real with `pose`. Narrow phase subtracts
-// translations in double (see InvertAndCompose), so culling without it could drop pairs in contact.
-// The factor of three is a conservative margin for the roundings of placing, padding and testing
-// the bounds where the translation dominates the shape's coordinates.
+// Padding [m] that covers the rounding of bounds placed in real with `pose`. Narrow phase composes
+// poses in double, so culling without it could drop pairs in contact. Where the translation
+// dominates the shape's coordinates, placing a plane, the worst case, errs by several epsilon of
+// it. The rest is a margin for padding and testing the bounds.
 [[nodiscard]] inline real GetRoundingPadding(TransformRT const& pose) {
-  return 3_r * std::numeric_limits<real>::epsilon() * Max(Abs(pose.GetTranslation()));
+  return 8_r * std::numeric_limits<real>::epsilon() * Norm(pose.GetTranslation());
 }
 
 // Expand a collider's bounding volume to include contact penalty falloff, plus `extraPadding`,
 // added to the signed collider padding before clamping at zero: the colliding padding, so that
-// sample points outside receive zero contact penalty (see GetCollidingPadding), or the rounding
-// padding of bounds placed in world space (see GetRoundingPadding).
+// sample points outside receive zero contact penalty (see GetCollidingPadding), the rounding
+// padding of placed bounds (see GetRoundingPadding), or their sum.
 template <class ShapeT>
 auto ExpandColliderBoundsForContact(
     ShapeT const& colliderBounds,

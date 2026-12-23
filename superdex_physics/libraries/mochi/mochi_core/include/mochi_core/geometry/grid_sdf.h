@@ -70,7 +70,7 @@ class GridSdf final : public Sdf {
 
   void FindPointContacts(
       Span<Real3 const> points,
-      TransformRT const& pointsFromActor,
+      ContactQueryFrame const& frame,
       ContactDetectionParams const& params,
       DynamicArray<int>& outIndices,
       DynamicArray<Real3>& outContacts,
@@ -117,7 +117,7 @@ class GridSdf final : public Sdf {
   template <GridExtrapolation kExtrapolationType>
   void FindPointContactsImpl(
       Span<Real3 const> points,
-      TransformRT const& pointsFromActor,
+      ContactQueryFrame const& frame,
       ContactDetectionParams const& params,
       Aabb const& boundsInGridSpace,
       DynamicArray<int>& outIndices,

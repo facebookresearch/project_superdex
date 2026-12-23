@@ -169,17 +169,27 @@ MOCHI_FORCE_INLINE bool Quaternion::operator!=(Quaternion const& rhs) const {
   return data != rhs.data;
 }
 
-MOCHI_FORCE_INLINE Quaternion Quaternion::operator*(Quaternion const& rhs) const {
-  return Quaternion{MulAdd(
-      Shuffle<0, 0, 0, 0>(this->data),
-      Neg<false, true, false, true>(Shuffle<3, 2, 1, 0>(rhs.data)),
+namespace details {
+
+// Quaternion product, for XYZW vectors of any precision.
+template <class T>
+[[nodiscard]] MOCHI_FORCE_INLINE Simd<T, 4> MultiplyQuaternions(Simd<T, 4> a, Simd<T, 4> b) {
+  return MulAdd(
+      Shuffle<0, 0, 0, 0>(a),
+      Neg<false, true, false, true>(Shuffle<3, 2, 1, 0>(b)),
       MulAdd(
-          Shuffle<1, 1, 1, 1>(this->data),
-          Neg<false, false, true, true>(Shuffle<2, 3, 0, 1>(rhs.data)),
+          Shuffle<1, 1, 1, 1>(a),
+          Neg<false, false, true, true>(Shuffle<2, 3, 0, 1>(b)),
           MulAdd(
-              Shuffle<2, 2, 2, 2>(this->data),
-              Neg<true, false, false, true>(Shuffle<1, 0, 3, 2>(rhs.data)),
-              Shuffle<3, 3, 3, 3>(this->data) * rhs.data)))};
+              Shuffle<2, 2, 2, 2>(a),
+              Neg<true, false, false, true>(Shuffle<1, 0, 3, 2>(b)),
+              Shuffle<3, 3, 3, 3>(a) * b)));
+}
+
+} // namespace details
+
+MOCHI_FORCE_INLINE Quaternion Quaternion::operator*(Quaternion const& rhs) const {
+  return Quaternion{mochi::details::MultiplyQuaternions(this->data, rhs.data)};
 }
 
 MOCHI_FORCE_INLINE Quaternion Quaternion::operator-() const {

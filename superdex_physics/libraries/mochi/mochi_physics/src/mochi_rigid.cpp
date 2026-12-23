@@ -99,8 +99,8 @@ void rigid::SetRootTransform(
   rootTransform.SetPreciseWorldFromLocal(worldFromLocal);
 
   // Sum in double: rounding the COM at the world scale would misplace the body far from the origin.
-  Double3 const com = worldFromLocal.translation +
-      StaticCast<Double3>(ToReal3(worldFromLocal.rotation * rbInertia.GetCenterOfMassLocal()));
+  Double3 const com =
+      RootToCenterOfMass(worldFromLocal, rbInertia.GetCenterOfMassLocal()).translation;
   if (!isLink) {
     MOCHI_ASSERT_VERBOSE(intPoses, "Standalone actors have a pose history.");
     StateOrigin::Move(com, outCurrState, prevPose, *intPoses, rootTransform);

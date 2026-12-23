@@ -133,15 +133,15 @@ static void TransformToColliderSpacePointCloud(
   });
 }
 
+// Both slices measure positions from the same origin, so they differ by the sample's displacement.
 static void TransformToColliderSpaceRigid(
-    CContactSamples<TimeStep::Current> const& samples,
-    VMatrix4x4r const& colliderFromCollidingT,
+    StageDisplacement const& displacement,
+    ContactDetectionResult const& stageStart,
     Span<ContactCorrespondence::Pair const> missingSamples,
     Span<Real3> outPos) {
   for (int i = 0; i < missingSamples.size(); ++i) {
-    auto const& sampleIdx = missingSamples[i].first;
-    Vec4r const collidingSamplePos = ToSimd(samples.positions[sampleIdx], 1_r);
-    outPos[i] = ToReal3(DotVecMat4x4(collidingSamplePos, colliderFromCollidingT));
+    auto const& [sampleIdx, contactIdx] = missingSamples[i];
+    outPos[i] = stageStart.posColliding[contactIdx] + displacement(sampleIdx);
   }
 }
 
@@ -150,22 +150,23 @@ static void AddPerCollisionMissingStageStartContacts(
     entt::entity colliding,
     entt::entity collider,
     CContactSamples<TimeStep::Current> const& samples,
+    Span<Real3 const> positionsStageStart,
     PreciseTransformRT const& worldFromColliding,
     TimeIntegratorState const& intState,
     ContactDetectionResult const& stageStart,
     Span<ContactCorrespondence::Pair const> missingSamples,
     ContactDetectionResult& current) {
+  MOCHI_ASSERT_VERBOSE(
+      NearEqual(stageStart.positionsOrigin, current.positionsOrigin),
+      "Both slices should measure positions from the same origin.");
+
   // Identify collider type.
   bool const isMappedCollider = ecs::Has<CSdfMapping<TimeStep::Current>>(reg, collider);
   bool const isPointCloudCollider = ecs::Has<TagUsePointCloudContact>(reg, collider);
 
-  // Get the frame of the current contact positions.
-  PreciseTransformRT const worldFromPositions = GetWorldFromContactPositions(
-      GetContactRootTransform<TimeStep::Current>(
-          intState, reg, collider, ecs::Get<CRootTransform const>(reg, collider)),
-      current.positionsOrigin);
-  auto const positionsFromColliding = InvertAndCompose(worldFromPositions, worldFromColliding);
-  VMatrix4x4r const positionsFromCollidingT = ToVMatrix4x4Transpose(positionsFromColliding);
+  auto const& rootCollider = ecs::Get<CRootTransform const>(reg, collider);
+  PreciseTransformRT const worldFromCollider =
+      GetContactRootTransform<TimeStep::Current>(intState, reg, collider, rootCollider);
 
   // Transform missing samples to collider space.
   MOCHI_FILO_STACK_ALLOCATOR(allocator, 1024 * sizeof(Real3));
@@ -180,12 +181,20 @@ static void AddPerCollisionMissingStageStartContacts(
         collider,
         samples,
         stageStart,
-        positionsFromCollidingT,
+        ToVMatrix4x4Transpose(
+            ToTransformRT(InvertAndCompose(worldFromCollider, worldFromColliding))),
         missingSamples,
         posCollidingMissing);
   } else {
-    TransformToColliderSpaceRigid(
-        samples, positionsFromCollidingT, missingSamples, posCollidingMissing);
+    StageDisplacement const displacement(
+        worldFromColliding,
+        GetContactRootTransform<TimeStep::StageStart>(
+            intState, reg, colliding, ecs::Get<CRootTransform const>(reg, colliding)),
+        worldFromCollider,
+        GetContactRootTransform<TimeStep::StageStart>(intState, reg, collider, rootCollider),
+        samples.positions,
+        positionsStageStart);
+    TransformToColliderSpaceRigid(displacement, stageStart, missingSamples, posCollidingMissing);
   }
 
   // Reserve space for appending missing stage-start contacts.
@@ -206,7 +215,7 @@ static void AddPerCollisionMissingStageStartContacts(
   } else if (current.sampleIndices.empty()) {
     // Rigid or point-cloud collider with no current contacts - initialize shared Jacobian.
     current.jacColliderFromWorld.resize_noinit(1);
-    current.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromPositions.rotation);
+    current.jacColliderFromWorld[0] = ToVMatrix3x3Transpose(worldFromCollider.rotation);
     current.jacColliderFromWorldStageStart.resize_noinit(1);
     current.jacColliderFromWorldStageStart[0] = stageStart.jacColliderFromWorld[0];
   }
@@ -234,8 +243,7 @@ static void AddPerCollisionMissingStageStartContacts(
     current.posColliding.push_back(posCollidingMissing[i]);
     current.sdfInfo.val.push_back(distanceTolerance);
     current.sdfInfo.grad.push_back(stageStart.sdfInfo.grad[contactIdx]);
-    current.posCollidingStageStart.push_back(Rebase(
-        stageStart.posColliding[contactIdx], stageStart.positionsOrigin, current.positionsOrigin));
+    current.posCollidingStageStart.push_back(stageStart.posColliding[contactIdx]);
     current.sdfInfoStageStart.val.push_back(stageStart.sdfInfo.val[contactIdx]);
     current.sdfInfoStageStart.grad.push_back(stageStart.sdfInfo.grad[contactIdx]);
     if (isMappedCollider) {
@@ -258,6 +266,7 @@ static void AddMissingStageStartContacts(
     entt::registry const& reg,
     entt::entity colliding,
     CContactSamples<TimeStep::Current> const& samples,
+    Span<Real3 const> positionsStageStart,
     PreciseTransformRT const& worldFromColliding,
     TimeIntegratorState const& intState,
     CActiveCollisions<kIsSync, TimeStep::StageStart> const& stageStartCollisions,
@@ -288,6 +297,7 @@ static void AddMissingStageStartContacts(
             colliding,
             outCurrentCollisions[c].colliderEntity,
             samples,
+            positionsStageStart,
             worldFromColliding,
             intState,
             stageStart,
@@ -305,6 +315,7 @@ void mochi::AddStageStartCollisionDetection(
     entt::registry const& reg,
     entt::entity e,
     CContactSamples<TimeStep::Current> const& samples,
+    CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
     CTimeIntegratorState const& intState,
     CActiveCollisions<kIsSync, TimeStep::StageStart> const& stageStartCollisions,
@@ -317,6 +328,7 @@ void mochi::AddStageStartCollisionDetection(
       reg,
       e,
       samples,
+      samplesStageStartDeformable ? samplesStageStartDeformable->positions : samples.positions,
       worldFromColliding,
       intState,
       stageStartCollisions,
@@ -329,6 +341,7 @@ template void mochi::AddStageStartCollisionDetection</*kIsSync*/ false>(
     entt::registry const& reg,
     entt::entity e,
     CContactSamples<TimeStep::Current> const& samples,
+    CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
     CTimeIntegratorState const& intState,
     CActiveCollisions</*kIsSync*/ false, TimeStep::StageStart> const& stageStartCollisions,
@@ -339,6 +352,7 @@ template void mochi::AddStageStartCollisionDetection</*kIsSync*/ true>(
     entt::registry const& reg,
     entt::entity e,
     CContactSamples<TimeStep::Current> const& samples,
+    CContactSamples<TimeStep::StageStart> const* samplesStageStartDeformable,
     CRootTransform const& root,
     CTimeIntegratorState const& intState,
     CActiveCollisions</*kIsSync*/ true, TimeStep::StageStart> const& stageStartCollisions,

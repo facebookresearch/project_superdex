@@ -177,22 +177,6 @@ template <TimeStep kTimeStep>
   return root.GetPreciseWorldFromLocal();
 }
 
-// A collider's root transform, with its origin moved to a ContactDetectionResult::positionsOrigin.
-// Pass the root that detection measured the positions with (GetContactRootTransform, same time
-// slice): another root shifts the lever arms and anchors.
-[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT GetWorldFromContactPositions(
-    PreciseTransformRT const& worldFromCollider,
-    Double3 const& positionsOrigin) {
-  if (positionsOrigin == Double3{}) {
-    return worldFromCollider;
-  }
-
-  return {
-      .rotation = worldFromCollider.rotation,
-      .translation = worldFromCollider.translation +
-          RotateNormalized(worldFromCollider.rotation, positionsOrigin)};
-}
-
 // Rotation of the frame of a rigid actor's async contact positions, and the actor's COM in it.
 // comWorld is the actor's center of mass at kTimeStep.
 template <TimeStep kTimeStep>
@@ -204,12 +188,12 @@ template <TimeStep kTimeStep>
   entt::entity const collider = collision.colliderEntity;
   MOCHI_ASSERT_VERBOSE(reg.all_of<TagStaticActor>(collider), "Async colliders are static.");
 
-  PreciseTransformRT const worldFromPositions = GetWorldFromContactPositions(
-      GetStaticContactRootTransform<kTimeStep>(
-          intState, reg, collider, reg.get<CRootTransform const>(collider)),
-      collision.collisionResult.positionsOrigin);
-  auto const com = StaticCast<Real3>(comWorld - worldFromPositions.translation);
-  return {worldFromPositions.rotation, ToSimd(worldFromPositions.rotation.GetConjugate() * com)};
+  PreciseTransformRT const worldFromCollider = GetStaticContactRootTransform<kTimeStep>(
+      intState, reg, collider, reg.get<CRootTransform const>(collider));
+  Double3 const comInCollider = RotateNormalized(
+      worldFromCollider.rotation.GetConjugate(), comWorld - worldFromCollider.translation);
+  auto const com = StaticCast<Real3>(comInCollider - collision.collisionResult.positionsOrigin);
+  return {worldFromCollider.rotation, ToSimd(com)};
 }
 
 // World-space bounds of a static collider over a step, expanded to include contact penalty falloff
@@ -286,17 +270,29 @@ void SetVelocity(
     ecs::Excluded<TagArticulatedLinkActor>,
     CRigidVel<TimeStep::Current>& outCurrVel);
 
+// Convert the pose of a body between its root and its center of mass, `comLocal` in the root's
+// frame.
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT
+RootToCenterOfMass(PreciseTransformRT const& worldFromRoot, Vec4r const& comLocal) {
+  return {
+      .rotation = worldFromRoot.rotation,
+      .translation = worldFromRoot.TransformPoint(StaticCast<Double3>(ToReal3(comLocal)))};
+}
+
+[[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT
+CenterOfMassToRoot(PreciseTransformRT const& worldFromCom, Vec4r const& comLocal) {
+  return RootToCenterOfMass(worldFromCom, -comLocal);
+}
+
 // Unrounded world root transform of a state stored relative to `stateOrigin`.
 [[nodiscard]] MOCHI_FORCE_INLINE PreciseTransformRT RigidStateToPreciseRootTransform(
     Vec4r const& comLocal,
     TransformRT const& state,
     Double3 const& stateOrigin) {
-  Quaternion const& rotation = state.GetRotation();
-  return {
-      .rotation = rotation,
-      .translation = stateOrigin +
-          (StaticCast<Double3>(state.GetTranslation()) -
-           StaticCast<Double3>(ToReal3(rotation * comLocal)))};
+  return CenterOfMassToRoot(
+      {.rotation = state.GetRotation(),
+       .translation = stateOrigin + StaticCast<Double3>(state.GetTranslation())},
+      comLocal);
 }
 
 // World pose of a dynamic rigid actor or link at its center of mass. Subtract its translation from

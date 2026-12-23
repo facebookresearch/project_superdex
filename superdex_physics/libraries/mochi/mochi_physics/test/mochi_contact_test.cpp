@@ -737,8 +737,7 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
     params.worldFromLocal = worldFromCollider;
     switch (GetParam()) {
       case FarCollider::Plane: {
-        // Level in the world, with its normal along no axis of its frame, so that moving the
-        // contact positions' origin parallel to the plane needs the general projection.
+        // Level in the world, with its normal along no axis of its frame: the general case.
         Quaternion const tilt = Quaternion::RotationX(0.5_r);
         params.shape = _mochiContext->CreatePlaneShape(tilt * kReal3YAxis, 0_r, ExpectOK{});
         params.worldFromLocal = worldFromCollider * TransformRT{tilt.GetConjugate()};
@@ -767,25 +766,20 @@ class FarColliderContactTest : public test::MochiSceneTestBase,
 
   // Creates a dynamic cube with 0.5 m sides, centered at `center` in its actor frame.
   Actor* CreateCube(TransformRT const& worldFromCube, Real3 const& center = {}) {
-    auto [coordinates, connectivity] =
-        test::CreateMinimalTetMeshUnitCube(Real3{0.5_r, 0.5_r, 0.5_r});
-    for (auto& coordinate : coordinates) {
-      coordinate += center - Real3{0.25_r, 0.25_r, 0.25_r};
-    }
     RigidActorParams params;
-    params.shape = _mochiContext->CreateTetMeshShape(
-        Flatten(MakeSpan(coordinates)), Flatten(MakeSpan(connectivity)), ExpectOK{});
+    params.shape = test::CreateUnitCubeTetMeshShape(
+        _mochiContext, Real3{0.5_r, 0.5_r, 0.5_r}, center - Real3{0.25_r, 0.25_r, 0.25_r});
     params.worldFromLocal = worldFromCube;
     return _scene->CreateRigidActor(params, ExpectOK{});
   }
 };
 
-// Friction treats any difference between current and stage-start contact positions as slip, so a
-// stationary pair must produce identical positions on both sides. With implicit normals, stage
-// start subtracts each contact's displacement; with explicit normals, it repeats the query. A copy
-// of the pair translated by an offset that float represents exactly must find the same contact
-// positions: a pair's relative pose rotates the difference of their translations, not each
-// translation.
+// Friction treats any difference between current and stage-start contact positions as slip, so any
+// rounding difference would make a stationary pair creep: both sides must be identical. With
+// implicit normals, stage start subtracts each contact's displacement; with explicit normals, it
+// repeats the query. A copy of the pair translated by an offset that float represents exactly must
+// find the same contact positions: a pair's relative pose rotates the difference of their
+// translations, not each translation.
 TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
   // The yaw keeps the flat colliders' top face at y = 0. The cube is about 32 m from the collider's
   // origin. Float represents the cube's x at 1024 m.
@@ -811,10 +805,6 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
   // Its root needs more precision than float.
   auto& offsetState = GetRegistry().get<CRigidState<TimeStep::Current>>(GetEntity(offsetCube));
   offsetState.value.SetTranslation(offsetState.value.GetTranslation() + Real3{0_r, 0_r, 0x1p-21_r});
-
-  // The frame of plane contact positions, moved near the cube in world coordinates, rounds at the
-  // scale of the offset in double. Float positions absorb that: 1e-12 is below their resolution.
-  real const copyTol = GetParam() == FarCollider::Plane ? 1e-12_r : 0_r;
 
   for (bool explicitNormals : {false, true}) {
     SolverParams solverParams = _scene->GetSolverParams();
@@ -862,9 +852,7 @@ TEST_P(FarColliderContactTest, StationaryContactPositionsMatchStageStart) {
       }
     }
     EXPECT_FALSE(positions[0].empty());
-    EXPECT_TRUE(
-        test::NearEqualSpan(
-            Flatten(MakeConstSpan(positions[0])), Flatten(MakeConstSpan(positions[1])), copyTol));
+    EXPECT_EQ(positions[0], positions[1]);
   }
 }
 
@@ -902,46 +890,104 @@ TEST_P(FarColliderContactTest, LeavingContactEmptiesPotentialCollidersAndResults
   EXPECT_FALSE(reg.get<CurrentCollisions const>(e).HasColliders());
 }
 
-// Explicit normals carry contacts from stage start over to the current time, at their samples'
-// current positions. A cube that leaves contact 2^16 m from the origin moves by 1/512 m along x,
-// which float rounds away from its root transform, but not from the contacts carried over.
-TEST_P(FarColliderContactTest, CarriedContactsMoveWithTheCube) {
+// Contacts take their samples' current and stage-start positions, whether current detection finds
+// them or, with explicit normals, they are carried over from stage start. A cube 2^16 m from the
+// origin turns by 0.1 rad about its center and moves along x by less than float resolves there,
+// while the collider moves along x by one float spacing. Every contact must map through the
+// collider's pose at each slice and the positions' origin, the cube's center at stage start, to its
+// sample, within 1e-6 m (1e-5 m for grid SDFs).
+TEST_P(FarColliderContactTest, ContactsMoveWithTheCube) {
   Real3 const offset{65536_r, 0_r, 0_r};
-  Actor const* const collider = CreateFarCollider(TransformRT{offset});
+  Actor* const collider = CreateFarCollider(TransformRT{offset});
   ASSERT_NE(collider, nullptr);
-  Quaternion const worldFromCollider = collider->GetRootTransform().GetRotation();
-  // At stage start, it penetrates the top face by 1/32 m; at the current time, 1/32 m above it.
-  Actor* const cube = CreateCube(TransformRT{offset + Real3{0_r, 7_r / 32_r, 32_r}});
+  // At stage start, it penetrates the top face by 1/32 m. Lifting it by 1/256 m keeps contacts,
+  // and by 1/16 m loses them all.
+  Quaternion const yaw = Quaternion::RotationY(0.3_r);
+  Real3 const center{-1_r, 0_r, 0_r};
+  Actor* const cube =
+      CreateCube(TransformRT{yaw, offset + Real3{0_r, 7_r / 32_r, 32_r} - yaw * center}, center);
   ASSERT_NE(cube, nullptr);
-  SolverParams solverParams = _scene->GetSolverParams();
-  solverParams.experimentalEval.explicitNormals = true;
-  _scene->SetSolverParams(solverParams, ExpectOK{});
+
+  PreciseTransformRT const worldFromColliderStageStart =
+      ToPreciseTransformRT(collider->GetRootTransform());
+  PreciseTransformRT const worldFromCollider{
+      .rotation = worldFromColliderStageStart.rotation,
+      .translation = worldFromColliderStageStart.translation + Double3{1.0 / 128.0, 0.0, 0.0}};
+  collider->SetRootTransform(ToTransformRT(worldFromCollider), ExpectOK{});
 
   auto& reg = GetRegistry();
   reg.ctx<CSceneTime>().Advance(0.001);
   PreStepEcs(reg);
 
+  // Grid SDF positions round in the grid's space, whose data is 32 m from its origin.
+  double const positionTol = GetParam() == FarCollider::GridSdf ? 1e-5 : 1e-6;
+
   entt::entity const e = GetEntity(cube);
-  Real3 const displacement{1_r / 512_r, 1_r / 16_r, 0_r};
-  auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
-  state.value.SetTranslation(state.value.GetTranslation() + displacement);
-  rigid::ComputeRootTransformCurrent(
-      reg.get<CRigidBodyInertia const>(e), state, reg.get<CRootTransform>(e));
-
+  auto& root = reg.get<CRootTransform>(e);
   DetectCollisions<TimeStep::StageStart>(reg);
-  DetectCollisions<TimeStep::Current>(reg);
 
+  PreciseTransformRT const& worldFromCubeStageStart = root.worldFromLocalStageStart;
+  Double3 const worldCenterStageStart =
+      worldFromCubeStageStart.TransformPoint(StaticCast<Double3>(center));
+  auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e).positions;
   auto const& collisions =
       reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
-  ASSERT_TRUE(collisions.HasContact());
-  for (auto const& collision : collisions) {
-    auto const& result = collision.collisionResult;
-    ASSERT_EQ(result.posColliding.size(), result.posCollidingStageStart.size());
-    for (int i = 0; i < isize(result.posColliding); ++i) {
+
+  Quaternion const yawCurrent = Quaternion::RotationY(0.4_r);
+  for (auto [explicitNormals, lift] :
+       {std::pair{false, 1.0 / 256.0}, {true, 1.0 / 256.0}, {true, 1.0 / 16.0}}) {
+    SolverParams solverParams = _scene->GetSolverParams();
+    solverParams.experimentalEval.explicitNormals = explicitNormals;
+    _scene->SetSolverParams(solverParams, ExpectOK{});
+
+    // Float spacing is 1/128 m at the cube's root.
+    Double3 const worldCenter = worldCenterStageStart + Double3{1.0 / 512.0, lift, 0.001};
+    PreciseTransformRT const worldFromCube{
+        .rotation = yawCurrent,
+        .translation = worldCenter - RotateNormalized(yawCurrent, StaticCast<Double3>(center))};
+    auto& state = reg.get<CRigidState<TimeStep::Current>>(e);
+    state.value = TransformRT{yawCurrent, StaticCast<Real3>(worldCenter - root.GetStateOrigin())};
+    rigid::ComputeRootTransformCurrent(reg.get<CRigidBodyInertia const>(e), state, root);
+    DetectCollisions<TimeStep::Current>(reg);
+
+    // The large lift carries every contact, at the threshold.
+    bool const allCarried = lift > 1.0 / 32.0;
+    ASSERT_TRUE(collisions.HasContact());
+    for (auto const& collision : collisions) {
+      auto const& result = collision.collisionResult;
       EXPECT_NEAR_TOL(
-          displacement,
-          worldFromCollider * (result.posColliding[i] - result.posCollidingStageStart[i]),
-          1e-5_r);
+          worldCenterStageStart,
+          worldFromColliderStageStart.TransformPoint(result.positionsOrigin),
+          1e-6);
+      ASSERT_EQ(result.posColliding.size(), result.posCollidingStageStart.size());
+      real const threshold = GetPairPenaltyThresholdDist(reg, e, collision.colliderEntity);
+      EXPECT_NE(allCarried, std::ranges::min(result.sdfInfo.val) < threshold);
+      for (int i = 0; i < isize(result.posColliding); ++i) {
+        if (allCarried) {
+          EXPECT_EQ(threshold, result.sdfInfo.val[i]);
+        }
+        auto const sample = StaticCast<Double3>(samples[result.sampleIndices[i]]);
+        Double3 const point = worldFromCube.TransformPoint(sample);
+        Double3 const pointStageStart = worldFromCubeStageStart.TransformPoint(sample);
+        EXPECT_NEAR_TOL(
+            pointStageStart,
+            worldFromColliderStageStart.TransformPoint(
+                result.positionsOrigin + StaticCast<Double3>(result.posCollidingStageStart[i])),
+            positionTol);
+        EXPECT_NEAR_TOL(
+            point,
+            worldFromCollider.TransformPoint(
+                result.positionsOrigin + StaticCast<Double3>(result.posColliding[i])),
+            positionTol);
+        // Friction takes the difference between both for slip, relative to the collider, which
+        // only translates. With explicit normals, it has the rounding of both queries.
+        Double3 const slip = point - pointStageStart -
+            (worldFromCollider.translation - worldFromColliderStageStart.translation);
+        EXPECT_NEAR_TOL(
+            StaticCast<Real3>(RotateNormalized(worldFromCollider.rotation.GetConjugate(), slip)),
+            result.posColliding[i] - result.posCollidingStageStart[i],
+            explicitNormals ? static_cast<real>(positionTol) : 4e-7_r);
+      }
     }
   }
 }
@@ -964,17 +1010,17 @@ INSTANTIATE_TEST_SUITE_P(
 
 class FarPlaneContactTest : public FarColliderContactTest {};
 
-// Planes measure contact positions from an origin near the colliding actor (see
+// Async contact measures positions from an origin near the colliding actor (see
 // ContactDetectionResult::positionsOrigin). With explicit normals, current detection also appends
 // the stage-start contacts that it misses, at the penalty threshold: lifting the cube 3 cm after
 // stage-start detection makes it miss some. The two level planes' origins are 1 km from the cube
-// along them and 2 m apart. Their moved frames coincide in world, so their results differ only in
-// `positionsOrigin`: merging the other plane's stage-start contacts would misplace them by 2 m.
-// Every contact must map through its plane's pose and origin to its sample at both slices, and
-// record the sample's height above the planes, y = 0, capped at the threshold.
+// along them, and one is turned by half a turn about their normal, so merging the other plane's
+// stage-start contacts would misplace them. Every contact must map through its plane's pose and
+// origin to its sample at both slices, and record the sample's height above the planes, y = 0,
+// capped at the threshold.
 TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
   std::array<Actor*, 2> const planes{
-      CreateFarCollider(), CreateFarCollider(TransformRT{Real3{0_r, 0_r, 2_r}})};
+      CreateFarCollider(), CreateFarCollider(TransformRT{Quaternion{0_r, 1_r, 0_r, 0_r}})};
   Actor* const cube = CreateCube(
       TransformRT{
           Quaternion::FromRotationVector(Real3{0.31_r, -0.58_r, 0.24_r}),
@@ -998,10 +1044,6 @@ TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
   root.SetPreciseWorldFromLocal(lifted);
   DetectCollisions<TimeStep::Current>(reg);
 
-  auto const toWorld = [](PreciseTransformRT const& frame, Double3 const& p) {
-    return frame.translation + RotateNormalized(frame.rotation, p);
-  };
-
   auto const& current = reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
   auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e).positions;
   for (Actor* const planeActor : planes) {
@@ -1016,16 +1058,15 @@ TEST_P(FarPlaneContactTest, ContactsMapToSamplesAtBothSlices) {
     int numAppended = 0;
     for (int i = 0; i < isize(result.sampleIndices); ++i) {
       auto const sample = StaticCast<Double3>(samples[result.sampleIndices[i]]);
-      Double3 const point = toWorld(lifted, sample);
+      Double3 const point = lifted.TransformPoint(sample);
       EXPECT_NEAR_TOL(
           point,
-          toWorld(
-              worldFromPlane, result.positionsOrigin + StaticCast<Double3>(result.posColliding[i])),
+          worldFromPlane.TransformPoint(
+              result.positionsOrigin + StaticCast<Double3>(result.posColliding[i])),
           1e-5);
       EXPECT_NEAR_TOL(
-          toWorld(root.worldFromLocalStageStart, sample),
-          toWorld(
-              worldFromPlane,
+          root.worldFromLocalStageStart.TransformPoint(sample),
+          worldFromPlane.TransformPoint(
               result.positionsOrigin + StaticCast<Double3>(result.posCollidingStageStart[i])),
           1e-5);
       auto const height = StaticCast<real>(point[1]);
@@ -1145,6 +1186,36 @@ TEST_F(MidPhaseCullingTest, BoundsContainFarGeometry) {
   using PotentialColliders = CPotentialColliders</*kIsSync*/ true>;
   EXPECT_TRUE(Contains(reg.get<PotentialColliders const>(a), b));
   EXPECT_TRUE(Contains(reg.get<PotentialColliders const>(b), a));
+}
+
+// The narrow phase culls samples against the collider placed in the colliding actor's frame. A
+// plane 1 km from its origin along it rounds there by more than the depth of a box halfway into it,
+// but the padding for rounding covers it. The box's rotation is off unit length by a few float
+// epsilon in both precisions, as when it comes from an asset, which must not displace the plane.
+TEST_F(MidPhaseCullingTest, KeepsContactFarAlongAPlane) {
+  RigidActorParams planeParams;
+  planeParams.isStatic = true;
+  planeParams.shape = _mochiContext->CreatePlaneShape(kReal3YAxis, 0_r, ExpectOK{});
+  planeParams.contact.penaltyThresholdDefault = 0_r;
+  _scene->CreateRigidActor(planeParams, ExpectOK{});
+
+  real constexpr kSize = 1024_r * std::numeric_limits<real>::epsilon();
+  constexpr auto kFloatEpsilon = static_cast<real>(std::numeric_limits<float>::epsilon());
+  RigidActorParams params;
+  params.shape = test::CreateUnitCubeTetMeshShape(
+      _mochiContext, Real3{kSize, kSize, kSize}, Real3{-kSize, -kSize, -kSize} / 2_r);
+  params.worldFromLocal = TransformRT{
+      Quaternion{0.8_r + 4_r * kFloatEpsilon, 0.6_r + 3_r * kFloatEpsilon, 0_r, 0_r},
+      Real3{-1024_r, 0_r, 0_r}};
+  params.contact.penaltyThresholdDefault = 0_r;
+  entt::entity const box = GetEntity(_scene->CreateRigidActor(params, ExpectOK{}));
+
+  auto& reg = GetRegistry();
+  reg.ctx<CSceneTime>().Advance(CSceneTime::kDefaultTimeStep);
+  PreStepEcs(reg);
+  DetectCollisions<TimeStep::Current>(reg);
+  EXPECT_TRUE(
+      (reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(box).HasContact()));
 }
 
 // A soft collider skips its map updates while no actor lists it as a potential collider, and
@@ -5157,11 +5228,15 @@ TEST_F(SkinnedContactPairCapacityTest, PartitionedPairsCanExceedActorPairs) {
 
 // Partitions copy the positionsOrigin of the aggregate result: with a static plane 1 mm into the
 // skin, whose origin is 1 km away along it and whose axes are the world's, it is the skin's root,
-// the world origin, on the plane's parallel through its origin rather than on the plane.
+// the world origin. With explicit normals, a skin that leaves the plane carries its stage-start
+// contacts over, at its samples.
 TEST_F(SkinnedContactPairCapacityTest, PartitionsKeepTheOriginOfPlaneContacts) {
   Actor* const actor = _scene->CreateArticulatedActor(
       MakeArticulationParams(CreatePartitionedSkinShape(), "Skin", "Links"), test::ExpectOK{});
   ASSERT_NE(nullptr, actor);
+  SolverParams solverParams = _scene->GetSolverParams();
+  solverParams.experimentalEval.explicitNormals = true;
+  _scene->SetSolverParams(solverParams, test::ExpectOK{});
 
   Real3 const planeOrigin{0_r, 0_r, 1000_r};
   RigidActorParams planeParams;
@@ -5173,15 +5248,26 @@ TEST_F(SkinnedContactPairCapacityTest, PartitionsKeepTheOriginOfPlaneContacts) {
   auto& reg = GetRegistry();
   reg.ctx<CSceneTime>().Advance(0.001);
   PreStepEcs(reg);
+  DetectCollisions<TimeStep::StageStart>(reg);
+  actor->SetArticulatedPoseFromJoints(
+      std::array{4e-3_r, 3e-3_r, 3e-3_r, 3e-3_r, 3e-3_r}, test::ExpectOK{});
   DetectCollisions<TimeStep::Current>(reg);
 
   entt::entity const e = GetEntity(actor->GetHandle());
   auto const& planeCollisions =
       reg.get<CActiveCollisions</*kIsSync*/ false, TimeStep::Current> const>(e);
+  auto const& samples = reg.get<CContactSamples<TimeStep::Current> const>(e).positions;
+  auto const& samplesStageStart = reg.get<CContactSamples<TimeStep::StageStart> const>(e).positions;
   EXPECT_EQ(kNumPartitions, isize(planeCollisions));
   for (auto const& collision : planeCollisions) {
-    EXPECT_FALSE(collision.collisionResult.sampleIndices.empty());
-    EXPECT_EQ(-StaticCast<Double3>(planeOrigin), collision.collisionResult.positionsOrigin);
+    auto const& result = collision.collisionResult;
+    EXPECT_FALSE(result.sampleIndices.empty());
+    EXPECT_EQ(-StaticCast<Double3>(planeOrigin), result.positionsOrigin);
+    for (int i = 0; i < isize(result.sampleIndices); ++i) {
+      int const sampleIdx = result.sampleIndices[i];
+      EXPECT_NEAR_TOL(samples[sampleIdx], result.posColliding[i], 1e-6_r);
+      EXPECT_NEAR_TOL(samplesStageStart[sampleIdx], result.posCollidingStageStart[i], 1e-6_r);
+    }
   }
 }
 

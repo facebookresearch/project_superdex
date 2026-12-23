@@ -1092,9 +1092,36 @@ TEST_F(RigidScene, SlidingBoxIsOffsetInvariant) {
 
 // Far from the origin, a dynamic rigid actor keeps its center of mass in double, not rounded at the
 // world scale: when it is created, when its center-of-mass transform is set or read, when its local
-// center of mass changes, and when a boundary condition holds it.
+// center of mass changes, and when a boundary condition holds it. Neither is it rounded at its
+// distance from the actor's root.
 TEST_F(RigidStateOrigin, FarActorKeepsCenterOfMassInDouble) {
   entt::registry const& reg = GetRegistry();
+
+  // This rotation takes (x, y, z) to (z, x, y). Rotating this center of mass in float would round
+  // its Z component at the size of X.
+  {
+    TransformRT const turned{Quaternion{0.5_r, 0.5_r, 0.5_r, 0.5_r}};
+    real constexpr kComZ = 0x1.99999ap-4_r; // About 0.1, and exact in float and double.
+    RigidActorParams params;
+    params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
+    params.worldFromLocal = turned;
+    Actor* const actor = _scene->CreateRigidActor(params, test::ExpectOK{});
+    MOCHI_DEFER(_scene->DestroyActor(actor));
+    entt::entity const e = GetEntity(actor);
+    actor->SetInertiaProperties(
+        1_r, Real3{3_r, 0_r, kComZ}, Real6{1_r, 0_r, 0_r, 1_r, 0_r, 1_r}, test::ExpectOK{});
+    EXPECT_NEAR_TOL(
+        (Double3{kComZ, 3.0, 0.0}),
+        rigid::GetWorldFromCenterOfMass<TimeStep::Current>(reg, e).translation,
+        1e-12);
+
+    actor->SetCenterOfMassTransform(
+        TransformRT{turned.GetRotation(), Real3{1_r, 2_r, 3_r}}, test::ExpectOK{});
+    EXPECT_NEAR_TOL(
+        (Double3{1.0 - kComZ, -1.0, 3.0}),
+        reg.get<CRootTransform const>(e).GetPreciseWorldFromLocal().translation,
+        1e-12);
+  }
 
   // Float represents the root translation, but not the center of mass, which the box's local center
   // of mass (0.15, 0.25, 0.35) puts between float values.
@@ -1195,16 +1222,16 @@ static void SetReflectedField(CRootTransform& root, char const* name) {
   field->SetValue(&root, &value);
 }
 
-// A dynamic rigid actor's state origin, the rounding of its root translation and its stage-start
-// root are part of its captured state: captures that differ only in one of them are different
-// states.
+// A dynamic rigid actor's state origin, the translation that its root transform rounds and its
+// stage-start root are part of its captured state: captures that differ only in one of them are
+// different states.
 TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndPreciseRoots) {
   RigidActorParams params;
   params.shape = test::CreateUnitCubeTetMeshShape(_mochiContext);
   entt::entity const cube = GetEntity(_scene->CreateRigidActor(params, test::ExpectOK{}));
   for (auto const perturb : std::initializer_list<void (*)(CRootTransform&)>{
            [](CRootTransform& root) { SetReflectedField(root, "stateOrigin"); },
-           [](CRootTransform& root) { SetReflectedField(root, "translationRounding"); },
+           [](CRootTransform& root) { SetReflectedField(root, "preciseTranslation"); },
            [](CRootTransform& root) { root.worldFromLocalStageStart.translation[0] += 1.0; },
            [](CRootTransform& root) {
              root.worldFromLocalStageStart.rotation = Quaternion::RotationY(1_r);
@@ -1218,20 +1245,8 @@ TEST_F(RigidStateOrigin, CapturedStateIncludesStateOriginAndPreciseRoots) {
   }
 }
 
-// Setting an exact root transform clears the rounding of the rounded one it replaces. At 65,536 m,
-// floats are 1/128 m apart, so in FP32 rounding the translation loses 1/512 m.
-TEST(RootTransform, ExactRootClearsRounding) {
-  PreciseTransformRT const precise{.translation = {65536.0 + 1.0 / 512, 0.0, 0.0}};
-  CRootTransform root;
-  root.SetPreciseWorldFromLocal(precise);
-  EXPECT_EQ(precise.translation, root.GetPreciseWorldFromLocal().translation);
-
-  root.SetPreciseWorldFromLocal(ToPreciseTransformRT(TransformRT{}));
-  EXPECT_EQ(Double3{}, root.GetPreciseWorldFromLocal().translation);
-}
-
 // For consistency at stage exit, a diverged stage puts a rigid actor back at its previous pose and
-// rebuilds its root transform from it, with the rounding of its translation. The box is about
+// rebuilds its root transform from it, without rounding its translation. The box is about
 // 65,536 m from the origin along each axis (113.5 km away).
 TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
   RigidActorParams params;
@@ -1258,12 +1273,6 @@ TEST_F(RigidStateOrigin, DivergedStageRestoresPreciseRoot) {
   rigid::ComputeRootTransformCurrent(inertia, state, root);
 
   ASSERT_NE(expected.translation, root.GetPreciseWorldFromLocal().translation);
-  if constexpr (!MOCHI_USE_DOUBLE_PRECISION) {
-    // Otherwise, a rollback that cleared or kept the rounding would pass.
-    ASSERT_NE(Double3{}, expected.TranslationRounding());
-    ASSERT_NE(
-        root.GetPreciseWorldFromLocal().TranslationRounding(), expected.TranslationRounding());
-  }
 
   ecs::InvokeOnEntity(&rigid::EntityPostStage, reg, e);
   EXPECT_EQ(expected.rotation, root.GetPreciseWorldFromLocal().rotation);

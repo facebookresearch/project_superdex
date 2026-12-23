@@ -1046,7 +1046,6 @@ template <typename Bv>
 bool MeshColliderBvh<Bv>::QueryPoint(
     Vec4r position,
     ContactDetectionParams const& params,
-    Vec4r& outPos,
     real& outSdf,
     Vec4r& outSdfGrad) const {
   // Find closest element to point in collider.
@@ -1151,7 +1150,6 @@ bool MeshColliderBvh<Bv>::QueryPoint(
 
     // Copy result
     outSdf = distance;
-    outPos = position;
     outSdfGrad = normal;
     return true;
   } else {
@@ -1213,7 +1211,7 @@ void mochi::FindPointContactsT<Plane>(
     Span<Real3 const> points,
     Plane const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
@@ -1221,8 +1219,14 @@ void mochi::FindPointContactsT<Plane>(
   MOCHI_PROFILE_SCOPE();
   outIsSdfGradUnitary = true;
 
-  // Transform collider shape to colliding space.
-  auto const colliderTransformed = TransformShape(pointsFromCollider, *collider);
+  // Transform collider shape to colliding space, composing in double.
+  auto const& [rotation, translation] = frame.colliderFromPoints;
+  auto const normal = StaticCast<Double3>(collider->GetNormal());
+  // Broadcast3<V>(planeNormal) happens inside the loop to reduce register pressure.
+  Vec4r const planeNormal =
+      ToSimd(StaticCast<Real3>(RotateNormalized(rotation.GetConjugate(), normal)));
+  auto const planeDist =
+      static_cast<real>(collider->GetDistanceFromOrigin() - Dot(normal, translation));
 
   // Use native SIMD size except on ARM where 2x that size has been shown to improve performance.
   // Minimum size is 4 because Simd<int, N> must also be supported.
@@ -1232,13 +1236,8 @@ void mochi::FindPointContactsT<Plane>(
   using V3 = NdArray<V, 3>; // 3xN
   using V3x3 = NdArray<V, 3, 3>; // 3x3xN
 
-  auto const colliderFromPoints = Invert(pointsFromCollider);
-  auto const matT = ToVMatrix4x4Transpose(colliderFromPoints);
-  V3x3 const rotT = Broadcast3x3<V>(matT);
-  V3 const trans = Broadcast3<V>(matT[3]);
-  Vec4r planeNormal = colliderTransformed.VGetNormal(); // Broadcast3<V>(planeNormal) happens inside
-                                                        // the loop to reduce register pressure.
-  real const planeDist = colliderTransformed.GetDistanceFromOrigin();
+  V3x3 const rotT = Broadcast3x3<V>(ToVMatrix3x3Transpose(rotation));
+  V3 const positionsFromPointsTrans = Broadcast3<V>(frame.GetPositionsFromPointsTrans());
   real const maxDist = planeDist + params.tolerance;
   size_t const numPoints = points.size();
   auto const sequence = Sequence<Simd<int, V::kSize>>(); // {0, 1, 2, ...}
@@ -1255,7 +1254,8 @@ void mochi::FindPointContactsT<Plane>(
     auto offset = iDst - iBuf;
     ForEachBatch<V>(iBuf, [&](size_t j) MOCHI_FORCE_INLINE_LAMBDA {
       V3 pt{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
-      StoreTransposed(&outContacts[offset + j][0], TransformPointsBatch(pt, rotT, trans));
+      StoreTransposed(
+          &outContacts[offset + j][0], TransformPointsBatch(pt, rotT, positionsFromPointsTrans));
     });
     iBuf = 0;
   };
@@ -1328,16 +1328,13 @@ void mochi::FindPointContactsT<Sphere>(
     Span<Real3 const> points,
     Sphere const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
     bool& outIsSdfGradUnitary) {
   MOCHI_PROFILE_SCOPE();
   outIsSdfGradUnitary = true;
-
-  // Transform collider shape to colliding space.
-  auto const colliderTransformed = TransformShape(pointsFromCollider, *collider);
 
   // Use native SIMD size except on ARM where 2x that size has been shown to improve performance.
   // Minimum size is 4 because Simd<int, N> must also be supported.
@@ -1347,13 +1344,15 @@ void mochi::FindPointContactsT<Sphere>(
   using V3 = NdArray<V, 3>; // 3xN
   using V3x3 = NdArray<V, 3, 3>; // 3x3xN
 
-  auto const colliderFromPoints = Invert(pointsFromCollider);
-  auto const matT = ToVMatrix4x4Transpose(colliderFromPoints);
-  V3x3 const rotT = Broadcast3x3<V>(matT);
-  V3 const trans = Broadcast3<V>(matT[3]);
-  Vec4r const sphereCenter = colliderTransformed.VGetCenter();
-  Vec4r const sphereCenterInOutputSpace = DotVecMat4x4(sphereCenter, matT);
-  real const radius = colliderTransformed.GetRadius();
+  // Rotated points are translated separately to the sphere's center and to the output space, so
+  // that gaps don't round at the distance from the positions' origin.
+  auto const& [rotation, translation] = frame.colliderFromPoints;
+  Vec4r const rayTrans =
+      ToSimd(StaticCast<Real3>(translation - StaticCast<Double3>(collider->GetCenter())));
+  V3x3 const rotT = Broadcast3x3<V>(ToVMatrix3x3Transpose(rotation));
+  V3 const positionsFromPointsTrans = Broadcast3<V>(frame.GetPositionsFromPointsTrans());
+  Vec4r const sphereCenter = rotation.GetConjugate() * -rayTrans; // In the space of the points
+  real const radius = collider->GetRadius();
   real const radiusPlusToleranceSqr = SignedSqr(radius + params.tolerance);
   size_t const numPoints = points.size();
   auto const sequence = Sequence<Simd<int, V::kSize>>(); // {0, 1, 2, ...}
@@ -1371,10 +1370,10 @@ void mochi::FindPointContactsT<Sphere>(
     auto offset = iDst - iBuf;
     ForEachBatch<V>(iBuf, [&](size_t j) MOCHI_FORCE_INLINE_LAMBDA {
       V3 pt{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
-      pt = TransformPointsBatch(pt, rotT, trans); // Transform to output space
-      StoreTransposed(&outContacts[offset + j][0], pt);
+      V3 rotated = RotateVectorsBatch(pt, rotT);
+      StoreTransposed(&outContacts[offset + j][0], rotated + positionsFromPointsTrans);
 
-      V3 rayFromCenter = pt - Broadcast3<V>(sphereCenterInOutputSpace); // Ray in output space
+      V3 rayFromCenter = rotated + Broadcast3<V>(rayTrans); // Ray in the collider's axes
       V distFromCenter = Norm(rayFromCenter);
       V sd = distFromCenter - radius;
       Store(&outSdf.val[offset + j], sd);
@@ -1446,23 +1445,20 @@ void mochi::FindPointContactsT<Sphere>(
   outSdf.resize(iDst);
 }
 
-// Implementation of FindPointContactsT for an OBB collider. Transform the collider to the space
-// of the points. Then transform active collisions to the collider's space.
+// Implementation of FindPointContactsT for an OBB collider. Transform the points to the box's
+// local space. Then transform active collisions to the collider's space.
 template <>
 void mochi::FindPointContactsT<Obb>(
     Span<Real3 const> points,
     Obb const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
     bool& outIsSdfGradUnitary) {
   MOCHI_PROFILE_SCOPE();
   outIsSdfGradUnitary = true;
-
-  // Transform collider shape to colliding space.
-  auto const colliderTransformed = TransformShape(pointsFromCollider, *collider);
 
   // Use native SIMD size except on ARM where 2x that size has been shown to improve performance.
   // Minimum size is 4 because Simd<int, N> must also be supported.
@@ -1472,19 +1468,19 @@ void mochi::FindPointContactsT<Obb>(
   using V3 = NdArray<V, 3>; // 3xN
   using V3x3 = NdArray<V, 3, 3>; // 3x3xN
 
-  // Compute transformation to the box local space
-  auto const pointsFromBox = colliderTransformed.GetTransform();
-  auto const pointsFromBoxMatT = ToVMatrix4x4Transpose(pointsFromBox);
-  // Transposed inverse rotation, which is the rotation itself.
-  V3x3 const boxFromPointsRotT = Broadcast3x3<V>(Transpose4x4(pointsFromBoxMatT));
-  V3 const boxFromPointsTrans = Broadcast3<V>(-pointsFromBoxMatT[3]); // Inverse translation
+  // Compute transformation to the box local space. Its translation is along the box's axes, so
+  // distances from a face round at the box's half extent along that axis.
+  auto const boxCenter = StaticCast<Double3>(collider->GetCenter());
+  V3x3 const boxFromPointsRotT = Broadcast3x3<V>(
+      Dot3x3(ToVMatrix3x3Transpose(frame.colliderFromPoints.rotation), collider->VGetRotation()));
+  V3 const boxFromPointsTrans = Broadcast3<V>(StaticCast<Vec4r>(DotVecMat3x3(
+      ToSimd(frame.colliderFromPoints.translation - boxCenter),
+      StaticCast<VMatrix3x3d>(collider->VGetRotation()))));
 
-  // Compute transformation from box local space to the output space.
-  auto const colliderFromPoints = Invert(pointsFromCollider);
-  auto const colliderFromBoxMatT =
-      Transpose4x4(Dot4x4(ToVMatrix4x4(colliderFromPoints), Transpose4x4(pointsFromBoxMatT)));
-  V3x3 const colliderFromBoxRotT = Broadcast3x3<V>(colliderFromBoxMatT);
-  V3 const colliderFromBoxTrans = Broadcast3<V>(colliderFromBoxMatT[3]);
+  // Points are buffered rotated to the box's axes but not translated, so that output positions
+  // don't round at their distance from the box's center.
+  V3x3 const colliderFromBoxRotT = Broadcast3x3<V>(Transpose3x3(collider->VGetRotation()));
+  V3 const positionsFromPointsTrans = Broadcast3<V>(frame.GetPositionsFromPointsTrans());
 
   // Tolerance used to avoid divide-by-near-zero when normalizing the gradient vector.
   auto constexpr kDistanceEpsilon = 10_r * std::numeric_limits<real>::epsilon();
@@ -1504,10 +1500,11 @@ void mochi::FindPointContactsT<Obb>(
   auto flush = [&]() {
     auto offset = iDst - iBuf;
     ForEachBatch<V>(iBuf, [&](size_t j) MOCHI_FORCE_INLINE_LAMBDA {
-      V3 localPos{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
+      V3 rotated{Load<V>(&bufPoints[0][j]), Load<V>(&bufPoints[1][j]), Load<V>(&bufPoints[2][j])};
+      V3 localPos = rotated + boxFromPointsTrans;
 
       // First, assume localPos is outside the box. Clamp it to the surface.
-      V3 vHalfExt = Broadcast3<V>(colliderTransformed.VGetHalfExtents());
+      V3 vHalfExt = Broadcast3<V>(collider->VGetHalfExtents());
       V3 clampPos{
           Clamp(localPos[0], -vHalfExt[0], vHalfExt[0]),
           Clamp(localPos[1], -vHalfExt[1], vHalfExt[1]),
@@ -1557,16 +1554,17 @@ void mochi::FindPointContactsT<Obb>(
       StoreTransposed(&outSdf.grad[offset + j][0], normal);
 
       // Apply the output transform to the position
-      V3 outPos = TransformPointsBatch(localPos, colliderFromBoxRotT, colliderFromBoxTrans);
+      V3 outPos = TransformPointsBatch(rotated, colliderFromBoxRotT, positionsFromPointsTrans);
       StoreTransposed(&outContacts[offset + j][0], outPos);
     });
     iBuf = 0;
   };
 
-  Vec4r halfExtPlusTol = colliderTransformed.VGetHalfExtents() + params.tolerance;
+  Vec4r halfExtPlusTol = collider->VGetHalfExtents() + params.tolerance;
   auto process = [&](V3 const& pt) MOCHI_FORCE_INLINE_LAMBDA {
     // Transform to the local space of the box.
-    V3 localPos = RotateVectorsBatch(pt + boxFromPointsTrans, boxFromPointsRotT);
+    V3 rotated = RotateVectorsBatch(pt, boxFromPointsRotT);
+    V3 localPos = rotated + boxFromPointsTrans;
     // In local-space, the box is an AABB with center at the origin. Points will be included in the
     // output if they are within that AABB, after padding by the contact tolerance. Points at the
     // extreme corners may return a signed distance greater than tolerance, but that is considered
@@ -1582,10 +1580,10 @@ void mochi::FindPointContactsT<Obb>(
     // Select just the points with contact. Write the corresponding indices to the output.
     iDst += StoreSelected(&outIndices[iDst], hit, sequence + static_cast<int>(iSrc));
 
-    // Write local-space positions to a temporary buffer
-    StoreSelected(&bufPoints[0][iBuf], hit, localPos[0]);
-    StoreSelected(&bufPoints[1][iBuf], hit, localPos[1]);
-    iBuf += StoreSelected(&bufPoints[2][iBuf], hit, localPos[2]);
+    // Write rotated points to a temporary buffer
+    StoreSelected(&bufPoints[0][iBuf], hit, rotated[0]);
+    StoreSelected(&bufPoints[1][iBuf], hit, rotated[1]);
+    iBuf += StoreSelected(&bufPoints[2][iBuf], hit, rotated[2]);
 
     // Flush the buffer after it grows large enough.
     if (iBuf >= kBufferFlushSize) {
@@ -1635,7 +1633,7 @@ void mochi::FindPointContactsT<MeshCollider>(
     Span<Real3 const> points,
     MeshCollider const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
@@ -1645,18 +1643,22 @@ void mochi::FindPointContactsT<MeshCollider>(
   MOCHI_ASSERT_VERBOSE(collider->IsInitialized(), "MeshCollider is not initialized");
   MOCHI_ASSERT_VERBOSE(outIndices.empty(), "Expected empty contact detection result.");
 
-  auto const colliderFromPoints = Invert(pointsFromCollider);
+  // Rotated points are translated separately to the mesh's space and to the output space, so that
+  // gaps don't depend on the positions' origin.
+  auto const& [rotation, translation] = frame.colliderFromPoints;
+  VMatrix3x3r const rotT = ToVMatrix3x3Transpose(rotation);
+  Vec4r const queryTrans = ToSimd(StaticCast<Real3>(translation), 1_r);
+  Vec4r const positionsFromPointsTrans = frame.GetPositionsFromPointsTrans();
 
   // Query MeshCollider for each point
   outIsSdfGradUnitary = true;
   for (int i = 0; i < isize(points); ++i) {
-    Vec4r posColliding = {};
     real sdf = {};
     Vec4r sdfGrad = {};
-    Vec4r pointInCollider = colliderFromPoints.TransformPoint(ToSimd(points[i], 1_r));
-    if (collider->QueryPoint(pointInCollider, params, posColliding, sdf, sdfGrad)) {
+    Vec4r const rotated = DotVecMat3x3(ToSimd(points[i]), rotT);
+    if (collider->QueryPoint(rotated + queryTrans, params, sdf, sdfGrad)) {
       outIndices.push_back(i);
-      outContacts.push_back(ToReal3(posColliding));
+      outContacts.push_back(ToReal3(rotated + positionsFromPointsTrans));
       outSdf.push_back(sdf, ToReal3(sdfGrad));
     }
   }
@@ -1669,20 +1671,20 @@ void mochi::FindPointContactsT<GridSdf>(
     Span<Real3 const> points,
     GridSdf const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
     bool& outIsSdfGradUnitary) {
   collider->FindPointContacts(
-      points, pointsFromCollider, params, outIndices, outContacts, outSdf, outIsSdfGradUnitary);
+      points, frame, params, outIndices, outContacts, outSdf, outIsSdfGradUnitary);
 }
 
 void mochi::FindPointContactsMapped(
     Span<Real3 const> points,
     MappedSdfCollider const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    PreciseTransformRT const& colliderFromPoints,
     AnyShape const& bounds,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
@@ -1692,13 +1694,12 @@ void mochi::FindPointContactsMapped(
     DynamicArray<VMatrix3x3r>* outMapJac,
     DynamicArray<ColliderJacDofs>* outDofsJac) {
   // Cull points based on collider bounds. The culled points are in collider space.
-  auto const colliderFromPoints = Invert(pointsFromCollider);
   DynamicArray<Real3> pointsCulled;
   DynamicArray<int> indsCulled;
   pointsCulled.resize_noinit(points.size());
   indsCulled.resize_noinit(points.size());
-  auto numPointsCulled = static_cast<size_t>(
-      FindPointsInAnyShape(bounds, points, colliderFromPoints, pointsCulled, indsCulled));
+  auto numPointsCulled = static_cast<size_t>(FindPointsInAnyShape(
+      bounds, points, ToTransformRT(colliderFromPoints), pointsCulled, indsCulled));
 
   // Map the points. If SDF data is required, use temporary storage for the result.
   DynamicArray<Real3> pointsMapped;
@@ -1716,17 +1717,23 @@ void mochi::FindPointContactsMapped(
     MOCHI_ASSERT(collider->shape);
     auto const* gridSdf = dynamic_cast<GridSdf const*>(collider->shape);
     MOCHI_ASSERT(gridSdf, "Only grid SDF is supported.");
-    // Pass an identity transform because the points are already in the collider space.
-    // TODO: Try to leverage identity transforms in GridSdf.
+    // Pass an identity frame because the points are already in the collider space.
+    // TODO: Try to leverage identity frames in GridSdf.
     FindPointContactsT(
         pointsMapped,
         gridSdf,
         params,
-        TransformRT{},
+        ContactQueryFrame{},
         outIndices,
         outContacts,
         *outSdf,
         outIsSdfGradUnitary);
+
+    // The grid places contacts through its own transform. Use the mapped points themselves, as the
+    // query without SDF data does, so that both give the same positions.
+    for (int i = 0; i < isize(outIndices); ++i) {
+      outContacts[i] = pointsMapped[outIndices[i]];
+    }
 
     // Reindex the result
     BaseMap::ReindexResult(indsMapped, outIndices, outMapJac, outDofsJac);

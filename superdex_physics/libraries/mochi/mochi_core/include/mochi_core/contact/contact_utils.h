@@ -299,8 +299,9 @@ struct ContactDetectionResult {
    * @brief Point of the collider's local space that @ref posColliding and @ref
    * posCollidingStageStart are measured from. Uses of them as points (frames, lever arms, anchors)
    * must apply it, unlike directions and differences between points measured from the same origin.
-   * @note Zero, except for async contact with a plane, where it follows the colliding actor along
-   * the plane and depends only on stage-start poses.
+   * @note Zero for sync contact. For async contact, the center of mass of a rigid colliding
+   * actor, or the root of a deforming one, at stage start, so it stays fixed while Newton iterates.
+   * Slip rounds at the size of the positions, so the origin is near them.
    */
   Double3 positionsOrigin = {};
 
@@ -2413,7 +2414,6 @@ class MeshColliderBvh {
   bool QueryPoint(
       Vec4r position,
       ContactDetectionParams const& params,
-      Vec4r& outPos,
       real& outSdf,
       Vec4r& outSdfGrad) const;
 
@@ -2464,7 +2464,7 @@ void FindPointContactsMapped(
     Span<Real3 const> points,
     MappedSdfCollider const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    PreciseTransformRT const& colliderFromPoints,
     AnyShape const& bounds,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
@@ -2485,29 +2485,27 @@ concept FindPointContactsCollider = std::same_as<std::decay_t<T>, Plane> ||
 
 /**
  * @brief Templatized function for finding contacts between a span of points and a collider in
- * different coordinate spaces. Output results in the collider's space.
+ * different coordinate spaces. Output results in the collider's space, with positions measured from
+ * @ref ContactQueryFrame::positionsOrigin.
  */
 template <FindPointContactsCollider T>
 void FindPointContactsT(
     Span<Real3 const> points,
     T const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
     bool& outIsSdfGradUnitary);
 
-// Templatized parallel function for finding contacts between a span of points and a collider in
-// different coordinate spaces. Output results in the collider's space. The points will be divided
-// evenly between the requested number of async tasks. If the number of tasks is not specified (i.e.
-// -1), then it is automatically determined based on the number of query points.
+// Parallel version of FindPointContactsT. Each async task handles at least minPointsPerTask points.
 template <FindPointContactsCollider T>
 inline void FindPointContactsParallel(
     Span<Real3 const> points,
     T const* collider,
     ContactDetectionParams const& params,
-    TransformRT const& pointsFromCollider,
+    ContactQueryFrame const& frame,
     DynamicArray<int>& outIndices,
     DynamicArray<Real3>& outContacts,
     SdfInfo& outSdf,
@@ -2525,14 +2523,7 @@ inline void FindPointContactsParallel(
   // If parallel execution is unavailable or unnecessary, forward to FindPointContactsT.
   if (numOtherThreads == 0 || numTasks == 1) {
     FindPointContactsT(
-        points,
-        collider,
-        params,
-        pointsFromCollider,
-        outIndices,
-        outContacts,
-        outSdf,
-        outIsSdfGradUnitary);
+        points, collider, params, frame, outIndices, outContacts, outSdf, outIsSdfGradUnitary);
     return;
   }
 
@@ -2566,7 +2557,7 @@ inline void FindPointContactsParallel(
         pointsForTask,
         collider,
         params,
-        pointsFromCollider,
+        frame,
         *thrIndices[i],
         *thrContacts[i],
         *thrSdf[i],

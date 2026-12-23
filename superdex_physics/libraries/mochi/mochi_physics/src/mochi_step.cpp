@@ -110,7 +110,7 @@ static Aabb GetCurrentWorldAabb(entt::registry const& reg, entt::entity e) {
 }
 
 // Pads step bounds for contact penalty falloff (if any) and a small absolute margin, which also
-// covers the rounding of their placement out to about 30 km in float (see GetRoundingPadding).
+// covers the rounding of their placement, except far from the origin (see GetRoundingPadding).
 static Aabb PadStepBoundsForContact(entt::registry const& reg, entt::entity e, Aabb stepBounds) {
   stepBounds = ExpandConservativeBoundsWithContactPadding(stepBounds, reg, e);
   static real kAbsPadding = 0.01_r;

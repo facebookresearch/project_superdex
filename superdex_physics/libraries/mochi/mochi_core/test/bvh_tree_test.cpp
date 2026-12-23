@@ -292,7 +292,7 @@ TEST(BvhTree, TetMesh_AABBTree) {
       points,
       &collider,
       params,
-      TransformRT{},
+      ContactQueryFrame{},
       collResult.sampleIndices,
       collResult.posColliding,
       collResult.sdfInfo,
@@ -338,7 +338,7 @@ TEST(BvhTree, TetMesh_AABBTree) {
       points,
       &collider2,
       params,
-      TransformRT{},
+      ContactQueryFrame{},
       collResult.sampleIndices,
       collResult.posColliding,
       collResult.sdfInfo,
@@ -671,11 +671,10 @@ static void ExpectMeshColliderMatchesBruteForce(char const* meshPath) {
   int numNormalMismatches = 0;
   auto const points = CreateMeshQueryPoints(*triMesh);
   for (auto const& p : points) {
-    Vec4r pos, grad, bruteForcePos, bruteForceGrad;
+    Vec4r grad, bruteForceGrad;
     real sdf = {}, bruteForceSdf = {};
-    ASSERT_TRUE(collider.QueryPoint(ToSimd(p, 1_r), accelerated, pos, sdf, grad));
-    ASSERT_TRUE(collider.QueryPoint(
-        ToSimd(p, 1_r), bruteForce, bruteForcePos, bruteForceSdf, bruteForceGrad));
+    ASSERT_TRUE(collider.QueryPoint(ToSimd(p, 1_r), accelerated, sdf, grad));
+    ASSERT_TRUE(collider.QueryPoint(ToSimd(p, 1_r), bruteForce, bruteForceSdf, bruteForceGrad));
     numSdfMismatches += std::abs(sdf - bruteForceSdf) <= kSurfacePruneTol ? 0 : 1;
     numNormalMismatches += Dot<3>(grad, bruteForceGrad) > 1_r - kNormalCosTol ? 0 : 1;
   }

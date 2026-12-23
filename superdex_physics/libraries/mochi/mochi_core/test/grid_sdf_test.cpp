@@ -393,7 +393,13 @@ template <GridExtrapolation kMode>
   ContactDetectionParams const params{
       .tolerance = toleranceInGridSpace * sdf.GetActorFromGridScale()};
   sdf.FindPointContacts(
-      MakeConstSpan(points), pointsFromActor, params, indices, contacts, sdfInfo, isSdfGradUnitary);
+      MakeConstSpan(points),
+      ContactQueryFrame{.colliderFromPoints = ToPreciseTransformRT(Invert(pointsFromActor))},
+      params,
+      indices,
+      contacts,
+      sdfInfo,
+      isSdfGradUnitary);
   if (isSdfGradUnitary || indices.size() != expectedIndices.size() ||
       contacts.size() != expectedIndices.size() || sdfInfo.size() != expectedIndices.size()) {
     return false;
@@ -561,7 +567,7 @@ static void TestAffineQuery() {
   bool isSdfGradUnitary = true;
   sdf.FindPointContacts(
       MakeConstSpan(points),
-      TransformRT{},
+      ContactQueryFrame{},
       ContactDetectionParams{.tolerance = 0_r},
       indices,
       contacts,
