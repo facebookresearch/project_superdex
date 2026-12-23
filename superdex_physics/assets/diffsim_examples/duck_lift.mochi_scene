@@ -1,0 +1,83 @@
+{
+  "scene": {
+    "description": "A duck on the ground and a parallel gripper with three sliding joints."
+  },
+  "actors": {
+    "rigid": [
+      {
+        "name": "Ground",
+        "shape": "implicit/plane.mochi.json",
+        "isStatic": true
+      },
+      {
+        "name": "Duck",
+        "_comment": "The duck faces along +z so the jaws close on its wings.",
+        "shape": "duck/duck_coarse.mochi.h5",
+        "scale": [0.12, 0.12, 0.12],
+        "colliderType": "SDF",
+        "density": 20,
+        "rotation": [0, 0.7071067811865475, 0, 0.7071067811865476],
+        "translation": [-0.06, 0, 0.054]
+      }
+    ],
+    "articulated": [
+      {
+        "name": "Gripper",
+        "_comment": "Each box starts at a corner. The jaws extend from the front of the base along z.",
+        "jointPose": [0.02, -0.06, 0.06],
+        "joints": [
+          { "type": "Prismatic", "axis": [0, 1, 0] },
+          { "type": "Prismatic", "axis": [1, 0, 0] },
+          { "type": "Prismatic", "axis": [1, 0, 0] }
+        ],
+        "links": [
+          {
+            "name": "Base",
+            "parentLink": -1,
+            "parentJointFromLink": { "translation": [-0.15, -0.02, -0.175] },
+            "shape": "cube/cube_mesh.mochi.json",
+            "shapeScale": [0.3, 0.04, 0.1],
+            "colliderType": "Box",
+            "layer": "Gripper",
+            "density": 1000
+          },
+          {
+            "name": "Left",
+            "parentLink": 0,
+            "parentJointFromLink": { "translation": [0.13, 0, 0.1] },
+            "shape": "cube/cube_mesh.mochi.json",
+            "shapeScale": [0.02, 0.04, 0.15],
+            "colliderType": "Box",
+            "layer": "Gripper",
+            "density": 1000
+          },
+          {
+            "name": "Right",
+            "parentLink": 0,
+            "parentJointFromLink": { "translation": [0.15, 0, 0.1] },
+            "shape": "cube/cube_mesh.mochi.json",
+            "shapeScale": [0.02, 0.04, 0.15],
+            "colliderType": "Box",
+            "layer": "Gripper",
+            "density": 1000
+          }
+        ]
+      }
+    ]
+  },
+  "contactFilter": {
+    "layerContactSymmetric": [
+      { "layers": ["Gripper", "Gripper"], "enable": false }
+    ]
+  },
+  "controllers": [
+    {
+      "articulatedActor": "Gripper",
+      "jointTracking": [
+        { "stiffness": 500, "damping": 50 },
+        { "damping": 1 },
+        { "damping": 1 }
+      ]
+    }
+  ]
+}
