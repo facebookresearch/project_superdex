@@ -14362,12 +14362,16 @@ class Scene:
     Note:
         Actors from different scenes do not interact with each other.
 
+    Note:
+        Destroy scenes with :func:`~superdex.physics.destroy_scene`, never directly.
+
     Warning:
         Concurrent access to the scene and its actors and constraints is illegal.
     """
     DEFAULT_CALLBACK_PRIORITY: int
-    """Default priority for callback ordering. Lower values execute earlier (higher
-    priority).
+    """Default priority for callback ordering.
+
+    Lower values execute earlier (higher priority).
     """
     def get_handle(self) -> SceneHandle:
         """Get the scene handle.
@@ -15073,6 +15077,33 @@ class Scene:
         use_contact_skin: bool = ...,
     ) -> Optional[Actor]: ...
     @overload
+    def destroy_actor(self, actor: ActorHandle) -> None:
+        """Destroy an actor and remove it from the scene.
+
+        Args:
+            actor (ActorHandle): Handle of the actor to destroy. If valid, it must be
+                owned by this scene.
+
+        Note:
+            Nested actors cannot be destroyed individually. When you destroy the parent
+            actor (e.g. an articulation), all the nested actors will be destroyed
+            automatically.
+
+        Note:
+            Constraints attached to the actor are automatically destroyed.
+
+        Note:
+            An invalid handle or one that does not currently identify an actor in the
+            scene has no effect.
+
+        Note:
+            After the actor is destroyed, do not use its handle.
+
+        See Also:
+            :meth:`~superdex.physics.Scene.get_actor`,
+            :meth:`~superdex.physics.Actor.get_handle`
+        """
+    @overload
     def destroy_actor(self, actor: Optional[Actor]) -> None:
         """Destroy an actor and remove it from the scene.
 
@@ -15096,33 +15127,6 @@ class Scene:
         Warning:
             The pointer must be None or point to a live actor owned by this scene.
             Passing a pointer to an actor that has been destroyed is undefined behavior.
-
-        See Also:
-            :meth:`~superdex.physics.Scene.get_actor`,
-            :meth:`~superdex.physics.Actor.get_handle`
-        """
-    @overload
-    def destroy_actor(self, actor: ActorHandle) -> None:
-        """Destroy an actor and remove it from the scene.
-
-        Args:
-            actor (ActorHandle): Handle of the actor to destroy. If valid, it must be
-                owned by this scene.
-
-        Note:
-            Nested actors cannot be destroyed individually. When you destroy the parent
-            actor (e.g. an articulation), all the nested actors will be destroyed
-            automatically.
-
-        Note:
-            Constraints attached to the actor are automatically destroyed.
-
-        Note:
-            An invalid handle or one that does not currently identify an actor in the
-            scene has no effect.
-
-        Note:
-            After the actor is destroyed, do not use its handle.
 
         See Also:
             :meth:`~superdex.physics.Scene.get_actor`,

@@ -17,6 +17,7 @@
 #include <superdex_recorder/contact_collector.h>
 
 #include <mochi_core/utils/log.h>
+#include <mochi_physics/cpp_api/mochi_actor.h>
 
 #include <algorithm>
 #include <utility>

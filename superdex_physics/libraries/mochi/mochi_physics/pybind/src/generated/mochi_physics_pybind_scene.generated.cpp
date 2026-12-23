@@ -34,14 +34,14 @@ namespace mochi {
 } // namespace mochi
 
 void mochi::DeclareMochiPhysics_MochiPhysicsScene([[maybe_unused]] nb::module_& m, [[maybe_unused]] PybindRegistry& registry) {
-  registry.StoreClass(nb::class_<mochi::Scene>(m, "Scene", "Represents a simulation scene.\n\nNote:\n    Each scene manages the simulation of a series of actors.\n\nNote:\n    Actors from different scenes do not interact with each other.\n\nWarning:\n    Concurrent access to the scene and its actors and constraints is illegal.", nb::never_destruct()));
+  registry.StoreClass(nb::class_<mochi::Scene>(m, "Scene", "Represents a simulation scene.\n\nNote:\n    Each scene manages the simulation of a series of actors.\n\nNote:\n    Actors from different scenes do not interact with each other.\n\nNote:\n    Destroy scenes with :func:`~superdex.physics.destroy_scene`, never directly.\n\nWarning:\n    Concurrent access to the scene and its actors and constraints is illegal.", nb::never_destruct()));
 }
 
 namespace {
 
 MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
   registry.GetClass<mochi::Scene>()
-    .def_ro_static("DEFAULT_CALLBACK_PRIORITY", &mochi::Scene::kDefaultCallbackPriority, "Default priority for callback ordering. Lower values execute earlier (higher\npriority).")
+    .def_ro_static("DEFAULT_CALLBACK_PRIORITY", &mochi::Scene::kDefaultCallbackPriority, "Default priority for callback ordering.\n\nLower values execute earlier (higher priority).")
     .def("get_handle", &mochi::Scene::GetHandle
       , "Get the scene handle.\n\nReturns:\n    Scene's handle.\n\nNote:\n    Handles are safe to store and remain valid throughout the scene lifespan.\n\nNote:\n    Call :func:`~superdex.physics.get_scene` to look up the scene's pointer from\n    the scene's handle.\n\nSee Also:\n    :func:`~superdex.physics.get_scene`"
     )
@@ -438,13 +438,13 @@ MOCHI_NO_INLINE void Define_Scene(PybindRegistry& registry) {
       , nb::arg("contact_element_type") = mochi::ShellActorParams{}.contactElementType
       , nb::arg("use_contact_skin") = mochi::ShellActorParams{}.useContactSkin
       , "Create a shell actor.\n\nArgs:\n    params (ShellActorParams): Parameters defining the shell actor.\n\nReturns:\n    Pointer to the created :class:`~superdex.physics.Actor`, or None on error.\n\nRaises:\n    :class:`~superdex.physics.Error`: If an error occurs.\n\nSee Also:\n    :class:`~superdex.physics.ShellActorParams`,\n    :meth:`~superdex.physics.Scene.destroy_actor`", nb::rv_policy::reference)
-    .def("destroy_actor", nb::overload_cast<mochi::Actor*>(&mochi::Scene::DestroyActor)
-      , nb::arg("actor").none().noconvert()
-      , "Destroy an actor and remove it from the scene.\n\nArgs:\n    actor (Optional[Actor]): Pointer to the actor to destroy.\n\nNote:\n    Nested actors cannot be destroyed individually. When you destroy the parent\n    actor (e.g. an articulation), all the nested actors will be destroyed\n    automatically.\n\nNote:\n    Constraints attached to the actor are automatically destroyed.\n\nNote:\n    If ``actor`` is None, this function has no effect.\n\nNote:\n    After the actor is destroyed, do not use the pointer or its handle.\n\nWarning:\n    The pointer must be None or point to a live actor owned by this scene.\n    Passing a pointer to an actor that has been destroyed is undefined behavior.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.get_actor`,\n    :meth:`~superdex.physics.Actor.get_handle`"
-    )
     .def("destroy_actor", nb::overload_cast<mochi::ActorHandle>(&mochi::Scene::DestroyActor)
       , nb::arg("actor")
       , "Destroy an actor and remove it from the scene.\n\nArgs:\n    actor (ActorHandle): Handle of the actor to destroy. If valid, it must be\n        owned by this scene.\n\nNote:\n    Nested actors cannot be destroyed individually. When you destroy the parent\n    actor (e.g. an articulation), all the nested actors will be destroyed\n    automatically.\n\nNote:\n    Constraints attached to the actor are automatically destroyed.\n\nNote:\n    An invalid handle or one that does not currently identify an actor in the\n    scene has no effect.\n\nNote:\n    After the actor is destroyed, do not use its handle.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.get_actor`,\n    :meth:`~superdex.physics.Actor.get_handle`"
+    )
+    .def("destroy_actor", nb::overload_cast<mochi::Actor*>(&mochi::Scene::DestroyActor)
+      , nb::arg("actor").none().noconvert()
+      , "Destroy an actor and remove it from the scene.\n\nArgs:\n    actor (Optional[Actor]): Pointer to the actor to destroy.\n\nNote:\n    Nested actors cannot be destroyed individually. When you destroy the parent\n    actor (e.g. an articulation), all the nested actors will be destroyed\n    automatically.\n\nNote:\n    Constraints attached to the actor are automatically destroyed.\n\nNote:\n    If ``actor`` is None, this function has no effect.\n\nNote:\n    After the actor is destroyed, do not use the pointer or its handle.\n\nWarning:\n    The pointer must be None or point to a live actor owned by this scene.\n    Passing a pointer to an actor that has been destroyed is undefined behavior.\n\nSee Also:\n    :meth:`~superdex.physics.Scene.get_actor`,\n    :meth:`~superdex.physics.Actor.get_handle`"
     )
     .def("get_actor", nb::overload_cast<mochi::ActorHandle>(&mochi::Scene::GetActor)
       , nb::arg("actor")

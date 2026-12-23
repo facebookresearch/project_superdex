@@ -21,6 +21,7 @@ constant Real3 kDefaultGravity = {0.0, -9.8, 0.0};
 //
 // @note Each scene manages the simulation of a series of actors.
 // @note Actors from different scenes do not interact with each other.
+// @note Destroy scenes with @ref Context::DestroyScene, never directly.
 class Scene [no_init, no_destruct] {
 
   // @brief Get the @ref Context that owns this scene.
@@ -398,6 +399,19 @@ class Scene [no_init, no_destruct] {
 
   // @brief Destroy an actor and remove it from the scene.
   //
+  // @param[in] actor Handle of the actor to destroy. If valid, it must be owned by this scene.
+  //
+  // @note Nested actors cannot be destroyed individually. When you destroy the parent actor (e.g.
+  // an articulation), all the nested actors will be destroyed automatically.
+  // @note Constraints attached to the actor are automatically destroyed.
+  // @note An invalid handle or one that does not currently identify an actor in the scene has no effect.
+  // @note After the actor is destroyed, do not use its handle.
+  //
+  // @see GetActor, Actor::GetHandle
+  fn DestroyActor(ActorHandle actor) -> void [pure, virtual, overloaded, no_mochi_error];
+
+  // @brief Destroy an actor and remove it from the scene.
+  //
   // @param[in] actor Pointer to the actor to destroy.
   //
   // @warning The pointer must be null or point to a live actor owned by this scene. Passing a pointer
@@ -411,19 +425,6 @@ class Scene [no_init, no_destruct] {
   //
   // @see GetActor, Actor::GetHandle
   fn DestroyActor(Actor* actor [nullable]) -> void [pure, virtual, overloaded, no_mochi_error, no_reflection];
-
-  // @brief Destroy an actor and remove it from the scene.
-  //
-  // @param[in] actor Handle of the actor to destroy. If valid, it must be owned by this scene.
-  //
-  // @note Nested actors cannot be destroyed individually. When you destroy the parent actor (e.g.
-  // an articulation), all the nested actors will be destroyed automatically.
-  // @note Constraints attached to the actor are automatically destroyed.
-  // @note An invalid handle or one that does not currently identify an actor in the scene has no effect.
-  // @note After the actor is destroyed, do not use its handle.
-  //
-  // @see GetActor, Actor::GetHandle
-  fn DestroyActor(ActorHandle actor) -> void [pure, virtual, overloaded, no_mochi_error];
 
   // @brief Get the @ref Actor pointer associated with an @ref ActorHandle.
   //
@@ -950,7 +951,9 @@ class Scene [no_init, no_destruct] {
   fn GetContactPairParamsOverride(ActorHandle actorA, ActorHandle actorB) -> ContactPairParamsOverride [pure, virtual, const, mochi_error, nodiscard];
 
   # Step Callbacks
-  // @brief Default priority for callback ordering. Lower values execute earlier (higher priority).
+  // @brief Default priority for callback ordering.
+  //
+  // @details Lower values execute earlier (higher priority).
   constant int kDefaultCallbackPriority = 100;
 
   // @brief Register a callback to execute before each simulation step.
