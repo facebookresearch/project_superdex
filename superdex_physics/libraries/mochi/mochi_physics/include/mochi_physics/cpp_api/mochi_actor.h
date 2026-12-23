@@ -180,6 +180,9 @@ class Actor {
   ///   @ref mochi::Actor::HasRootTransform "HasRootTransform" returns false.
   /// @note For a top-level articulated actor, the local frame is the articulation root frame, not
   ///   the root link's frame. For a nested link actor, the local frame is that link's frame.
+  /// @note For a nested soft actor (@ref mochi::Actor::GetNestedSoftActors "GetNestedSoftActors"),
+  ///   the rotation is identity and the translation is that of its articulated actor's root
+  ///   transform.
   [[nodiscard]] virtual TransformRT GetRootTransform() const = 0;
 
   /// @brief Set the actor's world-from-local transform (root transform).

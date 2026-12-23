@@ -641,6 +641,9 @@ struct SoftActorParams {
   ///   world is provided by
   ///   @ref mochi::ArticulatedActorParams::worldFromRoot "ArticulatedActorParams::worldFromRoot" in
   ///   @ref mochi::SoftSkinnedActorParams::skeletonParams "SoftSkinnedActorParams::skeletonParams".
+  ///   The nested soft actor's root transform
+  ///   (@ref mochi::Actor::GetRootTransform "Actor::GetRootTransform") then has identity rotation
+  ///   and the translation of the articulated actor's root transform.
   TransformRT worldFromLocal;
 
   /// @brief Shape handle defining the actor's geometry and other metadata.
