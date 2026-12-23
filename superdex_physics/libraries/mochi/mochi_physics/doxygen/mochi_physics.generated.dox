@@ -122,7 +122,7 @@
 ///
 /// @brief Runtime handle to a loaded nested prefab (the resolved target of a @ref mochi::prefab::PrefabReference "prefab::PrefabReference").
 ///
-/// @details It encapsulates a smart pointer to @ref mochi::prefab::ScenePrefab "prefab::ScenePrefab".
+/// @details A strongly-typed `std::shared_ptr` to a @ref mochi::prefab::ScenePrefab "prefab::ScenePrefab": copy shares ownership, move transfers, dereference accesses the prefab, and it can be assigned a `std::shared_ptr` or `nullptr`. The prefab is runtime state populated during loading (e.g. @ref mochi::prefab::LoadNestedPrefabs "prefab::LoadNestedPrefabs") and is never serialized.
 ///
 /// @see @ref mochi::prefab::PrefabReference "prefab::PrefabReference", @ref mochi::prefab::LoadNestedPrefabs "prefab::LoadNestedPrefabs", @ref mochi::prefab::EnsureFullyLoaded "prefab::EnsureFullyLoaded", @ref mochi::prefab::ScenePrefab "prefab::ScenePrefab"
 ///
