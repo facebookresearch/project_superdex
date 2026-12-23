@@ -32,6 +32,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -1235,6 +1236,47 @@ LabConfig LiftLabWithAPlate() {
     config.objects.push_back(std::move(cube));
   }
   return config;
+}
+
+// An object placed with a velocity starts at it, in the axes of a base turned in the world and at
+// its own frame's origin rather than its center of mass.
+TEST_F(ComponentTest, AnObjectPlacedWithAVelocityStartsAtIt) {
+  config.basePose.rotation = {1.0, 1.0};
+  config.events = {
+      {"cube_mass",
+       "randomize_field",
+       R"({"field": "body.mass_com", "target": "spawn/cube", "temporal": "startup",
+           "distribution": ["uniform_box", [1.0, 0.01, 0.0, 0.0], [1.0, 0.01, 0.0, 0.0]]})"}};
+  struct MovingStart final : superdex::lab::Component {
+    explicit MovingStart(int object) : object{object} {}
+    void Reset(StepContext& ctx) override {
+      ctx.Place(
+          object,
+          mochi::TransformRT{mochi::Quaternion(0_r, 0_r, 0_r, 1_r), mochi::Real3{0_r, 0_r, 1_r}},
+          {.velocity = Twist{.linear = {0.25_r, 0_r, 0.5_r}, .angular = {0_r, 3_r, 0_r}}});
+    }
+    int object;
+  };
+  LabKinds kinds = kTestKinds;
+  kinds.Register(
+      ComponentKind{
+          .name = "moving_start",
+          .make = [](BindContext& ctx) -> std::unique_ptr<superdex::lab::Component> {
+            return std::make_unique<MovingStart>(ctx.Object("cube"));
+          }});
+  config.commands = {Spec("start", "moving_start", "{}")};
+  config.record = {"cube.linear_velocity_from_base", "cube.angular_velocity_from_base"};
+  ComponentTestBed bed{config, kinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+
+  bed.Reset();
+
+  std::vector<float> const linear = bed.Record("cube.linear_velocity_from_base");
+  std::vector<float> const angular = bed.Record("cube.angular_velocity_from_base");
+  for (int k = 0; k < 3; ++k) {
+    EXPECT_NEAR(linear[k], (std::array{0.25f, 0.0f, 0.5f})[k], 1e-5f) << k;
+    EXPECT_NEAR(angular[k], (std::array{0.0f, 3.0f, 0.0f})[k], 1e-5f) << k;
+  }
 }
 
 // A static object placed with PlaceOptions::staticAtRest is there at rest at the next step: the

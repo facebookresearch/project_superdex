@@ -17,6 +17,8 @@
 // TaskEnv::Impl: the ComponentHost a component calls.
 #include "task_env_impl.h"
 
+#include <algorithm>
+
 namespace superdex::lab {
 
 using robotics::DREpisodeEntry;
@@ -97,6 +99,14 @@ void TaskEnv::Impl::Place(
     Error& error) {
   MOCHI_ERROR_RETURN(error);
   TaskObject& o = objects[object];
+  if (options.velocity) {
+    MOCHI_ERROR_IF(
+        std::ranges::any_of(
+            o.actors, [](Actor const* a) { return a->GetType() != ActorType::Rigid; }),
+        error,
+        "Place: velocity needs an object of rigid actors");
+    MOCHI_ERROR_RETURN(error);
+  }
   if (options.staticAtRest) {
     for (Actor const* const actor : o.actors) {
       if (actor->IsStatic() && actor->GetType() == ActorType::Articulated) {
@@ -123,6 +133,18 @@ void TaskEnv::Impl::Place(
     if (o.actors[a]->GetType() == ActorType::Articulated) {
       std::vector<real> const rest(static_cast<std::size_t>(o.actors[a]->GetNumDofs()), 0_r);
       o.actors[a]->SetArticulatedJointVelocities(Span<real const>{rest.data(), rest.size()}, error);
+    } else if (options.velocity) {
+      // Mochi takes the velocity of the center of mass, in world axes.
+      TransformRT const pose = o.actors[a]->GetRootTransform();
+      Real3 const com = o.actors[a]->GetRigidCenterOfMassLocal(error);
+      Real3 const lever =
+          pose.GetTranslation() - worldFromObject.GetTranslation() + pose.TransformDirection(com);
+      Real3 const angular = WorldFromFrame().TransformDirection(options.velocity->angular);
+      o.actors[a]->SetVelocity(
+          WorldFromFrame().TransformDirection(options.velocity->linear) +
+              mochi::Cross(angular, lever),
+          angular,
+          error);
     } else {
       o.actors[a]->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
     }

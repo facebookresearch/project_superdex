@@ -236,6 +236,11 @@ bool AllFinite(std::initializer_list<mochi::real> values) {
   return std::all_of(values.begin(), values.end(), [](mochi::real v) { return std::isfinite(v); });
 }
 
+bool FiniteVelocity(PlaceOptions const& options) {
+  auto const [v, w] = options.velocity.value_or(Twist{});
+  return AllFinite({v[0], v[1], v[2], w[0], w[1], w[2]});
+}
+
 } // namespace
 
 bool StepContext::Finite(bool finite, char const* effect) {
@@ -249,13 +254,18 @@ bool StepContext::Finite(bool finite, char const* effect) {
 void StepContext::Place(int object, mochi::TransformRT const& fromBase, PlaceOptions options) {
   mochi::Quaternion const& q = fromBase.GetRotation();
   mochi::Real3 const p = fromBase.GetTranslation();
-  if (Finite(AllFinite({q.data[0], q.data[1], q.data[2], q.data[3], p[0], p[1], p[2]}), "place")) {
+  if (Finite(
+          AllFinite({q.data[0], q.data[1], q.data[2], q.data[3], p[0], p[1], p[2]}) &&
+              FiniteVelocity(options),
+          "place")) {
     _runner._host.Place(object, fromBase, options, *_runner._error);
   }
 }
 
 void StepContext::Place(int object, int poseClass, uint64_t random, PlaceOptions options) {
-  _runner._host.Place(object, _runner._poseClasses[poseClass], random, options, *_runner._error);
+  if (Finite(FiniteVelocity(options), "place")) {
+    _runner._host.Place(object, _runner._poseClasses[poseClass], random, options, *_runner._error);
+  }
 }
 
 void StepContext::Push(int object, mochi::Real3 const& velocityChange) {

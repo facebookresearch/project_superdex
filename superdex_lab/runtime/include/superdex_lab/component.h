@@ -173,9 +173,13 @@ struct PlaceOptions {
   /// no velocity, so the next physics step sees them still at the new pose. Off (the default), a
   /// static actor moves to the new pose during the next physics step, at the velocity that motion
   /// implies (Mochi's SetRootTransform on a static actor), and drags what rests on it or touches it
-  /// along. Dynamic actors arrive at rest either way. Mochi sets no velocity on a static
+  /// along. Dynamic actors arrive at `velocity` either way. Mochi sets no velocity on a static
   /// articulated actor, so with this on, Place fails the step for an object that has one.
   bool staticAtRest = false;
+  /// The velocity the object's dynamic actors start with, in base axes: its frame's origin's (m/s)
+  /// and its angular velocity (rad/s). Its actors must all be rigid; static ones ignore it. At rest
+  /// when unset.
+  std::optional<Twist> velocity = std::nullopt;
 };
 
 /// What a component sees in Reset, Advance and Update.
@@ -209,9 +213,9 @@ class StepContext {
   /// The effects, in any hook: each applies at once. An effect given a value that is not finite
   /// does not apply; the env then ends the episode as non-finite at its next decision. Place moves
   /// a task object to `fromBase` (in the env's base frame), its dynamic actors (an articulated
-  /// object's joints too) at rest, as a reset places them, and its static actors as `options` says
-  /// (by default they sweep there during the next physics step; see PlaceOptions): its reset pose
-  /// and the task's termination progress start afresh there.
+  /// object's joints too) at rest, as a reset places them, or at `options`' velocity, and its
+  /// static actors as `options` says (by default they sweep there during the next physics step; see
+  /// PlaceOptions): its reset pose and the task's termination progress start afresh there.
   void Place(int object, mochi::TransformRT const& fromBase, PlaceOptions options = {});
   /// Place at a pose drawn from pose class `poseClass` as a reset draws one, from random state
   /// `random`.
