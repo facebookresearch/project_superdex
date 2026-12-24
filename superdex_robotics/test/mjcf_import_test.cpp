@@ -346,6 +346,33 @@ TEST_F(MjcfImportTest, DiagonalInertiaIsRotatedIntoTheBodyFrame) {
   EXPECT_TRUE(NearEqual(*link.momentOfInertia, expected, kTol));
 }
 
+TEST_F(MjcfImportTest, FramesMoveTheirJointsAndInertia) {
+  // Together, the frames take X to -Y, Y to -Z and Z to X.
+  BotPrefab const prefab = Load(R"(
+<mujoco>
+  <worldbody>
+    <body name="arm">
+      <frame pos="1 0 0" euler="0 0 -90">
+        <frame euler="-90 0 0">
+          <joint name="hinge" pos="0 0 0.5"/>
+          <inertial pos="0 0 -0.5" mass="1" fullinertia="2 3 4 0.1 0.2 0.3"/>
+        </frame>
+      </frame>
+    </body>
+  </worldbody>
+</mujoco>)");
+  EXPECT_TRUE(NearEqual(Joint(prefab, "hinge").axis, Real3{1_r, 0_r, 0_r}, kTol));
+  EXPECT_TRUE(
+      NearEqual(RootFromLink(prefab, "arm").GetTranslation(), Real3{1.5_r, 0_r, 0_r}, kTol));
+
+  // The link is framed at the joint, so its center of mass is relative to it.
+  BotLinkPrefab const& arm = prefab.links[LinkIndex(prefab, "arm")];
+  ASSERT_TRUE(arm.centerOfMass && arm.momentOfInertia);
+  EXPECT_TRUE(NearEqual(*arm.centerOfMass, Real3{-1_r, 0_r, 0_r}, kTol));
+  Real6 const expected{4_r, -0.2_r, -0.3_r, 2_r, 0.1_r, 3_r};
+  EXPECT_TRUE(NearEqual(*arm.momentOfInertia, expected, kTol));
+}
+
 TEST_F(MjcfImportTest, LinkFrameSitsAtTheJoint) {
   // The link is framed at the joint (0.1 along X), so the body's geometry and center of mass are
   // offset by -0.1 in the link frame.

@@ -27,6 +27,7 @@
 #include <mochi_core/utils/math_utils.h>
 #include <mochi_core/utils/quaternion.h>
 #include <mochi_core/utils/quaternion_utils.h>
+#include <mochi_core/utils/rigid_body_utils.h>
 #include <mochi_core/utils/transform_rt.h>
 
 #include <tinyxml2.h>
@@ -273,8 +274,12 @@ class MjcfReader {
       int parent,
       TransformRT const& parentFromFrame,
       std::string const& childClass);
-  void ParseJoint(tx::XMLElement const* e, std::string const& cls, ParsedBody& body);
-  void ParseInertial(tx::XMLElement const* e, ParsedBody& body);
+  void ParseJoint(
+      tx::XMLElement const* e,
+      std::string const& cls,
+      TransformRT const& bodyFromFrame,
+      ParsedBody& body);
+  void ParseInertial(tx::XMLElement const* e, TransformRT const& bodyFromFrame, ParsedBody& body);
   void ParseGeom(
       tx::XMLElement const* e,
       std::string const& cls,
@@ -796,9 +801,9 @@ void MjcfReader::ParseBodyChildren(
         Skip("<" + std::string(tag) + "> in <worldbody>");
       }
     } else if (tag == "joint" || tag == "freejoint") {
-      ParseJoint(e, ClassOf(e, childClass), _bodies[bodyIndex]);
+      ParseJoint(e, ClassOf(e, childClass), bodyFromFrame, _bodies[bodyIndex]);
     } else if (tag == "inertial") {
-      ParseInertial(e, _bodies[bodyIndex]);
+      ParseInertial(e, bodyFromFrame, _bodies[bodyIndex]);
     } else if (tag == "geom") {
       ParseGeom(e, ClassOf(e, childClass), bodyFromFrame, bodyIndex);
     } else if (tag == "site") {
@@ -847,7 +852,11 @@ void MjcfReader::ParseBody(
   ParseBodyChildren(e, index, TransformRT::Identity(), bodyChildClass);
 }
 
-void MjcfReader::ParseJoint(tx::XMLElement const* e, std::string const& cls, ParsedBody& body) {
+void MjcfReader::ParseJoint(
+    tx::XMLElement const* e,
+    std::string const& cls,
+    TransformRT const& bodyFromFrame,
+    ParsedBody& body) {
   ParsedJoint joint;
   char const* name = e->Attribute("name");
   joint.name = name ? std::string(name) : std::string();
@@ -893,6 +902,8 @@ void MjcfReader::ParseJoint(tx::XMLElement const* e, std::string const& cls, Par
   if (auto const pos = GetReal3(e, cls, "pos")) {
     joint.pos = *pos;
   }
+  joint.axis = bodyFromFrame.TransformDirection(joint.axis);
+  joint.pos = bodyFromFrame.TransformPoint(joint.pos);
   joint.damping = GetReal(e, cls, "damping").value_or(0_r);
   joint.frictionLoss = GetReal(e, cls, "frictionloss").value_or(0_r);
   joint.armature = GetReal(e, cls, "armature").value_or(0_r);
@@ -914,9 +925,12 @@ void MjcfReader::ParseJoint(tx::XMLElement const* e, std::string const& cls, Par
   body.joints.push_back(joint);
 }
 
-void MjcfReader::ParseInertial(tx::XMLElement const* e, ParsedBody& body) {
+void MjcfReader::ParseInertial(
+    tx::XMLElement const* e,
+    TransformRT const& bodyFromFrame,
+    ParsedBody& body) {
   ParsedInertial inertial;
-  TransformRT const pose = ParsePose(e, std::string(kMainClass), false);
+  TransformRT const pose = bodyFromFrame * ParsePose(e, std::string(kMainClass), false);
   inertial.com = pose.GetTranslation();
   inertial.mass = static_cast<real>(e->DoubleAttribute("mass", 0.0));
   if (auto const full = Reals(e->Attribute("fullinertia"), "fullinertia")) {
@@ -924,7 +938,10 @@ void MjcfReader::ParseInertial(tx::XMLElement const* e, ParsedBody& body) {
     MOCHI_ERROR_RETURN(_error);
     // MJCF order is (ixx, iyy, izz, ixy, ixz, iyz); Mochi's is (ixx, ixy, ixz, iyy, iyz, izz).
     auto const& f = *full;
-    inertial.moi = Real6{f[0], f[3], f[4], f[1], f[5], f[2]};
+    VMatrix3x3r const moi = RotateInertia(
+        VMatrix3x3r{Vec4r{f[0], f[3], f[4]}, Vec4r{f[3], f[1], f[5]}, Vec4r{f[4], f[5], f[2]}},
+        pose.GetRotation());
+    inertial.moi = Real6{moi[0][0], moi[0][1], moi[0][2], moi[1][1], moi[1][2], moi[2][2]};
   } else if (auto const diag = Reals(e->Attribute("diaginertia"), "diaginertia")) {
     MOCHI_ERROR_IF(diag->size() != 3, _error, "MJCF diaginertia needs three values");
     MOCHI_ERROR_RETURN(_error);
