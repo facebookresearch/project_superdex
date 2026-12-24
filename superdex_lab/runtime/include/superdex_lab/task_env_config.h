@@ -1457,6 +1457,9 @@ struct LabConfig {
   /// The base lab file `source` names (see LoadLabFile), resolved; empty without one. Not in the
   /// file.
   std::string baseSource;
+  /// The part that a composed lab's task base shares with other tasks, which `baseSource` names as
+  /// its own base, resolved; empty without one. Not in the file.
+  std::string sharedBaseSource;
 
   // Registries read while expanding referenced link groups. Not serialized.
   std::vector<std::string> linkGroupSources;
@@ -1635,9 +1638,10 @@ dr::Entry RandomizeFieldEntry(EventSpec const& event, std::string& problem);
 /// defaults; "scene" and "task" are required, relative to the file's "directory" (by default its
 /// folder) or absolute.
 ///
-/// A file may name a "base" lab (relative to its "directory" or absolute; a base has no base and no
-/// "directory" itself): the file's keys then replace the base's, whole (a list or object is
-/// replaced, not merged), and the base's "scene", "task" and "robots" stay relative to the base.
+/// A file may name a "base" lab (relative to its "directory" or absolute; a base has no
+/// "directory" itself, and no base except a composed lab's task base, see the README): the file's
+/// keys then replace the base's, whole (a list or object is replaced, not merged), and the base's
+/// "scene", "task" and "robots" stay relative to the base.
 /// Labs that share a task keep it in one base and differ only in their own keys.
 ///
 /// `variant` names the lab's variant to load: "train" is the file as written; any other must be a

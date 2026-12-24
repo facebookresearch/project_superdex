@@ -2540,6 +2540,55 @@ void ExpectLoadLabFailsWith(std::filesystem::path const& path, char const* needl
 
 } // namespace
 
+TEST(LabAuthoringTest, ATaskBaseNamesEntriesOfThePartItSharesWithOtherTasks) {
+  WriteLabFile("part/t.superdex_task", "{}");
+  std::filesystem::path const part = WriteLabFile("part/part.superdex_lab", R"({
+    "task": "t.superdex_task", "episodeS": 5, "settleSteps": 3,
+    "observations": [{"name": "a", "feature": "x"}, {"name": "b", "feature": "y", "history": 2}],
+    "dr": [{"key": "link.mass.scale", "temporal": "startup", "target": "bot/arm_left/links/arm",
+            "distribution": ["uniform", 0.9, 1.1]}],
+    "metrics": [{"name": "twice", "kind": "k", "reduce": "Mean"},
+                {"name": "twice", "kind": "k", "reduce": "Last"}],
+    "records": [{"feature": "unnamed"}]})");
+  WriteLabFile("part/nested.superdex_lab", R"({"base": "part.superdex_lab"})");
+  WriteLabFile("part_station.superdex_lab", R"({"scene": "s.superdex_scene", "physicsHz": 200})");
+  std::filesystem::path const lab = WriteLabFile("lab_on_a_part.superdex_lab", R"({
+    "base": "task_on_a_part.superdex_lab", "embodimentBase": "part_station.superdex_lab",
+    "controlHz": 50, "slots": {"left": {
+      "bot": "arm_left", "gravityCompensated": false, "endEffectorGravity": false,
+      "controllerModelSource": "golden_ir", "controllerCalibration": {"mode": "zero"},
+      "controllerLimits": {}}}})");
+
+  WriteLabFile("task_on_a_part.superdex_lab", R"({
+    "base": "part/part.superdex_lab", "episodeS": 1, "dr": ["link.mass.scale"], "metrics": [],
+    "observations": ["b", {"name": "c", "feature": "z"}, "a"], "records": []})");
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(lab.string(), config, error)) << error;
+  ASSERT_EQ(config.observation.size(), 3u);
+  EXPECT_EQ(config.observation[0].name, "b");
+  EXPECT_EQ(config.observation[0].history, 2);
+  EXPECT_EQ(config.observation[1].name, "c");
+  EXPECT_EQ(config.observation[2].name, "a");
+  EXPECT_EQ(config.episodeS, 1);
+  EXPECT_EQ(config.settleSteps, 3);
+  EXPECT_NE(config.dr.find("bot/arm_left/links/arm"), std::string::npos) << config.dr;
+  EXPECT_EQ(std::filesystem::path{config.task}, part.parent_path() / "t.superdex_task");
+  EXPECT_EQ(std::filesystem::path{config.sharedBaseSource}, part);
+
+  for (auto const& [task, problem] :
+       {std::pair{R"("part/part.superdex_lab", "rewards": ["d"])", "rewards names 'd', which"},
+        std::pair{R"("part/part.superdex_lab", "metrics": ["twice"])", "has more than once"},
+        std::pair{R"("part/part.superdex_lab", "records": [""])", "records names '', which"},
+        std::pair{
+            R"("part/part.superdex_lab", "dr": [], "metrics": [], "records": [])",
+            "needs its own observations, [] for none"},
+        std::pair{R"("part/nested.superdex_lab")", "nested.superdex_lab names 'base'"}}) {
+    WriteLabFile("task_on_a_part.superdex_lab", std::string{R"({"base": )"} + task + "}");
+    ExpectLoadLabFailsWith(lab, problem);
+  }
+}
+
 TEST(LabAuthoringTest, ThreeAxisMergeSlotMapOwnershipConflictAndTypedOverrides) {
   WriteLabFile("ma_t.superdex_task", R"({"physicsHz": 200, "episodeS": 5.0})");
   WriteLabFile(

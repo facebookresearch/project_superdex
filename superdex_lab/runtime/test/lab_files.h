@@ -218,8 +218,9 @@ inline LabTreeLintResult AuditLabFilesForDuplicates(
       }
     }
 
-    bool const isLeaf =
-        obj.contains("base") || obj.contains("embodimentBase") || obj.contains("controlBase");
+    // A task base that shares a part with other tasks names a base too, but is no leaf.
+    bool const isLeaf = !rel.ends_with(".base.superdex_lab") &&
+        (obj.contains("base") || obj.contains("embodimentBase") || obj.contains("controlBase"));
     if (isLeaf) {
       if (objs != nullptr) {
         out.violations.push_back("leaf wholesale 'objects' in " + rel);

@@ -117,7 +117,53 @@ def _resolve_declared_paths(values: dict[str, Any], directory: str) -> dict[str,
             source["robots"] = os.path.normpath(
                 os.path.join(directory, source["robots"])
             )
+    prefabs = values.get("taskSpawnablePrefabs", [])  # by name, or a list of them
+    if isinstance(prefabs, dict):
+        paths = [(prefabs, name) for name in prefabs]
+    else:
+        paths = [(prefab, "path") for prefab in prefabs if isinstance(prefab, dict)]
+    for prefab, key in paths:
+        if prefab.get(key):
+            prefab[key] = os.path.normpath(os.path.join(directory, prefab[key]))
     return values
+
+
+def fill_in_shared_base(path: str, base: dict[str, Any]) -> dict[str, Any]:
+    """Task base `base`, read from `path`, with the part it shares with other tasks, the file its own
+    ``base`` names. As in the native loader, its keys replace that file's, each whole, a name in one
+    of its lists stands for that file's entry of the name (a DR entry's key), and it has each of that
+    file's lists itself."""
+    if "base" not in base:
+        return base
+    shared_path = os.path.normpath(os.path.join(os.path.dirname(path), base["base"]))
+    shared = _resolve_declared_paths(
+        read_lab_file(shared_path), os.path.dirname(shared_path)
+    )
+    if shared.keys() & {"base", "embodimentBase", "controlBase"}:
+        raise ValueError(f"{path}: its shared base {shared_path} names a base itself")
+
+    def named(key: str, name: str) -> dict[str, Any]:
+        called = "key" if key == "dr" else "name"
+        entries = [entry for entry in shared.get(key, ()) if isinstance(entry, dict)]
+        found = [entry for entry in entries if name and entry.get(called) == name]
+        if len(found) != 1:
+            problem = "has more than once" if found else "doesn't have"
+            raise ValueError(
+                f"{path}: {key} names '{name}', which {shared_path} {problem}"
+            )
+        return found[0]
+
+    filled = {**shared, **base}
+    del filled["base"]
+    for key, value in base.items():
+        if isinstance(value, list):
+            filled[key] = [named(key, e) if isinstance(e, str) else e for e in value]
+    for key, value in shared.items():
+        if isinstance(value, list) and key not in base:
+            raise ValueError(
+                f"{path}: needs its own {key}, [] for none, as {shared_path} has some"
+            )
+    return filled
 
 
 def read_lab(lab: str) -> dict[str, Any]:
@@ -149,6 +195,8 @@ def _read_single_base_lab(
         merged = _resolve_declared_paths(
             read_lab_file(base_path), os.path.dirname(base_path)
         )
+        if "embodimentBase" in values or "controlBase" in values:
+            merged = fill_in_shared_base(base_path, merged)
         if "base" in merged:
             raise ValueError(f"{lab}: its base {base} names a base itself")
         if "directory" in merged:

@@ -3021,6 +3021,7 @@ bool WriteCompiledLabAndRunConfig(
   config.source.clear();
   config.directory = outDir.generic_string();
   config.baseSource.clear();
+  config.sharedBaseSource.clear();
   config.embodimentBaseSource.clear();
   config.controlBaseSource.clear();
   config.multiAxis = false;

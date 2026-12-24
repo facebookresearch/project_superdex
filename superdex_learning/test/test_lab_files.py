@@ -87,6 +87,51 @@ class LabFilesTest(unittest.TestCase):
         )
         self.assertNotIn("base", lab)
 
+    def test_a_composed_labs_task_base_names_entries_of_its_shared_part(self) -> None:
+        part = {"task": "t.superdex_task", "maxSteps": 5, "settleSteps": 3}
+        part |= {"dr": [{"key": "k"}], "observations": [{"name": "a"}, {"name": "b"}]}
+        part |= {
+            "metrics": [{"name": "m"}, {"name": "m"}],
+            "records": [{"feature": "f"}],
+            "taskSpawnablePrefabs": [{"name": "cube", "path": "cube.superdex_prefab"}],
+        }
+        part_path = write(os.path.join(self.root, "part", "p.superdex_lab"), part)
+        base = {"base": "../part/p.superdex_lab", "maxSteps": 7, "dr": ["k"]}
+        base |= {"metrics": [], "records": [], "taskSpawnablePrefabs": ["cube"]}
+        base["observations"] = ["b", {"name": "c"}, "a"]
+        base_path = os.path.join(self.root, "task", "on_a_part.superdex_lab")
+        write(base_path, base)
+        own = {"base": "on_a_part.superdex_lab", "controlBase": "c.superdex_lab"}
+        lab = write(os.path.join(self.root, "task", "composed.superdex_lab"), own)
+
+        values = read_lab(lab)
+        self.assertEqual([o["name"] for o in values["observations"]], ["b", "c", "a"])
+        self.assertEqual((values["maxSteps"], values["settleSteps"]), (7, 3))
+        self.assertEqual(values["dr"], part["dr"])
+        self.assertEqual(
+            (values["task"], values["taskSpawnablePrefabs"][0]["path"]),
+            tuple(
+                os.path.join(self.root, "part", f)
+                for f in ("t.superdex_task", "cube.superdex_prefab")
+            ),
+        )
+
+        for change, problem in (
+            ({"observations": ["d"]}, "observations names 'd', which"),
+            ({"metrics": ["m"]}, "has more than once"),
+            ({"records": [""]}, "records names '', which"),
+        ):
+            write(base_path, {**base, **change})
+            with self.assertRaisesRegex(ValueError, problem):
+                read_lab(lab)
+        del base["observations"]
+        write(base_path, base)
+        with self.assertRaisesRegex(ValueError, "needs its own observations"):
+            read_lab(lab)
+        write(part_path, {**part, "controlBase": "c.superdex_lab"})
+        with self.assertRaisesRegex(ValueError, "names a base itself"):
+            read_lab(lab)
+
     def test_success_comes_from_a_metric_a_success_end_or_task_criteria(self) -> None:
         task = write(os.path.join(self.root, "task", "base", "t.superdex_task"), {})
         ended = write(

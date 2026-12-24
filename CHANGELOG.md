@@ -22,8 +22,9 @@ All notable changes to this repository will be documented here.
   diagnostics, and the in-memory override functions are now bound.
 - **Composed (multi-axis) labs and native episode specs.** `.superdex_lab`
   files can declare `objects`, `criteria`, and `interimCriteria` directly (with
-  flattened depth-1 `.base.superdex_lab` bases — a base may not name a base)
-  and apply targeted leaf edits via fail-closed `labOverrides` (all override
+  flattened depth-1 `.base.superdex_lab` bases — a base may not name a base,
+  except that a composed lab's task base may name one part it shares with other
+  tasks, and entries of that part by name in its lists) and apply targeted leaf edits via fail-closed `labOverrides` (all override
   issues, warnings included, fail loading). Composed labs (`embodimentBase`,
   `controlBase`, `base`, `slotMap` with merged-slot prefix normalization, or
   `golden_ir`/`golden_bundle` slots) merge multi-axis `variants` field by field

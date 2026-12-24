@@ -4367,6 +4367,7 @@ std::vector<std::string> TaskEnv::InputFiles(mochi::Error& error) const {
   for (std::string const* path :
        {&config.source,
         &config.baseSource,
+        &config.sharedBaseSource,
         &config.embodimentBaseSource,
         &config.controlBaseSource,
         &config.task,

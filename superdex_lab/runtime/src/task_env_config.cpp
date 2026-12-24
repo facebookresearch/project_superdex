@@ -1901,6 +1901,7 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
 
 struct MultiAxisMergeInfo {
   std::string baseFile;
+  std::string sharedBaseFile;
   std::string embodimentBaseFile;
   std::string controlBaseFile;
   bool multiAxis = false;
@@ -2379,10 +2380,84 @@ struct ParentAxis {
   picojson::object obj{};
 };
 
+/* Whether `entry` of the task's list `list` is called `name`: a DR entry by its key. */
+bool IsCalled(picojson::value const& entry, std::string const& list, std::string const& name) {
+  if (name.empty() || !entry.is<picojson::object>()) {
+    return false;
+  }
+  picojson::object const& fields = entry.get<picojson::object>();
+  auto const called = fields.find(list == "dr" ? "key" : "name");
+  return called != fields.end() && called->second.is<std::string>() &&
+      called->second.get<std::string>() == name;
+}
+
+/* Fills in task base `base`, read from `path`, from the part it shares with other tasks, the file
+   its own "base" names. Its keys replace that file's, each whole, and a name in one of its lists
+   stands for that file's entry of the name. It has each of that file's lists itself, or a new entry
+   there would change it unnoticed. Sets `sharedFile`; a problem, or empty. */
+std::string FillInSharedBase(
+    std::filesystem::path const& path,
+    picojson::object& base,
+    std::string& sharedFile) {
+  auto const named = base.find("base");
+  if (named == base.end()) {
+    return {};
+  }
+  if (!named->second.is<std::string>()) {
+    return path.string() + ": base must be a lab file's path";
+  }
+  std::filesystem::path const sharedPath =
+      (path.parent_path() / named->second.get<std::string>()).lexically_normal();
+  base.erase(named);
+  sharedFile = sharedPath.string();
+  picojson::value read;
+  std::string problem;
+  if (!ReadJsonObject(sharedFile, read, problem)) {
+    return problem;
+  }
+  picojson::object& shared = read.get<picojson::object>();
+  problem = ValidateParentOwnership("shared base", LabFieldOwner::TaskBase, sharedFile, shared);
+  if (!problem.empty()) {
+    return problem;
+  }
+  RebaseParentPaths(sharedPath.parent_path(), path.parent_path(), shared);
+  for (auto& [key, value] : base) {
+    if (!value.is<picojson::array>()) {
+      continue;
+    }
+    picojson::array entries;
+    if (auto const list = shared.find(key);
+        list != shared.end() && list->second.is<picojson::array>()) {
+      entries = list->second.get<picojson::array>();
+    }
+    for (picojson::value& item : value.get<picojson::array>()) {
+      if (!item.is<std::string>()) {
+        continue;
+      }
+      std::string const name = item.get<std::string>();
+      auto const isNamed = [&](auto const& entry) { return IsCalled(entry, key, name); };
+      if (auto const count = std::ranges::count_if(entries, isNamed); count != 1) {
+        return path.string() + ": " + key + " names '" + name + "', which " + sharedFile +
+            (count == 0 ? " doesn't have" : " has more than once");
+      }
+      item = *std::ranges::find_if(entries, isNamed);
+    }
+  }
+  for (auto const& [key, value] : shared) {
+    if (value.is<picojson::array>() && !base.contains(key)) {
+      return path.string() + ": needs its own " + key + ", [] for none, as " + sharedFile +
+          " has some";
+    }
+  }
+  base.insert(shared.begin(), shared.end());
+  return {};
+}
+
 std::string LoadMultiAxisParents(
     std::filesystem::path const& directory,
     picojson::object const& leaf,
-    std::array<ParentAxis, 3>& parents) {
+    std::array<ParentAxis, 3>& parents,
+    std::string& sharedBaseFile) {
   for (ParentAxis& parent : parents) {
     auto const it = leaf.find(parent.key);
     if (it == leaf.end()) {
@@ -2403,6 +2478,12 @@ std::string LoadMultiAxisParents(
     parent.present = true;
     parent.obj = loadedParent.get<picojson::object>();
     *parent.sourceOut = parent.path.string();
+    if (parent.owner == LabFieldOwner::TaskBase) {
+      if (std::string problem = FillInSharedBase(parent.path, parent.obj, sharedBaseFile);
+          !problem.empty()) {
+        return "base: " + problem;
+      }
+    }
     if (std::string ownErr =
             ValidateParentOwnership(parent.key, parent.owner, parent.path.string(), parent.obj);
         !ownErr.empty()) {
@@ -2978,7 +3059,8 @@ std::string MergeMultiAxis(
        .sourceOut = &info.controlBaseFile},
       {.key = "base", .owner = LabFieldOwner::TaskBase, .sourceOut = &info.baseFile},
   }};
-  if (std::string err = LoadMultiAxisParents(directory, leaf, parents); !err.empty()) {
+  if (std::string err = LoadMultiAxisParents(directory, leaf, parents, info.sharedBaseFile);
+      !err.empty()) {
     return err;
   }
 
@@ -3636,6 +3718,7 @@ bool LoadLabFile(
   }
   loaded.source = path;
   loaded.baseSource = std::move(mergeInfo.baseFile);
+  loaded.sharedBaseSource = std::move(mergeInfo.sharedBaseFile);
   config = std::move(loaded);
   return true;
 }
