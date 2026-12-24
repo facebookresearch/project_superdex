@@ -250,6 +250,9 @@ inline LabTreeLintResult AuditLabFilesForDuplicates(
       auto const& arr = objs->get<picojson::array>();
       bool allTrivialSetRefs = true;
       for (picojson::value const& elem : arr) {
+        if (elem.is<std::string>()) {
+          continue; // A name stands for the shared file's entry.
+        }
         if (!elem.is<picojson::object>() ||
             !IsTrivialCandidateSetReferenceObject(elem.get<picojson::object>())) {
           allTrivialSetRefs = false;
