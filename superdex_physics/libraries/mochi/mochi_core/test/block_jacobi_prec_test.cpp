@@ -80,17 +80,26 @@ static void EvalBlockJacobiPrec(MatrixType& A) {
     mochi::krylov::BlockJacobiPrec<Scalar, 3, kIsSymmetric> J(A);
     JB.SetRandom(345);
     J(B, JB);
-    for (int jj = 0; jj < numColsB; ++jj) {
-      EXPECT_NEAR_RTOL(JB(0, jj), Scalar(jj + 1) * Scalar(1.2222), 0.0001);
-      EXPECT_NEAR_RTOL(JB(1, jj), Scalar(jj + 1) * Scalar(1.4444), 0.0001);
-      EXPECT_NEAR_RTOL(JB(2, jj), Scalar(jj + 1) * Scalar(1.1111), 0.0001);
-      EXPECT_NEAR_RTOL(JB(3, jj), Scalar(jj + 1) * Scalar(7), kRelTol);
-      EXPECT_NEAR_RTOL(JB(4, jj), Scalar(jj + 1) * Scalar(10), kRelTol);
-      EXPECT_NEAR_RTOL(JB(5, jj), Scalar(jj + 1) * Scalar(8), kRelTol);
-    }
+
     InType inPlace = B;
     J(inPlace, inPlace);
-    EXPECT_TRUE(mochi::test::NearEqualMatrices(inPlace, JB));
+
+    ASSERT_EQ(inPlace.Rows(), JB.Rows());
+    ASSERT_EQ(inPlace.Cols(), JB.Cols());
+    for (int jj = 0; jj < numColsB; ++jj) {
+      auto const checkRow = [&](int row, Scalar expected) {
+        EXPECT_NEAR(JB(row, jj), expected, kRelTol * expected);
+        EXPECT_NEAR(inPlace(row, jj), expected, kRelTol * expected);
+      };
+
+      Scalar const scale = Scalar(jj + 1);
+      checkRow(0, scale * 11 / 9);
+      checkRow(1, scale * 13 / 9);
+      checkRow(2, scale * 10 / 9);
+      checkRow(3, scale * 7);
+      checkRow(4, scale * 10);
+      checkRow(5, scale * 8);
+    }
   }
   {
     mochi::krylov::BlockJacobiPrec<Scalar, 6, kIsSymmetric> J(A);
