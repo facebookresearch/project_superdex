@@ -48,6 +48,10 @@
 #define SUPERDEX_SANITIZED 1
 #endif
 
+/* Shared with the other tests of this binary. */
+bool gCounting = false;
+int64_t gAllocations = 0;
+
 #if defined(__GLIBC__) && !defined(SUPERDEX_SANITIZED)
 #define SUPERDEX_COUNTS_ALLOCATIONS 1
 
@@ -60,8 +64,6 @@ void* __libc_memalign(size_t alignment, size_t size);
 }
 
 namespace {
-bool gCounting = false;
-int64_t gAllocations = 0;
 void Count() {
   if (gCounting) {
     ++gAllocations;
