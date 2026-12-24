@@ -197,9 +197,16 @@ TEST_F(EngineSettingsTest, LiftUsesMatchingSmoothingAndThresholdWithoutAPhysicsP
   config.elastoPlasticFriction.reset();
   config.contactDamping.reset();
   auto const env = TaskEnv::Create(_context.get(), config, test::AllKinds(), mochi::ErrorAssert{});
+  auto const settings = EngineSettings(*env, config);
   for (auto const* name : {"2f_85_left_finger_tip_link", "cube", "table"}) {
     auto const* actor = env->FindActor(name, mochi::ErrorAssert{});
     ASSERT_NE(actor, nullptr) << name;
+    for (auto const* field : {"penaltySmoothingHalfDistance", "penaltyThresholdDefault"}) {
+      auto const* row =
+          Find(settings, std::string{"mochi.actor."} + actor->GetName() + ".contact." + field);
+      ASSERT_NE(row, nullptr) << name << ": " << field;
+      EXPECT_EQ(row->source, "SuperDex default") << row->key;
+    }
     auto const params = actor->GetContactParams(mochi::ErrorAssert{});
     EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.0001f) << name;
     EXPECT_EQ(params.penaltyThresholdDefault, params.penaltySmoothingHalfDistance) << name;
@@ -213,6 +220,10 @@ TEST_F(EngineSettingsTest, PreservesAuthoredSmoothingAndItsMatchingThreshold) {
   auto const params = cube->GetContactParams(mochi::ErrorAssert{});
   EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.001f);
   EXPECT_FLOAT_EQ(params.penaltyThresholdDefault, 0.001f);
+  auto const settings = EngineSettings(*env, _config);
+  auto const* width = Find(settings, "mochi.actor.cube.contact.penaltySmoothingHalfDistance");
+  ASSERT_NE(width, nullptr);
+  EXPECT_EQ(width->source, "asset");
 }
 
 TEST_F(EngineSettingsTest, ResetSmoothingReportsTheWriterEvenWhenTheValueIsUnchanged) {
@@ -253,6 +264,19 @@ TEST_F(EngineSettingsTest, SkinnedBotGetsLabSmoothingBeforeStartupRandomization)
   auto const env = TaskEnv::Create(_context.get(), config, test::AllKinds(), mochi::ErrorAssert{});
   auto const* skin = env->FindActor("wuji_hand2_beta1_skinned_right", mochi::ErrorAssert{});
   ASSERT_NE(skin, nullptr);
+  auto const nominal = Settings(NominalConfig(config));
+  auto const live = EngineSettings(*env, config);
+  std::string const prefix = std::string{"mochi.actor."} + skin->GetName() + ".contact.";
+  for (std::string const field : {"penaltySmoothingHalfDistance", "penaltyThresholdDefault"}) {
+    auto const* before = Find(nominal, prefix + field);
+    auto const* after = Find(live, prefix + field);
+    ASSERT_NE(before, nullptr);
+    ASSERT_NE(after, nullptr);
+    EXPECT_EQ(before->source, "SuperDex default");
+    EXPECT_EQ(
+        after->source,
+        field == "penaltySmoothingHalfDistance" ? "domain randomization" : "SuperDex default");
+  }
   auto const params = skin->GetContactParams(mochi::ErrorAssert{});
   EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.00005f);
   EXPECT_FLOAT_EQ(params.penaltyThresholdDefault, 0.0001f);

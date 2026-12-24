@@ -48,6 +48,7 @@ using namespace mochi;
 
 constexpr char const* kFromLab = "lab";
 constexpr char const* kFromLabDefault = "lab default";
+constexpr char const* kFromSuperDex = "SuperDex default";
 constexpr char const* kFromAsset = "asset";
 constexpr char const* kFromMochi = "Mochi default";
 constexpr char const* kElastoPlasticField = "preferElastoPlasticFriction";
@@ -255,10 +256,21 @@ std::vector<EngineSetting> EngineSettings(TaskEnv& env, LabConfig const& config)
     Error status;
     ContactParams const contact = actor->GetContactParams(status);
     if (status.IsOK()) {
+      auto const sources = env.ContactSmoothingSources(*actor);
       AddFields(
           contact,
           prefix + "contact.",
           [&](std::string const& field) {
+            if (field == "penaltySmoothingHalfDistance" || field == "penaltyThresholdDefault") {
+              auto const source =
+                  field == "penaltySmoothingHalfDistance" ? sources.width : sources.threshold;
+              if (source == TaskEnv::ContactSource::Randomized) {
+                return std::string{"domain randomization"};
+              }
+              if (source == TaskEnv::ContactSource::LabDefault) {
+                return std::string{kFromSuperDex};
+              }
+            }
             if (field == kElastoPlasticField && config.elastoPlasticFriction) {
               return std::string{kFromLab};
             }

@@ -30,8 +30,8 @@ struct LabConfig;
 /// default), "asset" (the bot scene, task or a prefab sets it) and "Mochi default" (Mochi's
 /// default; an asset that sets a value equal to it reads as this); an arm's effort scale has
 /// TaskEnv::ArmEffortScale's.
-/// For contact smoothing and its threshold, "domain randomization" identifies an applied
-/// draw, even if the draw left the nominal value unchanged.
+/// For contact smoothing and its threshold, "SuperDex default" is Lab's replacement for the legacy
+/// value and "domain randomization" an applied draw, even if it left the nominal value unchanged.
 struct EngineSetting {
   std::string key;
   std::string value;
