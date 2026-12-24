@@ -119,7 +119,7 @@ void TaskEnv::Impl::Place(
       }
     }
   }
-  TransformRT const worldFromObject = WorldFromFrame() * fromBase;
+  TransformRT const worldFromObject = TaskFrameUnit()->WorldFromFrame() * fromBase;
   TransformRT const worldFromSpawn = SpawnAt(o, worldFromObject);
   for (std::size_t a = 0; a < o.actors.size(); ++a) {
     o.actors[a]->SetRootTransform(worldFromSpawn * o.spawnFromActor[a], error);
@@ -139,9 +139,10 @@ void TaskEnv::Impl::Place(
       Real3 const com = o.actors[a]->GetRigidCenterOfMassLocal(error);
       Real3 const lever =
           pose.GetTranslation() - worldFromObject.GetTranslation() + pose.TransformDirection(com);
-      Real3 const angular = WorldFromFrame().TransformDirection(options.velocity->angular);
+      Real3 const angular =
+          TaskFrameUnit()->WorldFromFrame().TransformDirection(options.velocity->angular);
       o.actors[a]->SetVelocity(
-          WorldFromFrame().TransformDirection(options.velocity->linear) +
+          TaskFrameUnit()->WorldFromFrame().TransformDirection(options.velocity->linear) +
               mochi::Cross(angular, lever),
           angular,
           error);
@@ -195,23 +196,43 @@ TransformRT TaskEnv::Impl::StationMove() const {
   return EpisodeWorldFromTask() * Invert(worldFromTask);
 }
 
+namespace {
+
+/* Adds `linear` and `angular` [world axes] to the velocity of `actor`'s free root. */
+void PushFreeRoot(Actor& actor, Real3 const& linear, Real3 const& angular, Error& error) {
+  ArticulatedShapeInfo const shape = actor.GetArticulatedShapeInfo(error);
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(
+      shape.dofInfo.empty() || shape.dofInfo[0].offset != 0 || shape.dofInfo[0].GetSize() != 6,
+      error,
+      "only a robot or an object with a free root can be pushed");
+  MOCHI_ERROR_RETURN(error);
+  // A free root's DOF velocities (linear, then angular) are in its joint's parent frame: the
+  // actor's placement times the joint's frame, not the root link's current axes.
+  TransformRT const jointFrame = shape.parentLinkFromJoint.empty()
+      ? actor.GetRootTransform()
+      : actor.GetRootTransform() * shape.parentLinkFromJoint[0];
+  std::vector<real> velocities(static_cast<std::size_t>(actor.GetNumDofs()));
+  actor.GetArticulatedJointVelocities(Span<real>{velocities.data(), velocities.size()}, error);
+  MOCHI_ERROR_RETURN(error);
+  Real3 const linearInJoint = jointFrame.TransformDirectionInverse(linear);
+  Real3 const angularInJoint = jointFrame.TransformDirectionInverse(angular);
+  for (int i = 0; i < 3; ++i) {
+    velocities[i] += linearInJoint[i];
+    velocities[i + 3] += angularInJoint[i];
+  }
+  actor.SetArticulatedJointVelocities(
+      Span<real const>{velocities.data(), velocities.size()}, error);
+}
+
+} // namespace
+
 void TaskEnv::Impl::Push(int object, Real3 const& velocityChange, Error& error) {
   MOCHI_ERROR_RETURN(error);
   Actor* const actor = objects[object].actors.front();
-  TransformRT const worldFromFrame = WorldFromFrame();
+  TransformRT const worldFromFrame = TaskFrameUnit()->WorldFromFrame();
   if (actor->GetType() == ActorType::Articulated) {
-    // A free root's first three DOF velocities are its center of mass's, in world axes.
-    std::vector<real> velocities(static_cast<std::size_t>(actor->GetNumDofs()));
-    actor->GetArticulatedJointVelocities(Span<real>{velocities.data(), velocities.size()}, error);
-    Real3 const change = worldFromFrame.TransformDirection(velocityChange);
-    MOCHI_ERROR_IF(
-        velocities.size() < 3, error, "an articulated object needs a free root to be pushed");
-    MOCHI_ERROR_RETURN(error);
-    for (int i = 0; i < 3; ++i) {
-      velocities[i] += change[i];
-    }
-    actor->SetArticulatedJointVelocities(
-        Span<real const>{velocities.data(), velocities.size()}, error);
+    PushFreeRoot(*actor, worldFromFrame.TransformDirection(velocityChange), {}, error);
     return;
   }
   Real3 const linear =
@@ -224,30 +245,7 @@ void TaskEnv::Impl::PushRobot(Real3 const& linear, Real3 const& angular, Error& 
   MOCHI_ERROR_RETURN(error);
   MOCHI_ERROR_IF(units.size() != 1, error, "push_robot needs a lab of one robot");
   MOCHI_ERROR_RETURN(error);
-  Actor* const robot = units.front()->robot;
-  ArticulatedShapeInfo const shape = robot->GetArticulatedShapeInfo(error);
-  MOCHI_ERROR_RETURN(error);
-  MOCHI_ERROR_IF(
-      shape.dofInfo.empty() || shape.dofInfo[0].offset != 0 || shape.dofInfo[0].GetSize() != 6,
-      error,
-      "only a robot with a free root can be pushed");
-  MOCHI_ERROR_RETURN(error);
-  // A free root's DOF velocities (linear, then angular) are in its joint's parent frame: the
-  // actor's placement times the joint's frame, not the root link's current axes.
-  TransformRT const jointFrame = shape.parentLinkFromJoint.empty()
-      ? robot->GetRootTransform()
-      : robot->GetRootTransform() * shape.parentLinkFromJoint[0];
-  std::vector<real> velocities(static_cast<std::size_t>(robot->GetNumDofs()));
-  robot->GetArticulatedJointVelocities(Span<real>{velocities.data(), velocities.size()}, error);
-  MOCHI_ERROR_RETURN(error);
-  Real3 const linearInJoint = jointFrame.TransformDirectionInverse(linear);
-  Real3 const angularInJoint = jointFrame.TransformDirectionInverse(angular);
-  for (int i = 0; i < 3; ++i) {
-    velocities[i] += linearInJoint[i];
-    velocities[i + 3] += angularInJoint[i];
-  }
-  robot->SetArticulatedJointVelocities(
-      Span<real const>{velocities.data(), velocities.size()}, error);
+  PushFreeRoot(*units.front()->robot, linear, angular, error);
 }
 
 void TaskEnv::Impl::Support(int object, double fraction, Error& error) {
@@ -343,7 +341,7 @@ void TaskEnv::Impl::SetLinkTransforms(
 
 void TaskEnv::Impl::SetGravity(Real3 const& fromBase, Error& error) {
   MOCHI_ERROR_RETURN(error);
-  scene->SetGravity(WorldFromFrame().TransformDirection(fromBase));
+  scene->SetGravity(TaskFrameUnit()->WorldFromFrame().TransformDirection(fromBase));
   gravityChanged = true;
 }
 
@@ -384,7 +382,7 @@ std::optional<Real3> TaskEnv::Impl::RestoredGravity() const {
   if (!restoredGravity) {
     return std::nullopt;
   }
-  return WorldFromFrame().TransformDirectionInverse(*restoredGravity);
+  return TaskFrameUnit()->WorldFromFrame().TransformDirectionInverse(*restoredGravity);
 }
 
 int TaskEnv::Impl::JointGroup(std::string_view name, int& width, std::string& error) {
@@ -679,7 +677,7 @@ TransformRT TaskEnv::Impl::SamplePoseClass(
       Quaternion(v[3], v[4], v[5], v[6]) * spawn->parentFromSpawn.GetRotation(),
       spawn->parentFromSpawn.GetTranslation() + Real3{v[0], v[1], v[2]}};
   TransformRT const worldFromParent = spawn->worldFromSpawn * Invert(spawn->parentFromSpawn);
-  return FromFrame(ObjectAt(o, worldFromParent * parentFromSpawn));
+  return TaskFrameUnit()->FromFrame(ObjectAt(o, worldFromParent * parentFromSpawn));
 }
 
 } // namespace superdex::lab
