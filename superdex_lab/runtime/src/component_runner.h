@@ -184,6 +184,17 @@ class ComponentHost {
   [[nodiscard]] virtual robotics::ControllerBase* Controller(int /*id*/) {
     return nullptr;
   }
+  /// A camera's id (see BindContext::Camera), or -1 with `error` set; the camera of an id.
+  [[nodiscard]] virtual int CameraId(std::string_view name, std::string& error) {
+    error = "this env has no cameras, such as " + std::string{name};
+    return -1;
+  }
+  [[nodiscard]] virtual robotics::SensorCamera const* Camera(int /*id*/) const {
+    return nullptr;
+  }
+  [[nodiscard]] virtual mochi::TransformRT WorldFromBase() const {
+    return {};
+  }
   /// A contact body's id (see BindContext::ContactBody), or -1 with `error` set.
   [[nodiscard]] virtual int ContactBody(std::string_view name, std::string& error) {
     error = "this env has no contact bodies, such as " + std::string{name};
@@ -225,6 +236,8 @@ class ComponentRunner {
   void ResetCommands(mochi::Error& error);
   /// Every component's Settled, after a reset's settle.
   void Settled(mochi::Error& error);
+  /// Every component's Started, after a reset's first sensor samples.
+  void Started(mochi::Error& error);
   void Sense(mochi::Error& error);
   void Advance(mochi::Error& error);
   /// The commands' compute, advancing `dt` (s): the control step's, 0 after a reset.

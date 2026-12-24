@@ -1082,6 +1082,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::vector<std::pair<RobotUnit*, int>> settableGroups;
   /// The robot controllers components drive (ComponentHost::ControllerId), by id.
   std::vector<std::pair<RobotUnit*, int>> boundControllers;
+  /// The cameras components read (ComponentHost::CameraId), by id.
+  std::vector<SensorCamera const*> boundCameras;
   /// The contact bodies components bound (ComponentHost::ContactBody), by id: each its actors that
   /// have contact parameters.
   std::vector<std::vector<Actor*>> contactBodies;
@@ -1958,6 +1960,13 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
       override;
   int ControllerId(std::string_view name, std::string& error) override;
   robotics::ControllerBase* Controller(int id) override;
+  int CameraId(std::string_view name, std::string& error) override;
+  SensorCamera const* Camera(int id) const override {
+    return boundCameras[id];
+  }
+  mochi::TransformRT WorldFromBase() const override {
+    return TaskFrameUnit()->WorldFromFrame();
+  }
   int ContactBody(std::string_view name, std::string& error) override;
   void SetContactPair(int a, int b, mochi::ContactPairParamsOverride const& params, Error& error)
       override;

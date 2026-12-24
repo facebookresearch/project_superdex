@@ -1571,6 +1571,25 @@ void TaskEnv::Impl::BindCameras(Error& error) {
   }
 }
 
+int TaskEnv::Impl::CameraId(std::string_view name, std::string& error) {
+  for (SensorHandle const handle : botScene->FindSensorsByType(SensorCamera::TypeName())) {
+    auto const* const camera =
+        static_cast<SensorCamera const*>(botScene->GetRoboticsContext()->GetSensor(handle));
+    if (camera->GetName() == name && HasInputs(*botScene, handle, *camera)) {
+      Error status;
+      botScene->GetSensorGraph()->SetOutputEnabled(handle, true, status);
+      if (!status.IsOK()) {
+        error = status.GetDescription();
+        return -1;
+      }
+      boundCameras.push_back(camera);
+      return static_cast<int>(boundCameras.size()) - 1;
+    }
+  }
+  error = "the bot scene has no camera '" + std::string{name} + "' with a capture clock";
+  return -1;
+}
+
 bool TaskEnv::Impl::ResolveImages(std::string& error) {
   RoboticsContext const* const context = botScene->GetRoboticsContext();
   std::map<std::string, SensorCamera const*, std::less<>> cameraByName;

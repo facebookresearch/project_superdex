@@ -574,6 +574,11 @@ only per-physics-step work for cameras: a trigger check per scene state, a due c
 line and a step check per camera, with a copy of the poses (about 2 KB) only
 when a capture is taken or delivered.
 
+A component can read such a camera, too, without a renderer: bind it with `BindContext::Camera`,
+then read its latest sample from `Started` (after a reset) and `Sense` on, which holds the scene's
+poses at the capture (robotics' `PoseList`). An estimator can so work with what a camera would have
+seen, as late as it would have arrived.
+
 ## Adding kinds
 
 A component, term or curriculum kind is a C++ class with a reflected params struct, registered by

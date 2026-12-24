@@ -2333,6 +2333,8 @@ void TaskEnv::Impl::StartEpisode(Error& error) {
   MOCHI_ERROR_RETURN(error);
   StartMeasurements(error);
   MOCHI_ERROR_RETURN(error);
+  components->Started(error);
+  MOCHI_ERROR_RETURN(error);
   for (std::unique_ptr<StartPose> const& start : startPoses) {
     start->value = start->pose();
   }

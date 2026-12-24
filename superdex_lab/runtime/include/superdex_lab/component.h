@@ -39,6 +39,7 @@ struct FrameBank;
 
 namespace superdex::robotics {
 class ControllerBase;
+class SensorCamera;
 } // namespace superdex::robotics
 
 namespace superdex::lab {
@@ -122,6 +123,10 @@ class BindContext : public KindBind {
   /// A controller of a robot's by its scene entry name ("arm", or "<slot>.arm" in a lab of several
   /// slots), whatever its type and input, for StepContext::Controller: its id, or -1 after failing.
   [[nodiscard]] int Controller(std::string_view name);
+  /// The bot scene's camera `name`, which needs a capture clock (see "Cameras: capture clocks" in
+  /// the runtime README), for StepContext::Camera; the env then runs its clock. Its id, or -1 after
+  /// failing.
+  [[nodiscard]] int Camera(std::string_view name);
   /// A body whose contacts with another StepContext::SetContactPair overrides: task object `name`
   /// (each of its actors that collides: its rigid actors, an articulated object's links), or a
   /// robot's link, "link:<link name>" ("link:<slot>.<link name>" in a lab of several slots). Its
@@ -285,6 +290,11 @@ class StepContext {
   /// of a reset's settle (LabConfig::resetSettleSteps) reset it again. So a value a component sets
   /// on it in its Reset or in the reset's Update holds into the episode.
   [[nodiscard]] robotics::ControllerBase* Controller(int id);
+  /// Camera `id` (BindContext::Camera). From Started on, its latest sample holds the world poses of
+  /// the scene as the camera last captured it, not as it is now.
+  [[nodiscard]] robotics::SensorCamera const& Camera(int id) const;
+  /// The env's base frame in the world, now.
+  [[nodiscard]] mochi::TransformRT WorldFromBase() const;
   /// Sets the fields `params` sets of the contact override of each actor pair of bodies `a` and `b`
   /// (BindContext::ContactBody; two bodies), keeping its other fields: a pair without an override
   /// takes one. At the start of the next reset, before any component's Reset and before the
@@ -336,6 +346,9 @@ class Component {
   /// episode's first observation; not called after a reset without one. A command that anchors on
   /// the reset's scene, such as a rest point, takes it again here.
   virtual void Settled(StepContext& /*ctx*/) {}
+  /// After a reset, once the scene's sensors have their first samples, before the episode's first
+  /// observation: for a component that reads a camera.
+  virtual void Started(StepContext& /*ctx*/) {}
   /// Derived state of the step's physics, after the physics and before the terms read it: a pose
   /// relative to the episode's start. Features read live, so Sense sees this step's physics. By
   /// default (LabConfig::senseTiming "live") Sense runs before the step's records and terminations

@@ -148,6 +148,15 @@ int BindContext::JointGroup(std::string_view name, int& width) {
   return id;
 }
 
+int BindContext::Camera(std::string_view name) {
+  std::string error;
+  int const id = _runner._host.CameraId(name, error);
+  if (id < 0) {
+    Fail(error);
+  }
+  return id;
+}
+
 int BindContext::Controller(std::string_view name) {
   std::string error;
   int const id = _runner._host.ControllerId(name, error);
@@ -349,6 +358,14 @@ void StepContext::Restore(int bank, int64_t episode, int64_t frame) {
   _runner._host.Restore(bank, episode, frame, *_runner._error);
 }
 
+robotics::SensorCamera const& StepContext::Camera(int id) const {
+  return *_runner._host.Camera(id);
+}
+
+mochi::TransformRT StepContext::WorldFromBase() const {
+  return _runner._host.WorldFromBase();
+}
+
 robotics::ControllerBase* StepContext::Controller(int id) {
   return _runner._host.Controller(id);
 }
@@ -476,6 +493,10 @@ void ComponentRunner::ResetEvents(mochi::Error& error) {
 
 void ComponentRunner::ResetCommands(mochi::Error& error) {
   Run(&Component::Reset, _host.ControlDt(), _events, _components.size(), error);
+}
+
+void ComponentRunner::Started(mochi::Error& error) {
+  Run(&Component::Started, 0.0, 0, _components.size(), error);
 }
 
 void ComponentRunner::Settled(mochi::Error& error) {
