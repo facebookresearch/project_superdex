@@ -907,13 +907,22 @@ bool MaterializeNativeTaskPrefab(
           "'domainRandomizationClass'; use 'parentFromSpawn' and 'randomization'";
       return false;
     }
+    if (dr::NamesLink(sp.name)) {
+      error = "objects." + std::string(sp.name) + ": such a name is a robot's link's";
+      return false;
+    }
   }
   out.resetState = config.objects;
   out.terminationCriteria = config.criteria;
   out.physicsHz = config.physicsHz;
   out.timeLimitS = static_cast<mochi::real>(config.episodeS);
+  // A parent that is a robot's link is the env's to find (BindLinkParents).
+  robotics::BotTaskPrefab checked = out;
+  for (robotics::SpawnEntry& spawn : checked.resetState) {
+    spawn.parent = dr::NamesLink(spawn.parent) ? mochi::DynamicString{} : spawn.parent;
+  }
   mochi::Error status;
-  robotics::ValidateBotTaskPrefab(out, status);
+  robotics::ValidateBotTaskPrefab(checked, status);
   if (!status.IsOK()) {
     error = std::string{validatePrefix} + status.GetDescription();
     return false;
@@ -2183,6 +2192,26 @@ std::string RenameSlotKeysInParent(
         if (auto vdIt = vo.find("dr"); vdIt != vo.end() && vdIt->second.is<picojson::array>()) {
           renameDrArray(vdIt->second.get<picojson::array>());
         }
+      }
+    }
+  }
+  // An object's parent may be a link, `<logicalSlot>/links/<link>`.
+  if (auto const oIt = parentObj.find("objects");
+      oIt != parentObj.end() && oIt->second.is<picojson::array>()) {
+    for (picojson::value& elem : oIt->second.get<picojson::array>()) {
+      if (!elem.is<picojson::object>()) {
+        continue;
+      }
+      auto& object = elem.get<picojson::object>();
+      auto const pIt = object.find("parent");
+      if (pIt == object.end() || !pIt->second.is<std::string>()) {
+        continue;
+      }
+      std::string const parent = pIt->second.get<std::string>();
+      std::size_t const slash = parent.find('/');
+      auto const mIt = slotMap.find(parent.substr(0, slash));
+      if (dr::NamesLink(parent) && mIt != slotMap.end()) {
+        pIt->second = picojson::value{mIt->second + parent.substr(slash)};
       }
     }
   }

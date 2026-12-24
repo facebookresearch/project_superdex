@@ -875,9 +875,10 @@ class RebuildSceneTest(unittest.TestCase):
             )
 
         # Chosen PrefabSelection prefab recorded in scene.prefab.<spawn> overrides the
-        # nominal prefabName stored in scene.task.episode_spec.
+        # nominal prefabName stored in scene.task.episode_spec. Its parent may be a robot's link.
         nominal_mismatch = copy.deepcopy(task_doc["resetState"])
         nominal_mismatch[0]["prefabName"] = "nonexistent_nominal_prefab"
+        nominal_mismatch[0]["parent"] = "right/links/link_01_wrist"
         chosen_spec = json.dumps({"objects": nominal_mismatch, "criteria": {}})
         chosen_path, _ = self.record(
             live_scene,

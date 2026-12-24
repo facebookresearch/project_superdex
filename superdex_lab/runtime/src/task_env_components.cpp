@@ -668,8 +668,7 @@ TransformRT TaskEnv::Impl::SamplePoseClass(
     return {};
   }
   // At the episode's task root, where its reset placed the task.
-  DynamicArray<ResolvedSpawn> const declared =
-      ResolveResetState(task, {}, EpisodeWorldFromTask(), error);
+  DynamicArray<ResolvedSpawn> const declared = ResolveObjects({}, EpisodeWorldFromTask(), error);
   MOCHI_ERROR_RETURN(error, {});
   auto const* const spawn = std::find_if(declared.begin(), declared.end(), [&o](auto const& entry) {
     return o.name == entry.name.c_str();

@@ -831,6 +831,13 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /// Where the task's root-level spawns go: the bot scene's task root composed with the task's
   /// offset (ComputeWorldFromTask), the identity for a scene without one.
   TransformRT worldFromTask{};
+  /// The robot's link that an object starts on, by the object, and its pose in the robot's start
+  /// pose: the object's `parent`, where one names a link.
+  struct LinkParent {
+    Actor const* link = nullptr;
+    TransformRT worldFromLink;
+  };
+  std::map<std::string, LinkParent, std::less<>> linkParents;
   /// The station randomization's features of α's bounds, empty without one (LabConfig::station);
   /// its pose at α = 0 in the task frame; and the episode's α, 1 without one.
   std::array<FeatureReader, 2> stationBounds;
@@ -1224,6 +1231,15 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
 
   /* The current episode's task root: the station's (StationTaskRoot) with one, else the scene's. */
   [[nodiscard]] TransformRT EpisodeWorldFromTask() const;
+  /* Moves the parents of `task`'s objects that are links to `linkParents`. */
+  bool BindLinkParents(std::string& error);
+  /* ResolveResetState of `task` at `worldFromRoot`, with the objects on links there. */
+  mochi::DynamicArray<robotics::ResolvedSpawn> ResolveObjects(
+      mochi::DynamicArray<robotics::DREpisodeEntry> const& values,
+      TransformRT const& worldFromRoot,
+      Error& error) const;
+  /* Refuses an episode that starts with one of these links elsewhere: its object didn't follow. */
+  void CheckLinkParents(Error& error) const;
 
   /* The task root of an episode with station α: moved 1 − α of the way to the station's pose at
      α = 0, along the line and the shortest arc. */

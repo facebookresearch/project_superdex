@@ -902,6 +902,16 @@ ResolvePairs(std::string_view selector, BotScene const& world, Error& error) {
   return ResolveTarget(selector, world, {}, error).pairs;
 }
 
+bool NamesLink(std::string_view name) {
+  std::size_t const slash = name.find('/');
+  return slash != std::string_view::npos && name.substr(slash).starts_with("/links/");
+}
+
+DynamicArray<Actor*>
+ResolveLinks(std::string_view selector, BotScene const& world, superdex::Error& error) {
+  return ResolveTarget(selector, world, {}, error).actors;
+}
+
 /* Randomizer */
 
 struct Randomizer::Impl {

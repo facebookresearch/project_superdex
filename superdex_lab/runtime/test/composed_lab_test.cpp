@@ -1997,4 +1997,100 @@ TEST(ComposedLabTest, NativeLabWithoutSuperdexTaskRunsTaskEnvAndCompileLabBundle
   EXPECT_EQ(reloaded.physicsHz, 200);
 }
 
+TEST(ComposedLabTest, AnObjectStartsOnARobotsLink) {
+  UnifiedFixture const fx;
+  WriteText(
+      fx.dir / "box.superdex_prefab",
+      R"({"actors": {"rigid": [{"name": "box", "shape": "mesh.obj", "mass": 0.1}]}})");
+  WriteText(
+      fx.dir / "stand.superdex_prefab",
+      R"({"actors": {"rigid": [{"name": "stand", "shape": "mesh.obj", "isStatic": true}]}})");
+  WriteText(
+      fx.dir / "pd.superdex_scene",
+      R"({"base": "station_unit1.superdex_scene", "overrides": [
+        {"at": "bots/arm_left/controllers", "value": [{"type": "LAB_JOINT_PD", "name": "arm",
+          "params": "{\"Kp\": [100.0], \"Kd\": [10.0], \"saturation\": [50.0], \"deadband\": [0.0]}"}]}]})");
+  WriteText(
+      fx.dir / "station.superdex_lab",
+      R"({"scene": "pd.superdex_scene", "physicsHz": 200, "slots": {"left": {
+        "bot": "arm_left", "gravityCompensated": false, "endEffectorGravity": false}}})");
+  WriteText(
+      fx.dir / "control.superdex_lab",
+      R"({"controlHz": 50, "actions": [{"controller": "filter.arm", "scale": [0.1]}], "slots": {"filter": {
+        "controllerModelSource": "golden_ir", "controllerCalibration": {"mode": "zero"},
+        "controllerLimits": {"velocityLimits": {"j1": 3.0}, "effortLimits": {"j1": 40.0}}}}})");
+  LabConfig cfg;
+  std::string err;
+  auto const load =
+      [&](std::string const& link, std::string const& top, std::string const& extra = "") {
+        WriteText(
+            fx.dir / "task.superdex_lab",
+            R"({"episodeS": 1.0, "observations": [{"feature": "action"}],
+          "taskSpawnablePrefabs": [{"name": "box", "path": "box.superdex_prefab"},
+                                   {"name": "stand", "path": "stand.superdex_prefab"}],
+          "poseClasses": {"out": {"posX": [0.2, 0.2]}},
+          "objects": [
+            {"name": "low", "prefabName": "box", "parent": "filter/links/)" +
+                link + R"(", "parentFromSpawn": {"translation": [0.3, 0, 0.1]},
+             "randomization": [{"PoseRandomization": {"domainRandomizationClass": "out"}}]},
+            {"name": ")" +
+                top + R"(", "prefabName": "stand", "parent": "low",
+             "parentFromSpawn": {"translation": [0, 0, 0.4]}},
+            {"name": "filter/groups/box", "prefabName": "box",
+             "parentFromSpawn": {"translation": [0, 2, 0]}},
+            {"name": "beside", "prefabName": "box", "parent": "filter/groups/box"}]})");
+        WriteText(
+            fx.dir / "leaf.superdex_lab",
+            std::string{R"({"base": "task.superdex_lab", "embodimentBase": "station.superdex_lab",
+          "controlBase": "control.superdex_lab", "slotMap": {"filter": "left"})"} +
+                extra + "}");
+        return LoadLabFile((fx.dir / "leaf.superdex_lab").generic_string(), cfg, err);
+      };
+  Context* const ctx = CreateContext(0);
+  MOCHI_DEFER(DestroyContext(ctx));
+  superdex::lab::LabKinds const& kinds = superdex::lab::test::AllKinds();
+
+  ASSERT_TRUE(load("arm", "top")) << err;
+  auto env = TaskEnv::Create(ctx, cfg, kinds, ExpectOK{});
+  ASSERT_NE(env, nullptr);
+  env->Reset(0, ExpectOK{});
+  // The arm is turned 0.25 rad about Z, 0.625 m up.
+  Real3 const low{0.5_r * std::cos(0.25_r), 0.5_r * std::sin(0.25_r), 0.725_r};
+  EXPECT_EQ(env->TaskObjectActors().size(), 4u);
+  for (auto const& [actor, object] : env->TaskObjectActors()) {
+    Real3 const at = env->PhysicsScene().GetActor(actor)->GetRootTransform().GetTranslation();
+    Real3 const expected = object == "low" ? low
+        : object == "top"                  ? low + Real3{0_r, 0_r, 0.4_r}
+                                           : Real3{0_r, 2_r, 0_r};
+    EXPECT_NEAR(Norm(at - expected), 0_r, 1e-6_r) << object;
+  }
+
+  auto const suppress = SuppressLogError();
+  // The object wouldn't follow a robot that has moved by the episode's start: with its mount, or
+  // because it sags while the env settles.
+  std::string const sagging =
+      R"(, "sceneOverrides": [{"at": "bots/arm_left/parentFromBot",
+        "value": {"translation": [0, 0, 0.5], "rotation": [0, 0.5, 0, 0.8660254]}}],
+      "slots": {"left": {"botOverrides": [{"at": "links/arm/centerOfMass", "value": [0.1, 0, 0.25]}]}})";
+  for (std::string const& moves :
+       {std::string{R"(, "basePose": {"radius": [0.01, 0.01]})"},
+        sagging + R"(, "settleSteps": 20)",
+        sagging + R"(, "resetSettleSteps": 20)"}) {
+    ASSERT_TRUE(load("arm", "top", moves)) << err;
+    env = TaskEnv::Create(ctx, cfg, kinds, ExpectOK{});
+    ASSERT_NE(env, nullptr);
+    Error moved;
+    env->Reset(0, moved);
+    EXPECT_FALSE(moved.IsOK()) << moves;
+  }
+  ASSERT_TRUE(load("arm", "top", sagging)) << err;
+  TaskEnv::Create(ctx, cfg, kinds, ExpectOK{})->Reset(0, ExpectOK{});
+
+  ASSERT_TRUE(load("nail", "top")) << err;
+  Error unknown;
+  EXPECT_EQ(TaskEnv::Create(ctx, cfg, kinds, unknown), nullptr);
+  EXPECT_FALSE(load("arm", "left/links/arm"));
+  EXPECT_NE(err.find("such a name is a robot's link's"), std::string::npos) << err;
+}
+
 } // namespace

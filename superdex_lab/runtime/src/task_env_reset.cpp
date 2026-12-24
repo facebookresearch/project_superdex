@@ -1685,6 +1685,64 @@ void TaskEnv::Impl::DepenetrateAfterDR(Error& error) {
   }
 }
 
+bool TaskEnv::Impl::BindLinkParents(std::string& error) {
+  for (robotics::SpawnEntry& spawn : task.resetState) {
+    std::string const object{View(spawn.name)};
+    std::string parent{View(spawn.parent)};
+    if (!dr::NamesLink(parent)) {
+      continue;
+    }
+    superdex::Error status;
+    DynamicArray<Actor*> links;
+    if (WriteRoleTarget(parent, units, error)) {
+      links = dr::ResolveLinks(parent, *botScene, status);
+    }
+    if (links.size() != 1) {
+      return Refuse(error, "objects." + object + ": its parent " + parent + " is no robot's link");
+    }
+    linkParents[object] = {links[0], links[0]->GetRootTransform()};
+    spawn.parent = {};
+  }
+  return true;
+}
+
+DynamicArray<ResolvedSpawn> TaskEnv::Impl::ResolveObjects(
+    DynamicArray<DREpisodeEntry> const& values,
+    TransformRT const& worldFromRoot,
+    Error& error) const {
+  DynamicArray<ResolvedSpawn> resolved = ResolveResetState(task, values, worldFromRoot, error);
+  if (linkParents.empty()) {
+    return resolved;
+  }
+  std::map<std::string_view, TransformRT> placed;
+  for (ResolvedSpawn& spawn : resolved) { // an object comes after its parent
+    if (auto const on = linkParents.find(View(spawn.name)); on != linkParents.end()) {
+      spawn.worldFromSpawn = on->second.worldFromLink * spawn.parentFromSpawn;
+    } else if (auto const parent = placed.find(View(spawn.parent)); parent != placed.end()) {
+      spawn.worldFromSpawn = parent->second * spawn.parentFromSpawn;
+    }
+    placed[View(spawn.name)] = spawn.worldFromSpawn;
+  }
+  return resolved;
+}
+
+void TaskEnv::Impl::CheckLinkParents(Error& error) const {
+  MOCHI_ERROR_RETURN(error);
+  for (auto const& [object, on] : linkParents) {
+    constexpr real kMoved = 1e-4_r; // [m] and [rad]
+    TransformRT const moved = RelativePose(on.worldFromLink, on.link->GetRootTransform());
+    if (Norm(moved.GetTranslation()) > kMoved ||
+        Norm(moved.GetRotation().ToRotationVector()) > kMoved) {
+      MOCHI_LOG_ERROR(
+          "TaskEnv: objects.%s starts on a link that something has moved since: settling, a reset "
+          "event, DR or a frame bank",
+          object.c_str());
+      MOCHI_ERROR_SET(error, "an object starts on a link that has left the robot's start pose");
+      return;
+    }
+  }
+}
+
 bool TaskEnv::Impl::Overlapping() const {
   return validityObject != nullptr &&
       Overlaps(*validityObject, validityBounds, validityLinks, config.resetValidity.depth);
@@ -1734,7 +1792,7 @@ void TaskEnv::Impl::ResetDraw(
   }
   stationAlpha = DrawStationAlpha(seed);
   DynamicArray<ResolvedSpawn> const resolved =
-      ResolveResetState(task, values.values, EpisodeWorldFromTask(), error);
+      ResolveObjects(values.values, EpisodeWorldFromTask(), error);
   MOCHI_ERROR_RETURN(error);
   scene->RestoreState(*baseline, /*releaseImmediately*/ false, error);
   MOCHI_ERROR_RETURN(error);
@@ -1769,7 +1827,7 @@ void TaskEnv::Impl::ResetDraw(
       for (std::size_t a = 0; a < object.actors.size(); ++a) {
         Actor* const actor = object.actors[a];
         if (actor->IsStatic()) {
-          if (stationBounds[0]) {
+          if (stationBounds[0] || !linkParents.empty()) {
             // A moved static actor gets there during the next step: without velocity.
             actor->SetRootTransform(spawn.worldFromSpawn * object.spawnFromActor[a], error);
             actor->SetVelocity(Real3{0_r, 0_r, 0_r}, Real3{0_r, 0_r, 0_r}, error);
@@ -2271,6 +2329,7 @@ void TaskEnv::Impl::BeginEpisode(
 
 void TaskEnv::Impl::StartEpisode(Error& error) {
   SettleAfterReset(error);
+  CheckLinkParents(error);
   MOCHI_ERROR_RETURN(error);
   StartMeasurements(error);
   MOCHI_ERROR_RETURN(error);

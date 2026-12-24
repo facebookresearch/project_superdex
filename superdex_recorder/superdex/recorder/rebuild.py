@@ -375,7 +375,9 @@ def _spawn_object_dicts(
             raise ValueError(f"Cycle in task object parent chain at {name!r}.")
         seen.add(name)
         parent = str(spawns[name].get("parent") or "")
-        if parent in ("", "task_root"):
+        # An object on a robot's link starts anywhere here: its recorded pose replaces this one.
+        on_link = "/links/" in parent and parent not in spawns
+        if parent in ("", "task_root") or on_link:
             world_from_parent = (
                 world_from_task_root
                 if world_from_task_root is not None

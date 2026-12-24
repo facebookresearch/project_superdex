@@ -270,6 +270,13 @@ bool GlobMatch(std::string_view pattern, std::string_view name);
 DynamicArray<std::pair<Actor*, Actor*>>
 ResolvePairs(std::string_view selector, robotics::BotScene const& world, superdex::Error& error);
 
+/* @brief Whether @p name is `<slot>/links/<link>`. */
+bool NamesLink(std::string_view name);
+
+/* @brief The links a `bot/<bot>/links/<glob>` target selects in @p world. */
+DynamicArray<Actor*>
+ResolveLinks(std::string_view selector, robotics::BotScene const& world, superdex::Error& error);
+
 /* @brief Write @p params as the contact override of the pair of @p a and @p b, or remove the pair's
  * override when @p params sets no field, as a `pair_contact` entry writes a pair (Mochi wakes the
  * pair's islands when its override changes).

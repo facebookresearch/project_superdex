@@ -1682,7 +1682,7 @@ bool TaskEnv::Impl::SpawnTaskObjects(
 
   superdex::Error status;
   DynamicArray<ResolvedSpawn> const resolved =
-      ResolveResetState(task, startupPrefabEntries, worldFromTask, status);
+      ResolveObjects(startupPrefabEntries, worldFromTask, status);
   if (!status.IsOK()) {
     return Refuse(error, status.GetDescription());
   }
@@ -3276,6 +3276,9 @@ bool TaskEnv::Build(
   s.criteriaAtDecisions = TaskCriteriaAt(config) == names::kTaskCriteriaAtDecision;
   s.senseLive = config.senseTiming != names::kSenseTimingPrevious;
   s.worldFromTask = ComputeWorldFromTask(scenePrefab.scene, s.task);
+  if (config.task.empty() && !s.BindLinkParents(error)) { // a task file's parents are objects
+    return false;
+  }
   s.maxSteps = config.maxSteps > 0 ? config.maxSteps
                                    : static_cast<int>(std::lround(episodeS * config.controlHz));
   if (s.maxSteps <= 0) {
