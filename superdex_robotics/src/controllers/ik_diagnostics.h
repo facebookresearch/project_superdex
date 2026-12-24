@@ -25,6 +25,15 @@
 
 namespace superdex::robotics {
 
+/* After this many updates in a row without a path to a target, a controller logs a warning. */
+constexpr int kUnplannedUpdatesToReport = 10;
+
+/* @brief Counts one more update in a row without a path; true once per row, when it is long enough
+ * to report. */
+inline bool CountUnplannedUpdate(int& inARow) {
+  return inARow < kUnplannedUpdatesToReport && ++inARow == kUnplannedUpdatesToReport;
+}
+
 /* @brief source in host units; infinite distances become the largest real. */
 inline JointSpaceIkDiagnostics ToJointSpaceIkDiagnostics(
     superdex::control::DiffIkDiagnostics const& source) {

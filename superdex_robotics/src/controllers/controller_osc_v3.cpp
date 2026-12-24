@@ -303,6 +303,7 @@ struct ControllerOscV3::Impl {
   control::RobotCommand command;
   bool needsReset = true;
   std::optional<TransformRT> lastTarget;
+  int unplannedUpdates = 0; // in a row, up to now
   Eigen::VectorXd jointGoal;
   Eigen::VectorXd lastJointGoal;
   bool hasJointGoal = false;
@@ -1152,6 +1153,7 @@ ControllerOscV3::ComputeOutput(Obsv const& obsv, Target const& target, Error& er
     impl.needsReset = false;
     impl.lastTarget.reset();
     impl.hasJointGoal = false;
+    impl.unplannedUpdates = 0;
     impl.stream.trajectoryId = impl.streamIds.Next();
 
     // The URDF root must be the actor root and place the base link where Mochi does.
@@ -1172,12 +1174,22 @@ ControllerOscV3::ComputeOutput(Obsv const& obsv, Target const& target, Error& er
     MOCHI_ERROR_RETURN(error, {});
   }
 
+  // After PlanningFailed the last plan stays active, and the next update tries the target again.
+  control::Status const targetStatus = impl.ApplyTarget(target, isize(_dofIndices));
   MOCHI_ERROR_IF(
-      impl.ApplyTarget(target, isize(_dofIndices)) != control::Status::Ok,
+      targetStatus != control::Status::Ok && targetStatus != control::Status::PlanningFailed,
       error,
       "ControllerOscV3 rejected the target (a pose for osc_qp and jsc with ik; controlled-DOF "
       "positions otherwise, with velocities and accelerations only for setpoint specs)");
   MOCHI_ERROR_RETURN(error, {});
+  if (targetStatus == control::Status::Ok) {
+    impl.unplannedUpdates = 0;
+  } else if (CountUnplannedUpdate(impl.unplannedUpdates)) {
+    MOCHI_LOG_WARNING(
+        "ControllerOscV3 found no path to its target in %d updates in a row; the arm follows its "
+        "last plan",
+        kUnplannedUpdatesToReport);
+  }
 
   impl.lastStatus = impl.controller->Update(state, impl.command);
   _efforts.SetZero();

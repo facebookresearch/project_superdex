@@ -215,6 +215,7 @@ struct JointSpaceIkController::Impl {
   int collisionRowCount = 0;
   std::vector<pinocchio::SE3> targets;
   std::vector<bool> hasTarget;
+  std::vector<int> unplannedUpdates; // per task: in a row, up to now
   control::Status lastStatus = control::Status::Ok;
   double computeSeconds = 0.0;
   bool needsReset = true;
@@ -247,6 +248,7 @@ struct JointSpaceIkController::Impl {
         "JointSpaceIkController reset failed (invalid state)");
     MOCHI_ERROR_RETURN(error);
     hasTarget.assign(hasTarget.size(), false);
+    std::ranges::fill(unplannedUpdates, 0);
     needsReset = false;
   }
 
@@ -256,15 +258,27 @@ struct JointSpaceIkController::Impl {
     for (int task = 0; task < Ik().Ik().TaskCount(); ++task) {
       pinocchio::SE3 const target = ToPinocchio(targetPoses[task]);
       if (hasTarget.at(task) && target == targets.at(task)) {
+        unplannedUpdates.at(task) = 0;
+        continue;
+      }
+      control::Status const status = controller->SetTaskGoal(task, target, state.time);
+      if (status == control::Status::PlanningFailed) {
+        // The task's last plan stays active, and the next update tries this target again.
+        if (CountUnplannedUpdate(unplannedUpdates.at(task))) {
+          MOCHI_LOG_WARNING(
+              "JointSpaceIkController found no path to task %d's target in %d updates in a row; the "
+              "task follows its last plan",
+              task,
+              kUnplannedUpdatesToReport);
+        }
         continue;
       }
       MOCHI_ERROR_IF(
-          controller->SetTaskGoal(task, target, state.time) != control::Status::Ok,
-          error,
-          "JointSpaceIkController rejected a target");
+          status != control::Status::Ok, error, "JointSpaceIkController rejected a target");
       MOCHI_ERROR_RETURN(error);
       targets.at(task) = target;
       hasTarget.at(task) = true;
+      unplannedUpdates.at(task) = 0;
     }
   }
 
@@ -327,6 +341,7 @@ struct JointSpaceIkController::Impl {
     impl->collisionRows.resize(kCollisionRowValues * isize(impl->Ik().Ik().CollisionRows()));
     impl->targets.resize(tasks);
     impl->hasTarget.assign(tasks, false);
+    impl->unplannedUpdates.assign(tasks, 0);
     return impl;
   }
 };
