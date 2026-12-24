@@ -2007,6 +2007,7 @@ int main(int argc, char** argv) {
       files["scene.task.spawnable_prefabs"] = config.taskSpawnablePrefabs;
     }
   }
+  files["lab.value_status"] = FormatVerificationJson(EvaluateLabVerification(config), opts.lab);
   if (!status.IsOK()) {
     MOCHI_LOG_ERROR("%s: %s", opts.lab.c_str(), status.GetDescription());
     return 1;

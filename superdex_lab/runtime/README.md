@@ -660,3 +660,25 @@ Nothing registers itself: a binary registers what it links (`RegisterStandardKin
 `RegisterLabControllers` from `superdex_lab/controllers`, the lab's controllers that bot scenes
 name) and passes the registry to `TaskEnv::Create`, `Collector::Create` or `RunEval`; `TaskEnv`
 registers the controllers on its env's robotics context before it loads the bot scene.
+
+## Station value verification (`verification`)
+
+Both `.superdex_scene` and `.superdex_lab` accept an optional root `verification` array of
+`{at, status, hash, data, report, note}` entries tagging station mounts, cameras, collision hulls,
+fitted dynamics, and controller settings as `placeholder`, `measured`, or `golden`:
+
+- Untagged values default to `placeholder` (wildcards allowed; no `hash` needed). `measured`
+  requires an exact `at` path, matching value `hash`, and non-empty `data`; `golden` requires
+  exact `at`, matching `hash`, `data`, and `report` (otherwise downgraded automatically).
+- `hash` (`xxh3_64:...`) fingerprints the finished resolved value and referenced file bytes, so
+  in-place edits, child scene `overrides[]`, `sceneOverrides`, `slots.<slot>.botOverrides`,
+  `labOverrides`, variants, `--actuators`, and dump/reload drop stale tags back to `placeholder`
+  automatically. Open `abstract` paths always report `placeholder`. This status covers the values
+  that this lab uses, not whether the lab still equals the station.
+- Inspect every value and its `hash` with `superdex_lab_cli status --lab <file> [--format table|json]`
+  (always shows every value, including untagged labs). Once a lab or its scene carries at least one
+  `verification` tag, lab loads log once per resolved status and `superdex_eval --describe`,
+  `run.json`, and `.rrd` metadata (`lab.value_status`) carry the same `valueStatus` summary; labs
+  with zero tags stay silent on load. When adding tags to checked-in station scenes, refresh any
+  derived real-robot URDF (`export_*_real_robot_urdf`) and `fleet_dr` provenance hashes
+  (`superdex_generate_fleet_dr --check`).

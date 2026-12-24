@@ -17,6 +17,8 @@
 #include <superdex_lab/task_env.h>
 #include "task_env_impl.h"
 
+#include <superdex_lab/run_config.h>
+
 #if MOCHI_INTERNAL
 #include "internal/controllers_internal.h"
 #endif // MOCHI_INTERNAL
@@ -2335,6 +2337,7 @@ bool TaskEnv::Build(
               (spawnDetail.empty() ? std::string(spawnErr.GetDescription()) : spawnDetail));
     }
   }
+  LogVerificationOnce(s.config);
   auto const isComposedSlot = [](SlotBot const& choice) {
     return choice.controllerModelSource == "golden_ir" ||
         choice.controllerModelSource == "golden_bundle";

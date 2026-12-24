@@ -602,6 +602,13 @@ std::string DescribeLab(std::string const& lab, LabKinds const& kinds, mochi::Er
               {"history", picojson::value{static_cast<double>(image.history)}}});
     }
     description["images"] = picojson::value{images};
+    picojson::value statusVal;
+    std::string const statusJson = FormatVerificationJson(EvaluateLabVerification(config), lab);
+    std::string statusErr;
+    picojson::parse(statusVal, statusJson.begin(), statusJson.end(), &statusErr);
+    if (statusErr.empty()) {
+      description["valueStatus"] = statusVal;
+    }
   }
   // The env lives in the context.
   taskEnv.reset();

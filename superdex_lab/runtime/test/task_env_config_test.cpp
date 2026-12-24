@@ -2319,7 +2319,8 @@ TEST(LabAuthoringTest, SectionsCoverEveryResolvedFieldOnceWithTheSameType) {
         "labOverrides",
         "collisionPolicy",
         "dynamicObstacles",
-        "variants"}) {
+        "variants",
+        "verification"}) {
     EXPECT_EQ(expected.erase(name), 1u);
   }
   std::set<std::string> owned;

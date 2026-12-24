@@ -1365,6 +1365,12 @@ def _write_run(
     collector.write_run_config(
         os.path.join(args.log_dir, "params", ""), json.dumps(provenance)
     )
+    run_path = os.path.join(args.log_dir, "params", "run.json")
+    if os.path.exists(run_path):
+        with open(run_path, encoding="utf-8") as f:
+            vs = json.load(f).get("valueStatus", {})
+        if vs.get("summary"):
+            logger.warning("%s", vs["summary"])
 
 
 def _variant(variant: str | None) -> dict[str, str]:

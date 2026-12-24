@@ -178,6 +178,14 @@ void WriteRunConfig(
       {"newtonRelStepTol",
        picojson::value{
            static_cast<double>(physics.newtonRelStepTol.value_or(physics.baseRelStepTol))}}}};
+  picojson::value statusVal;
+  std::string const statusJson = FormatVerificationJson(
+      EvaluateLabVerification(config), config.source, /*includeValues=*/true);
+  std::string statusErr;
+  picojson::parse(statusVal, statusJson.begin(), statusJson.end(), &statusErr);
+  if (statusErr.empty()) {
+    fields["valueStatus"] = statusVal;
+  }
   WriteWhole(ResolvedLabPath(stem), DumpLabConfig(config), error);
   WriteWhole(RunFilePath(stem), run.serialize(true), error);
 }

@@ -154,6 +154,7 @@ LAB_ROOT_KEYS = (
     "collisionPolicy",
     "dynamicObstacles",
     "variants",
+    "verification",
 )
 VARIANT_KEYS = (
     "randomInitialStep",

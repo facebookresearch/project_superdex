@@ -18,6 +18,7 @@
 
 #include <superdex_lab/composed_lab.h>
 #include <superdex_lab/lab_kinds.h>
+#include <superdex_lab/run_config.h>
 #include <superdex_lab/task_env.h>
 #include <superdex_lab/task_env_config.h>
 
@@ -2091,6 +2092,424 @@ TEST(ComposedLabTest, AnObjectStartsOnARobotsLink) {
   EXPECT_EQ(TaskEnv::Create(ctx, cfg, kinds, unknown), nullptr);
   EXPECT_FALSE(load("arm", "left/links/arm"));
   EXPECT_NE(err.find("such a name is a robot's link's"), std::string::npos) << err;
+}
+
+TEST(ComposedLabTest, ValueVerificationEnforcesEvidenceAndOverrideInvalidation) {
+  auto dir = CreateTempDirectory("value_verification_test", ExpectOK{});
+  auto const p = [&](char const* name) { return dir.Path() / name; };
+  auto const findVal = [](LabVerificationReport const& r, std::string_view path) {
+    for (auto const& v : r.values) {
+      if (v.path == path)
+        return v;
+    }
+    return VerifiedValue{};
+  };
+  auto const hashOf = [&](LabConfig const& c, std::string_view path) {
+    return findVal(EvaluateLabVerification(c), path).valueHash;
+  };
+  auto const tagJson = [](std::string_view at,
+                          std::string_view st,
+                          std::string_view h,
+                          std::string_view d,
+                          std::string_view r) {
+    picojson::object o{
+        {"at", picojson::value{std::string(at)}}, {"status", picojson::value{std::string(st)}}};
+    if (!h.empty())
+      o["hash"] = picojson::value{std::string(h)};
+    if (!d.empty())
+      o["data"] = picojson::value{std::string(d)};
+    if (!r.empty())
+      o["report"] = picojson::value{std::string(r)};
+    return picojson::value{o}.serialize();
+  };
+
+  WriteText(p("env.mochi_scene"), "{}");
+  WriteText(
+      p("other.superdex_bot"),
+      R"({"name":"other","links":[{"name":"base","mass":1.0}],"joints":[{"name":"world","type":"Hard"}]})");
+  WriteText(
+      p("hand.superdex_bot"),
+      R"({
+        "name": "hand",
+        "links": [
+          {"name": "base", "mass": 1.0},
+          {"name": "wrist", "parentLink": 0, "mass": 0.5,
+           "sensors": [{"name": "wrist_cam", "type": "SENSOR_CAMERA", "params": "{}"}]}
+        ],
+        "joints": [
+          {"name": "world", "type": "Hard"},
+          {"name": "j1", "type": "Revolute", "axis": [0, 0, 1], "friction": {"coulomb": 0.1}}
+        ]
+      })");
+  std::string const baseBody = R"(
+    "metadata": {"name": "unit_station"},
+    "scene": {"baseScene": "env.mochi_scene"},
+    "bots": [{
+      "name": "hand", "path": "hand.superdex_bot",
+      "overrides": [
+        {"at": "links/wrist/sensors/wrist_cam/parentFromSensor", "value": {"translation": [0, 0, 0], "rotation": [0, 0, 0, 1]}},
+        {"at": "links/wrist/sensors/wrist_cam/params", "value": "{}"}
+      ]
+    }, {"name": "hand_r", "path": "hand.superdex_bot"}],
+    "sensors": [{"name": "ego_color", "type": "SENSOR_CAMERA"}],
+    "sceneCollision": [{
+      "name": "table", "group": "scene", "shape": "box",
+      "pose": {"translation": [0, 0, 0.5], "rotation": [0, 0, 0, 1]},
+      "halfExtents": [0.5, 0.5, 0.02]
+    }]
+  )";
+  WriteText(p("base.superdex_scene"), "{" + baseBody + "}");
+  LabConfig cfg;
+  cfg.source = p("leaf.superdex_lab").generic_string();
+  cfg.botScene = p("base.superdex_scene").generic_string();
+  std::string const hTable = hashOf(cfg, "sceneCollision/table");
+  std::string const hBase = hashOf(cfg, "scene/baseScene");
+  std::string const hBot = hashOf(cfg, "bots/hand/path");
+  std::string const hMount = hashOf(cfg, "bots/hand/parentFromBot");
+  std::string const hWrist =
+      hashOf(cfg, "bots/hand/overrides/links/wrist/sensors/wrist_cam/parentFromSensor");
+  std::string const hEgoP = hashOf(cfg, "sensors/ego_color/params");
+  ASSERT_FALSE(hTable.empty());
+
+  // Rewrite base scene with verified fingerprints + deliberate evidence/wildcard/hash violations.
+  WriteText(
+      p("base.superdex_scene"),
+      "{\"verification\": [" +
+          tagJson("sceneCollision/table", "golden", hTable, "d/m.json", "r/m.html") + "," +
+          tagJson("scene/baseScene", "golden", hBase, "d/t.json", "") + "," +
+          tagJson("bots/hand/path", "measured", hBot, "   ", "") + "," +
+          tagJson("bots/hand/parentFromBot", "golden", hMount, "d/b.json", "r/b.html") + "," +
+          tagJson(
+              "bots/hand/overrides/links/wrist/sensors/wrist_cam/parentFromSensor",
+              "measured",
+              hWrist,
+              "d/w.json",
+              "") +
+          "," + tagJson("sensors/ego_color/params", "measured", hEgoP, "d/ego/", "") + "," +
+          tagJson("sensors/ego_color/*", "golden", hEgoP, "d/ego/", "r/ego.html") + "]," +
+          baseBody + "}");
+  LabVerificationReport const baseRep = EvaluateLabVerification(cfg);
+  EXPECT_EQ(findVal(baseRep, "sceneCollision/table").status, "golden");
+  EXPECT_EQ(findVal(baseRep, "scene/baseScene").status, "measured");
+  EXPECT_EQ(findVal(baseRep, "bots/hand/path").status, "placeholder");
+  EXPECT_EQ(
+      findVal(baseRep, "sensors/ego_color/params").status,
+      "placeholder"); // wildcard golden rejected
+  EXPECT_EQ(findVal(baseRep, "bots/hand/parentFromBot").status, "golden");
+  EXPECT_EQ(
+      findVal(baseRep, "bots/hand/overrides/links/wrist/sensors/wrist_cam/params").status,
+      "placeholder");
+
+  // Wildcard override changes hash -> placeholder; disabled override preserves hash -> golden.
+  WriteText(
+      p("wildcard_child.superdex_scene"),
+      R"({
+        "metadata": {"name": "unit_station"},
+        "base": "base.superdex_scene",
+        "overrides": [
+          {"at": "sceneCollision/*/pose/translation", "value": [0, 0, 0.6]},
+          {"at": "bots/hand/parentFromBot/translation", "value": [1, 0, 0], "enabled": false}
+        ]
+      })");
+  cfg.botScene = p("wildcard_child.superdex_scene").generic_string();
+  LabVerificationReport const wcRep = EvaluateLabVerification(cfg);
+  EXPECT_EQ(findVal(wcRep, "sceneCollision/table").status, "placeholder");
+  EXPECT_EQ(findVal(wcRep, "bots/hand/parentFromBot").status, "golden");
+
+  // Re-tagging with the new hash restores measured; descendant placeholder revokes parent cleanly.
+  std::string const hTable2 = findVal(wcRep, "sceneCollision/table").valueHash;
+  EXPECT_NE(hTable2, hTable);
+  WriteText(
+      p("retagged.superdex_scene"),
+      "{\"metadata\":{\"name\":\"unit_station\"},\"base\":\"wildcard_child.superdex_scene\","
+      "\"verification\":[" +
+          tagJson("sceneCollision/table", "measured", hTable2, "d/t2.json", "") +
+          ",{\"at\":\"bots/*/parentFromBot/translation\",\"status\":\"placeholder\",\"note\":\"revoked\"}]}");
+  cfg.botScene = p("retagged.superdex_scene").generic_string();
+  LabVerificationReport const rtRep = EvaluateLabVerification(cfg);
+  EXPECT_EQ(findVal(rtRep, "sceneCollision/table").status, "measured");
+  EXPECT_EQ(findVal(rtRep, "sceneCollision/table").data, "d/t2.json");
+  EXPECT_EQ(findVal(rtRep, "bots/hand/parentFromBot").status, "placeholder");
+
+  // Open `abstract` paths stay placeholder even with matching hash + lab golden tag.
+  WriteText(
+      p("abstract_base.superdex_scene"),
+      R"({
+        "metadata": {"name": "open_station"},
+        "abstract": ["sensors/ego_color/parentFromSensor", "bots/hand/overrides"],
+        "bots": [{"name": "hand", "path": "hand.superdex_bot"}],
+        "sensors": [{"name": "ego_color", "type": "SENSOR_CAMERA"}]
+      })");
+  LabConfig absCfg;
+  absCfg.botScene = p("abstract_base.superdex_scene").generic_string();
+  std::string const hAbsPose = hashOf(absCfg, "sensors/ego_color/parentFromSensor");
+  std::string const hAbsPar = hashOf(absCfg, "sensors/ego_color/params");
+  absCfg.verification = {
+      superdex::robotics::VerificationEntry{
+          mochi::DynamicString("sensors/ego_color/parentFromSensor"),
+          mochi::DynamicString("golden"),
+          mochi::DynamicString(hAbsPose),
+          mochi::DynamicString("d"),
+          mochi::DynamicString("r"),
+          {},
+          {}},
+      superdex::robotics::VerificationEntry{
+          mochi::DynamicString("sensors/ego_color/params"),
+          mochi::DynamicString("golden"),
+          mochi::DynamicString(hAbsPar),
+          mochi::DynamicString("d"),
+          mochi::DynamicString("r"),
+          {},
+          {}}};
+  LabVerificationReport const absRep = EvaluateLabVerification(absCfg);
+  EXPECT_EQ(findVal(absRep, "sensors/ego_color/parentFromSensor").status, "placeholder");
+  EXPECT_EQ(findVal(absRep, "bots/hand/overrides").status, "placeholder");
+  EXPECT_EQ(findVal(absRep, "sensors/ego_color/params").status, "golden");
+
+  // Multi-axis lab: slotMap, labOverrides, sceneOverrides, aggregate wildcard botOverrides,
+  // variant actuator change, dump/reload, scene swap, softLimitFactor revert, and error
+  // diagnostics.
+  WriteText(
+      p("emb.embodiment.superdex_lab"),
+      R"({
+        "scene": "base.superdex_scene",
+        "integration": {"physicsHz": 200},
+        "embodiment": {"slots": {
+          "left": {"bot": "hand", "driver": {"gravity": "robot", "totalLimit": [61.0]}, "gravityCompensated": false, "endEffectorGravity": true},
+          "right": {"bot": "hand_r", "driver": {"gravity": "robot", "totalLimit": [61.0]}, "gravityCompensated": false, "endEffectorGravity": true}
+        }}
+      })");
+  WriteText(
+      p("ctrl.control.superdex_lab"),
+      R"({
+        "control": {"controlHz": 20, "actions": [
+          {"controller": "left.arm", "scale": [1, 1, 1, 1, 1, 1]},
+          {"controller": "right.arm", "scale": [1, 1, 1, 1, 1, 1]}
+        ]},
+        "slots": {
+          "left": {"controllers": {"arm": "idc_jsc"}, "controllerModelSource": "golden_ir", "controllerCalibration": {"mode": "zero"}, "controllerLimits": {"effortLimits": {"j1": 10.0}}},
+          "right": {"controllers": {"arm": "jsc_v3"}, "controllerModelSource": "golden_ir", "controllerCalibration": {"mode": "zero"}, "controllerLimits": {"effortLimits": {"j1": 10.0}}}
+        }
+      })");
+  WriteText(
+      p("probe_plain.superdex_lab"),
+      R"({"embodimentBase":"emb.embodiment.superdex_lab","controlBase":"ctrl.control.superdex_lab","slotMap":{"left":"right","right":"left"},"reset":{"episodeS":10.0}})");
+  LabConfig plain;
+  std::string err;
+  ASSERT_TRUE(LoadLabFile(p("probe_plain.superdex_lab").generic_string(), plain, err)) << err;
+  std::string const hDrv = hashOf(plain, "slots/left/driver");
+  std::string const hLim = hashOf(plain, "slots/right/controllerLimits");
+  std::string const hAct = hashOf(plain, "slots/right/actuators");
+
+  WriteText(
+      p("emb.embodiment.superdex_lab"),
+      "{\"scene\":\"base.superdex_scene\",\"integration\":{\"physicsHz\":200},"
+      "\"embodiment\":{\"slots\":{"
+      "\"left\":{\"bot\":\"hand\",\"driver\":{\"gravity\":\"robot\",\"totalLimit\":[61.0]},\"gravityCompensated\":false,\"endEffectorGravity\":true},"
+      "\"right\":{\"bot\":\"hand_r\",\"driver\":{\"gravity\":\"robot\",\"totalLimit\":[61.0]},\"gravityCompensated\":false,\"endEffectorGravity\":true}}},"
+      "\"verification\":[" +
+          tagJson("slots/left/driver", "golden", hDrv, "d/drv.json", "r/drv.html") + "," +
+          tagJson("slots/right/driver", "golden", hDrv, "d/drv.json", "r/drv.html") + "," +
+          tagJson("bots/hand/path", "golden", hBot, "d/bot.json", "r/bot.html") + "]}");
+  WriteText(
+      p("ctrl.control.superdex_lab"),
+      "{\"control\":{\"controlHz\":20,\"actions\":["
+      "{\"controller\":\"left.arm\",\"scale\":[1,1,1,1,1,1]},"
+      "{\"controller\":\"right.arm\",\"scale\":[1,1,1,1,1,1]}]},"
+      "\"verification\":[" +
+          tagJson("slots/left/controllerLimits", "golden", hLim, "d/lim.json", "r/lim.html") + "," +
+          tagJson("slots/left/actuators", "golden", hAct, "d/act.json", "r/act.html") +
+          "],"
+          "\"slots\":{"
+          "\"left\":{\"controllers\":{\"arm\":\"idc_jsc\"},\"controllerModelSource\":\"golden_ir\",\"controllerCalibration\":{\"mode\":\"zero\"},\"controllerLimits\":{\"effortLimits\":{\"j1\":10.0}}},"
+          "\"right\":{\"controllers\":{\"arm\":\"jsc_v3\"},\"controllerModelSource\":\"golden_ir\",\"controllerCalibration\":{\"mode\":\"zero\"},\"controllerLimits\":{\"effortLimits\":{\"j1\":10.0}}}}}");
+
+  WriteText(
+      p("leaf.superdex_lab"),
+      R"({
+        "embodimentBase": "emb.embodiment.superdex_lab",
+        "controlBase": "ctrl.control.superdex_lab",
+        "slotMap": {"left": "right", "right": "left"},
+        "reset": {"episodeS": 10.0},
+        "variants": {"use_explicit": {"embodiment": {"actuatorMode": "explicit"}}},
+        "verification": [
+          {"at": "bots/not-a-bot/overrides/fake", "status": "golden", "hash": "xxh3_64:0", "data": "d", "report": "r"},
+          {"at": "bots/hand/overrides/joints/j999/friction/coulomb", "status": "golden", "hash": "xxh3_64:0", "data": "d", "report": "r"}
+        ],
+        "labOverrides": [
+          {"at": "slots/right/driver/totalLimit", "value": [59.0]},
+          {"at": "slots/left/softLimitFactor", "value": 0.45},
+          {"at": "sceneOverrides", "value": [
+            {"at": "bots/hand/parentFromBot/translation", "value": [0.1, 0, 0]},
+            {"at": "bots/hand/hasGravity", "value": false},
+            {"op": "insert", "at": "sensors/extra_cam", "value": {"name": "extra_cam", "type": "SENSOR_CAMERA"}}
+          ]},
+          {"at": "slots/left/botOverrides", "value": [
+            {"at": "links/wrist/sensors/wrist_cam/parentFromSensor/translation", "value": [0.05, 0, 0]},
+            {"at": "joints/j*/friction", "value": {"coulomb": 0.01}}
+          ]}
+        ]
+      })");
+  LabConfig merged;
+  ASSERT_TRUE(LoadLabFile(p("leaf.superdex_lab").generic_string(), merged, err)) << err;
+  LabVerificationReport const labRep = EvaluateLabVerification(merged);
+  EXPECT_EQ(findVal(labRep, "slots/right/controllerLimits").status, "golden");
+  EXPECT_EQ(findVal(labRep, "slots/left/controllerLimits").status, "placeholder");
+  EXPECT_EQ(findVal(labRep, "slots/left/driver").status, "golden");
+  EXPECT_EQ(findVal(labRep, "slots/right/driver").status, "placeholder");
+  EXPECT_TRUE(findVal(labRep, "slots/left/actuators").path.empty());
+  EXPECT_EQ(findVal(labRep, "slots/right/actuators").status, "golden");
+  EXPECT_TRUE(findVal(labRep, "bots/not-a-bot/overrides/fake").path.empty());
+  EXPECT_TRUE(findVal(labRep, "bots/hand/overrides/joints/j999/friction/coulomb").path.empty());
+  EXPECT_EQ(
+      findVal(labRep, "bots/hand/overrides/joints/j1/friction/coulomb").status, "placeholder");
+  EXPECT_EQ(
+      findVal(labRep, "bots/hand/overrides/links/wrist/sensors/wrist_cam/parentFromSensor").status,
+      "placeholder");
+  EXPECT_EQ(findVal(labRep, "bots/hand/parentFromBot").status, "placeholder");
+  EXPECT_EQ(findVal(labRep, "bots/hand/hasGravity").status, "placeholder");
+  EXPECT_EQ(findVal(labRep, "sensors/extra_cam/params").status, "placeholder");
+  EXPECT_NE(
+      findVal(labRep, "slots/right/controllerLimits").sourceFile.find("ctrl.control"),
+      std::string::npos);
+
+  LabConfig varMerged;
+  ASSERT_TRUE(LoadLabFile(p("leaf.superdex_lab").generic_string(), "use_explicit", varMerged, err))
+      << err;
+  EXPECT_EQ(
+      findVal(EvaluateLabVerification(varMerged), "slots/right/actuators").status, "placeholder");
+
+  // Dump -> reload preserves every invalidation AND still detects in-place file edits.
+  WriteText(p("dumped.superdex_lab"), DumpLabConfig(merged));
+  LabConfig reloaded;
+  ASSERT_TRUE(LoadLabFile(p("dumped.superdex_lab").generic_string(), reloaded, err)) << err;
+  LabVerificationReport const reloadRep = EvaluateLabVerification(reloaded);
+  EXPECT_EQ(findVal(reloadRep, "bots/hand/parentFromBot").status, "placeholder");
+  EXPECT_EQ(
+      findVal(reloadRep, "bots/hand/overrides/joints/j1/friction/coulomb").status, "placeholder");
+  EXPECT_EQ(findVal(reloadRep, "slots/right/driver").status, "placeholder");
+  EXPECT_EQ(findVal(reloadRep, "slots/right/controllerLimits").status, "golden");
+
+  // Reverting softLimitFactor 0.45 -> 1.0 keeps controllerLimits discovered as placeholder.
+  WriteText(
+      p("soft_base.superdex_lab"),
+      R"({"scene":"base.superdex_scene","integration":{"physicsHz":200},"control":{"controlHz":20},"reset":{"episodeS":10.0},"embodiment":{"slots":{"right":{"bot":"hand","softLimitFactor":0.45}}}})");
+  LabConfig sb;
+  ASSERT_TRUE(LoadLabFile(p("soft_base.superdex_lab").generic_string(), sb, err)) << err;
+  WriteText(
+      p("soft_base.superdex_lab"),
+      "{\"scene\":\"base.superdex_scene\",\"integration\":{\"physicsHz\":200},\"control\":{\"controlHz\":20},\"reset\":{\"episodeS\":10.0},\"embodiment\":{\"slots\":{\"right\":{\"bot\":\"hand\",\"softLimitFactor\":0.45}}},\"verification\":[" +
+          tagJson(
+              "slots/right/controllerLimits",
+              "golden",
+              hashOf(sb, "slots/right/controllerLimits"),
+              "d",
+              "r") +
+          "]}");
+  WriteText(
+      p("soft_rev.superdex_lab"),
+      R"({"base":"soft_base.superdex_lab","labOverrides":[{"at":"slots/right/softLimitFactor","value":1.0}]})");
+  LabConfig softRev;
+  ASSERT_TRUE(LoadLabFile(p("soft_rev.superdex_lab").generic_string(), softRev, err)) << err;
+  EXPECT_EQ(
+      findVal(EvaluateLabVerification(softRev), "slots/right/controllerLimits").status,
+      "placeholder");
+
+  // Scene swap via labOverrides invalidates inherited bot hash; malformed/missing botOverrides
+  // report error.
+  WriteText(
+      p("alt_scene.superdex_scene"),
+      R"({"metadata":{"name":"alt"},"bots":[{"name":"hand","path":"other.superdex_bot"}]})");
+  WriteText(
+      p("swap_scene.superdex_lab"),
+      "{\"embodimentBase\":\"emb.embodiment.superdex_lab\",\"controlBase\":\"ctrl.control.superdex_lab\","
+      "\"reset\":{\"episodeS\":10.0},\"labOverrides\":[{\"at\":\"scene\",\"value\":\"" +
+          p("alt_scene.superdex_scene").generic_string() + "\"}]}");
+  LabConfig swapped;
+  ASSERT_TRUE(LoadLabFile(p("swap_scene.superdex_lab").generic_string(), swapped, err)) << err;
+  EXPECT_EQ(findVal(EvaluateLabVerification(swapped), "bots/hand/path").status, "placeholder");
+
+  WriteText(
+      p("bad_bot_ov.superdex_lab"),
+      R"({
+        "embodimentBase": "emb.embodiment.superdex_lab",
+        "controlBase": "ctrl.control.superdex_lab",
+        "reset": {"episodeS": 10.0},
+        "slots": {
+          "left": {"botOverrides": [{"at": "joints/j*/friction", "value": {"typo": 1}}]},
+          "right": {"bot": "missing_bot", "botOverrides": [{"at": "joints/j1/friction", "value": {"coulomb": 0.01}}]}
+        }
+      })");
+  LabConfig badBotOv;
+  ASSERT_TRUE(LoadLabFile(p("bad_bot_ov.superdex_lab").generic_string(), badBotOv, err)) << err;
+  LabVerificationReport const badRep = EvaluateLabVerification(badBotOv);
+  VerifiedValue const badLeft = findVal(badRep, "slots/left/botOverrides");
+  EXPECT_EQ(badLeft.rawStatus, "error");
+  EXPECT_NE(badLeft.note.find("typo"), std::string::npos);
+  EXPECT_EQ(findVal(badRep, "slots/right/botOverrides").rawStatus, "error");
+  EXPECT_TRUE(findVal(badRep, "bots/missing_bot/overrides/joints/j1/friction").path.empty());
+
+  // Missing referenced file emits exactly ONE error row (no duplicate); disabled botOverrides
+  // preserve bot hash; in-place `.superdex_bot` edit invalidates `bots/hand/path` hash.
+  LabConfig missSpec = plain;
+  missSpec.sharedIk.spec = (dir.Path() / "no-such-spec.json").generic_string();
+  LabVerificationReport const missSpecRep = EvaluateLabVerification(missSpec);
+  EXPECT_EQ(
+      std::count_if(
+          missSpecRep.values.begin(),
+          missSpecRep.values.end(),
+          [](VerifiedValue const& v) { return v.path == "control/sharedIk"; }),
+      1);
+  EXPECT_EQ(findVal(missSpecRep, "control/sharedIk").rawStatus, "error");
+
+  ASSERT_TRUE(LoadLabFile(p("probe_plain.superdex_lab").generic_string(), plain, err)) << err;
+  std::string const botHashBefore = hashOf(plain, "bots/hand/path");
+  EXPECT_EQ(findVal(EvaluateLabVerification(plain), "bots/hand/path").status, "golden");
+  LabConfig noopOv = plain;
+  noopOv.slots["left"].botOverrides = ParseTestOverrides(
+      R"([{"at":"joints/j1/friction","value":{"coulomb":0.5},"enabled":false}])");
+  EXPECT_EQ(hashOf(noopOv, "bots/hand/path"), botHashBefore);
+  WriteText(
+      p("hand.superdex_bot"),
+      R"({"name":"hand","links":[{"name":"base","mass":1.0},{"name":"wrist","parentLink":0,"mass":0.5,"sensors":[{"name":"wrist_cam","type":"SENSOR_CAMERA","params":"{}"}]}],"joints":[{"name":"world","type":"Hard"},{"name":"j1","type":"Revolute","axis":[0,0,1],"friction":{"coulomb":0.2}}]})");
+  EXPECT_EQ(findVal(EvaluateLabVerification(plain), "bots/hand/path").status, "placeholder");
+
+  // Labs with zero verification tags stay silent on load while explicit status still lists every
+  // value as untagged; adding a single tag activates the summary across all untagged values.
+  WriteText(
+      p("untagged.superdex_scene"),
+      R"({"metadata":{"name":"untagged_station"},"scene":{"baseScene":"env.mochi_scene"},"bots":[{"name":"hand","path":"hand.superdex_bot"}],"slots":[{"name":"left","controlledBots":["hand"]}]})");
+  LabConfig untaggedCfg;
+  untaggedCfg.botScene = p("untagged.superdex_scene").generic_string();
+  LabVerificationReport const untaggedRep = EvaluateLabVerification(untaggedCfg);
+  EXPECT_TRUE(untaggedRep.hasStation);
+  EXPECT_FALSE(untaggedRep.hasTags);
+  EXPECT_GT(untaggedRep.placeholder, 0);
+  EXPECT_EQ(untaggedRep.placeholder, untaggedRep.total);
+  EXPECT_TRUE(FormatVerificationWarning(untaggedRep, "untagged.superdex_lab").empty());
+  EXPECT_NE(
+      FormatVerificationTable(untaggedRep, "untagged.superdex_lab")
+          .find("untagged (defaults to placeholder)"),
+      std::string::npos);
+  superdex::robotics::VerificationEntry oneTag;
+  oneTag.at = mochi::DynamicString("bots/hand/path");
+  oneTag.status = mochi::DynamicString("placeholder");
+  untaggedCfg.verification.push_back(std::move(oneTag));
+  LabVerificationReport const oneTagRep = EvaluateLabVerification(untaggedCfg);
+  EXPECT_TRUE(oneTagRep.hasTags);
+  EXPECT_FALSE(FormatVerificationWarning(oneTagRep, "untagged.superdex_lab").empty());
+
+  // Malformed non-array verification rejected; missing scene reports placeholder error.
+  WriteText(p("bad_base.superdex_lab"), R"({"verification": {"at": "x"}})");
+  WriteText(
+      p("good_leaf.superdex_lab"), R"({"base": "bad_base.superdex_lab", "verification": []})");
+  LabConfig badCfg;
+  EXPECT_FALSE(LoadLabFile(p("good_leaf.superdex_lab").generic_string(), badCfg, err));
+  EXPECT_NE(err.find("verification must be a JSON array"), std::string::npos) << err;
+  LabConfig missingScene;
+  missingScene.botScene = p("missing.superdex_scene").generic_string();
+  EXPECT_EQ(
+      findVal(EvaluateLabVerification(missingScene), "embodiment/scene").status, "placeholder");
 }
 
 } // namespace

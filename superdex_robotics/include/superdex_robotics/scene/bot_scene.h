@@ -352,6 +352,31 @@ struct PrefabCandidateSet {
   MOCHI_STRUCT_END()
 };
 
+/* @brief Verification status for a path or glob of values in a `.superdex_scene` or
+ * `.superdex_lab`. Status vocabulary: `"placeholder"` (default when untagged), `"measured"`
+ * (requires non-empty `data` and exact path + `hash`), or `"golden"` (requires `data`, `report`,
+ * and exact path + `hash`). */
+struct VerificationEntry {
+  DynamicString at;
+  DynamicString status;
+  DynamicString hash;
+  DynamicString data;
+  DynamicString report;
+  DynamicString note;
+
+  /// Non-reflected declaring file path stamped at load time for display/attribution.
+  DynamicString _sourceFile;
+
+  MOCHI_STRUCT_BEGIN(superdex::robotics::VerificationEntry)
+  MOCHI_FIELD(at)
+  MOCHI_FIELD(status)
+  MOCHI_FIELD(hash) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(data) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(report) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(note) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_STRUCT_END()
+};
+
 /**
  * @brief Complete parameter set for a .superdex_scene file.
  *
@@ -401,6 +426,11 @@ struct BotScenePrefab {
    * across task families without duplicating candidate lists in labs. */
   DynamicArray<PrefabCandidateSet> prefabCandidateSets{};
 
+  /* Optional verification tags for values owned or composed by this station scene. Untagged values
+   * default to `"placeholder"`; child overrides without a matching new entry drop inherited tags.
+   */
+  DynamicArray<VerificationEntry> verification{};
+
   MOCHI_STRUCT_BEGIN(superdex::robotics::BotScenePrefab)
   MOCHI_FIELD(metadata) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(scene)
@@ -415,6 +445,7 @@ struct BotScenePrefab {
   MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
   MOCHI_FIELD(prefabCandidateSets)
   MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(OverrideInsertable);
+  MOCHI_FIELD(verification) MOCHI_ATTRIBUTE(NoSerializeDefaults) MOCHI_ATTRIBUTE(NotOverridable);
   MOCHI_STRUCT_END()
 
   // [Internal] Non-reflected producer-side spawnability proof stamped by ComposeBotScenePrefab when

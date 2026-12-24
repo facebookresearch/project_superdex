@@ -23,6 +23,10 @@
 #include <string_view>
 #include <vector>
 
+namespace superdex::robotics {
+struct BotScenePrefab;
+} // namespace superdex::robotics
+
 namespace superdex::lab {
 
 struct LabConfig;
@@ -111,5 +115,30 @@ RunProvenance(RunFields const& fields, LabConfig const& config, bool training, m
 /// (`seedGiven`) while no noise is added (`actionStd` 0, or `actionRows`, actions read from a
 /// file).
 [[nodiscard]] std::string StepSeedWarning(bool seedGiven, double actionStd, bool actionRows);
+
+struct VerifiedValue {
+  std::string path, status, rawStatus, valueHash, downgradeReason, sourceFile, data, report, note;
+};
+
+struct LabVerificationReport {
+  std::string station;
+  bool hasStation = false;
+  bool hasTags = false;
+  int total = 0, golden = 0, measured = 0, placeholder = 0;
+  std::vector<VerifiedValue> values;
+};
+
+[[nodiscard]] LabVerificationReport EvaluateLabVerification(LabConfig const& config);
+[[nodiscard]] std::string FormatVerificationWarning(
+    LabVerificationReport const& report,
+    std::string_view labPath);
+[[nodiscard]] std::string FormatVerificationJson(
+    LabVerificationReport const& report,
+    std::string_view labPath,
+    bool includeValues = false);
+[[nodiscard]] std::string FormatVerificationTable(
+    LabVerificationReport const& report,
+    std::string_view labPath);
+void LogVerificationOnce(LabConfig const& config);
 
 } // namespace superdex::lab

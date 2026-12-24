@@ -1843,8 +1843,33 @@ bool ReadJsonObject(std::string const& path, picojson::value& root, std::string&
 /* Replaces `root`, a lab file whose relative paths resolve against `directory`, by its "base" lab
    with root's keys over it (see LoadLabFile), and sets `baseFile` to the base's path; a problem,
    or empty. */
-std::string
-MergeBase(std::filesystem::path const& directory, picojson::value& root, std::string& baseFile) {
+std::string AppendVerificationJson(
+    picojson::object const& src,
+    std::string const& file,
+    char const* label,
+    picojson::array& dst,
+    std::vector<std::string>& sources) {
+  auto const it = src.find("verification");
+  if (it == src.end()) {
+    return {};
+  }
+  if (!it->second.is<picojson::array>()) {
+    return label[0] != '\0' ? std::string(label) + ": verification must be a JSON array"
+                            : "verification must be a JSON array";
+  }
+  for (picojson::value const& item : it->second.get<picojson::array>()) {
+    dst.push_back(item);
+    sources.push_back(file);
+  }
+  return {};
+}
+
+std::string MergeBase(
+    std::filesystem::path const& directory,
+    std::string const& leafFile,
+    picojson::value& root,
+    std::string& baseFile,
+    std::vector<std::string>& verificationSources) {
   picojson::object& fields = root.get<picojson::object>();
   auto const found = fields.find("base");
   if (found == fields.end()) {
@@ -1906,10 +1931,23 @@ MergeBase(std::filesystem::path const& directory, picojson::value& root, std::st
       }
     }
   }
+  picojson::array baseVer;
+  if (std::string err =
+          AppendVerificationJson(merged, baseFile, "base", baseVer, verificationSources);
+      !err.empty()) {
+    return err;
+  }
+  if (std::string err = AppendVerificationJson(fields, leafFile, "", baseVer, verificationSources);
+      !err.empty()) {
+    return err;
+  }
   for (auto const& [key, value] : fields) {
-    if (key != "base") {
+    if (key != "base" && key != "verification") {
       merged[key] = value;
     }
+  }
+  if (!baseVer.empty()) {
+    merged["verification"] = picojson::value{baseVer};
   }
   root = picojson::value{merged};
   return {};
@@ -1921,6 +1959,7 @@ struct MultiAxisMergeInfo {
   std::string embodimentBaseFile;
   std::string controlBaseFile;
   bool multiAxis = false;
+  std::vector<std::string> verificationSources;
 };
 
 char const* OwnerAxisName(LabFieldOwner owner) {
@@ -2118,6 +2157,30 @@ std::string RenameSlotKeysInParent(
     return err;
   }
   if (!slotMap.empty()) {
+    if (auto const vIt = parentObj.find("verification");
+        vIt != parentObj.end() && vIt->second.is<picojson::array>()) {
+      for (picojson::value& elem : vIt->second.get<picojson::array>()) {
+        if (!elem.is<picojson::object>()) {
+          continue;
+        }
+        auto& o = elem.get<picojson::object>();
+        auto const atIt = o.find("at");
+        if (atIt == o.end() || !atIt->second.is<std::string>()) {
+          continue;
+        }
+        std::string const& s = atIt->second.get<std::string>();
+        if (!s.starts_with("slots/")) {
+          continue;
+        }
+        std::size_t const slash = s.find('/', 6);
+        std::string const slot = slash == std::string::npos ? s.substr(6) : s.substr(6, slash - 6);
+        if (auto const m = slotMap.find(slot); m != slotMap.end()) {
+          atIt->second = picojson::value{
+              "slots/" + m->second +
+              (slash == std::string::npos ? std::string{} : s.substr(slash))};
+        }
+      }
+    }
     // Rewrite `<logical>.<part>` prefixes for both single-entry and multi-entry slotMaps. When the
     // merged embodiment has only a single physical slot, normalize `<logical>.<part>` to bare
     // `<part>` to match single-slot TaskEnv controller naming (bare names without a dot stay
@@ -3061,6 +3124,7 @@ std::string MergeMultiAxisVariants(
 
 std::string MergeMultiAxis(
     std::filesystem::path const& directory,
+    std::string const& leafFile,
     picojson::value& root,
     MultiAxisMergeInfo& info) {
   picojson::object& leaf = root.get<picojson::object>();
@@ -3102,7 +3166,8 @@ std::string MergeMultiAxis(
       "slots",
       "dr",
       "events",
-      "variants"};
+      "variants",
+      "verification"};
   picojson::object merged;
   std::map<std::string, std::string> keySource;
   for (ParentAxis const& parent : parents) {
@@ -3144,6 +3209,29 @@ std::string MergeMultiAxis(
   }
   if (std::string err = MergeMultiAxisVariants(parents, leaf, merged); !err.empty()) {
     return err;
+  }
+  picojson::array mergedVerification;
+  for (ParentAxis const& parent : parents) {
+    if (!parent.present) {
+      continue;
+    }
+    if (std::string err = AppendVerificationJson(
+            parent.obj,
+            parent.sourceOut != nullptr ? *parent.sourceOut : std::string{},
+            parent.key,
+            mergedVerification,
+            info.verificationSources);
+        !err.empty()) {
+      return err;
+    }
+  }
+  if (std::string err =
+          AppendVerificationJson(leaf, leafFile, "", mergedVerification, info.verificationSources);
+      !err.empty()) {
+    return err;
+  }
+  if (!mergedVerification.empty()) {
+    merged["verification"] = picojson::value{mergedVerification};
   }
 
   root = picojson::value{merged};
@@ -3515,7 +3603,8 @@ bool LoadLabFile(
     picojson::object& fields = root.get<picojson::object>();
     bool const isMultiAxis = fields.contains("embodimentBase") || fields.contains("controlBase");
     if (isMultiAxis) {
-      if (std::string problem = MergeMultiAxis(directory, root, mergeInfo); !problem.empty()) {
+      if (std::string problem = MergeMultiAxis(directory, path, root, mergeInfo);
+          !problem.empty()) {
         error = path + ": " + problem;
         return false;
       }
@@ -3524,7 +3613,9 @@ bool LoadLabFile(
         error = path + ": slotMap requires multi-axis composition (embodimentBase or controlBase)";
         return false;
       }
-      if (std::string problem = MergeBase(directory, root, mergeInfo.baseFile); !problem.empty()) {
+      if (std::string problem =
+              MergeBase(directory, path, root, mergeInfo.baseFile, mergeInfo.verificationSources);
+          !problem.empty()) {
         error = path + ": " + problem;
         return false;
       }
@@ -3592,6 +3683,14 @@ bool LoadLabFile(
   if (!unknown.empty() || issues > 0) {
     error = path + ": " + (unknown.empty() ? "values do not fit the lab's fields" : unknown);
     return false;
+  }
+  for (std::size_t idx = 0; idx < loaded.verification.size(); ++idx) {
+    if (idx < mergeInfo.verificationSources.size() && !mergeInfo.verificationSources[idx].empty()) {
+      loaded.verification[idx]._sourceFile =
+          mochi::DynamicString(mergeInfo.verificationSources[idx]);
+    } else if (loaded.verification[idx]._sourceFile.empty()) {
+      loaded.verification[idx]._sourceFile = mochi::DynamicString(path);
+    }
   }
   if (!loaded.labOverrides.empty()) {
     auto const checkLegacySpawnObj = [&](picojson::object const& ovObj) -> bool {
@@ -3733,6 +3832,7 @@ bool LoadLabFile(
   if (problem.empty()) {
     problem = CheckLabConfig(loaded);
   }
+  loaded.source = path;
   if (problem.empty()) {
     problem = ApplyVariant(variant, loaded);
   }
@@ -3743,7 +3843,6 @@ bool LoadLabFile(
     error = path + ": " + problem;
     return false;
   }
-  loaded.source = path;
   loaded.baseSource = std::move(mergeInfo.baseFile);
   loaded.sharedBaseSource = std::move(mergeInfo.sharedBaseFile);
   config = std::move(loaded);

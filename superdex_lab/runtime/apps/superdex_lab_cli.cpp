@@ -176,6 +176,7 @@ struct Options {
   int resetCount = 1;
   int rebuildEvery = 1000000000;
   int consecutiveDecisions = 8;
+  std::string format = "table";
 };
 
 double Since(Clock::time_point start) {
@@ -241,6 +242,9 @@ bool SetOption(std::string_view flag, std::string const& value, Options& options
     }
   } else if (flag == "--bank") {
     options.bank = value;
+  } else if (flag == "--format") {
+    options.format = value;
+    return value == "table" || value == "json";
   } else if (flag == "--frame") {
     return whole(options.frame) && options.frame >= 0;
   } else if (flag == "--bank-episode") {
@@ -1046,6 +1050,21 @@ int Files(Options const& options, LabKinds const& kinds) {
   return 0;
 }
 
+int Status(Options const& options, LabKinds const& /*kinds*/) {
+  LabConfig config;
+  if (!Load(options, config)) {
+    return 1;
+  }
+  LabVerificationReport const report = EvaluateLabVerification(config);
+  if (options.format == "json") {
+    std::printf(
+        "%s\n", FormatVerificationJson(report, options.lab, /*includeValues=*/true).c_str());
+  } else {
+    std::fputs(FormatVerificationTable(report, options.lab).c_str(), stdout);
+  }
+  return 0;
+}
+
 int EngineDefaults(Options const& options, LabKinds const& kinds) {
   LabConfig config;
   if (!Load(options, config)) {
@@ -1215,6 +1234,7 @@ int main(int argc, char** argv) {
       {"dump", {"--lab"}, {"--variant", "--globals"}, &Dump},
       {"episode-spec", {"--lab"}, {"--variant", "--globals"}, &EpisodeSpec},
       {"files", {"--lab"}, {"--variant", "--globals"}, &Files},
+      {"status", {"--lab"}, {"--variant", "--globals", "--format"}, &Status},
       {"resets",
        {"--lab"},
        {"--variant", "--globals", "--episode", "--count", "--rebuild-every", "--out"},
@@ -1244,6 +1264,7 @@ int main(int argc, char** argv) {
       "           --out ROWS.f32\n"
       "   or: superdex_lab_cli dump --lab LAB.superdex_lab [--variant train]\n"
       "   or: superdex_lab_cli files --lab LAB.superdex_lab [--variant train]\n"
+      "   or: superdex_lab_cli status --lab LAB.superdex_lab [--variant train] [--format table|json]\n"
       "   or: superdex_lab_cli resets --lab LAB.superdex_lab [--variant train] [--episode 0] [--count 1]\n"
       "           [--rebuild-every K] [--out quiet]\n"
       "   or: superdex_lab_cli engine-defaults --lab LAB.superdex_lab [--variant train] [--out FILE.json]\n"

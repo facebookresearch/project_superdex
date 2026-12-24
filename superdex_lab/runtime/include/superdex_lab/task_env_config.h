@@ -1481,6 +1481,9 @@ struct LabConfig {
   std::string collisionPolicy;
   /// Pre-declared dynamic obstacle collider slots JSON array; omitted when empty.
   std::string dynamicObstacles;
+  /// Optional verification tags for values owned by this lab/control/embodiment file. Untagged
+  /// values default to "placeholder".
+  std::vector<robotics::VerificationEntry> verification;
   /// Resolved embodimentBase and controlBase paths when loaded via 3-axis composition. Not in the
   /// file.
   std::string embodimentBaseSource;
@@ -1589,6 +1592,7 @@ struct LabConfig {
   MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(ControlBase);
   MOCHI_FIELD(dynamicObstacles)
   MOCHI_ATTRIBUTE(JsonString) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(verification) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(Merged);
   MOCHI_STRUCT_END()
 };
 

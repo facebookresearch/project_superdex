@@ -861,6 +861,11 @@ BotScenePrefab LoadBotScenePrefabRecursive(
     }
   }
 
+  // Stamp declaring file on this layer's authored verification entries.
+  for (VerificationEntry& v : params.verification) {
+    v._sourceFile = DynamicString(pathStr);
+  }
+
   // Inherited scene: compose parent first, merge metadata + abstract flag, then apply overrides.
   if (!params.base.empty()) {
     // Validate authored top-level keys against the allowed child-header set so newly added body
@@ -868,7 +873,8 @@ BotScenePrefab LoadBotScenePrefabRecursive(
     bool hasDisallowedKey = false;
     if (rawRoot.is<picojson::object>()) {
       for (auto const& [k, _] : rawRoot.get<picojson::object>()) {
-        if (k != "base" && k != "metadata" && k != "abstract" && k != "overrides") {
+        if (k != "base" && k != "metadata" && k != "abstract" && k != "overrides" &&
+            k != "verification") {
           hasDisallowedKey = true;
           break;
         }
@@ -876,12 +882,13 @@ BotScenePrefab LoadBotScenePrefabRecursive(
     }
     if (hasDisallowedKey) {
       MOCHI_LOG_ERROR(
-          "BotScenePrefab '%s': a scene with 'base' may only set metadata, abstract, and overrides "
-          "(use overrides to edit bots, sensors, slots, or scene)",
+          "BotScenePrefab '%s': a scene with 'base' may only set metadata, abstract, overrides, "
+          "and verification (use overrides to edit bots, sensors, slots, or scene)",
           pathStr.c_str());
       MOCHI_ERROR_SET(
           error,
-          "BotScenePrefab: a scene with base may only set metadata, abstract, and overrides");
+          "BotScenePrefab: a scene with base may only set metadata, abstract, overrides, and "
+          "verification");
       return {};
     }
     std::string const basePath =
@@ -916,6 +923,12 @@ BotScenePrefab LoadBotScenePrefabRecursive(
           results,
           error);
       MOCHI_ERROR_RETURN(error, {});
+    }
+    for (VerificationEntry v : params.verification) {
+      if (v._sourceFile.empty()) {
+        v._sourceFile = DynamicString(pathStr);
+      }
+      composed.verification.push_back(std::move(v));
     }
     if (!params.abstract.empty()) {
       AddSceneAbstractPatterns(composed, params.abstract, path, abstractState, error);
@@ -958,6 +971,11 @@ BotScenePrefab LoadBotScenePrefabRecursive(
   if (!params.abstract.empty()) {
     AddSceneAbstractPatterns(params, params.abstract, path, abstractState, error);
     MOCHI_ERROR_RETURN(error, {});
+  }
+  for (VerificationEntry& v : params.verification) {
+    if (v._sourceFile.empty()) {
+      v._sourceFile = DynamicString(pathStr);
+    }
   }
   params.abstract.clear();
   return params;
