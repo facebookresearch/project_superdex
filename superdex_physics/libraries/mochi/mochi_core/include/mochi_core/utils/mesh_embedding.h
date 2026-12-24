@@ -35,7 +35,7 @@ class MeshEmbedding {
   virtual ~MeshEmbedding() = default;
 
  public:
-  virtual void Update(Span<real const> src, Span<real> dst) const = 0;
+  /// @brief Write one value per embedded node to dst, which must not overlap src.
   virtual void Update(Span<Real3 const> src, Span<Real3> dst) const = 0;
 };
 
@@ -50,8 +50,17 @@ class LinearMeshEmbedding final : public MeshEmbedding {
       Span<real const> weights);
 
  public:
-  void Update(Span<real const> src, Span<real> dst) const override;
+  /// @brief Set each dst[i] to the weighted sum of its source entries. dst has one entry per
+  /// embedded node and can't overlap src.
   void Update(Span<Real3 const> src, Span<Real3> dst) const override;
+
+  /// @brief Like @ref Update, but adds offsets[i] to dst[i]. offsets has the size of dst and can't
+  /// overlap it.
+  void UpdateWithOffsets(Span<Real3 const> src, Span<Real3 const> offsets, Span<Real3> dst) const;
+
+  /// @brief Return the maximum norm of the vectors that @ref Update would write to dst.
+  [[nodiscard]] real ComputeMaxNorm(Span<Real3 const> src) const;
+
   Span<int const> GetIndices() const {
     return MakeSpan(_indices);
   };

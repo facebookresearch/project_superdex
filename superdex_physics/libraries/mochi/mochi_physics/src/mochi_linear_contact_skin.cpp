@@ -17,7 +17,6 @@
 #include "mochi_linear_contact_skin.h"
 
 #include "mochi_deformable.h"
-#include "mochi_discretization_functions.h"
 
 #include <mochi_core/geometry/geometry_utils.h>
 #include <mochi_core/memory/filo_allocator.h>
@@ -47,10 +46,9 @@ static void ComputeNodePositions(
   // Model validation rejects unreferenced contact-skin nodes.
   MOCHI_ASSERT_VERBOSE(contactSkin.mesh->GetNumActiveNodes() == contactSkin.mesh->GetNumNodes());
 
-  UpdateLinearEmbeddedNodePositionsFromDisplacements(
-      *contactSkin.embedding,
-      Unflatten<Real3 const>(MakeConstSpan(deformedNodes.referencePositions)),
+  contactSkin.embedding->UpdateWithOffsets(
       Unflatten<Real3 const>(displacements.GetConstSpan()),
+      Unflatten<Real3 const>(MakeConstSpan(deformedNodes.referencePositions)),
       outPositions);
 }
 

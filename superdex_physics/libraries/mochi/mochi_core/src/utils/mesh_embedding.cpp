@@ -17,10 +17,13 @@
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/geometry/triangular_mesh.h>
 #include <mochi_core/utils/mesh_embedding.h>
-#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/profile.h>
+#include <mochi_core/utils/simd.h>
 #include <mochi_core/utils/task_scheduler.h>
 #include <mochi_core/utils/time.h>
+
+#include <climits>
+#include <type_traits>
 
 namespace mochi {
 
@@ -53,48 +56,129 @@ LinearMeshEmbedding::LinearMeshEmbedding(
   }
 }
 
-void LinearMeshEmbedding::Update(Span<real const> src, Span<real> dst) const {
-  MOCHI_ASSERT_VERBOSE(dst.size() == _expectedDstSize);
-
-  for (size_t i = 0, j = 0; i < dst.size(); ++i) {
-    dst[i] = 0.0_r;
-    for (size_t m = 0; m < _entriesPerValue; ++m, ++j) {
-      MOCHI_ASSERT_VERBOSE(_indices[j] >= 0 && _indices[j] < src.size());
-      dst[i] += _weights[j] * src[_indices[j]];
-    }
+// Returns initial plus the weighted sum of the source vectors of an embedded node. CountT is int,
+// or std::integral_constant<int, N> to let the compiler unroll the loop.
+template <typename CountT>
+[[nodiscard]] static MOCHI_FORCE_INLINE Vec4r AddWeightedSum(
+    Vec4r initial,
+    Span<int const> indices,
+    Span<real const> weights,
+    CountT weightsPerNode,
+    Span<Real3 const> src,
+    int node) {
+  Vec4r sum = initial;
+  for (int influence = 0; influence < weightsPerNode; ++influence) {
+    int const embeddingIndex = node * weightsPerNode + influence;
+    int const sourceNode = indices[embeddingIndex];
+    MOCHI_ASSERT_VERBOSE(sourceNode >= 0 && sourceNode < isize(src));
+    sum += weights[embeddingIndex] * Load<3, Vec4r>(src[sourceNode].data());
   }
+  return sum;
+}
+
+// Updates the embedded nodes in [begin, end). The spans are passed by value: read through captured
+// references, they would be reloaded after every store that may alias them. With four lanes, the
+// loads from offsets and the stores to dst also reach the first lane of the next node.
+template <bool kHasOffsets, int kNumLanes, typename CountT>
+static void UpdateNodes(
+    Span<int const> indices,
+    Span<real const> weights,
+    CountT weightsPerNode,
+    Span<Real3 const> src,
+    Span<Real3 const> offsets,
+    Span<Real3> dst,
+    int begin,
+    int end) {
+  for (int node = begin; node < end; ++node) {
+    Vec4r const initial = kHasOffsets ? Load<kNumLanes, Vec4r>(offsets[node].data()) : Vec4r{};
+    Store<kNumLanes>(
+        dst[node].data(), AddWeightedSum(initial, indices, weights, weightsPerNode, src, node));
+  }
+}
+
+// An embedded node has 3 weights in a triangle and 4 in a tetrahedron. In a skin made by Loop
+// subdivision, it has up to 12 if no vertex of the source mesh has more than 6 neighbors.
+// For larger counts, the runtime loop can be slower than using a single running index into both
+// arrays across all nodes.
+static constexpr int kMaxUnrolledWeights = 12;
+
+// Returns fn(std::integral_constant<int, N>{}) if the count N is in [1, kMaxUnrolledWeights], and
+// fn(count) otherwise.
+template <int kCandidate = 1, typename FnT>
+static auto CallWithConstantCount(int count, FnT const& fn) {
+  if constexpr (kCandidate > kMaxUnrolledWeights) {
+    return fn(count);
+  } else if (count == kCandidate) {
+    return fn(std::integral_constant<int, kCandidate>{});
+  } else {
+    return CallWithConstantCount<kCandidate + 1>(count, fn);
+  }
+}
+
+template <bool kHasOffsets>
+static void UpdateAllNodes(
+    LinearMeshEmbedding const& embedding,
+    Span<Real3 const> src,
+    Span<Real3 const> offsets,
+    Span<Real3> dst) {
+  int const weightsPerNode = static_cast<int>(embedding.GetNumSkinningWeightsPerEntry());
+  Span<int const> const indices = embedding.GetIndices();
+  Span<real const> const weights = embedding.GetWeights();
+  int const numNodes = isize(dst);
+  MOCHI_ASSERT_VERBOSE(isize(indices) == numNodes * weightsPerNode);
+  MOCHI_ASSERT_VERBOSE(!kHasOffsets || isize(offsets) == numNodes);
+
+  int constexpr kMinPerTask = 128;
+  ParallelForRange(
+      "LinearMeshEmbedding", 0, numNodes, kMinPerTask, INT_MAX, [&](int begin, int end) {
+        CallWithConstantCount(weightsPerNode, [&](auto constantOrRuntimeCount) {
+          auto const updateRange = [&](auto numLanes, int rangeBegin, int rangeEnd) {
+            UpdateNodes<kHasOffsets, decltype(numLanes)::value>(
+                indices, weights, constantOrRuntimeCount, src, offsets, dst, rangeBegin, rangeEnd);
+          };
+
+          // Four lanes are cheaper to load and store than three. The fourth lane falls on the next
+          // node, which is stored later, so every node of the range but the last can use it. A
+          // vector of two registers keeps three lanes: both widths take two loads or stores, and
+          // four lanes move more data.
+          if constexpr (Vec4r::kIsComposite) {
+            updateRange(std::integral_constant<int, 3>{}, begin, end);
+          } else {
+            int const lastNode = Max(begin, end - 1);
+            updateRange(std::integral_constant<int, 4>{}, begin, lastNode);
+            updateRange(std::integral_constant<int, 3>{}, lastNode, end);
+          }
+        });
+      });
 }
 
 void LinearMeshEmbedding::Update(Span<Real3 const> src, Span<Real3> dst) const {
   MOCHI_PROFILE_SCOPE();
-  // Multithreaded SIMD Implementation:
-  MOCHI_ASSERT_VERBOSE(dst.size() == _expectedDstSize);
-  real const* srcBase = Flatten(src).data();
-  real const* weightsBase = _weights.data();
-  real* dstBase = Flatten(dst).data();
-  ParallelForN("LinearMeshEmbedding", isize(dst), 128, [&](int i) {
-    int jBegin = i * (int)_entriesPerValue;
-    int jEnd = jBegin + (int)_entriesPerValue;
-    Vec4r dstValue = SimdZero();
-    for (int j = jBegin; j < jEnd; ++j) {
-      MOCHI_ASSERT_VERBOSE(_indices[j] < src.size());
-      Vec4r srcValue = Load<3, Vec4r>(&srcBase[3 * _indices[j]]);
-      dstValue += srcValue * Broadcast<Vec4r>(&weightsBase[j]);
-    }
-    Store<3>(&dstBase[i * 3], dstValue);
-  });
+  UpdateAllNodes</*kHasOffsets*/ false>(*this, src, /*offsets*/ {}, dst);
+}
 
-  // Reference Implementation:
-  //
-  // for (size_t i = 0, j = 0; i < dst.size(); ++i) {
-  //   dst[i] = 0.0_r;
-  //   for (size_t m = 0; m < _entriesPerValue; ++m, ++j) {
-  //     if (_indices[j] >= 0) {
-  //       MOCHI_ASSERT_VERBOSE(_indices[j] < src.size());
-  //       dst[i] += _weights[j] * src[_indices[j]];
-  //     }
-  //   }
-  // }
+void LinearMeshEmbedding::UpdateWithOffsets(
+    Span<Real3 const> src,
+    Span<Real3 const> offsets,
+    Span<Real3> dst) const {
+  MOCHI_PROFILE_SCOPE();
+  UpdateAllNodes</*kHasOffsets*/ true>(*this, src, offsets, dst);
+}
+
+real LinearMeshEmbedding::ComputeMaxNorm(Span<Real3 const> src) const {
+  auto const weightsPerNode = static_cast<int>(_entriesPerValue);
+  auto const numNodes = static_cast<int>(_expectedDstSize);
+  Span<int const> const indices = GetIndices();
+  Span<real const> const weights = GetWeights();
+  return Sqrt(CallWithConstantCount(weightsPerNode, [&](auto constantOrRuntimeCount) {
+    real maxNormSqr = 0_r;
+    for (int node = 0; node < numNodes; ++node) {
+      Vec4r const sum =
+          AddWeightedSum(Vec4r{}, indices, weights, constantOrRuntimeCount, src, node);
+      maxNormSqr = Max(maxNormSqr, NormSqr<3>(sum));
+    }
+    return maxNormSqr;
+  }));
 }
 
 /*************************************************************************************************/

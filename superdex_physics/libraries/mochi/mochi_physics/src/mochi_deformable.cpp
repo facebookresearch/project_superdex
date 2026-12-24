@@ -98,28 +98,6 @@ void mochi::PreStepDeformableActorAsync(entt::registry& reg, entt::entity e) {
   ecs::TryInvokeOnEntity(&UpdateDirichletBC, reg, e);
 }
 
-// Skin-node velocities are the weighted sums of physics-node velocities, as skin-node displacements
-// are of physics-node displacements.
-[[nodiscard]] static real ComputeMaxContactSkinSpeed(
-    LinearMeshEmbedding const& embedding,
-    ColumnVectorView<real const> velocity) {
-  auto const weightsPerNode = StaticCast<int>(embedding.GetNumSkinningWeightsPerEntry());
-  Span<int const> const indices = embedding.GetIndices();
-  Span<real const> const weights = embedding.GetWeights();
-  auto const nodeVelocities = Unflatten<Real3 const>(velocity.GetConstSpan());
-
-  real maxSpeedSqr = 0_r;
-  for (int first = 0; first < isize(indices); first += weightsPerNode) {
-    Vec4r skinVelocity{};
-    for (int i = first; i < first + weightsPerNode; ++i) {
-      MOCHI_ASSERT_VERBOSE(indices[i] >= 0 && indices[i] < isize(nodeVelocities));
-      skinVelocity += weights[i] * Load<3, Vec4r>(nodeVelocities[indices[i]].data());
-    }
-    maxSpeedSqr = Max(maxSpeedSqr, NormSqr<3>(skinVelocity));
-  }
-  return Sqrt(maxSpeedSqr);
-}
-
 void deformable::UpdateMaxGeometrySpeed(
     ecs::RequiredTag<TagActorIsAwake>,
     ecs::Included<TagDeformableActor>,
@@ -138,7 +116,10 @@ void deformable::UpdateMaxGeometrySpeed(
   if (usesContactSkin) {
     MOCHI_ASSERT_VERBOSE(
         contactSkin && contactSkin->embedding, "Contact skin requires an embedding.");
-    contactSkinMaxSpeed = ComputeMaxContactSkinSpeed(*contactSkin->embedding, velocity.value);
+    // Skin-node velocities are the weighted sums of physics-node velocities, as skin-node
+    // displacements are of physics-node displacements.
+    contactSkinMaxSpeed = contactSkin->embedding->ComputeMaxNorm(
+        Unflatten<Real3 const>(velocity.value.GetConstSpan()));
   }
   outStepBounds.maxGeometrySpeed = Max(physicsMaxSpeed, contactSkinMaxSpeed);
 }
