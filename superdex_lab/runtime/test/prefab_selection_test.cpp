@@ -83,12 +83,15 @@ std::filesystem::path WriteAssetsRootAndCubeMesh(std::filesystem::path const& di
    scene overrides (zero new asset types). */
 std::filesystem::path WriteMultiPrefabScene(std::filesystem::path const& dir) {
   std::filesystem::path const assets = WriteAssetsRootAndCubeMesh(dir);
+  // Both candidates spawn at the same grasp center. The unit mesh spans [0, 1] on
+  // each axis, so offset it by half the side length as in Wuji's regular cube.
   std::filesystem::path const heavyCube = dir / "cube_heavy.superdex_prefab";
   std::ofstream{heavyCube} << R"({
   "actors": {"rigid": [{
     "name": "cube_heavy",
     "shape": "./cube_mesh.mochi.json",
     "scale": [0.055, 0.055, 0.055],
+    "shapeTranslation": [-0.0275, -0.0275, -0.0275],
     "colliderType": "Box",
     "mass": 0.15,
     "contact": {"coulombFrictionCoefficient": 0.8}

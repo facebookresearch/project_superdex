@@ -1153,10 +1153,24 @@ bool TaskEnv::Impl::SetContactPairs(std::string& error) {
   return true;
 }
 
-bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string& error) {
-  if (!config.elastoPlasticFriction && !damping) {
-    return true;
+namespace {
+
+// At scene build time an omitted field and an explicit Mochi default are indistinguishable.
+// Match the legacy width, not ContactParams{}, so a future narrower default stays intact.
+bool ApplyLabSmoothing(ContactParams& params) {
+  if (params.penaltySmoothingHalfDistance != 0.005_r) {
+    return false;
   }
+  params.penaltySmoothingHalfDistance = 0.0001_r;
+  if (params.penaltyThresholdDefault == 0.001_r) {
+    params.penaltyThresholdDefault = params.penaltySmoothingHalfDistance;
+  }
+  return true;
+}
+
+} // namespace
+
+bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string& error) {
   std::string problem;
   scene->ForEachActor([&](Actor* actor) {
     if (!problem.empty()) {
@@ -1165,11 +1179,15 @@ bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string&
     Error status;
     ContactParams params = actor->GetContactParams(status);
     if (!status.IsOK()) {
-      // Mochi's only failure here is a missing ContactParams component, which only actors without
-      // a collider lack (shapeless links, an unskinned articulated root).
-      if (actor->GetColliderType() != ColliderType::None) {
+      // Smoothing only replaces an existing value. Require contact parameters on every
+      // collider only when the lab explicitly requests a friction or damping override.
+      if ((config.elastoPlasticFriction || damping) &&
+          actor->GetColliderType() != ColliderType::None) {
         problem = std::string{actor->GetName()} + ": " + status.GetDescription();
       }
+      return;
+    }
+    if (!ApplyLabSmoothing(params) && !config.elastoPlasticFriction && !damping) {
       return;
     }
     if (config.elastoPlasticFriction) {
@@ -2587,8 +2605,11 @@ bool TaskEnv::Build(
                               RobotRoles const* roles,
                               superdex::Error& editError) {
     // Mochi builds a skin's contacts from the prefab (see EditSkinContact).
-    if (elastoPlasticFriction && prefab.skin) {
-      prefab.skin->contact.preferElastoPlasticFriction = *elastoPlasticFriction;
+    if (prefab.skin) {
+      ApplyLabSmoothing(prefab.skin->contact);
+      if (elastoPlasticFriction) {
+        prefab.skin->contact.preferElastoPlasticFriction = *elastoPlasticFriction;
+      }
     }
     auto const choice = std::find_if(choices.begin(), choices.end(), [&entry](SlotBot const& c) {
       return View(entry.name) == c.bot;

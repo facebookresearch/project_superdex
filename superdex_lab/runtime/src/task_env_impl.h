@@ -1169,10 +1169,12 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   /* Sets the lab's contact pair overrides (LabConfig::contactPairs) over the pairs' own. */
   [[nodiscard]] bool SetContactPairs(std::string& error);
 
-  /* Writes LabConfig::elastoPlasticFriction, when set, to every actor with contact parameters, and
+  /* Replaces legacy 5 mm smoothing on every contact actor after spawn. Also writes
+     LabConfig::elastoPlasticFriction, when set, to every actor with contact parameters, and
      `damping` (LabConfig::contactDamping or its physics profile's), when set, to every such actor
      whose damping is 0 (a skinned bot's skin included, which the bot's prefab edit also set before
-     the skin was built). An actor with a collider but no contact parameters refuses the env. */
+     the skin was built). Only the friction and damping overrides require every collider to
+     have contact parameters. */
   [[nodiscard]] bool SetContactDefaults(std::optional<real> damping, std::string& error);
 
   /* Spawns every reset-state object at its declared pose, from its prefab as startup DR edits it.

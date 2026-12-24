@@ -185,6 +185,57 @@ TEST_F(EngineSettingsTest, DefaultIntegratorAndToleranceHaveDifferentSources) {
   EXPECT_EQ(Find(settings, "mochi.scene.solver.integrationMethod")->source, "lab default");
 }
 
+// Either side can supply the collider, including the table under the object.
+TEST_F(EngineSettingsTest, LiftUsesMatchingSmoothingAndThresholdWithoutAPhysicsProfile) {
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(
+      LoadLabFile(test::Assets("tasks/lift/lift_fr3_2f85.superdex_lab").string(), config, error))
+      << error;
+  config = NominalConfig(config);
+  config.physicsProfile.clear();
+  config.elastoPlasticFriction.reset();
+  config.contactDamping.reset();
+  auto const env = TaskEnv::Create(_context.get(), config, test::AllKinds(), mochi::ErrorAssert{});
+  for (auto const* name : {"2f_85_left_finger_tip_link", "cube", "table"}) {
+    auto const* actor = env->FindActor(name, mochi::ErrorAssert{});
+    ASSERT_NE(actor, nullptr) << name;
+    auto const params = actor->GetContactParams(mochi::ErrorAssert{});
+    EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.0001f) << name;
+    EXPECT_EQ(params.penaltyThresholdDefault, params.penaltySmoothingHalfDistance) << name;
+  }
+}
+
+TEST_F(EngineSettingsTest, PreservesAuthoredSmoothingAndItsMatchingThreshold) {
+  auto const env = TaskEnv::Create(_context.get(), _config, test::AllKinds(), mochi::ErrorAssert{});
+  auto const* cube = env->FindActor("cube", mochi::ErrorAssert{});
+  ASSERT_NE(cube, nullptr);
+  auto const params = cube->GetContactParams(mochi::ErrorAssert{});
+  EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.001f);
+  EXPECT_FLOAT_EQ(params.penaltyThresholdDefault, 0.001f);
+}
+
+TEST_F(EngineSettingsTest, SkinnedBotGetsLabSmoothingBeforeStartupRandomization) {
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      test::Assets("tasks/wuji_reorient/wuji_reorient_skinned.superdex_lab").string(),
+      config,
+      error))
+      << error;
+  config.events.push_back(
+      {"skin_smoothing",
+       "randomize_field",
+       R"({"field": "skin_contact.penaltySmoothingHalfDistance", "target": "bot/wuji/links/*",
+           "operation": "scale", "distribution": ["constant", 0.5], "temporal": "startup"})"});
+  auto const env = TaskEnv::Create(_context.get(), config, test::AllKinds(), mochi::ErrorAssert{});
+  auto const* skin = env->FindActor("wuji_hand2_beta1_skinned_right", mochi::ErrorAssert{});
+  ASSERT_NE(skin, nullptr);
+  auto const params = skin->GetContactParams(mochi::ErrorAssert{});
+  EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.00005f);
+  EXPECT_FLOAT_EQ(params.penaltyThresholdDefault, 0.0001f);
+}
+
 // Every actor with contact parameters, the spawned cube's included, keeps Mochi's elasto-plastic
 // friction until the lab's elastoPlasticFriction sets it, either way, which makes it the lab's.
 TEST_F(EngineSettingsTest, TheFrictionModeIsMochisUntilTheLabSetsIt) {
