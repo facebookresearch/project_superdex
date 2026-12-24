@@ -153,7 +153,8 @@ class Simd<int, 4> {
     } else if constexpr (N == 2) {
       return Simd{ptr[0], ptr[1], 0, 0};
     } else if constexpr (N == 3) {
-      return Simd{ptr[0], ptr[1], ptr[2], 0};
+      // Two independent loads, so that the third value doesn't wait for the first two
+      return vcombine_s32(vld1_s32(ptr), int32x2_t{ptr[2], 0});
     } else {
       return vld1q_s32(ptr);
     }
