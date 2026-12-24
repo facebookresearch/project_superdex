@@ -59,6 +59,10 @@ sets `controllerModelSource` to `"golden_ir"` or `"golden_bundle"` on any slot:
   `controlBase`/`base` to physical slots; `<logical>.<part>` prefixes strip to bare `<part>` only
   when the merged active slot count (`slotMap` targets plus leaf `slots`) is 1, and otherwise
   rewrite to `<physical>.<part>`.
+- **A part that several tasks share:** The task `base` may name one `base` of its own. Its keys
+  replace that file's, each whole, and in its lists a name stands for that file's entry of the name
+  (a `dr` entry's `key`), as in `"observations": ["joint_pos_norm", {"name": "cube_rotation", ...}]`.
+  It must have each of that file's lists itself, `[]` for none.
 - **Multi-axis variant merging:** Unlike single-base inheritance (where `variants` replace whole),
   multi-axis `variants` merge field by field across parents, merging variant `dr` lists by
   `(key, target)`. Any field set by two parents in the same variant must be resolved in the leaf
