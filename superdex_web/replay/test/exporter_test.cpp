@@ -289,6 +289,25 @@ std::string Model(fs::path const& folder) {
   return "assets/bots/hand/palm.glb";
 }
 
+// A render model file that holds only its bounds, from @p lo to @p hi (glTF Y up).
+std::string BoundsModel(fs::path const& folder, std::string const& lo, std::string const& hi) {
+  std::string gltf = R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+                     R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],)"
+                     R"("accessors":[{"componentType":5126,"count":2,"type":"VEC3","min":)" +
+      lo + R"(,"max":)" + hi + "}]}";
+  gltf.append((4 - gltf.size() % 4) % 4, ' ');
+  fs::create_directories(folder / "assets/bots/robot");
+  std::ofstream glb(folder / "assets/bots/robot/bounds.glb", std::ios::binary);
+  auto const u32 = [&glb](uint32_t v) { glb.write(reinterpret_cast<char const*>(&v), 4); };
+  u32(0x46546C67);
+  u32(2);
+  u32(static_cast<uint32_t>(20 + gltf.size()));
+  u32(static_cast<uint32_t>(gltf.size()));
+  u32(0x4E4F534A);
+  glb << gltf;
+  return "assets/bots/robot/bounds.glb";
+}
+
 // A scene: a hand whose mount draws nothing, whose palm has a model and whose pad only collides;
 // a cube that falls and comes to rest; a static shelf; a floor box under everything.
 std::vector<FakeEntity> MakeScene(fs::path const& folder) {
@@ -520,10 +539,12 @@ TEST(ReplayExporterTest, ALinkThatDrawsAModelButDoesNotCollideIsFramedByItsOrigi
 
 TEST(ReplayExporterTest, AStaticTableWhoseLegsGoThroughTheFloorStillLetsItBeTheGround) {
   TestFolder folder;
-  // A floor whose top is at -0.5 m and a table whose legs reach -0.9 m and whose top is at 0.
+  // A floor whose top is at -0.5 m, a table whose legs reach -0.9 m and whose top is at 0, and a
+  // wall that goes 5 cm below the floor and 5 cm over its edge.
   std::vector<FakeEntity> const scene = {
       Entity("world/floor", {At(0, 0, -0.5f)}, Box({-2, -2, -0.1f}, {2, 2, 0})),
       Entity("world/table", {At(0, 0, -0.9f)}, Box({0, -0.35f, 0}, {1.35f, 0.35f, 0.9f})),
+      Entity("world/wall", {At(0, 2, -0.55f)}, Box({0, -0.05f, 0}, {1.35f, 0.05f, 1.5f})),
       Entity(
           "world/cube",
           {At(0.5f, 0, 0.1f), At(0.5f, 0, 0.3f)},
@@ -537,6 +558,35 @@ TEST(ReplayExporterTest, AStaticTableWhoseLegsGoThroughTheFloorStillLetsItBeTheG
   // The 4 m floor is not framed: the stage spans the table and the cube.
   EXPECT_NEAR(bundle.stage.lo[0], 0.0, 1e-5);
   EXPECT_NEAR(bundle.stage.hi[0], 1.35, 1e-5);
+}
+
+TEST(ReplayExporterTest, ATabletopIsNoFloorAboveAStandThatIsOnlyDrawn) {
+  TestFolder folder;
+  // An arm whose base is over a 1.2 m x 2 m tabletop, in a frame that is only drawn and a little
+  // wider, from 0 to 1.7 m (the fixture records models 0.01 m up at scale 2).
+  std::vector<FakeEntity> scene = {
+      Entity("world/table", {At(0, 0, 0.5f)}, Box({-0.6f, -1, 0}, {0.6f, 1, 0.08f})),
+      Entity("world/stand", {At(0, 0, 0)}),
+      Entity("world/stand/links/frame", {At(0, 0, 0)}),
+      Entity("world/arm", {At(0, 0, 0.65f)}),
+      Entity("world/arm/links/base", {At(0, 0, 0)}, Box({0, 0, 0}, {0.1f, 0.1f, 0.1f})),
+      Entity(
+          "world/arm/links/base/hand",
+          {At(0, 0, 0.5f), At(0, 0, 0.6f)},
+          Box({0, 0, 0}, {0.1f, 0.1f, 0.1f}))};
+  scene[1].runtimeName = "stand";
+  scene[2].linkName = "frame";
+  scene[2].model = BoundsModel(folder.Path(), "[-0.325,-0.005,-0.525]", "[0.325,0.845,0.525]");
+  scene[3].runtimeName = "arm";
+  scene[4].linkName = "base";
+  scene[5].linkName = "hand";
+  fs::path const rrd = Record(folder.Path(), scene);
+  Bundle bundle;
+  std::string error;
+  ASSERT_TRUE(ExportAndRead(Options(folder.Path(), {rrd}), bundle, error)) << error;
+  EXPECT_NEAR(bundle.stage.groundHeight, 0.0, 1e-5);
+  EXPECT_NE(Find(bundle, "table")->visual.tier, Tier::Frame);
+  EXPECT_TRUE(bundle.stage.pedestals.empty());
 }
 
 TEST(ReplayExporterTest, AnObstacleTheLabParksFarBelowPlacesNoGroundAndIsNotFramed) {
@@ -613,21 +663,6 @@ TEST(ReplayExporterTest, TheWideShotFramesTheRobotAndWhatMovesNotAStaticTable) {
 TEST(ReplayExporterTest, AModelOnlyLinkIsFramedByItsModelsBounds) {
   TestFolder folder;
   // A link whose model rises 0.5 m above its origin (glTF Y up), as a humanoid's torso and head do.
-  fs::create_directories(folder.Path() / "assets/bots/robot");
-  std::string const gltf =
-      R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
-      R"("meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],)"
-      R"("accessors":[{"componentType":5126,"count":2,"type":"VEC3","min":[-0.1,0,-0.1],"max":[0.1,0.5,0.1]}]})";
-  std::string padded = gltf + std::string((4 - gltf.size() % 4) % 4, ' ');
-  std::ofstream glb(folder.Path() / "assets/bots/robot/torso.glb", std::ios::binary);
-  auto const u32 = [&glb](uint32_t v) { glb.write(reinterpret_cast<char const*>(&v), 4); };
-  u32(0x46546C67);
-  u32(2);
-  u32(static_cast<uint32_t>(20 + padded.size()));
-  u32(static_cast<uint32_t>(padded.size()));
-  u32(0x4E4F534A);
-  glb << padded;
-  glb.close();
   std::vector<FakeEntity> scene = {
       Entity("world/robot", {At(0, 0, 0)}),
       Entity("world/robot/links/foot", {At(0, 0, 0)}, Box({0, 0, 0}, {0.2f, 0.1f, 0.05f})),
@@ -635,7 +670,7 @@ TEST(ReplayExporterTest, AModelOnlyLinkIsFramedByItsModelsBounds) {
   scene[0].runtimeName = "robot";
   scene[1].linkName = "foot";
   scene[2].linkName = "torso";
-  scene[2].model = "assets/bots/robot/torso.glb";
+  scene[2].model = BoundsModel(folder.Path(), "[-0.1,0,-0.1]", "[0.1,0.5,0.1]");
   fs::path const rrd = Record(folder.Path(), scene);
   Bundle bundle;
   std::string error;

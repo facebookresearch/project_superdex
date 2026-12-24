@@ -55,8 +55,9 @@ It reads any superdex_recorder recording (Lab, tuner, teleop, ...), with bodies 
   see-through copy of the body it names at its own pose, in the layer of its parent path. An overlay
   of a soft or rod actor draws nothing (the summary says so).
 - **Stage**: the ground is the top of a floor (a static body at least 1 m wide that everything else
-  stands on, then not drawn), else under the articulated bodies; a pedestal stands under each fixed
-  articulated base that floats; `lo` and `hi` bound every drawn body, for the ground grid. A
+  stands on, then not drawn), else under everything that is drawn; a tabletop above its stand is no
+  floor; a pedestal stands under each fixed articulated base that floats, unless a stand holds it;
+  `lo` and `hi` bound every drawn body, for the ground grid. A
   recording whose gravity points along another axis (the Lab's hand tasks: -Y) is turned Z up.
   Episodes play one after another, each holding its last pose for 0.5 s.
 - **Shots**: `--shots FILE.json` lists framing specs, which frame every drawn body and the lab's
