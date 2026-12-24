@@ -305,7 +305,7 @@ class MjcfReader {
       tx::XMLElement const* e,
       std::string const& cls,
       char const* limitedName,
-      char const* rangeName) const;
+      char const* rangeName);
   Quaternion ParseOrientation(tx::XMLElement const* e, std::string const& cls, bool useDefaults);
   TransformRT ParsePose(tx::XMLElement const* e, std::string const& cls, bool useDefaults);
   real Angle(real value) const;
@@ -457,16 +457,18 @@ bool MjcfReader::IsLimited(
     tx::XMLElement const* e,
     std::string const& cls,
     char const* limitedName,
-    char const* rangeName) const {
+    char const* rangeName) {
   std::string const limited = GetString(e, cls, limitedName);
   if (limited == "true") {
     return true;
   }
-  if (limited == "false") {
+  if (limited == "false" || !_compiler.autoLimits) {
     return false;
   }
-  // "auto" (the default): limited when a range is given and autolimits is on.
-  return _compiler.autoLimits && Attr(e, cls, rangeName) != nullptr;
+  // "auto" (the default): as in MuJoCo, limited when the range increases, so "0 0" sets no limit.
+  // Callers handle ranges that don't have two values.
+  auto const range = Reals(Attr(e, cls, rangeName), rangeName);
+  return range && (range->size() != 2 || (*range)[0] < (*range)[1]);
 }
 
 std::string MjcfReader::ClassOf(tx::XMLElement const* e, std::string const& inherited) {
@@ -1252,8 +1254,14 @@ void MjcfReader::EmitBody(
       if (joint.type != ArticulatedJointType::Spherical) {
         outJoint.axis = joint.axis;
         if (joint.range) {
-          outJoint.minLimit = joint.axis * (*joint.range)[0];
-          outJoint.maxLimit = joint.axis * (*joint.range)[1];
+          // An infinite end leaves its side unlimited.
+          auto const [lower, upper] = *joint.range;
+          if (IsFinite(lower)) {
+            outJoint.minLimit = joint.axis * lower;
+          }
+          if (IsFinite(upper)) {
+            outJoint.maxLimit = joint.axis * upper;
+          }
         }
       }
       outJoint.friction.viscous = joint.damping;

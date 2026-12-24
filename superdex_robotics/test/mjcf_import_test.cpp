@@ -176,6 +176,36 @@ TEST_F(MjcfImportTest, HingeRangeUsesRadiansWhenCompilerSaysSo) {
   EXPECT_NEAR(Dot(*hinge.maxLimit, hinge.axis), 0.5_r, kTol);
 }
 
+TEST_F(MjcfImportTest, RangesCanLeaveSidesUnlimited) {
+  BotPrefab const prefab = Load(R"(
+<mujoco>
+  <compiler angle="radian"/>
+  <default><joint range="-1 1"/></default>
+  <worldbody>
+    <body name="base">
+      <body name="a"><joint name="max_only" range="-inf 0.5"/></body>
+      <body name="b"><joint name="min_only" type="slide" axis="0 -1 0" range="-0.1 inf"/></body>
+      <body name="c"><joint name="unlimited" range="0 0" actuatorfrcrange="0 0"/></body>
+    </body>
+  </worldbody>
+  <actuator><motor joint="unlimited" forcerange="2 -2"/></actuator>
+</mujoco>)");
+  BotJointPrefab const& maxOnly = Joint(prefab, "max_only");
+  EXPECT_FALSE(maxOnly.minLimit);
+  ASSERT_TRUE(maxOnly.maxLimit);
+  EXPECT_NEAR(Dot(*maxOnly.maxLimit, maxOnly.axis), 0.5_r, kTol);
+
+  BotJointPrefab const& minOnly = Joint(prefab, "min_only");
+  ASSERT_TRUE(minOnly.minLimit);
+  EXPECT_NEAR(Dot(*minOnly.minLimit, minOnly.axis), -0.1_r, kTol);
+  EXPECT_FALSE(minOnly.maxLimit);
+
+  BotJointPrefab const& unlimited = Joint(prefab, "unlimited");
+  EXPECT_FALSE(unlimited.minLimit);
+  EXPECT_FALSE(unlimited.maxLimit);
+  EXPECT_EQ(unlimited.effortLimit, kEffortUnbounded);
+}
+
 TEST_F(MjcfImportTest, EveryOrientationFormDescribesTheSameRotation) {
   // Each body is rotated 90 degrees about Z, written five different ways.
   BotPrefab const prefab = Load(R"(
