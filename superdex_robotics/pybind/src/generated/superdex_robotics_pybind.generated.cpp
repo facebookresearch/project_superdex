@@ -2568,7 +2568,7 @@ MOCHI_NO_INLINE void Define_bots_BaseSceneParams(PybindRegistry& registry) {
 
 MOCHI_NO_INLINE void Define_bots_ControllerOscV3Params(PybindRegistry& registry) {
   registry.GetClass<superdex::robotics::ControllerOscV3Params>()
-    .def("__init__", [](superdex::robotics::ControllerOscV3Params* self, nb::object model_path, nb::object spec_path, nb::object spec_overrides, nb::object gravity_compensation, nb::object actuator_model_path, nb::object load_frame, nb::object load_mass, nb::object load_center_of_mass, nb::object load_inertia, nb::object emulate_actuator_gravity, nb::object world_gravity, nb::object ee_link_from_ee, nb::object control_dt, nb::object fault_policy) {
+    .def("__init__", [](superdex::robotics::ControllerOscV3Params* self, nb::object model_path, nb::object spec_path, nb::object spec_overrides, nb::object gravity_compensation, nb::object actuator_model_path, nb::object load_frame, nb::object load_mass, nb::object load_center_of_mass, nb::object load_inertia, nb::object emulate_actuator_gravity, nb::object world_gravity, nb::object ee_link_from_ee, nb::object control_dt, nb::object fault_policy, nb::object model_source) {
       superdex::robotics::ControllerOscV3Params result{};
       result.modelPath = nb::cast<mochi::DynamicString>(model_path);
       result.specPath = nb::cast<mochi::DynamicString>(spec_path);
@@ -2584,6 +2584,7 @@ MOCHI_NO_INLINE void Define_bots_ControllerOscV3Params(PybindRegistry& registry)
       result.EELinkFromEE = nb::cast<mochi::TransformRT>(ee_link_from_ee);
       result.controlDt = nb::cast<mochi::real>(control_dt);
       result.faultPolicy = nb::cast<mochi::DynamicString>(fault_policy);
+      result.modelSource = nb::cast<mochi::DynamicString>(model_source);
       new (self) superdex::robotics::ControllerOscV3Params(std::move(result));
     }
       , nb::kw_only()
@@ -2601,6 +2602,7 @@ MOCHI_NO_INLINE void Define_bots_ControllerOscV3Params(PybindRegistry& registry)
       , nb::arg("ee_link_from_ee").sig("...") = superdex::robotics::ControllerOscV3Params{}.EELinkFromEE
       , nb::arg("control_dt") = superdex::robotics::ControllerOscV3Params{}.controlDt
       , nb::arg("fault_policy") = superdex::robotics::ControllerOscV3Params{}.faultPolicy
+      , nb::arg("model_source") = superdex::robotics::ControllerOscV3Params{}.modelSource
     )
     .def(nb::init<>())
     .def("__copy__", [](superdex::robotics::ControllerOscV3Params const& self) { return superdex::robotics::ControllerOscV3Params(self); })
@@ -2619,6 +2621,7 @@ MOCHI_NO_INLINE void Define_bots_ControllerOscV3Params(PybindRegistry& registry)
     .def_rw("ee_link_from_ee", &superdex::robotics::ControllerOscV3Params::EELinkFromEE, "Pose of the controlled task frame in the EE link frame.")
     .def_rw("control_dt", &superdex::robotics::ControllerOscV3Params::controlDt, "Control step: advances the controller clock per\n:meth:`~superdex.robotics.ControllerOscV3.compute_output` and sets the QP's\none-step bounds [s]. :meth:`~superdex.robotics.ControllerOscV3.set_control_dt`\nreplaces it.")
     .def_rw("fault_policy", &superdex::robotics::ControllerOscV3Params::faultPolicy, "Failure handling: \"return_error\" (efforts are gravity only) or \"hold_position\"\n(latched joint hold, with the spec's hold gains, until\n:meth:`~superdex.robotics.ControllerOscV3.reset`). Either way\n:meth:`~superdex.robotics.ControllerOscV3.did_last_update_fail` reports the\nfailure.")
+    .def_rw("model_source", &superdex::robotics::ControllerOscV3Params::modelSource, "Empty or \"urdf\" uses modelPath. \"scene_bot\" lowers the adapter's composed bot\nprefab.")
     .def_static("load_from_file", [](std::string_view path) {
       mochi::Error error;
       auto result = superdex::robotics::ControllerOscV3Params::LoadFromFile(path, error);

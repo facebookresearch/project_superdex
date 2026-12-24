@@ -1960,6 +1960,8 @@ struct bots::ControllerOscV3Params [no_reflection] {
   // (latched joint hold, with the spec's hold gains, until @ref ControllerOscV3::Reset). Either
   // way @ref ControllerOscV3::DidLastUpdateFail reports the failure.
   String faultPolicy;
+  // @brief Empty or "urdf" uses modelPath. "scene_bot" lowers the adapter's composed bot prefab.
+  String modelSource;
 
   // @brief Load controller parameters from a JSON file.
   // @param[in] path Path to a .superdex_controller JSON file.

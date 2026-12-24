@@ -16,6 +16,7 @@
 
 #include <superdex_robotics/controllers/controller_osc_v3.h>
 
+#include <superdex_robotics/control_lowering.h>
 #include <superdex_robotics/superdex_robotics.h>
 #include <superdex_robotics/utils/file_utils.h>
 #include "controllers/pose_input.h"
@@ -606,7 +607,19 @@ ControllerOscV3::Params ControllerOscV3::GetParams() const {
 void ControllerOscV3::CheckParams(Params const& params, Error& error) const {
   CheckCommonParams(params, _eeLinkIndex, error);
   std::string const gravity = ToString(params.gravityCompensation);
-  MOCHI_ERROR_IF(params.modelPath.empty(), error, "ControllerOscV3 modelPath must not be empty");
+  std::string const source = ToString(params.modelSource);
+  MOCHI_ERROR_IF(
+      !source.empty() && source != "urdf" && source != "scene_bot",
+      error,
+      "ControllerOscV3 modelSource must be urdf or scene_bot");
+  MOCHI_ERROR_IF(
+      source != "scene_bot" && params.modelPath.empty(),
+      error,
+      "ControllerOscV3 modelPath must not be empty");
+  MOCHI_ERROR_IF(
+      source == "scene_bot" && (!params.modelPath.empty() || GetBotPrefab() == nullptr),
+      error,
+      "ControllerOscV3 scene_bot requires a composed bot prefab and no modelPath");
   MOCHI_ERROR_IF(params.specPath.empty(), error, "ControllerOscV3 specPath must not be empty");
   MOCHI_ERROR_IF(
       gravity == "exclude_actuator_model" && params.actuatorModelPath.empty(),
@@ -627,12 +640,6 @@ void ControllerOscV3::SetParams(Params const& params, Error& error) {
   CheckParams(params, error);
   MOCHI_ERROR_RETURN(error);
 
-  std::optional<std::string> const urdf = ReadFile(ToString(params.modelPath));
-  if (!urdf) {
-    MOCHI_ERROR_SET(error, "ControllerOscV3 could not read modelPath");
-    return;
-  }
-
   int const joints = isize(_dofIndices);
   bool specPathIsInline = false;
   std::optional<control::ControllerSpec> spec = ParseAndCheckSpec(
@@ -648,7 +655,18 @@ void ControllerOscV3::SetParams(Params const& params, Error& error) {
   control::ControllerSetup setup{.spec = std::move(*spec), .binding = {}};
   control::ControllerBinding& binding = setup.binding;
   control::RobotModelConfig& modelConfig = binding.model;
-  modelConfig.urdf = *urdf;
+  if (ToString(params.modelSource) == "scene_bot") {
+    BotPrefab const& prefab = *GetBotPrefab();
+    modelConfig.description = DescribeForControl(prefab, error, prefab.abstract);
+    MOCHI_ERROR_RETURN(error);
+  } else {
+    std::optional<std::string> urdf = ReadFile(ToString(params.modelPath));
+    if (!urdf) {
+      MOCHI_ERROR_SET(error, "ControllerOscV3 could not read modelPath");
+      return;
+    }
+    modelConfig.urdf = std::move(*urdf);
+  }
   modelConfig.controlledJoints = CollectJointNames(_dofIndices, _jointNames);
   modelConfig.passiveJoints = CollectJointNames(_passiveDofIndices, _jointNames);
   modelConfig.frames = {{kTaskFrameName, _modelEEFrameName, ToPinocchio(params.EELinkFromEE)}};
@@ -700,6 +718,10 @@ void ControllerOscV3::SetParamsWithModel(
   MOCHI_ERROR_IF(
       sharedModel == nullptr, error, "ControllerOscV3::SetParamsWithModel requires a RobotModel");
   CheckCommonParams(params, _eeLinkIndex, error);
+  MOCHI_ERROR_IF(
+      !params.modelSource.empty(),
+      error,
+      "ControllerOscV3 SetParamsWithModel supplies its own model; leave modelSource unset");
   MOCHI_ERROR_RETURN(error);
 
   std::string const gravityStr = ToString(params.gravityCompensation);

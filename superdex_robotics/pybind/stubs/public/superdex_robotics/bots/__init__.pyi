@@ -4035,6 +4035,10 @@ class ControllerOscV3Params:
     :meth:`~superdex.robotics.ControllerOscV3.did_last_update_fail` reports the
     failure.
     """
+    model_source: str
+    """Empty or "urdf" uses modelPath. "scene_bot" lowers the adapter's composed bot
+    prefab.
+    """
     @overload
     def __init__(self) -> None: ...
     @overload
@@ -4055,6 +4059,7 @@ class ControllerOscV3Params:
         ee_link_from_ee: mochi_physics.TransformRTLike = ...,
         control_dt: float = ...,
         fault_policy: str = ...,
+        model_source: str = ...,
     ) -> None: ...
     @staticmethod
     def load_from_file(path: str) -> ControllerOscV3Params:

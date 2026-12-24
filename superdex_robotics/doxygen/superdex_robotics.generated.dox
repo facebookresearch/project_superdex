@@ -2085,6 +2085,11 @@
 /// @brief Failure handling: "return_error" (efforts are gravity only) or "hold_position" (latched joint hold, with the spec's hold gains, until @ref superdex::robotics::ControllerOscV3::Reset "ControllerOscV3::Reset"). Either way @ref superdex::robotics::ControllerOscV3::DidLastUpdateFail "ControllerOscV3::DidLastUpdateFail" reports the failure.
 ///
 
+/// @var superdex::robotics::ControllerOscV3Params::modelSource
+///
+/// @brief Empty or "urdf" uses modelPath. "scene_bot" lowers the adapter's composed bot prefab.
+///
+
 /// @fn ControllerOscV3Params superdex::robotics::ControllerOscV3Params::LoadFromFile(std::string_view path, superdex::Error& error)
 ///
 /// @brief Load controller parameters from a JSON file.

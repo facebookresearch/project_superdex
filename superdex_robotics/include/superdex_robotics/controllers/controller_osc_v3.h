@@ -79,6 +79,10 @@ struct ControllerOscV3Params {
   /* "return_error" (end the episode), "hold_position" or "brake" (see control::FaultPolicy). */
   DynamicString faultPolicy = DynamicString("return_error");
 
+  /* Empty or "urdf" uses modelPath. "scene_bot" lowers the composed BotPrefab attached to
+   * this adapter; it requires an empty modelPath. */
+  DynamicString modelSource;
+
   static MOCHI_API ControllerOscV3Params
   LoadFromFile(std::string_view path, superdex::Error& error);
   MOCHI_API void SaveToFile(std::string_view path, superdex::Error& error) const;
@@ -98,6 +102,7 @@ struct ControllerOscV3Params {
   MOCHI_FIELD(EELinkFromEE)
   MOCHI_FIELD(controlDt) MOCHI_ATTRIBUTE(Units("s"));
   MOCHI_FIELD(faultPolicy)
+  MOCHI_FIELD(modelSource)
   MOCHI_STRUCT_END()
 };
 
