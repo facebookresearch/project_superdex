@@ -530,6 +530,16 @@ class TaskEnv final : public Env {
   /// The actors whose contact damping the env wrote from LabConfig::contactDamping or its physics
   /// profile's (actors whose own damping was 0), a skinned bot's skin by its articulated actor.
   [[nodiscard]] std::set<std::string> const& DampedActors() const;
+  /// Original means the asset or the physics engine supplied the value. A randomization
+  /// draw is the source even if it wrote the original value.
+  enum class ContactSource { Original, LabDefault, Randomized };
+  struct SmoothingSources {
+    ContactSource width = ContactSource::Original;
+    ContactSource threshold = ContactSource::Original;
+  };
+  /// Sources of this actor's smoothing half-distance and threshold in the live world.
+  /// Pass an actor from PhysicsScene(); different instances may share a name.
+  [[nodiscard]] SmoothingSources ContactSmoothingSources(mochi::Actor const& actor) const;
   [[nodiscard]] std::map<std::string, std::string> const& ObjectEdits() const;
   /// The current episode's DR values: the startup values, then the reset values and the objects'
   /// pose offsets. One entry of a robotics::DREpisodeList, as LabConfig::drValues takes them.

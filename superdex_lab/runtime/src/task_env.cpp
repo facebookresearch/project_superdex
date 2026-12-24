@@ -1157,15 +1157,16 @@ namespace {
 
 // At scene build time an omitted field and an explicit Mochi default are indistinguishable.
 // Match the legacy width, not ContactParams{}, so a future narrower default stays intact.
-bool ApplyLabSmoothing(ContactParams& params) {
+std::optional<SmoothingOverride> ApplyLabSmoothing(ContactParams& params) {
   if (params.penaltySmoothingHalfDistance != 0.005_r) {
-    return false;
+    return std::nullopt;
   }
   params.penaltySmoothingHalfDistance = 0.0001_r;
   if (params.penaltyThresholdDefault == 0.001_r) {
     params.penaltyThresholdDefault = params.penaltySmoothingHalfDistance;
+    return SmoothingOverride::WidthAndThreshold;
   }
-  return true;
+  return SmoothingOverride::Width;
 }
 
 } // namespace
@@ -1187,7 +1188,9 @@ bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string&
       }
       return;
     }
-    if (!ApplyLabSmoothing(params) && !config.elastoPlasticFriction && !damping) {
+    if (auto const fields = ApplyLabSmoothing(params)) {
+      smoothedActors.emplace(actor, *fields);
+    } else if (!config.elastoPlasticFriction && !damping) {
       return;
     }
     if (config.elastoPlasticFriction) {
@@ -2599,6 +2602,7 @@ bool TaskEnv::Build(
                            isComposedSlot,
                            elastoPlasticFriction = config.elastoPlasticFriction,
                            damping = physics.contactDamping,
+                           smoothedSkins = &s.smoothedSkins,
                            dampedActors = &s.dampedActors](
                               BotEntry const& entry,
                               BotPrefab& prefab,
@@ -2606,7 +2610,9 @@ bool TaskEnv::Build(
                               superdex::Error& editError) {
     // Mochi builds a skin's contacts from the prefab (see EditSkinContact).
     if (prefab.skin) {
-      ApplyLabSmoothing(prefab.skin->contact);
+      if (auto const fields = ApplyLabSmoothing(prefab.skin->contact)) {
+        smoothedSkins->emplace(entry.name.c_str(), *fields);
+      }
       if (elastoPlasticFriction) {
         prefab.skin->contact.preferElastoPlasticFriction = *elastoPlasticFriction;
       }
@@ -3213,6 +3219,12 @@ bool TaskEnv::Build(
             (unknown.empty() ? "" : " (" + unknown + ")"));
   }
   s.botScene.emplace(std::move(loaded));
+  for (auto const& [instance, fields] : s.smoothedSkins) {
+    if (auto const* bot = s.botScene->GetBot(instance)) {
+      s.smoothedActors.emplace(bot->GetArticulatedActor(), fields);
+    }
+  }
+  s.smoothedSkins.clear();
   for (RobotUnit* unit : s.units) {
     unit->scene = s.scene;
   }
@@ -4495,6 +4507,24 @@ std::map<std::string, std::string> const& TaskEnv::BotEdits() const {
 
 std::set<std::string> const& TaskEnv::DampedActors() const {
   return _impl->dampedActors;
+}
+
+TaskEnv::SmoothingSources TaskEnv::ContactSmoothingSources(Actor const& actor) const {
+  SmoothingSources sources;
+  auto const applied = _impl->smoothedActors.find(&actor);
+  if (applied != _impl->smoothedActors.end()) {
+    sources.width = ContactSource::LabDefault;
+    if (applied->second == SmoothingOverride::WidthAndThreshold) {
+      sources.threshold = ContactSource::LabDefault;
+    }
+  }
+  if (_impl->randomizer->WroteContact(&actor, "penaltySmoothingHalfDistance")) {
+    sources.width = ContactSource::Randomized;
+  }
+  if (_impl->randomizer->WroteContact(&actor, "penaltyThresholdDefault")) {
+    sources.threshold = ContactSource::Randomized;
+  }
+  return sources;
 }
 
 std::map<std::string, std::string> const& TaskEnv::ObjectEdits() const {

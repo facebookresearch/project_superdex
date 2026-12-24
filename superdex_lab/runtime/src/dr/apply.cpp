@@ -910,6 +910,8 @@ struct Randomizer::Impl {
     Entry entry;
     FieldFamily const* family = nullptr;
     std::unique_ptr<Applier> applier;
+    Actor const* skin = nullptr;
+    bool resetApplied = false;
     /* An interval entry's clock: the time left before its next draw [s] and its draws so far. */
     double timeLeft = 0.0;
     uint64_t draws = 0;
@@ -1078,6 +1080,7 @@ void Randomizer::Bind(BotScene& world, Error& error, std::string* detail, HostLo
       if (b.family->name == "contact") {
         skinnedLinks.emplace_back(i, target.bot);
       } else if (b.family->name == "skin_contact") {
+        b.skin = target.bot->GetArticulatedActor();
         skinFields.emplace(target.bot, FamilyAndPath(b.entry).second);
       }
     }
@@ -1117,6 +1120,30 @@ DREpisode Randomizer::Draw(Temporal temporal, int64_t index, uint64_t episodeSee
     values.values.push_back(std::move(value));
   }
   return values;
+}
+
+bool Randomizer::WroteContact(Actor const* actor, std::string_view field) const {
+  for (auto const& b : _impl->bound) {
+    if (b.entry.temporal == Temporal::Reset && !b.resetApplied) {
+      continue;
+    }
+    if (b.entry.temporal == Temporal::Interval && b.draws == 0) {
+      continue;
+    }
+    auto const [family, path] = FamilyAndPath(b.entry);
+    if (path != field) {
+      continue;
+    }
+    if (family == "skin_contact" && b.skin == actor) {
+      return true;
+    }
+    if (family == "contact" && std::ranges::any_of(b.applier->Writes(), [actor](Field const& f) {
+          return f.object == actor;
+        })) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void Randomizer::ApplyStartup(DREpisode const& values, Error& error) {
@@ -1187,6 +1214,7 @@ void Randomizer::ApplyResetKeeping(
   for (auto const& [b, value] : chosen) {
     b->applier->Apply({value->value.data(), value->value.size()}, error);
     MOCHI_ERROR_RETURN(error);
+    b->resetApplied = true;
   }
   for (Impl::Bound& b : s.bound) {
     if (b.entry.temporal == Temporal::Interval) {
@@ -1220,6 +1248,7 @@ void Randomizer::ApplyResetOf(
   for (auto const& [b, value] : chosen) {
     b->applier->Apply({value->value.data(), value->value.size()}, error);
     MOCHI_ERROR_RETURN(error);
+    b->resetApplied = true;
   }
 }
 

@@ -215,6 +215,28 @@ TEST_F(EngineSettingsTest, PreservesAuthoredSmoothingAndItsMatchingThreshold) {
   EXPECT_FLOAT_EQ(params.penaltyThresholdDefault, 0.001f);
 }
 
+TEST_F(EngineSettingsTest, ResetSmoothingReportsTheWriterEvenWhenTheValueIsUnchanged) {
+  LabConfig config = _config;
+  config.events.push_back(
+      {"cube_smoothing",
+       "randomize_field",
+       R"({"field": "contact.penaltySmoothingHalfDistance", "target": "spawn/cube",
+           "distribution": ["constant", 0.001], "temporal": "reset"})"});
+  auto const env = TaskEnv::Create(_context.get(), config, test::AllKinds(), mochi::ErrorAssert{});
+  auto const* cube = env->FindActor("cube", mochi::ErrorAssert{});
+  ASSERT_NE(cube, nullptr);
+  auto const before = env->ContactSmoothingSources(*cube);
+  auto const nominal = cube->GetContactParams(mochi::ErrorAssert{});
+  env->Reset(0, mochi::ErrorAssert{});
+  auto const after = env->ContactSmoothingSources(*cube);
+  EXPECT_EQ(
+      nominal.penaltySmoothingHalfDistance,
+      cube->GetContactParams(mochi::ErrorAssert{}).penaltySmoothingHalfDistance);
+  EXPECT_EQ(before.width, TaskEnv::ContactSource::Original);
+  EXPECT_EQ(after.width, TaskEnv::ContactSource::Randomized);
+  EXPECT_EQ(after.threshold, TaskEnv::ContactSource::Original);
+}
+
 TEST_F(EngineSettingsTest, SkinnedBotGetsLabSmoothingBeforeStartupRandomization) {
   LabConfig config;
   std::string error;

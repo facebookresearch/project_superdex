@@ -517,6 +517,9 @@ class Randomizer {
 
   ~Randomizer();
 
+  // Whether a draw has written this contact field since the nominal world was built.
+  [[nodiscard]] bool WroteContact(Actor const* actor, std::string_view field) const;
+
   /* @brief Resolve every target and create every applier, which read their nominal values now:
    * call once, before anything modifies the world. Fails if two entries write the same field.
    * @param[in] world The loaded scene with its task objects spawned; must outlive the randomizer.

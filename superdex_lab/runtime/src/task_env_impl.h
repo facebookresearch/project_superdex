@@ -753,6 +753,8 @@ inline ActionSlice::From SliceFrom(ActionSpec const& actionSpec) {
 
 using task_env_internal::SliceFrom;
 
+enum class SmoothingOverride { Width, WidthAndThreshold };
+
 struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   struct TaskObject {
     struct PooledCandidate {
@@ -961,6 +963,9 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   std::map<std::string, std::string> botEdits;
   /// The actors and skinned bots whose contact damping the env wrote (see TaskEnv::DampedActors).
   std::set<std::string> dampedActors;
+  std::map<Actor const*, SmoothingOverride> smoothedActors;
+  // Bot prefab edits precede actor creation. Instance names, unlike actor names, are unique.
+  std::map<std::string, SmoothingOverride> smoothedSkins;
   std::map<std::string, std::string> objectEdits;
   /// Whether a field entry draws the scene's gravity, which then is the episode's own (see
   /// ApplyDR).
