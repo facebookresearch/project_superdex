@@ -443,10 +443,10 @@ NB_MODULE(SUPERDEX_ROBOTICS_MODULE_NAME, m) {
       nb::arg("bots_ctx"),
       nb::arg("type_name"),
       nb::arg("factory"),
-      "Register a controller type implemented in Python. `factory` is called with the robot Actor "
-      "(None if the controller was created without one) and must return a Python controller "
-      "instance. The instance must define `reset()` (an empty body is fine); its optional "
-      "`configure_from_scene_entry(param_args, init_args)` is also invoked by the framework. "
+      "Register a controller type implemented in Python. ``factory`` is called with the robot "
+      "Actor (None if the controller was created without one) and must return a Python controller "
+      "instance. The instance must define ``reset()`` (an empty body is fine); its optional "
+      "``configure_from_scene_entry(param_args, init_args)`` is also invoked by the framework. "
       "Retrieve the live instance to drive it with "
       "get_python_controller.");
 
@@ -461,10 +461,11 @@ NB_MODULE(SUPERDEX_ROBOTICS_MODULE_NAME, m) {
       nb::arg("bots_ctx"),
       nb::arg("type_name"),
       nb::arg("factory"),
-      "Register a sensor type implemented in Python. `factory` is called with (actor, param_args) "
-      "-- the link Actor, or None for an actor-less sensor, and the sensor's params (a file path "
-      "or inline JSON, empty for defaults) -- and must return a Python sensor instance, which must "
-      "define `reset()` (an empty body is fine) -- the framework invokes it between episodes. "
+      "Register a sensor type implemented in Python. ``factory`` is called with (actor, "
+      "param_args) -- the link Actor, or None for an actor-less sensor, and the sensor's params "
+      "(a file path or inline JSON, empty for defaults) -- and must return a Python sensor "
+      "instance, which must define ``reset()`` (an empty body is fine) -- the framework invokes "
+      "it between episodes. "
       "Retrieve the live instance to drive it with get_python_sensor.");
 
   m_bots.def(
@@ -478,10 +479,10 @@ NB_MODULE(SUPERDEX_ROBOTICS_MODULE_NAME, m) {
       nb::arg("bots_ctx"),
       nb::arg("type_name"),
       nb::arg("factory"),
-      "Register an actuator type implemented in Python. `factory` is called with (actor, "
+      "Register an actuator type implemented in Python. ``factory`` is called with (actor, "
       "param_args) -- the link Actor, which an actuator always has, and the actuator's params (a "
       "file path or inline JSON, empty for defaults) -- and must return a Python actuator "
-      "instance, which must define `reset()` (an empty body is fine) -- the framework invokes it "
+      "instance, which must define ``reset()`` (an empty body is fine) -- the framework invokes it "
       "between episodes. Retrieve the live instance to drive it with get_python_actuator.");
 
   m_bots.def(

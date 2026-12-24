@@ -5222,7 +5222,7 @@ class BotScene:
 
     Owns the physics scene and provides named lookup for bots, controllers, sensors,
     actuators, and spawnable prefabs. This is NOT a prefab — it composes data from
-    both mochi_physics and mochi_bots.
+    both the physics and robotics libraries.
     """
     def get_scene(self) -> Optional[mochi_physics.Scene]:
         """Get the physics scene.

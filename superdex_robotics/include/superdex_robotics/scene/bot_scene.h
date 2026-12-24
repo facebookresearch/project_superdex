@@ -629,8 +629,8 @@ struct ActorSkinRenderModel {
  * @brief Runtime representation of a loaded .superdex_scene.
  *
  * Owns the physics scene and provides named lookup for bots, controllers, sensors, actuators, and
- * spawnable prefabs. This is NOT a prefab — it composes data from both mochi_physics and
- * mochi_bots.
+ * spawnable prefabs. This is NOT a prefab — it composes data from both the physics and robotics
+ * libraries.
  */
 class MOCHI_API BotScene {
  public:
