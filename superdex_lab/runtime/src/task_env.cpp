@@ -206,12 +206,11 @@ constexpr std::string_view kNonFiniteBounds = "bounds";
 
 /* A problem with how `config` ends an episode on a joint_qp filter's fault, or empty. A filter with
    solveFailure, obstacleInfeasible, effortInfeasible or startInsideSafety "fault" needs a
-   termination on its `<prefix><controller>.filter.fault` that is neither a time-out nor a success
+   termination on its `<controller>.filter.fault` that is neither a time-out nor a success
    and that ends the episode when the feature reads 1 and not while it reads 0: Above a threshold in
    [0, 1) or AtLeast one in (0, 1] (the first of its thresholds when it has them). faultPolicy
-   covers only controller faults. `prefix` is the feature prefix of the unit whose controllers the
-   filters shape. */
-std::string CheckJointQpFaultTerminations(LabConfig const& config, std::string const& prefix) {
+   covers only controller faults. */
+std::string CheckJointQpFaultTerminations(LabConfig const& config) {
   for (std::size_t i = 0; i < config.actionFilters.size(); ++i) {
     ActionFilterSpec const& f = config.actionFilters[i];
     char const* const key = f.solveFailure == "fault" ? "solveFailure"
@@ -222,7 +221,7 @@ std::string CheckJointQpFaultTerminations(LabConfig const& config, std::string c
     if (f.kind != "joint_qp" || key == nullptr) {
       continue;
     }
-    std::string const feature = prefix + f.controller + ".filter.fault";
+    std::string const feature = f.controller + ".filter.fault";
     auto const endsOnFault = [&feature](TerminationSpec const& t) {
       if (!t.thresholdScaleFeature.empty()) {
         return false;
@@ -3140,13 +3139,18 @@ bool TaskEnv::Build(
       return Refuse(error, "cannot load " + std::string{entry->path.c_str()});
     }
     std::set<std::string> referenceParts;
+    auto const addPart = [&referenceParts, unit](std::string const& controller) {
+      if (controller.starts_with(unit->prefix)) {
+        referenceParts.insert(controller.substr(unit->prefix.size()));
+      }
+    };
     for (ActionSpec const& actionSpec : config.actions) {
       if (!actionSpec.command.empty()) {
-        referenceParts.insert(actionSpec.controller);
+        addPart(actionSpec.controller);
       }
     }
     for (ActionFilterSpec const& filterSpec : config.actionFilters) {
-      referenceParts.insert(filterSpec.controller);
+      addPart(filterSpec.controller);
     }
     if (!SetUpSceneActuatorParts(
             choice.controllers,
@@ -3627,8 +3631,7 @@ bool TaskEnv::Build(
           s.objects[i].name, [impl = &s, i] { return Impl::WorldFromObject(impl->objects[i]); });
     }
   }
-  if (std::string const problem = CheckJointQpFaultTerminations(config, s.prefix);
-      !problem.empty()) {
+  if (std::string const problem = CheckJointQpFaultTerminations(config); !problem.empty()) {
     return Refuse(error, problem);
   }
   for (ActionFilterSpec const& filterSpec : config.actionFilters) {
@@ -3669,6 +3672,13 @@ bool TaskEnv::Build(
       unit->actionOffset = actions.Dim();
     }
     lastUnit = k;
+    if (s.units.size() == 1 && !unit->prefix.empty() &&
+        unit->controllers->Find(actionSpec.controller) >= 0) {
+      return Refuse(
+          error,
+          "'" + actionSpec.controller + "' is a controller's own name and names slot '" +
+              unit->slot + "' too; rename the controller");
+    }
     int const c = unit->controllers->Find(controllerName);
     if (c < 0) {
       return Refuse(

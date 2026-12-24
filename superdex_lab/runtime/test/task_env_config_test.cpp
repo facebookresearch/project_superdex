@@ -2665,6 +2665,62 @@ TEST(LabAuthoringTest, ThreeAxisMergeSlotMapOwnershipConflictAndTypedOverrides) 
       "dr/fleet/");
 }
 
+// A leaf can set, add and drop single entries of its task's lists and maps. A slot map renames
+// slots and controllers, but no feature or joint group: `cube.` may be an object's name.
+TEST(LabAuthoringTest, ALeafEditsSingleEntriesAndASlotMapLeavesFeaturesAlone) {
+  std::string const bot = R"("bot": "b", "gravityCompensated": false, "endEffectorGravity": false)";
+  std::string const control =
+      R"("controllerModelSource": "golden_ir", "controllerCalibration": {"mode": "zero"}, "controllerLimits": {})";
+  WriteLabFile(
+      "le_station.superdex_lab",
+      R"({"scene": "s.superdex_scene", "physicsHz": 200, "slots": {"right": {)" + bot + "}}}");
+  WriteLabFile(
+      "le_control.superdex_lab",
+      R"({"controlHz": 50, "slots": {"cube": {)" + control +
+          R"(}}, "actions": [{"controller": "cube.arm"}, {"controller": "cube.end_effector"}]})");
+  WriteLabFile(
+      "le_task.superdex_lab",
+      R"({
+        "episodeS": 5.0,
+        "observations": [
+          {"name": "joints", "feature": "right.arm.joints", "history": 3},
+          {"name": "cube", "feature": "cube.translation_from_base"},
+          {"name": "tcp_position", "feature": "right.arm.tcp.translation_from_base"},
+          {"name": "tcp_rotation", "feature": "right.arm.tcp.rotation_from_base"}],
+        "measurements": {"right.arm": "joint_encoder"},
+        "jointGroups": {"right.test": "right.arm", "cube.test": "right.end_effector"},
+        "rewards": [{"name": "torque", "kind": "torque", "weight": -2.0, "params": {"joints": "right.arm"}}]
+      })");
+  LabConfig lab;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile(
+          "le_leaf.superdex_lab",
+          R"({"embodimentBase": "le_station.superdex_lab", "controlBase": "le_control.superdex_lab",
+              "base": "le_task.superdex_lab", "slotMap": {"cube": "right"}, "slots": {"left": {)" +
+              bot + ", " + control + R"(}}, "labOverrides": [
+                {"at": "rewards/torque/weight", "value": -1.0},
+                {"op": "Remove", "at": "observations/tcp_*"},
+                {"op": "Insert", "at": "observations/gravity", "value": {"feature": "gravity_from_base"}},
+                {"op": "Remove", "at": "actions/right.end_effector"},
+                {"op": "Insert", "at": "measurements/right.end_effector", "value": "joint_encoder"}]})")
+          .generic_string(),
+      lab,
+      error))
+      << error;
+
+  ASSERT_EQ(lab.observation.size(), 3u);
+  EXPECT_EQ(lab.observation[0].history, 3);
+  EXPECT_EQ(lab.observation[1].feature, "cube.translation_from_base");
+  EXPECT_EQ(lab.observation[2].name, "gravity");
+  ASSERT_EQ(lab.rewards.size(), 1u);
+  EXPECT_EQ(lab.rewards[0].weight, -1.0);
+  ASSERT_EQ(lab.actions.size(), 1u);
+  EXPECT_EQ(lab.actions[0].controller, "right.arm");
+  EXPECT_EQ(lab.measurements.size(), 2u);
+  EXPECT_EQ(lab.jointGroups.size(), 2u);
+}
+
 TEST(LabAuthoringTest, SingleEntrySlotMapRewritesQualifiedActionsAndRebasesSpawnablePrefabs) {
   WriteLabFile(
       "sm1_emb.superdex_lab",

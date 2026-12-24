@@ -336,7 +336,7 @@ struct RobotUnit {
   /// The task objects by name, each with its pose in the world now.
   using ObjectPoses = std::vector<std::pair<std::string, std::function<TransformRT()>>>;
 
-  /// The slot's name and choice, and "<slot>." in a lab of several slots, else empty.
+  /// The slot's name and choice, and "<slot>." when the lab's names start with it (NamesSlots).
   std::string slot;
   SlotBot robotChoice;
   std::string prefix;
@@ -1429,8 +1429,8 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
      names bots and task objects, not roles (see WriteRoleTargets). */
   bool SetUpUnits(BotScenePrefab const& scenePrefab, std::string& error);
 
-  /* The robot whose names `name` starts with, and the rest of the name in `rest`: in a lab of one
-     slot, its only robot and all of `name`; else the slot's robot `name` starts with, or null. */
+  /* The robot whose names `name` starts with, and the rest of the name in `rest`: with NamesSlots,
+     the slot's robot `name` starts with, or null; else the only robot and all of `name`. */
   RobotUnit* UnitOf(std::string_view name, std::string_view& rest) const;
 
   /* Runs the control step's physics substeps, stopping at the first that fails. Returns how many

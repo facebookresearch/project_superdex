@@ -418,6 +418,9 @@ std::string CheckActionFilters(LabConfig const& config) {
       return at + "unknown action filter '" + f.kind + "'";
     }
     bool const jointQp = f.kind == "joint_qp";
+    bool const drivesArm = f.controller == "arm" ||
+        (NamesSlots(config) && f.controller.ends_with(".arm") &&
+         config.slots.contains(f.controller.substr(0, f.controller.size() - 4)));
     if (!jointQp &&
         (!f.positionMargin.empty() || !f.collisionGeometry.empty() ||
          !f.collisionRelaxation.empty())) {
@@ -426,7 +429,7 @@ std::string CheckActionFilters(LabConfig const& config) {
     if (jointQp &&
         ((!f.collisionRelaxation.empty() && f.collisionRelaxation != "brake_every_joint" &&
           f.collisionRelaxation != "brake" && f.collisionRelaxation != "minimum_violation") ||
-         f.controller != "arm" ||
+         !drivesArm ||
          !std::all_of(f.positionMargin.begin(), f.positionMargin.end(), [](mochi::real m) {
            return std::isfinite(m) && m >= 0;
          }))) {
@@ -502,11 +505,8 @@ std::string CheckActionFilters(LabConfig const& config) {
           "'s velocity targets";
     }
     if (f.kind == "diff_ik") {
-      bool const validArmController = f.controller == "arm" ||
-          (config.slots.size() > 1 && f.controller.ends_with(".arm") &&
-           config.slots.contains(f.controller.substr(0, f.controller.size() - 4)));
       if (!f.maxVelocity.empty() || !f.maxAcceleration.empty() || !f.maxJerk.empty() ||
-          !validArmController || !IsObject(f.specOverrides)) {
+          !drivesArm || !IsObject(f.specOverrides)) {
         return at +
             "diff_ik drives controller arm, takes no limits, and its specOverrides is an object";
       }
@@ -1076,6 +1076,15 @@ std::string CheckSettings(LabConfig const& config) {
       });
   if (config.slots.size() != 1 && !slotted) {
     return "slots: the env drives one robot, so a lab chooses one slot";
+  }
+  // A composed lab of one slot may name it too (NamesSlots), but no other.
+  if (config.slots.size() == 1 && IsComposedLab(config)) {
+    std::string const& slot = config.slots.begin()->first;
+    for (ActionSpec const& a : config.actions) {
+      if (a.controller.find('.') != std::string::npos && !a.controller.starts_with(slot + ".")) {
+        return "actions: '" + a.controller + "' names another slot than the lab's, '" + slot + "'";
+      }
+    }
   }
   for (auto const& [slot, choice] : config.slots) {
     if (slot.empty() || choice.bot.empty()) {
@@ -3286,6 +3295,16 @@ bool IsComposedLab(LabConfig const& config) {
     }
   }
   return false;
+}
+
+bool NamesSlots(LabConfig const& config) {
+  if (config.slots.size() != 1 || !IsComposedLab(config)) {
+    return config.slots.size() > 1;
+  }
+  std::string const prefix = config.slots.begin()->first + ".";
+  return std::any_of(config.actions.begin(), config.actions.end(), [&prefix](ActionSpec const& a) {
+    return a.controller.starts_with(prefix);
+  });
 }
 
 template <typename Struct>

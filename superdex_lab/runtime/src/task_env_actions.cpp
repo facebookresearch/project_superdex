@@ -488,7 +488,8 @@ bool TaskEnv::Impl::FilterLimits(
   std::size_t const width = controller.dofs.size();
   bool const defaulted = filterSpec.maxVelocity.empty() && filterSpec.maxAcceleration.empty() &&
       filterSpec.maxJerk.empty();
-  if (defaulted && !(filterSpec.controller == kArmController && armJointFilter)) {
+  if (defaulted &&
+      !(filterSpec.controller == prefix + std::string{kArmController} && armJointFilter)) {
     error = "the " + filterSpec.kind + " filter on " + controller.name +
         " needs limits; only a registry robot's arm defaults to its spec's";
     return false;
@@ -1336,6 +1337,7 @@ bool TaskEnv::Impl::SetUpUnits(BotScenePrefab const& scenePrefab, std::string& e
   units.clear();
   slotUnits.clear();
   bool const several = config.slots.size() > 1;
+  bool const named = NamesSlots(config);
   for (SlotEntry const& entry : scenePrefab.slots) {
     auto const choice = config.slots.find(std::string{View(entry.name)});
     if (choice == config.slots.end()) {
@@ -1347,7 +1349,7 @@ bool TaskEnv::Impl::SetUpUnits(BotScenePrefab const& scenePrefab, std::string& e
       unit = slotUnits.back().get();
     }
     unit->slot = choice->first;
-    unit->prefix = several ? choice->first + "." : "";
+    unit->prefix = named ? choice->first + "." : "";
     unit->robotChoice = choice->second;
     if (several && !composed.isComposed &&
         (!unit->robotChoice.taskFrame.empty() ||

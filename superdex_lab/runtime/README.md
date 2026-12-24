@@ -134,7 +134,13 @@ names `embodimentBase` or `controlBase`) or when any slot sets `controllerModelS
   slot keys and `<logical>.<part>` controller/filter prefixes in `controlBase` and `base` are
   renamed to physical slots. If the **merged** active slot set (`mappedPhysicalSlots ∪ leaf.slots`)
   has size 1, `<logical>.<part>` strips to bare `<part>` to match single-slot controller naming;
-  otherwise it rewrites to `<physical>.<part>`.
+  otherwise it rewrites to `<physical>.<part>`. Feature names are never rewritten.
+- **One robot, named by its slot:** without a `slotMap`, a composed lab of one slot may keep the
+  slot in front of its robot's parts, as a lab of several must. Its action slices decide it: with
+  `right.end_effector` there, all names of the robot's parts start with `right.`, and a bare one is
+  refused. So a task written for two robots also runs on a station with one. A dot in a slice's
+  controller always separates the slot there, so another slot is refused, and so is a controller
+  whose own name reads like one.
 - **Multi-axis `variants` merging:** Unlike single-base inheritance above (where `variants` replace
   whole), multi-axis `variants` merge **field by field** across parents. A `dr` array inside a
   variant merges by `(key, target)` identity (`MergeDrArraysKeyed`). Any field set by two parents
@@ -152,7 +158,13 @@ names `embodimentBase` or `controlBase`) or when any slot sets `controllerModelS
   keys are synced from the shared model (replacing stale registry patch values). Malformed JSON in
   any patch or base spec fails loudly.
 - **Fail-closed `labOverrides`:** Leaf labs edit inherited `objects`, `criteria`, `interimCriteria`,
-  and other reflected fields through `labOverrides` (`ApplyOverrides`). `LoadLabFile` treats **any**
+  and other reflected fields through `labOverrides` (`ApplyOverrides`). Entries of the lab's named
+  lists (`observations`, `critic`, `rewards`, `events`, ...; `actions` by controller) and of its
+  maps (`measurements`, `jointGroups`, `entities`) can be set, inserted and removed one at a time:
+  `{"at": "rewards/torque/weight", "value": -12}`,
+  `{"op": "Insert", "at": "observations/gravity", "value": {"feature": "gravity_from_base"}}`,
+  `{"op": "Remove", "at": "critic/tcp_*"}`. An entry is found by the name its file gives it: one
+  without a name, or two of the same, take the whole list. `LoadLabFile` treats **any**
   override issue — warnings included (for example, a non-glob `Remove` naming an absent key) — as a
   load error.
 - **Offline bundles (`CompileLabBundle`):** Compiles a self-contained bundle with resolved assets

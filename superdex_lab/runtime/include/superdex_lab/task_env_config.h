@@ -499,6 +499,7 @@ struct ActionSpec {
   std::string posture;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::ActionSpec)
+  MOCHI_ATTRIBUTE(ArrayKey("controller"))
   MOCHI_FIELD(controller)
   MOCHI_FIELD(command);
   MOCHI_FIELD(deltaFrom);
@@ -765,6 +766,7 @@ struct FeatureSpec {
   bool operator==(FeatureSpec const&) const = default;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::FeatureSpec)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
   MOCHI_FIELD(name);
   MOCHI_FIELD(feature)
   MOCHI_FIELD(noise);
@@ -796,6 +798,7 @@ struct CommandSpec {
   bool enabled = true;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::CommandSpec)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
   MOCHI_FIELD(name)
   MOCHI_FIELD(kind)
   MOCHI_FIELD(params) MOCHI_ATTRIBUTE(JsonString);
@@ -845,6 +848,7 @@ struct TerminationSpec {
   std::string autoBound{};
 
   MOCHI_STRUCT_BEGIN(superdex::lab::TerminationSpec)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
   MOCHI_FIELD(name)
   MOCHI_FIELD(feature)
   MOCHI_FIELD(compare)
@@ -877,6 +881,7 @@ struct TermSpec {
   std::string global{};
 
   MOCHI_STRUCT_BEGIN(superdex::lab::TermSpec)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
   MOCHI_FIELD(name)
   MOCHI_FIELD(kind)
   MOCHI_FIELD(params) MOCHI_ATTRIBUTE(JsonString);
@@ -897,6 +902,7 @@ struct GlobalSpec {
   std::optional<float> evalValue;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::GlobalSpec)
+  MOCHI_ATTRIBUTE(ArrayKey("name"))
   MOCHI_FIELD(name)
   MOCHI_FIELD_NAME(defaultValue, "default")
   MOCHI_FIELD_NAME(evalValue, "eval")
@@ -1221,7 +1227,7 @@ struct LabConfig {
   std::string directory;
   /// The bot chosen for each slot of the bot scene, by slot name: one of the bots the slot offers.
   /// The env builds the chosen bots and the bots in no slot; a slot the lab does not choose builds
-  /// none of its bots. The env drives the robot of each chosen slot (see TaskEnv).
+  /// none of its bots. The env drives the robot of each chosen slot (see TaskEnv, NamesSlots).
   std::unordered_map<std::string, SlotBot> slots;
   /// A .superdex_robots registry (see LoadRobotRegistry), relative to the lab file; empty when the
   /// bot scene declares the robot's controllers.
@@ -1526,8 +1532,9 @@ struct LabConfig {
   MOCHI_FIELD(randomInitialStep) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(settleSteps) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(resetSettleSteps) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD_NAME(observation, "observations") SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(actions) SUPERDEX_LAB_OWNER(ControlBase);
+  MOCHI_FIELD_NAME(observation, "observations")
+  MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(actions) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(ControlBase);
   MOCHI_FIELD(clipActions) SUPERDEX_LAB_OWNER(LeafOnly);
   MOCHI_FIELD(actionHoldProbability) SUPERDEX_LAB_OWNER(LeafOnly);
   MOCHI_FIELD(legacyParity) SUPERDEX_LAB_OWNER(LeafOnly);
@@ -1535,14 +1542,15 @@ struct LabConfig {
   MOCHI_FIELD(stateBounds) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(actionFilters) SUPERDEX_LAB_OWNER(ControlBase);
   MOCHI_FIELD(sharedIk) SUPERDEX_LAB_OWNER(ControlBase);
-  MOCHI_FIELD(critic) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(measurements) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(jointGroups) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(critic) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(measurements) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(jointGroups) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(images) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
-  MOCHI_FIELD_NAME(record, "records") SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(events) SUPERDEX_LAB_OWNER(Merged);
-  MOCHI_FIELD(commands) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(terminations) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD_NAME(record, "records")
+  MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(events) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(Merged);
+  MOCHI_FIELD(commands) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(terminations) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(objects)
   MOCHI_ATTRIBUTE(NoSerializeDefaults)
   MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
@@ -1552,10 +1560,10 @@ struct LabConfig {
   MOCHI_FIELD(faultPolicy) SUPERDEX_LAB_OWNER(ControlBase);
   MOCHI_FIELD(appliedDefaults) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(LeafOnly);
   MOCHI_FIELD(senseTiming) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
-  MOCHI_FIELD(globals) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(rewards) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(metrics) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(curricula) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(globals) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(rewards) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(metrics) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(curricula) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(successMetric) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(dr) MOCHI_ATTRIBUTE(JsonString) SUPERDEX_LAB_OWNER(Merged);
   MOCHI_FIELD(resetValidity) SUPERDEX_LAB_OWNER(TaskBase);
@@ -1564,7 +1572,7 @@ struct LabConfig {
   MOCHI_FIELD(basePose) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
   MOCHI_FIELD(poseClasses) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(objectFrames) SUPERDEX_LAB_OWNER(TaskBase);
-  MOCHI_FIELD(entities) SUPERDEX_LAB_OWNER(TaskBase);
+  MOCHI_FIELD(entities) MOCHI_ATTRIBUTE(OverrideInsertable) SUPERDEX_LAB_OWNER(TaskBase);
   MOCHI_FIELD(seed) SUPERDEX_LAB_OWNER(LeafOnly);
   MOCHI_FIELD(variants) SUPERDEX_LAB_OWNER(Merged);
   MOCHI_FIELD(dropStartupDr) SUPERDEX_LAB_OWNER(LeafOnly);
@@ -1724,6 +1732,11 @@ std::string CheckLabConfig(LabConfig& config);
 /// True when `config` is a composed lab (multi-axis composition or any slot using `golden_ir` /
 /// `golden_bundle`).
 [[nodiscard]] bool IsComposedLab(LabConfig const& config);
+
+/// Whether the lab's names of a robot's parts start with its slot ("right.arm.joints"): always with
+/// several slots, and in a composed lab of one if an action slice does ("right.arm"), so that a
+/// task written for two robots also runs on a station with one.
+[[nodiscard]] bool NamesSlots(LabConfig const& config);
 
 /// Strictly parses a lab's `collisionPolicy` JSON object and top-level `dynamicObstacles` JSON
 /// array into a `superdex::control::CollisionPolicy`.
