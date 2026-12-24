@@ -27,6 +27,8 @@ except ModuleNotFoundError as error:
         raise
     raise unittest.SkipTest("Requires optional PyTorch dependency") from error
 
+from superdex.lab import lab_schema
+from superdex.lab.artifacts import export_mlp
 from superdex.lab.artifacts.export_mlp import dense, group, write_policy
 from superdex.lab.rollout.grid import EVAL_FIRST
 from superdex.lab.rollout.torch_export import (
@@ -115,6 +117,7 @@ class TorchExportTest(unittest.TestCase):
             float("-inf"),
             1e40,
             1e-50,
+            10**400,
         ):
             with self.subTest(bad_clip=bad_clip):
                 with self.assertRaisesRegex(ValueError, "obs_clip"):
@@ -126,7 +129,17 @@ class TorchExportTest(unittest.TestCase):
                         obs_std=[1.0] * 4,
                         obs_clip=bad_clip,
                     )
-        for bad_type in (True, False, np.bool_(True), "2.0", b"2.0"):
+        for bad_type in (
+            True,
+            False,
+            np.bool_(True),
+            "2.0",
+            b"2.0",
+            bytearray(b"2.0"),
+            torch.tensor(2.0),
+            np.array([2.0]),
+            10**400,
+        ):
             with self.subTest(bad_type=bad_type):
                 with self.assertRaisesRegex(ValueError, "obs_clip"):
                     _validate_obs_clip(bad_type)
@@ -145,11 +158,24 @@ class TorchExportTest(unittest.TestCase):
             False,
             1e40,
             1e-50,
+            10**400,
+            bytearray(b"2.0"),
         )
         for bad_clip in bad_clips:
             with self.subTest(bad_clip=bad_clip):
                 with self.assertRaisesRegex(ValueError, "obs_clip"):
                     group(4, obs_mean=[0.0] * 4, obs_std=[1.0] * 4, obs_clip=bad_clip)
+        for bad_value in (
+            np.bool_(True),
+            np.bool_(False),
+            bytearray(b"2.0"),
+            10**400,
+        ):
+            with self.subTest(bad_value=bad_value):
+                with self.assertRaisesRegex(ValueError, "obs_clip"):
+                    lab_schema.validate_obs_clip(bad_value)
+                with self.assertRaisesRegex(ValueError, "obs_clip"):
+                    export_mlp.validate_obs_clip(bad_value)
 
         layers = [
             dense(np.zeros((2, 4), dtype=np.float32), np.zeros(2, dtype=np.float32))

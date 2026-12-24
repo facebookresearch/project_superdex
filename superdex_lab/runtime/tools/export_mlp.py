@@ -19,37 +19,8 @@ standard deviation times noise for a sampling policy; see `mlp_policy.h` for the
 """
 
 import json
-import math
-import struct
 
-
-def validate_obs_clip(obs_clip):
-    """Validate optional symmetric observation clip in float32 (``None`` or ``0.0`` disables)."""
-    if obs_clip is None:
-        return None
-    if isinstance(obs_clip, (bool, str, bytes)):
-        raise ValueError(
-            f"obs_clip must be a finite non-negative float32, got {obs_clip!r}"
-        )
-    try:
-        val = float(obs_clip)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(
-            f"obs_clip must be a finite non-negative float32, got {obs_clip!r}"
-        ) from exc
-    if not math.isfinite(val) or val < 0.0:
-        raise ValueError(f"obs_clip must be finite and non-negative, got {obs_clip!r}")
-    if val == 0.0:
-        return None
-    try:
-        val32 = struct.unpack("!f", struct.pack("!f", val))[0]
-    except OverflowError as exc:
-        raise ValueError(f"obs_clip exceeds float32 range, got {obs_clip!r}") from exc
-    if not math.isfinite(val32) or val32 == 0.0:
-        raise ValueError(
-            f"obs_clip must remain positive and finite in float32, got {obs_clip!r}"
-        )
-    return val
+from superdex.lab.lab_schema import validate_obs_clip
 
 
 def dense(weight, bias, activation="identity"):

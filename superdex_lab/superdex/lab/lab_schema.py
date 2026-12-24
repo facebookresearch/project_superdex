@@ -21,7 +21,40 @@ Shared by standalone asset generators and packaged learning tools; no simulation
 from __future__ import annotations
 
 import json
+import math
+import struct
 from typing import Any
+
+
+def validate_obs_clip(obs_clip: object) -> float | None:
+    """Validate optional symmetric observation clip in float32 (``None`` or ``0.0`` disables)."""
+    if obs_clip is None:
+        return None
+    if isinstance(obs_clip, (bool, str, bytes, bytearray)) or type(
+        obs_clip
+    ).__name__ in ("bool", "bool_"):
+        raise ValueError(
+            f"obs_clip must be a finite non-negative float32, got {obs_clip!r}"
+        )
+    try:
+        val = float(obs_clip)  # pyrefly: ignore[bad-argument-type]
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(
+            f"obs_clip must be a finite non-negative float32, got {obs_clip!r}"
+        ) from exc
+    if not math.isfinite(val) or val < 0.0:
+        raise ValueError(f"obs_clip must be finite and non-negative, got {obs_clip!r}")
+    if val == 0.0:
+        return None
+    try:
+        val32 = struct.unpack("!f", struct.pack("!f", val))[0]
+    except OverflowError as exc:
+        raise ValueError(f"obs_clip exceeds float32 range, got {obs_clip!r}") from exc
+    if not math.isfinite(val32) or val32 == 0.0:
+        raise ValueError(
+            f"obs_clip must remain positive and finite in float32, got {obs_clip!r}"
+        )
+    return val
 
 
 def _unique_lab_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
