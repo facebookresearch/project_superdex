@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <type_traits>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -96,25 +97,41 @@ void mochi::UpdateQueryNodePositions(
 }
 
 // Computes the positions of the embedded nodes in [begin, end). The spans are passed by value: read
-// through captured references, they would be reloaded after every store that may alias them.
+// through captured references, they would be reloaded after every store that may alias them. CountT
+// is int, or std::integral_constant<int, N> to let the compiler unroll the loop over the weights.
+// With four lanes, each node also loads and stores the first lane of the next one.
+template <int kNumLanes, typename CountT>
 static void UpdateLinearEmbeddedNodePositions(
     Span<int const> indices,
     Span<real const> weights,
-    int weightsPerNode,
+    CountT weightsPerNode,
     Span<Real3 const> embeddedReferencePositions,
     Span<Real3 const> displacements,
     Span<Real3> outPositions,
     int begin,
     int end) {
   for (int node = begin; node < end; ++node) {
-    Vec4r position = Load<3, Vec4r>(embeddedReferencePositions[node].data());
+    Vec4r position = Load<kNumLanes, Vec4r>(embeddedReferencePositions[node].data());
     for (int influence = 0; influence < weightsPerNode; ++influence) {
       int const embeddingIndex = node * weightsPerNode + influence;
       int const sourceNode = indices[embeddingIndex];
       MOCHI_ASSERT_VERBOSE(sourceNode >= 0 && sourceNode < isize(displacements));
       position += weights[embeddingIndex] * Load<3, Vec4r>(displacements[sourceNode].data());
     }
-    outPositions[node] = ToReal3(position);
+    Store<kNumLanes>(outPositions[node].data(), position);
+  }
+}
+
+// Calls fn(std::integral_constant<int, N>{}) if the count N is in [1, kMaxConstant], and fn(count)
+// otherwise.
+template <int kMaxConstant, int kCandidate = 1, typename FnT>
+static void CallWithConstantCount(int count, FnT const& fn) {
+  if constexpr (kCandidate > kMaxConstant) {
+    fn(count);
+  } else if (count == kCandidate) {
+    fn(std::integral_constant<int, kCandidate>{});
+  } else {
+    CallWithConstantCount<kMaxConstant, kCandidate + 1>(count, fn);
   }
 }
 
@@ -132,6 +149,9 @@ void mochi::UpdateLinearEmbeddedNodePositionsFromDisplacements(
   MOCHI_ASSERT_VERBOSE(isize(outPositions) == numEmbeddedNodes);
   MOCHI_ASSERT_VERBOSE(isize(embeddedReferencePositions) == numEmbeddedNodes);
 
+  // An embedded node has 3 weights in a triangle and 4 in a tetrahedron. In a skin made by Loop
+  // subdivision, it has up to 12 if no vertex of the source mesh has more than 6 neighbors.
+  int constexpr kMaxUnrolledWeights = 12;
   int constexpr kMinPerTask = 128;
   ParallelForRange(
       "UpdateLinearEmbeddedNodePositions",
@@ -140,15 +160,33 @@ void mochi::UpdateLinearEmbeddedNodePositionsFromDisplacements(
       kMinPerTask,
       INT_MAX,
       [&](int begin, int end) {
-        UpdateLinearEmbeddedNodePositions(
-            indices,
-            weights,
-            weightsPerNode,
-            embeddedReferencePositions,
-            displacements,
-            outPositions,
-            begin,
-            end);
+        // Up to kMaxUnrolledWeights, constantOrRuntimeCount is a std::integral_constant.
+        CallWithConstantCount<kMaxUnrolledWeights>(
+            weightsPerNode, [&](auto constantOrRuntimeCount) {
+              auto const updateRange = [&](auto numLanes, int rangeBegin, int rangeEnd) {
+                UpdateLinearEmbeddedNodePositions<decltype(numLanes)::value>(
+                    indices,
+                    weights,
+                    constantOrRuntimeCount,
+                    embeddedReferencePositions,
+                    displacements,
+                    outPositions,
+                    rangeBegin,
+                    rangeEnd);
+              };
+
+              // Four lanes are cheaper to load and store than three. The fourth lane falls on the
+              // next node, which is stored later, so every node of the range but the last can use
+              // it. A vector of two registers keeps three lanes: both widths take two loads or
+              // stores, and four lanes move more data.
+              if constexpr (Vec4r::kIsComposite) {
+                updateRange(std::integral_constant<int, 3>{}, begin, end);
+              } else {
+                int const lastNode = Max(begin, end - 1);
+                updateRange(std::integral_constant<int, 4>{}, begin, lastNode);
+                updateRange(std::integral_constant<int, 3>{}, lastNode, end);
+              }
+            });
       });
 }
 

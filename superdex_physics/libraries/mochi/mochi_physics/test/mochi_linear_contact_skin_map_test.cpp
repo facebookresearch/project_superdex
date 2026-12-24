@@ -15,6 +15,7 @@
  */
 
 #include <mochi_physics/src/mochi_contact.h>
+#include <mochi_physics/src/mochi_discretization_functions.h>
 #include <mochi_physics/src/mochi_linear_contact_skin.h>
 
 #include <mochi_core/geometry/triangular_mesh.h>
@@ -25,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <initializer_list>
 #include <tuple>
 #include <utility>
@@ -202,6 +204,43 @@ TEST(CLinearContactSkinElementMap, CouplesEachSyncContactWithItsColliderDofs) {
   }
   for (int row = 5; row < 9; ++row) {
     ExpectGraphRow(bsr3, row, {1, 2, 3, 4, row});
+  }
+}
+
+// The update unrolls up to 12 weights per node, and treats the last node of a range apart.
+TEST(LinearContactSkin, EmbedsNodesWithAnyNumberOfWeights) {
+  std::array const displacements{
+      Real3{1_r, -2_r, 3_r}, Real3{-4_r, 5_r, 6_r}, Real3{7_r, 8_r, -9_r}};
+
+  for (int numSkinNodes : {1, 5}) {
+    for (int weightsPerNode = 1; weightsPerNode <= 13; ++weightsPerNode) {
+      DynamicArray<int> indices;
+      DynamicArray<real> weights;
+      DynamicArray<Real3> referencePositions;
+      DynamicArray<Real3> expected;
+      for (int node = 0; node < numSkinNodes; ++node) {
+        referencePositions.push_back(Real3{0.5_r, 1_r, -1.5_r} * static_cast<real>(node + 1));
+        expected.push_back(referencePositions.back());
+        for (int influence = 0; influence < weightsPerNode; ++influence) {
+          indices.push_back((node + influence) % isize(displacements));
+          weights.push_back(0.125_r * static_cast<real>(node + influence + 1));
+          expected.back() += weights.back() * displacements[indices.back()];
+        }
+      }
+
+      // The entry after the last node must not change. No expected position has these values.
+      Real3 const guard{0.1_r, 0.2_r, 0.3_r};
+      expected.push_back(guard);
+      DynamicArray<Real3> positions(numSkinNodes + 1, guard);
+      UpdateLinearEmbeddedNodePositionsFromDisplacements(
+          LinearMeshEmbedding{static_cast<size_t>(weightsPerNode), indices, weights},
+          MakeConstSpan(referencePositions),
+          MakeConstSpan(displacements),
+          MakeSpan(positions).subspan(0, numSkinNodes));
+      for (int node = 0; node <= numSkinNodes; ++node) {
+        EXPECT_NEAR_EQ(expected[node], positions[node]);
+      }
+    }
   }
 }
 
