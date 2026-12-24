@@ -191,6 +191,9 @@ TEST(Vec24h, StaticCast) {
 TEST(Vec32h, StaticCast) {
   TestSimdStaticCastFrom<Half, 32>();
 }
+TEST(Vec64h, StaticCast) {
+  TestSimdStaticCastFrom<Half, 64>();
+}
 #endif // MOCHI_HAS_SIMD_HALF
 
 TEST(Vec6d, StaticCast) {

@@ -835,10 +835,11 @@ template <
 }
 
 namespace details {
-template <typename T>
-[[nodiscard]] constexpr bool IsCompositeWithEqualHalves() {
+// Whether T is a composite of kCount native vectors of the same size.
+template <typename T, int kCount>
+[[nodiscard]] constexpr bool IsCompositeOfEqualVectors() {
   if constexpr (T::kIsComposite) {
-    return T::kSizeFirst == T::kSizeSecond;
+    return T::kSize == kCount * T::kSizeFirst;
   } else {
     return false;
   }
@@ -882,8 +883,8 @@ template <class To, class From, MOCHI_CONCEPT_DEF(IsSimd<To>&& IsSimd<From>)>
         StaticCast<typename To::First>(From::template GetHalf<0>(a)),
         StaticCast<typename To::Second>(From::template GetHalf<1>(a))}; // Not optimized
   } else if constexpr (
-      ::mochi::details::IsCompositeWithEqualHalves<From>() &&
-      ::mochi::details::IsCompositeWithEqualHalves<To>() &&
+      ::mochi::details::IsCompositeOfEqualVectors<From, 2>() &&
+      ::mochi::details::IsCompositeOfEqualVectors<To, 2>() &&
       sizeof(typename To::Scalar) != sizeof(typename From::Scalar)) {
     // Both sides are composite with equal-sized halves (i.e. GetHalf<0/1> can split them
     // symmetrically), but their tree shapes may differ due to different native SIMD widths
@@ -891,6 +892,12 @@ template <class To, class From, MOCHI_CONCEPT_DEF(IsSimd<To>&& IsSimd<From>)>
     return To{
         StaticCast<ToHalf>(From::template GetHalf<0>(a)),
         StaticCast<ToHalf>(From::template GetHalf<1>(a))};
+  } else if constexpr (
+      ::mochi::details::IsCompositeOfEqualVectors<From, 2>() &&
+      ::mochi::details::IsCompositeOfEqualVectors<To, 4>()) {
+    // Casting from two native vectors to four, where the destination scalar type is larger
+    // Examples: Vec16d <-- Vec16f, Vec16d <-- Vec16i (using AVX)
+    return To{StaticCast<ToHalf>(a.first), StaticCast<ToHalf>(a.second)};
   } else {
     return mochi::details::StaticCastElementwise<To>(a, std::make_index_sequence<From::kSize>{});
   }
