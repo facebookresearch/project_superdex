@@ -599,6 +599,10 @@
         -0.036590199917554855,
         0.03977400064468384
       ],
+      "contact": {
+        "penaltySmoothingHalfDistance": 0.0002,
+        "penaltyThresholdDefault": 0.0
+      },
       "mass": 0.11800000071525574,
       "momentOfInertia": [
         0.00013204179413150996,
@@ -619,6 +623,10 @@
         0.036590199917554855,
         -0.03977400064468384
       ],
+      "contact": {
+        "penaltySmoothingHalfDistance": 0.0002,
+        "penaltyThresholdDefault": 0.0
+      },
       "mass": 0.11800000071525574,
       "momentOfInertia": [
         0.00013204179413150996,

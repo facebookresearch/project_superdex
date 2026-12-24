@@ -79,6 +79,12 @@ def _bot() -> dict[str, object]:
     for link in bot["links"]:
         if link["name"] not in _COLLIDING_LINKS:
             link.pop("shape", None)
+        elif link["name"] in {"link_left_finger", "link_right_finger"}:
+            # The sibling finger meshes bind during travel at 0.1 mm smoothing.
+            link["contact"] = {
+                "penaltySmoothingHalfDistance": 0.0002,
+                "penaltyThresholdDefault": 0.0,
+            }
         for key in ("shape", "renderModel"):
             if key in link:
                 link[key] = _BOT_TAG + link[key]

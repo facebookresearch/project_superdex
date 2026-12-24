@@ -51,6 +51,8 @@ Physics differences, kept on purpose (they are what the comparison with MuJoCo m
   stiff spring, the transmission `finger_equality` (10⁴ N/m, 70 N s/m), so under the gripper's
   38 N the fingers can differ by up to 4 mm. A zero-gain `LAB_JOINT_PD` controller `right_finger`
   owns the joint.
+- The two finger meshes use 0.2 mm contact smoothing and a zero threshold. At 0.1 mm they
+  resist each other's motion before the gripper closes. The fingers still collide with each other.
 - Fingertip friction: only sliding friction is randomized, one draw per finger link; mjlab also
   randomizes spin and roll friction (Mochi has neither), per fingertip contact geom
   (`[lr]f_down6`-`11`).
