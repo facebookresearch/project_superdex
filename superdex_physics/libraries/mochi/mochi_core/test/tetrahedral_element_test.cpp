@@ -525,19 +525,23 @@ void TestPk3DElementTrace() {
   auto const elementTraces = ElementTraceT::CreateBoundaryTraces(mesh);
   auto const normals = mesh.GetBoundaryMesh()->GetElementNormals();
 
-  // On the reference tet, mapped points and weights match the face rule in quadrature order.
-  constexpr auto kQuadratures = tetrahedral::GetTetrahedralTraceQuadratures<kNumQuadPointsTrace>();
+  // Each face samples the triangle rule in the order of its nodes. On the reference tet, the basis
+  // of nodes 1 to 3 is the position.
+  using Rule = triangular::TriangleQuadrature<kNumQuadPointsTrace>;
   constexpr real kTolerance = MOCHI_USE_DOUBLE_PRECISION ? 1.e-12_r : 1.e-6_r;
   for (int f = 0; f < kNumFaces; ++f) {
     auto const& trace = elementTraces[f];
     EXPECT_NEAR(Sum(trace.quadWeights), kExactArea[f], kTolerance);
 
+    Real3 const a = mesh.GetNodeCoordinates()[trace.Nodes()[0]];
+    Real3 const b = mesh.GetNodeCoordinates()[trace.Nodes()[1]];
+    Real3 const c = mesh.GetNodeCoordinates()[trace.Nodes()[2]];
     for (int q = 0; q < kNumQuadPointsTrace; ++q) {
-      EXPECT_NEAR_TOL(trace.mapEvaluated[q], kQuadratures[f].points[q], kTolerance);
-      EXPECT_NEAR_TOL(trace.quadWeights[q], kQuadratures[f].weights[q], kTolerance);
+      Real3 const position = a + Rule::points[q][0] * (b - a) + Rule::points[q][1] * (c - a);
+      EXPECT_NEAR_TOL(trace.mapEvaluated[q], position, kTolerance);
+      EXPECT_NEAR_TOL(trace.quadWeights[q], 2_r * kExactArea[f] * Rule::weights[q], kTolerance);
       for (int i = 1; i < trace.kNumDofs; ++i) {
-        EXPECT_NEAR_TOL(
-            trace.GetBasisEvaluated()[q][i], kQuadratures[f].points[q][i - 1], kTolerance);
+        EXPECT_NEAR_TOL(trace.GetBasisEvaluated()[q][i], position[i - 1], kTolerance);
       }
     }
   }

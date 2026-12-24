@@ -17,8 +17,7 @@
 #pragma once
 
 #include <mochi_core/elements/tetrahedral/basis_functions.h>
-#include <mochi_core/elements/tetrahedral/basis_functions_evaluated.h>
-#include <mochi_core/elements/tetrahedral/simplex_quadrature.h>
+#include <mochi_core/elements/triangular/basis_functions_evaluated.h>
 #include <mochi_core/elements/triangular/simplex_quadrature.h>
 #include <mochi_core/geometry/tetrahedral_mesh.h>
 #include <mochi_core/geometry/triangular_mesh.h>
@@ -30,7 +29,8 @@
 
 namespace mochi::tetrahedral {
 
-/// @brief Trace of a tetrahedral element on one boundary face.
+/// @brief Trace of a tetrahedral element on one boundary face, sampled by the triangle rule in the
+/// order of @ref Nodes.
 template <int kPolyOrder_, int kNumQuadPoints_>
 class Pk3DElementTrace final {
   static_assert(kPolyOrder_ == 1, "Only P1 tetrahedral traces are supported");
@@ -40,6 +40,9 @@ class Pk3DElementTrace final {
   NdArray<real, kNumQuadPoints_> quadWeights;
 
  private:
+  static constexpr auto const& kNodeBasis =
+      triangular::BasisFunctionsEvaluatedTriangular<kPolyOrder_, kNumQuadPoints_>::kBasisEvaluated;
+
   int const _faceNum;
   int const _elementIndex;
   Int3 const _nodes;
@@ -93,20 +96,10 @@ class Pk3DElementTrace final {
     return kBasisEvaluatedPerFace[_faceNum];
   }
 
-  /// @brief Basis values in the same order as the three face vertices in @ref Nodes.
-  auto const& GetNodeBasis() const {
-    static constexpr auto kNodeBasis = [] {
-      NdArray<real, 4, kNumQuadPoints, kNumNodes> basis{};
-      for (int face = 0; face < 4; ++face) {
-        for (int q = 0; q < kNumQuadPoints; ++q) {
-          for (int i = 0; i < kNumNodes; ++i) {
-            basis[face][q][i] = kBasisEvaluatedPerFace[face][q][TetFaces::kIndices[face][i]];
-          }
-        }
-      }
-      return basis;
-    }();
-    return kNodeBasis[_faceNum];
+  /// @brief Basis values in the same order as the three face vertices in @ref Nodes: those of the
+  /// triangle, for every face.
+  static constexpr auto const& GetNodeBasis() {
+    return kNodeBasis;
   }
 
   /// @brief Volume-mesh node indices of the face in outward winding order.
@@ -120,9 +113,18 @@ class Pk3DElementTrace final {
     return TetFaces::kIndices[_faceNum];
   }
 
-  // Four-node basis for assembly in parent-tet order.
-  static constexpr NdArray<NdArray<real, kNumQuadPoints, kNumDofs>, 4> kBasisEvaluatedPerFace =
-      EvaluateBasis<kPolyOrder>(GetTetrahedralTraceQuadratures<kNumQuadPoints>());
+  // Four-node basis for assembly in parent-tet order, zero at the node opposite to the face.
+  static constexpr auto kBasisEvaluatedPerFace = [] {
+    NdArray<real, 4, kNumQuadPoints, kNumDofs> basis{};
+    for (int face = 0; face < 4; ++face) {
+      for (int q = 0; q < kNumQuadPoints; ++q) {
+        for (int i = 0; i < kNumNodes; ++i) {
+          basis[face][q][TetFaces::kIndices[face][i]] = kNodeBasis[q][i];
+        }
+      }
+    }
+    return basis;
+  }();
 
   // The array of mapped quadrature points into physical space
   NdArray<real, kNumQuadPoints, kSpaceDim> mapEvaluated;
