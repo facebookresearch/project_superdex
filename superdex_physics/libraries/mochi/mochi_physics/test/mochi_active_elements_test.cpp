@@ -526,7 +526,8 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
   displacements.SetRandom(42, -0.1_r, 0.1_r);
   auto const u = Unflatten<Real3 const>(displacements.GetConstSpan());
   ContactSamples samples(boundaryDisc.GetNumQuadPoints());
-  std::array constexpr kSampledFaces = {8, 1, 6};
+  // Face 6 comes after face 7, whose samples a store past those of face 6 would change
+  std::array constexpr kSampledFaces = {7, 1, 6};
   std::array constexpr kFaceWeights = {0.5_r, 2_r, 3_r};
   boundaryDisc.Visit([&](auto const& disc) {
     CActiveBoundaryFaces sampledFaces(
@@ -576,7 +577,7 @@ TEST(MochiDiscretization, ActiveBoundaryFaces3) {
 
 #if MOCHI_ASSERT_VERBOSE_ENABLED
     // The samples of the deactivated faces turn NaN.
-    for (int const face : {8, 1}) {
+    for (int const face : {7, 1}) {
       for (int q = 0; q < kNumQuads; ++q) {
         EXPECT_TRUE(std::isnan(sampledFaces.ViewSampleWeights()[kNumQuads * face + q]));
       }

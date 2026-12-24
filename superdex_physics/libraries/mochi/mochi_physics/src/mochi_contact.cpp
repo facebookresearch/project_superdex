@@ -51,6 +51,7 @@
 #include <mochi_core/utils/constants.h>
 #include <mochi_core/utils/container_utils.h>
 #include <mochi_core/utils/dynamic_array.h>
+#include <mochi_core/utils/nd_array_utils.h>
 #include <mochi_core/utils/precise_transform_rt.h>
 #include <mochi_core/utils/profile.h>
 #include <mochi_core/utils/sparsity_utils.h>
@@ -3140,8 +3141,8 @@ void mochi::AssembleCollisionResponse(
 // Interpolates the samples of the elements, or of the active faces, in [begin, end) from their node
 // values: positions, or displacements added to the reference samples. Copies the active-face
 // samples and their indices, in the order of the active faces, to the active positions and indices.
-// The spans are passed by value: read through captured references, they would be reloaded after
-// every store that may alias them.
+// The spans are passed by value: read through the references that a task captures, they would be
+// reloaded after every store that may alias them.
 template <
     bool kUpdateOnlyActiveFaces,
     bool kNodeValuesArePositions,
@@ -3158,32 +3159,57 @@ static MOCHI_FORCE_INLINE void InterpolateCollisionSamples(
     int end) {
   static_assert(ElementT::kSpaceDim == 3, "Invalid spatial dimensions");
   static_assert(kNumFields >= ElementT::kSpaceDim, "Not enough fields to define displacement");
+  static_assert(ElementT::kNumQuadPoints > 0, "Elements need at least one sample");
   int constexpr kNumQuads = ElementT::kNumQuadPoints;
   int constexpr kNumNodes = ElementT::kNumNodes;
+  using ElementSamplesT = NdArray<real, kSpaceDim3 * kNumQuads>;
+  auto const fields = Unflatten<NdArray<real, kNumFields> const>(nodeValues);
+  auto const positions = Unflatten<ElementSamplesT>(Flatten(outPositions));
+  auto const activePositions = Unflatten<ElementSamplesT>(Flatten(outActivePositions));
+
+  // Four lanes are cheaper to load and store than three, which take a mask or several instructions.
+  // The fourth lane falls on the next sample, which is stored later, so every sample of an element
+  // but the last can use it. A vector of two registers has nothing to gain, because three lanes
+  // already use both.
+  int constexpr kNumFourLaneSamples = Vec4r::kIsComposite ? 0 : kNumQuads - 1;
 
   for (int j = begin; j < end; ++j) {
     int const elementIndex = kUpdateOnlyActiveFaces ? activeFaces[j] : j;
-    int const sampleOffset = kNumQuads * elementIndex;
     ElementT const& element = elements[elementIndex];
     auto const nodes = element.Nodes();
     auto const& basis = element.GetNodeBasis();
     NdArray<Vec4r, kNumNodes> values MOCHI_NO_INIT;
     for (int i = 0; i < kNumNodes; ++i) {
-      values[i] = Load<3, Vec4r>(&nodeValues[kNumFields * nodes[i]]);
+      // A fourth field, if any, only affects the fourth lane, which no sample keeps
+      values[i] = Load<Min(kNumFields, Vec4r::kSize), Vec4r>(fields[nodes[i]].data());
     }
 
-    for (int q = 0; q < kNumQuads; ++q) {
-      Vec4r sample = kNodeValuesArePositions ? SimdZero<Vec4r>() : ToSimd(element.mapEvaluated[q]);
+    auto const interpolateSample = [&](int q, auto numLanes) MOCHI_FORCE_INLINE_LAMBDA {
+      int constexpr kNumLanes = numLanes;
+      int const offset = kSpaceDim3 * q;
+      Vec4r sample = kNodeValuesArePositions
+          ? SimdZero<Vec4r>()
+          : Load<kNumLanes, Vec4r>(&Flatten(element.mapEvaluated)[offset]);
       for (int i = 0; i < kNumNodes; ++i) {
         sample += values[i] * basis[q][i];
       }
-
-      Real3 const position = ToReal3(sample);
-      outPositions[sampleOffset + q] = position;
+      Store<kNumLanes>(&positions[elementIndex][offset], sample);
       if constexpr (kUpdateOnlyActiveFaces) {
-        int const activeSample = kNumQuads * j + q;
-        outActivePositions[activeSample] = position;
-        outActiveIndices[activeSample] = sampleOffset + q;
+        Store<kNumLanes>(&activePositions[j][offset], sample);
+      }
+    };
+
+    for (int q = 0; q < kNumFourLaneSamples; ++q) {
+      interpolateSample(q, std::integral_constant<int, 4>{});
+    }
+    for (int q = kNumFourLaneSamples; q < kNumQuads; ++q) {
+      interpolateSample(q, std::integral_constant<int, 3>{});
+    }
+
+    // In a loop of their own, the indices can be stored as vectors
+    if constexpr (kUpdateOnlyActiveFaces) {
+      for (int q = 0; q < kNumQuads; ++q) {
+        outActiveIndices[kNumQuads * j + q] = kNumQuads * elementIndex + q;
       }
     }
   }
