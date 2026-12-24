@@ -159,6 +159,9 @@ TEST(ControllerSpec, ExactlyOneControllerIsSelected) {
   std::string const expected = "exactly one of osc_qp and jsc is required";
   EXPECT_NE(ParseError(kOscSpec, R"({"jsc": {}})").find(expected), std::string::npos);
   EXPECT_NE(ParseError(kOscSpec, R"({"osc_qp": null})").find(expected), std::string::npos);
+  EXPECT_EQ(
+      ParseError(kOscSpec, R"({"osc_qp": null, "no_controller": {}})"),
+      "controller spec: " + expected);
 }
 
 TEST(ControllerSpec, VelocityHorizonIsOptionalAndOneStepByDefault) {

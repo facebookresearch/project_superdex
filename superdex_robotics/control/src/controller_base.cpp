@@ -89,6 +89,11 @@ Status ControllerBase::Reset(RobotState const& measured) {
   return Status::Ok;
 }
 
+Status
+ControllerBase::SetTaskGoal(int32_t /*task*/, pinocchio::SE3 const& /*pose*/, double /*time*/) {
+  return Status::InvalidConfig;
+}
+
 Status ControllerBase::Update(RobotState const& state, RobotCommand& command) {
   auto const start = std::chrono::steady_clock::now();
   Eigen::Index const joints = Model().ControlledCount();

@@ -41,6 +41,16 @@ struct ControllerLimits {
   VelocityEnvelope velocityEnvelope;
 };
 
+/* @brief A pose-driven controller that a build adds to the library (see
+ * src/extension_controllers.h), selected by a spec section of its own. The library as published has
+ * none. */
+struct ExtensionControllerConfig {
+  ControllerBaseConfig base;
+  std::string section;
+  /* The section's contents, as JSON. */
+  std::string json;
+};
+
 /* @brief Everything that defines a controller's behavior, shared by every host that runs it.
  *
  * The simulator and the robot load the same spec document unchanged. Hosts add only how the
@@ -52,7 +62,8 @@ struct ControllerSpec {
   JointLimits limits;
   /* The selected controller, with the spec's hold gains and effort-limit scale in its base. The
    * host sets the rest: fault policy, logging, task frame, control period, and QP captures. */
-  std::variant<OscQpControllerConfig, JointSpaceControllerConfig> controller;
+  std::variant<OscQpControllerConfig, JointSpaceControllerConfig, ExtensionControllerConfig>
+      controller;
   /* Path of a collision geometry document (see ParseCollisionGeometry), relative to the spec;
    * empty when the spec names none. */
   std::string collisionGeometry;

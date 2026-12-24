@@ -215,13 +215,26 @@ struct ControllerOscV3::Impl {
         error);
   }
 
-  /* Pose goals for osc_qp and for jsc with ik; joint goals otherwise. */
+  /* Joint goals for jsc without ik; pose goals otherwise. */
   [[nodiscard]] bool PoseDriven() const {
-    return osc != nullptr || jsc->Ik() != nullptr;
+    return jsc == nullptr || jsc->Ik() != nullptr;
   }
 
-  [[nodiscard]] control::QpDiagnostics const& QpDiagnostics() const {
-    return osc != nullptr ? osc->LastQpDiagnostics() : jsc->LastQpDiagnostics();
+  [[nodiscard]] control::QpDiagnostics QpDiagnostics() const {
+    if (osc != nullptr) {
+      return osc->LastQpDiagnostics();
+    }
+    return jsc != nullptr ? jsc->LastQpDiagnostics() : control::QpDiagnostics{};
+  }
+
+  /* Cannot fail for a positive, finite period. */
+  void SetControlPeriod(double period) {
+    if (osc != nullptr) {
+      (void)osc->SetControlPeriod(period);
+    } else if (jsc != nullptr) {
+      (void)jsc->SetControlPeriod(period);
+    }
+    setup.binding.controlPeriod = period;
   }
 
   /* Hands target to the controller when it changed since the last update. */
@@ -231,8 +244,7 @@ struct ControllerOscV3::Impl {
         return control::Status::Ok;
       }
       pinocchio::SE3 const pose = ToPinocchio(target.rootFromTargetEE);
-      control::Status const status = osc != nullptr ? osc->SetTaskGoal(0, pose, state.time)
-                                                    : jsc->SetTaskGoal(0, pose, state.time);
+      control::Status const status = controller->SetTaskGoal(0, pose, state.time);
       if (status == control::Status::Ok) {
         lastTarget = target.rootFromTargetEE;
       }
@@ -277,7 +289,8 @@ struct ControllerOscV3::Impl {
   }
 
   std::unique_ptr<control::ControllerBase> controller;
-  /* Exactly one is set: the spec selects the controller. */
+  /* The spec selects the controller: one of these is set, or neither for an extension controller.
+   */
   control::OscQpController* osc;
   control::JointSpaceController* jsc;
   control::FrameId baseFrame;
@@ -1189,10 +1202,7 @@ void ControllerOscV3::SetControlDt(real dt, Error& error) {
   MOCHI_ERROR_RETURN(error);
   _params.controlDt = dt;
   if (_impl != nullptr) {
-    // Cannot fail for a positive, finite step.
-    (void)(_impl->osc != nullptr ? _impl->osc->SetControlPeriod(static_cast<double>(dt))
-                                 : _impl->jsc->SetControlPeriod(static_cast<double>(dt)));
-    _impl->setup.binding.controlPeriod = static_cast<double>(dt);
+    _impl->SetControlPeriod(static_cast<double>(dt));
   }
 }
 

@@ -164,6 +164,8 @@ add_library(
   src/trajectory_id.cpp
 )
 add_library(superdex::control ALIAS superdex_control)
+# Adds this build's extension controllers (see src/extension_controllers.h), if it has any.
+include("${CMAKE_CURRENT_LIST_DIR}/internal/extension_controllers.cmake" OPTIONAL)
 # Linux only (POSIX shared memory).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   target_sources(superdex_control PRIVATE src/shared_memory_region.cpp)

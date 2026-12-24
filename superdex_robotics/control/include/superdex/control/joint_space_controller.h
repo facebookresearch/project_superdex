@@ -111,7 +111,7 @@ class JointSpaceController final : public ControllerBase {
   /* @brief With ik only: pose goal for task in the model root frame. The target filter (when
    * configured) plans from time; the IK follows it from the next Update. Call on the control
    * thread. Real-time safe. */
-  [[nodiscard]] Status SetTaskGoal(int32_t task, pinocchio::SE3 const& pose, double time);
+  [[nodiscard]] Status SetTaskGoal(int32_t task, pinocchio::SE3 const& pose, double time) override;
 
   /* @brief Setpoint mode only: tracks reference (position, velocity, and acceleration, weighted by
    * the feed-forward switches) from a reference generator such as DiffIk, until the next SetGoal

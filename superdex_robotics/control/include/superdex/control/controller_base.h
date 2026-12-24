@@ -94,6 +94,11 @@ class ControllerBase {
    * Updating before the first successful Reset is a failure (InvalidState). */
   [[nodiscard]] Status Update(RobotState const& state, RobotCommand& command);
 
+  /* @brief For controllers that track poses: the goal of task, in the model root frame, from the
+   * next Update. Other controllers refuse it with InvalidConfig. Call on the control thread.
+   * Real-time safe. */
+  [[nodiscard]] virtual Status SetTaskGoal(int32_t task, pinocchio::SE3 const& pose, double time);
+
   [[nodiscard]] ControllerDiagnostics const& Diagnostics() const {
     return _diagnostics;
   }

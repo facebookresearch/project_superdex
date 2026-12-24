@@ -97,7 +97,8 @@ class OscQpController final : public ControllerBase {
 
   /* @brief Plans task toward targetPose (model root frame) from its current reference. Call on the
    * control thread. */
-  [[nodiscard]] Status SetTaskGoal(int task, pinocchio::SE3 const& targetPose, double time);
+  [[nodiscard]] Status SetTaskGoal(int32_t task, pinocchio::SE3 const& targetPose, double time)
+      override;
 
   /* @brief Changes the control step (see QpSettings::controlPeriod), e.g. when a simulator steps
    * the controller at a different rate. Allocation-free. */

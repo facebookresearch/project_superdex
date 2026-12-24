@@ -112,9 +112,7 @@ TEST(ControllerSetup, ALoggedSetupRecreatesTheSameController) {
   RobotCommand rebuiltCommand{3};
   for (ControllerBase* controller : {original.get(), rebuilt.get()}) {
     ASSERT_EQ(controller->Reset(state), Status::Ok);
-    auto* osc = dynamic_cast<OscQpController*>(controller);
-    ASSERT_NE(osc, nullptr);
-    ASSERT_EQ(osc->SetTaskGoal(0, goal, 0.0), Status::Ok);
+    ASSERT_EQ(controller->SetTaskGoal(0, goal, 0.0), Status::Ok);
   }
   for (int tick = 1; tick <= 50; ++tick) {
     state.time = tick * setup.binding.controlPeriod;
@@ -122,6 +120,14 @@ TEST(ControllerSetup, ALoggedSetupRecreatesTheSameController) {
     ASSERT_EQ(rebuilt->Update(state, rebuiltCommand), Status::Ok);
     ASSERT_EQ(originalCommand.effort, rebuiltCommand.effort) << "tick " << tick;
   }
+}
+
+TEST(ControllerSetup, AnExtensionControllerThisBuildLacksIsAnError) {
+  ControllerSetup setup = MakeSetup();
+  setup.spec.controller = ExtensionControllerConfig{.section = "no_controller", .json = "{}"};
+  std::string error;
+  EXPECT_EQ(CreateController(setup, error), nullptr);
+  EXPECT_NE(error.find("no controller for a no_controller spec"), std::string::npos) << error;
 }
 
 TEST(ControllerSetup, UnknownKeysAreErrors) {

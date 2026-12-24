@@ -19,6 +19,7 @@
 #include <superdex/control/joint_space_controller.h>
 #include <superdex/control/osc_qp_controller.h>
 
+#include "extension_controllers.h"
 #include "json_fields.h"
 
 #include <array>
@@ -323,6 +324,36 @@ ControllerBinding ReadBinding(Fields binding, Json const& document) {
   return result;
 }
 
+std::unique_ptr<ControllerBase> CreateExtensionController(
+    ExtensionControllerConfig const& config,
+    ControllerBinding const& binding,
+    std::shared_ptr<RobotModel const> model,
+    std::string& error) {
+  if (binding.taskFrames.size() != 1) {
+    error = "the " + config.section + " controller needs one task frame";
+    return nullptr;
+  }
+  try {
+    Json const contents = Json::parse(config.json);
+    for (detail::ExtensionController const& extension : detail::ExtensionControllers()) {
+      if (extension.section == config.section) {
+        return extension.create(
+            std::move(model),
+            config.base,
+            binding.taskFrames.front(),
+            Fields(contents, config.section),
+            error);
+      }
+    }
+    error = "this build has no controller for a " + config.section + " spec";
+  } catch (SpecError const& exception) {
+    error = exception.what();
+  } catch (Json::exception const& exception) {
+    error = config.section + " is not valid JSON: " + exception.what();
+  }
+  return nullptr;
+}
+
 } // namespace
 
 std::shared_ptr<RobotModel const> CreateRobotModel(
@@ -370,6 +401,11 @@ std::unique_ptr<ControllerBase> CreateController(
     config.qp.controlPeriod = binding.controlPeriod;
     config.qp.captureCapacity = binding.qpCaptureCapacity;
     return OscQpController::Create(std::move(model), config, error);
+  }
+  if (auto const* spec = std::get_if<ExtensionControllerConfig>(&setup.spec.controller)) {
+    ExtensionControllerConfig config = *spec;
+    bind(config.base);
+    return CreateExtensionController(config, binding, std::move(model), error);
   }
   JointSpaceControllerConfig config = std::get<JointSpaceControllerConfig>(setup.spec.controller);
   bind(config.base);

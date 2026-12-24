@@ -37,7 +37,7 @@ struct ControllerBinding {
   /* URDF, joints, frames, gravity ownership, and actuator model. Its armature and limitOverrides
    * are preserved where the spec leaves them empty; spec entries take precedence when provided. */
   RobotModelConfig model;
-  /* The model frames the controller's tasks track: exactly one for the OSC; one IK task per frame
+  /* The model frames the controller's tasks track: exactly one for an OSC; one IK task per frame
    * for a joint-space spec with ik; unused otherwise. */
   std::vector<std::string> taskFrames;
   /* Per task frame, the orientation in the model root of the frame along whose axes the task's
@@ -61,8 +61,9 @@ struct ControllerSetup {
   ControllerBinding binding;
 };
 
-/* @brief Builds the robot model and the spec's controller (an OscQpController or a
- * JointSpaceController). Returns null and sets error when either is rejected. */
+/* @brief Builds the robot model and the spec's controller (an OscQpController, a
+ * JointSpaceController or an extension controller). Returns null and sets error when either is
+ * rejected. */
 [[nodiscard]] std::unique_ptr<ControllerBase> CreateController(
     ControllerSetup const& setup,
     std::string& error);

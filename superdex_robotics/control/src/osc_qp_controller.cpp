@@ -149,7 +149,7 @@ OscQpController::Task::Task(
       ownedFilter(std::move(owned)),
       filter(*ownedFilter) {}
 
-Status OscQpController::SetTaskGoal(int task, pinocchio::SE3 const& targetPose, double time) {
+Status OscQpController::SetTaskGoal(int32_t task, pinocchio::SE3 const& targetPose, double time) {
   if (task < 0 || task >= TaskCount()) {
     return Status::InvalidGoal;
   }

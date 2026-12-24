@@ -16,6 +16,7 @@
 
 #include <superdex/control/controller_spec.h>
 
+#include "extension_controllers.h"
 #include "json_fields.h"
 
 #include <array>
@@ -418,10 +419,24 @@ ControllerSpec ReadSpec(Json const& json, Eigen::Index joints) {
     throw SpecError("effort_limit_scale must be finite and in (0, 1]");
   }
 
-  if (fields.Has("osc_qp") == fields.Has("jsc")) {
+  detail::ExtensionController const* extension = nullptr;
+  int sections = (fields.Has("osc_qp") ? 1 : 0) + (fields.Has("jsc") ? 1 : 0);
+  for (detail::ExtensionController const& candidate : detail::ExtensionControllers()) {
+    if (fields.Has(candidate.section)) {
+      extension = &candidate;
+      ++sections;
+    }
+  }
+  if (sections != 1) {
     throw SpecError("exactly one of osc_qp and jsc is required");
   }
-  if (fields.Has("osc_qp")) {
+  if (extension != nullptr) {
+    extension->check(fields.Object(extension->section), joints);
+    spec.controller = ExtensionControllerConfig{
+        .base = base,
+        .section = std::string(extension->section),
+        .json = fields.Raw(extension->section).dump()};
+  } else if (fields.Has("osc_qp")) {
     OscQpControllerConfig osc = ReadOscQp(fields.Object("osc_qp"), joints);
     osc.base = base;
     spec.controller = std::move(osc);
@@ -827,6 +842,12 @@ std::vector<Tunable<JointSpaceControllerConfig>> const& JointSpaceTunables(
 
 } // namespace
 
+#ifndef SUPERDEX_CONTROL_EXTENSION_CONTROLLERS
+std::span<detail::ExtensionController const> detail::ExtensionControllers() {
+  return {};
+}
+#endif
+
 std::string SerializeControllerSpec(ControllerSpec const& spec) {
   ControllerBaseConfig const& base = BaseOf(spec);
   Json json = {
@@ -853,8 +874,11 @@ std::string SerializeControllerSpec(ControllerSpec const& spec) {
   if (auto const* osc = std::get_if<OscQpControllerConfig>(&spec.controller)) {
     json["osc_qp"] = WriteOscQp(*osc);
     WriteQpSettings(osc->qp, json["osc_qp"]);
+  } else if (auto const* jsc = std::get_if<JointSpaceControllerConfig>(&spec.controller)) {
+    json["jsc"] = WriteJointSpace(*jsc);
   } else {
-    json["jsc"] = WriteJointSpace(std::get<JointSpaceControllerConfig>(spec.controller));
+    auto const& extension = std::get<ExtensionControllerConfig>(spec.controller);
+    json[extension.section] = Json::parse(extension.json);
   }
   return json.dump(2);
 }
@@ -868,7 +892,7 @@ std::vector<TunableValue> TunableValues(ControllerSpec const& spec) {
           for (auto const& tunable : OscQpTunables()) {
             values.push_back({std::string(tunable.path), tunable.get(config)});
           }
-        } else {
+        } else if constexpr (std::is_same_v<Config, JointSpaceControllerConfig>) {
           for (auto const& tunable : JointSpaceTunables(config)) {
             values.push_back({std::string(tunable.path), tunable.get(config)});
           }
@@ -895,8 +919,10 @@ bool SetTunableValue(ControllerSpec& spec, std::string_view path, Eigen::VectorX
   if (auto* osc = std::get_if<OscQpControllerConfig>(&spec.controller)) {
     return set(*osc, OscQpTunables());
   }
-  auto& jsc = std::get<JointSpaceControllerConfig>(spec.controller);
-  return set(jsc, JointSpaceTunables(jsc));
+  if (auto* jsc = std::get_if<JointSpaceControllerConfig>(&spec.controller)) {
+    return set(*jsc, JointSpaceTunables(*jsc));
+  }
+  return false;
 }
 
 std::optional<std::string>
