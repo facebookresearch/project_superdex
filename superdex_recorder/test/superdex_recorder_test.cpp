@@ -809,6 +809,30 @@ TEST(SuperDexRecorderTest, WriteAsset3DRejectsScalesThatDoNotMatchThePoses) {
   EXPECT_FALSE(error.IsOK());
 }
 
+// Encoded images (a JPEG's bytes, say) commit as one blob per sample, and empty ones are refused.
+TEST(SuperDexRecorderTest, EncodedImageSeriesCommitsOneBlobPerSample) {
+  TemporaryDirectory directory;
+  Recorder recorder{{.outputDirectory = directory.Path()}};
+  mochi::Error error;
+  auto episode = recorder.BeginEpisode({}, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  auto* const frames = episode->CreateEncodedImageSeries("cameras/test/image", "image/jpeg", error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  std::vector<uint8_t> const blob{0xFF, 0xD8, 0xFF, 0xD9};
+
+  frames->Append({.frame = 0, .simulationTimeSec = 0.0}, blob, error);
+  frames->Append({.frame = 1, .simulationTimeSec = 0.05}, blob, error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  mochi::Error empty;
+  frames->Append({.frame = 2, .simulationTimeSec = 0.1}, std::vector<uint8_t>{}, empty);
+  EXPECT_FALSE(empty.IsOK());
+  EXPECT_EQ(frames->GetNumSamples(), 2u);
+  episode->CommitSync(error);
+
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_TRUE(std::filesystem::exists(episode->GetOutputPath()));
+}
+
 TEST(SuperDexRecorderTest, Points3DSeriesStoresOnlyChangedBatches) {
   TemporaryDirectory directory;
   Recorder recorder{{.outputDirectory = directory.Path()}};
