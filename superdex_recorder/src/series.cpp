@@ -583,4 +583,57 @@ void PlotSeries::Rows::BuildColumns(
   output.emplace_back(std::move(encodedValues.value));
 }
 
+EncodedImageSeries::EncodedImageSeries(std::string_view entityPath, std::string_view mediaType)
+    : Series{entityPath} {
+  _rows->mediaType = mediaType;
+}
+
+void EncodedImageSeries::Append(
+    SampleTime time,
+    mochi::Span<uint8_t const> encoded,
+    mochi::Error& error) {
+  MOCHI_ERROR_RETURN(error);
+  MOCHI_ERROR_IF(encoded.empty(), error, "Encoded image series sample must not be empty.");
+  MOCHI_ERROR_RETURN(error);
+  AppendTime(time, encoded.size(), error);
+  MOCHI_ERROR_RETURN(error);
+
+  _rows->blobs.emplace_back(
+      rerun::Collection<uint8_t>{std::vector<uint8_t>(encoded.begin(), encoded.end())});
+}
+
+std::unique_ptr<detail::SeriesRows> EncodedImageSeries::TakeRows(
+    std::unique_ptr<detail::SeriesRows> reuse) {
+  auto next = ReuseRows<Rows>(std::move(reuse));
+  next->mediaType = _rows->mediaType;
+  return std::exchange(_rows, std::move(next));
+}
+
+void EncodedImageSeries::Rows::Clear() {
+  blobs.clear();
+}
+
+void EncodedImageSeries::Rows::BuildColumns(
+    std::vector<rerun::ComponentColumn>& output,
+    mochi::Error& error) const {
+  auto encodedBlobs = rerun::ComponentColumn::from_loggable(
+      rerun::Collection<rerun::components::Blob>::borrow(blobs),
+      rerun::archetypes::EncodedImage::Descriptor_blob);
+  if (encodedBlobs.is_err()) {
+    SetRerunError(encodedBlobs.error, error, "Failed to encode image blobs.");
+    return;
+  }
+  std::vector<rerun::components::MediaType> const types(
+      blobs.size(), rerun::components::MediaType{mediaType});
+  auto typeColumn = rerun::ComponentColumn::from_loggable(
+      rerun::Collection<rerun::components::MediaType>::borrow(types),
+      rerun::archetypes::EncodedImage::Descriptor_media_type);
+  if (typeColumn.is_err()) {
+    SetRerunError(typeColumn.error, error, "Failed to encode image media types.");
+    return;
+  }
+  output.emplace_back(std::move(encodedBlobs.value));
+  output.emplace_back(std::move(typeColumn.value));
+}
+
 } // namespace superdex::recorder

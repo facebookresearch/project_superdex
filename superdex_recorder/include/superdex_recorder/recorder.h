@@ -56,6 +56,7 @@ class Points3DSeries;
 class DeformableMeshSeries;
 class TextSeries;
 class PlotSeries;
+class EncodedImageSeries;
 
 /** @brief Episode schema name stored in each recording. */
 inline constexpr std::string_view kSchemaName = "superdex.episode";
@@ -161,6 +162,11 @@ class SUPERDEX_RECORDER_API Episode final {
 
   /** @brief Creates an episode-owned series of double values for the viewer's scalar plot. */
   PlotSeries* CreatePlotSeries(std::string_view entityPath, mochi::Error& error);
+  /* Records one encoded image (a JPEG or PNG file's bytes) per sample, which the viewer decodes. */
+  EncodedImageSeries* CreateEncodedImageSeries(
+      std::string_view entityPath,
+      std::string_view mediaType,
+      mochi::Error& error);
 
   /** @brief Buffers one text as a static component, written at commit. */
   void WriteConstantText(

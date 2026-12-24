@@ -319,4 +319,27 @@ class SUPERDEX_RECORDER_API PlotSeries final : public Series {
   std::unique_ptr<Rows> _rows = std::make_unique<Rows>();
 };
 
+/* @brief Stores one encoded image per sample (a JPEG's or PNG's bytes, of the series' media type),
+ * which the viewer decodes. */
+class SUPERDEX_RECORDER_API EncodedImageSeries final : public Series {
+ public:
+  EncodedImageSeries(std::string_view entityPath, std::string_view mediaType);
+
+  void Append(SampleTime time, mochi::Span<uint8_t const> encoded, mochi::Error& error);
+
+ private:
+  struct Rows final : detail::SeriesRows {
+    void BuildColumns(std::vector<rerun::ComponentColumn>& output, mochi::Error& error)
+        const override;
+    void Clear() override;
+
+    std::string mediaType;
+    std::vector<rerun::components::Blob> blobs;
+  };
+
+  std::unique_ptr<detail::SeriesRows> TakeRows(std::unique_ptr<detail::SeriesRows> reuse) override;
+
+  std::unique_ptr<Rows> _rows = std::make_unique<Rows>();
+};
+
 } // namespace superdex::recorder

@@ -294,6 +294,21 @@ PlotSeries* Episode::CreatePlotSeries(std::string_view entityPath, mochi::Error&
   return result;
 }
 
+EncodedImageSeries* Episode::CreateEncodedImageSeries(
+    std::string_view entityPath,
+    std::string_view mediaType,
+    mochi::Error& error) {
+  ValidateWrite(error);
+  ValidateSeriesPath(entityPath, error);
+  MOCHI_ERROR_IF(mediaType.empty(), error, "Encoded image series needs a media type.");
+  MOCHI_ERROR_RETURN(error, nullptr);
+
+  auto series = std::make_unique<EncodedImageSeries>(entityPath, mediaType);
+  auto* const result = series.get();
+  AddSeries(std::move(series));
+  return result;
+}
+
 void Episode::WriteConstantText(
     std::string_view entityPath,
     ComponentField const& field,
