@@ -1087,7 +1087,7 @@ void Randomizer::Bind(BotScene& world, Error& error, std::string* detail, HostLo
     }
     if (error.IsOK() && target.kind == Target::Kind::Links && target.bot != nullptr &&
         target.bot->GetBotPrefab().skin) {
-      if (b.family->name == "contact") {
+      if (b.family->name == "contact" && !target.bot->GetBotPrefab().skin->shapeFile.empty()) {
         skinnedLinks.emplace_back(i, target.bot);
       } else if (b.family->name == "skin_contact") {
         b.skin = target.bot->GetArticulatedActor();

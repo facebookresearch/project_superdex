@@ -442,9 +442,11 @@ void TaskEnv::Impl::AddLinkFeatures(RobotUnit const& unit, FeatureScene& feature
     featureScene.poses.emplace(name, [u, link] { return u->FromFrame(link->GetRootTransform()); });
     featureScene.velocities.emplace(name, [u, link] { return u->TwistFromBase(link, {}); });
   }
-  // Skin features read the first robot's skin.
+  // Skin features read the first robot's skin. A skin without a shape is only drawn, so the links
+  // carry their own contacts.
   if (Bot const* const bot = botScene->GetBot(u->robotChoice.bot); status.IsOK() &&
-      u == static_cast<RobotUnit const*>(this) && bot != nullptr && bot->GetBotPrefab().skin) {
+      u == static_cast<RobotUnit const*>(this) && bot != nullptr && bot->GetBotPrefab().skin &&
+      !bot->GetBotPrefab().skin->shapeFile.empty()) {
     featureScene.skin = u->robot;
     featureScene.skinBones = u->FingerBones(shape, links);
     if (u->robotChoice.skinContactBones) {
