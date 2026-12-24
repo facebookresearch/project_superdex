@@ -67,14 +67,25 @@ std::function<Span<float const>()> TaskEnv::Impl::ComponentOutput(std::string na
   };
 }
 
-void TaskEnv::Impl::AddPose(int slot) {
+bool TaskEnv::Impl::AddPose(int slot, std::string_view inFrameOf) {
   Outputs const* const outputs = &components->Values();
   features.poses[outputs->Name(slot)] = [outputs, slot] {
     Span<float const> const v = outputs->Read(slot);
     auto const r = [&v](int i) { return static_cast<real>(v[i]); };
     return TransformRT(Normalize(Quaternion(r(3), r(4), r(5), r(6))), Real3{r(0), r(1), r(2)});
   };
-  features.poseFrames.erase(outputs->Name(slot));
+  auto& frames = features.poseFrames;
+  bool const taskFrame = inFrameOf.empty() || units.size() == 1; // One robot has one base.
+  auto const own = frames.find(taskFrame ? names::kTaskRoot : inFrameOf);
+  std::string_view part;
+  if (own != frames.end()) {
+    frames[outputs->Name(slot)] = own->second;
+  } else if (RobotUnit const* const unit = UnitOf(inFrameOf, part)) { // Such as its tip links.
+    frames[outputs->Name(slot)] = {unit, [unit] { return unit->WorldFromFrame(); }};
+  } else {
+    return false;
+  }
+  return true;
 }
 
 double TaskEnv::Impl::ControlDt() const {

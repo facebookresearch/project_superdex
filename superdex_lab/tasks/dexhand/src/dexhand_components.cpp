@@ -159,6 +159,7 @@ class PairSpin final : public Component {
     spin->_stackedPlanar = p.stackedPlanar.value_or(0.0);
     spin->_stackedVertical = p.stackedVertical.value_or(0.0);
     for (std::size_t i = 0; i < 2; ++i) {
+      (void)ctx.Object(p.objects[i]); // Refuses a robot's part, which may be in another frame.
       spin->_positions[i] =
           ctx.Feature(names::FeatureOf(p.objects[i], names::kTranslationFromBase));
     }

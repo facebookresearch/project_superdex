@@ -345,7 +345,7 @@ class PoseCommand final : public Component {
     command->_historyScale = p.historyScale;
     command->_position = ctx.Feature(names::FeatureOf(p.frame, names::kTranslationFromBase));
     command->_rotation = ctx.Feature(names::FeatureOf(p.frame, names::kRotationFromBaseQuat));
-    command->_target = ctx.Output("target", 7, /*isPose*/ true);
+    command->_target = ctx.Output("target", 7, /*isPose*/ true, p.frame);
     command->_error = ctx.Output("error", 1);
     command->_rotationError = ctx.Output("rotation_error", 1);
     command->_rho = ctx.Output("rho", 1);
@@ -1106,8 +1106,8 @@ class PoseTrajectory final : public Component {
     if (command->_segments->columns > kSegmentColumns) {
       command->_resetSeed = ctx.Output("reset_seed", kSeedColumns);
     }
-    command->_target = ctx.Output("target", 7, /*isPose*/ true);
-    command->_rawTarget = ctx.Output("raw_target", 7, /*isPose*/ true);
+    command->_target = ctx.Output("target", 7, /*isPose*/ true, p.frame);
+    command->_rawTarget = ctx.Output("raw_target", 7, /*isPose*/ true, p.frame);
     command->_error = ctx.Output("error", 1);
     command->_lateralError = ctx.Output("lateral_error", 1);
     command->_rotationError = ctx.Output("rotation_error", 1);

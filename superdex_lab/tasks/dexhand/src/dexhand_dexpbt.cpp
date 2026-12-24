@@ -342,7 +342,7 @@ class DexpbtGoal final : public Component {
           ctx.Output("keypoints_from_palm", static_cast<int>(3 * nKeypoints));
       goal->_tipsFromPalmOut = ctx.Output("tips_from_palm", static_cast<int>(3 * nTips));
     }
-    goal->_goalOut = ctx.Output("goal", 7, /*isPose*/ true);
+    goal->_goalOut = ctx.Output("goal", 7, /*isPose*/ true, p.goalFrom.value_or(p.object));
     goal->_bestTip.assign(nTips, -1.0);
     goal->_tipDistance.assign(nTips, 0.0);
     return ctx.Failed() ? nullptr : std::move(goal);

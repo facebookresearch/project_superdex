@@ -119,7 +119,7 @@ class PositionCommand final : public Component {
     if (p.replacePoseClass) {
       command->_poseClass = ctx.PoseClass(command->_object, *p.replacePoseClass);
     }
-    command->_target = ctx.Output(lift::kTargetOutput, 7, /*isPose*/ true);
+    command->_target = ctx.Output(lift::kTargetOutput, 7, /*isPose*/ true, p.frame);
     command->_error = ctx.Output(lift::kErrorOutput, 1);
     command->_success = ctx.Output(lift::kSuccessOutput, 1);
     command->_targetKey = ctx.Random(kTargetKey);

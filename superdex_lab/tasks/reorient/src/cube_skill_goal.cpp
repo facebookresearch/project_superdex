@@ -155,6 +155,7 @@ class CubeSkillGoal final : public Component {
     for (std::string const& corner : p.corners) {
       goal->_corners.push_back(ctx.Feature(names::FeatureOf(corner, names::kRotationFromBaseQuat)));
     }
+    (void)ctx.Object(p.object); // Refuses a robot's part, which may be in another frame.
     goal->_translation = ctx.Feature(names::FeatureOf(p.object, names::kTranslationFromBase));
     if (p.externalGoal) {
       goal->_external = ctx.Feature(*p.externalGoal);

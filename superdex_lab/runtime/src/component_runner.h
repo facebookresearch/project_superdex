@@ -61,8 +61,9 @@ class ComponentHost {
       const {
     return LiveFeature(feature, error);
   }
-  /// Makes pose output `slot` an object of the feature grammar, by its output name.
-  virtual void AddPose(int slot) = 0;
+  /// Makes pose output `slot` an object of the feature grammar, by its output name, in the frame
+  /// of pose `inFrameOf` (empty: the env's). False if that frame isn't known.
+  [[nodiscard]] virtual bool AddPose(int slot, std::string_view inFrameOf) = 0;
   /// Binds a frame bank for Restore (see BindContext::Frames); its id, or -1 with `error` set.
   [[nodiscard]] virtual int BindFrames(
       std::shared_ptr<recorder::FrameBank const> bank,

@@ -90,7 +90,7 @@ int BindContext::BindFeature(std::string_view feature, bool senseOnly) {
   return static_cast<int>(_runner._features.size()) - 1;
 }
 
-int BindContext::Output(std::string_view name, int width, bool isPose) {
+int BindContext::Output(std::string_view name, int width, bool isPose, std::string_view inFrameOf) {
   std::string full = names::FeatureOf(_name, name);
   int const slot = _runner._outputs.Declare(full, width, isPose);
   if (slot < 0) {
@@ -99,8 +99,11 @@ int BindContext::Output(std::string_view name, int width, bool isPose) {
         "': taken, narrower than 1, or a pose not 7 values wide");
     return -1;
   }
-  if (isPose) {
-    _runner._host.AddPose(slot);
+  if (isPose && !_runner._host.AddPose(slot, inFrameOf)) {
+    Fail(
+        "the frame of output '" + full + "' isn't known: '" + std::string{inFrameOf} +
+        "' names no pose");
+    return -1;
   }
   return slot;
 }

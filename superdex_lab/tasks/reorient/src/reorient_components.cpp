@@ -255,7 +255,7 @@ class OrientationGoal final : public Component {
     goal->_rotation = ctx.Feature(names::FeatureOf(p.object, names::kRotationFromBaseQuat));
     goal->_step = ctx.Feature(names::kEpisodeStep);
     goal->_random = ctx.Random(kGoalKey);
-    goal->_pose = ctx.Output(kPoseOutput, 7, /*isPose*/ true);
+    goal->_pose = ctx.Output(kPoseOutput, 7, /*isPose*/ true, p.object);
     goal->_error = ctx.Output(kErrorOutput, 1);
     goal->_holdProgress = ctx.Output(kHoldProgressOutput, 1);
     goal->_windowProgress = ctx.Output(kWindowProgressOutput, 1);
@@ -444,6 +444,7 @@ class InGraspOrientationGoal final : public Component {
       goal->_relative.push_back(SignedAxesRotation(g[0], g[1]));
     }
     goal->_goals = FaceAlignedRotations();
+    (void)ctx.Object(p.object); // Refuses a robot's part, which may be in another frame.
     goal->_translation = ctx.Feature(names::FeatureOf(p.object, names::kTranslationFromBase));
     goal->_rotation = ctx.Feature(names::FeatureOf(p.object, names::kRotationFromBaseQuat));
     for (int h = 0; h < 2; ++h) {

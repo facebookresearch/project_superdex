@@ -109,7 +109,7 @@ class SeatedOrientationGoal final : public Component {
     goal->_seatedBy = ctx.Feature(p.seatedBy);
     goal->_step = ctx.Feature(names::kEpisodeStep);
     goal->_random = ctx.Random(kGoalKey);
-    goal->_pose = ctx.Output(kPoseOutput, 7, /*isPose*/ true);
+    goal->_pose = ctx.Output(kPoseOutput, 7, /*isPose*/ true, p.object);
     goal->_error = ctx.Output(kErrorOutput, 1);
     goal->_holdProgress = ctx.Output(kHoldProgressOutput, 1);
     goal->_windowProgress = ctx.Output(kWindowProgressOutput, 1);

@@ -48,8 +48,9 @@ class ComponentRunner;
 
 /// Every component's outputs in one env: named float vectors that observations, records, other
 /// components and the feature grammar read by name, "<instance>.<output>". A pose output holds 7
-/// values, a pose in the env's base frame as translation then quaternion (x, y, z, w); it is also
-/// an object and a frame of the feature grammar, as in "lift.target.translation_from_cube".
+/// values, a pose in the env's base frame, or in another robot's (see BindContext::Output), as
+/// translation then quaternion (x, y, z, w); it is also an object and a frame of the feature
+/// grammar, as in "lift.target.translation_from_cube".
 class Outputs {
  public:
   /// Declares output `name` of `width` values, zero (a pose output the identity) until written.
@@ -107,8 +108,11 @@ class BindContext : public KindBind {
   /// (see LabConfig::senseTiming). Returns its id for StepContext::Feature, or -1 after failing.
   [[nodiscard]] int SenseFeature(std::string_view feature);
   /// Declares output "<instance>.<name>" (see Outputs); returns its slot for StepContext::Output,
-  /// or -1 after failing.
-  [[nodiscard]] int Output(std::string_view name, int width, bool isPose = false);
+  /// or -1 after failing. A pose output made from pose `inFrameOf` is in the same base frame as
+  /// `<inFrameOf>.translation_from_base`: its own robot's for a robot's part. Name it, or features
+  /// that relate the output to another pose are wrong in a lab of several robots.
+  [[nodiscard]] int
+  Output(std::string_view name, int width, bool isPose = false, std::string_view inFrameOf = {});
   /// A joint controller of a robot's ("arm", or "<slot>.arm" in a lab of several slots), one
   /// taking joint position targets or a diff_ik arm, for StepContext::SetJoints: its id, and its
   /// joints' count in `width`; -1 after failing.
