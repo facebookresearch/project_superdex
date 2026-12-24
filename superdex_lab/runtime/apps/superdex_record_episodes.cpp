@@ -18,7 +18,7 @@
 // to start learning episodes from, driven by a policy file. The policy is a
 // .superdex_policy file (an MLP acting deterministically, whose features must be the env's, as
 // CheckPolicy checks) or a scripted policy file. Each frame records the scene (PhysicsRecorder)
-// and the robot's controllers (RoboticsRecorder) at the end of a control step, from the reset at
+// and each robot's controllers (RoboticsRecorder) at the end of a control step, from the reset at
 // the episode's first step (later than 0 in a lab with randomInitialStep). The physics steps
 // between two frames record the bodies' transforms (PhysicsRecorder::RecordTransforms): a row's
 // frame is its decision's, at the physics step's simulation time. Each episode also records
@@ -116,6 +116,7 @@
 #include <memory>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <span>
 #include <sstream>
 #include <string>
@@ -1477,8 +1478,28 @@ class Recording {
     config.spawnNames = env.TaskObjectActors();
     config.excludedActors = env.InactiveTaskObjectActors();
     _physics = std::make_unique<rec::PhysicsRecorder>(*_episode, env.PhysicsScene(), config, error);
-    _robotics = std::make_unique<rec::RoboticsRecorder>(*_episode, env.Robot(), error);
+    // The lab's first robot, then every other one with joints, as a replay draws a robot's skin
+    // only from its own recorder. A recording tells robots apart by their actors' names.
+    _robotics.push_back(std::make_unique<rec::RoboticsRecorder>(*_episode, env.Robot(), error));
     MOCHI_ERROR_RETURN(error);
+    std::set<std::string> names{env.Robot().GetArticulatedActor()->GetName()};
+    for (auto const& entry : env.Bots().GetBotScenePrefab().bots) {
+      superdex::robotics::Bot* const bot = env.Bots().GetBot(entry.name.c_str());
+      mochi::Actor const* const actor = bot != nullptr ? bot->GetArticulatedActor() : nullptr;
+      if (bot == &env.Robot() || actor == nullptr || actor->GetNumDofs() == 0) {
+        continue;
+      }
+      if (!names.emplace(actor->GetName()).second) {
+        MOCHI_LOG_WARNING(
+            "Bot %s is recorded without its skin and controllers: another robot's actor is named %s "
+            "too.",
+            entry.name.c_str(),
+            actor->GetName());
+        continue;
+      }
+      _robotics.push_back(std::make_unique<rec::RoboticsRecorder>(*_episode, *bot, error));
+      MOCHI_ERROR_RETURN(error);
+    }
     _goal = std::make_unique<GoalGhost>(*_episode, env, commands, _physics->GetBodies(), error);
     WriteRoom(*_episode, room, env.PhysicsScene().GetGravity(), error);
     _physicsDt = 1.0 / spec.physicsHz;
@@ -1529,7 +1550,9 @@ class Recording {
     // between that step and the frame (pushes, DR), so a frame holds the state the next decision
     // starts from.
     _physics->Record(time, error);
-    _robotics->Record(time, error);
+    for (auto const& robot : _robotics) {
+      robot->Record(time, error);
+    }
     _goal->Record(time, error);
     if (_viz) {
       _viz->Record(time, error);
@@ -1550,7 +1573,7 @@ class Recording {
     _episode->WriteConstantScalars(
         kResultEntity, {.archetype = kTaskResult, .component = kSteps}, stepCount, error);
     _physics.reset();
-    _robotics.reset();
+    _robotics.clear();
     _viz.reset();
     _goal.reset();
     if (!keep || !error.IsOK()) {
@@ -1715,7 +1738,7 @@ class Recording {
   bool _series = false;
   std::unique_ptr<rec::Episode> _episode;
   std::unique_ptr<rec::PhysicsRecorder> _physics;
-  std::unique_ptr<rec::RoboticsRecorder> _robotics;
+  std::vector<std::unique_ptr<rec::RoboticsRecorder>> _robotics;
   std::unique_ptr<VizLayers> _viz;
   std::unique_ptr<GoalGhost> _goal;
   // The current decision's frame and physics steps so far.
