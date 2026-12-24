@@ -16,6 +16,8 @@
 
 #include <superdex_lab/composed_lab.h>
 
+#include "robot_setup.h"
+
 #include <superdex_lab/controllers/lab_joint_pd.h>
 #include <superdex_lab/robots.h>
 
@@ -118,57 +120,6 @@ pinocchio::SE3 RobotFrameToPinocchioSE3(RobotFrame const& frame) {
       static_cast<double>(frame.offset[1]),
       static_cast<double>(frame.offset[2]));
   return {eq.normalized().toRotationMatrix(), t};
-}
-
-std::string ResolveAuthorityArtifactPath(
-    std::string const& rawPath,
-    std::string const& anchorFile,
-    std::string const& fallbackDir) {
-  if (rawPath.empty()) {
-    return {};
-  }
-  if (rawPath.rfind("//", 0) == 0) {
-    std::string const rel = rawPath.substr(2);
-    for (std::string const& start : {anchorFile, fallbackDir}) {
-      if (start.empty()) {
-        continue;
-      }
-      fs::path cur = fs::path(start);
-      std::error_code ec;
-      if (fs::is_regular_file(cur, ec)) {
-        cur = cur.parent_path();
-      }
-      cur = fs::weakly_canonical(cur, ec);
-      while (!cur.empty()) {
-        fs::path const cand = (cur / rel).lexically_normal();
-        if (fs::is_regular_file(cand, ec)) {
-          return cand.generic_string();
-        }
-        fs::path const parent = cur.parent_path();
-        if (parent == cur) {
-          break;
-        }
-        cur = parent;
-      }
-    }
-  }
-  fs::path const p(rawPath);
-  if (p.is_absolute()) {
-    return p.lexically_normal().generic_string();
-  }
-  if (!anchorFile.empty()) {
-    fs::path const base =
-        fs::is_regular_file(anchorFile) ? fs::path(anchorFile).parent_path() : fs::path(anchorFile);
-    fs::path const cand = (base / p).lexically_normal();
-    std::error_code ec;
-    if (fs::exists(cand, ec)) {
-      return cand.generic_string();
-    }
-  }
-  if (!fallbackDir.empty()) {
-    return (fs::path(fallbackDir) / p).lexically_normal().generic_string();
-  }
-  return p.lexically_normal().generic_string();
 }
 
 bool ParseControllerCalibration(

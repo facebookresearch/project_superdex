@@ -2770,6 +2770,36 @@ TEST(LabAuthoringTest, ALeafEditsSingleEntriesAndASlotMapLeavesFeaturesAlone) {
   EXPECT_EQ(lab.jointGroups.size(), 2u);
 }
 
+// A finished lab can be saved in any folder, so the path of a calibration file is absolute in it.
+// The control file names it relative to its own folder, or with "//" in a folder above that.
+TEST(LabAuthoringTest, AFinishedLabHoldsAbsoluteCalibrationPaths) {
+  std::filesystem::path const calibration =
+      std::filesystem::canonical(WriteLabFile("cp/controls/calibrations/arm.json", "{}"));
+  WriteLabFile(
+      "cp/station.superdex_lab",
+      R"({"scene": "s.superdex_scene", "physicsHz": 200, "slots": {
+            "arm": {"bot": "b", "gravityCompensated": false, "endEffectorGravity": false}}})");
+  std::filesystem::path const lab = std::filesystem::canonical(WriteLabFile(
+      "cp/lab.superdex_lab",
+      R"({"embodimentBase": "station.superdex_lab", "episodeS": 5.0,
+          "controlBase": "controls/arms/control.superdex_lab"})"));
+  for (std::string const above : {"../", "//"}) {
+    WriteLabFile(
+        "cp/controls/arms/control.superdex_lab",
+        R"({"controlHz": 50, "slots": {"arm": {
+              "controllerModelSource": "golden_ir", "controllerLimits": {}, "controllerCalibration":
+                {"mode": "vetted_calibration", "authorityArtifact": ")" +
+            above + R"(calibrations/arm.json"}}}})");
+    LabConfig config;
+    std::string error;
+
+    ASSERT_TRUE(LoadLabFile(lab.string(), config, error)) << error;
+    EXPECT_NE(
+        DumpLabConfig(config).find('"' + calibration.generic_string() + '"'), std::string::npos)
+        << above;
+  }
+}
+
 TEST(LabAuthoringTest, SingleEntrySlotMapRewritesQualifiedActionsAndRebasesSpawnablePrefabs) {
   WriteLabFile(
       "sm1_emb.superdex_lab",

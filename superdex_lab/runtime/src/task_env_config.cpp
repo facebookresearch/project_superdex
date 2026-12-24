@@ -755,6 +755,22 @@ void ResolvePathString(std::filesystem::path const& directory, std::string& valu
   value = std::filesystem::absolute(directory / value).lexically_normal().generic_string();
 }
 
+/* Makes the path of the file that `calibration` names absolute. The lab file that names it is in
+   `directory`, and the lab in `labDirectory`. */
+void ResolveCalibrationPath(
+    std::filesystem::path const& directory,
+    std::filesystem::path const& labDirectory,
+    picojson::object& calibration) {
+  auto const file = calibration.find("authorityArtifact");
+  if (file != calibration.end() && file->second.is<std::string>()) {
+    std::filesystem::path const here = std::filesystem::current_path();
+    file->second = picojson::value{ResolveAuthorityArtifactPath(
+        file->second.get<std::string>(),
+        (here / directory).string(),
+        (here / labDirectory).string())};
+  }
+}
+
 void TransformSpawnablePrefabsPaths(
     picojson::value& value,
     std::function<void(std::string&)> const& fn) {
@@ -1962,6 +1978,10 @@ void RebaseParentPaths(
       }
       picojson::object& slotObj = slotVal.get<picojson::object>();
       rebaseKey(slotObj, "controllerModel");
+      if (auto const cal = slotObj.find("controllerCalibration");
+          cal != slotObj.end() && cal->second.is<picojson::object>()) {
+        ResolveCalibrationPath(parentDir, leafDir, cal->second.get<picojson::object>());
+      }
       if (auto const lgf = slotObj.find("linkGroupsFrom");
           lgf != slotObj.end() && lgf->second.is<picojson::object>()) {
         rebaseKey(lgf->second.get<picojson::object>(), "robots");
@@ -3676,6 +3696,13 @@ bool LoadLabFile(
   }
   for (auto& entry : loaded.slots) {
     ResolvePathString(directory, entry.second.controllerModel);
+    std::string& calibration = entry.second.controllerCalibration;
+    picojson::value parsed;
+    picojson::parse(parsed, calibration.begin(), calibration.end(), nullptr);
+    if (parsed.is<picojson::object>()) {
+      ResolveCalibrationPath(directory, directory, parsed.get<picojson::object>());
+      calibration = parsed.serialize();
+    }
   }
   if (!loaded.taskSpawnablePrefabs.empty()) {
     picojson::value parsed;

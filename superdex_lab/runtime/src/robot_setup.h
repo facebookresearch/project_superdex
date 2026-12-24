@@ -322,6 +322,14 @@ bool EditRegistryPrefab(
 /// $XDG_CACHE_HOME or ~/.cache elsewhere), else the temporary directory's superdex_lab.
 std::string ControllerModelCache();
 
+/// The file that a slot's `controllerCalibration.authorityArtifact`, `rawPath`, names: relative to
+/// `anchorFile`, a file or a folder, else to the folder `fallbackDir`. With "//", it is searched
+/// for from each of them upwards.
+std::string ResolveAuthorityArtifactPath(
+    std::string const& rawPath,
+    std::string const& anchorFile,
+    std::string const& fallbackDir);
+
 /// The URDF of `nominal` (a bot file's robot, before the env's prefab edits and startup DR), its
 /// continuous joints bounded, written once into the controller-model cache (see
 /// ControllerModelCache): its path, or empty with `error` set when it cannot be exported or
