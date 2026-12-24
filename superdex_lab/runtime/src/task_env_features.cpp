@@ -326,12 +326,14 @@ FeatureScene TaskEnv::Impl::Features() {
       rigidEntities.emplace_back(role, actor);
       if (!actor->IsStatic()) {
         featureScene.velocities.emplace(
-            role, [this, a = actor] { return TwistFromBase(a, Real3{}); });
+            role, [this, a = actor] { return TaskFrameUnit()->TwistFromBase(a, Real3{}); });
       }
     }
     if (featureScene.jointGroups.contains(role) ||
         !featureScene.poses
-             .emplace(role, [this, a = actor] { return FromFrame(a->GetRootTransform()); })
+             .emplace(
+                 role,
+                 [this, a = actor] { return TaskFrameUnit()->FromFrame(a->GetRootTransform()); })
              .second) {
       entityClash = role;
     }
