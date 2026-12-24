@@ -243,8 +243,19 @@ struct FeatureScene {
     std::vector<int> measuredIndices;
   };
 
-  /// Each pose in the base frame (the task frame), by object name.
+  /// The robot in whose base frame a pose is read, and that frame's pose in the world.
+  struct PoseFrame {
+    void const* robot = nullptr;
+    std::function<mochi::TransformRT()> worldFromBase;
+  };
+
+  /// Each pose in the base frame (the task frame), by object name; a robot's in its own base frame.
   std::map<std::string, std::function<mochi::TransformRT()>, std::less<>> poses;
+  /// The frames of the robots', objects' and entities' poses by name, and the robot whose base
+  /// frame is the task's. A feature that relates two poses of different frames reads both in the
+  /// task's. A component's pose output has no entry: it is related to another pose as it is.
+  std::map<std::string, PoseFrame, std::less<>> poseFrames;
+  void const* taskRobot = nullptr;
   /// The velocities of some of those poses in base axes (see Twist), by object name.
   std::map<std::string, std::function<Twist()>, std::less<>> velocities;
   /// The kinetic energy of the bodies of some of those objects, by object name.

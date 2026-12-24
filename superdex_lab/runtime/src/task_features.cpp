@@ -116,12 +116,41 @@ HorizontalDistance(mochi::Real3 const& a, mochi::Real3 const& b, mochi::Real3 co
   return std::sqrt(sum);
 }
 
-/* The reader for distance feature `rest` of `pose` (see FeatureScene), or an empty one. */
-FeatureReader DistanceReader(
-    std::string_view rest,
-    std::function<mochi::TransformRT()> const& pose,
-    FeatureScene const& scene) {
+using Pose = std::function<mochi::TransformRT()>;
+
+/* The scene's pose `name` in the task's frame, if its own is known (see FeatureScene). */
+Pose InTaskFrame(std::string_view name, FeatureScene const& scene) {
+  Pose const& pose = scene.poses.find(name)->second;
+  auto const own = scene.poseFrames.find(name);
+  if (own == scene.poseFrames.end() || own->second.robot == scene.taskRobot) {
+    return pose;
+  }
+  return [pose, worldFromOwn = own->second.worldFromBase, worldFromTask = scene.worldFromBase] {
+    return mochi::Invert(worldFromTask()) * worldFromOwn() * pose();
+  };
+}
+
+/* The scene's poses `a` and `b` in one frame: their own if they share it, else the task's, which
+   `inWorld` needs in any case. As they are if either's frame isn't known. */
+std::pair<Pose, Pose> InOneFrame(
+    std::string_view a,
+    std::string_view b,
+    FeatureScene const& scene,
+    bool inWorld = false) {
+  auto const frameA = scene.poseFrames.find(a);
+  auto const frameB = scene.poseFrames.find(b);
+  if (frameA == scene.poseFrames.end() || frameB == scene.poseFrames.end() ||
+      (frameA->second.robot == frameB->second.robot && !inWorld)) {
+    return {scene.poses.find(a)->second, scene.poses.find(b)->second};
+  }
+  return {InTaskFrame(a, scene), InTaskFrame(b, scene)};
+}
+
+/* The reader for distance feature `rest` of pose `name` (see FeatureScene), or an empty one. */
+FeatureReader
+DistanceReader(std::string_view rest, std::string_view name, FeatureScene const& scene) {
   if (rest == kDisplacement && scene.atEpisodeStart) {
+    Pose const& pose = scene.poses.find(name)->second;
     return {1, [pose, start = scene.atEpisodeStart(pose)](mochi::Span<float> out) {
               out[0] =
                   static_cast<float>(Distance(pose().GetTranslation(), start().GetTranslation()));
@@ -132,9 +161,10 @@ FeatureReader DistanceReader(
     if (frame == scene.poses.end() || !scene.worldFromBase || !scene.gravity) {
       return {};
     }
+    auto const both = InOneFrame(name, frame->first, scene, /*inWorld*/ true);
     return {
         2,
-        [pose, f = frame->second, base = scene.worldFromBase, gravity = scene.gravity](
+        [pose = both.first, f = both.second, base = scene.worldFromBase, gravity = scene.gravity](
             mochi::Span<float> out) {
           mochi::TransformRT const worldFromBase = base();
           mochi::Real3 const a = worldFromBase.TransformPoint(pose().GetTranslation());
@@ -159,16 +189,18 @@ FeatureReader DistanceReader(
     return {};
   }
   if (!horizontal) {
-    return {1, [pose, f = frame->second](mochi::Span<float> out) {
+    auto const both = InOneFrame(name, frame->first, scene);
+    return {1, [pose = both.first, f = both.second](mochi::Span<float> out) {
               out[0] = static_cast<float>(Distance(pose().GetTranslation(), f().GetTranslation()));
             }};
   }
   if (!scene.worldFromBase || !scene.gravity) {
     return {};
   }
+  auto const both = InOneFrame(name, frame->first, scene, /*inWorld*/ true);
   return {
       1,
-      [pose, f = frame->second, base = scene.worldFromBase, gravity = scene.gravity](
+      [pose = both.first, f = both.second, base = scene.worldFromBase, gravity = scene.gravity](
           mochi::Span<float> out) {
         mochi::TransformRT const worldFromBase = base();
         out[0] = static_cast<float>(HorizontalDistance(
@@ -178,18 +210,16 @@ FeatureReader DistanceReader(
       }};
 }
 
-/* The reader for pose feature `rest` of `pose`, or an empty one. */
-FeatureReader PoseReader(
-    std::string_view rest,
-    std::function<mochi::TransformRT()> const& pose,
-    FeatureScene const& scene) {
+/* The reader for pose feature `rest` of the scene's pose `name`, or an empty one. */
+FeatureReader PoseReader(std::string_view rest, std::string_view name, FeatureScene const& scene) {
+  Pose const& own = scene.poses.find(name)->second;
   for (auto const& [suffix, feature] :
        {std::pair{kTranslationFromBase, PoseFeature::Translation},
         std::pair{kRotationFromBaseQuat, PoseFeature::Quaternion},
         std::pair{kRotationFromBaseQuatUnique, PoseFeature::QuaternionUnique},
         std::pair{kRotationFromBaseRot6d, PoseFeature::Rotation6d}}) {
     if (rest == suffix) {
-      return {PoseFeatureWidth(feature), [pose, f = feature](mochi::Span<float> out) {
+      return {PoseFeatureWidth(feature), [pose = own, f = feature](mochi::Span<float> out) {
                 WritePoseFeature(pose(), f, out);
               }};
     }
@@ -217,14 +247,18 @@ FeatureReader PoseReader(
     if (frame == scene.poses.end()) {
       return {};
     }
-    return {PoseFeatureWidth(feature), [pose, f = frame->second, feature](mochi::Span<float> out) {
-              WritePoseFeature(mochi::Invert(f()) * pose(), feature, out);
-            }};
+    auto const both = InOneFrame(name, frameName, scene);
+    return {
+        PoseFeatureWidth(feature),
+        [pose = both.first, f = both.second, feature](mochi::Span<float> out) {
+          WritePoseFeature(mochi::Invert(f()) * pose(), feature, out);
+        }};
   }
   if (StartsWith(rest, kTranslationFromPrefix)) {
     auto const frame = scene.poses.find(rest.substr(kTranslationFromPrefix.size()));
     if (frame != scene.poses.end()) {
-      return {3, [pose, f = frame->second](mochi::Span<float> out) {
+      auto const both = InOneFrame(name, frame->first, scene);
+      return {3, [pose = both.first, f = both.second](mochi::Span<float> out) {
                 mochi::TransformRT const reference = f();
                 mochi::TransformRT const p = pose();
                 for (int i = 0; i < 3; ++i) {
@@ -236,18 +270,21 @@ FeatureReader PoseReader(
   }
   if (StartsWith(rest, kRotationErrorToPrefix) && rest.ends_with(kRot6dMjlabSuffix)) {
     constexpr std::string_view kInBaseSuffix = ".in_base";
-    std::string_view const name = rest.substr(
+    std::string_view const goalName = rest.substr(
         kRotationErrorToPrefix.size(),
         rest.size() - kRotationErrorToPrefix.size() - kRot6dMjlabSuffix.size());
-    auto goal = scene.poses.find(name);
+    auto goal = scene.poses.find(goalName);
     // A pose's own name may end in the suffix too, so it comes first.
-    bool const inBase = goal == scene.poses.end() && name.ends_with(kInBaseSuffix);
+    bool const inBase = goal == scene.poses.end() && goalName.ends_with(kInBaseSuffix);
     if (inBase) {
-      goal = scene.poses.find(name.substr(0, name.size() - kInBaseSuffix.size()));
+      goal = scene.poses.find(goalName.substr(0, goalName.size() - kInBaseSuffix.size()));
     }
     if (goal != scene.poses.end() && (inBase || scene.worldFromBase)) {
+      auto const both = InOneFrame(name, goal->first, scene, /*inWorld*/ !inBase);
       return {
-          6, [pose, g = goal->second, base = scene.worldFromBase, inBase](mochi::Span<float> out) {
+          6,
+          [pose = both.first, g = both.second, base = scene.worldFromBase, inBase](
+              mochi::Span<float> out) {
             mochi::Quaternion const basis = inBase ? mochi::Quaternion{} : base().GetRotation();
             mochi::Matrix3x3r const m = mochi::ToMatrix3x3(
                 basis * pose().GetRotation() * (basis * g().GetRotation()).GetConjugate());
@@ -268,7 +305,8 @@ FeatureReader PoseReader(
       char* end = nullptr;
       long const n = std::strtol(fold.c_str(), &end, 10);
       if (frame != scene.poses.end() && !fold.empty() && *end == '\0' && n > 0) {
-        return {2, [pose, f = frame->second, n](mochi::Span<float> out) {
+        auto const both = InOneFrame(name, frame->first, scene);
+        return {2, [pose = both.first, f = both.second, n](mochi::Span<float> out) {
                   mochi::real const yaw = static_cast<mochi::real>(n) *
                       (Yaw(pose().GetRotation()) - Yaw(f().GetRotation()));
                   out[0] = static_cast<float>(std::sin(yaw));
@@ -277,7 +315,7 @@ FeatureReader PoseReader(
       }
     }
   }
-  return DistanceReader(rest, pose, scene);
+  return DistanceReader(rest, name, scene);
 }
 
 /* The reader for velocity feature `rest` of `twist`, or an empty one. */
@@ -1192,8 +1230,10 @@ FeatureReader CenterOfMassReader(
   }
   return {
       1,
-      [links = std::move(links), f = frame->second, base = scene.worldFromBase, centroid](
-          mochi::Span<float> out) {
+      [links = std::move(links),
+       f = InTaskFrame(frame->first, scene),
+       base = scene.worldFromBase,
+       centroid](mochi::Span<float> out) {
         mochi::Real3 const target = base().TransformPoint(f().GetTranslation());
         std::array<double, 3> sum{};
         double distances = 0.0;
@@ -1430,7 +1470,7 @@ FeatureReader LinkSetReader(
     }
     auto const pose = scene.poses.find(link);
     if (pose != scene.poses.end() && !StartsWith(rest, kContactPrefix)) {
-      parts.push_back(PoseReader(rest, pose->second, scene));
+      parts.push_back(PoseReader(rest, link, scene));
       auto const velocity = scene.velocities.find(link);
       if (!parts.back() && velocity != scene.velocities.end()) {
         parts.back() = VelocityReader(rest, velocity->second);
@@ -1750,7 +1790,7 @@ FeatureReader MakeFeatureReader(
     }
   }
   if (pose != scene.poses.end() && refusal.empty()) {
-    if (auto reader = PoseReader(poseRest, pose->second, scene)) {
+    if (auto reader = PoseReader(poseRest, pose->first, scene)) {
       return reader;
     }
     auto const velocity = scene.velocities.find(pose->first);

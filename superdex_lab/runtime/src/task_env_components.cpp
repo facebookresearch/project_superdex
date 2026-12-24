@@ -74,6 +74,7 @@ void TaskEnv::Impl::AddPose(int slot) {
     auto const r = [&v](int i) { return static_cast<real>(v[i]); };
     return TransformRT(Normalize(Quaternion(r(3), r(4), r(5), r(6))), Real3{r(0), r(1), r(2)});
   };
+  features.poseFrames.erase(outputs->Name(slot));
 }
 
 double TaskEnv::Impl::ControlDt() const {

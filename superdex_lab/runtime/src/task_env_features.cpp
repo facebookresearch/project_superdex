@@ -109,6 +109,19 @@ bool HasInputs(BotScene const& botScene, SensorHandle handle, SensorBase const& 
   return false;
 }
 
+/* Adds pose `name`, which `pose` reads in `unit`'s base frame, unless the scene has the name. */
+bool AddPoseOf(
+    RobotUnit const& unit,
+    std::string const& name,
+    std::function<TransformRT()> pose,
+    FeatureScene& featureScene) {
+  bool const added = featureScene.poses.emplace(name, std::move(pose)).second;
+  if (added) {
+    featureScene.poseFrames[name] = {&unit, [u = &unit] { return u->WorldFromFrame(); }};
+  }
+  return added;
+}
+
 } // namespace
 
 std::vector<std::vector<Actor const*>> RobotUnit::SkinBoneLinks(
@@ -175,11 +188,17 @@ std::vector<std::vector<Actor const*>> RobotUnit::SkinBoneLinks(
 
 FeatureScene TaskEnv::Impl::Features() {
   FeatureScene featureScene;
+  featureScene.taskRobot = TaskFrameUnit();
   for (RobotUnit const* unit : units) {
     AddToolFeatures(*unit, featureScene);
   }
   for (TaskObject const& object : objects) {
-    featureScene.poses[object.name] = [this, &object] { return ObjectFromBase(object); };
+    featureScene.poses.erase(object.name); // a robot's tool of the same name
+    AddPoseOf(
+        *TaskFrameUnit(),
+        object.name,
+        [this, &object] { return ObjectFromBase(object); },
+        featureScene);
     if (!ObjectBodies(object).empty()) {
       featureScene.kineticEnergies[object.name] = [this, &object] {
         std::vector<Actor const*> const bodies = ObjectBodies(object);
@@ -247,8 +266,11 @@ FeatureScene TaskEnv::Impl::Features() {
             }});
   }
   // The task root is the world.
-  featureScene.poses.emplace(
-      std::string{names::kTaskRoot}, [this] { return TaskFrameUnit()->FromFrame(TransformRT{}); });
+  AddPoseOf(
+      *TaskFrameUnit(),
+      std::string{names::kTaskRoot},
+      [this] { return TaskFrameUnit()->FromFrame(TransformRT{}); },
+      featureScene);
   for (RobotUnit const* unit : units) {
     AddLinkFeatures(*unit, featureScene);
   }
@@ -330,11 +352,11 @@ FeatureScene TaskEnv::Impl::Features() {
       }
     }
     if (featureScene.jointGroups.contains(role) ||
-        !featureScene.poses
-             .emplace(
-                 role,
-                 [this, a = actor] { return TaskFrameUnit()->FromFrame(a->GetRootTransform()); })
-             .second) {
+        !AddPoseOf(
+            *TaskFrameUnit(),
+            role,
+            [this, a = actor] { return TaskFrameUnit()->FromFrame(a->GetRootTransform()); },
+            featureScene)) {
       entityClash = role;
     }
   }
@@ -381,14 +403,19 @@ void TaskEnv::Impl::AddToolFeatures(RobotUnit const& unit, FeatureScene& feature
       continue;
     }
     int const index = static_cast<int>(c);
-    featureScene.poses[u->prefix + names::FeatureOf(controller.name, names::kTcp)] = [u, index] {
-      return u->BaseToFrame(u->ToolFromBase(index));
-    };
-    featureScene.poses[u->prefix + names::FeatureOf(controller.name, names::kTcpTarget)] = [u,
-                                                                                            index] {
-      return u->BaseToFrame(
-          u->FromRootToBase(PoseFromInput({u->inputs[index].data(), u->inputs[index].size()})));
-    };
+    AddPoseOf(
+        unit,
+        u->prefix + names::FeatureOf(controller.name, names::kTcp),
+        [u, index] { return u->BaseToFrame(u->ToolFromBase(index)); },
+        featureScene);
+    AddPoseOf(
+        unit,
+        u->prefix + names::FeatureOf(controller.name, names::kTcpTarget),
+        [u, index] {
+          return u->BaseToFrame(
+              u->FromRootToBase(PoseFromInput({u->inputs[index].data(), u->inputs[index].size()})));
+        },
+        featureScene);
   }
   if (u->registryTcp) {
     int const arm = u->controllers->Find(kArmController);
@@ -398,9 +425,11 @@ void TaskEnv::Impl::AddToolFeatures(RobotUnit const& unit, FeatureScene& feature
             arm >= 0 ? u->FindRobotLink(u->registryTcp->link, unused) : nullptr;
         link != nullptr && !featureScene.poses.contains(tcp)) {
       TransformRT const linkFromTcp{u->registryTcp->rotation, u->registryTcp->offset};
-      featureScene.poses[tcp] = [u, link, linkFromTcp] {
-        return u->FromFrame(link->GetRootTransform() * linkFromTcp);
-      };
+      AddPoseOf(
+          unit,
+          tcp,
+          [u, link, linkFromTcp] { return u->FromFrame(link->GetRootTransform() * linkFromTcp); },
+          featureScene);
     }
     // Where a pose controller's tool is `arm.tcp` (measured: the model's at the measured joints),
     // the registry's TCP on the simulated links as `arm.registry_tcp`.
@@ -409,8 +438,11 @@ void TaskEnv::Impl::AddToolFeatures(RobotUnit const& unit, FeatureScene& feature
         link != nullptr && featureScene.poses.contains(tcp) &&
         u->inputKinds[static_cast<std::size_t>(arm)] == kPose) {
       TransformRT const linkFromTcp{u->registryTcp->rotation, u->registryTcp->offset};
-      featureScene.poses[u->prefix + names::FeatureOf(kArmController, kRegistryTcp)] =
-          [u, link, linkFromTcp] { return u->FromFrame(link->GetRootTransform() * linkFromTcp); };
+      AddPoseOf(
+          unit,
+          u->prefix + names::FeatureOf(kArmController, kRegistryTcp),
+          [u, link, linkFromTcp] { return u->FromFrame(link->GetRootTransform() * linkFromTcp); },
+          featureScene);
     }
     // The registry TCP's velocity on the simulated links, as `arm.tcp`'s and
     // `arm.registry_tcp`'s, also where `arm.tcp`'s pose is a model's.
@@ -439,7 +471,8 @@ void TaskEnv::Impl::AddLinkFeatures(RobotUnit const& unit, FeatureScene& feature
     std::string const name = u->prefix + std::string{std::string_view{shape.linkNames[l]}};
     featureScene.links.emplace_back(name, link);
     featureScene.linkWorldFromBase.emplace(link, [u] { return u->WorldFromFrame(); });
-    featureScene.poses.emplace(name, [u, link] { return u->FromFrame(link->GetRootTransform()); });
+    AddPoseOf(
+        unit, name, [u, link] { return u->FromFrame(link->GetRootTransform()); }, featureScene);
     featureScene.velocities.emplace(name, [u, link] { return u->TwistFromBase(link, {}); });
   }
   // Skin features read the first robot's skin. A skin without a shape is only drawn, so the links
