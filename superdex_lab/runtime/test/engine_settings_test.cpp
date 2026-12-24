@@ -172,7 +172,7 @@ TEST_F(EngineSettingsTest, TheTaskCriteriaTimingIsTheLabDefaultUntilTheLabSetsIt
   EXPECT_EQ(set.source, "lab");
 }
 
-// An unset integration method comes from Lab; an unset tolerance comes from the scene.
+// An unset integration method is the lab default; an unset tolerance is the base profile's.
 TEST_F(EngineSettingsTest, DefaultIntegratorAndToleranceHaveDifferentSources) {
   LabConfig config = _config;
   config.integrationMethod.clear();
@@ -181,7 +181,8 @@ TEST_F(EngineSettingsTest, DefaultIntegratorAndToleranceHaveDifferentSources) {
   std::vector<EngineSetting> const settings = Settings(config);
 
   EXPECT_EQ(
-      Find(settings, "mochi.scene.solver.nonLinearSolver.relStepTol")->source, "Mochi default");
+      Find(settings, "mochi.scene.solver.nonLinearSolver.relStepTol")->source,
+      "basePhysicsProfile superdex_2026_12");
   EXPECT_EQ(Find(settings, "mochi.scene.solver.integrationMethod")->source, "lab default");
 }
 
@@ -205,12 +206,55 @@ TEST_F(EngineSettingsTest, LiftUsesMatchingSmoothingAndThresholdWithoutAPhysicsP
       auto const* row =
           Find(settings, std::string{"mochi.actor."} + actor->GetName() + ".contact." + field);
       ASSERT_NE(row, nullptr) << name << ": " << field;
-      EXPECT_EQ(row->source, "SuperDex default") << row->key;
+      EXPECT_EQ(row->source, "basePhysicsProfile superdex_2026_12") << row->key;
     }
     auto const params = actor->GetContactParams(mochi::ErrorAssert{});
     EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.0001f) << name;
     EXPECT_EQ(params.penaltyThresholdDefault, params.penaltySmoothingHalfDistance) << name;
   }
+}
+
+TEST_F(EngineSettingsTest, BaseContactOverridesRespectCalibrationAndReportEachSource) {
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      test::Assets("tasks/wuji_reorient/wuji_reorient_skinned.superdex_lab").string(),
+      config,
+      error))
+      << error;
+  config = NominalConfig(config);
+  config.penaltyThresholdDefault = 0;
+  auto const settings = Settings(config);
+  for (std::string const name : {"cube", "wuji_hand2_beta1_skinned_right"}) {
+    auto const prefix = "mochi.actor." + name + ".contact.";
+    auto const* width = Find(settings, prefix + "penaltySmoothingHalfDistance");
+    auto const* threshold = Find(settings, prefix + "penaltyThresholdDefault");
+    ASSERT_NE(width, nullptr);
+    ASSERT_NE(threshold, nullptr);
+    EXPECT_EQ(width->source, "basePhysicsProfile superdex_2026_12");
+    EXPECT_FLOAT_EQ(std::stof(width->value), 0.0001f);
+    EXPECT_EQ(threshold->source, "lab");
+    EXPECT_EQ(std::stof(threshold->value), 0);
+  }
+  config.basePhysicsProfile = "superdex_pre_2026_12";
+  config.penaltyThresholdDefault.reset();
+  auto const legacy = Settings(config);
+  for (auto const& [field, value] : std::vector<std::pair<std::string, float>>{
+           {"penaltySmoothingHalfDistance", 0.005f}, {"penaltyThresholdDefault", 0.001f}}) {
+    auto const* replay = Find(legacy, "mochi.actor.cube.contact." + field);
+    ASSERT_NE(replay, nullptr) << field;
+    EXPECT_FLOAT_EQ(std::stof(replay->value), value) << field;
+    EXPECT_EQ(replay->source, "basePhysicsProfile superdex_pre_2026_12") << field;
+  }
+
+  LabConfig calibrated = _config;
+  calibrated.penaltySmoothingHalfDistance = 0.00001f;
+  calibrated.penaltyThresholdDefault = 0;
+  auto const tuned = Settings(calibrated);
+  auto const* cube = Find(tuned, "mochi.actor.cube.contact.penaltySmoothingHalfDistance");
+  ASSERT_NE(cube, nullptr);
+  EXPECT_EQ(cube->source, "asset");
+  EXPECT_FLOAT_EQ(std::stof(cube->value), 0.001f);
 }
 
 TEST_F(EngineSettingsTest, PreservesAuthoredSmoothingAndItsMatchingThreshold) {
@@ -256,6 +300,7 @@ TEST_F(EngineSettingsTest, SkinnedBotGetsLabSmoothingBeforeStartupRandomization)
       config,
       error))
       << error;
+  config.penaltySmoothingHalfDistance = 0.0004f;
   config.events.push_back(
       {"skin_smoothing",
        "randomize_field",
@@ -272,13 +317,16 @@ TEST_F(EngineSettingsTest, SkinnedBotGetsLabSmoothingBeforeStartupRandomization)
     auto const* after = Find(live, prefix + field);
     ASSERT_NE(before, nullptr);
     ASSERT_NE(after, nullptr);
-    EXPECT_EQ(before->source, "SuperDex default");
+    EXPECT_EQ(
+        before->source,
+        field == "penaltySmoothingHalfDistance" ? "lab" : "basePhysicsProfile superdex_2026_12");
     EXPECT_EQ(
         after->source,
-        field == "penaltySmoothingHalfDistance" ? "domain randomization" : "SuperDex default");
+        field == "penaltySmoothingHalfDistance" ? "domain randomization"
+                                                : "basePhysicsProfile superdex_2026_12");
   }
   auto const params = skin->GetContactParams(mochi::ErrorAssert{});
-  EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.00005f);
+  EXPECT_FLOAT_EQ(params.penaltySmoothingHalfDistance, 0.0002f);
   EXPECT_FLOAT_EQ(params.penaltyThresholdDefault, 0.0001f);
 }
 
@@ -331,8 +379,8 @@ TEST_F(EngineSettingsTest, TheFrictionModeIsMochisUntilTheLabSetsIt) {
   }
 }
 
-// The settings report the scene's tolerance (Mochi's default here) for either integrator,
-// the profile's, or the lab's own.
+// The settings report the base profile's tolerance for either integrator, the solver profile's, or
+// the lab's own.
 TEST_F(EngineSettingsTest, TheStepToleranceRowNamesItsSourceInEveryMode) {
   std::string const key = "mochi.scene.solver.nonLinearSolver.relStepTol";
   LabConfig backwardEuler = _config;
@@ -344,10 +392,13 @@ TEST_F(EngineSettingsTest, TheStepToleranceRowNamesItsSourceInEveryMode) {
   profiled.physicsProfile = "mochi_recommended_2026_11";
   LabConfig own = profiled;
   own.newtonRelStepTol = 1e-9;
+  LabConfig replay = backwardEuler;
+  replay.basePhysicsProfile = "superdex_pre_2026_12";
 
   for (auto const& [config, source] : std::vector<std::pair<LabConfig, std::string>>{
-           {backwardEuler, "Mochi default"},
-           {bdf2, "Mochi default"},
+           {backwardEuler, "basePhysicsProfile superdex_2026_12"},
+           {bdf2, "basePhysicsProfile superdex_2026_12"},
+           {replay, "basePhysicsProfile superdex_pre_2026_12"},
            {profiled, "physicsProfile mochi_recommended_2026_11"},
            {own, "lab"}}) {
     std::vector<EngineSetting> const settings = Settings(config);

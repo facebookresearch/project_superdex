@@ -157,6 +157,27 @@ void WriteRunConfig(
   }
   MOCHI_ERROR_RETURN(error);
   fields["files"] = picojson::value{files};
+  PhysicsProfileSettings const physics = ResolvePhysicsProfile(config);
+  picojson::object const sources{
+      {"penaltySmoothingHalfDistance",
+       picojson::value{config.penaltySmoothingHalfDistance ? "lab" : "basePhysicsProfile"}},
+      {"penaltyThresholdDefault",
+       picojson::value{config.penaltyThresholdDefault ? "lab" : "basePhysicsProfile"}},
+      {"newtonRelStepTol",
+       picojson::value{
+           config.newtonRelStepTol        ? "lab"
+               : physics.newtonRelStepTol ? "physicsProfile"
+                                          : "basePhysicsProfile"}}};
+  fields["physicsDefaults"] = picojson::value{picojson::object{
+      {"basePhysicsProfile", picojson::value{config.basePhysicsProfile}},
+      {"sources", picojson::value{sources}},
+      {"penaltySmoothingHalfDistance",
+       picojson::value{static_cast<double>(physics.contact.penaltySmoothingHalfDistance)}},
+      {"penaltyThresholdDefault",
+       picojson::value{static_cast<double>(physics.contact.penaltyThresholdDefault)}},
+      {"newtonRelStepTol",
+       picojson::value{
+           static_cast<double>(physics.newtonRelStepTol.value_or(physics.baseRelStepTol))}}}};
   WriteWhole(ResolvedLabPath(stem), DumpLabConfig(config), error);
   WriteWhole(RunFilePath(stem), run.serialize(true), error);
 }

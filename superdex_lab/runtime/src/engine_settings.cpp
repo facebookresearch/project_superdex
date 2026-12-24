@@ -48,7 +48,6 @@ using namespace mochi;
 
 constexpr char const* kFromLab = "lab";
 constexpr char const* kFromLabDefault = "lab default";
-constexpr char const* kFromSuperDex = "SuperDex default";
 constexpr char const* kFromAsset = "asset";
 constexpr char const* kFromMochi = "Mochi default";
 constexpr char const* kElastoPlasticField = "preferElastoPlasticFriction";
@@ -169,6 +168,24 @@ std::vector<EngineSetting> EngineSettings(TaskEnv& env, LabConfig const& config)
     return resolved ? fromProfile : otherwise;
   };
 
+  auto const baseSource = [&](bool overridden) {
+    return overridden ? std::string{kFromLab} : "basePhysicsProfile " + config.basePhysicsProfile;
+  };
+  out.push_back(
+      {.key = "superdex.basePhysicsProfile",
+       .value = Quoted(config.basePhysicsProfile),
+       .source = LabSource(config.basePhysicsProfile, labDefaults.basePhysicsProfile),
+       .settable = "basePhysicsProfile"});
+  out.push_back(
+      {.key = "superdex.penaltySmoothingHalfDistance",
+       .value = RealText(physics.contact.penaltySmoothingHalfDistance),
+       .source = baseSource(config.penaltySmoothingHalfDistance.has_value()),
+       .settable = "penaltySmoothingHalfDistance"});
+  out.push_back(
+      {.key = "superdex.penaltyThresholdDefault",
+       .value = RealText(physics.contact.penaltyThresholdDefault),
+       .source = baseSource(config.penaltyThresholdDefault.has_value()),
+       .settable = "penaltyThresholdDefault"});
   out.push_back(
       {.key = "superdex.physicsProfile",
        .value = Quoted(config.physicsProfile),
@@ -221,6 +238,9 @@ std::vector<EngineSetting> EngineSettings(TaskEnv& env, LabConfig const& config)
         if (field == "relStepTol" && physics.newtonRelStepTol) {
           return std::string{fromProfile};
         }
+        if (field == "relStepTol" && solver.nonLinearSolver.relStepTol == physics.baseRelStepTol) {
+          return baseSource(false);
+        }
         return {};
       },
       [&](std::string const& field) -> std::string {
@@ -268,7 +288,10 @@ std::vector<EngineSetting> EngineSettings(TaskEnv& env, LabConfig const& config)
                 return std::string{"domain randomization"};
               }
               if (source == TaskEnv::ContactSource::LabDefault) {
-                return std::string{kFromSuperDex};
+                return baseSource(
+                    field == "penaltySmoothingHalfDistance"
+                        ? config.penaltySmoothingHalfDistance.has_value()
+                        : config.penaltyThresholdDefault.has_value());
               }
             }
             if (field == kElastoPlasticField && config.elastoPlasticFriction) {

@@ -1909,6 +1909,112 @@ TEST(LabDumpTest, WritesEveryFieldWithTheVariantApplied) {
   EXPECT_FALSE(observed.contains("clip"));
 }
 
+TEST(PhysicsProfileTest, PinsBaseContactsAndPreservesSolverOverrides) {
+  // Revisit the inheritance check when the upstream sentinel values change.
+  mochi::ContactParams const inherited;
+  EXPECT_FLOAT_EQ(inherited.penaltySmoothingHalfDistance, 0.005f);
+  EXPECT_FLOAT_EQ(inherited.penaltyThresholdDefault, 0.001f);
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("base_contacts.superdex_lab", "{" + kScene + "}").string(), config, error))
+      << error;
+  EXPECT_NE(
+      DumpLabConfig(config).find(R"("basePhysicsProfile": "superdex_2026_12")"), std::string::npos);
+  auto const defaults = ResolvePhysicsProfile(config);
+  EXPECT_FLOAT_EQ(defaults.contact.penaltySmoothingHalfDistance, 0.0001f);
+  EXPECT_FLOAT_EQ(defaults.contact.penaltyThresholdDefault, 0.0001f);
+  EXPECT_TRUE(defaults.integrationMethod.empty());
+  EXPECT_FALSE(defaults.contactDamping.has_value());
+  EXPECT_FLOAT_EQ(defaults.baseRelStepTol, 1.1920929e-6f);
+  EXPECT_FALSE(defaults.baseRelStepTolReplacesScene);
+
+  std::string const leaf = R"({"base":"base_contacts.superdex_lab", "integration": {
+      "physicsProfile":"mochi_recommended_2026_11", "penaltyThresholdDefault":0,
+      "penaltySmoothingHalfDistance":0.00001}})";
+  ASSERT_TRUE(
+      LoadLabFile(WriteLabFile("override_contacts.superdex_lab", leaf).string(), config, error))
+      << error;
+  auto const resolved = ResolvePhysicsProfile(config);
+  EXPECT_FLOAT_EQ(resolved.contact.penaltySmoothingHalfDistance, 0.00001f);
+  EXPECT_EQ(resolved.contact.penaltyThresholdDefault, 0);
+  EXPECT_EQ(resolved.integrationMethod, "bdf2");
+  EXPECT_EQ(resolved.contactDamping, 1);
+}
+
+TEST(PhysicsProfileTest, RejectsUnknownBaseAndInvalidOverrides) {
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(
+      WriteLabFile("check_base.superdex_lab", "{" + kScene + "}").string(), config, error))
+      << error;
+  config.basePhysicsProfile = "latest";
+  EXPECT_TRUE(CheckLabConfig(config).starts_with("basePhysicsProfile"));
+  config.basePhysicsProfile = "superdex_2026_12";
+  for (float const width : {0.0f, -0.001f, std::numeric_limits<float>::infinity()}) {
+    config.penaltySmoothingHalfDistance = width;
+    EXPECT_TRUE(CheckLabConfig(config).starts_with("penaltySmoothingHalfDistance"));
+  }
+  config.penaltySmoothingHalfDistance.reset();
+  config.penaltyThresholdDefault = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_TRUE(CheckLabConfig(config).starts_with("penaltyThresholdDefault"));
+}
+
+// The older profile restores 1e-12 under backward Euler only; BDF2 never had it.
+TEST(PhysicsProfileTest, ThePre202612ProfileRestoresTheToleranceUnderBackwardEuler) {
+  LabConfig config;
+  config.basePhysicsProfile = "superdex_pre_2026_12";
+  auto const backwardEuler = ResolvePhysicsProfile(config);
+  config.integrationMethod = "bdf2";
+  auto const bdf2 = ResolvePhysicsProfile(config);
+
+  EXPECT_FLOAT_EQ(backwardEuler.baseRelStepTol, 1e-12f);
+  EXPECT_TRUE(backwardEuler.baseRelStepTolReplacesScene);
+  EXPECT_FLOAT_EQ(bdf2.baseRelStepTol, 1.1920929e-6f);
+  EXPECT_FALSE(bdf2.baseRelStepTolReplacesScene);
+}
+
+// A resolved lab saved before the base profiles warns how to replay it; a current one, and a lab
+// written by hand, load without a word.
+TEST(PhysicsProfileTest, WarnsWhenAResolvedLabPredatesTheBaseProfile) {
+  auto const warnings = [](std::filesystem::path const& path) {
+    std::vector<std::string> found;
+    mochi::LogFn const previous = mochi::GetLogCallback();
+    mochi::SetLogCallback([&](mochi::LogChannel channel, char const* message, char const*, int) {
+      if (channel == mochi::LogChannel::Warning &&
+          std::string_view{message}.find("basePhysicsProfile") != std::string_view::npos) {
+        found.emplace_back(message);
+      }
+    });
+    LabConfig config;
+    std::string error;
+    EXPECT_TRUE(LoadLabFile(path.string(), config, error)) << error;
+    mochi::SetLogCallback(previous);
+    return found;
+  };
+  std::filesystem::path const authored =
+      WriteLabFile("authored_profile.superdex_lab", "{" + kScene + "}");
+  EXPECT_TRUE(warnings(authored).empty());
+  LabConfig config;
+  std::string error;
+  ASSERT_TRUE(LoadLabFile(authored.string(), config, error)) << error;
+  std::string dump = DumpLabConfig(config);
+  EXPECT_TRUE(warnings(WriteLabFile("current.resolved.superdex_lab", dump)).empty());
+  // A trainer's copy of an authored lab sets `directory`, and the lab may set any other key.
+  std::string const copy =
+      "{" + kScene + R"(, "directory": "/labs", "legacyParity": true, "settleSteps": 2})";
+  EXPECT_TRUE(warnings(WriteLabFile("copied_profile.superdex_lab", copy)).empty());
+
+  std::string const key = R"("basePhysicsProfile": "superdex_2026_12",)";
+  size_t const at = dump.find(key);
+  ASSERT_NE(at, std::string::npos);
+  dump.erase(at, key.size());
+  auto const old = warnings(WriteLabFile("old.resolved.superdex_lab", dump));
+  ASSERT_EQ(old.size(), 1u);
+  EXPECT_NE(old[0].find("superdex_pre_2026_12"), std::string::npos);
+  EXPECT_NE(old[0].find("newtonRelStepTol"), std::string::npos);
+}
+
 // The Mochi team's profile resolves to exactly its four settings, and each key the lab sets wins.
 TEST(PhysicsProfileTest, TheMochiRecommendedProfileResolvesToItsSettingsUnderTheLabsKeys) {
   LabConfig none;

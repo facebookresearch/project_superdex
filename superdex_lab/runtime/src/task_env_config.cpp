@@ -1004,6 +1004,18 @@ std::string CheckSettings(LabConfig const& config) {
       config.integrationMethod != names::kBdf2) {
     return R"(integrationMethod: "backward_euler" or "bdf2")";
   }
+  if (config.basePhysicsProfile != names::kSuperDex202612 &&
+      config.basePhysicsProfile != names::kSuperDexPre202612) {
+    return R"(basePhysicsProfile: "superdex_2026_12" or "superdex_pre_2026_12")";
+  }
+  if (config.penaltySmoothingHalfDistance &&
+      (!std::isfinite(*config.penaltySmoothingHalfDistance) ||
+       *config.penaltySmoothingHalfDistance <= 0)) {
+    return "penaltySmoothingHalfDistance must be positive and finite";
+  }
+  if (config.penaltyThresholdDefault && !std::isfinite(*config.penaltyThresholdDefault)) {
+    return "penaltyThresholdDefault must be finite";
+  }
   if (!config.physicsProfile.empty() && config.physicsProfile != names::kMochiRecommended202611) {
     return "physicsProfile: empty or \"mochi_recommended_2026_11\"";
   }
@@ -1533,6 +1545,18 @@ std::string ApplyVariant(std::string const& name, LabConfig& config) {
 
 PhysicsProfileSettings ResolvePhysicsProfile(LabConfig const& config) {
   PhysicsProfileSettings settings;
+  // Versions are immutable: a new calibration gets a new name, not new values here.
+  bool const pre202612 = config.basePhysicsProfile == names::kSuperDexPre202612;
+  settings.contact =
+      pre202612 ? LabContactDefaults{0.005_r, 0.001_r} : LabContactDefaults{0.0001_r, 0.0001_r};
+  // A literal, not mochi::kDefaultRelStepTol, so a change of Mochi's default leaves it alone.
+  settings.baseRelStepTol = 1.1920929e-6_r;
+  if (config.penaltySmoothingHalfDistance) {
+    settings.contact.penaltySmoothingHalfDistance = *config.penaltySmoothingHalfDistance;
+  }
+  if (config.penaltyThresholdDefault) {
+    settings.contact.penaltyThresholdDefault = *config.penaltyThresholdDefault;
+  }
   if (config.physicsProfile == names::kMochiRecommended202611) {
     settings.integrationMethod = names::kBdf2;
     settings.contactDamping = 1;
@@ -1554,6 +1578,10 @@ PhysicsProfileSettings ResolvePhysicsProfile(LabConfig const& config) {
   }
   if (config.newtonRelStepTol) {
     settings.newtonRelStepTol = config.newtonRelStepTol;
+  }
+  if (pre202612 && settings.integrationMethod != names::kBdf2) {
+    settings.baseRelStepTol = 1e-12_r;
+    settings.baseRelStepTolReplacesScene = true;
   }
   return settings;
 }
@@ -3380,6 +3408,18 @@ bool LoadLabFile(
         }
       }
     }
+  }
+  // Every run names its saved lab this (ResolvedLabPath) and, since the profiles, pins one in it.
+  if (path.ends_with("resolved.superdex_lab") &&
+      !root.get<picojson::object>().contains("basePhysicsProfile")) {
+    MOCHI_LOG_WARNING(
+        "%s: this resolved lab predates basePhysicsProfile, so it now runs with '%s' physics. To "
+        "replay the saved run, set \"basePhysicsProfile\": \"%s\"; if its build already used "
+        "Mochi's default Newton tolerance (from 23 Dec 2026), also set \"newtonRelStepTol\": "
+        "1.1920929e-06",
+        path.c_str(),
+        std::string{names::kSuperDex202612}.c_str(),
+        std::string{names::kSuperDexPre202612}.c_str());
   }
   // Simple Reflection parses the text itself: its picojson takes integers as int64. It counts an
   // unknown key, an unknown enum value or a value of the wrong type as an issue.

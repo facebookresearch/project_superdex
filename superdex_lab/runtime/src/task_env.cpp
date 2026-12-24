@@ -1157,13 +1157,13 @@ namespace {
 
 // At scene build time an omitted field and an explicit Mochi default are indistinguishable.
 // Match the legacy width, not ContactParams{}, so a future narrower default stays intact.
-std::optional<SmoothingOverride> ApplyLabSmoothing(ContactParams& params) {
+SmoothingOverride ApplyLabSmoothing(ContactParams& params, LabContactDefaults const& defaults) {
   if (params.penaltySmoothingHalfDistance != 0.005_r) {
-    return std::nullopt;
+    return SmoothingOverride::None;
   }
-  params.penaltySmoothingHalfDistance = 0.0001_r;
+  params.penaltySmoothingHalfDistance = defaults.penaltySmoothingHalfDistance;
   if (params.penaltyThresholdDefault == 0.001_r) {
-    params.penaltyThresholdDefault = params.penaltySmoothingHalfDistance;
+    params.penaltyThresholdDefault = defaults.penaltyThresholdDefault;
     return SmoothingOverride::WidthAndThreshold;
   }
   return SmoothingOverride::Width;
@@ -1171,7 +1171,8 @@ std::optional<SmoothingOverride> ApplyLabSmoothing(ContactParams& params) {
 
 } // namespace
 
-bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string& error) {
+bool TaskEnv::Impl::SetContactDefaults(PhysicsProfileSettings const& physics, std::string& error) {
+  auto const damping = physics.contactDamping;
   std::string problem;
   scene->ForEachActor([&](Actor* actor) {
     if (!problem.empty()) {
@@ -1188,8 +1189,11 @@ bool TaskEnv::Impl::SetContactDefaults(std::optional<real> damping, std::string&
       }
       return;
     }
-    if (auto const fields = ApplyLabSmoothing(params)) {
-      smoothedActors.emplace(actor, *fields);
+    // A skin already received its base settings before startup randomization.
+    auto const fields = smoothedActors.contains(actor) ? SmoothingOverride::None
+                                                       : ApplyLabSmoothing(params, physics.contact);
+    if (fields != SmoothingOverride::None) {
+      smoothedActors.emplace(actor, fields);
     } else if (!config.elastoPlasticFriction && !damping) {
       return;
     }
@@ -2601,6 +2605,7 @@ bool TaskEnv::Build(
                            choices,
                            isComposedSlot,
                            elastoPlasticFriction = config.elastoPlasticFriction,
+                           contact = physics.contact,
                            damping = physics.contactDamping,
                            smoothedSkins = &s.smoothedSkins,
                            dampedActors = &s.dampedActors](
@@ -2610,9 +2615,7 @@ bool TaskEnv::Build(
                               superdex::Error& editError) {
     // Mochi builds a skin's contacts from the prefab (see EditSkinContact).
     if (prefab.skin) {
-      if (auto const fields = ApplyLabSmoothing(prefab.skin->contact)) {
-        smoothedSkins->emplace(entry.name.c_str(), *fields);
-      }
+      smoothedSkins->emplace(entry.name.c_str(), ApplyLabSmoothing(prefab.skin->contact, contact));
       if (elastoPlasticFriction) {
         prefab.skin->contact.preferElastoPlasticFriction = *elastoPlasticFriction;
       }
@@ -3243,6 +3246,10 @@ bool TaskEnv::Build(
     }
     if (physics.newtonRelStepTol) {
       solver.nonLinearSolver.relStepTol = *physics.newtonRelStepTol;
+    } else if (
+        physics.baseRelStepTolReplacesScene ||
+        solver.nonLinearSolver.relStepTol == mochi::kDefaultRelStepTol) {
+      solver.nonLinearSolver.relStepTol = physics.baseRelStepTol;
     }
     s.scene->SetSolverParams(solver, status);
     if (!status.IsOK()) {
@@ -3275,7 +3282,7 @@ bool TaskEnv::Build(
     return Refuse(error, "episodeS/maxSteps must yield at least one control step");
   }
   if (!s.SpawnTaskObjects(startup, startupEpisode, error) || !s.CheckCriteria(error) ||
-      !s.SetContactPairs(error) || !s.SetContactDefaults(physics.contactDamping, error)) {
+      !s.SetContactPairs(error) || !s.SetContactDefaults(physics, error)) {
     return false;
   }
   for (dr::Entry const& entry : entries) {
@@ -4512,7 +4519,7 @@ std::set<std::string> const& TaskEnv::DampedActors() const {
 TaskEnv::SmoothingSources TaskEnv::ContactSmoothingSources(Actor const& actor) const {
   SmoothingSources sources;
   auto const applied = _impl->smoothedActors.find(&actor);
-  if (applied != _impl->smoothedActors.end()) {
+  if (applied != _impl->smoothedActors.end() && applied->second != SmoothingOverride::None) {
     sources.width = ContactSource::LabDefault;
     if (applied->second == SmoothingOverride::WidthAndThreshold) {
       sources.threshold = ContactSource::LabDefault;

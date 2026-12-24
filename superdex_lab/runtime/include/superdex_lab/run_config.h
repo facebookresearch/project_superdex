@@ -39,9 +39,10 @@ struct LabConfig;
 /// TaskEnv::Create, as DumpLabConfig to ResolvedLabPath(`stem`), and to RunFilePath(`stem`) the
 /// JSON object `provenance`, which the caller fills (e.g. "program", "argv", "variant",
 /// "revision": the caller's, or null, "seed", "globals": StartGlobals, "drValues"), with "format"
-/// ("superdex_run/1"), "lab" (`config.source`) and "files" (the scene and either the legacy task
-/// file or the native episode_spec digest, each {"path", "xxh3_64"} / hash) set. Sets `error` when
-/// cannot be hashed or written.
+/// ("superdex_run/1"), "lab" (`config.source`), "physicsDefaults" (the base profile,
+/// its resolved contact and Newton tolerance values and their sources) and "files" (the scene and
+/// either the legacy task file or the native episode_spec digest, each {"path", "xxh3_64"} / hash)
+/// set. Sets `error` when cannot be hashed or written.
 void WriteRunConfig(
     std::string const& stem,
     LabConfig const& config,

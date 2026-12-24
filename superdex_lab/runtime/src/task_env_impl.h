@@ -753,7 +753,7 @@ inline ActionSlice::From SliceFrom(ActionSpec const& actionSpec) {
 
 using task_env_internal::SliceFrom;
 
-enum class SmoothingOverride { Width, WidthAndThreshold };
+enum class SmoothingOverride { None, Width, WidthAndThreshold };
 
 struct TaskEnv::Impl final : ComponentHost, RobotUnit {
   struct TaskObject {
@@ -1176,11 +1176,11 @@ struct TaskEnv::Impl final : ComponentHost, RobotUnit {
 
   /* Replaces legacy 5 mm smoothing on every contact actor after spawn. Also writes
      LabConfig::elastoPlasticFriction, when set, to every actor with contact parameters, and
-     `damping` (LabConfig::contactDamping or its physics profile's), when set, to every such actor
+     `physics.contactDamping`, when set, to every such actor
      whose damping is 0 (a skinned bot's skin included, which the bot's prefab edit also set before
      the skin was built). Only the friction and damping overrides require every collider to
      have contact parameters. */
-  [[nodiscard]] bool SetContactDefaults(std::optional<real> damping, std::string& error);
+  [[nodiscard]] bool SetContactDefaults(PhysicsProfileSettings const& physics, std::string& error);
 
   /* Spawns every reset-state object at its declared pose, from its prefab as startup DR edits it.
    */

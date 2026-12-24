@@ -17,6 +17,7 @@
 #pragma once
 
 #include <superdex_lab/math/pose.h>
+#include <superdex_lab/names.h>
 #include <superdex_lab/reset_sampler.h>
 
 #include <superdex_robotics/scene/bot_scene.h>
@@ -1238,8 +1239,8 @@ struct LabConfig {
   std::string integrationMethod;
   /// The relative step tolerance of the scene's Newton solve (Mochi's
   /// NonLinearSolverParams::relStepTol): each step's solve stops once its update is at most this
-  /// fraction of the solution; 0 disables this criterion. Unset keeps the scene's tolerance
-  /// (Mochi's kDefaultRelStepTol unless the base scene sets another).
+  /// fraction of the solution; 0 disables this criterion. Unset takes physicsProfile's, then the
+  /// scene's if it differs from Mochi's kDefaultRelStepTol, then basePhysicsProfile's.
   std::optional<mochi::real> newtonRelStepTol;
   /// The most Newton iterations of each step's solve (Mochi's NonLinearSolverParams::maxIter), at
   /// least 1; unset keeps the scene's, Mochi's default 4 unless its base scene sets another.
@@ -1260,6 +1261,14 @@ struct LabConfig {
   /// under backward Euler, BDF2 and the other integrators whose step ends at its last stage); other
   /// contacts use velocity-regularized friction.
   std::optional<bool> elastoPlasticFriction;
+  /// Versioned Lab defaults, independent of the opt-in solver profile. Always serialized so
+  /// a resolved lab pins its version. Use "superdex_pre_2026_12" to replay runs saved before
+  /// the profiles: legacy contacts, and the 1e-12 Newton step tolerance under backward Euler.
+  std::string basePhysicsProfile{names::kSuperDex202612};
+  /// Per-lab overrides of the base contact defaults, in meters. They replace the legacy
+  /// smoothing width and its default threshold, not calibrated contacts or subsequent DR.
+  std::optional<mochi::real> penaltySmoothingHalfDistance;
+  std::optional<mochi::real> penaltyThresholdDefault;
   /// A named set of physics settings the lab opts into, each of which the lab's own key overrides:
   /// "mochi_recommended_2026_11", the Mochi team's recommended settings of 25 Nov 2026
   /// (integrationMethod "bdf2", contactDamping 1, implicitNormalForceForDissipation true,
@@ -1500,6 +1509,11 @@ struct LabConfig {
   MOCHI_FIELD(contactPairs) MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
   MOCHI_FIELD(elastoPlasticFriction)
   MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(basePhysicsProfile) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(penaltySmoothingHalfDistance)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
+  MOCHI_FIELD(penaltyThresholdDefault)
+  MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
   MOCHI_FIELD(physicsProfile)
   MOCHI_ATTRIBUTE(NoSerializeDefaults) SUPERDEX_LAB_OWNER(EmbodimentBase);
   MOCHI_FIELD(implicitNormalForceForDissipation)
@@ -1670,7 +1684,13 @@ bool LoadLabFile(std::string const& path, LabConfig& config, std::string& error)
 /// names::kTaskCriteriaAtDecision: its taskCriteriaAt, or "decision" when that is empty.
 [[nodiscard]] std::string_view TaskCriteriaAt(LabConfig const& config);
 
-/// The physics settings LabConfig::physicsProfile names, and the lab's own keys over them.
+/// The resolved base defaults (meters) for contacts without their own calibration.
+struct LabContactDefaults {
+  mochi::real penaltySmoothingHalfDistance;
+  mochi::real penaltyThresholdDefault;
+};
+
+/// The base defaults, optional solver profile and per-lab overrides.
 struct PhysicsProfileSettings {
   /// Empty is backward Euler (see LabConfig::integrationMethod).
   std::string integrationMethod;
@@ -1678,10 +1698,15 @@ struct PhysicsProfileSettings {
   std::optional<bool> implicitNormalForceForDissipation;
   std::optional<bool> fittedContactFrictionHessian;
   std::optional<mochi::real> newtonRelStepTol;
+  LabContactDefaults contact{};
+  /// The base profile's Newton step tolerance, for when `newtonRelStepTol` is unset and the scene
+  /// keeps Mochi's default.
+  mochi::real baseRelStepTol{};
+  /// Whether `baseRelStepTol` also replaces a tolerance the scene sets.
+  bool baseRelStepTolReplacesScene{};
 };
 
-/// The settings `config`'s physicsProfile gives (none for an empty or unknown one), each replaced
-/// by the lab's own key where it sets one.
+/// Resolve the base profile even when `physicsProfile` is empty. Each explicit lab key wins.
 [[nodiscard]] PhysicsProfileSettings ResolvePhysicsProfile(LabConfig const& config);
 
 /// Use the explicit clamp if set. Otherwise, use `soft_limits` if the soft-limit flag is set,

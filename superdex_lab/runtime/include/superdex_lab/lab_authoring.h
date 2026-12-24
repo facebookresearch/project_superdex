@@ -72,6 +72,9 @@ struct LabIntegrationSection {
   decltype(LabConfig::lineSearchMaxIter) lineSearchMaxIter{};
   decltype(LabConfig::contactPairs) contactPairs{};
   decltype(LabConfig::elastoPlasticFriction) elastoPlasticFriction{};
+  decltype(LabConfig::basePhysicsProfile) basePhysicsProfile{names::kSuperDex202612};
+  decltype(LabConfig::penaltySmoothingHalfDistance) penaltySmoothingHalfDistance{};
+  decltype(LabConfig::penaltyThresholdDefault) penaltyThresholdDefault{};
   decltype(LabConfig::physicsProfile) physicsProfile{};
   decltype(LabConfig::implicitNormalForceForDissipation) implicitNormalForceForDissipation{};
   decltype(LabConfig::fittedContactFrictionHessian) fittedContactFrictionHessian{};
@@ -87,6 +90,9 @@ struct LabIntegrationSection {
   MOCHI_FIELD(lineSearchMaxIter);
   MOCHI_FIELD(contactPairs) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(elastoPlasticFriction) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(basePhysicsProfile);
+  MOCHI_FIELD(penaltySmoothingHalfDistance) MOCHI_ATTRIBUTE(NoSerializeDefaults);
+  MOCHI_FIELD(penaltyThresholdDefault) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(physicsProfile) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(implicitNormalForceForDissipation) MOCHI_ATTRIBUTE(NoSerializeDefaults);
   MOCHI_FIELD(fittedContactFrictionHessian) MOCHI_ATTRIBUTE(NoSerializeDefaults);

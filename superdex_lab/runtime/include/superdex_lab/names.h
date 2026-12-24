@@ -155,6 +155,9 @@ inline constexpr std::string_view kTaskCriteriaAtDecision = "decision";
 // What an arm's failed update does to the episode (see LabConfig::faultPolicy).
 inline constexpr std::string_view kFaultHoldPosition = "hold_position";
 inline constexpr std::string_view kFaultEndEpisode = "end_episode";
+// The base physics profiles (see LabConfig::basePhysicsProfile).
+inline constexpr std::string_view kSuperDex202612 = "superdex_2026_12";
+inline constexpr std::string_view kSuperDexPre202612 = "superdex_pre_2026_12";
 // The physics profiles a lab may name (see LabConfig::physicsProfile).
 inline constexpr std::string_view kMochiRecommended202611 = "mochi_recommended_2026_11";
 // When records and terminations read the components' Sense outputs (see LabConfig::senseTiming).
