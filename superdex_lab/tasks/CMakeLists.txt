@@ -94,6 +94,7 @@ superdex_lab_add_library(superdex_lab_cube2x2
     reorient/src/cube_chain_kinds.cpp
     reorient/src/cube_skill_goal.cpp
     reorient/src/cube_solve_plan.cpp
+    reorient/src/cube_state.cpp
 )
 target_include_directories(superdex_lab_cube2x2 PUBLIC reorient/include PRIVATE reorient/src)
 target_link_libraries(superdex_lab_cube2x2 PUBLIC

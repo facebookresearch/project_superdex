@@ -15,6 +15,7 @@
  */
 
 #include <superdex_lab/tasks/cube_chain_kinds.h>
+#include <superdex_lab/tasks/cube_state.h>
 #include "cube_skill_teacher.h"
 #include "reorient_math.h"
 #include "reorient_names.h"
@@ -539,6 +540,7 @@ LoadCubeSkillTeacher(std::string const& params, std::string const& directory, mo
 }
 
 void RegisterCubeChainKinds(LabKinds& kinds) {
+  RegisterCubeStateKinds(kinds);
   kinds.Register(ScriptedPolicyKind{.name = kCubeSkillTeacher, .load = &LoadCubeSkillTeacher});
   kinds.Register(
       ComponentKind{.name = kSeatedOrientationGoal, .make = &SeatedOrientationGoal::Make});
