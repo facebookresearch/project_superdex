@@ -75,11 +75,12 @@ static void ExpectEqualResults(
   }
 }
 
-// Test N points using the ComputeBatchCollisionForceDForce specialization with batch size of N.
-// With elasto-plastic friction, points have the anchor offset anchorOffset, except every third
+// Test a batch of numPoints points using the ComputeBatchCollisionForceDForce specialization for
+// it. With elasto-plastic friction, points have the anchor offset anchorOffset, except every third
 // point, which is a new contact (zero offset), so batches of 3 or more points mix both.
-template <int N, GradTarget kGradTarget>
-void TestPlaneContactAtPointN(
+template <int kBatchSize, GradTarget kGradTarget, bool kIsPartial>
+static void TestPlaneContactAtPointN(
+    int numPoints,
     ContactEvalConfig const& config,
     ContactParams const& params,
     Real3 pos,
@@ -101,17 +102,17 @@ void TestPlaneContactAtPointN(
   Real3 pnormal0 = Quaternion::FromRotationVector(Real3{0.1_r, -0.2_r, 0.1_r}) * pnormal;
 
   // Compute analytic
-  DynamicArray<Real3> posColliding(N);
-  DynamicArray<Real3> posColliding0(N);
+  DynamicArray<Real3> posColliding(numPoints);
+  DynamicArray<Real3> posColliding0(numPoints);
   SdfInfo sdf;
-  sdf.resize(N);
+  sdf.resize(numPoints);
   SdfInfo sdf0;
-  sdf0.resize(N);
-  DynamicArray<Real3> normalColliding(N);
-  DynamicArray<Real3> anchorOffsets(N);
-  Real3 forceAn[N] = {};
-  [[maybe_unused]] VMatrix3x3r dforceAn[N] = {};
-  for (int k = 0; k < N; ++k) {
+  sdf0.resize(numPoints);
+  DynamicArray<Real3> normalColliding(numPoints);
+  DynamicArray<Real3> anchorOffsets(numPoints);
+  DynamicArray<Real3> forceAn(numPoints);
+  DynamicArray<VMatrix3x3r> dforceAn(numPoints);
+  for (int k = 0; k < numPoints; ++k) {
     posColliding[k] = pos;
     sdf.grad[k] = pnormal;
     sdf.val[k] = d;
@@ -123,7 +124,7 @@ void TestPlaneContactAtPointN(
     normalColliding[k] = -pnormal;
     anchorOffsets[k] = (k % 3 == 2) ? Real3{} : anchorOffset;
   }
-  ComputeBatchCollisionForceDForce<N, kGradTarget>(
+  ComputeBatchCollisionForceDForce<kBatchSize, kGradTarget, kIsPartial>(
       {} /*outEnergy*/,
       MakeSpan(forceAn),
       MakeSpan(dforceAn),
@@ -144,22 +145,26 @@ void TestPlaneContactAtPointN(
       /*isSdfGradUnitary*/ true,
       /*isNormalCollidingUnitary*/ true);
 
-  [[maybe_unused]] VMatrix3x3r dforceFD[N];
-  Real3 forceFD[N];
+  DynamicArray<VMatrix3x3r> dforceFD(numPoints);
+  DynamicArray<Real3> forceFD(numPoints);
+  DynamicArray<Real3> forcep(numPoints);
+  DynamicArray<Real3> forcem(numPoints);
+  DynamicArray<double> energyp(numPoints);
+  DynamicArray<double> energym(numPoints);
   for (int i = 0; i < 3; ++i) {
-    auto evalEps = [&](real eps, Real3(&force)[N], double (&energy)[N]) {
+    auto evalEps = [&](real eps, Span<Real3> force, Span<double> energy) {
       Real3 newPos = pos;
       Real3 newPrevPos = prevPos;
       Real3& varPos = kGradTarget == GradTarget::Current ? newPos : newPrevPos;
       varPos[i] += eps;
-      for (int k = 0; k < N; ++k) {
+      for (int k = 0; k < numPoints; ++k) {
         posColliding[k] = newPos;
         posColliding0[k] = newPrevPos;
         sdf.val[k] = Dot(newPos - ppoint, pnormal);
         sdf0.val[k] = Dot(newPrevPos - ppoint, pnormal0);
       }
-      ComputeBatchCollisionForceDForce<N, kGradTarget>(
-          MakeSpan(energy),
+      ComputeBatchCollisionForceDForce<kBatchSize, kGradTarget, kIsPartial>(
+          energy,
           {} /* outForce */,
           {} /* outDForce*/,
           MakeConstSpan(sdf.val),
@@ -178,9 +183,9 @@ void TestPlaneContactAtPointN(
           /*assemDForce*/ false,
           /*isSdfGradUnitary*/ true,
           /*isNormalCollidingUnitary*/ true);
-      ComputeBatchCollisionForceDForce<N, GradTarget::Current>(
+      ComputeBatchCollisionForceDForce<kBatchSize, GradTarget::Current, kIsPartial>(
           {} /* outEnergy */,
-          MakeSpan(force),
+          force,
           {} /* outDForce*/,
           MakeConstSpan(sdf.val),
           MakeConstSpan(sdf.grad),
@@ -201,24 +206,20 @@ void TestPlaneContactAtPointN(
     };
 
     // +
-    Real3 forcep[N] = {};
-    double energyp[N] = {};
-    evalEps(eps, forcep, energyp);
+    evalEps(eps, MakeSpan(forcep), MakeSpan(energyp));
 
     //-
-    Real3 forcem[N] = {};
-    double energym[N] = {};
-    evalEps(-eps, forcem, energym);
+    evalEps(-eps, MakeSpan(forcem), MakeSpan(energym));
 
     // Estimate
-    for (int k = 0; k < N; ++k) {
+    for (int k = 0; k < numPoints; ++k) {
       dforceFD[k][i] = ToSimd((forcep[k] - forcem[k]) / (2 * eps));
       forceFD[k][i] = -(energyp[k] - energym[k]) / (2 * eps);
     }
   }
 
   // Check results.
-  for (int k = 0; k < N; ++k) {
+  for (int k = 0; k < numPoints; ++k) {
     dforceFD[k] = Transpose3x3(dforceFD[k]);
     real dfAnNorm = Norm3x3(dforceAn[k]);
     real dfFdNorm = Norm3x3(dforceFD[k]);
@@ -249,24 +250,35 @@ static void TestPlaneContactAtPoint(
     real tolGrad,
     real tolHess,
     real dt) {
-  // Test all specializations of ComputeBatchCollisionForceDForce.
-  static_assert(kCollResponseMaxBatchSize == 8, "Please update unit tests to cover all codepaths");
-  TestPlaneContactAtPointN<1, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<2, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<3, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<4, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<5, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<6, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<7, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
-  TestPlaneContactAtPointN<8, kGradTarget>(
-      config, params, pos, prevPos, ppoint, pnormal, anchorOffset, eps, tolGrad, tolHess, dt);
+  // Test full batches, and partial ones with every number of points.
+  TestPlaneContactAtPointN<kCollResponseBatchSize, kGradTarget, /*kIsPartial*/ false>(
+      kCollResponseBatchSize,
+      config,
+      params,
+      pos,
+      prevPos,
+      ppoint,
+      pnormal,
+      anchorOffset,
+      eps,
+      tolGrad,
+      tolHess,
+      dt);
+  for (int numPoints = 1; numPoints <= kCollResponseSmallBatchSize; ++numPoints) {
+    TestPlaneContactAtPointN<kCollResponseSmallBatchSize, kGradTarget, /*kIsPartial*/ true>(
+        numPoints,
+        config,
+        params,
+        pos,
+        prevPos,
+        ppoint,
+        pnormal,
+        anchorOffset,
+        eps,
+        tolGrad,
+        tolHess,
+        dt);
+  }
 }
 
 template <GradTarget kGradTarget>
@@ -479,7 +491,10 @@ TEST(ContactPenalties, Friction_DegenerateNormalsKeepFullStrength) {
   auto const eval = [&](ContactEvalConfig const& config) {
     double energy[1] = {};
     Real3 force[1] = {};
-    ComputeBatchCollisionForceDForce<1, GradTarget::Current>(
+    ComputeBatchCollisionForceDForce<
+        kCollResponseSmallBatchSize,
+        GradTarget::Current,
+        /*kIsPartial*/ true>(
         MakeSpan(energy),
         MakeSpan(force),
         {} /* outDForce */,
@@ -565,7 +580,10 @@ static AlignedContactResponse EvaluateAlignedContact(
   VMatrix3x3r dForce[1] = {};
   double reportedEnergy[1] = {};
   Real3 reportedForce[1] = {};
-  ComputeBatchCollisionForceDForce<1, GradTarget::Current>(
+  ComputeBatchCollisionForceDForce<
+      kCollResponseSmallBatchSize,
+      GradTarget::Current,
+      /*kIsPartial*/ true>(
       MakeSpan(energy),
       MakeSpan(force),
       MakeSpan(dForce),
@@ -850,9 +868,10 @@ static ContactDetectionResult MakeAnchoredContacts(
 }
 
 // Contacts for the anchor kernel tests, one per lane, cycling through kNumAnchorContactPatterns
-// patterns: displacements from the anchor of 0.51, 5 and 1.5 presliding displacements (sticking,
-// then sliding), a contact beyond the penalty threshold, and one whose normals are aligned. The
-// last two lose their anchor and have no friction.
+// patterns: tangential displacements from the anchor of about 0.51, 5 and 1.5 presliding
+// displacements (sticking, then sliding), a contact at the penalty threshold, and one whose normals
+// are aligned. The last two lose their anchor and have no friction. The first pattern has an
+// oblique normal, so its force derivatives have no zero entries.
 int constexpr kNumAnchorContactPatterns = 5;
 static ContactDetectionResult MakeAnchorContactPatterns(
     ContactParams const& params,
@@ -881,6 +900,10 @@ static ContactDetectionResult MakeAnchorContactPatterns(
         pattern == 3 ? params.GetPenaltyThresholdDist(/*addPadding*/ false) : -1e-4_r);
   }
   ContactDetectionResult result = MakeAnchoredContacts(slips, offsets, distances);
+  for (int i = 0; i < numContacts; i += kNumAnchorContactPatterns) {
+    result.sdfInfo.grad[i] = Real3{1_r, 2_r, 2_r} / 3_r;
+    result.normalColliding[i] = -result.sdfInfo.grad[i];
+  }
   for (int i = 4; i < numContacts; i += kNumAnchorContactPatterns) {
     result.normalColliding[i] = Real3{0_r, 0_r, 1_r};
   }
@@ -970,33 +993,50 @@ TEST(ContactPenalties, AdvanceAnchorOffsets_FrictionNormal) {
 }
 
 // The batched update matches the radial return for any number of contacts, so every batch size and
-// lane: within and beyond the presliding displacement, and beyond the penalty threshold.
+// lane: within and beyond the presliding displacement, beyond the penalty threshold, and with
+// aligned normals. The positions and the friction normals vary by contact.
 TEST(ContactPenalties, AdvanceAnchorOffsets_EveryBatchSize) {
   ContactParams const params;
   real const delta = params.preslidingDisplacement;
-  for (int numContacts = 1; numContacts <= 2 * kCollResponseMaxBatchSize + 1; ++numContacts) {
-    DynamicArray<Real3> slips;
-    DynamicArray<Real3> offsets;
-    DynamicArray<real> distances;
-    for (int i = 0; i < numContacts; ++i) {
-      slips.push_back(Real3{static_cast<real>(i % 5 - 2) * 0.7_r, (i % 3) * 0.4_r, 0.3_r} * delta);
-      offsets.push_back(Real3{(i % 4) * 0.3_r, -0.2_r, 0.1_r} * delta);
-      distances.push_back(i % 7 == 6 ? 2e-3_r : -1e-4_r);
-    }
-    ContactDetectionResult result = MakeAnchoredContacts(slips, offsets, distances);
-    AdvanceAnchorOffsets(result, params, ContactEvalConfig{.elastoPlasticFriction = true});
-
-    for (int i = 0; i < numContacts; ++i) {
-      Real3 expected{};
-      bool const keepsAnchor = distances[i] < params.GetPenaltyThresholdDist(/*addPadding*/ false);
-      if (keepsAnchor) {
-        Real3 const displacement = slips[i] + offsets[i];
-        Real3 const slipT{displacement[0], displacement[1], 0_r};
-        expected = Min(1_r, delta / Norm(slipT)) * displacement;
+  for (bool const explicitNormals : {false, true}) {
+    for (int numContacts = 0; numContacts <= 2 * kCollResponseBatchSize + 1; ++numContacts) {
+      DynamicArray<Real3> slips;
+      DynamicArray<Real3> offsets;
+      DynamicArray<real> distances;
+      for (int i = 0; i < numContacts; ++i) {
+        slips.push_back(
+            Real3{static_cast<real>(i % 5 - 2) * 0.7_r, (i % 3) * 0.4_r, 0.3_r} * delta);
+        offsets.push_back(Real3{(i % 4) * 0.3_r, -0.2_r, 0.1_r} * delta);
+        distances.push_back(i % 7 == 6 ? 2e-3_r : -1e-4_r);
       }
-      EXPECT_NEAR_TOL(expected, result.anchorOffset[i], 1e-4_r * delta)
-          << numContacts << " contacts, contact " << i;
-      EXPECT_EQ(keepsAnchor, result.keepsAnchor[i]) << numContacts << " contacts, contact " << i;
+      ContactDetectionResult result = MakeAnchoredContacts(slips, offsets, distances);
+      result.sdfInfoStageStart = result.sdfInfo;
+      auto& normals = (explicitNormals ? result.sdfInfoStageStart : result.sdfInfo).grad;
+      for (int i = 0; i < numContacts; ++i) {
+        Real3 const start = Real3{real(i), real(-i), 0_r} * delta;
+        result.posCollidingStageStart[i] = start;
+        result.posColliding[i] = start + slips[i];
+        normals[i] = Normalize(Real3{(i % 3) * 0.5_r, (i % 4) * 0.3_r, 1_r});
+        result.normalColliding[i] = (i % 6 == 5 ? 1_r : -1_r) * normals[i];
+      }
+      AdvanceAnchorOffsets(
+          result,
+          params,
+          ContactEvalConfig{.explicitNormals = explicitNormals, .elastoPlasticFriction = true});
+
+      for (int i = 0; i < numContacts; ++i) {
+        Real3 expected{};
+        bool const keepsAnchor =
+            distances[i] < params.GetPenaltyThresholdDist(/*addPadding*/ false) && i % 6 != 5;
+        if (keepsAnchor) {
+          Real3 const displacement = slips[i] + offsets[i];
+          Real3 const slipT = displacement - Dot(displacement, normals[i]) * normals[i];
+          expected = Min(1_r, delta / Norm(slipT)) * displacement;
+        }
+        EXPECT_NEAR_TOL(expected, result.anchorOffset[i], 1e-4_r * delta)
+            << numContacts << " contacts, contact " << i;
+        EXPECT_EQ(keepsAnchor, result.keepsAnchor[i]) << numContacts << " contacts, contact " << i;
+      }
     }
   }
 }
@@ -1006,11 +1046,14 @@ TEST(ContactPenalties, AdvanceAnchorOffsets_WithoutFriction) {
   real const delta = ContactParams{}.preslidingDisplacement;
   ContactParams frictionless;
   frictionless.coulombFrictionCoefficient = 0_r;
-  ContactDetectionResult result =
-      MakeAnchoredContacts({Real3{0.1_r, 0_r, 0_r} * delta}, {Real3{0.2_r, 0_r, 0_r} * delta});
-  AdvanceAnchorOffsets(result, frictionless, ContactEvalConfig{.elastoPlasticFriction = true});
-  EXPECT_EQ(Real3{}, result.anchorOffset[0]);
-  EXPECT_FALSE(result.keepsAnchor[0]);
+  for (int const numContacts : {1, kCollResponseBatchSize + 1}) {
+    ContactDetectionResult result = MakeAnchoredContacts(
+        DynamicArray<Real3>(numContacts, Real3{0.1_r, 0_r, 0_r} * delta),
+        DynamicArray<Real3>(numContacts, Real3{0.2_r, 0_r, 0_r} * delta));
+    AdvanceAnchorOffsets(result, frictionless, ContactEvalConfig{.elastoPlasticFriction = true});
+    EXPECT_EQ(DynamicArray<Real3>(numContacts, Real3{}), result.anchorOffset);
+    EXPECT_EQ(DynamicArray<bool>(numContacts, false), result.keepsAnchor);
+  }
 }
 
 // Contacts whose normals are aligned beyond ContactParams::maxAlignmentNormals have no normal
@@ -1072,13 +1115,13 @@ TEST(ContactPenalties, AdvanceAnchorOffsets_SmoothAlignmentGate) {
 
 // The VJP of the anchor advance matches central finite differences of AdvanceAnchorOffsets in the
 // stage-start offsets, for every batch size and lane: within and beyond the presliding
-// displacement, and zero for contacts that lose their anchor, beyond the penalty threshold or
+// displacement, and zero for contacts that lose their anchor, at the penalty threshold or
 // masked by the alignment of their normals.
 TEST(ContactPenalties, AdvanceAnchorOffsetsVjp_MatchesFiniteDifferences) {
   ContactParams const params;
   real const delta = params.preslidingDisplacement;
   ContactEvalConfig const config{.elastoPlasticFriction = true};
-  for (int numContacts = 1; numContacts <= 2 * kCollResponseMaxBatchSize + 1; ++numContacts) {
+  for (int numContacts = 0; numContacts <= 2 * kCollResponseBatchSize + 1; ++numContacts) {
     ContactDetectionResult const result = MakeAnchorContactPatterns(params, numContacts);
     DynamicArray<Real3> zBars;
     for (int i = 0; i < numContacts; ++i) {
@@ -1110,12 +1153,15 @@ TEST(ContactPenalties, AdvanceAnchorOffsetsVjp_WithoutFriction) {
   real const delta = ContactParams{}.preslidingDisplacement;
   ContactParams frictionless;
   frictionless.coulombFrictionCoefficient = 0_r;
-  ContactDetectionResult const result =
-      MakeAnchoredContacts({Real3{0.1_r, 0_r, 0_r} * delta}, {Real3{0.2_r, 0_r, 0_r} * delta});
-  DynamicArray<Real3> adjoint = {Real3{1_r, 2_r, 3_r}};
-  AdvanceAnchorOffsetsVjp(
-      result, frictionless, ContactEvalConfig{.elastoPlasticFriction = true}, MakeSpan(adjoint));
-  EXPECT_EQ(Real3{}, adjoint[0]);
+  for (int const numContacts : {1, kCollResponseBatchSize + 1}) {
+    ContactDetectionResult const result = MakeAnchoredContacts(
+        DynamicArray<Real3>(numContacts, Real3{0.1_r, 0_r, 0_r} * delta),
+        DynamicArray<Real3>(numContacts, Real3{0.2_r, 0_r, 0_r} * delta));
+    DynamicArray<Real3> adjoint(numContacts, Real3{1_r, 2_r, 3_r});
+    AdvanceAnchorOffsetsVjp(
+        result, frictionless, ContactEvalConfig{.elastoPlasticFriction = true}, MakeSpan(adjoint));
+    EXPECT_EQ(DynamicArray<Real3>(numContacts, Real3{}), adjoint);
+  }
 }
 
 // The VJP of the anchor advance differentiates |u|, with u = P w, as P u / |u|, which is exact for
@@ -1132,7 +1178,7 @@ TEST(ContactPenalties, AdvanceAnchorOffsetsVjp_InexactNormal) {
   Real3 const normal{1_r, kEta, 0_r};
   Real3 const adjoint{1_r, 0_r, 0_r};
   constexpr std::array<real, 3> kSlipFactors = {2_r, 0.5_r, 1_r};
-  for (int numContacts = 1; numContacts <= kCollResponseMaxBatchSize; ++numContacts) {
+  for (int numContacts = 1; numContacts <= kCollResponseBatchSize; ++numContacts) {
     DynamicArray<Real3> slips;
     for (int i = 0; i < numContacts; ++i) {
       slips.push_back(Real3{kSlipFactors[i % 3] * params.preslidingDisplacement / kEta, 0_r, 0_r});
@@ -1157,7 +1203,7 @@ TEST(ContactPenalties, AdvanceAnchorOffsetsVjp_InexactNormal) {
 
 // The derivative of the force with respect to the anchor offsets is the Coulomb block of the force
 // derivative: dforce with Coulomb friction minus dforce without it. Checked for every batch size
-// and lane, within and beyond the presliding displacement, beyond the penalty threshold and with
+// and lane, within and beyond the presliding displacement, at the penalty threshold and with
 // aligned normals, with the exact and the fitted friction Hessian, and with viscous friction and
 // normal damping, which do not depend on the offsets. It is requested alone and together with
 // dforce, whose viscous friction it must not include.
@@ -1171,7 +1217,7 @@ TEST(ContactPenalties, ElastoPlasticFriction_DForceAnchorIsCoulombBlockOfDForce)
   for (bool const useFittedHessian : {false, true}) {
     ContactEvalConfig const config{
         .useFittedHessian = useFittedHessian, .elastoPlasticFriction = true};
-    for (int numContacts = 1; numContacts <= 2 * kCollResponseMaxBatchSize + 1; ++numContacts) {
+    for (int numContacts = 1; numContacts <= 2 * kCollResponseBatchSize + 1; ++numContacts) {
       ContactDetectionResult const result = MakeAnchorContactPatterns(params, numContacts);
 
       CollisionResponseResult withCoulombResponse;
@@ -1255,7 +1301,10 @@ TEST(ContactPenalties, ElastoPlasticFriction_FollowsConfig) {
 
   auto const kernelForce = [&](bool elastoPlasticFriction) {
     std::array<Real3, 1> force = {};
-    ComputeBatchCollisionForceDForce<1, GradTarget::Current>(
+    ComputeBatchCollisionForceDForce<
+        kCollResponseSmallBatchSize,
+        GradTarget::Current,
+        /*kIsPartial*/ true>(
         {} /* outEnergy */,
         MakeSpan(force),
         {} /* outDForce */,
@@ -1324,9 +1373,9 @@ TEST(ContactPenalties, ElastoPlasticFriction_FollowsConfig) {
 
 // Elasto-plastic contacts on the plane z = 0 for the trust margin tests, cycling through patterns
 // of anchor offset and slip, in presliding displacements, with their margins m = 1 + u0 · u / |u0|,
-// where u0 is the offset projected on the plane and u = P slip + u0: ahead of the anchor, past
-// presliding yield behind it, back towards it with normal components, sideways, and offsets too
-// short or normal to give a direction, which get +inf.
+// where u0 is the offset projected on the plane and u = P slip + u0: ahead of the anchor, back
+// towards it with normal components, sideways, and offsets too short or normal to give a direction,
+// which get +inf. The contact in the middle is past presliding yield behind its anchor instead.
 struct TrustMarginContacts {
   ContactDetectionResult contacts;
   DynamicArray<real> margins;
@@ -1337,20 +1386,22 @@ static TrustMarginContacts MakeTrustMarginContacts(real delta, int numContacts) 
     Real3 slip;
     real margin;
   };
-  static constexpr std::array<Pattern, 7> kPatterns = {{
+  static constexpr std::array<Pattern, 6> kPatterns = {{
       {.offset = {0.5_r, 0_r, 0_r}, .slip = {0.2_r, 0.3_r, 0_r}, .margin = 1.7_r},
-      {.offset = {1_r, 0_r, 0_r}, .slip = {-2.5_r, 0_r, 0_r}, .margin = -0.5_r},
       {.offset = {0.3_r, 0.4_r, 0.2_r}, .slip = {-0.6_r, -0.8_r, 0.1_r}, .margin = 0.5_r},
       {.offset = {1_r, 0_r, 0_r}, .slip = {0_r, 1_r, 0_r}, .margin = 2_r},
       {.offset = {0.05_r, 0_r, 0_r}, .slip = {-1_r, 0_r, 0_r}, .margin = kInf},
       {.offset = {0_r, 0_r, 1_r}, .slip = {-1_r, 0_r, 0_r}, .margin = kInf},
       {.offset = {0_r, 0_r, 0_r}, .slip = {0.5_r, 0_r, 0_r}, .margin = kInf},
   }};
+  // Only the contact in the middle has the lowest margin, so that no other one can hide its loss.
+  static constexpr Pattern kLowest = {
+      .offset = {1_r, 0_r, 0_r}, .slip = {-2.5_r, 0_r, 0_r}, .margin = -0.5_r};
   DynamicArray<Real3> slips;
   DynamicArray<Real3> offsets;
   TrustMarginContacts result;
   for (int i = 0; i < numContacts; ++i) {
-    Pattern const& pattern = kPatterns[i % isize(kPatterns)];
+    Pattern const& pattern = i == numContacts / 2 ? kLowest : kPatterns[i % isize(kPatterns)];
     slips.push_back(pattern.slip * delta);
     offsets.push_back(pattern.offset * delta);
     result.margins.push_back(pattern.margin);
@@ -1391,7 +1442,7 @@ TEST(ContactPenalties, TrustMargin_MinimumOverContacts) {
   ContactParams const params;
   ContactEvalConfig const config{.elastoPlasticFriction = true};
   TrustMarginContacts const data =
-      MakeTrustMarginContacts(params.preslidingDisplacement, /*numContacts*/ 19);
+      MakeTrustMarginContacts(params.preslidingDisplacement, 2 * kCollResponseBatchSize + 3);
   int const numContacts = isize(data.margins);
   for (int first = 0; first < numContacts; ++first) {
     for (int last = first + 1; last <= numContacts; ++last) {
@@ -1473,8 +1524,8 @@ TEST_IF(MOCHI_SINGLE_PRECISION_WITH_FMA, ContactPenalties, TrustMargin_LongNorma
       Real3 const offset = delta * (0.6_r * tangent + offsetN * normal);
       Real3 const slip = delta * (-1.1_r * tangent + slipN * normal);
       ContactDetectionResult contacts = MakeAnchoredContacts(
-          DynamicArray<Real3>(kCollResponseMaxBatchSize, slip),
-          DynamicArray<Real3>(kCollResponseMaxBatchSize, offset));
+          DynamicArray<Real3>(kCollResponseBatchSize, slip),
+          DynamicArray<Real3>(kCollResponseBatchSize, offset));
       std::ranges::fill(contacts.sdfInfo.grad, normal);
       std::ranges::fill(contacts.normalColliding, -normal);
 
@@ -1486,7 +1537,7 @@ TEST_IF(MOCHI_SINGLE_PRECISION_WITH_FMA, ContactPenalties, TrustMargin_LongNorma
       Double3 const u0 = project(offset);
       Double3 const u = project(slip) + u0;
       double const expected = 1.0 + Dot(u0, u) / (delta * Norm(u0));
-      for (int const numContacts : {1, kCollResponseMaxBatchSize}) {
+      for (int const numContacts : {1, kCollResponseBatchSize}) {
         EXPECT_NEAR(
             RangeTrustMargin(contacts, params, config, {0, numContacts}),
             expected,
@@ -1503,22 +1554,18 @@ TEST(ContactPenalties, TrustMargin_SameForContactSums) {
   ContactEvalConfig const config{.elastoPlasticFriction = true};
   real constexpr kDt = 0.01_r;
   TrustMarginContacts const data =
-      MakeTrustMarginContacts(params.preslidingDisplacement, /*numContacts*/ 19);
+      MakeTrustMarginContacts(params.preslidingDisplacement, 2 * kCollResponseBatchSize + 3);
   ContactDetectionResult const& contacts = data.contacts;
   int const numContacts = isize(contacts.sampleIndices);
   DynamicArray<real> const weights(numContacts, 0.5_r);
   Vec4r const origin{0.3_r, -0.2_r, 0.1_r, 0_r};
 
-  // One bone slice, with a point (rho, s) per sample, and a rigid-collider slice about origin.
-  DynamicArray<int> pointOffsets(numContacts + 1);
-  std::iota(pointOffsets.begin(), pointOffsets.end(), 0);
-  DynamicArray<Vec4r> const points(numContacts, Vec4r{0.1_r, 0.2_r, -0.3_r, 0.7_r});
-  DynamicArray<VMatrix3x3r> const boneRotations = {
-      VMatrix3x3r{Vec4r{1_r, 0_r, 0_r}, Vec4r{0_r, 1_r, 0_r}, Vec4r{0_r, 0_r, 1_r}}};
+  // A rigid-collider slice about origin, without bones.
+  DynamicArray<int> const pointOffsets(numContacts + 1, 0);
   SkinnedContactSlices const slices{
       .pointOffsets = MakeConstSpan(pointOffsets),
-      .points = MakeConstSpan(points),
-      .boneRotations = MakeConstSpan(boneRotations),
+      .points = {},
+      .boneRotations = {},
       .rigidColliderOrigin = origin};
 
   for (int first = 0; first < numContacts; ++first) {

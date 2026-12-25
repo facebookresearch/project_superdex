@@ -631,8 +631,12 @@ struct ContactEvalConfig {
 
 /*************************************************************************************************/
 
-// Maximum batch size for collision force and dforce computation.
-inline constexpr int kCollResponseMaxBatchSize = 8;
+// Number of contact points per batch of the contact kernels: two SIMD registers, so that more
+// points share the work done once per batch.
+inline constexpr int kCollResponseBatchSize = 2 * Simd<real>::kSize;
+
+// Number of contact points per batch for the points that don't fill a batch: one SIMD register.
+inline constexpr int kCollResponseSmallBatchSize = Simd<real>::kSize;
 
 // Batch of force derivatives: symmetric for GradTarget::Current, non-symmetric for
 // GradTarget::Previous.
@@ -646,7 +650,7 @@ using BatchDForce = std::conditional_t<
  * @brief Collision response (energy, force, and force derivative) of a batch of contact points.
  *
  * @note Quantities not requested from @ref ComputeBatchCollisionResponse are left uninitialized.
- * Lanes beyond @p kBatchSize hold unspecified values.
+ * Lanes without a contact point hold finite values, so a weight of 0 removes them from sums.
  */
 template <int kBatchSize, GradTarget kGradTarget>
 struct BatchCollisionResponse {
@@ -654,6 +658,100 @@ struct BatchCollisionResponse {
   BatchReal3<kBatchSize> force;
   BatchDForce<kBatchSize, kGradTarget> dForce;
 };
+
+namespace details {
+
+// Assert that a batch may have numPoints contact points: one per lane, or fewer if it's partial.
+template <int kBatchSize, bool kIsPartial>
+MOCHI_FORCE_INLINE void AssertBatchSize([[maybe_unused]] size_t numPoints) {
+  static_assert(kBatchSize == BatchReal<kBatchSize>::kSize, "Invalid batch size");
+  MOCHI_ASSERT_VERBOSE(
+      kIsPartial ? numPoints > 0 && numPoints <= kBatchSize : numPoints == kBatchSize);
+}
+
+// Load a value per contact point of a batch, and zeros in the lanes without a contact point.
+template <int kBatchSize, bool kIsPartial>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal<kBatchSize> LoadBatch(Span<real const> values) {
+  AssertBatchSize<kBatchSize, kIsPartial>(values.size());
+  if constexpr (kIsPartial) {
+    return Load<BatchReal<kBatchSize>>(values.data(), isize(values));
+  } else {
+    return Load<BatchReal<kBatchSize>>(values.data());
+  }
+}
+
+template <int kBatchSize, bool kIsPartial>
+[[nodiscard]] MOCHI_FORCE_INLINE BatchReal3<kBatchSize> LoadBatch(Span<Real3 const> values) {
+  AssertBatchSize<kBatchSize, kIsPartial>(values.size());
+  BatchReal3<kBatchSize> result MOCHI_NO_INIT;
+  if constexpr (kIsPartial) {
+    LoadTransposed(&values[0][0], result, isize(values));
+  } else {
+    LoadTransposed(&values[0][0], result);
+  }
+  return result;
+}
+
+// Store a value per contact point of a batch.
+template <int kBatchSize, bool kIsPartial>
+MOCHI_FORCE_INLINE void StoreBatch(Span<double> out, BatchDouble<kBatchSize> const& values) {
+  AssertBatchSize<kBatchSize, kIsPartial>(out.size());
+  if constexpr (kIsPartial) {
+    Store(out.data(), values, isize(out));
+  } else {
+    Store(out.data(), values);
+  }
+}
+
+template <int kBatchSize, bool kIsPartial>
+MOCHI_FORCE_INLINE void StoreBatch(Span<Real3> out, BatchReal3<kBatchSize> const& values) {
+  AssertBatchSize<kBatchSize, kIsPartial>(out.size());
+  if constexpr (kIsPartial) {
+    StoreTransposed(&out[0][0], values, isize(out));
+  } else {
+    StoreTransposed(&out[0][0], values);
+  }
+}
+
+// Call fn(first + i, {v[0][i], v[1][i], v[2][i], 0}) for each lane i < numLanes. Transposing four
+// lanes at a time takes fewer instructions than reading their elements one by one.
+template <int N, class FnT>
+MOCHI_FORCE_INLINE void
+ForEachTransposed(NdArray<Simd<real, N>, 3> const& v, int numLanes, FnT const& fn, int first = 0) {
+  MOCHI_ASSERT_VERBOSE(numLanes > 0 && numLanes <= N);
+  if constexpr (N > 4) {
+    constexpr int kHalf = N / 2;
+    ForEachTransposed<kHalf>(
+        {GetHalf<0>(v[0]), GetHalf<0>(v[1]), GetHalf<0>(v[2])}, Min(numLanes, kHalf), fn, first);
+    if (numLanes > kHalf) {
+      ForEachTransposed<kHalf>(
+          {GetHalf<1>(v[0]), GetHalf<1>(v[1]), GetHalf<1>(v[2])},
+          numLanes - kHalf,
+          fn,
+          first + kHalf);
+    }
+  } else if constexpr (N == 4) {
+    VMatrix4x4r const rows = Transpose4x4(VMatrix4x4r{v[0], v[1], v[2], Vec4r{}});
+    // Unrolled so that the rows stay in registers: some compilers (e.g. MSVC) copy them to memory
+    // for a loop.
+    fn(first, rows[0]);
+    if (numLanes > 1) {
+      fn(first + 1, rows[1]);
+    }
+    if (numLanes > 2) {
+      fn(first + 2, rows[2]);
+    }
+    if (numLanes > 3) {
+      fn(first + 3, rows[3]);
+    }
+  } else {
+    for (int i = 0; i < numLanes; ++i) {
+      fn(first + i, Vec4r{v[0][i], v[1][i], v[2][i]});
+    }
+  }
+}
+
+} // namespace details
 
 // Penalty energy, force, force derivative and force norm of a batch of contacts, scaled by the
 // weight of their alignment gate. If outNonPotential is not null, the part of the penalty that the
@@ -675,10 +773,6 @@ MOCHI_FORCE_INLINE void ComputeBatchContactPenaltyForceDForce(
     bool assemDForce,
     bool assemForceNorm,
     BatchCollisionResponse<kBatchSize, GradTarget::Current>* outNonPotential = nullptr) {
-  static_assert(
-      kCollResponseMaxBatchSize == 8,
-      "Please update batched contact functions if the max batch size changes");
-  static_assert(kBatchSize > 0 && kBatchSize <= kCollResponseMaxBatchSize, "Invalid batch size");
   MOCHI_ASSERT_VERBOSE(
       params.penaltyCoefficient > 0_r && params.penaltySmoothingHalfDistance >= 0_r,
       "Invalid contact params.");
@@ -730,7 +824,7 @@ MOCHI_FORCE_INLINE void ComputeBatchContactPenaltyForceDForce(
   // step. A constant w < 1 leaves 1 - w times that error. Freezing a reference weight a = w per
   // contact at the start of each line search, with potential aE and reported part (w - a)E, would
   // make constant weights report zero.
-  if (outNonPotential && NotEqual<kBatchSize>(alignmentWeight, V{1_r})) {
+  if (outNonPotential && NotEqual(alignmentWeight, V{1_r})) {
     V const removedCoeff = (alignmentWeight - V{1_r}) * V{params.penaltyCoefficient};
     outNonPotential->energy += 0.5 * StaticCast<Vd>(removedCoeff) * Sqr(StaticCast<Vd>(penalty));
     outNonPotential->force += (removedCoeff * penalty * dPenalty) * sdfGrad;
@@ -747,10 +841,6 @@ MOCHI_FORCE_INLINE void ComputeBatchContactPenaltyForceNormDForceNorm(
     ContactParams const& params,
     ContactEvalConfig const& config,
     bool assemDForceNorm) {
-  static_assert(
-      kCollResponseMaxBatchSize == 8,
-      "Please update batched contact functions if the max batch size changes");
-  static_assert(kBatchSize > 0 && kBatchSize <= kCollResponseMaxBatchSize, "Invalid batch size");
   MOCHI_ASSERT_VERBOSE(
       params.penaltyCoefficient > 0_r && params.penaltySmoothingHalfDistance >= 0_r,
       "Invalid contact params.");
@@ -868,7 +958,7 @@ MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeBatchDissipationNormal(
       normal *= 1_r / (norm + std::numeric_limits<real>::min());
 
       V isNearZero = norm < kNormalIsZeroThreshold;
-      if (AnyTrue<kBatchSize>(isNearZero)) MOCHI_UNLIKELY {
+      if (AnyTrue(isNearZero)) MOCHI_UNLIKELY {
         // TODO: Support member-wise Select with NdArray
         if (config.validCollidingNormals) {
           V3 const collidingNormal =
@@ -889,7 +979,7 @@ MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeBatchDissipationNormal(
     normal = isNormalCollidingUnitary ? -nColliding : -Normalize(nColliding);
   }
   MOCHI_ASSERT_VERBOSE(
-      AllTrue<kBatchSize>(
+      AllTrue(
           VNearEqual(Norm(normal), V{1_r}, V{10_r * kDefaultNearEqualEpsilon<real>}) ||
           (Norm(normal) < kNormalIsZeroThreshold)),
       "Friction normal must be unit or zero.");
@@ -995,10 +1085,6 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
     bool isSdfGradUnitary,
     bool isNormalCollidingUnitary,
     BatchCollisionResponse<kBatchSize, kGradTarget>* outNonPotential) {
-  static_assert(
-      kCollResponseMaxBatchSize == 8,
-      "Please update batched contact functions if the max batch size changes");
-  static_assert(kBatchSize > 0 && kBatchSize <= kCollResponseMaxBatchSize, "Invalid batch size");
   MOCHI_ASSERT_VERBOSE(
       !outDForceAnchor || (kGradTarget == GradTarget::Current && config.elastoPlasticFriction),
       "The anchor force derivative requires GradTarget::Current and elasto-plastic friction.");
@@ -1057,14 +1143,16 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
       V3 const anchorOffsetT = ProjectToTangentPlane<kBatchSize>(anchorOffset, normal);
       anchorSlipT = pRelT + anchorOffsetT;
       if (outTrustMargin) {
+        // Lanes without a contact point have no anchor offset, so their margin is +inf.
         *outTrustMargin =
             Min(*outTrustMargin,
-                HMin<kBatchSize>(ComputeBatchTrustMargin<kBatchSize>(
-                    anchorOffsetT,
-                    anchorSlipT,
-                    fPenalty,
-                    params.preslidingDisplacement,
-                    config.explicitNormals)));
+                HMin(
+                    ComputeBatchTrustMargin<kBatchSize>(
+                        anchorOffsetT,
+                        anchorSlipT,
+                        fPenalty,
+                        params.preslidingDisplacement,
+                        config.explicitNormals)));
       }
     }
     V3 const& slipT = config.elastoPlasticFriction ? anchorSlipT : pRelT;
@@ -1320,10 +1408,11 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
  * @ref ContactEvalConfig::elastoPlasticFriction), viscous friction, and normal collision damping.
  * All quantities are expressed in the collider's local space.
  *
- * @tparam kBatchSize Number of contact points to process (must be <= @ref
- * kCollResponseMaxBatchSize)
+ * @tparam kBatchSize Number of contact points to process, one per SIMD lane
  * @tparam kGradTarget Indicates whether the energy gradient is for the current state (i.e. the
  * force) or the previous state
+ * @tparam kIsPartial Whether there may be fewer contact points than @p kBatchSize: as many as the
+ * inputs have. Callers must ignore the output of the other lanes, which is finite.
  *
  * @param[out] outResponse Output collision response. Energies, forces and force derivatives are
  * written if assemEnergy, assemForce and assemDForce, respectively.
@@ -1357,52 +1446,42 @@ MOCHI_FORCE_INLINE void ComputeBatchContactDissipationForceDForce(
  * @param[in,out] outTrustMargin Optional: lowered to the minimum trust margin of the contact points
  * with elasto-plastic Coulomb friction (GradTarget::Current only, see @ref ComputeBatchTrustMargin)
  */
-template <int kBatchSize, GradTarget kGradTarget>
-// TODO[T247578555]: This is a workaround for a bug in VS2022, but it will hurt performance.
-// A better solution is needed.
-#if MOCHI_COMPILER_MSVC
-MOCHI_NO_INLINE
-#else
-MOCHI_FORCE_INLINE
-#endif
-    void ComputeBatchCollisionResponse(
-        BatchCollisionResponse<kBatchSize, kGradTarget>& outResponse,
-        Span<real const> distance,
-        Span<Real3 const> distanceGrad,
-        Span<real const> distanceStageStart,
-        Span<Real3 const> distanceGradStageStart,
-        Span<Real3 const> normalColliding,
-        Span<Real3 const> posColliding,
-        Span<Real3 const> posCollidingStageStart,
-        Span<Real3 const> anchorOffset,
-        ContactParams const& params,
-        ContactEvalConfig const& config,
-        real dtFactor,
-        bool assemEnergy,
-        bool assemForce,
-        bool assemDForce,
-        bool isSdfGradUnitary,
-        bool isNormalCollidingUnitary,
-        BatchCollisionResponse<kBatchSize, kGradTarget>* outNonPotential,
-        BatchSymMatrix3x3<kBatchSize>* outDForceAnchor = nullptr,
-        real* outTrustMargin = nullptr) {
-  static_assert(
-      kCollResponseMaxBatchSize == 8,
-      "Please update batched contact functions if the max batch size changes");
-  static_assert(kBatchSize > 0 && kBatchSize <= kCollResponseMaxBatchSize, "Invalid batch size");
+template <int kBatchSize, GradTarget kGradTarget, bool kIsPartial = false>
+MOCHI_FORCE_INLINE void ComputeBatchCollisionResponse(
+    BatchCollisionResponse<kBatchSize, kGradTarget>& outResponse,
+    Span<real const> distance,
+    Span<Real3 const> distanceGrad,
+    Span<real const> distanceStageStart,
+    Span<Real3 const> distanceGradStageStart,
+    Span<Real3 const> normalColliding,
+    Span<Real3 const> posColliding,
+    Span<Real3 const> posCollidingStageStart,
+    Span<Real3 const> anchorOffset,
+    ContactParams const& params,
+    ContactEvalConfig const& config,
+    real dtFactor,
+    bool assemEnergy,
+    bool assemForce,
+    bool assemDForce,
+    bool isSdfGradUnitary,
+    bool isNormalCollidingUnitary,
+    BatchCollisionResponse<kBatchSize, kGradTarget>* outNonPotential,
+    BatchSymMatrix3x3<kBatchSize>* outDForceAnchor = nullptr,
+    real* outTrustMargin = nullptr) {
   static_assert(
       kGradTarget == GradTarget::Current || kGradTarget == GradTarget::Previous,
       "Contact assembly should be called only for GradTarget::Current or GradTarget::Previous");
 
+  [[maybe_unused]] int const numPoints = isize(distance);
   MOCHI_ASSERT_VERBOSE(
-      distance.size() == kBatchSize && distanceGrad.size() == kBatchSize &&
-      posColliding.size() == kBatchSize && posCollidingStageStart.size() == kBatchSize);
-  MOCHI_ASSERT_VERBOSE(!config.validCollidingNormals || normalColliding.size() == kBatchSize);
+      isize(distanceGrad) == numPoints && isize(posColliding) == numPoints &&
+      isize(posCollidingStageStart) == numPoints);
+  MOCHI_ASSERT_VERBOSE(!config.validCollidingNormals || isize(normalColliding) == numPoints);
   MOCHI_ASSERT_VERBOSE(
       !config.explicitNormals ||
-      (distanceStageStart.size() == kBatchSize && distanceGradStageStart.size() == kBatchSize));
+      (isize(distanceStageStart) == numPoints && isize(distanceGradStageStart) == numPoints));
   MOCHI_ASSERT_VERBOSE(
-      !config.elastoPlasticFriction || anchorOffset.size() == kBatchSize,
+      !config.elastoPlasticFriction || isize(anchorOffset) == numPoints,
       "Elasto-plastic friction requires the anchor offsets.");
   MOCHI_ASSERT_VERBOSE(
       params.penaltyCoefficient > 0_r && params.penaltySmoothingHalfDistance >= 0_r,
@@ -1430,21 +1509,19 @@ MOCHI_FORCE_INLINE
   V dFPenalty MOCHI_NO_INIT;
 
   // Load input distance and distance gradient
-  V const d = Load<kBatchSize, V>(&distance[0]);
-
-  V3 sdfGrad MOCHI_NO_INIT;
-  LoadTransposed<kBatchSize>(&distanceGrad[0][0], sdfGrad);
+  V const d = details::LoadBatch<kBatchSize, kIsPartial>(distance);
+  V3 const sdfGrad = details::LoadBatch<kBatchSize, kIsPartial>(distanceGrad);
 
   // Load collider normal, explicit or implicit
   V3 nCollider = sdfGrad;
   if (config.explicitNormals) {
-    LoadTransposed<kBatchSize>(&distanceGradStageStart[0][0], nCollider);
+    nCollider = details::LoadBatch<kBatchSize, kIsPartial>(distanceGradStageStart);
   }
 
   // Load colliding normals if valid
   V3 nColliding MOCHI_NO_INIT;
   if (config.validCollidingNormals) {
-    LoadTransposed<kBatchSize>(&normalColliding[0][0], nColliding);
+    nColliding = details::LoadBatch<kBatchSize, kIsPartial>(normalColliding);
   }
 
   // Normally, the gradient of signed distance (nCollider) points in the opposite direction of the
@@ -1523,18 +1600,15 @@ MOCHI_FORCE_INLINE
   // Compute dissipation force.
   if (hasDissipation) {
     // Load positions and compute relative displacement
-    V3 pColliding MOCHI_NO_INIT;
-    LoadTransposed<kBatchSize>(&posColliding[0][0], pColliding);
-
-    V3 pCollidingStageStart MOCHI_NO_INIT;
-    LoadTransposed<kBatchSize>(&posCollidingStageStart[0][0], pCollidingStageStart);
-
+    V3 const pColliding = details::LoadBatch<kBatchSize, kIsPartial>(posColliding);
+    V3 const pCollidingStageStart =
+        details::LoadBatch<kBatchSize, kIsPartial>(posCollidingStageStart);
     V3 const pRel = pColliding - pCollidingStageStart;
 
     // Load anchor offsets if needed
     V3 offset MOCHI_NO_INIT;
     if (config.elastoPlasticFriction && params.coulombFrictionCoefficient > 0_r) {
-      LoadTransposed<kBatchSize>(&anchorOffset[0][0], offset);
+      offset = details::LoadBatch<kBatchSize, kIsPartial>(anchorOffset);
     }
 
     // Compute penalty force with stage-start data.
@@ -1544,7 +1618,7 @@ MOCHI_FORCE_INLINE
 
       if (config.explicitNormals) {
         // Use stage-start distance
-        dStageStart = Load<kBatchSize, V>(&distanceStageStart[0]);
+        dStageStart = details::LoadBatch<kBatchSize, kIsPartial>(distanceStageStart);
       } else {
         // Estimate stage-start distance using current gradient.
         dStageStart = d - Dot(sdfGrad, pRel);
@@ -1597,19 +1671,19 @@ MOCHI_FORCE_INLINE
  * @brief Compute collision response (energy, force, and force derivative) for a batch of contact
  * points and store it in per-point arrays. See @ref ComputeBatchCollisionResponse.
  *
- * @param[out] outEnergy Output collision energies (size kBatchSize, written if assemEnergy)
- * @param[out] outForce Output collision forces (size kBatchSize, written if assemForce)
- * @param[out] outDForce Output collision force derivatives (size kBatchSize, written if
+ * @param[out] outEnergy Output collision energies (one per contact point, written if assemEnergy)
+ * @param[out] outForce Output collision forces (one per contact point, written if assemForce)
+ * @param[out] outDForce Output collision force derivatives (one per contact point, written if
  * assemDForce)
  * @param[out] outNonPotentialEnergy, outNonPotentialForce Optional: the energy and force of the
- * non-potential terms (size kBatchSize, written if not empty). See @ref
+ * non-potential terms (one per contact point, written if not empty). See @ref
  * ComputeBatchCollisionResponse.
- * @param[out] outDForceAnchor Output force derivatives with respect to the anchor offsets (size
- * kBatchSize, or empty to skip them; GradTarget::Current with elasto-plastic friction only)
+ * @param[out] outDForceAnchor Output force derivatives with respect to the anchor offsets (one per
+ * contact point, or empty to skip them; GradTarget::Current with elasto-plastic friction only)
  * @param[in,out] outTrustMargin Optional: lowered to the minimum trust margin of the contact points
  * (GradTarget::Current only, see @ref ComputeBatchTrustMargin)
  */
-template <int kBatchSize, GradTarget kGradTarget>
+template <int kBatchSize, GradTarget kGradTarget, bool kIsPartial = false>
 MOCHI_FORCE_INLINE void ComputeBatchCollisionForceDForce(
     Span<double> outEnergy,
     Span<Real3> outForce,
@@ -1634,21 +1708,22 @@ MOCHI_FORCE_INLINE void ComputeBatchCollisionForceDForce(
     Span<Real3> outNonPotentialForce = {},
     Span<VSymMatrix3x3r> outDForceAnchor = {},
     real* outTrustMargin = nullptr) {
+  int const numPoints = kIsPartial ? isize(distance) : kBatchSize;
   bool const assemNonPotential = !outNonPotentialEnergy.empty();
-  MOCHI_ASSERT_VERBOSE(!assemEnergy || (outEnergy.size() == kBatchSize));
-  MOCHI_ASSERT_VERBOSE(!assemForce || (outForce.size() == kBatchSize));
-  MOCHI_ASSERT_VERBOSE(!assemDForce || (outDForce.size() == kBatchSize));
+  MOCHI_ASSERT_VERBOSE(!assemEnergy || (isize(outEnergy) == numPoints));
+  MOCHI_ASSERT_VERBOSE(!assemForce || (isize(outForce) == numPoints));
+  MOCHI_ASSERT_VERBOSE(!assemDForce || (isize(outDForce) == numPoints));
   MOCHI_ASSERT_VERBOSE(
       outNonPotentialForce.size() == outNonPotentialEnergy.size() &&
-      (!assemNonPotential || outNonPotentialEnergy.size() == kBatchSize));
+      (!assemNonPotential || isize(outNonPotentialEnergy) == numPoints));
   MOCHI_ASSERT_VERBOSE(outDForceAnchor.empty() || kGradTarget == GradTarget::Current);
   bool const assemDForceAnchor = kGradTarget == GradTarget::Current && !outDForceAnchor.empty();
-  MOCHI_ASSERT_VERBOSE(!assemDForceAnchor || (outDForceAnchor.size() == kBatchSize));
+  MOCHI_ASSERT_VERBOSE(!assemDForceAnchor || (isize(outDForceAnchor) == numPoints));
 
   BatchCollisionResponse<kBatchSize, kGradTarget> response MOCHI_NO_INIT;
   BatchCollisionResponse<kBatchSize, kGradTarget> nonPotential MOCHI_NO_INIT;
   BatchSymMatrix3x3<kBatchSize> dForceAnchor MOCHI_NO_INIT;
-  ComputeBatchCollisionResponse<kBatchSize, kGradTarget>(
+  ComputeBatchCollisionResponse<kBatchSize, kGradTarget, kIsPartial>(
       response,
       distance,
       distanceGrad,
@@ -1672,43 +1747,42 @@ MOCHI_FORCE_INLINE void ComputeBatchCollisionForceDForce(
 
   // Store outputs to Spans
   if (assemNonPotential) {
-    Store<kBatchSize>(outNonPotentialEnergy.data(), nonPotential.energy);
-    StoreTransposed<kBatchSize>(&outNonPotentialForce[0][0], nonPotential.force);
+    details::StoreBatch<kBatchSize, kIsPartial>(outNonPotentialEnergy, nonPotential.energy);
+    details::StoreBatch<kBatchSize, kIsPartial>(outNonPotentialForce, nonPotential.force);
   }
   if (assemEnergy) {
-    Store<kBatchSize>(outEnergy.data(), response.energy);
+    details::StoreBatch<kBatchSize, kIsPartial>(outEnergy, response.energy);
   }
 
   if (assemForce) {
-    StoreTransposed<kBatchSize>(&outForce[0][0], response.force);
+    details::StoreBatch<kBatchSize, kIsPartial>(outForce, response.force);
   }
 
   if (assemDForce) {
-    auto const& dForce = response.dForce;
-    // TODO: outDForce should be either:
-    //   1. Nine dense arrays of real, in which case this loop would be 9 vector Stores.
-    //   2. A dense array of Matrix3x3, in which case this loop would still be needed.
-    for (int i = 0; i < kBatchSize; ++i) {
-      if constexpr (kGradTarget == GradTarget::Current) {
-        outDForce[i] = VMatrix3x3r{
-            Vec4r{dForce[0][i], dForce[3][i], dForce[4][i]},
-            Vec4r{dForce[3][i], dForce[1][i], dForce[5][i]},
-            Vec4r{dForce[4][i], dForce[5][i], dForce[2][i]}};
-      } else {
-        outDForce[i] = VMatrix3x3r{
-            Vec4r{dForce[0][0][i], dForce[0][1][i], dForce[0][2][i]},
-            Vec4r{dForce[1][0][i], dForce[1][1][i], dForce[1][2][i]},
-            Vec4r{dForce[2][0][i], dForce[2][1][i], dForce[2][2][i]}};
-      }
+    // TODO: With a dense array per matrix entry, these would be plain stores, without transposing.
+    BatchReal3x3<kBatchSize> rows MOCHI_NO_INIT;
+    if constexpr (kGradTarget == GradTarget::Current) {
+      rows = SymToFull3x3(response.dForce);
+    } else {
+      rows = response.dForce;
+    }
+    for (int r = 0; r < 3; ++r) {
+      details::ForEachTransposed(
+          rows[r], numPoints, [&](int i, Vec4r row) MOCHI_FORCE_INLINE_LAMBDA {
+            outDForce[i][r] = row;
+          });
     }
   }
 
   if constexpr (kGradTarget == GradTarget::Current) {
     if (assemDForceAnchor) {
-      for (int i = 0; i < kBatchSize; ++i) {
-        outDForceAnchor[i] = VSymMatrix3x3r{
-            Vec4r{dForceAnchor[0][i], dForceAnchor[1][i], dForceAnchor[2][i]},
-            Vec4r{dForceAnchor[3][i], dForceAnchor[4][i], dForceAnchor[5][i]}};
+      for (int r = 0; r < 2; ++r) {
+        BatchReal3<kBatchSize> const values = {
+            dForceAnchor[3 * r], dForceAnchor[3 * r + 1], dForceAnchor[3 * r + 2]};
+        details::ForEachTransposed(
+            values, numPoints, [&](int i, Vec4r row) MOCHI_FORCE_INLINE_LAMBDA {
+              outDForceAnchor[i][r] = row;
+            });
       }
     }
   }
@@ -1779,7 +1853,7 @@ void ComputeCollisionResponse(
  * end of the stage, within the penalty threshold and not masked by the alignment of their normals
  * @param[in] anchorOffset Anchor offsets z of the contact points at stage start
  */
-template <int kBatchSize>
+template <int kBatchSize, bool kIsPartial>
 MOCHI_FORCE_INLINE void ComputeBatchAnchorDisplacement(
     BatchReal3<kBatchSize>& outDisplacement,
     BatchReal3<kBatchSize>& outNormal,
@@ -1795,16 +1869,12 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorDisplacement(
     ContactEvalConfig const& config,
     bool isSdfGradUnitary,
     bool isNormalCollidingUnitary) {
-  static_assert(
-      kCollResponseMaxBatchSize == 8,
-      "Please update batched contact functions if the max batch size changes");
-  static_assert(kBatchSize > 0 && kBatchSize <= kCollResponseMaxBatchSize, "Invalid batch size");
+  [[maybe_unused]] int const numPoints = isize(distance);
   MOCHI_ASSERT_VERBOSE(
-      anchorOffset.size() == kBatchSize && distance.size() == kBatchSize &&
-      distanceGrad.size() == kBatchSize && posColliding.size() == kBatchSize &&
-      posCollidingStageStart.size() == kBatchSize);
-  MOCHI_ASSERT_VERBOSE(!config.validCollidingNormals || normalColliding.size() == kBatchSize);
-  MOCHI_ASSERT_VERBOSE(!config.explicitNormals || distanceGradStageStart.size() == kBatchSize);
+      isize(anchorOffset) == numPoints && isize(distanceGrad) == numPoints &&
+      isize(posColliding) == numPoints && isize(posCollidingStageStart) == numPoints);
+  MOCHI_ASSERT_VERBOSE(!config.validCollidingNormals || isize(normalColliding) == numPoints);
+  MOCHI_ASSERT_VERBOSE(!config.explicitNormals || isize(distanceGradStageStart) == numPoints);
   MOCHI_ASSERT_VERBOSE(
       config.elastoPlasticFriction, "Anchors advance only with elasto-plastic friction.");
 
@@ -1812,27 +1882,24 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorDisplacement(
   using V3 = BatchReal3<kBatchSize>;
 
   // Friction normal of the stage
-  V3 nCollider MOCHI_NO_INIT;
-  LoadTransposed<kBatchSize>(
-      config.explicitNormals ? &distanceGradStageStart[0][0] : &distanceGrad[0][0], nCollider);
+  V3 const nCollider = details::LoadBatch<kBatchSize, kIsPartial>(
+      config.explicitNormals ? distanceGradStageStart : distanceGrad);
   V3 nColliding MOCHI_NO_INIT;
   if (config.validCollidingNormals) {
-    LoadTransposed<kBatchSize>(&normalColliding[0][0], nColliding);
+    nColliding = details::LoadBatch<kBatchSize, kIsPartial>(normalColliding);
   }
   outNormal = ComputeBatchDissipationNormal<kBatchSize>(
       nCollider, nColliding, params, config, isSdfGradUnitary, isNormalCollidingUnitary);
 
-  V3 pColliding MOCHI_NO_INIT;
-  LoadTransposed<kBatchSize>(&posColliding[0][0], pColliding);
-  V3 pCollidingStageStart MOCHI_NO_INIT;
-  LoadTransposed<kBatchSize>(&posCollidingStageStart[0][0], pCollidingStageStart);
-  V3 offset MOCHI_NO_INIT;
-  LoadTransposed<kBatchSize>(&anchorOffset[0][0], offset);
+  V3 const pColliding = details::LoadBatch<kBatchSize, kIsPartial>(posColliding);
+  V3 const pCollidingStageStart =
+      details::LoadBatch<kBatchSize, kIsPartial>(posCollidingStageStart);
+  V3 const offset = details::LoadBatch<kBatchSize, kIsPartial>(anchorOffset);
   outDisplacement = pColliding - pCollidingStageStart + offset;
 
   // Contacts without normal force at the end of the stage lose their anchor: those beyond the
   // penalty threshold, or masked by the alignment of their normals as in the collision response.
-  V const d = Load<kBatchSize, V>(&distance[0]);
+  V const d = details::LoadBatch<kBatchSize, kIsPartial>(distance);
   outKeep = (d < V{params.GetPenaltyThresholdDist(config.addPadding)}) &
       (ComputeBatchAlignmentGate<kBatchSize>(
            ComputeBatchNormalAlignment<kBatchSize>(nCollider, nColliding, config), params, config) >
@@ -1885,12 +1952,14 @@ MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeBatchAnchorRadialReturnVjp(
  * friction normal is that of the stage, as in the collision response. All quantities are expressed
  * in the collider's local space.
  *
- * @tparam kBatchSize Number of contact points to process (must be <= @ref
- * kCollResponseMaxBatchSize)
+ * @tparam kBatchSize Number of contact points to process, one per SIMD lane
+ * @tparam kIsPartial Whether there may be fewer contact points than @p kBatchSize: as many as the
+ * inputs have
  *
- * @param[in,out] inOutAnchorOffset Anchor offsets of the contact points: at stage start on input,
- * at the end of the stage on output (zero for contacts that lose their anchor).
+ * @param[out] outAnchorOffset Anchor offsets of the contact points at the end of the stage (zero
+ * for contacts that lose their anchor). May be the same span as @p anchorOffset.
  * @param[out] outKeepsAnchor Whether each contact point keeps its anchor, even at zero offset.
+ * @param[in] anchorOffset Anchor offsets of the contact points at stage start
  * @param[in] distance Signed distances at contact points (negative = penetration)
  * @param[in] distanceGrad Gradient of signed distance at current state
  * @param[in] distanceGradStageStart Gradient of signed distance at stage start (used only with
@@ -1904,10 +1973,11 @@ MOCHI_FORCE_INLINE BatchReal3<kBatchSize> ComputeBatchAnchorRadialReturnVjp(
  * @param[in] isSdfGradUnitary Whether the SDF gradient is already unit length
  * @param[in] isNormalCollidingUnitary Whether the colliding normals are already unit length
  */
-template <int kBatchSize>
+template <int kBatchSize, bool kIsPartial = false>
 MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsets(
-    Span<Real3> inOutAnchorOffset,
+    Span<Real3> outAnchorOffset,
     Span<bool> outKeepsAnchor,
+    Span<Real3 const> anchorOffset,
     Span<real const> distance,
     Span<Real3 const> distanceGrad,
     Span<Real3 const> distanceGradStageStart,
@@ -1918,15 +1988,15 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsets(
     ContactEvalConfig const& config,
     bool isSdfGradUnitary,
     bool isNormalCollidingUnitary) {
-  MOCHI_ASSERT_VERBOSE(
-      inOutAnchorOffset.size() == kBatchSize && outKeepsAnchor.size() == kBatchSize);
+  int const numPoints = kIsPartial ? isize(distance) : kBatchSize;
+  MOCHI_ASSERT_VERBOSE(isize(outAnchorOffset) == numPoints && isize(outKeepsAnchor) == numPoints);
 
   using V = BatchReal<kBatchSize>;
   using V3 = BatchReal3<kBatchSize>;
 
   // Without Coulomb friction, contacts lose their anchors.
   if (params.coulombFrictionCoefficient <= 0_r) {
-    std::ranges::fill(Flatten(inOutAnchorOffset), 0_r);
+    std::ranges::fill(Flatten(outAnchorOffset), 0_r);
     std::ranges::fill(outKeepsAnchor, false);
     return;
   }
@@ -1934,11 +2004,11 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsets(
   V3 displacement MOCHI_NO_INIT;
   V3 normal MOCHI_NO_INIT;
   V keep MOCHI_NO_INIT;
-  ComputeBatchAnchorDisplacement<kBatchSize>(
+  ComputeBatchAnchorDisplacement<kBatchSize, kIsPartial>(
       displacement,
       normal,
       keep,
-      MakeConstSpan(inOutAnchorOffset),
+      anchorOffset,
       distance,
       distanceGrad,
       distanceGradStageStart,
@@ -1954,11 +2024,11 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsets(
   for (int k = 0; k < 3; ++k) {
     newOffset[k] &= keep;
   }
-  StoreTransposed<kBatchSize>(&inOutAnchorOffset[0][0], newOffset);
+  details::StoreBatch<kBatchSize, kIsPartial>(outAnchorOffset, newOffset);
   // The lanes of the mask have all bits set or none.
   std::array<real, kBatchSize> kept MOCHI_NO_INIT;
-  Store<kBatchSize>(kept.data(), keep & V{1_r});
-  for (int i = 0; i < kBatchSize; ++i) {
+  Store(kept.data(), keep & V{1_r});
+  for (int i = 0; i < numPoints; ++i) {
     outKeepsAnchor[i] = kept[i] != 0_r;
   }
 }
@@ -1970,19 +2040,21 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsets(
  * @details With w = p - p0 + z the displacement of a contact from its anchor (positions at the end
  * and at the start of the stage, and anchor offset at stage start), u = P w its projection with
  * the friction normal of the stage, and R(w) = w min(1, delta / |u|) the advanced offset, it
- * replaces zBar, the adjoint of R, with wBar = (dR/dw)^T zBar:
+ * computes wBar = (dR/dw)^T zBar from zBar, the adjoint of R:
  * - stick (|u| <= presliding displacement): zBar
  * - slip: (presliding displacement / |u|) (zBar - ((w . zBar) / |u|^2) P u)
  * - lost anchor (see @ref AdvanceAnchorOffsets): zero
  * The friction normal is held fixed. R depends on p, p0 and z only through w, so wBar is the
  * adjoint of p and z, and -wBar that of p0. The inputs are those of @ref ComputeBatchAnchorOffsets.
  *
- * @param[in,out] inOutAdjoint zBar on input, wBar on output.
+ * @param[out] outAdjoint wBar. May be the same span as @p adjoint.
+ * @param[in] adjoint zBar.
  * @param[in] anchorOffset Anchor offsets of the contact points at stage start.
  */
-template <int kBatchSize>
+template <int kBatchSize, bool kIsPartial = false>
 MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsetsVjp(
-    Span<Real3> inOutAdjoint,
+    Span<Real3> outAdjoint,
+    Span<Real3 const> adjoint,
     Span<Real3 const> anchorOffset,
     Span<real const> distance,
     Span<Real3 const> distanceGrad,
@@ -1994,21 +2066,23 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsetsVjp(
     ContactEvalConfig const& config,
     bool isSdfGradUnitary,
     bool isNormalCollidingUnitary) {
-  MOCHI_ASSERT_VERBOSE(inOutAdjoint.size() == kBatchSize);
+  MOCHI_ASSERT_VERBOSE(
+      isize(outAdjoint) == (kIsPartial ? isize(distance) : kBatchSize) &&
+      isize(adjoint) == isize(outAdjoint));
 
   using V = BatchReal<kBatchSize>;
   using V3 = BatchReal3<kBatchSize>;
 
   // Without Coulomb friction, contacts lose their anchors.
   if (params.coulombFrictionCoefficient <= 0_r) {
-    StoreTransposed<kBatchSize>(&inOutAdjoint[0][0], V3{});
+    details::StoreBatch<kBatchSize, kIsPartial>(outAdjoint, V3{});
     return;
   }
 
   V3 displacement MOCHI_NO_INIT;
   V3 normal MOCHI_NO_INIT;
   V keep MOCHI_NO_INIT;
-  ComputeBatchAnchorDisplacement<kBatchSize>(
+  ComputeBatchAnchorDisplacement<kBatchSize, kIsPartial>(
       displacement,
       normal,
       keep,
@@ -2023,14 +2097,13 @@ MOCHI_FORCE_INLINE void ComputeBatchAnchorOffsetsVjp(
       config,
       isSdfGradUnitary,
       isNormalCollidingUnitary);
-  V3 zBar MOCHI_NO_INIT;
-  LoadTransposed<kBatchSize>(&inOutAdjoint[0][0], zBar);
+  V3 const zBar = details::LoadBatch<kBatchSize, kIsPartial>(adjoint);
   V3 wBar = ComputeBatchAnchorRadialReturnVjp<kBatchSize>(
       zBar, displacement, normal, V{params.preslidingDisplacement});
   for (int k = 0; k < 3; ++k) {
     wBar[k] &= keep;
   }
-  StoreTransposed<kBatchSize>(&inOutAdjoint[0][0], wBar);
+  details::StoreBatch<kBatchSize, kIsPartial>(outAdjoint, wBar);
 }
 
 /**
@@ -2267,16 +2340,17 @@ struct SkinnedContactSums {
  * @param[in] assemForce Whether to compute @ref SkinnedContactSums::force and @ref
  * SkinnedContactSums::torque.
  * @param[in] assemDForce Whether to compute the force derivative sums.
- * @param[in] scratch FILO allocator for the returned sums and for temporary data.
+ * @param[in] filoAllocator FILO allocator for the returned sums and for temporary data.
  * @param[out] outForce Optional collision forces of the contact points, as computed by @ref
  * ComputeCollisionResponseRange. Indexed like the contact points; only @p pointRange is written.
  * Requires @p assemForce.
  * @param[in,out] outNonPotential Optional: the energy, force and torque sums of the non-potential
  * terms (see @ref ComputeBatchCollisionResponse) are added to it. It must have the force arrays. If
- * allocated from @p scratch, it must outlive the returned sums. Requires @ref HasNonPotentialTerms.
+ * allocated from @p filoAllocator, it must outlive the returned sums. Requires @ref
+ * HasNonPotentialTerms.
  * @param[in,out] outTrustMargin Optional: lowered to the minimum trust margin of the contact points
  * (see @ref ComputeBatchTrustMargin).
- * @return The sums, allocated from @p scratch.
+ * @return The sums, allocated from @p filoAllocator.
  */
 SkinnedContactSums ComputeSkinnedContactSums(
     Interval<int> pointRange,
@@ -2289,7 +2363,7 @@ SkinnedContactSums ComputeSkinnedContactSums(
     bool assemEnergy,
     bool assemForce,
     bool assemDForce,
-    Allocator* scratch,
+    Allocator* filoAllocator,
     Span<Real3> outForce = {},
     SkinnedContactSums* outNonPotential = nullptr,
     real* outTrustMargin = nullptr);

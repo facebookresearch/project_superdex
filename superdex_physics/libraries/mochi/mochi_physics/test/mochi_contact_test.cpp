@@ -135,10 +135,14 @@ TEST(MochiContact, ComputeCollisionResponse) {
     for (size_t i = 0; i < nNormals; i++) {
       normals[i] = Normalize(normals[i]);
     }
-    std::vector<Real3> positions = {Real3{4_r, 2_r, 3_r}, Real3{-2_r, 3_r, -4_r}};
+    std::vector<Real3> positions = {
+        Real3{4_r, 2_r, 3_r}, Real3{-2_r, 3_r, -4_r}, Real3{1_r, -2_r, 2_r}};
     size_t nPositions = positions.size();
+    // Contact 1, the first one of the ranges in testContactSums, has the first normal and the
+    // second velocity. So it penetrates at the start of the stage, and has friction with explicit
+    // normals too.
     std::vector<Real3> velocities = {
-        Real3{-4_r, 2_r, -5_r}, Real3{-6_r, 3_r, 4_r}, Real3{5_r, 3_r, 4_r}};
+        Real3{-6_r, 3_r, 4_r}, Real3{-4_r, 2_r, -5_r}, Real3{5_r, 3_r, 4_r}};
     size_t nVelocities = velocities.size();
 
     // Fill the contact data
@@ -150,6 +154,10 @@ TEST(MochiContact, ComputeCollisionResponse) {
     contactQuery.sdfInfo.resize(nContacts);
     contactQuery.sdfInfoStageStart.resize(nContacts);
     contactQuery.normalColliding.resize(nContacts);
+    // With explicit normals, cover the normalization, also in the unused lanes of partial batches.
+    contactQuery.isSdfGradUnitary = !explicitNormals;
+    contactQuery.isNormalCollidingUnitary = !explicitNormals;
+    real const stageStartGradNorm = explicitNormals ? 0.75_r : 1_r;
     size_t nContact = 0;
     for (auto const& distance : distances) {
       for (auto const& normal : normals) {
@@ -162,7 +170,7 @@ TEST(MochiContact, ComputeCollisionResponse) {
             contactQuery.posColliding[nContact] = position;
             contactQuery.sdfInfoStageStart.val[nContact] =
                 distance + Dot(normal, velocity * dtStage);
-            contactQuery.sdfInfoStageStart.grad[nContact] = normal;
+            contactQuery.sdfInfoStageStart.grad[nContact] = stageStartGradNorm * normal;
             contactQuery.posCollidingStageStart[nContact] = position + velocity * dtStage;
             contactQuery.normalColliding[nContact] = -normal;
             nContact++;
@@ -223,12 +231,10 @@ TEST(MochiContact, ComputeCollisionResponse) {
     }
 
     // The rigid and skinned contact sums match the sums of the per-point response for ranges of
-    // every length. At GradTarget::Current, so do the sums of its friction and damping part, the
-    // response less the non-dissipative one, and requesting them leaves the other sums unchanged.
-    // The requested quantities cycle with period 7, coprime with the batch size, so every
-    // combination meets every size of the last batch.
-    auto const testContactSums = [&](auto gradTarget) {
-      constexpr GradTarget kGradTarget = decltype(gradTarget)::value;
+    // less than three batches, with every combination of requested quantities. At
+    // GradTarget::Current, so do the sums of its friction and damping part, the response less the
+    // non-dissipative one, and requesting them leaves the other sums unchanged.
+    auto const testContactSums = [&]<GradTarget kGradTarget>() {
       Vec4r const origin{0.3_r, -0.2_r, 0.1_r, 0_r};
       DynamicArray<real> weights(nContacts);
       for (size_t i = 0; i < nContacts; ++i) {
@@ -239,24 +245,11 @@ TEST(MochiContact, ComputeCollisionResponse) {
       ref.ResizeNoInit(isize(contactQuery.sampleIndices), true, true, true);
       CollisionResponseResult refNonPotential;
       refNonPotential.ResizeNoInit(isize(contactQuery.sampleIndices), true, true, false);
-      for (int numPoints = 1; numPoints < isize(contactQuery.sampleIndices); ++numPoints) {
-        Interval<int> const range{1, 1 + numPoints};
-        int const flags = 1 + numPoints % 7;
-        bool const assemEnergy = (flags & 1) != 0;
-        bool const assemForce = (flags & 2) != 0;
-        bool const assemDForce = kGradTarget == GradTarget::Current && (flags & 4) != 0;
-        mochi::ComputeCollisionResponseRange<kGradTarget>(
-            range,
-            contactQuery,
-            params,
-            config,
-            dtStage,
-            true,
-            true,
-            true,
-            /*assemDForceAnchor*/ false,
-            ref,
-            kGradTarget == GradTarget::Current ? &refNonPotential : nullptr);
+      FiloAllocator scratch;
+      auto const testRange = [&](Interval<int> range,
+                                 bool assemEnergy,
+                                 bool assemForce,
+                                 bool assemDForce) {
         RigidContactSums expected;
         RigidContactSums expectedNonPotential;
         // Upper bounds of the sums of the term magnitudes, to scale the tolerances
@@ -302,9 +295,11 @@ TEST(MochiContact, ComputeCollisionResponse) {
           }
         }
 
+        Real3 constexpr kUnsetForce = {1_r, 2_r, 3_r};
         auto const expectOutForce = [&](Span<Real3 const> forces) {
           for (int s = 0; s < isize(forces); ++s) {
-            Real3 const expectedForce = (assemForce && range.Within(s)) ? ref.force[s] : Real3{};
+            Real3 const expectedForce =
+                (assemForce && range.Within(s)) ? ref.force[s] : kUnsetForce;
             EXPECT_LE(Norm(forces[s] - expectedForce), kTol * Max(1_r, Norm(expectedForce)));
           }
         };
@@ -313,7 +308,7 @@ TEST(MochiContact, ComputeCollisionResponse) {
           if (reportsNonPotential && kGradTarget != GradTarget::Current) {
             break;
           }
-          DynamicArray<Real3> outForce(nContacts, Real3{});
+          DynamicArray<Real3> outForce(nContacts, kUnsetForce);
           RigidContactSums nonPotential;
           RigidContactSums const actual = ComputeRigidContactSums<kGradTarget>(
               range,
@@ -404,12 +399,12 @@ TEST(MochiContact, ComputeCollisionResponse) {
                 .rigidColliderOrigin =
                     hasRigidColliderSlice ? std::optional{origin} : std::nullopt};
             for (bool const reportsNonPotential : {false, true}) {
-              DynamicArray<Real3> skOutForce(nContacts, Real3{});
+              DynamicArray<Real3> skOutForce(nContacts, kUnsetForce);
               SkinnedContactSums nonPotential(
                   slices.NumSlices(),
                   /*assemForce*/ true,
                   /*assemDForce*/ false,
-                  GetDefaultAllocator());
+                  &scratch);
               SkinnedContactSums const skinned = ComputeSkinnedContactSums(
                   range,
                   contactQuery,
@@ -421,7 +416,7 @@ TEST(MochiContact, ComputeCollisionResponse) {
                   assemEnergy,
                   assemForce,
                   assemDForce,
-                  GetDefaultAllocator(),
+                  &scratch,
                   assemForce ? MakeSpan(skOutForce) : Span<Real3>{},
                   reportsNonPotential ? &nonPotential : nullptr);
 
@@ -458,11 +453,36 @@ TEST(MochiContact, ComputeCollisionResponse) {
             }
           }
         }
+      };
+
+      ASSERT_GE(isize(contactQuery.sampleIndices), 3 * kCollResponseBatchSize);
+      for (int numPoints = 0; numPoints < 3 * kCollResponseBatchSize; ++numPoints) {
+        Interval<int> const range{1, 1 + numPoints};
+        mochi::ComputeCollisionResponseRange<kGradTarget>(
+            range,
+            contactQuery,
+            params,
+            config,
+            dtStage,
+            true,
+            true,
+            true,
+            /*assemDForceAnchor*/ false,
+            ref,
+            kGradTarget == GradTarget::Current ? &refNonPotential : nullptr);
+        for (bool const assemEnergy : {false, true}) {
+          for (bool const assemForce : {false, true}) {
+            testRange(range, assemEnergy, assemForce, /*assemDForce*/ false);
+            if (kGradTarget == GradTarget::Current) {
+              testRange(range, assemEnergy, assemForce, /*assemDForce*/ true);
+            }
+          }
+        }
       }
     };
-    testContactSums(std::integral_constant<GradTarget, GradTarget::Current>{});
+    testContactSums.template operator()<GradTarget::Current>();
     if (explicitNormals) {
-      testContactSums(std::integral_constant<GradTarget, GradTarget::Previous>{});
+      testContactSums.template operator()<GradTarget::Previous>();
     }
 
     // Compute through finite differences

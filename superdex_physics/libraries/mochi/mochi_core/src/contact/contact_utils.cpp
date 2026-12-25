@@ -24,15 +24,44 @@
 #include <mochi_core/utils/vmatrix.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 using namespace mochi;
 
-// Number of contact points whose collision response is computed together.
-constexpr int kCollResponseBatchSize = Min(2 * Simd<real>::kSize, kCollResponseMaxBatchSize);
+// Call batchFn<kBatchSize, kIsPartial>(first, numNewPoints) for each batch of a range of contact
+// points. A full batch has kBatchSize points, but only the first numNewPoints count in sums: the
+// next batch has the others too. So batchFn must not update its inputs in place.
+//
+// The points that don't fill a full batch go first: in a small batch if they fit in one, in small
+// batches too if the range has no full batch, and otherwise in a full batch that overlaps the next
+// one.
+template <class BatchFnT>
+MOCHI_FORCE_INLINE static void ForEachContactBatch(Interval<int> pointRange, BatchFnT&& batchFn) {
+  int const numLeftOver = pointRange.Size() % kCollResponseBatchSize;
+  bool const usesSmallBatches =
+      pointRange.Size() < kCollResponseBatchSize || numLeftOver <= kCollResponseSmallBatchSize;
+  int const end = pointRange.Max() + 1;
+  int const fullBatchesBegin = pointRange.Min() + (usesSmallBatches ? numLeftOver : 0);
+
+  int first = pointRange.Min();
+  while (first < fullBatchesBegin) {
+    int const numNewPoints = Min(fullBatchesBegin - first, kCollResponseSmallBatchSize);
+    batchFn.template operator()<kCollResponseSmallBatchSize, /*kIsPartial*/ true>(
+        first, numNewPoints);
+    first += numNewPoints;
+  }
+  while (first < end) {
+    // Only the first full batch may overlap the next one.
+    int const numNewPoints = (end - first - 1) % kCollResponseBatchSize + 1;
+    batchFn.template operator()<kCollResponseBatchSize, /*kIsPartial*/ false>(first, numNewPoints);
+    first += numNewPoints;
+  }
+}
 
 // Apply collider integration weights from a ContactDetectionResult to a CollisionResponseResult.
 // This scales the assembled energy, force, dforce and dforceAnchor arrays by the corresponding
@@ -65,6 +94,60 @@ static void ApplyColliderWeightsToCollisionResponse(
       outResponse.dforceAnchor[s] *= colliderWeight;
     }
   }
+}
+
+// Compute the collision response of a batch of contact points (see ForEachContactBatch) and store
+// it per point. See ComputeCollisionResponseRange.
+template <int kBatchSize, GradTarget kGradTarget, bool kIsPartial>
+static void ComputeBatchPointResponses(
+    int first,
+    int numNewPoints,
+    ContactDetectionResult const& contactQuery,
+    ContactParams const& params,
+    ContactEvalConfig const& config,
+    real dtStage,
+    bool assemEnergy,
+    bool assemForce,
+    bool assemDForce,
+    bool assemDForceAnchor,
+    CollisionResponseResult& outResponse,
+    CollisionResponseResult* outNonPotential,
+    real* outTrustMargin) {
+  int const numPoints = kIsPartial ? numNewPoints : kBatchSize;
+  ComputeBatchCollisionForceDForce<kBatchSize, kGradTarget, kIsPartial>(
+      assemEnergy ? MakeSpan(outResponse.energy).subspan(first, numPoints) : Span<double>{},
+      assemForce ? MakeSpan(outResponse.force).subspan(first, numPoints) : Span<Real3>{},
+      assemDForce ? MakeSpan(outResponse.dforce).subspan(first, numPoints) : Span<VMatrix3x3r>{},
+      MakeConstSpan(contactQuery.sdfInfo.val).subspan(first, numPoints),
+      MakeConstSpan(contactQuery.sdfInfo.grad).subspan(first, numPoints),
+      config.explicitNormals
+          ? MakeConstSpan(contactQuery.sdfInfoStageStart.val).subspan(first, numPoints)
+          : Span<real const>{},
+      config.explicitNormals
+          ? MakeConstSpan(contactQuery.sdfInfoStageStart.grad).subspan(first, numPoints)
+          : Span<Real3 const>{},
+      config.validCollidingNormals
+          ? MakeConstSpan(contactQuery.normalColliding).subspan(first, numPoints)
+          : Span<Real3 const>{},
+      MakeConstSpan(contactQuery.posColliding).subspan(first, numPoints),
+      MakeConstSpan(contactQuery.posCollidingStageStart).subspan(first, numPoints),
+      config.elastoPlasticFriction
+          ? MakeConstSpan(contactQuery.anchorOffset).subspan(first, numPoints)
+          : Span<Real3 const>{},
+      params,
+      config,
+      dtStage,
+      assemEnergy,
+      assemForce,
+      assemDForce,
+      contactQuery.isSdfGradUnitary,
+      contactQuery.isNormalCollidingUnitary,
+      outNonPotential ? MakeSpan(outNonPotential->energy).subspan(first, numPoints)
+                      : Span<double>{},
+      outNonPotential ? MakeSpan(outNonPotential->force).subspan(first, numPoints) : Span<Real3>{},
+      assemDForceAnchor ? MakeSpan(outResponse.dforceAnchor).subspan(first, numPoints)
+                        : Span<VSymMatrix3x3r>{},
+      outTrustMargin);
 }
 
 template <GradTarget kGradTarget>
@@ -103,9 +186,6 @@ void mochi::ComputeCollisionResponseRange(
       !config.explicitNormals ||
           contactQuery.sdfInfo.size() == contactQuery.sdfInfoStageStart.size(),
       "Explicit normals require stage-start sdf info");
-  auto const& sdfInfoImplicit = contactQuery.sdfInfo;
-  auto const& sdfInfoExplicit = contactQuery.sdfInfoStageStart;
-
   MOCHI_ASSERT_VERBOSE(
       !config.validCollidingNormals ||
           contactQuery.sdfInfo.size() == contactQuery.normalColliding.size(),
@@ -116,58 +196,24 @@ void mochi::ComputeCollisionResponseRange(
       "Elasto-plastic friction requires anchor offsets");
 
   // Compute the contact response of all contact samples, in batches to improve performance.
-  for (int s = pointRange.Min(); s <= pointRange.Max(); s += kCollResponseBatchSize) {
-    int const numPoints = Min(pointRange.Max() - s + 1, kCollResponseBatchSize);
-
-    // Discard unreachable batch sizes, so the batch kernels get no dead call sites.
-#define MOCHI_BATCH_CASE(N)                                                                        \
-  case N:                                                                                          \
-    if constexpr ((N) <= kCollResponseBatchSize) {                                                 \
-      ComputeBatchCollisionForceDForce<N, kGradTarget>(                                            \
-          assemEnergy ? MakeSpan(outResponse.energy).subspan(s, N) : Span<double>{},               \
-          assemForce ? MakeSpan(outResponse.force).subspan(s, N) : Span<Real3>{},                  \
-          assemDForce ? MakeSpan(outResponse.dforce).subspan(s, N) : Span<VMatrix3x3r>{},          \
-          MakeConstSpan(sdfInfoImplicit.val).subspan(s, N),                                        \
-          MakeConstSpan(sdfInfoImplicit.grad).subspan(s, N),                                       \
-          config.explicitNormals ? MakeConstSpan(sdfInfoExplicit.val).subspan(s, N)                \
-                                 : Span<real const>{},                                             \
-          config.explicitNormals ? MakeConstSpan(sdfInfoExplicit.grad).subspan(s, N)               \
-                                 : Span<Real3 const>{},                                            \
-          config.validCollidingNormals ? MakeConstSpan(contactQuery.normalColliding).subspan(s, N) \
-                                       : Span<Real3 const>{},                                      \
-          MakeConstSpan(contactQuery.posColliding).subspan(s, N),                                  \
-          MakeConstSpan(contactQuery.posCollidingStageStart).subspan(s, N),                        \
-          config.elastoPlasticFriction ? MakeConstSpan(contactQuery.anchorOffset).subspan(s, N)    \
-                                       : Span<Real3 const>{},                                      \
-          params,                                                                                  \
-          config,                                                                                  \
-          dtStage,                                                                                 \
-          assemEnergy,                                                                             \
-          assemForce,                                                                              \
-          assemDForce,                                                                             \
-          contactQuery.isSdfGradUnitary,                                                           \
-          contactQuery.isNormalCollidingUnitary,                                                   \
-          outNonPotential ? MakeSpan(outNonPotential->energy).subspan(s, N) : Span<double>{},      \
-          outNonPotential ? MakeSpan(outNonPotential->force).subspan(s, N) : Span<Real3>{},        \
-          assemDForceAnchor ? MakeSpan(outResponse.dforceAnchor).subspan(s, N)                     \
-                            : Span<VSymMatrix3x3r>{},                                              \
-          outTrustMargin);                                                                         \
-    }                                                                                              \
-    break;
-
-    // Compute contact response
-    // clang-format off
-    switch (numPoints) {
-      MOCHI_BATCH_CASE(1) MOCHI_BATCH_CASE(2) MOCHI_BATCH_CASE(3) MOCHI_BATCH_CASE(4)
-      MOCHI_BATCH_CASE(5) MOCHI_BATCH_CASE(6) MOCHI_BATCH_CASE(7) MOCHI_BATCH_CASE(8)
-      default:
-        static_assert(kCollResponseMaxBatchSize == 8, "Please update this switch statement");
-        MOCHI_ASSERT(false, "Unsupported batch size (%d).", numPoints);
-    }
-    // clang-format on
-  }
-
-#undef MOCHI_BATCH_CASE
+  ForEachContactBatch(
+      pointRange,
+      [&]<int kBatchSize, bool kIsPartial>(int first, int numNewPoints) MOCHI_FORCE_INLINE_LAMBDA {
+        ComputeBatchPointResponses<kBatchSize, kGradTarget, kIsPartial>(
+            first,
+            numNewPoints,
+            contactQuery,
+            params,
+            config,
+            dtStage,
+            assemEnergy,
+            assemForce,
+            assemDForce,
+            assemDForceAnchor,
+            outResponse,
+            outNonPotential,
+            outTrustMargin);
+      });
 
   // Apply collider integration weights (e.g., for shell/shell contact).
   ApplyColliderWeightsToCollisionResponse(
@@ -208,17 +254,19 @@ MOCHI_SPECIALIZE_COMPUTE_COLLISION_RESPONSE_RANGE(GradTarget::Current);
 MOCHI_SPECIALIZE_COMPUTE_COLLISION_RESPONSE_RANGE(GradTarget::Previous);
 #undef MOCHI_SPECIALIZE_COMPUTE_COLLISION_RESPONSE_RANGE
 
-// Calls batchFn(std::integral_constant<int, N>{}, s, inputs...) for the batches [s, s + N) of the
-// contacts of an anchor advance, after checking that the contacts have the data it reads. The
-// inputs are the arguments of ComputeBatchAnchorDisplacement after the anchor offsets, for the
-// batch.
+// Updates a value per contact, its anchor offset or the adjoint of it, in place. Calls
+// batchFn<kBatchSize, kIsPartial>(first, outValues, values, inputs...) for each batch, after
+// checking that the contacts have the data it reads. The inputs are the arguments of
+// ComputeBatchAnchorDisplacement after the anchor offsets, for the batch.
 template <class BatchFnT>
-static void ForEachAnchorAdvanceBatch(
+static void AdvanceAnchorBatches(
     ContactDetectionResult const& contactQuery,
     ContactParams const& params,
     ContactEvalConfig const& config,
+    Span<Real3> inOutValues,
     BatchFnT&& batchFn) {
   int const numContacts = isize(contactQuery.sampleIndices);
+  MOCHI_ASSERT_VERBOSE(isize(inOutValues) == numContacts);
   MOCHI_ASSERT_VERBOSE(
       config.elastoPlasticFriction && isize(contactQuery.anchorOffset) == numContacts,
       "Anchors advance only with elasto-plastic friction, which requires anchor offsets.");
@@ -229,42 +277,58 @@ static void ForEachAnchorAdvanceBatch(
       !config.validCollidingNormals || isize(contactQuery.normalColliding) == numContacts,
       "Valid colliding normals require normalColliding.");
 
-  auto const callBatch = [&](auto batchSize, int s) {
-    int constexpr N = decltype(batchSize)::value;
-    batchFn(
-        batchSize,
-        s,
-        MakeConstSpan(contactQuery.sdfInfo.val).subspan(s, N),
-        MakeConstSpan(contactQuery.sdfInfo.grad).subspan(s, N),
-        config.explicitNormals ? MakeConstSpan(contactQuery.sdfInfoStageStart.grad).subspan(s, N)
-                               : Span<Real3 const>{},
-        config.validCollidingNormals ? MakeConstSpan(contactQuery.normalColliding).subspan(s, N)
-                                     : Span<Real3 const>{},
-        MakeConstSpan(contactQuery.posColliding).subspan(s, N),
-        MakeConstSpan(contactQuery.posCollidingStageStart).subspan(s, N),
-        params,
-        config,
-        contactQuery.isSdfGradUnitary,
-        contactQuery.isNormalCollidingUnitary);
-  };
-  for (int s = 0; s < numContacts; s += kCollResponseBatchSize) {
-    int const numPoints = Min(numContacts - s, kCollResponseBatchSize);
-#define MOCHI_BATCH_CASE(N)                             \
-  case N:                                               \
-    if constexpr ((N) <= kCollResponseBatchSize) {      \
-      callBatch(std::integral_constant<int, (N)>{}, s); \
-    }                                                   \
-    break;
-    // clang-format off
-    switch (numPoints) {
-      MOCHI_BATCH_CASE(1) MOCHI_BATCH_CASE(2) MOCHI_BATCH_CASE(3) MOCHI_BATCH_CASE(4)
-      MOCHI_BATCH_CASE(5) MOCHI_BATCH_CASE(6) MOCHI_BATCH_CASE(7) MOCHI_BATCH_CASE(8)
-      default:
-        static_assert(kCollResponseMaxBatchSize == 8, "Please update this switch statement");
-        MOCHI_ASSERT(false, "Unsupported batch size (%d).", numPoints);
+  // Takes the number of points instead of a span of values, because compilers don't propagate the
+  // constant size of a span argument.
+  auto const callBatch =
+      [&]<int kBatchSize, bool kIsPartial>(int first, int numPoints, Real3 const* values)
+          MOCHI_FORCE_INLINE_LAMBDA {
+            batchFn.template operator()<kBatchSize, kIsPartial>(
+                first,
+                inOutValues.subspan(first, numPoints),
+                Span<Real3 const>(values, numPoints),
+                MakeConstSpan(contactQuery.sdfInfo.val).subspan(first, numPoints),
+                MakeConstSpan(contactQuery.sdfInfo.grad).subspan(first, numPoints),
+                config.explicitNormals
+                    ? MakeConstSpan(contactQuery.sdfInfoStageStart.grad).subspan(first, numPoints)
+                    : Span<Real3 const>{},
+                config.validCollidingNormals
+                    ? MakeConstSpan(contactQuery.normalColliding).subspan(first, numPoints)
+                    : Span<Real3 const>{},
+                MakeConstSpan(contactQuery.posColliding).subspan(first, numPoints),
+                MakeConstSpan(contactQuery.posCollidingStageStart).subspan(first, numPoints),
+                params,
+                config,
+                contactQuery.isSdfGradUnitary,
+                contactQuery.isNormalCollidingUnitary);
+          };
+
+  if (numContacts < kCollResponseSmallBatchSize) {
+    if (numContacts > 0) {
+      callBatch.template operator()<kCollResponseSmallBatchSize, /*kIsPartial*/ true>(
+          0, numContacts, inOutValues.data());
     }
-    // clang-format on
-#undef MOCHI_BATCH_CASE
+    return;
+  }
+
+  // Full batches, then up to two small batches for the other contacts. The last one ends at the
+  // last contact, so it may repeat contacts of the batch before it, from a copy of their values.
+  //
+  // Not ForEachContactBatch: its overlapping batches would read values that are already updated,
+  // and its partial batches are slower than repeating contacts.
+  int const lastStart = numContacts - kCollResponseSmallBatchSize;
+  std::array<Real3, kCollResponseSmallBatchSize> lastValues MOCHI_NO_INIT;
+  std::copy_n(&inOutValues[lastStart], kCollResponseSmallBatchSize, lastValues.data());
+  int i = 0;
+  for (; i <= numContacts - kCollResponseBatchSize; i += kCollResponseBatchSize) {
+    callBatch.template operator()<kCollResponseBatchSize, /*kIsPartial*/ false>(
+        i, kCollResponseBatchSize, &inOutValues[i]);
+  }
+  for (; i < numContacts; i += kCollResponseSmallBatchSize) {
+    int const first = Min(i, lastStart);
+    callBatch.template operator()<kCollResponseSmallBatchSize, /*kIsPartial*/ false>(
+        first,
+        kCollResponseSmallBatchSize,
+        first == lastStart ? lastValues.data() : &inOutValues[first]);
   }
 }
 
@@ -274,12 +338,20 @@ void mochi::AdvanceAnchorOffsets(
     ContactEvalConfig const& config) {
   MOCHI_PROFILE_SCOPE();
   contactQuery.keepsAnchor.resize_noinit(contactQuery.sampleIndices.size());
-  ForEachAnchorAdvanceBatch(
-      contactQuery, params, config, [&](auto batchSize, int s, auto const&... inputs) {
-        int constexpr N = decltype(batchSize)::value;
-        ComputeBatchAnchorOffsets<N>(
-            MakeSpan(contactQuery.anchorOffset).subspan(s, N),
-            MakeSpan(contactQuery.keepsAnchor).subspan(s, N),
+  AdvanceAnchorBatches(
+      contactQuery,
+      params,
+      config,
+      MakeSpan(contactQuery.anchorOffset),
+      [&]<int kBatchSize, bool kIsPartial>(
+          int first,
+          Span<Real3> outAnchorOffset,
+          Span<Real3 const> anchorOffset,
+          auto const&... inputs) {
+        ComputeBatchAnchorOffsets<kBatchSize, kIsPartial>(
+            outAnchorOffset,
+            MakeSpan(contactQuery.keepsAnchor).subspan(first, outAnchorOffset.size()),
+            anchorOffset,
             inputs...);
       });
 }
@@ -290,63 +362,54 @@ void mochi::AdvanceAnchorOffsetsVjp(
     ContactEvalConfig const& config,
     Span<Real3> inOutAdjoint) {
   MOCHI_PROFILE_SCOPE();
-  MOCHI_ASSERT_VERBOSE(isize(inOutAdjoint) == isize(contactQuery.sampleIndices));
-  ForEachAnchorAdvanceBatch(
-      contactQuery, params, config, [&](auto batchSize, int s, auto const&... inputs) {
-        int constexpr N = decltype(batchSize)::value;
-        ComputeBatchAnchorOffsetsVjp<N>(
-            inOutAdjoint.subspan(s, N),
-            MakeConstSpan(contactQuery.anchorOffset).subspan(s, N),
+  AdvanceAnchorBatches(
+      contactQuery,
+      params,
+      config,
+      inOutAdjoint,
+      [&]<int kBatchSize, bool kIsPartial>(
+          int first, Span<Real3> outAdjoint, Span<Real3 const> adjoint, auto const&... inputs) {
+        ComputeBatchAnchorOffsetsVjp<kBatchSize, kIsPartial>(
+            outAdjoint,
+            adjoint,
+            MakeConstSpan(contactQuery.anchorOffset).subspan(first, adjoint.size()),
             inputs...);
       });
 }
 
-namespace {
-
-// HSumEach reduces several lane vectors together, in fewer instructions than separate HSum calls.
-// It sums all lanes, so partial batches, with padding lanes, use HSum.
+// Sum over the lanes of a batch of 3-vectors or 3x3 matrices. HSumEach reduces several lane vectors
+// together, in fewer instructions than separate HSum calls.
 template <int kBatchSize>
-constexpr bool kUseHSumEach =
-    kBatchSize == BatchReal<kBatchSize>::kSize && kHasHSumEach<BatchReal<kBatchSize>>;
-
-// Sum over the lanes of a batch of 3-vectors or 3x3 matrices.
-template <int kBatchSize>
-MOCHI_FORCE_INLINE Vec4r SumLanes3(BatchReal3<kBatchSize> const& v) {
-  if constexpr (kUseHSumEach<kBatchSize>) {
+[[nodiscard]] MOCHI_FORCE_INLINE static Vec4r SumLanes3(BatchReal3<kBatchSize> const& v) {
+  if constexpr (kHasHSumEach<BatchReal<kBatchSize>>) {
     return HSumEach(v[0], v[1], v[2], BatchReal<kBatchSize>{});
   } else {
-    return {HSum<kBatchSize>(v[0]), HSum<kBatchSize>(v[1]), HSum<kBatchSize>(v[2]), 0_r};
+    return {HSum(v[0]), HSum(v[1]), HSum(v[2]), 0_r};
   }
 }
 
 template <int kBatchSize>
-MOCHI_FORCE_INLINE VMatrix3x3r SumLanes3x3(BatchReal3x3<kBatchSize> const& m) {
+[[nodiscard]] MOCHI_FORCE_INLINE static VMatrix3x3r SumLanes3x3(BatchReal3x3<kBatchSize> const& m) {
   return {SumLanes3<kBatchSize>(m[0]), SumLanes3<kBatchSize>(m[1]), SumLanes3<kBatchSize>(m[2])};
 }
 
-// Sum over the lanes of a batch of symmetric 3x3 matrices, reading only the upper triangle.
+// Sum over the lanes of a batch of symmetric 3x3 matrices.
 template <int kBatchSize>
-MOCHI_FORCE_INLINE VMatrix3x3r SumLanesSym3x3(BatchReal3x3<kBatchSize> const& m) {
-  if constexpr (kUseHSumEach<kBatchSize>) {
+[[nodiscard]] MOCHI_FORCE_INLINE static VMatrix3x3r SumLanesSym3x3(
+    BatchSymMatrix3x3<kBatchSize> const& m) {
+  if constexpr (kHasHSumEach<BatchReal<kBatchSize>>) {
     // Reducing the off-diagonal entries twice avoids the shuffles to build the rows from 6 sums.
-    return {
-        SumLanes3<kBatchSize>({m[0][0], m[0][1], m[0][2]}),
-        SumLanes3<kBatchSize>({m[0][1], m[1][1], m[1][2]}),
-        SumLanes3<kBatchSize>({m[0][2], m[1][2], m[2][2]})};
+    return SumLanes3x3<kBatchSize>(SymToFull3x3(m));
   } else {
-    real const m00 = HSum<kBatchSize>(m[0][0]);
-    real const m01 = HSum<kBatchSize>(m[0][1]);
-    real const m02 = HSum<kBatchSize>(m[0][2]);
-    real const m11 = HSum<kBatchSize>(m[1][1]);
-    real const m12 = HSum<kBatchSize>(m[1][2]);
-    real const m22 = HSum<kBatchSize>(m[2][2]);
+    real const m00 = HSum(m[0]), m11 = HSum(m[1]), m22 = HSum(m[2]);
+    real const m01 = HSum(m[3]), m02 = HSum(m[4]), m12 = HSum(m[5]);
     return {Vec4r{m00, m01, m02, 0_r}, Vec4r{m01, m11, m12, 0_r}, Vec4r{m02, m12, m22, 0_r}};
   }
 }
 
 // S(r) m. The columns of S(r) m are r x (the columns of m).
 template <int kBatchSize>
-MOCHI_FORCE_INLINE BatchReal3x3<kBatchSize> SkewTimes(
+[[nodiscard]] MOCHI_FORCE_INLINE static BatchReal3x3<kBatchSize> SkewTimes(
     BatchReal3<kBatchSize> const& r,
     BatchReal3x3<kBatchSize> const& m) {
   return {r[1] * m[2] - r[2] * m[1], r[2] * m[0] - r[0] * m[2], r[0] * m[1] - r[1] * m[0]};
@@ -354,20 +417,31 @@ MOCHI_FORCE_INLINE BatchReal3x3<kBatchSize> SkewTimes(
 
 // m S(r). The rows of m S(r) are (the rows of m) x r.
 template <int kBatchSize>
-MOCHI_FORCE_INLINE BatchReal3x3<kBatchSize> TimesSkew(
+[[nodiscard]] MOCHI_FORCE_INLINE static BatchReal3x3<kBatchSize> TimesSkew(
     BatchReal3x3<kBatchSize> const& m,
     BatchReal3<kBatchSize> const& r) {
   return {Cross(m[0], r), Cross(m[1], r), Cross(m[2], r)};
 }
 
-// Compute the collision response of the batch of kBatchSize contact points starting at 'first',
-// store its forces in outForce if not empty, and gather the weights. If computeLeverArms, also
-// compute the lever arms from 'origin' to the contact points at the time step of kGradTarget. If
-// outNonPotential is not null, also compute the energy and force of the non-potential terms in it,
-// and if outTrustMargin is not null, lower it to the minimum trust margin of the contact points.
-template <int kBatchSize, GradTarget kGradTarget>
-MOCHI_FORCE_INLINE void ComputeBatchSumsPrologue(
+// The same for a symmetric product. Compilers drop the entries that aren't used.
+template <int kBatchSize>
+[[nodiscard]] MOCHI_FORCE_INLINE static BatchSymMatrix3x3<kBatchSize> TimesSkewSym(
+    BatchReal3x3<kBatchSize> const& m,
+    BatchReal3<kBatchSize> const& r) {
+  BatchReal3x3<kBatchSize> const p = TimesSkew<kBatchSize>(m, r);
+  return {p[0][0], p[1][1], p[2][2], p[0][1], p[0][2], p[1][2]};
+}
+
+// Compute the collision response of a batch of contact points (see ForEachContactBatch), store its
+// forces in outForce if not empty, and gather the weights of the first numNewPoints points, zero
+// for the other lanes. If computeLeverArms, also compute the lever arms from 'origin' to the
+// contact points at the time step of kGradTarget. If outNonPotential is not null, also compute the
+// energy and force of the non-potential terms in it, and if outTrustMargin is not null, lower it to
+// the minimum trust margin of the contact points.
+template <int kBatchSize, GradTarget kGradTarget, bool kIsPartial>
+MOCHI_FORCE_INLINE static void ComputeBatchSumsPrologue(
     int first,
+    int numNewPoints,
     ContactDetectionResult const& contactQuery,
     ContactParams const& params,
     ContactEvalConfig const& config,
@@ -389,23 +463,24 @@ MOCHI_FORCE_INLINE void ComputeBatchSumsPrologue(
       !config.elastoPlasticFriction ||
           contactQuery.anchorOffset.size() == contactQuery.sampleIndices.size(),
       "Elasto-plastic friction requires anchor offsets.");
-  ComputeBatchCollisionResponse<kBatchSize, kGradTarget>(
+  int const numPoints = kIsPartial ? numNewPoints : kBatchSize;
+  ComputeBatchCollisionResponse<kBatchSize, kGradTarget, kIsPartial>(
       outResponse,
-      MakeConstSpan(contactQuery.sdfInfo.val).subspan(first, kBatchSize),
-      MakeConstSpan(contactQuery.sdfInfo.grad).subspan(first, kBatchSize),
+      MakeConstSpan(contactQuery.sdfInfo.val).subspan(first, numPoints),
+      MakeConstSpan(contactQuery.sdfInfo.grad).subspan(first, numPoints),
       config.explicitNormals
-          ? MakeConstSpan(contactQuery.sdfInfoStageStart.val).subspan(first, kBatchSize)
+          ? MakeConstSpan(contactQuery.sdfInfoStageStart.val).subspan(first, numPoints)
           : Span<real const>{},
       config.explicitNormals
-          ? MakeConstSpan(contactQuery.sdfInfoStageStart.grad).subspan(first, kBatchSize)
+          ? MakeConstSpan(contactQuery.sdfInfoStageStart.grad).subspan(first, numPoints)
           : Span<Real3 const>{},
       config.validCollidingNormals
-          ? MakeConstSpan(contactQuery.normalColliding).subspan(first, kBatchSize)
+          ? MakeConstSpan(contactQuery.normalColliding).subspan(first, numPoints)
           : Span<Real3 const>{},
-      MakeConstSpan(contactQuery.posColliding).subspan(first, kBatchSize),
-      MakeConstSpan(contactQuery.posCollidingStageStart).subspan(first, kBatchSize),
+      MakeConstSpan(contactQuery.posColliding).subspan(first, numPoints),
+      MakeConstSpan(contactQuery.posCollidingStageStart).subspan(first, numPoints),
       config.elastoPlasticFriction
-          ? MakeConstSpan(contactQuery.anchorOffset).subspan(first, kBatchSize)
+          ? MakeConstSpan(contactQuery.anchorOffset).subspan(first, numPoints)
           : Span<Real3 const>{},
       params,
       config,
@@ -420,42 +495,63 @@ MOCHI_FORCE_INLINE void ComputeBatchSumsPrologue(
       outTrustMargin);
 
   if (!outForce.empty()) {
-    StoreTransposed<kBatchSize>(&outForce[first][0], outResponse.force);
+    details::StoreBatch<kBatchSize, kIsPartial>(
+        outForce.subspan(first, numPoints), outResponse.force);
   }
 
   real sampleWeights[kBatchSize] MOCHI_NO_INIT;
   for (int i = 0; i < kBatchSize; ++i) {
-    sampleWeights[i] = weights[contactQuery.sampleIndices[first + i]];
+    sampleWeights[i] = i < numNewPoints ? weights[contactQuery.sampleIndices[first + i]] : 0_r;
   }
-  outW = Load<kBatchSize, V>(sampleWeights);
+  outW = Load<V>(sampleWeights);
 
   if (computeLeverArms) {
     auto const& positions = (kGradTarget == GradTarget::Current)
         ? contactQuery.posColliding
         : contactQuery.posCollidingStageStart;
-    LoadTransposed<kBatchSize>(&positions[first][0], outLeverArms);
+    outLeverArms = details::LoadBatch<kBatchSize, kIsPartial>(
+        MakeConstSpan(positions).subspan(first, numPoints));
     outLeverArms -= Broadcast3<V>(origin);
   }
 }
 
-// Partial RigidContactSums of batches of kBatchSize contact points, one per SIMD lane: lane i sums
-// the ith point of every batch. The lane sums are carried across all the batches of a range and
-// reduced over the lanes once at the end. This is cheap because a rigid slice has a single pair, so
-// the lane sums have a fixed size (~2 KB for 8 double lanes) that stays in L1, and their zeroing
-// and final reduction are amortized over all the batches. See AddBatchSkinnedContactSums for the
-// skinned case.
+// Add the lanes of a batch to lane sums with the same number of lanes, or half of them.
+template <class SumT, class BatchT>
+MOCHI_FORCE_INLINE static void AddLanes(SumT& outSum, BatchT const& batch) {
+  if constexpr (!IsSimd<SumT>) {
+    static_assert(SumT::size() == BatchT::size());
+    // Expanded at compile time: some compilers (e.g. MSVC) don't unroll a loop, and copy the batch
+    // to memory for it.
+    [&]<size_t... i>(std::index_sequence<i...>) MOCHI_FORCE_INLINE_LAMBDA {
+      (AddLanes(outSum[i], batch[i]), ...);
+    }(std::make_index_sequence<SumT::size()>{});
+  } else if constexpr (BatchT::kSize == SumT::kSize) {
+    outSum += batch;
+  } else {
+    static_assert(BatchT::kSize == 2 * SumT::kSize);
+    outSum += GetHalf<0>(batch) + GetHalf<1>(batch);
+  }
+}
+
+namespace {
+
+// Partial RigidContactSums of a range of contact points, one per SIMD lane. The lane sums are
+// carried across all the batches of the range and reduced over the lanes once at the end. This is
+// cheap because a rigid slice has a single pair, so the lane sums have a fixed size (~2 KB for 8
+// double lanes) that stays in L1, and their zeroing and final reduction are amortized over all the
+// batches. See AddBatchSkinnedContactSums for the skinned case.
 //
 // TODO: Explore selecting the force derivatives at compile time (a kDForce template parameter), so
-// that the residual path carries no derivative sums, and storing the symmetric dForce and
-// skewDForceSkew as BatchSymMatrix3x3. See D122431619.
-template <int kBatchSize>
+// that the residual path carries no derivative sums. See D122431619.
 struct RigidContactLaneSums {
-  BatchDouble<kBatchSize> energy = {};
-  BatchReal3<kBatchSize> force = {};
-  BatchReal3<kBatchSize> torque = {};
-  BatchReal3x3<kBatchSize> dForce;
-  BatchReal3x3<kBatchSize> skewDForce;
-  BatchReal3x3<kBatchSize> skewDForceSkew;
+  static constexpr int kNumLanes = Simd<real>::kSize;
+
+  BatchDouble<kNumLanes> energy = {};
+  BatchReal3<kNumLanes> force = {};
+  BatchReal3<kNumLanes> torque = {};
+  BatchSymMatrix3x3<kNumLanes> dForce;
+  BatchReal3x3<kNumLanes> skewDForce;
+  BatchSymMatrix3x3<kNumLanes> skewDForceSkew;
 
   // Zero the derivatives only if requested. Declare instances MOCHI_NO_INIT, otherwise the build
   // may zero them anyway. Zeroing the energy, force and torque unconditionally is cheaper than
@@ -470,7 +566,7 @@ struct RigidContactLaneSums {
 
   // Add the requested quantities of the collision response of a batch of contact points, with
   // weights w and lever arms s.
-  template <GradTarget kGradTarget>
+  template <int kBatchSize, GradTarget kGradTarget>
   MOCHI_FORCE_INLINE void Add(
       BatchCollisionResponse<kBatchSize, kGradTarget> const& response,
       BatchReal<kBatchSize> const& w,
@@ -479,23 +575,23 @@ struct RigidContactLaneSums {
       bool assemForce,
       bool assemDForce) {
     if (assemEnergy) {
-      energy += StaticCast<BatchDouble<kBatchSize>>(w) * response.energy;
+      AddLanes(energy, StaticCast<BatchDouble<kBatchSize>>(w) * response.energy);
     }
     if (assemForce) {
       BatchReal3<kBatchSize> const wf = w * response.force;
-      force += wf;
-      torque += Cross(s, wf);
+      AddLanes(force, wf);
+      AddLanes(torque, Cross(s, wf));
     }
     MOCHI_ASSERT_VERBOSE(
         kGradTarget == GradTarget::Current || !assemDForce,
         "The force derivative sums only support GradTarget::Current.");
     if constexpr (kGradTarget == GradTarget::Current) {
       if (assemDForce) {
-        BatchReal3x3<kBatchSize> const wd = w * SymToFull3x3(response.dForce);
-        BatchReal3x3<kBatchSize> const sd = SkewTimes<kBatchSize>(s, wd);
-        dForce += wd;
-        skewDForce += sd;
-        skewDForceSkew += TimesSkew<kBatchSize>(sd, s);
+        BatchSymMatrix3x3<kBatchSize> const wd = w * response.dForce;
+        BatchReal3x3<kBatchSize> const sd = SkewTimes<kBatchSize>(s, SymToFull3x3(wd));
+        AddLanes(dForce, wd);
+        AddLanes(skewDForce, sd);
+        AddLanes(skewDForceSkew, TimesSkewSym<kBatchSize>(sd, s));
       }
     }
   }
@@ -503,29 +599,30 @@ struct RigidContactLaneSums {
   // Add the sums over the lanes of the requested quantities to outSums.
   void AddTo(RigidContactSums& outSums, bool assemEnergy, bool assemForce, bool assemDForce) const {
     if (assemEnergy) {
-      outSums.energy += HSum<kBatchSize>(energy);
+      outSums.energy += HSum(energy);
     }
     if (assemForce) {
-      outSums.force += SumLanes3<kBatchSize>(force);
-      outSums.torque += SumLanes3<kBatchSize>(torque);
+      outSums.force += SumLanes3<kNumLanes>(force);
+      outSums.torque += SumLanes3<kNumLanes>(torque);
     }
     if (assemDForce) {
-      outSums.dForce += SumLanes3x3<kBatchSize>(dForce);
-      outSums.skewDForce += SumLanes3x3<kBatchSize>(skewDForce);
-      outSums.skewDForceSkew += SumLanes3x3<kBatchSize>(skewDForceSkew);
+      outSums.dForce += SumLanesSym3x3<kNumLanes>(dForce);
+      outSums.skewDForce += SumLanes3x3<kNumLanes>(skewDForce);
+      outSums.skewDForceSkew += SumLanesSym3x3<kNumLanes>(skewDForceSkew);
     }
   }
 };
 
 } // namespace
 
-// Add the collision response of the batch of kBatchSize contact points starting at 'first' to
-// outLaneSums, and store its forces in outForce if not empty. If outNonPotentialLaneSums is not
-// null, also add the energy, force and torque of its non-potential terms to it. If outTrustMargin
-// is not null, also lower it to the minimum trust margin of the batch. See ComputeRigidContactSums.
-template <int kBatchSize, GradTarget kGradTarget>
+// Add the collision response of a batch of contact points (see ForEachContactBatch) to outLaneSums,
+// and store its forces in outForce if not empty. If outNonPotentialLaneSums is not null, also add
+// the energy, force and torque of its non-potential terms to it. If outTrustMargin is not null,
+// also lower it to the minimum trust margin of the batch. See ComputeRigidContactSums.
+template <int kBatchSize, GradTarget kGradTarget, bool kIsPartial>
 static void AddBatchRigidContactSums(
     int first,
+    int numNewPoints,
     ContactDetectionResult const& contactQuery,
     ContactParams const& params,
     ContactEvalConfig const& config,
@@ -536,15 +633,16 @@ static void AddBatchRigidContactSums(
     bool assemForce,
     bool assemDForce,
     Span<Real3> outForce,
-    RigidContactLaneSums<kBatchSize>& outLaneSums,
-    RigidContactLaneSums<kBatchSize>* outNonPotentialLaneSums,
+    RigidContactLaneSums& outLaneSums,
+    RigidContactLaneSums* outNonPotentialLaneSums,
     real* outTrustMargin) {
   BatchCollisionResponse<kBatchSize, kGradTarget> response MOCHI_NO_INIT;
   BatchCollisionResponse<kBatchSize, kGradTarget> nonPotential MOCHI_NO_INIT;
   BatchReal<kBatchSize> w MOCHI_NO_INIT;
   BatchReal3<kBatchSize> leverArms MOCHI_NO_INIT;
-  ComputeBatchSumsPrologue<kBatchSize, kGradTarget>(
+  ComputeBatchSumsPrologue<kBatchSize, kGradTarget, kIsPartial>(
       first,
+      numNewPoints,
       contactQuery,
       params,
       config,
@@ -620,83 +718,35 @@ RigidContactSums mochi::ComputeRigidContactSums(
       !outTrustMargin || kGradTarget == GradTarget::Current,
       "The trust margin requires GradTarget::Current.");
 
-  // Full batches accumulate into the same lane sums, which are reduced once. The remaining points
-  // form a narrower batch rather than a masked full batch: a full batch would read past pointRange,
-  // and a narrower batch may use a narrower SIMD type, which is cheaper to compute and reduce. For
-  // the same reason, ranges shorter than a full batch skip the full-batch lane sums.
+  RigidContactLaneSums laneSums MOCHI_NO_INIT(assemDForce);
+  RigidContactLaneSums nonPotentialLaneSums MOCHI_NO_INIT(/*assemDForce*/ false);
+  ForEachContactBatch(
+      pointRange,
+      [&]<int kBatchSize, bool kIsPartial>(int first, int numNewPoints) MOCHI_FORCE_INLINE_LAMBDA {
+        AddBatchRigidContactSums<kBatchSize, kGradTarget, kIsPartial>(
+            first,
+            numNewPoints,
+            contactQuery,
+            params,
+            config,
+            dtStage,
+            weights,
+            origin,
+            assemEnergy,
+            assemForce,
+            assemDForce,
+            outForce,
+            laneSums,
+            outNonPotential ? &nonPotentialLaneSums : nullptr,
+            outTrustMargin);
+      });
+
   RigidContactSums sums;
-  int s = pointRange.Min();
-  if (pointRange.Size() >= kCollResponseBatchSize) {
-    RigidContactLaneSums<kCollResponseBatchSize> laneSums MOCHI_NO_INIT(assemDForce);
-    RigidContactLaneSums<kCollResponseBatchSize> nonPotentialLaneSums MOCHI_NO_INIT(
-        /*assemDForce*/ false);
-    for (; s <= pointRange.Max() - kCollResponseBatchSize + 1; s += kCollResponseBatchSize) {
-      AddBatchRigidContactSums<kCollResponseBatchSize, kGradTarget>(
-          s,
-          contactQuery,
-          params,
-          config,
-          dtStage,
-          weights,
-          origin,
-          assemEnergy,
-          assemForce,
-          assemDForce,
-          outForce,
-          laneSums,
-          outNonPotential ? &nonPotentialLaneSums : nullptr,
-          outTrustMargin);
-    }
-    laneSums.AddTo(sums, assemEnergy, assemForce, assemDForce);
-    if (outNonPotential) {
-      nonPotentialLaneSums.AddTo(
-          *outNonPotential, /*assemEnergy*/ true, /*assemForce*/ true, /*assemDForce*/ false);
-    }
+  laneSums.AddTo(sums, assemEnergy, assemForce, assemDForce);
+  if (outNonPotential) {
+    nonPotentialLaneSums.AddTo(
+        *outNonPotential, /*assemEnergy*/ true, /*assemForce*/ true, /*assemDForce*/ false);
   }
-
-  // The remaining points, fewer than a full batch, are summed over their own lanes.
-#define MOCHI_BATCH_CASE(N)                                                                      \
-  case N:                                                                                        \
-    if constexpr ((N) < kCollResponseBatchSize) {                                                \
-      RigidContactLaneSums<N> lastBatchSums MOCHI_NO_INIT(assemDForce);                          \
-      RigidContactLaneSums<N> lastBatchNonPotentialSums MOCHI_NO_INIT(/*assemDForce*/ false);    \
-      AddBatchRigidContactSums<N, kGradTarget>(                                                  \
-          s,                                                                                     \
-          contactQuery,                                                                          \
-          params,                                                                                \
-          config,                                                                                \
-          dtStage,                                                                               \
-          weights,                                                                               \
-          origin,                                                                                \
-          assemEnergy,                                                                           \
-          assemForce,                                                                            \
-          assemDForce,                                                                           \
-          outForce,                                                                              \
-          lastBatchSums,                                                                         \
-          outNonPotential ? &lastBatchNonPotentialSums : nullptr,                                \
-          outTrustMargin);                                                                       \
-      lastBatchSums.AddTo(sums, assemEnergy, assemForce, assemDForce);                           \
-      if (outNonPotential) {                                                                     \
-        lastBatchNonPotentialSums.AddTo(                                                         \
-            *outNonPotential, /*assemEnergy*/ true, /*assemForce*/ true, /*assemDForce*/ false); \
-      }                                                                                          \
-    }                                                                                            \
-    break;
-
-  int const numPoints = pointRange.Max() - s + 1;
-  // clang-format off
-  switch (numPoints) {
-    case 0:
-      break;
-    MOCHI_BATCH_CASE(1) MOCHI_BATCH_CASE(2) MOCHI_BATCH_CASE(3) MOCHI_BATCH_CASE(4)
-    MOCHI_BATCH_CASE(5) MOCHI_BATCH_CASE(6) MOCHI_BATCH_CASE(7)
-    default:
-      static_assert(kCollResponseMaxBatchSize == 8, "Please update this switch statement");
-      MOCHI_ASSERT_VERBOSE(false, "Unsupported batch size (%d).", numPoints);
-  }
-
-#undef MOCHI_BATCH_CASE
-  // clang-format on
   return sums;
 }
 
@@ -721,36 +771,48 @@ MOCHI_SPECIALIZE_COMPUTE_RIGID_CONTACT_SUMS(GradTarget::Previous);
 
 namespace {
 
-// Per-slice quantities of a batch of contact points, reused across batches.
+// Quantities of a slice for a batch of contact points: s, r and S(r) w D in SkinnedContactSums.
 template <int kBatchSize>
-struct SkinnedContactBatchSlices {
-  DynamicArray<BatchReal<kBatchSize>> scales;
-  DynamicArray<BatchReal3<kBatchSize>> leverArms;
-  DynamicArray<BatchReal3x3<kBatchSize>> skewWD; // S(r) w D
-
-  SkinnedContactBatchSlices(int numSlices, bool assemDForce, Allocator* allocator)
-      : scales(allocator), leverArms(allocator), skewWD(allocator) {
-    scales.resize_noinit(numSlices);
-    leverArms.resize_noinit(numSlices);
-    if (assemDForce) {
-      skewWD.resize_noinit(numSlices);
-    }
-  }
+struct SkinnedContactBatchSlice {
+  BatchReal<kBatchSize> s;
+  BatchReal3<kBatchSize> r;
+  BatchReal3x3<kBatchSize> skewWD;
 };
 
-// Add the sums of the batch of kBatchSize contact points starting at 'first' to outSums, reducing
-// them over the lanes of the batch right away. Unlike RigidContactLaneSums, lane sums are not
-// carried across batches: they would need four 3x3 matrices per slice pair, i.e. O(numSlices^2)
-// storage
+} // namespace
+
+// Gather the vectors rows[i][index], i < N, into a vector of N lanes per component.
+//
+// TODO: Transpose whole registers instead of 4x4 blocks. This needs a two-vector Shuffle for types
+// with more than 4 lanes. See D140955233.
+template <int N>
+[[nodiscard]] MOCHI_FORCE_INLINE static auto GatherTransposed(Vec4r const* const* rows, int index) {
+  if constexpr (N == 1) {
+    return rows[0][index];
+  } else if constexpr (N == 4) {
+    return Transpose4x4(
+        VMatrix4x4r{rows[0][index], rows[1][index], rows[2][index], rows[3][index]});
+  } else {
+    using V = Simd<real, N>;
+    auto const a = GatherTransposed<N / 2>(rows, index);
+    auto const b = GatherTransposed<N / 2>(rows + N / 2, index);
+    return NdArray<V, 4>{V{a[0], b[0]}, V{a[1], b[1]}, V{a[2], b[2]}, V{a[3], b[3]}};
+  }
+}
+
+// Add the sums of a batch of contact points (see ForEachContactBatch) to outSums, reducing them
+// over the lanes of the batch right away. Unlike RigidContactLaneSums, lane sums are not carried
+// across batches: they would need four 3x3 matrices per slice pair, i.e. O(numSlices^2) storage
 // (~2.3 KB per pair for 8 double lanes), which exceeds L1 for a handful of slices. Every batch
 // would read and write all of it, and zeroing and reducing it would dominate each call, since
 // skinned contact pairs typically have few points. Reducing every batch keeps the state in the
 // scalar sums, O(numSlices^2) but kBatchSize times smaller, at the cost of a lane reduction per
 // batch. If outNonPotential is not null, also add the energy, force and torque sums of its
 // non-potential terms to it. See ComputeSkinnedContactSums.
-template <int kBatchSize>
-void AddBatchSkinnedContactSums(
+template <int kBatchSize, bool kIsPartial>
+static void AddBatchSkinnedContactSums(
     int first,
+    int numNewPoints,
     ContactDetectionResult const& contactQuery,
     ContactParams const& params,
     ContactEvalConfig const& config,
@@ -761,13 +823,12 @@ void AddBatchSkinnedContactSums(
     bool assemForce,
     bool assemDForce,
     Span<Real3> outForce,
-    SkinnedContactBatchSlices<kBatchSize>& batchSlices,
+    Allocator* filoAllocator,
     SkinnedContactSums& outSums,
     SkinnedContactSums* outNonPotential,
     real* outTrustMargin) {
   using V = BatchReal<kBatchSize>;
   using V3 = BatchReal3<kBatchSize>;
-  using M3 = BatchReal3x3<kBatchSize>;
   GradTarget constexpr kGradTarget = GradTarget::Current;
   int const numBones = isize(slices.boneRotations);
   int const numSlices = slices.NumSlices();
@@ -777,8 +838,9 @@ void AddBatchSkinnedContactSums(
   BatchCollisionResponse<kBatchSize, kGradTarget> nonPotential MOCHI_NO_INIT;
   V w MOCHI_NO_INIT;
   V3 rigidColliderLeverArms MOCHI_NO_INIT;
-  ComputeBatchSumsPrologue<kBatchSize, kGradTarget>(
+  ComputeBatchSumsPrologue<kBatchSize, kGradTarget, kIsPartial>(
       first,
+      numNewPoints,
       contactQuery,
       params,
       config,
@@ -797,135 +859,84 @@ void AddBatchSkinnedContactSums(
       outTrustMargin);
 
   if (assemEnergy) {
-    outSums.energy += HSum<kBatchSize>(StaticCast<BatchDouble<kBatchSize>>(w) * response.energy);
+    outSums.energy += HSum(StaticCast<BatchDouble<kBatchSize>>(w) * response.energy);
   }
   if (outNonPotential) {
-    outNonPotential->energy +=
-        HSum<kBatchSize>(StaticCast<BatchDouble<kBatchSize>>(w) * nonPotential.energy);
+    outNonPotential->energy += HSum(StaticCast<BatchDouble<kBatchSize>>(w) * nonPotential.energy);
   }
   if (!assemForce && !assemDForce && !outNonPotential) {
     return;
   }
 
   // Gather (rho, s) of each bone and compute r = M rho. The rigid-collider slice has s = 1.
-  auto& s = batchSlices.scales;
-  auto& r = batchSlices.leverArms;
-  int pointOffsets[kBatchSize] MOCHI_NO_INIT;
+  DynamicArray<SkinnedContactBatchSlice<kBatchSize>> batchSlices(filoAllocator);
+  batchSlices.resize_noinit(numSlices);
+  Vec4r const* samplePoints[kBatchSize] MOCHI_NO_INIT;
   for (int i = 0; i < kBatchSize; ++i) {
-    int const sample = contactQuery.sampleIndices[first + i];
-    pointOffsets[i] = slices.pointOffsets[sample];
+    // Lanes without a contact point repeat the last one, with zero weight.
+    int const point = first + (kIsPartial ? Min(i, numNewPoints - 1) : i);
+    int const sample = contactQuery.sampleIndices[point];
+    int const offset = slices.pointOffsets[sample];
     MOCHI_ASSERT_VERBOSE(
-        slices.pointOffsets[sample + 1] - pointOffsets[i] == numBones,
+        slices.pointOffsets[sample + 1] - offset == numBones,
         "Every sample must have one point per bone.");
+    samplePoints[i] = slices.points.subspan(offset, numBones).data();
   }
   for (int j = 0; j < numBones; ++j) {
-    real gathered[4][kBatchSize] MOCHI_NO_INIT;
-    for (int i = 0; i < kBatchSize; ++i) {
-      Vec4r const& point = slices.points[pointOffsets[i] + j];
-      gathered[0][i] = point[0];
-      gathered[1][i] = point[1];
-      gathered[2][i] = point[2];
-      gathered[3][i] = point[3];
-    }
-    V3 const rho{
-        Load<kBatchSize, V>(gathered[0]),
-        Load<kBatchSize, V>(gathered[1]),
-        Load<kBatchSize, V>(gathered[2])};
-    s[j] = Load<kBatchSize, V>(gathered[3]);
+    auto const lanes = GatherTransposed<kBatchSize>(samplePoints, j);
+    V3 const rho{lanes[0], lanes[1], lanes[2]};
+    batchSlices[j].s = lanes[3];
     VMatrix3x3r const& m = slices.boneRotations[j];
     for (int c = 0; c < 3; ++c) {
-      r[j][c] = m[c][0] * rho[0] + m[c][1] * rho[1] + m[c][2] * rho[2];
+      batchSlices[j].r[c] = m[c][0] * rho[0] + m[c][1] * rho[1] + m[c][2] * rho[2];
     }
   }
   if (hasRigidColliderSlice) {
-    s[numBones] = V{1_r};
-    r[numBones] = rigidColliderLeverArms;
+    batchSlices[numBones].s = V{1_r};
+    batchSlices[numBones].r = rigidColliderLeverArms;
   }
 
   if (assemForce) {
     V3 const wf = w * response.force;
     for (int a = 0; a < numSlices; ++a) {
-      outSums.force[a] += SumLanes3<kBatchSize>(s[a] * wf);
-      outSums.torque[a] += SumLanes3<kBatchSize>(Cross(r[a], wf));
+      outSums.force[a] += SumLanes3<kBatchSize>(batchSlices[a].s * wf);
+      outSums.torque[a] += SumLanes3<kBatchSize>(Cross(batchSlices[a].r, wf));
     }
   }
   if (outNonPotential) {
     V3 const wf = w * nonPotential.force;
     for (int a = 0; a < numSlices; ++a) {
-      outNonPotential->force[a] += SumLanes3<kBatchSize>(s[a] * wf);
-      outNonPotential->torque[a] += SumLanes3<kBatchSize>(Cross(r[a], wf));
+      outNonPotential->force[a] += SumLanes3<kBatchSize>(batchSlices[a].s * wf);
+      outNonPotential->torque[a] += SumLanes3<kBatchSize>(Cross(batchSlices[a].r, wf));
     }
   }
 
   if (assemDForce) {
-    auto& h = batchSlices.skewWD;
-    M3 const wd = w * SymToFull3x3(response.dForce);
-    for (int a = 0; a < numSlices; ++a) {
-      h[a] = SkewTimes<kBatchSize>(r[a], wd);
+    BatchSymMatrix3x3<kBatchSize> const wd = w * response.dForce;
+    for (auto& slice : batchSlices) {
+      slice.skewWD = SkewTimes<kBatchSize>(slice.r, SymToFull3x3(wd));
     }
     // dForce is symmetric for every pair, and skewDForceSkew for diagonal pairs, where skewADForce
     // equals skewBDForce.
     for (int a = 0; a < numSlices; ++a) {
+      auto const& [sA, rA, hA] = batchSlices[a];
       int const aa = outSums.PairIndex(a, a);
-      VMatrix3x3r const skewDForce = SumLanes3x3<kBatchSize>(s[a] * h[a]);
-      outSums.dForce[aa] += SumLanesSym3x3<kBatchSize>((s[a] * s[a]) * wd);
+      VMatrix3x3r const skewDForce = SumLanes3x3<kBatchSize>(sA * hA);
+      outSums.dForce[aa] += SumLanesSym3x3<kBatchSize>((sA * sA) * wd);
       outSums.skewBDForce[aa] += skewDForce;
       outSums.skewADForce[aa] += skewDForce;
-      outSums.skewDForceSkew[aa] += SumLanesSym3x3<kBatchSize>(TimesSkew<kBatchSize>(h[a], r[a]));
+      outSums.skewDForceSkew[aa] += SumLanesSym3x3<kBatchSize>(TimesSkewSym<kBatchSize>(hA, rA));
       for (int b = a + 1; b < numSlices; ++b) {
+        auto const& [sB, rB, hB] = batchSlices[b];
         int const ab = outSums.PairIndex(a, b);
-        outSums.dForce[ab] += SumLanesSym3x3<kBatchSize>((s[a] * s[b]) * wd);
-        outSums.skewBDForce[ab] += SumLanes3x3<kBatchSize>(s[a] * h[b]);
-        outSums.skewADForce[ab] += SumLanes3x3<kBatchSize>(s[b] * h[a]);
-        outSums.skewDForceSkew[ab] += SumLanes3x3<kBatchSize>(TimesSkew<kBatchSize>(h[a], r[b]));
+        outSums.dForce[ab] += SumLanesSym3x3<kBatchSize>((sA * sB) * wd);
+        outSums.skewBDForce[ab] += SumLanes3x3<kBatchSize>(sA * hB);
+        outSums.skewADForce[ab] += SumLanes3x3<kBatchSize>(sB * hA);
+        outSums.skewDForceSkew[ab] += SumLanes3x3<kBatchSize>(TimesSkew<kBatchSize>(hA, rB));
       }
     }
   }
 }
-
-// Add the SkinnedContactSums of 'pointRange', whose size must be a multiple of kBatchSize, to
-// outSums, and those of its non-potential terms to outNonPotential if not null. Lower
-// outTrustMargin, if not null, to the minimum trust margin of its contact points.
-template <int kBatchSize>
-void AddSkinnedContactSums(
-    Interval<int> pointRange,
-    ContactDetectionResult const& contactQuery,
-    ContactParams const& params,
-    ContactEvalConfig const& config,
-    real dtStage,
-    Span<real const> weights,
-    SkinnedContactSlices const& slices,
-    bool assemEnergy,
-    bool assemForce,
-    bool assemDForce,
-    Span<Real3> outForce,
-    Allocator* scratch,
-    SkinnedContactSums& outSums,
-    SkinnedContactSums* outNonPotential,
-    real* outTrustMargin) {
-  MOCHI_ASSERT_VERBOSE(pointRange.Size() % kBatchSize == 0);
-  SkinnedContactBatchSlices<kBatchSize> batchSlices(slices.NumSlices(), assemDForce, scratch);
-  for (int first = pointRange.Min(); first <= pointRange.Max(); first += kBatchSize) {
-    AddBatchSkinnedContactSums<kBatchSize>(
-        first,
-        contactQuery,
-        params,
-        config,
-        dtStage,
-        weights,
-        slices,
-        assemEnergy,
-        assemForce,
-        assemDForce,
-        outForce,
-        batchSlices,
-        outSums,
-        outNonPotential,
-        outTrustMargin);
-  }
-}
-
-} // namespace
 
 SkinnedContactSums mochi::ComputeSkinnedContactSums(
     Interval<int> pointRange,
@@ -938,7 +949,7 @@ SkinnedContactSums mochi::ComputeSkinnedContactSums(
     bool assemEnergy,
     bool assemForce,
     bool assemDForce,
-    Allocator* scratch,
+    Allocator* filoAllocator,
     Span<Real3> outForce,
     SkinnedContactSums* outNonPotential,
     real* outTrustMargin) {
@@ -967,55 +978,30 @@ SkinnedContactSums mochi::ComputeSkinnedContactSums(
       contactQuery.colliderIntegrationWeights.empty(),
       "Skinned contact sums do not support collider integration weights.");
 
-  // Allocate the output before any scratch data, to keep the FILO order.
-  SkinnedContactSums sums(slices.NumSlices(), assemForce, assemDForce, scratch);
+  // Allocate the output before any temporary data, to keep the FILO order.
+  SkinnedContactSums sums(slices.NumSlices(), assemForce, assemDForce, filoAllocator);
 
-  // Full batches, then the remaining points as a narrower batch, which may use a narrower SIMD type
-  // (see ComputeRigidContactSums).
-  auto const addSums = [&]<int kBatchSize>(Interval<int> range) {
-    AddSkinnedContactSums<kBatchSize>(
-        range,
-        contactQuery,
-        params,
-        config,
-        dtStage,
-        weights,
-        slices,
-        assemEnergy,
-        assemForce,
-        assemDForce,
-        outForce,
-        scratch,
-        sums,
-        outNonPotential,
-        outTrustMargin);
-  };
-
-  int const numPoints = pointRange.Size();
-  int const numRemaining = numPoints % kCollResponseBatchSize;
-  Interval<int> const fullBatches{pointRange.Min(), pointRange.Min() + numPoints - numRemaining};
-  Interval<int> const lastBatch{fullBatches.Max() + 1, pointRange.Max() + 1};
-  if (fullBatches.Size() > 0) {
-    addSums.template operator()<kCollResponseBatchSize>(fullBatches);
-  }
-#define MOCHI_BATCH_CASE(N)                       \
-  case N:                                         \
-    if constexpr ((N) < kCollResponseBatchSize) { \
-      addSums.template operator()<N>(lastBatch);  \
-    }                                             \
-    break;
-  // clang-format off
-  switch (numRemaining) {
-    case 0:
-      break;
-    MOCHI_BATCH_CASE(1) MOCHI_BATCH_CASE(2) MOCHI_BATCH_CASE(3) MOCHI_BATCH_CASE(4)
-    MOCHI_BATCH_CASE(5) MOCHI_BATCH_CASE(6) MOCHI_BATCH_CASE(7)
-    default:
-      static_assert(kCollResponseMaxBatchSize == 8, "Please update this switch statement");
-      MOCHI_ASSERT_VERBOSE(false, "Unsupported batch size (%d).", numRemaining);
-  }
-#undef MOCHI_BATCH_CASE
-  // clang-format on
+  ForEachContactBatch(
+      pointRange,
+      [&]<int kBatchSize, bool kIsPartial>(int first, int numNewPoints) MOCHI_FORCE_INLINE_LAMBDA {
+        AddBatchSkinnedContactSums<kBatchSize, kIsPartial>(
+            first,
+            numNewPoints,
+            contactQuery,
+            params,
+            config,
+            dtStage,
+            weights,
+            slices,
+            assemEnergy,
+            assemForce,
+            assemDForce,
+            outForce,
+            filoAllocator,
+            sums,
+            outNonPotential,
+            outTrustMargin);
+      });
   return sums;
 }
 

@@ -102,20 +102,17 @@ static void ComputeBatchCollisionForceDForce(benchmark::State& state) {
       benchmark::Counter(state.iterations() * kBatchSize, benchmark::Counter::kIsRate);
 }
 
-// TODO[T289584846] - Match actual batch size used by production code.
-static constexpr int kBatchSize = Min(Simd<real>::kSize, kCollResponseMaxBatchSize);
-
-#define MOCHI_CONTACT_BENCHMARK(benchmarkName, ...)                \
-  BENCHMARK_TEMPLATE(ComputeBatchCollisionForceDForce, kBatchSize) \
-      ->Name("Contact/BatchCollisionForceDForce/" benchmarkName)   \
-      ->ArgNames(                                                  \
-          {"objective",                                            \
-           "residual",                                             \
-           "dresidual",                                            \
-           "unitSdfGradient",                                      \
-           "explicitNormals",                                      \
-           "fullDissipation",                                      \
-           "elastoPlasticFriction"})                               \
+#define MOCHI_CONTACT_BENCHMARK(benchmarkName, ...)                            \
+  BENCHMARK_TEMPLATE(ComputeBatchCollisionForceDForce, kCollResponseBatchSize) \
+      ->Name("Contact/BatchCollisionForceDForce/" benchmarkName)               \
+      ->ArgNames(                                                              \
+          {"objective",                                                        \
+           "residual",                                                         \
+           "dresidual",                                                        \
+           "unitSdfGradient",                                                  \
+           "explicitNormals",                                                  \
+           "fullDissipation",                                                  \
+           "elastoPlasticFriction"})                                           \
       ->Args({__VA_ARGS__})
 
 MOCHI_CONTACT_BENCHMARK("Objective", true, false, false, true, false, false, false);
@@ -194,6 +191,7 @@ static void ComputeBatchAnchorOffsets(benchmark::State& state) {
       ComputeBatchAnchorOffsets<kBatchSize>(
           MakeSpan(anchorOffset),
           MakeSpan(keepsAnchor),
+          MakeConstSpan(anchorOffset),
           MakeConstSpan(sdfInfo.val),
           MakeConstSpan(sdfInfo.grad),
           MakeConstSpan(sdfInfoStageStart.grad),
@@ -211,10 +209,10 @@ static void ComputeBatchAnchorOffsets(benchmark::State& state) {
       benchmark::Counter(state.iterations() * kBatchSize, benchmark::Counter::kIsRate);
 }
 
-#define MOCHI_ANCHOR_BENCHMARK(benchmarkName, ...)          \
-  BENCHMARK_TEMPLATE(ComputeBatchAnchorOffsets, kBatchSize) \
-      ->Name("Contact/BatchAnchorOffsets/" benchmarkName)   \
-      ->ArgNames({"unitSdfGradient", "explicitNormals"})    \
+#define MOCHI_ANCHOR_BENCHMARK(benchmarkName, ...)                      \
+  BENCHMARK_TEMPLATE(ComputeBatchAnchorOffsets, kCollResponseBatchSize) \
+      ->Name("Contact/BatchAnchorOffsets/" benchmarkName)               \
+      ->ArgNames({"unitSdfGradient", "explicitNormals"})                \
       ->Args({__VA_ARGS__})
 
 MOCHI_ANCHOR_BENCHMARK("Default", true, false);
