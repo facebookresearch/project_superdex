@@ -2409,6 +2409,7 @@ TEST(Constraints, RodElementRotationToRigidValue) {
       {0_r, 0_r, 0_r, 0.2_r, 0_r, 0_r, 0_r, 0.3_r},
       {0.05_r, 0_r, 0_r, 0.15_r, 0_r, 0.05_r, 0_r, 0.25_r},
       {0_r, 0.05_r, 0_r, -0.1_r, 0_r, 0_r, 0.05_r, -0.2_r}};
+  DynamicArray<real> const zeroDofs(8, 0_r);
 
   // Arbitrary angles that cover different ranges and combinations
   DynamicArray<Quaternion> const q0s = {
@@ -2430,17 +2431,23 @@ TEST(Constraints, RodElementRotationToRigidValue) {
             for (auto const& rodDofsB : rodDofsConfigs) {
               for (auto const& rodDofsBr : rodDofsConfigs) {
                 for (auto wflRod : transforms) {
+                  // Frame axes consistent with the deformed tangents
+                  Vec4r const axisB = test::ComputePerturbedFrameAxis(
+                      X0, X1, MakeConstSpan(zeroDofs), MakeConstSpan(rodDofsB), frameAxis);
+                  Vec4r const axisBr = test::ComputePerturbedFrameAxis(
+                      X0, X1, MakeConstSpan(zeroDofs), MakeConstSpan(rodDofsBr), frameAxis);
+
                   // Compute qB from rodDofsB
                   VMatrix3x3r rotBMatLocal MOCHI_NO_INIT;
                   fem::ComputeRodElementRotationLocal(
-                      X0, X1, frameAxis, rodDofsB, rotBMatLocal, nullptr);
+                      X0, X1, axisB, rodDofsB, rotBMatLocal, nullptr);
                   Quaternion qB =
                       Normalize(wflRod.GetRotation() * QuaternionFromMatrix(rotBMatLocal));
 
                   // Compute qBr from rodDofsBr
                   VMatrix3x3r rotBrMatLocal MOCHI_NO_INIT;
                   fem::ComputeRodElementRotationLocal(
-                      X0, X1, frameAxis, rodDofsBr, rotBrMatLocal, nullptr);
+                      X0, X1, axisBr, rodDofsBr, rotBrMatLocal, nullptr);
                   Quaternion const qBr =
                       Normalize(wflRod.GetRotation() * QuaternionFromMatrix(rotBrMatLocal));
 
@@ -2451,7 +2458,7 @@ TEST(Constraints, RodElementRotationToRigidValue) {
                   Quaternion const qd = (qA * qr * q0).GetConjugate() * qB * q0;
                   Real3 const rd = Normalize(qd).ToRotationVector();
 
-                  testCVal(qA, qr, wflRod, X0, X1, frameAxis, rodDofsB, q0, rd);
+                  testCVal(qA, qr, wflRod, X0, X1, axisB, rodDofsB, q0, rd);
                 }
               }
             }
@@ -2736,17 +2743,20 @@ TEST(Constraints, RodElementRotationValue) {
   DynamicArray<TransformRT> const transforms = {
       TransformRT(kqI, kv0), TransformRT(quatx(ToRads(30_r)), kvx)};
 
+  DynamicArray<real> const zeroDofs(8, 0_r);
   for (auto const& rodDofs : rodDofsConfigs) {
+    Vec4r const consistentAxis = test::ComputePerturbedFrameAxis(
+        X0, X1, MakeConstSpan(zeroDofs), MakeConstSpan(rodDofs), frameAxis);
     for (auto const& wflRod : transforms) {
       VMatrix3x3r rotLocalMat MOCHI_NO_INIT;
-      fem::ComputeRodElementRotationLocal(X0, X1, frameAxis, rodDofs, rotLocalMat, nullptr);
+      fem::ComputeRodElementRotationLocal(X0, X1, consistentAxis, rodDofs, rotLocalMat, nullptr);
       Quaternion const qRod = Normalize(wflRod.GetRotation() * QuaternionFromMatrix(rotLocalMat));
       for (auto const& q0 : q0s) {
         for (auto const& qt : targets) {
           Real3 const expected = Normalize((qt * q0).GetConjugate() * qRod * q0).ToRotationVector();
           ColumnVector<real, 3> val;
           EvalRodElementRotationConstraint(
-              wflRod, X0, X1, frameAxis, rodDofs, q0, qt, &val, nullptr, nullptr);
+              wflRod, X0, X1, consistentAxis, rodDofs, q0, qt, &val, nullptr, nullptr);
           for (int i = 0; i < 3; ++i) {
             EXPECT_NEAR(expected[i], val[i], 1e-5_r);
           }
