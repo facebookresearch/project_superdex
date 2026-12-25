@@ -65,6 +65,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence, Sized
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field, fields, MISSING
+from enum import Enum
 from typing import Any, Protocol, runtime_checkable
 
 import numpy as np
@@ -87,7 +88,7 @@ from superdex.learning.common.evaluation import (
     periodic_metrics,
     success_rate,
 )
-from superdex.learning.common.hang import dump_stacks, HangWatchdog
+from superdex.learning.common.hang import call_bounded, dump_stacks, HangWatchdog
 from superdex.learning.common.log import RunLog, Sink
 from superdex.learning.common.profiler_scope import superdex_profiler_scope
 from superdex.learning.common.records import Window, WindowBuilder
@@ -478,6 +479,23 @@ class CollectiveCheckpointing(Protocol):
         ...
 
 
+class StopReason(Enum):
+    """Why a run ended: normally (or still running), a preemption, or a failure."""
+
+    NONE = 0
+    PREEMPTED = 1
+    FAILED = 2
+
+
+@runtime_checkable
+class CloseableAlgorithm(Protocol):
+    """An algorithm holding resources past its run (threads, sockets, a remote learner): the
+    runner calls ``close_training`` once when its run ends, on every exit, with why it ended and
+    a ``time.monotonic()`` deadline to finish by."""
+
+    def close_training(self, *, reason: StopReason, deadline: float) -> None: ...
+
+
 def input_features(
     observation: Sequence[tuple[str, int]], signatures: Sequence[str] = ()
 ) -> list[dict]:
@@ -631,6 +649,10 @@ class Runner:
     resume_source: str = ""
     """Where a resumed link's checkpoint came from: the run directory, sync directory or
     --resume_from it was found in (the trainer sets it)."""
+    stop_reason: StopReason = StopReason.NONE
+    """Why the most recent `run()` ended."""
+    close_timeout_s: float = 30.0
+    _closed: bool = False
 
     def __init__(
         self,
@@ -650,6 +672,7 @@ class Runner:
         hang_dump_s: float = 0.0,
         *,
         eval_envs: int | None = None,
+        close_timeout_s: float = 30.0,
     ) -> None:
         """Trains `algorithm` on `num_envs` streams of `collector`'s env, of lab `task` (its name). Every window gives each
         env `steps_per_env` decisions; with a `budget`, windows instead stop once the ranks
@@ -658,7 +681,8 @@ class Runner:
         window that waits that long for its next Collector event fails the run, after dumping every
         thread's stack. `hang_dump_s`: a phase of an iteration (collect, learn, the ranks' gather,
         evaluate, save) without progress that long dumps the stacks, once, and the run goes on
-        (see common/hang.py); 0 for never."""
+        (see common/hang.py); 0 for never. `close_timeout_s`: how long a `CloseableAlgorithm`
+        gets to close when a run ends (see `close`)."""
         self.task, self.cfg, self.collector = task, cfg, collector
         if eval_envs is None:
             eval_envs = min(cfg.eval_envs, cfg.eval_episodes)
@@ -709,6 +733,8 @@ class Runner:
         self.last_grid: Grid | None = None
         self.preempted: bool = False
         """Whether any rank requested preemption during the most recent `run()`."""
+        self.close_timeout_s = close_timeout_s
+        self._closed = False
         self.timings = shared()
         """The trainer's phases: the log row's seconds and its ``time/<phase>_s``."""
         self._logged: list[Future[None]] = []
@@ -1292,6 +1318,31 @@ class Runner:
             and alg.uses_collective_checkpoint()
         )
 
+    def close(self, reason: StopReason | None = None) -> None:
+        """Closes a `CloseableAlgorithm` once (`reason`: why, by default the last run's), giving
+        it `close_timeout_s`; raises TimeoutError if it is still closing then. The runner cannot
+        run after."""
+        if self._closed:
+            return
+        self._closed = True
+        alg = self.algorithm
+        if not isinstance(alg, CloseableAlgorithm):
+            return
+        why = self.stop_reason if reason is None else reason
+        deadline = time.monotonic() + self.close_timeout_s
+        device = torch.cuda.current_device() if torch.cuda.is_initialized() else None
+
+        def close() -> None:
+            if device is not None:
+                torch.cuda.set_device(device)
+            alg.close_training(reason=why, deadline=deadline)
+
+        done, _ = call_bounded(close, self.close_timeout_s, name="close_training")
+        if not done:
+            raise TimeoutError(
+                f"close_training did not finish in {self.close_timeout_s:.1f}s"
+            )
+
     def _checkpoint(
         self,
         it: int,
@@ -1436,22 +1487,28 @@ class Runner:
         after a stop. Under ``overlap_update`` an iteration's ``collect_s`` is its window's,
         collected during the previous iteration (the first's during its own), and ``learn_s`` its
         update's, which ran meanwhile."""
-        log = RunLog(self.out, sink) if self.rank == 0 else None
-        if log is not None and self.link and iterations:
-            log.mark(
-                {
-                    "iteration": iterations.start - 1,
-                    "event": "resume",
-                    "link": self.link,
-                    "source": self.resume_source,
-                }
+        if self._closed:
+            raise RuntimeError(
+                "the runner has closed its algorithm: it cannot run again"
             )
         early = False
-        self.preempted = False
+        self.preempted, self.stop_reason = False, StopReason.NONE
         self._logged = []
         self._logging_failure = None
+        log: RunLog | None = None
+        failing = False
         with HangWatchdog(self.hang_dump_s, self.rank) as watchdog:
             try:
+                log = RunLog(self.out, sink) if self.rank == 0 else None
+                if log is not None and self.link and iterations:
+                    log.mark(
+                        {
+                            "iteration": iterations.start - 1,
+                            "event": "resume",
+                            "link": self.link,
+                            "source": self.resume_source,
+                        }
+                    )
                 if self.cfg.initial_eval and iterations.start == 0:
                     watchdog.beat("the initial evaluation")
                     # The camera policy cannot grow after evaluation loads its parameters.
@@ -1574,20 +1631,40 @@ class Runner:
                         self._checkpoint(it, ranks, log, watchdog)
                     if stopped:
                         self.preempted = True
+                        self.stop_reason = StopReason.PREEMPTED
                         early = it != iterations[-1]
                         break
                 self._drain_logs()
+                self._leave_policy()
             except BaseException as raised:
+                failing = True
+                self.stop_reason, self.preempted = StopReason.FAILED, False
                 self._end_logging(raised)
                 raise
             else:
                 self._end_logging(None)
             finally:
-                if log is not None:
-                    log.close()
-                self.timings.close_trace()
-        self._leave_policy()
+                watchdog.beat("closing the algorithm")
+                self._close_run(log, failing)
         return early
+
+    def _close_run(self, log: RunLog | None, failing: bool) -> None:
+        """Closes the run's log and trace, then the algorithm, each even if one before failed. The
+        first failure fails the run, unless the run is already raising (`failing`): every failure
+        is then logged."""
+        error: BaseException | None = None
+        for close in (log.close if log else None, self.timings.close_trace, self.close):
+            try:
+                if close is not None:
+                    close()
+            except BaseException as exc:  # noqa: B036 -- re-raise the first error after cleanup
+                if failing or error is not None:
+                    logger.exception("closing the run failed too")
+                    continue
+                error = exc
+                self.stop_reason, self.preempted = StopReason.FAILED, False
+        if error is not None:
+            raise error
 
     def _drain_logs(self) -> None:
         """Waits for the logging thread's work submitted so far; raises its first failure."""

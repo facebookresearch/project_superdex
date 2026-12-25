@@ -24,9 +24,12 @@ import signal
 import sys
 import threading
 import time
+from collections.abc import Callable
 from types import TracebackType
+from typing import TypeVar
 
 logger: logging.Logger = logging.getLogger(__name__)
+_T = TypeVar("_T")
 
 # superdex-train's --hang_dump_s default: a phase without progress this long dumps the stacks.
 HANG_DUMP_S: float = 600.0
@@ -70,6 +73,31 @@ def dump_stacks_on_sigusr1() -> None:
         logger.info("Windows has no SIGUSR1: stacks dump only when a phase stalls")
         return
     faulthandler.register(signal.SIGUSR1, file=sys.stderr, all_threads=True)
+
+
+def call_bounded(
+    fn: Callable[[], _T], timeout_s: float, *, name: str | None = None
+) -> tuple[bool, _T | None]:
+    """Runs `fn` on a daemon thread for at most `timeout_s`: ``(True, its result)``, or
+    ``(False, None)`` while it is still running (it goes on in the background). Its error is
+    raised here."""
+    out: list[_T] = []
+    err: list[BaseException] = []
+
+    def target() -> None:
+        try:
+            out.append(fn())
+        except BaseException as exc:  # noqa: B036 -- raised on the caller's thread
+            err.append(exc)
+
+    thread = threading.Thread(target=target, name=name, daemon=True)
+    thread.start()
+    thread.join(max(timeout_s, 0.0))
+    if thread.is_alive():
+        return False, None
+    if err:
+        raise err[0]
+    return True, out[0]
 
 
 class HangWatchdog:

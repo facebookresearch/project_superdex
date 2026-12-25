@@ -126,6 +126,7 @@ class RecordingsHookTest(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             runner = object.__new__(Runner)
+            runner.algorithm = mock.Mock(spec=[])
             runner.cfg = RunConfig(eval_every=0, initial_eval=False)
             runner.out = tmp
             runner.task = "lab"
