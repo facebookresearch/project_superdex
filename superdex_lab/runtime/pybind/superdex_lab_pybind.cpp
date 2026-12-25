@@ -27,6 +27,8 @@
 #include <superdex_lab/task_env_config.h>
 #include <superdex_lab/tasks/pose_pools_cli.h>
 
+#include <superdex_robotics/domain_randomization/domain_randomization_episode.h>
+
 #include "lab_error.h"
 #if MOCHI_INTERNAL
 #include "internal/internal_bindings.h"
@@ -293,16 +295,30 @@ class PyCollector {
       uint64_t seed,
       std::optional<std::vector<std::string>> const& record,
       std::string const& variant,
-      bool cameras) {
+      bool cameras,
+      std::string const& drValues,
+      bool drValuesCycle) {
     // A .superdex_labs pool spreads the collector's envs over its labs (see LabPool).
     std::vector<LabConfig> configs;
     std::string detail;
+    // The episodes' DR values in place of drawing them (LabConfig::drValues), read once.
+    std::shared_ptr<superdex::robotics::DREpisodeList const> given;
+    if (!drValues.empty()) {
+      mochi::Error loadError;
+      auto list = superdex::robotics::LoadDREpisodeListFromFile(drValues, loadError);
+      Check(loadError);
+      given = std::make_shared<superdex::robotics::DREpisodeList const>(std::move(list));
+    } else if (drValuesCycle) {
+      throw LabError("dr_values_cycle needs dr_values");
+    }
     for (std::string const& path : LabPaths(labPath)) {
       LabConfig& config = configs.emplace_back();
       if (!LoadLabFile(path, variant, config, detail)) {
         throw LabError(detail);
       }
       config.cameras = cameras;
+      config.drValues = given;
+      config.drValuesCycle = drValuesCycle;
       if (record) {
         config.record.assign(record->begin(), record->end());
       }
@@ -1076,6 +1092,8 @@ NB_MODULE(superdex_lab_py, m) {
               uint64_t,
               std::optional<std::vector<std::string>> const&,
               std::string const&,
+              bool,
+              std::string const&,
               bool>(),
           nb::arg("lab_path"),
           nb::arg("threads"),
@@ -1084,10 +1102,17 @@ NB_MODULE(superdex_lab_py, m) {
           nb::kw_only(),
           nb::arg("variant") = kTrainVariant,
           nb::arg("cameras") = false,
+          nb::arg("dr_values") = "",
+          nb::arg("dr_values_cycle") = false,
           nb::call_guard<nb::gil_scoped_release>(),
           "Collect episodes from the envs of the lab file `lab_path`.\n\n"
           "`cameras` (default False): also run the bot scene's cameras that have a capture clock "
-          "(a delay line setting when each image is captured; see `LabConfig::cameras`).")
+          "(a delay line setting when each image is captured; see `LabConfig::cameras`).\n"
+          "`dr_values` (default none): a robotics DREpisodeList file whose entries give each "
+          "episode's DR values in place of drawing them, startup values included (an env is built "
+          "for each episode that needs other startup values; training needs logical training "
+          "streams); `dr_values_cycle` (default False): episode e takes the entry of index e mod "
+          "the list's size (see `LabConfig::drValues`, `LabConfig::drValuesCycle`).")
       .def(
           "set_policy",
           &PyCollector::SetCollectorPolicy,

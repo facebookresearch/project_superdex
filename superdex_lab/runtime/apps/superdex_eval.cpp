@@ -16,7 +16,7 @@
 
 // superdex_eval --lab LAB.superdex_lab [--variant train] [--globals eval|default] --policy POLICY
 //     --episodes N [--first E] [--threads T] [--seed S] [--action-std S] --out ROWS.jsonl
-//     [--dr-values DR.json]
+//     [--dr-values DR.json [--dr-values-cycle 1]]
 //     [--tasks TASKS.pose_pool | --goal-bank BANK]
 //     [--actuators lab|explicit|robot] [--physics-hz HZ] [--integrator bdf2|backward_euler]
 //     [--drive-group GROUP] [--drive-metrics basic|extended] [--velocity-limits L1,L2,...]
@@ -35,7 +35,9 @@
 // eval values, or with --globals default at their defaults, where training starts (see
 // ApplyGlobals); the log and the run file ("globalsFrom") say which. DR.json, a
 // robotics DREpisodeList (a Python sampler's), gives each episode's DR values in place of drawing
-// them; it must hold an entry for every episode, with exactly the lab's keys. With --describe
+// them; it must hold an entry for every episode, with exactly the lab's keys. With
+// --dr-values-cycle 1, episode e takes the values of entry e mod the list's size and keeps its own
+// seed (LabConfig::drValuesCycle). With --describe
 // it prints the lab's policy interface (its observation and action features and widths) as one
 // JSON line instead. With --tasks, a pose-reaching lab runs its held-out tasks, one per episode
 // (see EvalOptions::tasks), and --episodes defaults to all of them; --goal-bank BANK runs the eval
@@ -166,7 +168,7 @@ int main(int argc, char** argv) {
         "usage: superdex_eval --lab LAB.superdex_lab [--variant train] [--globals eval|default]\n"
         "    --policy (POLICY.superdex_policy | SCRIPTED.json)\n"
         "    --episodes N [--first E] [--threads T] [--seed S] [--action-std S] --out ROWS.jsonl\n"
-        "    [--dr-values DR.json] [--tasks TASKS.pose_pool | --goal-bank BANK]\n"
+        "    [--dr-values DR.json [--dr-values-cycle 1]] [--tasks TASKS.pose_pool | --goal-bank BANK]\n"
         "    [--actuators lab|explicit|robot] [--physics-hz HZ]\n"
         "    [--integrator bdf2|backward_euler]\n"
         "    [--drive-group GROUP] [--drive-metrics basic|extended] [--velocity-limits L1,L2,...]\n"

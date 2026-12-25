@@ -348,6 +348,22 @@ def parse_args(
         "normalizers included, or a run directory's latest.",
     )
     parser.add_argument(
+        "--dr_values",
+        metavar="DR.json",
+        help="A robotics DREpisodeList file: episode e takes its entry's DR values, startup "
+        "values (such as a task object's size) included, instead of drawing them; an env is "
+        "built for each episode whose startup values differ. Training needs "
+        "logical_training_streams and eval_every 0 (the in-run evaluation's episodes would read "
+        "the same list); score checkpoints with superdex_eval --dr-values.",
+    )
+    parser.add_argument(
+        "--dr_values_cycle",
+        action="store_true",
+        help="With --dr_values: episode e takes the entry of index e mod the list's size, so N "
+        "entries indexed 0..N-1 serve every episode (one per row of a pool the lab reads in "
+        "episode order).",
+    )
+    parser.add_argument(
         "--sync_dir",
         help="Mirror --log_dir here, and resume from its latest checkpoint when --log_dir has "
         "none.",
@@ -955,6 +971,19 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
         raise ValueError(
             "logical_training_streams requires one --lab entry (a lab or a lab pool)"
         )
+    if args.dr_values_cycle and not args.dr_values:
+        raise ValueError("--dr_values_cycle needs --dr_values")
+    if args.dr_values and not args.eval_only:
+        if not run_cfg.logical_training_streams:
+            raise ValueError(
+                "--dr_values needs logical_training_streams: an env is built for an episode's "
+                "startup values only on a logical training stream"
+            )
+        if run_cfg.eval_every or run_cfg.initial_eval:
+            raise ValueError(
+                "--dr_values needs eval_every 0 and initial_eval false: the in-run evaluation "
+                "would read the training list; score checkpoints with superdex_eval --dr-values"
+            )
     lab_index = rank % len(labs)
     setup = training.setup(args, run_cfg, values, labs, lab_index)
     _check_remote_episode_ids(run_cfg, setup.learner, world_size)
@@ -1017,6 +1046,8 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             seed=args.seed if run_cfg.logical_training_streams else args.seed + rank,
             record=setup.record or None,
             cameras=setup.cameras,
+            dr_values=args.dr_values or "",
+            dr_values_cycle=args.dr_values_cycle,
             **_variant(args.variant),
         ) as collector:
             if rank == 0 and not args.eval_only:

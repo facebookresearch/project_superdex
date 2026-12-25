@@ -1501,6 +1501,11 @@ struct LabConfig {
   /// its episode seed. A reset refuses an episode without an entry, an entry whose keys are not
   /// exactly the env's, and startup values other than the env's. Null to draw. Not in the file.
   std::shared_ptr<robotics::DREpisodeList const> drValues;
+  /// With drValues: episode e takes the values of the entry of index e mod the list's size, so a
+  /// list of N entries indexed 0..N-1 serves every episode (e.g. one entry per row of a pool the
+  /// lab reads in episode order); the episode keeps its own index and episode seed, so its other
+  /// draws (events, commands, noise) are its own, not the entry's. Not in the file.
+  bool drValuesCycle = false;
 
   MOCHI_STRUCT_BEGIN(superdex::lab::LabConfig)
   MOCHI_FIELD(metadata) SUPERDEX_LAB_OWNER(LeafOnly);

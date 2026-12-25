@@ -69,6 +69,9 @@ struct EvalOptions {
   /// A robotics DREpisodeList file of the episodes' DR values (see LabConfig::drValues); empty to
   /// draw them.
   std::string drValues{};
+  /// With drValues: episode e takes the values of the entry of index e mod the list's size and
+  /// keeps its own seed (LabConfig::drValuesCycle).
+  bool drValuesCycle = false;
   /// A pose-reaching lab's held-out tasks (PolicyIK's single-attempt protocol): a `.pose_pool` of
   /// rows [start joints, goal pose (7), goal joints]. Episode e starts at row e's joints through
   /// the lab's joint_pool_reset event, holds row e's goal through its pose_command (never redrawn)

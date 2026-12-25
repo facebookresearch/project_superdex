@@ -1586,8 +1586,9 @@ bool TaskEnv::Impl::SpawnTaskObjects(
   for (robotics::PrefabEntry const& entry : botScene->GetBotScenePrefab().scene.spawnablePrefabs) {
     knownPrefabs.emplace(entry.name.c_str(), entry.name.size());
   }
-  DREpisode const* const givenStartup =
-      config.drValues ? GivenValues(*config.drValues, startupEpisode) : nullptr;
+  DREpisode const* const givenStartup = config.drValues
+      ? GivenValues(*config.drValues, startupEpisode, config.drValuesCycle)
+      : nullptr;
   uint64_t const startupSeed = EpisodeSeed(config.seed, startupEpisode);
 
   startupPrefabEntries.clear();
@@ -2581,8 +2582,9 @@ bool TaskEnv::Build(
       EpisodeSeed(config.seed, startupEpisode));
   // The given startup values of the episode the env is built for, if any; a reset refuses an
   // episode whose startup values differ.
-  if (DREpisode const* const given =
-          config.drValues ? GivenValues(*config.drValues, startupEpisode) : nullptr) {
+  if (DREpisode const* const given = config.drValues
+          ? GivenValues(*config.drValues, startupEpisode, config.drValuesCycle)
+          : nullptr) {
     for (DREpisodeEntry& value : startup.values) {
       for (DREpisodeEntry const& entry : given->values) {
         if (entry.key == value.key) {

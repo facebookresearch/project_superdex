@@ -942,7 +942,7 @@ DREpisode TaskEnv::Impl::EpisodeValues(int64_t episode, Error& error, int draw, 
   if (!config.drValues) {
     return drawn;
   }
-  DREpisode const* const given = GivenValues(*config.drValues, episode);
+  DREpisode const* const given = GivenValues(*config.drValues, episode, config.drValuesCycle);
   if (given == nullptr) {
     MOCHI_LOG_ERROR("TaskEnv: the DR values have no episode %lld", static_cast<long long>(episode));
     MOCHI_ERROR_SET(error, "the given DR values have no entry for the episode");
@@ -975,7 +975,15 @@ DREpisode TaskEnv::Impl::EpisodeValues(int64_t episode, Error& error, int draw, 
     MOCHI_ERROR_SET(error, "the given startup DR values are not the env's");
     return {};
   }
-  return *given;
+  if (!config.drValuesCycle) {
+    return *given;
+  }
+  // A cycled entry gives its values only: the episode keeps its own index and seed, so its other
+  // draws (events, commands, noise) stay its own (LabConfig::drValuesCycle).
+  DREpisode taken = *given;
+  taken.index = drawn.index;
+  taken.episodeSeed = drawn.episodeSeed;
+  return taken;
 }
 
 void TaskEnv::Impl::ResetEpisode(

@@ -522,6 +522,9 @@ bool ParseEvalOptions(int argc, char const* const* argv, EvalOptions& options) {
       options.out = value;
     } else if (flag == "--dr-values") {
       options.drValues = value;
+    } else if (flag == "--dr-values-cycle") {
+      parsed = value == "0" || value == "1" || value == "false" || value == "true";
+      options.drValuesCycle = value == "1" || value == "true";
     } else if (flag == "--tasks") {
       options.tasks = value;
     } else if (flag == "--goal-bank") {
@@ -691,6 +694,10 @@ EvalResult RunEval(
   }
   LoadDrValues(options.drValues, config, error);
   MOCHI_ERROR_RETURN(error, result);
+  MOCHI_ERROR_IF(
+      options.drValuesCycle && !config.drValues, error, "--dr-values-cycle needs --dr-values");
+  MOCHI_ERROR_RETURN(error, result);
+  config.drValuesCycle = options.drValuesCycle;
   CollectorPolicy policy;
   LoadPolicyFile(options.policy, kinds, policy, error);
   MOCHI_ERROR_RETURN(error, result);

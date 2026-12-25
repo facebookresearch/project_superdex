@@ -202,10 +202,13 @@ inline std::string_view View(DynamicString const& text) {
   return {text.c_str(), text.size()};
 }
 
-/* The entry of `values` for episode `episode` (its index), or null. */
-inline DREpisode const* GivenValues(DREpisodeList const& values, int64_t episode) {
+/* The entry of `values` for episode `episode` (its index; with `cycle`, episode mod the list's
+   size: LabConfig::drValuesCycle), or null. */
+inline DREpisode const* GivenValues(DREpisodeList const& values, int64_t episode, bool cycle) {
+  int64_t const size = static_cast<int64_t>(values.episodes.size());
+  int64_t const index = cycle && size > 0 ? ((episode % size) + size) % size : episode;
   for (DREpisode const& entry : values.episodes) {
-    if (entry.index == episode) {
+    if (entry.index == index) {
       return &entry;
     }
   }

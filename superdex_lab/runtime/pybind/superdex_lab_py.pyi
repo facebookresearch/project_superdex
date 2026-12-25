@@ -243,6 +243,8 @@ class Collector:
         *,
         variant: str = "train",
         cameras: bool = False,
+        dr_values: str = "",
+        dr_values_cycle: bool = False,
     ) -> None: ...
     @overload
     def set_policy(
