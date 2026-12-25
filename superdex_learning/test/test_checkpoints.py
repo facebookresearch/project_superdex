@@ -18,7 +18,9 @@ import os
 import tempfile
 import unittest
 from collections.abc import Iterator
+from unittest import mock
 
+from superdex.learning.common import checkpoints
 from superdex.learning.common.checkpoints import (
     fetch,
     latest_checkpoint,
@@ -132,3 +134,78 @@ class CheckpointsTest(unittest.TestCase):
             pass
         self.assertIn("model_10.pt", os.listdir(mirror))
         self.assertNotIn("model_11.pt.tmp", os.listdir(mirror))
+
+    def test_sync_copies_companions_and_replay_before_markers_in_iteration_order(
+        self,
+    ) -> None:
+        touch(os.path.join(self.run_dir, "replay", "s0.pt"), "r0")
+        touch(os.path.join(self.run_dir, "replay_segments", "seg_0.pt"), "seg0")
+        mirror = os.path.join(self.root, "mirror_order")
+        copied: list[str] = []
+        real_copy = checkpoints.copy_file
+
+        def record_copy(src: str, dst: str) -> None:
+            copied.append(os.path.relpath(dst, mirror).replace(os.sep, "/"))
+            real_copy(src, dst)
+
+        with mock.patch.object(checkpoints, "copy_file", side_effect=record_copy):
+            LocalSyncer(self.run_dir, mirror, 60.0).sync()
+
+        self.assertEqual(copied[-2:], ["model_2.pt", "model_10.pt"])
+        for prereq in (
+            LOG,
+            "model_2.json",
+            "model_2.superdex_policy",
+            "model_10.json",
+            "model_10.superdex_policy",
+            "replay/s0.pt",
+            "replay_segments/seg_0.pt",
+        ):
+            self.assertIn(prereq, copied)
+            self.assertLess(copied.index(prereq), copied.index("model_2.pt"))
+
+    def test_sync_withholds_markers_when_companion_copy_fails_and_recovers(
+        self,
+    ) -> None:
+        mirror = os.path.join(self.root, "mirror_fail")
+        real_copy = checkpoints.copy_file
+        fail_once = [True]
+
+        def flaky_copy(src: str, dst: str) -> None:
+            if fail_once[0] and src.endswith("model_10.json"):
+                fail_once[0] = False
+                raise OSError("transient mirror write error")
+            real_copy(src, dst)
+
+        syncer = LocalSyncer(self.run_dir, mirror, 60.0)
+        with mock.patch.object(checkpoints, "copy_file", side_effect=flaky_copy):
+            with self.assertRaises(OSError):
+                syncer.sync()
+        self.assertFalse(os.path.exists(os.path.join(mirror, "model_2.pt")))
+        self.assertFalse(os.path.exists(os.path.join(mirror, "model_10.pt")))
+
+        syncer.sync()
+        self.assertTrue(os.path.isfile(os.path.join(mirror, "model_2.pt")))
+        self.assertTrue(os.path.isfile(os.path.join(mirror, "model_10.pt")))
+
+    def test_a_file_vanished_before_its_copy_withholds_markers_until_the_next_sync(
+        self,
+    ) -> None:
+        vanished = touch(os.path.join(self.run_dir, "model_10.zz"), "gone")
+        mirror = os.path.join(self.root, "mirror_vanished")
+        real_copy = checkpoints.copy_file
+
+        def delete_companion(src: str, dst: str) -> None:
+            if os.path.exists(vanished):
+                os.remove(vanished)
+            real_copy(src, dst)
+
+        syncer = LocalSyncer(self.run_dir, mirror, 60.0)
+        with (
+            mock.patch.object(checkpoints, "copy_file", side_effect=delete_companion),
+            self.assertRaisesRegex(FileNotFoundError, "model_10.zz vanished"),
+        ):
+            syncer.sync()
+        self.assertFalse(os.path.exists(os.path.join(mirror, "model_10.pt")))
+        syncer.sync()
+        self.assertTrue(os.path.isfile(os.path.join(mirror, "model_10.pt")))

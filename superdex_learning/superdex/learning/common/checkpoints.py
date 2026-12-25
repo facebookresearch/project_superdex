@@ -169,13 +169,15 @@ def copy_file(source: str, destination: str) -> None:
 
 class LocalSyncer:
     """Copies the files of `local_dir` that changed since their last copy into `mirror`, every
-    `interval_s` in the background and once more on exit; partial files are skipped."""
+    `interval_s` in the background and once more on exit; partial files are skipped and
+    ``model_<N>.pt`` markers copy strictly after all non-marker files succeed (a non-marker file
+    that vanishes before its copy fails the sync, which the next round retries)."""
 
     def __init__(self, local_dir: str, mirror: str, interval_s: float) -> None:
         self._local_dir = pathlib.Path(local_dir)
         self._mirror = pathlib.Path(mirror)
         self._interval_s = interval_s
-        self._copied: dict[pathlib.Path, tuple[int, int]] = {}
+        self._copied: dict[pathlib.Path, tuple[int, int, int, int]] = {}
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -200,14 +202,36 @@ class LocalSyncer:
             logger.warning("final sync to %s failed", self._mirror, exc_info=True)
 
     def sync(self) -> None:
+        others: list[tuple[pathlib.Path, pathlib.Path]] = []
+        markers: list[tuple[int, pathlib.Path, pathlib.Path]] = []
         for path in sorted(self._local_dir.rglob("*")):
             if not path.is_file() or path.name.endswith(_PARTIAL_SUFFIXES):
                 continue
-            stat = path.stat()
-            if self._copied.get(path) == (stat.st_mtime_ns, stat.st_size):
-                continue
-            copy_file(str(path), str(self._mirror / path.relative_to(self._local_dir)))
-            self._copied[path] = (stat.st_mtime_ns, stat.st_size)
+            rel = path.relative_to(self._local_dir)
+            m = CHECKPOINT_RE.fullmatch(rel.name) if len(rel.parts) == 1 else None
+            if m is not None:
+                markers.append((int(m.group(1)), path, rel))
+            else:
+                others.append((path, rel))
+        # A file gone before its copy may be a marker's companion: no marker until the next sync.
+        if missing := [str(rel) for path, rel in others if not self._copy(path, rel)]:
+            raise FileNotFoundError(
+                f"{', '.join(missing)} vanished before its copy; markers wait for the next sync"
+            )
+        for _, path, rel in sorted(markers, key=lambda marker: marker[0]):
+            self._copy(path, rel)  # a marker pruned meanwhile is skipped
+
+    def _copy(self, path: pathlib.Path, rel: pathlib.Path) -> bool:
+        """Copies `path` to the mirror unless unchanged since its last copy; False if it is gone."""
+        try:
+            st = path.stat()
+            gen = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino)
+            if self._copied.get(path) != gen:
+                copy_file(str(path), str(self._mirror / rel))
+                self._copied[path] = gen
+        except FileNotFoundError:
+            return False
+        return True
 
     def _run(self) -> None:
         while not self._stop.wait(self._interval_s):
