@@ -64,6 +64,7 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence, Sized
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import AbstractContextManager
 from dataclasses import dataclass, field, fields, MISSING
 from enum import Enum
 from typing import Any, Protocol, runtime_checkable
@@ -625,7 +626,21 @@ class Update:
         return self._metrics
 
 
+class CheckpointIoHook(Protocol):
+    """Observes a run's checkpoint saves and resumes."""
+
+    def track_checkpoint_save(
+        self, path: str, iteration: int
+    ) -> AbstractContextManager[None]: ...
+
+    def track_checkpoint_load(self, path: str) -> AbstractContextManager[list[int]]:
+        """Its value is a list that gets the checkpoint's iteration once the run is restored."""
+        ...
+
+
 class Runner:
+    checkpoint_hook: CheckpointIoHook | None = None
+    """Brackets the run's checkpoint saves and its resume (the trainer sets it)."""
     event_timeout_s: float = EVENT_TIMEOUT_S
     background_logging: bool = False
     """Whether the episode log's windows, the rank logs and rank 0's log rows run on a thread of
@@ -1383,6 +1398,21 @@ class Runner:
         atomically and the ``.pt`` goes last, so a ``.pt`` is a whole checkpoint. Pass a
         pre-gathered `algorithm_state` when ``algorithm.state_dict()`` was already collected
         collectively across ranks."""
+        hook = self.checkpoint_hook
+        with (
+            contextlib.nullcontext()
+            if hook is None
+            else hook.track_checkpoint_save(path, iteration)
+        ):
+            self._write_checkpoint(path, iteration, episode_offset, algorithm_state)
+
+    def _write_checkpoint(
+        self,
+        path: str,
+        iteration: int,
+        episode_offset: int | None,
+        algorithm_state: Mapping[str, Any] | None,
+    ) -> None:
         env_state = self._curriculum_tracker.state_dict()
         offset = self.allocated_episodes if episode_offset is None else episode_offset
         infos = {

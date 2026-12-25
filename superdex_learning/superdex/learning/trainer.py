@@ -128,6 +128,7 @@ from superdex.learning.common.hang import (
 from superdex.learning.common.log import Sink
 from superdex.learning.common.run import (
     Algorithm,
+    CheckpointIoHook,
     EnvSpec,
     EVENT_TIMEOUT_S,
     rank_log,
@@ -208,6 +209,10 @@ class Training:
     def mirrors(self) -> Mapping[str, Mirror]:
         """Run-directory storage beyond the file system, by URL prefix (checkpoints.Mirror)."""
         return {}
+
+    def checkpoint_hook(self) -> CheckpointIoHook | None:
+        """What observes the run's checkpoint saves and resumes, asked for after `setup`."""
+        return None
 
     def split_settings(
         self, values: dict[str, Any], algorithm: str
@@ -1110,6 +1115,7 @@ def train(args: argparse.Namespace, training: Training | None = None) -> None:  
             )
             runner.lab_index = eval_lab_index
             runner.background_logging = args.background_logging
+            runner.checkpoint_hook = training.checkpoint_hook()
             if args.dist_timeout_s:
                 runner.eval_setup_timeout_s = args.dist_timeout_s
             runner.lab_names = _lab_labels([training.lab_path(n) for n in unique_labs])
@@ -1255,19 +1261,28 @@ def _resume(
 ) -> int:
     """Restores rank 0's checkpoint (see resume_checkpoint) on every rank; returns the first
     iteration to run."""
-    saved, directory, source = None, None, None
-    if runner.rank == 0:
-        checkpoint, source = resume_checkpoint(args, mirrors)
+    checkpoint, source = (
+        resume_checkpoint(args, mirrors) if runner.rank == 0 else (None, None)
+    )
+    hook = runner.checkpoint_hook
+    tracked: AbstractContextManager[list[int]] = (
+        nullcontext([])
+        if hook is None or checkpoint is None
+        else hook.track_checkpoint_load(checkpoint)
+    )
+    with tracked as loaded:
+        saved, directory = None, None
         if checkpoint is not None:
             saved = load_checkpoint(checkpoint)
             directory = os.path.dirname(checkpoint)
-    if runner.world_size > 1:
-        box = [saved]
-        dist.broadcast_object_list(box, src=0)
-        saved = box[0]
-    if saved is None:
-        return 0
-    iteration = runner.load_saved(saved, directory, eval_only=args.eval_only)
+        if runner.world_size > 1:
+            box = [saved]
+            dist.broadcast_object_list(box, src=0)
+            saved = box[0]
+        if saved is None:
+            return 0
+        iteration = runner.load_saved(saved, directory, eval_only=args.eval_only)
+        loaded.append(iteration)
     if runner.rank == 0 and not args.eval_only:
         trim_log(args.log_dir, iteration)
         runner.link = resume_count(args.log_dir) + 1

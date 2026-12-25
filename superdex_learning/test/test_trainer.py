@@ -21,6 +21,8 @@ import pickle
 import socket
 import tempfile
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from types import SimpleNamespace
 from typing import Any, cast, Optional
@@ -36,6 +38,7 @@ from superdex.learning.common.records import Window
 from superdex.learning.common.run import (
     _episode_offset_from_words,
     _episode_offset_words,
+    CheckpointIoHook,
     CollectiveCheckpointing,
     EnvSpec,
     ExplorationSpec,
@@ -652,6 +655,39 @@ class TrainerRunTest(unittest.TestCase):
         trainer.main(flags(log_dir, 2), CountingTraining())
         self.assertEqual([r["Counting/updates"] for r in rows(log_dir)], [1.0, 2.0])
 
+    def test_a_checkpoint_hook_brackets_saves_and_resumes(self) -> None:
+        hook = RecordingCheckpointHook()
+
+        class HookedTraining(trainer.Training):
+            def checkpoint_hook(self) -> CheckpointIoHook:
+                return hook
+
+        log_dir = os.path.join(self.dir, "hooked")
+        trainer.main(flags(log_dir, 1), HookedTraining())
+        self.assertEqual(hook.events, [("save", "model_0.pt", 0, False, True)])
+
+        hook.events.clear()
+        trainer.main(flags(log_dir, 2), HookedTraining())
+        weights = os.path.join(log_dir, "model_0.pt")
+        warm = os.path.join(self.dir, "hooked_warm")
+        trainer.main([*flags(warm, 1), "--init_weights", weights], HookedTraining())
+        self.assertEqual(
+            hook.events,
+            [
+                ("load", "model_0.pt", [0]),
+                ("save", "model_1.pt", 1, False, True),
+                ("save", "model_0.pt", 0, False, True),
+            ],
+        )
+
+        hook.events.clear()
+        with (
+            mock.patch.object(Runner, "load_saved", side_effect=ValueError("restore")),
+            self.assertRaisesRegex(ValueError, "restore"),
+        ):
+            trainer.main(flags(log_dir, 3), HookedTraining())
+        self.assertEqual(hook.events, [("load", "model_1.pt", [])])
+
     def test_a_warm_start_takes_its_steps_once_and_a_resume_goes_on(self) -> None:
         log_dir = os.path.join(self.dir, "warm")
         warm = (
@@ -707,6 +743,27 @@ class TrainerRunTest(unittest.TestCase):
         row = rows(log_dir)[-1]
         self.assertTrue(0.0 < row["Loss/update_fraction"] <= 1.0)
         self.assertTrue(math.isfinite(row["Loss/kl"]))
+
+
+class RecordingCheckpointHook:
+    """Records each save, with whether its ``.pt`` was there before and after it, and each load,
+    with the iteration it restored."""
+
+    def __init__(self) -> None:
+        self.events: list[tuple[Any, ...]] = []
+
+    @contextmanager
+    def track_checkpoint_save(self, path: str, iteration: int) -> Iterator[None]:
+        before = os.path.exists(path)
+        yield
+        name = os.path.basename(path)
+        self.events.append(("save", name, iteration, before, os.path.exists(path)))
+
+    @contextmanager
+    def track_checkpoint_load(self, path: str) -> Iterator[list[int]]:
+        loaded: list[int] = []
+        self.events.append(("load", os.path.basename(path), loaded))
+        yield loaded
 
 
 class BasicCollector:
