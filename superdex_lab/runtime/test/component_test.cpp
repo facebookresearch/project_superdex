@@ -1167,20 +1167,67 @@ TEST_F(ComponentTest, AnActionSlicesOffsetOutputAndClipEachAreChecked) {
     EXPECT_FALSE(bed.Built()) << c.offset;
     EXPECT_NE(bed.BuildError().find(c.refusal), std::string::npos) << bed.BuildError();
   }
-  // A pose input takes no offset.
-  LabConfig pose = config;
-  pose.commands = {Spec("clock", "clock", "{}")};
-  for (ActionSpec& action : pose.actions) {
-    if (action.controller == "arm") {
-      action.deltaFrom.clear();
-      action.translationOnly = false;
-      action.offset = "clock.time";
-    }
+  // A pose input takes one only as a delta that's held around the start, and none by name.
+  for (auto const& [deltaFrom, offset, refusal] : std::vector<std::array<std::string, 3>>{
+           {"", "clock.time", "offset for joint and closure inputs"},
+           {"target", "clock.time", "from the target with frame, workspace or maxTilt"},
+           {"target", "zero", "offset for joint and closure inputs"}}) {
+    LabConfig pose = config;
+    pose.commands = {Spec("clock", "clock", "{}")};
+    ActionSpec& arm = *std::ranges::find(pose.actions, "arm", &ActionSpec::controller);
+    arm.deltaFrom = deltaFrom;
+    arm.translationOnly = false;
+    arm.offset = offset;
+    ComponentTestBed bed{pose, kTestKinds};
+    EXPECT_FALSE(bed.Built());
+    EXPECT_NE(bed.BuildError().find(refusal), std::string::npos) << bed.BuildError();
   }
-  ComponentTestBed bed{pose, kTestKinds};
-  EXPECT_FALSE(bed.Built());
-  EXPECT_NE(bed.BuildError().find("offset for joint and closure inputs"), std::string::npos)
-      << bed.BuildError();
+}
+
+/* Asks for 1 mm along x at each decision. */
+class Stepper final : public superdex::lab::Component {
+ public:
+  static std::unique_ptr<superdex::lab::Component> Make(BindContext& ctx) {
+    auto stepper = std::make_unique<Stepper>();
+    stepper->_output = ctx.Output("step", 6);
+    return stepper;
+  }
+  void Update(StepContext& ctx) override {
+    ctx.Output(_output)[0] = 0.001f;
+  }
+
+ private:
+  int _output = -1;
+};
+
+// A component's steps move the arm's target together with the policy's own.
+TEST_F(ComponentTest, APoseDeltaAddsAComponentsStepToThePolicys) {
+  config.commands = {Spec("stepper", "stepper", "{}")};
+  ActionSpec& arm = *std::ranges::find(config.actions, "arm", &ActionSpec::controller);
+  arm = {
+      .controller = "arm",
+      .deltaFrom = "target",
+      .scale = {0.002},
+      .offset = "stepper.step",
+      .clip = 1.0,
+      .workspace = {1.0}};
+  LabKinds kinds = kTestKinds;
+  kinds.Register(ComponentKind{.name = "stepper", .make = &Stepper::Make});
+  ComponentTestBed bed{config, kinds};
+  ASSERT_TRUE(bed.Built()) << bed.BuildError();
+  bed.Reset();
+  mochi::Error error;
+  std::vector<mochi::real> const start = bed.Env().Input("arm", error);
+
+  for (int step = 0; step < 3; ++step) {
+    bed.Step({1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+  }
+
+  std::vector<mochi::real> const moved = bed.Env().Input("arm", error);
+  ASSERT_TRUE(error.IsOK()) << error.ToString();
+  EXPECT_NEAR(moved[0] - start[0], 3 * (0.002 + 0.001), 1e-6);
+  EXPECT_NEAR(moved[1] - start[1], 3 * 0.002, 1e-6);
+  EXPECT_NEAR(moved[2] - start[2], 0.0, 1e-6);
 }
 
 // The contact force on the cube from the table, as a vector in base axes, read in a component's

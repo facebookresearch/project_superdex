@@ -163,7 +163,8 @@ std::optional<ActionSlice> TaskEnv::Impl::MakeSlice(
       (clamp == names::kJointTargetClampLimits && !actionSpec.clampToLimits);
   if ((!joints && (clamps || (actionSpec.ema && !measuredPose) || actionSpec.warmupS != 0.0)) ||
       (!pose && !actionSpec.maxStep.empty()) || (closure && !actionSpec.maxLead.empty()) ||
-      (pose && actionSpec.offset != names::kOffsetInitial)) {
+      (pose && actionSpec.offset != names::kOffsetInitial &&
+       (actionSpec.deltaFrom.empty() || OffsetOutputOf(actionSpec).empty()))) {
     error = at +
         "jointTargetClamp, ema and warmupS are for joint inputs (ema also for pose deltas from "
         "measured), maxStep for pose inputs, maxLead for pose and joint inputs, offset for joint "

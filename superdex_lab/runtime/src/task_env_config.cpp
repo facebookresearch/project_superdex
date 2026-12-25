@@ -269,9 +269,12 @@ std::string CheckActions(std::vector<ActionSpec> const& actions) {
     if (a.offset == names::kOffsetMidRange && !a.deltaFrom.empty()) {
       return at + R"(offset "mid_range" is for absolute slices, without deltaFrom)";
     }
-    if (outputOffset && (!a.deltaFrom.empty() || !a.closureMode.empty())) {
+    bool const heldPose = a.deltaFrom == names::kDeltaFromTarget &&
+        (!a.frame.empty() || !a.workspace.empty() || a.maxTilt);
+    if (outputOffset && ((!a.deltaFrom.empty() && !heldPose) || !a.closureMode.empty())) {
       return at + "offset '" + a.offset +
-          "', a component output, is for absolute slices, without deltaFrom or closureMode";
+          "', a component output, is for absolute slices without closureMode, and for pose deltas "
+          "from the target with frame, workspace or maxTilt";
     }
     if (a.scale.empty() || !std::all_of(a.scale.begin(), a.scale.end(), [](mochi::real s) {
           return std::isfinite(s);

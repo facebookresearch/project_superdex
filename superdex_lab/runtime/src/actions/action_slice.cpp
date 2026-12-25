@@ -403,6 +403,10 @@ void ActionSlice::ApplyAnchored(
     real const v = Clipped(action[i], i);
     a[i] = v * _p.scale[i];
   }
+  mochi::Span<float const> const output = OffsetOutput();
+  for (std::size_t i = 0; i < output.size(); ++i) {
+    a[i] += static_cast<real>(output[i]);
+  }
   Quaternion const& inputFromFrame = _p.inputFromFrame;
   TransformRT const target = PoseFromInput(held);
   Real3 const step = inputFromFrame * Real3{a[0], a[1], a[2]};
