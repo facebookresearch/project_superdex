@@ -233,6 +233,13 @@ class MOCHI_API ControllerOscV3 : public ControllerBase, public JointMeasurement
       Span<real> efforts,
       superdex::Error& error) override;
 
+  /* @brief Constants to read the recorded target with: ee_link_from_ee for a pose, else
+   * target_dof_indices. Nothing before SetParams. */
+  void ConfigureRecording(ControllerRecordingSink& sink, superdex::Error& error) const override;
+  /* @brief The last ComputeOutput's target (a pose, or the joint positions of every actor DOF, 0
+   * where it doesn't control) and efforts. Nothing between a Reset and the next ComputeOutput. */
+  void Record(ControllerRecordingSink& sink, superdex::Error& error) const override;
+
   [[nodiscard]] Span<int const> GetControlledDofs() const override;
   Span<int const> GetControlledLinks();
   [[nodiscard]] int GetEELinkIndex() const;

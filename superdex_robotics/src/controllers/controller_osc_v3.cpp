@@ -35,6 +35,7 @@
 #include <Eigen/Geometry>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -43,6 +44,7 @@
 #include <sstream>
 #include <utility>
 #include <variant>
+#include <vector>
 
 using namespace mochi;
 using namespace superdex::robotics;
@@ -285,7 +287,11 @@ struct ControllerOscV3::Impl {
           : static_cast<double>(target.jointAccelerations[index]);
     }
     hasJointGoal = false;
-    return jsc->SetReference(stream);
+    control::Status const status = jsc->SetReference(stream);
+    if (status == control::Status::Ok) {
+      lastJointGoal = stream.position;
+    }
+    return status;
   }
 
   std::unique_ptr<control::ControllerBase> controller;
@@ -302,6 +308,8 @@ struct ControllerOscV3::Impl {
   control::RobotState readingState;
   control::RobotCommand command;
   bool needsReset = true;
+  /* Since the last reset, an update took a target: lastTarget or lastJointGoal. */
+  bool hasOutput = false;
   std::optional<TransformRT> lastTarget;
   int unplannedUpdates = 0; // in a row, up to now
   Eigen::VectorXd jointGoal;
@@ -1201,6 +1209,7 @@ ControllerOscV3::ComputeOutput(Obsv const& obsv, Target const& target, Error& er
     _efforts(_dofIndices[index]) = static_cast<real>(effort);
   }
   state.time += static_cast<double>(_params.controlDt);
+  impl.hasOutput = impl.hasOutput || targetStatus == control::Status::Ok;
   return _efforts;
 }
 
@@ -1218,10 +1227,41 @@ void ControllerOscV3::SetControlDt(real dt, Error& error) {
   }
 }
 
+void ControllerOscV3::ConfigureRecording(ControllerRecordingSink& sink, Error& error) const {
+  if (_impl == nullptr) {
+    return;
+  }
+  if (_impl->PoseDriven()) {
+    sink.WriteConstantTransform("ee_link_from_ee", _params.EELinkFromEE, error);
+  } else {
+    std::vector<real> const targetDofs(_dofIndices.begin(), _dofIndices.end());
+    sink.WriteConstantScalars("target_dof_indices", targetDofs, error);
+  }
+}
+
+void ControllerOscV3::Record(ControllerRecordingSink& sink, Error& error) const {
+  if (_impl == nullptr || !_impl->hasOutput) {
+    return;
+  }
+  ControllerScalarValues const efforts{"joint_effort_output", _efforts};
+  if (_impl->PoseDriven()) {
+    sink.WriteTransform("target", *_impl->lastTarget, error);
+    sink.WriteScalars("output", {&efforts, 1}, error);
+    return;
+  }
+  std::vector<real> target(_efforts.size(), 0_r);
+  for (int index = 0; index < isize(_dofIndices); ++index) {
+    target[_dofIndices[index]] = static_cast<real>(_impl->lastJointGoal[index]);
+  }
+  std::array<ControllerScalarValues, 2> const fields{{{"joint_position_target", target}, efforts}};
+  sink.WriteScalars("state", fields, error);
+}
+
 void ControllerOscV3::Reset() {
   _efforts.SetZero();
   if (_impl != nullptr) {
     _impl->needsReset = true;
+    _impl->hasOutput = false;
     _impl->lastStatus = control::Status::Ok;
     _impl->state.time = 0.0;
   }
