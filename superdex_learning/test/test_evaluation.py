@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from multiprocessing.queues import Queue
 from multiprocessing.synchronize import Barrier, Event
+from typing import Any
 from unittest import mock
 
 import torch.distributed as dist
@@ -174,6 +175,31 @@ def _run_eval_rank(
 
 
 class EvaluationStoreTest(unittest.TestCase):
+    def test_late_timeout_cannot_overwrite_success_or_leak_into_next_round(
+        self,
+    ) -> None:
+        store = dist.HashStore()
+        timeouts = {"setup_timeout_s": 5.0, "event_timeout_s": 5.0}
+        with mock.patch.object(
+            dist.distributed_c10d, "_get_default_store", return_value=store
+        ):
+            with EvaluationRound(0, 2, **timeouts) as first:
+                first.beat()
+                first.commit()
+            with self.assertRaisesRegex(ValueError, "next round"):
+                with EvaluationRound(0, 2, **timeouts):
+                    raise ValueError("next round")
+            # An expired setup deadline must lose to the first round's existing success.
+            with EvaluationRound(
+                1, 2, setup_timeout_s=0.0, event_timeout_s=5.0
+            ) as late:
+                late.check_setup()
+                late.commit()
+            with self.assertRaisesRegex(RuntimeError, "rank 0: ValueError: next round"):
+                with EvaluationRound(1, 2, **timeouts) as peer:
+                    peer.commit()
+            self.assertEqual(store.num_keys(), 2)
+
     def test_successful_rounds_release_all_per_round_records(self) -> None:
         store = dist.HashStore()
         initial_keys = store.num_keys()
@@ -221,34 +247,49 @@ class EvaluationStoreTest(unittest.TestCase):
                 self.assertEqual(store.num_keys(), empty + 2)
 
 
+def run_two_ranks(
+    target: Callable[..., None],
+    make_args: Callable[[int, int, Barrier, Queue], tuple[Any, ...]],
+    *,
+    timeout_s: float = 45.0,
+    join_s: float = 10.0,
+) -> dict[int, Any]:
+    """Spawn 2 Gloo test ranks with a shared TCPStore, barrier, and result queue."""
+    ctx = multiprocessing.get_context("spawn")
+    ready = ctx.Barrier(2)
+    results: Queue = ctx.Queue()
+    store = dist.TCPStore("127.0.0.1", 0, 3, is_master=True, wait_for_workers=False)
+    procs = [
+        ctx.Process(target=target, args=make_args(r, store.port, ready, results))
+        for r in range(2)
+    ]
+    try:
+        for p in procs:
+            p.start()
+        out = dict(results.get(timeout=timeout_s) for _ in procs)
+    finally:
+        for p in procs:
+            if p.pid is None:
+                continue
+            p.join(timeout=join_s)
+            if p.is_alive():
+                p.kill()
+                p.join()
+        results.close()
+    codes = [p.exitcode for p in procs]
+    if codes != [0, 0]:
+        raise AssertionError(f"2-rank subprocesses exited with {codes}")
+    return out
+
+
 class EvaluationCoordinationTest(unittest.TestCase):
     def _run(self, mode: str) -> dict[int, EvalResult]:
-        ctx = multiprocessing.get_context("spawn")
-        ready = ctx.Barrier(2)
-        idle_done = ctx.Event()
-        results = ctx.Queue()
-        store = dist.TCPStore("127.0.0.1", 0, 3, is_master=True, wait_for_workers=False)
-        with tempfile.TemporaryDirectory() as directory:
-            ranks = [
-                ctx.Process(
-                    target=_run_eval_rank,
-                    args=(r, store.port, directory, mode, ready, idle_done, results),
-                )
-                for r in range(2)
-            ]
-            for process in ranks:
-                process.start()
-            try:
-                out = dict(results.get(timeout=45) for _ in ranks)
-            finally:
-                for process in ranks:
-                    process.join(timeout=5)
-                    if process.is_alive():
-                        process.kill()
-                        process.join()
-                results.close()
-            self.assertEqual([p.exitcode for p in ranks], [0, 0])
-        return out
+        done = multiprocessing.get_context("spawn").Event()
+        with tempfile.TemporaryDirectory() as path:
+            return run_two_ranks(
+                _run_eval_rank,
+                lambda r, port, ready, q: (r, port, path, mode, ready, done, q),
+            )
 
     @staticmethod
     def _metrics(successes: int) -> dict[str, float]:
@@ -301,36 +342,23 @@ class EvaluationCoordinationTest(unittest.TestCase):
             self._run("sharded"), {0: (metrics, None, 1), 1: (metrics, None, 1)}
         )
 
-    def test_local_shard_failure_reaches_idle_rank(self) -> None:
+    def _assert_rank_failure(
+        self, mode: str, kind: str, message: str, starts: int
+    ) -> None:
+        peer = f"evaluation shard failed on rank 0: {kind}: {message}"
         self.assertEqual(
-            self._run("failure"),
-            {
-                0: (("RuntimeError", "evaluation failed: test shard"), None, 1),
-                1: (
-                    (
-                        "RuntimeError",
-                        "evaluation shard failed on rank 0: RuntimeError: evaluation failed: test shard",
-                    ),
-                    None,
-                    0,
-                ),
-            },
+            self._run(mode),
+            {0: ((kind, message), None, starts), 1: (("RuntimeError", peer), None, 0)},
+        )
+
+    def test_local_shard_failure_reaches_idle_rank(self) -> None:
+        self._assert_rank_failure(
+            "failure", "RuntimeError", "evaluation failed: test shard", 1
         )
 
     def test_plan_error_reaches_other_rank_without_dispatch(self) -> None:
-        self.assertEqual(
-            self._run("plan_error"),
-            {
-                0: (("ValueError", "cannot read the evaluation context"), None, 0),
-                1: (
-                    (
-                        "RuntimeError",
-                        "evaluation shard failed on rank 0: ValueError: cannot read the evaluation context",
-                    ),
-                    None,
-                    0,
-                ),
-            },
+        self._assert_rank_failure(
+            "plan_error", "ValueError", "cannot read the evaluation context", 0
         )
 
     def test_late_rank_observes_waiter_failure_and_can_enter_a_fresh_round(
@@ -384,23 +412,8 @@ class EvaluationCoordinationTest(unittest.TestCase):
                     self.assertEqual(starts, 0)
 
     def test_rank_with_incomplete_count_fails_instead_of_pooling(self) -> None:
-        self.assertEqual(
-            self._run("short_count"),
-            {
-                0: (
-                    ("RuntimeError", "evaluation completed 11 of 12 episodes"),
-                    None,
-                    1,
-                ),
-                1: (
-                    (
-                        "RuntimeError",
-                        "evaluation shard failed on rank 0: RuntimeError: evaluation completed 11 of 12 episodes",
-                    ),
-                    None,
-                    0,
-                ),
-            },
+        self._assert_rank_failure(
+            "short_count", "RuntimeError", "evaluation completed 11 of 12 episodes", 1
         )
 
 

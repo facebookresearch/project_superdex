@@ -55,9 +55,8 @@ class EvaluationRound:
         event_timeout_s: float,
         scope: str = "rollout",
     ) -> None:
+        # Planning camera slots must not advance the rollout sequence.
         store = dist.distributed_c10d._get_default_store()
-        # Ranks enter evaluations in the same order within a process group. Separate
-        # counters let callers plan camera slots without consuming a rollout round.
         root = f"periodic_eval/{scope}"
         ordinal = store.add(f"{root}/sequence/{rank}", 1)
         self._store = dist.PrefixStore(f"{root}/{ordinal}", store)
@@ -84,22 +83,17 @@ class EvaluationRound:
     ) -> None:
         if error is not None:
             self._fail(error)
-        self._release()
-
-    def _release(self) -> None:
+        # A late rank still needs the decision. Only the last rank can reclaim it.
         try:
-            # A late rank must still be able to observe the terminal decision.
-            # Only the last rank to leave can delete records, without a barrier.
-            if self._store.add("exited", 1) != len(self._plans):
-                return
-            for key in (
-                *self._plans,
-                *self._states,
-                *self._results,
-                "decision",
-                "exited",
-            ):
-                self._store.delete_key(key)
+            if self._store.add("exited", 1) == len(self._plans):
+                for key in (
+                    *self._plans,
+                    *self._states,
+                    *self._results,
+                    "decision",
+                    "exited",
+                ):
+                    self._store.delete_key(key)
         except RuntimeError:
             logger.exception("Could not reclaim evaluation round records")
 
@@ -112,14 +106,11 @@ class EvaluationRound:
             logger.exception("Could not signal the local evaluation failure")
             return b""
 
-    @staticmethod
-    def _check_decision(decision: bytes) -> None:
-        if decision not in (b"", b"ok"):
+    def _check(self, decision: bytes | None = None) -> None:
+        if decision is None and self._store.check(["decision"]):
+            decision = self._store.get("decision")
+        if decision and decision != b"ok":
             raise RuntimeError(f"evaluation shard failed on {decision.decode()}")
-
-    def _check(self) -> None:
-        if self._store.check(["decision"]):
-            self._check_decision(self._store.get("decision"))
 
     def _timeout(self, message: str) -> None:
         error = TimeoutError(message)
@@ -136,15 +127,14 @@ class EvaluationRound:
         self._check()
         self._store.set(self._states[self._rank], "setup")
         self._store.set(self._plans[self._rank], json.dumps((context, episodes, split)))
-        deadline_error = "timed out waiting for the periodic evaluation plan"
-        while not self._store.check(self._plans):
+        while True:
+            ready = self._store.check(self._plans)
             self._check()
             if time.monotonic() >= self._setup_deadline:
-                self._timeout(deadline_error)
+                self._timeout("timed out waiting for the periodic evaluation plan")
+            if ready:
+                break
             time.sleep(self._poll_s)
-        self._check()
-        if time.monotonic() >= self._setup_deadline:
-            self._timeout(deadline_error)
 
         contexts: list[EvalContext] = []
         for rank, payload in enumerate(self._store.multi_get(self._plans)):
@@ -224,7 +214,7 @@ class EvaluationRound:
                 time.sleep(self._poll_s)
 
     def commit(self) -> None:
-        self._check_decision(self._store.compare_set("decision", "", "ok"))
+        self._check(self._store.compare_set("decision", "", "ok"))
 
 
 def check_evaluation_count(rank: int, result: tuple[int, int], expected: int) -> None:
