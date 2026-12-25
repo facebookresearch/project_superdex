@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-#include "cube_plan_cache.h"
-
 #include <superdex_lab/tasks/cube_math.h>
 #include <superdex_lab/tasks/cube_plan.h>
 #include <superdex_lab/tasks/cube_skill_goal.h>

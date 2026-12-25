@@ -28,7 +28,6 @@
 /// axis nearest the palm normal, or a reorientation of the whole cube to bring another cube axis to
 /// the palm normal, each counting one. A breadth-first table over the puzzle states times the 3
 /// vertical axes gives the primitives left to solved; the next primitive is one that lowers it.
-/// The same planner as superdex_cube_solve's (cube2x2 batch 1).
 namespace superdex::lab::cube::plan {
 
 inline constexpr int kPerms = 5040; // 7!
@@ -74,14 +73,16 @@ struct Tables {
   /// The states at exactly `depth` half turns from solved, or every reachable state for depth < 0,
   /// in index order; built once per depth and shared.
   [[nodiscard]] std::shared_ptr<std::vector<int> const> AtDepth(int depth) const;
-  /// A scramble drawn as superdex_cube_solve draws one: uniformly from AtDepth(depth) with
-  /// std::mt19937_64 seeded `seed * 1000003 + episode`; -1 when there is none.
+  /// A scramble drawn uniformly from AtDepth(depth) with std::mt19937_64 seeded
+  /// `seed * 1000003 + episode`; -1 when there is none.
   [[nodiscard]] int DrawScramble(int depth, uint64_t seed, int64_t episode) const;
 };
 
 /// The shared tables for solved state `solved` (an index: the puzzle as the cube asset reads at
 /// rest, whose corner frames need not be aligned), with -90 deg turns as primitives or not.
 [[nodiscard]] std::shared_ptr<Tables const> SharedTables(int solved, bool neg);
+/// The same without `primitives`: enough to draw scrambles and for SharedArmTables.
+[[nodiscard]] std::shared_ptr<Tables const> SharedScrambleTables(int solved);
 
 /// The state after turn `turn` (0..8: axis turn / 3, angle {+90, -90, 180}[turn % 3]).
 [[nodiscard]] int Turn(Indexer const& indexer, int index, int turn);
@@ -107,11 +108,10 @@ struct Step {
 };
 [[nodiscard]] Step NextStep(Tables const& tables, int state, Mat3 const& cubeInBase);
 
-/// Planner v2 (superdex_cube_solve's --arm, --align turn), opt-in: per-move turn arms, each a +90
-/// or -90 deg turn about the cube axis nearest one base axis (x, y the palm normal, or z, either
-/// sign of alignment, as the per-move labs train), and reorientations that swap the cube axes along
-/// two base axes. The planner works over (state, which cube axis lies along each base axis), each
-/// primitive counting one.
+/// Planner v2, opt-in: per-move turn arms, each a +90 or -90 deg turn about the cube axis nearest
+/// one base axis (x, y the palm normal, or z, either sign of alignment, as the per-move labs
+/// train), and reorientations that swap the cube axes along two base axes. The planner works over
+/// (state, which cube axis lies along each base axis), each primitive counting one.
 struct Arm {
   /// The base axis whose cube axis the arm turns: 0 x, 1 y, 2 z.
   int role = 1;
@@ -123,6 +123,7 @@ struct Arm {
 [[nodiscard]] int ArmSkill(Arm const& arm);
 /// The arms of a bit mask: bit ArmSkill(arm) - 1 set for each arm (1 y+90 ... 32 z-90).
 [[nodiscard]] std::vector<Arm> ArmsOfMask(int mask);
+inline constexpr int kFullArmMask = 63;
 /// An in-palm (x or z) arm's axis must be this close to its base axis to turn (cos 35 deg).
 inline constexpr double kInPalm = 0.819;
 /// The 6 assignments of cube axes to the base axes x, y, z (role -> cube axis).
@@ -149,10 +150,10 @@ struct ArmTables {
 [[nodiscard]] std::shared_ptr<ArmTables const> SharedArmTables(Tables const& base, int mask);
 
 /// Planner v2's next primitive from puzzle state `state` (snapped or plannable, not solved) held as
-/// `cubeInBase`, as superdex_cube_solve picks it with --align turn: an arm's turn that lowers the
-/// count when its axis is aligned (within kVertical for y, kInPalm for x and z), else a re-seat in
-/// the current perm (only when the best turn's axis is not aligned) or a swap, whichever is nearest
-/// solved. Step::skill is ArmSkill's for a turn, 0 for a reorientation.
+/// `cubeInBase`: an arm's turn that lowers the count when its axis is aligned (within kVertical for
+/// y, kInPalm for x and z), else a re-seat in the current perm (only when the best turn's axis is
+/// not aligned) or a swap, whichever is nearest solved. Step::skill is ArmSkill's for a turn, 0 for
+/// a reorientation.
 [[nodiscard]] Step NextArmStep(ArmTables const& tables, int state, Mat3 const& cubeInBase);
 
 } // namespace superdex::lab::cube::plan

@@ -77,18 +77,27 @@ superdex_lab_add_library(superdex_lab_reorient
 target_include_directories(superdex_lab_reorient PUBLIC reorient/include PRIVATE reorient/src)
 target_link_libraries(superdex_lab_reorient PUBLIC superdex_lab_runtime)
 
-# The 2x2 puzzle cube's skill goal, planner, chain kinds and cube math.
+# Plans how to solve a puzzle cube in a hand; links nothing.
+superdex_lab_add_library(superdex_lab_cube_planner
+    cube_planner/src/cube_math.cpp
+    cube_planner/src/cube_plan.cpp
+    cube_planner/src/cube_planner.cpp
+)
+target_include_directories(superdex_lab_cube_planner PUBLIC cube_planner/include)
+set_source_files_properties(
+    cube_planner/src/cube_math.cpp cube_planner/src/cube_plan.cpp PROPERTIES
+    COMPILE_OPTIONS "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>")
+
+# The 2x2 puzzle cube's skill goal, solve loop and chain kinds.
 superdex_lab_add_library(superdex_lab_cube2x2
     reorient/src/cube_chain_kinds.cpp
-    reorient/src/cube_math.cpp
-    reorient/src/cube_plan.cpp
     reorient/src/cube_skill_goal.cpp
     reorient/src/cube_solve_plan.cpp
 )
 target_include_directories(superdex_lab_cube2x2 PUBLIC reorient/include PRIVATE reorient/src)
-target_link_libraries(superdex_lab_cube2x2 PUBLIC superdex_lab_runtime superdex_lab_reorient)
-set_source_files_properties(reorient/src/cube_math.cpp reorient/src/cube_plan.cpp PROPERTIES
-    COMPILE_OPTIONS "$<$<AND:$<CONFIG:Debug>,$<NOT:$<CXX_COMPILER_ID:MSVC>>>:-O2>")
+target_link_libraries(superdex_lab_cube2x2 PUBLIC
+    superdex_lab_runtime superdex_lab_cube_planner superdex_lab_reorient
+)
 
 # superdex_pose_pools' command line, for the executable and superdex_lab_py (the superdex-lab
 # wheel's superdex_pose_pools command).

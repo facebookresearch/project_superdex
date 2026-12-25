@@ -212,6 +212,7 @@ if (MOCHI_BUILD_TESTS)
         ../controllers/test/inverse_dynamics_joint_actuator_test.cpp
         ../controllers/test/joint_actuator_test.cpp
         ../controllers/test/lab_joint_pd_test.cpp
+        ../tasks/cube_planner/test/cube_planner_test.cpp
         ../tasks/dexhand/test/dexhand_dexpbt_test.cpp
         ../tasks/lift/test/position_command_test.cpp
         ../tasks/locomotion/test/com_offset_test.cpp
@@ -232,6 +233,7 @@ if (MOCHI_BUILD_TESTS)
     target_link_libraries(superdex_lab_test PRIVATE
         superdex_lab_eval
         superdex_lab_standard_kinds
+        superdex_lab_cube_planner
         superdex_lab_dexhand
         superdex_lab_lift
         superdex_lab_locomotion

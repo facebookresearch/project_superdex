@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "cube_plan_cache.h"
+#include <superdex_lab/tasks/cube_plan.h>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -181,7 +181,7 @@ int Swapped(int p, int r1, int r2) {
 constexpr std::array<std::pair<int, int>, 3> kSwaps{{{0, 1}, {0, 2}, {1, 2}}};
 
 /* Primitives to solved for every (state, perm): a turn by any arm, or a swap of the cube axes along
-   two base axes, each counting one (superdex_cube_solve's PermPlanTable). */
+   two base axes, each counting one. */
 std::vector<uint8_t>
 PermPlanTable(Indexer const& indexer, int solved, std::vector<Arm> const& arms) {
   std::vector<uint8_t> dist(static_cast<std::size_t>(kStates) * 6, kUnseen);

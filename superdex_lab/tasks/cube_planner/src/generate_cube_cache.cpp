@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "cube_plan_cache.h"
+#include <superdex_lab/tasks/cube_plan.h>
 
 #include <array>
 #include <fstream>
