@@ -60,6 +60,8 @@ inline constexpr int kTurns = 9;
 [[nodiscard]] std::array<Mat3, kRotations> const& Rotations();
 /// The index of the rotation nearest `r`, and the angle to it [rad].
 [[nodiscard]] int NearestRotation(Mat3 const& r, double* angle = nullptr);
+/// The index of Rotations()[a] * Rotations()[b].
+[[nodiscard]] int Composed(int a, int b);
 /// The octant (0..7) of `v`: bit 0 for +x, 1 for +y, 2 for +z.
 [[nodiscard]] int Octant(Vec3 const& v);
 

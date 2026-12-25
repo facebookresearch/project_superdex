@@ -181,6 +181,19 @@ int NearestRotation(Mat3 const& r, double* angle) {
   return best;
 }
 
+int Composed(int a, int b) {
+  static std::array<std::array<int, kRotations>, kRotations> const table = [] {
+    std::array<std::array<int, kRotations>, kRotations> t{};
+    for (int i = 0; i < kRotations; ++i) {
+      for (int j = 0; j < kRotations; ++j) {
+        t[i][j] = NearestRotation(Multiply(Rotations()[i], Rotations()[j]));
+      }
+    }
+    return t;
+  }();
+  return table[a][b];
+}
+
 int Octant(Vec3 const& v) {
   return (v[0] > 0.0 ? 1 : 0) + (v[1] > 0.0 ? 2 : 0) + (v[2] > 0.0 ? 4 : 0);
 }

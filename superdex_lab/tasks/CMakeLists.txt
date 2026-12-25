@@ -82,6 +82,7 @@ superdex_lab_add_library(superdex_lab_cube_planner
     cube_planner/src/cube_math.cpp
     cube_planner/src/cube_plan.cpp
     cube_planner/src/cube_planner.cpp
+    cube_planner/src/hand_moves.cpp
 )
 target_include_directories(superdex_lab_cube_planner PUBLIC cube_planner/include)
 set_source_files_properties(

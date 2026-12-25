@@ -21,7 +21,10 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
+#include <numbers>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace superdex::lab::cube {
@@ -63,6 +66,91 @@ TEST(CubePlannerTest, SolvesRandomCubesInAsManyStepsAsItSays) {
       }
       EXPECT_EQ(step.kind, Kind::Solved);
     }
+  }
+}
+
+/* `held` after a hand turns whole layers of it, corner by corner. */
+HeldCube After(HandMove const& move, HeldCube const& held) {
+  Mat3 const turn = AxisRotation(move.axis, 0.5 * std::numbers::pi * move.quarters);
+  std::array<Mat3, kCorners> corners{};
+  for (int k = 0; k < kCorners; ++k) {
+    corners[k] = Multiply(held.rotation, Rotations()[held.pieces[k]]);
+    int const layer = Apply(corners[k], plan::kDiagonal)[move.axis] > 0.0 ? 1 : -1;
+    if (std::ranges::count(move.layers, layer) > 0) {
+      corners[k] = Multiply(turn, corners[k]);
+    }
+  }
+  Reading const reading = Read(corners, /*reference*/ 0, plan::kDiagonal);
+  return {
+      .pieces = {reading.state.orientation.begin(), reading.state.orientation.end()},
+      .rotation = corners[0]};
+}
+
+/* Two hands turn the top, the right and the left side, the top a little faster. */
+std::vector<HandMove> TwoHands() {
+  std::vector<HandMove> moves;
+  for (auto const& [axis, layer] : {std::pair{2, 1}, std::pair{0, 1}, std::pair{0, -1}}) {
+    for (int const quarters : {1, -1}) {
+      moves.push_back(
+          {.axis = axis,
+           .layers = {layer},
+           .quarters = quarters,
+           .cost = 11 - layer * (axis == 2)});
+    }
+  }
+  return moves;
+}
+
+TEST(CubePlannerTest, AListOfMovesSolvesRandomCubesHoweverTheyLie) {
+  auto const scrambles = plan::SharedScrambleTables(/*solved*/ 0);
+  std::vector<HandMove> const moves = TwoHands();
+  auto const planner = MakeCube2Planner(Pieces(0), moves);
+  for (int episode = 0; episode < 100; ++episode) {
+    HeldCube held{
+        .pieces = Pieces(scrambles->DrawScramble(/*depth*/ -1, /*seed*/ 7, episode)),
+        .rotation = Rotations()[episode % kRotations]};
+    CubeStep step = planner->Next(held);
+    for (int left = step.left; left > 0; --left) {
+      ASSERT_EQ(step.left, left) << episode;
+      held = After(moves[step.skill], held);
+      step = planner->Next(held);
+    }
+    EXPECT_EQ(step.kind, Kind::Solved) << episode;
+  }
+}
+
+/* One quarter turn from solved: the turn back is best, and if that just failed, turning the other
+   side the same way comes to the same. */
+TEST(CubePlannerTest, AMoveThatJustFailedIsAvoided) {
+  std::vector<HandMove> const moves = TwoHands();
+  auto const planner = MakeCube2Planner(Pieces(0), moves);
+  HeldCube held = After(moves[2], {.pieces = Pieces(0), .rotation = Rotations()[0]});
+  EXPECT_EQ(planner->Next(held).skill, 3);
+  EXPECT_EQ(planner->Next(held).left, 1);
+  held.avoid = {3};
+  EXPECT_EQ(planner->Next(held).skill, 4);
+  held.avoid = {0, 1, 2, 4, 5, 3};
+  EXPECT_NE(planner->Next(held).skill, 3) << "all are blocked, so only the latest counts";
+  EXPECT_NE(planner->Next(held).kind, Kind::Unknown);
+}
+
+TEST(CubePlannerTest, RefusesMovesThatAreNoTurn) {
+  for (HandMove const& move :
+       {HandMove{.axis = 3, .layers = {1}},
+        HandMove{.axis = 0, .layers = {}},
+        HandMove{.axis = 0, .layers = {0}},
+        HandMove{.axis = 0, .layers = {1, 1}},
+        HandMove{.axis = 0, .layers = {1}, .quarters = 2},
+        HandMove{.axis = 0, .layers = {1}, .cost = 0},
+        HandMove{.axis = 0, .layers = {1}, .cost = 1001}}) {
+    EXPECT_THROW((void)MakeCube2Planner(Pieces(0), std::vector{move}), std::invalid_argument);
+  }
+  std::vector<HandMove> const twice{{.axis = 0, .layers = {-1, 1}}, {.axis = 0, .layers = {1, -1}}};
+  EXPECT_THROW((void)MakeCube2Planner(Pieces(0), twice), std::invalid_argument);
+  HandMove const good{.axis = 0, .layers = {1}};
+  EXPECT_TRUE(InCube(good, 2, 0));
+  for (auto const& [size, orientation] : {std::pair{1, 0}, {4, 0}, {2, -1}, {2, kRotations}}) {
+    EXPECT_FALSE(InCube(good, size, orientation)) << size << " " << orientation;
   }
 }
 
